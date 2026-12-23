@@ -1,45 +1,118 @@
 /* Bots: their faces, their chat, their page, New bot and the work they start. Tokens and the one card look come from app.css. */
 
-/* The face: a body in its tint, white eyes that say how it stands (faces.ts). */
+/*
+  The face: pictures one over the next (Face.tsx), each with 6 of room round its 32 box for the shadow, the glow and the sparkle,
+  so each stands that far out past the face's own box. Only a picture's opacity or transform ever moves, never what is in it.
+*/
 .lc-face {
+  position: relative;
   display: block;
   flex: none;
-  overflow: visible;
+  pointer-events: none;
+  user-select: none;
 }
-.lc-face-ey {
-  fill: none;
-  stroke: #fff;
-  stroke-width: 2.9;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.lc-face > :is(img, i) {
+  position: absolute;
+  top: -18.75%;
+  left: -18.75%;
+  display: block;
+  width: 137.5%;
+  max-width: none;
+  height: 137.5%;
 }
-/* Working: it looks left and right, slowly. Nothing moves under reduced motion. */
-.lc-face[data-s="working"] .lc-face-ey {
-  animation: lc-face-look 2.4s cubic-bezier(0.6, 0, 0.3, 1) infinite;
+/*
+  Border around faces (Settings, Appearance; look.ts puts it on the page): a rounded square of the bot's colour, a quarter round,
+  a hair inside the face's own room, with the same face at four fifths of it. On its profile the face keeps its size and the
+  square of 76 stands round it. A group is one grey square.
+*/
+html[data-face-box] .lc-face[data-box] {
+  --lc-face-b: min(76px, calc(var(--lc-face-n) * 1px - 2px));
+  --lc-face-k: calc(var(--lc-face-b) * 0.8);
 }
-@keyframes lc-face-look {
+html[data-face-box] .lc-pf-who > .lc-face[data-box] {
+  --lc-face-b: 76px;
+  --lc-face-k: calc(var(--lc-face-n) * 1px);
+  margin: 8px 0;
+}
+html[data-face-box] .lc-face[data-box]::before,
+html[data-face-box] .lc-sb-bot-f:has(> .lc-gf)::before {
+  content: "";
+  position: absolute;
+  top: calc(50% - var(--lc-face-b) / 2);
+  left: calc(50% - var(--lc-face-b) / 2);
+  width: var(--lc-face-b);
+  height: var(--lc-face-b);
+  border-radius: calc(var(--lc-face-b) / 4);
+  background: color-mix(in oklab, var(--lc-face-c) 52%, white);
+  box-shadow: inset 0 0 0 0.5px rgb(24 24 27 / 0.18);
+}
+html[data-face-box][data-theme="dark"] .lc-face[data-box]::before {
+  background: color-mix(in oklab, var(--lc-face-c) 58%, #17171b);
+  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.2);
+}
+html[data-face-box] .lc-face[data-box] > img {
+  top: calc(50% - var(--lc-face-k) * 0.6875);
+  left: calc(50% - var(--lc-face-k) * 0.6875);
+  width: calc(var(--lc-face-k) * 1.375);
+  height: calc(var(--lc-face-k) * 1.375);
+}
+html[data-face-box] .lc-sb-bot-f:has(> .lc-gf) {
+  --lc-face-b: 32px;
+  position: relative;
+}
+html[data-face-box] .lc-sb-bot-f:has(> .lc-gf)::before {
+  background: #dfdfe3;
+}
+html[data-face-box][data-theme="dark"] .lc-sb-bot-f:has(> .lc-gf)::before {
+  background: #34343a;
+  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.2);
+}
+html[data-face-box] .lc-sb-bot-f > .lc-gf {
+  position: relative;
+  zoom: 0.76;
+}
+/* A group's faces overlap: a thin ring of what they sit on keeps them apart. */
+/* The eyes turn to the pointer and back (face-greet.ts); a blink is a transform, so the two never meet. */
+.lc-face > img[data-k="eyes"] {
+  transition: translate 160ms var(--l-ease-out);
+}
+.lc-face > i {
+  background: var(--lc-gf-ring, var(--lc-paper));
+  mask-repeat: no-repeat;
+  mask-size: 100% 100%;
+}
+/* Working: three dots run. Needs you: the sparkle breathes. (Awake, it blinks: face-look.ts.) These pictures are only there
+   while faces move (face-draw.ts faceLayers), so with Faces move off, or under reduced motion, there is nothing to animate. */
+@media (prefers-reduced-motion: no-preference) {
+  .lc-face > img:is([data-k="c1"], [data-k="c2"], [data-k="c3"]) {
+    animation: lc-face-dot 1.2s ease-in-out infinite;
+  }
+  .lc-face > img[data-k="c2"] {
+    animation-delay: 0.2s;
+  }
+  .lc-face > img[data-k="c3"] {
+    animation-delay: 0.4s;
+  }
+  .lc-face > img[data-k="badge"] {
+    animation: lc-face-ping 1.8s ease-in-out infinite;
+  }
+}
+@keyframes lc-face-dot {
   0%,
-  18% {
-    transform: translateX(-3.4px);
-  }
-  50%,
-  68% {
-    transform: translateX(3.4px);
-  }
   100% {
-    transform: translateX(-3.4px);
+    opacity: 0.3;
+  }
+  40% {
+    opacity: 1;
   }
 }
-/* Paused: asleep, its body faded. */
-.lc-face[data-s="asleep"] .lc-face-bd {
-  opacity: 0.42;
-}
-[data-theme="dark"] .lc-face[data-s="asleep"] .lc-face-bd {
-  opacity: 0.62;
-}
-@media (prefers-reduced-motion: reduce) {
-  .lc-face .lc-face-ey {
-    animation: none !important;
+@keyframes lc-face-ping {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
   }
 }
 
@@ -83,9 +156,8 @@
   flex: none;
   align-items: center;
   gap: 9px;
-  height: 38px;
+  height: 34px;
   max-width: 260px;
-  margin-top: 6px;
   padding: 0 14px 0 8px;
   border: 0;
   border-radius: 999px;
@@ -144,7 +216,7 @@
   /* A drawn shape: the small corner at the speaker's foot says who speaks. */
   border-radius: 18px 18px 5px 18px;
   background: var(--lc-bot-tint, var(--lc-bubble));
-  color: #fff;
+  color: var(--lc-bot-mark, #fff);
   font-size: var(--lc-text-chat);
   line-height: var(--lc-line-chat);
   white-space: pre-wrap;
@@ -201,10 +273,32 @@
 .lc-botchat .lc-blk:not(:has(> .lc-bc-say, > .lc-bc-you)) + .lc-blk:has(> .lc-bc-say) {
   margin-top: 8px;
 }
-/* A turn's steps, when it had any besides its own rows: one quiet line, without the session's rule under it. */
-.lc-botchat .lc-trail {
-  padding-bottom: 0;
-  box-shadow: none;
+/* While it works: its face and "Thinking" where its next words will stand (Thinking.tsx), as tall as a one-line bubble, so the
+   reply takes the row's place and nothing under it moves. */
+.lc-bc-think {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  min-height: 40px;
+  font-size: var(--lc-t-read);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lc-bc-think {
+    animation: lc-bc-think 240ms ease both;
+  }
+}
+@keyframes lc-bc-think {
+  from {
+    opacity: 0;
+  }
+}
+.lc-botchat .lc-blk:has(> .lc-bc-say) + .lc-blk:has(> .lc-bc-think) {
+  margin-top: 2px;
+}
+/* Before the row shows it takes no room, not even the gap. */
+.lc-botchat .lc-blk:empty {
+  display: none;
 }
 /* A day line between days, quiet and centred. */
 .lc-bc-day {
@@ -420,15 +514,12 @@ button.lc-bc-wrow:hover {
 .lc-bot-paused-t {
   flex: 1;
 }
-/* The send button in the bot's tint while it has something to send, or is Stop. */
-.lc-botchat .lc-send:is([data-ready], [data-stop]),
-.lc-wb-start .lc-send:is([data-ready], [data-stop]) {
-  background: var(--lc-bot-tint, var(--lc-act));
-  color: #fff;
-}
-.lc-botchat .lc-send:is([data-ready], [data-stop]) svg,
-.lc-wb-start .lc-send:is([data-ready], [data-stop]) svg {
-  color: #fff;
+/* In a chat Send and Stop take the chat's own colour for the action colour, and its mark for the ink on it: a bot's tint is made
+   for white, a group's is the ink, whose mark is the paper (below). Set as the two colours app.css paints every state with, so
+   ready, Stop, Stop with its clock and a hover can't differ, whatever action colour is picked in Settings. */
+.lc-botchat .lc-send {
+  --lc-act: var(--lc-bot-tint);
+  --lc-act-ink: var(--lc-bot-mark, #fff);
 }
 /* Its question docked over the box: the box takes the ask's amber edge, the question, its answers as pills, a small Skip. */
 .lc-tray:has(> .lc-tray-head > .lc-bc-ask) {
@@ -515,6 +606,16 @@ button.lc-bc-wrow:hover {
   z-index: 2;
   top: 8px;
   right: 10px;
+}
+/* The way into its own settings, across from the ×. */
+.lc-bp-gear {
+  position: absolute;
+  z-index: 2;
+  top: 8px;
+  left: 10px;
+}
+.lc-bp-scroll[hidden] {
+  display: none;
 }
 .lc-bp-scroll {
   flex: 1;
@@ -769,10 +870,12 @@ button.lc-bp-task:hover {
   display: flex;
   flex-direction: column;
 }
+/* Room over it: a sticker's edge and the glow stand a little past the face, and the dialog's body cuts what is over its top. */
 .lc-nb-big {
   display: grid;
   place-items: center;
-  margin: 0 0 12px;
+  margin: 0;
+  padding: 8px 0 14px;
 }
 .lc-nb-l {
   margin: 10px 0 6px;
@@ -813,11 +916,15 @@ button.lc-bp-task:hover {
   box-shadow: var(--lc-card-ring);
   padding: 8px;
 }
+/* Twelve in two rows of six; with an older face of its own first, thirteen in rows of seven. */
 .lc-nb-shapes {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 2px;
   padding-bottom: 8px;
+}
+.lc-nb-shapes[data-n="13"] {
+  grid-template-columns: repeat(7, 1fr);
 }
 .lc-nb-shape,
 .lc-nb-tint {
@@ -844,7 +951,8 @@ button.lc-bp-task:hover {
 }
 .lc-nb-tints {
   display: grid;
-  grid-template-columns: repeat(11, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   padding-top: 8px;
   background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 8px) 0.5px no-repeat;
 }
@@ -855,6 +963,8 @@ button.lc-bp-task:hover {
   width: 20px;
   height: 20px;
   border-radius: 50%;
+  /* So ink's near black still shows its edge on a dark card. */
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
 }
 .lc-nb-tint[data-on] .lc-nb-dot {
   box-shadow: 0 0 0 2px var(--lc-card), 0 0 0 3.5px var(--l-ink-2);
@@ -942,17 +1052,6 @@ button.lc-bp-task:hover {
 
 /* ---------- New, With bots (StartBots.tsx, Home.tsx) ---------- */
 
-/* With a bot, the headline's line holds the switch at its end. */
-.lc-home-head[data-kinds] {
-  flex-direction: row;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-.lc-home-kind {
-  flex: none;
-  margin-top: 2px;
-}
 .lc-wb-faces {
   display: flex;
   flex-wrap: wrap;
@@ -1098,23 +1197,38 @@ button.lc-bp-task:hover {
   display: block;
   line-height: 0;
 }
-.lc-gf .lc-face-bd {
-  stroke: var(--lc-gf-ring, var(--lc-paper));
-  stroke-width: 2.6;
-  paint-order: stroke;
-}
 .lc-gf-h {
+  position: relative;
   display: grid;
+  isolation: isolate;
   place-items: center;
   width: var(--lc-gf);
   height: var(--lc-gf);
+}
+/* The disc and its ring are one shape under the logo, so both can be a wash over a ground, which a shadow's colour can't. */
+.lc-gf-h::before {
+  position: absolute;
+  z-index: -1;
+  inset: -1.5px;
   border-radius: 50%;
   background: var(--lc-gf-ring, var(--lc-paper));
-  box-shadow: 0 0 0 1.5px var(--lc-gf-ring, var(--lc-paper));
+  content: "";
 }
-/* On a card, or on the open row's plate, the ring is that surface, so it reads as a gap and never as an outline. */
+/* The ring is the surface the faces stand on, so it reads as a gap and never as an outline: a card, the name pill, and in the
+   sidebar the ground or the open row's plate. Under the pointer it takes the row's own two layers, the hover's wash over the rest. */
 .lc-bp-card .lc-gf {
   --lc-gf-ring: var(--lc-card);
+}
+button.lc-bp-task:hover .lc-gf {
+  --lc-gf-ring: linear-gradient(var(--l-wash) 0 0), var(--lc-card);
+}
+.lc-sb-bot .lc-gf {
+  --lc-gf-ring: var(--lc-ground);
+}
+@media (hover: hover) {
+  .lc-sb-bot:hover .lc-gf {
+    --lc-gf-ring: linear-gradient(var(--l-wash) 0 0), var(--lc-ground);
+  }
 }
 .lc-sb-bot[aria-current] .lc-gf {
   --lc-gf-ring: var(--lc-plate);
@@ -1133,12 +1247,11 @@ button.lc-bp-task:hover {
   margin-left: calc(var(--lc-gf) * -0.2);
 }
 
-/* Your words in a group are in ink: the chat is no one bot's, so no bot's tint. */
+/* Your words in a group are in ink: the chat is no one bot's, so no bot's tint. The ink is light in the dark look, so what stands
+   on it is the paper, never white. */
 .lc-groupchat {
   --lc-bot-tint: var(--l-ink);
-}
-.lc-groupchat .lc-bc-yb {
-  color: var(--lc-paper);
+  --lc-bot-mark: var(--lc-paper);
 }
 /* The name pill opens the group's menu: the bot's pill, its caret turning while the menu is open. */
 .lc-gc-pill {
@@ -1389,10 +1502,6 @@ button.lc-bp-task:hover {
 .lc-wb-hc {
   border-radius: 50%;
   background: var(--l-wash);
-}
-.lc-wb-where {
-  margin: 6px 0 0;
-  padding: 0 8px;
 }
 
 /* A group's work: "Asked in Release 0.5", quiet and centred over its chat. */
@@ -1949,4 +2058,12 @@ button.lc-aw-row:hover {
   color: var(--l-ink-3);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The main button of New routine and Move is ink with paper words, light and dark, as in the bots' other pop-ups (newbot.css) and
+   settings (settings/settings.css): the action red is for Send. */
+.lc-newroutine,
+.lc-movebot {
+  --lc-act: var(--l-ink);
+  --lc-act-ink: var(--lc-paper);
 }

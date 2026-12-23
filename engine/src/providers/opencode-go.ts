@@ -6,6 +6,7 @@
   opencode.ai only, and never follows a redirect. OpenCode's and Hermes's are another tool's
   sign-in, so their limits() read nothing until you agree (Settings.readGoKey).
 */
+import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -18,6 +19,15 @@ export const isGo = (url: string) => {
   const u = URL.parse(url.trim());
   return u?.host === "opencode.ai" && /(^|\/)go(\/|$)/.test(u.pathname);
 };
+
+/**
+  The header Go refuses a chat without (400 MissingSessionID), for an endpoint at Go's address: OpenCode sends one by itself, and
+  Claude Code and Codex don't. One value a chat, the same on every turn of it, made from the session's own random id by a hash, so
+  it says nothing of the person or their Mac. Nothing for any other address.
+*/
+export function goSession(url: string, thread: string | undefined): Record<string, string> {
+  return isGo(url) ? { "x-opencode-session": `liner-${createHash("sha256").update(`go|${thread || randomUUID()}`).digest("hex").slice(0, 32)}` } : {};
+}
 
 /** The keys OpenCode could use for Go, the likeliest first. */
 export function goKeys(env: NodeJS.ProcessEnv): string[] {

@@ -55,7 +55,7 @@ test("Every menu and pop-up floats on one lean surface: the menu corner, 4 in, t
   const card = one(models, ".lc-pk[data-side]");
   assert.equal(value(card, "border-radius"), "var(--lc-r-menu)");
   assert.equal(value(card, "box-shadow"), "var(--lc-float-shadow)");
-  assert.equal(value(card, "width"), "340px", "the picker isn't its one card");
+  assert.equal(value(card, "width"), "356px", "the picker isn't its one card");
 });
 
 test("A menu's label is 12px grey on one line cut with an ellipsis, and its rows' ends are 13px grey with keys at 12", () => {
@@ -149,7 +149,7 @@ test("Icons in menus, pop-ups and the details card are 14px in a muted grey, a m
   assert.match(css, /\.lc-row:is\(\[data-danger\], \[data-for-good\]\) \.lc-row-tick,[^{]*\{\s*color: var\(--l-danger-text\);/);
   // Every icon grey reads at 3:1 or more on the menu's fill, in both looks (the light ink on white; the dark on the float).
   const pct = (name: string) => [...css.matchAll(new RegExp(`${name}: color-mix\\(in oklab, var\\(--l-ink\\) ([\\d.]+)%, var\\(--lc-float\\)\\);`, "g"))].map((m) => Number(m[1]) / 100);
-  const darkFloat = hex(mix("#d0d0d4", "#101012", 0.065));
+  const darkFloat = hex(mix("#d0d0d4", "#1a1a1d", 0.11));
   for (const name of ["--lc-icon", "--lc-icon-faint"]) {
     const [l, d] = pct(name);
     assert.ok(l && d, `${name} is not set in both looks`);

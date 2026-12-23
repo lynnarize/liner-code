@@ -1,32 +1,39 @@
 /*
-  Settings › Environments (the place keeps its id, "computers"): the computers your sessions can run on, each reporting its
-  sessions here (contracts/src/computers.ts). At the top This Mac, where sessions run unless you pick another place under
-  the message box. Then Your environments, one row each: how it is reached (over SSH, which this Mac set up and keeps a
+  Settings › Computers and devices (it was Environments; the place keeps its id, "computers"): where your sessions and bots run.
+  One list: This Mac, where sessions run unless you pick another place under the message box; and your other computers, one row for
+  each machine, whether your sessions can run on it (contracts/src/computers.ts), bots live on it (contracts/src/servers.ts,
+  whose own pop-up opens from there) or both; one that has one of the two offers the other. Under it the ways to add one, and where
+  new sessions run and new bots live. Each
+  computer's row: how it is reached (over SSH, which this Mac set up and keeps a
   tunnel to, or paired with a code, which calls this Mac through Liner MCP's listener) and the Liner Code it runs, what it
   is or is doing, and how it stands; a press opens its settings under it (which of your API endpoints it may use, whether a
-  bot may answer asks, whether it keeps the keys and where its sessions start). Add environment opens the dialog
+  bot may answer asks, whether it keeps the keys and where its sessions start). Add a computer opens a pop-up of its own
   (AddEnvironment.tsx). Under the list the map of where sessions run (Liner Code on this Mac on the left, a card per
   computer on the right, a line between them that says how it reaches this Mac and whether it is in use, on standby or
   offline), and where sessions apps start through Liner MCP run. The engine holds the rest (engine/src/computers.ts,
   ssh-env.ts). Each environment's sessions show in the sidebar as a project of their own.
 */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { Access, Computer, Endpoint, EndpointProtocol, GoKeySource, McpReach, SshLink, Thread } from "@contracts";
+import type { Access, BotServer, Computer, Endpoint, EndpointProtocol, GoKeySource, McpReach, SshLink, Thread } from "@contracts";
 import { endpointKey, GO_KEY } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "../bridge";
 import { Segmented } from "@liner/components/segmented/segmented";
+import { openBotPlaces } from "../bots/places-nav";
+import { joinNames } from "../bots/server-words";
+import { liveBots } from "../bots/words";
+import { thereOnly } from "../bots/server-page";
 import { rpc, useEngine } from "../engine";
 import { AWAKE_MS, clockAt, useEvery } from "../mirror";
 import { I, StateMark } from "../icons";
 import { accessOf, ago, plural } from "../model";
 import * as os from "../os";
-import { NamedSwitch, Pop, Row as MenuRow } from "../ui";
+import { NamedSwitch, Pop, Row as MenuRow, Tag } from "../ui";
 import { Choice } from "./LinerMcp";
-import { Row, RowMore, Section, SubRow } from "./parts";
-import { AddEnvironment } from "./AddEnvironment";
+import { Box, Boxes, HostTile, Row, RowMore, Section, SubRow } from "./parts";
+import { AddEnvironment, type Way } from "./AddEnvironment";
 import { useLinks } from "./env-links";
-import { ADD_ENV_KEY, envState, factsLine, osName, RUNNERS, isBehind, lineState, reachLine, workingOn, type LineState } from "./environments.ts";
+import { ADD_ENV_KEY, oneEach, envState, factsLine, osName, RUNNERS, isBehind, lineState, reachLine, serverState, sessionsLine, thisMacLine, workingOn, type LineState } from "./environments.ts";
 import "./liner-mcp.css";
 import "./computers.css";
 import "./environments.css";
@@ -76,13 +83,21 @@ export function ComputersPlace() {
   const version = useEngine((x) => x.version);
   const go = useGoSource(keys);
   const links = useLinks(list);
-  const [adding, setAdding] = useState(false);
+  const servers = useEngine((x) => x.servers);
+  const serverBots = useEngine((x) => x.serverBots);
+  const serverLinks = useEngine((x) => x.serverLinks);
+  const all = useEngine((x) => x.bots);
+  const usual = useEngine((x) => x.settings.newSessionsOn);
+  const bots = liveBots(all);
+  // The pop-up, by the way it opens on.
+  const [adding, setAdding] = useState<{ way: Way; target?: string; use?: "sessions" | "bots" } | null>(null);
   const now = useEvery(15_000);
   // Home's place chip asks for the dialog as it opens Settings here (environments.ts ADD_ENV_KEY): taken once.
   useEffect(() => {
-    if (!sessionStorage.getItem(ADD_ENV_KEY)) return;
+    const asked = sessionStorage.getItem(ADD_ENV_KEY);
+    if (!asked) return;
     sessionStorage.removeItem(ADD_ENV_KEY);
-    setAdding(true);
+    setAdding({ way: "ssh", ...(asked === "1" ? {} : { target: asked, use: "sessions" as const }) });
   }, []);
   // The environment whose settings are open under its row; a card on the map, or Change in the dialog, opens one and brings it up.
   const [open, setOpen] = useState<string | null>(null);
@@ -93,35 +108,133 @@ export function ComputersPlace() {
     setToward(null);
   }, [toward]);
   const openEnv = (id: string) => (setOpen(id), setToward(id));
+  const others = list.length + servers.length > 0;
+  // Who lives on a server: this Mac's record of those that moved there, and those made there.
+  const livesOn = (id: string) => [...bots.filter((b) => b.lives?.on === id).map((b) => b.name), ...thereOnly({ bots: all, servers, serverBots }).filter((b) => b.lives?.on === id).map((b) => b.name)];
+  const rows = oneEach(list, servers);
+  const add = (target: string, use: "sessions" | "bots") => setAdding({ way: "ssh", target, use });
   return (
     <>
-      <Section title={os.Here}>
-        <Row lead={<span className="lc-st-mark"><I.laptop size={16} /></span>} title={os.Here} note="Sessions run here unless you pick another place under the message box." />
-      </Section>
       <Section
-        title="Your environments"
+        title="Your computers"
+        anchor="computers"
+        note={sessionsLine(list.find((c) => c.id === usual)?.name, os.here)}
         end={
-          <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => setAdding(true)}>
-            <I.plus size={13} />
-            Add environment
-          </button>
+          others && (
+            <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => setAdding({ way: "ssh" })}>
+              <I.plus size={14} />
+              Add a computer
+            </button>
+          )
         }
       >
-        {list.map((c) => (
+        <Row lead={<span className="lc-st-mark"><I.laptop size={16} /></span>} title={os.Here} note={thisMacLine(bots.filter((b) => !b.lives).map((b) => b.name), threads)}>
+          <span className="lc-quiet">Here</span>
+        </Row>
+        {rows.map(({ computer: c, server: s }) => c ? (
           <div key={c.id} className="lc-cmp-one" data-computer={c.id}>
-            <ComputerRow c={c} now={now} endpoints={endpoints} keys={keys} go={go} link={links[c.id]} working={workingOn(c.id, threads)} here={version} open={open === c.id} onOpen={() => setOpen(open === c.id ? null : c.id)} />
+            <ComputerRow c={c} server={s} lives={s ? livesOn(s.id) : undefined} onBots={c.ssh && (bots.length > 0 || servers.length > 0) ? () => add(c.ssh!.target, "bots") : undefined} now={now} endpoints={endpoints} keys={keys} go={go} link={links[c.id]} working={workingOn(c.id, threads)} here={version} open={open === c.id} onOpen={() => setOpen(open === c.id ? null : c.id)} />
           </div>
-        ))}
-        {!list.length && <Row title="No environments yet" note="Add your own server over SSH, or pair a bot's computer with a code." />}
+        ) : s ? (
+          <ServerRow key={s.id} s={s} link={serverLinks[s.id]?.state} error={serverLinks[s.id]?.error} bots={livesOn(s.id)} onSessions={() => add(s.target, "sessions")} />
+        ) : null)}
       </Section>
+      <Section title="Ways to add one" anchor="add" bare>
+        <Boxes>
+          <Box
+            lead={<HostTile><I.terminal size={16} /></HostTile>}
+            title="Your own server"
+            note="Any Linux machine you reach over SSH: a VPS, a box at home. Liner Code sets itself up there and links back privately, with no open port."
+            foot={
+              <span className="lc-cmp-ways">
+                <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => setAdding({ way: "ssh" })}>
+                  Add over SSH
+                </button>
+                <button type="button" className="lc-linkbtn l-focus" title={`For one you can't reach over SSH, such as the computer a cloud bot runs on: it calls ${os.here} with a one-time code`} onClick={() => setAdding({ way: "code" })}>
+                  or pair with a code
+                </button>
+              </span>
+            }
+          />
+          <Box lead={<HostTile><I.bolt size={16} /></HostTile>} title="Make me a server" note="Liner makes one on your own hosting account and sets it up. You pay the host directly." foot={<Tag tone="muted">Soon</Tag>} />
+          <Box
+            lead={<HostTile><I.cloud size={16} /></HostTile>}
+            title="Liner Cloud"
+            note="A computer from us, with models included. Nothing to set up or look after."
+            foot={
+              <span className="lc-cmp-ways">
+                <Tag tone="muted">Soon</Tag>
+                <button type="button" className="lc-linkbtn l-focus" onClick={() => openPlace("plan")}>
+                  See plans
+                </button>
+              </span>
+            }
+          />
+        </Boxes>
+      </Section>
+      <NewOnes list={list} servers={servers} hasBots={bots.length > 0 || servers.length > 0} />
       {list.length > 0 && (
-        <Section title="Where sessions run" note={`Liner Code on ${os.here}, and the computers that report to it. Each one's sessions show in the sidebar as a project of their own.`} flush>
-          <ComputerMap list={list} links={links} threads={threads} now={now} onOpen={openEnv} onAdd={() => setAdding(true)} />
+        <Section title="Where sessions run" anchor="map" note={`Liner Code on ${os.here}, and the computers that report to it. Each one's sessions show in the sidebar as a project of their own.`} flush>
+          <ComputerMap list={list} links={links} threads={threads} now={now} onOpen={openEnv} onAdd={() => setAdding({ way: "ssh" })} />
         </Section>
       )}
       <AppSessions list={list} />
-      {adding && <AddEnvironment onClose={() => setAdding(false)} onOpenEnv={openEnv} />}
+      {adding && <AddEnvironment start={adding.way} target={adding.target} use={adding.use} onClose={() => setAdding(null)} onOpenEnv={openEnv} />}
     </>
+  );
+}
+
+/** Where new ones go: Home starts on the computer named here, and New bot on the server. Each is changed there for one. With one place there is nothing to pick. */
+function NewOnes({ list, servers, hasBots }: { list: Computer[]; servers: BotServer[]; hasBots: boolean }) {
+  const sessions = useEngine((x) => x.settings.newSessionsOn);
+  const botsOn = useEngine((x) => x.settings.newBotsOn);
+  // "" is this Mac: the engine reads it as no choice.
+  const pick = (patch: { newSessionsOn: string } | { newBotsOn: string }) => void rpc("settings.save", patch).catch(fail);
+  const place = (label: string, value: string | undefined, all: { id: string; name: string }[], on: (id: string) => void) => (all.length ? <Choice label={label} value={all.some((x) => x.id === value) ? value! : ""} options={[{ value: "", label: os.Here }, ...all.map((x) => ({ value: x.id, label: x.name }))]} onPick={on} /> : <span className="lc-quiet">{os.Here}</span>);
+  return (
+    <Section title={hasBots ? "New sessions and bots" : "New sessions"} anchor="new-on">
+      <Row title="New sessions run on" note="Pick another for one session under the message box.">
+        {place("Where new sessions run", sessions, list, (id) => pick({ newSessionsOn: id }))}
+      </Row>
+      {hasBots && (
+        <Row title="New bots live on" note={`A server keeps them going with ${os.here} closed. Pick another for one bot in New bot, under Advanced.`}>
+          {place("Where new bots live", botsOn, servers, (id) => pick({ newBotsOn: id }))}
+        </Row>
+      )}
+    </Section>
+  );
+}
+
+/**
+  One of your servers, where bots live: who is on it and how its link stands. A press opens Where bots live, the pop-up that has its
+  facts, its tools' sign-ins, Update and Forget (bots/BotPlaces.tsx), so nothing about a server is set in two places.
+*/
+function ServerRow({ s, link, error, bots, onSessions }: { s: BotServer; link?: SshLink["state"]; error?: string; bots: string[]; /** Sets it up for your sessions too. */ onSessions: () => void }) {
+  const state = serverState(link);
+  return (
+    <div className="lc-st-row lc-env-row">
+      <button type="button" className="lc-env-main l-focus" title="Open where bots live" onClick={() => openBotPlaces()}>
+        <span className="lc-st-mark">
+          <I.server size={16} />
+        </span>
+        <span className="lc-st-t">
+          <b>{s.name}</b>
+          <small>
+            <span>{`Your server · keeps going with ${os.here} closed · ${bots.length ? joinNames(bots) : "no bots on it yet"}`}</span>
+          </small>
+        </span>
+      </button>
+      <span className="lc-st-c">
+        <span className="lc-env-state" title={error}>
+          <StateMark state={state.mark} size={14} />
+          {state.word}
+        </span>
+        <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" title={`Your sessions can't run on ${s.name} yet`} onClick={onSessions}>
+          Let sessions run there
+        </button>
+        <I.chevR size={14} className="lc-env-go" />
+      </span>
+    </div>
   );
 }
 
@@ -261,7 +374,7 @@ function AppSessions({ list }: { list: Computer[] }) {
   const options = [{ value: "mac", label: os.Here }, ...list.map((c) => ({ value: c.id, label: c.name })), ...(list.length ? [{ value: "ask", label: "Ask me each time" }] : [])];
   const first = list[0];
   return (
-    <Section title="Sessions from apps">
+    <Section title="Sessions from apps" anchor="app-sessions">
       {first && on === undefined && (
         <div className="lc-mcp-fix lc-cmp-offer" data-tone="warn">
           <span>
@@ -281,7 +394,9 @@ function AppSessions({ list }: { list: Computer[] }) {
         </div>
       )}
       <Row title="Sessions apps start through Liner MCP run on" note={value === "ask" ? "The bot asks you in its chat where each session should run." : `Pick the bot's computer to keep its work off ${os.here}.`}>
-        {options.length > 3 ? (
+        {options.length < 2 ? (
+          <span className="lc-quiet">{os.Here}</span>
+        ) : options.length > 3 ? (
           <Choice label="Sessions apps start run on" value={value} options={options} onPick={pick} />
         ) : (
           <Segmented size="sm" value={value} onValueChange={pick} options={options} aria-label="Sessions apps start run on" />
@@ -312,7 +427,7 @@ const TWO_COPIES_MS = 24 * 3600_000;
   as a mark and a word, Update when it runs an older Liner Code than this Mac, and its menu (Rename, Forget). A press on it
   opens under it what it may use and do. One added over SSH says how it is reached there, and has no bot to answer asks.
 */
-function ComputerRow({ c, now, endpoints, keys, go, link, working, here, open, onOpen }: { c: Computer; now: number; endpoints: Endpoint[]; keys: string[]; go: GoKeySource["source"] | null; link?: SshLink; working: number; here: string; open: boolean; onOpen: () => void }) {
+function ComputerRow({ c, server, lives, onBots, now, endpoints, keys, go, link, working, here, open, onOpen }: { c: Computer; /** The same machine as a server bots live on, and who does. */ server?: BotServer; lives?: string[]; /** Sets it up for bots too, when you have any. */ onBots?: () => void; now: number; endpoints: Endpoint[]; keys: string[]; go: GoKeySource["source"] | null; link?: SshLink; working: number; here: string; open: boolean; onOpen: () => void }) {
   const state = envState(c, link, working, now);
   // Paired with a code, the word's tip says since when it sleeps; over SSH, the link's own sentence while it isn't connected.
   const tip = c.ssh ? state.tip : stateLine(c.seenAt, now);
@@ -365,7 +480,7 @@ function ComputerRow({ c, now, endpoints, keys, go, link, working, here, open, o
               <b>{c.name}</b>
               <small>
                 <span>{reachLine(c)}</span>
-                <span>{working ? `${plural(working, "session")} working` : factsLine(c.facts)}</span>
+                <span>{[working ? `${plural(working, "session")} working` : factsLine(c.facts), ...(lives?.length ? [joinNames(lives)] : [])].join(" · ")}</span>
               </small>
             </span>
           </button>
@@ -417,6 +532,21 @@ function ComputerRow({ c, now, endpoints, keys, go, link, working, here, open, o
       )}
       {open && (
       <RowMore>
+        {server ? (
+          <SubRow title={<Said t={lives?.length ? "Bots live here too" : "Bots can live here too"} n={lives?.length ? `${joinNames(lives)}. They carry on with ${os.here} closed.` : "Move one from its page. None does yet."} />}>
+            <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => openBotPlaces()}>
+              Where bots live
+            </button>
+          </SubRow>
+        ) : (
+          onBots && (
+            <SubRow title={<Said t="Bots" n={`Set it up once more for them, and they can live here with ${os.here} closed.`} />}>
+              <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={onBots}>
+                Let bots live here
+              </button>
+            </SubRow>
+          )
+        )}
         {c.ssh && (
           <SubRow title={<Said t="Reached over SSH" n={link?.state === "offline" ? (link.error ?? `${os.Here} can't reach it now.`) : `Through a tunnel ${os.here} keeps open itself. No port is open on that computer.`} />}>
             <code className="lc-st-code">ssh {c.ssh.target}</code>

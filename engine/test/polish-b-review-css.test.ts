@@ -113,9 +113,10 @@ test("No rule fights another: the dead sheet head and foot are gone and each Set
   for (const sel of [".lc-st-place", ".lc-st-place[aria-current]", ".lc-st-place-i svg", ".lc-st-head h1", ".lc-st-paper .lc-st-group > header h2", ".lc-st-place:not([aria-current]):hover"]) {
     assert.equal(blocks(settings, sel).length, 1, `${sel} is set by more than one rule`);
   }
-  assert.equal(one(settings, ".lc-st-place", "height"), "28px");
+  // A row is the app's one-line row, 30, and a page's title 20 over its parts' 16 (the approved boards of 2026-12-22).
+  assert.equal(one(settings, ".lc-st-place", "height"), "var(--lc-row-1)");
   assert.equal(one(settings, ".lc-st-place", "font-weight"), "400");
-  assert.equal(one(settings, ".lc-st-head h1", "font-size"), "var(--lc-t-title)");
+  assert.equal(one(settings, ".lc-st-head h1", "font-size"), "var(--lc-t-page)");
   assert.equal(one(settings, ".lc-st-paper .lc-st-group > header h2", "font-size"), "13px");
   // A design's row (since 2026-12-13 two lines, From Code said on its second) is set by one rule.
   assert.equal(blocks(sheet("design/drawer.css"), ".ld-dr-row").length, 1, "a design's row has two rules");

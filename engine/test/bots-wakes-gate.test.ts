@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Item, Thread, WakeRun } from "../../contracts/src/index.ts";
 import { WAKE_FAILS_MAX, WAKE_WORK_MAX } from "../../contracts/src/index.ts";
-import { addProject, boot, fake, Gates, makeGroup, repo, tick, until } from "./bots-stand-in.ts";
+import { addProject, bootWithGroups as boot, fake, Gates, makeGroup, repo, tick, until } from "./bots-stand-in.ts";
 import { addRoutine, dueNow, ended, HOUR, MIN, rig, ROUTINE, routineOf, runsOf, wakesSent, type Rig, said } from "./bots-wakes-rig.ts";
 
 const marks = (r: Rig) => r.e.store.timeline(r.bot.threadId).filter((x): x is Extract<Item, { kind: "turn" }> => x.kind === "turn");
@@ -207,7 +207,7 @@ test("A wake waits while the bot speaks in a group chat it leads, and goes after
     if (!text.includes("Fix the login form")) return sink.text("OK.");
     await gates.wait(signal);
     sink.text("Plan soon.");
-  });
+  }, true);
   try {
     const dir = await repo();
     const p = await addProject(r.e, dir);
@@ -230,7 +230,7 @@ test("What came back to the bot's own chat is heard before a wake, and a wake go
   const r = await rig(async (text, sink) => {
     order.push(ROUTINE.test(text) ? "wake" : /group's work has come back/.test(text) ? "group" : /work you started has come back/.test(text) ? "own" : "other");
     sink.text("OK.");
-  });
+  }, true);
   try {
     const dir = await repo();
     const p = await addProject(r.e, dir);
@@ -253,7 +253,7 @@ test("What came back to the bot's own chat is heard before a wake, and a wake go
 });
 
 test("wake_quiet and wake_failed outside a wake change nothing and say so; a routine offer puts a card; none is offered in a group chat", async () => {
-  const r = await rig();
+  const r = await rig(undefined, true);
   try {
     const quiet = await r.e.bots.call(r.bot.threadId, "wake_quiet", {});
     assert.equal(quiet.isError, true);

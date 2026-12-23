@@ -1,34 +1,49 @@
 /*
-  New routine, in the app's dialog, opened by Add on a bot's Routines card: what the bot should do, a title, and When (every
-  day, every weekday or one weekday at a time, every few hours, once, or when a check says so: a build that fails, a pull
-  request that opens, or a command of your own, shown back as it will run). Under More: what happens at a plan limit, after
-  the Mac was off, and the weekly cap. Opened on a routine it changes it, with Run now and Remove. The engine has the last
-  word: what it refuses is said here, not in a toast that hides the form.
+  New routine, in the app's dialog, opened by New on a bot's Routines: what the bot should do, a title, and when it runs, one of
+  three: on a schedule (every day, every weekday or one weekday at a time, every few hours, once), when something happens (a watch:
+  a build that fails, a pull request that opens or merges, or a command of your own, shown back as it will run), or when your plan
+  starts a new week. A watch has Test now, which runs its check once and says what it saw; nothing wakes and nothing is noted. Under
+  More: what happens at a plan limit, after the Mac was off, and the weekly cap. Opened on a routine it changes it, with Run now and
+  Remove. The engine has the last word: what it refuses is said here, not in a toast that hides the form.
 */
-import { useMemo, useState } from "react";
-import type { Bot, BotRoutine } from "@contracts";
-import { WAKE_ROUTINE_WEEK } from "@contracts";
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import type { Bot, BotRoutine, CheckTest } from "@contracts";
+import { planWord, WAKE_ROUTINE_WEEK, WATCH_DAYS } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "../engine";
 import { I } from "../icons";
 import { codeProjects } from "../model";
 import { Dialog, TwoPress } from "../system";
+import { macKeys } from "../os";
 import { serverName } from "./server-words";
 import { appZone, zoned } from "./zone";
+import { testWords } from "./safety-words";
+import "./safety.css";
 import { CHECK_MINUTES, commandLine, EVERY_HOURS, formOf, isCheck, needsProject, newForm, ROUTINE_CAPS, routineWeek, splitCommand, titleFrom, tokenWords, whenOf, whenWords, type RoutineForm, type WhenPick } from "./wake-words";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-/** The When choices, in the pop-up's order: times first, then the checks. */
-const PICKS: { value: Exclude<WhenPick, "keep">; label: string }[] = [
-  { value: "daily", label: "Every day at…" },
-  { value: "weekdays", label: "Every weekday at…" },
-  { value: "weekly", label: "Every week on…" },
+/** The three ways a routine runs, and the choices under the first two. */
+type Way = "time" | "watch" | "reset";
+const TIMES: { value: WhenPick; label: string }[] = [
+  { value: "daily", label: "Every day" },
+  { value: "weekdays", label: "Every weekday" },
+  { value: "weekly", label: "Every week" },
   { value: "hours", label: "Every few hours" },
-  { value: "once", label: "Once at…" },
-  { value: "build", label: "When a build fails" },
-  { value: "pr", label: "When a pull request opens" },
-  { value: "own", label: "When my own check says so" },
+  { value: "once", label: "Once" },
 ];
+const WATCHES: { value: WhenPick; label: string }[] = [
+  { value: "build", label: "A build fails" },
+  { value: "pr", label: "A pull request opens" },
+  { value: "merged", label: "A pull request merges" },
+  { value: "own", label: "My own check says so" },
+];
+const wayOf = (pick: WhenPick, kept?: RoutineForm["kept"]): Way => (pick === "reset" ? "reset" : isCheck(pick, kept) ? "watch" : "time");
+
+/** What a schedule says under its name: when it would run, or that it is still to be picked. */
+const scheduleLine = (f: RoutineForm) => {
+  const w = whenOf(f);
+  return "missing" in w ? "Pick a time" : whenWords(w);
+};
 
 export function NewRoutine({ bot, routine, onClose }: { bot: Bot; /** The routine to change; left out, a new one. */ routine?: BotRoutine; onClose: () => void }) {
   // The store's list itself, filtered once it changes: a selector that filtered would hand back a new list on every read.
@@ -48,7 +63,13 @@ export function NewRoutine({ bot, routine, onClose }: { bot: Bot; /** The routin
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const put = (p: Partial<RoutineForm>) => (setForm((f) => ({ ...f, ...p })), setError(null));
+  const [test, setTest] = useState<{ busy: boolean; said?: CheckTest }>({ busy: false });
+  // What a test saw is of the command it ran: another one hasn't been tested.
+  const put = (p: Partial<RoutineForm>) => (setForm((f) => ({ ...f, ...p })), setError(null), setTest({ busy: false }));
+  const way = wayOf(form.pick, form.kept);
+  // Going from one way to another and back finds what was picked there.
+  const last = useRef<Record<Way, WhenPick>>({ time: way === "time" ? form.pick : "weekdays", watch: way === "watch" ? form.pick : "build", reset: "reset" });
+  last.current[way] = form.pick;
   const check = isCheck(form.pick, form.kept);
   const project = needsProject(form.pick, form.kept);
   const when = whenOf(form);
@@ -68,6 +89,16 @@ export function NewRoutine({ bot, routine, onClose }: { bot: Bot; /** The routin
     void call.then(
       () => onClose(),
       (e: Error) => (setBusy(false), setError(e.message)),
+    );
+  };
+  const testNow = () => {
+    if ("missing" in when) return setError(when.missing);
+    if (when.kind !== "check") return;
+    if (project && !projectId) return setError("Pick the project it looks at.");
+    setTest({ busy: true });
+    void rpc("bots.testCheck", { botId: bot.id, command: when.command, ...(projectId ? { projectId } : {}) }).then(
+      (said) => setTest({ busy: false, said }),
+      (e: Error) => (setTest({ busy: false }), setError(e.message)),
     );
   };
   const runNow = () => {
@@ -93,7 +124,7 @@ export function NewRoutine({ bot, routine, onClose }: { bot: Bot; /** The routin
       width={440}
       className="lc-newroutine"
       // Add stays on once there is something to do, so a press says what else is missing rather than a button that just won't.
-      primary={{ label: routine ? "Save" : "Add", onClick: go, disabled: busy || !what.trim() }}
+      primary={{ label: routine ? "Save" : "Save routine", onClick: go, disabled: busy || !what.trim() }}
       aside={
         routine ? (
           <span className="lc-wr-aside">
@@ -118,19 +149,51 @@ export function NewRoutine({ bot, routine, onClose }: { bot: Bot; /** The routin
           Title
         </label>
         <input id="lc-wr-title" className="lc-nb-in l-focus" value={shownTitle} maxLength={60} autoComplete="off" placeholder="Morning note" onChange={(e) => (setTitle(e.target.value), setTitled(true), setError(null))} />
-        <div className="lc-nb-box">
-          <label className="lc-nb-row">
-            <span className="lc-nb-rk">When</span>
-            <span className="lc-grow" />
-            <select className="lc-wr-sel l-focus" value={form.pick} onChange={(e) => put({ pick: e.target.value as WhenPick })}>
-              {form.kept && <option value="keep">{whenWords(form.kept)}</option>}
-              {PICKS.map((p) => (
-                <option key={p.value} value={p.value}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-          </label>
+        <span className="lc-nb-l" id="lc-wr-when">
+          When it runs
+        </span>
+        <div className="lc-nb-box lc-sf-ways" role="radiogroup" aria-labelledby="lc-wr-when">
+          {(
+            [
+              ["time", <I.clock size={16} />, "On a schedule", scheduleLine(way === "time" ? form : { ...form, pick: last.current.time })],
+              ["watch", <I.eye size={16} />, "When something happens", `It checks, and wakes ${bot.name} only then`],
+              ["reset", <I.refresh size={16} />, "When your plan starts a new week", "For big jobs"],
+            ] as [Way, ReactNode, string, string][]
+          ).filter(([id]) => id !== "reset" || way === "reset" || planWord(bot.agent) !== undefined).map(([id, icon, name, note]) => (
+            <label key={id} className="lc-sf-way">
+              <input type="radio" name="lc-wr-way" className="l-sr-only" checked={way === id} onChange={() => put({ pick: last.current[id] })} />
+              <span className="lc-wr-ic">{icon}</span>
+              <span className="lc-bp-tw">
+                <span className="lc-bp-tn">{name}</span>
+                <span className="lc-bp-ts">{note}</span>
+              </span>
+              {way === id && <I.check size={14} />}
+            </label>
+          ))}
+        </div>
+        {way === "watch" && <span className="lc-nb-l">What to watch</span>}
+        <div className="lc-nb-box" data-after={way !== "watch" || undefined}>
+          {way !== "reset" && (
+            <label className="lc-nb-row">
+              <span className="lc-nb-rk">{way === "watch" ? "Watch for" : "Repeats"}</span>
+              <span className="lc-grow" />
+              <select className="lc-wr-sel l-focus" value={form.pick} onChange={(e) => put({ pick: e.target.value as WhenPick })}>
+                {form.kept && wayOf("keep", form.kept) === way && <option value="keep">{whenWords(form.kept)}</option>}
+                {(way === "watch" ? WATCHES : TIMES).map((p) => (
+                  <option key={p.value} value={p.value}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {form.pick === "merged" && (
+            <label className="lc-nb-row">
+              <span className="lc-nb-rk">Pull request</span>
+              <span className="lc-grow" />
+              <input className="lc-wr-sel lc-sf-num l-focus" inputMode="numeric" value={form.pr ?? ""} autoComplete="off" placeholder="#42" onChange={(e) => put({ pr: e.target.value })} />
+            </label>
+          )}
           {form.pick === "weekly" && (
             <label className="lc-nb-row">
               <span className="lc-nb-rk">On</span>
@@ -179,7 +242,7 @@ export function NewRoutine({ bot, routine, onClose }: { bot: Bot; /** The routin
               <input id="lc-wr-cmd" className="lc-nb-in lc-mono l-focus" value={form.command} autoComplete="off" spellCheck={false} placeholder="npm run check-deps" onChange={(e) => put({ command: e.target.value })} />
               {argv.length > 0 && (
                 <p className="lc-nb-hint">
-                  Runs as <code className="lc-mono">{commandLine(argv)}</code>, with no shell, for a minute at most. Printing nothing, [], {"{}"} or {'{"wakeAgent": false}'} means nothing happened.
+                  Runs as <code className="lc-mono">{commandLine(argv)}</code>, with no shell, for a minute at most. Printing nothing, [], {"{}"} or {'{"wakeAgent": false}'} means nothing happened.{macKeys && !runsOn ? " It can read the project and not change it: use git ls-remote in place of git fetch." : ""}
                 </p>
               )}
             </div>
@@ -203,7 +266,7 @@ export function NewRoutine({ bot, routine, onClose }: { bot: Bot; /** The routin
             <label className="lc-nb-row">
               <span className="lc-nb-rk">Project</span>
               <span className="lc-grow" />
-              <select className="lc-wr-sel l-focus" value={projectId} aria-invalid={(project && !projectId) || undefined} onChange={(e) => (setProjectId(e.target.value), setError(null))}>
+              <select className="lc-wr-sel l-focus" value={projectId} aria-invalid={(project && !projectId) || undefined} onChange={(e) => (setProjectId(e.target.value), setError(null), setTest({ busy: false }))}>
                 <option value="">{project ? "Pick one" : "None"}</option>
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -212,6 +275,14 @@ export function NewRoutine({ bot, routine, onClose }: { bot: Bot; /** The routin
                 ))}
               </select>
             </label>
+          )}
+          {check && !("missing" in when) && when.kind === "check" && (
+            <div className="lc-nb-row lc-sf-every">
+              <span className="lc-bp-tw">
+                <span className="lc-nb-rk">Checks again</span>
+                <span className="lc-bp-ts">{when.once ? `After 15, 30, 60, 120 and 240 minutes, then every 4 hours. Stops at the first report or after ${WATCH_DAYS} days.` : `Every ${when.minutes === 60 ? "hour" : when.minutes > 60 && when.minutes % 60 === 0 ? `${when.minutes / 60} hours` : `${when.minutes} minutes`}. The first look only notes what is there.`}</span>
+              </span>
+            </div>
           )}
           <button type="button" className="lc-nb-row lc-nb-adv l-focus" aria-expanded={more} onClick={() => setMore(!more)}>
             <span className="lc-nb-rk">More</span>
@@ -251,6 +322,15 @@ export function NewRoutine({ bot, routine, onClose }: { bot: Bot; /** The routin
             </div>
           )}
         </div>
+        {check && (
+          <div className="lc-sf-test" role="status">
+            <I.play size={14} />
+            <span>{test.busy ? "Checking…" : test.said ? testWords(test.said, bot.name, !("missing" in when) && when.kind === "check" && when.once === true) : `See what it finds now. ${bot.name} isn't woken.`}</span>
+            <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={test.busy} onClick={testNow}>
+              Test now
+            </button>
+          </div>
+        )}
         {check && (runsOn ? <p className="lc-nb-hint">Runs on {runsOn}: checks run there without a model, so watching costs nothing.</p> : <p className="lc-nb-hint">Checks run on this Mac without a model, so watching costs nothing.</p>)}
         {error && (
           <p className="lc-nb-hint" data-k="warn" role="alert">

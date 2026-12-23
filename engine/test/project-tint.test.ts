@@ -52,13 +52,12 @@ test("White letters read on every project colour, 4.5 to 1 or more, in the light
   assert.match(tile, /color: #fff;/);
 });
 
-test("Every project tile in the Code face takes its colour from the project, never the accent: the sidebar, its card, the session's header and Home's chip", () => {
+test("Every project tile in the Code face takes its colour from the project, never the accent: the sidebar, its card and Home's chip", () => {
   // No rule paints a project tile in the accent.
   for (const m of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) if (/lc-crumb-tile|lc-home-tile/.test(m[1])) assert.doesNotMatch(m[2], /--lc-act\b/, `"${m[1].trim()}" paints a project's tile in the accent`);
   // Each drawn tile is handed the project's colour, or is the grey one.
-  const session = read("Session.tsx");
-  // Both draw the one ProjectMark (2026-12-18), as the sidebar's Look has it, in the project's colour as a folder and as letters.
-  assert.equal(session.match(/<ProjectMark id=\{project\.id\} name=\{project\.name\} className="lc-crumb-tile" open \/>/g)?.length, 2);
+  // One ProjectMark (2026-12-18), as the sidebar's Look has it, in the project's colour as a folder and as letters. The session's
+  // header names its project in grey words with no tile since the redesign (2026-12-22).
   const mark = read("ProjectMark.tsx");
   assert.match(mark, /const tint = \{ "--lc-tile": projectTint\(id\) \} as CSSProperties;/);
   assert.equal(mark.match(/style=\{tint\}/g)?.length, 2);

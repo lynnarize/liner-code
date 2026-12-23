@@ -1,0 +1,278 @@
+/* Import bots (ImportBots.tsx), in the small pop-up New bot has (newbot.css). */
+.lc-bim .lc-dlg-head {
+  min-height: 44px;
+}
+.lc-bim .lc-nb-back > span {
+  outline: 0;
+}
+.lc-bim .lc-nb-back[data-first] {
+  margin-left: 0;
+}
+.lc-bim .lc-dlg-body {
+  gap: 0;
+  padding: 8px 12px 6px;
+  max-height: min(640px, calc(100dvh - 180px));
+}
+.lc-bim .lc-dlg-foot {
+  padding: 8px 16px 14px;
+}
+/* With nothing to press at its foot, the pop-up ends on its last line. */
+.lc-bim .lc-dlg-foot:not(:has(button)) {
+  display: none;
+}
+.lc-bim:not(:has(.lc-dlg-foot button)) .lc-dlg-body {
+  padding-bottom: 12px;
+}
+.lc-bim-lead {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 6px 12px;
+  font-size: var(--lc-t-ui);
+  line-height: 19px;
+  color: var(--l-ink-2);
+}
+.lc-bim-lead > b {
+  font-size: var(--lc-t-title);
+  font-weight: 600;
+  color: var(--l-ink);
+}
+.lc-bim-lead > p {
+  margin: 0;
+}
+.lc-bim-srcs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lc-bim-src {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--lc-r-card);
+  background: none;
+  box-shadow: var(--lc-card-ring);
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  line-height: var(--lc-lh-ui);
+  color: var(--l-ink);
+  text-align: left;
+  cursor: pointer;
+}
+.lc-bim-src:disabled {
+  cursor: default;
+}
+/* A computer that only runs sessions: listed, with nothing to press. */
+.lc-bim-src[data-still] {
+  color: var(--l-ink-2);
+  cursor: default;
+}
+.lc-bim-src .lc-bs-nm {
+  font-weight: 500;
+}
+.lc-bim-ic {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--lc-r-row);
+  background: var(--l-wash);
+  color: var(--l-ink-2);
+}
+.lc-bim-n {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: var(--lc-r-pill);
+  background: color-mix(in oklab, var(--l-ok) 14%, transparent);
+  font-size: var(--lc-t-tag);
+  line-height: 16px;
+  color: color-mix(in oklab, var(--l-ok) 78%, var(--l-ink));
+}
+.lc-bim-foot {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 12px 6px 0;
+  font-size: var(--lc-t-meta);
+  line-height: 17px;
+  color: var(--l-ink-3);
+}
+.lc-bim-foot > svg {
+  flex: none;
+  margin-top: 1px;
+}
+.lc-bim-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0 6px;
+  list-style: none;
+}
+.lc-bim-step {
+  display: flex;
+  gap: 12px;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink);
+}
+.lc-bim-step .lc-bs-nm {
+  font-weight: 500;
+}
+.lc-bim-step .lc-btn {
+  align-self: flex-start;
+  margin-top: 8px;
+}
+.lc-bim-no {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--l-ink);
+  font-size: var(--lc-t-tag);
+  font-weight: 600;
+  color: var(--lc-paper);
+}
+.lc-bim-bots,
+.lc-bim-made {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lc-bim-bot {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 6px;
+  font-size: var(--lc-t-ui);
+}
+.lc-bim-bot > .lc-tick {
+  margin-top: 7px;
+}
+.lc-bim-bot[data-off] > :is(.lc-face, .lc-bim-x) {
+  opacity: 0.55;
+}
+/* One that can't be picked now says why, in full ink. */
+.lc-bim-bot[data-held] > .lc-bim-x {
+  opacity: 1;
+}
+.lc-bim-bot[data-held] > .lc-bim-x > :is(.lc-bim-nm, .lc-bim-parts) {
+  opacity: 0.55;
+}
+.lc-bim-x {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.lc-bim-nm {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--l-ink);
+}
+.lc-bim-nm > b {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.lc-bim-nm > span {
+  flex: none;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-bim-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.lc-bim-x .lc-nb-what {
+  max-height: 260px;
+  margin-top: 6px;
+}
+/* What the file says for itself: its writer's words, set in from Liner's. */
+.lc-bim-said {
+  margin: 6px 0 0;
+  padding: 2px 0 2px 10px;
+  border-left: 2px solid var(--lc-line2);
+  font-size: var(--lc-t-meta);
+  line-height: 17px;
+  color: var(--l-ink-3);
+}
+.lc-bim-said > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.lc-bim-said b {
+  font-weight: 500;
+}
+.lc-bim-note {
+  margin: 4px 0 0;
+  font-size: var(--lc-t-meta);
+  line-height: 17px;
+  color: var(--l-ink-3);
+}
+.lc-bim-with {
+  padding: 0 6px;
+}
+.lc-bim-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 12px 6px 0;
+  padding: 10px 12px;
+  border-radius: var(--lc-r-row);
+  background: var(--l-wash);
+  font-size: var(--lc-t-meta);
+  line-height: 17px;
+  color: var(--l-ink-3);
+}
+.lc-bim-left > b {
+  font-weight: 500;
+  color: var(--l-ink-2);
+}
+.lc-bim-made > li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 6px;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink);
+}
+.lc-bim-made b {
+  font-weight: 500;
+}
+/* The ways on under a bot whose move stopped, and under a computer that didn't answer. */
+.lc-bim-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 2px;
+}
+.lc-bim-lead + .lc-bim-acts {
+  margin: 0 6px;
+}
+/* Its buttons keep the step's own space over them. */
+.lc-bim-step .lc-bim-acts {
+  margin: 0;
+}
+/* Show me how: the whole way, all in sight. */
+.lc-bim-how {
+  gap: 8px;
+  max-height: none;
+  padding-left: 28px;
+}
+.lc-bim-err:empty {
+  display: none;
+}
+@media (hover: hover) {
+  .lc-bim-src:not(:disabled, [data-still]):hover {
+    background: var(--l-wash);
+  }
+}

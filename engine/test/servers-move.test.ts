@@ -36,6 +36,9 @@ async function rig(f: FakeServer, o: { serverBots?: boolean } = {}) {
       env: f.env,
       move: mac,
       ownEpoch: (id) => ((b) => (b && !b.lives ? (b.epoch ?? 0) : undefined))(mac.bot(id)),
+      epochOf: (id) => mac.bot(id)?.epoch,
+      livesAt: (id) => ((l) => (l?.state === "gone" ? l.on : undefined))(mac.bot(id)?.lives),
+      heldFor: (on) => Object.values(mac.read().bots).filter((b) => b.lives?.on === on).map((b) => ({ id: b.id, name: b.name })),
       emit: (e) => {
         if (e.type !== "server.move") return;
         steps.push(e.move.step);
@@ -341,4 +344,248 @@ test("A bot already moving can't start another move, and its server can't be for
   assert.equal(plan.can, false);
   await assert.rejects(r.s.move({ botId: "b2", serverId: r.id, dir: "to" }), /./);
   assert.throws(() => r.s.forget({ id: r.id }), /A move with harbor is under way/);
+});
+
+for (const first of ["keepHere", "retryMove"] as const)
+  test(`Keep it here and Try again at once never leave a bot awake on both computers: one of them settles the move and the other is refused (${first} first)`, async (t) => {
+    const f = fakeServerSsh();
+    const r = await rig(f);
+    t.after(() => (r.s.stop(), f.cleanup()));
+    dropAnswer(f.liner, "move.adopt", "before");
+    const m = await r.s.move({ botId: "b3", serverId: r.id, dir: "to" });
+    assert.equal((await settled(r.s, m.id)).at, "adopt");
+    const second = first === "keepHere" ? "retryMove" : "keepHere";
+    const [a, b] = await Promise.allSettled([r.s[first]({ id: m.id }), r.s[second]({ id: m.id })]);
+    assert.equal(a.status, "fulfilled", a.status === "rejected" ? String(a.reason) : "");
+    assert.match(b.status === "rejected" ? String(b.reason) : "", /being settled already/);
+    r.check("after both");
+    assert.deepEqual(r.violations, []);
+    assert.equal(r.mac.awake().includes("b3") !== r.srv.awake().includes("b3"), true, "awake on exactly one");
+    assert.equal(r.s.moves().find((x) => x.id === m.id)?.step, first === "keepHere" ? "failed" : "done");
+  });
+
+test("A server put back from a backup is told to hold its old copy of a bot that lives on this Mac, and until it has, the list of servers says it runs there too", async (t) => {
+  const f = fakeServerSsh();
+  const r = await rig(f, { serverBots: true });
+  t.after(() => (r.s.stop(), f.cleanup()));
+  const backup = readFileSync(r.srv.file, "utf8");
+  const m = await r.s.move({ botId: "b3", serverId: r.id, dir: "from" });
+  assert.equal((await settled(r.s, m.id)).step, "done");
+  const kept = () => r.s.list().servers.find((x) => x.id === r.id)?.twice;
+  // An engine there from before it could be told.
+  const rpc = r.s.rpcVia.bind(r.s);
+  let deaf = true;
+  r.s.rpcVia = (id, method, ...rest) => (deaf && method === "move.freeze" ? Promise.reject(new Error("No such method: move.freeze")) : rpc(id, method, ...rest));
+  writeFileSync(r.srv.file, backup);
+  assert.ok(r.srv.awake().includes("b3"), "its old copy is awake there again");
+  assert.equal((await r.s.bots({ id: r.id })).some((b) => b.id === "b3"), false);
+  assert.deepEqual(kept(), [{ id: "b3", kind: "old" }]);
+  // Asked again by itself, with no window open.
+  deaf = false;
+  await until(() => !r.srv.awake().includes("b3"), 10_000, "the old copy to be held");
+  assert.equal((await r.s.bots({ id: r.id })).some((b) => b.id === "b3"), false);
+  assert.equal(kept(), undefined, "nothing left to say");
+  assert.ok(r.mac.awake().includes("b3"));
+});
+
+test("A copy on a server with a higher number than this Mac's is said and never held by itself, and a move that holds nothing there marks nothing gone", async (t) => {
+  const f = fakeServerSsh();
+  const r = await rig(f);
+  t.after(() => (r.s.stop(), f.cleanup()));
+  const there = r.srv.read();
+  there.bots.b3 = { ...r.mac.read().bots.b3, epoch: 9 };
+  r.srv.write(there);
+  await r.s.bots({ id: r.id });
+  assert.deepEqual(r.s.list().servers[0].twice, [{ id: "b3", kind: "newer" }]);
+  assert.ok(r.srv.awake().includes("b3"));
+  assert.throws(() => r.srv.gone({ moveId: "mv_none" }), /Nothing is held here/);
+});
+
+test("A name another bot on the server has is found before anything is held, on the way there as on the way back", async (t) => {
+  const f = fakeServerSsh();
+  const r = await rig(f);
+  t.after(() => (r.s.stop(), f.cleanup()));
+  const there = r.srv.read();
+  there.bots.x9 = { ...r.mac.read().bots.b3, id: "x9", name: "cy" };
+  r.srv.write(there);
+  const plan = await r.s.planMove({ botId: "b3", serverId: r.id, dir: "to" });
+  assert.equal(plan.can, false);
+  assert.equal(plan.why, "You have a bot called cy on harbor already. Rename one of them first, then move.");
+  await assert.rejects(r.s.move({ botId: "b3", serverId: r.id, dir: "to" }), /called cy on harbor already/);
+  assert.ok(r.mac.awake().includes("b3"));
+});
+
+/** The server gone for good: no ssh reaches it and no engine runs there. */
+async function dead(f: FakeServer, s: Servers, id: string) {
+  f.set({ fail: "unreachable" });
+  f.killEngine();
+  await until(() => !s.connected(id), 10_000, "the tunnel to be gone");
+}
+const added = async (s: Servers, target: string) => {
+  const { runId } = s.add({ target });
+  const run = await until(() => ((r: ServerRun) => (r.serverId || r.problem ? r : undefined))(s.run({ runId })), 30_000, "the run");
+  assert.ok(run.serverId, run.problem?.message);
+  return run.serverId;
+};
+
+test("Keep it here whose answer is lost is finished by Try again, the bot is awake on the server alone, and it can move again", async (t) => {
+  const f = fakeServerSsh();
+  const r = await rig(f, { serverBots: true });
+  t.after(() => (r.s.stop(), f.cleanup()));
+  r.mac.failNext("adopt");
+  const m = await r.s.move({ botId: "b3", serverId: r.id, dir: "from" });
+  assert.equal((await settled(r.s, m.id)).at, "adopt");
+  dropAnswer(f.liner, "move.keep", "after");
+  await assert.rejects(r.s.keepHere({ id: m.id }), /can't be reached to wake the bots again/);
+  const kept = r.s.moves().find((x) => x.id === m.id)!;
+  assert.deepEqual([kept.step, kept.at, kept.keeping, kept.unanswered], ["stuck", "adopt", true, true], "saved, so whatever comes next finishes it");
+  await until(() => r.s.connected(r.id), 10_000, "the server to answer again");
+  const done = await r.s.retryMove({ id: m.id });
+  assert.equal(done.step, "failed");
+  assert.match(done.error ?? "", /^Kept on harbor/);
+  assert.deepEqual([r.mac.awake(), r.srv.awake().includes("b3")], [[], true]);
+  const again = await r.s.move({ botId: "b3", serverId: r.id, dir: "from" });
+  assert.equal((await settled(r.s, again.id)).step, "done");
+  assert.deepEqual(r.violations, []);
+});
+
+test("Keep it here whose answer is lost is finished by a restart of this engine", async (t) => {
+  const f = fakeServerSsh();
+  const r = await rig(f, { serverBots: true });
+  r.mac.failNext("adopt");
+  const m = await r.s.move({ botId: "b3", serverId: r.id, dir: "from" });
+  await settled(r.s, m.id);
+  dropAnswer(f.liner, "move.keep", "after");
+  await assert.rejects(r.s.keepHere({ id: m.id }));
+  r.s.stop();
+  const s = r.make();
+  t.after(() => (s.stop(), f.cleanup()));
+  s.start();
+  await until(() => s.moves().find((x) => x.id === m.id)?.step === "failed", 15_000, "the move to end as kept");
+  assert.deepEqual([r.mac.awake(), r.srv.awake().includes("b3")], [[], true]);
+});
+
+test("A move whose source holds nothing for it any more ends as kept where the source runs the bot, and wakes the only copy where it doesn't have it", async () => {
+  for (const has of [true, false]) {
+    const f = fakeServerSsh();
+    const r = await rig(f, { serverBots: true });
+    try {
+      const backup = r.srv.read();
+      dropAnswer(f.liner, "move.gone", "before");
+      const m = await r.s.move({ botId: "b3", serverId: r.id, dir: "from" });
+      assert.equal((await settled(r.s, m.id)).at, "confirm");
+      // The server is put back from before the move, or set up afresh.
+      r.srv.write(has ? backup : { bots: {}, adopted: {} });
+      await until(() => r.s.connected(r.id), 10_000, "the server to answer again");
+      const end = await r.s.retryMove({ id: m.id });
+      r.check("after Try again");
+      assert.deepEqual(r.violations, []);
+      if (has) {
+        assert.equal(end.step, "failed");
+        assert.equal(end.error, "Kept on harbor.");
+        assert.equal(r.mac.bot("b3"), undefined, "the copy that never woke is let go");
+        assert.ok(r.srv.awake().includes("b3"));
+      } else {
+        assert.equal(end.step, "done");
+        assert.deepEqual(r.mac.awake(), ["b3"]);
+      }
+    } finally {
+      r.s.stop();
+      f.cleanup();
+    }
+  }
+});
+
+test("A dead server is forgotten anyway once each bot has its pick: woken here with a higher number or deleted, and nothing stands in the way", async (t) => {
+  const f = fakeServerSsh();
+  const r = await rig(f);
+  t.after(() => (r.s.stop(), f.cleanup()));
+  const m = await r.s.move({ botId: "b1", serverId: r.id, dir: "to" });
+  assert.equal((await settled(r.s, m.id)).step, "done");
+  await assert.rejects(async () => r.s.forget({ id: r.id, anyway: true, bots: { b1: "here", b2: "here" } }), /harbor answers/, "not while it answers");
+  // And one stuck on its way there.
+  dropAnswer(f.liner, "move.adopt", "after");
+  const stuck = await r.s.move({ botId: "b3", serverId: r.id, dir: "to" });
+  assert.equal((await settled(r.s, stuck.id)).step, "stuck");
+  await dead(f, r.s, r.id);
+  await assert.rejects(async () => r.s.forget({ id: r.id, anyway: true, bots: { b1: "here" } }), /Say first what becomes of Bo, Cy|Say first what becomes of Cy, Bo/);
+  assert.deepEqual(r.mac.awake(), [], "nothing done before every pick is in");
+  await r.s.forget({ id: r.id, anyway: true, bots: { b1: "here", b2: "delete", b3: "here" } });
+  assert.deepEqual(r.mac.awake(), ["b1", "b3"]);
+  assert.equal(r.mac.bot("b2"), undefined);
+  assert.ok((r.mac.bot("b1").epoch ?? 0) > (r.srv.bot("b1").epoch ?? 0), "above the copy there");
+  assert.deepEqual([r.s.list().servers.length, r.s.moves().find((x) => x.id === stuck.id)?.step], [0, "forced"]);
+
+  // It lives after all and is added anew: its copies are old ones, held, but for the one deleted here, which is a bot of that server's.
+  f.set({ fail: undefined });
+  startEngine(f);
+  const id = await added(r.s, "harbor");
+  assert.notEqual(id, r.id);
+  await until(async () => (await r.s.bots({ id })) && !r.srv.awake().includes("b1"), 10_000, "the old copies to be held");
+  assert.deepEqual([r.srv.awake(), r.mac.awake()], [["b2"], ["b1", "b3"]]);
+});
+
+test("Forget it anyway takes a stuck move back and a take-back the server never heard of with it, and wakes what this Mac was given of a bot made there", async (t) => {
+  const f = fakeServerSsh();
+  const r = await rig(f, { serverBots: true });
+  t.after(() => (r.s.stop(), f.cleanup()));
+  r.mac.failNext("adopt");
+  const m = await r.s.move({ botId: "b3", serverId: r.id, dir: "from" });
+  assert.equal((await settled(r.s, m.id)).at, "adopt");
+  r.mac.failNext("adopt");
+  const b = await r.s.move({ botId: "b1", serverId: r.id, dir: "from" });
+  assert.equal((await settled(r.s, b.id)).at, "adopt");
+  await dead(f, r.s, r.id);
+  assert.equal((await r.s.takeBack({ id: b.id })).step, "forced");
+  assert.throws(() => r.s.forget({ id: r.id }), /under way|still has to hear/, "the usual way is refused");
+  await assert.rejects(async () => r.s.forget({ id: r.id, anyway: true }), /Say first what becomes of Cy/);
+  await r.s.forget({ id: r.id, anyway: true, bots: { b3: "here" } });
+  assert.deepEqual(r.mac.awake(), ["b1", "b2", "b3"]);
+  assert.equal(r.s.list().servers.length, 0);
+});
+
+test("The same server added under a new address keeps its one entry, and its bots can come back from it", async (t) => {
+  const f = fakeServerSsh();
+  const r = await rig(f);
+  t.after(() => (r.s.stop(), f.cleanup()));
+  const m = await r.s.move({ botId: "b3", serverId: r.id, dir: "to" });
+  assert.equal((await settled(r.s, m.id)).step, "done");
+  assert.equal(await added(r.s, "me@10.0.0.9"), r.id, "known by its key");
+  assert.deepEqual(r.s.list().servers.map((x) => [x.id, x.name, x.target]), [[r.id, "harbor", "me@10.0.0.9"]]);
+  await until(() => r.s.connected(r.id), 10_000, "the tunnel at the new address");
+  const back = await r.s.move({ botId: "b3", serverId: r.id, dir: "from" });
+  assert.equal((await settled(r.s, back.id)).step, "done");
+  assert.ok(r.mac.awake().includes("b3"));
+});
+
+for (const use of ["there", "here"] as const)
+  test(`A bot with a newer copy on a server doesn't move there, and your pick leaves one awake (${use})`, async (t) => {
+    const f = fakeServerSsh();
+    const r = await rig(f);
+    t.after(() => (r.s.stop(), f.cleanup()));
+    r.srv.write({ bots: { b3: { id: "b3", name: "Cy", epoch: 9e15 } }, adopted: {} });
+    const plan = await r.s.planMove({ botId: "b3", serverId: r.id, dir: "to" });
+    assert.equal(plan.can, false);
+    assert.match(plan.why ?? "", /A newer copy of Cy runs on harbor\. Open Cy's chat to pick/);
+    assert.ok(r.mac.awake().includes("b3") && r.srv.awake().includes("b3"), "both, until you pick");
+    await r.s.settle({ id: r.id, botId: "b3", use });
+    assert.deepEqual([r.mac.awake().includes("b3"), r.srv.awake().includes("b3")], use === "here" ? [true, false] : [false, true]);
+    assert.equal(r.s.list().servers[0].twice, undefined);
+    if (use === "there") await assert.rejects(r.s.settle({ id: r.id, botId: "b3", use }), /doesn't live on this Mac/);
+    // And it still moves, the way it now can.
+    const m = await r.s.move({ botId: "b3", serverId: r.id, dir: use === "there" ? "from" : "to" });
+    assert.equal((await settled(r.s, m.id)).step, "done");
+  });
+
+test("The copy here of a bot its server doesn't have any more wakes on your press, and not while that server runs it", async (t) => {
+  const f = fakeServerSsh();
+  const r = await rig(f);
+  t.after(() => (r.s.stop(), f.cleanup()));
+  const m = await r.s.move({ botId: "b3", serverId: r.id, dir: "to" });
+  assert.equal((await settled(r.s, m.id)).step, "done");
+  await assert.rejects(r.s.wakeHere({ botId: "b3" }), /Cy lives on harbor/);
+  r.srv.write({ bots: {}, adopted: {} });
+  await r.s.wakeHere({ botId: "b3" });
+  assert.ok(r.mac.awake().includes("b3"));
+  await assert.rejects(r.s.wakeHere({ botId: "b3" }), /no copy of that bot here to wake/, "once");
 });

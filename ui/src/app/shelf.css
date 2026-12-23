@@ -2,6 +2,12 @@
   The Library's and Add-ons' shared parts (shelf.tsx): one large title, quiet text tabs, plates that things stand on, and open
   rows on hairlines. The app's tokens only. Nothing here moves but a thing lifting 3px off its plate under the pointer.
 */
+/* The page's one main button is ink here, an add-on's page too: red is Send's. */
+.lc-shelf,
+.lc-ao-page {
+  --lc-act: var(--l-ink);
+  --lc-act-ink: var(--lc-paper);
+}
 .lc-shelf-top {
   flex: none;
 }
@@ -24,7 +30,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 36px;
+  height: 36px;
 }
 .lc-shelf-head > h1 {
   margin: 0;
@@ -111,6 +117,19 @@
   .lc-shelf-tab:hover {
     color: var(--l-ink);
   }
+}
+
+/* A menu that narrows the list: the tabs' look, at the row's end, its words on the column's edge. */
+.lc-shelf-pick {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--l-ink-2);
+}
+.lc-shelf-tabs > .lc-shelf-pick:last-child,
+.lc-shelf-tabs > :last-child > .lc-shelf-pick {
+  margin-right: -13px;
 }
 
 /* The plates. */
@@ -283,7 +302,7 @@
 .lc-shelf-rowpress {
   display: grid;
   flex: 1;
-  grid-template-columns: 56px minmax(0, 1fr) 160px 92px;
+  grid-template-columns: 56px minmax(0, 1fr) 160px;
   align-items: center;
   gap: 16px;
   min-width: 0;
@@ -346,7 +365,49 @@
     color: var(--l-ink);
   }
 }
-/* A part of the page under its own name ("Try asking for"). */
+/* A row's second line can start with the small face of the bot that made it. */
+.lc-shelf-sub > .lc-face {
+  display: inline-block;
+  margin-right: 5px;
+  vertical-align: -3px;
+}
+/* A part of the page under its own name ("Try asking for"), and one with a way to the rest of it at its end ("Find more"). */
+.lc-shelf-sech {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.lc-shelf-sech > h2 {
+  margin: 0;
+  font-size: var(--lc-t-read);
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-shelf-find-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  margin-right: -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--lc-r-pill);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-2);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .lc-shelf-find-more:hover {
+    color: var(--l-ink);
+  }
+}
+.lc-shelf-sech + .lc-shelf-rows {
+  margin-top: 10px;
+}
 .lc-shelf-sec {
   margin-top: 40px;
 }
@@ -367,16 +428,13 @@
   color: var(--l-ink-3);
 }
 
-/* A narrow paper (a side panel open, a small window): two plates, then one, and the rows keep only their date. */
+/* A narrow paper (a side panel open, a small window): two plates, then one, and a row's end takes less. */
 @container lc-shelf (max-width: 720px) {
   .lc-shelf-plates {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .lc-shelf-rowpress {
-    grid-template-columns: 56px minmax(0, 1fr) 92px;
-  }
-  .lc-shelf-fact:not(:last-child) {
-    display: none;
+    grid-template-columns: 56px minmax(0, 1fr) 104px;
   }
 }
 @container lc-shelf (max-width: 440px) {

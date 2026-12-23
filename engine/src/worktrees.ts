@@ -2,12 +2,15 @@
   The worktrees Liner Code makes for sessions: their submodules checked out, put back when a
   session comes back to one that's gone, and let go only when nothing in them would be lost.
 */
+import { NO_HOOKS } from "./land.ts";
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { lookChanged } from "./checkpoints.ts";
 import { run } from "./exec.ts";
+import { unsureOf, type Whose } from "./own-git.ts";
 
 /**
   The folder worktrees go in, from the "Where worktrees live" setting: a leading ~ is the home folder, as the field's own
@@ -77,16 +80,16 @@ export function worktreeHookPath(root: string): string | null {
 }
 
 // Nothing here can wait on a password prompt nobody sees.
-const git = (cwd: string, args: string[], timeout = 120000) => run("git", args, { cwd, timeout, input: "", env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
+const git = (cwd: string, args: string[], timeout = 120000, whose?: Whose) => run("git", args, { cwd, timeout, input: "", env: { ...process.env, GIT_TERMINAL_PROMPT: "0" }, git: whose });
 const lastLine = (r: { stdout: string; stderr: string }) => (r.stderr || r.stdout).trim().split("\n").pop()?.replace(/^(?:fatal|error):\s*/, "");
 
 /**
   A new worktree's submodules, which `git worktree add` leaves empty: the project's tools or source
   may be in them. Returns what went wrong, or null.
 */
-export async function submodules(root: string): Promise<string | null> {
+export async function submodules(root: string, whose?: "full"): Promise<string | null> {
   if (!existsSync(join(root, ".gitmodules"))) return null;
-  const r = await git(root, ["submodule", "update", "--init"], 10 * 60_000);
+  const r = await git(root, ["submodule", "update", "--init"], 10 * 60_000, whose);
   return r.code === 0 ? null : lastLine(r) || "git submodule update failed";
 }
 
@@ -99,12 +102,16 @@ export async function localChanges(root: string): Promise<string | null> {
   if (r.code !== 0) return `git couldn't read what's in it (${lastLine(r) || `exit ${r.code}`})`;
   const rec = r.stdout.split("\0").filter(Boolean);
   let count = 0;
+  const changed: string[] = [];
   for (let i = 0; i < rec.length; i++) {
     count++;
+    if (/M/.test(rec[i].slice(0, 2))) changed.push(rec[i].slice(3));
     // A rename's or copy's old path is a record of its own.
     if (/^[RC]|^.[RC]/.test(rec[i])) i++;
   }
-  return count ? `it has changes that aren't committed (${count} ${count === 1 ? "file" : "files"})` : null;
+  // Kept all the same when it is only the look of it: nothing is taken away on a guess.
+  const note = await lookChanged(root, changed);
+  return count ? `it has changes that aren't committed (${count} ${count === 1 ? "file" : "files"})${note ? `, though ${note.replace(/\.$/, "")}` : ""}` : null;
 }
 
 /** A folder as the disk has it, links followed, so two ways of writing it compare equal; as written once it's gone. */
@@ -201,10 +208,12 @@ export async function removeWorktree(repo: string, root: string): Promise<string
   Puts a session's worktree back where it was, on its branch; when the branch is gone too, a new one
   of that name from where the project's checkout is. Throws when git can't.
 */
-export async function recreateWorktree(repo: string, root: string, branch: string) {
+export async function recreateWorktree(repo: string, root: string, branch: string, whose?: "full") {
+  const unsure = unsureOf(repo, whose);
+  if (unsure) throw new Error(`Couldn't put the worktree back at ${root}: ${unsure}.`);
   // A worktree deleted by hand is still registered until it's pruned, and git won't add one there.
   await git(repo, ["worktree", "prune"]);
   const has = (await git(repo, ["rev-parse", "--verify", "-q", `refs/heads/${branch}`])).code === 0;
-  const r = await git(repo, has ? ["worktree", "add", "--", root, branch] : ["worktree", "add", "-b", branch, "--", root, "HEAD"], 10 * 60_000);
+  const r = await git(repo, [...NO_HOOKS, ...(has ? ["worktree", "add", "--", root, branch] : ["worktree", "add", "-b", branch, "--", root, "HEAD"])], 10 * 60_000, whose);
   if (r.code !== 0) throw new Error(`Couldn't put the worktree back at ${root} on ${branch}: ${lastLine(r) || `exit ${r.code}`}`);
 }

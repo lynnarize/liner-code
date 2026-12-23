@@ -247,9 +247,9 @@ test("runtime: a tool's running totals add to what other models used in the thre
 });
 
 test("risk: reading commands, in a login shell or piped, are reads; anything that writes isn't", async () => {
-  const { readsOnly } = await import("../src/risk.ts");
-  for (const c of ["/bin/zsh -lc pwd", "/bin/zsh -lc 'cat math.js'", "sed -n '1,40p' README.md", "rg -n add src | head -20", "cd app && ls -la", "git diff --stat"]) assert.equal(readsOnly(c), true, c);
-  for (const c of ["sed -i '' 's/a/b/' x", "cat a > b", "npm test", "find . -delete", "echo $(rm -rf x)", "git commit -m x", "node -e 1"]) assert.equal(readsOnly(c), false, c);
+  const { onlyReads } = await import("../src/reads.ts");
+  for (const c of ["/bin/zsh -lc pwd", "/bin/zsh -lc 'cat math.js'", "sed -n '1,40p' README.md", "rg -n add src | head -20", "cd app && ls -la", "git diff --stat"]) assert.equal(onlyReads(c), true, c);
+  for (const c of ["sed -i '' 's/a/b/' x", "cat a > b", "npm test", "find . -delete", "echo $(rm -rf x)", "git commit -m x", "node -e 1"]) assert.equal(onlyReads(c), false, c);
 });
 
 test("reviewer: notes on a change it passed reach the lead with your next message, once", async () => {

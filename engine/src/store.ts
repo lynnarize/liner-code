@@ -9,26 +9,30 @@ import { appendFileSync, closeSync, copyFileSync, existsSync, fsyncSync, mkdirSy
 import { dirname, join } from "node:path";
 import { homedir } from "node:os";
 import { NO_PROJECT, WAKE_RUNS_MAX } from "../../contracts/src/index.ts";
-import type { Access, AgentProfile, Bot, BotAsk, BotGroup, BotRoutine, BotTask, BotWait, EngineEvent, Item, LimitWindow, ModelPicks, Project, ProviderId, Settings, SidebarGroup, Thread, UsageRecord, WakeRun } from "../../contracts/src/index.ts";
+import type { BotPlan, BotTalk, Access, AgentProfile, Bot, BotAsk, BotFolder, BotGroup, BotRoutine, BotTask, BotWait, EngineEvent, Item, LimitWindow, ModelPicks, Project, ProviderId, Settings, SidebarGroup, Thread, UsageRecord, WakeRun } from "../../contracts/src/index.ts";
+import { readFile } from "node:fs/promises";
+import { Streams, type Hider } from "./vault-hide.ts";
 import { askingOf } from "../../contracts/src/doing.ts";
 import { planStepsOf } from "../../contracts/src/plan-steps.ts";
 import { startIn } from "../../contracts/src/cast.ts";
 import { defaultAgents, modelAgent } from "./agents.ts";
 import { startedAt } from "./exec.ts";
 
-type State = { projects: Project[]; threads: Thread[]; agents: AgentProfile[]; settings: Settings; groups: SidebarGroup[]; bots: Bot[]; botTasks: BotTask[]; botGroups: BotGroup[]; botAsks: BotAsk[]; botRoutines: BotRoutine[]; botWaits: BotWait[]; wakeRuns: WakeRun[]; botMoves: BotMoveRecord[] };
+type State = { projects: Project[]; threads: Thread[]; agents: AgentProfile[]; settings: Settings; groups: SidebarGroup[]; bots: Bot[]; botTasks: BotTask[]; botFolders: BotFolder[]; botGroups: BotGroup[]; botAsks: BotAsk[]; botRoutines: BotRoutine[]; botWaits: BotWait[]; wakeRuns: WakeRun[]; botMoves: BotMoveRecord[]; botPlans: BotPlan[]; botTalks: BotTalk[] };
 
 /**
   One half of a move of bots between this engine and another (bot-move.ts), as this engine did it: "out" froze and gave them,
   "in" took them. Kept so the same move asked again is the same answer, and so this engine can say whether it holds the bots
   a move took in (the newest "in" of a bot is the move it lives here under).
 */
-export type BotMoveRecord = { id: string; side: "out" | "in"; botIds: string[]; groupIds: string[]; other: { id: string; name: string }; at: number };
+export type BotMoveRecord = { id: string; side: "out" | "in"; botIds: string[]; groupIds: string[]; other: { id: string; name: string }; at: number; /** "in": the ownership number of the frozen copy each bot had here before, for one that had one (bot-move.ts letGo). */ was?: Record<string, number> };
 /** The most moves kept: older ones go first. */
 export const MOVES_KEPT = 100;
 
 /** The most asks between bots kept: older ones that have ended go first. */
 export const ASKS_KEPT = 200;
+/** The most plans of bots' own chats kept: the oldest that can't start and have no work going go first. */
+export const PLANS_KEPT = 200;
 
 /**
   A group as it is kept now, from one saved before groups had members: its lead alone, and a plan row that said "lead" as the
@@ -39,6 +43,18 @@ export function groupAsSaved(g: BotGroup): BotGroup {
   const old = (r: { who: string }) => r.who === "lead";
   const plan = g.plan && g.plan.rows.some(old) ? { ...g.plan, rows: g.plan.rows.map((r) => (old(r) ? { ...r, who: "bot" as const, botId: g.leadId } : r)) } : g.plan;
   return members === g.members && plan === g.plan ? g : { ...g, members, ...(plan ? { plan } : {}) };
+}
+
+/**
+  The person's folders of the Bots list as saved, kept to what a folder is: anything else in the file is left out, and so is a bot
+  that isn't there any more, is pinned, or is in a folder before it.
+*/
+export function foldersAsSaved(saved: unknown, bots: Bot[], threads: Thread[]): BotFolder[] {
+  const free = new Set(bots.filter((b) => !b.retired && !threads.some((t) => t.id === b.threadId && t.pinned)).map((b) => b.id));
+  return (Array.isArray(saved) ? saved : []).flatMap((f: Partial<BotFolder> | null) => {
+    if (!f || typeof f.id !== "string" || typeof f.name !== "string") return [];
+    return [{ id: f.id, name: f.name, ...(f.folded ? { folded: true as const } : {}), bots: (Array.isArray(f.bots) ? f.bots : []).filter((id) => free.delete(id)) }];
+  });
 }
 
 /**
@@ -347,6 +363,12 @@ export class Store {
   private listeners = new Set<Listener>();
   private saveTimer: NodeJS.Timeout | null = null;
 
+  /** Known values out of what is shown and saved (vault-hide.ts), once Vault has said which they are; what a streamed text holds back goes by its item. */
+  private hiding: { hider: Hider; streams: Streams } | undefined;
+  set hider(h: Hider) {
+    this.hiding = { hider: h, streams: new Streams(h) };
+  }
+
   constructor(home = process.env.LINER_HOME || join(homedir(), ".liner-code")) {
     this.home = home;
     mkdirSync(join(home, "threads"), { recursive: true });
@@ -361,10 +383,16 @@ export class Store {
       if (existsSync(file)) copyFileSync(file, before);
       else writeFileSync(before, JSON.stringify(saved, null, 2));
     }
-    // A session saved as null (or anything else that isn't one) is no session: dropped here, before anything below reads it.
-    const all: unknown[] = Array.isArray(saved.threads) ? saved.threads : [];
-    const threads = all.filter((t): t is Thread => t !== null && typeof t === "object" && !Array.isArray(t));
-    if (threads.length < all.length) console.error(`[store] ${all.length - threads.length} saved session(s) that weren't sessions left out`);
+    // A session saved as null (or anything else that isn't one) is no session: dropped here, before anything below reads it. So is a
+    // bot, its work and all else of bots: one null among them stopped the engine from starting.
+    const kept = <T>(list: unknown, one: string): T[] => {
+      const all: unknown[] = Array.isArray(list) ? list : [];
+      const real = all.filter((x) => x !== null && typeof x === "object" && !Array.isArray(x));
+      if (real.length < all.length) console.error(`[store] ${all.length - real.length} saved ${one}(s) that weren't ${one}s left out`);
+      return real as T[];
+    };
+    const threads = kept<Thread>(saved.threads, "session");
+    const bots = kept<Bot>(saved.bots, "bot");
     this.state = {
       projects: saved.projects ?? [],
       threads,
@@ -374,19 +402,24 @@ export class Store {
       settings: { ...defaultSettings, ...(!saved.settings ? { pairVersion: 1 } : beforeModes ? fromWorkStyle(saved.settings) : saved.settings) } as Settings,
       groups: saved.groups ?? [],
       // A state.json from before bots has none.
-      bots: Array.isArray(saved.bots) ? saved.bots : [],
-      botTasks: Array.isArray(saved.botTasks) ? saved.botTasks : [],
+      bots,
+      botTasks: kept<BotTask>(saved.botTasks, "bot task").map(taskAsRead),
+      // Nor one from before folders: every bot is in none.
+      botFolders: foldersAsSaved(saved.botFolders, bots, threads),
       // Nor one from before group chats.
       // Groups saved before they had members read as their lead alone.
-      botGroups: Array.isArray(saved.botGroups) ? saved.botGroups.map(groupAsSaved) : [],
+      botGroups: kept<BotGroup>(saved.botGroups, "group").map(groupAsSaved),
       // Nor asks between bots.
-      botAsks: Array.isArray(saved.botAsks) ? saved.botAsks : [],
+      botAsks: kept<BotAsk>(saved.botAsks, "ask"),
       // Nor bots waking by themselves (contracts/src/wakes.ts).
-      botRoutines: Array.isArray(saved.botRoutines) ? saved.botRoutines : [],
-      botWaits: Array.isArray(saved.botWaits) ? saved.botWaits : [],
-      wakeRuns: Array.isArray(saved.wakeRuns) ? saved.wakeRuns : [],
+      botRoutines: kept<BotRoutine>(saved.botRoutines, "routine"),
+      botWaits: kept<BotWait>(saved.botWaits, "wait"),
+      wakeRuns: kept<WakeRun>(saved.wakeRuns, "wake"),
       // Nor moves between computers (bot-move.ts).
-      botMoves: Array.isArray(saved.botMoves) ? saved.botMoves : [],
+      botMoves: kept<BotMoveRecord>(saved.botMoves, "move"),
+      // Nor plans in bots' own chats, or messages between them.
+      botPlans: kept<BotPlan>(saved.botPlans, "plan"),
+      botTalks: kept<BotTalk>(saved.botTalks, "talk"),
     };
     if (beforeModes) this.flush();
     // The no-project folder is named "No project" now (api.ts project.scratch): one an older copy listed as Scratch takes the
@@ -462,6 +495,7 @@ export class Store {
   /** Events sent so far: each goes out numbered, so the app can tell one a snapshot holds from one after it. */
   seq = 0;
   emit(e: EngineEvent) {
+    if (e.type === "notify" && this.hiding) e = this.hiding.hider.deep(e);
     this.seq++;
     for (const fn of this.listeners) fn(e);
   }
@@ -522,6 +556,16 @@ export class Store {
     this.emit({ type: "bot.task", task });
     return task;
   }
+  /** The person's folders in the Bots list, in their order (bot-folders.ts). */
+  get botFolders() {
+    return this.state.botFolders;
+  }
+  setBotFolders(folders: BotFolder[]) {
+    this.state.botFolders = folders;
+    this.save();
+    this.emit({ type: "bot.folders", folders });
+    return folders;
+  }
   get botGroups() {
     return this.state.botGroups;
   }
@@ -559,6 +603,38 @@ export class Store {
     this.save();
     this.emit({ type: "bot.ask", ask: a });
     return a;
+  }
+  /** Plans in bots' own chats (bot-plan.ts), and what went between bots there since the person last wrote (bot-asks.ts). */
+  get botPlans() {
+    return this.state.botPlans;
+  }
+  putPlan(p: BotPlan) {
+    const i = this.state.botPlans.findIndex((x) => x.id === p.id);
+    if (i < 0) this.state.botPlans.push(p);
+    else this.state.botPlans[i] = p;
+    const over = this.state.botPlans.length - PLANS_KEPT;
+    if (over > 0) {
+      const old = new Set(this.state.botPlans.filter((x) => x.id !== p.id && (x.state === "replaced" || x.ended !== undefined)).slice(0, over).map((x) => x.id));
+      this.state.botPlans = this.state.botPlans.filter((x) => !old.has(x.id));
+    }
+    this.save();
+    this.emit({ type: "bot.plan", plan: p });
+    return p;
+  }
+  get botTalks() {
+    return this.state.botTalks;
+  }
+  putTalk(t: BotTalk) {
+    this.state.botTalks = [...this.state.botTalks.filter((x) => x.botId !== t.botId), t];
+    this.save();
+    this.emit({ type: "bot.talk", talk: t });
+    return t;
+  }
+  /** A bot's plans and its count go with it: the app drops them as the bot goes. */
+  removeBotTeam(botId: string) {
+    this.state.botPlans = this.state.botPlans.filter((x) => x.botId !== botId);
+    this.state.botTalks = this.state.botTalks.filter((x) => x.botId !== botId);
+    this.save();
   }
   /** Bots' routines, their waits and the log of their wakes (contracts/src/wakes.ts, bot-wakes.ts). */
   get botRoutines() {
@@ -743,13 +819,16 @@ export class Store {
   }
 
   putThread(t: Thread) {
+    t = this.cleanThread(t);
     // A security scan (and a question about a finding) only reads: whatever asks for more (a plan approved, a patch) leaves it at Read only.
     // So does a bot's chat (it only talks) and the work of a bot that only reads.
     if (heldRead(t) && t.access !== "read") t = { ...t, access: "read" };
-    // A bot's chat never ends and is in no list of sessions: nothing puts it away, settles, snoozes, pins or groups it.
+    // A bot's chat never ends and is in no list of sessions: nothing puts it away, settles, snoozes or groups it. Its pin is the
+    // bot's own in the Bots list; a group chat and a seat have none.
     if (t.bot !== undefined && (t.archived || t.archivedAt !== undefined || t.done || t.snoozedUntil !== undefined || t.pinned || t.group !== undefined || t.wake)) {
       t = { ...t };
-      for (const k of ["archived", "archivedAt", "done", "snoozedUntil", "pinned", "group", "wake"] as const) delete t[k];
+      for (const k of ["archived", "archivedAt", "done", "snoozedUntil", "group", "wake"] as const) delete t[k];
+      if (!t.pinned || t.room !== undefined || t.seat !== undefined) delete t.pinned;
     }
     t.updatedAt = Date.now();
     this.removed.delete(t.id);
@@ -800,6 +879,7 @@ export class Store {
     const i = this.state.threads.findIndex((x) => x.id === id);
     if (i < 0) return;
     const t = this.state.threads[i];
+    if (doing && this.hiding) doing = this.hiding.hider.deep(doing);
     if (doing && t.status !== "running") return;
     if (t.doing?.text === doing?.text) return;
     const next: Thread = { ...t, doing };
@@ -957,6 +1037,7 @@ export class Store {
   /** Adds or replaces an item, tells the app, and logs it unless it is still streaming. Nothing, for a thread removed meanwhile. */
   putItem(threadId: string, item: Item, log = true) {
     if (this.removed.has(threadId)) return item;
+    if (this.hiding) item = this.cleanItem(item);
     const list = this.timeline(threadId);
     // From the end: the item that changes is nearly always one of the latest.
     const i = list.findLastIndex((x) => x.id === item.id);
@@ -981,7 +1062,60 @@ export class Store {
   /** On the way out: what's still streaming is logged as it stands, so quitting keeps an answer so far. */
   keepStreaming() {
     for (const [threadId, list] of this.items)
-      for (const it of list) if ((it.kind === "text" || it.kind === "reasoning") && it.streaming && it.text) appendFileSync(this.logFile(threadId), `${JSON.stringify({ ...it, streaming: false })}\n`);
+      for (const it of list) if ((it.kind === "text" || it.kind === "reasoning") && it.streaming && it.text) appendFileSync(this.logFile(threadId), `${JSON.stringify({ ...it, text: it.text + (this.hiding?.streams.end(it.id) ?? ""), streaming: false })}\n`);
+  }
+
+  /** An item as it may be shown and saved: known values out, and with the end of a streamed text let go of what it held back. */
+  private cleanItem(item: Item): Item {
+    const { hider, streams } = this.hiding!;
+    if ((item.kind === "text" || item.kind === "reasoning") && !item.streaming) {
+      const rest = streams.end(item.id);
+      if (rest) item = { ...item, text: item.text + rest };
+    }
+    // A step still running sends its output so far, which may stop in the middle of a value.
+    if (item.kind === "tool" && item.status === "running" && item.output && hider.on) item = { ...item, output: hider.piece("", item.output).out };
+    return hider.deep(item);
+  }
+
+  /** The words of a session's record that may hold a value, without it. */
+  private cleanThread(t: Thread): Thread {
+    if (!this.hiding?.hider.on) return t;
+    for (const k of ["title", "suggestion", "asking", "doing", "goal", "problem", "limit", "verdict"] as const) {
+      const v = this.hiding.hider.deep(t[k]);
+      if (v !== t[k]) t = { ...t, [k]: v };
+    }
+    return t;
+  }
+
+  /**
+    A value known only now may be in chats from before: every saved one that holds it is written again without it, the ones in
+    memory at once and the rest file by file, a file at a time so the engine goes on answering.
+  */
+  async hideSaved() {
+    const h = this.hiding?.hider;
+    if (!h?.on) return;
+    for (const [id, list] of this.items) {
+      const clean: Item[] = h.deep(list);
+      // In place: a running turn finds its items in this same list.
+      if (clean !== list) (list.splice(0, list.length, ...clean), this.rewrite(id), this.emit({ type: "timeline", threadId: id, items: list }));
+    }
+    for (const t of this.state.threads) if (this.cleanThread(t) !== t) this.putThread(t);
+    for (const t of [...this.state.threads]) {
+      if (this.items.has(t.id)) continue;
+      const text = await readFile(this.logFile(t.id), "utf8").catch(() => "");
+      if (!text || h.text(text) === text || this.removed.has(t.id)) continue;
+      // Opened while it was read: it stays in memory, cleaned.
+      const open = this.items.has(t.id);
+      const list: Item[] = this.timeline(t.id);
+      const clean: Item[] = h.deep(list);
+      if (clean !== list) list.splice(0, list.length, ...clean);
+      this.rewrite(t.id);
+      if (open) this.emit({ type: "timeline", threadId: t.id, items: list });
+      else this.items.delete(t.id);
+    }
+    // Twice: the copy kept of the last save has the old words until it is saved over.
+    this.flush();
+    this.flush();
   }
 
   /** Appends streamed text to a text or reasoning item, in memory; it is logged when it ends. */
@@ -989,6 +1123,8 @@ export class Store {
     if (this.removed.has(threadId)) return;
     const it = this.timeline(threadId).findLast((x) => x.id === itemId);
     if (!it || (it.kind !== "text" && it.kind !== "reasoning")) return;
+    // What could be the start of a secret waits for the piece after it.
+    if (this.hiding && !(text = this.hiding.streams.push(itemId, text))) return;
     it.text += text;
     this.emit({ type: "delta", threadId, itemId, text });
   }
@@ -996,6 +1132,7 @@ export class Store {
   /** A thread's whole timeline put in place of what it had (a bot's chat moved here, bot-move.ts), written at once, and told to the app. */
   putTimeline(threadId: string, items: Item[]) {
     this.removed.delete(threadId);
+    if (this.hiding) items = this.hiding.hider.deep(items);
     this.items.set(threadId, [...items]);
     this.usedAt.set(threadId, Date.now());
     this.rewrite(threadId);
@@ -1018,7 +1155,7 @@ export class Store {
     return it;
   }
 
-  private logFile(threadId: string) {
+  logFile(threadId: string) {
     return join(this.home, "threads", `${threadId}.jsonl`);
   }
   private rewrite(threadId: string) {
@@ -1031,13 +1168,27 @@ export class Store {
     if (this.saveTimer) return;
     this.saveTimer = setTimeout(() => this.flush(), 120);
   }
+  /** The state as it goes to disk: a message waiting in line is sent as you wrote it, but no known value in it is written down. */
+  private asSaved(): State {
+    const h = this.hiding?.hider;
+    const state = this.state.botTasks.some((t) => t.ask) ? { ...this.state, botTasks: this.state.botTasks.map(taskAsSaved) } : this.state;
+    if (!h?.on || !state.threads.some((t) => t.queue?.length)) return state;
+    return { ...state, threads: state.threads.map((t) => (t.queue?.length ? { ...t, queue: h.deep(t.queue) } : t)) };
+  }
   flush() {
     if (this.saveTimer) clearTimeout(this.saveTimer);
     this.saveTimer = null;
     // Written plain, not indented: it is rewritten whole as sessions change, and indenting made it about 40% larger.
-    writeAtomic(join(this.home, "state.json"), JSON.stringify(this.state), { backup: true });
+    writeAtomic(join(this.home, "state.json"), JSON.stringify(this.asSaved()), { backup: true });
   }
 }
+
+/**
+  Work that waits for the person's yes about its model (BotTask.ask) is written down in a state of its own, "asks", and read back
+  as waiting in line: a build from before that question knows only the line, and opened on this home it would start the work.
+*/
+const taskAsSaved = (t: BotTask): BotTask => (t.ask && t.state === "line" ? { ...t, state: "asks" as BotTask["state"] } : t);
+const taskAsRead = (t: BotTask): BotTask => ((t.state as string) === "asks" ? { ...t, state: "line" } : t);
 
 let n = 0;
 /** Short, sortable ids: time first, then a counter and a little noise. */

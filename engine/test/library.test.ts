@@ -690,3 +690,30 @@ test("On Windows a file with a comma in its name isn't handed to explorer, which
     Object.defineProperty(process, "platform", was);
   }
 });
+
+test("A thing a bot's work made says which bot, also once its session is gone and for an index from before bots were kept, and a helper's doesn't", () => {
+  const s = setup();
+  s.thread("w", { work: { botId: "bot_pilot", taskId: "t1" } });
+  s.thread("h", { work: { botId: "bot_pilot", taskId: "t2", helper: true } });
+  s.thread("mine");
+  for (const f of ["week.md", "help.md", "own.md"]) s.write(f);
+  let lib = s.open();
+  s.added("w", ["week.md"]);
+  s.added("h", ["help.md"]);
+  s.added("mine", ["own.md"]);
+  lib.settle();
+  const bots = () => Object.fromEntries(lib.list().items.map((x) => [x.name, x.botId]));
+  assert.deepEqual(bots(), { "week.md": "bot_pilot", "help.md": undefined, "own.md": undefined });
+  lib.close();
+  // An index an earlier build wrote has no bot in it.
+  const file = join(s.home, "library.json");
+  const saved = JSON.parse(readFileSync(file, "utf8"));
+  for (const k of saved.items) delete k.bot;
+  writeFileSync(file, JSON.stringify(saved));
+  lib = s.open();
+  assert.equal(bots()["week.md"], "bot_pilot", "an older index never learns who made its things");
+  s.store.removeThread("w");
+  lib.settle();
+  assert.equal(bots()["week.md"], "bot_pilot", "who made it goes with its session");
+  lib.close();
+});

@@ -1,9 +1,9 @@
 /*
-  Settings › Maintenance: keeps the agent tools up to date and clears what sessions leave behind. Three cards: Your tools
-  (the updates the engine already looks for, with Update all, and the switches that keep work going: carrying on after a
-  restart, keeping the Mac awake, and when background checks run), Clean up (the rules for deleting worktrees and Liner's
-  own files, every one off until you turn it on, with what the last run freed), and What's running (the processes Liner
-  started for agent tools, read every 5 seconds while the page is open, each with a Stop). The engine does the work
+  Settings › About and upkeep › Tidy up, which was a place of its own (Maintenance): clears what sessions leave behind. Three
+  cards: Clean up (the rules for deleting worktrees and Liner's own files, every one off until you turn it on, with what the
+  last run freed, and the worktrees of sessions you put away), What's running (the processes Liner started for agent tools,
+  read every 5 seconds while the page is open, each with a Stop), and While agents work (carrying on after a restart,
+  keeping the Mac awake, and when background checks run). The tools' updates are the page's first part (AppUpdates.tsx). The engine does the work
   (engine/src/maintenance.ts); the words and the rules' switching are in upkeep.ts, where a test reads them.
 */
 import { useEffect, useState } from "react";
@@ -12,13 +12,13 @@ import { Segmented } from "@liner/components/segmented/segmented";
 import { Select } from "@liner/components/select/select";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "../engine";
-import { I, ModelMark } from "../icons";
-import { markOf, plural, since } from "../model";
+import { I } from "../icons";
+import { plural, since } from "../model";
 import * as os from "../os";
 import { LookAgain, NamedSwitch, Pop } from "../ui";
-import { updates } from "../Updates";
+import { CleanWorktrees } from "./CleanWorktrees";
 import { Row, Section } from "./parts";
-import { bytesOf, cleanStatus, cpuWords, flipRule, freedLine, isDayRule, lastRunWords, loadWords, looksForTools, MORE_RULES, ruleOn, rulesOn, stepDays, RULE_NOTES, RULE_WORDS, toolsModeFor, toolsRow, WORKTREE_RULES, type RuleKey } from "./upkeep";
+import { bytesOf, cleanStatus, cpuWords, flipRule, freedLine, isDayRule, lastRunWords, loadWords, MORE_RULES, ruleOn, rulesOn, stepDays, RULE_NOTES, RULE_WORDS, WORKTREE_RULES, type RuleKey } from "./upkeep";
 import "./maintenance.css";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
@@ -95,23 +95,8 @@ export function RuleRows({ rules, keys, onChange }: { rules: CleanupRules | unde
   );
 }
 
-/** A few tools' marks, each on a small round tile, laid over one another. */
-function Marks({ ids }: { ids: string[] }) {
-  if (!ids.length) return null;
-  return (
-    <span className="lc-mt-marks" aria-hidden>
-      {ids.map((id) => (
-        <span key={id} className="lc-mt-mark">
-          <ModelMark kind={markOf(`${id}:`)} size={12} />
-        </span>
-      ))}
-    </span>
-  );
-}
-
 export function MaintenancePlace({ onProject }: { onProject: (id: string | null) => void }) {
   const s = useEngine((x) => x.settings);
-  const u = useEngine((x) => x.updates);
   const projects = useEngine((x) => x.projects);
   const providers = useEngine((x) => x.providers);
   const threads = useEngine((x) => x.threads);
@@ -121,7 +106,6 @@ export function MaintenancePlace({ onProject }: { onProject: (id: string | null)
   const [cleaning, setCleaning] = useState(false);
   const [stopping, setStopping] = useState<number | null>(null);
 
-  const tools = toolsRow(u.tools);
   const rules = s.cleanup;
   // Projects with rules of their own count too: the engine cleans them even with every rule here off.
   const status = cleanStatus(rules, projects);
@@ -129,7 +113,7 @@ export function MaintenancePlace({ onProject }: { onProject: (id: string | null)
   const hidden = rulesOn(rules, MORE_RULES);
   const bg = BACKGROUND.find((b) => b.value === (s.background ?? "balanced")) ?? BACKGROUND[0];
   const items = m?.last?.items ?? [];
-  // Projects that don't follow these rules: never cleaned, or rules of their own (Settings › Projects).
+  // Projects that don't follow these rules: never cleaned, or rules of their own (Settings › Projects and git).
   const own = projects.filter((p) => p.cleanup === "never" || p.cleanup === "own");
 
   const cleanNow = () => {
@@ -157,31 +141,9 @@ export function MaintenancePlace({ onProject }: { onProject: (id: string | null)
 
   return (
     <>
-      <Section title="Your tools" aside={u.checkedAt ? `Checked ${since(u.checkedAt)}` : undefined} anchor="tools">
-        <Row lead={tools.marks.length ? <Marks ids={tools.marks.map((t) => t.id)} /> : undefined} title={tools.title} note={tools.note}>
-          {tools.due.length > 0 && (
-            <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => updates.tool()}>
-              Update all
-            </button>
-          )}
-        </Row>
-        {/* The tools' update setting (About and updates has its three choices): on is anything but Off. */}
-        <Row title="Look for new versions every day" note="New models show up with them.">
-          <NamedSwitch name="Look for new versions every day" checked={looksForTools(s.updateTools)} onCheckedChange={(on) => save({ updateTools: toolsModeFor(on, s.updateTools) })} />
-        </Row>
-        <Row title="Carry on after a restart" note="A session an update or a crash stopped picks up again.">
-          <NamedSwitch name="Carry on after a restart" checked={s.continueAfterRestart ?? true} onCheckedChange={(continueAfterRestart) => save({ continueAfterRestart })} />
-        </Row>
-        <Row title={`Keep the ${os.machine} awake while agents work`} note="Closing the lid still puts it to sleep.">
-          <NamedSwitch name={`Keep the ${os.machine} awake while agents work`} checked={s.keepAwake !== false} onCheckedChange={(keepAwake) => save({ keepAwake })} />
-        </Row>
-        <Row title="Background checks" note={bg.note}>
-          <Segmented size="sm" value={bg.value} onValueChange={(v) => save({ background: v as BackgroundPolicy })} options={BACKGROUND.map(({ value, label }) => ({ value, label }))} aria-label="When background checks run" />
-        </Row>
-      </Section>
-
       <Section title="Clean up" aside={lastRunWords(m?.last, since) || undefined} anchor="cleanup">
-        <Row title={status.title} note={status.note}>
+        <CleanWorktrees />
+        <Row title={status.active ? status.title : "Clean up by itself"} note={status.active ? status.note : `Off. ${status.note}`}>
           {items.length > 0 && (
             <button type="button" className="lc-st-link l-focus" aria-expanded={freed} onClick={() => setFreed(!freed)}>
               {freed ? "Hide" : "What it freed"}
@@ -299,6 +261,19 @@ export function MaintenancePlace({ onProject }: { onProject: (id: string | null)
           })
         )}
       </Section>
+
+      <Section title="While agents work">
+        <Row title="Carry on after a restart" note="A session that an update, a crash or a lost connection stopped picks up again.">
+          <NamedSwitch name="Carry on after a restart" checked={s.continueAfterRestart ?? true} onCheckedChange={(continueAfterRestart) => save({ continueAfterRestart })} />
+        </Row>
+        <Row title={`Keep the ${os.machine} awake while agents work`} note="Closing the lid still puts it to sleep.">
+          <NamedSwitch name={`Keep the ${os.machine} awake while agents work`} checked={s.keepAwake !== false} onCheckedChange={(keepAwake) => save({ keepAwake })} />
+        </Row>
+        <Row title="Background checks" note={bg.note}>
+          <Segmented size="sm" value={bg.value} onValueChange={(v) => save({ background: v as BackgroundPolicy })} options={BACKGROUND.map(({ value, label }) => ({ value, label }))} aria-label="When background checks run" />
+        </Row>
+      </Section>
+
       {load && (
         <p className="lc-mt-load" role="status">
           {load}

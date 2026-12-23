@@ -4,8 +4,8 @@
   six steps of adding a server and what stops them, the Move pop-up's lines and steps, and a pushed piece of work. No React
   and no alias imports, so plain Node can test it (engine/test/servers-ui-words.test.ts).
 */
-import type { Bot, BotLives, MovePlan, MoveState, MoveStep, ServerBotNow, ServerFacts, ServerProblem, ServerStepKey, ServerTool } from "../../../../contracts/src/index.ts";
-import { problemWords, type ProblemWords } from "../settings/environments.ts";
+import type { Bot, BotLives, BotServer, MovePlan, MoveState, MoveStep, ServerBotNow, ServerFacts, ServerProblem, ServerStepKey, ServerTool } from "../../../../contracts/src/index.ts";
+import { problemWords, type ProblemWords, type StepAt } from "../settings/environments.ts";
 import type { FaceState } from "./faces.ts";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -39,16 +39,16 @@ export function nowFace(now: ServerBotNow | undefined): FaceState {
 /**
   The line under a bot that lives on the other computer (Bot.lives), in the Bots list: "Moving to harbor…" while it moves,
   "On this Mac" for one a server's window shows that went back to the Mac, else the server's name and what the bot is doing
-  there now ("harbor · Working"), "Can't be reached" while the server's link is down. One that asks you there carries the
+  there now ("On harbor · Working"), "harbor can't be reached" while its link is down. One that asks you there carries the
   Asks tag, as any bot's row does.
 */
 export function frozenLine(lives: BotLives, now: ServerBotNow | undefined, linked: boolean | undefined): { text: string; asks?: true } {
   if (lives.state === "leaving") return { text: `Moving to ${lives.name}…` };
   if (lives.state === "arriving") return { text: arrivingWords(lives) };
   if (lives.on === "mac") return { text: `On ${lives.name}` };
-  if (linked === false) return { text: `${lives.name} · Can't be reached` };
+  if (linked === false) return { text: `${lives.name} can't be reached` };
   const doing = nowWords(now);
-  return { text: doing ? `${lives.name} · ${doing}` : lives.name, ...(now === "needs" ? { asks: true as const } : {}) };
+  return { text: doing ? `On ${lives.name} · ${doing}` : `On ${lives.name}`, ...(now === "needs" ? { asks: true as const } : {}) };
 }
 
 /**
@@ -64,9 +64,9 @@ export function homeWords(lives: BotLives | undefined, server: string | undefine
 }
 
 /** Over a moved bot's chat on this side, in place of its message box: where it lives now, and that its chat is read here only. */
-export function livesLine(name: string, lives: BotLives): string {
-  if (lives.state === "leaving") return `${name} is moving to ${lives.name}…`;
-  if (lives.state === "arriving") return `${name} wakes here once its move ends`;
+export function livesLine(name: string, lives: BotLives, listed = true): string {
+  if (lives.state === "gone" && !listed) return `${name} went to ${lives.name}, which isn't in Liner Code any more`;
+  if (lives.state !== "gone") return `${name} is moving. You can write again in a moment.`;
   return `${name} lives on ${lives.name} now`;
 }
 
@@ -79,12 +79,36 @@ export const arrivingWords = (lives: Pick<BotLives, "on" | "name">) => (lives.on
 /** Whether a group lives on the other computer: its lead moved away (a group lives on one computer, and moves with its lead). */
 export const groupLives = (leadId: string, bots: readonly Pick<Bot, "id" | "lives">[]) => bots.find((b) => b.id === leadId)?.lives;
 
-/** An agent tool on a server, as the server's card says it: signed in by you there, not (with the line to run there once), not installed. */
-export function toolWords(t: ServerTool, server: string): { text: string; command?: string; tone?: "warn" } {
-  if (!t.installed) return { text: "Not installed" };
+/** An agent tool on a server, as the server says it: signed in by you there, on a key you gave it, not signed in, not installed; and the press that helps. */
+export function toolWords(t: ServerTool): { text: string; act?: "sign-in" | "install"; tone?: "warn" } {
+  if (!t.installed) return { text: "Not installed", act: "install" };
+  if (t.key) return { text: "Uses its API key" };
   if (t.signedIn === true) return { text: "Signed in" };
-  if (t.signedIn === false) return { text: `Not signed in: run it on ${server} once`, command: t.id, tone: "warn" };
-  return { text: "Couldn't tell whether it's signed in" };
+  if (t.signedIn === false) return { text: "Not signed in", act: "sign-in", tone: "warn" };
+  return { text: "Can't tell whether it's signed in", act: "sign-in" };
+}
+/** What each tool is signed in and installed with on a computer with no screen of its own. */
+const THERE: Record<ServerTool["id"], { login: string; install: string }> = {
+  claude: { login: "claude auth login", install: "npm install -g @anthropic-ai/claude-code" },
+  codex: { login: "codex login --device-auth", install: "npm install -g @openai/codex" },
+};
+/**
+  The line for this computer's Terminal that does it on the server: the person's own ssh, to a target Liner Code already uses, with a
+  terminal there (-t) and the folders the server's engine looks for its tools in. Every word of the far part is one of ours, quoted
+  whole, so nothing in it is read by the shell here. Windows runs it inside a line of its own quotes (desktop main.ts runInTerminal),
+  where the far part's come out unpaired: so it has none of what cmd acts on (& | < > ^ %), and the sign-in after an install is an `if`. A target holds no quote or space (ssh-env.ts okTarget).
+*/
+export function serverLine(target: string, tool: ServerTool["id"], what: "sign-in" | "install", windows: boolean): string {
+  const t = THERE[tool];
+  const far = `export PATH=$HOME/.local/bin:$HOME/.liner-server/node/bin:$HOME/.npm-global/bin:/usr/local/bin:$PATH; ${what === "install" ? `if ${t.install}; then ${t.login}; fi` : t.login}`;
+  const q = windows ? '"' : "'";
+  return `ssh -t ${/^[A-Za-z0-9._@:-]+$/.test(target) ? target : `${q}${target}${q}`} ${q}${far}${q}`;
+}
+/** How many bots a server's memory holds at work, in its own count; or that it doesn't say. */
+export function roomWords(f: ServerFacts, server: string): string {
+  if (f.room === undefined) return `${server} doesn't say how many bots it has room for.`;
+  if (f.room === 0) return `No room for a bot at work on ${server} right now: ${(f.memFree / GB).toFixed(1)} GB of its memory is free.`;
+  return `Room for about ${plural(f.room, "bot")} at work at once on ${server}, from the memory free there now.`;
 }
 
 const GB = 2 ** 30;
@@ -120,17 +144,31 @@ export function factsLine(facts: ServerFacts | undefined, stale: boolean, at: nu
   return `Your server. ${uptimeWords(facts.uptime)}, ${memWords(facts.memTotal, facts.memFree)}.`;
 }
 
-/** Each step of adding a server, in the pop-up's words. */
-export function serverStepWords(key: ServerStepKey, target: string): string {
-  const words: Record<ServerStepKey, string> = {
-    reach: `Reach ${target} over SSH`,
-    node: "Look for Node 24",
-    send: "Send Liner Code from this Mac",
-    install: "Install it",
-    start: "Start it as your own service, kept running",
-    link: "Link this Mac to it through SSH",
+/** Each step of adding a server, in the pop-up's words: what it will do, what it does now, and what it did. */
+export function serverStepWords(key: ServerStepKey, target: string, state: StepAt = "waiting"): string {
+  const words: Record<ServerStepKey, [string, string, string]> = {
+    reach: [`Reach ${target} over SSH`, `Reaching ${target} over SSH`, `Reached ${target} over SSH`],
+    node: ["Look for Node 24", "Looking for Node 24", "Found Node 24"],
+    send: ["Send Liner Code from this Mac", "Sending Liner Code from this Mac", "Sent Liner Code from this Mac"],
+    install: ["Install it", "Installing it", "Installed it"],
+    start: ["Start it as your own service, kept running", "Starting it as your own service", "Started it as your own service"],
+    link: ["Link this Mac to it through SSH", "Linking this Mac to it through SSH", "Linked this Mac to it through SSH"],
   };
-  return words[key];
+  return words[key][state === "working" ? 1 : state === "done" ? 2 : 0];
+}
+/** The quiet line under a step: the fact it came back with, once done, else what it means for the server. */
+export function serverStepNote(key: ServerStepKey, state: StepAt = "waiting", fact?: string): string {
+  if (state === "done" && fact) return fact;
+  if (state === "done" && key === "node") return "Ready to use";
+  const notes: Record<ServerStepKey, string> = {
+    reach: "With the keys your SSH already uses",
+    node: "If it isn't there, you're asked before anything is fetched",
+    send: "The same version as this Mac's",
+    install: "Into Liner's own folder, nothing system-wide",
+    start: "Keeps running when you log out or close this Mac",
+    link: "A private tunnel: no open port, no public address",
+  };
+  return notes[key];
 }
 
 /**
@@ -158,17 +196,98 @@ export function serverProblemWords(p: ServerProblem, target: string): ProblemWor
 /** The four steps a move shows, in order. */
 export const MOVE_STEPS = ["prepare", "freeze", "adopt", "confirm"] as const;
 type ShownStep = (typeof MOVE_STEPS)[number];
-/** One step of a move in the pop-up's words: from this Mac to the server ("to"), or back ("from"). */
-export function moveStepWords(key: ShownStep, dir: "to" | "from", bot: string, server: string): string {
+/**
+  One step of a move as its card says it, from this Mac to the server ("to") or back ("from"): what it will do, what it does now
+  and what it did, and a quiet line on what that means.
+*/
+export function moveStepWords(key: ShownStep, dir: "to" | "from", bot: string, server: string, state: StepAt = "waiting"): { title: string; note: string } {
   const there = dir === "to" ? server : "this Mac";
   const here = dir === "to" ? "this Mac" : server;
-  const words: Record<ShownStep, string> = {
-    prepare: `Get its projects ready on ${there}`,
-    freeze: `Hold ${bot} on ${here} while it moves`,
-    adopt: `${there.charAt(0).toUpperCase()}${there.slice(1)} takes it over`,
-    confirm: `Mark it as moved on ${here}`,
+  const words: Record<ShownStep, [string, string, string, string]> = {
+    prepare: [`Get its projects ready on ${there}`, `Getting its projects ready on ${there}`, `Got its projects ready on ${there}`, "Its own copy of each, found by the project's remote"],
+    freeze: [`Hold ${bot} on ${here}`, `Holding ${bot} on ${here}`, `Held ${bot} on ${here}`, "Nothing of it runs while it moves"],
+    adopt: ["Hand it over", "Handing it over", "Handed it over", "Its chats, memory, plans, routines, skills and files"],
+    confirm: [`Wake up on ${there}`, `Waking up on ${there}`, `Woke up on ${there}`, dir === "to" ? "Then it carries on with this Mac closed" : "It runs here again, while this Mac is awake"],
   };
-  return words[key];
+  const w = words[key];
+  return { title: w[state === "working" ? 1 : state === "done" ? 2 : 0], note: w[3] };
+}
+/** "Step 3 of 4": the one going, or that stopped. */
+export function moveStepAt(steps: readonly { state: StepAt }[]): string {
+  const at = steps.findIndex((s) => s.state === "working" || s.state === "failed");
+  return `Step ${at < 0 ? steps.length : at + 1} of ${steps.length}`;
+}
+/** What a move's card and pop-up are called, by what happened to it. */
+export function moveTitle(m: Pick<MoveState, "step" | "dir">, bot: string, server: string): string {
+  const there = m.dir === "to" ? server : "this Mac";
+  switch (m.step) {
+    case "done":
+      return `${bot} lives on ${there} now`;
+    case "stuck":
+      return `${bot}'s move to ${there} stopped`;
+    case "failed":
+      return `${bot} didn't move to ${there}`;
+    // Taken back by hand: a bot on its way out of this Mac never left it.
+    case "forced":
+      return m.dir === "to" ? `${bot} stays on this Mac` : `${bot} was taken back to this Mac`;
+    default:
+      return `Moving ${bot} to ${there}`;
+  }
+}
+/** Why a stuck move waits: a server that never answered, or a side that answered no, and why. */
+export function stuckWords(m: Pick<MoveState, "dir" | "at" | "unanswered">, server: string): string {
+  if (m.unanswered) return `No answer from ${server}`;
+  const there = m.dir === "to" ? server : "this Mac";
+  const here = m.dir === "to" ? "this Mac" : server;
+  const who = m.at === "freeze" || m.at === "confirm" ? here : there;
+  return `${who === "this Mac" ? "This Mac" : who} said no`;
+}
+/** Beside a bot this Mac runs, when a server says it runs there as well (BotServer.twice). An old copy is held by itself once the server hears it; a newer one waits for you. */
+export function twiceWords(botId: string, servers: readonly BotServer[]): { text: string; tone?: "warn" } | undefined {
+  for (const s of servers) {
+    const t = s.twice?.find((x) => x.id === botId);
+    if (t) return t.kind === "old" ? { text: `Old copy runs on ${s.name}` } : { text: `Newer copy runs on ${s.name}`, tone: "warn" };
+  }
+  return undefined;
+}
+/** The card in a bot's chat while a server runs it too: what is so, and what settles it. */
+export function twiceCard(botId: string, bot: string, servers: readonly BotServer[]): { server: BotServer; kind: "old" | "newer"; title: string; line: string } | undefined {
+  for (const s of servers) {
+    const t = s.twice?.find((x) => x.id === botId);
+    if (t?.kind === "newer") return { server: s, kind: t.kind, title: `A newer copy of ${bot} runs on ${s.name}`, line: `Both run until you pick one. The other is held where it is. If this Mac was put back from a backup, ${s.name}'s is the one with your latest chats.` };
+    if (t) return { server: s, kind: t.kind, title: `An old copy of ${bot} still runs on ${s.name}`, line: `${s.name} is told to hold it each time it answers. If this stays, update Liner Code there.` };
+  }
+  return undefined;
+}
+/** Forget it anyway, for a server that can't be reached: what is not known, and what the picks below do. */
+export function forgetAnywayWords(server: string, bots: number, made: readonly string[]): string {
+  const runs = `${server} can't be reached, so nothing there is stopped: if it still runs, ${made.length ? `${joinNames(made)} and any other bot on it go` : "its bots go"} on there.`;
+  const back = bots ? ` ${bots === 1 ? "The copy here is" : "The copies here are"} from before ${bots === 1 ? "it" : "they"} moved. Pick what becomes of ${bots === 1 ? "it" : "each"}.` : "";
+  return `${runs}${back} Add ${server} again later, and it is told to hold its copies of the bots that live here by then.`;
+}
+/** Why a server can't be forgotten yet, as the engine would say it (servers.ts forget): bots live there and it can be asked to give them back. */
+export const forgetFirst = (server: string, bots: readonly string[]) => `${joinNames(bots)} ${bots.length === 1 ? "lives" : "live"} on ${server}. Move ${bots.length === 1 ? "it" : "them"} to this Mac or delete ${bots.length === 1 ? "it" : "them"} there first.`;
+/** What Forget does and leaves: `bots`, those made there that a server out of reach keeps running; the keys given for its tools stay in its own folder. */
+export function forgetWords(server: string, facts: ServerFacts | undefined, bots: readonly string[]): string {
+  const keys = (facts?.tools ?? []).filter((t) => t.key).map((t) => (t.id === "codex" ? "Codex" : "Claude Code"));
+  const runs = bots.length ? `${joinNames(bots)} ${bots.length === 1 ? "goes" : "go"} on there, with no way to ${bots.length === 1 ? "it" : "them"} from here` : "Liner Code goes on running there";
+  const kept = keys.length ? `the API ${keys.length === 1 ? "key" : "keys"} you gave it for ${joinNames(keys)}` : facts ? "" : "any API key you gave it";
+  return `This Mac stops reaching it, and nothing on it is removed. ${runs}. ${kept ? `The sign-ins you made there and ${kept} stay on ${server}` : `The sign-ins you made there stay on ${server}`}: to end them, sign out there${kept ? " and take the key back at its provider" : ""}. Add it again to use it.`;
+}
+/** Whether a move still goes, or waits for the person to settle it. */
+export const moveGoes = (m: Pick<MoveState, "step">) => m.step !== "done" && m.step !== "failed" && m.step !== "forced";
+/** How long a move that stopped, or that was taken back by hand, stays told in the bot's chat. */
+export const MOVE_TOLD_MS = 60 * 60_000;
+/** The move a bot's chat shows: the one going, else the newest that ended other than well a while ago. One that went through needs no card: the bot is there. */
+export function moveShown(moves: readonly MoveState[], botId: string, now: number): MoveState | undefined {
+  const mine = moves.filter((m) => m.botIds.includes(botId));
+  return mine.find(moveGoes) ?? mine.filter((m) => m.step !== "done" && now - m.updatedAt < MOVE_TOLD_MS && !mine.some((x) => x.createdAt > m.createdAt)).at(-1);
+}
+/** How a move ended, in the engine's own words where it has any: they say what was and wasn't left behind. */
+export function moveEnded(m: Pick<MoveState, "step" | "error">, bot: string, server: string, there: string): string | undefined {
+  if (m.step === "done") return `${bot} lives on ${there} now.`;
+  if (m.step === "forced") return m.error ?? `${bot} is back on this Mac. It may run on both until ${server} answers, and ${server} is told to hold it then.`;
+  return m.step === "failed" ? (m.error ?? "The move stopped before anything was held. Nothing changed.") : undefined;
 }
 /**
   How each of the four steps stands for a move as the Mac keeps it: the steps before the one going are done, it works, the rest
@@ -210,6 +329,8 @@ export type MoveLines = {
   waits?: string;
   routines?: string;
   sessions?: string;
+  /** The other side's engine can't take its skills and files. */
+  kit?: string;
   why?: string;
 };
 export function moveLines(plan: MovePlan, botId: string, server: string, dir: "to" | "from"): MoveLines {
@@ -219,15 +340,19 @@ export function moveLines(plan: MovePlan, botId: string, server: string, dir: "t
   const name = first?.name ?? "This bot";
   const others = plan.bots.filter((b) => b.id !== first?.id).map((b) => b.name);
   const groups = plan.groups.map((g) => g.name);
-  const projects = plan.projects.map((p) => ({ name: p.name, line: p.origin ?? "No remote", ...(p.problem ? { problem: p.problem } : {}) }));
+  // All that goes over (bot-move.ts out). Skills and files only where there are some and the other side can take them (`kit` says when it can't).
+  const goes = joinNames(["chats", "memory", "plans", "routines", ...(plan.kit && !plan.kitStays ? ["skills", "files"] : [])]);
+  // One the person only ticked for the bot is looked for there and needs nothing of them: it isn't news.
+  const projects = plan.projects.filter((p) => !p.ticked).map((p) => ({ name: p.name, line: p.origin ?? "No remote", ...(p.problem ? { problem: p.problem } : {}) }));
   return {
     title: `Move ${name} to ${there}`,
-    who: others.length ? `${name} goes, with ${joinNames(others)}: a group lives on one computer.` : `${name} goes, with its chat, memory and routines.`,
+    who: others.length ? `${name} goes, with ${joinNames(others)}: a group lives on one computer. Each brings its ${goes}.` : `${name} goes, with its ${goes}.`,
     ...(groups.length ? { groups: groups.length === 1 ? `The group chat ${groups[0]} goes with it.` : `The group chats ${joinNames(groups)} go with them.` } : {}),
     ...(projects.length ? { projectsHead: dir === "to" ? `${server} works from what's pushed to origin; changes not pushed stay here.` : "This Mac works from your own folder of each project, found by its remote." } : {}),
     projects,
     ...(plan.waits.length ? { waits: plan.waits.length === 1 ? `Its wait "${plan.waits[0].title}" ends: its command runs on ${here}.` : `${plan.waits.length} waits end: their commands run on ${here}.` } : {}),
     ...(plan.routines ? { routines: `${plural(plan.routines, "routine")} ${plan.routines === 1 ? "goes" : "go"} along, at your own clock.` } : {}),
+    ...(plan.kitStays ? { kit: `Skills and files stay on ${here}: Liner Code on ${there} is too old to take them. Update it there first to bring them along.` } : {}),
     ...(plan.sessions ? { sessions: `${plural(plan.sessions, "work session")} ${plan.sessions === 1 ? "stays" : "stay"} on ${here}.` } : {}),
     ...(!plan.can ? { why: plan.why ?? `It can't move now.` } : {}),
   };

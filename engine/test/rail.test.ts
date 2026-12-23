@@ -1,0 +1,416 @@
+/*
+  The rail at the window's left edge and the lists beside it (the redesign, 22 December 2026): which list a page belongs to, what
+  finished there while you were elsewhere, what Inbox's icon says, the round "next that needs you" goes, the
+  width kept from before there was a rail, the keys that show while ⌘ is held, and what a session's row says. The rules run
+  under plain Node (rail-rules.ts, side-folders.ts, side-width.ts); how they are drawn is read from the source.
+  Run with `node --test engine/test/rail.test.ts`.
+*/
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import type { Bot, BotGroup, Thread } from "../../contracts/src/index.ts";
+import { askingChats, helpPage, inboxWords, nextNeeding, placeNews, placeOfPage, placeSays, railPlaces } from "../../ui/src/app/rail-rules.ts";
+import { markStateOf, saysNothing } from "../../ui/src/app/session-state.ts";
+import { botDoes, rowLine, ROWS_SHOWN, shownRows } from "../../ui/src/app/side-folders.ts";
+import { OLD_SIDE_KEY, SIDE_KEY, sideRead } from "../../ui/src/app/side-width.ts";
+import { TINT_C, TINT_HUES } from "../../ui/src/app/project-tint.ts";
+
+const read = (f: string) => readFileSync(new URL(`../../ui/src/app/${f}`, import.meta.url), "utf8");
+const bare = (f: string) => read(f).replace(/\/\*[\s\S]*?\*\//g, "");
+const app = read("App.tsx");
+const side = read("Sidebar.tsx");
+const rail = read("Rail.tsx");
+const css = bare("app.css");
+const railCss = bare("rail.css");
+const block = (sheet: string, sel: string) => {
+  const m = sheet.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`));
+  assert.ok(m, `no rule for ${sel}`);
+  return m[1];
+};
+const t = (id: string, o: Partial<Thread> = {}) => ({ id, projectId: "p", title: id, agent: "@claude:x", status: "done", access: "ask", turns: 2, createdAt: 1, updatedAt: 1, ...o }) as unknown as Thread;
+
+/* ---------- The list and the page ---------- */
+
+test("A page has one place, and pages of no place leave the open list alone", () => {
+  assert.equal(placeOfPage("code", "home"), "code");
+  assert.equal(placeOfPage("code", "session"), "code");
+  assert.equal(placeOfPage("code", "compare"), "code");
+  assert.equal(placeOfPage("design", "home"), "design", "Design Home is Liner Design's own page");
+  assert.equal(placeOfPage("security", "session"), "security");
+  assert.equal(placeOfPage("code", "bot"), "bots");
+  assert.equal(placeOfPage("code", "group"), "bots");
+  assert.equal(placeOfPage("design", "firstbot"), "bots", "the page that wakes your first bot leaves another place's list lit");
+  for (const k of ["library", "inbox", "usage", "addons", "app", "routines"]) assert.equal(placeOfPage("code", k), undefined, `${k} took the list with it`);
+});
+
+test("Opening something takes the list to its place, and pressing an icon of the rail changes the list alone", () => {
+  // setView, Back and Forward follow; a page that goes by itself (setViewNow alone) doesn't move the list you look at.
+  assert.match(app, /const follow = \(v: View\) => \{\s*const to = placeOfPage\(getFace\(\), v\.kind, botsShown\(getState\(\)\.settings\)\);\s*if \(to\) setPlace\(to\);\s*setPop\(null\);\s*\};/);
+  assert.match(app, /if \(typeof next !== "function"\) follow\(next\);/);
+  assert.match(app, /follow\(v\);\s*setViewNow\(v\);\s*\};\s*const goBack = /, "Back leaves the list behind the page");
+  const press = app.slice(app.indexOf("const openPlace = "), app.indexOf("const leaveFirst = "));
+  assert.match(press, /if \(sidebar\) setPlace\(at\);\s*else setPop\(\(was\) => \(was === at \? null : at\)\);/);
+  assert.doesNotMatch(press, /setView|toFace|go\(/, "pressing an icon leaves the page");
+  // The one page an icon opens and leaves is the first-time one (step 2b): with no bot, Bots has nothing else to show, and Home goes back to your session.
+  assert.match(press, /if \(at === "bots" && noBots && view\.kind !== "firstbot"\) return sidebar && setPlace\(at\), goFirst\(\);/);
+  assert.match(press, /if \(at === "code" && sidebar && view\.kind === "firstbot"\) leaveFirst\(\);/);
+  // A face asked for by name brings its list (⌥⌘E, ⌘K, Liner opens in).
+  assert.match(read("face.ts"), /export function setFace\(next: Face\) \{\s*setPlace\(next\);/);
+});
+
+test("Something opened from another face is what shows, not the other face's view of what was on screen", () => {
+  // Before the rail a session picked in ⌘K from Liner Design was followed by the open design's own session, which replaced it.
+  assert.match(app, /const toFace = \(to: Face\) => \{\s*if \(getFace\(\) !== to\) chosen\.current = true;\s*setFace\(to\);/);
+  assert.match(app, /const picked = chosen\.current;\s*chosen\.current = false;\s*if \(was === face \|\| !ready \|\| picked\) return;/);
+  const go = app.slice(app.indexOf("  const go = (v: View) => {"), app.indexOf("  const openSession = ("));
+  assert.doesNotMatch(go, /[^o]setFace\(/, "a session, a bot or Home is opened as a plain change of face");
+  assert.match(go, /if \(v\.kind === "home" && getFace\(\) !== "code"\) toFace\("code"\);/);
+  // A design or a check pressed in its list goes to its face; one that finishes opening by itself later does not take you there.
+  assert.match(app, /else if \(pressedList\.current\.face === to && Date\.now\(\) - pressedList\.current\.at < PRESS_MS\) toFace\(to\);/);
+});
+
+test("⌘N and the card on top make the open list's own thing, and ⌘1 to ⌘9 open the open list's rows", () => {
+  assert.match(app, /if \(name === "new"\) newThing\(pop \?\? getPlace\(\)\);/);
+  assert.match(app, /if \(at === "code"\) return newSession\(\);\s*if \(at === "bots"\) return setPop\(null\), setBotDialog\(\{\}\);\s*toFace\(at\);\s*if \(at === "design"\) openLibrary\("top"\);/);
+  assert.match(app, /querySelectorAll<HTMLElement>\("\.lc-list :is\(\[data-row\], \[data-bot\], \[data-group\]\)"\)/);
+  assert.match(app, /if \(row\.dataset\.designTab \|\| row\.dataset\.bot \|\| row\.dataset\.group\) row\.click\(\);/);
+});
+
+test("Only the open place's list is mounted, and Design's and Security's load the first time each is opened", () => {
+  assert.match(side, /place === "code" \? \(\s*<SessionList /);
+  assert.match(side, /\{place === "design" \? p\.design : p\.security\}/);
+  assert.match(app, /const DesignDrawer = lazyAgain\(/);
+  assert.match(app, /const SecuritySide = lazyAgain\(/);
+  // One part in both places: beside the rail and as a pop-up.
+  assert.equal(side.split("<SessionList ").length - 1, 1);
+  assert.equal(side.split("<BotsPane ").length - 1, 1);
+});
+
+/* ---------- No list floats ---------- */
+
+test("Pointing at the rail opens nothing: no list floats over the page, and only a press shows one", () => {
+  // Home's and Bots' lists floated as you pointed at their icons until the owner asked for it to go (2026-12-23).
+  for (const [name, text] of Object.entries({ app, side, rail, rules: read("rail-rules.ts"), css: read("app.css"), railCss: read("rail.css"), list: read("bots/BotList.tsx") })) assert.doesNotMatch(text, /usePeek|keepsPeek|PEEK_|lc-peek\b|data-as="peek"|floating=|!floating/, `${name} still knows the floating list`);
+  assert.doesNotMatch(rail, /onPointerEnter/);
+});
+
+test("A pop-up takes the keyboard: focus goes in, Escape gives it back to the icon, and a press outside closes it", () => {
+  const pop = side.slice(side.indexOf("function useListPop("), side.indexOf("/** Your bots under the New bot card"));
+  assert.match(pop, /\?\? el\?\.querySelector<HTMLElement>\("\.lc-new"\)\)\?\.focus\(/);
+  assert.match(pop, /e\.key !== "Escape" \|\| e\.defaultPrevented/);
+  assert.match(pop, /icon\(\)\?\.focus\(/);
+  assert.match(pop, /shut\.current\(null\)/);
+  assert.match(side, /inert=\{!p\.shown && p\.pop === null\}/, "a hidden list can still be tabbed into");
+});
+
+test("Home and Bots wear a small dot for what finished while you were elsewhere, never for what asks you, works, or was put away", () => {
+  const news = (id: string, o: Partial<Thread> = {}) => t(id, { unread: true, ...o });
+  const bot = (id: string, threadId: string, o: Partial<Bot> = {}) => ({ id, threadId, ...o }) as unknown as Bot;
+  const threads = [news("a"), t("read"), news("runs", { status: "running" }), news("asks", { status: "waiting" }), news("settled", { done: true }), news("gone", { archived: true }), news("later", { snoozedUntil: 5000 }), news("work", { work: { botId: "b" } } as unknown as Partial<Thread>)];
+  assert.equal(placeNews({ threads, chats: [], bots: [], now: 1000 }).code, 2, "the answer and the bot's work, whose rows wear the same dot");
+  const chats = [news("c1"), news("c2", { status: "waiting" }), news("c3", { status: "running" }), t("c4"), news("c5"), news("c6")];
+  const bots = [bot("1", "c1"), bot("2", "c2"), bot("3", "c3"), bot("4", "c4"), bot("5", "c5", { retired: 1 } as unknown as Partial<Bot>), bot("6", "c6")];
+  assert.equal(placeNews({ threads: [], chats, bots, asking: new Set(["c6"]) }).bots, 1);
+  assert.equal(placeNews({ threads: [], chats: [], bots: [], there: [{ unread: true }, { unread: true, asks: true }, {}] }).bots, 1, "a bot on your server that answered isn't news");
+  assert.equal(placeSays("code", 0), "Home, your sessions");
+  assert.equal(placeSays("bots", 2), "Bots, 2 finished");
+  assert.match(rail, /dot: \(k === "code" && done\.code\) \|\| \(k === "bots" && done\.bots\) \? "new" : undefined/);
+  assert.match(app, /done: railDone,/);
+  // It comes up once; reduced motion is the app's one rule for every animation.
+  assert.match(railCss, /\.lc-rail-b\[data-place\] > \.lc-rail-dot \{[^}]*animation: lc-rail-dot 420ms/);
+});
+
+test("A finished session you have opened has nothing at its row's end: its tick goes with your opening it, and the words stay", () => {
+  assert.equal(saysNothing(markStateOf(t("a"))), true);
+  assert.equal(saysNothing(markStateOf(t("a", { pr: { number: 4, url: "u", state: "OPEN", checks: { state: "passed" } } } as unknown as Partial<Thread>))), true, "checks that passed");
+  for (const o of [{ unread: true }, { status: "running" }, { status: "waiting", unread: true }, { status: "error" }, { status: "limited" }, { stopped: true }] as Partial<Thread>[]) assert.equal(saysNothing(markStateOf(t("a", o))), false, JSON.stringify(o));
+  assert.match(side, /\) : !appAsk && saysNothing\(mark\) \? undefined : \(\s*<SideSign /);
+  assert.match(read("SideList.tsx"), /if \(saysNothing\(mark\)\) return null;/, "⌘K still shows the tick the list has dropped");
+});
+
+/* ---------- The rail ---------- */
+
+test("The rail holds Home, Bots, Design and Security, then your apps, and at its foot the Library, Inbox, plan usage and you", () => {
+  assert.match(read("rail-rules.ts"), /export const RAIL_PLACES: readonly RailPlace\[\] = \["code", "bots", "design", "security"\];/);
+  const order = ["railPlaces(showBots).map", "apps.map(", 'key: "routines"', 'key: "library"', 'key: "inbox"', "<RailUsage />", "<You "].map((x) => rail.indexOf(x));
+  assert.ok(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])), order.join());
+  assert.match(rail, /a\.panel\?\.place === "page" && a\.enabled && !a\.removed/);
+  assert.match(rail, /\{ROUTINES_ON && icon\(/, "Routines shows while it is switched off");
+  // Every icon has a name, and says which is open.
+  assert.match(rail, /aria-label=\{o\.say \?\? o\.name\} aria-current=\{o\.on \? \(o\.page \? "page" : "true"\) : undefined\}/);
+  assert.match(block(railCss, ".lc-rail-b"), /width: 36px;\s*height: 36px;/);
+  assert.match(block(railCss, ".lc-rail-b > svg"), /width: 19px;\s*height: 19px;/);
+  assert.match(block(railCss, ".lc-app:not([data-sidebar]) .lc-rail-b"), /width: 52px;\s*height: 52px;/);
+  assert.match(block(railCss, ".lc-app:not([data-sidebar]) .lc-rail-b > svg"), /width: 27px;\s*height: 27px;/);
+});
+
+test("Inbox wears one amber dot while a session or a bot needs you, by the same count as its own Needs you tab, and says how many", () => {
+  assert.equal(inboxWords(0, false), "Inbox");
+  assert.equal(inboxWords(1, false), "Inbox, 1 needs you");
+  assert.equal(inboxWords(3, true), "Inbox, 3 need you");
+  assert.equal(inboxWords(0, true), "Inbox, something there needs you");
+  assert.match(app, /const railNeeds = useMemo\(\(\) => countNeedsYou\(\{ threads, chats, bots, botTasks, botPlans, botTalks, botRoutines, botGroups, there \}\)/);
+  assert.match(rail, /dot: p\.needs > 0 \|\| news \? "warn" : undefined/);
+  assert.match(block(railCss, ".lc-rail-dot"), /background: var\(--lc-amber\);/);
+});
+
+test("The next that needs you goes down the open list, then through every other one, and round again, whichever list is open", () => {
+  const order = ["a", "b", "c"];
+  assert.equal(nextNeeding(order, ["b", "c"], "b"), "c");
+  assert.equal(nextNeeding(order, ["b", "c"], "c"), "b", "it doesn't go round to the top");
+  // With the Bots list open no session is a row: three that wait are still all reached, one after the other.
+  const seen: string[] = [];
+  let at: string | undefined;
+  for (let i = 0; i < 3; i++) seen.push((at = nextNeeding(["bot"], ["x", "y", "z"], at))!);
+  assert.deepEqual(seen, ["x", "y", "z"], "only two of three were ever reached");
+  assert.equal(nextNeeding(order, ["b"], "b"), undefined);
+  assert.equal(nextNeeding([], [], "b"), undefined);
+});
+
+test("A bot or a group that asks counts once, and a deleted bot, an ended group and a seat in a group never", () => {
+  const ask = (id: string, o: Partial<Thread> = {}) => t(id, { status: "waiting", unread: true, ...o });
+  const chats = [ask("c1"), ask("c2"), ask("c3"), ask("g1"), ask("g2"), ask("seat", { seat: "g" } as Partial<Thread>), t("quiet")];
+  const bots = [{ id: "b1", threadId: "c1" }, { id: "b2", threadId: "c2", retired: 1 }, { id: "b3", threadId: "quiet" }] as unknown as Bot[];
+  const groups = [{ id: "g", threadId: "g1" }, { id: "h", threadId: "g2", ended: 1 }] as unknown as BotGroup[];
+  assert.deepEqual(askingChats(chats, bots, groups, [], [], { talks: [], routines: [] }).map((c) => c.id), ["c1", "g1"]);
+});
+
+test("The menu of all your bots opens by a right-click on their icon and by the menu key, and ⌘K holds the same entries", () => {
+  assert.match(rail, /e\.key !== "ContextMenu" && !\(e\.shiftKey && e\.key === "F10"\)/);
+  assert.match(rail, /onContextMenu: \(e: MouseEvent<HTMLButtonElement>\) => \(e\.preventDefault\(\), openBotsMenu\(/);
+  assert.match(rail, /botsMenu\(\{ bots: p\.bots, pause, onNewGroup: p\.onNewGroup \}\)\.map/);
+  assert.match(app, /\.\.\.botsMenu\(\{ bots: liveBots\(bots\)\.length, shown: showBots, pause: pauseMenu, onNewGroup \}\)\.map/);
+  // Each is in Search once, from this list alone.
+  assert.doesNotMatch(app, /id: "(?:pause-bots|import-bots|bot-places)"/);
+  const menu = read("bots-menu.tsx");
+  assert.match(menu, /label: "Where bots live"/);
+  assert.match(menu, /id: "import-bots", label: "Import bots"[^\n]*onPick: openImportBots/);
+  assert.match(menu, /\.\.\.\(pause \? \[\{ id: "pause-bots", label: pause\.title/, "Pause all bots shows with no bot to pause");
+  assert.match(menu, /GROUPS_ON && bots > 0 && onNewGroup/, "New group chat shows with group chats off, or with no bot to lead one");
+});
+
+test("Pause all bots says under it in the menu what it does", () => {
+  assert.match(read("bots-menu.tsx"), /note: pause\.note, onPick: pause\.press/);
+  assert.match(rail, /note=\{x\.note\} keepNote/);
+  // The board's menu is 290 wide, so the words take two or three lines and not five.
+  assert.match(rail, /width=\{pause \? 290 : 214\}/);
+});
+
+/* ---------- Bots switched off (Settings › Bots) ---------- */
+
+test("With bots switched off the rail has no Bots icon, a bot's page takes no list with it, and on again it is all as it was", () => {
+  assert.deepEqual(railPlaces(true), ["code", "bots", "design", "security"]);
+  assert.deepEqual(railPlaces(false), ["code", "design", "security"]);
+  for (const k of ["bot", "firstbot", "group"]) {
+    assert.equal(placeOfPage("code", k, false), undefined, `${k} opened a list that has no icon`);
+    assert.equal(placeOfPage("code", k, true), "bots");
+  }
+  assert.equal(placeOfPage("code", "session", false), "code");
+  assert.match(rail, /\{railPlaces\(showBots\)\.map\(/);
+  // A window that had their list open, beside the rail or as a pop-up, or the first bot's page, gives way to your sessions.
+  assert.match(app, /if \(!ready \|\| showBots\) return;\s*if \(listAt === "bots"\) setPlace\("code"\);\s*if \(pop === "bots"\) setPop\(null\);\s*if \(view\.kind === "firstbot"\) setViewNow\(\{ kind: "home" \}\);/);
+});
+
+test("With bots switched off Search and the New session page offer none, and Pause all bots stays in Search", () => {
+  assert.match(app, /\.\.\.\(showBots \? \[\{ id: "new-bot"/);
+  assert.match(app, /if \(showBots\) for \(const b of liveBots\(botRows\(\{ bots, servers, serverBots \}\)\)\) items\.push/);
+  assert.match(app, /onBot=\{showBots \? \(id\) => go\(\{ kind: "bot", id \}\) : undefined\}/);
+  assert.match(read("Search.tsx"), /found\.messages\.filter\(\(m\) => showBots \|\| !m\.botId\)/, "words from bots' chats are still found");
+  // The New session page draws neither the chip nor With a bot without a way to a bot.
+  const home = read("Home.tsx");
+  assert.match(home, /\{askBot && onBot && \(/);
+  assert.match(home, /onBots=\{bots\.length > 0 && onBot \?/);
+  const menu = read("bots-menu.tsx");
+  assert.ok(menu.indexOf('id: "pause-bots"') < menu.indexOf("...(shown") && menu.indexOf("...(shown") < menu.indexOf('id: "bot-places"'), "Pause all bots went with the rest");
+  // What needs you is counted with no look at the switch, so a bot that asks still reaches Inbox.
+  assert.doesNotMatch(read("inbox-list.ts"), /botsShown|showBots/);
+});
+
+/* ---------- Your menu ---------- */
+
+test("Your menu ends with Help, which opens the questions beside this copy's releases, and Quit, only where the page can quit the app and by the quit that asks first", () => {
+  assert.equal(helpPage("someone/liner-code"), "https://github.com/someone/liner-code/discussions");
+  assert.equal(helpPage(undefined), "https://linercode.dev");
+  const at = ['title="Settings"', 'title="Liner plan"', `title="What's new"`, 'title="Help"', 'title="Quit Liner"'].map((x) => (x === 'title="Settings"' ? rail.indexOf(">Settings</span>") : rail.indexOf(x)));
+  assert.ok(at.every((x, i) => x > 0 && (!i || x > at[i - 1])), String(at));
+  assert.match(rail, /title="Liner plan" label="Liner plan, soon"[^\n]*<Tag tone="muted">Soon<\/Tag>/);
+  assert.match(rail, /\{bridge\.canQuit\(\) && <Row title="Quit Liner"/);
+  const main = readFileSync(new URL("../../desktop/src/main.ts", import.meta.url), "utf8");
+  const quit = main.slice(main.indexOf('    case "quit":'), main.indexOf('    case "relaunch":'));
+  assert.match(quit, /app\.quit\(\)/);
+  // `quitting` set would skip the question before-quit asks while sessions or bots work.
+  assert.doesNotMatch(quit, /quitting = true/);
+});
+
+/* ---------- The top row and the width ---------- */
+
+test("The window's four buttons share the page's one line 31 from the top, stand in its top row while the lists are hidden, and are never under its drag region", () => {
+  const gap = Number(css.match(/--lc-gap: (\d+)px;/)?.[1]);
+  const head = Number(css.match(/--lc-head: (\d+)px;/)?.[1]);
+  assert.equal(gap + head / 2, 31);
+  assert.match(block(css, ".lc-app"), /--lc-top-row: var\(--lc-head\);/, "the session page reads the row's height from here");
+  assert.match(block(railCss, ".lc-wb"), /top: calc\(var\(--lc-top-at\) \+ var\(--lc-top-row\) \/ 2 - 14px\);/);
+  assert.match(css, /html \.lc-app:not\(\[data-sidebar\]\) :is\(\.lc-top:not\(\.lc-beside \+ \.lc-beside \.lc-top, \.lc-bc-top\), \.ld-bar\) \{\s*padding-left: var\(--lc-wb-in\);/);
+  // After the page in the document, since the last word on a spot decides whether it drags.
+  assert.ok(app.indexOf('className="lc-wb-hole"') > app.indexOf("          </main>\n"));
+  assert.match(railCss, /\.lc-app:not\(\[data-sidebar\]\) > \.lc-wb-hole \{[^}]*pointer-events: none;\s*-webkit-app-region: no-drag;/);
+  // As wide as the lights with their margins where there are lights (they end at 74), and only as its buttons need where there are none.
+  assert.match(block(css, ".lc-app"), /--lc-rail-hid: max\(68px, calc\(var\(--lc-lights-x, 0px\) \+ 18px\)\);/);
+  assert.equal(Math.max(68, 74 + 18), 92);
+});
+
+test("With Motion on Quick or Reduce motion on, hiding the lists is there at once", () => {
+  assert.match(css, /html\[data-motion="quick"\] body :is\(\.lc-app, \.lc-app \.lc-wb, \.lc-app \.lc-list, \.lc-app \.lc-rail, \.lc-app \.lc-rail-b, \.lc-app \.lc-rail-b > svg, \.lc-app \.lc-rail-mark\),[^{]*\{\s*transition: none;\s*animation: none;/);
+  assert.match(railCss, /@media \(prefers-reduced-motion: reduce\) \{\s*\.lc-wb,\s*\.lc-rail,\s*\.lc-rail-b,/);
+});
+
+test("A width kept from before the rail becomes the list's own, once, and what is no width is dropped", () => {
+  const store = (seed: Record<string, string>) => {
+    const m = new Map(Object.entries(seed));
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), m };
+  };
+  const s = store({ [OLD_SIDE_KEY]: "320" });
+  assert.equal(sideRead(s), 320, "the rows changed width under someone who had set it");
+  assert.equal(s.m.has(OLD_SIDE_KEY), false);
+  assert.equal(s.m.get(SIDE_KEY), "320");
+  s.m.set(SIDE_KEY, "300");
+  assert.equal(sideRead(s), 300, "it was mapped twice");
+  assert.equal(sideRead(store({ [OLD_SIDE_KEY]: "9000" })), undefined);
+  assert.equal(sideRead(store({ [OLD_SIDE_KEY]: "wide" })), undefined);
+  assert.equal(sideRead(store({ [OLD_SIDE_KEY]: "400", [SIDE_KEY]: "260" })), 260, "an old width won over the one set since");
+});
+
+test("While ⌘ is held the card, Hide, Search and Settings wear their keys with the rows' numbers, and a command whose keys you took away wears none", () => {
+  const hints = read("jump-hints.ts");
+  assert.match(hints, /document\.querySelectorAll<HTMLElement>\("\[data-hint\]"\)/);
+  assert.match(hints, /const keys = o\.named\(el\.dataset\.hint \?\? ""\);\s*if \(keys\) el\.dataset\.jump = keys;\s*return keys !== "";/);
+  for (const id of ["new", "sidebar", "commands"]) assert.ok(side.includes(`data-hint="${id}"`), id);
+  assert.match(rail, /"data-hint": "settings"/);
+  assert.match(app, /named: hintKeys,/);
+  const { COMMANDS } = { COMMANDS: read("keymap.ts") };
+  for (const id of ["new", "sidebar", "commands", "settings", "usage"]) assert.ok(COMMANDS.includes(`{ id: "${id}"`), `${id} is no command, so its hint says nothing`);
+  // The key takes the sign's place, and the row's words never move for it.
+  assert.match(railCss, /\.lc-app \.lc-sb-ln\[data-jump\] > :is\(\.lc-sb-ln-end, \.lc-sb-ln-acts\),[^{]*\{\s*visibility: hidden;/);
+  // Settings is a file a place since step 7.
+  assert.match(read("settings/Keyboard.tsx"), /See the keys in the window/);
+});
+
+/* ---------- A session's row ---------- */
+
+const line = (x: Thread, text: string, o: Partial<Parameters<typeof rowLine>[2]> = {}, said: { tone?: string; pr?: boolean } = {}) => rowLine(x, { text, ...said }, { busy: false, ...o });
+
+test("A row's second line says what is happening: what a bot does said of the bot, a question in amber, what landed with its number, and an answer as one", () => {
+  assert.equal(botDoes("Pilot", "Editing week.tsx"), "Pilot is editing week.tsx");
+  assert.equal(botDoes("Pilot", "Working · 2 agents"), "Pilot is working · 2 agents");
+  assert.equal(botDoes("Pilot", "2 agents working"), "Pilot: 2 agents working");
+  assert.deepEqual(line(t("a", { status: "running" }), "Editing week.tsx", { busy: true, bot: "Pilot" }), { text: "Pilot is editing week.tsx" });
+  assert.deepEqual(line(t("a", { status: "running" }), "Editing week.tsx", { busy: true }), { text: "Editing week.tsx" });
+  assert.deepEqual(line(t("a", { status: "waiting" }), "Wants to run npm install", {}, { tone: "warn" }), { text: "Wants to run npm install", tone: "warn" });
+  const pr = (state: string) => ({ pr: { number: 42, url: "", state } });
+  assert.equal(line(t("a", pr("MERGED")), "Merged", {}, { pr: true }).text, "Landed · #42");
+  assert.equal(line(t("a", pr("OPEN")), "PR open", {}, { pr: true }).text, "#42 open");
+  assert.equal(line(t("a"), "Finished").text, "Answered");
+  assert.equal(line(t("a", { stopped: true } as Partial<Thread>), "Stopped").text, "Stopped");
+  // Only work in a copy that Land takes in is ready to land: files changed in your own folder are for you to review.
+  assert.equal(line(t("a", { toReview: 3, work: { botId: "b", taskId: "k" } }), "3 files to review", {}, { tone: "strong" }).text, "Ready to land");
+  assert.equal(line(t("a", { toReview: 3 }), "3 files to review", {}, { tone: "strong" }).text, "3 files to review");
+  assert.deepEqual(line(t("a"), "Finished", { ask: "Muse wants to send a message" }), { text: "Muse wants to send a message", tone: "warn" });
+});
+
+test("A session on another computer says that computer first, then its project where no folder says it, and never one name twice", () => {
+  assert.equal(line(t("a"), "Finished", { elsewhere: "harbor" }).text, "harbor · Answered");
+  assert.equal(line(t("a"), "Finished", { elsewhere: "harbor", project: "foreshore" }).text, "harbor · foreshore · Answered");
+  assert.equal(line(t("a"), "Finished", { elsewhere: "harbor", project: "harbor" }).text, "harbor · Answered");
+  assert.match(side, /const elsewhere = useEngine\(\(s\) => \(t\.remote \? remoteIn\(s, t\) : undefined\)\);/);
+});
+
+test("A project shows its first six sessions, and past them what is live or kept, with the rest behind Show N more, never for one row alone", () => {
+  const ts = Array.from({ length: 12 }, (_, i) => t(`s${i}`));
+  assert.equal(ROWS_SHOWN, 6);
+  assert.equal(shownRows(ts, { all: false, keep: () => false }).more, 6);
+  assert.equal(shownRows(ts, { all: true, keep: () => false }).more, 0);
+  assert.deepEqual(shownRows(ts.slice(0, 7), { all: false, keep: () => false }), { shown: ts.slice(0, 7), more: 0 });
+  const live = ts.map((x, i) => (i === 9 ? t("s9", { status: "waiting", unread: true }) : x));
+  assert.deepEqual(shownRows(live, { all: false, keep: (x) => x.id === "s11" }).shown.map((x) => x.id), ["s0", "s1", "s2", "s3", "s4", "s5", "s9", "s11"]);
+});
+
+test("A row is 46 high with one square at its end for its sign, its ··· or its key, so none of the three moves its words", () => {
+  assert.match(block(css, ".lc-sb-ln"), /min-height: var\(--lc-row-2\);/);
+  assert.match(css, /--lc-row-2: 46px;/);
+  // 5 + 19 + 1 + 16 + 5 = 46.
+  assert.match(block(css, ".lc-sb-ln-p"), /height: var\(--lc-row-2\);\s*padding: 5px 38px 0 calc\(8px \+ var\(--lc-sb-in, 0px\)\);/);
+  assert.match(block(css, ".lc-sb-ln-t"), /line-height: 19px;/);
+  assert.match(block(css, ".lc-sb-ln-s"), /margin-top: 1px;/);
+  assert.doesNotMatch(css, /\.lc-sb-ln[^{]*(?::hover|\[data-jump\])[^{]*\.lc-sb-ln-(?:t|p)[^{]*\{[^}]*(?:padding|margin|mask)/, "pointing at a row or holding ⌘ moves or cuts its title");
+  assert.match(block(css, ".lc-sb-ln-end"), /width: 20px;\s*height: 20px;/);
+  // The face only while the bot is on it: work that is done says how it stands instead.
+  assert.match(side, /const onIt = worker && !appAsk && \(busy \|\| \(t\.turns === 0 && !t\.archived\)\);/);
+});
+
+test("What a row no longer says is on its hover card: the model, the branch, the computer, when it began, the bot whose work it is and its plan", () => {
+  const card = side.slice(side.indexOf("const cardBody = "), side.indexOf("/** Where a session is, said on its row"));
+  for (const re of [/<ModelMark /, /<I\.branch size=\{12\} \/>/, /in its own worktree/, /runs there/, /Started \$\{agoLong\(/, /\{worker\.name\}'s work\{worker\.retired \? " \(deleted bot\)" : ""\}/, /<StepSquares steps=\{t\.steps\} \/>/, /Started by \{t\.startedBy\.name\}/]) assert.match(card, re);
+});
+
+test("A project's name reads at 4.5:1 in its own colour on the lists' ground and on a menu, in every hue and both looks", () => {
+  // The two mixes app.css writes, from the tile's hue and chroma; read there so they can't drift from this.
+  const light = Number(css.match(/\.lc-sb-fd-b\[data-tint\] > \.lc-sb-fd-n \{\s*color: oklch\(from var\(--lc-tile\) ([\d.]+) c h\);/)?.[1]);
+  const [, dl, dc] = css.match(/\[data-theme="dark"\] \.lc-sb-fd-b\[data-tint\] > \.lc-sb-fd-n \{\s*color: oklch\(from var\(--lc-tile\) ([\d.]+) ([\d.]+) h\);/)!.map(Number);
+  const lum = (L: number, C: number, h: number) => {
+    const a = C * Math.cos((h * Math.PI) / 180), b = C * Math.sin((h * Math.PI) / 180);
+    const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3, m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3, s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+    const rgb = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s].map((x) => Math.min(1, Math.max(0, x)));
+    return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+  };
+  const hex = (x: string) => [1, 3, 5].map((i) => Number.parseInt(x.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((n, c, i) => n + c * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  for (const h of TINT_HUES) {
+    for (const g of ["#f3f3f4", "#ffffff"]) assert.ok(ratio(lum(light, TINT_C, h), hex(g)) >= 4.5, `hue ${h} is ${ratio(lum(light, TINT_C, h), hex(g)).toFixed(2)}:1 on ${g}`);
+    for (const g of ["#111113", "#2b2b30"]) assert.ok(ratio(lum(dl, dc, h), hex(g)) >= 4.5, `hue ${h} is ${ratio(lum(dl, dc, h), hex(g)).toFixed(2)}:1 on ${g}`);
+  }
+});
+
+test("Border around faces is off until you turn it on, stands behind the same face at four fifths, 76 on a profile, and leaves faces of 20 and under bare", () => {
+  const look = read("look.ts");
+  assert.match(look, /facesBox: false \};/);
+  assert.match(look, /h\.toggleAttribute\("data-face-box", l\.facesBox\);/);
+  const face = read("bots/Face.tsx");
+  assert.match(face, /const BARE = 20;/);
+  assert.match(face, /data-box=\{\(!drawn && !ring && size > BARE\) \|\| undefined\}/);
+  const bots = bare("bots/bots.css");
+  assert.match(block(bots, "html[data-face-box] .lc-face[data-box]"), /--lc-face-b: min\(76px, calc\(var\(--lc-face-n\) \* 1px - 2px\)\);\s*--lc-face-k: calc\(var\(--lc-face-b\) \* 0\.8\);/);
+  // The profile's face is 60, so a square inside its own room came out at 58: there the square stands round the face, which keeps its size.
+  assert.match(block(bots, "html[data-face-box] .lc-pf-who > .lc-face[data-box]"), /--lc-face-b: 76px;\s*--lc-face-k: calc\(var\(--lc-face-n\) \* 1px\);/);
+  assert.match(read("bots/BotPage.tsx"), /<div className="lc-pf-who">\s*<BotFace [^\n]*size=\{60\} \/>/);
+  assert.match(read("settings/Appearance.tsx"), /<NamedSwitch name="Border around faces" checked=\{look\.facesBox\}/);
+});
+
+test("A new version of the app is a small dot on your circle and a row in its menu, until it goes in or you put it away", () => {
+  assert.match(rail, /update\.dismissed\.app !== update\.app\.latest && \(update\.app\.state === "ready" \|\| update\.app\.state === "downloading"\) \? appNotice\(update\.app\) : null/);
+  assert.match(rail, /onPick=\{pick\(\(\) => updates\.dismiss\("app"\)\)\}/);
+  for (const row of ["Agent tools", "Add-ons", "What's new"]) assert.ok(rail.includes(`title="${row}"`), row);
+});
+
+test("The parts other pages borrow from the lists' styles are still drawn: Settings' find field keeps its bare input", () => {
+  // The old sidebar's rules went with it, and this one's name reads as the sidebar's own though only Settings uses it.
+  assert.match(read("Settings.tsx"), /className="lc-sb-find lc-st-find"/);
+  assert.match(block(css, ".lc-sb-find"), /display: flex;/);
+  assert.match(block(css, ".lc-sb-find input"), /border: 0;\s*outline: none;\s*background: none;/);
+});
+
+test("Your folders of bots are kept as the engine sends them, whole and in your order, and none from an engine that knows no folders", () => {
+  // The Bots list draws them later; the state is here so an open window doesn't miss what changes meanwhile.
+  const engine = read("engine.ts");
+  assert.match(engine, /botFolders: s\.botFolders \?\? \[\]/);
+  assert.match(engine, /case "bot\.folders":\s*return set\(\{ botFolders: e\.folders \}\);/);
+});
+
+test("The rail's own names are used nowhere else: its account circle once shared your messages' name, and every message was drawn as wide as the circle", () => {
+  const names = (sheet: string) => new Set([...sheet.matchAll(/(?:^|[},])\s*(\.lc-[\w-]+)(?=\s*[,{])/g)].map((m) => m[1]));
+  // The window and its list are the same things in both sheets.
+  const shared = new Set([".lc-app", ".lc-list", ".lc-rail"]);
+  const app = names(css);
+  assert.deepEqual([...names(railCss)].filter((n) => app.has(n) && !shared.has(n)), []);
+  assert.match(read("Timeline.tsx"), /className="lc-you"/, "your messages have another name now: this test looks at the wrong one");
+  assert.doesNotMatch(railCss, /\.lc-you\b/);
+});

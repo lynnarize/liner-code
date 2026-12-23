@@ -232,3 +232,25 @@ test("pairs: a saved session that isn't one (null, a number, a list) is left out
   assert.deepEqual((JSON.parse(readFileSync(join(h.dir, "state.json"), "utf8")) as { threads: { id: string }[] }).threads.map((x) => x.id), ["bare"]);
   assert.deepEqual(h.store().threads.map((x) => x.id), ["bare"]);
 });
+
+test("A null among the saved bots, their tasks, plans, routines, asks or any other list of theirs is left out, and the engine still starts with the rest", (t) => {
+  const logged = t.mock.method(console, "error", () => {});
+  const bot = { id: "b1", name: "Pilot", face: { shape: "round", tint: "navy" }, job: "", version: 1, agent: "@claude:claude-opus-5-5", limit: "shows", projectId: "pb", threadId: "tb", createdAt: 1, updatedAt: 1 };
+  const real: Record<string, object> = {
+    bots: bot,
+    botTasks: { id: "k1", botId: "b1", key: "k", title: "K", brief: "", projectId: "p", state: "done", createdAt: 1 },
+    botPlans: { id: "pl1", botId: "b1", projectId: "p", rows: [], state: "later", at: 1, updatedAt: 1 },
+    botRoutines: { id: "r1", botId: "b1", title: "R" },
+    botAsks: { id: "a1", from: "b1", to: "b1", state: "done", at: 1 },
+    botTalks: { botId: "b1", between: 1 },
+    botWaits: { id: "w1", botId: "b1", state: "dropped" },
+    wakeRuns: { id: "wr1", botId: "b1", state: "done", at: 1 },
+    botMoves: { id: "m1", side: "out", botIds: ["b1"], groupIds: [], other: { id: "s", name: "harbor" }, at: 1 },
+    botGroups: { id: "g1", name: "G", leadId: "b1", members: ["b1"], ended: 1 },
+  };
+  for (const [list, one] of Object.entries(real)) {
+    const store = home({ settings: { onboarded: true, pairVersion: 1 }, bots: [bot], [list]: [null, one, 7, []] }).store();
+    assert.equal((store as unknown as Record<string, unknown[]>)[list].length, 1, `${list} kept what isn't one`);
+  }
+  assert.ok(logged.mock.calls.some((c) => /3 saved bot task\(s\) that weren't bot tasks left out/.test(String(c.arguments[0]))), "nothing says that they were left out");
+});

@@ -44,23 +44,26 @@ export function placeMenu(o: { at: { x: number; y: number }; under?: Box; row?: 
   fits there, else the side with more room, never taller than that room. One that `keep`s its side stays on `prefer` while
   that has fair room (`keepMin`), fitting itself to it. A `whole` panel (the model picker, whose cards have a height of
   their own) opens on `prefer` when it all fits there, else on the other side when it all fits there; and whatever `prefer` says it
-  goes under its trigger first: whole when it fits, fitted to the room while that is at least WHOLE_MIN, and only then above
-  (the owner's choice, after another app's picker). Either way it gets exactly the room there, so its cards can be drawn no
-  taller (Pop sets that room as --lc-pop-room) and nothing lies outside the window.
+  goes under its trigger first: whole when it fits, fitted to the room while that is at least what it needs (`least`), and only
+  then above, by the same two steps (the owner's choice, after another app's picker). With too little on both sides it slides
+  over its trigger instead (`slide`), as tall as it needs, so it is never squeezed until its parts scroll one by one (the
+  owner's note, 2026-12-23). It gets exactly that room, so its cards can be drawn no taller (Pop sets it as --lc-pop-room).
 */
-/** The least room under its chip the model picker still opens into: its pinned rows and three or so models. */
-export const WHOLE_MIN = 220;
-export function panelSide(o: { h: number; below: number; above: number; prefer: "top" | "bottom"; keep?: boolean; keepMin?: number; whole?: boolean }): { side: "top" | "bottom"; max?: number } {
+/** The least height the model picker is useful at: Find, three models, the picked one with its effort, and the foot row. */
+export const WHOLE_MIN = 340;
+export function panelSide(o: { h: number; below: number; above: number; prefer: "top" | "bottom"; keep?: boolean; keepMin?: number; whole?: boolean; least?: number }): { side: "top" | "bottom"; max?: number; slide?: true } {
   const { h, below, above, prefer } = o;
   const room = (s: "top" | "bottom") => (s === "bottom" ? below : above);
   const flip = prefer === "bottom" ? "top" : "bottom";
   // The model picker goes under its chip whenever there is fair room there, fitted to it, as the owner asked: only with
   // less than that does it go above, or to whichever side has more when neither has much.
   if (o.whole) {
+    const least = Math.min(h, o.least ?? WHOLE_MIN);
     if (h <= below) return { side: "bottom" };
-    if (below >= WHOLE_MIN) return { side: "bottom", max: Math.floor(below) };
+    if (below >= least) return { side: "bottom", max: Math.floor(below) };
     if (h <= above) return { side: "top" };
-    return below >= above ? { side: "bottom", max: Math.max(0, Math.floor(below)) } : { side: "top", max: Math.max(0, Math.floor(above)) };
+    if (above >= least) return { side: "top", max: Math.floor(above) };
+    return { side: "bottom", max: Math.ceil(least), slide: true };
   }
   const fair = Boolean(o.keep) && room(prefer) >= Math.min(h, o.keepMin ?? 260);
   const side = h <= room(prefer) || (!o.whole && fair) ? prefer : h <= room(flip) ? flip : fair && !o.whole ? prefer : below >= above ? "bottom" : "top";

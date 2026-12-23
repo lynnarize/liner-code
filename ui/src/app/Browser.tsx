@@ -16,16 +16,19 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { LaunchAsk, LaunchServer, LocalServer, Thread } from "@contracts";
 import { ApprovalCard } from "@liner/pro/approval-card/approval-card";
+import { useFreshPress } from "./fresh-press";
 import { toast } from "@liner/components/toast/toast";
 import { bridge, isNative } from "./bridge";
 import { onAgentBrowser, useHiddenBrowsers } from "./agentBrowser";
 import { DESKTOP, frameBox, panelBox, scaleWord, widthUnseen } from "./browserFrame";
 import { rpc, useEngine } from "./engine";
+import { serverName } from "./bots/server-words";
+import { noPagesWords, PLACE } from "./place";
 import { I, StateMark } from "./icons";
 import { launchNote, useLaunch } from "./launch";
 import { SurfaceNote } from "./Surfaces";
 import { EnvLine, MenuFoot, PanelHead, Pop, Row, Sep, SubMenu } from "./ui";
-import { PANE_TOOL, PaneButton, PaneField, PaneHead, PaneTool } from "./Pane";
+import { PANE_TOOL, PaneButton, PaneField, PaneHead, PaneNote, PaneTool } from "./Pane";
 import { elsewhere, runningNote, serverValue, sessionPorts } from "./browser-list.ts";
 import { canBack, canForward, landed, landing, NO_TRAIL } from "./browser-trail.ts";
 import { ChoiceChip, SendBox } from "./Composer";
@@ -104,7 +107,21 @@ export function HiddenBrowsers() {
   );
 }
 
-export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; agentName: string; hidden?: boolean }) {
+/** In a server's page (place.ts), where a localhost page would be this Mac's: a plain line, and no frame. */
+function NoPages() {
+  const server = useEngine((s) => serverName(s)) ?? "this server";
+  return (
+    <PaneNote icon={<I.globe size={20} />} title={noPagesWords(server)}>
+      Agents there read their pages as text and go on.
+    </PaneNote>
+  );
+}
+
+export function BrowserSurface(p: { thread: Thread; agentName: string; hidden?: boolean }) {
+  return PLACE ? <NoPages /> : <LocalBrowser {...p} />;
+}
+
+function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName: string; hidden?: boolean }) {
   // v2: before it, the first open could remember any dev server on the Mac, even another app's.
   const key = `lc:browse:v2:${thread.projectId}`;
   const [ports, setPorts] = useState<LocalServer[] | null>(null);
@@ -164,6 +181,8 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
   // The agent at the wheel: the page's answers it waits on, and the loads it waits for.
   const answers = useRef(new Map<string, (r: { ok: boolean; value?: unknown; error?: string }) => void>());
   const loads = useRef(new Set<() => void>());
+  /** The page whose sign-in form this Browser told the engine of last (its probe's name for it): the only one a login is typed into. */
+  const formSeen = useRef("");
   const where = target ? (target.port ?? `files:${thread.id}`) : null;
   const proxy = served && served.at === where ? served.url : null;
   const now = useRef({ target, logs, proxy, hidden });
@@ -318,7 +337,8 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
 
   // What an agent asks of the page, through the probe.
   useEffect(() => {
-    const page = (op: string, extra: Record<string, unknown> = {}) =>
+    // `to`: only a page of this origin hears it, for a login (below); anything else is asked of whatever the frame shows.
+    const page = (op: string, extra: Record<string, unknown> = {}, to = "*") =>
       new Promise<unknown>((resolve, reject) => {
         const reqId = Math.random().toString(36).slice(2);
         const timer = setTimeout(() => {
@@ -326,7 +346,7 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
           reject(new Error("The page didn't answer. Is its dev server running?"));
         }, 8000);
         answers.current.set(reqId, (r) => (clearTimeout(timer), r.ok ? resolve(r.value) : reject(new Error(r.error))));
-        frame.current?.contentWindow?.postMessage({ __linerCmd: "agent", op, reqId, ...extra }, "*");
+        frame.current?.contentWindow?.postMessage({ ...extra, __linerCmd: "agent", op, reqId }, to);
       });
     const loaded = (ms: number) => new Promise<void>((resolve) => {
       const done = () => (clearTimeout(t), resolve());
@@ -360,6 +380,24 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
         return read();
       }
       if (op === "read") return read();
+      if (op === "shown") return page("shown", { tags: args.tags });
+      // A login of the person's (engine/src/vault-login.ts): which form the page has, then, after their yes, filling it. Asked only of a
+      // page of the server shown here, by its exact address, so one that went elsewhere hears nothing. The window never has the password:
+      // it passes a ticket the page fetches it with.
+      if (op === "form" || op === "fill") {
+        const { target: at, proxy: base } = now.current;
+        if (!at || !base) throw new Error("No page is open in the Browser. Open the sign-in page first.");
+        if (at.port === null) return { doc: "", path: at.path, part: null };
+        if (op === "form") {
+          const seen = (await page("form", { port: at.port }, new URL(base).origin)) as { doc: string };
+          formSeen.current = seen.doc;
+          return { ...seen, port: at.port };
+        }
+        // Another window of Liner Code has the page that was asked about: it answers (agent-tools.ts reply waits for it).
+        if (args.doc !== formSeen.current) throw new Error("That page isn't open in Liner Code here.");
+        if (args.port !== at.port) throw new Error("The Browser went to another server since the person said yes, so nothing was typed. Open the sign-in page again and ask once more.");
+        return page("fill", { doc: args.doc, path: args.path, ticket: args.ticket, port: at.port }, new URL(base).origin);
+      }
       if (op === "click" || op === "type" || op === "press") {
         // The agent's pointer glides to where it acts and pulses on a click.
         // A point on the page is known before the click; for a
@@ -390,9 +428,18 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
         // The page's own size, not what it's drawn at: zoomed out (Desktop in a narrow panel, a phone that doesn't fit),
         // the picture is still the page's pixels, so a point on it is the point browser_click takes.
         const own = { width: frame.current!.clientWidth || Math.round(f.width), height: frame.current!.clientHeight || Math.round(f.height) };
-        if (away) return bridge.shotUrl(base && at ? `${base}${at.path}` : frame.current!.src, own.width, own.height);
+        // Once a login was ever filled the engine asks for a look at all the page shows right before the picture and right after it (`look`),
+        // by this window in this one answer: each names the page it looked at, and the engine gives the picture only when they agree.
+        const look = args.look ? () => page("shown") : undefined;
+        const before = await look?.();
+        const port = at?.port ?? undefined;
+        if (away) {
+          const drawn = await bridge.shotUrl(base && at ? `${base}${at.path}` : frame.current!.src, own.width, own.height, Boolean(look));
+          return { png: drawn.png, port, ...(look ? { looks: [[before, await look()], ...(drawn.looks ? [drawn.looks] : [[{ cut: true }, { cut: true }]])] } : {}) };
+        }
         const drawnSmaller = Math.abs(f.width - own.width) > 1 || Math.abs(f.height - own.height) > 1;
-        return bridge.snapshot({ x: f.left, y: f.top, width: f.width, height: f.height }, drawnSmaller ? own : undefined);
+        const png = await bridge.snapshot({ x: f.left, y: f.top, width: f.width, height: f.height }, drawnSmaller ? own : undefined);
+        return { png, port, ...(look ? { looks: [[before, await look()]] } : {}) };
       }
       throw new Error(`The Browser can't ${op}.`);
     });
@@ -843,7 +890,9 @@ const FIRST = "Shows what it runs first";
 export function RunAsk({ asked: { name, ask }, onYes, onNo }: { asked: { name: string; ask: LaunchAsk }; onYes: () => Promise<void>; onNo: () => void }) {
   const env = Object.entries(ask.env);
   const high = ask.risk === "high";
+  const fresh = useFreshPress(ask.key);
   return (
+    <div className="lc-br-run-fresh" {...fresh}>
     <ApprovalCard
       key={ask.key}
       className="lc-br-run-ask"
@@ -885,6 +934,7 @@ export function RunAsk({ asked: { name, ask }, onYes, onNo }: { asked: { name: s
       approvedText={`Running ${name}`}
       deniedText="Not run"
     />
+    </div>
   );
 }
 

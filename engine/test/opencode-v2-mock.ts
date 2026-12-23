@@ -30,6 +30,8 @@ export async function mockOpenCode(password = "pw-secret") {
     inbox: {} as Record<string, { id: string }[]>,
     /** Each session's history, newest first. */
     messages: {} as Record<string, { id: string; type: string }[]>,
+    /** How long after an interrupt's answer the run it stopped says it is over, in ms. */
+    lateMs: 40,
     /** How long the command list takes to come, in ms. */
     commandsMs: 0,
     /** How many times the command list comes empty first, as a server just started gives it. */
@@ -38,7 +40,11 @@ export async function mockOpenCode(password = "pw-secret") {
     firstLists: [] as { name: string }[][],
   };
   const hooks: { prompt?: Hook; steer?: Hook; command?: Hook; interrupt?: Hook } = {};
+  /** The sessions with a run under way, by the events a test sends. */
+  const running = new Set<unknown>();
   const emit = (type: string, data: Json) => {
+    if (type === "session.execution.started") running.add(data.sessionID);
+    else if (/^session\.execution\.(?:succeeded|failed|interrupted)$/.test(type)) running.delete(data.sessionID);
     const line = `data: ${JSON.stringify({ id: `evt_${n++}`, type, data })}\n\n`;
     for (const res of sse) res.write(line);
   };
@@ -65,6 +71,13 @@ export async function mockOpenCode(password = "pw-secret") {
     emit("session.execution.started", { sessionID: sid });
     emit("session.text.delta", { sessionID: sid, assistantMessageID: `a_${id}`, ordinal: 0, delta: words });
     emit("session.execution.succeeded", { sessionID: sid });
+  };
+
+  /** An interrupt as 2.6.6 answers one (seen): whether a run was under way, at once, and that run's own word of its end only after it. */
+  const stop = (sid: string, res: ServerResponse) => {
+    const interrupted = running.delete(sid);
+    json(res, 200, { interrupted });
+    if (interrupted) setTimeout(() => emit("session.execution.interrupted", { sessionID: sid }), state.lateMs);
   };
 
   const server = createServer(async (req, res) => {
@@ -118,7 +131,7 @@ export async function mockOpenCode(password = "pw-secret") {
     }
     if (req.method === "POST" && rest === "/interrupt") {
       if (hooks.interrupt?.(sid, body ?? {}, res)) return;
-      json(res, 200, { data: { interrupted: true } });
+      stop(sid, res);
       return;
     }
     json(res, 204);

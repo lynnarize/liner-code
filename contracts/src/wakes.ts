@@ -20,7 +20,10 @@ export type WakeWhen =
   /** `zone`: the person's time zone (IANA, "Asia/Jakarta") the time is read in, so a server on UTC wakes at their 07:00; unset: the engine's own. */
   | { kind: "daily"; at: string; days?: number[]; zone?: string }
   | { kind: "every"; minutes: number }
-  | { kind: "check"; command: string[]; minutes: number };
+  /** `once`: a watch that ends at its first report, looking less often as it waits (its minutes doubled each look, to 240), for WATCH_DAYS at most. */
+  | { kind: "check"; command: string[]; minutes: number; once?: true }
+  /** Once each time the longest window of its bot's plan (the week's) starts afresh, as its tool says when. */
+  | { kind: "reset" };
 
 /** A routine of one bot, which exists only once the person said yes to it (their own Add, or Add on the bot's offer card). */
 export type BotRoutine = {
@@ -49,7 +52,15 @@ export type BotRoutine = {
     Liner turned it off by itself: three runs failed the same way, the week's cap, a run three times its usual size, or a check that
     moved here from another computer (its command runs here only once the person turns it on). Turning it on clears it.
   */
-  stopped?: { by: "failures" | "cap" | "size" | "move"; why: string; at: number };
+  stopped?: { by: "failures" | "cap" | "size" | "move" | "unread"; why: string; at: number };
+  /** Its own posts since the person last looked at the bot's chat (UNREAD_POSTS_MAX pauses it, as it would run next). */
+  unread?: number;
+  /** A watch's looks so far, for how long it waits until the next. */
+  looks?: number;
+  /** When a watch began looking, for WATCH_DAYS; unset: as it was made. */
+  watchFrom?: number;
+  /** `reset`: `nextAt` is a reset its tool named, not only the next time to ask it. */
+  armed?: true;
   /** The reasons of its last failed runs, newest last (three the same stop it); a run that ends well clears them. */
   failures: string[];
   /** A check: when it last ran, what it printed that last woke the bot (the same words never wake it twice), and its wait after a check that failed. */
@@ -127,7 +138,7 @@ export type AwayView = {
   from: number;
   to: number;
   lanes: { botId: string; runs: { at: number; endedAt: number; state: WakeRun["state"] }[] }[];
-  rows: { at: number; botId: string; kind: "posted" | "failed" | "result" | "asks" | "paused" | "skipped"; text: string; threadId?: string; itemId?: string }[];
+  rows: { at: number; botId: string; kind: "posted" | "failed" | "result" | "asks" | "paused" | "skipped"; text: string; /** The same in two parts for the card: what happened, and what it says of it. */ title?: string; detail?: string; threadId?: string; itemId?: string }[];
   /** Tokens the bots' wakes used in that time (Liner's count, not the plan's own). */
   tokens: number;
 };
@@ -147,9 +158,9 @@ export const WAKE_FAILS_MAX = 3;
 /** A wait for a plan reset gives up after this many waits, or this long. */
 export const WAKE_LIMIT_TRIES = 3;
 export const WAKE_LIMIT_DAYS = 8;
-/** A wake turn is stopped past this long, or after this long with nothing from its tool. */
+/** A wake turn is stopped past this long, or after this long with nothing from its tool: past the five minutes at which the tools themselves ask a silent API again (STUCK_MS). */
 export const WAKE_TURN_MS = 20 * 60_000;
-export const WAKE_QUIET_MS = 5 * 60_000;
+export const WAKE_QUIET_MS = 7 * 60_000;
 /** Checks: their waits after a failed check double from their own minutes to this; wakes from checks at most this many a day per routine. */
 export const WAKE_CHECK_BACKOFF_MAX = 240;
 export const WAKE_CHECKS_A_DAY = 24;
@@ -171,3 +182,11 @@ export function weekFrom(at: number) {
   d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
   return d.getTime();
 }
+/**
+  A bot reached its week's part of the plan and the person hasn't said whether it may go on: the card in its chat asks. The one
+  test for that card, its row, Inbox and a server's word of its bots. A bot with no routine wakes for nothing, so nothing is asked.
+*/
+export const capAsks = (b: { id: string; wakeCap?: number; wakeWeek?: { from: number; tokens: number }; capGo?: number; capWait?: number }, routines: readonly { botId: string }[], now: number) => {
+  const week = weekFrom(now);
+  return b.wakeWeek?.from === week && b.wakeWeek.tokens >= (b.wakeCap ?? WAKE_BOT_WEEK) && b.capGo !== week && b.capWait !== week && routines.some((r) => r.botId === b.id);
+};

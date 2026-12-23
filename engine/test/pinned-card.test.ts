@@ -12,13 +12,11 @@ const rule = (css: string, sel: string) => {
   return css.slice(at, css.indexOf("\n}", at));
 };
 
-test("The session details card floats from the top row's first toggle, one choice kept for every session and across launches", () => {
-  const toggles = read("Switcher.tsx");
-  const top = toggles.slice(toggles.indexOf("export function TopToggles("), toggles.indexOf("/** A tab's icon"));
-  // The first of the three toggles is the details card's, lit while it is on.
-  assert.match(top, /aria-pressed=\{details\.on\}[\s\S]*?onClick=\{details\.onToggle\}[\s\S]*?<I\.list size=\{16\} \/>/, "the first toggle isn't the details card's");
-  const at = (s: string) => top.indexOf(`onClick={${s}}`);
-  assert.ok(at("details.onToggle") > 0 && at("details.onToggle") < at("onBelow") && at("onBelow") < at("panel.onShow"), "the toggles are not details, terminal, panel in that order");
+test("The session details card floats from the session's ··· menu, one choice kept for every session and across launches", () => {
+  // The menu's first row since the redesign (2026-12-22; it was the first of three toggles), ticked while the card is on.
+  const menu = read("SessionTop.tsx");
+  assert.match(menu, /<Row title="Session details" [^\n]*on=\{details\.on\} onPick=\{\(\) => \(close\(\), details\.onToggle\(\)\)\} \/>\s*<Row title="Terminal"/, "the menu's first row isn't the details card's");
+  assert.match(read("Session.tsx"), /<SessionMore details=\{\{ on: detailsOn, onToggle: toggleDetails \}\}/);
   const session = read("Session.tsx");
   assert.match(session, /const sessionOpen = useSessionPinned\(\);/, "the card's state isn't the shared choice (pinned.ts)");
   assert.match(session, /<aside className="lc-pin"[\s\S]*?\{cardShown && project && \([\s\S]*?<DetailsCard[\s\S]*?<\/aside>/, "the card isn't in the column under the top row");

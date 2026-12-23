@@ -4,6 +4,7 @@
   with no agents of its own. Both are given the job as their instructions on a new conversation and on a resumed one. Stand-in
   tools record what they were started with. Run with `node --test engine/test/bots-drivers.test.ts`.
 */
+import { testHome } from "./claude-sdk-stand-in.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -32,7 +33,7 @@ test("Claude Code opens a bot's chat in its default mode, with no edits, plan mo
   }) as unknown as typeof sdk.query;
   const open = async (more: Partial<OpenOptions>) => {
     options = {};
-    const s = claude.open({ cwd: tmpdir(), model: "claude-opus-5-5", effort: "", access: "read", soul: SOUL, guard: true, env: { PATH: "" }, ...more } as OpenOptions);
+    const s = claude.open({ home: testHome, cwd: tmpdir(), model: "claude-opus-5-5", effort: "", access: "read", soul: SOUL, guard: true, env: { PATH: "" }, ...more } as OpenOptions);
     void s.turn("hello", sink, new AbortController().signal).catch(() => {});
     for (let i = 0; i < 100 && !options.cwd; i++) await tick();
     s.close();
@@ -71,7 +72,7 @@ test("Claude Code's own schedules, wakes, memory, reminders and findings report 
   }) as unknown as typeof sdk.query;
   const open = async (more: Partial<OpenOptions>) => {
     options = {};
-    const s = claude.open({ cwd: tmpdir(), model: "claude-opus-5-5", effort: "", access: "auto", soul: SOUL, guard: true, env: { PATH: "" }, ...more } as OpenOptions);
+    const s = claude.open({ home: testHome, cwd: tmpdir(), model: "claude-opus-5-5", effort: "", access: "auto", soul: SOUL, guard: true, env: { PATH: "" }, ...more } as OpenOptions);
     void s.turn("hello", sink, new AbortController().signal).catch(() => {});
     for (let i = 0; i < 100 && !options.cwd; i++) await tick();
     s.close();
@@ -235,6 +236,20 @@ test("Codex's app server opens a bot's chat read-only with no agents of its own,
     assert.equal(config["features.view_image"], false, "nor a picture it opens from the disk by itself");
     assert.equal(opened.params!.approvalPolicy, "never");
     assert.ok(opened.params!.sandbox === "read-only" || /read/i.test(String(opened.params!.permissions)), JSON.stringify(opened.params));
+  }
+});
+
+test("A question of Codex's own in a bot's chat gets no card and no answer, as a bot asks with bot_ask, and is still asked in any other session", async () => {
+  for (const chat of [true, undefined]) {
+    const s = new CodexServerSession({ cwd: tmpdir(), model: "default", effort: "", access: "read", soul: SOUL, guard: true, chat, env: { ...process.env, LINER_BIN_CODEX: "/nonexistent" } } as OpenOptions);
+    let cards = 0;
+    // Asked straight of the driver, as Codex's request in the middle of a turn is.
+    const inside = s as unknown as { sink: TurnSink; signal: AbortSignal; onRequest: (m: string, p: unknown) => Promise<{ answers: Record<string, { answers: string[] }> }> };
+    inside.sink = { ...sink, ask: async () => (cards++, { "Which?": "This" }) } as unknown as TurnSink;
+    inside.signal = new AbortController().signal;
+    const said = await inside.onRequest("item/tool/requestUserInput", { questions: [{ id: "q", header: "Q", question: "Which?", options: null }] });
+    assert.deepEqual([cards, said.answers], chat ? [0, {}] : [1, { q: { answers: ["This"] } }]);
+    await s.close();
   }
 });
 

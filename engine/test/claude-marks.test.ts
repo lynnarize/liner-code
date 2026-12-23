@@ -5,6 +5,7 @@
   with what it runs, even a command that let the marker go. A session closed in order leaves no marker behind. A fake `claude`
   (a shell script) stands in for the real one: it starts a command, and on its stdin closing waits for it, as Claude Code does.
 */
+import { testHome } from "./claude-sdk-stand-in.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -59,7 +60,7 @@ test("Claude Code left running by an engine killed hard is ended by the next eng
   writeFileSync(
     engine,
     `import { claude } from ${JSON.stringify(new URL("../src/providers/claude.ts", import.meta.url).pathname)};
-const s = claude.open({ cwd: ${JSON.stringify(f.dir)}, model: "claude-opus-5-5", effort: "medium", access: "edits", soul: "", guard: true, env: { PATH: ${JSON.stringify(f.dir)} } });
+const s = claude.open({ home: ${JSON.stringify(f.dir)}, cwd: ${JSON.stringify(f.dir)}, model: "claude-opus-5-5", effort: "medium", access: "edits", soul: "", guard: true, env: { PATH: ${JSON.stringify(f.dir)} } });
 await s.warm();
 setInterval(() => {}, 1000);
 `,
@@ -93,7 +94,7 @@ test("A Claude Code session closed in order leaves no marker of its process behi
   const { markDir } = await import("../src/exec.ts");
   const runs = () => readdirSync(markDir()).filter((n) => n.startsWith("liner-run-"));
   const before = new Set(runs());
-  const s = claude.open({ cwd: f.dir, model: "claude-opus-5-5", effort: "medium", access: "edits", soul: "", guard: true, env: { PATH: f.dir, FAKE_END: "1" } });
+  const s = claude.open({ home: testHome, cwd: f.dir, model: "claude-opus-5-5", effort: "medium", access: "edits", soul: "", guard: true, env: { PATH: f.dir, FAKE_END: "1" } });
   await s.warm?.();
   await until(() => Boolean(pidIn(f.claude) && pidIn(f.cmd)), "the fake claude started its command");
   assert.ok(runs().some((n) => !before.has(n)), "its process holds a marker of its own while it runs");

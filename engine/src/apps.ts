@@ -4,7 +4,7 @@
   folder in it. Only apps on this list open, so a caller can't name any program.
 */
 import { existsSync } from "node:fs";
-import { run, spawn, which } from "./exec.ts";
+import { run, spawn, staysOpen, which } from "./exec.ts";
 
 type App = { id: string; name: string; kind: "editor" | "terminal" };
 type KnownApp = App & { bins?: string[]; args?: (path: string) => string[] };
@@ -65,6 +65,7 @@ export async function openWith(path: string, app: string, env: NodeJS.ProcessEnv
     child.once("error", (e) => reject(new Error(`${known.name} didn't open it: ${e.message}`)));
     child.once("spawn", () => {
       child.unref();
+      staysOpen(child.pid);
       resolve();
     });
   });

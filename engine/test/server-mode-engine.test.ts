@@ -6,13 +6,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { request } from "node:http";
+import { createServer, request } from "node:http";
 import { mkdtempSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ServerBot, ServerFacts, Snapshot } from "../../contracts/src/index.ts";
-import { DRAINING, ServerMode } from "../src/server-mode.ts";
+import { AgentTools } from "../src/agent-tools.ts";
+import { DRAINING, NO_BROWSER, ServerMode } from "../src/server-mode.ts";
+import { Store } from "../src/store.ts";
 import { VERSION } from "../src/version.ts";
 import { boot, fake, Gates, makeBot, tick, until } from "./bots-stand-in.ts";
 
@@ -127,4 +129,24 @@ test("Going down gives up waiting after its longest wait, and restart when idle 
   } finally {
     f.restore();
   }
+});
+
+test("An agent on a server that asks for the Browser hears at once that there is none, no window is asked, and its page is read as text", async () => {
+  const web = createServer((_q, r) => r.setHeader("content-type", "text/html").end("<title>Shop</title><h1>Open today</h1>"));
+  await new Promise<void>((r) => web.listen(0, "localhost", r));
+  try {
+    const store = new Store(realpathSync(mkdtempSync(join(tmpdir(), "lc-nobrowser-"))));
+    const asked: string[] = [];
+    store.on((e) => void (e.type === "agent.browser" && asked.push(e.op)));
+    const tools = new AgentTools(store, {});
+    tools.noBrowser = NO_BROWSER;
+    const say = async (tool: string, args: Record<string, unknown>) => (await tools.call("th_1", tool, args)).content.map((c) => ("text" in c ? c.text : "")).join("");
+    const port = (web.address() as { port: number }).port;
+    assert.match(await say("browser_open", { url: `localhost:${port}` }), /Open today/);
+    assert.match(await say("browser_read", {}), /pages on this server can't be shown there yet\. Go on without it/);
+    assert.deepEqual(asked, [], "nothing is asked of the person's window");
+  } finally {
+    web.close();
+  }
+  assert.match(readFileSync(join(root, "engine/src/main.ts"), "utf8"), /if \(serverMode\) \{\n[^\n]*\n  tools\.noBrowser = NO_BROWSER;/);
 });

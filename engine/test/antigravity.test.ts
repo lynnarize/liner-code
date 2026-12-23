@@ -1219,12 +1219,15 @@ test("runtime: Stop is decisive from the moment it's pressed: a prompt not yet s
     await runtime.send("t", "warm");
     // warm took its 3 s: from here each case is a turn on a running agy.
     const seen = new Set<boolean>();
-    for (const ms of [0, 10, 40, 80, 150, 300]) {
+    // The last is stopped once its prompt has gone, however long that takes on a busy computer: the others may all come before.
+    for (const ms of [0, 10, 40, 80, 150, Infinity]) {
       const p0 = sentNow();
       const c0 = cancels();
       const t0 = Date.now();
       const sent = runtime.send("t", `go ${ms}`);
-      if (ms) await tick(ms);
+      if (ms === Infinity) for (let i = 0; i < 1000 && sentNow() === p0; i++) await tick(5);
+      else if (ms) await tick(ms);
+      const gone = Date.now() - t0;
       const out = sentNow() > p0;
       seen.add(out);
       runtime.stop("t");
@@ -1236,7 +1239,7 @@ test("runtime: Stop is decisive from the moment it's pressed: a prompt not yet s
       }
       await sent;
       if (!out) assert.equal(sentNow(), p0, `stop at ${ms}: the prompt never went`);
-      assert.ok(Date.now() - t0 < 2500, `stop at ${ms}: the turn ended in ${Date.now() - t0} ms, not after the prompt's 3 s`);
+      assert.ok(Date.now() - t0 - gone < 2500, `stop at ${ms}: the turn ended ${Date.now() - t0 - gone} ms after Stop, not after the prompt's 3 s`);
     }
     assert.deepEqual([...seen].sort(), [false, true], "both cases met: stopped before the prompt went, and after");
   } finally {

@@ -4,22 +4,23 @@
   pop-up's lines and steps, a pushed piece of work and Land here, and the screens that use them, read from the source.
 */
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import type { BotLives, MovePlan, ServerFacts } from "../../contracts/src/index.ts";
-import { agoWords, arrivingWords, factsLine, landHereAsk, frozenLine, groupLives, homeWords, landHereWords, livesLine, memWords, moveLines, moveSteps, moveStepWords, nowFace, nowWords, onWords, pushedWords, serverName, serverProblemWords, serverStepWords, takeBackWords, toolWords, uptimeWords } from "../../ui/src/app/bots/server-words.ts";
+import type { BotServer, MoveState, BotLives, MovePlan, ServerFacts } from "../../contracts/src/index.ts";
+import { forgetAnywayWords, forgetFirst, forgetWords, twiceCard, moveTitle, stuckWords, twiceWords, agoWords, arrivingWords, factsLine, landHereAsk, frozenLine, groupLives, homeWords, landHereWords, livesLine, memWords, moveLines, moveSteps, moveStepWords, nowFace, nowWords, onWords, pushedWords, serverName, serverProblemWords, serverStepWords, takeBackWords, toolWords, uptimeWords, MOVE_TOLD_MS, moveEnded, moveShown, moveStepAt, roomWords, serverLine } from "../../ui/src/app/bots/server-words.ts";
 
 const ui = (f: string) => readFileSync(new URL(`../../ui/src/app/${f}`, import.meta.url), "utf8");
 const GB = 2 ** 30;
 const gone: BotLives = { on: "srv1", name: "harbor", state: "gone", moveId: "m1", at: 1 };
 
 test("A bot that lives on a server keeps its row here, saying where and what it does there, and asks with the tag when it asks there", () => {
-  assert.deepEqual(frozenLine(gone, "working", true), { text: "harbor · Working" });
-  assert.deepEqual(frozenLine(gone, "idle", true), { text: "harbor" });
-  assert.deepEqual(frozenLine(gone, "needs", true), { text: "harbor · Asks you", asks: true });
-  assert.deepEqual(frozenLine(gone, "waking", undefined), { text: "harbor · Waking up" });
-  assert.deepEqual(frozenLine(gone, "paused", true), { text: "harbor · Paused" });
-  assert.deepEqual(frozenLine(gone, "working", false), { text: "harbor · Can't be reached" }, "a server whose link is down says so, not what was read last");
+  assert.deepEqual(frozenLine(gone, "working", true), { text: "On harbor · Working" });
+  assert.deepEqual(frozenLine(gone, "idle", true), { text: "On harbor" });
+  assert.deepEqual(frozenLine(gone, "needs", true), { text: "On harbor · Asks you", asks: true });
+  assert.deepEqual(frozenLine(gone, "waking", undefined), { text: "On harbor · Waking up" });
+  assert.deepEqual(frozenLine(gone, "paused", true), { text: "On harbor · Paused" });
+  assert.deepEqual(frozenLine(gone, "working", false), { text: "harbor can't be reached" }, "a server whose link is down says so, not what was read last");
   assert.deepEqual(frozenLine({ ...gone, state: "leaving" }, undefined, true), { text: "Moving to harbor…" });
   assert.deepEqual(frozenLine({ on: "mac", name: "this Mac", state: "gone", moveId: "m2", at: 1 }, undefined, undefined), { text: "On this Mac" }, "on a server's window, one that went back");
   assert.equal(nowWords(undefined), "");
@@ -36,7 +37,7 @@ test("A bot's page says where it lives: on this Mac, on a server always awake, o
   assert.equal(homeWords({ ...gone, state: "leaving" }, undefined), "Moving to harbor…");
   assert.equal(homeWords({ on: "mac", name: "this Mac", state: "gone", moveId: "m", at: 1 }, "harbor"), "On this Mac");
   assert.equal(livesLine("Pilot", gone), "Pilot lives on harbor now");
-  assert.equal(livesLine("Pilot", { ...gone, state: "leaving" }), "Pilot is moving to harbor…");
+  assert.equal(livesLine("Pilot", { ...gone, state: "leaving" }), "Pilot is moving. You can write again in a moment.");
   assert.equal(groupLives("pilot", [{ id: "pilot", lives: gone }]), gone, "a group lives where its lead does");
   assert.equal(groupLives("keel", [{ id: "keel" }]), undefined);
 });
@@ -53,13 +54,13 @@ test("The server's card says its uptime and memory, or when it was last seen, an
   assert.equal(agoWords(0, 30_000), "a moment ago");
   assert.equal(agoWords(0, 60_000), "1 minute ago");
   assert.equal(agoWords(0, 2 * 86400_000), "2 days ago");
-  assert.deepEqual(toolWords({ id: "claude", label: "Claude Code", installed: true, signedIn: true }, "harbor"), { text: "Signed in" });
-  assert.deepEqual(toolWords({ id: "claude", label: "Claude Code", installed: true, signedIn: false }, "harbor"), { text: "Not signed in: run it on harbor once", command: "claude", tone: "warn" });
-  assert.deepEqual(toolWords({ id: "codex", label: "Codex", installed: false }, "harbor"), { text: "Not installed" });
-  assert.deepEqual(toolWords({ id: "codex", label: "Codex", installed: true }, "harbor"), { text: "Couldn't tell whether it's signed in" });
+  assert.deepEqual(toolWords({ id: "claude", label: "Claude Code", installed: true, signedIn: true }), { text: "Signed in" });
+  assert.deepEqual(toolWords({ id: "claude", label: "Claude Code", installed: true, signedIn: false }), { text: "Not signed in", act: "sign-in", tone: "warn" });
+  assert.deepEqual(toolWords({ id: "codex", label: "Codex", installed: false }), { text: "Not installed", act: "install" });
+  assert.deepEqual(toolWords({ id: "codex", label: "Codex", installed: true }), { text: "Can't tell whether it's signed in", act: "sign-in" }, "a server that can't tell isn't said to be signed out");
+  assert.deepEqual(toolWords({ id: "codex", label: "Codex", installed: true, signedIn: false, key: true }), { text: "Uses its API key" });
   const card = ui("bots/BotPlaces.tsx");
-  assert.match(card, /Not signed in: run\{" "\}/);
-  assert.match(card, /rpcMac\("servers\.facts", \{ id: server\.id \}\)/);
+  assert.match(card, /\{facts && <ServerTools server=\{server\} \{\.\.\.has\} \/>\}/, "its tools, its key and its room for bots, as it says them");
   assert.match(card, /\{behind && <Row title=\{`Update to Liner Code \$\{version\}`\}/, "Update only when it runs an older Liner Code than this Mac's");
   assert.match(card, /<Row title=\{`Forget \$\{server\.name\}`\}/);
   assert.match(card, /<b>This Mac<\/b>\s*<span className="lc-pl-d">Awake while it's open<\/span>/);
@@ -100,7 +101,7 @@ const plan: MovePlan = {
 test("The Move pop-up names who goes with the bot, the projects the other side works from, what ends and what stays", () => {
   const l = moveLines(plan, "pilot", "harbor", "to");
   assert.equal(l.title, "Move Pilot to harbor");
-  assert.equal(l.who, "Pilot goes, with Keel: a group lives on one computer.");
+  assert.equal(l.who, "Pilot goes, with Keel: a group lives on one computer. Each brings its chats, memory, plans and routines.");
   assert.equal(l.groups, "The group chat Release 0.5 goes with it.");
   assert.equal(l.projectsHead, "harbor works from what's pushed to origin; changes not pushed stay here.");
   assert.deepEqual(l.projects, [{ name: "Foreshore", line: "git@github.com:me/foreshore.git" }, { name: "Notes", line: "No remote", problem: "It has no remote. Push it somewhere first." }]);
@@ -110,7 +111,9 @@ test("The Move pop-up names who goes with the bot, the projects the other side w
   assert.equal(l.why, "Notes has no remote.");
   const back = moveLines({ ...plan, bots: [plan.bots[1]], groups: [], waits: [], routines: 0, sessions: 1, can: true, why: undefined }, "pilot", "harbor", "from");
   assert.equal(back.title, "Move Pilot to this Mac");
-  assert.equal(back.who, "Pilot goes, with its chat, memory and routines.");
+  assert.equal(back.who, "Pilot goes, with its chats, memory, plans and routines.");
+  assert.equal(moveLines({ ...plan, bots: [plan.bots[1]], kit: true }, "pilot", "harbor", "to").who, "Pilot goes, with its chats, memory, plans, routines, skills and files.");
+  assert.doesNotMatch(moveLines({ ...plan, kit: true, kitStays: true }, "pilot", "harbor", "to").who, /skills/);
   assert.equal(back.sessions, "1 work session stays on harbor.");
   assert.equal(back.why, undefined);
   assert.equal(back.routines, undefined);
@@ -124,19 +127,24 @@ test("A move shows its four steps as the Mac saves them, with the step that stuc
   assert.deepEqual(moveSteps({ step: "stuck", at: "live" }).map((s) => s.state), ["done", "done", "done", "failed"]);
   assert.deepEqual(moveSteps({ step: "stuck", at: "adopt" }).map((s) => s.state), ["done", "done", "failed", "waiting"]);
   assert.deepEqual(moveSteps({ step: "failed", at: "prepare" }).map((s) => s.state), ["failed", "waiting", "waiting", "waiting"]);
-  assert.equal(moveStepWords("prepare", "to", "Pilot", "harbor"), "Get its projects ready on harbor");
-  assert.equal(moveStepWords("freeze", "to", "Pilot", "harbor"), "Hold Pilot on this Mac while it moves");
-  assert.equal(moveStepWords("adopt", "from", "Pilot", "harbor"), "This Mac takes it over");
-  // The pop-up: Move from the plan, Try again and Keep it here when stuck, Take it back anyway behind a confirm, all on the Mac's engine.
+  assert.equal(moveStepWords("prepare", "to", "Pilot", "harbor").title, "Get its projects ready on harbor");
+  assert.equal(moveStepWords("prepare", "to", "Pilot", "harbor", "working").title, "Getting its projects ready on harbor");
+  assert.equal(moveStepWords("freeze", "to", "Pilot", "harbor", "done").title, "Held Pilot on this Mac");
+  assert.equal(moveStepWords("confirm", "from", "Pilot", "harbor", "working").title, "Waking up on this Mac");
+  assert.equal(moveStepWords("confirm", "to", "Pilot", "harbor").note, "Then it carries on with this Mac closed");
+  assert.equal(moveStepAt(moveSteps({ step: "adopt" })), "Step 3 of 4");
+  assert.equal(moveStepAt(moveSteps({ step: "stuck", at: "live" })), "Step 4 of 4");
+  // The pop-up: Move from the plan, then the steps on a card in the chat (MoveCard): Try again and Keep it here when stuck, Take it back anyway behind a confirm, all on the Mac's engine.
+  const card = ui("bots/MoveCard.tsx");
   const pop = ui("bots/MoveBot.tsx");
   assert.match(pop, /rpcMac\("servers\.planMove", \{ botId: bot\.id, serverId, dir \}\)/);
   assert.match(pop, /rpcMac\("servers\.move", \{ botId: bot\.id, serverId, dir \}\)/);
-  assert.match(pop, /act\("servers\.retryMove"\)/);
-  assert.match(pop, /act\("servers\.keepHere"\)/);
-  assert.match(pop, /const takeBack = takeBackWords\(move, link === "connected", bot\.name, server\);/);
-  assert.match(pop, /title=\{takeBack\.title\}\s*description=\{takeBack\.description\}/);
-  assert.match(pop, /onConfirm=\{\(\) => \(setTakingBack\(false\), act\("servers\.takeBack"\)\)\}/);
-  assert.match(pop, /move\.step === "forced" \? \(move\.error \?\? /, "a take-back's own words stand when the engine gave them");
+  assert.match(card, /act\("servers\.retryMove"\)/);
+  assert.match(card, /act\("servers\.keepHere"\)/);
+  assert.match(card, /const take = takeBackWords\(m, link === "connected", bot\.name, server\);/);
+  assert.match(card, /title=\{take\.title\} description=\{take\.description\}/);
+  assert.match(card, /onConfirm=\{\(\) => \(setAsking\(false\), act\("servers\.takeBack"\)\)\}/);
+  assert.match(ui("bots/BotChat.tsx"), /\{loaded && <MoveCard bot=\{bot\} \/>\}/);
   assert.match(pop, /primary=\{\{ label: "Move", onClick: start, disabled: busy \|\| !plan\?\.can \}\}/);
 });
 
@@ -174,19 +182,27 @@ test("On a server's window checks and waits say they run there, and a wait can b
 
 test("A moved bot's row opens its place, its chat here is read only, and its page offers a move only while it lives here", () => {
   const list = ui("bots/BotList.tsx");
-  assert.match(list, /if \(bot\.lives\) return <AwayRow bot=\{bot\} lives=\{bot\.lives\} open=\{open\} onBot=\{onBot\} \/>;/);
-  assert.match(list, /lives\.state === "gone" \? openWhere\(lives, \{ kind: "bot", id: bot\.id \}\) : onBot\(bot\.id\)/);
-  assert.match(list, /lives\?\.state === "gone" \? openWhere\(lives, \{ kind: "group", id: group\.id \}\) : onGroup\(group\.id\)/);
-  assert.match(list, /const SERVER_BOTS_MS = 20_000;/);
-  assert.match(list, /if \(document\.visibilityState !== "visible"\) return;/);
+  // One row for every bot since the list of pins and folders (2026-12-22): what it says and where it opens go by Bot.lives.
+  assert.match(list, /if \(b\.lives\) \{\s*const far = serverBots\[b\.lives\.on\]/);
+  // Pressed, it opens as every other bot does: the window shows its server's page (App.tsx, whereLives).
+  assert.match(list, /open: onBot,/);
+  assert.match(list, /botRows\(\{ bots: own, servers, serverBots \}\)/);
+  assert.match(ui("App.tsx"), /shownOn \? \(\s*<ServerPage/);
+  const reads = ui("bots/server-bots.ts");
+  assert.match(reads, /const SEEN_MS = 20_000;/);
+  assert.match(reads, /const HIDDEN_MS = 60_000;/);
   assert.match(ui("bots/BotChat.tsx"), /\{bot\.lives \? \(\s*<LivesBar name=\{bot\.name\} lives=\{bot\.lives\} open=\{\{ kind: "bot", id: bot\.id \}\} \/>/);
   assert.match(ui("bots/GroupChat.tsx"), /\{lead\?\.lives \? \(\s*<LivesBar name=\{group\.name\}/);
   const places = ui("bots/Places.tsx");
-  assert.match(places, /\{!bot\.lives && !bot\.retired && \(/);
+  // Its Computer card offers the moves, none for a bot that lives elsewhere; a server is added from Where bots live, which the card opens.
+  assert.match(places, /const moves = bot\.lives \? \[\] : place \?/);
+  assert.match(places, /\{!bot\.retired &&\s*moves\.map/);
   assert.match(places, /label: "Move to this Mac"/);
   assert.match(places, /label: `Move to \$\{x\.name\}`/);
-  assert.match(places, /openBotPlaces\(\{ add: true \}\)/, "no server yet: Add a server");
-  assert.match(ui("Sidebar.tsx"), /<Row title="Where bots live" icon=\{<I\.server size=\{16\} \/>\} keepIcon onPick=\{\(\) => \(close\(\), openBotPlaces\(\)\)\} \/>/);
+  assert.match(places, /onClick=\{\(\) => openBotPlaces\(\)\}/);
+  assert.match(ui("bots/BotPlaces.tsx"), /Add a server/);
+  // Where bots live is in the menu of all your bots, a right-click on their icon in the rail, and in ⌘K (2026-12-22; it was in the Bots heading's ···).
+  assert.match(ui("bots-menu.tsx"), /label: "Where bots live"[^\n]*onPick: \(\) => openBotPlaces\(\)/);
 });
 
 test("A bot a move brings in reads as arriving until the move's last step, here and in a server's window", () => {
@@ -197,7 +213,41 @@ test("A bot a move brings in reads as arriving until the move's last step, here 
   assert.equal(homeWords(arriving, undefined), "Arriving from harbor…");
   assert.equal(homeWords(fromMac, "harbor"), "On its way here from this Mac");
   assert.equal(arrivingWords(arriving), "Arriving from harbor…");
-  assert.equal(livesLine("Pilot", fromMac), "Pilot wakes here once its move ends");
+  assert.equal(livesLine("Pilot", fromMac), "Pilot is moving. You can write again in a moment.");
+});
+
+test("A chat shows the move that goes, one that ended badly for a while, and never an old one once a newer went through", () => {
+  const m = (o: Partial<MoveState>): MoveState => ({ id: "m", serverId: "srv1", dir: "to", botId: "p", botIds: ["p"], groupIds: [], step: "done", createdAt: 1, updatedAt: 1000, ...o });
+  assert.equal(moveShown([m({ step: "adopt" })], "p", 2000)?.step, "adopt");
+  assert.equal(moveShown([m({ step: "stuck" })], "p", 1000 + 9 * MOVE_TOLD_MS)?.step, "stuck", "one to settle stays until it is");
+  assert.equal(moveShown([m({ step: "adopt" })], "q", 2000), undefined);
+  assert.equal(moveShown([m({})], "p", 2000), undefined, "the bot is there: nothing to say");
+  assert.equal(moveShown([m({ step: "failed" })], "p", 2000)?.step, "failed");
+  assert.equal(moveShown([m({ step: "failed" })], "p", 1001 + MOVE_TOLD_MS), undefined);
+  assert.equal(moveShown([m({ step: "failed" }), m({ id: "n", createdAt: 5 })], "p", 2000), undefined);
+  assert.equal(moveEnded(m({ step: "forced", error: "Taken back." }), "Pilot", "harbor", "this Mac"), "Taken back.", "a take-back's own words stand when the engine gave them");
+  assert.match(moveEnded(m({ step: "forced" }), "Pilot", "harbor", "this Mac")!, /may run on both until harbor answers/);
+});
+
+test("Sign in opens a tool's own sign-in on the server over the person's ssh, every far word one of Liner's and quoted whole", () => {
+  assert.equal(serverLine("harbor", "claude", "sign-in", false), "ssh -t harbor 'export PATH=$HOME/.local/bin:$HOME/.liner-server/node/bin:$HOME/.npm-global/bin:/usr/local/bin:$PATH; claude auth login'");
+  assert.match(serverLine("me@10.0.0.2", "codex", "sign-in", false), /^ssh -t me@10\.0\.0\.2 '[^']*; codex login --device-auth'$/, "a server has no browser");
+  assert.match(serverLine("me@[::1]", "codex", "install", false), /^ssh -t 'me@\[::1\]' '[^']*if npm install -g @openai\/codex; then codex login --device-auth; fi'$/);
+  assert.match(serverLine("harbor", "claude", "sign-in", true), /^ssh -t harbor "[^"]*"$/, "Windows' shell has no single quotes");
+  // main.ts puts it inside a line of its own quotes there, so the far part's no longer hold: an & would start a second command on this computer.
+  for (const tool of ["claude", "codex"] as const) for (const what of ["sign-in", "install"] as const) assert.doesNotMatch(serverLine("me@[::1]", tool, what, true), /[&|<>^%\r\n]/, `${tool} ${what}`);
+});
+
+test("A server's room for bots is its own count, and one that doesn't say it is said not to", () => {
+  const f = { memFree: 0.6 * GB } as ServerFacts;
+  assert.equal(roomWords(f, "harbor"), "harbor doesn't say how many bots it has room for.");
+  assert.equal(roomWords({ ...f, room: 3 }, "harbor"), "Room for about 3 bots at work at once on harbor, from the memory free there now.");
+  assert.equal(roomWords({ ...f, room: 1 }, "harbor"), "Room for about 1 bot at work at once on harbor, from the memory free there now.");
+  assert.equal(roomWords({ ...f, room: 0 }, "harbor"), "No room for a bot at work on harbor right now: 0.6 GB of its memory is free.");
+  const tools = ui("bots/ServerTools.tsx");
+  assert.match(tools, /rpcMac\("servers\.facts", \{ id \}\)/, "what a server has is what it answers");
+  assert.match(tools, /rpcAt\(server\.id, "server\.setKey", \{ tool, key: key\.trim\(\) \}\)/, "a key typed for a server goes to that one alone");
+  assert.doesNotMatch(tools, /keychainSet|keys\.set/, "and this computer keeps none of it");
 });
 
 test("Take it back anyway is offered for a move back from a server that can't be reached, and for a move to a server stuck once it may hold the bot", () => {
@@ -212,4 +262,46 @@ test("Take it back anyway is offered for a move back from a server that can't be
   }
   assert.match(takeBackWords({ dir: "to", step: "stuck", at: "live" }, true, "Pilot", "harbor")!.description, /may run on both until harbor answers/);
   assert.equal(takeBackWords({ dir: "to", step: "adopt" }, false, "Pilot", "harbor"), undefined, "only a stuck move");
+});
+
+test("A move's card is called by what happened, and a stuck one says whether nobody answered or who said no", () => {
+  const m = (step: MoveState["step"], o: Partial<MoveState> = {}) => ({ step, dir: "to" as const, ...o });
+  assert.equal(moveTitle(m("adopt"), "Pilot", "harbor"), "Moving Pilot to harbor");
+  assert.equal(moveTitle(m("stuck"), "Pilot", "harbor"), "Pilot's move to harbor stopped");
+  assert.equal(moveTitle(m("failed", { dir: "from" }), "Pilot", "harbor"), "Pilot didn't move to this Mac");
+  assert.equal(moveTitle(m("forced"), "Pilot", "harbor"), "Pilot stays on this Mac", "it never left");
+  assert.equal(moveTitle(m("forced", { dir: "from" }), "Pilot", "harbor"), "Pilot was taken back to this Mac");
+  assert.equal(stuckWords({ dir: "from", at: "freeze", unanswered: true }, "harbor"), "No answer from harbor");
+  assert.equal(stuckWords({ dir: "to", at: "adopt" }, "harbor"), "harbor said no");
+  assert.equal(stuckWords({ dir: "from", at: "adopt" }, "harbor"), "This Mac said no");
+});
+
+test("A bot that a server runs as well says so in its row, and Forget says what goes on there and which keys stay", () => {
+  const s = (twice?: BotServer["twice"]) => [{ id: "srv1", name: "harbor", target: "harbor", addedAt: 0, ...(twice ? { twice } : {}) } as BotServer];
+  assert.equal(twiceWords("p", s()), undefined);
+  assert.deepEqual(twiceWords("p", s([{ id: "p", kind: "old" }])), { text: "Old copy runs on harbor" });
+  assert.deepEqual(twiceWords("p", s([{ id: "p", kind: "newer" }])), { text: "Newer copy runs on harbor", tone: "warn" });
+  const facts = { tools: [{ id: "codex", label: "Codex", installed: true, key: true }] } as ServerFacts;
+  const said = forgetWords("harbor", facts, ["Keel"]);
+  assert.match(said, /Keel goes on there, with no way to it from here\./);
+  assert.match(said, /the API key you gave it for Codex stay on harbor: to end them, sign out there and take the key back at its provider/);
+  assert.match(forgetWords("harbor", { tools: [] } as unknown as ServerFacts, []), /Liner Code goes on running there\. The sign-ins you made there stay on harbor: to end them, sign out there\./);
+  assert.equal(forgetFirst("harbor", ["Keel", "Pilot"]), "Keel and Pilot live on harbor. Move them to this Mac or delete them there first.");
+  assert.match(forgetWords("harbor", undefined, []), /any API key you gave it/, "nothing heard from it yet");
+});
+
+test("Forget it anyway says the server's bots may go on there and that the copies here are from before they moved, and a bot that runs twice has a card with its picks", () => {
+  assert.equal(forgetAnywayWords("harbor", 0, []), "harbor can't be reached, so nothing there is stopped: if it still runs, its bots go on there. Add harbor again later, and it is told to hold its copies of the bots that live here by then.");
+  assert.match(forgetAnywayWords("harbor", 2, ["Keel"]), /Keel and any other bot on it go on there\. The copies here are from before they moved\. Pick what becomes of each\./);
+  const s = (kind: "old" | "newer") => [{ id: "srv1", name: "harbor", target: "harbor", addedAt: 0, twice: [{ id: "p", kind }] } as unknown as BotServer];
+  assert.equal(twiceCard("p", "Pilot", s("newer"))?.title, "A newer copy of Pilot runs on harbor");
+  assert.match(twiceCard("p", "Pilot", s("old"))!.line, /told to hold it each time it answers/);
+  assert.equal(twiceCard("q", "Keel", s("newer")), undefined);
+  assert.equal(livesLine("Pilot", { on: "srv9", name: "harbor", state: "gone", moveId: "", at: 0 }, false), "Pilot went to harbor, which isn't in Liner Code any more");
+  const app = (f: string) => readFileSync(fileURLToPath(new URL(`../../ui/src/app/bots/${f}`, import.meta.url)), "utf8");
+  // Offered only while it can't be reached, and each press settles what its words say.
+  assert.match(app("BotPlaces.tsx"), /\{forgetting && link !== "connected" && <ForgetServer/);
+  assert.match(app("ForgetServer.tsx"), /rpcMac\("servers\.forget", \{ id: server\.id, anyway: true, bots:/);
+  assert.match(app("BotChat.tsx"), /<TwiceCard bot=\{bot\} \/>/);
+  for (const f of ["Places.tsx", "ServerPage.tsx"]) assert.match(app(f), /rpcMac\("servers\.wakeHere"/, f);
 });

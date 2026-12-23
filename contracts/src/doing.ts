@@ -13,6 +13,7 @@
   What a session waits on you for (Thread.asking, askingOf) is said here too, by the same rules.
   Nothing here may use Node's or the browser's own objects: the engine and the interface both load it.
 */
+import { siteOf } from "./vault.ts";
 
 /** What doingOf reads of a tool call: the fields a timeline's tool row and a provider's update share. */
 export type DoingCall = { tool: string; toolKind: string; title: string; input?: string; path?: string };
@@ -487,7 +488,7 @@ function stepWords(calls: DoingCall[], c: DoingCall, names?: StepFrameNamer): st
 export const ASKING_MAX = 72;
 /** What askingOf reads of an ask: the fields an approval, a question and a plan to approve carry. */
 export type AskingItem =
-  | { kind: "approval"; tool: string; title: string; fields: { label: string; value: string }[]; addon?: { name: string } }
+  | { kind: "approval"; tool: string; title: string; fields: { label: string; value: string }[]; addon?: { name: string }; secret?: { name: string }; login?: { origin: string } }
   | { kind: "question"; questions: { question: string }[] }
   | { kind: "proposal"; title: string };
 
@@ -507,6 +508,8 @@ export function askingOf(it: AskingItem): string | undefined {
   }
   if (it.kind === "proposal") return "Approve its plan?";
   const asked = (words: string) => `${words}?`;
+  if (it.secret) return `Needs ${it.secret.name}`;
+  if (it.login) return `Sign in to ${siteOf(it.login.origin)}?`;
   if (it.addon) return asked(said("Add", safe(it.addon.name), "Add an add-on"));
   if (SERVER_TOOL.exec(it.tool)?.[1] === "start") return asked(said("Start", safe(serverOf({ tool: it.tool, toolKind: "exec", title: it.title })), "Start a server"));
   if (BROWSER_TOOL.test(it.tool)) return "Use the Browser?";

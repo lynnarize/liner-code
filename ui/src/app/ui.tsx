@@ -7,15 +7,13 @@ import { createPortal } from "react-dom";
 import { useDismiss } from "@liner/lib/overlay";
 import { cx } from "@liner/lib/hooks";
 import type { AgentProfile, LimitWindow } from "@contracts";
-import { Glyph, I, ModelMark, N, StateMark, type MarkKind, type MarkState } from "./icons";
+import { Glyph, I, ModelMark, StateMark, type MarkKind, type MarkState } from "./icons";
 import { clock } from "./model";
 import { stopIgnored } from "./stop-guard";
 import { clockSaid, clockWords, runFor } from "./stop-clock";
 import { CONFIRM_LAPSE, confirmPress } from "./confirm";
-import { shortcutOf } from "./keymap";
 import { panelLeft, panelSide, placeMenu, sideMenuLeft, TOP_ROW, type Box } from "./menu-place";
 import { backFromSide, FIRST_FOCUS, inText, movesRows } from "./menu-keys";
-import * as os from "./os";
 import { cardAfter, EXIT_SLACK, MOTION, originCss, originOf, stageAfter, type CardStage, type Stage } from "./motion";
 import { RollingNumber } from "@liner/components/rolling-number/rolling-number";
 import { Switch, type SwitchProps } from "@liner/components/switch/switch";
@@ -144,7 +142,10 @@ function usePlace(open: boolean, anchor: RefObject<HTMLElement | null>, panel: R
       const h = p.scrollHeight;
       p.style.maxHeight = fitted;
       if (fittedRoom) p.style.setProperty("--lc-pop-room", fittedRoom);
-      const { side, max } = panelSide({ h, below, above, prefer, keep, keepMin: KEEP_MIN, whole });
+      // What a whole panel holds may say how much of it must show: a number, or all of it (the model picker on Fusion's rows).
+      const says = whole ? p.querySelector<HTMLElement>("[data-least]")?.dataset.least : undefined;
+      const { side, max: room, slide } = panelSide({ h, below, above, prefer, keep, keepMin: KEEP_MIN, whole, least: says === "all" ? h : says ? Number(says) : undefined });
+      const max = slide ? Math.min(room!, vh - EDGE - TOP_ROW) : room;
       const tall = Math.min(h, max ?? h);
       // It grows out of its trigger, from the edge it hangs from, wherever it was placed (above, below, beside).
       const grow = (s: Place["side"], left: number, top: number, width: number, height: number) => originCss(originOf(s, { left, top, width, height }, r));
@@ -163,7 +164,7 @@ function usePlace(open: boolean, anchor: RefObject<HTMLElement | null>, panel: R
         return;
       }
       const left = panelLeft(align, r, w, lo, hi, out);
-      const top = side === "bottom" ? r.bottom + GAP : Math.max(TOP_ROW, r.top - GAP - tall);
+      const top = slide ? vh - EDGE - tall : side === "bottom" ? r.bottom + GAP : Math.max(TOP_ROW, r.top - GAP - tall);
       settle({ side, top: Math.round(top), left: Math.round(left), max, w, origin: grow(side, Math.round(left), Math.round(top), w, tall), ready: true });
     };
     place();
@@ -826,53 +827,13 @@ export const ModelTag = ({ kind, label, size = 12 }: { kind: MarkKind; label: st
 );
 
 /**
-  Show the sidebar, in a page's top row while the sidebar is hidden: one part for every page in every face, the session
-  header's 28px button (lc-sw-b, as the switcher's icons and Design's row) with the sidebar's own icon at 16, as its
-  Hide draws it (Sidebar.tsx), so the icon keeps its size and drawing as the sidebar comes and goes; its key in its
-  tooltip (your binding, keymap.ts). Asked for at 16, not drawn at 20 and shrunk by the button's CSS, so its stroke
-  lands at 1.5 (the weight rule, icons.tsx).
+  Show the sidebar was a button every page drew at its top row's start while the list was hidden. The window's own four buttons
+  stand there now for every page alike (Sidebar.tsx .lc-wb), and app.css makes a top row start after them, so there is nothing
+  left for a page to draw. The pages still ask for it until each is next worked on; App tells them the list shows, so none does.
 */
-export function ShowSidebar({ onShow }: { onShow: () => void }) {
-  const bar = useContext(SidebarHidden);
-  const key = os.keys(shortcutOf("sidebar") ?? []);
-  // How many sessions need you, said after its name, so the tip and a screen reader say what the amber dot shows.
-  const waits = bar && bar.needs > 0 ? `${bar.needs} ${bar.needs === 1 ? "needs" : "need"} you` : "";
-  const name = waits ? `Show the sidebar · ${waits}` : "Show the sidebar";
-  const show = (
-    <button type="button" className="lc-sw-b l-focus" aria-label={waits ? `Show the sidebar, ${waits}` : "Show the sidebar"} title={key ? `${name} (${key})` : name} onClick={onShow}>
-      <N.sidebar size={16} />
-      {waits && <i className="lc-sb-hid-dot" aria-hidden />}
-    </button>
-  );
-  if (!bar) return show;
-  /*
-    With the sidebar hidden, the two things reached for most stay in the header beside it (board 2, SHELL-14): the face's New
-    (New, New design, Start a scan, as ⌘N) and Search (⌘K). Back and Forward stay in the sidebar's top row only.
-  */
-  const fresh = NEW_THING[bar.face];
-  const newKey = os.keys(shortcutOf("new") ?? []);
-  return (
-    <span className="lc-sb-hid" role="group" aria-label="Sidebar">
-      {show}
-      <button type="button" className="lc-sw-b l-focus" aria-label={fresh.label} title={newKey ? `${fresh.label} (${newKey})` : fresh.label} onClick={bar.onNew}>
-        {fresh.icon}
-      </button>
-      <button type="button" className="lc-sw-b l-focus" aria-label="Search" title={`Search sessions, projects and commands (${os.keys("mod+k")})`} onClick={bar.onSearch}>
-        <N.search size={16} />
-      </button>
-    </span>
-  );
+export function ShowSidebar(_: { onShow: () => void }) {
+  return null;
 }
-
-/** What the header's buttons reach while the sidebar is hidden (App.tsx gives it): the face's New, Search, and how many sessions need you. */
-export type SidebarHiddenBar = { face: "code" | "design" | "security"; needs: number; onNew: () => void; onSearch: () => void };
-export const SidebarHidden = createContext<SidebarHiddenBar | null>(null);
-/** Each face's new thing with the icon its row in the sidebar has (Sidebar.tsx NEW_ICON), at the header's 16. */
-const NEW_THING: Record<SidebarHiddenBar["face"], { label: string; icon: ReactNode }> = {
-  code: { label: "New", icon: <I.compose size={16} /> },
-  design: { label: "New design", icon: <I.design size={16} /> },
-  security: { label: "Start a scan", icon: <N.shieldPlus size={16} /> },
-};
 
 /**
   "Look again": asks again for what a list or a page shows (your tools, add-ons, limits, releases,

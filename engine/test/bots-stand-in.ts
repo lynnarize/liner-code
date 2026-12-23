@@ -96,20 +96,24 @@ export async function repo() {
   return dir;
 }
 
-/** The engine on `home` (a new one when left out), with the bots as main.ts makes them. */
-export function boot(home = realpathSync(mkdtempSync(join(tmpdir(), "lc-bots-home-")))) {
+/** The engine on `home` (a new one when left out), with the bots as main.ts makes them; `groupsOn`: group chats on or off, whatever the app's switch says. */
+export function boot(home = realpathSync(mkdtempSync(join(tmpdir(), "lc-bots-home-"))), groupsOn?: boolean) {
   const store = new Store(home);
+  // A new bot asks which model its sessions use before its first one (bots-main.test.ts); these tests start work straight away.
+  if (!store.settings.botDefaults) store.setSettings({ botDefaults: { askOnce: false } });
   // A bare PATH, so finding the agent tools doesn't start any; and git's own name for the commits Land makes.
   const env = { PATH: "/usr/bin:/bin", ...who };
   const runtime = new Runtime(store, env);
   booted.push(runtime);
   runtime.providerInfo = [info("claude", ["claude-opus-5-5"])];
-  const bots = new Bots(store, runtime, env);
+  const bots = new Bots(store, runtime, env, groupsOn);
   const api = createApi(store, runtime, env, { routines: { routines: [], recent: [] }, terms: {}, logs: {}, proxies: {}, bots } as never);
   const call = <T>(method: string, params: unknown) => api.call(method, params) as Promise<T>;
   return { home, store, runtime, bots, api, call, env };
 }
 export type Engine = ReturnType<typeof boot>;
+/** The engine with group chats on: the tests of groups say what they do then, also while the app has them switched off (contracts GROUPS_ON). */
+export const bootWithGroups = (home?: string) => boot(home, true);
 
 /** A project of the person's own, added as the app adds one. */
 export const addProject = (e: Engine, dir: string) => e.call<{ id: string; name: string }>("project.add", { path: dir });

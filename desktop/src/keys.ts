@@ -5,10 +5,13 @@
 */
 import { safeStorage } from "electron";
 import { execFile } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const ACCOUNTS = ["key:anthropic", "key:openai"];
+/** The key Vault's file is sealed under (engine/src/vault-box.ts): made here once, never one of the engine's API keys, and never set by the page. */
+const VAULT = "vault";
 
 export class Keys {
   private file: string;
@@ -27,6 +30,7 @@ export class Keys {
 
   set(account: string, value: string | null) {
     if (!account) throw new Error("Which key?");
+    if (account === VAULT) throw new Error("That key is Liner Code's own.");
     const all = this.read();
     if (value) {
       if (!safeStorage.isEncryptionAvailable()) throw new Error("This computer can't encrypt the key.");
@@ -46,6 +50,7 @@ export class Keys {
     if (!existsSync(this.file)) await this.migrate();
     const out: Record<string, string> = {};
     for (const [account, sealed] of Object.entries(this.read())) {
+      if (account === VAULT) continue;
       try {
         out[account.replace(/^key:/, "")] = safeStorage.decryptString(Buffer.from(sealed, "base64"));
       } catch {
@@ -53,6 +58,31 @@ export class Keys {
       }
     }
     return out;
+  }
+
+  /**
+    Vault's key, for the engine as it starts: the one kept, or a new one the first time. One that is there and doesn't open (another
+    build's, a keychain that said no) is left as it is and said, never replaced: what it seals would be lost for good.
+  */
+  vault(): { key?: string; why?: string } {
+    try {
+      if (!safeStorage.isEncryptionAvailable() || (process.platform === "linux" && safeStorage.getSelectedStorageBackend() === "basic_text")) return { why: "This computer has no keychain Liner Code can use, so it keeps no secrets." };
+      const all = this.read();
+      if (all[VAULT]) {
+        try {
+          return { key: safeStorage.decryptString(Buffer.from(all[VAULT], "base64")) };
+        } catch {
+          return { why: "The keychain didn't give Liner Code its key, so Vault can't be opened now. Quit and open Liner Code again, and allow it if the keychain asks." };
+        }
+      }
+      // A file that is there and can't be read may hold it: only a whole one, or none, gets a new key.
+      if (existsSync(this.file)) JSON.parse(readFileSync(this.file, "utf8"));
+      const key = randomBytes(32).toString("base64");
+      this.write({ ...all, [VAULT]: safeStorage.encryptString(key).toString("base64") });
+      return { key };
+    } catch (e) {
+      return { why: `Vault's key can't be kept on this computer: ${e instanceof Error ? e.message : String(e)}` };
+    }
   }
 
   /**

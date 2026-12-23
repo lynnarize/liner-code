@@ -5,7 +5,8 @@
   React and no alias imports here, so plain Node can test it (engine/test/bots-wakes-ui.test.ts).
 */
 import type { Bot, BotRoutine, BotWait, Item, LimitWindow, ToolLimits, WakeRun, WakeWhen } from "../../../../contracts/src/index.ts";
-import { WAKE_BOT_WEEK, weekFrom } from "../../../../contracts/src/wakes.ts";
+import { UNREAD_POSTS_MAX } from "../../../../contracts/src/bot-safety.ts";
+import { WAKE_BOT_WEEK, WAKE_FAILS_MAX, WAKE_SIZE_TIMES, weekFrom } from "../../../../contracts/src/wakes.ts";
 import { limitsFor } from "../worklists-logic.ts";
 import { otherZone, zoneShort } from "./zone.ts";
 
@@ -63,7 +64,8 @@ export function whenWords(when: WakeWhen, now = Date.now()): string {
     return `Once, ${day} ${clockOf(when.at)}`;
   }
   if (when.kind === "every") return cap(everyWords(when.minutes));
-  if (when.kind === "check") return `Checks ${everyWords(when.minutes)}`;
+  if (when.kind === "check") return when.once ? "Watches until it happens" : `Checks ${everyWords(when.minutes)}`;
+  if (when.kind === "reset") return "When your plan starts a new week";
   // A time kept in another zone than the app's (a routine made on another clock) is read in its own, and says which.
   const zone = otherZone(when);
   const at = zone ? `${dailyClock(when.at)} ${zoneShort(zone, now)}` : dailyClock(when.at);
@@ -75,7 +77,7 @@ export function whenWords(when: WakeWhen, now = Date.now()): string {
 }
 
 /** Which icon a routine's row shows: a clock for a time, an eye for a check that watches. */
-export const routineIcon = (when: WakeWhen): "clock" | "eye" => (when.kind === "check" ? "eye" : "clock");
+export const routineIcon = (when: WakeWhen): "clock" | "eye" | "reset" => (when.kind === "check" ? "eye" : when.kind === "reset" ? "reset" : "clock");
 
 /** The newest run of a routine, by when it was due. */
 export const lastRun = (routineId: string, runs: readonly WakeRun[]) => runs.filter((r) => r.routineId === routineId).reduce<WakeRun | undefined>((a, r) => (!a || r.dueAt >= a.dueAt ? r : a), undefined);
@@ -86,9 +88,11 @@ export const lastRun = (routineId: string, runs: readonly WakeRun[]) => runs.fil
   "Failed: …"), a check that ran since without waking it, else when it runs next.
 */
 export function lastWords(r: BotRoutine, runs: readonly WakeRun[], now = Date.now()): { text: string; tone?: "warn" } {
-  if (r.stopped) return { text: noted("Stopped", r.stopped.why), tone: "warn" };
-  if (r.waiting) return { text: `Waits for your plan until ${clockOf(r.waiting.until)}` };
+  if (r.stopped) return { text: stoppedWords(r.stopped), tone: "warn" };
   const run = lastRun(r.id, runs);
+  // Waiting out a limit, by the engine's own word for it: a model with no plan (an API endpoint's) waits for its limit to pass.
+  const plan = !/\blimit to pass\b/.test(run?.note ?? "");
+  if (r.waiting) return { text: `Waits ${plan ? "for your plan until" : "for its model until"} ${clockOf(r.waiting.until)}` };
   // A routine that ran once turned itself off after its run: how that run went says more than "Off".
   if (!r.on && !(r.when.kind === "once" && run && run.state !== "due" && run.state !== "running" && run.state !== "waiting")) return { text: "Off" };
   const ran = run ? (run.endedAt ?? run.at ?? run.dueAt) : 0;
@@ -111,12 +115,18 @@ export function lastWords(r: BotRoutine, runs: readonly WakeRun[], now = Date.no
       case "skipped":
         return { text: noted("Skipped", run.note) };
       case "waiting":
-        return { text: "Waits for your plan" };
+        return { text: plan ? "Waits for your plan" : "Waits for its model" };
     }
   }
-  if (r.nextAt) return { text: `Next: ${whenAt(r.nextAt, now)}` };
+  if (r.when.kind === "reset" && !r.armed) return { text: "Waits to hear when your plan starts again" };
+  if (r.nextAt) return { text: `${r.when.kind === "check" ? "Next check" : "Next"}: ${whenAt(r.nextAt, now)}` };
   return { text: "Not run yet" };
 }
+/** Whether Liner paused a routine for how its runs went, which Turn on again starts afresh: not a week's cap, which Monday ends by itself. */
+export const pausedItself = (by: NonNullable<BotRoutine["stopped"]>["by"]) => by === "failures" || by === "unread" || by === "size";
+/** Why a routine paused, short for its row; its whole reason is under See why (BotRoutines.tsx). */
+const stoppedWords = (s: NonNullable<BotRoutine["stopped"]>) => (s.by === "failures" ? `Paused: failed ${WAKE_FAILS_MAX} times` : s.by === "unread" ? `Paused: ${UNREAD_POSTS_MAX} posts unread` : s.by === "size" ? `Paused: a run was ${WAKE_SIZE_TIMES} times its usual size` : s.by === "cap" ? "Waits until Monday: this week's part is used" : noted("Stopped", s.why));
+
 /**
   "Failed: the repository has no remote": the run's own note after the word for how it ended, once, even when the note already
   starts with it ("Skipped: its plan was out."), its first word in small letters when it is an ordinary one.
@@ -167,6 +177,11 @@ export function windowWords(w: LimitWindow, now = Date.now()): string {
 /** The commands behind "When a build fails" and "When a pull request opens": GitHub's own CLI, newest one only, as JSON. */
 export const BUILD_FAILS = ["gh", "run", "list", "--status", "failure", "--limit", "1", "--json", "databaseId,displayTitle,url,createdAt"];
 export const PR_OPENS = ["gh", "pr", "list", "--state", "open", "--limit", "1", "--json", "number,title,url,createdAt"];
+/** "When a pull request merges": one pull request by its number, quiet while it is open; merged or closed, it says which. Looked at less and less often, until it reports. */
+const MERGED_JQ = 'if .state == "OPEN" then {wakeAgent: false, number, title, state} else {number, title, state, url} end';
+export const prMerges = (n: number) => ["gh", "pr", "view", String(n), "--json", "number,title,state,url", "--jq", MERGED_JQ];
+/** The pull request a "merges" watch looks at, or nothing for any other command. */
+export const mergesOf = (command: readonly string[]) => (/^\d+$/.test(command[3] ?? "") && sameArgs(command, prMerges(Number(command[3]))) ? command[3] : undefined);
 /** How often a check may run, in minutes, as the pop-up offers. */
 export const CHECK_MINUTES = [5, 15, 30, 60, 240];
 export const EVERY_HOURS = [2, 3, 4, 6, 8, 12];
@@ -217,7 +232,7 @@ export function titleFrom(what: string): string {
 }
 
 /** The When choices of the New routine pop-up. `keep`: a time the choices can't say (made by the bot), kept as it is. */
-export type WhenPick = "daily" | "weekdays" | "weekly" | "hours" | "once" | "build" | "pr" | "own" | "keep";
+export type WhenPick = "daily" | "weekdays" | "weekly" | "hours" | "once" | "build" | "pr" | "merged" | "own" | "reset" | "keep";
 export type RoutineForm = {
   pick: WhenPick;
   /** "07:00", for every day, every weekday and every week. */
@@ -230,12 +245,14 @@ export type RoutineForm = {
   /** A check's own command, as typed. */
   command: string;
   minutes: number;
+  /** The pull request a "merges" watch looks at, as typed: "42". */
+  pr?: string;
   /** What `keep` keeps. */
   kept?: WakeWhen;
 };
-export const isCheck = (pick: WhenPick, kept?: WakeWhen) => pick === "build" || pick === "pr" || pick === "own" || (pick === "keep" && kept?.kind === "check");
+export const isCheck = (pick: WhenPick, kept?: WakeWhen) => pick === "build" || pick === "pr" || pick === "merged" || pick === "own" || (pick === "keep" && kept?.kind === "check");
 /** A check that needs a project to look at: GitHub's lists are of one repository. */
-export const needsProject = (pick: WhenPick, kept?: WakeWhen) => pick === "build" || pick === "pr" || (pick === "keep" && kept?.kind === "check" && (sameArgs(kept.command, BUILD_FAILS) || sameArgs(kept.command, PR_OPENS)));
+export const needsProject = (pick: WhenPick, kept?: WakeWhen) => pick === "build" || pick === "pr" || pick === "merged" || (pick === "keep" && kept?.kind === "check" && (sameArgs(kept.command, BUILD_FAILS) || sameArgs(kept.command, PR_OPENS)));
 const sameArgs = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 const pad = (n: number) => String(n).padStart(2, "0");
 /** A moment as a datetime-local field holds it. */
@@ -257,7 +274,11 @@ export function formOf(when: WakeWhen, now = Date.now()): RoutineForm {
   const f = newForm(now);
   if (when.kind === "once") return { ...f, pick: "once", onceAt: localInput(when.at) };
   if (when.kind === "every") return EVERY_HOURS.includes(when.minutes / 60) ? { ...f, pick: "hours", hours: when.minutes / 60 } : { ...f, pick: "keep", kept: when };
+  if (when.kind === "reset") return { ...f, pick: "reset" };
   if (when.kind === "check") {
+    const pr = when.once ? mergesOf(when.command) : undefined;
+    if (pr) return { ...f, pick: "merged", pr };
+    if (when.once) return { ...f, pick: "keep", kept: when };
     if (sameArgs(when.command, BUILD_FAILS) && when.minutes === 15) return { ...f, pick: "build" };
     if (sameArgs(when.command, PR_OPENS) && when.minutes === 15) return { ...f, pick: "pr" };
     return { ...f, pick: "own", command: commandLine(when.command), minutes: when.minutes };
@@ -291,6 +312,12 @@ export function whenOf(f: RoutineForm, now = Date.now()): WakeWhen | { missing: 
       return { kind: "check", command: BUILD_FAILS, minutes: 15 };
     case "pr":
       return { kind: "check", command: PR_OPENS, minutes: 15 };
+    case "merged": {
+      const n = Number((f.pr ?? "").trim().replace(/^#/, ""));
+      return Number.isInteger(n) && n > 0 ? { kind: "check", command: prMerges(n), minutes: 15, once: true } : { missing: "Write the pull request's number." };
+    }
+    case "reset":
+      return { kind: "reset" };
     case "own": {
       const command = splitCommand(f.command);
       return command.length ? { kind: "check", command, minutes: f.minutes } : { missing: "Write the command to run." };
@@ -359,8 +386,8 @@ export function awayRange(from: number, to: number): string {
   if (to - from <= 86400000) return `${clockOf(from)} to ${clockOf(to)}`;
   return `${cap(dayOf(from, to))} ${clockOf(from)} to today ${clockOf(to)}`;
 }
-/** "About 140k tokens of your plan, Liner's count"; nothing when the wakes used none. */
-export const awayTokens = (tokens: number) => (tokens > 0 ? `About ${tokenWords(tokens)} tokens of your plan, Liner's count` : undefined);
+/** "Wakes used 140k tokens · Liner's count"; nothing when the wakes used none. */
+export const awayTokens = (tokens: number) => (tokens > 0 ? `Wakes used ${tokenWords(tokens)} tokens · Liner's count` : undefined);
 
 /** The hour scale under the lanes: whole hours between `from` and `to`, every 1, 2, 3, 6 or 12 hours so at most seven show. */
 export function hourTicks(from: number, to: number): { at: number; left: number; label: string }[] {

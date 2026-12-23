@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Computer, SshHost } from "../../contracts/src/index.ts";
+import { SSH_STEPS } from "../../contracts/src/index.ts";
 import * as env from "../../ui/src/app/settings/environments.ts";
 
 const ui = (p: string) => readFileSync(fileURLToPath(new URL(`../../ui/src/app/${p}`, import.meta.url)), "utf8");
@@ -102,21 +103,26 @@ test("Home sends only the project and the words to an environment, and refuses o
   const home = ui("Home.tsx");
   assert.match(home, /if \(refused\) throw new Error\(refused\);/, "a refused ask goes back into the box");
   assert.match(home, /await rpc\("environments\.start", envStart\(env\.id, project\.id, m\.text\)\)/);
-  assert.match(home, /<BranchChip [^\n]*away=\{Boolean\(env\)\} \/>/);
   assert.match(home, /if \(!project\.git \|\| away\) return null;/, "the branch chip steps aside on an environment");
   assert.match(home, /const env = project\?\.git && !inWorktree && !comparing \? computers\.find\(\(c\) => c\.id === envId\) : undefined;/, "a forgotten environment falls back to this Mac, and the fixed chips stay");
-  assert.match(home, /runOn \? \(\s*<RunOn [^\n]*\/>\s*\) : \(\s*<>\s*\{\/\*[^\n]*\*\/\}\s*<PanelHead>\{here\}<\/PanelHead>\s*<Row title="This checkout"/, "with no environments the chip is as it was");
+  // Where it runs and this checkout or a new worktree are two pickers since the New session page (2026-12-22), so an environment
+  // hides the second, as it does the branch: neither is this Mac's to say there.
+  assert.match(home, /\{\(close\) => <RunOn [^\n]*onEnv=\{onEnv\} close=\{close\} \/>\}/);
+  assert.match(home, /<TreeChip [^\n]*away=\{Boolean\(env\)\} \/>/);
+  assert.match(home, /if \(!project\.git \|\| fixed \|\| \(onServer && !computers\.length\)\)/, "a project without git, a comparison and a worktree carried on run here alone");
   // `here` is this Mac, or in a server's window the server (bots step 5).
   assert.match(home, /const here = onServer \?\? os\.Here;/);
   assert.match(home, /const refused = homeRefusal\([^\n]*\);\s*setSay\(refused\);/);
   assert.match(home, /<PanelHead>Run on<\/PanelHead>/);
-  assert.match(home, /<Row title="Add environment" icon=\{<I\.plus size=\{14\} \/>\} onPick=\{\(\) => \(close\(\), addEnvironment\(\)\)\} \/>/);
-  assert.match(ui("settings/Computers.tsx"), /if \(!sessionStorage\.getItem\(ADD_ENV_KEY\)\) return;\s*sessionStorage\.removeItem\(ADD_ENV_KEY\);\s*setAdding\(true\);/, "Settings opens with the dialog up when Home asked for it");
+  assert.match(home, /<Row title="Add a computer" icon=\{<I\.plus size=\{14\} \/>\} onPick=\{\(\) => \(close\(\), addEnvironment\(\)\)\} \/>/);
+  assert.match(ui("settings/Computers.tsx"), /if \(!asked\) return;\s*sessionStorage\.removeItem\(ADD_ENV_KEY\);\s*setAdding\(\{ way: "ssh", \.\.\.\(asked === "1" \? \{\} : \{ target: asked, use: "sessions" as const \}\) \}\);/, "Settings opens with the dialog up when Home asked for it, on a computer that only has bots yet when it named one");
+  // New sessions start on the computer Settings names, and one that is gone reads as this Mac.
+  assert.match(home, /useState<string \| null>\(usual \?\? null\);/);
 });
 
-test("The place is named Environments and keeps its id, and a link by either name lands on it.", async () => {
+test("The place was Environments and keeps its id: it is Computers and devices now, and a link or a search by either name lands on it.", async () => {
   const { PLACES, placeOf, findPlaces } = await import("../../ui/src/app/settings/places.ts");
-  assert.equal(PLACES.find((p) => p.id === "computers")?.label, "Environments");
+  assert.equal(PLACES.find((p) => p.id === "computers")?.label, "Computers and devices");
   assert.deepEqual(placeOf("environments"), { page: "computers" });
   assert.deepEqual(placeOf("computers"), { page: "computers" });
   for (const q of ["environments", "ssh", "computers"]) assert.ok(findPlaces(q).some((p) => p.id === "computers"), q);
@@ -171,6 +177,36 @@ test("The dialog's main buttons are the ink pill, not the action colour, and Wit
   const dlg = ui("settings/AddEnvironment.tsx");
   assert.doesNotMatch(dlg, /data-kind="(accent|primary)"/);
   assert.match(ui("settings/environments.css"), /\.lc-env-dlg \.lc-btn\[data-kind="ink"\] \{\s*background: var\(--lc-ctl\);\s*color: var\(--lc-ctl-ink\);/);
-  assert.match(dlg, /icon=\{<I\.key size=\{16\} \/>\} title="With a code"/);
+  // The two ways are the pop-up's tabs; the page's own card for a server offers the code as its quieter way.
+  assert.match(dlg, /\{ value: "code", label: "With a code" \}/);
   assert.match(ui("icons.tsx"), /  key: ph\(KeyIcon\),/);
+});
+
+test("Each step says what it will do, what it does now and what it did, with one quiet line that is its fact once done.", () => {
+  assert.equal(env.stepWords("reach", "devbox"), "Reach devbox over SSH");
+  assert.equal(env.stepWords("reach", "devbox", "working"), "Reaching devbox over SSH");
+  assert.equal(env.stepWords("reach", "devbox", "done"), "Reached devbox over SSH");
+  assert.equal(env.stepWords("reach", "devbox", "failed"), "Reach devbox over SSH", "a step that failed didn't happen");
+  assert.equal(env.stepNote("reach", "done", "Debian 13 · 4 cores"), "Debian 13 · 4 cores");
+  assert.equal(env.stepNote("reach", "waiting", "Debian 13"), "With the keys your SSH already uses", "no fact before it's done");
+  for (const k of SSH_STEPS) for (const at of ["waiting", "working", "done", "failed"] as const) assert.ok(env.stepWords(k, "devbox", at) && env.stepNote(k, at), `${k} ${at}`);
+});
+
+test("This Mac's line names the bots that live here and counts your own sessions alone, and says nothing of bots when there are none.", () => {
+  const t = (over: object = {}) => ({ ...over }) as never;
+  assert.equal(env.thisMacLine([], []), "Runs while it's open");
+  assert.equal(env.thisMacLine([], [t(), t(), t({ archived: true }), t({ remote: { computerId: "c", threadId: "t" } }), t({ bot: "b" }), t({ sideOf: "x" })]), "Runs while it's open · 2 sessions");
+  assert.equal(env.thisMacLine(["Cove", "Pilot"], [t()]), "Runs while it's open · Cove and Pilot · 1 session");
+  assert.equal(env.thisMacLine(["Cove", "Pilot", "Keel", "Gull"], []), "Runs while it's open · 4 bots");
+});
+
+test("A server's row stands as its tunnel does.", () => {
+  assert.deepEqual(env.serverState("connected"), { word: "Connected", mark: "done" });
+  assert.deepEqual(env.serverState("offline"), { word: "Offline", mark: "stopped" });
+  assert.equal(env.serverState(undefined).word, "Connecting", "until the first word on its link comes");
+});
+
+test("Over your computers, Settings says where a new session runs now, not this computer whatever was picked", () => {
+  assert.equal(env.sessionsLine(undefined, "this Mac"), "New sessions run on this Mac unless you pick another place under the message box.");
+  assert.equal(env.sessionsLine("workbench", "this Mac"), "New sessions run on workbench unless you pick another place under the message box.");
 });

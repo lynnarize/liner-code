@@ -24,9 +24,9 @@ export const dayOf = (at: number) => {
 
 /** What the toast says for what is short. `machine` is "Mac" or "PC" (os.ts), as the app says it everywhere. */
 export function loadNoticeWords(l: MachineLoad, machine = "Mac"): { title: string; body: string } | null {
-  const where = "See what runs in Settings › Maintenance.";
+  const where = "See what runs in Settings › About and upkeep.";
   if (l.warn === "memory") return { title: `This ${machine} is short of memory`, body: `${sizeWords(l.memFreeBytes)} free of ${sizeWords(l.memTotalBytes)}. Agents and builds may slow down. ${where}` };
-  if (l.warn === "disk") return { title: `This ${machine}'s disk is nearly full`, body: `${sizeWords(l.diskFreeBytes)} free of ${sizeWords(l.diskTotalBytes)}. Maintenance can clear old worktrees and pictures. ${where}` };
+  if (l.warn === "disk") return { title: `This ${machine}'s disk is nearly full`, body: `${sizeWords(l.diskFreeBytes)} free of ${sizeWords(l.diskTotalBytes)}. Settings › About and upkeep can clear old worktrees and pictures, and says what runs.` };
   if (l.warn === "cpu") return { title: `This ${machine} is very busy`, body: `A load of ${Math.round(l.load1 * 10) / 10} on ${l.cpus} cores. Agents may work slowly. ${where}` };
   return null;
 }

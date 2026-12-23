@@ -8,7 +8,7 @@ export type LibraryKind = "app" | "page" | "design" | "document" | "picture";
 /**
   One thing in the Library. `id` is the same for every version of it. `at`: when it was last made or changed. `fresh`: made or
   changed since the Library was first there and not opened since (the sidebar counts these). `from`: the session that made it,
-  unset once that session is deleted. What it is follows its kind:
+  unset once that session is deleted. `botId`: the bot whose work made it, kept when its session is gone. What it is follows its kind:
   - app: a dev server of the folder's .claude/launch.json that has run. `app.url` is its address while it runs; `shot` is when
     its picture was last taken, unset when there is none.
   - page: an HTML page shown in a chat (`shown`), or an .html file an agent added (`path`).
@@ -23,6 +23,7 @@ export type LibraryItem = {
   at: number;
   fresh?: true;
   from?: { threadId: string; title: string; archived?: true };
+  botId?: string;
   path?: string;
   ext?: string;
   shown?: true;

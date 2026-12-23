@@ -63,7 +63,8 @@ test("Behind Home is a preview: Escape, × and a press outside put back what was
 
 test("Home's words never sit on a full picture: the dots' calm takes in the headline and is as calm as the fade, in both looks", () => {
   const dots = src("Dots.tsx");
-  assert.match(dots, /export const HOME_WORDS = "\.lc-home-h, \.lc-home-top, \.lc-ask-h, \.lc-home-compose, \.lc-noproj";/, "the headline is left out of the calm zone");
+  // The New session page has no headline and its pickers are in the box's own part (home.css), so the box and the ask to add a project are its words.
+  assert.match(dots, /export const HOME_WORDS = "\.lc-ask-h, \.lc-home-compose, \.lc-noproj";/, "the box and its pickers are left out of the calm zone");
   assert.match(span(dots, "const measureBox = () => {", "\n  };"), /home\.querySelectorAll\(HOME_WORDS\)/);
   assert.match(dots, /const calmOf = \(o: Pick<Draw, "paper" \| "fade">\) => Math\.min\(CALM\[o\.paper\], 1 - o\.fade \/ 100\);/, "the calm zone doesn't follow Fades under the box");
   // In the dark too the layer is thinned under the words as a whole (soften), not dot by dot: dimmed dots still filled every cell.
@@ -101,13 +102,12 @@ test("The whale's water shows at 15% under the headline, the chips and the box, 
   assert.match(keep, /window\.addEventListener\("resize", measure\);/);
 });
 
-test("Home asks for a folder only when there is none, and its chips start on the edge of the words in the box", () => {
-  const head = span(src("Home.tsx"), '<h1 className="lc-home-h">', "</h1>");
-  assert.match(head, /What are we making\?\{project\.name === NO_PROJECT && !botsOn && <> <span>Pick a folder, say it plainly\.<\/span><\/>\}/, "the headline asks for a folder that is already picked");
-  const css = sheet("app.css");
-  // Under the box since 2026-12-14 (motion-arrive.test.ts): in by 8, so with the chip's own 8 the first tile is 16 from the box's edge.
-  assert.ok(has(css, ".lc-home-compose > .lc-home-top", "margin", "6px 0 0"), "the chip row isn't 6 under the box");
-  assert.ok(has(css, ".lc-home-compose > .lc-home-top", "padding", "0 8px"));
+test("Home's pickers stand over the box on the edge of its words, and say No project where a folder isn't picked", () => {
+  // Over the box since the New session page (board SHome, 2026-12-22); they were under it, below a headline that asked for a folder.
+  const css = sheet("home.css");
+  assert.ok(has(css, ".lc-home-pick", "padding", "0 8px"), "with the chip's own 8 the first mark isn't 16 in, as the words in the box are");
+  assert.ok(has(css, ".lc-home-pick", "margin", "0 0 8px"));
+  assert.match(src("Home.tsx"), /<span className="lc-home-cap">\{project\.name\}<\/span>/);
 });
 
 test("The project picker's hint is the folder above the project's, or nothing when it says the name again", () => {
@@ -124,9 +124,11 @@ test("Pull requests and Issues count the whole list in their head, and a search 
   assert.equal(headCount([{ projectId: "a" }, { projectId: "a" }], "open", 1), "2 open in 1 project · 1 match");
   assert.equal(headCount([{ projectId: "a" }], "open"), "1 open in 1 project", "a list with no search says only how many");
   assert.equal(headCount([], "open", 0), "Nothing open");
-  // Pull requests and Issues are one Inbox since 2026-12-11: its kinds count what the search left, beside their names.
+  // Pull requests and Issues are two of the Inbox's tabs since 2026-12-22. A tab's number is what waits in it (inbox-list.test.ts),
+  // so what a search left is counted by the list's own group heads.
   const page = src("Inbox.tsx");
-  assert.match(page, /\{ value: "all", label: "All", count: loaded \? counts\.all : undefined \}/, "Inbox doesn't count what the search left");
+  assert.match(page, /const items = useMemo\(\(\) => matched\.filter\(\(i\) => i\.kind === kind\), \[matched, kind\]\);\s*const groups = useMemo\(\(\) => groupInbox\(items, sort\), \[items, sort\]\);/);
+  assert.match(page, /<GroupHead name=\{g\.name\} count=\{g\.items\.length\} \/>/, "Inbox doesn't count what the search left");
   assert.match(page, /const matched = useMemo\(\(\) => all\.filter\(\(it\) => \(!from \|\| sourceOf\(it\) === from\) && inboxMatches\(it, search\)\)/);
   // The one empty state since board 2 topic 4, its button Clear the search (polish-b-pages.test.ts holds its words).
   assert.ok(page.includes("onClear={q.trim() ? clear : undefined}"), "Inbox's empty note can't clear the search");
@@ -190,22 +192,21 @@ test("The session's title menu holds only the session's own rows, touching; Push
   assert.ok(has(sheet("app.css"), ".lc-envp", "gap", "0"), "the title menu's rows stand apart");
 });
 
-test("With nobody ready to read, the bar's Reviewer says so, without its shield, by the menu's own test, as a small round pill 24 high", () => {
+test("With nobody ready to read, the Reviewer's row in the session's menu says so, by its own menu's test", () => {
   const session = src("Session.tsx");
-  const sw = span(session, "function ReviewerSwitch(", "\n}\n");
-  assert.match(sw, /const nobody = on && !reviewerNow\(thread, myPicks\(settings\), agents, providers\)\.now;/, "the bar doesn't ask who reads");
-  assert.match(sw, /state === "nobody" \? "Reviewer: nobody ready"/);
-  assert.match(sw, /\{state !== "off" && state !== "nobody" && <I\.shield size=\{14\} \/>\}/, "the shield promises a reading nobody will do");
-  assert.match(span(session, "function ReviewerMenu(", "\n}\n"), /const \{ lead, writers, now \} = reviewerNow\(thread, picks, agents, providers\);/, "the menu's Nobody ready reads another test than the bar");
-  const css = sheet("app.css");
-  assert.ok(has(css, ".lc-pick.lc-rvw", "height", "24px"), "the Reviewer is not the small button's 24");
-  assert.ok(has(css, ".lc-pick.lc-rvw", "border-radius", "var(--lc-r-pill)") && has(css, ".lc-pick.lc-rvw", "box-shadow", "var(--lc-pill-shadow)"), "the Reviewer is not a pill");
-  assert.match(css, /\.lc-rvw:is\(\[data-state="off"\], \[data-state="nobody"\]\) \{\s*color: var\(--l-ink-3\);/, "nobody ready doesn't read as quietly as off");
-  assert.ok(has(css, ".lc-rvw > span", "white-space", "nowrap"), "the Reviewer's words wrap in a narrow bar");
+  const sw = span(session, "function ReviewerRow(", "\n}\n");
+  assert.match(sw, /const nobody = on && !reviewerNow\(thread, myPicks\(settings\), agents, providers\)\.now;/, "the row doesn't ask who reads");
+  // A row of the ··· menu since the redesign (2026-12-22), where it was a pill in the top row: its word stands at the row's end.
+  assert.match(sw, /state === "nobody" \? "Nobody ready"/);
+  assert.match(sw, /<SubMenu title="Reviewer" [^\n]*data-state=\{state\} title=\{tip\}>\{word\}/, "the row doesn't end in the Reviewer's last word");
+  assert.match(span(session, "function ReviewerMenu(", "\n}\n"), /const \{ lead, writers, now \} = reviewerNow\(thread, picks, agents, providers\);/, "the menu's Nobody ready reads another test than the row");
+  // Grey, as Off is: amber is for what waits on you.
+  assert.doesNotMatch(sheet("session-page.css"), /\.lc-rvw-word\[data-state="nobody"\]/, "nobody ready doesn't read as quietly as off");
 });
 
-test("In a narrow header the project keeps its width, up to 160, and the title takes the ellipsis", () => {
-  const css = sheet("app.css");
-  assert.ok(has(css, ".lc-crumb", "flex", "none"), "the project gives way before the title");
-  assert.ok(has(css, ".lc-crumb", "max-width", "160px"));
+test("In a narrow header the title keeps its width and the project after it takes the ellipsis", () => {
+  // The project came first and kept its width until the redesign (2026-12-22), whose row starts with the title.
+  const css = sheet("session-page.css");
+  assert.ok(has(css, ".lc-top-pj", "flex", "0 9999 auto"), "the title gives way before the project");
+  assert.ok(has(css, ".lc-top-pj", "text-overflow", "ellipsis"));
 });

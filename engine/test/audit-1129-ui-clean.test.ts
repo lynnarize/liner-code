@@ -27,7 +27,8 @@ const span = (src: string, from: string, to: string) => {
 
 test("The Standard mode's guide names the composer's current choice and Settings names a menu the sidebar has", () => {
   for (const mode of BUILTIN_MODES) for (const d of mode.details) assert.doesNotMatch(d.p, /Solo, Plan or Auto/, `${mode.name}'s "${d.h}" names the composer's old choice`);
-  const settings = app("Settings.tsx");
+  // The switch is Appearance's, a file of its own since Settings was split into one file a place (2026-12-22).
+  const settings = app("settings/Appearance.tsx");
   assert.doesNotMatch(settings, /More menu/, "Settings sends you to a More menu the sidebar no longer has");
   assert.match(span(settings, "function CarryOnField()", "\n}\n"), /the sidebar's Sessions menu/);
   // The menu is called Sessions, and Carry on is a row in it.

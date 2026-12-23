@@ -4,6 +4,7 @@
   drivers.test.ts uses, and the Codex app server's against a fake app server, as audit-codex-acp.test.ts uses. Run with
   `npm test -w engine`.
 */
+import { testHome } from "./claude-sdk-stand-in.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -53,7 +54,7 @@ function standIn() {
   return { made, restore: () => (sdk.query = saved) };
 }
 const sink = (): TurnSink => ({ text: () => {}, reasoning: () => {}, tool: () => {}, plan: () => {}, approve: async () => ({ allow: true }), ask: async () => null, propose: async () => ({ approve: true }), usage: () => {}, session: () => {}, notice: () => {}, error: () => {}, limited: () => {} }) as TurnSink;
-const opts = (extra: Partial<OpenOptions> = {}): OpenOptions => ({ cwd: tmpdir(), model: "claude-opus-5-5", effort: "medium", access: "edits", soul: "", guard: true, env: { PATH: "" }, ...extra });
+const opts = (extra: Partial<OpenOptions> = {}): OpenOptions => ({ home: testHome, cwd: tmpdir(), model: "claude-opus-5-5", effort: "medium", access: "edits", soul: "", guard: true, env: { PATH: "" }, ...extra });
 const init = { type: "system", subtype: "init", session_id: "s-1", uuid: "i", tools: [], mcp_servers: [], model: "m", permissionMode: "default", slash_commands: [], apiKeySource: "user", cwd: "/tmp", output_style: "default" };
 const result = (mine?: string) => ({ type: "result", subtype: "success", is_error: false, result: "", num_turns: 1, duration_ms: 1, duration_api_ms: 1, stop_reason: null, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 }, modelUsage: {}, permission_denials: [], uuid: "r", session_id: "s-1", ...(mine ? { user_message_uuids: [mine] } : {}) });
 const toolUse = (name: string) => ({ type: "assistant", parent_tool_use_id: null, uuid: `a-${name}`, session_id: "s-1", message: { id: `m-${name}`, model: "m", role: "assistant", content: [{ type: "tool_use", id: `tu-${name}`, name, input: {} }], usage: { input_tokens: 1, output_tokens: 1 } } });

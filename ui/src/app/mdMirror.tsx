@@ -31,9 +31,38 @@ function inline(s: string): Tok[] {
   return out;
 }
 
+/** The same letters with those in `covers` in a class of their own: their width stays, so the caret does too. */
+function covered(toks: Tok[], start: number, covers: readonly { from: number; to: number }[]): Tok[] {
+  const out: Tok[] = [];
+  let at = start;
+  for (const t of toks) {
+    let rest = t.text;
+    while (rest) {
+      const c = covers.find((x) => at < x.to && at + rest.length > x.from);
+      if (!c) {
+        out.push({ ...t, text: rest });
+        at += rest.length;
+        break;
+      }
+      if (c.from > at) {
+        out.push({ ...t, text: rest.slice(0, c.from - at) });
+        rest = rest.slice(c.from - at);
+        at = c.from;
+      }
+      const n = Math.min(rest.length, c.to - at);
+      out.push({ text: rest.slice(0, n), cls: "cover" });
+      rest = rest.slice(n);
+      at += n;
+    }
+  }
+  return out;
+}
+
 /** The whole draft, line by line: fences, headings, quotes and lists first, then inline marks. */
-export function mirror(text: string): ReactNode {
+export function mirror(text: string, covers: readonly { from: number; to: number }[] = []): ReactNode {
   const lines = text.split("\n");
+  // Where each line starts in the draft, for the parts drawn covered (a key caught in the box, VaultCatch.tsx).
+  let start = 0;
   const nodes: ReactNode[] = [];
   let fence = false;
   lines.forEach((line, n) => {
@@ -71,8 +100,10 @@ export function mirror(text: string): ReactNode {
       }
       for (const t of inline(rest)) toks.push(lineCls ? { ...t, cls: `${lineCls} ${t.cls ?? ""}`.trim() } : t);
     }
+    const drawn = covers.length ? covered(toks, start, covers) : toks;
+    start += line.length + 1;
     nodes.push(
-      ...toks.map((t, i) => (t.cls ? <span key={`${n}.${i}`} className={t.cls.split(" ").map((c) => `md-${c}`).join(" ")}>{t.text}</span> : t.text)),
+      ...drawn.map((t, i) => (t.cls ? <span key={`${n}.${i}`} className={t.cls.split(" ").map((c) => `md-${c}`).join(" ")}>{t.text}</span> : t.text)),
       n < lines.length - 1 ? "\n" : "",
     );
   });

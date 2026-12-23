@@ -7,6 +7,7 @@
 import type { Thread } from "../../contracts/src/index.ts";
 import { keptSince, prChecksOf, sameChecks } from "../../contracts/src/index.ts";
 import { run } from "./exec.ts";
+import { filtersOut, unsureOf } from "./own-git.ts";
 import { ghCheck } from "./surfaces.ts";
 import { backgroundPaused } from "./maintenance.ts";
 import type { Store } from "./store.ts";
@@ -59,6 +60,8 @@ export class Watch {
       const [status, branch, head] = await Promise.all([run("git", ["status", "--porcelain"], opts), run("git", ["rev-parse", "--abbrev-ref", "HEAD"], opts), run("git", ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], opts)]);
       const main = head.stdout.trim().replace(/^origin\//, "") || "main";
       if (status.code !== 0 || status.stdout.trim() || branch.stdout.trim() !== main || this.busy(p.path)) continue;
+      // Nobody pressed for this one, so it runs no hook and no filter (own-git.ts): files that go through one are left for a pull of yours.
+      if (filtersOut(p.path).length || unsureOf(p.path)) continue;
       await run("git", ["pull", "--ff-only", "--quiet"], opts);
     }
   }

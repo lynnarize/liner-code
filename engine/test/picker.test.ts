@@ -7,16 +7,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { clickHow, effortIn, knobAt, pickedStop, leaveCallerList, listShown, effortParts, effortShown, fillOf, footOf, howNote, keptLevel, levelName, levelNames, mergeOffers, noLevels, PICKER, pickCloses, pickerOut, pickSends, pressPicks, sourcesAsChip, pressStop, releaseStop, settingLevel, sliderNow, sourceWriter, startLevel, stopAt, stopKey, stopOf, switchExtra, toggleStars, toolList, sectionsOf } from "../../ui/src/app/picker.ts";
+import { clickHow, effortIn, knobAt, pickedStop, leaveCallerList, listShown, effortParts, effortShown, fillOf, footOf, howNote, keptLevel, LEVEL_SAID, levelName, levelNames, mergeOffers, noLevels, PICKER, pickCloses, pickerOut, pickSends, pressPicks, sourcesAsChip, pressStop, releaseStop, settingLevel, sliderNow, sourceWriter, startLevel, stopAt, stopKey, stopOf, switchExtra, toggleStars, toolList, sectionsOf } from "../../ui/src/app/picker.ts";
 import { lineupOf } from "../../contracts/src/lineup.ts";
 
-test("The picker is one card 340 wide and 400 high, whatever the tool, a 37px rail and the list beside it, the list standing over its chip", () => {
-  // Board B at the app's own menu sizes: room for 28px rows, the 32px search line and the one 24px Effort track.
-  assert.equal(PICKER.width, 340);
-  assert.equal(PICKER.height, 400);
-  assert.equal(PICKER.rail, 37);
+test("The picker is one card 356 wide and at most 480 high, a 48px rail and the list beside it, the list standing over its chip", () => {
+  // Board SModelPick (2026-12-23), roomier than the menus it was drawn like before: 36px rows, a 46px search line and a 26px Effort track.
+  assert.equal(PICKER.width, 356);
+  assert.equal(PICKER.height, 480);
+  assert.equal(PICKER.rail, 48);
   assert.equal(PICKER.rail + PICKER.list, PICKER.width, "the rail and the list don't make the card's width");
-  assert.equal(pickerOut("start"), 37, "hung by its left, the rail doesn't go before the chip's left edge");
+  assert.equal(pickerOut("start"), 48, "hung by its left, the rail doesn't go before the chip's left edge");
   assert.equal(pickerOut("end"), 0, "hung by its right, something hangs out past the chip");
 });
 
@@ -417,8 +417,19 @@ test("The Effort knob stays on the stop let go in until the place holds the new 
   assert.match(models, /data-drag=\{drag\?\.moved \|\| undefined\}/);
 });
 
-test("The picker's card stands still at one height whatever the tool, its list scrolling inside it, so the rail never resizes the card", () => {
+test("The picker's card opens as tall as its tool's models, with no gap under them, and then stands still, so the rail never resizes it", () => {
   const css = readFileSync(new URL("../../ui/src/app/models.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const block = css.match(/\.lc-pk\[data-side\] \.lc-pk-mid \{([^}]*)\}/)?.[1] ?? "";
-  assert.match(block, /height:\s*var\(--lc-pk-tall\);/, "the card's list is as tall as its rows again, so a tool with few models shrinks it");
+  assert.match(block, /height:\s*var\(--lc-pk-keep, auto\);/, "the card isn't kept at the height it opened at");
+  const models = readFileSync(new URL("../../ui/src/app/Models.tsx", import.meta.url), "utf8");
+  // Measured for the tool it opened on alone: turning the rail to another never measures again.
+  assert.match(models, /if \(!el \|\| !side \|\| fits\) return;\s*opened\.current \?\?= toolId;\s*if \(toolId !== opened\.current\) return;/);
+  assert.match(models, /setProperty\("--lc-pk-keep", `\$\{tall\}px`\);\s*\}, \[count, side, fits, toolId\]\);/);
+});
+
+test("A level its tool only names is said in plain words under the track, and the tool's own words win", () => {
+  assert.equal(LEVEL_SAID.xhigh, "Thinks longer on the hard parts");
+  for (const id of ["low", "medium", "high", "xhigh", "max"]) assert.ok(LEVEL_SAID[id], id);
+  const models = readFileSync(new URL("../../ui/src/app/Models.tsx", import.meta.url), "utf8");
+  assert.match(models, /e \? \(e\.description \|\| LEVEL_SAID\[e\.id\] \|\| ""\)/);
 });

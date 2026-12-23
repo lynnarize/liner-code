@@ -96,13 +96,16 @@ test("The model picker goes under its chip first: whole when it fits, fitted whi
   assert.equal(tall.below, 515);
   assert.deepEqual(panelSide({ h: 476, ...tall, prefer: "bottom", keep: true, keepMin: 260, whole: true }), { side: "bottom" });
   // Fair room below, more above: still below, fitted, as the owner asked.
-  assert.deepEqual(panelSide({ h: 476, below: 300, above: 400, prefer: "bottom", whole: true }), { side: "bottom", max: 300 });
+  assert.deepEqual(panelSide({ h: 476, below: 350, above: 400, prefer: "bottom", whole: true }), { side: "bottom", max: 350 });
   assert.deepEqual(panelSide({ h: 476, below: WHOLE_MIN, above: 700, prefer: "top", whole: true }), { side: "bottom", max: WHOLE_MIN }, "whatever side its place prefers");
   // In a session the box is at the window's foot: no fair room below, so it opens above.
   assert.deepEqual(panelSide({ h: 476, below: 20, above: 700, prefer: "top", whole: true }), { side: "top" });
-  assert.deepEqual(panelSide({ h: 476, below: WHOLE_MIN - 1, above: 300, prefer: "bottom", whole: true }), { side: "top", max: 300 });
-  // Little room either way: the side with more, and exactly that room.
-  assert.deepEqual(panelSide({ h: 476, below: 60, above: 40, prefer: "bottom", whole: true }), { side: "bottom", max: 60 });
+  assert.deepEqual(panelSide({ h: 476, below: WHOLE_MIN - 1, above: 400, prefer: "bottom", whole: true }), { side: "top", max: 400 });
+  // Too little on both sides (a chip low in a pop-up): it slides over the chip at the height it needs, and is never squeezed.
+  assert.deepEqual(panelSide({ h: 476, below: 229, above: 300, prefer: "bottom", whole: true }), { side: "bottom", max: WHOLE_MIN, slide: true });
+  // What must show whole (Fusion's rows) counts as all of its height, and takes the side where it fits.
+  assert.deepEqual(panelSide({ h: 415, below: 341, above: 300, prefer: "bottom", whole: true, least: 415 }), { side: "bottom", max: 415, slide: true });
+  assert.deepEqual(panelSide({ h: 282, below: 341, above: 300, prefer: "bottom", whole: true, least: 282 }), { side: "bottom" });
 });
 
 

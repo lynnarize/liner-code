@@ -11,10 +11,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { Item, ProviderInfo, Thread } from "../../contracts/src/index.ts";
-import { emptyUsage, PR_TEST_TOOL } from "../../contracts/src/index.ts";
+import { emptyUsage } from "../../contracts/src/index.ts";
 import { markStateOf, statusKind } from "../../ui/src/app/session-state.ts";
 import { heldOrder } from "../../ui/src/app/side-folders.ts";
-import { isCommandAsk, NO_WORD, yesWord } from "../../ui/src/app/ask-words.ts";
+import { NO_WORD, PLAN_NO_WORD, YES_WORD } from "../../ui/src/app/ask-words.ts";
 import { cardAskOf } from "../../ui/src/app/card-live-logic.ts";
 import { EDGE, placeMenu } from "../../ui/src/app/menu-place.ts";
 import { TITLE_MAX, titledBy, titleForAgents, titleFrom } from "../src/memory.ts";
@@ -37,19 +37,14 @@ const t = (more: Partial<Thread> = {}): Thread => ({ id: "t", projectId: "p", ti
 
 /* ---------- SHELL-02: one count ---------- */
 
-test("The Sessions heading's pill and its spoken label count the sessions that ask you something, never a finished one you haven't read, and pressing it opens the first", () => {
-  // Two questions and five unread answers read "7 waiting" beside "Needs you 7": now both say 2.
+test("What asks you something is counted, never a finished one you haven't read, and the count is Inbox's", () => {
+  // Two questions and five unread answers read "7 waiting" beside "Needs you 7": now both say 2. The pill went with the rail (2026-12-22): Inbox's dot and its name say it.
   const ts = [t({ id: "a", status: "waiting", unread: true }), t({ id: "b", status: "waiting" }), ...[1, 2, 3, 4, 5].map((i) => t({ id: `d${i}`, status: "done", unread: true }))];
   assert.equal(ts.filter((x) => statusKind(x) === "needs").length, 2);
   assert.equal(statusKind(t({ status: "error" })), "needs", "a problem still needs you");
   assert.equal(statusKind(t({ status: "done", unread: true })), "done", "news is under Finished");
-  // The pill and its label count statusKind's needs, and say what they count.
-  assert.match(side, /const waiting = openNow\.filter\(\(t\) => statusKind\(t, now\) === "needs"\);\s*const waits = waiting\.length;/);
-  // Drawn as the app's one tag in amber since board 2 (SHELL-29), not a pill of its own.
-  assert.match(side, /<Tag tone="warn">\s*\{\/\*[^*]*\*\/\}\s*\{waits\}\s*<span className="lc-sb-needs-w"> \{waits === 1 \? "needs" : "need"\} you<\/span>\s*<\/Tag>/);
-  assert.match(side, /const needsWords = `\$\{waits\} \$\{waits === 1 \? "needs" : "need"\} you`;/);
-  assert.match(side, /className="lc-sb-needs l-focus" aria-label=\{`\$\{needsWords\}: open the first`\}[^\n]*onClick=\{firstNeeds\}/);
-  assert.doesNotMatch(side, /\{waits\} waiting/, "the pill still says waiting");
+  assert.match(src("App.tsx"), /countNeedsYou\(\{ threads, chats, bots, botTasks, botPlans, botTalks, botRoutines, botGroups, there \}\)/);
+  assert.doesNotMatch(side, /lc-sb-needs|waiting</, "the sessions' heading counts beside it");
 });
 
 /* ---------- SHELL-03: a stopped turn ---------- */
@@ -129,19 +124,17 @@ test("While the pointer is on the list, or just after you act on a row, what is 
 
 /* ---------- SHELL-05: one set of words for an ask ---------- */
 
-test("An ask is answered in the chat's words everywhere: Run it for a command, Allow for another step, and Not this", () => {
-  assert.equal(yesWord(true), "Run it");
-  assert.equal(yesWord(false), "Allow");
-  assert.equal(NO_WORD, "Not this");
-  assert.equal(isCommandAsk({ tool: "Edit", fields: [{ label: "Command", value: "npm test" }] } as never), true);
-  assert.equal(isCommandAsk({ tool: PR_TEST_TOOL, fields: [] } as never), true);
-  assert.equal(isCommandAsk({ tool: "Edit", fields: [{ label: "File", value: "a.ts" }] } as never), false);
+test("An ask is answered in the chat's words everywhere: Allow for a command as for any other step, and Don't allow", () => {
+  // One yes and one no since the redesign (2026-12-22): the ask's own head says it is a command. A plan is no permission, so its no stays.
+  assert.equal(YES_WORD, "Allow");
+  assert.equal(NO_WORD, "Don't allow");
+  assert.equal(PLAN_NO_WORD, "Not this");
   const ask = (tool: string): Item => ({ kind: "approval", id: "a1", turn: 1, at: 1, tool, title: "x", risk: "low", fields: [], state: "asking" }) as unknown as Item;
   const waiting = { id: "s", status: "waiting" } as unknown as Thread;
-  assert.deepEqual(cardAskOf(waiting, [ask("Bash")])?.choices.map((c) => c.label), ["Run it", "Not this"]);
-  assert.deepEqual(cardAskOf(waiting, [ask("Edit")])?.choices.map((c) => c.label), ["Allow", "Not this"]);
+  assert.deepEqual(cardAskOf(waiting, [ask("Bash")])?.choices.map((c) => c.label), ["Allow", "Don't allow"]);
+  assert.deepEqual(cardAskOf(waiting, [ask("Edit")])?.choices.map((c) => c.label), ["Allow", "Don't allow"]);
   // The chat's ask takes its yes from the same rule, and the sidebar draws the pair as the app's small buttons.
-  assert.match(src("Ask.tsx"), /const yes = yesWord\(shell\);/);
+  assert.match(src("Ask.tsx"), /const yes = high && !shell && \/push\/i\.test\(it\.title\) \? "Push" : YES_WORD;/);
   const cards = src("SideCards.tsx");
   // The first is the one main button in the action red (board 2), no longer the inverted ink.
   assert.match(cards, /className="lc-btn lc-sb-bt l-focus"\s*data-size="sm"\s*data-kind=\{c\.primary \? "accent" : ask\.kind !== "question" \? "ghost" : undefined\}/);
@@ -151,28 +144,30 @@ test("An ask is answered in the chat's words everywhere: Run it for a command, A
 
 /* ---------- SHELL-06: status headings ---------- */
 
-test("Grouped by status, the list draws its headings over their rows, Needs you, Working and Done, in the Sessions heading's type and with no counts", () => {
+test("Grouped by status, the list draws its headings over their rows, Needs you, Working and Done, as a project's name is drawn and with no counts", () => {
   assert.match(side, /\{ kind: "needs", name: "Needs you" \},\s*\{ kind: "working", name: "Working" \},\s*\{ kind: "done", name: "Done" \},/);
   assert.match(side, /const kind = \(t: Thread\) => \(held && shown\.current\.bands\.get\(t\.id\)\) \|\| statusKind\(t, now\);/);
   assert.match(side, /<h3 className="lc-sb-bh">\{b\.name\}<\/h3>/);
+  // One kind of label over rows since the rail (2026-12-22): a status's as a group's or a project's.
   const head = block(".lc-sb-bh");
-  const sessions = block(".lc-sb-vw");
-  for (const p of ["font-size", "font-weight", "color"]) assert.equal(value(head, p), value(sessions, p), `a heading's ${p} isn't the Sessions heading's`);
+  for (const p of ["font-size", "font-weight"]) assert.equal(value(head, p), value(block(".lc-sb-fd-n"), p), `a heading's ${p} isn't a project's`);
+  assert.equal(value(head, "color"), value(block(".lc-sb-fd-b"), "color"));
 });
 
 /* ---------- SHELL-10: ⌘K ---------- */
 
-test("⌘K opened with nothing typed lists five recent sessions above the actions, each drawn with the mark its sidebar row stands on", () => {
-  const app = src("App.tsx");
-  // Only while nothing is typed (review round, 2026-12-04): a match while searching is under Sessions.
-  assert.match(app, /const recent = asked \? \[\] : threads\.filter\(\(x\) => !x\.archived && !x\.security && x\.id !== here\?\.id\)\.sort\(\(a, b\) => b\.updatedAt - a\.updatedAt\)\.slice\(0, 5\);/);
-  assert.match(app, /items\.unshift\(\.\.\.recent\.map\(\(t\) => \(\{ id: `t-\$\{t\.id\}`, \.\.\.sessionPick\(t\), group: "Recent sessions"/);
-  assert.match(app, /!first\.has\(x\.id\)/, "a recent session is listed twice");
-  assert.match(app, /icon: <SessionMark t=\{t\} brand=\{ref \? markOf\(ref\) : undefined\} \/>/);
-  // The mark is the row's stop: its state mark, or the grey dot of a question you have seen (a finished session was a green tick in ⌘K, then a ring; since 2026-12-12 the box at rest).
-  const list = src("SideList.tsx");
-  assert.match(list, /const stop = stopOf\(\{ card: rowShape\(t, now\) === "card", mark \}\);/);
-  assert.match(list, /<i className="lc-sb-st" data-k=\{stop\} \/>/);
+test("⌘K opened with nothing typed lists five recent sessions above the actions, each drawn with the sign its row in the list ends with", () => {
+  // Since 2026-12-23 the rows are Search.tsx's: the newest first, never the one on screen, then what there is to do.
+  const search = src("Search.tsx");
+  assert.match(search, /const RECENT = 5;/);
+  assert.match(search, /const live = threads\.filter\(\(t\) => !t\.archived\)\.sort\(\(a, b\) => b\.updatedAt - a\.updatedAt\);/);
+  assert.match(search, /own\.filter\(\(t\) => t\.id !== here\)\.slice\(0, RECENT\)/);
+  assert.match(search, /return laid\(\{ recent, items, land, /);
+  assert.match(search, /own\.filter\(\(t\) => !recent\.includes\(t\)\)/, "a recent session is listed twice");
+  assert.match(search, /icon: \(\) => <SessionMark t=\{t\} \/>/);
+  // One part draws both, so one session never reads two ways (SideList.tsx SideSign, since the rail, 2026-12-22).
+  assert.match(src("SideList.tsx"), /export function SessionMark[\s\S]*?return <SideSign state=\{mark\} ready=\{\(t\.toReview \?\? 0\) > 0\}/);
+  assert.match(side, /<SideSign state=\{appAsk \? "needs" : mark\} ready=\{\(t\.toReview \?\? 0\) > 0\}/);
 });
 
 /* ---------- SHELL-11, 18, 26: the menus' rows ---------- */
@@ -196,9 +191,8 @@ test("The list's menus say what each row does, a folder's menu holds only what i
 
 /* ---------- SHELL-27, 28, 41: the menus' and buttons' shapes ---------- */
 
-test("The face menu's names are 400 on rows with no gap between, every in-row button is one 24 square with the row corner, and Stop it is the outline stop", () => {
-  assert.equal(value(block(".lc-face-tx > b"), "font-weight"), "400");
-  assert.equal(blocks(".lc-face-opt + .lc-face-opt").length, 0, "the face menu's rows still have a gap");
+test("Every in-row button is one 24 square with the row corner, and Stop it is the outline stop", () => {
+  // (The menu of the three faces went with the rail, 2026-12-22.)
   // .lc-sb-a is defined once (the floating bulk bar's 28 is a rule of the bar's, .lc-sb-bulk .lc-sb-a).
   assert.equal(src("app.css").split("\n.lc-sb-a {").length - 1, 1, ".lc-sb-a is defined more than once");
   const a = block(".lc-sb-a");
@@ -242,14 +236,10 @@ test("A session's name keeps 120 characters of its first message, and one saved 
 
 /* ---------- SHELL-38, 40; FACES-30, 31 ---------- */
 
-test("The sidebar's one rule is the foot's hairline 8 in, a row's menu hangs right-aligned under its ··· inside the sidebar, the foot rows are 13 with 8 between, and each face's New has its own icon", () => {
-  // The places have no hairline under them since the lit sheets mockup (2026-12-12): the Sessions heading says where the list starts.
+test("A list draws no rule, a row's menu hangs right-aligned under its ··· inside the list, and Security's foot rows are drawn as its pages are", () => {
+  // The foot and its hairline went with the rail (2026-12-22): space alone parts what is in a list.
   assert.doesNotMatch(block(".lc-sb-places"), /border-bottom/);
-  const foot = block(".lc-sb-foot::before");
-  assert.equal(value(foot, "border-top"), "0.5px solid var(--lc-hair)");
-  assert.equal(value(foot, "left"), "8px");
-  assert.equal(value(foot, "right"), "8px");
-  assert.ok(!blocks(".lc-sb-foot").some((b) => /box-shadow/.test(b)), "the foot still draws its rule full width");
+  assert.doesNotMatch(block(".lc-sb"), /border-(?:top|bottom)|box-shadow/);
   // The ··· at x 218 to 242 in a sidebar from 0: the menu fits between the sidebar's inset and the ···'s right edge.
   assert.match(side, /const menuWidth = \(most: number, under: Box\) => \{\s*const left = Math\.max\(MENU_EDGE, \(nav\.current\?\.getBoundingClientRect\(\)\.left \?\? 0\) \+ 8\);\s*return Math\.max\(160, Math\.min\(most, Math\.floor\(under\.right - left\)\)\);/);
   assert.match(side, /menuAt: \(t, x, y, under, row\) => setMenu\(\{ t, x, y, under, row, w: under \? menuWidth\(ROW_MENU_W, under\) : undefined \}\)/);
@@ -259,10 +249,6 @@ test("The sidebar's one rule is the foot's hairline 8 in, a row's menu hangs rig
   assert.equal(at.left + w, under.right, "the menu isn't right-aligned to its ···");
   assert.ok(at.left >= EDGE && at.left + w <= 256, "the menu runs past the sidebar");
   const frow = block(".lc-sb-frow");
-  assert.equal(value(frow, "font-size"), value(block(".lc-sb-place"), "font-size"));
-  // Sidebar B: the foot rows' icon on the icon axis and their name on the text column, as the place rows'.
-  assert.equal(value(frow, "gap"), "calc(var(--lc-sb-words) - var(--lc-sb-axis) - 8px)");
-  assert.match(side, /const NEW_ICON: Record<Face, ReactNode> = \{ code: <I\.compose size=\{14\} \/>, design: <I\.design size=\{14\} \/>, security: <N\.shieldPlus size=\{14\} \/> \};/, "Start a scan doesn't wear the shield with a plus (board 6, FACES-20)");
-  assert.match(side, /\{fresh\.icon \?\? NEW_ICON\[face\]\}/);
-  assert.match(src("SideList.tsx"), /export type FieldNew = \{ label: string; title\?: string; on\?: boolean; icon\?: ReactNode; onClick: \(\) => void \};/);
+  assert.equal(value(frow, "font-size"), "var(--lc-t-ui)");
+  for (const p of ["gap", "padding", "height"]) assert.equal(value(frow, p), value(block(".lc-sb-place"), p), `a foot row's ${p} isn't a page's`);
 });

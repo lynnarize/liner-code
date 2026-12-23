@@ -1,5 +1,5 @@
 /*
-  The bot screens in the app (ui/src/app/bots): the words their rows and cards say, the faces' shapes and colours, which
+  The bot screens in the app (ui/src/app/bots): the words their rows and cards say, their colours, which
   lists leave bots out, and the rules that keep a code session as it was. The pure rules run as they are; the wiring is read
   from the source, as the other UI tests do.
 */
@@ -7,9 +7,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Bot, BotTask, Project, Thread } from "../../contracts/src/index.ts";
-import { BOT_LIMITS, BOT_NAME_TAKEN, BOT_SHAPES, BOT_TINTS, botNamed } from "../../contracts/src/bots.ts";
-import { botAsks, botLine, botState, BOTS_SHOWN, copyNote, dayWords, jobEdit, liveBots, memoryFrom, saidWords, sendBlock, shownBots, taskWords } from "../../ui/src/app/bots/words.ts";
-import { EYE_PATH, SHAPE_NAME, SHAPE_PATH, TINT_COLOUR, TINT_NAME, shapeOf, tintOf } from "../../ui/src/app/bots/faces.ts";
+import { BOT_LIMITS, BOT_NAME_TAKEN, BOT_TINTS, botNamed } from "../../contracts/src/bots.ts";
+import { botAsks, botLine, botState, copyNote, dayWords, jobEdit, liveBots, memoryFrom, saidWords, sendBlock, taskWords } from "../../ui/src/app/bots/words.ts";
+import { TINT_COLOUR } from "../../ui/src/app/bots/faces.ts";
 import { moveTargets } from "../../ui/src/app/move-project.ts";
 
 const ui = (f: string) => readFileSync(new URL(`../../ui/src/app/${f}`, import.meta.url), "utf8");
@@ -84,16 +84,6 @@ test("The chat's day lines say Today, Yesterday, else the weekday and date", () 
   assert.match(dayWords(NOW - 5 * 86400_000, NOW), /^\w+day \d+ December$/);
 });
 
-test("Every face shape has its drawing and its name, every colour its paint and its name, and an unknown one falls back", () => {
-  assert.equal(BOT_SHAPES.length, 14);
-  assert.equal(BOT_TINTS.length, 11);
-  for (const s of BOT_SHAPES) assert.ok(SHAPE_PATH[s]?.startsWith("M") && SHAPE_NAME[s], s);
-  for (const t of BOT_TINTS) assert.ok(TINT_COLOUR[t] && TINT_NAME[t], t);
-  for (const st of ["awake", "working", "asleep", "needs", "glad"] as const) assert.ok(EYE_PATH[st], st);
-  assert.equal(shapeOf("nope"), BOT_SHAPES[0]);
-  assert.equal(tintOf(undefined), BOT_TINTS[0]);
-});
-
 test("A bot's home never shows as a project: not in code lists, not as a place to move a session", () => {
   assert.match(ui("model.ts"), /export const codeProjects = \(ps: Project\[\]\) => ps\.filter\(\(p\) => !p\.kind\)/);
   const projects = [{ id: "p_fore", name: "Foreshore", path: "/f" }, { id: "p_tide", name: "Tide data", path: "/t" }, { id: "p_bots", name: "Bots", path: "/b", kind: "bot" }] as unknown as Project[];
@@ -108,9 +98,10 @@ test("Bot chats are kept apart from sessions in the app's state, so every list o
 
 test("A code session looks as it did: the bot's parts show only for a bot's own work", () => {
   const s = ui("Session.tsx");
-  assert.match(s, /\{thread\.work && <TalkChip thread=\{thread\} \/>\}/);
+  assert.match(s, /: thread\.work && <RunBy thread=\{thread\} \/>\}/);
   assert.match(s, /accessLock=\{thread\.work\?\.reads \?/);
-  assert.match(s, /: thread\.work \? <LandRow thread=\{thread\} \/> : undefined/);
+  // Ready to land is a card of its own over the box since the redesign (LandCard.tsx).
+  assert.match(s, /: thread\.work \? <LandCard thread=\{thread\} [^\n]* \/> : undefined\}/);
   assert.match(ui("Env.tsx"), /const lands = Boolean\(thread\.work && thread\.worktree\)/);
   assert.match(ui("Home.tsx"), /liveBots\(/);
 });
@@ -118,13 +109,22 @@ test("A code session looks as it did: the bot's parts show only for a bot's own 
 test("New opens on a code session each time, and offers bots only once you have one", () => {
   const h = ui("Home.tsx");
   assert.match(h, /useState\(false\)/);
-  assert.match(h, /title="New"/);
-  assert.match(h, /data-kinds=\{[^}]*\}/);
+  // The kind is the page's title since 2026-12-23, where a session's own title stands.
+  assert.match(h, /<PageHead plain title=\{project \? kindPick : "New"\}/);
+  // The kinds are one picker over the box since 2026-12-22 (they were a switch beside a headline): With bots is in it, and
+  // Ask your main bot under the box, only once you have a bot.
+  assert.match(h, /onBots=\{bots\.length > 0 && onBot \? \(\) => toBots\(true\) : undefined\}/);
+  assert.match(h, /\{onBots && \(\s*<div className="lc-mode-menu">\s*<Sep \/>\s*<Row title=\{WITH_BOTS\}/);
+  // Your main bot since step 2b, else the first (bots-list.test.ts).
+  assert.match(h, /\{askBot && onBot && \(\s*<button [^\n]*onClick=\{\(\) => toBots\(true, askBot\.id\)\}>/);
 });
 
 test("The bot screens move nothing under reduced motion and draw no dotted lines", () => {
   const css = readFileSync(new URL("../../ui/src/app/bots/bots.css", import.meta.url), "utf8");
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*animation: none/);
+  // Every animation is inside a block the system's reduced motion leaves out.
+  const still = css.replace(/@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\n\}\n/g, "");
+  assert.match(css, /animation:/);
+  assert.doesNotMatch(still, /animation(-name)?:/);
   assert.doesNotMatch(css, /dotted|dashed/);
   assert.doesNotMatch(css, /color: var\(--l-ink-5\)|--lc-ink-5/);
 });
@@ -132,7 +132,8 @@ test("The bot screens move nothing under reduced motion and draw no dotted lines
 test("A bot's chat reads as a chat: no time line or Copy row under a turn, its own tools never show as steps, and one rhythm between messages", () => {
   const tl = ui("Timeline.tsx");
   assert.match(tl, /if \(words && marker && !chat\)/, "a Copy row still ends each turn in a chat");
-  assert.match(tl, /&& !\(chat && ended === "done"\)\) \{/, "a turn that ended well still draws its time line in a chat");
+  // None of a turn's time line at all since 2026-12-23 (bots-thinking.test.ts).
+  assert.match(tl, /if \(!running && marker && !chat && /, "a turn still draws its time line in a chat");
   assert.match(ui("bots/BotChat.tsx"), /const ownTool = \(it: Item\) => it\.kind === "tool" && \/\(\^\|\[_\.:\]\)bot_\[a-z\]\+\$\/\.test\(it\.tool\);/);
   const css = readFileSync(new URL("../../ui/src/app/bots/bots.css", import.meta.url), "utf8");
   assert.match(css, /\.lc-botchat \.lc-turn \{\s*display: contents;/);
@@ -142,13 +143,13 @@ test("A bot's chat reads as a chat: no time line or Copy row under a turn, its o
   assert.match(css, /\[data-theme="dark"\] \.lc-botchat \{\s*--lc-bot-b1: rgba\(255, 255, 255, 0\.09\);/, "its bubble fades into the dark paper");
 });
 
-test("Its question docks at the box with its answers as pills, and what you type there answers it in your words", () => {
+// A bot's question is a card in its chat with lettered answers now, not pills docked over the box (a group chat keeps those).
+test("Its question is a card in the chat with lettered answers, and what you type in the box answers it in your words", () => {
   const chat = ui("bots/BotChat.tsx");
   assert.match(chat, /if \(question && !asking && m\.text\.trim\(\) && !m\.files\.length\) await rpc\("question\.answer"/);
-  assert.match(chat, /question && !asking \? "Or say it your way"/);
-  assert.match(ui("bots/ChatItems.tsx"), /it\.questions\.length === 1 && !it\.questions\[0\]\.multiSelect/, "several questions keep the app's card");
-  // The engine sends "question\nanswer" when no turn waited: the bubble shows the answer alone.
-  assert.match(chat, /x\.text === `\$\{q\}\\n\$\{a\}`/);
+  assert.match(chat, /x\.state === "asking" && x\.questions\.length === 1\)/, "words of yours can't answer two questions at once");
+  assert.match(chat, /it\.kind === "question" \? <QuestionCard it=\{it\} threadId=\{chat\.id\} \/>/);
+  assert.match(ui("bots/BotCards.tsx"), /data-letter=\{o\.letter\}/, "the letters work as keys in the card");
 });
 
 test("Land is said once: the Landed row has no amber edge and no toast follows", () => {
@@ -158,11 +159,12 @@ test("Land is said once: the Landed row has no amber edge and no toast follows",
   assert.match(readFileSync(new URL("../../ui/src/app/bots/bots.css", import.meta.url), "utf8"), /\.lc-tray:has\(> \.lc-tray-head > \.lc-bw-land\[data-done\]\) \{\s*--lc-tray-ring: var\(--lc-card-ring\);/);
 });
 
-test("Its page says its job once, ends its card with Delete, and shows the tool's mark in its colours", () => {
-  const page = ui("bots/BotPage.tsx");
-  assert.match(page, /\{!jobLine\(bot\.job\) && <p className="lc-bp-job">Getting to know its job<\/p>\}/);
-  assert.match(page, /<button type="button" className="lc-bp-row lc-bp-del l-focus"/);
-  assert.match(page, /<ColourMarks\.Provider value>/);
+test("Its profile says its job once, its menu ends with Delete, its settings change its name and face, and the tool's mark is in its colours", () => {
+  // The job, the name and face are settings now, behind the gear (BotSettings.tsx); Pause and Delete are in the chat's ··· menu.
+  assert.match(ui("bots/BotPage.tsx"), /<p>\{whoLine\(bot, jobLine\(bot\.job\) \|\| "Getting to know its job", providers\)\}<\/p>/);
+  assert.match(ui("bots/BotSettings.tsx"), /new CustomEvent\("lc:new-bot", \{ detail: \{ edit: bot\.id \} \}\)/);
+  assert.match(ui("bots/BotChat.tsx"), /<Row title=\{`Delete \$\{bot\.name\}…`\} forGood/);
+  assert.match(ui("bots/PickChip.tsx"), /<ColourMark kind=\{toolMarkOn\(ref\)\}/);
   assert.match(ui("Models.tsx"), /useContext\(ColourMarks\) \? <ColourMark kind=\{kind\} size=\{size\} \/> : <ModelMark kind=\{kind\} size=\{size\} \/>/);
 });
 
@@ -170,10 +172,7 @@ test("Where its page would cover the chat, it never opens by itself", () => {
   assert.match(ui("bots/BotChat.tsx"), /if \(open && narrow\(\)\) setOpen\(false\);/);
 });
 
-test("A narrow sidebar's Sessions tag says the number alone, so the heading stays whole", () => {
-  assert.match(ui("Sidebar.tsx"), /<span className="lc-sb-needs-w"> \{waits === 1 \? "needs" : "need"\} you<\/span>/);
-  assert.match(readFileSync(new URL("../../ui/src/app/app.css", import.meta.url), "utf8"), /@container lc-sb-head \(max-width: 216px\) \{\s*\.lc-sb-needs-w \{\s*display: none;/);
-});
+// The Sessions heading has no count of its own since the rail (2026-12-22): Inbox's amber dot says it, at any width (rail.test.ts).
 
 /** White's contrast on an oklch colour (WCAG), worked out from the colour itself. */
 function whiteOn(oklch: string) {
@@ -204,18 +203,13 @@ test("A job changed while you edit it is never saved over unseen", () => {
   // No change meanwhile: Save, and off with nothing typed.
   assert.deepEqual(jobEdit("Old job", "Old job", "Old job"), { changed: false, canSave: false, label: "Save" });
   assert.deepEqual(jobEdit("Old job", "My job", "Old job"), { changed: false, canSave: true, label: "Save" });
-  const page = ui("bots/BotPage.tsx");
+  const page = ui("bots/settings/About.tsx");
   assert.match(page, /The job changed meanwhile/);
   assert.match(page, /disabled=\{busy \|\| !st\?\.canSave\}/);
 });
 
-test("Many bots never push Sessions away: six show, and any that asks and the open one, the rest behind N more", () => {
-  const many = Array.from({ length: 10 }, (_, i) => bot({ id: `b${i}`, name: `B${i}` }));
-  const { shown, more } = shownBots(many, (b) => b.id === "b8", "b9", false);
-  assert.deepEqual(shown.map((b) => b.id), ["b0", "b1", "b2", "b3", "b4", "b5", "b8", "b9"]);
-  assert.equal(more, 2);
-  assert.equal(shownBots(many, () => false, null, true).more, 0);
-  assert.equal(shownBots(many.slice(0, BOTS_SHOWN), () => false, null, false).more, 0);
+test("A row that ⌘1 to ⌘9 opens comes into view, as a list of many bots scrolls", () => {
+  // "Six, then N more" went with step 2b: folders take its place, every bot shows and the list scrolls (bots-list.test.ts).
   assert.match(ui("App.tsx"), /row\.scrollIntoView\(\{ block: "nearest" \}\);/, "⌘1–9 leaves its row out of sight");
 });
 
@@ -229,19 +223,21 @@ test("The chat's live region says the bot's words, cut, or why its turn ended", 
 });
 
 test("Opening a bot from Design or Security switches to Code, as a session does", () => {
-  assert.match(ui("App.tsx"), /if \(v\.kind === "bot" && getFace\(\) !== "code"\) setFace\("code"\);/);
+  assert.match(ui("App.tsx"), /if \(v\.kind === "bot" && getFace\(\) !== "code"\) toFace\("code"\);/);
 });
 
-test("New bot stands last in ⌘K's Actions, and the Bots section is drawn over the folders only", () => {
+test("New bot and what is about all your bots stand last in ⌘K's Actions, and bots have a list of their own, never over the sessions", () => {
   const app = ui("App.tsx");
   assert.ok(app.indexOf('id: "new-bot"') > app.indexOf('id: "project", label: "Add a project"'), "New bot moves the actions of someone with no bot");
-  assert.match(ui("Sidebar.tsx"), /\{onBot && onNewBot && view === "folder" && \(/);
+  // The rail gives each place its own list (2026-12-22): the sessions' has no bots in it.
+  const side = ui("Sidebar.tsx");
+  assert.doesNotMatch(side.slice(side.indexOf("function SessionList(")), /<BotList|<GroupList/);
 });
 
 test("A bot's box: the + is Attach files, a switch keeps the draft, and the pick is kept while the window lives", () => {
   assert.match(ui("Composer.tsx"), /aria-label="Attach files" title="Attach files" onClick=\{\(\) => clip\.current\?\.click\(\)\}/);
   assert.match(ui("Composer.tsx"), /window\.addEventListener\("lc:flush-draft", flushDraft\)/);
-  assert.match(ui("Home.tsx"), /window\.dispatchEvent\(new Event\("lc:flush-draft"\)\), setWithBots/);
+  assert.match(ui("Home.tsx"), /window\.dispatchEvent\(new Event\("lc:flush-draft"\)\), setAsked\(id\), setWithBots\(on\)/);
   assert.match(ui("bots/StartBots.tsx"), /let lastPicked: string\[\] = \[\];/);
 });
 
@@ -298,8 +294,13 @@ test("The line that says why work can't land wraps and is read whole, never cut 
   assert.match(ui("bots/BotWork.tsx"), /<p className="lc-dask-who">[\s\S]{0,260}landing\.why/);
 });
 
-test("What starts something new in Code is called New everywhere it isn't in a project named beside it", () => {
+test("What starts a session is called New session everywhere, never New chat", () => {
+  // The card on top of the sessions says New session (the rail, 2026-12-22), where the pill said New; ⌘K and a project's + say the same.
   const named = (f: string) => [...ui(f).matchAll(/(?:label: |title=|aria-label=|label=)"New chat[^"]*"/g)].map((m) => m[0]);
   for (const f of ["Sidebar.tsx", "App.tsx", "keymap.ts", "ui.tsx", "Home.tsx"]) assert.deepEqual(named(f), [], f);
-  assert.match(ui("Sidebar.tsx"), /"No sessions yet", "A session you start shows up here\.", \{ label: "New", /);
+  assert.match(ui("rail-rules.ts"), /code: "New session"/);
+  assert.match(ui("App.tsx"), /id: "new", label: "New session"/);
+  assert.match(ui("Sidebar.tsx"), /aria-label=\{`New session in \$\{x\.name\}`\}/);
+  // The empty list has no button of its own: the card stands right over it.
+  assert.match(ui("Sidebar.tsx"), /"No sessions yet", "A session you start shows up here\."\);/);
 });

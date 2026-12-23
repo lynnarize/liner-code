@@ -20,6 +20,7 @@
   A server that outlives the engine (a crash, a SIGKILL) is found by the pid and start time kept
   for it and stopped when the engine next starts.
 */
+import { CUT, LONGEST } from "./vault-hide.ts";
 import { execFile, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -40,6 +41,9 @@ const EARLY_MS = 3000;
 const READY_MS = 60_000;
 /** The entries kept as yours to run again, newest last. */
 const TRUSTED = 500;
+/** How much of one line is shown. As much is kept as the longest value there is, since known values go out before a line is cut to this (LaunchHost.short, agent-tools.ts server_logs). */
+const kept = (line: string) => (line.length > LONGEST ? `${line.slice(0, LONGEST)}${CUT}` : line);
+export const LINE_SHOWN = 400;
 /** The lines of its output kept, the last few of them shown when it ends. */
 const TAIL = 200;
 const ANSI = /\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07/g;
@@ -369,6 +373,8 @@ export type LaunchHost = {
   file?: string;
   /** This engine (its pid and start time), as what it starts is kept with: a test's stands in for another. */
   engine?: { pid: number; at: number };
+  /** A line cut to size with the values Vault knows out first (vault-hide.ts `short`). */
+  short?: (line: string, most: number) => string;
   /** Who's on a port, for the note when it's taken. */
   holder?: (port: number) => Promise<string | undefined>;
   now?: () => number;
@@ -377,6 +383,8 @@ export type LaunchHost = {
 
 export class Launcher {
   private host: LaunchHost;
+  /** A line of a server's output, as its last ones are shown and said when it ends. */
+  private shown = (line: string) => this.host.short?.(line, LINE_SHOWN) ?? line.slice(0, LINE_SHOWN);
   private runs = new Map<string, Run>();
   private ended = new Map<string, Ended>();
   private asleep: Asleep[];
@@ -438,7 +446,7 @@ export class Launcher {
     if (!e.command && !e.problem && (await listening(e.port))) return { name: e.name, port: e.port, at: e.port, status: "running" };
     const x = this.ended.get(key);
     const asleep = this.asleep.some((a) => a.root === root && a.name === e.name) || undefined;
-    return { name: e.name, port: e.port, at: x?.port, status: "stopped", ended: x && { reason: x.reason, at: x.at, failed: x.failed, tail: x.tail }, asleep, problem: e.problem };
+    return { name: e.name, port: e.port, at: x?.port, status: "stopped", ended: x && { reason: x.reason, at: x.at, failed: x.failed, tail: x.tail?.map(this.shown) }, asleep, problem: e.problem };
   }
 
   /** The entry named `name` of the session's folder, as the file says it now. */
@@ -748,7 +756,7 @@ export class Launcher {
       part = lines.pop() ?? "";
       for (const line of lines) {
         if (!line.trim()) continue;
-        r.tail.push(line.slice(0, 400));
+        r.tail.push(kept(line));
         const m = /https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0):(\d{4,5})/.exec(line);
         if (m) r.printed ??= Number(m[1]);
       }
@@ -759,7 +767,7 @@ export class Launcher {
     const end = (code: number | null, signal: string | null, error?: string) => {
       if (r.done) return;
       r.done = true;
-      if (part.trim()) r.tail.push(part.slice(0, 400));
+      if (part.trim()) r.tail.push(kept(part));
       if (error) r.tail.push(error);
       if (this.runs.get(key) === r) this.runs.delete(key), this.save();
       const quick = this.now() - r.startedAt < EARLY_MS;
@@ -789,7 +797,7 @@ export class Launcher {
     await Promise.race([ready, r.gone, sleep(EARLY_MS)]);
     if (r.done) {
       const x = this.ended.get(key);
-      throw new Error([x?.reason ?? `${e.name} ended`, ...(x?.tail?.slice(-4) ?? [])].join("\n"));
+      throw new Error([x?.reason ?? `${e.name} ended`, ...(x?.tail?.slice(-4).map(this.shown) ?? [])].join("\n"));
     }
     return this.state(root, e);
   }

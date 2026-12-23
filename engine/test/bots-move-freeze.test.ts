@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Bot, BotLives, BotWait } from "../../contracts/src/index.ts";
-import { addProject, boot, fake, makeBot, makeGroup, repo, tick, until, type Engine } from "./bots-stand-in.ts";
+import { addProject, bootWithGroups as boot, fake, makeBot, makeGroup, repo, tick, until, type Engine } from "./bots-stand-in.ts";
 import { addRoutine, rig, routineOf, runsOf, said } from "./bots-wakes-rig.ts";
 
 const LIVES = /lives on harbor now|is moving to harbor now/;

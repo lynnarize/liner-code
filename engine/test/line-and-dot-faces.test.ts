@@ -191,17 +191,7 @@ test("Design's sidebar rows are the Code sidebar's place rows, the lean is a row
   assert.match(skills, /more \$\{rest === 1 \? "skill" : "skills"\}/, "the rest of the skills are not counted as 'N more skills'");
 });
 
-test("A session's row in the Design and Security sidebars is the shared compact row, whose actions take the mark's and the time's place", () => {
-  for (const file of ["design/Tabs.tsx", "design/DesignHome.tsx", "security/Side.tsx"]) {
-    const tsx = read(file);
-    for (const m of tsx.matchAll(/<SideRow\b[\s\S]*?\/>/g)) if (/acts=/.test(m[0])) assert.match(m[0], /\bcompact\b/, `${file} has a row with actions that is not the compact row`);
-  }
-  // The shared row hides its mark and time while its actions show (app.css, the sidebar builder's), so they never sit on them; the
-  // keyboard's reveal is :focus-visible since 2026-11-28, so a row you clicked doesn't keep them up.
-  assert.match(sheet("app.css"), /\.lc-sl-row\[data-compact\]:is\(:hover, :has\(:focus-visible\)\):has\(> \.lc-sl-acts\), [^{]*\) :is\(\.lc-sl-mark, \.lc-sl-ago\) \{\s*display: none;/, "the shared row no longer makes room for its actions");
-  // None of the two faces' sheets brings a row's mark back while its actions show.
-  for (const file of faceSheets()) assert.doesNotMatch(sheet(file), /\.lc-sl-acts[^{]*\.lc-sl-(mark|ago)/, `${file} styles a row's mark against its actions`);
-});
+// The shared compact row went with the rail (2026-12-22): Security's rows are Code's own (SideCards.tsx LineRow), whose button takes the sign's place (rail.test.ts).
 
 test("The faces' other pages keep the look: Design's Lean page and a scan's question sit in their frames, and the Found panel and Projects are drawn as the Finding board", () => {
   assert.equal(value(blocks(sheet("design/lean-page.css"), ".ld-lp")[0], "border-radius"), "var(--lc-paper-r, 12px)", "the Lean page's square corners show past the sheet's round ones");

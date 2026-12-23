@@ -458,18 +458,38 @@ button.lc-pane-row,
     color: var(--l-ink);
   }
 }
-/* The one main action of a surface (board 1, the owner's choice 3): the red primary, not the inverted ink board 1 retired. */
+/* Ask a bot to review, at the foot of Changes: it gives way first where the foot is narrow, down to the bot's face. */
+.lc-pane-foot > .lc-rv-askb {
+  flex: 0 1 auto;
+  min-width: 38px;
+}
+.lc-pane-foot:has(> .lc-rv-askb) > .lc-pane-say {
+  flex: 1 0 auto;
+}
+.lc-rv-askb .lc-pane-btn {
+  max-width: 100%;
+}
+.lc-rv-askt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-rv-askb[data-asks] {
+  color: var(--l-warn-text);
+}
+/* The one main action of a surface, in ink since 2026-12-23: the red is Send's alone. */
 .lc-pane-btn[data-ink] {
   padding: 0 12px;
-  background: var(--lc-act);
+  background: var(--l-ink);
   box-shadow: none;
   font-weight: 500;
-  color: var(--lc-act-ink);
+  color: var(--lc-paper);
 }
 @media (hover: hover) {
   .lc-pane-btn[data-ink]:hover:not(:disabled) {
-    background: color-mix(in oklab, var(--lc-act) 88%, var(--l-ink));
-    color: var(--lc-act-ink);
+    background: color-mix(in oklab, var(--l-ink) 88%, var(--lc-paper));
+    color: var(--lc-paper);
   }
 }
 .lc-pane-btn:disabled {

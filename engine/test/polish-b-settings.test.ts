@@ -53,7 +53,7 @@ test("Every pop-up in the app is the one dialog, and none is still Liner's own w
   assert.doesNotMatch(src("settings/LinerMcp.tsx"), /className="lc-sheet lc-mcp-add"/);
   // Connect a service is drawn by its form, so its Add it sits in the dialog's foot.
   assert.match(src("AddonsPage.tsx"), /<AddByHand dialog onDone=\{\(\) => setAdding\(null\)\} \/>/);
-  assert.match(span(src("Settings.tsx"), "export function AddByHand(", "/* ---------------------------------- Projects"), /if \(dialog\)\s*return \(\s*<Dialog[\s\S]*?title="Connect a service"[\s\S]*?primary=\{\{ label: busy \? "Adding" : "Add it"/);
+  assert.match(src("settings/Addons.tsx").slice(src("settings/Addons.tsx").indexOf("export function AddByHand(")), /if \(dialog\)\s*return \(\s*<Dialog[\s\S]*?title="Connect a service"[\s\S]*?primary=\{\{ label: busy \? "Adding" : "Add it"/);
 });
 
 test("Import sessions starts at its title like every dialog: no picture over it, and Bring in is the foot's primary, never a full-width bar", () => {
@@ -126,7 +126,7 @@ test("Text contrast and the backdrop's sliders are a compact slider in a row: a 
   assert.equal(one(css, ".lc-st-c .l-slider__label", "clip-path"), "inset(50%)", "the row's title is still repeated inside the bar");
   assert.equal(one(css, ".lc-st-c .l-slider__value", "font-variant-numeric"), "tabular-nums");
   // All three are in Settings rows, where the compact look reaches them.
-  const settings = src("Settings.tsx");
+  const settings = src("settings/Appearance.tsx");
   for (const label of ["Text contrast", "Blur", "Shows through"]) assert.match(settings, new RegExp(`<Slider label="${label}"`));
 });
 
@@ -146,7 +146,7 @@ test("A pick is ink everywhere in Settings and its dialogs: picture cards, backg
   assert.equal(one(sheet("settings.css"), ".lc-btn.lc-st-pick[aria-pressed=\"true\"]", "background"), "var(--l-wash-2)");
   assert.equal(one(sheet("setup.css"), ".lc-wel-pill[data-on]", "background"), "var(--l-wash-2)");
   // The red stays for the switch and the one main button: no inverted ink button and no outline left in these screens.
-  for (const file of ["Settings.tsx", "settings/AgentTools.tsx", "settings/SourceControl.tsx", "settings/LinerMcp.tsx", "Projects.tsx", "Setup.tsx", "AgentDialog.tsx", "CarryOn.tsx", "AppModel.tsx", "Modes.tsx"]) {
+  for (const file of ["Settings.tsx", "settings/General.tsx", "settings/Appearance.tsx", "settings/Agents.tsx", "settings/Permissions.tsx", "settings/Addons.tsx", "settings/Worktrees.tsx", "settings/About.tsx", "settings/AppUpdates.tsx", "settings/Keyboard.tsx", "settings/AgentTools.tsx", "settings/SourceControl.tsx", "settings/LinerMcp.tsx", "Projects.tsx", "Setup.tsx", "AgentDialog.tsx", "CarryOn.tsx", "AppModel.tsx", "Modes.tsx"]) {
     assert.doesNotMatch(src(file), /data-kind="(?:ink|primary|outline)"|"data-kind": "(?:ink|primary)"/, `${file} still has an inverted ink or outline button`);
   }
   assert.match(src("Setup.tsx"), /data-kind="accent" disabled=\{busy\} onClick=\{\(\) => void go\(\)\}>\s*\{starting \?\? \(adds\.count/, "Start is not Setup's one main button");
@@ -157,12 +157,12 @@ test("A pick is ink everywhere in Settings and its dialogs: picture cards, backg
 test("Settings' tags are the app's one tag, New shows once per feature, and the default mode says Default in a muted tag", () => {
   assert.match(src("settings/parts.tsx"), /export \{ Tag \} from "\.\.\/ui";/, "Settings still draws a tag of its own");
   assert.equal(sheet("settings.css").match(/\.lc-st-tag/g)?.length ?? 0, 0, "the old tag's rules are still written");
-  // New stays on the nav (Source control & issues, Liner MCP, Computers, Maintenance), on Home and on Ping, and nowhere else in Settings.
+  // New is on the nav for what just arrived (Vault, Bots, since the twelve places of 2026-12-22), on Home and on Ping, and nowhere else in Settings.
   assert.deepEqual(
-    (src("settings/places.ts").match(/\{ id: "(\w+)"[^}]*fresh: true/g) ?? []).map((m) => m.match(/id: "(\w+)"/)![1]),
-    ["source", "mcp", "computers", "maintenance"],
+    (src("settings/places.ts").match(/id: "(\w+)"[^}]*tag: "new"/g) ?? []).map((m) => m.match(/id: "(\w+)"/)![1]),
+    ["vault", "bots"],
   );
-  assert.match(src("Settings.tsx"), /<Group title="Home" tag=\{<New \/>\}>/);
+  assert.match(src("settings/Appearance.tsx"), /<Group title="Home" tag=\{<New \/>\}>/);
   assert.match(src("settings/LinerMcp.tsx"), /Ping an app when a session needs you <Tag tone="new">New<\/Tag>/);
   assert.equal(src("settings/LinerMcp.tsx").match(/tone="new"/g)?.length, 1, "From the internet still says New");
   assert.doesNotMatch(src("settings/SourceControl.tsx"), /tone="new"/, "Linear or Scan new pull requests still says New");
@@ -173,15 +173,15 @@ test("Settings' tags are the app's one tag, New shows once per feature, and the 
 /* ---------- 5. One home per setting ---------- */
 
 test("General shows what new sessions start with and where they work, with a › to the one page that changes each", () => {
-  const general = span(src("Settings.tsx"), "function General(", "function PictureCards");
+  const general = src("settings/General.tsx");
   assert.doesNotMatch(general, /<StartPick|<Segmented[^>]*value=\{s\.worktrees/, "General still has its own control for a setting another page holds");
-  assert.match(general, /aria-label=\{`New sessions start with \$\{starts\}\. Change it in Fusion and review`\} onClick=\{\(\) => go\("fusion"\)\}/);
-  assert.match(general, /aria-label=\{`New sessions work in \$\{where\.toLowerCase\(\)\}\. Change it in Worktrees`\} onClick=\{\(\) => go\("worktrees"\)\}/);
+  assert.match(general, /aria-label=\{`New sessions start with \$\{starts\}\. Change it in Fusion and review`\} onClick=\{\(\) => go\("agents", "fusion"\)\}/);
+  assert.match(general, /aria-label=\{`New sessions work in \$\{where\.toLowerCase\(\)\}\. Change it in Worktrees`\} onClick=\{\(\) => go\("projects", "worktrees"\)\}/);
   assert.match(general, /<Field title="New sessions start with" note="Who works on a new session, and whether a sidekick helps\.">/);
   assert.match(general, /const starts = !real \? "None ready" : real\.sidekick \? "Fusion" : shortName/);
   // Fusion keeps the pick and Worktrees the switch.
   assert.match(src("Agentic.tsx"), /<StartPick value=\{start\} onPick=\{\(v\) => save\(\{ start: v \}\)\} \/>/);
-  assert.match(span(src("Settings.tsx"), "function Git("), /<Field title="Start new sessions in a worktree" note="Each gets a branch and folder of its own\.">/);
+  assert.match(span(src("settings/Worktrees.tsx"), "function Git("), /<Field title="Start new sessions in a worktree" note="Each gets a branch and folder of its own\.">/);
   // The value reads in the second ink and its › in the third, as the board's link rows.
   assert.equal(one(sheet("app.css"), ".lc-st-link", "color"), "var(--l-ink-2)");
 });
@@ -212,18 +212,20 @@ test("What you can get back asks with two presses in place: a key, an agent, a w
   assert.doesNotMatch(sc, /SureButton/);
   assert.equal(sc.match(/<TwoPress size="sm" sure="Remove the key\?"/g)?.length, 2);
   assert.match(src("AgentDialog.tsx"), /<TwoPress size="lg" sure=\{`Remove \$\{agent\.name\}\?`\}/);
-  assert.match(span(src("Settings.tsx"), "function Git("), /confirmPress\(clean \? clean\.at : null/);
+  assert.match(span(src("settings/CleanWorktrees.tsx"), "function CleanWorktrees("), /confirmPress\(clean \? clean\.at : null/);
 });
 
 /* ---------- 7. The smaller things ---------- */
 
-test("Only the place you're on is heavier, and a page's title is the scale's 16", () => {
+// The approved boards of 2026-12-22 keep one weight in the column: the open place is told by its plate and its ink, not by a heavier name.
+test("Only the place you're on is in full ink on a plate, at the others' weight, and a page's title is the scale's 20", () => {
   const css = sheet("settings.css");
   assert.equal(one(css, ".lc-st-place", "font-weight"), "400", "every place is still 500");
-  assert.equal(one(css, ".lc-st-place[aria-current]", "font-weight"), "500");
+  assert.equal(one(css, ".lc-st-place[aria-current]", "font-weight"), undefined);
+  assert.equal(one(css, ".lc-st-place[aria-current]", "background"), "var(--l-wash-2)");
   assert.equal(one(css, ".lc-st-place[aria-current]", "color"), "var(--l-ink)");
   assert.equal(one(css, ".lc-st-place:not([aria-current]):hover", "color"), "var(--l-ink-2)", "a hovered place still darkens like the open one");
-  assert.equal(one(css, ".lc-st-head h1", "font-size"), "var(--lc-t-title)", "the page title is still 22");
+  assert.equal(one(css, ".lc-st-head h1", "font-size"), "var(--lc-t-page)", "the page title is off the scale");
 });
 
 test("Settings' type sits on the scale: no 11.5, 12.5, 13.5 or 14.5, the boxes' roles in sentence case, a mode card's name 13", () => {
@@ -256,7 +258,7 @@ test("There is one tooltip look, and a button whose words already show drops its
 test("An empty Settings card is the app's one empty state, read as a row with its action at the right", () => {
   assert.match(src("settings/LinerMcp.tsx"), /<Empty align="left" title="No apps yet"/);
   assert.match(src("settings/AgentTools.tsx"), /<Empty align="left" title=\{`No agent tool on \$\{os\.here\} yet`\}/);
-  const settings = src("Settings.tsx");
+  const settings = src("settings/Addons.tsx");
   for (const title of ["No connections yet", "No panels yet"]) assert.match(settings, new RegExp(`<Empty align="left" title="${title}"`));
   assert.match(src("settings/Projects.tsx"), /<Empty align="left" title="No projects yet"/);
   assert.match(src("settings/Archive.tsx"), /<Empty icon=\{<I\.box size=\{16\} \/>\} title="Nothing archived"/);

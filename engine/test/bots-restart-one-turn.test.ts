@@ -5,7 +5,7 @@
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addProject, boot, fake, Gates, makeBot, makeGroup, repo, tick, until, type Engine } from "./bots-stand-in.ts";
+import { addProject, bootWithGroups as boot, fake, Gates, makeBot, makeGroup, repo, tick, until, type Engine } from "./bots-stand-in.ts";
 
 const CARRY = /Continue where you left off/;
 const CARRIED = "Liner Code stopped while this turn ran, so it carries on where it left off.";

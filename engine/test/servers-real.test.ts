@@ -26,6 +26,7 @@ const macSide = (call: <T>(method: string, params: unknown) => Promise<T>): Move
   holds: (p) => call("move.holds", p),
   keep: (p) => call("move.keep", p),
   disown: (p) => call("move.disown", p),
+  letGo: (p) => call("move.letGo", p),
 });
 
 test("The real engine in server mode is installed, started and reached through the tunnel, its events stream through the proxy, and a bot moves there and back", { timeout: 240_000 }, async (t) => {
@@ -35,7 +36,7 @@ test("The real engine in server mode is installed, started and reached through t
   t.after(() => fk.restore());
   const e = boot(realpathSync(mkdtempSync(join(tmpdir(), "lc-srv-mac-"))));
   const events: EngineEvent[] = [];
-  const s = new Servers({ home: e.home, env: f.env, move: { ...macSide(e.call), reclaim: (p) => e.bots.move.reclaim(p) }, emit: (x) => events.push(x), zone: "UTC", retryMs: { first: 200, max: 1000 }, waits: { upMs: 60_000, pollMs: 500 } });
+  const s = new Servers({ home: e.home, env: f.env, move: { ...macSide(e.call), reclaim: (p) => e.bots.move.reclaim(p), freeze: (p) => e.bots.move.freeze(p), own: (p) => e.bots.move.own(p), remove: (p) => e.bots.move.remove(p) }, emit: (x) => events.push(x), zone: "UTC", retryMs: { first: 200, max: 1000 }, waits: { upMs: 60_000, pollMs: 500 } });
   t.after(() => (s.stop(), f.cleanup()));
   // The package packed now from this repo (servers.ts serverPackage), installed with the repo's node_modules linked in.
   const { runId } = s.add({ target: "harbor" });

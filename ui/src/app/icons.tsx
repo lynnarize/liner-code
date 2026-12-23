@@ -15,16 +15,18 @@
 */
 import { useId, type CSSProperties, type ReactNode } from "react";
 import {
-  AppWindowIcon, ArchiveIcon, ArrowBendUpRightIcon, ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowLeftIcon, ArrowRightIcon, ArrowSquareOutIcon, ArrowUpIcon, ArrowUUpLeftIcon, ArrowsDownUpIcon, ArrowsInIcon, ArrowsOutIcon, ArticleIcon,
+  AppWindowIcon, ArchiveIcon, ArrowBendUpRightIcon, ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowSquareOutIcon, ArrowUpIcon, ArrowUUpLeftIcon, ArrowsDownUpIcon, ArrowsInIcon, ArrowsOutIcon, ArticleIcon,
   BellIcon, BrowserIcon, CalendarBlankIcon, CameraIcon, CaretDoubleRightIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpDownIcon, CaretUpIcon, CardsThreeIcon, ChartBarHorizontalIcon, ChartBarIcon, ChatCircleDotsIcon, ChatCircleTextIcon, ChatIcon,
-  CheckCircleIcon, CheckIcon, CircleHalfIcon, ClockCounterClockwiseIcon, ClockIcon, CodeIcon, CopyIcon, CornersOutIcon, CpuIcon, CrosshairIcon, CubeIcon, CursorIcon, DeviceMobileIcon, DeviceTabletIcon, DotsSixVerticalIcon, DotsThreeIcon,
-  DownloadSimpleIcon, EyeIcon, FileIcon, FlaskIcon, FlowArrowIcon, FolderIcon, FolderOpenIcon, FolderPlusIcon, FunnelSimpleIcon, GaugeIcon, GearIcon, GitBranchIcon, GitCommitIcon, GitDiffIcon, GitForkIcon, GitMergeIcon, GitPullRequestIcon, GlobeIcon, GridFourIcon,
+  CheckCircleIcon, CheckIcon, CircleHalfIcon, ClockCounterClockwiseIcon, ClockIcon, CloudIcon, CodeIcon, CopyIcon, CornersOutIcon, CpuIcon, CrosshairIcon, CubeIcon, CursorIcon, DeviceMobileIcon, DeviceTabletIcon, DotsSixVerticalIcon, DotsThreeIcon,
+  DownloadSimpleIcon, EyeIcon, FileIcon, FlaskIcon, FlowArrowIcon, FolderIcon, FolderOpenIcon, FolderPlusIcon, FunnelSimpleIcon, GaugeIcon, GearIcon, GitBranchIcon, GitCommitIcon, GitDiffIcon, GitForkIcon, GitMergeIcon, GitPullRequestIcon, GhostIcon, GlobeIcon, GridFourIcon,
   HandPalmIcon, HardDrivesIcon, HouseIcon, InfoIcon, KeyboardIcon, KeyIcon, LaptopIcon, LeafIcon, LightningIcon, LinkIcon, ListBulletsIcon, ListMagnifyingGlassIcon, LockIcon, MagnifyingGlassIcon, MinusIcon, MonitorIcon, MoonIcon,
-  NotePencilIcon, NotepadIcon, NumberSquareOneIcon, PaperclipIcon, ParagraphIcon, PauseIcon, PenNibIcon, PencilSimpleIcon, PlanetIcon, PlayIcon, PlugIcon, PlusIcon, PushPinIcon, PuzzlePieceIcon, RadioButtonIcon, RobotIcon, SealCheckIcon, ShapesIcon,
+  NotePencilIcon, NotepadIcon, NumberSquareOneIcon, PaperclipIcon, PasswordIcon, ParagraphIcon, PauseIcon, PenNibIcon, PencilSimpleIcon, PlanetIcon, PlayIcon, PlugIcon, PlusIcon, PowerIcon, PushPinIcon, PuzzlePieceIcon, QuestionIcon, RadioButtonIcon, RobotIcon, SealCheckIcon, ShapesIcon,
   ShieldCheckIcon, ShieldIcon, ShieldPlusIcon, ShieldSlashIcon, SidebarSimpleIcon, SkipForwardIcon, SlidersHorizontalIcon, SparkleIcon, SquareSplitHorizontalIcon, SquareSplitVerticalIcon, SquaresFourIcon, StackIcon, StarIcon, StopIcon, TabsIcon, TagIcon,
-  TerminalIcon, TerminalWindowIcon, TextAlignLeftIcon, ToggleRightIcon, TrashIcon, TrayIcon, TreeStructureIcon, UploadSimpleIcon, UsersIcon, UsersThreeIcon, WarningIcon, WifiSlashIcon, WrenchIcon, XCircleIcon, XIcon,
+  TerminalIcon, TerminalWindowIcon, TextAlignLeftIcon, ToggleRightIcon, TrashIcon, TrayIcon, TreeStructureIcon, UploadSimpleIcon, UserIcon, UsersIcon, UsersThreeIcon, VaultIcon, WarningIcon, WifiSlashIcon, WrenchIcon, XCircleIcon, XIcon,
   type Icon as PhosphorIcon, type IconWeight,
 } from "@phosphor-icons/react";
+import { BrowsersIcon, EyeSlashIcon, FolderMinusIcon } from "@phosphor-icons/react";
+import { BookOpenIcon, BrainIcon, FilesIcon, IdentificationCardIcon, LightbulbIcon, MagicWandIcon, ShareNetworkIcon, ShuffleIcon } from "@phosphor-icons/react";
 import type { AgentGlyph } from "@contracts";
 import { BRANDS, TINTS, type Brand } from "./brands";
 import type { MarkState } from "./session-state";
@@ -35,9 +37,6 @@ export const WEIGHT: IconWeight = "regular";
 
 /** The stroke, in grid units, that lands at a real 1.5px from 14px up and 1.25px below, for the marks still drawn as lines; `w` is the mark's own weight at 1.5, kept in proportion. */
 export const wt = (size: number, grid: number, w = 1.5) => +((((size >= 14 ? 1.5 : 1.25) * grid) / size) * (w / 1.5)).toFixed(3);
-
-/** Phosphor's regular line, 16 of its 256 units: one unit on the 16 grid, 1px at 16. A mark that stands among the glyphs as their equal (the usage ring between Inbox and Settings) is drawn with it, so it carries their line and not the heavier one `wt` gives. */
-export const PH_LINE = 1;
 
 /** The stroke as a style: `sw` scaled by the place's --lc-stroke (1 unless a menu, a pop-up or the details card says less). In px, which inside an SVG are its own units. */
 export const lean = (sw: number, style?: CSSProperties): CSSProperties => ({ strokeWidth: `calc(${sw}px * var(--lc-stroke, 1))`, ...style });
@@ -66,6 +65,7 @@ export const I = {
   /** An open folder: a project in the sidebar whose sessions show. */
   folderOpen: ph(FolderOpenIcon),
   folderPlus: ph(FolderPlusIcon),
+  folderMinus: ph(FolderMinusIcon),
   pin: ph(PushPinIcon),
   snooze: ph(MoonIcon),
   settle: ph(CheckCircleIcon),
@@ -101,6 +101,8 @@ export const I = {
   /** A tab beside Chat. */
   tab: ph(TabsIcon),
   agents: ph(UsersIcon),
+  /** You: what a bot keeps about the person. */
+  person: ph(UserIcon),
   /** Work sent off: a stem that branches to its agents. */
   fanout: ph(TreeStructureIcon),
   changes: ph(GitDiffIcon),
@@ -109,17 +111,24 @@ export const I = {
   /** Send sits in a filled button and is read at a glance, so it is drawn bolder than the rest. */
   send: ph(ArrowUpIcon, { weight: "bold" }),
   stop: ph(StopIcon, { weight: "fill", fallback: 11 }),
+  /** A turn that was stopped, at a session's row: the outline, as nothing there stops anything. */
+  stopped: ph(StopIcon),
   plug: ph(PlugIcon),
   blocks: ph(ShapesIcon),
   lock: ph(LockIcon),
   /** A key: pairing another computer with a one-time code (Add environment's With a code). */
   key: ph(KeyIcon),
+  /** A login in Vault: a site's user name and password. */
+  password: ph(PasswordIcon),
   effort: ph(GaugeIcon),
   /** How fast the model writes (the speed under the message box). */
   speed: ph(GaugeIcon),
   laptop: ph(LaptopIcon),
   /** An app that started a session through Liner MCP (Grok Bot), where a row says where the session runs. */
   robot: ph(RobotIcon),
+  /** Settings › Vault, and Settings › Liner plan (a computer in our cloud, which isn't here yet). */
+  vault: ph(VaultIcon),
+  cloud: ph(CloudIcon),
   details: ph(ArticleIcon),
   terminal: ph(TerminalIcon),
   push: ph(UploadSimpleIcon),
@@ -146,6 +155,12 @@ export const I = {
   commit: ph(GitCommitIcon),
   drag: ph(DotsSixVerticalIcon),
   info: ph(InfoIcon),
+  help: ph(QuestionIcon),
+  /** Quit, in your menu. */
+  power: ph(PowerIcon),
+  /** A folder one place up or down in its list. */
+  up: ph(ArrowUpIcon),
+  down: ph(ArrowDownIcon),
   layers: ph(StackIcon),
   /** The four-point star, for AI pictures and brand starts in Design only; whatever an agent made or is takes `mark`. */
   sparkle: ph(SparkleIcon),
@@ -202,6 +217,10 @@ export const I = {
   comment: ph(ChatIcon),
   label: ph(TagIcon),
   eye: ph(EyeIcon),
+  /** Out of a list, still there: Hide from sidebar. */
+  eyeOff: ph(EyeSlashIcon),
+  /** In a window of its own. */
+  windows: ph(BrowsersIcon),
   offline: ph(WifiSlashIcon),
   home: ph(HouseIcon),
   rotate: ph(ArrowCounterClockwiseIcon),
@@ -251,6 +270,15 @@ export const I = {
   ask: ph(ChatCircleTextIcon),
   /** Some package: a plain cube, for a model or tool with no logo of its own. */
   cube: ph(CubeIcon),
+  /** A bot's own settings: who it is, what it knows how to do, what it remembers, its files, a copy to share. */
+  idcard: ph(IdentificationCardIcon),
+  book: ph(BookOpenIcon),
+  brain: ph(BrainIcon),
+  files: ph(FilesIcon),
+  share: ph(ShareNetworkIcon),
+  bulb: ph(LightbulbIcon),
+  wand: ph(MagicWandIcon),
+  shuffle: ph(ShuffleIcon),
 };
 
 /** An agent's glyph, for its disc. The ids are what saved profiles hold, so they keep their names when a drawing changes: `sun` is drawn as a planet, `scope` as a crosshair, `pen` as the pencil, and `spark` (the default, a custom agent) as the mark in one ink. */
@@ -314,9 +342,24 @@ export const N = {
   link: n(LinkIcon),
   device: n(DeviceMobileIcon),
   issue: n(RadioButtonIcon),
-  /** Inbox at the sidebar's foot: pull requests and issues in one tray. */
+  /** Inbox at the rail's foot: everything that waits for you in one tray. */
   inbox: n(TrayIcon),
   more: n(DotsThreeIcon, { weight: "bold" }),
+  /** The rail's places and what is at its foot (Rail.tsx). The one whose list is open is the same glyph filled in. */
+  home: n(HouseIcon),
+  homeOn: n(HouseIcon, { weight: "fill" }),
+  bots: n(GhostIcon),
+  botsOn: n(GhostIcon, { weight: "fill" }),
+  designOn: n(PenNibIcon, { weight: "fill" }),
+  security: n(ShieldCheckIcon),
+  securityOn: n(ShieldCheckIcon, { weight: "fill" }),
+  shelf: n(StackIcon),
+  shelfOn: n(StackIcon, { weight: "fill" }),
+  inboxOn: n(TrayIcon, { weight: "fill" }),
+  /** You, where the system gave no name to take an initial from. */
+  you: n(UserIcon),
+  caretL: n(CaretLeftIcon),
+  caretR: n(CaretRightIcon),
 };
 
 /** Whose model it is, or which tool runs it: its logo in the current ink. A model nobody's list knows gets a plain cube; the Demo gets the turn in one ink. */

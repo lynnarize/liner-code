@@ -1,5 +1,5 @@
 /*
-  The words of Settings › Environments, the Add environment dialog and Home's place chip, kept apart from their React
+  The words of Settings › Computers and devices, its Add a computer dialog and Home's place chip, kept apart from their React
   (Environments.tsx, AddEnvironment.tsx, Home.tsx) so a test can read them with plain Node: how an environment is reached,
   how it stands, which of your SSH hosts the dialog offers, what each step and problem of adding one says, and what Home
   sends to one or refuses to.
@@ -48,6 +48,22 @@ export function envState(c: Pick<Computer, "ssh" | "seenAt">, link: SshLink | un
   }
   if (!isAwake(c, now)) return { word: "Asleep", mark: "stopped" };
   return working ? { word: "In use", mark: "working" } : { word: "Awake", mark: "done" };
+}
+
+/** How a server where bots live stands, from its tunnel, in the words an environment's row uses. */
+export function serverState(link: SshLink["state"] | undefined): EnvState {
+  if (link === "offline") return { word: "Offline", mark: "stopped" };
+  return link === "connected" ? { word: "Connected", mark: "done" } : { word: "Connecting", mark: "working" };
+}
+
+/**
+  This Mac's line in the list of computers: that it runs while it's open, the bots that live here by name (three at most), and
+  how many sessions it holds. Bots' own chats, side chats, archived sessions and other computers' aren't counted.
+*/
+export function thisMacLine(bots: readonly string[], threads: readonly Pick<Thread, "remote" | "archived" | "bot" | "sideOf">[]) {
+  const n = threads.filter((t) => !t.archived && !t.remote && !t.bot && !t.sideOf).length;
+  const who = bots.length > 3 ? `${bots.length} bots` : bots.length > 1 ? `${bots.slice(0, -1).join(", ")} and ${bots[bots.length - 1]}` : (bots[0] ?? "");
+  return ["Runs while it's open", who, n ? plural(n, "session") : ""].filter(Boolean).join(" · ");
 }
 
 /** How the map draws an environment's line: in use, on standby, or offline (dashed) while it sleeps or can't be reached. */
@@ -104,17 +120,33 @@ export function typedTarget(query: string, hosts: SshHost[]) {
   return /^[^\s@]+@?[^\s@]*$/.test(q) && !q.endsWith("@") ? q : null;
 }
 
-/** Each step of adding one over SSH in the dialog's words. */
-export function stepWords(key: SshStepKey, target: string) {
-  const words: Record<SshStepKey, string> = {
-    reach: `Reach ${target} over SSH`,
-    node: "Look for Node 24",
-    copy: "Copy Liner Code headless from this Mac",
-    start: "Start it, and keep it running",
-    pair: "Pair through the SSH tunnel",
-    keys: "Hand over the keys it may use",
+/** How a step of a run stands. */
+export type StepAt = "waiting" | "working" | "done" | "failed";
+/** Each step of adding one over SSH in the dialog's words: what it will do, what it does now, and what it did. */
+export function stepWords(key: SshStepKey, target: string, state: StepAt = "waiting") {
+  const words: Record<SshStepKey, [string, string, string]> = {
+    reach: [`Reach ${target} over SSH`, `Reaching ${target} over SSH`, `Reached ${target} over SSH`],
+    node: ["Look for Node 24", "Looking for Node 24", "Found Node 24"],
+    copy: ["Copy Liner Code headless from this Mac", "Copying Liner Code headless from this Mac", "Copied Liner Code headless from this Mac"],
+    start: ["Start it, and keep it running", "Starting it", "Started it, and it keeps running"],
+    pair: ["Pair through the SSH tunnel", "Pairing through the SSH tunnel", "Paired through the SSH tunnel"],
+    keys: ["Hand over the keys it may use", "Handing over the keys it may use", "Handed over the keys it may use"],
   };
-  return words[key];
+  return words[key][state === "working" ? 1 : state === "done" ? 2 : 0];
+}
+/** The quiet line under a step: the fact it came back with, once done, else what it means for that computer. */
+export function stepNote(key: SshStepKey, state: StepAt = "waiting", fact?: string): string {
+  if (state === "done" && fact) return fact;
+  if (state === "done" && key === "node") return "Ready to use";
+  const notes: Record<SshStepKey, string> = {
+    reach: "With the keys your SSH already uses",
+    node: "If it isn't there, you're asked before anything is fetched",
+    copy: "Into a folder of its own, nothing system-wide",
+    start: "It goes on when you log out there",
+    pair: "A private tunnel: no open port, no public address",
+    keys: "Your API endpoints' keys. Change which under May use",
+  };
+  return notes[key];
 }
 
 /**
@@ -187,5 +219,26 @@ export const envWho = (name: string, agent?: string) => (agent ? `${name} · ${a
 /** What Home sends to start a session on an environment: the project and the words, nothing more. */
 export const envStart = (computerId: string, projectId: string, text: string) => ({ computerId, projectId, text });
 
-/** Home's Add environment asks Settings to open on Environments with the dialog up: the page reads (and clears) this word as it opens. */
+/**
+  Home's Add a computer asks Settings to open on Computers and devices with the dialog up: the page reads (and clears) this word as it
+  opens. "1", or the target of a computer already here for bots, whose part for sessions is then set up at once.
+*/
 export const ADD_ENV_KEY = "lc:add-environment";
+
+/** What a computer over SSH is for. Liner Code sets each up apart, so one of the two can be added later. */
+export type ComputerFor = "both" | "sessions" | "bots";
+/**
+  The computers as the person has them, one for each machine: a computer their sessions run on and a server their bots live on are the
+  same one when ssh reaches both by the same target. Those with sessions first, in their order, then the servers alone.
+*/
+export function oneEach<C extends { ssh?: { target: string } }, S extends { target: string }>(computers: readonly C[], servers: readonly S[]): { computer?: C; server?: S }[] {
+  const left = [...servers];
+  const rows: { computer?: C; server?: S }[] = computers.map((computer) => {
+    const i = computer.ssh ? left.findIndex((s) => s.target.toLowerCase() === computer.ssh!.target.toLowerCase()) : -1;
+    return i < 0 ? { computer } : { computer, server: left.splice(i, 1)[0] };
+  });
+  return [...rows, ...left.map((server) => ({ server }))];
+}
+
+/** Over your computers in Settings: where a new session runs, as New sessions run on there says (Settings.newSessionsOn; none, or one that's gone, is this computer). */
+export const sessionsLine = (usual: string | undefined, here: string) => `New sessions run on ${usual ?? here} unless you pick another place under the message box.`;

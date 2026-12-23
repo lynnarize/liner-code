@@ -83,7 +83,7 @@ test("Home has one h1: the page header's title is plain words there", () => {
   assert.match(head, /plain\?: boolean/);
   assert.match(head, /\{plain \? <span className="lc-phead-t">\{title\}<\/span> : <h1 className="lc-phead-t">\{title\}<\/h1>\}/, "the page header's title is always a heading");
   const home = code("Home.tsx");
-  assert.match(home, /<PageHead plain title="New"/, "Home's header still draws a second h1");
+  assert.match(home, /<PageHead plain title=\{project \? kindPick : "New"\}/, "Home's header still draws a second h1");
   assert.equal(home.match(/<h1\b/g)?.length, 1, "Home doesn't have its one h1 of its own");
 });
 
@@ -91,7 +91,7 @@ test("The field a dialog opens on takes the focus: each one with autoFocus in a 
   // The dialog's showModal() hands the focus to its first control after React's autoFocus ran; then it looks for [data-autofocus].
   assert.match(code("system.tsx"), /ref\.current\?\.querySelector<HTMLElement>\("\[data-autofocus\]"\)\?\.focus\(\);/);
   assert.match(code("AddonsPage.tsx"), /aria-label="Where the add-on is"[^\n]*autoFocus data-autofocus/, "Add an add-on's field loses the focus to the ×");
-  const byHand = fn(code("Settings.tsx"), "export function AddByHand(");
+  const byHand = fn(code("settings/Addons.tsx"), "export function AddByHand(");
   assert.match(byHand, /aria-label="The connection's manifest"[\s\S]{0,300}autoFocus\s+data-autofocus/, "Connect a service's manifest loses the focus to the ×");
   // A picker in a dialog marks its own search field.
   assert.match(code("Models.tsx"), /data-autofocus=\{autoFocus \|\| undefined\}/);
@@ -108,16 +108,15 @@ test("After ⌘K's Delete ask closes, the focus goes back where it was before �
   assert.match(app, /<DeleteSession thread=\{deleting\} onClose=\{deleteAsked\}/, "the Delete ask's close leaves the focus on the page");
 });
 
-test("With the sidebar hidden, its dot and its \"N need you\" count what the Sessions heading's pill counts; the Dock keeps its own", () => {
+test("The rail's dot counts what Inbox's Needs you tab counts, wherever the list is; the Dock keeps its own", () => {
+  // The dot moved from the hidden sidebar's button and the Sessions heading to the rail's Inbox (2026-12-22).
   const app = code("App.tsx");
-  assert.match(app, /const pillNeeds = threads\.filter\(\(t\) => openWork\(t\) && statusKind\(t\) === "needs"\)\.length;/);
-  assert.match(app, /needs: pillNeeds, onNew: hiddenNew, onSearch: hiddenSearch \}\), \[face, pillNeeds, hiddenNew, hiddenSearch\]\)/, "the hidden sidebar counts Security's sessions and settled ones");
+  assert.match(app, /const railNeeds = useMemo\(\(\) => countNeedsYou\(/);
+  assert.match(app, /needs: railNeeds,/);
   // The Dock badge and the menu bar item count every session that needs you, Liner Security's included.
   assert.match(app, /const needs = threads\.filter\(\(t\) => statusKind\(t\) === "needs"\)\.length \+ askingBots\.length;\s+useEffect\(\(\) => bridge\.badge\(badgeOn \? needs : 0\), \[needs, badgeOn\]\);/);
-  // The Sessions heading's pill reads the same test.
-  // It reads the sidebar's own list, which leaves out only Liner Security's sessions (openWork leaves those out besides) and bot chats.
+  // The sessions' list leaves out only Liner Security's sessions and bots' chats.
   assert.match(code("Sidebar.tsx"), /const threads = useMemo\(\(\) => everyThread\.filter\(\(t\) => !t\.security && !t\.bot\), \[everyThread\]\);/);
-  assert.match(code("Sidebar.tsx"), /const openNow = threads\.filter\(\(t\) => openWork\(t, now\)\);[\s\S]*const waiting = openNow\.filter\(\(t\) => statusKind\(t, now\) === "needs"\);/);
 });
 
 test("The details card's Escape skips an input method's and closes the card first, open at mount or not", () => {
@@ -156,10 +155,7 @@ test("Liner Design's sidebar says it has no designs in the one empty state, as C
   assert.doesNotMatch(drawer, /<div className="lc-sb-none">/, "the old empty state, whose look is gone, is still drawn");
 });
 
-test("With the sidebar hidden, Start a scan has the sidebar row's shield with a plus", () => {
-  assert.match(code("ui.tsx"), /security: \{ label: "Start a scan", icon: <N\.shieldPlus size=\{16\} \/> \}/, "the hidden sidebar's Start a scan draws the plain shield");
-  assert.match(code("Sidebar.tsx"), /security: <N\.shieldPlus size=\{14\} \/>/);
-});
+// The header's own New is gone: hidden, a list opens as a pop-up with its card on top (the rail, 2026-12-22): rail.test.ts.
 
 test("Reading the Go key is a quiet consent in a note, not the Usage page's one main action", () => {
   const usage = code("Usage.tsx");

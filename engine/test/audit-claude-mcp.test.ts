@@ -4,6 +4,7 @@
   never answers, settings changed on a live session, a compaction, what a restart loses, and the
   odd lines an MCP server or an agent tool can be sent. Each test failed before its fix.
 */
+import { testHome } from "./claude-sdk-stand-in.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -22,6 +23,7 @@ import { acpModels } from "../src/providers/models.ts";
 import { Outside } from "../src/outside-tools.ts";
 import { LINER_WAIT_SEC, type ApprovalRequest, type OpenOptions, type TurnSink, type WakeTurn } from "../src/providers/types.ts";
 import type { Store } from "../src/store.ts";
+import { outOfCredit } from "../src/problems.ts";
 
 const tick = (ms = 10) => new Promise((r) => setTimeout(r, ms));
 async function until(ok: () => boolean, what: string) {
@@ -91,7 +93,7 @@ function recorder(answer: { allow: boolean; reason?: string } = { allow: true })
   return { r, sink };
 }
 
-const opts = (extra: Partial<OpenOptions> = {}): OpenOptions => ({ cwd: "/tmp", model: "claude-opus-5-5", effort: "medium", access: "edits", soul: "", guard: true, env: { PATH: "" }, ...extra });
+const opts = (extra: Partial<OpenOptions> = {}): OpenOptions => ({ home: testHome, cwd: "/tmp", model: "claude-opus-5-5", effort: "medium", access: "edits", soul: "", guard: true, env: { PATH: "" }, ...extra });
 const words = (uuid: string, t: string) => [
   { type: "stream_event", parent_tool_use_id: null, uuid, session_id: "s", event: { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } } },
   { type: "stream_event", parent_tool_use_id: null, uuid, session_id: "s", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: t } } },
@@ -770,6 +772,24 @@ test("a sign-in that failed earlier doesn't dress up a 403 as a login problem", 
     made[0].emit(result({ is_error: true, result: cli, api_error_status: 403, terminal_reason: "api_error", user_message_uuids: [mine] }));
     await turn;
     assert.deepEqual(r.errors, [cli]);
+    s.close();
+  } finally {
+    restore();
+  }
+});
+
+test("a 401 for an empty balance says that, not to sign in, so an endpoint out of credit is a limit through Claude Code too", async () => {
+  const { made, restore } = standIn();
+  try {
+    const s = claude.open(opts());
+    const { r, sink } = recorder();
+    const { turn, mine } = await running(made, s, sink);
+    const cli = 'Failed to authenticate. API Error: 401 {"type":"error","error":{"type":"CreditsError","message":"Insufficient balance. Manage your billing here"}}';
+    made[0].emit({ type: "assistant", error: "authentication_failed", parent_tool_use_id: null, uuid: "a", session_id: "s", message: { id: "m", model: "<synthetic>", content: [{ type: "text", text: cli }] } });
+    made[0].emit(result({ is_error: true, result: cli, api_error_status: 401, terminal_reason: "api_error", user_message_uuids: [mine] }));
+    await turn;
+    assert.deepEqual(r.errors, [cli]);
+    assert.ok(outOfCredit(cli, 401));
     s.close();
   } finally {
     restore();

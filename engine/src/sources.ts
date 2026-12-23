@@ -147,7 +147,7 @@ export class Sources {
       if (npm || (isDsh(dir) && !existsSync(join(dir, "addon.json")))) return await this.openDsh({ token, dir, from, clone, integrity, npm: !!npm });
       const at = findAddon(dir);
       const { manifest, files } = readSource(at);
-      if (manifest.kind === "panel" && manifest.access.network && this.network() === "never") throw new Error(`It reaches ${manifest.access.network}, and panels may never reach the internet (Settings › Add-ons).`);
+      if (manifest.kind === "panel" && manifest.access.network && this.network() === "never") throw new Error(`It reaches ${manifest.access.network}, and panels may never reach the internet (Settings › MCP and add-ons).`);
       this.clash(manifest, from);
       this.staged.set(token, { manifest, files, from, dir: clone, at: Date.now() });
       const shown = { id: "", name: "Every project" };

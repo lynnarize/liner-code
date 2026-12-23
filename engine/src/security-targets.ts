@@ -171,7 +171,7 @@ export async function targetInfo(sec: Security, target: ScanTarget): Promise<Tar
     }
   }
   if (!p.git) throw wideError(`${p.name} isn't a git repository, so it has no pull requests or issues to read.`);
-  if (!which("gh", sec.env)) throw wideError("Reading a pull request or an issue needs GitHub's gh, and it isn't installed. Settings › Source control says how to add it.");
+  if (!which("gh", sec.env)) throw wideError("Reading a pull request or an issue needs GitHub's gh, and it isn't installed. Settings › Projects and git says how to add it.");
   if (target.kind === "issue") {
     if (!/^#\d+$/.test(target.key)) throw new Error(LINEAR_NOT_YET);
     const r = await gh(sec, p.path, ["issue", "view", target.key.slice(1), "--json", "number,title,body,url,state,comments"]);

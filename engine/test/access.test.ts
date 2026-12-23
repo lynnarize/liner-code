@@ -6,6 +6,7 @@
   names the tool call it's for. And the session's dev servers stop when they should, never
   another app's. Run with `npm test -w engine`.
 */
+import { onlyReads } from "../src/reads.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -15,22 +16,22 @@ import { join } from "node:path";
 import type { Access, Item, ProviderId, ProviderInfo, Thread } from "../../contracts/src/index.ts";
 import { castOf, emptyUsage, reviewerOf } from "../../contracts/src/index.ts";
 import { parseStep, quickOf, stepPrompt, tooLongToReview } from "../src/review.ts";
-import { readsOnly } from "../src/risk.ts";
 import { providers, QUIET_MS, Runtime } from "../src/runtime.ts";
 import type { OpenOptions, Provider } from "../src/providers/types.ts";
 import { Store } from "../src/store.ts";
 import { run, THREAD_ENV } from "../src/exec.ts";
+import { until } from "./bots-stand-in.ts";
 import { listeningPorts, stoppableGroup, stopServers } from "../src/surfaces.ts";
 
 const info = (id: ProviderInfo["id"], models: string[]): ProviderInfo => ({ id, label: id, available: true, adapter: true, login: "", models: models.map((m) => ({ id: m, label: m, description: "" })), supports: { approvals: true, resume: true, effort: true, plan: true } });
 const ready = [info("claude", ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]), info("codex", ["gpt-6-sol", "gpt-6-luna-mini"])];
 
 test("reads: a quoted path with spaces and a quoted pattern are arguments, not redirects", () => {
-  assert.equal(readsOnly(`cd "/Users/x/Project/Liner Codes/Test" && sed -n '/<script>/,/<\\/script>/p' index.html`), true);
-  assert.equal(readsOnly(`grep -n "a|b" src/app.ts`), true);
-  assert.equal(readsOnly(`cat notes.txt > copy.txt`), false);
-  assert.equal(readsOnly(`echo "$(rm -rf /)"`), false, "double quotes still run what's inside $( )");
-  assert.equal(readsOnly(`sed -i '' 's/a/b/' x`), false);
+  assert.equal(onlyReads(`cd "/Users/x/Project/Liner Codes/Test" && sed -n '10,40p' index.html`), true);
+  assert.equal(onlyReads(`grep -n "a|b" src/app.ts`), true);
+  assert.equal(onlyReads(`cat notes.txt > copy.txt`), false);
+  assert.equal(onlyReads(`echo "$(rm -rf /)"`), false, "double quotes still run what's inside $( )");
+  assert.equal(onlyReads(`sed -i '' 's/a/b/' x`), false);
 });
 
 test("reviewer decides: the call reads ALLOW or ASK, the Reviewer's quickest model makes it, the prompt carries the ask", () => {
@@ -435,6 +436,36 @@ test("limits: a session that runs out carries on with the other tool, the conver
     assert.equal(store.thread("t").model, "codex:gpt-6-luna-mini");
   } finally {
     Object.assign(providers, saved);
+  }
+});
+
+test("Edits and Manual: a command that only reads waits on no card, and one that writes, names a key, reaches further or that your rule asks about still does", async () => {
+  for (const access of ["edits", "ask"] as const) {
+    for (const [command, asked, rule] of [
+      ["cat a.txt | head -3", false],
+      ["git status --short", false],
+      ["touch b.txt", true],
+      ["npm run build", true],
+      ["cat .env", true],
+      ["cat ~/.ssh/id_rsa", true],
+      ["ls -R ~", true],
+      ["grep -r token ~/other", true],
+      ["cat a.txt", true, true],
+    ] as const) {
+      const calls: Call[] = [];
+      const restore = fakeTools(calls, command, () => "Fine.");
+      try {
+        const { store, runtime } = session(access);
+        if (rule) store.setSettings({ permissionRules: [{ kind: "command", pattern: "cat *", action: "ask" }] as never });
+        void runtime.send("t", "go");
+        await until(() => asks(store.timeline("t")).length > 0 || store.thread("t").status === "done", command);
+        assert.equal(asks(store.timeline("t")).length > 0, asked, `${access}: ${command}`);
+        if (asked) runtime.answer("t", asks(store.timeline("t"))[0].id, false);
+        await until(() => !runtime.isRunning("t"), "it ended");
+      } finally {
+        restore();
+      }
+    }
   }
 });
 

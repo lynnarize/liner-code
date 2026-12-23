@@ -26,11 +26,11 @@ export const keepsKeys = (platform: NodeJS.Platform = process.platform) => platf
 export const codexProfile = (access: Access) => (access === "full" ? null : access === "read" || access === "ask" ? CODEX_READS : CODEX_WRITES);
 
 /** Folders of keys and sign-ins under home, closed whole (acp.ts, CREDENTIAL and KEY_FOLDERS). */
-const KEY_FOLDERS = [".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".password-store", "Library/Keychains", "Library/Cookies", ".config/gh", ".config/gcloud", ".config/op", ".config/hub", ".config/github-copilot", ".config/git/credentials"];
+const KEY_FOLDERS = [".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".password-store", "Library/Keychains", "Library/Cookies", ".codex/shell_snapshots", ".config/gh", ".config/gcloud", ".config/op", ".config/hub", ".config/github-copilot", ".config/git/credentials"];
 /** Files of keys and sign-ins under home: the tools' own sign-ins by their files, not their whole homes, and the shells' histories, where tokens get typed. */
 const KEY_FILES = [".netrc", ".npmrc", ".pypirc", ".git-credentials", ".pgpass", ".my.cnf", ".terraformrc", ".codex/auth.json", ".claude.json", ".claude/.credentials.json", ".local/share/opencode/auth.json", ".hermes/auth.json", ".gemini/oauth_creds.json", ".gemini/google_accounts.json", ".gemini/mcp-oauth-tokens.json", ".grok/user-settings.json", ".cursor/cli-config.json", ".liner-headless/keys.json", ".liner-headless/pairing.json", ".zsh_history", ".bash_history", ".sh_history", ".python_history", ".node_repl_history", ".psql_history", ".mysql_history", ".sqlite_history", ".irb_history", ".rediscli_history", ".zhistory", ".lesshst", ".local/share/fish/fish_history"];
 /** Liner Code's own keys in its home (acp.ts, linerKey), and Liner Code headless's endpoint keys and pairing where LINER_HOME is its home. */
-const LINER_KEYS = ["outside.json", "dev-token", "surface-keys", "keys.json", "pairing.json"];
+const LINER_KEYS = ["outside.json", "dev-token", "surface-keys", "mcp-apps.json", "computers.json", "keys.json", "pairing.json", "headless.json", "vault", "servers", "token", "server-keys.json"];
 
 /** A name in any case, as a pattern: the Mac's disk doesn't tell `.ENV` from `.env`, and Seatbelt matches by letters. */
 const anyCase = (s: string) => s.replace(/[a-z]/gi, (c) => `[${c.toLowerCase()}${c.toUpperCase()}]`);
@@ -97,6 +97,8 @@ export function keyPlaces(o: { cwd: string; env: NodeJS.ProcessEnv }) {
     ...(o.env.CODEX_HOME ? [join(o.env.CODEX_HOME, "auth.json")] : []),
     ...(o.env.XDG_DATA_HOME ? [join(o.env.XDG_DATA_HOME, "opencode", "auth.json")] : []),
     ...at(o.env.LINER_HOME || join(home, ".liner-code"), LINER_KEYS),
+    // The app's own home and a server's, whichever engine runs this: servers' tokens and the bundles of moves going, a server's token and keys.
+    ...homes.flatMap((h) => [".liner-code", ".liner-server"].flatMap((d) => at(join(h, d), LINER_KEYS))),
   ].flatMap(both);
   const project = both(o.cwd).at(-1)!;
   const patterns = homes.flatMap((h) => [`${h}/Library/Application Support/**/{Cookies,Login Data,cookies.sqlite}`, ...keyNamesAround(h, project)]);

@@ -35,7 +35,7 @@ test("The box's card, its rows with it, is the card's own solid fill, so the cha
   assert.equal(value(one(css, ".lc-tray"), "background"), "var(--lc-card)");
   // The card's fill is solid in both looks, so the paper layer once laid under it showed nothing and is gone (the review round of 2026-12-04).
   const cards = blocks(css, ":root").concat(blocks(css, '[data-theme="dark"]')).map((b) => value(b, "--lc-card")).filter(Boolean);
-  assert.deepEqual(cards, ["var(--l-raised)", "color-mix(in oklab, var(--l-ink) 2%, var(--lc-paper))"], "the card's fill can be seen through");
+  assert.deepEqual(cards, ["var(--l-raised)", "color-mix(in oklab, var(--l-ink) 6%, var(--lc-paper))"], "the card's fill can be seen through");
   assert.equal(blocks(css, ".lc-tray-head::before").length, 0, "a paper layer is still laid under the rows");
   assert.doesNotMatch(one(css, ".lc-tray-head"), /backdrop-filter|blur\(|background/, "the rows paint or blur over the card's own fill");
 });
@@ -240,7 +240,7 @@ test("The hover note floats on the app's own float fill and edge", () => {
 });
 
 test("An add-on's versions say their date once, at the row's end", () => {
-  for (const f of ["Addon.tsx", "Settings.tsx"]) {
+  for (const f of ["Addon.tsx", "settings/Addons.tsx"]) {
     const s = code(f);
     assert.match(s, /note=\{v === a\.version \? "In use" : undefined\} end=\{a\.dates\?\.\[v\] \? dayOf\(a\.dates\[v\]\) : undefined\}/, `${f} says the date in the note and at the end`);
   }

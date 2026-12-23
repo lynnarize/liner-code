@@ -290,7 +290,8 @@ test("Icon-only buttons draw the app's tip from their title through one part, ke
   for (const words of ["Fill the window", "Hide the panel", "Show the panel"]) assert.match(switcher, new RegExp(`aria-label="${words}" title="${words}"|aria-label=\\{[^}]*"${words}"[^}]*\\} title=|aria-label="${words}" title=\\{tip\\("${words}", "panel"\\)\\}`), `${words} lost its name or its tip`);
   // + says what it does in the app's own words (board 4 topic 3): "Open a tab", not "surface", a word the UI never shows.
   assert.match(switcher, /triggerAttrs=\{\{ title: "Open a tab" \}\}/);
-  assert.match(src("Sidebar.tsx"), /aria-label="Hide the sidebar" title="Hide the sidebar"/);
+  // One button hides and shows the list since the rail (2026-12-22), so its name and its tip say which it will do.
+  assert.match(src("Sidebar.tsx"), /aria-label=\{p\.shown \? "Hide the sidebar" : "Show the sidebar"\} aria-expanded=\{p\.shown\} title=/);
   assert.match(src("Composer.tsx"), /triggerClass="lc-plus-b" tip="Add files, commands and skills"/);
   assert.match(src("Pane.tsx"), /className="lc-pane-tool l-focus" aria-label=\{label\} title=\{label\}/);
   // Liner's own Tooltip is no longer a second kind of tip in the app.
@@ -367,22 +368,22 @@ test("A fold opens and shuts over 240ms on the settling curve, its content fadin
 
 /* ---------- 7. Sidebar and panel ---------- */
 
-test("With Full the sidebar and panel open over 300ms and shut over 240 on the settling curve, and Quick keeps its 180ms but for the panel opening", () => {
+test("With Full the lists and the panel open over 300ms and shut over 240 on the settling curve; with Quick the lists are there at once, and the panel keeps its 180ms but for opening", () => {
   assert.equal(first(app, ".lc-app", "transition"), "grid-template-columns var(--lc-side-shut) var(--lc-ease-settle)");
   assert.equal(one(app, ".lc-app[data-sidebar]", "transition-duration"), "var(--lc-side-open)");
   assert.equal(first(app, ".lc-body", "transition"), "grid-template-columns var(--lc-side-shut) var(--lc-ease-settle), grid-template-rows var(--lc-side-shut) var(--lc-ease-settle)");
   assert.equal(one(app, ".lc-session[data-panel] .lc-body", "transition-duration"), "var(--lc-side-open)");
-  // The sidebar's content slides 8px left and fades over 180ms as it shuts, at Full only.
-  assert.equal(one(app, 'html:not([data-motion="quick"]) .lc-side > .lc-sb', "transition"), "opacity var(--lc-side-fade) ease, transform var(--lc-side-fade) ease");
-  const shut = blocks(app, 'html:not([data-motion="quick"]) .lc-app:not([data-sidebar]) .lc-side > .lc-sb')[0] ?? "";
+  // The list fades over 180ms under the page's edge as it shuts, on the edge's own curve (the rail, 2026-12-22: only the page's left edge and the icons' size move).
+  assert.equal(first(app, ".lc-list", "transition"), "opacity var(--lc-side-fade) ease, transform var(--lc-side-shut) var(--lc-ease-settle), visibility 0s");
+  const shut = blocks(app, '.lc-list[data-as="column"]:not([data-open])')[0] ?? "";
   assert.equal(value(shut, "opacity"), "0");
-  assert.equal(value(shut, "transform"), "translateX(-8px)");
+  assert.equal(value(shut, "transform"), "translateX(-20px)");
   // The panel's content fades, 240ms after 60ms in, 180ms out, and never slides.
   assert.equal(first(app, ".lc-panel", "animation"), "lc-panel-in var(--lc-panel-show) var(--lc-ease-out) var(--lc-panel-show-after) backwards");
   assert.equal(one(app, ".lc-panel[data-leaving]", "animation"), "lc-panel-out var(--lc-panel-hide) var(--l-ease-out) forwards");
   assert.doesNotMatch(keyframes(app, "lc-panel-in") + keyframes(app, "lc-panel-out"), /transform|translate/, "the panel slides");
-  // Quick as it was: widths 180ms on Liner's smooth spring, the panel 220 out, the sidebar fading whole 320 / 260.
-  const quick = blocks(app, 'html[data-motion="quick"] .lc-app')[0] ?? "";
+  // Quick: the panel's width 180ms on Liner's smooth spring, 220 out; hiding the lists is at once (the plan of 2026-12-22, where it took 180ms: rail.test.ts).
+  const quick = blocks(app, 'html[data-motion="quick"] .lc-session .lc-body')[0] ?? "";
   assert.equal(value(quick, "transition-duration"), "180ms");
   assert.equal(value(quick, "transition-timing-function"), "var(--l-spring-smooth)");
   assert.equal(one(app, 'html[data-motion="quick"] .lc-panel[data-leaving]', "animation-duration"), "220ms");
@@ -390,8 +391,6 @@ test("With Full the sidebar and panel open over 300ms and shut over 240 on the s
   assert.equal(one(app, 'html[data-motion="quick"] .lc-session[data-panel] .lc-body', "transition-duration"), "var(--lc-side-open)");
   assert.equal(one(app, 'html[data-motion="quick"] .lc-session[data-panel] .lc-body', "transition-timing-function"), "var(--lc-ease-settle)");
   assert.equal(blocks(app, 'html[data-motion="quick"] .lc-panel:not([data-leaving])').length, 0, "Quick still cuts the panel's fade in short");
-  assert.equal(one(app, 'html[data-motion="quick"] .lc-side', "transition"), "opacity 320ms var(--l-ease-out)");
-  assert.equal(one(app, 'html[data-motion="quick"] .lc-app:not([data-sidebar]) .lc-side', "transition-duration"), "260ms");
   assert.doesNotMatch(app, /grid-template-columns 520ms/, "the sidebar still takes 520ms at Full");
 });
 

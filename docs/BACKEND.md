@@ -44,7 +44,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
                                           ├─ Claude Code   (Claude Agent SDK → your `claude`)
                                           ├─ Codex CLI     (`codex app-server`, one process a session; `codex exec --json` a turn for an older Codex)
                                           ├─ Hermes        (ACP: JSON-RPC over stdio)
-                                          ├─ OpenCode      (`opencode serve` on 127.0.0.1, HTTP + SSE, one process shared; ACP on older versions)
+                                          ├─ OpenCode      (`opencode serve` on 127.0.0.1, HTTP + SSE, one process shared, bots' chats on one of their own; ACP on older versions)
                                           ├─ git           (snapshots under refs/liner/, worktrees)
                                           ├─ gh            (pull requests, checks; the watch reads a session's open one each minute while its checks run, for two hours at most, or it waits on it; routines poll it; `#` in the message box lists open ones)
                                           │                (Inbox, the sidebar's Inbox dot, scans of a pull request or an issue, Scan new PRs)
@@ -74,7 +74,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   starts a run; AI steps read, audit or work in a session; then the gate, in code, checks its
   rules and only it acts (merge within a daily limit, comment, label, close, hand it to you).
   `routine.test` does everything but act.
-- **Maintenance** (`maintenance.ts`, Settings › Maintenance). Every rule is off until you turn it on. While one is, the
+- **Maintenance** (`maintenance.ts`, Settings › About and upkeep › Tidy up). Every rule is off until you turn it on. While one is, the
   engine cleans up every hour, a few seconds after a session is deleted, a little after the rules change, and on
   `maintenance.clean` (`dry` only says what it would take). Only worktrees in Liner's places that Liner made go, with `git
   worktree remove` (their branches and the sessions' history stay; nothing is pruned): never one a session works in, one
@@ -107,10 +107,17 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   split) or `xdg-open` with no shell. `library.change` goes through `thread.send` (or `thread.create` when the
   session is gone), and `library.start` through the launcher's Run, which keeps its ask. An app's picture is a PNG of at most
   4 MB in `library-shots/`. Nothing of it goes over the network, and none of it is reachable from Liner MCP, panels or headless.
+  `botId` names the bot whose work made a thing, kept in the index so it outlives the session.
+- **Search** (`search.ts`, types in `contracts/src/search.ts`). The person's own ⌘K search, never an agent's (theirs is
+  `sessions_search`, inside one project). `search.messages` looks through every session that isn't archived and every bot's chat (none
+  while bots are hidden), one hit a session; what was said is kept in memory by each log's size and time, at most 40 million
+  characters, and let go after 10 minutes unused. `search.files` matches paths in the person's own projects, listed with git and
+  good for 15 seconds. Each answers within about a third of a second with what it has, and says `more` until it has read all.
+  Nothing is written to disk or sent anywhere.
 - **Liner MCP** (`mcp-http.ts`, `mcp-apps.ts`, `mcp-oauth.ts`, `tunnel.ts`, `mcp-webhook.ts`). Apps outside Liner Code
   (Claude Code or Codex in a terminal, Claude, ChatGPT, Grok Bot, Muse) list and read sessions, pull requests, issues and
   findings, start a session, message it, wait for it, scan a pull request or an issue, and stop one. Nothing is let in until
-  Settings › Liner MCP's Let other apps in is on. A terminal agent comes in on stdio (`outside.ts`, through
+  Settings › MCP and add-ons › Let other apps in is on. A terminal agent comes in on stdio (`outside.ts`, through
   `/outside`); any other app through a listener of its own on 127.0.0.1:7318 (or a free port), which answers only POST/DELETE
   `/mcp` with a Bearer key or OAuth access token, and the OAuth routes (`/.well-known/…`, `/register`, `/authorize`,
   `/token`). An app added by hand gets an `lc_…` key, shown once and kept only as its SHA-256 in `mcp-apps.json` (0600),
@@ -230,7 +237,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
     is refused.
 - **Pull requests and issues** (`worklists.ts`, `sourcecontrol.ts`). GitHub's come from `gh` in each project's folder
   (`gh pr list`, `gh pr view`, `gh issue list`, `gh issue view`, `gh api user`), Linear's from its API with your key; each
-  list is kept for Settings › Source control & issues' refresh (`worklistRefresh`, 120 seconds), and a project that can't be
+  list is kept for the refresh Settings › Projects and git sets (`worklistRefresh`, 120 seconds), and a project that can't be
   read is named with why. Inbox shows both. Once it has been opened on this Mac, the sidebar reads the open pull requests
   and issues every refresh (60 seconds at the least, 0 for never) while the window shows, for its dot. An opened pull
   request reads `worklists.checks` (`gh pr checks --json`, whose exit 1 or 8 for failing or pending checks still carries
@@ -251,7 +258,8 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   gets new commits: one at a time, never a draft, at most ten a day, resting one whose scan keeps failing to start
   (`security/watch.json`).
 - **Bots** (`bots.ts`, `bot-tools.ts`, `bot-memory.ts`, `bot-words.ts`, types in `contracts/src/bots.ts`). A bot is a
-  name, a face, one job with a version, a model of Claude Code or Codex, a limit and a pause, kept in `state.json` with
+  name, a face, one job with a version, a model of Claude Code, Codex, OpenCode or an API endpoint of yours (`botRuns`; a tool whose
+  copy here can't hold a bot's chat has `supports.bots` false), a limit and a pause, kept in `state.json` with
   the work it was asked for (`botTasks`). Its chat is a session of its own (`Thread.bot`) in a hidden project
   (`Project.kind "bot"`, an empty folder at `<home>/bots/<id>/home`) that no list, picker, search or clean-up holds; it only
   talks, at Read only, with the bot's own tools (`bot_work`, `bot_status`, `bot_job`, `bot_remember`, `bot_forget`,
@@ -270,6 +278,75 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   project's checkout with no hooks, and takes a conflict back. It counts and lands all the copy changed, also for a project
   in a folder of a bigger repository, and refuses to write over a path git doesn't track in the person's folder, or to land
   a changed submodule. `bots.*` are refused headless. Nothing of it goes over the network.
+- **A bot reads a session's change** (`bot-review.ts`). `bots.review`, the person's press at the foot of Changes, makes one
+  ordinary task of that bot with `BotTask.reads` (its session stays at Read only, whatever the bot may do) and
+  `BotTask.reviews` (the session, and its turns then). As it starts, the session's files are captured as they are
+  (`checkpoints.ts` `capture`, under the reading session's refs) and its copy is made from that commit; the brief names the
+  changed files and the `git diff` that shows them. `bots.landing` has nothing to land for it, as its copy holds the other
+  session's change. One at a time for a session and a bot; refused while the bot or all bots are paused, and while the session's
+  turn runs. A copy made from another session's work (a review, or a plan's row that starts from another row's) is made with
+  `thread.create` `asIs`: no setup command, setup hook or changed submodule list runs there, then or as the copy is put back
+  (`Thread.worktree.asIs`), and the session is told (`BotTask.asIs`).
+- **One message on its own** (`thread.send`). `once` (a model ref, or `{ model, effort }`) runs that message on another model or
+  effort of the session's own tool; `Thread.onceFrom` keeps the way back, put back as the turn ends however it ends and as the
+  engine starts; a fork or a side chat made meanwhile takes the session's own (`ownRun`). When that turn failed, or was cut by a quit
+  or a crash, `Thread.onceTried` has Try again, or its going on after the restart (`carryCut`), use the same model once more. Sent behind a turn it waits with its `QueuedMessage.once` and goes alone. `about`, to a bot's chat, says which
+  session or project the person wrote it from: the bot is told, and its chat shows the words alone. `fs.files` with `folders`
+  finds folders too (`dir`, the path ending in "/").
+- **The Bots list's order** (`bot-folders.ts`, `BotFolder` in `contracts/src/bots.ts`, kept as `botFolders` in `state.json`;
+  a save from before it has every bot in no folder). The person's own folders, each with the ids of its bots, both in the
+  person's order: a new one goes last, a bot is in one at most. `bots.folder.add` (with a bot in it, if one is named),
+  `update` (name, folded), `order` (every folder's id once), `remove` (its bots stay, in none) and `put` (into a folder, at a
+  place, or into none); a name is 1 to 60 characters with no control characters, and there are 50 folders at most. `bots.hide`
+  puts `Bot.hidden` on or off: the bot works, wakes and asks as before, and keeps its folder and pin for when it is shown again.
+  A bot's pin and unread mark are its chat's own (`thread.update` with `pinned` or `unread`; the rest of a session's sorting is
+  refused there, and a group chat or a seat has no pin). Pinning takes a bot out of its folder, putting it in one unpins it, and a
+  deleted bot leaves it. All of it is this computer's list: it holds for a bot that lives on a server too, and a move carries
+  none of it either way. No agent tool reaches any of it. Event: `bot.folders`, the whole list.
+  A bot whose card of suggested teammates waits (`bot_propose`) has `Bot.teamAsk` until it is answered, as one that offers a skill
+  has `skillAsk`: its row, its face, Inbox and the Dock count both as a question it asks, without reading its chat.
+- **The main bot, and what bots' sessions run on** (`bot-main.ts`, `bot-main-tools.ts`, rules in
+  `contracts/src/bot-models.ts`). One bot at most is `Bot.main`, made by the first-time page (`bots.create` with `main`) or
+  by the person's press on another (`bots.makeMain`), and black and white while it is (`tintBefore` keeps its colour). Its
+  chat's MCP server runs with `LINER_BOT=main` and has three tools more: `bot_name` (only in a turn with the person's own
+  words), `bot_propose` (a `botproposal` card; `bots.answerProposal`, the person's Make, makes the bots, all or none) and
+  `bot_projects` (a card where the person ticks `Bot.folders`, the projects it may start work in). A bot's first turn, its
+  hello, is started only by the press that makes or wakes it (`bots.create`, `bots.hello`), never as the engine starts, and
+  not while its tool isn't signed in; it can be given again while the chat holds only a hello that failed or was stopped
+  (`neverSpoke`). A bot's sessions run on its own pick (`Bot.work`), else what Settings › Bots says
+  (`Settings.botDefaults`), else what it thinks with. `bot_work` with `stronger` asks for the model for tricky jobs: the
+  task stays in line with `BotTask.ask`, which `pump` never starts, until `bots.answerModel`. "Stronger" is Claude Code's or
+  Codex's own order of its models, and any tool's order of a model's effort levels; OpenCode and an endpoint give no order, so there
+  only a model you picked is asked for, and what can't be compared asks too. A new bot asks once which model its sessions
+  use (`Bot.askOnce`); with every session asked about, that answer starts the one piece of work and the others ask for
+  themselves. Work whose model can't run as it would start asks (`why: "gone"`) unless what would take its place is known to
+  be no stronger; on the bot's backup only a model the same tool lists higher asks. With no model said, `bots.answerModel`
+  takes the usual one as it is then. A task that waits so is written to `state.json` as state `asks`, read back as `line`: a
+  build from before the question doesn't know the state and leaves it alone.
+- **A bot's own settings** (`bot-kit.ts`, types and limits in `contracts/src/bot-kit.ts`, roles in `contracts/src/bot-roles.ts`).
+  Skills are `<home>/bots/<id>/skills.json` (`bot-skills.ts`), files `<home>/bots/<id>/files` (`bot-files.ts`), both beside its
+  memory and gone with the bot; `Bot.kitAt` says they changed. Its chat is told their names (`bot-kit-words.ts`) and has
+  `bot_skill`, `bot_file` and `bot_suggest` (`bot-kit-tools.ts`), the last a `skilloffer` item that `bots.answerSkill` answers;
+  `Bot.skillAsk` puts it on the bot's row. `bot_work` takes `skills` and `files` by name (`BotTask.skills`, `files`): the skills'
+  text goes in the work's words, the files as copies in its session's attachments. `bots.freshChat` sets `Thread.freshAfter`:
+  a new context is told nothing said up to that turn, and the messages stay. `bots.saveMemory` writes the whole memory from its
+  lines as one change (`op: "save"`), refused when it changed since. What a bot isn't offered goes to its chat's MCP server by
+  name (`LINER_BOT_LESS`, `bot-kit-tools.ts` `lessFor`), which only takes away: `Bot.looksUp` false drops `bot_recall`,
+  `Bot.skillOffers` false `bot_suggest`, `Settings.botDefaults.message` "none" `bot_message`; a bot with `Bot.suggests` runs with
+  `LINER_BOT=main` less the two that are the main bot's alone. `bot_recall` (`bot-recall.ts`, tried by the person with `bots.lookUp`)
+  searches the bot's own chat after `Thread.freshAfter` and its memory, only in a turn the person or a routine began and never in one that writes to another bot (`BotAsks.looksUp`, `found`). `bot_remember` with `personal` leaves a question while
+  `Bot.asksAboutYou` isn't false; `Bot.keepAsk` holds the fact, and Liner Code itself keeps it as the next turn opens on a yes.
+  `bots.foundSkills` lists what it could have (`bot-found-skills.ts`: `.claude/skills` and `.codex/skills` of its projects, only where
+  `claude-trust.ts` `trusted` holds now, and Liner 2.0), `bots.takeSkill` copies one if its `print` is still the one shown (`BotSkill.src`).
+  When a file was last read is `<home>/bots/<id>/files-read.json` (`BotFile.read`).
+  `Settings.botDefaults.message` and `pauseAfter` say who may write to whom and when bots stop (`mayMessage`, `betweenMax`). `bots.create` with `role` adds that role's skill and its routine, off.
+- **Sharing and importing bots** (`bot-share.ts`, `bot-import.ts`, `bot-zip.ts`). The bot file is JSON (`BotFileDoc`, `liner:
+  "bots"`, `v: 1`), alone or as `liner-bots.json` in a .zip with `files/<n>/`, which is what `bots.share` gives (`data`) with `files` ticked. `bots.importFound` counts, `bots.importRead` reads
+  a source into an `ImportReview` kept in memory (three, for an hour), `bots.importFile` gives the text of one of its files,
+  `bots.importMake` makes the bots picked from it, with no
+  first turn. A job longer than a bot's comes whole as skills. A bot that moves takes its skills and files along
+  (`MoveBundle.kit`), checked again on the other side; from an engine too old to know them (`ServerFacts.kit` unset) the ones held
+  here stay, and the move's plan says so (`MovePlan.kitStays`).
 - **Bots waking by themselves** (`bot-wakes.ts`, `bot-wake-words.ts`, `bot-wake-tools.ts`, types in `contracts/src/wakes.ts`,
   kept as `botRoutines`, `botWaits` and `wakeRuns` in `state.json`, the newest 500 runs). A routine is made only by the
   person (`bots.addRoutine`, or `bots.answerRoutine` yes on the bot's `routineoffer` card from `bot_routine`). A 30-second
@@ -278,7 +355,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   the bot's weekly caps, then the tool's plan windows (read through `askLimits`, paced: one at a time, good for 4 minutes, a
   failed read waits 5 to 60): at 90% or out of usage the run waits for the reset (on proof, 3 waits or 8 days at most) or
   is skipped. A due run is given one turn in the bot's own chat by `bots.ts deliver`, after what came back there and before
-  group work (`Runtime.wakeBot` with `woke`, which marks the turn's item `wake`). Its turn is cut past 20 minutes, 5 quiet
+  group work (`Runtime.wakeBot` with `woke`, which marks the turn's item `wake`). Its turn is cut past 20 minutes, 7 quiet
   minutes, or 3 times its routine's usual size; `wake_quiet` and `wake_failed` end it quiet or failed; a post notifies once;
   3 identical failures stop the routine. Runs missed while the engine was off are joined into one (under 12 hours late) or
   skipped; a run cut by a restart is marked from its chat's carry-on. `bot_wait` makes a wait with a key and a script in
@@ -288,6 +365,51 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   A daily time with `zone` (IANA, sent by the app with every daily routine it adds or changes, and with Add on an offer;
   this engine's own otherwise) is read on that zone's clock and days (`nextAt`, Intl offsets, right across a clock change).
   `bots.endWait` (End it now on a wait's row) ends a wait as its command would, through the same `woke` and hourly limit.
+- **No internet** (`offline.ts`, `again.ts`, `tool-address.ts`). The app tells the engine whether this computer has a line
+  (`net.online`, from `navigator.onLine`): as it changes, each half minute while there is none, and as the engine comes back.
+  Nobody is asked, so no request is made to find out; an app silent for 90 seconds counts as back. While there is none a message
+  waits in its session's queue, marked `QueuedMessage.offline` (`Runtime.dispatch`, `waitQueued`), and a lead's turn that fails
+  for the line is marked `Thread.problem.waits`, which no list counts as needing you and `bots.ts` doesn't take as ended. Both
+  marks are saved, so an engine that starts takes them up again; an ordinary queue found then stays for the person, as before.
+  Three seconds after the line is back they go: a message as it would have been sent with a line (`sendWaited`: it answers an
+  open question, goes past a limit and wakes a session put away), a cut turn by the rules and the setting of carrying on after a
+  restart (`mayCarry`, `continueAfterRestart`). One that stays where it stopped is told to the bots (`onIdle`), so its work ends.
+  A bot is never woken with no line (`wakeBot`, the one place): its runs, results and hello wait, a run cut in the middle is due
+  again with its own words and caps, and `Runtime.onLine` has them given. The Demo, an endpoint on localhost and a tool whose own
+  settings send it to this computer (`ANTHROPIC_BASE_URL`, Codex's `model_provider`, an OpenCode provider's `baseURL`, Hermes's
+  `model.base_url`; `ModelInfo.here`) need no line; what Liner Code can't read has Send anyway (`thread.sendAnyway`,
+  `Thread.anyway`). One service that is down is that turn's own error. A turn that failed before it said or did anything, for the
+  line or a refused sign-in (`problem.kind: "auth"`, with its `tool` and another tool's model as `fallback`), is given again as
+  it was started, with its lines, files, design, goal and what was said into it, rather than "continue" (`thread.tryAgain`).
+- **Bots kept in hand** (types in `contracts/src/bot-safety.ts`; one file each, held by `Bots`). `bot-pause.ts`: `bots.pauseAll`
+  writes `<home>/bots-paused.json` (the turns it cuts, the work it holds), marks working tasks `held`, stops their turns as
+  "other", and `Runtime.botsHeld` keeps anything from starting by itself; a turn waiting on the person stays, and a wake's run it
+  cuts is `due` again; agents a turn left at work are ended (`Runtime.endAgents`). Resume marks the file `resumed`, joins each
+  routine's missed times into one run (`BotWakes.catchUp`), spreads the checks, then releases the bots `RESUME_GAP_MS` apart, each
+  through `Runtime.goOn` and `deliver`, and takes each bot's part out of the file as it goes; the file goes with the last, and an
+  engine that quit in between finishes at its start. A bot paused on its own keeps its part until it is turned on. Each server that
+  holds bots is told the same; one that didn't hear is kept in the file (`owed`) and told again every 30 seconds.
+  `bot-stuck.ts` looks at bots' own turns from the runtime's watchdog beat (`onBeat`, after time asleep is credited; an answer
+  starts a turn's quiet time afresh): past `quietLimit` with nothing from the tool (7 minutes, as Claude Code and Codex ask
+  again by themselves after 5; 10 at a high effort, 12 in a step, 30 in a command or as long as it had been printing) the turn is stopped, a `botstuck` row says what it was
+  at, and its work ends stopped with those words; `bots.tryAgain` goes on in the same session (`BotTask.again`, a result of its own).
+  `bot-done.ts` works out what doesn't fit a "done" from the work's own steps and checkpoints (a step the level or the person
+  refused is marked `refused` and is said not to have been allowed, never to have failed; `result.facts`, a `botfacts` row for
+  "landed" said in a chat); the bot is given it with the result or its next turn, and `bots.lookAgain` gives it one now.
+  `bot-holds.ts`: bots' work uses the Browser one at a time (`AgentTools.call` waits on it), as all its pages share one set of
+  sign-ins and saved data; work waiting for a project's own folder is listed beside it (`bots.holds`, in memory only).
+  `bot-backup.ts`: at `WAKE_PLAN_KEEP`% or a limit answer the bot's chat and new work take its backup (`Bot.backup`, else
+  `Settings.botBackup`) through `retool` and the usual handoff note, said as a `botbackup` row; `Bot.agent` stays its own model
+  (`agentNow` is what it runs on), and it goes back at the reset (before it, only on a new window or at 70% or less; with no plan
+  to read, an hour on). A limit is kept by `limitKey`: the tool, and for OpenCode the provider it runs the model on
+  (`opencode:opencode-go`), so Go running out leaves OpenCode's other models. OpenCode's own names say what ran out (`refusal` in
+  `opencode-server.ts`: Go's windows, a 402 or an empty balance, the free allowance), and a busy maker ("Upstream request failed",
+  a 429 too) is an overload; an endpoint out of credit is a limit through any tool (`outOfCredit`). A wake or a check that
+  comes while there is no internet waits (`Runtime.net`). `bot-watch.ts` runs a check's command (on a Mac with no write to
+  the project's folder or Liner's home) and `bots.testCheck`; a check with `once` looks after 15, 30, 60, 120, then every 240 minutes
+  and ends at its first report or after 30 days; `reset` runs as the plan's longest window starts again. A routine stops itself
+  after 3 failures the same way or, as it would run next, 5 posts of its own nobody opened (`BotRoutine.stopped`), unless `bots.selfPause` turned that off.
+  `bot-plan-share.ts` shares the week's plan out by the tokens Liner counted (`bots.planShares`).
 - **Your server** (`contracts/src/servers.ts`). A server runs this same engine in server mode: `LINER_SERVER=1` (`main.ts`,
   `server-mode.ts`), home `LINER_HOME` or `~/.liner-server`, token in `<home>/token` (0600, made once, never argv, env or
   stdin), listening on 127.0.0.1 and on `<home>/run/engine.sock` (folder 0700, socket 0600, a stale one removed) with the
@@ -296,7 +418,12 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   `{ name: hostname, zone }`. SIGTERM (and `server.restartWhenIdle`) stops new turns and wakes (`Runtime.draining`,
   `Bots.draining`), waits for the turns going (`SERVER_DRAIN_MS`, 25 minutes; `LINER_DRAIN_MS` for a test), then quits.
   `server.facts` (host, OS, arch, uptime, memory, version, zone, Claude Code and Codex installed and signed in, told by
-  whether their sign-in file exists, bots and how many run), `server.bots` (each live bot and what it is doing). On a
+  whether their sign-in file exists, or on a key of its own; bots and how many run; `room`, how many bots fit at work in the
+  memory free now, unset where the system doesn't say), `server.bots` (each live bot, what it is doing, its chat and whether it wrote
+  something unread), `server.setKey` (an API key for one tool there, kept in `<home>/server-keys.json`, 0600; null takes it away). The window
+  shows a server's bot in a frame of its own page, which alone talks to that server (`ui/src/app/place.ts`). There is no Browser in
+  it: a server's engine answers its agents so itself (`AgentTools.noBrowser`), and the proxy passes back only an answer's type and
+  how long to keep it. On a
   server, `bots.land` pushes instead of merging (`bots.ts` push): the copy committed on its own branch with no hooks, then
   `git push origin <b>:refs/heads/<b>`, never forced or to the remote's default branch; `BotTask.pushed` says so. Land here
   on the Mac (`servers.landHere`, `land-here.ts`) finds the folder whose `origin` is the same repository (`land.ts`
@@ -305,24 +432,73 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   `LINER_ALLOW_LOCAL_ORIGIN=1` is set on it (only the tests' stand-in server, which shares the test's disk).
 - **Moves** (`bot-move.ts`, every engine's half; the Mac drives them in `servers.ts`, `servers.*` with `server.move`
   events). `move.plan` (the bot, each live group it is in and those groups' bots, 6 at most; the projects, each with its
-  `origin`; refused while anything of them turns, works, asks or is due), `move.prepare` (find each project by its remote,
-  else clone it into `~/Liner Projects` with no hooks), `move.out` (freeze the bots, `Bot.lives` leaving, saved first; the
+  `origin`; refused while anything of them turns, works, asks or is due, or all bots are paused; with `parts`, each bot whole for
+  Import bots › Another computer of yours, taken field by field by `cleanParts`), `move.prepare` (find each project by its remote,
+  else clone it into `~/Liner Projects` with no hooks; one only ticked for a bot, `ticked`, is looked for and never cloned or a
+  reason not to move, and `Bot.folders` keeps the ids the other side doesn't know for the way back), `move.out` (freeze the bots, `Bot.lives` leaving, saved first; the
   bundle; the same id again gives it again), `move.adopt` (once per id, refused for a bot live here or one here whose
   `Bot.epoch` is as high, a frozen one replaced; homes made in this engine's folder, timelines written whole, routines'
   projects mapped, tasks whose session stayed get `on`, each bot a version on so its next turn opens fresh and an epoch on;
   the bots arrive frozen, `Bot.lives` arriving), `move.gone`, `move.live` (the last step, once the source marked them gone:
   the arriving bots wake and their missed routines catch up; refused once disowned), `move.holds` (arriving counts as
   holding), `move.keep`, `move.disown` (freezes for good what this engine took in under the move, live or arriving, and
-  what it froze as its source). Each half is kept in `botMoves` in `state.json`. A frozen bot starts nothing here: no turn,
+  what it froze as its source), `move.freeze` (a bot live here with an epoch no higher than the one said is frozen as gone:
+  a copy that came back from a backup), `move.taken` (the first name of the bots said that another bot here has, asked before a
+  move there starts). `move.gone` is refused where nothing is held for the move. Each half is kept in `botMoves` in `state.json`. A frozen bot starts nothing here: no turn,
   wake, check, carry-on or group work, and every change to it is refused with where it lives. Take it back anyway
   (`servers.takeBack`) works for a move from a server that can't be reached and for a move to one stuck at adopt, confirm or
   live (at live with a warning): the Mac's `BotMove.reclaim` makes its copy live with an epoch above both copies, the move is
   `forced`, and that server owes a `move.disown` (kept in `servers.json`): until it has heard it, the Mac asks it nothing
-  else (`rpcVia`, the facts ping) and the proxy answers 503. `servers.bots` and a plan back leave out a bot the Mac holds
-  live with an epoch as high (`ServerBot.epoch`). `move.adopt` vets the bundle first (`bot-move.ts` vet): ids new here or the
+  else (`rpcVia`, the facts ping) and the proxy answers 503. `servers.bots` leaves out a bot the Mac holds live, and
+  asks the server to freeze one whose epoch isn't higher (`ServerBot.epoch`; `BotServer.twice` until it has, and for one with a
+  higher epoch, which is only said). Every action on a move takes its claim (`servers.ts`), so two at once can't both settle it;
+  `MoveState.unanswered` tells a stuck one that got no answer from one that was refused, and `MoveState.keeping` one whose
+  source was told to keep the bots and hasn't answered, which Try again and a restart finish. `move.letGo` drops the copies that
+  arrived under a move that is undone. `servers.forget` with `anyway` lets go of a server that can't be reached, once `bots` says for
+  each bot tied to it whether its copy here wakes (`here`) or goes (`delete`); `servers.settle` picks which of two copies stays;
+  `servers.wakeHere` wakes the copy here of a bot its server doesn't have any more. `servers.add` of a server this Mac has the key of
+  changes that entry's address. `move.adopt` vets the bundle first (`bot-move.ts` vet): ids new here or the
   incoming bots' own, chats rebuilt with Read access in their bots' homes, schedules through `checkWhen`, checks switched off
   (`stopped.by` "move"; `MovePlan.checks` lists their commands), only ended work; `move.plan` also refuses a limited or queued
   chat and chats over `MOVE_BUNDLE_MAX`.
+  Moves to one computer go one after another in the order they were started (`Servers.lines`), so two never clone the same
+  project; one that sticks lets the next go on. A bot whose name another bot here has is refused in `servers.planMove`,
+  before anything freezes. `ImportComputer.tsx` brings bots here by these moves alone.
+- **Group chats are switched off** (`GROUPS_ON` in `contracts/src/index.ts`; the engine reads it once, as `Bots.groupsOn`, which a
+  test may set). Every `botGroups.*` answers that they're off (`GROUPS_OFF`, `groups-off.ts`), and so does a message to a group's
+  chat or a seat; no bot has a `group_` tool (MCP server env `LINER_BOT=off` in a group's chat or a seat: none at all); nothing of
+  a group starts, wakes or carries on, after a restart or at a plan's reset. As the engine starts, a group's work that was
+  going ends as its session stands, else as stopped, so nothing reads as working with nobody at it, and its work in line or held
+  stays as it was and holds up nothing of a bot's own. Groups, chats, seats, asks and plans stay in `state.json`, no clean-up takes them, and a
+  move takes the bot alone and leaves its groups here. The sessions of a group's work are the person's: they write there and
+  land them as any. Deleting a bot still takes it out of its groups. On again, all of it goes on where it was. The next
+  point is what holds while they are on.
+- **Bots working together from their own chats** (`bot-plan.ts`, `bot-asks.ts`, tools in `bot-team-tools.ts`, the rules shared
+  with group chats in `bot-rules.ts`; kept as `botPlans`, `botTalks` and the `botAsks` with no `groupId` in `state.json`; a save
+  from before them loads with none). Nothing of it has a `groupId`, so it goes on with group chats off.
+  A plan (`BotPlan`): `bot_plan` puts a `botplan` item and a record `asking`; a newer one makes it `replaced`. `bots.plan.start`
+  makes one task a row (`BotTask.planIn` the lead's id, key `g-<plan>-<bot id or helper>`), in each bot's own line behind work of
+  its own job; the helper's starts at once in a session of its own. A row's wait (`PlanRow.after`) is read each time, as a group's
+  is; leaving a row out takes those that wait for it along (`outWith`). A copy made from the work it waited for starts from a commit
+  of it (`BotTask.handed`, the same one for every copy while the work stands), which Land then keeps, so the change and its checks all
+  land. `BotTask.madeFrom` names what a copy was made from: `bots.landing` answers `needs` (that piece must land first) and `note` (it
+  changed after). `BotTask.making` marks a session being made: a restart in the middle puts the work back in line. Results go to the lead's chat
+  (`res_<task>`) and are heard in one turn once all of the plan ended, or as soon as one didn't end well (`BotPlans.ready`).
+  `bots.plan.facts`, `row`, `later`, `again` and `toHelper` are the rest of the person's presses. The lead hears of the plan's
+  state with its next turn (`noteFor`).
+  A message (`bot_message`, `BotAsk` with `origin`): the asked bot is woken in its own chat (`Sender` wake `ask`), its last words go
+  back (`answer`), and both chats get `botline` items. One that asked others, or started work (`BotTask.askId`, one piece a
+  message), is `relaying` until it heard them; `working` marks the turn that hears that work. `BotTalk` counts the messages between
+  bots for the chat a chain began in: at 20, or at `bots.talk.stop`, nothing of its chains or plans starts until `bots.talk.goOn`.
+  `deliver` gives a bot, one turn at a time: a cut turn, its own results, a routine's run, then messages, then group work. A chain
+  a wake began (`woke`) meets `BotWakes.mayTake` first and its tokens go to the asked bot's week. Work started in a turn of a chain carries it (`BotTask.chain`; `hearing` while a
+  turn hears how it ended). `deliver` gives a bot nothing between the end of a turn between bots and that end being seen to
+  (`BotAsks.unsettled`). Work a Stop holds stands aside in its bot's line and goes on through it (`pump`). A failed hearing is tried
+  once more, then the message that waits on it drops. `Bots.freeLimits` (the wakes' tick) frees a chat whose plan is back when
+  something waits there, and such a turn is never carried on as the bot's own (`Runtime.betweenBots`). A restart asks a cut message once
+  more (dropped at the second cut), hears again what was being heard, and makes a started plan's missing tasks. `move.plan` refuses
+  while a chat is stopped, a plan's work isn't over, one waits for Start with a bot that stays, or a message is out. Events:
+  `bot.plan`, `bot.talk`, `bot.ask`.
 - **Group chats** (`bot-groups.ts`, `BotGroup` in `contracts/src/bots.ts`, kept as `botGroups` in `state.json`, with asks
   between bots as `botAsks`; a save from before them loads with none). A group is 1 to 6 bots (`members`, the lead first,
   `leadId` its first) and maybe the helper (`helper`), in one project of the person's. A save from step two (a lead and the
@@ -432,6 +608,13 @@ and which models it has, `open(options)` returns a session whose `turn(text, sin
 into the `TurnSink`. Any agent that speaks the Agent Client Protocol is one line in `acp.ts`
 (Gemini CLI, Goose, claude-code-acp, Cursor's ACP mode).
 
+A tool that runs things from a project by itself (servers, plugins, hooks) is started without them below Full access until the
+person trusts the folder: `project-files.ts` for Codex, OpenCode and Hermes, `claude-trust.ts` for Claude Code, which keeps the
+trust for all of them. That goes for every start in the folder, a list of commands included. Hold always and look only to ask.
+
+Start git and gh through `run` (`exec.ts`), never by yourself: it leaves out what a repository names for git to start (`own-git.ts`).
+Say `git: "pressed"` only where the person pressed commit, push, pull or land, and `"full"` where files are written for a session at Full.
+
 ## Security model
 
 - The server listens on **127.0.0.1 only**, and `/rpc` and `/events` must carry the random token the
@@ -449,6 +632,41 @@ into the `TurnSink`. Any agent that speaks the Agent Client Protocol is one line
   They are never written to disk or sent to the app.
   A voucher is the exception: no tool gets it. OpenCode runs its model against the engine's `/promo/v1` with a key made
   for that run, and the engine adds the voucher as it sends each call on to linercode.dev (`promo.ts`).
+- **When a key was last used** (`vault-key-uses.ts`): the API and service keys that show in Vault as rows say who had each last. Noted as
+  a session's turn takes its tool (`runtime.ts` `keysGiven`), and as Liner Code sends one itself (an app's ask, a tool's check, Linear,
+  a ping), in `<home>/key-uses.json` (0600): the key's place in Settings, a time and a bot's id, never a value. A use that can't be
+  seen from here isn't claimed.
+- **Logins** (`vault-login.ts`, kept with Vault's secrets): `vault.login.add`, `update` and `remove` take what was typed and answer
+  the view, which has no password. An agent asks with `browser_login`. `AgentTools` asks the window which form the page has (the
+  Browser op `form`), an approval item with `login` set waits, `vault.answer` (`once` with a login's id, or `save` with a new one) is the
+  only yes, and the op `fill` carries a ticket: the page's probe fetches the login from its own proxy (`POST /__liner/fill`,
+  `Proxies.hold`) and types it. `read` says `holds` while a field still has it, and the agent is then told only what can be pressed; from the fill
+  on (`filled`) a target is only what was listed (`AgentTools.aimed`). The op `shown` is all the page shows, looked through by the window
+  that takes a picture, right before and after it, once a login was ever filled. `by` names the window that answered last, so one of
+  several stays the one asked. A Browser kept out of
+  sight stays while its session waits on the person (`ui/src/app/hidden-browsers.ts`). What holds and what doesn't: `SECURITY_MODEL.md`.
+- **Vault** (`vault.ts`, `vault-box.ts`, `vault-hide.ts`, types and rules in `contracts/src/vault.ts`; Settings › Vault). The
+  person's secrets by name, for the commands of their sessions. `<home>/vault/vault.json` is one sealed piece (AES-256-GCM); its key
+  comes from the shell on stdin (`{token, keys, vault: {key} | {why}}`, kept in keys.json by `desktop/src/keys.ts` `vault()`),
+  or is `vault.key` beside it when the engine runs with no shell. `vault.list`, `add`, `replace`, `update`, `remove`, `answer`,
+  `spot` and `startOver` answer names and facts only, and the `vault` event says only that something changed.
+  `runtime.ts` `shapeOf` asks `varsFor` what a session may have and hands it over as `OpenOptions.secrets`, apart from `env`; a print
+  of it is in the session's kit, so a change opens the session again (resuming) for its next turn. By tool:
+
+  | Tool | How a command gets it | Allowed mid-turn |
+  |---|---|---|
+  | Claude Code | its process's environment | at once (`applyFlagSettings` `env`, over stdin) |
+  | Codex (its shell snapshot off) | its app server's environment (one per session) | from a turn Liner Code begins next |
+  | OpenCode | the session's own environment on the shared server | at once (the same PUT) |
+  | OpenCode over ACP, Hermes | its process's environment; Hermes keeps some names for itself | from the next turn |
+  | Cursor, Grok, Antigravity, added agents | not given | |
+
+  An agent asks with `secret_ask` (`liner-tools.ts`), which waits on an approval item with `secret` set; `vault.answer` is the only yes.
+  Hiding sits in the store (`Store.hider`: putItem, appendText, titles, notifications, what goes to disk), in the agent tools' calls and
+  answers, in RPC errors, exports and `quiet()`, and in the engine's log (`guardLog`). A driver that cuts an output short asks `OpenOptions.hide` first.
+  It finds each form by a rolling hash of its first six letters (`vault-hide.ts` `Index`), never by a pattern made of the values:
+  10 MB of text takes about 0.1 s against 100 keys and 0.2 s against 50 values of 8 KB (14 MB of memory), a streamed piece under a microsecond.
+  In the app, `key-gate.ts` stands in `rpc` in front of every call in its `WAYS`: a new call that carries a person's words goes in that list.
 - **Approvals** come from the agent's own permission system (Claude Code's `canUseTool`, ACP's
   `session/request_permission`). In Full access the **guard** still asks before force pushes,
   `rm -rf`, `sudo`, publishing, `curl | sh` and similar.
@@ -461,7 +679,8 @@ into the `TurnSink`. Any agent that speaks the Agent Client Protocol is one line
   `tempPlace`, `readableOutside`). Keys and git's own folder are never among those, and an ask to reach them, or to
   write elsewhere outside, still comes to you, as `SECURITY_MODEL.md` says. Liner's own key places count among them: a
   headless home whole, the desktop's key files in `~/.liner-code`, and `/proc/<pid>/{environ,cmdline,mem,maps}`.
-- Codex runs a command it judges read-only inside its own sandbox without asking. On a Mac, below Full access, the engine
+- Codex runs a command it judges read-only inside its own sandbox without asking, but at Edits it asks about every command
+  (0.179.0): there `runtime.ts` answers for one that only reads, by the rule Auto reads by. On a Mac, below Full access, the engine
   hands each Codex thread two permission profiles (`codex-keys.ts`, in thread/start's `config`, with `default_permissions`
   naming the one it opens under, which Codex needs to run a turn) and picks one on every turn
   (`permissions`): they read and write as Codex's read-only and workspace-write sandboxes did, with the places that hold keys

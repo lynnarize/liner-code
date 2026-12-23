@@ -4,7 +4,7 @@
   they can't disagree. No React and no alias imports here, so plain Node can test it (engine/test/session-state.test.ts).
 */
 import type { Thread } from "../../../contracts/src/index.ts";
-import { PROBLEM_WORDS } from "../../../contracts/src/index.ts";
+import { familyOf, isEndpoint, planWord, PROBLEM_WORDS, splitModel } from "../../../contracts/src/index.ts";
 
 export type Bucket = "pinned" | "needs" | "working" | "open" | "snoozed" | "settled";
 
@@ -23,7 +23,7 @@ export function bucketOf(t: Thread, now = Date.now()): Bucket {
   if (t.status === "running") return "working";
   // Files changed and not committed don't wait on you: committing is yours to do or not
   // (only what asks, fails or hasn't been seen is marked).
-  const needs = (t.status === "waiting" && !reviewHeld(t)) || t.status === "error" || t.status === "limited" || t.unread || t.turns === 0;
+  const needs = (t.status === "waiting" && !reviewHeld(t)) || failed(t) || t.status === "limited" || (t.unread && !waitsForLine(t)) || t.turns === 0;
   // Agents it sent still at work in the background: it works, though its turn has ended.
   return needs ? "needs" : t.agentsAtWork ? "working" : "open";
 }
@@ -33,8 +33,12 @@ export function bucketOf(t: Thread, now = Date.now()): Bucket {
   Dock's count takes it (App). Snoozed and settled ones are put away, so they don't.
 */
 export const waitsOnYou = (t: Thread, now = Date.now()) => bucketOf(t.pinned ? { ...t, pinned: false } : t, now) === "needs";
+/** Cut as the internet went (TurnProblem.waits): it goes on by itself, so it is no failure and asks nothing of you. */
+export const waitsForLine = (t: Thread) => t.status === "error" && Boolean(t.problem?.waits);
+/** Ran into a problem that stays until someone does something. */
+const failed = (t: Thread) => t.status === "error" && !waitsForLine(t);
 /** Asks you something: it waits on your answer, ran into a problem, or hit its plan's limit. A Reviewer block isn't asking (reviewHeld). */
-export const asksYou = (t: Thread) => (t.status === "waiting" && !reviewHeld(t)) || t.status === "error" || t.status === "limited";
+export const asksYou = (t: Thread) => (t.status === "waiting" && !reviewHeld(t)) || failed(t) || t.status === "limited";
 /**
   Needs you, the same everywhere: the sidebar's live cards and Next session that needs you (the pill, the status headings,
   the Dock's count and the menu bar item count only what asks: statusKind). It asks you something, or it finished and you haven't
@@ -53,7 +57,7 @@ export const needsYou = (t: Thread, now = Date.now()) => !t.archived && t.turns 
 */
 export const seenAsk = (t: Thread, looking = false) => t.status === "waiting" && !reviewHeld(t) && (!t.unread || looking);
 /**
-  Needs you and is news to you: what the lists' folded folders and the top row's pill count in amber. The session you are
+  Needs you and is news to you: what a folded project's sign shows in amber. The session you are
   looking at (`looking`, as seenAsk) is news only for what looking doesn't clear: a problem, or its plan's limit.
 */
 export const newsForYou = (t: Thread, now = Date.now(), looking = false) => needsYou(t, now) && (looking ? t.status === "error" || t.status === "limited" : !seenAsk(t));
@@ -87,7 +91,7 @@ export const statusKind = (t: Thread, now = Date.now()): StatusKind => (needsYou
 
 /** The mark a session's row shows. `busy`: it works now (its turn runs, or agents it sent still do). A session not started yet is "new". */
 export const sideStateOf = (t: Thread, busy = t.status === "running"): SideState =>
-  busy ? "working" : t.status === "error" ? "error" : t.status === "limited" ? "limited" : reviewHeld(t) ? "done" : t.status === "waiting" ? "needs" : t.turns === 0 ? "new" : "done";
+  busy ? "working" : waitsForLine(t) ? "done" : t.status === "error" ? "error" : t.status === "limited" ? "limited" : reviewHeld(t) ? "done" : t.status === "waiting" ? "needs" : t.turns === 0 ? "new" : "done";
 
 /**
   The state mark's states (icons.tsx StateMark): the one mark for how a session, turn, agent, step, scan, design, add-on build or
@@ -97,6 +101,12 @@ export const sideStateOf = (t: Thread, busy = t.status === "running"): SideState
   turn was stopped before it finished (Thread.stopped); pr, checks, ready and merged are its pull request's.
 */
 export type MarkState = "working" | "needs" | "seen" | "fresh" | "done" | "new" | "pr" | "checks" | "ready" | "merged" | "problem" | "limit" | "stopped";
+
+/**
+  A finished session you have opened says nothing at its row's end: its tick (an answer, or work ready for you) went with your
+  opening it (the owner, 2026-12-23), and the words under its title still say what is left. A blue dot stands there until then.
+*/
+export const saysNothing = (mark: MarkState) => mark === "done" || mark === "ready";
 
 /** A row's state as the mark draws it. */
 export const MARK_OF: Record<SideState, MarkState> = { working: "working", needs: "needs", limited: "limit", error: "problem", done: "done", new: "new" };
@@ -131,6 +141,15 @@ export const markLabelOf = (t: Thread, mark: MarkState) => (mark === "problem" &
 /** What a session waits on you for, in its own words (Thread.asking, set by the engine), or the plain words for a session saved before it. */
 export const askWords = (t: Thread) => t.asking?.text || "Waits for your answer";
 
+/** Whether a session runs on something billed by use, with no plan to run out of: an API endpoint, or a model OpenCode runs on a key. */
+export const noPlan = (t: Pick<Thread, "agent">) => {
+  if (!t.agent.startsWith("@")) return false;
+  const { provider } = splitModel(t.agent.slice(1));
+  return (isEndpoint(provider) || familyOf(provider) === "opencode") && planWord(t.agent) === undefined;
+};
+/** "Hit its plan's limit", or its model's where there is no plan; what a face adds after it is its own. */
+export const limitWords = (t: Pick<Thread, "agent">) => (noPlan(t) ? "Hit its model's limit" : "Hit its plan's limit");
+
 /**
   How a session's last turn ended badly, in its row's words (SideList.tsx rowWords) and only when it did: a problem says its kind
   ("Stopped: the network failed", red), else the plain words when the tool gave no reason; a limit says when it reopens, or, on a
@@ -139,8 +158,9 @@ export const askWords = (t: Thread) => t.asking?.text || "Waits for your answer"
   `at` writes a time as the row does (model.ts clock). Each fits a row at the sidebar's usual width (about 200px of 12px text):
   the row's amber mark already says it's the plan's limit, so the words go to the try.
 */
-export function endWords(t: Thread, at: (ms: number) => string): { text: string; tone: "danger" | "warn" } | undefined {
+export function endWords(t: Thread, at: (ms: number) => string): { text: string; tone?: "danger" | "warn" } | undefined {
   if (t.status === "error") {
+    if (waitsForLine(t)) return { text: "Waits for the internet" };
     const kind = t.problem && PROBLEM_WORDS[t.problem.kind];
     return { text: kind ? `Stopped: ${kind}` : "Ran into a problem", tone: "danger" };
   }
@@ -148,7 +168,8 @@ export function endWords(t: Thread, at: (ms: number) => string): { text: string;
     const r = t.retry;
     if (r?.gaveUp) return { text: `Limit hit, gave up after ${r.of} ${r.of === 1 ? "try" : "tries"}`, tone: "warn" };
     if (r) return { text: `Limit hit, try ${r.n} of ${r.of} at ${at(r.at)}`, tone: "warn" };
-    return { text: `Hit its plan's limit${t.limit?.until ? `, back at ${at(t.limit.until)}` : ""}`, tone: "warn" };
+    // A model with no plan (an API endpoint's) hits its own limit (contracts/bot-models.ts planWord).
+    return { text: `${limitWords(t)}${t.limit?.until ? `, back at ${at(t.limit.until)}` : ""}`, tone: "warn" };
   }
   if (t.status !== "running" && (t.emptyTurns ?? 0) > 0) return { text: "Came back empty: throttled?", tone: "warn" };
   return undefined;

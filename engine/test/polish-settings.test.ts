@@ -133,7 +133,8 @@ test("Clean up worktrees first counts what it would remove without touching anyt
   assert.equal(cleanLabel(null), "Clean up");
   assert.equal(cleanLabel(3), "Remove 3 worktrees");
   assert.equal(cleanLabel(1), "Remove 1 worktree");
-  const place = span(src("Settings.tsx"), "function Git(");
+  // The press is with the rest of the tidying, in About and upkeep, since 2026-12-22.
+  const place = span(src("settings/CleanWorktrees.tsx"), "function CleanWorktrees(");
   assert.match(place, /rpc\("worktrees\.clean", \{ dry: true \}\)/, "the first press doesn't count first");
   assert.match(place, /confirmPress\(clean \? clean\.at : null/, "Clean up isn't the two-press confirm Remove is");
   assert.match(place, /\{cleanLabel\(clean\?\.n \?\? null\)\}/);
@@ -159,9 +160,9 @@ test("Every sentence that lists the agent tools reads one ordered list, by the n
   assert.match(span(at, "function NotInstalled("), /andList\(tools\.map\(\(p\) => toolName\(p\.id, p\.label\)\)\)/);
   // Setup's rows are the list; the MCP note, Add-ons and About take it, and no hand-written four-tool list is left.
   assert.match(src("Setup.tsx"), /= AGENT_TOOLS\.map\(/);
-  for (const f of ["Settings.tsx", "AddonsPage.tsx", "Setup.tsx"]) assert.doesNotMatch(code(f), /Claude Code, Codex, OpenCode and Hermes|None of Claude Code, Codex/, `${f} still lists the tools by hand`);
-  assert.match(src("Settings.tsx"), /note=\{`MCP servers that every agent tool gets: \$\{ALL_TOOLS\}\.`\}/);
-  assert.match(src("Settings.tsx"), /None of the tools Liner Code keeps up to date, \$\{orList\(UPDATED_TOOLS\)\}, is on/);
+  for (const f of ["settings/Addons.tsx", "settings/AppUpdates.tsx", "AddonsPage.tsx", "Setup.tsx"]) assert.doesNotMatch(code(f), /Claude Code, Codex, OpenCode and Hermes|None of Claude Code, Codex/, `${f} still lists the tools by hand`);
+  assert.match(src("settings/Addons.tsx"), /note=\{`Every agent tool gets them: \$\{ALL_TOOLS\}\.`\}/);
+  assert.match(src("settings/AppUpdates.tsx"), /None of the tools Liner Code keeps up to date, \$\{orList\(UPDATED_TOOLS\)\}, is on/);
   assert.match(src("AddonsPage.tsx"), /\["Works with", ALL_TOOLS\]/);
 });
 
@@ -271,18 +272,19 @@ test("A source control host that isn't on this Mac shows a quiet Not found where
 /* ---------- words ---------- */
 
 test("Settings names places and its looks the same way everywhere", () => {
-  const settings = src("Settings.tsx");
+  // One file a place since 2026-12-22: these are the ones whose words are held here.
+  const settings = ["General", "Appearance", "Permissions", "Worktrees", "About"].map((f) => src(`settings/${f}.tsx`)).join("\n");
   // Since board 5 the Worktrees switch is the one control for where sessions work, and General's rows name it and Fusion by their places.
   assert.match(settings, /<Field title="Start new sessions in a worktree" note="Each gets a branch and folder of its own\.">/);
   assert.match(settings, /<Field title="Where they work"/);
-  assert.match(settings, /Change it in Fusion and review`\} onClick=\{\(\) => go\("fusion"\)\}/);
+  assert.match(settings, /Change it in Fusion and review`\} onClick=\{\(\) => go\("agents", "fusion"\)\}/);
   assert.match(src("settings/places.ts"), /label: "Fusion and review"/);
   // Agent tools' look for the tools again is Look again, as on every other page; Check is a tool page's test.
   const at = src("settings/AgentTools.tsx");
   assert.doesNotMatch(at, /"Check again"\}\s*<\/button>\s*<Pop label="More checks"|press Check again/, "Agent tools still calls its look Check again");
   assert.match(at, /<LookAgain looking=\{looking \|\| busyOn\(1\)\} onLook=\{\(\) => void again\(\)\}/);
   // Permissions: the first group named for what it holds, the rule pickers in sentence case.
-  const safety = span(settings, "function Safety(");
+  const safety = span(src("settings/Permissions.tsx"), "function Safety(");
   assert.match(safety, /<Group title="New sessions"/);
   assert.doesNotMatch(safety, /<Group title="Permissions"/);
   assert.match(settings, /\{ value: "command", label: "Command" \}, \{ value: "path", label: "Path" \}/);
@@ -296,7 +298,7 @@ test("Settings names places and its looks the same way everywhere", () => {
 });
 
 test("Statements with nothing to change live in their group's note, not in a card row of their own", () => {
-  const settings = src("Settings.tsx");
+  const settings = src("settings/Permissions.tsx") + src("settings/Worktrees.tsx");
   for (const title of ["Committing, pushing and merging", "Every turn is kept", "Folders that aren't repositories"]) assert.doesNotMatch(settings, new RegExp(`<Field title="${title}"`), `"${title}" is still a row with no control`);
   assert.match(settings, /<Group title="Always asks" note="Agents never commit, push or merge on their own: Commit stays a press in the Changes panel\.">/);
   assert.match(settings, /<Group title="Snapshots" bare note="Every turn is kept as a commit under refs\/liner\//);

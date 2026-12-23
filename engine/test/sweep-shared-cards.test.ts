@@ -89,7 +89,7 @@ test("⌘K's session rows say what the sidebar's row menu says, and Stop it show
   for (const gone of ['"Pin it"', '"Settle it"', '"Archive it"', '"Stop this session"']) assert.ok(!app.includes(`label: ${gone}`) && !app.includes(`"Unpin it" : "Pin it"`), `⌘K still says ${gone}`);
   for (const row of ['label: here.pinned ? "Unpin" : "Pin"', "label: unreadRow(here).title", 'label: "Settle"', 'label: "Open beside"', 'label: "Export as Markdown"', 'label: "Archive"']) assert.ok(app.includes(row), `⌘K has no ${row} row`);
   assert.match(app, /\.\.\.\(stopShows\(here\) \? \[\{ id: "stop", label: "Stop it"/, "Stop it is offered while nothing runs");
-  assert.match(app, /footer=\{<span className="lc-cmd-foot">/, "⌘K still shows Liner's own name in its foot");
+  assert.doesNotMatch(src("Search.tsx"), /l-cmd__brand/, "⌘K still shows Liner's own name in its foot");
   // Delete asks in the small dialog since board 5, so its row has no "-delete-yes" page row to colour.
   assert.match(sheet("app.css"), /\.l-cmd__item:is\(\[id\$="-stop"\], \[id\$="-delete"\]\)/, "Stop it and Delete are not in the danger colour");
 });

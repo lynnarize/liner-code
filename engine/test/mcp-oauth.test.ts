@@ -163,7 +163,7 @@ test("No sign-in is taken unless you started adding an app that signs in itself,
   const cold = rig(() => now, null);
   const r = cold.authorize();
   assert.equal(r.status, 400);
-  assert.match(r.html!, /Start this sign-in from Liner Code › Settings › Liner MCP › Add an app/);
+  assert.match(r.html!, /Start this sign-in from Liner Code › Settings › MCP and add-ons › Add an app/);
   assert.equal(cold.oauth.list().length, 0, "no card");
   cold.oauth.expect("claude");
   assert.equal(cold.authorize().status, 302);

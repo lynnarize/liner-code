@@ -8,6 +8,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BOT_TOOL_NAMES, TOOLS as BOT_TOOLS } from "../src/bot-tools.ts";
+import { MAIN_TOOL_NAMES, MAIN_TOOLS } from "../src/bot-main-tools.ts";
 import { OWN_CHAT_TOOL_NAMES } from "../src/bot-wake-tools.ts";
 import { BOT_ENV, PAIR_ENV, SECURITY_ENV, SUBAGENT_ENV, SWARM_ENV, TOOLS, toolsFor } from "../src/liner-tools.ts";
 import { AgentTools, linerTitle } from "../src/agent-tools.ts";
@@ -16,8 +17,9 @@ import { addProject, boot, fake, makeBot, repo } from "./bots-stand-in.ts";
 
 const names = (env: Record<string, string>) => toolsFor(env).map((t) => t.name);
 
-test("A bot's chat is offered its own tools and nothing else of Liner's", () => {
-  assert.deepEqual(names({ [BOT_ENV]: "1" }).sort(), [...OWN_CHAT_TOOL_NAMES].sort());
+test("A bot's chat is offered its own tools and nothing else of Liner's, and only the main bot's chat its three more", () => {
+  assert.deepEqual(names({ [BOT_ENV]: "main" }).sort(), [...OWN_CHAT_TOOL_NAMES].sort());
+  assert.deepEqual(names({ [BOT_ENV]: "1" }).sort(), OWN_CHAT_TOOL_NAMES.filter((n) => !MAIN_TOOL_NAMES.includes(n)).sort());
 });
 
 test("No session but a bot's chat is offered a bot's tools: not a plain one, a pair's lead, a team, a subagent or a security scan", () => {
@@ -30,7 +32,7 @@ test("No session but a bot's chat is offered a bot's tools: not a plain one, a p
 });
 
 test("Every bot tool is listed among Liner's tools, so each agent tool tells them apart, and each stays under a kilobyte with a description under 900 characters", () => {
-  for (const t of BOT_TOOLS) {
+  for (const t of [...BOT_TOOLS, ...MAIN_TOOLS]) {
     assert.ok(TOOLS.some((x) => x.name === t.name), t.name);
     assert.ok(Buffer.byteLength(JSON.stringify(t)) < 1000, `${t.name} is ${Buffer.byteLength(JSON.stringify(t))} B`);
     assert.ok(t.description.length < 900, t.name);

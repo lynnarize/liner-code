@@ -13,21 +13,23 @@ const kept = (first?: string) => {
   return { m, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
 };
 
-test("A project shows a folder until Initials or None is picked, a choice kept from before stands under its old key, and anything else kept reads as the folder", () => {
+test("A project shows no mark until Folder or Initials is picked, a choice kept from before stands under its old key, and anything else kept reads as none", () => {
+  // None by default since the rail (2026-12-22): the name itself has the project's colour. It was the folder.
   assert.equal(PROJECT_LOOK_KEY, "lc:sb-tile");
-  assert.equal(projectLook(() => kept()).get(), "folder");
+  assert.equal(projectLook(() => kept()).get(), "none");
   assert.equal(projectLook(() => kept("letters")).get(), "letters");
   assert.equal(projectLook(() => kept("none")).get(), "none");
-  assert.equal(projectLook(() => kept("sideways")).get(), "folder");
+  assert.equal(projectLook(() => kept("folder")).get(), "folder");
+  assert.equal(projectLook(() => kept("sideways")).get(), "none");
   const shut = projectLook(() => {
     throw new Error("storage is blocked");
   });
-  assert.equal(shut.get(), "folder");
+  assert.equal(shut.get(), "none");
   shut.set("letters");
   assert.equal(shut.get(), "letters", "it lasts until the window closes");
 });
 
-test("Picking another mark in the sidebar's Look is kept and reaches Home's chip and the session's header at once", () => {
+test("Picking another mark in the sidebar's Look is kept and reaches Home's chip at once", () => {
   const s = kept();
   const look = projectLook(() => s);
   let heard = 0;
@@ -39,8 +41,9 @@ test("Picking another mark in the sidebar's Look is kept and reaches Home's chip
   off();
   look.set("folder");
   assert.equal(heard, 1);
-  // The three places read that one choice, and none draws a project by a rule of its own.
-  for (const [file, at] of [["Session.tsx", "lc-crumb-tile"], ["Home.tsx", "lc-home-tile"]] as const) {
+  // The places that draw a project's mark read that one choice, and none draws it by a rule of its own. The session's header has
+  // the project's name alone since the redesign (2026-12-22).
+  for (const [file, at] of [["Home.tsx", "lc-home-tile"]] as const) {
     const src = read(file);
     assert.match(src, new RegExp(`<ProjectMark id=\\{project\\.id\\} name=\\{project\\.name\\} className="${at}"`), file);
     assert.doesNotMatch(src, new RegExp(`<span className="${at}"`), `${file} still draws letters of its own`);

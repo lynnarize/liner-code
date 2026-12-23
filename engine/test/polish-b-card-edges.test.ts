@@ -74,11 +74,8 @@ test("No rule anywhere in the app clips what it paints to its box by containment
 });
 
 test("The cards keep their ring outside their box and fill the column, which is why the turn's clip must stand past it", () => {
-  const timeline = sheet("app/timeline.css");
   const app = sheet("app/app.css");
-  const ledger = rules(timeline).find((r) => r.selector === ".lc-ledger");
-  assert.equal(value(ledger?.body ?? "", "box-shadow"), "var(--lc-card-ring)");
-  assert.equal(value(ledger?.body ?? "", "flex"), "1 1 100%");
+  // The changed files are rows and no card since the redesign (2026-12-22); the error still is one.
   const error = rules(app).find((r) => r.selector === ".lc-error");
   assert.match(value(error?.body ?? "", "box-shadow") ?? "", /^0 0 0 0\.5px /);
 });

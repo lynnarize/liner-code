@@ -63,8 +63,8 @@ test("Security's sidebar is Scans and fixes, rows named by kind, and no line in 
   for (const words of ["Import GitHub alerts", "Import a report file"]) assert.ok(tsx.includes(`<span>${words}</span>`), `the foot has no "${words}"`);
   assert.ok(tsx.includes("Nothing yet. Your scans and the fixes you start show up here."), "the empty list's line is not board D's");
   // Words are picked to fit, and the sheet never draws the ellipsis glyph on a row's title or words.
-  assert.match(tsx, /title=\{<span title=\{o\.name\}>\{fit\.title\(o\.title\)\}<\/span>\}/, "a row's name is not picked to fit");
-  assert.match(tsx, /words=\{fit\.sub\(o\.say, where\)\}/, "a row's words are not picked to fit");
+  assert.match(tsx, /title=\{<span title=\{o\.name\}>\{fit\.title\(o\.title, o\.level && LEVEL_ROOM\)\}<\/span>\}/, "a row's name is not picked to fit");
+  assert.match(tsx, /words=\{fit\.sub\(o\.say, where \? project : undefined, o\.level && LEVEL_ROOM\)\}/, "a row's words are not picked to fit");
   // (Its selector has a comma inside :is(), so it is matched whole rather than through blocks().)
   assert.match(sheet("security/side.css"), /\.ls-side \.lc-sb-ln :is\(\.lc-sb-ln-t, \.lc-sb-ln-w\) \{\s*text-overflow: clip;/, "a row's words can still end in an ellipsis");
   for (const old of ["new finding", "Bring in", "Pick a SARIF file"]) assert.ok(!tsx.includes(old), `the sidebar still says "${old}"`);
@@ -136,17 +136,17 @@ test("Security's sidebar is drawn as Code's and Design's are: its places in Code
   assert.match(tsx, /return v === "folder" \|\| v === "kind" \? v : "session";/, "Security's list isn't per session by default");
   assert.match(tsx, /catch \{\s*return "session";\s*\}/);
   for (const g of ["Session", "Folder", "Kind"]) assert.ok(tsx.includes(`<Row title="${g}" keepIcon on={group === "${g.toLowerCase()}"}`), `Group by has no ${g}`);
-  // Per session: Code's flat list, each row naming its project by its tile; by folder: Code's folder label and line.
+  // Per session: Code's flat list, each row naming its project first on its second line, as Code's do since the rail (2026-12-22); by folder: Code's folder label.
   assert.match(tsx, /group === "session" && flatList\(all, "Scans and fixes"\)/);
   assert.match(tsx, /<section className="lc-sb-rows" data-flat aria-label=\{label\}>\s*\{\[\.\.\.items\]\.sort\(byPress\)\.map\(\(x\) => x\.draw\("loose"\)\)\}/);
-  assert.match(tsx, /<ProjectTile id=\{o\.projectId\} name=\{project\} \/>/, "a flat row doesn't name its project by its tile");
+  assert.match(tsx, /where=\{\s*where \? \(\s*<span className="lc-sb-ln-pn" title=\{project\}>\s*\{project\}/, "a flat row doesn't name its project");
   assert.match(tsx, /<FolderLabel\s+key=\{p\.id\}/, "a folder isn't Code's folder label");
   // No time, no count on a row: the row is handed neither.
   const row = tsx.slice(tsx.indexOf("<LineRow"), tsx.indexOf("/>", tsx.indexOf("<LineRow")));
   assert.doesNotMatch(row, /ago=|count=/, "a row in Security's sidebar says a time or a count");
-  // Its body takes the sidebar's height, its list scrolls as Code's, and its places sit 8 under the top row (sidebar B).
+  // Its body takes the sidebar's height, its list scrolls as Code's, and its places sit 8 under the New check card and 8 over the heading.
   assert.match(tsx, /<div ref=\{scroll\} className="lc-sb-scroll"/);
   const css = sheet("security/side.css");
   assert.equal(value(blocks(css, ".ls-side")[0], "flex"), "1");
-  assert.equal(value(blocks(css, ".ls-side > .lc-sb-places")[0], "margin-top"), "8px");
+  assert.equal(value(blocks(css, ".ls-side > .lc-sb-places")[0], "margin"), "8px 0");
 });

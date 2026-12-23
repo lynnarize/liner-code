@@ -1,16 +1,16 @@
-// Settings › Maintenance and Settings › Projects (ui/src/app/settings/upkeep.ts): how the clean-up rules turn on and
+// Settings › About and upkeep's Tidy up and Settings › Projects and git (ui/src/app/settings/upkeep.ts): how the clean-up rules turn on and
 // off, what the page says about the last run, the tools and the Mac's load, how the project list is ordered and found,
 // and that a project's own clean-up choice is kept by project.update.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CleanupReport, Project, ToolUpdate } from "../../contracts/src/index.ts";
 import { createApi } from "../src/api.ts";
 import { Runtime } from "../src/runtime.ts";
 import { Store } from "../src/store.ts";
-import { bytesOf, cleanStatus, DAY_RULES, findProjects, flipRule, freedLine, lastRunWords, loadWords, looksForTools, newestFirst, PROJECTS_SHOWN, projectCleanNote, projectFacts, RULE_NOTES, RULE_WORDS, RULES, ruleOn, rulesOn, stepDays, toolsModeFor, toolsRow } from "../../ui/src/app/settings/upkeep.ts";
+import { bytesOf, cleanStatus, DAY_RULES, findProjects, flipRule, freedLine, lastRunWords, loadWords, newestFirst, PROJECTS_SHOWN, projectCleanNote, projectFacts, RULE_NOTES, RULE_WORDS, RULES, ruleOn, rulesOn, stepDays, toolsRow } from "../../ui/src/app/settings/upkeep.ts";
 
 test("Every rule is off until it is turned on, and a day rule turned on starts at its default", () => {
   assert.equal(rulesOn(undefined), 0);
@@ -94,13 +94,14 @@ test("The tools' row says how many updates are ready and names them, or that the
   assert.equal(toolsRow([t("codex", "Codex", "updating", "0.98", "0.99")]).title, "Updating Codex");
 });
 
-test("Look for new versions is the tools' update setting: on is anything but off, and turning it back on asks to be told", () => {
-  assert.equal(looksForTools(undefined), true, "the default (notify) looks");
-  assert.equal(looksForTools("auto"), true);
-  assert.equal(looksForTools("off"), false);
-  assert.equal(toolsModeFor(false, "auto"), "off");
-  assert.equal(toolsModeFor(true, "off"), "notify");
-  assert.equal(toolsModeFor(true, "auto"), "auto", "a switch already on keeps Automatically");
+// Maintenance had a second control for the tools' updates (Look for new versions, a switch over the same setting). Its page and About
+// and updates are one since 2026-12-22, so the setting has its one control there, with all three choices.
+test("The agent tools' updates have one control, in About and upkeep, with its three choices", () => {
+  const ui = (f: string) => readFileSync(new URL(`../../ui/src/app/settings/${f}`, import.meta.url), "utf8");
+  const page = ui("AppUpdates.tsx");
+  assert.match(page, /value=\{toolMode\} onValueChange=\{\(v\) => save\(\{ updateTools: v as UpdateMode \}\)\} options=\{UPDATE_MODES\}/);
+  for (const v of ["auto", "notify", "off"]) assert.match(page, new RegExp(`\\{ value: "${v}", label: `));
+  assert.doesNotMatch(ui("Maintenance.tsx"), /updateTools/, "a second control over the same setting is back");
 });
 
 test("The Mac's load is said only when something is short, naming what", () => {
@@ -135,8 +136,8 @@ test("A project's row says its branch and sessions, Not Git for a plain folder, 
 });
 
 test("A project's clean-up line says what it follows: the rules everywhere in words, never, or its own", () => {
-  assert.equal(projectCleanNote(undefined, { merged: true, idleDays: 14 }), "Follows Maintenance: merged or not used for 14 days.");
-  assert.equal(projectCleanNote("inherit", {}), "Follows Maintenance, where every worktree rule is off.");
+  assert.equal(projectCleanNote(undefined, { merged: true, idleDays: 14 }), "Follows the rules in About and upkeep: merged or not used for 14 days.");
+  assert.equal(projectCleanNote("inherit", {}), "Follows the rules in About and upkeep, where every worktree rule is off.");
   assert.equal(projectCleanNote("never", { merged: true }), "Its worktrees stay until you delete them.");
   assert.equal(projectCleanNote("own", { merged: true }), "Rules for this project alone, below.");
 });

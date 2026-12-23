@@ -30,9 +30,7 @@ test("A panel's heading gives way before its buttons: the quiet words shrink fir
   assert.match(read("Pane.tsx"), /className="lc-pane-words" title=\{typeof children === "string" \? children : undefined\}/, "cut words have no tooltip");
 });
 
-test("The Code, Design and Security menu fits the sidebar: an option may not grow its grid column past the menu, which made it scroll sideways", () => {
-  assert.match(block(read("app.css"), ".lc-face-opt"), /min-width: 0;/);
-});
+// The menu that switched between Code, Design and Security is gone: they are icons of the rail (2026-12-22, rail.test.ts).
 
 test("Every face's sidebar draws sessions and designs as Code's rows, never the wrapped one: Security's scans and fixes on the line Code's folders use, Design's designs as two-line rows with a picture", () => {
   // Since 2026-12-04 a scan, a fix and a question are Code's row on the line too (SideCards.tsx LineRow), never the older shared row.
@@ -112,7 +110,7 @@ test("Things that said 'working' twice say it once: no flowing dash under a pull
   const css = read("app.css");
   assert.doesNotMatch(css, /lc-ship-flow/, "the line to the base still flows beside the card's moving mark");
   assert.doesNotMatch(read("surfaces.css"), /lc-commit-type/, "the commit message's lines still type themselves beside the mark");
-  assert.match(block(css, ".lc-sl-row[data-current] .lc-sl-sub"), /animation: none;/);
+  assert.match(block(css, ".lc-sb-ln[data-current] .lc-sb-ln-w"), /animation: none;/);
   assert.doesNotMatch(read("design/Pictures.tsx"), /ld-pic-making l-shimmer/, "a picture's place shimmers beside the dock's moving row");
 });
 
@@ -130,12 +128,15 @@ test("Bars and tags that aren't alerts are grey, not the accent", () => {
   assert.match(block(read("app.css"), ".lc-queued-why"), /color: var\(--l-ink-3\);/);
 });
 
-test("A sidebar row that is finished and read, or not started, shows no mark; anything that wants you keeps it", () => {
+test("A session's row says how it stands with one sign whatever its state, and only what works moves or wants you is in colour", () => {
+  // Every row has its sign at its end since the rail (2026-12-22, boards Main and RailSolo): a finished one a quiet tick in the
+  // small grey, where it had no mark, so the column of signs reads down the list. Colour is kept for what wants you, went wrong or landed.
   const css = read("app.css");
-  const rule = block(css, '.lc-sl-row[data-compact] .lc-sl-mark:has(> .lc-mk:is([data-s="done"], [data-s="new"]))');
-  assert.match(rule, /display: none;/, "a finished row still draws its grey diamond");
-  // Only those two: Working, Needs you, finished and not opened, a problem and a pull request's states still show.
-  for (const kept of ["working", "needs", "fresh", "problem", "pr", "merged"]) assert.doesNotMatch(rule, new RegExp(`data-s="${kept}"`));
+  const list = read("SideList.tsx");
+  for (const s of ["needs", "seen", "done", "new", "pr", "checks", "ready", "merged", "problem", "limit", "stopped"]) assert.match(list, new RegExp(`\\n  ${s}: I\\.`), `${s} has no sign`);
+  assert.match(list, /if \(s === "working"\) return <StateMark state="working"/);
+  assert.match(css, /\.lc-sign:is\(\[data-s="ready"\], \[data-s="done"\], \[data-s="new"\], \[data-s="seen"\], \[data-s="stopped"\]\) \{\s*color: var\(--l-ink-4\);/);
+  assert.match(block(css, '.lc-sign[data-s="needs"]'), /color: var\(--lc-amber\);/);
 });
 
 test("Nothing in the app comes in from a blur: answered asks, plan steps and the commit and pull request cards fade in like every other block", () => {

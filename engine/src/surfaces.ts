@@ -480,14 +480,14 @@ export async function prList(cwd: string, env: NodeJS.ProcessEnv): Promise<PrInf
 
 /** Pushes the branch and opens a pull request for it. */
 export async function prCreate(cwd: string, branch: string, o: { title: string; body: string; draft: boolean; base?: string; reviewers?: string[]; labels?: string[] }, env: NodeJS.ProcessEnv) {
-  const push = await run("git", ["push", "-u", "origin", branch], { cwd, env, timeout: 120000 });
+  const push = await run("git", ["push", "-u", "origin", branch], { cwd, env, timeout: 120000, git: "pressed" });
   if (push.code !== 0) throw new Error(push.stderr.trim().split("\n").pop() || "The push failed.");
   const args = ["pr", "create", "--head", branch, "--title", o.title, "--body", o.body || " "];
   if (o.base?.trim()) args.push("--base", o.base.trim());
   for (const r of o.reviewers ?? []) if (r.trim()) args.push("--reviewer", r.trim());
   for (const l of o.labels ?? []) if (l.trim()) args.push("--label", l.trim());
   if (o.draft) args.push("--draft");
-  const r = await run("gh", args, { cwd, env, timeout: 60000 });
+  const r = await run("gh", args, { cwd, env, timeout: 60000, git: "pressed" });
   if (r.code !== 0) throw new Error(r.stderr.trim().split("\n").pop() || "gh pr create failed.");
   const pr = await prFor(cwd, branch, env);
   if (!pr) throw new Error("The pull request opened, but gh couldn't read it back.");
@@ -496,7 +496,7 @@ export async function prCreate(cwd: string, branch: string, o: { title: string; 
 
 export async function prMerge(cwd: string, n: number, env: NodeJS.ProcessEnv, o: { method?: "squash" | "merge" | "rebase"; deleteBranch?: boolean } = {}) {
   const method = o.method === "merge" || o.method === "rebase" ? o.method : "squash";
-  const r = await run("gh", ["pr", "merge", String(n), `--${method}`, `--delete-branch=${o.deleteBranch ? "true" : "false"}`], { cwd, env, timeout: 120000 });
+  const r = await run("gh", ["pr", "merge", String(n), `--${method}`, `--delete-branch=${o.deleteBranch ? "true" : "false"}`], { cwd, env, timeout: 120000, git: "pressed" });
   if (r.code !== 0) throw new Error(r.stderr.trim().split("\n").pop() || "The merge failed.");
 }
 

@@ -1,0 +1,420 @@
+/*
+  The rail and what belongs to it (Rail.tsx, Sidebar.tsx): the window's four buttons on the page's own line, the places' icons and
+  the rail's foot, the card on top of each list, and the keys that show while ⌘ is held. Everything is placed on the shell
+  (.lc-app in app.css, which holds the widths), so the page's edge can move without any of it being laid out again.
+*/
+
+/* ---------- The window's own buttons ---------- */
+/* The strip the window is dragged by, over the rail and the list. */
+.lc-side-drag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--lc-left);
+  height: calc(var(--lc-top-at) + var(--lc-top-row));
+}
+/*
+  Hide and Search beside the window's lights, Back and Forward at the list's end; hidden, the four stand together at the start of
+  the page's top row. One row of them that moves, never two sets. Their middle is the top row's, 31 from the window's top.
+*/
+.lc-wb {
+  position: absolute;
+  z-index: 4;
+  top: calc(var(--lc-top-at) + var(--lc-top-row) / 2 - 14px);
+  left: calc(var(--lc-rail-hid) + 10px);
+  display: flex;
+  align-items: center;
+  width: var(--lc-wb-w);
+  height: 28px;
+  transition:
+    left var(--lc-side-shut) var(--lc-ease-settle),
+    width var(--lc-side-shut) var(--lc-ease-settle);
+}
+.lc-app[data-sidebar] .lc-wb {
+  --lc-wb-x: max(12px, calc(var(--lc-lights-x, 0px) + 12px));
+  left: var(--lc-wb-x);
+  width: calc(var(--lc-left) - var(--lc-wb-x) - 8px);
+  transition-duration: var(--lc-side-open);
+}
+.lc-wb-gap {
+  flex: 1;
+  align-self: stretch;
+}
+.lc-wb-b {
+  position: relative;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--lc-r-row);
+  color: var(--l-ink-3);
+}
+.lc-wb-b:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+/* The part of the page's top row under the four, which the row's own drag region would otherwise take: nothing is drawn, and presses pass to the buttons over it. */
+.lc-wb-hole {
+  display: none;
+}
+.lc-app:not([data-sidebar]) > .lc-wb-hole {
+  position: absolute;
+  top: calc(var(--lc-top-at) + var(--lc-top-row) / 2 - 14px);
+  left: calc(var(--lc-rail-hid) + 10px);
+  display: block;
+  width: var(--lc-wb-w);
+  height: 28px;
+  pointer-events: none;
+  -webkit-app-region: no-drag;
+}
+
+/* ---------- The rail ---------- */
+.lc-rail {
+  --lc-rail-e: cubic-bezier(0.2, 0.8, 0.2, 1);
+  position: absolute;
+  z-index: 4;
+  top: calc(var(--lc-top-at) + var(--lc-top-row) + 2px);
+  bottom: 10px;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: var(--lc-rail);
+  transition:
+    width var(--lc-side-shut) var(--lc-ease-settle),
+    gap 300ms var(--lc-rail-e);
+}
+.lc-app:not([data-sidebar]) .lc-rail {
+  gap: 6px;
+  width: var(--lc-rail-hid);
+}
+/* The places take what room there is and scroll in a very low window, so the foot never leaves it. */
+.lc-rail-top {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: inherit;
+  width: 100%;
+  min-height: 0;
+}
+@media (max-height: 640px) {
+  .lc-rail-top {
+    overflow: hidden auto;
+    scrollbar-width: none;
+  }
+}
+.lc-rail-mi {
+  display: contents;
+}
+/*
+  A place's button: 36 with a 19px icon, and hidden 52 with one of 27, the glyph's own line growing with it. They grow one just
+  after the other, a fortieth of a second apart, in about a third of a second in all, and never past their size.
+*/
+.lc-rail-b {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  /* The board's 10 on a button of 36, between a row's corner and a card's: hidden it is 52 and takes the menus' 16. */
+  border-radius: 10px;
+  background: none;
+  color: var(--l-ink-3);
+  cursor: pointer;
+  transition:
+    width 280ms var(--lc-rail-e) var(--d, 0ms),
+    height 280ms var(--lc-rail-e) var(--d, 0ms),
+    border-radius 280ms var(--lc-rail-e) var(--d, 0ms),
+    background-color 140ms ease,
+    color 140ms ease;
+}
+.lc-rail-b > svg {
+  width: 19px;
+  height: 19px;
+  transition:
+    width 280ms var(--lc-rail-e) var(--d, 0ms),
+    height 280ms var(--lc-rail-e) var(--d, 0ms);
+}
+.lc-rail-top > .lc-rail-b:nth-child(2) {
+  --d: 25ms;
+}
+.lc-rail-top > .lc-rail-b:nth-child(n + 3) {
+  --d: 50ms;
+}
+.lc-rail > :not(.lc-rail-top),
+.lc-rail > .lc-pop .lc-rail-b {
+  --d: 60ms;
+}
+.lc-app:not([data-sidebar]) .lc-rail-b {
+  width: 52px;
+  height: 52px;
+  border-radius: var(--lc-r-menu);
+}
+.lc-app:not([data-sidebar]) .lc-rail-b > svg {
+  width: 27px;
+  height: 27px;
+}
+.lc-rail-b:is([data-on], [data-open]) {
+  background: color-mix(in oklab, var(--l-ink) var(--lc-plate-on-ground), var(--lc-ground));
+  color: var(--l-ink);
+}
+@media (hover: hover) {
+  .lc-rail-b:not([data-on], [data-open]):hover {
+    background: var(--l-wash);
+    color: var(--l-ink-2);
+  }
+}
+/* Needs you, in amber on Inbox; something new (the Library, a version of the app), smaller and in the accent. */
+.lc-rail-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--lc-amber);
+  box-shadow: 0 0 0 2px var(--lc-ground);
+  pointer-events: none;
+}
+.lc-rail-dot[data-k="new"] {
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  background: var(--l-accent);
+}
+/* News on a place you can see from anywhere: it comes up from nothing, once, so a thing that finishes is noticed and then rests. */
+.lc-rail-b[data-place] > .lc-rail-dot {
+  top: 6px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  animation: lc-rail-dot 420ms var(--l-ease-out) backwards;
+}
+@keyframes lc-rail-dot {
+  from {
+    transform: scale(0);
+  }
+  60% {
+    transform: scale(1.35);
+  }
+}
+.lc-app:not([data-sidebar]) .lc-rail-dot {
+  top: 9px;
+  right: 9px;
+}
+/* An icon's name to its right, after a moment under the pointer and at once with the keyboard. Its spoken name is its own (aria-label), so this is drawing. Not on the one that is open, nor while a list is open as a pop-up. */
+.lc-rail-b[data-name]::before {
+  content: attr(data-name);
+  position: absolute;
+  z-index: 9;
+  top: 50%;
+  left: calc(100% + 8px);
+  height: 26px;
+  padding: 0 9px;
+  border-radius: var(--lc-r-row);
+  background: var(--lc-ctl);
+  color: var(--lc-ctl-ink);
+  font: 500 12px/26px var(--l-font-body);
+  white-space: nowrap;
+  translate: 0 -50%;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+.lc-rail-b[data-name]:not([data-on], [data-quiet], [data-open], [data-jump]):is(:hover, :focus-visible)::before {
+  visibility: visible;
+  opacity: 1;
+  transition:
+    opacity 120ms ease 500ms,
+    visibility 0s 500ms;
+}
+.lc-rail-b[data-name]:not([data-on], [data-quiet], [data-open], [data-jump]):focus-visible::before {
+  transition-delay: 0s;
+}
+:root[data-pointer] .lc-rail-b[data-name]:focus-visible:not(:hover)::before {
+  visibility: hidden;
+}
+/* You: a circle with your initial. */
+.lc-rail-you {
+  display: contents;
+}
+.lc-rail-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: oklch(0.88 0.05 60);
+  color: oklch(0.42 0.08 55);
+  font: 600 12px/1 var(--l-font-body);
+  transition:
+    width 280ms var(--lc-rail-e, ease) var(--d, 0ms),
+    height 280ms var(--lc-rail-e, ease) var(--d, 0ms),
+    font-size 280ms var(--lc-rail-e, ease) var(--d, 0ms);
+}
+.lc-rail-mark > svg {
+  width: 62%;
+  height: 62%;
+}
+.lc-app:not([data-sidebar]) .lc-rail-b > .lc-rail-mark {
+  width: 34px;
+  height: 34px;
+  font-size: 16px;
+}
+.lc-rail-you-menu {
+  display: contents;
+}
+.lc-rail-you-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 10px;
+}
+.lc-rail-you-head > .lc-rail-mark {
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
+}
+.lc-rail-you-head > span {
+  display: grid;
+  min-width: 0;
+}
+.lc-rail-you-head > span > :is(b, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-rail-you-head > span > b {
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  line-height: var(--lc-lh-ui);
+  color: var(--l-ink);
+}
+.lc-rail-you-head > span > small {
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
+  color: var(--l-ink-3);
+}
+
+/* ---------- The card on top of a list ---------- */
+/* Makes the place's own new thing: a white card the list's width, a round plus in the accent and its name. */
+.lc-new {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 40px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--lc-r-card);
+  background: var(--lc-pill);
+  box-shadow:
+    0 0 0 0.5px var(--lc-pill-ring),
+    0 1px 3px rgb(24 24 27 / 0.04);
+  font: inherit;
+  font-size: var(--lc-t-read);
+  color: var(--l-ink-2);
+  text-align: left;
+  cursor: pointer;
+}
+.lc-new > i {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background:
+    linear-gradient(var(--l-accent-ink, #fff) 0 0) center / 9px 1.6px no-repeat,
+    linear-gradient(var(--l-accent-ink, #fff) 0 0) center / 1.6px 9px no-repeat,
+    var(--l-accent);
+}
+.lc-new > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (hover: hover) {
+  .lc-new:hover {
+    background: color-mix(in oklab, var(--l-ink) 2.5%, var(--lc-pill));
+    color: var(--l-ink);
+  }
+}
+/* On a pop-up it is the pop-up's own colour, its edge alone parting it. */
+.lc-list[data-as="pop"] .lc-new {
+  background: var(--lc-float);
+}
+/* Design's and Security's own lists fill the place under it. */
+.lc-sb-face {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* ---------- The keys, while ⌘ is held ---------- */
+/* A key cap over the end of what it opens: a row's sign, the card's end, a button's icon. */
+.lc-app [data-jump]::after,
+.lc-pop-panel [data-jump]::after {
+  content: attr(data-jump);
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  min-width: 24px;
+  box-sizing: border-box;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: var(--lc-r-tick);
+  background: var(--lc-ctl);
+  color: var(--lc-ctl-ink);
+  font: 500 11px/18px var(--l-font-body);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+  translate: 0 -50%;
+  pointer-events: none;
+}
+.lc-app .lc-sb-ln[data-jump]::after {
+  top: 23px;
+}
+.lc-app .lc-sb-ln[data-jump] > :is(.lc-sb-ln-end, .lc-sb-ln-acts),
+.lc-app .lc-sb-bot[data-jump] > .lc-badge,
+.lc-app .ld-dr-row[data-jump] > :is(.ld-dr-end, .ld-dr-more) {
+  visibility: hidden;
+}
+.lc-wb-b[data-jump] > svg {
+  visibility: hidden;
+}
+.lc-app .lc-wb-b[data-jump]::after {
+  right: 50%;
+  translate: 50% -50%;
+}
+.lc-app .lc-rail-b[data-jump]::after {
+  right: auto;
+  left: calc(50% + 6px);
+  z-index: 1;
+}
+/* A menu's row says its key at the row's end. */
+.lc-hintable[data-jump]::after {
+  right: 10px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-wb,
+  .lc-rail,
+  .lc-rail-b,
+  .lc-rail-b > svg,
+  .lc-rail-mark,
+  .lc-list,
+  .lc-app :is(.lc-top, .ld-bar) {
+    transition: none;
+  }
+}

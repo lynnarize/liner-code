@@ -139,7 +139,7 @@ test("An opened Ran step doesn't say again the command its row shows, unless the
   assert.match(row, /\{inputShown\(t, s\.target\) && <pre className="lc-pre">\{t\.input\}<\/pre>\}/);
 });
 
-test("An error sets what to type as code and can be copied; Try again stays out, as thread.tryAgain doesn't send the failed message again (CHAT-28)", () => {
+test("An error sets what to type as code and can be copied; Try again stays out of it (CHAT-28)", () => {
   const said = (m: string) => errorRuns(m).map((r) => (r.code ? `[${r.text}]` : r.text)).join("");
   assert.equal(said("Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login with CLAUDE_CONFIG_DIR=~/.claude-work in a terminal, then send your message again."), "Claude Code couldn't sign in. Sign in to Claude Code again: run [claude auth login] with [CLAUDE_CONFIG_DIR=~/.claude-work] in a terminal, then send your message again.");
   assert.equal(said("Run gh auth login, then try again."), "Run [gh auth login], then try again.");
@@ -153,7 +153,9 @@ test("An error sets what to type as code and can be copied; Try again stays out,
   assert.match(box, /r\.code \? <code key=\{i\}>\{r\.text\}<\/code>/);
   assert.match(box, /className="lc-ib l-focus" data-size="sm" aria-label="Copy the error"/, "the error has no Copy");
   assert.doesNotMatch(box, /tryAgain/);
-  assert.match(engineSrc("runtime.ts"), /async tryAgain\(threadId: string\) \{\s*(?:if \(this\.mirror\(threadId\)\) throw new Error\(MIRROR\);\s*)?await this\.send\(threadId, CONTINUE\);/, "thread.tryAgain changed: Try again may belong on the error now");
+  // thread.tryAgain sends the failed message again only after a refused sign-in, a lost line or a failure that says nothing of why,
+  // and those have a card of their own over the box with Go on (StopCard.tsx; the last while the tool says it is signed out); after any other error it would say "continue" to a tool that may not have heard.
+  assert.match(engineSrc("runtime.ts"), /const again = \["auth", "network", "unknown"\]\.includes\(t\.problem\?\.kind \?\? ""\) \? this\.givenAgain\(/, "thread.tryAgain changed: Try again may belong on the error now");
   // Both of the chat's errors are drawn by it: a plain one, and a refusal or an overload with its own buttons in its row (board 3).
   // A plain one carries the session's problem when it is the failed turn's error (turn-outcome-words.test.ts).
   assert.equal((tl.match(/<ErrorText message=\{it\.message\} problem=\{it === failed \? problem : undefined\} \/>/g) ?? []).length, 1);
@@ -269,7 +271,10 @@ test("Hover washes in the thread bleed 6 past the column on both sides with the 
 
 test("The changed-files card says its total over several files only, so two \"+3 −1\" never sit a column apart (CHAT-51)", () => {
   const foot = fn(src("Timeline.tsx"), "TurnFoot");
-  assert.match(foot, /\{cp\.files\.length > 1 && <Lines \{\.\.\.sumLines\(cp\.files\)\} \/>\}/);
+  // The total is the last row's since the redesign, which is there only over several files.
+  const all = foot.slice(foot.indexOf("{cp.files.length > 1 &&"));
+  assert.ok(all.startsWith("{cp.files.length > 1 &&") && all.includes("<Lines {...sumLines(cp.files)} />"));
+  assert.doesNotMatch(foot.slice(0, foot.indexOf("{cp.files.length > 1 &&")), /sumLines/, "the total shows over one file too");
 });
 
 test("The error card is at the chat's cards' 20 corner, 12 by 16 in, in the answers' 14/22 (CHAT-53, One card)", () => {

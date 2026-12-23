@@ -53,11 +53,15 @@ test("A bot and its tasks are saved, told to the app, and there after a restart;
   assert.deepEqual(new Store(h).bots, []);
 });
 
-test("A bot's chat is held at Read only and is never archived, settled, snoozed, pinned or grouped, whatever is put", () => {
+// It was never pinned either, before a bot's pin became its chat's (the Bots list's pinned faces); a group chat's and a seat's still go.
+test("A bot's chat is held at Read only and is never archived, settled, snoozed or grouped, whatever is put, and keeps only its pin", () => {
   const s = new Store(home());
   const t = s.putThread(thread({ bot: "b1", access: "full", archived: true, archivedAt: 5, done: true, snoozedUntil: 9, pinned: true, group: "g", wake: { kind: "reply", pr: 1 } }));
   assert.equal(t.access, "read");
-  for (const k of ["archived", "archivedAt", "done", "snoozedUntil", "pinned", "group", "wake"] as const) assert.equal(t[k], undefined, k);
+  for (const k of ["archived", "archivedAt", "done", "snoozedUntil", "group", "wake"] as const) assert.equal(t[k], undefined, k);
+  assert.equal(t.pinned, true);
+  assert.equal(s.putThread(thread({ id: "r", bot: "b1", room: "g1", pinned: true })).pinned, undefined, "a group chat");
+  assert.equal(s.putThread(thread({ id: "e", bot: "b1", seat: "g1", pinned: true })).pinned, undefined, "a seat");
   s.patchThread("t", { archived: true, access: "auto" });
   assert.equal(s.thread("t").archived, undefined);
   assert.equal(s.thread("t").archivedAt, undefined);

@@ -12,6 +12,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode }
 import { StreamedMarkdown } from "@liner/pro/ai-kit/streamed";
 import type { Bot, Item } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
+import { useFreshPress } from "../fresh-press";
 import { rpc, threadOf, useEngine } from "../engine";
 import { I, StateMark } from "../icons";
 import { Lines } from "../ui";
@@ -23,6 +24,7 @@ import { clockOf, commandLine, routineIcon, waitWords, whenWords, type WakeLabel
 import { onWords, serverName } from "./server-words";
 import { appZone } from "./zone";
 import { PushedLine } from "./BotWork";
+import { FactsLine } from "./Safety";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const open = (id: string) => window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id } }));
@@ -123,7 +125,7 @@ const CUT_PX = 184;
   What came back from the work, put in the chat once: its head says it came from the work, never a message of yours. In a group
   chat (`who`) it says whose work it was, the face and name of the bot that did it or the helper's logo and "Helper".
 */
-export function ResultCard({ it, who }: { it: Extract<Item, { kind: "result" }>; who?: { mark: ReactNode; name: string } }) {
+export function ResultCard({ it, who, bot }: { it: Extract<Item, { kind: "result" }>; /** Whose chat it is in, for a second look at what Liner saw. */ bot?: Bot; who?: { mark: ReactNode; name: string } }) {
   const threadId = useEngine((s) => s.botTasks.find((t) => t.id === it.taskId)?.threadId);
   const there = useEngine((s) => Boolean(threadId && threadOf(s, threadId)));
   const [all, setAll] = useState(false);
@@ -165,6 +167,7 @@ export function ResultCard({ it, who }: { it: Extract<Item, { kind: "result" }>;
           )}
         </div>
       )}
+      {it.facts && it.facts.length > 0 && <FactsLine facts={it.facts} threadId={threadId} bot={bot} item={it.id} />}
       {(it.files || there) && (
         <div className="lc-bc-rf">
           {it.files && it.files.count > 0 && (
@@ -192,6 +195,7 @@ export function BotChange({ it, botId, newestJob }: { it: Extract<Item, { kind: 
   const [busy, setBusy] = useState(false);
   // The job's Undo stands while the bot still has what it said before, and this is its newest change.
   const lastJob = newestJob;
+  if (it.what === "name") return <p className="lc-bk-line">Renamed to {it.after}</p>;
   const canUndo = !it.undone && Boolean(bot) && !bot?.retired && (it.what === "memory" || (Boolean(bot?.jobBefore !== undefined) && lastJob === it.id));
   const undo = () => {
     if (!bot) return;
@@ -284,6 +288,7 @@ export function RoutineOffer({ it, threadId, bot }: { it: Extract<Item, { kind: 
   const project = useEngine((s) => (it.draft.projectId ? s.projects.find((p) => p.id === it.draft.projectId)?.name : undefined));
   const runsOn = useEngine((s) => serverName(s));
   const [busy, setBusy] = useState(false);
+  const fresh = useFreshPress(it.id);
   const d = it.draft;
   const Icon = routineIcon(d.when) === "eye" ? I.eye : I.clock;
   const answer = (yes: boolean) => {
@@ -294,7 +299,7 @@ export function RoutineOffer({ it, threadId, bot }: { it: Extract<Item, { kind: 
       .finally(() => setBusy(false));
   };
   return (
-    <section className="lc-ccard lc-bc-offer" aria-label={`${bot?.name ?? "It"} offers a routine: ${d.title}`}>
+    <section {...fresh} className="lc-ccard lc-bc-offer" aria-label={`${bot?.name ?? "It"} offers a routine: ${d.title}`}>
       <div className="lc-bc-rh">
         <Icon size={14} className="lc-ccard-ic" />
         <span className="lc-bc-rk">{bot?.name ?? "It"} offers a routine</span>

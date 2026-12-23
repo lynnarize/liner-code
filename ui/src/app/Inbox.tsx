@@ -1,7 +1,11 @@
 /*
-  Inbox (board Main, idea A, approved 2026-12-11): the Pull requests and Issues pages in one, from the tray at the sidebar's
-  foot or ⌘K. The head: Inbox, All · Pull requests · Issues with their counts, GitHub and Linear when both bring something,
-  which ones (Open, Merged, Closed, All), Look again and Mark all as read. Beside it the list: the search field (words,
+  Inbox (board SInbox, 2026-12-22; the Pull requests and Issues part from idea A, 2026-12-11), from the tray or ⌘K: one list of
+  everything that waits for you. Its tabs: All, Needs you, Ready, From bots, Pull requests, Issues, each with how many wait in
+  it and there only while it has something (All always). The first four are one column of rows with their answers in them
+  (InboxWaits.tsx, over inbox-list.ts), and hold of the pull requests and issues only a review asked of you and an issue
+  assigned to you; ··· opens the two lists whether or not anything in them waits.
+  Pull requests and Issues are a list with the picked one beside it. The head then holds GitHub and Linear when both bring something,
+  which ones (Open, Merged, Closed, All), Look again and Mark all as read. The list: the search field (words,
   "#42", "label:bug", "author:mara", is:draft, is:mine), the project and the sort, then two groups, Needs you (a review
   asked of you, an issue assigned to you) and Everything else. A row: its host's logo, "Pull request · foreshore #131",
   its age and a blue dot while unread, the title, and its tags. Picking one opens it in the detail beside the list: where
@@ -19,6 +23,7 @@ import { toast } from "@liner/components/toast/toast";
 import { openSession } from "./Addon";
 import { bridge } from "./bridge";
 import { rpc, useEngine } from "./engine";
+import { useThere } from "./bots/server-bots";
 import { I, N } from "./icons";
 import { isSampleProject, listedProjects, plural, since } from "./model";
 import { ScmIcon } from "./scm-icons";
@@ -29,10 +34,11 @@ import { keepIssues, keepPrs, knownPrTitle, markInboxSeen, markRead, useReadMark
 import { Body, ChoiceChip, copyLink, FindingRow, GroupHead, Label, ListEmpty, ListNote, listKeys, pageKeys, SecurityLine, sessionOnIssue, sessionOnPr, Toolbar, Unavailable, useFindings, useScanStatus, Who, type Choice } from "./worklists-parts";
 import { ChecksCard, OverCard, OverFacts, OverHead, type OverFact } from "./PrOver";
 import { checksOfInbox, inboxIssueFacts, inboxPrFacts, type FactSaid } from "./pr-over.ts";
+import { emptyWords, inboxRows, inTab, shownTabs, TAB_NAME, tabCounts, worthSaying, type InboxTab } from "./inbox-list.ts";
+import { markWaitsRead, useAwayRow, WaitList } from "./InboxWaits";
 import "./pr-over.css";
 import "./inbox.css";
 
-type Kind = "all" | "pr" | "issue";
 type Shown = "open" | "merged" | "closed" | "all";
 type Source = "github" | "linear";
 const STATES: Choice<Shown>[] = [
@@ -55,7 +61,10 @@ const drafts = new Map<string, string>();
 
 /** `pick`: a row to open as the page comes up (an Inbox key, "pr:<project>#131"); `tab`: the kind it opens on. */
 export function Inbox({ sidebar, onSidebar, pick, tab }: { sidebar: boolean; onSidebar: () => void; pick?: string; tab?: "pr" | "issue" }) {
-  const [kind, setKind] = useState<Kind>(tab ?? "all");
+  const [on, setOn] = useState<InboxTab>(tab ?? (pick ? (pick.startsWith("issue:") ? "issue" : "pr") : "all"));
+  // Pull requests and Issues are the list with its detail beside it; the other tabs are the one column of what waits.
+  const listing = on === "pr" || on === "issue";
+  const kind = on === "issue" ? "issue" : "pr";
   const [source, setSource] = useState<Source | "">("");
   const [shown, setShown] = useState<Shown>("open");
   const [q, setQ] = useState("");
@@ -72,6 +81,8 @@ export function Inbox({ sidebar, onSidebar, pick, tab }: { sidebar: boolean; onS
   const [asked, setAsked] = useState<string | undefined>(pick);
   const field = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  // Everything that is open, as last read: what waits for you is found in it, whatever the lists show now.
+  const [work, setWork] = useState<{ pr: InboxItem[]; issue: InboxItem[] }>({ pr: [], issue: [] });
   const every = useEngine((s) => scmSettings(s.settings).worklistRefresh);
   const settings = useEngine((s) => s.settings);
   const projects = useEngine((s) => s.projects);
@@ -94,6 +105,8 @@ export function Inbox({ sidebar, onSidebar, pick, tab }: { sidebar: boolean; onS
     Promise.allSettled([rpc("worklists.prs", { ...query, ...more }), wantIssues ? rpc("worklists.issues", { ...query, ...more }) : Promise.resolve({ items: [], unavailable: [], at: Date.now() } as WorklistResult<IssueItem>)])
       .then(([p, i]) => {
         if (!live) return;
+        const whole = shown === "open" && !project;
+        if (whole) setWork((w) => ({ pr: p.status === "fulfilled" ? p.value.items.map(inboxPr) : w.pr, issue: i.status === "fulfilled" ? i.value.items.map(inboxIssue) : w.issue }));
         if (p.status === "fulfilled") (setPrs(p.value), keepPrs(p.value.items, query));
         if (i.status === "fulfilled") (setIssues(i.value), wantIssues && keepIssues(i.value.items, query));
         const why = [p, i].find((r) => r.status === "rejected") as PromiseRejectedResult | undefined;
@@ -117,9 +130,11 @@ export function Inbox({ sidebar, onSidebar, pick, tab }: { sidebar: boolean; onS
     const on = (e: KeyboardEvent) => {
       const typing = (e.target as HTMLElement)?.closest?.("input, textarea, [contenteditable='true'], .xterm");
       if ((e.key === "/" && !typing && !e.metaKey && !e.ctrlKey) || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f" && !e.shiftKey)) {
+        // The rows that wait have no search of their own.
+        if (!field.current) return;
         e.preventDefault();
-        field.current?.focus();
-        field.current?.select();
+        field.current.focus();
+        field.current.select();
       }
     };
     window.addEventListener("keydown", on);
@@ -128,7 +143,7 @@ export function Inbox({ sidebar, onSidebar, pick, tab }: { sidebar: boolean; onS
 
   const loaded = prs !== null && issues !== null;
   const all = useMemo(() => [...(prs?.items ?? []).map(inboxPr), ...(issues?.items ?? []).map(inboxIssue)], [prs, issues]);
-  // GitHub and Linear as filters only when both bring something: the hosts you have on, as far as the lists show them.
+  // GitHub and Linear as filters only when both bring something: the hosts you have on, as far as the lists show them. Issues alone: Linear has no pull requests.
   const sources = useMemo(() => {
     const has = new Set(all.map(sourceOf));
     if (issues?.unavailable.some((u) => u.projectId === "linear")) has.add("linear");
@@ -137,11 +152,10 @@ export function Inbox({ sidebar, onSidebar, pick, tab }: { sidebar: boolean; onS
     if (has.has("linear") && trackerOn(settings, "linear")) on.push("linear");
     return on;
   }, [all, issues, settings]);
-  const from = sources.length > 1 ? source : "";
+  const from = kind === "issue" && sources.length > 1 ? source : "";
   const search = useMemo(() => parseSearch(q), [q]);
   const matched = useMemo(() => all.filter((it) => (!from || sourceOf(it) === from) && inboxMatches(it, search)), [all, from, search]);
-  const counts = { all: matched.length, pr: matched.filter((i) => i.kind === "pr").length, issue: matched.filter((i) => i.kind === "issue").length };
-  const items = useMemo(() => matched.filter((i) => kind === "all" || i.kind === kind), [matched, kind]);
+  const items = useMemo(() => matched.filter((i) => i.kind === kind), [matched, kind]);
   const groups = useMemo(() => groupInbox(items, sort), [items, sort]);
   // A pull request names its repository, and its project too where that project holds several (prWhere).
   const where = useMemo(() => prWhere(prs?.items ?? [], new Map(projects.map((p) => [p.id, p.name]))), [prs, projects]);
@@ -167,15 +181,34 @@ export function Inbox({ sidebar, onSidebar, pick, tab }: { sidebar: boolean; onS
     // The keyboard goes back to the row it came from.
     if (at) window.setTimeout(() => list.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(at)}"]`)?.focus({ preventScroll: true }));
   };
-  const openKey = (key: string) => (setAsked(key), setOpen(key));
+  const openKey = (key: string, tab: "pr" | "issue" = "pr") => (setOn(tab), setAsked(key), setOpen(key));
   // Merged from here: shown merged at once, then the lists are read again (the engine let go of its kept one).
   const merged = (p: PrItem) => {
     setPrs((d) => d && { ...d, items: d.items.map((x) => (x.projectId === p.projectId && x.number === p.number ? { ...x, state: "merged" as const } : x)) });
     setAgain((n) => n + 1);
   };
-  const noun = kind === "pr" ? "pull request" : kind === "issue" ? "issue" : "pull request or issue";
-  const nouns = kind === "pr" ? "pull requests" : kind === "issue" ? "issues" : "pull requests or issues";
+  const noun = kind === "pr" ? "pull request" : "issue";
+  const nouns = kind === "pr" ? "pull requests" : "issues";
   const unavailable = [...(prs?.unavailable ?? []), ...(issues?.unavailable ?? []).filter((u) => !(prs?.unavailable ?? []).some((x) => x.projectId === u.projectId))];
+
+  // What waits for you, from the engine's state, the open pull requests and issues, and the last time away.
+  const threads = useEngine((s) => s.threads);
+  const chats = useEngine((s) => s.chats);
+  const bots = useEngine((s) => s.bots);
+  const botTasks = useEngine((s) => s.botTasks);
+  const botPlans = useEngine((s) => s.botPlans);
+  const botTalks = useEngine((s) => s.botTalks);
+  const botRoutines = useEngine((s) => s.botRoutines);
+  const botGroups = useEngine((s) => s.botGroups);
+  const away = useAwayRow();
+  const there = useThere();
+  const waits = useMemo(() => inboxRows({ threads, chats, bots, botTasks, botPlans, botTalks, botRoutines, botGroups, there }, { work: [...work.pr, ...work.issue], read, away }), [threads, chats, bots, botTasks, botPlans, botTalks, botRoutines, botGroups, there, work, read, away]);
+  const counts = useMemo(() => tabCounts(waits), [waits]);
+  const tabs = shownTabs(counts, { pr: work.pr.length > 0 || worthSaying(prs?.unavailable ?? []), issue: work.issue.length > 0 || worthSaying(issues?.unavailable ?? []) }, on);
+  const shownWaits = useMemo(() => inTab(waits, on), [waits, on]);
+  const go = (t: InboxTab) => t !== on && (setOn(t), setOpen(null), setAsked(undefined));
+  const unreadWaits = shownWaits.some((r) => !r.seen && r.tab !== "needs");
+  const readWaits = () => (markWaitsRead(shownWaits), markRead(shownWaits.flatMap((r) => (r.item ? [r.item] : []))));
 
   return (
     <div className="lc-apppage lc-ibx" onKeyDown={(e) => pageKeys(e, Boolean(picked), close)}>
@@ -183,18 +216,8 @@ export function Inbox({ sidebar, onSidebar, pick, tab }: { sidebar: boolean; onS
         {!sidebar && <ShowSidebar onShow={onSidebar} />}
         <N.inbox size={16} className="lc-ibx-headmark" />
         <h1 className="lc-phead-t">Inbox</h1>
-        <Segmented
-          size="sm"
-          aria-label="Which kind"
-          value={kind}
-          onValueChange={setKind}
-          options={[
-            { value: "all", label: "All", count: loaded ? counts.all : undefined },
-            { value: "pr", label: "Pull requests", count: loaded ? counts.pr : undefined },
-            { value: "issue", label: "Issues", count: loaded ? counts.issue : undefined },
-          ]}
-        />
-        {sources.length > 1 && (
+        {!listing && counts.all > 0 && <span className="lc-phead-n">{counts.all} new</span>}
+        {kind === "issue" && listing && sources.length > 1 && (
           <span className="lc-ibx-srcs" role="group" aria-label="From">
             {sources.map((s) => (
               <button key={s} type="button" className="lc-ibx-src l-focus" aria-pressed={from === s} title={from === s ? "Show every host again" : `Only ${s === "github" ? "GitHub" : "Linear"}'s`} onClick={() => setSource(from === s ? "" : s)}>
@@ -206,26 +229,52 @@ export function Inbox({ sidebar, onSidebar, pick, tab }: { sidebar: boolean; onS
         )}
         <span className="lc-grow" data-drag />
         <span className="lc-phead-end">
-          <ChoiceChip label="Which ones" value={shown} choices={STATES} onPick={setShown} width={180} />
-          <button type="button" className="lc-ib lc-wl-ib l-focus" aria-label={looking ? "Looking again" : "Look again"} title="Look again" disabled={looking} onClick={() => ((lookFresh.current = true), setAgain((n) => n + 1))}>
-            <I.refresh size={16} className={looking ? "lc-wl-spin" : undefined} />
-          </button>
-          <button type="button" className="lc-btn" data-kind="plain" data-size="sm" disabled={!items.some((i) => isUnread(i, read))} onClick={() => markRead(items)}>
-            <I.check size={14} />
-            Mark all as read
-          </button>
+          {listing ? (
+            <>
+              <ChoiceChip label="Which ones" value={shown} choices={STATES} onPick={setShown} width={180} />
+              <button type="button" className="lc-ib lc-wl-ib l-focus" aria-label={looking ? "Looking again" : "Look again"} title="Look again" disabled={looking} onClick={() => ((lookFresh.current = true), setAgain((n) => n + 1))}>
+                <I.refresh size={16} className={looking ? "lc-wl-spin" : undefined} />
+              </button>
+              <button type="button" className="lc-btn" data-kind="plain" data-size="sm" disabled={!items.some((i) => isUnread(i, read))} onClick={() => markRead(items)}>
+                <I.check size={14} />
+                Mark all as read
+              </button>
+            </>
+          ) : (
+            <button type="button" className="lc-btn" data-kind="plain" data-size="sm" disabled={!unreadWaits} title="What asks you something still asks" onClick={readWaits}>
+              <I.check size={14} />
+              Mark all as read
+            </button>
+          )}
+          <Pop label="More" menu align="end" width={220} triggerClass="lc-ib lc-wl-ib" trigger={<I.more size={16} />}>
+            {(close) => (
+              <div className="lc-sb-menu">
+                <Row title="Pull requests" icon={<I.pr size={14} />} keepIcon on={on === "pr"} onPick={() => (close(), go("pr"))} />
+                <Row title="Issues" icon={<I.issue size={14} />} keepIcon on={on === "issue"} onPick={() => (close(), go("issue"))} />
+              </div>
+            )}
+          </Pop>
         </span>
       </header>
-      <div className="lc-ibx-body">
+      <Tabs tabs={tabs} counts={counts} on={on} onTab={go} />
+      {!listing ? (
+        <div className="lc-iw" role="tabpanel" aria-label={TAB_NAME[on]}>
+          <div className="lc-iw-in">
+            {counts[on] === 0 && <p className="lc-iw-none">{emptyWords(on)}</p>}
+            {shownWaits.length > 0 && <WaitList key={on} rows={shownWaits} view={away?.view} onItem={(key, tab) => openKey(key, tab)} />}
+          </div>
+        </div>
+      ) : (
+      <div className="lc-ibx-body" role="tabpanel" aria-label={TAB_NAME[on]}>
         <div className="lc-ibx-list">
           <Toolbar field={field} q={q} onQ={setQ} placeholder="Search, or #42, label:bug, author:mara" project={project} onProject={setProject} sort={sort} sorts={INBOX_SORTS} onSort={setSort} filters={FILTERS} />
           <div ref={list} className="lc-wl-list" onKeyDown={listKeys}>
             {failed ? (
               <ListNote>{failed}</ListNote>
             ) : !loaded ? (
-              <ListNote shimmer>Asking for your pull requests and issues</ListNote>
+              <ListNote shimmer>Asking for your {nouns}</ListNote>
             ) : groups.length === 0 ? (
-              <ListEmpty {...listEmptyWords({ noun, nouns, query: q, total: all.filter((i) => kind === "all" || i.kind === kind).length, state: shown, project: Boolean(project), unread: unavailable.length > 0, from: "Pull requests from your projects on GitHub show here, and issues from GitHub and from Linear once you add its key in Settings › Source control." })} onClear={q.trim() ? clear : undefined} />
+              <ListEmpty {...listEmptyWords({ noun, nouns, query: q, total: all.filter((i) => i.kind === kind).length, state: shown, project: Boolean(project), unread: unavailable.length > 0, from: kind === "pr" ? "Pull requests from your projects on GitHub show here." : "Issues from GitHub show here, and from Linear once you add its key in Settings › Source control." })} onClear={q.trim() ? clear : undefined} />
             ) : (
               groups.map((g) => (
                 <section key={g.id} className="lc-wl-sec" aria-label={g.name}>
@@ -247,10 +296,33 @@ export function Inbox({ sidebar, onSidebar, pick, tab }: { sidebar: boolean; onS
           )
         ) : (
           <div className="lc-ibx-det lc-ibx-none">
-            <p className="lc-quiet">{loaded && all.length ? "Pick one to read it here, and to answer it." : ""}</p>
+            <p className="lc-quiet">{loaded && items.length ? "Pick one to read it here, and to answer it." : ""}</p>
           </div>
         )}
       </div>
+      )}
+    </div>
+  );
+}
+
+/** The tabs over the list, on its column's edge: each with how many wait in it. ← and → move through them, as a tab list's do. */
+function Tabs({ tabs, counts, on, onTab }: { tabs: InboxTab[]; counts: Record<InboxTab, number>; on: InboxTab; onTab: (t: InboxTab) => void }) {
+  const move = (e: React.KeyboardEvent<HTMLElement>) => {
+    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    const to = step ? tabs[(tabs.indexOf(on) + step + tabs.length) % tabs.length] : e.key === "Home" ? tabs[0] : e.key === "End" ? tabs[tabs.length - 1] : undefined;
+    if (!to) return;
+    e.preventDefault();
+    onTab(to);
+    e.currentTarget.querySelector<HTMLElement>(`[data-tab="${to}"]`)?.focus();
+  };
+  return (
+    <div className="lc-iw-tabs" role="tablist" aria-label="What waits for you" onKeyDown={move}>
+      {tabs.map((t) => (
+        <button key={t} type="button" role="tab" data-tab={t} aria-selected={t === on} tabIndex={t === on ? 0 : -1} className="lc-iw-tab l-focus" onClick={() => onTab(t)}>
+          <span className="lc-iw-tn" data-n={TAB_NAME[t]}>{TAB_NAME[t]}</span>
+          {counts[t] > 0 && <span className="l-num">{counts[t]}</span>}
+        </button>
+      ))}
     </div>
   );
 }

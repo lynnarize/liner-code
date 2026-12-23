@@ -1,0 +1,1171 @@
+/* A bot's page: its chat's top row and cards (BotChat.tsx, BotCards.tsx), its profile (BotPage.tsx), the first-time page
+   (MainSetup.tsx) and Settings › Bots (BotDefaults.tsx). It comes after bots.css, and holds only for a bot's own chat
+   (.lc-onebot), so a group chat keeps what it has. Every card is the app's one card: a hair of a ring, corners of 16, rows
+   apart by a hairline. */
+
+.lc-onebot,
+.lc-mainsetup,
+.lc-botdefs {
+  --lc-bk-hair: linear-gradient(var(--lc-hair) 0 0);
+  --lc-bk-amber: color-mix(in oklab, var(--l-warn) 60%, transparent);
+}
+.lc-onebot[data-page] .lc-bc-body {
+  grid-template-columns: minmax(0px, 1fr) 340px;
+}
+@container lc-session (max-width: 760px) {
+  .lc-onebot[data-page] .lc-bc-body {
+    grid-template-columns: minmax(0px, 1fr) 0px;
+  }
+  .lc-onebot .lc-bc-body > .lc-botpage {
+    width: min(340px, 100%);
+  }
+}
+
+/* ---------- The top row: the pill in the middle whatever stands at its sides ---------- */
+.lc-onebot .lc-bc-top {
+  display: grid;
+  grid-template-columns: minmax(0px, 1fr) auto minmax(0px, 1fr);
+}
+/* The same at both ends, or the name stands off the middle the talk under it keeps. */
+.lc-app .lc-onebot .lc-thread > .lc-bc-top {
+  padding-inline: 10px;
+}
+.lc-bc-side {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.lc-bc-side[data-end] {
+  justify-content: flex-end;
+}
+.lc-onebot {
+  --lc-bot-b1: rgb(24 24 27 / 0.058);
+}
+[data-theme="dark"] .lc-onebot {
+  --lc-bot-b1: rgb(255 255 255 / 0.075);
+}
+.lc-onebot .lc-bc-pill {
+  height: 36px;
+  margin-top: 0;
+  box-shadow:
+    0 0 0 0.5px var(--lc-pill-ring),
+    0 1px 2px rgb(0 0 0 / 0.05);
+}
+.lc-onebot .lc-bc-pill[aria-expanded="true"] .lc-bc-pc {
+  rotate: none;
+}
+/* ---------- The talk itself (the owner, 2026-12-23): bubbles of 560 at most in a column of 750, lines of 22, what one of you says
+   close together, and the name, the column and the box on one middle line ---------- */
+.lc-onebot {
+  --lc-line-chat: 22px;
+  --lc-bk-wide: min(560px, 80%);
+}
+/* Room for the scrollbar at both sides, so one that takes room (a mouse's) doesn't push the talk off the middle. */
+.lc-onebot .lc-stage > .lc-scroll {
+  scrollbar-gutter: stable both-edges;
+}
+.lc-onebot .lc-scroll-in {
+  max-width: 786px;
+}
+/* The box stands 9 out from the column at each side, as its corners are rounder than a bubble's. */
+.lc-onebot .lc-compose {
+  max-width: 796px;
+}
+.lc-onebot .lc-tl {
+  gap: 4px;
+}
+.lc-onebot .lc-blk:has(> .lc-bc-you) + .lc-blk:not(:has(> .lc-bc-you)),
+.lc-onebot .lc-blk:not(:has(> .lc-bc-you)) + .lc-blk:has(> .lc-bc-you),
+.lc-onebot .lc-blk:has(> .lc-bc-say) + .lc-blk:not(:has(> .lc-bc-say, > .lc-bc-you)),
+.lc-onebot .lc-blk:not(:has(> .lc-bc-say, > .lc-bc-you)) + .lc-blk:has(> .lc-bc-say) {
+  margin-top: 8px;
+}
+/* What you say next starts a turn of its own, whose first block has no block before it to be told apart from. */
+.lc-onebot .lc-turn + .lc-turn > .lc-blk:first-child {
+  margin-top: 8px;
+}
+.lc-onebot .lc-bc-yb,
+.lc-onebot .lc-bc-b1 {
+  max-width: var(--lc-bk-wide);
+  padding: 8px 14px;
+  border-radius: 19px;
+}
+/* What it writes is set as a message, not as a page: paragraphs and lists close together, and a list whose rows are paragraphs of
+   their own (a blank line between them) no further apart than any other. */
+.lc-onebot .lc-bc-b1,
+.lc-onebot .lc-bc-b1 :is(ul, ol) {
+  gap: 0;
+}
+.lc-onebot .lc-bc-b1 :where(p, ul, ol) {
+  margin: 0;
+}
+.lc-onebot .lc-bc-b1 > * + * {
+  margin-top: 6px;
+}
+.lc-onebot .lc-bc-b1 > p + :is(ul, ol) {
+  margin-top: 4px;
+}
+.lc-onebot .lc-bc-b1 :is(ul, ol) {
+  padding-left: 20px;
+}
+.lc-onebot .lc-bc-b1 li {
+  margin: 0;
+}
+.lc-onebot .lc-bc-b1 :is(li + li, li > * + :is(p, ul, ol)) {
+  margin-top: 4px;
+}
+/* When it was said: over the first message, and again after a quiet hour (BotChat.tsx). */
+.lc-onebot .lc-bc-day {
+  margin: 20px 0;
+}
+.lc-onebot .lc-blk:first-child .lc-bc-day {
+  margin-top: 4px;
+}
+/* The box is one line of 44, with 28 for the + and Send. */
+.lc-onebot .lc-composer[data-box="one"] .lc-card {
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 8px;
+}
+.lc-onebot .lc-composer[data-box="one"] :is(.lc-plus-b, .lc-send) {
+  width: 28px;
+  height: 28px;
+}
+/* Back to the newest: a round arrow over the box, its name for a screen reader and in its tooltip. */
+.lc-onebot .lc-jump {
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+}
+.lc-bc-fresh > span {
+  max-width: 380px;
+}
+.lc-bc-fresh > .lc-bc-fresh-b {
+  display: flex;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+/* ---------- The chat's cards (BotCards.tsx) ---------- */
+.lc-bk {
+  width: var(--lc-bk-wide, 84%);
+  box-sizing: border-box;
+  border-radius: 16px;
+  background: var(--lc-card);
+  box-shadow: var(--lc-card-ring);
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink);
+}
+@container lc-session (max-width: 520px) {
+  .lc-bk {
+    width: 100%;
+  }
+}
+/* It waits for you. */
+.lc-bk[data-now] {
+  box-shadow:
+    0 0 0 1px var(--lc-bk-amber),
+    0 2px 8px rgb(0 0 0 / 0.04);
+}
+.lc-bk-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 14px;
+  color: var(--l-ink-3);
+}
+.lc-bk-h > svg {
+  flex: none;
+}
+.lc-bk-p {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-bk-row {
+  display: flow-root;
+}
+.lc-bk-row,
+.lc-bk-draft {
+  padding: 0 14px;
+  background: var(--lc-bk-hair) center top / 100% 0.5px no-repeat;
+}
+.lc-bk-l {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+}
+.lc-bk-go {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 40px;
+  margin: 0 -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+button.lc-bk-go {
+  cursor: pointer;
+}
+button.lc-bk-go:hover .lc-bk-t {
+  text-decoration: underline;
+  text-decoration-color: var(--l-ink-4);
+  text-underline-offset: 3px;
+}
+.lc-bk-k {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+}
+.lc-bk-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-bk-m {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--l-ink-3);
+}
+.lc-bk-s {
+  margin: -6px 0 10px 30px;
+  font-size: var(--lc-t-meta);
+  line-height: 16px;
+  color: var(--l-ink-3);
+}
+.lc-bk-s + .lc-bk-s {
+  margin-top: -6px;
+}
+.lc-bk-s[data-tone="warn"] {
+  color: var(--l-warn-text);
+}
+.lc-bk-team > .lc-bk-s {
+  margin: 0;
+  padding: 10px 14px 0;
+  background: var(--lc-bk-hair) center top / 100% 0.5px no-repeat;
+}
+.lc-bk-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 2px 0 12px;
+}
+.lc-bk-work .lc-bk-acts {
+  margin: 0 -14px;
+  padding: 10px 14px;
+  background: var(--lc-bk-hair) center top / 100% 0.5px no-repeat;
+}
+.lc-bk-team > .lc-bk-acts {
+  padding: 10px 14px 12px;
+}
+.lc-bk-out {
+  display: block;
+  margin: -4px 0 8px 24px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--lc-r-tag);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+  cursor: pointer;
+}
+.lc-bk-acts > .lc-bk-out {
+  align-self: center;
+  margin: 0;
+}
+.lc-bk-out:hover {
+  color: var(--l-ink);
+}
+
+/* Its question: the answers in rows, each with its letter in the bot's own colour. */
+.lc-bk-q {
+  position: relative;
+  padding: 12px 16px 10px;
+  border-radius: 18px;
+}
+.lc-bk-ask {
+  margin: 0 0 6px;
+  padding-right: 48px;
+  font-size: var(--lc-text-chat);
+  line-height: var(--lc-line-chat);
+}
+/* Answered, the question steps back and what you picked stays in ink. */
+.lc-bk-q:not([data-now]) > .lc-bk-ask {
+  color: var(--l-ink-3);
+}
+.lc-bk-opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% + 16px);
+  min-height: 38px;
+  box-sizing: border-box;
+  margin: 0 -8px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-text-chat);
+  color: var(--l-ink);
+  text-align: left;
+}
+button.lc-bk-opt {
+  cursor: pointer;
+}
+button.lc-bk-opt:hover:not(:disabled) {
+  background: var(--l-wash);
+}
+.lc-bk-ltr {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--lc-r-tag);
+  background: var(--lc-bot-tint, var(--l-ink));
+  color: var(--lc-bot-mark, #fff);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 22px;
+  text-align: center;
+}
+/* Your own answer: the last row, a line to type in, lit as a row while the caret is in it. */
+label.lc-bk-own {
+  cursor: text;
+}
+label.lc-bk-own:is(:hover, :focus-within) {
+  background: var(--l-wash);
+}
+.lc-bk-own-in {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  font: inherit;
+  color: var(--l-ink);
+}
+.lc-bk-own-in::placeholder {
+  color: var(--l-ink-3);
+}
+.lc-bk-own-go {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--l-ink);
+  color: var(--lc-paper);
+  cursor: pointer;
+}
+.lc-bk-pill-in {
+  width: 180px;
+  outline: none;
+  cursor: text;
+}
+/* The main bot's ink would be lost on a dark card without an edge. */
+[data-theme="dark"] .lc-bk-ltr {
+  box-shadow: 0 0 0 0.5px var(--lc-line2);
+}
+.lc-bk-ol {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lc-bk-rec {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--l-wash-2);
+  font-size: var(--lc-t-tag);
+  color: var(--l-ink-3);
+}
+.lc-bk-n {
+  margin: 4px 0 2px;
+  font-size: var(--lc-t-meta);
+  line-height: 16px;
+  color: var(--l-ink-3);
+}
+/* What its work waits on: what would run, whole, under the answers, and the ways in at the foot. */
+.lc-bk-runs {
+  margin: 4px 0 2px;
+}
+.lc-bk-runs > pre {
+  max-height: 176px;
+  margin: 0 0 4px;
+  padding: 8px 10px;
+  overflow: auto;
+  border-radius: var(--lc-r-row);
+  background: var(--l-wash);
+  color: var(--l-ink);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.lc-bk-runs > .lc-bk-n {
+  overflow-wrap: anywhere;
+}
+.lc-bk-runs > .lc-bk-n[data-tone="warn"] {
+  color: var(--l-warn-text);
+}
+.lc-bk-see {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+.lc-bk-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 -4px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--lc-r-tag);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+  cursor: pointer;
+}
+.lc-bk-link:hover {
+  color: var(--l-ink);
+}
+.lc-bk-link[aria-expanded="true"] > svg {
+  rotate: 90deg;
+}
+/* At the chat's end, after the timeline: as far from what is over it as the chat's own cards are from each other. */
+.lc-bk-asks {
+  margin-top: 12px;
+}
+.lc-bk-asks > .lc-bk-ask {
+  padding-right: 0;
+}
+.lc-bk-skip {
+  position: absolute;
+  top: 13px;
+  right: 10px;
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--lc-r-tag);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+  cursor: pointer;
+}
+.lc-bk-skip:hover {
+  color: var(--l-ink);
+}
+.lc-bk-mine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 8px 32px;
+}
+/* Two questions on one card, each with its answers as pills. */
+.lc-bk-two {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px 14px;
+}
+.lc-bk-two-q > p {
+  margin: 0 0 6px;
+  padding-right: 48px;
+  font-weight: 500;
+}
+.lc-bk-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lc-bk-pill,
+.lc-bk-cp {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  box-shadow: 0 0 0 0.5px var(--lc-pill-ring);
+  font: inherit;
+  color: var(--l-ink-2);
+  cursor: pointer;
+}
+.lc-bk-pill[aria-pressed="true"] {
+  box-shadow: 0 0 0 1.5px var(--l-ink);
+  color: var(--l-ink);
+}
+.lc-bk-pill:not(:disabled):hover {
+  background: var(--l-wash);
+}
+.lc-bk-pill:disabled {
+  cursor: default;
+}
+.lc-bk-said {
+  align-self: center;
+  color: var(--l-ink-2);
+}
+/* A quiet centred line: what came of a card. */
+.lc-bk-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 4px 0;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+}
+.lc-bk-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--lc-r-tag);
+  background: none;
+  font: inherit;
+  color: var(--l-ink-2);
+  cursor: pointer;
+}
+.lc-bk-who:hover {
+  background: var(--l-wash);
+  color: var(--l-ink);
+}
+
+/* The bots your main bot suggests, each with its whole job. */
+.lc-bk-team {
+  width: 92%;
+}
+.lc-bk-draft {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+}
+.lc-bk-draft[data-out] > * {
+  opacity: 0.5;
+}
+.lc-bk-dt {
+  flex: 1;
+  min-width: 0;
+}
+.lc-bk-dh {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+}
+.lc-bk-dh > b {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--lc-t-read);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-bk-draft[data-out] .lc-bk-dh > .lc-ib {
+  opacity: 1;
+}
+.lc-bk-job {
+  margin: 1px 0 0;
+  line-height: 18px;
+  color: var(--l-ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Your projects, each yours to tick. */
+.lc-bk-folders {
+  padding: 12px 14px;
+  border-radius: 18px;
+}
+.lc-bk-fh {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.lc-bk-fi {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--lc-r-card);
+  background: var(--l-wash);
+  color: var(--l-ink-2);
+}
+.lc-bk-ft {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--l-ink-3);
+}
+.lc-bk-ft > b {
+  font-size: var(--lc-text-chat);
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--l-ink);
+}
+.lc-bk-mg {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--l-wash-2);
+  font: inherit;
+  color: var(--l-ink);
+  cursor: pointer;
+}
+.lc-bk-cp {
+  max-width: 100%;
+  box-shadow: 0 0 0 0.5px var(--lc-line2);
+  color: var(--l-ink-3);
+}
+.lc-bk-cp[aria-pressed="true"] {
+  background: var(--l-wash);
+  box-shadow: none;
+  color: var(--l-ink);
+}
+.lc-bk-cp:hover:not(:disabled) {
+  background: var(--l-wash-2);
+}
+.lc-bk-add {
+  box-shadow: none;
+}
+
+/* A main button in a bot's chat, whichever card it is on, and on the first-bot page is ink with paper words, light and dark, as
+   the Inbox's are: the action red is for Send. */
+.lc-onebot .lc-btn[data-kind="ink"],
+.lc-mainsetup .lc-btn[data-kind="ink"] {
+  background: var(--l-ink);
+  color: var(--lc-paper, #fff);
+}
+.lc-onebot .lc-btn[data-kind="ink"]:hover:not(:disabled),
+.lc-mainsetup .lc-btn[data-kind="ink"]:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--l-ink) 88%, var(--lc-paper, #fff));
+}
+/* What came back stands as wide as the cards of what was started. */
+.lc-onebot .lc-bc-res,
+.lc-onebot .lc-bc-offer,
+.lc-onebot .lc-bc-bw {
+  max-width: 92%;
+}
+
+/* ---------- A model as a small chip (PickChip.tsx) ---------- */
+.lc-pick.lc-pc,
+.lc-pick.lc-pf-sel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 210px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: var(--lc-r-tag);
+  background: none;
+  box-shadow: 0 0 0 0.5px var(--lc-line2);
+  font-size: var(--lc-t-ui);
+  font-weight: 400;
+  color: var(--l-ink-2);
+  white-space: nowrap;
+}
+.lc-pick.lc-pc:hover,
+.lc-pick.lc-pf-sel:hover {
+  background: var(--l-wash);
+  color: var(--l-ink);
+}
+.lc-pick.lc-pc[data-lit] {
+  box-shadow: 0 0 0 1.5px var(--l-ink);
+  color: var(--l-ink);
+}
+.lc-pick.lc-pf-sel {
+  box-shadow: none;
+}
+.lc-pc-m {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lc-pc-e,
+.lc-pc > svg,
+.lc-pf-sel > svg {
+  flex: none;
+  color: var(--l-ink-3);
+}
+
+/* ---------- Its profile (BotPage.tsx) ---------- */
+.lc-pf-x,
+.lc-pf-gear {
+  position: absolute;
+  z-index: 2;
+  top: 9px;
+}
+.lc-pf-x {
+  right: 10px;
+}
+.lc-pf-gear {
+  left: 10px;
+}
+.lc-pf-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  padding: 50px 14px 24px;
+  scrollbar-width: thin;
+}
+.lc-pf-who {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding-bottom: 14px;
+  text-align: center;
+}
+.lc-pf-who > h2 {
+  max-width: 100%;
+  margin: 10px 0 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--l-ink);
+  overflow-wrap: anywhere;
+}
+.lc-pf-who > p {
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-pf-tabs {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  padding-bottom: 4px;
+}
+.lc-pf-tab {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+  cursor: pointer;
+}
+.lc-pf-tab:hover {
+  color: var(--l-ink);
+}
+.lc-pf-tab[aria-selected="true"] {
+  background: var(--l-wash-2);
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-pf-h,
+.lc-pf #lc-pf-body .lc-bp-card > .lc-bp-ch {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+  margin: 0;
+  padding: 12px 4px 4px;
+}
+.lc-pf-h > h3,
+.lc-pf #lc-pf-body .lc-bp-ch > h3 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--lc-t-meta);
+  font-weight: 400;
+  color: var(--l-ink-3);
+}
+.lc-pf-hide {
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--lc-r-tag);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+  cursor: pointer;
+}
+.lc-pf-hide:hover {
+  color: var(--l-ink);
+}
+.lc-pf-card,
+.lc-pf #lc-pf-body .lc-bp-card > :not(.lc-bp-ch) {
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--lc-card);
+  box-shadow: var(--lc-card-ring);
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink);
+}
+.lc-pf-row,
+.lc-pf-set {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 4px 14px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+.lc-pf-set {
+  padding-right: 10px;
+}
+.lc-pf-card > :is(.lc-pf-row, .lc-pf-set) + :is(.lc-pf-row, .lc-pf-set) {
+  background: var(--lc-bk-hair) center top / 100% 0.5px no-repeat;
+}
+.lc-pf-row[data-two] {
+  min-height: 52px;
+}
+button.lc-pf-row {
+  cursor: pointer;
+}
+button.lc-pf-row:hover {
+  background-color: var(--l-wash);
+}
+.lc-pf-k {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+}
+/* Nothing there yet: an empty ring where a session's mark goes. */
+.lc-pf-ring {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--l-ink-3);
+}
+.lc-pf-ic {
+  flex: none;
+  color: var(--l-ink-3);
+}
+.lc-pf-tw {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.lc-pf-t {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A long name gives way with "…" and leaves its job a third of the row. */
+.lc-pf-row > .lc-pf-e {
+  flex: 1 1 0;
+  min-width: 33%;
+  overflow: hidden;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-pf-s {
+  overflow: hidden;
+  font-size: var(--lc-t-meta);
+  line-height: 16px;
+  color: var(--l-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-pf-s[data-tone="warn"] {
+  color: var(--l-warn-text);
+}
+/* Whose part of its plan a row is, where its own rows have their tool's mark. */
+.lc-pf-by {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-pf-none,
+.lc-pf-more {
+  color: var(--l-ink-3);
+}
+.lc-pf-empty {
+  margin: 18px 24px;
+  font-size: var(--lc-t-ui);
+  line-height: 19px;
+  color: var(--l-ink-3);
+  text-align: center;
+}
+/* The routines' card is its own (BotRoutines.tsx): in the profile its name stands over it, as every part's does. */
+.lc-pf #lc-pf-body .lc-bp-card {
+  margin: 0;
+  background: none;
+  box-shadow: none;
+}
+.lc-pf #lc-pf-body .lc-bp-card > .lc-bp-rows {
+  padding: 0;
+}
+.lc-pf #lc-pf-body .lc-bp-card > .lc-bp-text {
+  padding: 12px 14px;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+}
+
+/* ---------- The first bot (MainSetup.tsx) ---------- */
+.lc-mainsetup {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+.lc-ms-top {
+  display: grid;
+  grid-template-columns: minmax(0px, 1fr) auto minmax(0px, 1fr);
+  flex: none;
+}
+.lc-ms-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 36px;
+  padding: 0 14px 0 8px;
+  border-radius: 999px;
+  background: var(--lc-pill);
+  box-shadow:
+    0 0 0 0.5px var(--lc-pill-ring),
+    0 1px 2px rgb(0 0 0 / 0.05);
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-ms-in {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+  overflow: hidden auto;
+  padding: 24px 24px 40px;
+  text-align: center;
+}
+.lc-ms-in > * {
+  flex: none;
+}
+.lc-ms-in > :first-child {
+  margin-top: auto;
+}
+.lc-ms-in > :last-child {
+  margin-bottom: auto;
+}
+.lc-ms-in > h1 {
+  margin: 14px 0 6px;
+  font-family: var(--lc-font-name);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 30px;
+  letter-spacing: -0.015em;
+  color: var(--l-ink);
+}
+.lc-ms-in > p {
+  max-width: 440px;
+  margin: 0 0 18px;
+  font-size: var(--lc-t-read);
+  line-height: 21px;
+  color: var(--l-ink-3);
+}
+.lc-ms-card {
+  width: 100%;
+  max-width: 520px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--lc-card);
+  box-shadow: var(--lc-card-ring);
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink);
+  text-align: left;
+}
+.lc-ms-ch {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 14px;
+  color: var(--l-ink-3);
+}
+.lc-ms-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: 6px 14px;
+}
+.lc-ms-row:not(:first-child) {
+  background: var(--lc-bk-hair) center top / 100% 0.5px no-repeat;
+}
+.lc-ms-row > label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  min-height: 36px;
+  cursor: pointer;
+}
+.lc-ms-t {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.lc-ms-t > small {
+  font-size: var(--lc-t-meta);
+  line-height: 16px;
+  color: var(--l-ink-3);
+}
+.lc-ms-t code {
+  font-size: 12px;
+  user-select: text;
+}
+/* The rest of a long list, folded: a row that shows them. */
+.lc-ms-more {
+  gap: 14px;
+  width: 100%;
+  border: 0;
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  text-align: start;
+  color: var(--l-ink-3);
+  cursor: pointer;
+}
+.lc-ms-row .lc-pc {
+  box-shadow: none;
+}
+/* The app's radio in ink: a ring, and a thick one when it is picked. */
+.lc-ms-row input[type="radio"] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  appearance: none;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--l-ink-4);
+  cursor: pointer;
+}
+.lc-ms-row input[type="radio"]:checked {
+  box-shadow: inset 0 0 0 5px var(--l-ink);
+}
+.lc-ms-lives {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 12px;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+}
+.lc-ms-lives > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--lc-r-tag);
+  background: none;
+  font: inherit;
+  color: var(--l-ink);
+  cursor: pointer;
+}
+.lc-ms-lives > button:hover {
+  background: var(--l-wash);
+}
+.lc-ms-wake {
+  height: 38px;
+  margin-top: 20px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--l-ink);
+  font: inherit;
+  font-size: var(--lc-t-read);
+  font-weight: 500;
+  color: var(--lc-paper, #fff);
+  cursor: pointer;
+}
+.lc-ms-wake:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+/* Where the chat's box will be: a drawing of it, that takes nothing. */
+.lc-ms-box {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% - 48px);
+  max-width: 520px;
+  height: 52px;
+  box-sizing: border-box;
+  margin: 0 auto 10px;
+  padding: 0 10px;
+  border-radius: 26px;
+  background: var(--lc-card);
+  box-shadow: var(--lc-card-ring);
+  font-size: var(--lc-text-chat);
+  color: var(--l-ink-3);
+  opacity: 0.55;
+}
+.lc-ms-box > i {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--l-wash-2);
+}
+.lc-ms-box > span {
+  flex: 1;
+}

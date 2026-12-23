@@ -10,6 +10,7 @@
   status alone: the service's own words may echo part of the key.
 */
 import type { Endpoint } from "../../../contracts/src/index.ts";
+import { goSession } from "./opencode-go.ts";
 
 /** What a model is told before an app's own instructions, whichever way it's asked. */
 export const PLAIN_SOUL =
@@ -35,7 +36,7 @@ export async function askEndpoint(e: Endpoint, key: string | undefined, model: s
         : [`${base}/chat/completions`, { model, messages: [{ role: "system", content: o.system }, { role: "user", content: o.prompt }], max_tokens: MAX_OUT, stream: true, stream_options: { include_usage: true } }];
   let r: Response;
   try {
-    r = await fetch(at, { method: "POST", headers: { "content-type": "application/json", accept: "text/event-stream", ...(e.protocol === "anthropic" ? { "anthropic-version": "2023-06-01" } : {}), ...auth }, body: JSON.stringify(body), signal: o.signal, redirect: "error" });
+    r = await fetch(at, { method: "POST", headers: { "content-type": "application/json", accept: "text/event-stream", ...(e.protocol === "anthropic" ? { "anthropic-version": "2023-06-01" } : {}), ...goSession(base, undefined), ...auth }, body: JSON.stringify(body), signal: o.signal, redirect: "error" });
   } catch (err) {
     if (o.signal.aborted) throw new Error("Stopped.");
     throw new Error(`${host} didn't answer${why(err)}`);

@@ -1,4 +1,4 @@
-/* Settings › Environments' rows, the Add environment dialog (AddEnvironment.tsx) and the environments in Home's place chip.
+/* Settings › Computers and devices' rows, the Add a computer pop-up (AddEnvironment.tsx) and the environments in Home's place chip.
    The rows are parts.tsx's (.lc-st-*) and the warnings Liner MCP's (.lc-mcp-*); only what neither has is here. Sizes are
    the app's tokens: the box corner for the dialog, the card corner for the cards in it, the field corner for the field. */
 
@@ -11,7 +11,7 @@
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   min-width: 0;
   margin: -4px 0 -4px -6px;
   padding: 4px 6px;
@@ -39,6 +39,11 @@
   font-size: var(--lc-t-meta);
   color: var(--l-ink-2);
   white-space: nowrap;
+}
+
+.lc-env-go {
+  flex: none;
+  color: var(--l-ink-4);
 }
 
 /* The dialog: 600 at most, the box corner, a 44 head row with its name and what it is for, a rule, then the body. */
@@ -83,49 +88,31 @@
   overflow: auto;
 }
 
-/* The two ways, side by side: the one picked ringed in ink on a faint fill. */
-.lc-env-ways {
+/* Add a computer: narrower than the other pop-ups with this body, its name a size up and no rule under it, as it has the two
+   ways right there. */
+.lc-sheet.lc-add-dlg {
+  width: min(520px, calc(100vw - 32px));
+}
+.lc-add-dlg .lc-env-head {
+  height: 52px;
+  padding: 0 12px 0 20px;
+  box-shadow: none;
+}
+.lc-add-dlg .lc-env-head h2 {
+  font-size: var(--lc-t-title);
+}
+.lc-add-dlg .lc-env-body {
+  padding: 4px 20px 18px;
+}
+/* What the computer is for, asked only with bots: the two uses, and what the one picked means. */
+.lc-env-for {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  gap: 6px;
+  justify-items: start;
 }
-.lc-env-way {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 14px;
-  border: 0;
-  border-radius: var(--lc-r-card);
-  background: none;
-  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
-  color: var(--l-ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.lc-env-way[data-on] {
-  background: var(--l-wash);
-  box-shadow: inset 0 0 0 1px var(--l-ink);
-}
-.lc-env-way-i {
-  display: grid;
-  flex: none;
-  place-items: center;
-  height: 20px;
-  color: var(--l-ink-3);
-}
-.lc-env-way-t {
-  display: grid;
-  gap: 2px;
-}
-.lc-env-way-t b {
-  font-size: var(--lc-t-ui);
-  font-weight: 500;
-}
-.lc-env-way-t small {
-  font-size: var(--lc-t-meta);
-  line-height: 17px;
-  color: var(--l-ink-3);
+/* Once it is being set up what it's for is settled, and the steps need the room. */
+.lc-env-body:has(.lc-env-steps) > .lc-env-for {
+  display: none;
 }
 
 /* Over SSH, picking: the field, the hosts in a ringed card, and the hint under them. */
@@ -141,11 +128,21 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 34px;
+  height: 38px;
   padding: 0 12px;
-  border-radius: var(--lc-r-field);
+  border-radius: var(--lc-r-card);
   box-shadow: inset 0 0 0 0.5px var(--lc-line2);
   color: var(--l-ink-4);
+}
+/* The computer being added, in the field it was picked in: nothing to type any more. */
+.lc-env-field[data-still] {
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+}
+.lc-env-field[data-still] > b {
+  font-weight: 500;
+  color: var(--l-ink);
+  white-space: nowrap;
 }
 .lc-env-field:focus-within {
   box-shadow:
@@ -200,19 +197,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.lc-env-kbd {
-  display: grid;
-  flex: none;
-  place-items: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 4px;
-  border-radius: var(--lc-r-tick);
-  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
-  color: var(--l-ink-4);
-  font: inherit;
-  font-size: 11px;
-}
 .lc-env-none,
 .lc-env-hint {
   margin: 0;
@@ -222,43 +206,76 @@
   color: var(--l-ink-3);
 }
 
-/* Over SSH, running: the six steps in one ringed card, 36 high, a hairline between, each step's fact at its end. */
+/* A run's steps (RunSteps.tsx): circles 20 across on one line, empty until their turn, each with its name and a quiet line. */
 .lc-env-steps {
   display: grid;
-  padding: 0 14px;
-  border-radius: var(--lc-r-card);
-  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
+  padding: 2px 0;
 }
 .lc-env-step {
+  position: relative;
   display: flex;
-  align-items: center;
-  gap: 10px;
+  align-items: flex-start;
+  gap: 12px;
   min-width: 0;
-  height: 36px;
+  padding: 5px 0;
   font-size: var(--lc-t-ui);
   color: var(--l-ink);
 }
-.lc-env-step + .lc-env-step {
-  box-shadow: inset 0 0.5px 0 var(--lc-hair);
+.lc-env-step:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 27px;
+  bottom: -3px;
+  left: 9.5px;
+  width: 1px;
+  background: var(--lc-line2);
+}
+.lc-env-step-m,
+.lc-env-step-o {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+}
+.lc-env-step-o {
+  box-shadow: inset 0 0 0 1.25px var(--l-ink-5);
+}
+.lc-env-step[data-state="done"] .lc-env-step-m {
+  background: color-mix(in oklab, var(--l-ok) 16%, transparent);
+}
+.lc-env-step[data-state="failed"] .lc-env-step-m {
+  background: color-mix(in oklab, var(--l-danger) 14%, transparent);
 }
 .lc-env-step[data-state="waiting"] {
   color: var(--l-ink-3);
 }
 .lc-env-step-t {
+  display: grid;
   flex: 1;
+  gap: 1px;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 20px;
 }
-.lc-env-step-f {
-  flex: none;
-  max-width: 50%;
+.lc-env-step-t small {
   overflow: hidden;
   font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
   color: var(--l-ink-3);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.lc-env-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* How far it is, where the main button will be: said, not pressed. */
+.lc-env-going {
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+  font-variant-numeric: tabular-nums;
 }
 
 /* A problem, or the environment ready: the soft grey panel under the steps, a medium line, a sentence, and its foot. */
@@ -363,7 +380,7 @@
   flex: none;
   color: var(--l-ok);
 }
-.lc-env-fix {
+.lc-mcp-fix.lc-env-fix {
   margin: 0;
 }
 .lc-env-wait {

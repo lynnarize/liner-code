@@ -1,7 +1,7 @@
 /*
   The line under a session's message box, as the owner approved the drawing (2026-12-06: "built as drawn, but can be
   deactivated in option, also remove the compact button"): at the right its pull request, a press away (what the session
-  changed left the line with board Foot, 2026-12-11); the context only once it is nearly full, in amber, its pop-up holding Compact; no Compact of its own; and a
+  changed left the line with board Foot, 2026-12-11); how full the context is as a small pill (the redesign, 2026-12-22; it came back only nearly full before), amber once nearly full, its pop-up holding Compact; no Compact of its own; and a
   switch in Settings, Appearance, that takes the pull request off. The rule runs as a pure function
   (composer-rules.ts); the wiring is read from the source. Run with `node --test engine/test/line-under-box.test.ts`.
 */
@@ -12,9 +12,9 @@ import { CONTEXT_WARN, contextWarns } from "../../ui/src/app/composer-rules.ts";
 
 const source = (name: string) => readFileSync(new URL(`../../ui/src/app/${name}`, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\/|\{\/\*[\s\S]*?\*\/\}/g, "");
 const composer = source("Composer.tsx");
-const under = composer.slice(composer.indexOf("const ctxPct = usage"), composer.indexOf("const ready = Boolean(text"));
+const under = composer.slice(composer.indexOf("const server = useEngine"), composer.indexOf("const ready = Boolean(text"));
 
-test("The context shows under the box only from three quarters full, and not before the tool says how full it is", () => {
+test("The context turns amber from three quarters full, and not before the tool says how full it is", () => {
   assert.equal(CONTEXT_WARN, 75);
   assert.equal(contextWarns(undefined), false);
   assert.equal(contextWarns(21), false);
@@ -26,7 +26,7 @@ test("The context shows under the box only from three quarters full, and not bef
 test("The line says its pull request and opens it, and no longer what the session changed (board Foot, 2026-12-11)", () => {
   // The changes have their own place in the panel's Changes tab; on the line they were a second door to it.
   assert.doesNotMatch(under, /facts\.onChanges|<Lines |I\.changes/, "the line still shows what the session changed");
-  assert.match(under, /onClick=\{facts!\.onPr\}>\s*<I\.pr size=\{12\} \/>\s*<span className="l-num">#\{thread\.pr\.number\}<\/span>/, "the pull request doesn't show its number or doesn't open it");
+  assert.match(under, /onClick=\{facts!\.onPr\}>\s*<I\.pr size=\{14\} \/>\s*<span className="l-num">#\{thread\.pr\.number\}<\/span>/, "the pull request doesn't show its number or doesn't open it");
   assert.match(under, /<span className="lc-under-w" data-tone=\{pr\.tone\}>/, "the pull request's state isn't in its colour");
   // The session hands over only what opens its pull request in the panel.
   assert.match(source("Session.tsx"), /facts=\{\{ onPr: \(\) => setDock\(\(d\) => openTab\(d, "pr"\)\) \}\}/);
@@ -36,21 +36,24 @@ test("The line says its pull request and opens it, and no longer what the sessio
   assert.doesNotMatch(readFileSync(new URL("../../ui/src/app/security/scan.css", import.meta.url), "utf8"), /\.lc-under \.lc-uring/);
 });
 
-test("The line has no Compact of its own, and the context comes back only nearly full, its pop-up holding Compact", () => {
+test("The line has no Compact of its own: the context is a pill once the tool has said how full it is, amber with words when nearly full, and its pop-up holds Compact", () => {
   assert.doesNotMatch(under, /Compact<\/button>|compactNow|compactButton/, "the line still has a Compact button");
-  assert.match(under, /const warn = contextWarns\(ctxPct\);/);
-  assert.match(under, /\{warn && !mirrored && \(\s*<Pop label="Context"/, "the context shows before it is nearly full, or opens nothing");
-  assert.match(under, /\{\(\) => <ContextPop thread=\{thread\} \/>\}/);
-  assert.match(under, /triggerAttrs=\{\{ "data-warn": "" \}\}/, "the nearly-full context isn't in amber");
+  // Speed, then the context, last on the line.
+  assert.match(under, /<Speed thread=\{thread\} model=\{modelNow\} \/>\}\s*\{accessUnder && accessPick\}\s*<ContextPill thread=\{thread\} model=\{modelNow\} still=\{mirrored\} \/>\s*<\/div>/);
+  const pop = source("ContextPop.tsx");
+  assert.match(pop, /if \(pct === undefined\) return null;/, "a pill shows with no figure from the tool behind it");
+  assert.match(pop, /const warn = contextWarns\(pct\);/);
+  assert.match(pop, /\{warn && \([\s\S]*?· compacts soon/, "the nearly-full context isn't said in words");
+  assert.match(pop, /triggerAttrs=\{\{ "data-warn": warn \? "" : undefined \}\}/, "the nearly-full context isn't in amber");
   assert.match(source("app.css"), /\.lc-under-u\[data-warn\] \{\s*color: var\(--l-warn-text, var\(--l-warn\)\);/);
 });
 
 test("A switch in Appearance takes the pull request off the line, on until you turn it off", () => {
   assert.match(under, /const shown = look\.underFacts !== false && !mirrored && facts;/);
   assert.match(composer, /const look = useLook\(\);/);
-  const settings = source("Settings.tsx");
+  const settings = source("settings/Appearance.tsx");
   assert.match(settings, /<NamedSwitch name="Pull request under the message box" checked=\{look\.underFacts !== false\} onCheckedChange=\{\(on\) => set\(\{ underFacts: on \}\)\} \/>/);
-  assert.match(settings, /dots: undefined, underFacts: undefined \}\)/, "Restore defaults doesn't turn it back on");
+  assert.match(source("Settings.tsx"), /dots: undefined, underFacts: undefined \}\)/, "Restore defaults doesn't turn it back on");
 });
 
 test("In a narrow box the words give way and the counts stay", () => {

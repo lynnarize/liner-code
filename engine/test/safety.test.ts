@@ -3,12 +3,13 @@
   risk (and `git branch` that deletes isn't a read), and the engine's own state survives a crash
   mid-write. Run with `npm test -w engine`.
 */
+import { onlyReads } from "../src/reads.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { commandRisk, readsOnly } from "../src/risk.ts";
+import { commandRisk } from "../src/risk.ts";
 import { Store, writeAtomic } from "../src/store.ts";
 import { factsOf, remember } from "../src/memory.ts";
 
@@ -56,8 +57,8 @@ test("risk: their careful forms aren't high", () => {
 });
 
 test("reads: git branch only when it lists", () => {
-  for (const c of ["git branch", "git branch -a", "git branch -vv", "git branch -r --merged", "git branch --list 'feat*'", "git branch --contains abc123", "git branch --show-current", "git branch --sort=-committerdate --format='%(refname:short)'"]) assert.equal(readsOnly(c), true, c);
-  for (const c of ["git branch -D feature", "git branch -d feature", "git branch --delete --force feature", "git branch -f main HEAD~3", "git branch -m old new", "git branch -M old new", "git branch -c a b", "git branch -C a b", "git branch new-feature", "git branch -u origin/main", "git branch --set-upstream-to=origin/main", "git branch --edit-description"]) assert.equal(readsOnly(c), false, c);
+  for (const c of ["git branch", "git branch -a", "git branch -vv", "git branch -r --merged", "git branch --list 'feat*'", "git branch --contains abc123", "git branch --show-current", "git branch --sort=-committerdate --format='%(refname:short)'"]) assert.equal(onlyReads(c), true, c);
+  for (const c of ["git branch -D feature", "git branch -d feature", "git branch --delete --force feature", "git branch -f main HEAD~3", "git branch -m old new", "git branch -M old new", "git branch -c a b", "git branch -C a b", "git branch new-feature", "git branch -u origin/main", "git branch --set-upstream-to=origin/main", "git branch --edit-description"]) assert.equal(onlyReads(c), false, c);
 });
 
 test("state: a garbled state.json gives way to the last good copy, and is kept aside", () => {

@@ -16,6 +16,7 @@ import { randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { inspect } from "node:util";
 import { createApi } from "./api.ts";
 import { Routines } from "./routines.ts";
 import { Runtime } from "./runtime.ts";
@@ -33,18 +34,19 @@ import { Watcher } from "./security-watch.ts";
 import { Addons } from "./addons.ts";
 import { Offers } from "./offers.ts";
 import { Bots } from "./bots.ts";
+import { guardLog, Vault } from "./vault.ts";
 import { Sources } from "./sources.ts";
 import { DshHosts } from "./dsh-hosts.ts";
 import type { PrItem, Thread } from "../../contracts/src/index.ts";
 import { HOME_HELD, ROUTINES_ON, SERVER_HOME } from "../../contracts/src/index.ts";
-import { ServerMode, serverSocket, serverToken } from "./server-mode.ts";
+import { NO_BROWSER, ServerMode, serverSocket, serverToken } from "./server-mode.ts";
 import { Servers } from "./servers.ts";
 import { Outside } from "./outside-tools.ts";
 import { LinerMcp } from "./mcp-http.ts";
 import { Computers, type Door } from "./computers.ts";
 import { SshEnv } from "./ssh-env.ts";
 import { Awake } from "./awake.ts";
-import { dropMarks, firstLine, linkHelpers, marksKept, secretsFrom, sweepMarks, takeSecrets, withPath } from "./exec.ts";
+import { dropMarks, firstLine, killLeft, linkHelpers, marksKept, secretsFrom, startedHere, sweepMarks, type Proc, takeSecrets, withPath } from "./exec.ts";
 import { devWaits } from "./providers/acp.ts";
 import { UsagePing, usageTarget } from "./usage-ping.ts";
 import { BUNDLED } from "./paths.ts";
@@ -112,12 +114,28 @@ tools.addons = addons;
 tools.host = runtime;
 // Keys the shell read from the keychain, handed over once at launch and kept in memory only.
 for (const [k, v] of Object.entries(secrets.keys)) if (v) runtime.keys.set(k, v);
+// Vault (vault.ts): the person's secrets for their sessions' commands, and every known value out of what is shown, saved and logged.
+// A server keeps none: they stay on the person's own computer.
+const vault = new Vault(store, { handed: secrets.vault, ...(serving ? { off: "Secrets stay on your own computer: this server keeps none." } : {}) });
+vault.host = runtime;
+vault.watch(runtime.keys);
+vault.addonOf = (id) => {
+  const name = addons.get(id)?.name;
+  const m = addons.manifest(id);
+  const url = m?.kind === "connection" && "server" in m && "http" in m.server ? URL.parse(m.server.http.url) : null;
+  return name ? { name, ...(url ? { host: url.host } : {}) } : undefined;
+};
+runtime.vault = vault;
+tools.vault = vault;
+guardLog(vault.hide, (x) => inspect(x));
 const terms = new Terminals(store, env);
 const logs = new DeviceLogs(store, env);
 const routines = new Routines(store, runtime, env);
 // Keeping the default branch pulled waits while a session works in that checkout (one in its own worktree doesn't count).
 const watch = new Watch(store, env, (path) => routines.busy || store.threads.some((t) => !t.worktree && (runtime.isRunning(t.id) || t.status === "running" || t.status === "waiting") && store.projects.some((p) => p.id === t.projectId && p.path === path)));
 const proxies = new Proxies();
+// A login the person said yes to waits there for its page, for one fetch.
+vault.logins.holds = proxies;
 // Designs live in each session's folder and the engine's; the runtime knows both the folder and the turn.
 const designs = new Designs(store);
 designs.cwdOf = (id) => tools.cwdOf(id);
@@ -166,6 +184,7 @@ const launch = new Launcher({
       }
     }),
   file: join(store.home, "servers-asleep.json"),
+  short: (line, most) => vault.hider.short(line, most),
   holder: (port) => listeningPorts(env).then((l) => l.find((s) => s.port === port)?.process),
 });
 launch.watch();
@@ -183,9 +202,10 @@ tools.bots = bots;
 const serverMode = serving ? new ServerMode({ store, runtime, bots, env, version: VERSION, quit: () => quit() }) : undefined;
 if (serverMode) {
   bots.server = { name: serverMode.name, zone: serverMode.zone };
+  tools.noBrowser = NO_BROWSER;
   if (Number(process.env.LINER_DRAIN_MS) > 0) serverMode.drainMs = Number(process.env.LINER_DRAIN_MS);
 }
-const extras: Parameters<typeof createApi>[3] = { routines, terms, logs, proxies, tools, designs, design, launch, dsh, security, bots, outside: { apply: () => outside.now?.apply() }, ...(serverMode ? { server: serverMode } : {}) };
+const extras: Parameters<typeof createApi>[3] = { routines, terms, logs, proxies, tools, designs, design, launch, dsh, security, bots, vault, outside: { apply: () => outside.now?.apply() }, ...(serverMode ? { server: serverMode } : {}) };
 const api = createApi(store, runtime, env, extras);
 // "Make it an app": the card's Create starts a session of its own, through the same door the app uses.
 const offers = new Offers({
@@ -228,12 +248,13 @@ extras.environments = environments;
 // An app's liner_start goes where the person's rule says (Settings.appSessionsOn): this Mac, or a computer of theirs.
 outside.now.computers = computers;
 // Liner MCP: apps outside Liner Code, through the stdio server and through a listener of their own (mcp-http.ts), each held to its level.
-const mcp = new LinerMcp({ door: (req, res, rest, url) => computers.serve(req, res, rest, url), store, outside: outside.now, env, command: async () => ((await api.call("outside.info", {})) as { claude: string }).claude, runsOn: (id) => runtime.whoIs(id), runsOnRef: (id) => ((r) => `${r.provider}:${r.model}`)(runtime.resolve(store.thread(id))), secret: () => runtime.keys.get("mcp.webhook") });
+const mcp = new LinerMcp({ door: (req, res, rest, url) => computers.serve(req, res, rest, url), store, outside: outside.now, env, command: async () => ((await api.call("outside.info", {})) as { claude: string }).claude, runsOn: (id) => runtime.whoIs(id), runsOnRef: (id) => ((r) => `${r.provider}:${r.model}`)(runtime.resolve(store.thread(id))), secret: () => runtime.keys.get("mcp.webhook"), secretSent: () => vault.keyUses.given("mcp.webhook") });
 extras.mcp = mcp;
 // Your servers (servers.ts): the Mac's list, the tunnels it keeps, the moves it drives and the window's way to them
 // (/remote/<id>/…). Not on a server's own engine.
-const servers = serving ? undefined : new Servers({ home: store.home, env, move: bots.move, emit: (e) => store.emit(e), livesOn: (id) => store.bots.filter((b) => !b.retired && b.lives?.on === id).length, ownEpoch: (id) => ((b) => (b && !b.retired && !b.lives ? (b.epoch ?? 0) : undefined))(store.bots.find((x) => x.id === id)), log: (line) => console.error(line) });
+const servers = serving ? undefined : new Servers({ home: store.home, env, move: bots.move, emit: (e) => store.emit(e), livesOn: (id) => store.bots.filter((b) => !b.retired && b.lives?.on === id).length, ownEpoch: (id) => ((b) => (b && !b.retired && !b.lives ? (b.epoch ?? 0) : undefined))(store.bots.find((x) => x.id === id)), heldFor: (id) => store.bots.filter((b) => !b.retired && b.lives?.on === id).map((b) => ({ id: b.id, name: b.name })), epochOf: (id) => store.bots.find((b) => b.id === id)?.epoch, livesAt: (id) => ((l) => (l?.state === "gone" ? l.on : undefined))(store.bots.find((x) => x.id === id && !x.retired)?.lives), ownNamed: (name, id) => store.bots.find((b) => b.id !== id && !b.retired && b.name.toLowerCase() === name.toLowerCase())?.name, log: (line) => console.error(line) });
 if (servers) extras.servers = servers;
+if (servers) bots.move.listed = (id) => servers.has(id);
 
 // In dev the token is written where the Vite dev server can read it; the shell passes its own. A server's is its 0600 file.
 const token = serving ? serverToken(store.home) : secrets.token || (dev ? "liner-dev" : randomBytes(24).toString("hex"));
@@ -323,11 +344,13 @@ const quit = () => {
   quitting = true;
   // However the waits below go, the engine is gone in a few seconds: then what it marked may still run, so its markers stay for
   // the next engine to end (exec.ts sweepMarks).
-  setTimeout(() => (marksKept(), process.exit(0)), QUIT_WAIT + 2500);
+  let seen: Proc[] = [];
+  void startedHere().then((x) => (seen = x), () => {});
+  setTimeout(() => (marksKept(), killLeft(seen), process.exit(0)), QUIT_WAIT + 2500);
   // Each on its own, so one that fails (the last save, on a full disk) doesn't leave the rest undone
   // and the engine running with nothing to stop it: its signal has been sent, and its stdin has closed.
   const waits: Promise<void>[] = [];
-  const steps = [() => waits.push(dsh.stopAll(QUIT_WAIT)), () => waits.push(mcp.stop()), () => computers.stop(), () => environments.stop(), () => servers?.stop(), () => awake.stop(), () => routines.stop(), () => bots.wakes.stop(), () => watch.stop(), () => api.updates.stop(), () => api.maintenance.stop(), () => terms.closeAll(), () => waits.push(launch.quit(QUIT_WAIT)), () => design.close(), () => proxies.closeAll(), () => logs.stopAll(), () => waits.push(runtime.shutdown()), () => api.library?.close(), () => store.keepStreaming(), () => store.flush(), () => server.close()];
+  const steps = [() => waits.push(dsh.stopAll(QUIT_WAIT)), () => waits.push(mcp.stop()), () => computers.stop(), () => environments.stop(), () => servers?.stop(), () => awake.stop(), () => routines.stop(), () => bots.wakes.stop(), () => vault.stop(), () => watch.stop(), () => api.updates.stop(), () => api.maintenance.stop(), () => terms.closeAll(), () => waits.push(launch.quit(QUIT_WAIT)), () => design.close(), () => proxies.closeAll(), () => logs.stopAll(), () => waits.push(runtime.shutdown()), () => api.library?.close(), () => store.keepStreaming(), () => store.flush(), () => server.close()];
   for (const step of steps) {
     try {
       step();
@@ -336,8 +359,9 @@ const quit = () => {
     }
   }
   // Servers and programs asked to stop get a moment to, then what's left of their groups is killed (SIGKILL), then out.
-  // All of it ended: this engine's markers go with it.
-  void Promise.allSettled(waits).then(() => (dropMarks(), process.exit(0)));
+  // All of it ended: this engine's markers go with it. What no close was waited on for (one started ahead of a message, a listing) and
+  // still runs, frozen say, goes here.
+  void Promise.allSettled(waits).then(() => (killLeft(seen), dropMarks(), process.exit(0)));
 };
 // A server's engine waits for the turns going first (systemd's stop and restart send SIGTERM); a second signal quits at once.
 let signalled = false;

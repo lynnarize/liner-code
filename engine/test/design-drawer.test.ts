@@ -28,32 +28,26 @@ const css = read("design/drawer.css");
 const lib = read("design/Library.tsx");
 const home = read("design/DesignHome.tsx");
 
-test("The Design sidebar shows Code's places with the Library first, its count in its name and lit on its page, beside New design, which opens the Library at its top", () => {
-  // One top row, defined once and drawn in every face (sidebar B): the face's New as a pill, then its places as round buttons.
-  assert.equal((side.match(/<div className="lc-sb-tops">/g) ?? []).length, 1, "the top row is drawn twice");
-  assert.match(side, /const topRow = \(\s*<div className="lc-sb-tops">[\s\S]*?\{placesOf\(face, ROUTINES_ON\)\.map\(\(p\) => placeRow\[p\]\)\}\s*<\/div>\s*\);/);
-  const branch = span(side, "{faceBody ? (", ") : (");
-  assert.match(code(branch), /\{needsRow\}\s*<div className="lc-sb-design" data-face=\{face\}>\{faceBody\}<\/div>/, "Liner Design's body isn't under the top row");
-  // No Home row: the face's own Library of designs is its first page, first among the places, in the Library's place.
-  const places = span(side, "const placeRow: ", "const out = (");
-  assert.doesNotMatch(code(places), /<span>Home<\/span>/, "Liner Design still has a Home row");
-  assert.match(places, /designs: round\("designs", <N\.library size=\{16\} \/>, `Library\$\{designCount !== null \? `, \$\{designCount === 1 \? "1 design" : `\$\{designCount\} designs`\}` : ""\}`, "Library: every design", faceHomeOn, \(\) => openLibrary\("list"\)\)/, "the Library button isn't lit on its page, doesn't open it at its list, or doesn't say its count");
-  assert.match(side, /import \{ openLibrary, useDesignCount \} from "\.\/design\/library-nav";/);
-  // New design opens the Library at its top, the box focused; the Library row is the one lit there.
-  assert.match(side, /face === "design" && faceNew \? \{ \.\.\.faceNew, on: false \} : faceNew/);
-  assert.match(drawer, /useFieldNew\(\{ label: "New design", title: "New design: say what to draw", onClick: \(\) => openLibrary\("top"\) \}\)/);
-  assert.match(app, /faceHomeOn=\{face === "design" && \(view\.kind === "home" \|\| view\.kind === "session"\) && !settings && designTabs\.at === HOME_TAB\}/);
+test("Liner Design's list stands under a New design card that opens its Library at its top, and every design is a press away", () => {
+  // The rail (2026-12-22): the places left the list, so Design's own Library is reached from the card, the heading's menu and the list's end.
+  assert.match(read("rail-rules.ts"), /design: "New design"/);
+  assert.match(app, /if \(at === "design"\) openLibrary\("top"\);/);
+  assert.match(drawer, /<Row title="Every design" note="In the Library"[^\n]*openLibrary\("list"\)/);
+  assert.match(drawer, /className="ld-dr-all l-focus" onClick=\{\(\) => openLibrary\("list"\)\}/);
+  assert.match(side, /<div className="lc-sb-design">\{place === "design" \? p\.design : p\.security\}<\/div>/);
+  // The card is lit in words only while that page shows.
+  assert.match(app, /newOn=\{view\.kind === "home" && !settings && \(face === "code" \|\| \(face === "design" && designTabs\.at === HOME_TAB\)\) \? face : null\}/);
   // The count comes from the one design.all the list reads.
   assert.match(drawer, /setDesignCount\(l\.reduce\(\(n, x\) => n \+ x\.files\.length, 0\)\);/);
-  // Add-ons in Liner Design opens the page: its body has no place for the list of your apps.
-  assert.match(side, /const ownApps = !faceBody && Boolean\(onApp\) && pages\.length > 0;/);
 });
 
 test("The Design sidebar holds only recent designs: no open-design tabs, no folders and no lean, pages or layers", () => {
   const live = code(app);
   assert.doesNotMatch(live, /OpenDesigns|DesignSide|DesignFiles/, "the open tabs, the design's layers or Design Home's list are still in the sidebar");
   assert.match(app, /const DesignDrawer = lazyAgain\(\(\) => import\("\.\/design\/Drawer"\)\.then\(\(m\) => m\.DesignDrawer\)\);/);
-  assert.match(span(app, "faceBody={", "faceHomeOn="), /<DesignDrawer shown=\{sidebar && !settings\} \/>/, "the drawer isn't the Design face's body, or isn't told when the sidebar hides");
+  // Open as the list or as a pop-up (the rail, 2026-12-22), and told when neither shows, and when another face's page is on the sheet.
+  assert.match(span(app, "design={", "security={"), /<DesignDrawer shown=\{\(sidebar \|\| pop === "design"\) && !settings\} away=\{face !== "design" \|\| !keptOnFaceChange\(view\.kind\)\} \/>/, "the drawer isn't Design's list, or isn't told when it is out of sight");
+  assert.match(drawer, /const at = away \? HOME_TAB : tabAt;/, "a design is lit while a session is on the page");
   assert.doesNotMatch(read("design/Tabs.tsx"), /export function OpenDesigns/, "the open designs are still listed as a group");
   assert.doesNotMatch(code(drawer), /DesignSide|Layers|FolderLabel|<LineRow|CardLive/, "the drawer draws the design's own column, or folders on a line");
 });
@@ -81,7 +75,7 @@ test("A design is one row on two lines: its picture, its name with the moving ma
   // Live by Code's own rule.
   assert.match(drawer, /live: Boolean\(s && liveNow\(s, now\)\)/);
   // ⌘1 to ⌘9 click the row itself (App.tsx): it opens as its name does.
-  assert.match(app, /if \(row\.dataset\.designTab\) \(row\.querySelector<HTMLElement>\("\.lc-sb-ln-p"\) \?\? row\)\.click\(\);/);
+  assert.match(app, /if \(row\.dataset\.designTab \|\| row\.dataset\.bot \|\| row\.dataset\.group\) row\.click\(\);/);
   assert.match(row, /onClick=\{\(ev\) => ev\.target === ev\.currentTarget && !renaming && openDesign\(project, f\)\}/);
 });
 
@@ -145,9 +139,9 @@ test("The open design's row says what its checks found in quiet words, only whil
   assert.match(drawer, /fix=\{e\.k === at && checksOn && checksFile === e\.f\.id \? toFixNow : 0\}/, "the row says checks with the checks off, or on a design they didn't run for");
   assert.match(drawer, /fix > 0 \? `\$\{factsOf\(e, build\)\} · \$\{fix\} to fix` : factsOf\(e, build\)/, "the facts line doesn't say what is to fix");
   assert.doesNotMatch(code(drawer) + code(css), /ld-dr-warn/, "the amber warn dot is still drawn");
-  // The Library is its own icon in the sidebar, not a grid or a stand-in.
+  // Design's own Library keeps its icon in the list's menu; the whole app's Library is the rail's stack (2026-12-22).
   assert.match(read("icons.tsx"), /library: n\(CardsThreeIcon\),/);
-  assert.match(side, /<N\.library size=\{16\} \/>/);
+  assert.match(drawer, /<N\.library size=\{16\} \/>/);
 });
 
 test("Every action a design had stays on its ··· and right-click, in the sidebar and on the Library's cards alike", () => {

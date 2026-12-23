@@ -19,6 +19,7 @@ import { bridge } from "./bridge";
 import { langOf, linesOf, tokensOf, Toks } from "./code";
 import { DesignMini, useSessionDesign } from "./DesignMini";
 import { getState, onStream, rpc, useEngine } from "./engine";
+import { PLACE } from "./place";
 import { I } from "./icons";
 import { setFace } from "./face";
 import { agentOf } from "./model";
@@ -671,6 +672,9 @@ function OlderDesigns({ thread, items, agentName, visible, canvas }: { thread: T
                       // A version on its own: scripts run, but it has no origin, so it can't reach the app.
                       <iframe key={`v${shownVersion.version}`} className="lc-dz-f" title={`${latest.title}, version ${shownVersion.version}`} srcDoc={withShim(oldHtml)} sandbox="allow-scripts allow-forms allow-modals" />
                     )
+                  ) : PLACE ? (
+                    // Its live page is served on that server, where this window can't go; its versions, held as text, show.
+                    <span className="lc-dz-wait">Its live page can't be shown here yet. Pick a version to see one.</span>
                   ) : (
                     <>
                       {([0, 1] as const).map((i) =>

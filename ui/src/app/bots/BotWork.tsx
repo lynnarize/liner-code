@@ -37,7 +37,7 @@ export function TalkChip({ thread }: { thread: Thread }) {
   if (bot.retired)
     return (
       <span className="lc-pick lc-verdict lc-bw-chip" data-still title={`${bot.name} was deleted. Its work stays here.`}>
-        <BotFace face={bot.face} size={14} />
+        <BotFace face={bot.face} size={16} />
         By {bot.name}
       </span>
     );

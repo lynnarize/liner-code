@@ -1367,11 +1367,13 @@ function AgentView({ thread, crew, it, items }: { thread: Thread; crew: Crew | n
     const text = say.trim();
     if (!text) return;
     setSay("");
+    // Not sent: your words come back to the box, unless you have begun others.
+    const back = (e: unknown) => (setSay((cur) => cur || text), fail(e));
     if (direct)
       void rpc("thread.steerAgent", { id: thread.id, item: it.id, text })
         .then((ok) => (ok ? setHeard((x) => [...x, text]) : toast.error(`${name} had finished, so it didn't hear that.`)))
-        .catch(fail);
-    else void rpc("thread.send", { id: thread.id, text: side ? `About the brief you gave your sidekick${a?.task ? ` (${a.task})` : ""}: ${text}` : `About the ${name} agent you sent${a?.task ? ` (${a.task})` : ""}: ${text}`, mode: "steer" }).catch(fail);
+        .catch(back);
+    else void rpc("thread.send", { id: thread.id, text: side ? `About the brief you gave your sidekick${a?.task ? ` (${a.task})` : ""}: ${text}` : `About the ${name} agent you sent${a?.task ? ` (${a.task})` : ""}: ${text}`, mode: "steer" }).catch(back);
   };
   const stop = st === "running" && a?.taskId && (
     <PaneButton icon={<I.stop size={12} />} onClick={() => void rpc("thread.stopAgent", { id: thread.id, item: it.id }).then((ok) => !ok && toast.error(`${name} has already stopped.`)).catch(fail)}>
@@ -1716,7 +1718,7 @@ function SwarmSurface({ thread, swarm, view, onView }: { thread: Thread; swarm: 
     const text = draft.trim();
     if (!text) return;
     setDraft("");
-    void rpc("swarm.post", { threadId: thread.id, text, ...(channel !== "all" ? { channel } : {}) }).catch(fail);
+    void rpc("swarm.post", { threadId: thread.id, text, ...(channel !== "all" ? { channel } : {}) }).catch((e) => (setDraft((cur) => cur || text), fail(e)));
   };
 
   const addWorker = () => {

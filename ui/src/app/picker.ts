@@ -6,10 +6,10 @@
 import { lineupOf, nearestEffort } from "../../../contracts/src/index.ts";
 
 /**
-  The picker as one card, in px: the rail of tools (its hairline at its right inside it), then the list, the model picked
-  in the foot under it, 400 high whatever the tool: room for the app's own menu rows (28) and the one Effort track (24). In a menu or a dialog it is drawn flat at the place's own size instead.
+  The picker as one card, in px (board SModelPick): the rail of tools (its hairline at its right inside it), then the list, the
+  model picked in the foot under it, at most 480 high: room for its 36px rows and the 26px Effort track. In a menu or a dialog it is drawn flat at the place's own size instead.
 */
-export const PICKER = { rail: 37, list: 303, width: 340, height: 400 } as const;
+export const PICKER = { rail: 48, list: 308, width: 356, height: 480, least: 320 } as const;
 /**
   How far the picker hangs out past the edge of its chip it is aligned on (Pop's `out`), so that the list is the part that
   stands over the chip: hung by its left, the rail goes before the chip's left edge; hung by its right, nothing hangs out.
@@ -219,6 +219,8 @@ export function keptLevel(list: { id: string }[], asked: string | undefined, fal
   return (mine ? effortIn(list, asked, fallback) : undefined) ?? startLevel(list, fallback);
 }
 /** A level's name as shown:the tool's own word, its first letter made a capital where the tool sent it lower case ("minimal" reads "Minimal"). */
+/** What a level does, in plain words, for a tool that names its levels and says no more of them (Claude Code, Codex). A level not here says nothing. */
+export const LEVEL_SAID: Record<string, string> = { low: "Fastest, for small things", medium: "Quick and steady", high: "Slower, checks its work", xhigh: "Thinks longer on the hard parts", max: "Thinks the longest" };
 export const levelName = (label: string) => label.charAt(0).toUpperCase() + label.slice(1);
 
 /** Where a level sits on the Effort slider: its stop among the model's own levels (effortParts' `levels`), -1 for none. */

@@ -13,7 +13,8 @@
 import type { Endpoint, EndpointProtocol, ModelInfo, ProviderId, ProviderInfo } from "../../../contracts/src/index.ts";
 import { ENDPOINT_TOOL, takesPictures, VOUCHER } from "../../../contracts/src/index.ts";
 import type { OpenOptions, Provider } from "./types.ts";
-import { goUsage, isGo } from "./opencode-go.ts";
+import { goSession, goUsage, isGo } from "./opencode-go.ts";
+import { THREAD_ENV } from "../exec.ts";
 
 /** The variable a tool reads the endpoint's key from (Codex's env_key, OpenCode's {env:…}). */
 export const KEY_VAR = "LINER_ENDPOINT_KEY";
@@ -37,6 +38,7 @@ const local = (url: string) => /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d
 */
 export function endpointOptions(e: Endpoint, model: string, key: string | undefined, env: NodeJS.ProcessEnv): { env: NodeJS.ProcessEnv; config?: Record<string, unknown>; model: string } {
   const url = e.url.trim().replace(/\/+$/, "");
+  const session = goSession(url, env[THREAD_ENV]);
   if (e.protocol === "anthropic") {
     const { ANTHROPIC_API_KEY: _ours, ...rest } = env;
     return {
@@ -45,6 +47,7 @@ export function endpointOptions(e: Endpoint, model: string, key: string | undefi
         ...rest,
         ANTHROPIC_BASE_URL: url,
         ...(key ? { ANTHROPIC_AUTH_TOKEN: key } : { ANTHROPIC_AUTH_TOKEN: "none" }),
+        ...(session["x-opencode-session"] ? { ANTHROPIC_CUSTOM_HEADERS: [env.ANTHROPIC_CUSTOM_HEADERS, `x-opencode-session: ${session["x-opencode-session"]}`].filter(Boolean).join("\n") } : {}),
         ANTHROPIC_MODEL: model,
         ANTHROPIC_DEFAULT_OPUS_MODEL: model,
         ANTHROPIC_DEFAULT_SONNET_MODEL: model,
@@ -62,7 +65,7 @@ export function endpointOptions(e: Endpoint, model: string, key: string | undefi
   }
   if (e.protocol === "responses") {
     // No OpenAI sign-in, and plain HTTP rather than a websocket.
-    const provider = { name: e.label, base_url: url, wire_api: "responses", requires_openai_auth: false, supports_websockets: false, ...(key ? { env_key: KEY_VAR } : {}) };
+    const provider = { name: e.label, base_url: url, wire_api: "responses", requires_openai_auth: false, supports_websockets: false, ...(key ? { env_key: KEY_VAR } : {}), ...(session["x-opencode-session"] ? { http_headers: session } : {}) };
     return { model, env: key ? { ...env, [KEY_VAR]: key } : env, config: { model_provider: nameOf(e), [`model_providers.${nameOf(e)}`]: provider } };
   }
   const id = nameOf(e);

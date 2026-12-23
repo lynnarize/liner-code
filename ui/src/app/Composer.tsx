@@ -2,8 +2,10 @@
   The composer. One card, the same on Home, in a session, in Liner Design and in Liner Security: you
   write in it, and under what you write one row: the + on the left, then any start choice that
   differs from its default; on the right who works, the permissions and Send. One purpose, one
-  control: a default stays out of sight. Over what you write, inside the same card and only while
-  there is something to say, its rows: an ask docked here first, then the prompt check, a drawing on
+  control: a default stays out of sight. In a session what waits at the box (an ask, a sign-in, no
+  internet, work to land) is one card of its own over it (`dock`). Over what you write, inside the
+  box's own card and only while there is something to say, its rows: an ask docked here first (a
+  bot's chat, Liner Design), then the prompt check, a drawing on
   the canvas or a face's own rows, then what's queued, each parted by a rule (app.css .lc-tray).
 
   - The + menu: attach files, the `/`, `$` and `@` lists, then the face's own start choices
@@ -12,27 +14,29 @@
     (a lead with a sidekick it hands work to), a few of the tool's models, all of them, your
     agents, the tool and the effort. Picking Fusion shows who leads and who's its sidekick.
   - Access is Auto, Manual or Reviewer decides, with Full access last.
-  - @ finds a file in the project; files come from the + menu, a paste or a drop.
+  - @ finds your bots, a folder or a file in the project; a message that names a bot goes to that bot's chat instead, and a
+    line over the box says so (at-bots.ts). Files come from the + menu, a paste or a drop.
   - While an agent works, Enter queues the message for when the turn ends; ⌘Enter steers the
     running turn instead. Your pick becomes what Enter does. A queued message can be sent now
     (⌘⇧Enter for the first), or edited where it waits.
   - A paste of 32 KiB or more comes as a text file. Drafts outlast a restart.
 */
-import { Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as KeyEvent, type ReactNode, type RefObject } from "react";
-import type { Access, CommandInfo, SkillInfo, Effort, PairTuning, PairWays, Project, ProviderInfo, QueuedMessage, Item, SessionInfo, SessionMode, SidekickClass, Thread } from "@contracts";
-import { castOf, frontierClass, listedHere, openCodeHasGo, picturesOf, shortlistOf, splitModel, waysOf } from "@contracts";
+import { Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyEvent, type ReactNode, type RefObject } from "react";
+import type { Access, Bot, CommandInfo, SkillInfo, Effort, OnceRun, PairTuning, PairWays, Project, ProviderInfo, QueuedMessage, Item, SessionMode, SidekickClass, Thread } from "@contracts";
+import { botsShown, castOf, frontierClass, listedHere, openCodeHasGo, picturesOf, shortlistOf, splitModel, waysOf } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { is } from "./keymap";
 import { anyModal, MODAL } from "./menu-keys";
 import { mirror } from "./mdMirror";
 import { isPrompt, onStream, rpc, useEngine, useItemsWhere } from "./engine";
+import { serverName } from "./bots/server-words";
 import { turnStartOf } from "./stop-clock";
 import { Glyph, I, ModelMark, StateMark } from "./icons";
 import { computerOf, MirrorChip } from "./mirror";
-import { ACCESS_LEVELS, accessOf, ago, agentOf, compact, designPart, effortIn, effortsFor, isModelAgent, levelName, keepHandOver, markOf, modelLabel, pairEffortFor, pairReady, plural, wayOf, whoOf, type AccessLevel, type Way } from "./model";
+import { ACCESS_LEVELS, accessOf, ago, agentOf, compact, designPart, effortIn, effortsFor, isModelAgent, levelName, keepHandOver, markOf, modelLabel, pairEffortFor, pairReady, plural, shortName, wayOf, whoOf, type AccessLevel, type Way, toolMarkOn } from "./model";
 import { onComposerInsert, toComposer } from "./Find";
 import { loadDraftFiles, saveDraftFiles } from "./draftFiles";
-import { EffortLine, EffortPart, FusionMark, ModelPicker, offerRefs, StarButton, tabOfRef, type EffortHook, type InList } from "./Models";
+import { EffortLine, EffortPart, FusionMark, ModelPicker, tabOfRef, type EffortHook, type InList } from "./Models";
 import { howNote, PICKER, pickCloses, pickerOut, pickSends, stepEffort, type PickHow } from "./picker";
 import { SideKeys } from "./TopBar";
 import { BackRow, HoverNote, MenuFoot, PanelHead, Pop, Row, Sep, SendButton } from "./ui";
@@ -43,12 +47,19 @@ import { drawingOf, setFace } from "./face";
 import { Rules, type BoxAsk } from "./Ask";
 import { ACCESS_ICONS } from "./access-icons";
 import { usePrecheck, type SendHow } from "./Precheck";
+import { takesSecrets, withoutKeys } from "@contracts";
+import { typedKnown } from "./key-gate";
+import { useKeyCatch } from "./VaultCatch";
 import { draftRead, draftSaves, wordRead } from "./kept";
-import { coldCompact, commandIconOf, commandsAsk, contextWarns, enterRow, mentionAt, pasteAttaches, skillsFor, stashKeyOf, steersHere, stepRow, suggestionShown, tabRow, takesSuggestion } from "./composer-rules";
+import { BOX_WORDS, boxTall, boxTurn, coldCompact, commandIconOf, commandsAsk, enterRow, mentionAt, pasteAttaches, skillsFor, stashKeyOf, steersHere, stepRow, suggestionShown, tabRow, takesSuggestion } from "./composer-rules";
 import { Speed } from "./Speed";
-import { CardContext, useCompact } from "./DetailsParts";
-import { setContextOpen } from "./pinned";
+import { ContextPill } from "./ContextPop";
+import { useCompact } from "./DetailsParts";
 import { prefersReducedMotion } from "@liner/lib/spring";
+import { botsFor, botsNamed, canName, handOut, handWords, keepWords, wordsFor } from "./at-bots";
+import { BotFace } from "./bots/Face";
+import { jobLine } from "./bots/words";
+import { keepOnce, KEPT_WORDS, onceKept, onceNow, onceSent, OTHER_TOOL, otherToolWords, ownRuns, pickOnce, shownRuns, takesOnce, turnOnce, type Once } from "./once";
 import { ARRIVE_EASE, arrived, arriveMs, arriving, firstOf, shiftOf } from "./arrive";
 
 /**
@@ -59,8 +70,8 @@ import { ARRIVE_EASE, arrived, arriveMs, arriving, firstOf, shiftOf } from "./ar
   undefined clears the session's own.
 */
 export type RunSettings = { agent: string; sidekick?: string; model?: string; effort: Effort; access: Access; review?: boolean; tuning?: PairTuning };
-/** `once`: this message only, on another model of the session's tool (the prompt check's "Use <fast model>", Precheck.tsx). */
-export type Outgoing = { text: string; files: { name: string; data: string }[]; mode: "queue" | "steer"; once?: string };
+/** `once`: this message only, on another model or effort of the session's tool (the prompt check's "Use <fast model>", Precheck.tsx; the picker's switch, once.ts). */
+export type Outgoing = { text: string; files: { name: string; data: string }[]; mode: "queue" | "steer"; once?: string | OnceRun };
 
 type Props = {
   variant: "home" | "session";
@@ -98,6 +109,11 @@ type Props = {
   */
   top?: ReactNode;
   /**
+    A session: the one card over the box, apart from it (an ask waiting on you, a tool that is signed out, a bot's work ready to
+    land; Session.tsx picks which). It has its own edge, so the box under it stays the box. A part that renders nothing leaves no gap.
+  */
+  dock?: ReactNode;
+  /**
     A session: the ask at the composer (Ask.tsx), which `top` shows. While it's up the box is
     where you tell the agent what to do instead, and Enter and Esc answer it as askKey says. A plan
     docked there takes the box's words as your changes, from Enter or Send.
@@ -132,6 +148,8 @@ type Props = {
     in place of the picker, the access menu, the + and the mode, none of which travel there (only the words go).
   */
   remoteWho?: string;
+  /** A session's own box and the New session page: @ offers your bots too, and `onHanded` hears that a message went to them. */
+  mates?: { onHanded?: (bots: Bot[]) => void };
   /**
     A bot's chat (bots/BotChat.tsx): the same box, with what belongs to a session left out (who works, the permissions, the
     commands, skills and files lists, the line under it and the prompt check), as the chat only talks and runs on the bot's own
@@ -273,21 +291,30 @@ function PlusMenu({ rows, choices, close }: { rows: PlusRow[]; choices: PlusChoi
   tray resizes, a control changes, or a font arrives.
 */
 const GIVE = ["short", "note", "access", "effort", "who", "wrap"];
+/*
+  On the one-line box (`one`) the controls stand beside the words, so what must fit is the words' own room: the same things
+  give way until the words have BOX_WORDS, and nothing wraps, since a box too narrow for that is tall (composer-rules.ts).
+*/
 /** One empty list for a thread with no items yet, never a fresh [] in a selector (Stop's clock, turnStartOf). */
 const NO_TURN: Item[] = [];
-function useTrayFit(tray: RefObject<HTMLDivElement | null>) {
+function useTrayFit(tray: RefObject<HTMLDivElement | null>, one: boolean) {
   useLayoutEffect(() => {
     const row = tray.current;
     if (!row) return;
+    const card = row.parentElement!;
+    const words = one ? card.querySelector<HTMLElement>(":scope > .lc-field-box") : null;
+    const steps = words ? GIVE.slice(0, -1) : GIVE;
+    const spills = () => (words ? card.clientWidth > 0 && words.clientWidth < BOX_WORDS : row.scrollWidth > row.clientWidth);
     const fit = () => {
       let n = 0;
       row.dataset.give = "";
-      while (n < GIVE.length && row.scrollWidth > row.clientWidth) row.dataset.give = GIVE.slice(0, ++n).join(" ");
+      while (n < steps.length && spills()) row.dataset.give = steps.slice(0, ++n).join(" ");
     };
     const sizes = new ResizeObserver(fit);
     const watch = () => {
       sizes.disconnect();
-      for (const el of [row, ...row.children]) sizes.observe(el);
+      // On the one line the row draws no box of its own (app.css), so its room is the card's.
+      for (const el of [words ? card : row, ...row.children]) sizes.observe(el);
       fit();
     };
     watch();
@@ -295,7 +322,27 @@ function useTrayFit(tray: RefObject<HTMLDivElement | null>) {
     changes.observe(row, { childList: true, subtree: true, characterData: true });
     document.fonts.addEventListener("loadingdone", fit);
     return () => (sizes.disconnect(), changes.disconnect(), document.fonts.removeEventListener("loadingdone", fit));
-  }, [tray]);
+  }, [tray, one]);
+}
+
+/** One canvas for every box: it measures a line of words without touching the page, so a key costs no layout. */
+let ruler: CanvasRenderingContext2D | null = null;
+/** The field's own font for the canvas. From its parts: the page gives no `font` shorthand for a field with its kerning off. */
+const fontOf = (el: HTMLElement) => {
+  const s = getComputedStyle(el);
+  return `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+};
+/** How wide a line of the box's words is, in px, in the field's font (fontOf). */
+function wordsWide(text: string, font: string) {
+  // No line of the box holds this many, whatever the letters.
+  if (text.length > 400) return Infinity;
+  ruler ??= document.createElement("canvas").getContext("2d");
+  if (!ruler) return 0;
+  ruler.font = font;
+  // The field draws without kerning (surfaces.css .lc-field-box), so its mirror lines up.
+  ruler.fontKerning = "none";
+  // A canvas draws a tab as one space; the field gives it up to eight.
+  return ruler.measureText(text.replaceAll("\t", "        ")).width;
 }
 
 /** A command row's icon, by its name (composer-rules.ts commandIconOf). */
@@ -304,7 +351,7 @@ function CommandIcon({ name }: { name: string }) {
   return <Icon size={14} />;
 }
 
-type Choice = { key: string; insert: string; label: string; kind: "@" | "/" | "$" | "#"; hint?: string; note?: string; path?: string; tag?: string; pick?: () => void; /** A group's bot: its face, drawn in the file's icon's place. */ icon?: ReactNode };
+type Choice = { key: string; insert: string; label: string; kind: "@" | "/" | "$" | "#"; hint?: string; note?: string; path?: string; tag?: string; pick?: () => void; /** A folder: its own icon. */ dir?: true; /** A bot: its face, drawn in the file's icon's place. */ icon?: ReactNode };
 const commandCache = new Map<string, Promise<{ commands: CommandInfo[]; skills: SkillInfo[] }>>();
 const commandsFor = (projectId: string, agent: string, threadId: string | undefined, aside: boolean) => {
   const { key, ask } = commandsAsk(projectId, agent, threadId, aside);
@@ -333,6 +380,8 @@ function readDrafts(): Drafts {
 }
 const draftOf = (key: string) => readDrafts()[key]?.text ?? "";
 function keepDraft(key: string, text: string) {
+  // A key waiting in the words (VaultCatch.tsx) is never written down with them.
+  text = withoutKeys(text, undefined, typedKnown);
   try {
     const all = readDrafts();
     if ((all[key]?.text ?? "") === text) return;
@@ -399,6 +448,8 @@ function pastedName(taken: string[]) {
   }
 }
 
+/** No bots: the same empty list each time, so nothing redraws for it. */
+const NO_BOTS: Bot[] = [];
 /** The who panel's list of your agents (no tool has this id). */
 const AGENTS_TAB = "@agents";
 /** The Demo has a row of its own in this panel (Demo run): the model lists in it leave it out, so it's never a lead, a sidekick or a model of its own. */
@@ -421,7 +472,7 @@ const toBase64 = (f: File) =>
     r.readAsDataURL(f);
   });
 
-export function Composer({ variant, project, thread, draftKey: draftAt, settings, onSettings, onSend, onStop, onNewAgent, busy, placeholder, autoFocus, seed, compare = [], onCompare, choices = [], onText, onDraft, top, chips, canvas, slashRows, ask, mode: sessionMode, checkOff, accessLock, aside = false, facts, remoteWho, bot }: Props) {
+export function Composer({ variant, project, thread, draftKey: draftAt, settings: runsNow, onSettings: change, onSend, onStop, onNewAgent, busy, placeholder, autoFocus, seed, compare = [], onCompare, choices = [], onText, onDraft, top, dock, chips, canvas, slashRows, ask, mode: sessionMode, checkOff, accessLock, aside = false, facts, remoteWho, bot, mates }: Props) {
   // A session mirrored from another computer (Thread.remote): it takes words only, and what it runs with is set there.
   const mirrored = variant === "session" && Boolean(thread?.remote);
   // Whether the line under the box shows the session's changes and pull request (Settings, Appearance).
@@ -429,6 +480,39 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   const agents = useEngine((s) => s.agents);
   const providers = useEngine((s) => s.providers);
   const draftKey = thread?.id ?? draftAt ?? "home";
+  /*
+    What the session runs (`own`), and the pick for one message that stands in its place while "Only for the next message" is on
+    (once.ts): the box, its picker and its keys all read and change `settings`, and a change goes to the pick or to the session.
+  */
+  const onceFor = variant === "session" && !aside && !bot && !mirrored && !canvas && !thread?.security ? thread?.id : undefined;
+  const [, redrawOnce] = useState(0);
+  const own = ownRuns(runsNow, thread?.onceFrom, agentOf(runsNow.agent, agents, providers).effort);
+  const ownModel = own.model ?? agentOf(own.agent, agents, providers).model;
+  const once = onceFor ? onceNow(own, ownModel, onceKept(onceFor)) : undefined;
+  const settings = shownRuns(own, once);
+  const setOnce = (next: Once | undefined) => onceFor && (keepOnce(onceFor, next), redrawOnce((n) => n + 1));
+  const onSettings = (patch: Partial<RunSettings>) => {
+    if (!once) return change(patch);
+    const p = pickOnce(once, patch);
+    const from = splitModel(ownModel).provider;
+    if (p.refused) return void toast("It stays with this session's tool", { description: otherToolWords(providers.find((x) => x.id === from)?.label ?? from) });
+    setOnce(p.once ?? undefined);
+    if (p.rest) change(p.rest);
+  };
+  // What ran as the picker opened: the switch gives it back to the session when what you picked since is for one message.
+  const pickerWas = useRef({ ...own, runs: ownModel });
+  const flipOnce = (on: boolean) => {
+    if (!on) {
+      const sent = onceSent(own, ownModel, once);
+      setOnce(undefined);
+      // Off, the pick is the session's.
+      if (sent) change({ ...(sent.model !== ownModel ? { agent: `@${sent.model}`, model: undefined } : {}), effort: sent.effort ?? "" });
+      return;
+    }
+    const t = turnOnce(pickerWas.current, { ...own, runs: ownModel });
+    setOnce(t.once);
+    if (t.back) change(t.back);
+  };
   const [text, setText] = useState(() => draftOf(draftKey));
   // A queued message being edited: it keeps its place in the queue, and the draft it pushed aside comes back after.
   const [editing, setEditing] = useState<{ id: string; draft: string } | null>(null);
@@ -440,6 +524,19 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   const atRows = useRef(bot?.at);
   atRows.current = bot?.at;
   const [found, setFound] = useState<Choice[]>([]);
+  // The bots the words name: they get the message, and not this session, unless you said it stays here.
+  const botsAll = useEngine((s) => (mates && botsShown(s.settings) ? s.bots : NO_BOTS));
+  const nameable = useMemo(() => canName(botsAll), [botsAll]);
+  const [keepHere, setKeepHere] = useState(false);
+  // While something is asked at the box, what you write there answers it, whoever it names.
+  const named = editing || ask ? NO_BOTS : botsNamed(text, nameable);
+  // Sent to two and refused by the second, the words come back: the first has them, and isn't sent the same ones again.
+  const [had, setHad] = useState<{ text: string; ids: string[] } | null>(null);
+  const has = (b: Bot) => had?.text === text && had.ids.includes(b.id);
+  const handed = keepHere ? NO_BOTS : named.filter((b) => !has(b));
+  useEffect(() => {
+    if (!named.length) setKeepHere(false);
+  }, [named.length]);
   const [tools, setTools] = useState<{ commands: CommandInfo[]; skills: SkillInfo[] } | null>(null);
   const [hl, setHl] = useState(0);
   // Whether ↑, ↓ or the pointer moved in the list open now: until then Enter in the `$` list sends (composer-rules.ts enterRow).
@@ -450,14 +547,31 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   const field = useRef<HTMLTextAreaElement>(null);
   // Markdown styled as you type: the mirror behind the field draws the same text with its look.
   const mirrorRef = useRef<HTMLDivElement>(null);
-  const md = useMemo(() => mirror(text), [text]);
+  // A key pasted into the words holds Send until you say where it goes (VaultCatch.tsx), drawn covered meanwhile.
+  const keyFor = agentOf(settings.agent, agents, providers);
+  const keyTool = splitModel(settings.model ?? keyFor.model).provider;
+  const caught = useKeyCatch({ text, setText, projectId: project.id, threadId: thread?.id, who: bot?.name ?? handed[0]?.name ?? providers.find((p) => p.id === keyTool)?.label ?? keyFor.name, where: mirrored ? "remote" : bot || handed.length ? "bot" : aside ? "side" : takesSecrets(keyTool) ? "session" : "tool" });
+  const md = useMemo(() => mirror(text, caught.covers), [text, caught.holds]);
   const clip = useRef<HTMLInputElement>(null);
   const tray = useRef<HTMLDivElement>(null);
-  useTrayFit(tray);
+  /*
+    One line while your words fit on it, tall once they don't (composer-rules.ts boxTall has the rule). A session's own box, a
+    bot's chat and a group's have it; Home, Liner Design's dock, a side chat and Liner Security (whose boxes run no prompt
+    check, `checkOff`) keep the tall one. The parts are the same in both, laid out by app.css from data-box, so the field is
+    never made again and keeps its focus, its undo and what an input method is composing.
+  */
+  const lined = variant === "session" && !canvas && !aside && !checkOff;
+  // The message the tool suggests you send next, in the empty box's grey words: Tab or → takes it (composer-rules.ts suggestionShown).
+  const suggested = suggestionShown({ suggestion: variant === "session" ? thread?.suggestion : undefined, text, running: Boolean(busy), ask: Boolean(ask), editing: Boolean(editing), aside });
+  const [grown, setGrown] = useState(() => boxTall(false, { text, files: files.length, editing: false, width: 0, words: 0, room: 0 }));
+  const line = lined ? (grown ? "tall" : "one") : undefined;
+  useTrayFit(tray, line === "one");
 
   // The lead: who you talk to, whose model the effort is for.
   const coder = agentOf(settings.agent, agents, providers);
   const model = settings.model ?? coder.model;
+  // What the turn that runs, or ran last, is on: the speed and the context are its, whatever is picked for the next message.
+  const modelNow = runsNow.model ?? agentOf(runsNow.agent, agents, providers).model;
   const lev = accessOf(settings.access);
   // Claude Code through another maker's API: its Auto can't run there, so it runs as Edits on its own (engine: claude.ts modeOf).
   const noAuto = model ? providers.find((p) => p.id === splitModel(model).provider)?.supports.auto === false : false;
@@ -575,6 +689,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       take: () => {
         const t = text.trim();
         if (!t || text === arrivedWith.current?.text) return undefined;
+        // A reason is saved in the chat as a message is: one with a key in it waits as a message would.
+        if (caught.holds) return caught.point(), undefined;
         setText("");
         setMention(null);
         return t;
@@ -583,12 +699,34 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     };
   }
 
+  // Decided from widths already known: the box's and the words' room are kept as they change (the observer below), and the
+  // words are measured on a canvas, so a key never lays the page out to ask. The room is the one line's: tall, it isn't read.
+  const room = useRef({ box: 0, words: 0, font: "", tray: 0 });
+  const settle = useRef(() => {});
+  settle.current = () => {
+    if (!lined) return;
+    const r = room.current;
+    setGrown((was) => boxTall(was, { text, hint: suggested, files: files.length, editing: Boolean(editing), width: r.box, words: (was && text) || !(text || suggested) || !r.font ? 0 : wordsWide(text || suggested!, r.font), room: r.words, bot: Boolean(bot) }));
+  };
+  useLayoutEffect(() => {
+    const el = field.current;
+    // The first time only: after that the observer keeps them.
+    if (lined && el && root.current && !room.current.font) room.current = { ...room.current, box: root.current.clientWidth, words: line === "one" ? el.clientWidth : 0, font: fontOf(el) };
+    settle.current();
+  }, [text, suggested, files.length, editing, lined]);
+
   // The field grows with what you write, up to eight lines, then scrolls. It measures again when
   // its width changes, or a height taken while the column was narrow (the placeholder wrapping)
   // would stay after it widens.
   const fit = (glide = true) => {
     const el = field.current;
     if (!el) return;
+    // On the one line the field is that line: nothing to measure.
+    if (root.current?.dataset.box === "one") {
+      el.style.transition = "none";
+      el.style.height = `${LINE}px`;
+      return;
+    }
     // Measured with the height's transition off: with it on, the height set to measure only starts
     // a transition, the old height is still what lays out, and the field never shrinks.
     const was = el.style.height;
@@ -608,7 +746,23 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     void el.offsetHeight;
     el.style.transition = "";
   };
-  useLayoutEffect(fit, [text]);
+  /*
+    From one line to tall and back the box's own height eases, its foot staying where it is; the field takes its height at
+    once inside it. From the height it has now (kept by the observer), so turning round half way goes on from there. At once
+    under Reduce motion and at Quick, and while the box travels here from Home, whose way sets its height.
+  */
+  const lineWas = useRef(line);
+  const [turn] = useState(boxTurn);
+  useEffect(() => turn.stop, [turn]);
+  useLayoutEffect(() => {
+    const turned = lineWas.current !== line;
+    lineWas.current = line;
+    fit(!turned);
+    const box = root.current?.querySelector<HTMLElement>(":scope > .lc-tray");
+    if (!turned || !box) return;
+    if (box.hasAttribute("data-travel") || prefersReducedMotion() || document.documentElement.dataset.motion !== "full") return turn.stop();
+    turn.start(box, room.current.tray, ARRIVE_EASE);
+  }, [text, line, suggested]);
   // The field has already scrolled to the caret; the mirror keeps its line in the same frame, not after the scroll event.
   useLayoutEffect(() => {
     if (mirrorRef.current && field.current) mirrorRef.current.scrollTop = field.current.scrollTop;
@@ -617,12 +771,22 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     const el = field.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     let width = el.clientWidth;
+    const box = root.current?.querySelector<HTMLElement>(":scope > .lc-tray");
     const ro = new ResizeObserver(() => {
+      if (box) room.current.tray = box.offsetHeight;
+      // A hidden view measures 0, which says nothing about the box: the last widths stand.
+      const wide = root.current?.clientWidth;
+      // Tall, the one line's room can't be read: it changes by what the box does, so a suggestion that fits again gets its line.
+      if (wide && room.current.words && root.current?.dataset.box === "tall") room.current.words = Math.max(1, room.current.words + wide - room.current.box);
+      if (wide) room.current.box = wide;
+      if (el.clientWidth && root.current?.dataset.box === "one") room.current.words = el.clientWidth;
+      settle.current();
       if (el.clientWidth === width) return;
       width = el.clientWidth;
       fit(false);
     });
     ro.observe(el);
+    if (box) ro.observe(box);
     // The font arriving changes how the placeholder wraps too. Already here, the field was measured with it.
     if (document.fonts && document.fonts.status !== "loaded") void document.fonts.ready.then(() => fit(false));
     return () => ro.disconnect();
@@ -705,11 +869,12 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       // Asked once you pause (80 ms), not on every key: the rows found last stay meanwhile. / and $ filter here, at once.
       const t = window.setTimeout(
         () =>
-          void rpc("fs.files", { projectId: project.id, threadId: thread?.id, query: mention.query, limit: 8 }).then((r) => {
+          void rpc("fs.files", { projectId: project.id, threadId: thread?.id, query: mention.query, limit: 8, folders: true }).catch(() => []).then((r) => {
             if (!live) return;
-            setFound(r.map((f) => ({ key: f.path, insert: `@${f.path}`, label: f.path, kind: "@" })));
+            const mine = botsFor(nameable, mention.query).map((b): Choice => ({ key: `bot-${b.id}`, insert: `@${b.name}`, label: b.name, note: b.paused ? "Paused" : jobLine(b.job), kind: "@", icon: <BotFace face={b.face} who={b.id} size={18} /> }));
+            setFound([...mine, ...r.map((f): Choice => ({ key: f.path, insert: `@${f.path}`, label: f.path, kind: "@", ...(f.dir ? { dir: true as const } : {}) }))]);
             setHl(0);
-          }, () => live && setFound([])),
+          }),
         80,
       );
       return () => {
@@ -730,7 +895,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     return () => {
       live = false;
     };
-  }, [mention, project.id, thread?.id, tools, slashRows]);
+  }, [mention, project.id, thread?.id, tools, slashRows, nameable]);
 
   // The row lit is the one Enter would pick: in a `$` list you haven't moved in, none but a skill named in full.
   const lit = mention && found.length ? enterRow({ kind: mention.kind, moved, query: mention.query, rows: found, hl }) : -1;
@@ -765,8 +930,6 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       if (m?.kind === "@") setMention(m);
     }
   };
-  // The message the tool suggests you send next, in the empty box's grey words: Tab or → takes it (composer-rules.ts suggestionShown).
-  const suggested = suggestionShown({ suggestion: variant === "session" ? thread?.suggestion : undefined, text, running: Boolean(busy), ask: Boolean(ask), editing: Boolean(editing), aside });
   const skillsUsed = useRef(new Map<string, string | undefined>());
   const pickFile = (c: Choice) => {
     if (!mention) return;
@@ -791,17 +954,19 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   };
 
   // The prompt check (Precheck.tsx): its row in the tray's head, and its say before a session's message goes.
-  const check = usePrecheck({ variant, project, thread, settings, mode: sessionMode, off: Boolean(canvas || checkOff || bot || editing || compare.length || ask), busy, files: files.length, text, send: (how) => void send(mode, how), keep: (t) => setText((cur) => (cur.trim() ? cur : t)) });
+  const check = usePrecheck({ variant, project, thread, settings, mode: sessionMode, off: Boolean(canvas || checkOff || bot || editing || compare.length || ask || handed.length), busy, files: files.length, text, send: (how) => void send(mode, how), keep: (t) => setText((cur) => (cur.trim() ? cur : t)) });
 
   // One send at a time: a second Enter while the files are read, or while the first is on its way, does nothing.
   const sending = useRef(false);
   // The box as it is now, for a send that waited on the check: what is in it after the wait is what goes.
-  const box = useRef({ text, files });
-  box.current = { text, files };
-  const send = async (how = mode, way: SendHow = {}) => {
+  const box = useRef({ text, files, handed });
+  box.current = { text, files, handed };
+  const send = async (how: Outgoing["mode"] = bot ? "queue" : mode, way: SendHow = {}) => {
     if ((!text.trim() && !files.length) || sending.current) return;
     // A paused bot starts nothing: its row over the box says so, with Turn on.
-    if (bot?.paused) return;
+    if (bot?.paused || handed.some((b) => b.paused)) return;
+    // A key in the words waits for your choice first, whoever they go to.
+    if (!way.keys && caught.holds) return caught.point();
     // A plan docked over the box takes its words as your changes to it, not as a message.
     if (ask?.kind === "plan" && ask.takeSend()) return;
     // OpenClaw-style `/steer <message>` forces mid-turn steering without switching the sticky mode.
@@ -809,10 +974,13 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     if (steerCmd) {
       how = "steer";
     }
+    // Before anything reads the words, the check's own model too. Send anyway let go of the keys it showed (VaultCatch.tsx); a value Vault
+    // keeps beside them is still asked about.
+    if (!(await caught.mayGo(box.current.text)) || sending.current) return;
     // Read by the check first unless one of its own actions sends it; Send pressed while it reads goes past it.
     if (!way.checked && !editing && !(await check.beforeSend())) return;
     // The check can hold the send for seconds: a file attached meanwhile goes with it, and only the files sent leave the box.
-    const { text: said, files: sent } = box.current;
+    const { text: said, files: sent, handed: to } = box.current;
     let t = said.trim();
     const steerBody = /^\/steer\s+([\s\S]+)$/i.exec(t);
     if (steerBody) {
@@ -839,30 +1007,46 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     sending.current = true;
     // What was written, put back if the send fails, so nothing is lost.
     const draft = { text: said, files: sent, skills: new Map(skillsUsed.current) };
-    let handed = false;
+    let given = false;
     try {
       // $skill in the text: the tool is told to use it, by name (and where it lives, when known).
       const used = [...skillsUsed.current].filter(([name]) => t.includes(`$${name}`));
       if (used.length) t = `${t}\n\n${used.map(([name, path]) => `Use the ${name} skill${path ? ` (${path})` : ""}.`).join("\n")}`;
       skillsUsed.current.clear();
       const from = document.activeElement;
-      const payload: Outgoing = { text: t || "Here are the files.", files: await Promise.all(sent.map(async (f) => ({ name: f.name, data: await toBase64(f) }))), mode: how, ...(way.once ? { once: way.once } : {}) };
+      const picked = onceSent(own, ownModel, once);
+      // A command isn't the one message: it goes on the session's own model, and the pick waits for the next.
+      const waits = Boolean(picked) && !takesOnce(t);
+      const oneRun = way.once ?? (waits ? undefined : picked);
+      const payload: Outgoing = { text: t || "Here are the files.", files: await Promise.all(sent.map(async (f) => ({ name: f.name, data: await toBase64(f) }))), mode: how, ...(oneRun ? { once: oneRun } : {}) };
       // Reading the files can take a moment: words written in the box meanwhile aren't what was sent, so they stay.
       setText((cur) => (cur === said ? (edit?.draft ?? "") : cur));
       setFiles((cur) => cur.filter((f) => !sent.includes(f)));
       setMention(null);
       check.reset();
-      handed = true;
+      given = true;
       // The button pressed goes as the turn starts, and the keys would go with it.
       if (variant === "session" && (document.activeElement === from || document.activeElement === document.body)) field.current?.focus();
+      // To the bots it names, each its own copy, and nothing of it to this session.
+      if (to.length && !edit && !way.to) {
+        const about = thread ? { threadId: thread.id } : { projectId: project.id };
+        const r = await handOut(to, (b) => rpc("thread.send", { id: b.threadId, text: wordsFor(payload.text, b.name), files: payload.files, about }));
+        if (!r.failed) return void mates?.onHanded?.(to);
+        if (r.got.length) setHad({ text: said, ids: [...(had?.text === said ? had.ids : []), ...r.got.map((b) => b.id)] });
+        toast.error(`${to[r.got.length].name} didn't get it`, { description: r.failed.why instanceof Error ? r.failed.why.message : String(r.failed.why) });
+        throw r.failed.why;
+      }
       // The check's "Start a new session" and split send it somewhere else.
       await (way.to ? way.to(payload, said.trim()) : onSend(payload));
+      if (waits) return void toast(KEPT_WORDS.title, { description: KEPT_WORDS.note });
+      // That was the one message: the box shows the session's own again.
+      setOnce(undefined);
     } catch (e) {
       // The draft comes back to try again, unless you've started a new one. Whoever sent it has said what went wrong.
       setText((cur) => (cur.trim() ? cur : draft.text));
       setFiles((cur) => [...draft.files.filter((f) => !cur.includes(f)), ...cur].slice(0, MAX_FILES));
       skillsUsed.current = draft.skills;
-      if (!handed) toast.error(e instanceof Error ? e.message : String(e));
+      if (!given) toast.error(e instanceof Error ? e.message : String(e));
     } finally {
       sending.current = false;
     }
@@ -930,7 +1114,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     const before = queue;
     steered.current = { text: words, at, until: Date.now() + 5000 };
     void rpc("thread.queue", { id: thread.id, queue: queue.filter((x) => x.id !== q.id) })
-      .then(() => rpc("thread.send", { id: thread.id, text: words, mode: "steer", ...(q.shown && words === q.text ? { shown: q.shown } : {}) }))
+      .then(() => rpc("thread.send", { id: thread.id, text: words, mode: "steer", ...(q.shown && words === q.text ? { shown: q.shown } : {}), ...(q.once ? { once: q.once } : {}) }))
       .catch((e) => {
         sendingNow.current.delete(q.id);
         steered.current = null;
@@ -975,8 +1159,11 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     el.setAttribute("data-travel", "");
     tray.setAttribute("data-travel", "");
     const timing = { duration: arriveMs(document.documentElement.dataset.motion), easing: ARRIVE_EASE };
-    const first = firstOf(from, tray.getBoundingClientRect());
-    const size = tray.animate([{ offset: 0, minHeight: `${first.height}px`, marginLeft: `${first.inset}px`, marginRight: `${first.inset}px` }], timing);
+    const rest = tray.getBoundingClientRect();
+    const first = firstOf(from, rest);
+    // Its corner too: Home's box has the tall box's, the one line it becomes has its own. The height it lands on is said, since
+    // from a length to the sheet's own `auto` nothing eases: the box dropped to its size half way down.
+    const size = tray.animate([{ offset: 0, minHeight: `${first.height}px`, marginLeft: `${first.inset}px`, marginRight: `${first.inset}px`, borderRadius: "var(--lc-r-box)" }, { offset: 1, minHeight: `${rest.height}px` }], timing);
     const shift = shiftOf(from, tray.getBoundingClientRect());
     const move = el.animate([{ offset: 0, transform: `translate(${shift.x}px, ${shift.y}px)` }], timing);
     let over = false;
@@ -1107,7 +1294,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     const list = readStash();
     if (text.trim()) {
       try {
-        localStorage.setItem(stashKey, JSON.stringify([{ text, at: Date.now() }, ...list].slice(0, 20)));
+        localStorage.setItem(stashKey, JSON.stringify([{ text: withoutKeys(text, undefined, typedKnown), at: Date.now() }, ...list].slice(0, 20)));
       } catch {
         return void toast.error("Couldn't stash it: storage is full", { description: "The draft stays in the composer." });
       }
@@ -1159,21 +1346,27 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     </>
   ) : (
     <>
-      {whoNow.agent ? <Glyph glyph={whoNow.agent.glyph} size={14} /> : <ModelMark kind={whoNow.marks[0]} size={14} />}
+      {whoNow.agent ? <Glyph glyph={whoNow.agent.glyph} size={14} /> : <ModelMark kind={settings.agent === "demo" ? whoNow.marks[0] : toolMarkOn(model)} size={14} />}
       <span className="lc-chip-name" title={whoNow.full !== whoNow.name ? whoNow.full : undefined}>
         {whoNow.name}
       </span>
       {effortLabel && <span className="lc-who-eff">{effortLabel}</span>}
+      {once && <span className="lc-who-once">once</span>}
     </>
   );
   // Permissions as a short list (Claude Code's own): Auto, Manual and Reviewer decides, each a
   // number away while it's open, and Full access last, a row of its own that you enable.
+  // The who and access menus start on their chip's left edge; on the one line, where the chips stand at the box's right end, they end on its right edge.
+  const hang = line === "one" ? ("end" as const) : ("start" as const);
   const LevelIcon = ACCESS_ICONS[settings.access] ?? I.ahead;
   const picks = ACCESS_LEVELS.filter((l) => l.id !== "full");
   const full = ACCESS_LEVELS.find((l) => l.id === "full")!;
+  // In a session the permissions stand on the line under the box, after its speed (the owner's ask, 2026-12-23): the box holds what
+  // you write, who works and Send. Where there is no such line (Home, a side chat, a bot's chat, the canvas) they stay in the box.
+  const accessUnder = variant === "session" && Boolean(thread) && !canvas && !aside && !bot && !mirrored;
   const accessPick = accessLock ? (
     // Held where it is (a scan stays at Read only): a chip that says so, with nothing to open.
-    <span className="lc-seg-b lc-access" data-locked="" role="note" title={accessLock} aria-label={`Permissions: ${lev.label}. ${accessLock}`}>
+    <span className={accessUnder ? "lc-under-u lc-access" : "lc-seg-b lc-access"} data-locked="" role="note" title={accessLock} aria-label={`Permissions: ${lev.label}. ${accessLock}`}>
       <I.lock size={14} />
       <span className="lc-ctl-label">{lev.short}</span>
     </span>
@@ -1183,9 +1376,9 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       side={variant === "home" ? "bottom" : "top"}
       keep={variant === "home"}
       onOpenChange={(open) => open && askAutoOff()}
-      align="start"
+      align={accessUnder ? "end" : hang}
       width={340}
-      triggerClass="lc-seg-b lc-access"
+      triggerClass={accessUnder ? "lc-under-u lc-under-b lc-access" : "lc-seg-b lc-access"}
       trigger={
         <>
           <LevelIcon size={14} />
@@ -1202,37 +1395,46 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   );
 
   /*
-    The line under the box (board Main), in a session's own box only: where it runs (this Mac, or its worktree's branch), how
-    many agents it sent still work (a small green dot while they do); at the right its pull request, which opens it (the owner
-    approved the drawing, 2026-12-06: "built as drawn, but can be deactivated in option"; Settings, Appearance, Under the
-    message box), then how fast the model writes (Speed.tsx), which opens a small pop-up of its own. Since board Foot
-    (2026-12-11) what the session changed lives in the session's header menu and the Changes panel, and the usage ring at the
-    sidebar's foot. The context is the session card's to say: here it shows only once it is nearly full (composer-rules.ts
-    contextWarns), in amber, and its pop-up holds Compact, so the line has no Compact of its own. Each goes when there is
-    nothing to say; in a narrow box the words give way first and the counts stay (app.css .lc-under-w).
+    The line under the box (the redesign, 2026-12-22), in a session's own box only: where it runs, in three words (which computer,
+    which project, which branch), and how many agents it sent still work (a small green dot while they do); at the right its pull
+    request, which opens it (Settings, Appearance, Under the message box switches that off), how fast the model writes (Speed.tsx),
+    and how full its context is, as a small pill that opens what fills it with Compact now (ContextPop.tsx). Each goes when there is
+    nothing to say; in a narrow box the words give way first and the figures stay (app.css .lc-under-w).
   */
-  const ctxPct = usage?.contextTokens && usage.contextWindow ? Math.min(100, Math.round((usage.contextTokens / usage.contextWindow) * 100)) : undefined;
-  const warn = contextWarns(ctxPct);
+  const server = useEngine((s) => serverName(s));
   const working = thread?.agentsAtWork ?? 0;
   const shown = look.underFacts !== false && !mirrored && facts;
   const pr = shown && thread?.pr ? prEnd(thread.pr) : null;
+  const branch = thread?.worktree?.branch ?? (project.git ? project.branch : undefined);
   const under = variant === "session" && thread && !canvas && !aside && !bot && (
     <div className="lc-under">
       {thread.remote ? (
         // A mirrored session runs on the computer it came from (mirror.tsx), never in a folder here.
         <span className="lc-under-u" title={`It runs on that computer; ${os.here} shows it`}>
-          <I.server size={12} />
+          <I.server size={14} />
           <span className="lc-under-t">{computerOf(thread)?.name}</span>
         </span>
       ) : (
-        <span className="lc-under-u" title={thread.worktree ? `In a worktree of its own: ${thread.worktree.path}` : `In the project's own folder on ${os.here}`}>
-          {thread.worktree ? <I.branch size={12} /> : <I.laptop size={12} />}
-          <span className="lc-under-t">{thread.worktree ? thread.worktree.branch : os.Here}</span>
+        <span className="lc-under-at" title={thread.worktree ? `In a worktree of its own: ${thread.worktree.path}` : `In the project's own folder on ${server ?? os.here}`}>
+          <span className="lc-under-u">
+            {server ? <I.server size={14} /> : <I.laptop size={14} />}
+            <span className="lc-under-t">{server ?? os.Here}</span>
+          </span>
+          <span className="lc-under-u" data-k="project">
+            <I.folder size={14} />
+            <span className="lc-under-t">{project.name}</span>
+          </span>
+          {branch && (
+            <span className="lc-under-u" data-k="branch">
+              <I.branch size={14} />
+              <span className="lc-under-t">{branch}</span>
+            </span>
+          )}
         </span>
       )}
       {working > 0 && (
         <span className="lc-under-u">
-          <I.agents size={12} />
+          <I.agents size={14} />
           {plural(working, "agent")} working
           <i className="lc-under-dot" aria-hidden />
         </span>
@@ -1240,26 +1442,16 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       <span className="lc-grow" />
       {pr && thread.pr && (
         <button type="button" className="lc-under-u lc-under-b l-focus" title={`Pull request #${thread.pr.number}: ${pr.word}. Open it`} onClick={facts!.onPr}>
-          <I.pr size={12} />
+          <I.pr size={14} />
           <span className="l-num">#{thread.pr.number}</span>
           <span className="lc-under-w" data-tone={pr.tone}>
             {pr.tone === "bad" && thread.pr.checks?.failed ? `${plural(thread.pr.checks.failed, "check")} failed` : pr.word}
           </span>
         </button>
       )}
-      {/* Nearly full, the context comes back in amber; pressed, what fills it opens over the line with Compact in it (ContextPop). */}
-      {warn && mirrored && (
-        <span className="lc-under-u" data-warn title="How full its context is on that computer">
-          <i className="lc-under-ring" style={{ "--lc-v": `${ctxPct}%` } as CSSProperties} aria-hidden />
-          {ctxPct}%<span className="lc-under-w">· compacts soon</span>
-        </span>
-      )}
-      {warn && !mirrored && (
-        <Pop label="Context" side="top" align="end" width={280} triggerClass="lc-under-u lc-under-b" triggerAttrs={{ "data-warn": "" }} tip={`${compact(usage!.contextTokens!)} of ${compact(usage!.contextWindow!)} tokens in the context. Show what fills it, and Compact`} trigger={<><i className="lc-under-ring" style={{ "--lc-v": `${ctxPct}%` } as CSSProperties} aria-hidden />{ctxPct}%<span className="lc-under-w">· compacts soon</span></>}>
-          {() => <ContextPop thread={thread} />}
-        </Pop>
-      )}
-      {!mirrored && <Speed thread={thread} model={model} />}
+      {!mirrored && <Speed thread={thread} model={modelNow} />}
+      {accessUnder && accessPick}
+      <ContextPill thread={thread} model={modelNow} still={mirrored} />
     </div>
   );
 
@@ -1275,13 +1467,15 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   // Steer is offered only while the tool running the turn can take a message mid-turn (the engine says so, Thread.steers);
   // with one that can't, Enter queues whatever was last picked, and a ⌘Enter steer waits in the queue saying why.
   const canSteer = turning && Boolean(thread?.steers);
-  const enterMode = canSteer ? mode : "queue";
+  // A bot's chat has no such choice (the owner, 2026-12-23): you write as to anyone and it reads it next, whatever a session was last
+  // set to. Send now on a message that waits, ⌘Enter and /steer still go into the turn.
+  const enterMode = canSteer && !bot ? mode : "queue";
   const comparing = !editing && !turning && compare.length > 0;
-  const sendSay = editing ? "Save it in its place" : comparing ? `Send to ${compare.length + 1} models` : "Send";
-  const sendTitle = editing || comparing || !turning ? `${sendSay} (Enter)` : enterMode === "queue" ? "Send: it waits for this turn to end (Enter)" : "Send: read at the turn's next step (Enter)";
-  const sendButton = <SendButton ready={ready && !bot?.paused} disabled={(Boolean(editing) && !ready) || Boolean(bot?.paused)} stop={turning && !editing ? { title: "Stop (Esc)", from: turnFrom, onStop: () => (onStop?.(), field.current?.focus()) } : undefined} label={sendSay} title={sendTitle} onSend={() => void send(enterMode)} />;
+  const sendSay = handed.length ? `Send to ${handed.map((b) => b.name).join(", ")}` : editing ? "Save it in its place" : comparing ? `Send to ${compare.length + 1} models` : "Send";
+  const sendTitle = handed.length || editing || comparing || !turning ? `${sendSay} (Enter)` : bot ? `Send: ${bot.name} reads it next (Enter)` : enterMode === "queue" ? "Send: it waits for this turn to end (Enter)" : "Send: read at the turn's next step (Enter)";
+  const sendButton = <SendButton ready={ready && !bot?.paused && !handed.some((b) => b.paused) && !caught.holds} disabled={(Boolean(editing) && !ready) || Boolean(bot?.paused) || (ready && handed.some((b) => b.paused)) || (caught.holds && !(turning && !editing))} stop={turning && !editing ? { title: "Stop (Esc)", from: turnFrom, onStop: () => (onStop?.(), field.current?.focus()) } : undefined} label={sendSay} title={sendTitle} onSend={() => void send(enterMode)} />;
   // Primary Queue vs Steer segmented toggle while a turn is active, replacing a hidden-only menu.
-  const steerNote = !editing && canSteer && (
+  const steerNote = !bot && !editing && !handed.length && canSteer && (
     <span className="lc-seg" role="group" aria-label="Mid-turn delivery">
       <button
         type="button"
@@ -1323,7 +1517,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     { key: "attach", label: "Attach files…", icon: <I.attach size={14} />, onPick: () => clip.current?.click() },
     { key: "/", label: "Commands", icon: <I.slash size={14} />, disabled: slashOff, title: slashOff ? "Commands start a message: clear the box first" : undefined, onPick: () => typeKey("/") },
     { key: "$", label: "Skills", icon: <I.notes size={14} />, onPick: () => typeKey("$") },
-    { key: "@", label: "A file in the project", icon: <I.file size={14} />, onPick: () => typeKey("@") },
+    { key: "@", label: nameable.length ? "A bot, a folder or a file" : "A folder or a file", icon: <I.file size={14} />, onPick: () => typeKey("@") },
   ];
   const plus = bot ? (
     // A bot's box adds files and nothing else: the + is that, named for it, with no menu of one row.
@@ -1331,9 +1525,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       <I.plus size={16} />
     </button>
   ) : (
-    // out: the + stands 8 in from the box's edge (its row reaches 8 past the box's 16 padding), and the menu starts on the
-    // box's edge, where the / and @ lists start.
-    <Pop label={`Add: files, commands, skills${choices.length ? `, ${choices.map((c) => c.label.toLowerCase()).join(", ")}` : ""}`} side={variant === "home" ? "bottom" : "top"} keep={variant === "home"} width={272} out={8} triggerClass="lc-plus-b" tip="Add files, commands and skills" trigger={<I.plus size={16} />}>
+    // out: the + stands 10 in from the box's edge on both boxes, and the menu starts on the box's edge, where the / and @ lists start.
+    <Pop label={`Add: files, commands, skills${choices.length ? `, ${choices.map((c) => c.label.toLowerCase()).join(", ")}` : ""}`} side={variant === "home" ? "bottom" : "top"} keep={variant === "home"} width={272} out={10} triggerClass="lc-plus-b" tip="Add files, commands and skills" trigger={<I.plus size={16} />}>
       {(close) => <PlusMenu rows={plusRows} choices={choices} close={close} />}
     </Pop>
   );
@@ -1391,8 +1584,15 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
               {toolName} can't take a message mid-turn: queued
             </span>
           )}
-          {/* Mid-turn, sending now is a steer: with a tool that can't take one it would only queue the message again, at the end. */}
-          {(!busy || thread?.steers) && (
+          {/* Mid-turn, sending now is a steer: with a tool that can't take one it would only queue the message again, at the end.
+              Nor with no internet, where the card over the box has Send anyway for all that waits. */}
+          {q.once && (
+            <span className="lc-queued-why" title="Only this message runs on it">
+              on {[shortName(modelLabel(q.once.model, providers)), q.once.effort && levelName(effortsFor(q.once.model, providers).list.find((e) => e.id === q.once!.effort)?.label ?? "")].filter(Boolean).join(" ")}
+            </span>
+          )}
+          {/* One for another model can't go into this turn either. */}
+          {!(busy && q.once) && (!busy || thread?.steers) && !q.offline && (
             <button type="button" className="lc-btn l-focus" data-size="sm" title={busy ? "Steer it into this turn now" : "Send it now"} onClick={() => sendNow(q)}>
               Send now
             </button>
@@ -1431,6 +1631,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       ref={root}
       className="lc-composer"
       data-variant={variant}
+      data-box={line}
       data-drag={drag || undefined}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes("Files")) {
@@ -1462,10 +1663,11 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
         </div>
       )}
 
+      {dock && <div className="lc-dock">{dock}</div>}
       <div className="lc-tray" data-variant={variant}>
         {/* The card's rows over the field (board One card), only while there is something to say; while an ask is docked here
             it is the first of them, and the box's own rows step aside (app.css, .lc-tray-head[data-ask]). */}
-        {(variant === "session" || check.row || top) && (
+        {(variant === "session" || check.row || top || caught.holds || handed.length > 0) && (
           <div className="lc-tray-head" data-ask={ask ? "" : undefined}>
             {top}
             {bot?.paused && !bot.paused.under && (
@@ -1478,7 +1680,21 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
             )}
             {/* An agent drawing on a design file of this session's folder: the canvas is a press away. */}
             {thread && !canvas && !bot && <WatchCanvas thread={thread} />}
+            {named.length > 0 && !keepHere && (
+              <div className="lc-tobot" role="status">
+                <span className="lc-tobot-f" aria-hidden>
+                  {named.slice(0, 3).map((b) => (
+                    <BotFace key={b.id} face={b.face} who={b.id} size={18} />
+                  ))}
+                </span>
+                <span className="lc-tobot-t">{handWords(handed, variant === "home", named.filter(has))}</span>
+                <button type="button" className="lc-btn l-focus" data-size="sm" onClick={() => setKeepHere(true)}>
+                  {keepWords(variant === "home")}
+                </button>
+              </div>
+            )}
             {check.row}
+            {caught.row(() => void send(enterMode, { keys: true, checked: true }))}
           </div>
         )}
         {queued}
@@ -1608,6 +1824,12 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
                 stopEditing();
                 return;
               }
+              // A key waits in the words: Enter sends nothing, to anyone, and goes to where the choice is.
+              if (e.key === "Enter" && !e.shiftKey && caught.holds) {
+                e.preventDefault();
+                caught.point();
+                return;
+              }
               // An ask at the composer takes Enter and Esc as askKey says (ask-text.ts); else they do what they do below.
               if (ask?.onKey(e)) return;
               // Taken as if you'd typed it, so the tool warms up as it does for your own first key.
@@ -1676,7 +1898,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
             </div>
           )}
           {mention && (found.length > 0 || (mention.kind !== "@" && mention.kind !== "#" && !tools)) && (
-            <div ref={list} className="lc-mention l-glass" role="listbox" aria-label={mention.kind === "@" ? (bot?.at ? "Bots" : "Files") : mention.kind === "#" ? "Pull requests" : mention.kind === "/" ? "Commands" : "Skills"} onMouseDown={(e) => e.preventDefault()}>
+            <div ref={list} className="lc-mention l-glass" role="listbox" aria-label={mention.kind === "@" ? (bot?.at ? "Bots" : nameable.length ? "Bots, folders and files" : "Folders and files") : mention.kind === "#" ? "Pull requests" : mention.kind === "/" ? "Commands" : "Skills"} onMouseDown={(e) => e.preventDefault()}>
               {/* How the list stands is its grey foot line, as a menu's is: still asking, or nothing matching. */}
               {mention.kind !== "@" && mention.kind !== "#" && !tools && (
                 <MenuFoot>
@@ -1695,7 +1917,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
                 ) : (
                   <button key={f.key} type="button" role="option" aria-selected={i === lit} className="lc-mention-row l-focus" data-kind={f.icon ? "bot" : f.kind} onMouseEnter={() => (setHl(i), setMoved(true))} onMouseDown={(e) => (e.preventDefault(), pickFile(f))}>
                     {/* A group's bot (a group chat's @): its face where a file's icon goes, and its name in the menu's own words, not a path's mono. */}
-                    {f.icon ? <span className="lc-mention-f">{f.icon}</span> : f.kind === "@" ? <I.file size={14} /> : f.kind === "$" ? <I.notes size={14} /> : f.kind === "#" ? <I.branch size={14} /> : null}
+                    {f.icon ? <span className="lc-mention-f">{f.icon}</span> : f.dir ? <I.folder size={14} /> : f.kind === "@" ? <I.file size={14} /> : f.kind === "$" ? <I.notes size={14} /> : f.kind === "#" ? <I.branch size={14} /> : null}
                     <span className={f.icon ? "lc-mention-n" : "lc-mono lc-mention-n"}>
                       {f.label}
                       {f.hint && <span className="lc-quiet"> {f.hint}</span>}
@@ -1711,6 +1933,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
           {/*
             One row under what you write, the same on every face: the + and any choice that differs from its
             default on the left; a note, who works and how hard, the permissions and Send on the right, Send last.
+            On the one-line box (data-box="one") app.css sets the same parts round your words instead: the + before
+            them, the rest after. The page's own order, which Tab follows, stays: your words, then the +, then the rest.
           */}
           <div className="lc-card-row" ref={tray}>
             {mirrored && thread ? (
@@ -1727,12 +1951,12 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
             ) : (
               <>
                 {plus}
-                {/* Who works and the access level stand straight after the +, as boards Main and Home draw the row; their menus open from their left edge. */}
+                {/* Who works and the access level stand straight after the +, as boards Main and Home draw the row; their menus open from their left edge (`hang`). */}
                 <span className="lc-seg">
-                  <Pop label={`Who works on this, and how hard: ${whoNow.full}${effortLabel ? `, ${effortLabel}` : ""}. Change it`} side={variant === "home" ? "bottom" : "top"} align="start" width={PICKER.width} out={pickerOut("start")} bare keep={variant === "home"} triggerClass="lc-seg-b lc-who" trigger={whoChip}>
-                    {(close) => <WhoPanel project={project} settings={settings} onSettings={onSettings} compare={compare} onCompare={onCompare} onNewAgent={onNewAgent} close={close} solo={aside} />}
+                  <Pop label={`Who works on this, and how hard: ${whoNow.full}${effortLabel ? `, ${effortLabel}` : ""}${once ? ", only for the next message" : ""}. Change it`} onOpenChange={(open) => open && (pickerWas.current = { ...own, runs: ownModel })} side={variant === "home" ? "bottom" : "top"} align={hang} width={PICKER.width} out={pickerOut(hang)} bare keep={variant === "home"} triggerClass="lc-seg-b lc-who" trigger={whoChip}>
+                    {(close) => <WhoPanel project={project} settings={settings} onSettings={onSettings} compare={compare} onCompare={onCompare} onNewAgent={onNewAgent} close={close} solo={aside} once={onceFor && !own.sidekick && own.agent !== "demo" ? { on: Boolean(once), flip: flipOnce, tool: splitModel(ownModel).provider } : undefined} />}
                   </Pop>
-                  {accessPick}
+                  {!accessUnder && accessPick}
                 </span>
                 {choices.map((c) => c.chip && <Fragment key={c.key}>{c.chip}</Fragment>)}
               </>
@@ -1750,29 +1974,18 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   );
 }
 
-/** `solo`: one model answers here (a side chat), so the panel offers no Fusion and nothing that makes a pair. */
-type PanelProps = { project: Project; settings: RunSettings; onSettings: (patch: Partial<RunSettings>) => void; compare: string[]; onCompare?: (refs: string[]) => void; onNewAgent?: () => void; close: () => void; solo?: boolean };
-
-/**
-  The context meter's pop-up (board 3 topic 6): the details card's own Context part (DetailsParts.tsx CardContext), open on
-  what fills it, read from the session's info when it opens.
-*/
-function ContextPop({ thread }: { thread: Thread }) {
-  const [info, setInfo] = useState<SessionInfo | null>(null);
-  useEffect(() => {
-    let on = true;
-    setContextOpen(true);
-    rpc("thread.info", { id: thread.id }).then((i) => on && setInfo(i), () => {});
-    return () => {
-      on = false;
-    };
-  }, [thread.id]);
+/** Under the effort: whether what is picked here is for the next message alone (board SModelPick). */
+function OnceSwitch({ on, onFlip }: { on: boolean; onFlip: (on: boolean) => void }) {
   return (
-    <div className="lc-ctx-pop">
-      <CardContext thread={thread} info={info} />
-    </div>
+    <button type="button" role="switch" aria-checked={on} className="lc-who-row lc-pk-once l-focus" data-rove title={on ? "After that message this session goes back to its own model" : "On, what you pick here is for one message"} onClick={() => onFlip(!on)}>
+      <span className="lc-who-row-t">Only for the next message</span>
+      <span className="lc-pk-sw" data-on={on || undefined} aria-hidden />
+    </button>
   );
 }
+
+/** `solo`: one model answers here (a side chat), so the panel offers no Fusion and nothing that makes a pair. */
+type PanelProps = { project: Project; settings: RunSettings; onSettings: (patch: Partial<RunSettings>) => void; compare: string[]; onCompare?: (refs: string[]) => void; onNewAgent?: () => void; close: () => void; solo?: boolean; /** A session: the switch "Only for the next message" (once.ts), and the tool its session stays with while it is on. */ once?: { on: boolean; flip: (on: boolean) => void; tool: string } };
 
 /*
   How a pair works, as six lines a session can change for itself: four follow the sidekick's class
@@ -1848,7 +2061,7 @@ const nameAlone = (label: string) => label.split(" ").filter((w) => !/\d/.test(w
   the sidekick and how the pair works, the last two each a list in the list's place with its way back. A click on a model
   picks it and leaves the card open on its foot; a choice here is this session's own and leaves Settings as they are.
 */
-function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgent, close, solo = false }: PanelProps) {
+function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgent, close, solo = false, once }: PanelProps) {
   const agents = useEngine((s) => s.agents);
   const providers = useEngine((s) => s.providers);
   const picks = useEngine((s) => s.settings.picks);
@@ -1962,7 +2175,7 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
   const clsWord = ways ? { small: "a small sidekick", mid: "a mid sidekick", frontier: "a frontier-class sidekick" }[ways.cls] : "";
   /** What the automatic choice of a line is marked with. */
   const autoNote = (k: HowKey) => (k === "effort" ? "Automatic in Fusion" : k !== "handOver" ? `Automatic for ${clsWord}` : handOverSet ? "From Settings" : leadRuns && frontierClass(leadRuns.replace(/^@/, "")) ? "Automatic for a frontier-class lead" : "Automatic, said more firmly to this lead");
-  const lineLabel = (k: HowKey) => (k === "effort" ? levelName(efforts.list.find((e) => e.id === effortNow)?.label ?? "") : (HOW.find((h) => h.k === k)?.opts.find((o) => o.v === ways?.[k])?.label ?? ""));
+  const lineLabel = (k: HowKey) => (k === "effort" ? levelName(efforts.list.find((e) => e.id === effortNow)?.label ?? "Default") : (HOW.find((h) => h.k === k)?.opts.find((o) => o.v === ways?.[k])?.label ?? ""));
   const lineOwn = (k: HowKey) => (k === "effort" ? effortOwn : Boolean(own && ways?.own.includes(k)));
   /** A choice made on a line: kept as the session's own unless it is what automatic is anyway, then back on the lines. */
   const pickLine = (k: HowKey, v: string | number) => {
@@ -2041,14 +2254,14 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
     </Pop>
   );
   const pairBlock =
-    own && lead && side ? (
-      <>
-        <div ref={leadRow} className="lc-pk-sh">
+    own && lead && side ? (toLead: () => void) => (
+      <div ref={leadRow} className="lc-pk-det-in">
+        <button type="button" className="lc-who-row l-focus" data-rove data-view="lead" title="Pick another model to lead" onClick={toLead}>
           <span className="lc-pk-k">Lead</span>
           {isModelAgent(lead) ? <ModelMark kind={markOf(leadModel ?? "")} size={14} /> : leadWho && <Glyph glyph={leadWho.glyph} size={14} />}
-          <span className="lc-pk-sh-t">{leadName}</span>
-          {isModelAgent(lead) && <StarButton refs={offerRefs(lead.slice(1), providers)} />}
-        </div>
+          <span className="lc-who-row-t lc-pk-name">{leadName}</span>
+          <I.chevR size={14} />
+        </button>
         {/* The session's own pair holds the effort, so its stored word goes in, never one resolved to the tool's default. */}
         <EffortLine list={efforts.list} fallback={efforts.fallback} value={settings.effort} label="Effort" say="The lead's effort" keyed tool={leadTool} onPick={(id) => onSettings({ effort: id })} />
         {sideChooser(side)}
@@ -2061,7 +2274,7 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
             </button>
           </HoverNote>
         )}
-      </>
+      </div>
     ) : undefined;
 
   /** What of the pair's is open in the list's place: how the pair works, or one line's choices. */
@@ -2204,15 +2417,17 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
       onSource={(ref) => onSettings({ agent: `@${ref}`, model: undefined })}
       // A side chat is one model answering a quick question: no Fusion there; the Demo run is a scripted pair of its own.
       footEnd={solo || way === "demo" ? undefined : fusionSwitch}
+      detEnd={once && way !== "demo" ? <OnceSwitch on={once.on} onFlip={once.flip} /> : undefined}
       details={solo ? undefined : pairBlock}
       inList={solo ? undefined : pairList}
       // While Fusion is on, the sidekick's row is grey and doesn't pick; a key's pick of it says why (sidekickAsLead).
-      refuse={own && settings.sidekick ? (ref) => (ref === settings.sidekick ? "Sidekick" : undefined) : undefined}
+      // While a pick is for one message, another tool's models are grey too, and a key's pick says why (once.ts).
+      refuse={own && settings.sidekick ? (ref) => (ref === settings.sidekick ? "Sidekick" : undefined) : once?.on ? (ref) => (splitModel(ref).provider !== once.tool ? OTHER_TOOL : undefined) : undefined}
       places={[
         {
           id: AGENTS_TAB,
           label: "Your agents",
-          icon: <I.agents size={14} />,
+          icon: <I.group size={14} />,
           on: agentsOn,
           note: yours.length === 0 ? "None yet" : undefined,
           body: (

@@ -10,6 +10,7 @@ import { join } from "node:path";
 import type { BotMemory, BotMemoryChange } from "../../contracts/src/index.ts";
 import { maskLine, secretsIn } from "./security-checks.ts";
 import { uid, writeAtomic } from "./store.ts";
+import { plainWords } from "./plain-words.ts";
 
 /** The most lines a bot keeps, and the longest a line may be. */
 export const BOT_MEMORY_MAX = 60;
@@ -64,19 +65,41 @@ function save(home: string, botId: string, s: Saved) {
   one is told by a value with a digit or a sign in it, so "the token is valid for an hour" is a fact and not a secret.
 */
 const NAMED_SECRET = /\b(?:password|passwd|passcode|passphrase|pin|api[ _-]?key|secret(?:[ _-]?key)?|access[ _-]?(?:key|token)|auth[ _-]?token|token|private[ _-]?key)\b\s*(?:is|was|=|:)\s*["'`]?(?=\S*[\d_\-!@#$%^&*+/=])\S{4,}/i;
-export const holdsSecret = (text: string) => secretsIn(text).length > 0 || maskLine(text) !== text || NAMED_SECRET.test(text);
+/**
+  How much of a long text is looked at in one go, and how much of it again with the next piece. The patterns' time grows with the
+  square of a line made to slow them ("secretsecret…"), so a long one is read in pieces, each no longer than this, and the whole
+  takes time in step with its length. A key begins and is known within the part two pieces share.
+*/
+const LOOK = 600;
+const SHARED = 200;
+const secretIn = (text: string) => secretsIn(text).length > 0 || maskLine(text) !== text || NAMED_SECRET.test(text);
+export const holdsSecret = (text: string) => {
+  // Nothing shorter says both that it is a secret and what it is ("pin=1234").
+  if (text.length < 8) return false;
+  if (text.length <= LOOK) return secretIn(text);
+  for (let i = 0; ; i += LOOK - SHARED) {
+    if (secretIn(text.slice(i, i + LOOK))) return true;
+    if (i + LOOK >= text.length) return false;
+  }
+};
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** A line as it is kept, or why it can't be, in words the bot can act on. */
+export function checkBotLine(raw: string): string {
+  const text = plainWords(raw).replace(/\s+/g, " ").trim();
+  if (!text) throw new Error("Say what to remember in one sentence.");
+  if (text.length > BOT_LINE_MAX) throw new Error(`That is too long to remember: keep it to one sentence under ${BOT_LINE_MAX} characters.`);
+  if (holdsSecret(text)) throw new Error("That holds a key or a password. Never remember those.");
+  return text;
+}
 
 /**
   Keeps a line. `added` false with no line: the same words are kept already. Refused (thrown, in words the bot can act on) when
   it is empty, holds a secret, or the memory is full.
 */
 export function addBotLine(home: string, botId: string, l: { text: string; by: BotMemory["by"]; from?: string }, who: BotMemoryChange["who"]): { added: boolean; line?: BotMemory; change?: BotMemoryChange } {
-  const text = l.text.replace(/\s+/g, " ").trim();
-  if (!text) throw new Error("Say what to remember in one sentence.");
-  if (text.length > BOT_LINE_MAX) throw new Error(`That is too long to remember: keep it to one sentence under ${BOT_LINE_MAX} characters.`);
-  if (holdsSecret(text)) throw new Error("That holds a key or a password. Never remember those.");
+  const text = checkBotLine(l.text);
   const s = botMemory(home, botId);
   if (s.lines.some((x) => same(x.text, text))) return { added: false };
   if (s.lines.length >= BOT_MEMORY_MAX) throw new Error(`Your memory is full (${BOT_MEMORY_MAX} lines). Forget one first, or ask the person which to forget.`);
@@ -97,6 +120,34 @@ export function forgetBotLine(home: string, botId: string, lineId: string, who: 
 }
 
 /**
+  The whole memory as the person wrote it, a line each (its page's file view): a line there already keeps its place in time and
+  where it came from, a new or reworded one is theirs. The save is one change that holds the lines as they were, so its Undo puts
+  every one of them back however many went. All of it is checked before any of it is kept. `had`: the lines the editor opened with; when the bot
+  remembered or forgot meanwhile, nothing is written over it.
+*/
+export function rewriteBotMemory(home: string, botId: string, texts: string[], had: string[]): Saved {
+  const s = botMemory(home, botId);
+  if (had.length !== s.lines.length || s.lines.some((l) => !had.includes(l.id))) throw new Error("Its memory changed while you were editing it. Close the file and open it again: nothing was saved.");
+  const want: string[] = [];
+  for (const raw of texts) {
+    // A line as it is kept already stays as it is, whatever it starts with or holds: only what the person wrote is made to fit.
+    const text = s.lines.some((l) => l.text === raw) ? raw : plainWords(raw).replace(/\s+/g, " ").trim();
+    if (!text || want.some((x) => same(x, text))) continue;
+    if (text.length > BOT_LINE_MAX) throw new Error(`“${text.slice(0, 40)}…” is too long: a line is ${BOT_LINE_MAX} characters at most.`);
+    if (holdsSecret(text)) throw new Error("One line holds a key or a password. A bot never remembers those.");
+    want.push(text);
+  }
+  if (want.length > BOT_MEMORY_MAX) throw new Error(`That is ${want.length} lines: a bot keeps ${BOT_MEMORY_MAX} at most.`);
+  const at = Date.now();
+  const lines = want.map((text): BotMemory => s.lines.find((l) => l.text === text) ?? { id: uid("mem"), text, at, by: "you" });
+  if (lines.length === s.lines.length && lines.every((l, i) => l === s.lines[i])) return s;
+  const change: BotMemoryChange = { id: uid("mch"), at, op: "save", before: s.lines, after: lines.map((l) => l.id), who: "you" };
+  const next = { lines, changes: [...s.changes, change] };
+  save(home, botId, next);
+  return { lines, changes: next.changes.slice(-CHANGES_KEPT) };
+}
+
+/**
   Takes a change back: a line added goes, a line forgotten comes back where it was in time. Once only. Taking back a
   forgetting is refused when the memory is full, as adding is; a line whose same words came back meanwhile isn't put twice.
 */
@@ -106,7 +157,12 @@ export function undoBotChange(home: string, botId: string, changeId: string): Sa
   if (!c) throw new Error("That change is too old to take back.");
   if (c.undone) return s;
   let lines = s.lines;
-  if (c.op === "add") lines = lines.filter((x) => x.id !== c.line.id);
+  if (c.op === "save") {
+    // All of its lines as they were, and what it kept since the save beside them.
+    const since = lines.filter((l) => !c.after.includes(l.id) && !c.before.some((b) => b.id === l.id || same(b.text, l.text)));
+    if (c.before.length + since.length > BOT_MEMORY_MAX) throw new Error(`That would be more than ${BOT_MEMORY_MAX} lines. Forget one first.`);
+    lines = [...c.before, ...since];
+  } else if (c.op === "add") lines = lines.filter((x) => x.id !== c.line.id);
   else if (!lines.some((x) => x.id === c.line.id || same(x.text, c.line.text))) {
     if (lines.length >= BOT_MEMORY_MAX) throw new Error(`Its memory is full (${BOT_MEMORY_MAX} lines). Forget one first.`);
     lines = [...lines, c.line].sort((a, b) => a.at - b.at);

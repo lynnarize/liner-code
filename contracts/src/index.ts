@@ -12,6 +12,7 @@
   - item: one thing on a thread's timeline: your message, the agent's text, a tool call, a plan,
     an approval it is waiting on, the checkpoint that closed a turn.
 */
+import type { LoginAsk, SecretAsk, VaultAskFirst, VaultView } from "./vault.ts";
 import type { CanvasVersion, CodeDesignInfo, FrameOp, FramePlaced, DesignFile, DesignFileInfo, DesignPatch, DesignPresence, DesignSelection, DesignSkill, FrameBuild, Lean, NewFrame, PictureAdd, PictureChange, PictureEndpoint, PictureInfo, PictureLayer, PictureLook, PictureModel, PicturesMade } from "./design.ts";
 import type { HandOver, PairTuning, SidekickClass } from "./tuning.ts";
 import type { BringInResult, DismissReason, FindingState, SecurityFinding, ScanChoices, ScanOptions, ScanRecord, SecurityChange, SecurityOverview, SecurityProject, SecuritySide, SecurityTag, SpecialistSource, ThreatModel, SecurityItem } from "./security.ts";
@@ -20,9 +21,12 @@ import type { McpApp, McpAppKind, McpAsk, McpEvent, McpLevel, McpNewKey, McpReac
 import type { ScmSettings, ScmTool, ScmTokenId } from "./sourcecontrol.ts";
 import type { AppSessionsOn, Computer, ComputerPairing, EnvAgent, GoKeySource, RemoteOf, SshHost, SshLink, SshRun } from "./computers.ts";
 import type { LibraryContent, LibraryItem } from "./library.ts";
-import type { Bot, BotAsk, BotFace, BotGroup, BotLimit, BotMemory, BotMemoryChange, BotTask, Sender } from "./bots.ts";
+import type { FileHit, MessageHit } from "./search.ts";
+import type { BotPlan, BotTalk, Bot, BotAsk, BotAsks, BotDefaults, BotDraft, BotFace, BotFolder, BotGroup, BotLimit, BotMemory, BotMemoryChange, BotPick, BotTask, Sender } from "./bots.ts";
+import type { BackupChoice, BotHold, BotSafetyItem, BotsPause, CheckTest, PlanShares } from "./bot-safety.ts";
+import type { BotKitFields, BotKitRpc, SkillDraft } from "./bot-kit.ts";
 import type { AwayView, BotRoutine, BotWait, RoutineDraft, WakeRun, WakeWhen } from "./wakes.ts";
-import type { BotLives, BotServer, MoveBundle, MovePlan, MoveProject, MoveState, ServerBot, ServerFacts, ServerLink, ServerRun } from "./servers.ts";
+import type { BotLives, BotServer, MoveBundle, MovePlan, MoveProject, MoveState, ServerBot, ServerFacts, ServerLink, ServerRun, ServerTool } from "./servers.ts";
 import type { IconBrief, IconDrawing, IconLocation, IconSet, IconSource, IconSummary } from "./icon-sets.ts";
 export * from "./icon-sets.ts";
 import type { IssueItem, PrCheck, PrDetail, PrItem, ReviewEvent, WorkComments, WorklistQuery, WorklistResult, WorkTarget } from "./worklists.ts";
@@ -90,6 +94,8 @@ export type ModelInfo = {
   id: string;
   label: string;
   description: string;
+  /** The tool's own settings send this model's requests to this computer (engine/src/tool-address.ts), so it needs no internet. */
+  here?: true;
   /**
     The effort levels the tool reported for this model, lowest first, in its own words, never a shared list or another model's
     (models differ: one has no medium), or the levels the tool takes for every model when it showed they don't differ (an ACP
@@ -138,8 +144,8 @@ export type ProviderInfo = {
   /** "cli" when the tool itself listed them (then `modelsAt` says when), "builtin" when it couldn't. */
   modelsFrom?: "cli" | "builtin";
   modelsAt?: number;
-  /** auto: false where the tool's Auto can't run (Claude Code through another maker's API): Auto runs as Edits on its own there, and Liner Code lets routine commands through itself. compact: true when the tool handles /compact natively. */
-  supports: { approvals: boolean; resume: boolean; effort: boolean; plan: boolean; auto?: boolean; compact?: boolean };
+  /** auto: false where the tool's Auto can't run (Claude Code through another maker's API): Auto runs as Edits on its own there, and Liner Code lets routine commands through itself. compact: true when the tool handles /compact natively. bots: false where this copy of a tool bots can run on can't hold a bot's chat to talking (an OpenCode before 2). */
+  supports: { approvals: boolean; resume: boolean; effort: boolean; plan: boolean; auto?: boolean; compact?: boolean; bots?: false };
   /** Another account of a tool: its name ("Work"), beside the tool's own label. */
   account?: string;
   /** An ACP agent you added: from the registry, or a command of your own. */
@@ -208,6 +214,8 @@ export function picturesGuess(protocol: EndpointProtocol, model: string): boolea
 /** Whether an endpoint's model takes pictures: what you set, else the guess. */
 export const takesPictures = (e: Endpoint, model: string) => e.pictures?.[model] ?? picturesGuess(e.protocol, model);
 export const endpointKey = (id: string) => `endpoint.${id}`;
+/** Whether a tool is an API endpoint of yours (or the promo's), by its id: it runs through an agent tool, but has no plan or sign-in of that tool's maker. */
+export const isEndpoint = (provider: string) => /\.api-/.test(provider) || provider === `${ENDPOINT_TOOL[VOUCHER.protocol]}.${VOUCHER.id}`;
 /**
   How a model can answer an app (access.ai) as just a model, with no tools of any kind: an API
   endpoint's (the promo's too), called straight over HTTP; or Claude Code's, with its tools, settings
@@ -393,7 +401,19 @@ export type ThreadStatus = "idle" | "running" | "waiting" | "done" | "error" | "
 /** What kind of failure ended a turn, from the tool's own words (engine/src/problems.ts problemOf). */
 export type ProblemKind = "auth" | "rate-limit" | "network" | "timeout" | "model" | "runner" | "unknown";
 /** Why a turn failed (Thread.problem): `stderr` is the last lines a tool that exited wrote there, keys taken out. */
-export type TurnProblem = { kind: ProblemKind; message: string; exitCode?: number; stderr?: string; at: number };
+export type TurnProblem = {
+  kind: ProblemKind;
+  message: string;
+  exitCode?: number;
+  stderr?: string;
+  at: number;
+  /** The tool whose sign-in was refused, so a session moved to another tool since doesn't say that one is signed out. */
+  tool?: ProviderId;
+  /** The tool's sign-in was refused: another tool's model that is ready to carry on ("<provider>:<model>"), offered as a press and never taken by itself. */
+  fallback?: string;
+  /** The computer had no internet as it failed (engine/src/offline.ts): it goes on by itself when the line is back. */
+  waits?: true;
+};
 /**
   What a kind of failure is, as a clause that ends "failed" or says who did it, so it reads after "Stopped:" on a session's row,
   in brackets on the timeline and in Settings › Archive alike: one set of words, so no two places name a failure differently.
@@ -426,6 +446,8 @@ export type Thread = {
   id: string;
   projectId: string;
   title: string;
+  /** The person sends here with no internet too (thread.sendAnyway): nothing of it waits, until the line is back or a turn fails for it. */
+  anyway?: true;
   /** Tool/MCP surface preset: "standard" includes project MCP add-ons; "lean" omits heavy third-party MCP bundles. */
   toolPreset?: "standard" | "lean";
   /** Sidekick context strategy: "isolated" (fresh context) or "fork" (inherits parent transcript summary). */
@@ -468,7 +490,9 @@ export type Thread = {
     (`model`, unset for the agent's own). Kept on the thread so an engine that stops mid-turn puts it back when it starts
     again; a model picked meanwhile stays.
   */
-  onceFrom?: { model?: string; once: string };
+  onceFrom?: { model?: string; once: string; /** The effort it goes back to, and the one that message ran at, when that was picked with it (OnceRun). */ effort?: Effort; onceEffort?: Effort };
+  /** The last turn was one message on another model and it failed: which turn, and what it ran on, so Try again gives it to that model again. */
+  onceTried?: { turn: number; run: OnceRun };
   effort?: Effort;
   /** The thinking level the tool really runs the model at, when it isn't `effort` (a tool with no such level). */
   effortNow?: string;
@@ -545,7 +569,7 @@ export type Thread = {
   security?: SecurityTag;
   /**
     A bot's own chat (contracts/src/bots.ts), by the bot's id: it never ends, only talks (held at Read only), and shows in the
-    Bots list, never under Sessions or in Archive. It goes only with its bot.
+    Bots list, never under Sessions or in Archive. It goes only with its bot. Its `pinned` and `unread` are the bot's in that list.
   */
   bot?: string;
   /**
@@ -564,9 +588,11 @@ export type Thread = {
     session is held at Read only whatever asks for more. `helper`: a group's helper session (BotGroup, `groupId`), a plain session
     with no bot's name, memory or job, whose rows show its tool's logo; `taskId` is the newest work sent to it.
   */
-  work?: { botId: string; taskId: string; reads?: true; helper?: true; groupId?: string };
+  work?: { botId: string; taskId: string; reads?: true; helper?: true; groupId?: string; /** Work of a plan in a bot's own chat (BotPlan): the bot that leads it. */ planIn?: string };
   /** Which of the bot's `version`s its context was opened with; another one opens a fresh context on the next turn. */
   botVersion?: number;
+  /** A bot's chat you started fresh: a new context is told nothing said up to this turn. The messages stay to read. */
+  freshAfter?: number;
   /** An app outside Liner Code started it through Liner MCP (contracts/src/mcp.ts): the sidebar shows whose it is. */
   startedBy?: { appId: string; name: string; kind: McpAppKind; /** It waits for your Allow before its first message goes (an app at Asks first). */ asks?: boolean };
   /**
@@ -587,9 +613,9 @@ export type Thread = {
     `made`: Liner Code made it for this session (or the one it was forked from), so it may put it
     back when it's gone and remove it with the session; a worktree you picked stays yours.
   */
-  worktree?: { path: string; branch: string; root?: string; made?: boolean };
-  /** Why it's limited and when the window reopens, while `status` is "limited". */
-  limit?: { message: string; until?: number; provider: string };
+  worktree?: { path: string; branch: string; root?: string; made?: boolean; /** Made from another session's work (thread.create `asIs`): the project's setup never runs there by itself, nor when it is put back. */ asIs?: true };
+  /** Why it's limited and when the window reopens, while `status` is "limited". `at`: when it was said (limitSaid), not there on one kept by an older Liner Code. */
+  limit?: { message: string; until?: number; provider: string; at?: number };
   /**
     Why its last turn failed (TurnProblem), kept until a turn ends that didn't fail and wasn't stopped, so a session in `error`
     always says why: a short kind, the tool's own words, and for a tool that exited its exit code and last lines of stderr.
@@ -667,8 +693,17 @@ export const REPORT_SHOWN_MAX = 4000;
   files: what you attached, saved on disk, which go with the message when it's sent. `shown`: what the person reads of it (UserShown).
   `unsteered`: sent to steer the running turn, which its tool couldn't take mid-turn, so it waits here instead and its row says
   so; dropped once that turn has ended, when it only waits like any other. `from`: who sent it, when it isn't the person (Sender).
+  `offline`: it was on its way as the computer had no internet, so it goes by itself when the line is back (engine/src/offline.ts),
+  also after a restart, where a message that only waited stays for the person.
 */
-export type QueuedMessage = { from?: Sender; id: string; text: string; at: number; files?: string[]; anchor?: { file: string; line: number; endLine?: number }; shown?: UserShown; unsteered?: boolean };
+export type QueuedMessage = { from?: Sender; id: string; text: string; at: number; files?: string[]; anchor?: { file: string; line: number; endLine?: number }; shown?: UserShown; unsteered?: boolean; offline?: true; /** Sent for one message on another model: it goes on its own, on that, and the session goes back after it. */ once?: OnceRun };
+/** What a session runs by itself: while one message is on its way on another model (Thread.onceFrom), what it goes back to and not that one. A fork or a side chat takes this. */
+export const ownRun = (t: Pick<Thread, "model" | "effort" | "onceFrom">): Pick<Thread, "model" | "effort"> => ({
+  model: t.onceFrom && t.model === t.onceFrom.once ? t.onceFrom.model : t.model,
+  effort: t.onceFrom?.onceEffort !== undefined && (t.effort ?? "") === t.onceFrom.onceEffort ? t.onceFrom.effort : t.effort,
+});
+/** What one message runs on, and nothing after it: a model of the session's own tool ("<provider>:<model>") and an effort of it, "" for the tool's own default. */
+export type OnceRun = { model: string; effort?: Effort };
 /**
   `guess`: why the asker guessed this answer (Liner Security's security_ask: the first option is the scan's own guess, and
   this is its reason, "every alert is saved with its owner"); the card marks it "My guess". Set on one option at most.
@@ -1080,7 +1115,7 @@ export type Item =
     In a bot's chat: what came back from work it started, put once (its id is the task's) and marked as not from the person.
     `heard`: the bot's model was given it, in the turn that began then, so it is never given it twice.
   */
-  | (Base & { kind: "result"; taskId: string; title: string; state: "done" | "failed" | "stopped" | "gone"; text: string; files?: { count: number; added: number; removed: number }; heard?: boolean; /** From a group's helper: the card shows its tool's logo, not the lead's face. */ helper?: true })
+  | (Base & { kind: "result"; taskId: string; title: string; state: "done" | "failed" | "stopped" | "gone"; text: string; files?: { count: number; added: number; removed: number }; heard?: boolean; /** From a group's helper: the card shows its tool's logo, not the lead's face. */ helper?: true; /** What Liner itself saw of the work that doesn't fit "done" (bot-done.ts), said beside its words. */ facts?: string[]; /** It ended as its turn got stuck: the chat shows that as its own card (botstuck). */ stuck?: true })
   /**
     In a group chat: where a plan card of the lead's sits (`kind: "plan"` is taken by an agent's step list). The card reads the plan
     and its tasks live from the group record; only the newest plan's card is drawn in full, an older one as one quiet line.
@@ -1097,12 +1132,36 @@ export type Item =
     which makes the routine (`routineId`); `state` says how it was answered.
   */
   | (Base & { kind: "routineoffer"; draft: RoutineDraft; state: "asking" | "added" | "declined"; routineId?: string; /** The bot was told the answer, with its next turn. */ heard?: true })
+  /**
+    In a bot's chat: a skill the bot offers (bot_suggest), as a card with its whole text. It is saved only by the person's press.
+    `was`: the skill it would change, as its words were then, so the card shows what changes. `replaced`: it offered newer words since.
+  */
+  | (Base & { kind: "skilloffer"; draft: SkillDraft; was?: SkillDraft & { id: string; v: number; /** It is switched off now: saving turns it on. */ off?: true }; /** You changed its words before you saved it. */ edited?: true; state: "asking" | "saved" | "declined" | "replaced"; heard?: true })
   /** In a bot's chat: a wait it set (bot_wait), as a row with the command that ends it. The wait itself is live in the bots' state. */
   | (Base & { kind: "botwait"; waitId: string })
+  /** In a bot's chat, put by Liner: a stuck turn it stopped, a move to the backup model and back, what it saw beside a "done" (bot-safety.ts). */
+  | (Base & BotSafetyItem)
+  /** In a bot's own chat: where a plan of its sits (BotPlan). The card reads the plan and its work live; one it replaced is a quiet line. */
+  | (Base & { kind: "botplan"; planId: string })
+  /**
+    In a bot's own chat: words that went between bots, as one centred line: it wrote to them (`sent`), one of them wrote to it
+    (`got`: a question, or the answer to its own), or a quiet note (`note`, in the warning colour with `tone`). `text` is what was
+    said, so a fresh context still has it; the message itself is live in the asks. `planId`: the briefs a plan's Start sent.
+  */
+  | (Base & { kind: "botline"; what: "sent" | "got" | "note"; bots?: string[]; text?: string; askId?: string; planId?: string; tone?: "warn" })
   | (Base & { kind: "groupnote"; text: string; /** The bot it is about ("Keel joined."), for its face. */ botId?: string; /** A failure or a limit, in the warning colour. */ tone?: "warn" })
   /** In a bot's chat: the bot changed its own job or memory, shown with Undo. `before`: what the job said. `change`: the memory change it undoes. */
   | (Base & { kind: "botchange"; what: "job"; before: string; after: string; undone?: boolean })
   | (Base & { kind: "botchange"; what: "memory"; op: "add" | "forget"; text: string; change: string; undone?: boolean })
+  /** Your main bot took the name you gave it in the chat (bot_name). */
+  | (Base & { kind: "botchange"; what: "name"; before: string; after: string; undone?: boolean })
+  /**
+    In the main bot's chat: bots it suggests (bot_propose), as a card with Make and Not now. `made`: the bots your press made, by
+    id. `heard`: the bot was told the answer, with its next turn.
+  */
+  | (Base & { kind: "botproposal"; drafts: BotDraft[]; state: "asking" | "made" | "declined"; made?: string[]; heard?: true })
+  /** In the main bot's chat: your projects as a card, each one yours to tick (bot_projects, Bot.folders). It reads the bot's record live. */
+  | (Base & { kind: "botfolders" })
   | (Base & {
       kind: "review";
       /** Who reviewed, as "<provider>:<model>". */
@@ -1130,6 +1189,8 @@ export type Item =
       outputCut?: true;
       /** stopped: you stopped the turn (or it was ended for you) before the call finished. */
       status: "running" | "done" | "failed" | "stopped";
+      /** The level, or you, said no to it: it never ran, whatever its tool says of its end. */
+      refused?: true;
       seconds?: number;
       path?: string;
       /** The agent this call sent off, on a "task" row. */
@@ -1174,6 +1235,10 @@ export type Item =
       reviewer?: string;
       /** An add-on to add (addon_install): the install card, then its receipt. */
       addon?: AddonAsk;
+      /** A secret an agent asks for by name (secret_ask): its card takes the value or a yes, which only vault.answer gives. */
+      secret?: SecretAsk;
+      /** A sign-in an agent asks for on the page in its Browser (browser_login): only vault.answer gives its yes, one fill at a time. */
+      login?: LoginAsk;
     })
   /**
     An agent's offer, at the end of its turn, to make something as an app in Liner Code:
@@ -1311,6 +1376,8 @@ export type Settings = {
   onLimit?: "wait" | "carry";
   /** A session out of usage carries on by itself when its window reopens, if the tool said when (off unless turned on). */
   resumeAtReset?: boolean;
+  /** The backup model of every bot that has none of its own ("@codex:gpt-5.5"); unset: none, so a bot at its plan's limit waits for the reset. */
+  botBackup?: string;
   /** A session Liner Code stopped mid-turn (it quit or crashed) carries on by itself when it starts again (on unless turned off). */
   continueAfterRestart?: boolean;
   /** Claude Code bills to your Claude plan, or to the Anthropic key you added. */
@@ -1429,6 +1496,13 @@ export type Settings = {
     computer's id. Unset is "mac", as before; a forgotten computer's id goes back to "mac".
   */
   appSessionsOn?: AppSessionsOn;
+  /** The computer Home starts on for a new session (a computer paired or added over SSH, by id), and the server New bot starts on. Unset, or one no longer there: this computer. */
+  newSessionsOn?: string;
+  newBotsOn?: string;
+  /** Settings › Bots (contracts/src/bots.ts BotDefaults): what the sessions bots start run on, and when a bot asks first. */
+  botDefaults?: BotDefaults;
+  /** Settings › Bots, "Show bots in the sidebar" (on unless false, botsShown): off, nothing offers bots, and those you have go on working. */
+  showBots?: boolean;
   /** Settings › Liner MCP (contracts/src/mcp.ts): how apps on the internet reach the app listener (off unless picked), your own https address for "own", what a terminal agent on stdio may do (Trusted when unset), and the https address told when a session needs you. */
   mcpReach?: McpReach;
   mcpOwnUrl?: string;
@@ -1597,6 +1671,15 @@ export const carryOnOn = (s: Pick<Settings, "carryOn">): boolean => s.carryOn !=
   nowhere. Saved routines and past runs stay on disk as they are. True brings all of it back.
 */
 export const ROUTINES_ON: boolean = false;
+
+/**
+  Group chats of bots (bots.ts BotGroup), behind one switch as Routines are. False: the app offers them nowhere, every
+  `botGroups.*` press answers that they're off, no bot gets a `group_` tool, and nothing of a saved group goes on by itself (no
+  carry-on after a restart, no work, ask, seat or wake). Saved groups, their chats and seats stay on disk as they are, and the work
+  they did stays under Sessions, where it can still be landed. True brings all of it back. The engine reads it once, as it makes
+  its bots (bots.ts Bots.groupsOn), so a test can run either way.
+*/
+export const GROUPS_ON: boolean = false;
 
 /** The name of the folder for sessions with no project of their own (project.scratch). It was "Scratch" before. */
 export const NO_PROJECT = "No project";
@@ -1826,14 +1909,22 @@ export type Snapshot = {
   /** Your bots, the deleted ones' names and faces included (Bot.retired), and the work they were asked for. */
   bots?: Bot[];
   botTasks?: BotTask[];
+  /** Your folders in the Bots list, in your order, each with its bots in your order (BotFolder). */
+  botFolders?: BotFolder[];
   /** Group chats of 1 to 6 bots and maybe a helper, the ended ones included (BotGroup.ended). */
   botGroups?: BotGroup[];
   /** Asks between bots in groups (BotAsk), the newest 200 kept. */
   botAsks?: BotAsk[];
+  /** Plans bots made in their own chats, and what went between bots there since you last wrote (BotPlan, BotTalk). */
+  botPlans?: BotPlan[];
+  botTalks?: BotTalk[];
   /** Bots' routines, their waits, and the log of their wakes (contracts/src/wakes.ts), the newest WAKE_RUNS_MAX runs kept. */
   botRoutines?: BotRoutine[];
   botWaits?: BotWait[];
   wakeRuns?: WakeRun[];
+  /** All bots paused (bot-safety.ts), and what a bot waits for that another has. */
+  botsPause?: BotsPause;
+  botHolds?: BotHold[];
 };
 
 /** Engine → app, over the event stream. */
@@ -1865,6 +1956,8 @@ export type EngineEvent =
   | { type: "devlog"; udid: string; lines: string[] }
   /** A launch.json server in `root` started, became ready, stopped or ended: Browsers list theirs again. */
   | { type: "launch"; root: string }
+  /** Vault changed (contracts/src/vault.ts): the page asks for it again. Carries nothing. */
+  | { type: "vault" }
   /** Something in the Library came, changed, was opened or went: the page and the sidebar's count read the list again. */
   | { type: "library" }
   | { type: "settled"; threadId: string; reason: string }
@@ -1897,10 +1990,15 @@ export type EngineEvent =
   | { type: "bot"; bot: Bot }
   | { type: "bot.removed"; id: string }
   | { type: "bot.task"; task: BotTask }
+  /** Your folders in the Bots list changed: the whole list as it is now, in your order. */
+  | { type: "bot.folders"; folders: BotFolder[] }
   /** A group chat was made, changed, held, ended or brought back. */
   | { type: "bot.group"; group: BotGroup }
   | { type: "bot.group.removed"; id: string }
   | { type: "bot.ask"; ask: BotAsk }
+  /** A plan in a bot's own chat was made, changed, started or ended; how the messages between bots from its chat stand changed. */
+  | { type: "bot.plan"; plan: BotPlan }
+  | { type: "bot.talk"; talk: BotTalk }
   /** A bot's routine was added, changed, run or stopped; removed ones come as bot.routine.removed. */
   | { type: "bot.routine"; routine: BotRoutine }
   | { type: "bot.routine.removed"; id: string }
@@ -1912,11 +2010,18 @@ export type EngineEvent =
   /** A move between the Mac and a server, saved before each step. */
   | { type: "server.move"; move: MoveState }
   | { type: "wake.run"; run: WakeRun }
+  /** Every bot was paused, or resumed (null); and what bots wait for now, the whole list. */
+  | { type: "bots.pause"; pause: BotsPause | null }
+  | { type: "bots.holds"; holds: BotHold[] }
   /** Liner MCP: an app asks first, or signs in, and waits for you (AppAsk.tsx); or that ended. */
   | McpEvent;
 
-/** `shot` isn't the Browser's: the app draws a page of this Mac out of sight and answers with its picture (a design's, for its agent). */
-export type AgentBrowserOp = "open" | "read" | "click" | "type" | "press" | "screenshot" | "shot";
+/**
+  `shot` isn't the Browser's: the app draws a page of this Mac out of sight and answers with its picture (a design's, for its agent).
+  `form`, `fill` and `shown` are for Liner Code alone, never an agent's: which sign-in form the page has, filling it, and all the page
+  shows, looked through before a picture of it is taken (engine/src/vault-login.ts).
+*/
+export type AgentBrowserOp = "open" | "read" | "click" | "type" | "press" | "screenshot" | "shot" | "form" | "fill" | "shown";
 
 /** A terminal of a session's Terminal surface; `exited` once its shell has ended (it stays until its tab is closed). */
 export type TermInfo = { id: string; title: string; cwd: string; at: number; command?: string; exited?: number };
@@ -2004,7 +2109,8 @@ export type Rpc = {
   "maintenance.power": [{ locked?: boolean; battery?: boolean }, null];
   /** A session moved to another project: its history comes with it; a worktree of its own stays where it is. */
   "thread.move": [{ id: string; projectId: string }, Thread];
-  "thread.create": [{ projectId: string; agent?: string; sidekick?: string; swarm?: SwarmConfig; review?: boolean; title?: string; forkOf?: string; /** When forking from an earlier turn, copy only items up to and including this turn. */ forkTurn?: number; id?: string; access?: Access; effort?: Effort; model?: string; worktree?: boolean; base?: string; inWorktree?: string; mode?: SessionMode; /** Begun from a design (Thread.design); in a design project it defaults to the project's design file. */ design?: { file: string }; tuning?: PairTuning; /** Liner Security's tag (Thread.security): a scan is made at Read only whatever `access` says. */ security?: SecurityTag }, Thread];
+  /** `asIs`: `base` is another session's work, so nothing of the project runs in the copy as it is made: no setup command, setup hook or changed submodule. */
+  "thread.create": [{ asIs?: true; projectId: string; agent?: string; sidekick?: string; swarm?: SwarmConfig; review?: boolean; title?: string; forkOf?: string; /** When forking from an earlier turn, copy only items up to and including this turn. */ forkTurn?: number; id?: string; access?: Access; effort?: Effort; model?: string; worktree?: boolean; base?: string; inWorktree?: string; mode?: SessionMode; /** Begun from a design (Thread.design); in a design project it defaults to the project's design file. */ design?: { file: string }; tuning?: PairTuning; /** Liner Security's tag (Thread.security): a scan is made at Read only whatever `access` says. */ security?: SecurityTag }, Thread];
   "thread.update": [{ id: string; title?: string; archived?: boolean; access?: Access; model?: string | null; effort?: Effort; agent?: string; sidekick?: string | null; swarm?: SwarmConfig | null; connectionsOff?: string[] | null; review?: boolean | null; pinned?: boolean; snoozedUntil?: number | null; done?: boolean; unread?: boolean; group?: string | null; wake?: { kind: "checks" | "reply"; pr: number } | null; /** null clears the session's own. */ tuning?: PairTuning | null; /** Per-session spend cap override in USD (null clears it). */ spendLimit?: number | null; toolPreset?: "standard" | "lean" | null; sidekickContext?: "isolated" | "fork" | null }, Thread];
   "thread.items": [{ id: string }, Item[]];
   /**
@@ -2077,11 +2183,21 @@ export type Rpc = {
   "memory.distill": [{ threadId: string }, { added: number; path: string; text: string }];
   /** A project's earlier sessions, searched: your messages and the agents' answers. `archived`: only its archived ones (Settings › Archive). */
   "sessions.search": [{ projectId: string; query: string; archived?: boolean }, { threadId: string; title: string; at: number; who: "you" | "agent"; snippet: string }[]];
+  /**
+    The person's search over everything (⌘K, engine/src/search.ts). Messages: one hit a session, in every open session and bot's
+    chat. Files: by name and path, in your own projects. `more`: not all was read yet, so asked again it may hold more.
+  */
+  "search.messages": [{ query: string; limit?: number }, { hits: MessageHit[]; more?: true }];
+  "search.files": [{ query: string; limit?: number }, { hits: FileHit[]; more?: true }];
   /** A limited session carries on with another tool's model (`model`, else the one its limit card offers). */
   "thread.carryOn": [{ id: string; model?: string }, null];
   /** After an overload, the same model goes on where it stopped (Runtime.tryAgain). */
   "thread.tryAgain": [{ id: string }, null];
-  "thread.send": [{ id: string; text: string; files?: { name: string; data: string }[]; mode?: "queue" | "steer"; anchor?: { file: string; line: number; endLine?: number }; /** Sent from Liner Design: the design file (its slug) and what is selected, for the turn's "## Design" note (lean.ts designNote). */ design?: { file: string; sel?: DesignSelection }; /** What the person reads of it (UserShown): kept on the item, never sent to the agent. */ shown?: UserShown; /** This message only, on this model of the session's own tool ("<provider>:<model>"): the prompt check's "Use <fast model>". */ once?: string }, null];
+  /** With no internet, as the app sees it: what waits in this session goes all the same, for a tool that answers from this computer without Liner Code knowing. */
+  "thread.sendAnyway": [{ id: string }, null];
+  /** The app's word on whether this computer has internet (navigator.onLine): said as it changes, and again while there is none. No request is made to find out. */
+  "net.online": [{ online: boolean }, null];
+  "thread.send": [{ id: string; text: string; files?: { name: string; data: string }[]; mode?: "queue" | "steer"; anchor?: { file: string; line: number; endLine?: number }; /** Sent from Liner Design: the design file (its slug) and what is selected, for the turn's "## Design" note (lean.ts designNote). */ design?: { file: string; sel?: DesignSelection }; /** What the person reads of it (UserShown): kept on the item, never sent to the agent. */ shown?: UserShown; /** This message only, on this model of the session's own tool ("<provider>:<model>"): the prompt check's "Use <fast model>", or the picker's "Only for the next message", which has an effort with it. */ once?: string | OnceRun; /** To a bot's chat, with @ in a session's box or on the New session page: where you wrote it, told to the bot beside your words. */ about?: { threadId?: string; projectId?: string } }, null];
   /** You started writing in a session: its tool opens ahead of the message (Runtime.warm). Answers at once. */
   "thread.warm": [{ id: string }, null];
   /**
@@ -2163,7 +2279,7 @@ export type Rpc = {
     branch; `worktree`, what is changed and not committed, against the last commit (git's empty tree before the first one),
     none for a side chat or a Liner Security session that only reads. `files` stops at the first 60; `total` is how many changed.
   */
-  "checkpoint.diff": [{ threadId: string; itemId: string }, { files: FileDiff[]; total: number }];
+  "checkpoint.diff": [{ threadId: string; itemId: string }, { files: FileDiff[]; total: number; note?: string /* as git.status's */ }];
   /** Undoes a turn's changes. Refused when a file it changed was changed again after it, unless `force`. */
   "checkpoint.revert": [{ threadId: string; itemId: string; force?: boolean }, Item];
   /** Commits the session's open changes, or only `paths` of them. */
@@ -2238,12 +2354,25 @@ export type Rpc = {
   /** The skill.md files an agent can be given: yours (Claude Code's and Codex's skills folders) and, with a project, its own. */
   "skills.list": [{ projectId?: string }, { yours: SkillInfo[]; project: SkillInfo[] }];
   "keys.set": [{ provider: string; key: string | null }, string[]];
+  /** Vault (contracts/src/vault.ts): values go in and none comes back. `spot`: where a text holds a known value, by its name. */
+  "vault.list": [Record<string, never>, VaultView];
+  "vault.add": [{ name: string; value: string; note?: string; projects?: string[]; bots?: string[] | "all"; mine?: boolean; ask?: VaultAskFirst; threadId?: string; ok?: boolean; free?: boolean }, { name: string; view: VaultView }];
+  "vault.replace": [{ id: string; value: string }, VaultView];
+  "vault.update": [{ id: string; note?: string; projects?: string[]; bots?: string[] | "all"; mine?: boolean; ask?: VaultAskFirst }, VaultView];
+  "vault.remove": [{ id: string }, VaultView];
+  "vault.answer": [{ threadId: string; itemId: string; how: "save" | "once" | "no"; value?: string; login?: string; user?: string; password?: string }, null];
+  /** Logins the Browser fills (contracts vault.ts VaultLogin): what was typed goes in, and no answer has a password in it. */
+  "vault.login.add": [{ site: string; user: string; password: string; projects?: string[]; bots?: string[] | "all"; mine?: boolean }, VaultView];
+  "vault.login.update": [{ id: string; user?: string; password?: string; projects?: string[]; bots?: string[] | "all"; mine?: boolean }, VaultView];
+  "vault.login.remove": [{ id: string }, VaultView];
+  "vault.spot": [{ text: string }, { name: string; from: number; to: number }[]];
+  "vault.startOver": [Record<string, never>, VaultView];
   /** Checks a voucher with Liner Code's site and, when it's good, turns its model on (VOUCHER); the code is kept as its key. Off with { code: null }. */
   "voucher.redeem": [{ code: string | null }, Settings];
   "machine.info": [Record<string, never>, { name: string; user: string; home: string }];
   "agents.save": [{ agents: AgentProfile[] }, AgentProfile[]];
   "settings.save": [Partial<Settings>, Settings];
-  "fs.files": [{ projectId: string; threadId?: string; query?: string; limit?: number }, { path: string; size: number }[]];
+  "fs.files": [{ projectId: string; threadId?: string; query?: string; limit?: number; /** The folders too, as the message box's @ offers them. */ folders?: boolean }, { path: string; size: number; /** A folder: its path ends with "/". */ dir?: true }[]];
   "fs.tree": [{ projectId: string; threadId?: string }, TreeEntry[]];
   "fs.read": [{ threadId: string; path: string }, { text: string; size: number; binary: boolean }];
   /** A file's bytes (base64) for the Files preview, an image say: up to 10 MB, only inside the session's folder. */
@@ -2471,7 +2600,7 @@ export type Rpc = {
   "routine.run": [{ id: string }, RoutineRun];
   "routine.test": [{ id: string; number?: number }, RoutineRun];
   "routine.stop": [{ runId: string }, null];
-  "git.status": [{ projectId: string; threadId?: string }, { branch?: string; ahead: number; behind: number; changes: FileChange[] }];
+  "git.status": [{ projectId: string; threadId?: string }, { branch?: string; ahead: number; behind: number; changes: FileChange[]; note?: string /* why files here may show as changed without being */ }];
   /** Fetches origin and pulls/rebases the current branch when behind. */
   "git.sync": [{ projectId: string; threadId?: string; rebase?: boolean }, { branch?: string; ahead: number; behind: number; pulled: boolean }];
   /** Lists, pushes, or pops git stashes in the project or session worktree. */
@@ -2561,13 +2690,58 @@ export type Rpc = {
   "swarm.stopAll": [{ threadId: string }, SwarmSnapshot];
   "swarm.resume": [{ threadId: string }, SwarmSnapshot | null];
   /** Bots (contracts/src/bots.ts). With no job the new bot asks for one in its first message, which is one short turn of its model. */
-  "bots.create": [{ name: string; face: BotFace; agent: string; effort?: Effort; job?: string; limit?: BotLimit }, Bot];
+  "bots.create": [
+    {
+      /** Left out only for your main bot, which asks you for one. */
+      name?: string;
+      face: BotFace;
+      agent: string;
+      effort?: Effort;
+      job?: string;
+      limit?: BotLimit;
+      /** Your main bot, as the first-time page makes it: refused while you have one, and while its tool isn't signed in. */
+      main?: boolean;
+      /** Whether it speaks first, which is one short turn of its model. Unset: only when it has no job. */
+      hello?: boolean;
+      /** The role it starts from (contracts/src/bot-roles.ts): its skill comes along, and its routine, switched off. */
+      role?: string;
+    },
+    Bot,
+  ];
+  /** You pressed Wake it up on a bot that hasn't said anything yet: its first turn. Refused once its chat has anything in it. */
+  "bots.hello": [{ id: string }, null];
+  /** You made this bot your main one: its face turns black and white, and the one before gets its colour back. `on` false: it is main no more. */
+  "bots.makeMain": [{ id: string; on?: boolean }, Bot];
+  /** Your answer on a card of bots your main bot suggests: `make` are the drafts to make, by their place, with another model where you picked one; none is Not now. */
+  "bots.answerProposal": [{ threadId: string; item: string; make: { at: number; pick?: BotPick }[] }, Bot[]];
+  /** Your answer to a piece of work that waits about its model (BotTask.ask): the model you said, or its usual one with none. `always`: this bot uses that model for tricky jobs without asking from now on. */
+  "bots.answerModel": [{ taskId: string; pick?: BotPick; always?: boolean }, BotTask];
   /** Its name, face, model, limit, pause or job, as you changed it. A job you change here has Undo (bots.undoJob). */
-  "bots.update": [{ id: string; name?: string; face?: BotFace; agent?: string; effort?: Effort; job?: string; limit?: BotLimit; paused?: boolean; /** Tokens all its wakes may use in a week (Bot.wakeCap). */ wakeCap?: number }, Bot];
+  "bots.update": [{ id: string; name?: string; face?: BotFace; agent?: string; effort?: Effort; job?: string; limit?: BotLimit; paused?: boolean; /** Tokens all its wakes may use in a week (Bot.wakeCap). */ wakeCap?: number; /** What its sessions run on and when it asks (Bot.work, strong, asks): null goes back to Settings › Bots. */ work?: BotPick | null; strong?: BotPick | null; asks?: BotAsks | null; /** The projects it may start work in; null: all of yours. */ folders?: string[] | null } & BotKitFields, Bot];
   /** The job as it was before its last change; `item`: the row in its chat the change was shown on. */
   "bots.undoJob": [{ id: string; item?: string }, Bot];
   /** Deletes a bot: its chat, job and memory go for good, work still going stops, and the work it did stays under Sessions with its name. */
   "bots.remove": [{ id: string }, null];
+  /**
+    Your Bots list (contracts/src/bots.ts BotFolder, Bot.hidden): the person's own sorting, which no agent tool reaches and which
+    changes nothing a bot does. They work for a bot that lives on your server too, as the list is this computer's. A bot's pin and
+    its unread mark are its chat's own: `thread.update` with `pinned` or `unread` on Bot.threadId. Pinning takes the bot out of its
+    folder. `bots.hide` puts a bot out of the list or back in it; its pin and its folder wait for it.
+  */
+  "bots.hide": [{ id: string; hidden: boolean }, Bot];
+  /** A new folder, the last in the list, with this bot in it if one is named (Move to › New folder). Its name is 1 to BOT_FOLDER_NAME_MAX characters. */
+  "bots.folder.add": [{ name: string; botId?: string }, BotFolder];
+  /** Another name for it, or folded shut or open. */
+  "bots.folder.update": [{ id: string; name?: string; folded?: boolean }, BotFolder];
+  /** Your order of the folders: the id of every one of them, once. */
+  "bots.folder.order": [{ ids: string[] }, BotFolder[]];
+  /** Deletes the folder and nothing else: its bots stay, in no folder. */
+  "bots.folder.remove": [{ id: string }, BotFolder[]];
+  /**
+    Puts a bot in a folder (null: in none), out of the one it was in. `at`: its place among that folder's bots, 0 the first; left
+    out, it goes last, or stays where it is in a folder it is in already. A pinned bot put in a folder is unpinned.
+  */
+  "bots.folder.put": [{ botId: string; folder: string | null; at?: number }, BotFolder[]];
   "bots.memory": [{ id: string }, { lines: BotMemory[]; changes: BotMemoryChange[] }];
   "bots.forget": [{ id: string; line: string }, { lines: BotMemory[]; changes: BotMemoryChange[] }];
   "bots.undoMemory": [{ id: string; change: string }, { lines: BotMemory[]; changes: BotMemoryChange[] }];
@@ -2577,9 +2751,26 @@ export type Rpc = {
     What landing a bot's work would put in your folder: how many files, onto which branch; `can` false says `why` not now
     (nothing to land, its session still works, your folder is busy). Asked as its session is opened and after each turn.
   */
-  "bots.landing": [{ taskId: string }, { files: number; added: number; removed: number; onto?: string; can: boolean; why?: string }];
+  "bots.landing": [{ taskId: string }, { files: number; added: number; removed: number; onto?: string; can: boolean; why?: string; /** Only this piece (its task's id) must land first: its copy was made from that one's work. */ needs?: string; /** Something to know before the press: the work it read changed after. */ note?: string }];
   /** You pressed Land: the work's copy is committed on its own branch and merged into your folder. No agent can call this. */
   "bots.land": [{ taskId: string }, { files: number; onto?: string }];
+  /**
+    A plan in a bot's own chat (BotPlan), all the person's own presses: no agent tool reaches them. `row` leaves a row out, or brings
+    it back (rowKey); leaving one out takes the rows that wait for it along. `facts`: files you haven't committed (not in the
+    copies), and whether the project has no commits, so the work would go in the folder itself: Start then needs `inFolder`, which
+    the app sends only when its card said so.
+  */
+  "bots.plan.row": [{ id: string; row: string; out: boolean }, BotPlan];
+  "bots.plan.facts": [{ id: string }, { left: number; noCommits: boolean }];
+  "bots.plan.start": [{ id: string; inFolder?: boolean }, BotPlan];
+  /** Not now: it stops asking, and Start still works. */
+  "bots.plan.later": [{ id: string }, BotPlan];
+  /** Tries a piece that failed or stopped again, or hands one that waits or is out of plan to a plain helper session, with the same brief. */
+  "bots.plan.again": [{ id: string; taskId: string }, BotPlan];
+  "bots.plan.toHelper": [{ id: string; taskId: string }, BotPlan];
+  /** Stop and Go on (`id`: the bot): everything between bots that began in its chat, and the work of its plans, waits until you go on. */
+  "bots.talk.stop": [{ id: string }, BotTalk];
+  "bots.talk.goOn": [{ id: string }, BotTalk];
   /**
     Group chats (contracts/src/bots.ts BotGroup), all the person's own presses: no agent tool reaches them. `create` makes the group
     and its chat and sends `text` there as your message; the lead answers with a plan card, and nothing starts before `start`.
@@ -2631,6 +2822,28 @@ export type Rpc = {
   "bots.away": [{ since: number }, AwayView];
   /** Ends a wait now, as its command would, with `words` as what it said: End it now on a wait's row, also from the Mac through the tunnel. */
   "bots.endWait": [{ id: string; words?: string }, BotWait];
+  /** Pause all bots, or Resume (contracts/src/bot-safety.ts): the person's own press, which no agent has a tool for. */
+  "bots.pauseAll": [{ on: boolean }, BotsPause | null];
+  /** Try again on a stuck turn's card (`item` in the bot's chat): the same session goes on from where it was. */
+  "bots.tryAgain": [{ botId: string; item: string }, null];
+  /** Your press at the foot of a session's Changes: this bot reads what the session changed, in a session of its own that only reads (engine/src/bot-review.ts). One going already is that one. */
+  "bots.review": [{ botId: string; threadId: string }, BotTask];
+  /** The bot looks again at what it said, with the facts Liner saw (`item`: a botfacts row, or a result with facts, in its chat). One turn. */
+  "bots.lookAgain": [{ botId: string; item: string }, null];
+  /** A bot waiting for the Browser goes first (`first`), or waits no more and does without it (`stop`); one waiting for a folder can only stop. */
+  "bots.hold": [{ id: string; do: "first" | "stop" }, null];
+  /** Its backup model ("@codex:gpt-5.5"), "none", or null for the one in Settings (Settings.botBackup). `back`: Switch back now. */
+  "bots.backup": [{ id: string; to?: string | null; back?: true }, Bot];
+  /** What the backup picker offers: models on another plan first, then those that run out together with its own. No id: for Settings. */
+  "bots.backups": [{ id?: string }, BackupChoice[]];
+  /** Runs a check once, now, and says what it saw. Nothing wakes, and nothing is noted. */
+  "bots.testCheck": [{ botId: string; command: string[]; projectId?: string }, CheckTest];
+  /** At its weekly cap: let its routines go on this week, or wait until Monday. */
+  "bots.capAnswer": [{ id: string; goOn: boolean }, Bot];
+  /** Whether its routines pause themselves after posts the person didn't open, and after runs that fail the same way. */
+  "bots.selfPause": [{ id: string; unread?: boolean; failures?: boolean }, Bot];
+  /** Each bot's part of its tool's plan this week, by Liner's own count; null when the tool says no window. */
+  "bots.planShares": [{ id: string }, PlanShares | null];
 
   /*
     Your server (contracts/src/servers.ts). `servers.*` are the Mac's: its list of servers, adding one over SSH (the six steps), the
@@ -2645,14 +2858,18 @@ export type Rpc = {
   /** Sends this Liner Code's server package and switches over once no bot turn runs there (server.restartWhenIdle). */
   "servers.update": [{ id: string }, { runId: string }];
   /** Forgets a server: refused while a bot lives there or a move with it is under way. Leaves the server's own files alone. */
-  "servers.forget": [{ id: string }, null];
+  "servers.forget": [{ id: string; /** One that can't be reached, let go of all the same, with what becomes here of each bot of this Mac's that went there: its copy here awake again, or deleted. */ anyway?: true; bots?: Record<string, "here" | "delete"> }, null];
+  /** A copy of one bot on a server newer than this Mac's (BotServer.twice): which one stays. */
+  "servers.settle": [{ id: string; botId: string; use: "there" | "here" }, null];
+  /** The frozen copy here of a bot whose server has it no more, or is in the list no more, awake again. */
+  "servers.wakeHere": [{ botId: string }, null];
   /** The server's facts, read through the tunnel (or the last ones kept, with `stale`). */
   "servers.facts": [{ id: string }, { facts?: ServerFacts; at?: number; stale: boolean }];
   /** The bots living on a server and what each is doing, for the Mac's Bots list. Empty while it can't be reached. */
   "servers.bots": [{ id: string }, ServerBot[]];
   /** What moving `botId` (and all that must go with it) to or from the server would take, and whether it can now. */
-  "servers.planMove": [{ botId: string; serverId: string; dir: "to" | "from" }, MovePlan];
-  /** Starts the move; it goes on by itself, step by step (`server.move` events). */
+  "servers.planMove": [{ botId: string; serverId: string; dir: "to" | "from"; /** From a server: each bot whole too (MovePlan.parts). */ parts?: true }, MovePlan];
+  /** Starts the move; it goes on by itself, step by step (`server.move` events). One to the same computer as a move already going waits its turn at `prepare`. */
   "servers.move": [{ botId: string; serverId: string; dir: "to" | "from" }, MoveState];
   "servers.moves": [Record<string, never>, MoveState[]];
   /** A stuck move: repeat the step that was going, with the same id. */
@@ -2664,7 +2881,7 @@ export type Rpc = {
   /** Land here: brings the commit `sha` a server pushed to `branch` (BotTask.pushed) into this Mac's own folder of the same repository, with Land's guards; refused when the branch holds anything else by now. */
   "servers.landHere": [{ origin: string; branch: string; sha: string }, { files: number; onto?: string; folder: string }];
 
-  "move.plan": [{ botId: string }, MovePlan];
+  "move.plan": [{ botId: string; parts?: true }, MovePlan];
   /** Finds or clones each project by its remote; answers source project id → this engine's project id, and a problem for any it couldn't. */
   "move.prepare": [{ projects: MoveProject[] }, { map: Record<string, string>; problems: Record<string, string> }];
   /** Freezes the bots (Bot.lives leaving) and gives their bundle. The same moveId again gives the same bundle. */
@@ -2680,13 +2897,21 @@ export type Rpc = {
   /** Unfreezes bots this engine froze for a move that never reached the other side. Refused once they are gone. */
   "move.keep": [{ moveId: string }, null];
   /** Freezes the bots adopted in a move that was taken back without this engine (servers.takeBack). */
-  "move.disown": [{ moveId: string; to: { id: string; name: string } }, null];
+  "move.disown": [{ moveId: string; to: { id: string; name: string }; /** Those bots as they live on the other computer now: any copy here with no higher number is held too, whichever move it is from. */ bots?: { id: string; epoch: number }[] }, null];
+  /** The target of a move whose source still runs the bots lets go of the copies arriving under it: they never woke. */
+  "move.letGo": [{ moveId: string }, null];
+  /** Freezes a bot that runs here with an ownership number no higher than `epoch`, which the other computer holds awake: a copy that came back from a backup. Answers whether it is frozen (or not here) now. */
+  "move.freeze": [{ botId: string; epoch: number; to: { id: string; name: string } }, { frozen: boolean }];
+  /** The first of these bots whose name another bot here has, by the name of the one here: adopt would refuse it, so it is asked before anything freezes. */
+  "move.taken": [{ bots: { id: string; name: string }[] }, { name?: string }];
 
   "server.facts": [Record<string, never>, ServerFacts];
   "server.bots": [Record<string, never>, ServerBot[]];
   /** Quits as soon as no bot turn runs, for systemd to start the newly installed engine; answers how many turns run now. */
   "server.restartWhenIdle": [Record<string, never>, { busy: number }];
-};
+  /** An API key the person typed for this server alone, for one tool there (null takes it away). It is never told again. */
+  "server.setKey": [{ tool: ServerTool["id"]; key: string | null }, null];
+} & BotKitRpc;
 export type RpcMethod = keyof Rpc;
 export type RpcParams<M extends RpcMethod> = Rpc[M][0];
 export type RpcResult<M extends RpcMethod> = Rpc[M][1];
@@ -2743,8 +2968,14 @@ export * from "./swarm.ts";
 export * from "./mcp.ts";
 export * from "./worklists.ts";
 export * from "./library.ts";
+export * from "./search.ts";
 export * from "./sourcecontrol.ts";
 export * from "./computers.ts";
 export * from "./bots.ts";
+export * from "./bot-models.ts";
 export * from "./wakes.ts";
+export * from "./bot-safety.ts";
+export * from "./bot-kit.ts";
+export * from "./bot-roles.ts";
 export * from "./servers.ts";
+export * from "./vault.ts";

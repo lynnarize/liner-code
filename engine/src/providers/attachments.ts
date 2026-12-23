@@ -74,8 +74,8 @@ export const attachNote = (files: string[]) => (files.length ? `I attached: ${fi
 /** The most of one attached text file that goes in the message itself (attachedText). */
 const TEXT_MAX = 60_000;
 /**
-  The text files you attached, in the message itself, for an agent with nothing to open a file with (a bot's chat on Codex,
-  which has no shell there): each fenced as a file, cut at TEXT_MAX. A picture goes to the model as it is; any other file
+  The text files you attached, in the message itself, for an agent with nothing to open a file with (a bot's chat on Codex or
+  OpenCode, which has no shell and no reading there): each fenced as a file, cut at TEXT_MAX. A picture goes to the model as it is; any other file
   (a PDF, an archive) is said to be one this chat can't read, rather than named as if it could be opened.
 */
 export function attachedText(files: string[]): string {

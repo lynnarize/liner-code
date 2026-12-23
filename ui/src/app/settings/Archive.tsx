@@ -1,5 +1,5 @@
 /*
-  Settings › Archive (the approved board, 2026-12-11): the sessions you put away, to find one, look inside it and bring it
+  Settings › About and upkeep › Archive, a page of its own inside that place (the approved board, 2026-12-11): the sessions you put away, to find one, look inside it and bring it
   back. Its own head (the title, its line, a find field and the project menu), filter chips by how each ended, then two
   cards side by side: the list, grouped by when each was archived, and a preview of the one picked. A row's box ticks it
   for acting on many (a dark bar at the list's foot); hovering a row trades its age for Bring back. ↑ ↓ move the pick, Space

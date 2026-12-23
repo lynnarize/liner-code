@@ -285,68 +285,42 @@ html[data-theme="dark"] .lc-sheet.ld-intro {
 }
 
 /* ---------- 1 · the canvas: the switch to Design, and the agent drawing a frame ---------- */
-/* The faces' menu as the sidebar's foot opens it (Code, Design, Security; each an icon in its tile, its name), small
-   enough to sit over the frames: the pick's wash slides from Code down to Design, which takes the tick. */
+/* The rail at the window's left edge, small, in the picture's own margin: its wash slides from Home down to Design. */
 .ld-in-sw {
   position: absolute;
   top: 12px;
-  left: 24px;
+  left: 2px;
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  width: 140px;
-  box-sizing: border-box;
-  padding: 3px;
-  border-radius: var(--lc-r-menu);
-  background: var(--lc-float, var(--lc-paper));
-  box-shadow: var(--lc-float-shadow);
+  gap: 2px;
+  width: 20px;
 }
 .ld-in-sw::before {
   content: "";
   position: absolute;
-  top: 3px;
-  right: 3px;
-  left: 3px;
-  height: 22px;
+  top: 0;
+  left: 0;
+  width: 20px;
+  height: 20px;
   border-radius: var(--lc-r-tag);
   background: var(--l-wash-2);
-  translate: 0 23px;
+  translate: 0 44px;
   animation: ld-in-plate 420ms var(--l-ease-out) 380ms backwards;
 }
 .ld-in-sw b {
   position: relative;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  height: 22px;
-  padding: 0 5px 0 3px;
-  font-size: 12px;
-  font-weight: 400;
+  display: grid;
+  place-items: center;
+  height: 20px;
   color: var(--l-ink-3);
 }
 .ld-in-sw b.on {
   color: var(--l-ink);
   animation: ld-in-ink-in 300ms ease 380ms backwards;
 }
-.ld-in-sw b > i {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 4px;
-  background: var(--l-wash-2);
-}
 .ld-in-sw svg.ld-in-g {
-  width: 11px;
-  height: 11px;
-}
-/* The tick at the picked face's end, as the real menu has it, coming as the wash arrives. */
-.ld-in-sw b > svg.ld-in-g {
-  margin-left: auto;
   width: 12px;
   height: 12px;
-  animation: ld-in-fade 200ms ease 700ms backwards;
 }
 .ld-in-p1a { top: 92px; left: 24px; width: 232px; animation: ld-in-rise 460ms var(--l-ease-out) 480ms backwards; }
 .ld-in-p1b { top: 92px; left: 284px; width: 232px; animation: ld-in-rise 460ms var(--l-ease-out) 600ms backwards; }

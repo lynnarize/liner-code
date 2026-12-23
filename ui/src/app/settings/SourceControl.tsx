@@ -1,5 +1,5 @@
 /*
-  Settings › Source control & issues: how branches and merges go, where your code lives (each tool found on this Mac,
+  Settings › Projects and git › Source control and issues: how branches and merges go, where your code lives (each tool found on this Mac,
   asked again with Look again), the issue trackers, and how commit messages and pull requests are written. The engine
   asks the tools (engine/src/sourcecontrol.ts); only GitHub and Linear fill the Pull requests and Issues lists in this
   build, so the other hosts say so once they're found. A Bitbucket or Linear key goes to the keychain like a model's key,
@@ -212,22 +212,6 @@ export function SourceControlPlace() {
 
   return (
     <>
-      <Section title="Repositories">
-        <Row title="Keep the default branch pulled" note="Pulls when the checkout has no changes or commits of its own.">
-          <NamedSwitch name="Keep the default branch pulled" checked={s.autoPull === true} onCheckedChange={(autoPull) => save({ autoPull })} />
-        </Row>
-        <Row title="Branch names start with" note="For the branches of new worktrees and pull requests.">
-          <span className="lc-st-input lc-sc-prefix">
-            <input className="lc-mono" value={prefix} onChange={(e) => setPrefix(e.target.value)} onBlur={commitPrefix} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} spellCheck={false} aria-label="Branch names start with" />
-          </span>
-        </Row>
-        <Row title="Default merge method" note="What Merge does on a pull request.">
-          <span className="lc-st-sel lc-sc-sel">
-            <Select options={MERGES} value={c.mergeMethod} onValueChange={(v) => save({ mergeMethod: v as NonNullable<Settings["mergeMethod"]> })} placeholder="Merge method" />
-          </span>
-        </Row>
-      </Section>
-
       <Section title="Where your code lives" end={<LookAgain looking={looking} onLook={() => look(true)} title="Ask each tool again" />}>
         <Row lead={tile("git", git)} title={head("git", "git", git)} note={wait ?? (git?.found ? "Snapshots, worktrees and branches. Liner Code needs it, so it stays on." : <Hint text={said(git)} />)}>
           {git && (git.found ? <Tag tone="ok">In use</Tag> : <Tag tone="warn">Missing</Tag>)}
@@ -280,6 +264,22 @@ export function SourceControlPlace() {
             </Row>
           );
         })}
+      </Section>
+
+      <Section title="Repositories">
+        <Row title="Keep the default branch pulled" note="Pulls when the checkout has no changes or commits of its own.">
+          <NamedSwitch name="Keep the default branch pulled" checked={s.autoPull === true} onCheckedChange={(autoPull) => save({ autoPull })} />
+        </Row>
+        <Row title="Branch names start with" note="For the branches of new worktrees and pull requests.">
+          <span className="lc-st-input lc-sc-prefix">
+            <input className="lc-mono" value={prefix} onChange={(e) => setPrefix(e.target.value)} onBlur={commitPrefix} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} spellCheck={false} aria-label="Branch names start with" />
+          </span>
+        </Row>
+        <Row title="Default merge method" note="What Merge does on a pull request.">
+          <span className="lc-st-sel lc-sc-sel">
+            <Select options={MERGES} value={c.mergeMethod} onValueChange={(v) => save({ mergeMethod: v as NonNullable<Settings["mergeMethod"]> })} placeholder="Merge method" />
+          </span>
+        </Row>
       </Section>
 
       <Section title="Issues">

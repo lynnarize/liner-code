@@ -1,15 +1,15 @@
 /*
   The session's two rows of controls (line and dot, board Main, 2026-11-27).
 
-  The chat's top row ends in three toggles, each an icon button lit while what it stands for is up: the session details card
-  (Session.tsx), the bottom panel with the shells, and the right panel. The panel's toggle stands in the panel's own head once
-  the panel is open, so the top row shows it only while the panel is hidden.
+  The chat's top row ends in ··· and the panel's button (the redesign, 2026-12-22). ··· holds what were toggles of their own, the
+  session details card and the bottom panel with the shells, and the Reviewer (SessionTop.tsx SessionMore). The panel's button
+  shows only while the panel is hidden; open, the panel closes from its own head.
 
-  The panel's head row (Panel.tsx draws it) names the surfaces that are open as tabs, each with its icon, its name and a count
-  where there is one, the one showing filled; then +, the start page as a menu (board 4 topic 3): the surfaces that hold
+  The panel's head row (Panel.tsx draws it) always names its five main surfaces (surface-row.ts PANEL_FIRST), open or not, then
+  whatever else is open, by name and a count where there is one, the one showing filled; then +, the start page as a menu (board 4 topic 3): the surfaces that hold
   something now with their keys, a tick on the open ones, More for the rest, and what listens. At its right end: fill the
-  window, and hide the panel (⌥⌘\ too). Over the whole window the row goes into the session's top row (board 4 topic 1).
-  Pressing a tab shows it; a tab closes from its own ×, which puts that surface away. Every surface is reachable from + (at
+  window, and × to close the panel (⌥⌘\ too). Over the whole window the row goes into the session's top row (board 4 topic 1).
+  Pressing a tab shows it. One of the five is put away from + (its ticked row), any other from its own ×. Every surface is reachable from + (at
   most through More) and by its key (Session.tsx).
 */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -24,7 +24,7 @@ import { shortcutOf } from "./keymap";
 import { runScript, SURFACES, surfaceOf, type Tab } from "./Surfaces";
 import { closeTab, hideDock, onScreen, openTab, type DockState } from "./dock";
 import { hasAgents } from "./agent-rows";
-import { canPr, fadeOf, hasCanvas, isCanvasItem, moreRows, pickOf, scrollToShow, SESSION_ONLY, surfaceRows, type RowPick } from "./surface-row";
+import { canPr, fadeOf, hasCanvas, isCanvasItem, moreRows, PANEL_FIRST, pickOf, scrollToShow, SESSION_ONLY, surfaceRows, type RowPick } from "./surface-row";
 import { Kbd, MenuFoot, PanelHead, Pop, Row, Sep, SubMenu } from "./ui";
 import * as os from "./os";
 
@@ -44,24 +44,11 @@ export function runPick({ thread, dock, onDock, onBelow, onMake }: { thread: Thr
 /** "Hide session details (⇧⌘I)": a toggle's tooltip with its key, when it has one. Only the panel's toggles show a key in a tip. */
 const tip = (words: string, id?: string) => (id && keys(id) ? `${words} (${keys(id)})` : words);
 
-/**
-  The three toggles at the top row's right end. `details` is the session details card, which shows whether or not the panel
-  is open; `panel` is shown only while the panel is hidden.
-*/
-export function TopToggles({ details, below, onBelow, panel }: {
-  details: { on: boolean; onToggle: () => void };
-  below: boolean;
-  onBelow: () => void;
-  panel: { open: boolean; onShow: () => void };
-}) {
+/** The top row's right end: ··· (`more`, SessionTop.tsx SessionMore), then the panel's button while the panel is hidden. */
+export function TopToggles({ more, panel }: { more: ReactNode; panel: { open: boolean; onShow: () => void } }) {
   return (
-    <div className="lc-sw" role="toolbar" aria-label="Session details, the terminal and the panel">
-      <button type="button" className="lc-sw-b l-focus" aria-pressed={details.on} aria-label={details.on ? "Hide session details" : "Show session details"} title={tip(details.on ? "Hide session details" : "Show session details", "surface.session")} onClick={details.onToggle}>
-        <I.list size={16} />
-      </button>
-      <button type="button" className="lc-sw-b l-focus" aria-pressed={below} aria-label={below ? "Hide the terminal" : "Show the terminal"} title={tip(below ? "Hide the terminal" : "Show the terminal", "surface.terminal")} onClick={onBelow}>
-        <I.panelBottom size={16} />
-      </button>
+    <div className="lc-sw" role="toolbar" aria-label="More for this session, and the panel">
+      {more}
       {!panel.open && (
         <button type="button" className="lc-sw-b l-focus" aria-pressed={false} aria-label="Show the panel" title={tip("Show the panel", "panel")} onClick={panel.onShow}>
           <I.panel size={16} />
@@ -71,17 +58,9 @@ export function TopToggles({ details, below, onBelow, panel }: {
   );
 }
 
-/** A tab's icon: a built-in surface's own, an add-on's, or the app mark for a run or a preview. */
-function iconOf(t: Tab, addons: { id: string; panel?: { icon?: Parameters<typeof appIcon>[0] } }[]): (p: { size?: number }) => ReactNode {
-  const s = surfaceOf(t);
-  if (s) return s.icon;
-  if (t.startsWith("app:")) return appIcon(addons.find((a) => a.id === t.slice(4))?.panel?.icon);
-  return I.app;
-}
-
 /**
-  The panel's head row: a tab for each surface the panel holds (`tabs`, in the order they were opened), +, then fill the window
-  and hide the panel. `counts` are the numbers a tab carries ("Changes 3").
+  The panel's head row: the five main surfaces, then a tab for each other one the panel holds in the order they were opened, +,
+  then fill the window and close the panel. `counts` are the numbers a tab carries ("Changes 3").
 */
 export function PanelTabs({ thread, dock, onDock, nameOf, counts, onBelow, onMake, into }: {
   thread: Thread;
@@ -95,9 +74,10 @@ export function PanelTabs({ thread, dock, onDock, nameOf, counts, onBelow, onMak
   /** Over the whole window: the session's top row's two places, after its title and at its right end, where the row goes. */
   into?: { tabs: HTMLElement; end: HTMLElement } | null;
 }) {
-  const addons = useEngine((s) => s.addons);
   const shown = dock.panes[dock.at]?.tab;
-  const tabs = [...new Set(dock.panes.flatMap((p) => p.tabs))];
+  const open = [...new Set(dock.panes.flatMap((p) => p.tabs))];
+  // The five the head always names come first, open or not; anything else open follows in the order it was opened.
+  const tabs: Tab[] = [...PANEL_FIRST, ...open.filter((t) => !(PANEL_FIRST as readonly string[]).includes(t))];
   /*
     Too many tabs for the room left of +, Fill and Hide (which never move): the row scrolls, with a fade at each end that
     has more, and the open tab is scrolled whole into view whenever it changes. A tab always keeps its name: one shrunk to
@@ -127,22 +107,24 @@ export function PanelTabs({ thread, dock, onDock, nameOf, counts, onBelow, onMak
     setFade(fadeOf(el.scrollLeft, el.scrollWidth, el.clientWidth));
   }, [shown, key]);
   const tabList = (
-    <div ref={list} className="lc-ptabs-list" role="tablist" hidden={tabs.length === 0} aria-label="Open surfaces" data-fade={fade} onScroll={(e) => setFade(fadeOf(e.currentTarget.scrollLeft, e.currentTarget.scrollWidth, e.currentTarget.clientWidth))}>
+    <div ref={list} className="lc-ptabs-list" role="tablist" aria-label="Surfaces" data-fade={fade} onScroll={(e) => setFade(fadeOf(e.currentTarget.scrollLeft, e.currentTarget.scrollWidth, e.currentTarget.clientWidth))}>
         {tabs.map((t) => {
-          const Icon = iconOf(t, addons);
           const name = nameOf(t);
           const n = counts[t];
           const on = t === shown;
+          const own = !(PANEL_FIRST as readonly string[]).includes(t);
           return (
-            <span key={t} className="lc-ptab" data-tab={t} data-on={on || undefined}>
-              <button type="button" role="tab" className="lc-ptab-b l-focus" aria-selected={on} title={name} onClick={() => onDock(openTab(dock, t))}>
-                <Icon size={14} />
+            <span key={t} className="lc-ptab" data-tab={t} data-on={on || undefined} data-own={own || undefined}>
+              {/* The Terminal is the drawer under the chat, not a surface here: its name shows it there (Session.tsx fromPanel). */}
+              <button type="button" role="tab" className="lc-ptab-b l-focus" aria-selected={on} title={name} onClick={() => (t === "terminal" ? onBelow(true) : onDock(openTab(dock, t)))}>
                 <span className="lc-ptab-n">{name}</span>
                 {n ? <span className="lc-ptab-ct l-num">{n}</span> : null}
               </button>
-              <button type="button" className="lc-ptab-x l-focus" aria-label={`Close ${name}`} title={`Close ${name}`} onClick={() => onDock(closeTab(dock, t))}>
-                <I.close size={12} />
-              </button>
+              {own && (
+                <button type="button" className="lc-ptab-x l-focus" aria-label={`Close ${name}`} title={`Close ${name}`} onClick={() => onDock(closeTab(dock, t))}>
+                  <I.close size={12} />
+                </button>
+              )}
             </span>
           );
         })}
@@ -154,8 +136,8 @@ export function PanelTabs({ thread, dock, onDock, nameOf, counts, onBelow, onMak
     </button>
   );
   const hide = (
-    <button type="button" className="lc-sw-b l-focus" aria-pressed aria-label="Hide the panel" title={tip("Hide the panel", "panel")} onClick={() => onDock(hideDock(dock))}>
-      <I.panel size={16} />
+    <button type="button" className="lc-sw-b l-focus" aria-label="Hide the panel" title={tip("Hide the panel", "panel")} onClick={() => onDock(hideDock(dock))}>
+      <I.close size={16} />
     </button>
   );
   /*
@@ -184,8 +166,8 @@ export function PanelTabs({ thread, dock, onDock, nameOf, counts, onBelow, onMak
       </>
     );
   return (
-    // With nothing open the head is +, Fill and Hide alone, with no rule under it: the start page shows below (PanelStart.tsx).
-    <div className="lc-ptabs" data-empty={tabs.length === 0 || undefined}>
+    // With nothing open none of the five is lit, and there is no rule under the head: the start page shows below (PanelStart.tsx).
+    <div className="lc-ptabs" data-empty={open.length === 0 || undefined}>
       {tabList}
       {/* +, Fill the window and Hide the panel stay where they are, outside the tabs' scrolling row. */}
       <SurfaceMenu thread={thread} dock={dock} onDock={onDock} onBelow={onBelow} onMake={onMake} />

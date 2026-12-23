@@ -1,14 +1,13 @@
 /*
-  The rules of Code's left tab since lines with live sessions (2026-11-29, the owner's "ok this are good. build it" on the
-  fused mockup): which sessions show as a card on their folder's line and which as a quiet row, what a row's stop is and
-  what its second line says, which folders show and in what order, which are open, the one mark a folded folder shows,
-  and the flat list grouped by status. No React and no alias imports, so plain Node can test it
-  (engine/test/sidebar-lines-live.test.ts). Sidebar.tsx draws what this decides.
+  The rules of Code's list beside the rail: which sessions are live, which projects show and in what order, which are open and
+  how many of their rows, the one sign a folded one shows, the flat list grouped by status, and what a row's second line says.
+  No React and no alias imports, so plain Node can test it (engine/test/sidebar-lines-live.test.ts, engine/test/rail.test.ts).
+  Sidebar.tsx draws what this decides.
 */
 import type { Thread } from "../../../contracts/src/index.ts";
-import { bucketOf, needsYou, reviewHeld, worksNow, markStateOf, type MarkState } from "./session-state.ts";
+import { bucketOf, needsYou, prLine, worksNow, markStateOf, type MarkState } from "./session-state.ts";
 
-/** Put away: snoozed, settled or archived. Nothing put away is a card, on a line or in the flat list. */
+/** Put away: snoozed, settled or archived. Nothing put away is live, in a project or in the flat list. */
 const putAway = (t: Thread, now: number) => t.archived || bucketOf(t, now) === "snoozed" || bucketOf(t, now) === "settled";
 
 /**
@@ -21,77 +20,20 @@ export function cardsOf(ts: Thread[], now = Date.now()): { needs: Thread[]; work
   return { needs, working };
 }
 
-/** Live: it needs you or it works (cardsOf). Such a session is a card on its folder's line, and its folder floats up and opens. */
+/** Live: it needs you or it works (cardsOf). Its project floats up and opens for it. */
 export const liveNow = (t: Thread, now = Date.now()) => {
   const { needs, working } = cardsOf([t], now);
   return needs.length > 0 || working.length > 0;
 };
 
-/** The shape a session takes on a line or in the flat list: a card while it is live, else a quiet row. */
-export const rowShape = (t: Thread, now = Date.now()): "card" | "quiet" => (liveNow(t, now) ? "card" : "quiet");
-
 /**
-  The marks a quiet row can show that say more than that it ended: what is not a live one (a pull request ready, its checks
-  running or failed, merged), a limit, finished news on a session never sent a turn, and a turn that was stopped (its grey
-  middle row, so it never reads as Finished). Working and needs you are always cards, so they are not here. Since
-  2026-12-12 a quiet row shows its mark whatever it is (stopOf); finished and not started draw the box at rest.
+  The marks that say more than that a session ended: a pull request ready, its checks running or failed, merged, a limit, finished
+  news, and a turn that was stopped. Liner Design's rows show a mark for these alone (design/Drawer.tsx); a session's row always has its sign.
 */
 export const QUIET_MARKS: ReadonlySet<MarkState> = new Set<MarkState>(["limit", "problem", "fresh", "ready", "checks", "merged", "stopped"]);
 
-/** A row's place on its folder's line: its state mark, or the grey dot of a question you have seen. */
-export type Stop = "mark" | "grey";
-
-/**
-  The stop a row wears: its state mark, card or quiet, so every row reads one way (the owner, 2026-12-12: "unified 3x3
-  design", finished is the box at rest, never a ring or a filled dot in the mark's place). The one exception is a question
-  you have seen, which the mark draws as nothing ("Grey once seen"): its calm grey dot stays. `card` and `left` are still
-  taken from the places that pass them, and no longer change the stop.
-*/
-export function stopOf(o: { card: boolean; mark: MarkState; left?: boolean }): Stop {
-  return o.mark === "seen" ? "grey" : "mark";
-}
-
 /** What a row's words say (SideList.tsx rowWords): its text, and whether it is a question, a pull request's or files left (`strong`). */
 export type Said = { text: string; tone?: string; asks?: boolean; pr?: boolean };
-
-/**
-  Whether something is left for you on a quiet row, so its stop is a filled dot (stopOf's `left`): files left to review, an open
-  pull request, a question seen and not answered, or the Reviewer's block. Plain Finished, Merged, a closed pull request and
-  never started leave nothing. Every row has a second line whatever this says (saysPlace).
-*/
-export function quietSays(t: Thread, said: Said): boolean {
-  if (said.asks || reviewHeld(t)) return true;
-  if (said.pr) return t.pr?.state.toUpperCase() === "OPEN";
-  return said.tone === "strong";
-}
-
-/**
-  Where a row says it runs, each with its own icon (Sidebar.tsx RowPlace): another computer that reports here, for a session
-  mirrored from it (Thread.remote; a server, by that computer's name, `remote`, never this Mac's), else the app that started it
-  through Liner MCP (Grok Bot, a robot), else its own worktree's branch (the branch mark), else this computer by its own name
-  (`machine`, the shell's window.__LINER__.machine, "Naufal's MacBook Air"; a laptop), or `here` ("This Mac") where the shell
-  gives none (the owner, 2026-12-05: the name, not "Local").
-*/
-export function rowPlace(t: Pick<Thread, "startedBy" | "worktree" | "remote">, machine?: string, here = "This Mac", remote?: string): { kind: "remote" | "app" | "branch" | "local"; name: string } {
-  if (t.remote) return { kind: "remote", name: remote?.trim() || "Another computer" };
-  if (t.startedBy) return { kind: "app", name: t.startedBy.name };
-  if (t.worktree?.branch) return { kind: "branch", name: t.worktree.branch };
-  return { kind: "local", name: machine?.trim() || here };
-}
-
-/**
-  Whether a row's second line says where it runs (rowPlace, with its pull request's number and its model's mark at the end)
-  rather than its words. Every row has two lines (the owner, 2026-12-05, "for more consistent"), so a row whose words would only
-  say it ended or what is left (Not started, Finished, files to review, a pull request, whose number the place line keeps) says
-  its place; words that say a state keep it, in rowWords' order: what it does while it works (`busy`), the Reviewer's block, a
-  question, a problem, its plan's limit, a turn that came back empty, a snooze's end (`snoozed`) and Stopped.
-*/
-export function saysPlace(t: Thread, said: Said, o: { busy: boolean; snoozed?: boolean }): boolean {
-  if (o.busy || said.asks || reviewHeld(t) || t.status === "error" || t.status === "limited" || (t.emptyTurns ?? 0) > 0) return false;
-  if (o.snoozed && (t.wake || t.snoozedUntil)) return false;
-  if (t.turns === 0 || said.pr || said.tone === "strong") return true;
-  return !t.stopped;
-}
 
 /** The marks a folded folder shows for what waits inside, the most urgent first. */
 const FOLDED_RANK: Partial<Record<MarkState, number>> = { needs: 0, problem: 1, limit: 1, fresh: 2, ready: 3, working: 4, checks: 5 };
@@ -196,7 +138,7 @@ export function listedProjects(ids: readonly string[], ts: Thread[], o: { now?: 
   return ids.filter((id) => has.has(id) || id === holds);
 }
 
-/** "Step k of n" for a working card's plan: the running step, or the next one to do when none runs, never past the last. */
+/** "Step k of n" for a working session's plan: the running step, or the next one to do when none runs, never past the last. */
 export function stepWords(s: { done: number; current: number | null; total: number }): string {
   const k = s.current !== null ? s.current + 1 : Math.min(s.done + 1, s.total);
   return `Step ${k} of ${s.total}`;
@@ -217,4 +159,42 @@ export function seedFromBefore(store: { getItem(key: string): string | null; set
   } catch {
     // Not a list: nothing to carry over.
   }
+}
+
+/** What a bot does, said of it: "Pilot is editing week.tsx". What isn't an action keeps its own words after the name. */
+export const botDoes = (bot: string, doing: string) => (/^[A-Z][a-z]+ing\b/.test(doing) ? `${bot} is ${doing[0].toLowerCase()}${doing.slice(1)}` : `${bot}: ${doing}`);
+
+/**
+  A session's second line, the same in every list: what is happening, from rowWords' words, never when it was, which model runs it
+  or which branch it is on (the hover card says those). What a bot does is said of the bot; work of a bot's that is done and has
+  changes says it is ready to land; a merged pull request that it landed, with its number; and a turn that ended with nothing left, that it answered.
+  First of all comes the name of another computer it runs on (`elsewhere`): a press there acts on that computer, so it is
+  never only on the card. Then its project (`project`), in the lists where no folder over the row says it.
+*/
+export function rowLine(t: Thread, said: Said, o: { busy: boolean; bot?: string; elsewhere?: string; project?: string; ask?: string }): { text: string; tone?: string } {
+  const what = (): { text: string; tone?: string } => {
+    if (o.ask) return { text: o.ask, tone: "warn" };
+    if (o.busy) return { text: o.bot ? botDoes(o.bot, said.text) : said.text };
+    if (said.pr && t.pr) return t.pr.state.toUpperCase() === "MERGED" ? { text: `Landed \u00b7 #${t.pr.number}` } : { text: prLine(t.pr), tone: said.tone === "danger" ? "danger" : undefined };
+    if (readyToLand(t) && said.tone === "strong") return { text: "Ready to land" };
+    if (said.text === "Finished") return { text: "Answered" };
+    // Files left to review stay plain: the sign at the row's end says something is ready.
+    return { text: said.text, tone: said.tone === "strong" ? undefined : said.tone };
+  };
+  const w = what();
+  return { ...w, text: [o.elsewhere, o.project === o.elsewhere ? undefined : o.project, w.text].filter(Boolean).join(" \u00b7 ") };
+}
+/** Work a bot did in a copy of its own, with changes in it: Land puts them in the project. */
+export const readyToLand = (t: Pick<Thread, "work" | "toReview">) => Boolean(t.work && !t.work.reads && (t.toReview ?? 0) > 0);
+
+/** How many of a project's sessions show before "Show N more". */
+export const ROWS_SHOWN = 6;
+/**
+  The rows a project shows: its first six, and past them any that is live, the open one, one being renamed or picked (`keep`); the rest wait
+  behind "Show N more" until it is pressed (`all`). A last row alone is shown rather than hidden behind a row of its own.
+*/
+export function shownRows<T extends Thread>(ts: readonly T[], o: { all: boolean; keep: (t: T) => boolean; now?: number }): { shown: T[]; more: number } {
+  if (o.all || ts.length <= ROWS_SHOWN + 1) return { shown: [...ts], more: 0 };
+  const shown = ts.filter((t, i) => i < ROWS_SHOWN || o.keep(t) || liveNow(t, o.now));
+  return { shown, more: ts.length - shown.length };
 }

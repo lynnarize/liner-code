@@ -55,11 +55,9 @@ cat > "$STAGE/package.json" <<JSON
 { "name": "liner-code", "productName": "Liner Code", "version": "$VERSION", "type": "module", "main": "desktop/dist/main.cjs", "liner": { "releases": "$REPO" } }
 JSON
 
-echo "→ Drawing the icon"
-ICONSET="$ROOT/build/AppIcon.iconset"
-rm -rf "$ICONSET"
-swift scripts/make-icon.swift "$ICONSET" >/dev/null
-node scripts/make-ico.ts "$ICONSET" "$ROOT/build/AppIcon.ico"
+echo "→ Making the icon"
+mkdir -p "$ROOT/build"
+node scripts/make-ico.ts docs/brand/bend/AppIcon.iconset "$ROOT/build/AppIcon.ico"
 
 echo "→ Gathering the licences"
 RES="$ROOT/build/licences-win"

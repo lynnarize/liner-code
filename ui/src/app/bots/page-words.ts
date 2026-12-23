@@ -1,0 +1,184 @@
+/*
+  What a bot's page works out before it draws (BotChat.tsx, BotPage.tsx, BotCards.tsx): which work rows stand on one card, how a
+  question's card reads before and after you answer, what a piece of work that waits for your yes offers, and which sessions the
+  profile lists. No React and no alias imports, so plain Node can test it (engine/test/bots-page.test.ts).
+*/
+import type { Bot, BotPick, BotPlan, BotTalk, BotTask, Item, ProviderInfo, Settings, Thread } from "../../../../contracts/src/index.ts";
+import { alwaysOffered, hasOrder, isEndpoint, pickWords, runsBots, strongerThan, strongPick, toolWord, yourPick } from "../../../../contracts/src/index.ts";
+import type { RowAsk } from "../inbox-list.ts";
+import type { MarkState } from "../session-state.ts";
+import { planRows, planTasks } from "./plan-words.ts";
+import { goingTasks, tasksOf, taskMark, taskWords } from "./words.ts";
+
+type Work = Extract<Item, { kind: "work" }>;
+type Question = Extract<Item, { kind: "question" }>;
+
+/** "A", "B", "C": the letter of an answer, by its place. */
+export const letterOf = (i: number) => String.fromCharCode(65 + i);
+
+/**
+  The work a bot started together, by the first row's item: rows of one turn in one project with nothing of the chat between
+  them (`hidden` says which items the chat doesn't draw). Each other row of a group is in no list of its own.
+*/
+export function workGroups(items: readonly Item[], hidden: (it: Item) => boolean): Map<string, Work[]> {
+  const out = new Map<string, Work[]>();
+  let open: Work[] | undefined;
+  for (const it of items) {
+    if (it.kind === "work") {
+      if (open && open[0].turn === it.turn && open[0].projectId === it.projectId) open.push(it);
+      else out.set(it.id, (open = [it]));
+    } else if (!hidden(it)) open = undefined;
+  }
+  return out;
+}
+
+/**
+  The question on a bot's card for its work that waits on you, over what that session itself asks (inbox-list.ts rowAskOf).
+  `runs`: what its See exactly opens, a command that would run or a step that isn't one; none for a question.
+*/
+export function workAskWords(title: string, ask: Pick<RowAsk, "kind" | "command" | "question">, asking: string | undefined): { question: string; see?: string } {
+  if (ask.kind === "question") return { question: `“${title}” asks: ${ask.question ?? "it has a question for you"}` };
+  if (ask.kind === "plan") return { question: `“${title}” has a plan for you to read` };
+  if (ask.command !== undefined) return { question: `“${title}” wants to run a command. Is that OK?`, see: "See exactly what it runs" };
+  return { question: `“${title}” asks: ${asking ?? "may it go on?"}`, see: "See exactly what it does" };
+}
+
+/** What a work card's head says: "Starting" while one of its rows waits for your answer, else how many sessions it started, those still in line counted apart. */
+export function workHead(tasks: readonly (Pick<BotTask, "state" | "ask" | "threadId"> | undefined)[]): string {
+  if (tasks.some((t) => t?.ask)) return "Starting";
+  const n = tasks.length;
+  const waits = tasks.filter((t) => t?.state === "line").length;
+  if (waits === n) return n === 1 ? "Waits its turn" : `${n} sessions wait their turn`;
+  if (waits) return `Started ${n - waits} of ${n} sessions`;
+  return n === 1 ? "Started a session" : `Started ${n} sessions`;
+}
+
+/** The line under a piece of work's title, when it has more to say than that it is going: amber for what only you can answer. */
+export function workLine(task: BotTask, thread: Thread | undefined): { text: string; tone?: "warn" } | undefined {
+  if (task.ask) return { text: task.ask.why === "stronger" ? "Waits for your OK: wants a stronger model" : task.ask.why === "every" ? "Waits for your OK" : task.ask.why === "gone" ? "Waits for your OK: its model can’t run now" : "Waits for you to pick a model", tone: "warn" };
+  const words = taskWords(task, thread);
+  if (words === "Working") return undefined;
+  return words === "Asks you" || words === "Ready for you" ? { text: words, tone: "warn" } : { text: words };
+}
+
+/**
+  The buttons of a piece of work that waits for your yes: what each says is exactly what it does. `pick` is the model the chip
+  shows now, yours to change before you press. Always is there only for a stronger model, and not while Settings › Bots says
+  every session is asked about.
+*/
+export function askButtons(ask: NonNullable<BotTask["ask"]>, pick: BotPick, o: { name: string; settings: Settings; providers: readonly ProviderInfo[] }): { yes: string; no?: string; always?: { label: string; note: string } } {
+  const words = pickWords(pick, o.providers);
+  if (ask.why !== "stronger") return { yes: `Start with ${words}` };
+  const same = pick.agent === ask.usual.agent && (pick.effort ?? "") === (ask.usual.effort ?? "");
+  if (same) return { yes: `Use ${words}` };
+  return { yes: `Use ${words}`, no: "Use my usual", ...(alwaysOffered(o.settings) ? { always: { label: `Always for ${o.name}`, note: `${o.name} uses ${words} for tricky jobs without asking. You can change it in its profile.` } } : {}) };
+}
+/** What "stronger" goes by, said under a card that uses the word. OpenCode and an API endpoint don't say which of their models is the stronger, so there it is only what you picked, or more effort. */
+export const strongerNote = (pick: BotPick) => (hasOrder(pick) ? `Stronger goes by ${toolWord(pick)}’s own list of models.` : "Here stronger is the model you picked for tricky jobs, or the same one at a higher effort.");
+/** The same in Settings › Bots, for the tools that are here: whose list says it, and that the others' don't. `none`: what a bot asks for with nothing picked. */
+export function strongerWords(providers: readonly ProviderInfo[]): { note: string; none: string } {
+  const here = providers.filter((p) => p.available && runsBots(p));
+  const ranked = [...new Set(here.filter((p) => hasOrder({ agent: `${p.id}:` })).map((p) => toolWord({ agent: `${p.id}:` }, [])))];
+  const rest = [here.some((p) => p.id.split(".")[0] === "opencode" && !isEndpoint(p.id)) ? "OpenCode" : "", here.some((p) => isEndpoint(p.id)) ? "your API endpoints" : ""].filter(Boolean).join(" and ");
+  const says = ranked.length ? `Stronger goes by ${ranked.join("’s and ")}’s own list of models.` : rest ? "" : "Stronger goes by the tool’s own list of models.";
+  return { note: [says, rest ? `${rest.charAt(0).toUpperCase()}${rest.slice(1)} ${rest === "OpenCode" ? "doesn’t" : "don’t"} say which model is stronger, so a bot there asks only for one you pick.` : ""].filter(Boolean).join(" "), none: ranked.length || !rest ? "The top of its tool’s list" : "None picked" };
+}
+
+/** Why work whose model can't run now asks: which one it was, and that the other may be a stronger one, as far as the tool's list says. */
+export function goneNote(ask: NonNullable<BotTask["ask"]>, providers: readonly ProviderInfo[]): string {
+  const up = strongerThan(ask.want, ask.usual, providers);
+  return `It was to run on ${pickWords(ask.usual, providers)}, which can’t run now. ${pickWords(ask.want, providers)} ${up ? "is a stronger one" : "may be a stronger one"}.`;
+}
+
+/** The answers of the card a new bot asks once, before its first session: your own model, the stronger one, or let you pick. */
+export function firstAnswers(bot: Bot, ask: NonNullable<BotTask["ask"]>, settings: Settings, providers: readonly ProviderInfo[]): { label: string; pick?: BotPick; best?: true }[] {
+  const yours = yourPick(settings, providers);
+  const usual = ask.usual;
+  const same = (a: BotPick, b: BotPick) => a.agent === b.agent && (a.effort ?? "") === (b.effort ?? "");
+  const out: { label: string; pick?: BotPick; best?: true }[] = [{ label: yours && same(yours, usual) ? `Same as yours: ${pickWords(usual, providers)}` : `The one I think with: ${pickWords(usual, providers)}`, pick: usual, best: true }];
+  if (yours && !same(yours, usual)) out.push({ label: `Same as yours: ${pickWords(yours, providers)}${strongerThan(yours, usual, providers) ? ", stronger" : ""}`, pick: yours });
+  const strong = strongPick(bot, settings, providers);
+  if (strong && !out.some((o) => o.pick && same(o.pick, strong))) out.push({ label: `${pickWords(strong, providers)}${strongerThan(strong, usual, providers) ? ": stronger" : ""}`, pick: strong });
+  return [...out, { label: "Let me pick" }];
+}
+
+/**
+  How a question's card reads. Open: every answer, to press. Answered: only what you picked, with its letter; words of your own
+  aren't one of its answers, so they stand as your message instead (`said`). Skipped or let go: the question alone.
+*/
+export function questionRows(it: Question): { question: string; options: { label: string; letter: string }[]; said?: string }[] {
+  return it.questions.map((q) => {
+    const all = q.options.map((o, i) => ({ label: o.label, letter: letterOf(i) }));
+    if (it.state === "asking") return { question: q.question, options: all };
+    const a = it.answers?.[q.question];
+    const picked = all.filter((o) => o.label === a);
+    return { question: q.question, options: picked, ...(a && !picked.length ? { said: a } : {}) };
+  });
+}
+/** Your message that only carries the answers of a card back to the bot ("question\nanswer"): the card shows them, so the message isn't drawn again. */
+export function answersOf(it: Question): string | undefined {
+  return it.state === "answered" && it.answers ? Object.entries(it.answers).map(([q, a]) => `${q}\n${a}`).join("\n\n") : undefined;
+}
+
+/** How many of its sessions the profile shows before Show more. */
+export const SESSIONS_SHOWN = 5;
+/** The sessions in a bot's profile: what is going or waits first, then what came back, newest first. */
+export function profileTasks(bot: Bot, tasks: readonly BotTask[]): BotTask[] {
+  const going = goingTasks(bot, tasks);
+  const waits = going.filter((t) => t.ask);
+  const over = tasksOf(bot, tasks)
+    .filter((t) => t.state !== "working" && t.state !== "line")
+    .sort((a, b) => (b.endedAt ?? b.createdAt) - (a.endedAt ?? a.createdAt));
+  return [...waits, ...going.filter((t) => !t.ask), ...over];
+}
+
+/** One row under Sessions in a bot's profile. `by`: whose part of its plan it is, when it isn't the bot's own. `thread`: its session, once it has one. */
+export type ProfilePart = { key: string; title: string; mark: MarkState; line?: { text: string; tone?: "warn" }; by?: string; thread?: string; task?: BotTask };
+/**
+  What the profile lists under Sessions: the bot's own work, and for a bot that leads a plan every part of it, whoever does it, in
+  the words of the plan's own card. A plan that waits for Start lists its parts too, as what starts then; one you said not now to
+  lists none. What is going or waits goes first, then what ended, newest first. A part tried again is there once, as it stands now.
+*/
+export function profileParts(bot: Bot, o: { bots: readonly Bot[]; tasks: readonly BotTask[]; plans: readonly BotPlan[]; threads: readonly Thread[]; talk?: BotTalk }): ProfilePart[] {
+  const mine = o.plans.filter((p) => p.botId === bot.id);
+  const waits: ProfilePart[] = [];
+  const parts: { part: ProfilePart; task: BotTask }[] = [];
+  const ofPlan = new Set<string>();
+  for (const plan of mine) {
+    if (plan.state !== "asking" && plan.state !== "started") continue;
+    for (const t of planTasks(plan, o.tasks)) ofPlan.add(t.id);
+    for (const r of planRows(plan, o)) {
+      if (r.row.out) continue;
+      const by = r.bot?.id === bot.id ? undefined : r.bot && !r.task?.helper ? r.bot.name : "A helper";
+      const head = { key: `${plan.id}-${r.key}`, title: r.title, ...(by ? { by } : {}) };
+      if (plan.state === "asking") waits.push({ ...head, mark: "new", line: { text: "Starts when you press Start" } });
+      else if (r.task) parts.push({ task: r.task, part: { ...head, mark: r.mark ?? "new", ...(r.state && r.state !== "Working" ? { line: { text: r.state, ...(r.tone || r.mark === "ready" ? { tone: "warn" as const } : {}) } } : {}), ...(r.thread ? { thread: r.thread } : {}), task: r.task } });
+    }
+  }
+  for (const task of profileTasks(bot, o.tasks)) {
+    if (ofPlan.has(task.id)) continue;
+    const thread = task.threadId ? o.threads.find((t) => t.id === task.threadId) : undefined;
+    const line = workLine(task, thread);
+    parts.push({ task, part: { key: task.id, title: task.title, mark: task.ask ? "needs" : taskMark(task, thread), ...(line ? { line } : {}), ...(thread ? { thread: thread.id } : {}), task } });
+  }
+  const rank = (t: BotTask) => (t.ask ? 0 : t.state === "working" ? 1 : t.state === "line" ? 2 : 3);
+  parts.sort((a, b) => rank(a.task) - rank(b.task) || (rank(a.task) === 3 ? (b.task.endedAt ?? b.task.createdAt) - (a.task.endedAt ?? a.task.createdAt) : a.task.createdAt - b.task.createdAt));
+  return [...waits, ...parts.map((x) => x.part)];
+}
+
+/** Under a bot's name in its profile: what it is to you, and the tool it thinks with; on its backup, that one's tool, for now. */
+export function whoLine(bot: Pick<Bot, "main" | "agent" | "onBackup">, job: string, providers: readonly ProviderInfo[] = []): string {
+  if (bot.main) return "Your main bot";
+  return [job, bot.onBackup ? `${toolWord({ agent: bot.onBackup.model }, providers)} for now` : toolWord({ agent: bot.agent }, providers)].filter(Boolean).join(" · ");
+}
+
+/**
+  Which projects a bot may work in once you tick or untick one: a list from then on, so a project added later isn't let in by itself.
+  An id this computer doesn't show stays in it: a project of the computer the bot came from, or one whose folder is away.
+*/
+export function foldersAfter(all: readonly string[], now: readonly string[] | undefined, id: string, on: boolean): string[] {
+  const had = now ?? all;
+  return on ? [...new Set([...had, id])] : had.filter((x) => x !== id);
+}
+/** The same once you add a folder from its card: every project stays every project, so there is nothing to save. */
+export const foldersWith = (now: readonly string[] | undefined, id: string): string[] | undefined => (now ? [...new Set([...now, id])] : undefined);

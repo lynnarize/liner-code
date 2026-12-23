@@ -20,62 +20,62 @@ const block = (sel: string) => {
   return css.slice(at, css.indexOf("}", at));
 };
 
-test("Bots sits over Sessions inside the one list that scrolls, so the foot stays put and both headings scroll with their rows", () => {
-  const scroll = side.indexOf('className="lc-sb-scroll"');
-  const inner = side.indexOf('<div className="lc-sb-inner lc-sl-list">', scroll);
-  const bots = side.indexOf('<section className="lc-sb-botsec" aria-label="Bots">', inner);
-  const sessions = side.indexOf('<div className="lc-sb-lrow" data-k="sessions">', bots);
-  const rows = side.indexOf('{view === "folder" && groupBy === "folder" && (', sessions);
-  assert.ok(scroll > 0 && inner > scroll && bots > inner && sessions > bots && rows > sessions, "Bots, then the Sessions heading, then the rows, aren't all inside the scroller in that order");
-  // Only one scroller in Code's list, and the foot after it, outside.
-  assert.equal(side.split('className="lc-sb-scroll"').length - 1, 1);
-  assert.ok(side.indexOf('<div className="lc-sb-foot"') > rows);
+test("Bots and Sessions are lists of their own, each with one scroller under its card", () => {
+  // The rail gives each place its own full-height list (2026-12-22); they were one scroller, Bots over Sessions.
+  const sessions = side.slice(side.indexOf("function SessionList("));
+  const bots = side.slice(side.indexOf("function BotsPane("), side.indexOf("function SessionList("));
+  for (const [name, part] of [["sessions", sessions], ["bots", bots]]) {
+    assert.equal(part.split('className="lc-sb-scroll"').length - 1, 1, name);
+    assert.ok(part.indexOf("{top}") > 0 && part.indexOf("{top}") < part.indexOf('className="lc-sb-scroll"'), `the card over the ${name} scrolls away`);
+  }
+  assert.ok(bots.indexOf("<BotList ") < bots.indexOf("<GroupList "));
+  assert.doesNotMatch(sessions, /<BotList/);
 });
 
-test("Bots folds from its heading and keeps that, says how many ask while folded, and its + is New bot", () => {
-  assert.match(side, /const \[botsFold, setBotsFold\] = useStored<"open" \| "folded">\("lc:sb-bots", "open", \["open", "folded"\]\);/);
-  assert.match(side, /aria-expanded=\{botsFold === "open"\}[^\n]*onClick=\{\(\) => setBotsFold\(botsFold === "open" \? "folded" : "open"\)\}/);
-  assert.match(side, /\{botsFold === "folded" && listedBots\.asks > 0 && <span className="lc-sb-vw-note">· \{listedBots\.asks\} \{listedBots\.asks === 1 \? "asks" : "ask"\}<\/span>\}/);
-  assert.match(side, /aria-label="New bot" title="New bot" onClick=\{onNewBot\}/);
-  assert.match(side, /\{botsFold === "open" && [^\n]*<BotList current=\{currentBot\} onBot=\{onBot\} onNewBot=\{onNewBot\} now=\{now\} all=\{botsAll === "all"\} onAll=\{[^}]*\} \/>\}/);
-  // Folded, the chevron points right, and it turns at once under reduced motion.
-  assert.match(block('.lc-sb-vfold[aria-expanded="false"] > svg'), /rotate: -90deg;/);
-});
+// The Bots heading, its fold and its + went with the rail (2026-12-22): Bots is a list of its own under the New bot card, and Inbox's dot says when one asks (rail.test.ts).
 
-test("A bot's row is 44 high with its face, name and line on the shared columns, an amber Asks tag while it asks, the plate when open, and no data-row so ⌘1 to ⌘9 count sessions alone", () => {
-  assert.match(list, /<BotFace face=\{bot\.face\} state=\{state\} size=\{26\} \/>/);
-  assert.match(list, /\{line\.asks && <Tag tone="warn">Asks<\/Tag>\}/);
-  assert.match(list, /aria-current=\{open \? "page" : undefined\}/);
-  assert.match(list, /onClick=\{\(\) => onBot\(bot\.id\)\}/);
-  assert.doesNotMatch(list, /\sdata-row=|"data-row"/, "a bot's row is counted by ⌘1 to ⌘9");
-  // No menu of its own: its page pauses and deletes it.
-  assert.doesNotMatch(list, /onContextMenu|ContextMenu|lc-sb-a/);
-  assert.match(block(".lc-sb-bot"), /height: 44px;/);
+test("A bot's row is 54 high with a face of 36, its name and its line in amber while it asks, and the plate when open, and ⌘1 to ⌘9 know it by its data-bot", () => {
+  // Step 2b's drawing: 54 and 36 (they were 46 and 34), and the line's own amber says that it asks, with the word, in place of a tag.
+  assert.match(list, /<BotFace face=\{v\.face\} who=\{v\.id\} state=\{v\.state\} size=\{36\} \/>/);
+  assert.match(list, /data-tone=\{v\.asks \? "warn" : v\.tone\}/);
+  assert.match(list, /aria-current=\{v\.open \? "page" : undefined\}/);
+  assert.match(list, /ctl\.current\.open\(v\.id\)/);
+  // ⌘1 to ⌘9 open the bots while their list is the open one (the rail, 2026-12-22); data-row stays a session's own, which "next that needs you" reads apart.
+  assert.doesNotMatch(list, /\sdata-row=|"data-row"/, "a bot's row reads as a session's");
+  assert.match(list, /data-bot=\{v\.id\}/);
+  assert.match(list, /data-group=\{group\.id\}/);
+  // The row's height and its face's slot are the Bots list's own and set in one place: app.css has the rest of the row's look.
+  const own = read("bots/bot-list.css");
+  assert.match(own, /\n\.lc-sb-bot \{[^}]*height: 54px;/);
+  assert.match(own, /\n\.lc-sb-bot-f \{[^}]*width: 36px;\s*height: 36px;/);
+  assert.doesNotMatch(read("bots/bots.css"), /\n\.lc-sb-bot(?:-f)? \{/, "a second size in bots.css");
+  for (const sel of [".lc-sb-bot", ".lc-sb-bot-f"]) assert.doesNotMatch(block(sel), /(?:^|[\s;])(?:height|gap):|[\s;]width: (?!100%)/, `${sel} has a second size in app.css`);
   assert.match(block(".lc-sb-bot[aria-current]"), /background: var\(--lc-plate\);/);
-  assert.match(block(".lc-sb-bot-n"), /font-size: var\(--lc-t-ui\);\s*font-weight: 500;/);
+  assert.match(block(".lc-sb-bot-n"), /font-size: var\(--lc-t-read\);\s*font-weight: 500;/);
   assert.match(css, /\n\.lc-sb-bot-s \{\s*font-size: var\(--lc-t-meta\);\s*line-height: var\(--lc-lh-meta\);\s*color: var\(--l-ink-4\);/);
 });
 
-test("Deleted bots aren't listed, and with none left one quiet row offers to make the first", () => {
-  assert.match(list, /const live = liveBots\(bots\);/);
-  assert.match(list, /if \(!live\.length\)\s*return \(\s*<button type="button" className="lc-sb-bot lc-sb-stop l-focus" data-first onClick=\{onNewBot\}/);
-  assert.match(list, /<span className="lc-sb-bot-n">Make your first bot<\/span>\s*<span className="lc-sb-bot-s">One job, and it remembers<\/span>/);
+test("With no bot the list shows your main one asleep, with what it waits for, and a press opens the page that wakes it", () => {
+  // It took the place of "Make your first bot" with the first main bot (step 4). Which bots are listed at all is bots-list.test.ts's.
+  assert.match(list, /const first = useFirstRun\(\);\s*(?:\/\/[^\n]*\s*)?if \(first && !liveBots\(bots\)\.length\)/);
+  assert.match(list, /firstRunRow\(\{ bots, providers, keys, ready \}\)/);
+  assert.match(list, /aria-label=\{`\$\{first\.name\}, asleep\. \$\{first\.line\}`\} onClick=\{onFirst\}/);
 });
 
-test("A bot's own chat is never a session in the list or in the count of what needs you, and a bot's home is never a folder", () => {
+test("A bot's own chat is never a session in the list, and a bot's home is never a folder", () => {
   assert.match(side, /const threads = useMemo\(\(\) => everyThread\.filter\(\(t\) => !t\.security && !t\.bot\), \[everyThread\]\);/);
-  assert.match(side, /const openNow = threads\.filter\(\(t\) => openWork\(t, now\)\);/);
   assert.match(side, /const own = projects\.filter\(isOwnProject\);/);
   assert.equal(isOwnProject({ kind: "bot" }), false);
   assert.equal(isOwnProject({ kind: "design" }), false);
   assert.equal(isOwnProject({}), true);
 });
 
-test("A session row ends with who works in it: the face of the bot whose work it is, a deleted bot's too, else the tool's logo in its maker's colours", () => {
-  assert.match(side, /const workBot = useEngine\(\(s\) => \(t\.work \? botById\(s\.bots, t\.work\.botId\) : undefined\)\);/);
+test("A session's row ends with the face of the bot that is on it, else with how it stands, and a deleted bot is still named on its old work", () => {
+  // The tool's logo left the row with the rail (2026-12-22): which model runs it is on the hover card.
+  assert.match(side, /const worker = useEngine\(\(s\) => \(t\.work && !t\.work\.helper \? botById\(s\.bots, t\.work\.botId\) : undefined\)\);/);
   assert.match(read("bots/words.ts"), /export const botById = \(bots: readonly Bot\[\], id: string \| undefined\) => \(id \? bots\.find\(\(b\) => b\.id === id\) : undefined\);/, "botById leaves deleted bots out");
-  // The tool that runs it (toolOn: Claude Code, Codex, or an endpoint's service), not the model's maker.
-  assert.match(side, /const who = <Who bot=\{workBot\} mark=\{runs\.mark\}/);
+  assert.match(side, /const sign = onIt \? \([\s\S]*?<BotFace face=\{worker\.face\} who=\{worker\.id\} state=\{busy \? "working" : "awake"\} size=\{20\} \/>[\s\S]*?<SideSign /);
+  assert.match(side, /worker\.retired \? " \(deleted bot\)" : ""/);
   assert.match(block(".lc-sb-ln-end"), /position: absolute;[\s\S]*right: 8px;/);
 });
 

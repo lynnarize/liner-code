@@ -107,8 +107,22 @@ export async function sessionMarkdown(store: Store, threadId: string, diff: (fro
       case "result":
         para(`### Work came back: ${it.title} (${it.state})`, ...(it.files?.count ? ["", `${it.files.count} ${it.files.count === 1 ? "file" : "files"} changed (+${it.files.added} −${it.files.removed})`] : []), ...(it.text.trim() ? ["", ...it.text.trim().split("\n").map((l) => `> ${l}`.trimEnd())] : []));
         break;
+      case "botproposal":
+        bullet(`- Suggested ${it.drafts.map((d) => d.name).join(", ")}${it.state === "made" ? " (you made them)" : it.state === "declined" ? " (not now)" : ""}`);
+        break;
+      case "botplan":
+        bullet("- Showed a plan for several bots");
+        break;
+      case "botline": {
+        const who = (it.bots ?? []).map((id) => store.bots.find((b) => b.id === id)?.name ?? "a bot").join(", ");
+        bullet(it.what === "note" ? `- ${it.text ?? ""}` : `- ${it.what === "sent" ? `Messaged ${who}` : `Message from ${who}`}${it.text ? `: ${it.text.replace(/\s+/g, " ")}` : ""}`);
+        break;
+      }
       case "botchange":
-        bullet(it.what === "job" ? `- Changed its job${it.undone ? " (undone)" : ""}: ${it.after}` : `- ${it.op === "add" ? "Remembered" : "Forgot"}${it.undone ? " (undone)" : ""}: ${it.text}`);
+        bullet(it.what === "name" ? `- Renamed to ${it.after}` : it.what === "job" ? `- Changed its job${it.undone ? " (undone)" : ""}: ${it.after}` : `- ${it.op === "add" ? "Remembered" : "Forgot"}${it.undone ? " (undone)" : ""}: ${it.text}`);
+        break;
+      case "skilloffer":
+        bullet(`- Offered the skill “${it.draft.name}”${it.state === "saved" ? " (saved)" : it.state === "declined" ? " (not saved)" : ""}`);
         break;
       case "notice":
       case "error":

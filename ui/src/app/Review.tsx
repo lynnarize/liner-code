@@ -31,6 +31,7 @@ import { fileLetter, fileStatus, patchOf } from "./patch.ts";
 import { ship } from "./Ship";
 import { Lines, MenuFoot, ModelTag, PanelHead, Pop, Row as MenuRow, Sep, SubMenu } from "./ui";
 import { SendBox } from "./Composer";
+import { AskReview } from "./AskReview";
 import { StreamedMarkdown } from "@liner/pro/ai-kit/streamed";
 import { FindBar } from "./Find";
 import { MoreFiles, SurfaceNote, TurnPicker } from "./Surfaces";
@@ -197,8 +198,10 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
   const [at, setAt] = useState(0);
   const [busy, setBusy] = useState<"undo" | null>(null);
   const [finding, setFinding] = useState(false);
-  const [wtStatus, setWtStatus] = useState<{ branch?: string; changes: FileChange[] } | null>(null);
+  const [wtStatus, setWtStatus] = useState<{ branch?: string; changes: FileChange[]; note?: string } | null>(null);
   const [wtTick, setWtTick] = useState(0);
+  // Why a file in this diff may not have changed at all (checkpoint.diff's note).
+  const [why, setWhy] = useState<string>();
   // The working tree is read whenever no turn has changes still to commit (none yet, or all committed or undone), as the
   // message box's commit tab counts it (Session.tsx): while Changes shows that tab steps aside, so Commit is here instead.
   const turnsOpen = cps.some((c) => !c.reverted && !c.committed);
@@ -206,7 +209,7 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
     if (!project?.git || turnsOpen) return;
     let live = true;
     void rpc("git.status", { projectId: project.id, threadId: thread.id })
-      .then((st) => live && setWtStatus({ branch: st.branch, changes: st.changes }))
+      .then((st) => live && setWtStatus({ branch: st.branch, changes: st.changes, note: st.note }))
       .catch(() => live && setWtStatus(null));
     return () => {
       live = false;
@@ -237,11 +240,13 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
     let live = true;
     setDiff(null);
     setDiffErr(null);
+    setWhy(undefined);
     void rpc("checkpoint.diff", { threadId: thread.id, itemId: cps.length ? pick : "worktree" })
       .then((d) => {
         if (!live) return;
         setDiff(d.files);
         setTotal(d.total);
+        setWhy(d.note);
       })
       .catch((e) => {
         if (!live) return;
@@ -474,8 +479,11 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
               })
             )}
           </div>
+          {/* Files the project's own filter would change back can be here without having changed: said, as nothing marks them apart. */}
+          {wtStatus?.note && <p className="lc-rv-why">{wtStatus.note}</p>}
           {/* The message box's commit tab steps aside while Changes shows, so the white Commit is here, in this view too. */}
           <PaneFoot say={plural(wtFiles.length, "file") + " in the working tree"}>
+            <AskReview thread={thread} />
             <CommitButton thread={thread} files={wtFiles.length} disabled={thread.status === "running"} />
           </PaneFoot>
         </div>
@@ -640,6 +648,7 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
               }}
             />
           )}
+          {why && <p className="lc-rv-why">{why}</p>}
           <div ref={box} className="lc-rv-files" data-wrap={wrap || undefined}>
             {diff === null ? (
               <div className="lc-diff-wait">
@@ -685,8 +694,9 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
               })
             )}
           </div>
-          {/* Where things stand, then Undo, then the one action in ink: Commit, or with nothing to commit, Push. */}
-          <PaneFoot say={viewedSaid(seen, files.length)}>
+          {/* Where things stand, then a bot to read it, then Undo, then the one action in ink: Commit, or with nothing to commit, Push. */}
+          <PaneFoot say={`${Math.min(seen, files.length)} of ${files.length} viewed`}>
+            {openCps.length + cps.filter((c) => c.committed).length > 0 && <AskReview thread={thread} />}
             {cp && !cp.reverted && !cp.committed && (
               <PaneButton icon={<I.undo size={14} />} disabled={busy !== null || thread.status === "running"} onClick={() => void undo()}>
                 Undo turn {cp.turn}

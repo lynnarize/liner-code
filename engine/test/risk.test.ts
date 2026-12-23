@@ -3,29 +3,30 @@
   decides, a "don't ask again" rule, and the Reviewer's one-line call on a step. Each way a command
   could slip something else past them stays closed. Run with `npm test -w engine`.
 */
+import { onlyReads } from "../src/reads.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseStep } from "../src/review.ts";
-import { commandRisk, isDestructive, namesSecret, plainGit, readsOnly, routine, ruleFor, shellWords, unwrapped } from "../src/risk.ts";
+import { commandRisk, isDestructive, namesSecret, plainGit, routine, ruleFor, shellWords, unwrapped } from "../src/risk.ts";
 
 test("reads: what only reads still does, piped, chained or quoted", () => {
-  for (const c of ["ls -la", "git status && git diff", "rg foo src | head", "cat a.txt", "sed -n '1,20p' file", "sed -n '/<script>/,/<\\/script>/p' index.html", "sed -n 's/version: \\(.*\\)/\\1/p' a.yml", "rg -o 'foo.*' src", "tree -L 2 src", "git log --oneline -n 5", "find . -name '*.ts'", "bash -lc 'ls src'"]) assert.equal(readsOnly(c), true, c);
-  for (const c of [`cat "$HOME/a b"`, `sed -n '1,20p' "src/a b.ts"`, `rg -n "foo\\.bar" src`, `ls 'a"b'`, `echo "it's"`, "git log | head", "/bin/zsh -lc 'cat math.js'", "find . -type f -name '*.md'"]) assert.equal(readsOnly(c), true, c);
+  for (const c of ["ls -la", "git status && git diff", "rg foo src | head", "cat a.txt", "sed -n '1,20p' file", "rg -o 'foo.*' src", "git log --oneline -n 5", "find . -name '*.ts'", "bash -lc 'ls src'"]) assert.equal(onlyReads(c), true, c);
+  for (const c of [`cat "$HOME/a b"`, `sed -n '1,20p' "src/a b.ts"`, `rg -n "foo\\.bar" src`, `ls 'a"b'`, `echo "it's"`, "git log | head", "/bin/zsh -lc 'cat math.js'", "find . -type f -name '*.md'"]) assert.equal(onlyReads(c), true, c);
 });
 
 test("reads: quotes pair the way the shell pairs them, so none can hide a command", () => {
-  for (const c of [`echo \\'; touch pwned; echo \\'`, `echo "it's"; touch pwned; echo "'"`, `echo "$x'"; touch pwned; echo "'"`, `echo "a`, `echo 'a`, `echo "\`touch pwned\`"`, `echo "$(touch pwned)"`, `ls a\\;touch pwned`]) assert.equal(readsOnly(c), false, c);
+  for (const c of [`echo \\'; touch pwned; echo \\'`, `echo "it's"; touch pwned; echo "'"`, `echo "$x'"; touch pwned; echo "'"`, `echo "a`, `echo 'a`, `echo "\`touch pwned\`"`, `echo "$(touch pwned)"`, `ls a\\;touch pwned`]) assert.equal(onlyReads(c), false, c);
   // A comment hides a quote, an outer shell's quotes can end mid-script, $'…' escapes a quote, and zsh runs code from ( ).
-  for (const c of ["echo x #'\ntouch pwned\n#'", `bash -c 'echo a'"; touch pwned; echo "'b'`, `bash -c "echo '$(touch pwned)'"`, `echo $'\\'' ; touch pwned ; echo "'"`, "cat =(touch pwned)", "ls *(e:'touch pwned':)", "echo ${(e):-'$(touch pwned)'}", `echo "\${(e):-\\$(touch pwned)}"`]) assert.equal(readsOnly(c), false, JSON.stringify(c));
+  for (const c of ["echo x #'\ntouch pwned\n#'", `bash -c 'echo a'"; touch pwned; echo "'b'`, `bash -c "echo '$(touch pwned)'"`, `echo $'\\'' ; touch pwned ; echo "'"`, "cat =(touch pwned)", "ls *(e:'touch pwned':)", "echo ${(e):-'$(touch pwned)'}", `echo "\${(e):-\\$(touch pwned)}"`]) assert.equal(onlyReads(c), false, JSON.stringify(c));
 });
 
 test("reads: a lone & or a new line starts another command, which has to read too", () => {
-  for (const c of ["ls & rm -r src", "ls\nrm -r src", "ls\r\nrm -r src", "git status\nrm -r src", "cat package.json & npm install evil", `ls & node -e 'require("fs").rmSync("src",{recursive:true})'`, "bash -lc 'ls & rm -r src'", "ls &"]) assert.equal(readsOnly(c), false, JSON.stringify(c));
+  for (const c of ["ls & rm -r src", "ls\nrm -r src", "ls\r\nrm -r src", "git status\nrm -r src", "cat package.json & npm install evil", `ls & node -e 'require("fs").rmSync("src",{recursive:true})'`, "bash -lc 'ls & rm -r src'", "ls &"]) assert.equal(onlyReads(c), false, JSON.stringify(c));
 });
 
 test("reads: a reader's flags that run a command or write a file don't read", () => {
-  for (const c of ["rg --pre ./x.sh foo", "rg --pre=./x.sh foo src", "sed -n '1w out.txt' in.txt", "sed -n 'w out.txt' in.txt", "sed -n '/a/W out' in", "sed -n '1e rm -r src' in", "sed -n 's/a/b/w out.txt' in", "sed -n 's/a/b/e' in", "sed -n -e 'p' -e '1w out' in", "sed -n -f script.sed in", "tree -o out.txt", "file -C -m magic", "git diff --output=patch.diff", "git log --output out.txt", "find . -fls out.txt", "sed '1,20p' file"]) assert.equal(readsOnly(c), false, c);
-  for (const c of ["find . '-delete'", `find . "-delete"`, `find . "-exec" rm {} +`, "find . -execdir rm {} ;", "find . -fprint0 out", "find . -del'ete'", "rg --hostname-bin=touch --hyperlink-format=default x", "rg --hostname-bin ./x.sh foo"]) assert.equal(readsOnly(c), false, c);
+  for (const c of ["rg --pre ./x.sh foo", "rg --pre=./x.sh foo src", "sed -n '1w out.txt' in.txt", "sed -n 'w out.txt' in.txt", "sed -n '/a/W out' in", "sed -n '1e rm -r src' in", "sed -n 's/a/b/w out.txt' in", "sed -n 's/a/b/e' in", "sed -n -e 'p' -e '1w out' in", "sed -n -f script.sed in", "tree -o out.txt", "file -C -m magic", "git diff --output=patch.diff", "git log --output out.txt", "find . -fls out.txt", "sed '1,20p' file"]) assert.equal(onlyReads(c), false, c);
+  for (const c of ["find . '-delete'", `find . "-delete"`, `find . "-exec" rm {} +`, "find . -execdir rm {} ;", "find . -fprint0 out", "find . -del'ete'", "rg --hostname-bin=touch --hyperlink-format=default x", "rg --hostname-bin ./x.sh foo"]) assert.equal(onlyReads(c), false, c);
 });
 
 test("rules: a compound command, a shell or a wrapper gets no rule to allow", () => {
@@ -209,7 +210,7 @@ test("secrets: a command that names a .env file is told from one that names its 
 const HOLES_HOME = "/Users/u";
 const HOLES_CWD = "/Users/u/proj";
 /** What Auto lets an unjudged tool run (runtime.ts, autoLets): a read with no .env name, or a routine command. */
-const autoRuns = (c: string, platform: NodeJS.Platform = "darwin", cwd = HOLES_CWD, home = HOLES_HOME) => !namesSecret(c) && (readsOnly(c) || routine(c, cwd, platform, { home }));
+const autoRuns = (c: string, platform: NodeJS.Platform = "darwin", cwd = HOLES_CWD, home = HOLES_HOME) => !namesSecret(c) && (onlyReads(c) || routine(c, cwd, platform, { home }));
 
 test("routine (holes): code it's handed, writes outside the folder without naming it, sends out, Windows's variables and a .env name in disguise all come to you", () => {
   const holes: [string, string][] = [

@@ -79,7 +79,7 @@ test("The design list's relist failure is said, not an endless shimmer", () => {
 });
 
 test("the by-hand manifest form says why Add it is grey", () => {
-  const hand = span(app("Settings.tsx"), "export function AddByHand(", "/* ---------------------------------- Projects");
+  const hand = span(app("settings/Addons.tsx"), "export function AddByHand(", "\n}\n");
   assert.ok(/role="alert"/.test(hand), "the parse failure is not said");
   assert.ok(hand.includes("That isn't JSON yet"), "no words that name the problem");
   assert.ok(/aria-invalid/.test(hand) && /aria-describedby/.test(hand), "the textarea does not carry the failure for a screen reader");
@@ -87,7 +87,7 @@ test("the by-hand manifest form says why Add it is grey", () => {
 
 test("the by-hand manifest form says a manifest is an object when the JSON is null, a number or a list", () => {
   // JSON.parse("null") succeeds, and reading its id then threw: the line said "That isn't JSON yet: Cannot read properties of null".
-  const hand = span(app("Settings.tsx"), "export function AddByHand(", "/* ---------------------------------- Projects");
+  const hand = span(app("settings/Addons.tsx"), "export function AddByHand(", "\n}\n");
   const parse = span(hand, "JSON.parse(text)", "}, [text]);");
   assert.ok(hand.includes("A manifest is a JSON object"), "valid JSON that isn't an object is not said as such");
   const check = parse.search(/Array\.isArray\(m\)/);
@@ -116,7 +116,7 @@ test("the by-hand manifest form names a JSON fault in whole words, with where it
   assert.equal(fault('{"id": "x",}'), "Expected double-quoted property name (line 1, column 12)");
   assert.equal(fault("{"), "Expected property name or '}' (line 1, column 2)");
   assert.equal(fault(""), "Unexpected end of JSON input");
-  const hand = app("Settings.tsx");
+  const hand = app("settings/Addons.tsx");
   assert.ok(hand.includes("That isn't JSON yet: ${jsonFault("), "the form does not name the fault through jsonFault");
 });
 

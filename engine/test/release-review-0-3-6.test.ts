@@ -54,10 +54,11 @@ test("Escape on a rename doesn't drop the next name given to a computer or an ap
   assert.match(code("settings/LinerMcp.tsx"), /title="Rename"[^\n]*setTimeout\(\(\) => \(\(dropped\.current = false\), setNaming\(a\.name\)\), 0\)/);
 });
 
-test("Add-ons in the sidebar comes back to the shelf from an add-on's own page", () => {
+test("Add-ons in your menu comes back to the shelf from an add-on's own page", () => {
   const app = code("App.tsx");
-  assert.match(app, /onAddons=\{\(\) => setView\(\{ kind: "addons", at: Date\.now\(\) \}\)\}/);
-  assert.match(app, /<AddonsPage key=\{view\.at\} /, "the page keeps the add-on open after a press on Add-ons");
+  assert.match(app, /const showAddons = \(\) => \{[\s\S]*?go\(\{ kind: "library", part: "addons", at: Date\.now\(\) \}\);/);
+  assert.match(app, /onAddons: showAddons,/);
+  assert.match(app, /<LibraryPage key=\{view\.at\} /, "the page keeps the add-on open after a press on Add-ons");
 });
 
 test("An agent's page has its content policy before anything it wrote, however its document starts", () => {

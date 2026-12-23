@@ -10,7 +10,7 @@ import { run } from "./exec.ts";
 
 type Env = NodeJS.ProcessEnv;
 
-/** Git's options for a command that must run no hook and no fsmonitor command the work may have put in its worktree. */
+/** Git's options for a command that must run no hook and no fsmonitor command the work may have put in its worktree. Hooks that settings name (git 2.54) are switched off by whose git it is (own-git.ts, "land"), as they are by name. */
 export const NO_HOOKS = ["-c", `core.hooksPath=${process.platform === "win32" ? "NUL" : "/dev/null"}`, "-c", "core.fsmonitor=false"];
 
 /** Why work that would write over a file or folder of the person's git doesn't track can't land. `folder` opens the sentence. */
@@ -118,7 +118,7 @@ export async function submoduleMoved(root: string, base: string, env: Env, to?: 
 /** Takes back a landing that didn't go in, and only that: a merge open there of anything but `tip` is the person's. */
 export async function takeBack(folder: string, tip: string, env: Env) {
   const open = (await run("git", ["rev-parse", "--verify", "-q", "MERGE_HEAD"], { cwd: folder, env })).stdout.trim();
-  if (tip && open === tip) await run("git", [...NO_HOOKS, "merge", "--abort"], { cwd: folder, env, timeout: 120_000 });
+  if (tip && open === tip) await run("git", [...NO_HOOKS, "merge", "--abort"], { cwd: folder, env, timeout: 120_000, git: "land" });
 }
 
 /** A folder's `origin` remote as git gives it, or "" when it has none. */

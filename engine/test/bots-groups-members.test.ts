@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import type { Bot, BotGroup, EngineEvent } from "../../contracts/src/index.ts";
 import { BY_HELPER, clockOf, LEAD_PART, NOT_NEEDED, TAKEN_OUT } from "../src/bot-groups.ts";
 import { Store } from "../src/store.ts";
-import { addProject, boot, fake, Gates, makeBot, makeGroup, planIn, repo, resultsIn, tick, until, within, type Engine } from "./bots-stand-in.ts";
+import { addProject, bootWithGroups as boot, fake, Gates, makeBot, makeGroup, planIn, repo, resultsIn, tick, until, within, type Engine } from "./bots-stand-in.ts";
 
 const said = (r: { content: { type: string; text?: string }[] }) => r.content.map((c) => c.text ?? "").join("\n");
 const idle = (e: Engine, id: string) => !e.runtime.isRunning(id);

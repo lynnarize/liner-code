@@ -1,0 +1,629 @@
+/*
+  The session page (the redesign, 2026-12-22): its top row, "On this session", the one card over the message box, the context
+  pill and its pop-up, and the chat's quieter rows. What it changes of an older rule it says from .lc-session, so the parts it
+  shares with Liner Design's chat, the side chat and Liner Security keep their own look there.
+*/
+
+/* ---------- The top row ---------- */
+/* One height for the page's row and the panel's head beside it, in one variable: its middle is 31px from the window's top (the
+   window's 8 and half of 46), where the lights and the list's own buttons stand. The rail sets it from here. */
+:root {
+  --lc-top-row: 46px;
+}
+.lc-session {
+  --lc-head: var(--lc-top-row);
+}
+.lc-session .lc-thread > .lc-top {
+  gap: 6px;
+  padding-right: 10px;
+  padding-left: 18px;
+}
+/* The project, after the title in grey; it gives way before the title does. */
+.lc-top-pj {
+  flex: 0 9999 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--l-ink-3);
+  font-size: var(--lc-t-ui);
+  line-height: var(--lc-lh-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@container lc-bar (max-width: 420px) {
+  .lc-top-pj {
+    display: none;
+  }
+}
+/* Who runs it: the bot's face and its name in a white pill, the one thing with an edge in the row. */
+.lc-runby {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  margin-right: 4px;
+  padding: 0 11px 0 7px;
+  border: 0;
+  border-radius: var(--lc-r-pill);
+  background: var(--lc-pill);
+  box-shadow: var(--lc-pill-shadow);
+  color: var(--l-ink);
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+.lc-runby[data-still] {
+  color: var(--l-ink-3);
+  cursor: default;
+}
+@media (hover: hover) {
+  .lc-runby:not([data-still]):hover {
+    background: var(--lc-pill-hover, color-mix(in oklab, var(--l-ink) 5%, var(--lc-pill)));
+  }
+}
+@container lc-bar (max-width: 480px) {
+  .lc-runby {
+    gap: 0;
+    padding: 0 6px;
+  }
+  .lc-runby > span:last-child {
+    font-size: 0;
+  }
+}
+.lc-sw-b.lc-top-more {
+  color: var(--l-ink-3);
+}
+/* The Reviewer's word at its row's end in the ··· menu, in the colour the turn's last line gives it. */
+.lc-rvw-word[data-state="blocked"] {
+  color: var(--l-danger-text);
+}
+.lc-rvw-word[data-state="verified"] {
+  color: var(--l-ok-text);
+}
+
+/* ---------- On this session ---------- */
+/* The panel's five main surfaces while it is shut: a grey label and five rows of 28 under the top row's right end. The chat keeps
+   its room free as it does for the details card (app.css data-card), only less of it: 168 wide, 18 from the edge. */
+.lc-thread[data-list] {
+  --lc-pin-w: 176px;
+}
+.lc-on {
+  position: absolute;
+  z-index: 4;
+  top: calc(var(--lc-head) + 6px);
+  right: 18px;
+  display: flex;
+  flex-direction: column;
+  width: 168px;
+}
+.lc-on-h {
+  padding: 0 10px 4px;
+  color: var(--l-ink-3);
+  font-size: var(--lc-t-meta);
+  line-height: 18px;
+}
+.lc-on-r {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  color: var(--l-ink-2);
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.lc-on-r > svg {
+  flex: none;
+  color: var(--l-ink-3);
+}
+.lc-on-r > em {
+  margin-left: auto;
+  color: var(--l-ink-3);
+  font-size: var(--lc-t-meta);
+  font-style: normal;
+}
+@media (hover: hover) {
+  .lc-on-r:hover {
+    background: var(--l-wash);
+    color: var(--l-ink);
+  }
+}
+/* A page too narrow for the chat at its reading width and the list beside it: the list goes, and the chat has its room back. */
+@container lc-thread (max-width: 860px) {
+  .lc-on {
+    display: none;
+  }
+  .lc-thread[data-list] > :is(.lc-stage, .lc-thread-foot) {
+    --lc-card-room: 0px !important;
+  }
+}
+
+/* ---------- The panel's head ---------- */
+/* Names alone (no icons), the picked one filled and its count in grey; its close is ×. No rule under it: the surface's own bar has it. */
+.lc-session .lc-ptabs {
+  padding: 0 10px;
+}
+.lc-session .lc-ptab-b {
+  font-weight: 400;
+}
+.lc-session .lc-ptab[data-on] > .lc-ptab-b {
+  font-weight: 500;
+}
+
+/* ---------- The one card over the message box ---------- */
+/* What waits at the box (an ask, a sign-in, no internet, work to land) is a card of its own, 8 over it, on the app's card with a
+   quiet edge; amber while it waits for you, red when it can't be undone, green when it is ready. The box under it stays the box. */
+.lc-dock {
+  min-width: 0;
+  margin-bottom: 8px;
+  /* A card's one main button is ink here: red is Send's, under it. */
+  --lc-act: var(--l-ink);
+  --lc-act-ink: var(--lc-paper);
+}
+.lc-dock:empty {
+  display: none;
+}
+.lc-dock > .lc-dask {
+  border-radius: var(--lc-r-box);
+  background: var(--lc-card-solid, var(--lc-card));
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--l-warn) 55%, var(--lc-line2));
+}
+[data-theme="dark"] .lc-dock > .lc-dask {
+  /* The card's fill lets the chat through in the dark look: over the sheet's own colour it is whole. */
+  background: linear-gradient(var(--lc-card) 0 0), var(--lc-paper);
+}
+.lc-dock > .lc-dask[data-high] {
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--l-danger) 60%, var(--lc-line2));
+}
+.lc-dock > .lc-dask[data-ready] {
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--l-ok) 50%, var(--lc-line2));
+}
+.lc-dock > .lc-dask:is([data-calm], .lc-landc:not([data-ready])) {
+  box-shadow: var(--lc-card-ring);
+}
+/* The parts of every such card: a head row, its words, its answers from the left edge. */
+.lc-dask-top > .lc-mk {
+  flex: none;
+}
+.lc-dask-top > svg {
+  flex: none;
+  color: var(--l-ink-2);
+}
+.lc-dask-by {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--l-ink-3);
+  font-size: var(--lc-t-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-dock .lc-dask-h {
+  font-size: var(--lc-t-ui);
+  line-height: 20px;
+}
+.lc-dock .lc-dask-top {
+  padding: 11px 14px 6px 16px;
+}
+.lc-dock .lc-dask-body {
+  padding-bottom: 8px;
+}
+.lc-dask-said,
+.lc-stopc-line {
+  margin: 0;
+  color: var(--l-ink-3);
+  font-size: var(--lc-t-ui);
+  line-height: 19px;
+  overflow-wrap: anywhere;
+}
+/* Which bots the same sign-in holds up, at the buttons' end; under them where there is no room. */
+.lc-stopc-also {
+  margin-left: auto;
+  color: var(--l-ink-3);
+  font-size: var(--lc-t-ui);
+  overflow-wrap: anywhere;
+}
+/* The command: a prompt sign that is no part of it, then every line whole. */
+.lc-dask-cmd > pre {
+  font-size: 13px;
+  line-height: 20px;
+  max-height: calc(8 * 20px + 14px);
+}
+.lc-dask-cmd .lc-dask-l {
+  overflow: visible;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lc-dask-cmd[data-shell] .lc-dask-l {
+  padding-left: 16px;
+}
+.lc-dask-cmd[data-shell] .lc-dask-l:first-child {
+  position: relative;
+}
+.lc-dask-cmd[data-shell] .lc-dask-l:first-child::before {
+  content: "$";
+  position: absolute;
+  left: 0;
+  color: var(--l-ink-3);
+}
+.lc-dask-cmd > pre:focus-visible {
+  border-radius: inherit;
+  outline: 2px solid color-mix(in oklab, var(--l-accent) 60%, transparent);
+}
+.lc-dock .lc-dask-facts {
+  font-size: var(--lc-t-meta);
+}
+.lc-dock .lc-dask-acts {
+  padding: 0 14px 12px 16px;
+}
+/* An answer's letter: there while the keyboard is on the card and went there by itself (letter-focus.ts), so the card at rest and under the pointer has its words alone, and a
+   button never moves as you press it. */
+.lc-dask-ltr {
+  display: none;
+  font: inherit;
+  font-size: var(--lc-t-meta);
+  font-weight: 400;
+  opacity: 0.6;
+}
+.lc-dask[data-keyed]:focus-within .lc-dask-ltr {
+  display: inline;
+}
+.lc-dask-also {
+  max-width: 100%;
+}
+@container lc-dask (max-width: 520px) {
+  .lc-dask-also {
+    display: inline-flex;
+  }
+}
+
+/* ---------- A question's lettered answers ---------- */
+.lc-ltr {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--lc-r-tag);
+  background: var(--l-wash-2);
+  color: var(--l-ink-2);
+  font-size: var(--lc-t-meta);
+  font-weight: 600;
+  line-height: 1;
+}
+.lc-ltr[data-on] {
+  background: var(--l-ink);
+  color: var(--lc-paper);
+}
+.lc-q .lc-opt {
+  grid-template-columns: 22px minmax(0, 1fr);
+}
+
+/* ---------- The line under the box ---------- */
+/* Where it runs in three parts, a middle dot between two; in a narrow box the computer and the project give way and the branch stays. */
+.lc-under-at {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
+}
+.lc-under-at > .lc-under-u {
+  flex: 0 1 auto;
+  padding: 0;
+}
+.lc-under-at > .lc-under-u + .lc-under-u::before {
+  content: "·";
+  margin: 0 2px 0 8px;
+}
+@container (max-width: 520px) {
+  .lc-under-at > .lc-under-u:not(:last-child) {
+    display: none;
+  }
+  .lc-under-at > .lc-under-u + .lc-under-u::before {
+    content: none;
+  }
+}
+/* How full the context is: a small pill, filled from the left. Amber from three quarters, when it also says so in words. */
+.lc-ctxp {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 40px;
+  height: 10px;
+  overflow: hidden;
+  border-radius: var(--lc-r-pill);
+  background: color-mix(in oklab, var(--l-ink) 12%, transparent);
+}
+.lc-ctxp::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--lc-v, 0%);
+  /* A share too small to draw is still a start, not a sliver cut by the round end. */
+  min-width: 6px;
+  border-radius: inherit;
+  background: var(--l-ink-3);
+}
+.lc-under-u[data-warn] .lc-ctxp::before {
+  background: var(--l-warn);
+}
+.lc-pick.lc-under-u.lc-ctxp-b {
+  gap: 8px;
+  height: 22px;
+  padding: 0 4px;
+}
+.lc-under-u.lc-ctxp-b[data-open] {
+  background: var(--l-wash-2);
+}
+
+/* ---------- The context pop-up ---------- */
+.lc-ctxpop {
+  --lc-act: var(--l-ink);
+  --lc-act-ink: var(--lc-paper);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  color: var(--l-ink-2);
+  font-size: var(--lc-t-ui);
+}
+.lc-ctxpop-h {
+  display: flex;
+  align-items: baseline;
+}
+.lc-ctxpop-h > b {
+  color: var(--l-ink);
+  font-size: 14px;
+  font-weight: 500;
+}
+.lc-ctxpop-big {
+  color: var(--l-ink);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.lc-ctxpop-s {
+  display: flex;
+  gap: 8px;
+  margin-top: -6px;
+  color: var(--l-ink-3);
+  font-size: var(--lc-t-meta);
+  line-height: 16px;
+}
+.lc-ctxpop-bar {
+  display: flex;
+  gap: 1px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--lc-r-pill);
+  background: color-mix(in oklab, var(--l-ink) 9%, transparent);
+}
+.lc-ctxpop-bar > i,
+.lc-ctxpop-r > i {
+  flex: none;
+  background: var(--l-ink-3);
+}
+.lc-ctxpop :is(i[data-k="talk"], i[data-k="used"]) {
+  background: var(--lc-blue);
+}
+.lc-ctxpop i[data-k="results"] {
+  background: var(--lc-merged);
+}
+.lc-ctxpop i[data-k="project"] {
+  background: var(--l-ok);
+}
+.lc-ctxpop i[data-k="free"] {
+  background: color-mix(in oklab, var(--l-ink) 12%, transparent);
+}
+.lc-ctxpop-r {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+}
+.lc-ctxpop-r > i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.lc-ctxpop-r > em {
+  color: var(--l-ink-3);
+  font-style: normal;
+}
+.lc-ctxpop-n {
+  margin: 0;
+  color: var(--l-ink-3);
+  font-size: var(--lc-t-meta);
+}
+.lc-ctxpop-auto {
+  padding-top: 10px;
+  background: linear-gradient(var(--lc-hair) 0 0) center top / 100% 0.5px no-repeat;
+}
+.lc-ctxpop-act {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--l-ink-3);
+  font-size: var(--lc-t-meta);
+}
+
+/* ---------- The chat ---------- */
+/* Your message, or a bot's to its work: one even corner, no edge. Its buttons stand under it only while it is pointed at or has the
+   keyboard, over the gap to the answer rather than in a row of their own. */
+.lc-session .lc-you {
+  position: relative;
+  gap: 5px;
+  margin-bottom: 0;
+}
+.lc-session .lc-you > p {
+  padding: 10px 15px;
+  border-radius: var(--lc-r-box);
+  box-shadow: none;
+}
+.lc-session .lc-you > .lc-you-more {
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  right: 0;
+  margin-top: 2px;
+  border-radius: var(--lc-r-row);
+  background: var(--lc-paper);
+}
+.lc-session .lc-you:not(:hover, :focus-within) > .lc-you-more {
+  pointer-events: none;
+}
+/* They stand where the line under the message ends, so what it says there steps aside while they show. */
+.lc-session .lc-turn:has(.lc-you:is(:hover, :focus-within) > .lc-you-more) .lc-trail-tags {
+  visibility: hidden;
+}
+/* A turn's one line, live or done: no rule under it, and what it did in plain grey words at its end instead of chips. */
+.lc-session .lc-stage .lc-trail {
+  padding-bottom: 0;
+  box-shadow: none;
+}
+.lc-session .lc-stage .lc-trail:not(:has(> [data-open], > .lc-fold > div > *)) {
+  margin-bottom: -6px;
+}
+.lc-session .lc-stage .lc-badge.lc-trail-tag {
+  padding: 0 0 0 8px;
+  background: none;
+  box-shadow: none;
+  color: var(--l-ink-3);
+  font-size: var(--lc-t-meta);
+}
+.lc-session .lc-stage .lc-badge.lc-trail-tag[data-tone="danger"] {
+  color: var(--l-danger-text);
+}
+/* At work: the mark, the step, and its clock at the line's end. What it has done so far opens with a press, so it isn't counted here too. */
+.lc-session .lc-stage .lc-ll-row > .lc-ll-head {
+  flex: 1 1 auto;
+}
+.lc-session .lc-stage .lc-ll-head > .lc-ll-clock:not([data-wait]) {
+  order: 1;
+  margin-left: auto;
+}
+.lc-session .lc-stage .lc-ll-tags:not(:has([data-tone="danger"])) {
+  display: none;
+}
+/* What the turn changed: a tick, what was done to the file, its lines. */
+.lc-did {
+  display: grid;
+  width: 100%;
+}
+.lc-did-r {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 24px;
+  margin: 0 -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  color: var(--l-ink-3);
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  text-align: left;
+}
+button.lc-did-r {
+  cursor: pointer;
+}
+.lc-did-r > svg {
+  flex: none;
+}
+.lc-did-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-did-r .lc-lines {
+  flex: none;
+}
+.lc-did-all {
+  padding-left: 30px;
+}
+.lc-did-r[data-here] {
+  background: var(--l-wash);
+  color: var(--l-ink-2);
+}
+@media (hover: hover) {
+  button.lc-did-r:hover {
+    background: var(--l-wash);
+    color: var(--l-ink-2);
+  }
+}
+/* A security fix that is ready has the one next step in its own card, so the change's Review steps aside there. */
+.lsf-fix:has(.lsf-card[data-ready]) .lc-did-all {
+  display: none;
+}
+/* A turn that stopped for what the card over the box says: one grey line that opens the tool's own words. */
+.lc-stopped > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 24px;
+  border-radius: var(--lc-r-row);
+  color: var(--l-ink-3);
+  font-size: var(--lc-t-ui);
+  list-style: none;
+  cursor: pointer;
+}
+.lc-stopped > summary::-webkit-details-marker {
+  display: none;
+}
+.lc-stopped-ch {
+  transition: rotate 180ms var(--l-ease-out);
+}
+.lc-stopped[open] .lc-stopped-ch {
+  rotate: 90deg;
+}
+.lc-stopped > :is(p, pre) {
+  margin: 4px 0 0 24px;
+  color: var(--l-ink-2);
+  font-size: var(--lc-t-ui);
+  line-height: 19px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lc-stopped > pre {
+  font-family: var(--l-font-mono);
+  font-size: 12px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-stopped-ch,
+  .lc-runby {
+    transition: none;
+  }
+}
+html[data-motion="quick"] :is(.lc-stopped-ch, .lc-runby) {
+  transition: none;
+}
+/* The step at work is its verb and its file as code; its kind's icon is the open list's. */
+.lc-session .lc-stage .lc-ll-row > .lc-ll-head {
+  max-width: calc(100% + 12px);
+  margin-right: -6px;
+}
+.lc-session .lc-stage .lc-ll-now .lc-wk-ic {
+  display: none;
+}
+.lc-session .lc-stage .lc-ll-now .lc-wk-target:not([data-plain]) {
+  padding: 1px 6px;
+  border-radius: var(--lc-r-tag);
+  background: var(--l-wash-2);
+  color: var(--l-ink);
+}
+/* Nothing at the line's end takes no room there, so the clock stands on the column's edge. */
+.lc-ll-end:empty {
+  display: none;
+}

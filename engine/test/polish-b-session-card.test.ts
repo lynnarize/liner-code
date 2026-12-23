@@ -46,8 +46,8 @@ const place = (w: number, m: number, p: number) => {
 test("No commit card stands over the message box: the row, its component and the code only it used are gone", () => {
   const session = src("Session.tsx");
   assert.doesNotMatch(session, /ToCommit|to commit<|lc-trow-open|lc-trow-dim|heldMessage|askCommit/, "the always-on commit card is still in the session");
-  // Only a bot's own work adds its Land row there (bots/BotWork.tsx); an ordinary session's tab holds the docked ask alone.
-  assert.match(session, /top=\{asking \? <AskDock dock=\{asking\} \/> : thread\.work \? <LandRow thread=\{thread\} \/> : undefined\}/, "the tab over the box carries something besides the docked ask");
+  // The one card over the box (the redesign): the ask, else why the session can't go on (signed out, offline), else, for a bot's own work, its Land.
+  assert.match(session, /dock=\{asking \? <AskDock dock=\{asking\} [^\n]*\/> : stop \? <StopCard thread=\{thread\} card=\{stop\} \/> : thread\.work \? <LandCard thread=\{thread\} [^\n]*\/> : undefined\}/, "the place over the box carries something else");
   const css = sheet("app.css");
   for (const gone of ["button.lc-trow-open", ".lc-trow-dim", ".lc-trow .lc-lines"]) assert.equal(blocks(css, gone).length, 0, `${gone} is left behind`);
   assert.doesNotMatch(src("commit-held.ts"), /export function heldMessage/, "the tab's reader of the held message is left behind");
@@ -61,7 +61,9 @@ test("No commit card stands over the message box: the row, its component and the
 test("The thread says the card is up by an attribute, and only a card opened or shut here moves the chat", () => {
   const session = src("Session.tsx");
   assert.match(session, /<section ref=\{threadRef\} className="lc-thread"[^>]*data-card=\{cardRoom\}/, "the thread doesn't say the card is up");
-  assert.match(session, /const cardRoom = cardShown \? \(cardMoved\.current \? "open" : "on"\) : cardMoved\.current \? "shut" : undefined;/);
+  // "On this session" stands in the card's place while the card and the panel are away (the redesign), and takes room the same way.
+  assert.match(session, /const roomOf = cardShown \? "card" : listed \? "list" : "";/);
+  assert.match(session, /const cardRoom = roomOf \? \(cardMoved\.current \? "open" : "on"\) : cardMoved\.current \? "shut" : undefined;/);
   const css = sheet("app.css");
   assert.doesNotMatch(css, /\.lc-thread:has\(|:has\([^)]*\.lc-(pin|dcard)/, "a rule asks the thread with :has() whether the card is up");
   // While it is up (opened here or already up as the session opened) the scroller and the box's foot keep the room free.

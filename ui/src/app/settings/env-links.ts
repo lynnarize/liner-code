@@ -1,5 +1,5 @@
 /*
-  How each environment added over SSH stands right now (environments.links, by computer id), for Settings › Environments
+  How each environment added over SSH stands right now (environments.links, by computer id), for Settings › Computers and devices
   and Home's place chip. The engine keeps the tunnels and sends no event when one drops, so it is asked as a page opens and
   every few seconds while an SSH environment is listed.
 */

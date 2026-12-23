@@ -1,30 +1,39 @@
 /*
   An agent's ask, at the composer. A command it wants to run (or any plain tool or edit) isn't a
-  card in the timeline any more: there it is a row that waits, and the ask itself takes the head of
-  the composer's tray, where your hands already are. It says who asks and in its own words what the
-  command will do, the command a row a step, why it came to you and where it runs; then Not this,
-  and Run it, with an arrow when there is a way to say yes for longer. Typing into the empty box, or Not
-  this, turns it into sending it back with your words. What can't be undone is shown whole, in a
-  red ring, and a plain press runs it, with no way to say yes for longer.
+  card in the timeline any more: there it is a row that waits, and the ask itself is a card over the
+  message box, where your hands already are, its edge amber while it waits. It says what is wanted and
+  whose work wants it, the command whole, a row a step, then the agent's own words for it, marked as
+  its own, why it came to you and where it runs; then its answers: Allow, Allow it for this session
+  where there is such a grant, and Don't allow. A, B and C pick them while the keyboard is on the card,
+  and the letters show then. Typing into the empty box, or Esc, turns it into sending it back with your
+  words. What can't be undone has a red edge, and offers no way to say yes for longer.
 
-  Session.tsx makes the dock (useDockAsk) and hands it both to the tray's head (AskDock) and to the
+  Session.tsx makes the dock (useDockAsk) and hands it both to the card over the box (AskDock) and to the
   composer, which keeps the keys: Enter answers only as askKey (ask-text.ts) says. A plan waiting
   for your yes docks here too (board 3 topic 3, PlanDock): the box is its only text field, whose
   words go back as your changes. Add-on cards, questions and the PR card's test run stay where they
   were.
 */
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyEvent, type MouseEvent, type MutableRefObject, type ReactNode } from "react";
-import { PR_TEST_TOOL, type Access, type ApprovalGrant, type ApprovalWhy, type GrantKind, type Item, type Thread } from "@contracts";
+import { PR_TEST_TOOL, type Access, type ApprovalGrant, type ApprovalWhy, type Bot, type GrantKind, type Item, type Thread } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine, useItemsWhere } from "./engine";
 import { I } from "./icons";
-import { accessOf, agentOf, plural } from "./model";
+import { accessOf, agentOf } from "./model";
 import { ACCESS_ICONS } from "./access-icons";
 import { BackRow, MenuFoot, Pop, Row, Sep } from "./ui";
-import { askKey, bitsOf, keyPressTooSoon, rowsOf } from "./ask-text";
-import { yesWord } from "./ask-words";
+import { lettersOn } from "./letter-keys";
+import { askKey, bitsOf, pressTooSoon, LETTERS, letterPick, rowsOf } from "./ask-text";
+import { notYet } from "./fresh-press";
+import { NO_WORD, YES_WORD } from "./ask-words";
+import { BotFace } from "./bots/Face";
+import { forWords } from "./run-by";
 import { Proposal } from "./Timeline";
 import * as os from "./os";
+import { LoginAskCard } from "./VaultLogin";
+import { SecretAskCard } from "./VaultAsk";
+import { toComposer } from "./Find";
+import { NotSent } from "./key-gate";
 
 type Ask = Extract<Item, { kind: "approval" }>;
 type Plan = Extract<Item, { kind: "proposal" }>;
@@ -46,18 +55,18 @@ const WHERE = new Set(["Where", "Runs in"]);
 const askWords = (it: Ask) => it.says?.trim() || it.title;
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
 /**
-  The headline: the agent's own words, unless they only repeat the command; for an ask that isn't
-  a command, its title. A command's title is the command itself (OpenCode's) or "Run <command>",
-  which the block under the headline already shows whole, so a command with no words of its own
-  has no headline: the top line and the command carry it.
+  The agent's own words for the ask, unless they only repeat the command, which the card shows whole already. The card marks
+  them as the agent's: they are what it says it will do, never what Liner Code knows it will do.
 */
-export function headlineOf(it: Ask): string | undefined {
+export function saidOf(it: Ask): string | undefined {
   const cmd = commandOf(it);
   const says = it.says?.trim();
-  const repeats = (s: string) => cmd !== undefined && squash(s.replace(/^Run\s+/i, "")) === squash(cmd);
-  if (says && !repeats(says)) return says;
-  return cmd === undefined ? it.title : undefined;
+  return says && !(cmd !== undefined && squash(says.replace(/^Run\s+/i, "")) === squash(cmd)) ? says : undefined;
 }
+/** An ask's words where it is a row of the chat (Timeline.tsx): the agent's own, else its title; none for a command, which the row shows itself. */
+export const headlineOf = (it: Ask): string | undefined => saidOf(it) ?? (commandOf(it) === undefined ? it.title : undefined);
+/** What the ask wants, at its head: a command is one whatever the tool calls it (its title is the command itself); anything else has its title. */
+export const askHead = (it: Ask) => (isCommand(it) ? "Wants to run a command" : it.title);
 /** Whether "Don't ask again this turn" may be offered: the engine says so on the item (`turnGrant`). */
 const offersTurn = (it: Ask) => it.turnGrant === true;
 
@@ -141,6 +150,8 @@ export function useDockAsk(thread: Thread, fallbackWho: string): BoxAsk | null {
           n.delete(id);
           return n;
         });
+        // Kept back for a key in them (key-gate.ts): the words go back to the box they were typed in.
+        if (e instanceof NotSent && extra.note) toComposer(thread.id, extra.note);
         fail(e);
       });
     };
@@ -184,6 +195,7 @@ export function useDockAsk(thread: Thread, fallbackWho: string): BoxAsk | null {
         n.delete(id);
         return n;
       });
+      if (e instanceof NotSent && extra.reason) toComposer(thread.id, extra.reason);
       fail(e);
     });
   };
@@ -221,6 +233,8 @@ export function useDockAsk(thread: Thread, fallbackWho: string): BoxAsk | null {
         shownAt: shown.current?.at ?? Date.now(),
       });
       if (!act) return false;
+      // A secret's card, and a sign-in's, has its own field and buttons: Enter in the message box never says yes for it.
+      if ((it.secret || it.login) && act !== "send-back" && act !== "back") return false;
       e.preventDefault();
       e.stopPropagation();
       if (act === "run") dock.run();
@@ -236,7 +250,7 @@ export function useDockAsk(thread: Thread, fallbackWho: string): BoxAsk | null {
 
 /**
   A grant as the menu says it, from its label and kind: `what` it stops asking about (after "don't
-  ask again for"), `short` for the quiet button, and what still asks. A skill's says its folder too.
+  ask again for"), `short` for its own button ("Allow npm install for this session"), and what still asks. A skill's says its folder too.
 */
 function grantWords(g: ApprovalGrant): { what: ReactNode; short: ReactNode; stays: string; folder?: string } {
   if (g.kind === "skill") return { what: "this skill's scripts", short: "this skill's scripts", folder: g.label, stays: "This session. Its scripts count as the project's own; anything else they reach still asks." };
@@ -272,26 +286,12 @@ const WHY_ICON: Record<Exclude<ApprovalWhy["kind"], "level">, ReactNode> = {
   changes: <I.edit size={14} />,
 };
 
-/** The command, a row a step, each on one line until you ask for it whole. Past eight rows it scrolls. */
-function Command({ text, whole }: { text: string; whole: boolean }) {
+/** The command, whole, a row a step, long rows wrapped: what you allow is never cut short. Past eight lines it scrolls. */
+function Command({ text, shell }: { text: string; shell: boolean }) {
   const rows = useMemo(() => rowsOf(text), [text]);
-  const [open, setOpen] = useState(false);
-  const pre = useRef<HTMLPreElement>(null);
-  // "Show it whole" only when a row is cut short: a short command is already whole.
-  const [cut, setCut] = useState(false);
-  useLayoutEffect(() => {
-    const el = pre.current;
-    if (!el || whole) return;
-    const measure = () => setCut([...el.children].some((r) => r.scrollWidth > r.clientWidth + 1));
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [rows, whole]);
-  const on = whole || open;
   return (
-    <div className="lc-dask-cmd" data-open={on || undefined}>
-      <pre ref={pre} aria-label="The command">
+    <div className="lc-dask-cmd" data-shell={shell || undefined}>
+      <pre aria-label="The command" tabIndex={0}>
         {rows.map((r, i) => (
           <span key={i} className="lc-dask-l">
             {bitsOf(r).map((b, j) => (b.k === "p" ? <b key={j}>{b.t}</b> : b.k === "u" ? <span key={j} className="lc-dask-u">{b.t}</span> : b.t))}
@@ -299,15 +299,6 @@ function Command({ text, whole }: { text: string; whole: boolean }) {
           </span>
         ))}
       </pre>
-      {!whole && (cut || open) && (
-        <div className="lc-dask-foot">
-          <span>{rows.length > 1 ? `${plural(rows.length, "part")}, a row each` : "One line, cut short"}</span>
-          <span className="lc-grow" />
-          <button type="button" className="lc-dask-more l-focus" aria-expanded={open} onClick={() => setOpen(!open)}>
-            {open ? "A row a line" : "Show it whole"}
-          </button>
-        </div>
-      )}
     </div>
   );
 }
@@ -364,13 +355,13 @@ export function Rules({ threadId, back, onBack }: { threadId: string; back: stri
   );
 }
 
-/** The menu behind Run it's arrow: each way to say yes, saying exactly what it allows. It is there only when there is a way to say yes for longer (hasWays). */
-function Ways({ dock, yes, close }: { dock: DockAsk; yes: string; close: () => void }) {
+/** The menu behind Allow's arrow: each way to say yes, saying exactly what it allows. It is there only when there is more to say than its own buttons do (hasWays). */
+function Ways({ dock, close }: { dock: DockAsk; close: () => void }) {
   const { it, who } = dock;
   const pick = (grant?: GrantKind | "turn") => (close(), dock.run(grant));
   return (
     <>
-      <Row title={`${yes} once`} onPick={() => pick()} />
+      <Row title={`${YES_WORD} once`} onPick={() => pick()} />
       {(it.grants ?? []).map((g) => {
         const w = grantWords(g);
         return (
@@ -378,7 +369,7 @@ function Ways({ dock, yes, close }: { dock: DockAsk; yes: string; close: () => v
             key={`${g.kind}:${g.label}`}
             title={
               <>
-                {yes}, and don't ask again for {w.what}
+                {YES_WORD} {w.what} for this session
               </>
             }
             note={
@@ -402,8 +393,8 @@ function Ways({ dock, yes, close }: { dock: DockAsk; yes: string; close: () => v
     </>
   );
 }
-/** Whether an ask has a way to say yes for longer than once (a grant, or this turn): with none, Run it's arrow would only repeat Run it. */
-export const hasWays = (it: Ask) => Boolean(it.grants?.length) || offersTurn(it);
+/** Whether an ask has a way to say yes that its own buttons don't: this turn, more than one grant, or a skill's, whose folder is read before it is given. */
+export const hasWays = (it: Ask) => offersTurn(it) || (it.grants?.length ?? 0) > 1 || Boolean(it.grants?.some((g) => g.kind === "skill"));
 const bare = (p?: string) => p?.replace(/[\\/]+$/, "");
 /**
   Where it runs: "the project" or "the worktree" when it's the session's own folder; else the path
@@ -428,149 +419,171 @@ function RunsIn({ path, home }: { path: string; home: DockAsk["home"] }) {
   );
 }
 
-/** What is docked in the composer tray's head: a plan (Timeline.tsx Proposal, drawn as the ask it is), else a command's or a tool's ask. */
-export function AskDock({ dock }: { dock: BoxAsk }) {
+/** What is docked at the composer: a plan (Timeline.tsx Proposal, drawn as the ask it is), else a command's or a tool's ask. `by`: the bot whose work the session is. */
+export function AskDock({ dock, by }: { dock: BoxAsk; by?: Bot }) {
   if (dock.kind === "plan") return <Proposal threadId={dock.threadId} it={dock.it} who={dock.who} dock={dock} />;
-  return <CommandAsk dock={dock} />;
+  if (dock.it.secret) return <SecretAskCard key={dock.it.id} threadId={dock.threadId} it={dock.it} secret={dock.it.secret} who={dock.who} />;
+  if (dock.it.login) return <LoginAskCard key={dock.it.id} threadId={dock.threadId} it={dock.it} login={dock.it.login} who={dock.who} />;
+  return <CommandAsk dock={dock} by={by} />;
 }
 
-/** A command's or a tool's ask in the composer tray's head. */
-function CommandAsk({ dock }: { dock: DockAsk }) {
+/** A command's or a tool's ask at the composer. */
+function CommandAsk({ dock, by }: { dock: DockAsk; by?: Bot }) {
   const { it, who, level, mode } = dock;
   const high = it.risk === "high";
   const command = commandOf(it);
   const shell = isCommand(it);
-  const yes = yesWord(shell);
-  const top = shell ? (it.says ? `${who} asks to run a command, and says it will` : `${who} asks to run a command`) : `${who} asks to`;
   const where = it.fields.find((f) => WHERE.has(f.label));
   const rest = it.fields.filter((f) => f.label !== "Command" && !WHERE.has(f.label));
+  const said = saidOf(it);
   // The first real reason it came to you. High risk puts what can't be undone first, and says any
   // other reason in the danger tone (Codex reaching a host, more access, outside the project); with
   // no reason given it says none rather than guess one.
   const why = high ? (it.why?.find((w) => w.kind === "undo") ?? it.why?.[0]) : it.why?.find((w) => w.kind !== "undo");
-  const headline = headlineOf(it);
   // An answer's own button, with the keyboard on it as the next ask swaps in under it: a key pressed as this ask came was
-  // meant for the one before it (ask-text.ts keyPressTooSoon), and a held key, which clicks on every repeat, answers once.
+  // meant for the one before it (ask-text.ts pressTooSoon), and a held key, which clicks on every repeat, answers once.
   const press = (go: () => void) => ({
     onKeyDown: (e: KeyEvent<HTMLButtonElement>) => void (e.repeat && (e.key === "Enter" || e.key === " ") && e.preventDefault()),
-    onClick: (e: MouseEvent<HTMLButtonElement>) => void (!keyPressTooSoon(e.detail, Date.now(), dock.shownAt) && go()),
+    onClick: (e: MouseEvent<HTMLButtonElement>) => void (pressTooSoon(e.detail, Date.now(), dock.shownAt) ? notYet(e.currentTarget) : go()),
   });
   const one = !high && it.grants?.length === 1 ? it.grants[0] : undefined;
-  // Board Light: the amber mark and the question on the head line, one grey line of who asks under it, the command in a
-  // block. With no words of its own, who asks is the head line.
-  const sub = headline ? (shell ? `${who} asks to run a command` : `${who} asks`) : undefined;
+  const yes = high && !shell && /push/i.test(it.title) ? "Push" : YES_WORD;
+  // Its answers in the order they stand, which is also the order of their letters; what can't be undone has none, and takes a press. No is a plain press; words in the box go with it.
+  const answers: (() => void)[] = [() => dock.run(), ...(one ? [() => dock.run(one.kind)] : []), dock.sendBack];
+  const letter = (i: number) => !high && (
+    <span className="lc-dask-ltr" aria-hidden>
+      {LETTERS[i]}
+    </span>
+  );
+  const no = answers.length - 1;
   // The level's own reason wears that level's icon, as the access menu draws it (Manual's lock, the Reviewer's shield).
   const LevelIcon = ACCESS_ICONS[dock.access] ?? I.shield;
-  // Why it came to you and where it runs (a high risk in red, a folder that isn't the session's): said while you choose and
-  // while you write what to do instead, since both decide what you answer.
-  const facts = (why || where) && (
-    <div className="lc-dask-facts">
-      {why && (
-        <span className="lc-dask-fact" data-kind={high ? "bad" : "why"}>
-          {why.kind === "level" ? <LevelIcon size={14} /> : WHY_ICON[why.kind]}
-          <span>{whyLine(why, level)}</span>
-        </span>
-      )}
-      {where && <RunsIn path={where.value} home={dock.home} />}
-    </div>
-  );
   return (
-    <section className="lc-dask" data-high={high || undefined} aria-label={`${who} asks: ${askWords(it)}`} tabIndex={-1} onKeyDown={(e) => {
+    <section className="lc-dask" data-ask="" data-letters="" data-high={high || undefined} aria-label={`${who} asks: ${askWords(it)}`} tabIndex={-1} onKeyDown={(e) => {
       // A button takes its own Enter; a menu open on the ask has closed itself on Escape.
       if (e.defaultPrevented || e.nativeEvent.isComposing) return;
-      if (e.key === "Enter" && e.target instanceof HTMLElement && e.target.closest("button, a, input, textarea")) return;
+      const t = e.target instanceof HTMLElement ? e.target : null;
+      if (e.key === "Enter" && t?.closest("button, a, input, textarea")) return;
+      // A letter answers only from the card itself, and only once the keyboard went there by itself (letter-focus.ts): a menu open
+      // over it is drawn elsewhere and keeps its own keys.
+      const mine = e.currentTarget.contains(t) && !t?.closest("input, textarea");
+      const pick = mine && mode === "choose" && !high && lettersOn(e.currentTarget) ? letterPick({ key: e.key, mod: e.metaKey || e.ctrlKey, alt: e.altKey, repeat: e.repeat, count: answers.length, now: Date.now(), shownAt: dock.shownAt }) : null;
+      if (pick !== null) {
+        e.preventDefault();
+        if (pick !== "swallow") answers[pick]();
+        return;
+      }
+      // Any other letter is the start of a message, as after a click on the card's words: it goes to the box, with those after it.
+      if (mine && e.key.length === 1 && e.key !== " " && !e.metaKey && !e.ctrlKey && !e.altKey) return void dock.box.current?.focus();
       dock.onKey(e);
     }}>
       <div className="lc-dask-top">
-        {/* No mark at the head (the owner's ruling): the amber edge and corner say it waits; a screen reader hears it in words. */}
         <span className="l-sr-only">Waiting for you: </span>
-        {headline ? <h3 className="lc-dask-h">{headline}</h3> : <span className="lc-dask-h">{top}</span>}
+        <h3 className="lc-dask-h">{askHead(it)}</h3>
+        <span className="lc-grow" />
         {dock.total > 1 && (
-          <>
-            <span className="lc-grow" />
-            <span className="lc-dask-n l-num">
-              {dock.index} of {dock.total}
-            </span>
-          </>
+          <span className="lc-dask-n l-num">
+            {dock.index} of {dock.total}
+          </span>
         )}
+        <span className="lc-dask-by">
+          {by ? (
+            <>
+              <BotFace face={by.face} size={16} />
+              {forWords(by)}
+            </>
+          ) : (
+            who
+          )}
+        </span>
       </div>
       <div className="lc-dask-body">
-      {sub && <p className="lc-dask-who">{sub}</p>}
-      {command !== undefined && <Command text={command} whole={high} />}
-      {rest.length > 0 && (
-        <dl className="lc-dask-fields">
-          {rest.map((f, i) => (
-            <div key={i}>
-              <dt>{f.label}</dt>
-              <dd>{["File", "Environment", "Instructions"].includes(f.label) ? <code>{os.tilde(f.value)}</code> : os.tilde(f.value)}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {dock.next.length > 0 && (
-        <ul className="lc-dask-next">
-          {dock.next.map((n, i) => (
-            <li key={n.id}>
-              <span>{i === 0 ? "Next" : "Then"}</span>
-              <code>{commandOf(n)?.split("\n")[0] ?? askWords(n)}</code>
-            </li>
-          ))}
-        </ul>
-      )}
-      {/* While you say what to do instead the foot row's note is what sending it back does, so the facts stand on their
-          own line above it, where a narrow box wraps them without crowding the buttons. */}
-      {mode === "back" && facts}
+        {command !== undefined && <Command text={command} shell={shell} />}
+        {rest.length > 0 && (
+          <dl className="lc-dask-fields">
+            {rest.map((f, i) => (
+              <div key={i}>
+                <dt>{f.label}</dt>
+                <dd>{["File", "Environment", "Instructions"].includes(f.label) ? <code>{os.tilde(f.value)}</code> : os.tilde(f.value)}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {/* The agent's words, said to be its own. */}
+        {said && (
+          <p className="lc-dask-said">
+            {who} says: {said}
+          </p>
+        )}
+        {/* Why it came to you and where it runs (a high risk in red, a folder that isn't the session's): both decide what you answer. */}
+        {(why || where) && (
+          <div className="lc-dask-facts">
+            {why && (
+              <span className="lc-dask-fact" data-kind={high ? "bad" : "why"}>
+                {why.kind === "level" ? <LevelIcon size={14} /> : WHY_ICON[why.kind]}
+                <span>{whyLine(why, level)}</span>
+              </span>
+            )}
+            {where && <RunsIn path={where.value} home={dock.home} />}
+          </div>
+        )}
+        {dock.next.length > 0 && (
+          <ul className="lc-dask-next">
+            {dock.next.map((n, i) => (
+              <li key={n.id}>
+                <span>{i === 0 ? "Next" : "Then"}</span>
+                <code>{commandOf(n)?.split("\n")[0] ?? askWords(n)}</code>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
-      {/* The foot row (board One card): a grey note at its left (why it came to you and where it runs, or what sending it
-          back does), the answers at its right end, the app's 28 buttons, the one red button (the main action) last. Saying
-          something else is the box under it, whose words already say so, so the ask has no button of its own for it. */}
+      {/* Its answers from the card's left edge, the main one first, and at the right end the other way to answer: the box under it. */}
       {mode === "back" ? (
         <div className="lc-dask-acts">
-          <span className="lc-dask-hint">Say what to do instead below, or send it back as it is</span>
-          <span className="lc-grow" />
-          <button type="button" className="lc-btn l-focus" data-kind="plain" onClick={() => dock.setMode("choose")}>
-            Back
-          </button>
           <button type="button" className="lc-btn l-focus" data-kind="accent" onClick={dock.sendBack}>
             Send it back
           </button>
+          <button type="button" className="lc-btn l-focus" data-kind="plain" onClick={() => dock.setMode("choose")}>
+            Back
+          </button>
+          <span className="lc-grow" />
+          <span className="lc-dask-hint">Say what to do instead in the box</span>
         </div>
       ) : (
         <div className="lc-dask-acts">
-          {facts}
-          <span className="lc-grow" />
-          <button type="button" className="lc-btn l-focus" data-kind="plain" onClick={() => (dock.setMode("back"), dock.box.current?.focus())}>
-            Not this
-          </button>
-          {high ? (
-            // What can't be undone is a plain press too (the owner's ruling): the red ring, the command shown whole and the
-            // "Can't be undone" line say what it is, and it offers no "don't ask again".
-            <button type="button" className="lc-btn l-focus" data-kind="accent" {...press(() => dock.run())}>
-              {shell ? "Run it" : /push/i.test(it.title) ? "Push" : "Allow"}
-            </button>
-          ) : hasWays(it) ? (
-            <>
-              {one && (
-                <button type="button" className="lc-btn lc-dask-also l-focus" data-kind="plain" title={[grantWords(one).folder, grantWords(one).stays].filter(Boolean).join(": ")} {...press(() => dock.run(one.kind))}>
-                  <span className="lc-dask-also-t">Don't ask again for {grantWords(one).short}</span>
-                </button>
-              )}
-              {/* At the row's right end, so its menu opens from its right edge over the card. */}
-              <span className="lc-dask-split">
-                <button type="button" className="lc-btn l-focus" data-kind="accent" {...press(() => dock.run())}>
-                  {yes}
-                </button>
-                <Pop label="More ways to answer" side="top" align="end" width={440} menu triggerClass="lc-btn lc-dask-arrow" triggerAttrs={{ "data-kind": "accent" }} trigger={<I.chevU size={12} />}>
-                  {(close) => <Ways dock={dock} yes={yes} close={close} />}
-                </Pop>
-              </span>
-            </>
+          {!high && hasWays(it) ? (
+            <span className="lc-dask-split">
+              <button type="button" className="lc-btn l-focus" data-kind="accent" {...press(answers[0])}>
+                {letter(0)}
+                {yes}
+              </button>
+              <Pop label="More ways to answer" side="top" align="start" width={440} menu triggerClass="lc-btn lc-dask-arrow" triggerAttrs={{ "data-kind": "accent" }} trigger={<I.chevU size={12} />}>
+                {(close) => <Ways dock={dock} close={close} />}
+              </Pop>
+            </span>
           ) : (
-            // Nothing to say yes to for longer: the arrow would only open Run it again, so Run it stands alone.
-            <button type="button" className="lc-btn l-focus" data-kind="accent" {...press(() => dock.run())}>
+            // What can't be undone is a plain press too (the owner's ruling): the red edge and the "Can't be undone" line say what
+            // it is, and it offers no way to say yes for longer.
+            <button type="button" className="lc-btn l-focus" data-kind="accent" {...press(answers[0])}>
+              {letter(0)}
               {yes}
             </button>
           )}
+          {one && (
+            <button type="button" className="lc-btn lc-dask-also l-focus" data-kind="plain" title={[grantWords(one).folder, grantWords(one).stays].filter(Boolean).join(": ")} {...press(answers[1])}>
+              {letter(1)}
+              <span className="lc-dask-also-t">
+                {YES_WORD} {grantWords(one).short} for this session
+              </span>
+            </button>
+          )}
+          <button type="button" className="lc-btn l-focus" data-kind="plain" {...press(answers[no])}>
+            {letter(no)}
+            {NO_WORD}
+          </button>
+          <span className="lc-grow" />
+          <span className="lc-dask-hint">or say why in the box</span>
         </div>
       )}
     </section>

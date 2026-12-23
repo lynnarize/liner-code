@@ -20,6 +20,7 @@ import type { LaunchServer, Project, Thread, UserShown } from "../../contracts/s
 import type { CodeDesignInfo, DesignFileInfo } from "../../contracts/src/design.ts";
 import type { DesignScope } from "./design-start.ts";
 import type { LibraryContent, LibraryItem, LibraryKind } from "../../contracts/src/library.ts";
+import { staysOpen } from "./exec.ts";
 import { insideReal } from "./files.ts";
 import { readLaunch } from "./launch.ts";
 import { writeAtomic, type Store } from "./store.ts";
@@ -113,6 +114,8 @@ type Kept = {
   /** The session that made it, and its title when last known (kept once the session is gone, unset then). */
   thread?: string;
   title?: string;
+  /** The bot whose work that session was: kept when the session is gone, so the Library still says who made it. */
+  bot?: string;
   path?: string;
   ext?: string;
   /** The folder the path is from: the session's own (a worktree's) when it was made. */
@@ -133,6 +136,8 @@ type Saved = { v: number; since: number; saved?: number; done: string[]; items: 
 /** How much earlier than its last save a session's change is still read again on the next start. */
 const SLACK_MS = 5000;
 
+/** The bot whose work a session is, never a helper's (its work carries the lead's id, but no bot of yours did it). */
+const botOf = (t: Thread): { bot?: string } => (t.work && !t.work.helper ? { bot: t.work.botId } : {});
 /** When a thing was last made or changed, by its own session or another. */
 const when = (k: Kept) => (k.also ? Math.max(k.at, ...Object.values(k.also)) : k.at);
 
@@ -173,7 +178,7 @@ export function openOnComputer(abs: string): Promise<void> {
   return new Promise((ok, no) => {
     const child = spawn(cmd as string, args as string[], { detached: true, stdio: "ignore", windowsHide: true });
     child.once("error", (e) => no(new Error(`It didn't open: ${e.message}`)));
-    child.once("spawn", () => (child.unref(), ok()));
+    child.once("spawn", () => (child.unref(), staysOpen(child.pid), ok()));
   });
 }
 
@@ -219,7 +224,9 @@ export class Library {
     this.readAt = this.now();
     const ids = new Set(store.threads.map((t) => t.id));
     this.done = new Set((saved?.done ?? []).filter((id) => ids.has(id)));
-    for (const k of saved?.items ?? []) this.items.set(k.id, k);
+    // An index from before things kept their bot learns it from their sessions, while those are there.
+    const bots = new Map(store.threads.map((t) => [t.id, botOf(t).bot]));
+    for (const k of saved?.items ?? []) this.items.set(k.id, k.thread && bots.get(k.thread) ? { ...k, bot: bots.get(k.thread) } : k);
     for (const t of store.threads) this.known.set(t.id, this.metaOf(t));
     this.queue = store.threads.filter((t) => !this.done.has(t.id)).map((t) => t.id);
     // A session counted already that changed after the index was last written (the engine quit or crashed before its change
@@ -359,7 +366,7 @@ export class Library {
     // Side chats, Liner Security's sessions, a bot's own chat (it only talks) and a project of another computer's make nothing here.
     if (!t.sideOf && !t.security && t.bot === undefined && store.projects.some((p) => p.id === t.projectId)) {
       const items = store.peek(threadId, ["page", "checkpoint"]).sort((a, b) => a.at - b.at || a.turn - b.turn);
-      const from = { thread: t.id, title: t.title, projectId: t.projectId };
+      const from = { thread: t.id, title: t.title, projectId: t.projectId, ...botOf(t) };
       for (const it of items)
         if (it.kind === "page") {
           const id = hash("page", t.id, it.title);
@@ -493,13 +500,13 @@ export class Library {
           const id = hash("design", project.id, f.id);
           // The session that draws it, when one does.
           const t = drawing.get(`${project.id}\0${f.id}`);
-          found.set(id, { id, kind: "design", name: f.title || f.id, projectId: project.id, at: f.updated, design: { file: f.id }, ...(t ? { thread: t.id, title: t.title } : {}) });
+          found.set(id, { id, kind: "design", name: f.title || f.id, projectId: project.id, at: f.updated, design: { file: f.id }, ...(t ? { thread: t.id, title: t.title, ...botOf(t) } : {}) });
         }
       for (const c of code ?? []) {
         if (!codeOf(c.threadId, project.id)) continue;
         const id = hash("design", c.threadId, c.design);
         const t = threads.get(c.threadId);
-        found.set(id, { id, kind: "design", name: c.title, projectId: project.id, at: c.updated, design: { threadId: c.threadId, id: c.design }, ...(t ? { thread: t.id, title: t.title } : {}) });
+        found.set(id, { id, kind: "design", name: c.title, projectId: project.id, at: c.updated, design: { threadId: c.threadId, id: c.design }, ...(t ? { thread: t.id, title: t.title, ...botOf(t) } : {}) });
       }
     }
     for (const k of [...this.items.values()]) {
@@ -524,7 +531,7 @@ export class Library {
       const t = r.threadId ? this.host.store.threads.find((x) => x.id === r.threadId) : undefined;
       const projectId = this.host.store.projects.find((p) => p.path === root)?.id ?? t?.projectId ?? had?.projectId;
       if (!projectId) continue;
-      this.items.set(id, { ...had, id, kind: "app", name: r.name, projectId, at: had?.at ?? this.now(), app: { root, name: r.name, ...(r.threadId ? { threadId: r.threadId } : had?.app?.threadId ? { threadId: had.app.threadId } : {}) }, ...(t ? { thread: t.id, title: t.title } : had?.thread ? { thread: had.thread, title: had.title } : {}) });
+      this.items.set(id, { ...had, id, kind: "app", name: r.name, projectId, at: had?.at ?? this.now(), app: { root, name: r.name, ...(r.threadId ? { threadId: r.threadId } : had?.app?.threadId ? { threadId: had.app.threadId } : {}) }, ...(t ? { thread: t.id, title: t.title, bot: undefined, ...botOf(t) } : had?.thread ? { thread: had.thread, title: had.title } : {}) });
     }
     this.launches.delete(root);
   }
@@ -635,6 +642,7 @@ export class Library {
       const item: LibraryItem = { id: k.id, kind: k.kind, name: k.name, projectId: k.projectId, at: when(k) };
       if (item.at > this.since && item.at > (k.seen ?? 0)) item.fresh = true;
       if (t) item.from = { threadId: t.id, title: t.title, ...(t.archived ? { archived: true as const } : {}) };
+      if (k.bot) item.botId = k.bot;
       if (k.shown) item.shown = true;
       if (k.design) item.design = k.design;
       if (k.path) {

@@ -24,27 +24,19 @@
   bring in, take out, Try again, Use a helper, and @ a bot. The bots' tools reach only the plan, asks and where the work stands
   (call). Everything is kept in the store, so a restart picks up where it was (engineStarted).
 */
-import type { BotAsk, BotGroup, BotTask, BotTaskState, GroupPlan, GroupRow, Item, Thread } from "../../contracts/src/index.ts";
+import type { BotAsk, BotGroup, BotTask, GroupPlan, GroupRow, Item, Thread } from "../../contracts/src/index.ts";
 import { emptyUsage, GROUP_BETWEEN_MAX, GROUP_BOTS_MAX, GROUP_HOPS_MAX, GROUP_NAME_MAX, membersOf, rowKey } from "../../contracts/src/index.ts";
 import { WAKE_QUIET_MS, WAKE_TURN_MS } from "../../contracts/src/wakes.ts";
 import type { McpResult } from "./agent-tools.ts";
 import { watchTurn, type Edges } from "./bot-edges.ts";
+import { afterPart, askOver, ASKED_AGAIN, ASKED_IN, awaitedRow, circleIn, ended, madeWith, sameWords, turnsWith, waitWhy } from "./bot-rules.ts";
 import { answerPrompt, answersPrompt, askAgainPrompt, askPrompt, INFO_ONLY, livesWords } from "./bot-words.ts";
 import { lastWords, type Bots, type BotsRuntime } from "./bots.ts";
 import { uid, type Store } from "./store.ts";
 
-const ended = (s: BotTaskState) => s !== "line" && s !== "working";
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const text = (t: string): McpResult => ({ content: [{ type: "text", text: t }] });
 const fail = (t: string): McpResult => ({ content: [{ type: "text", text: t }], isError: true });
-const askOver = (a: BotAsk) => a.state === "answered" || a.state === "dropped";
-/**
-  Marks kept among an ask's turns, never a turn of their own: the asker's turn it was made in ("asked <thread>:<turn>"), so the
-  asks of one turn are heard together, and that the asked bot ended a turn with no words and is asked once more.
-*/
-const ASKED_IN = "asked ";
-const ASKED_AGAIN = "asked again";
-const isMark = (k: string) => k.startsWith(ASKED_IN);
 
 /** What the person sees go back on: words a session cut off mid-turn by the group's Stop is told on Go on. */
 export const GO_ON = "Go on from where you stopped.";
@@ -57,8 +49,7 @@ export const TAKEN_OUT = "Taken out of the group before this work ended.";
 export const BY_HELPER = "A helper does it instead.";
 /** What a group task waiting behind work of its bot's own job waits for. */
 export const ownJobFirst = (title: string) => `After “${title}”, its own job`;
-/** What a group task whose row waits for another row's work waits for: that work, by its title and whose part it is (no name: the helper's). */
-export const afterPart = (title: string, name?: string) => `After “${title}”, ${name ? `${name}'s` : "the helper's"} part`;
+export { afterPart };
 
 /** A time a plan opens again, as the person reads it: "1:05 pm", with the day when it isn't today. */
 export function clockOf(at: number, now = Date.now()) {
@@ -134,8 +125,12 @@ export class BotGroups {
   memberOf(botId: string) {
     return this.store.botGroups.filter((g) => !g.ended && g.leadId !== botId && membersOf(g).includes(botId));
   }
-  /** The bot's sessions in groups: the chats it leads and its seats. One turn at a time across them and its own chat (bots.ts deliver). */
+  /** The bot's sessions in groups that may speak: the chats it leads and its seats, none with groups off. One turn at a time across them and its own chat (bots.ts deliver). */
   chatsOf(botId: string) {
+    return this.bots.groupsOn ? this.sessionsOf(botId) : [];
+  }
+  /** The same sessions whether or not groups are on, as a change of the bot's model reaches them either way. */
+  sessionsOf(botId: string) {
     return [...this.ofLead(botId).map((g) => g.threadId), ...this.store.threads.filter((t) => t.seat !== undefined && t.bot === botId).map((t) => t.id)];
   }
 
@@ -352,26 +347,7 @@ export class BotGroups {
     if (g.state !== "held") return g;
     const next = this.put(g, { state: g.plan && !g.plan.started ? "plan" : "on", heldBy: undefined, between: g.heldBy === "count" ? 0 : g.between });
     this.note(next, "Going on.");
-    // Held work, and any working that never got its brief (the group held between its start and its brief).
-    for (const task of this.tasksOf(g.id).filter((x) => x.held || x.state === "working")) {
-      const { held: _h, ...rest } = task;
-      const now = task.held ? this.store.putTask(rest) : task;
-      if (now.state !== "working" || !now.threadId) continue;
-      const t = this.store.threads.find((x) => x.id === now.threadId);
-      if (!t) continue;
-      const last = this.store.timeline(t.id).findLast((x) => x.kind === "turn");
-      if (!this.bots.briefed(t, now.id)) void this.bots.brief(now.id).catch((e) => console.error("[groups] brief", e));
-      else if (!task.held) continue;
-      else if (!this.runtime.isRunning(t.id) && (t.stopped || (last?.kind === "turn" && last.status === "stopped"))) {
-        void this.runtime
-          .sendAs(t.id, GO_ON, { kind: "bot", botId: now.botId, taskId: now.id })
-          .then(() => this.runtime.releaseQueue?.(t.id))
-          .catch((e) => console.error("[groups] go on", e));
-      }
-      // A queue its Stop kept (the person wrote to it, or a brief waited behind a turn) goes now: nothing else would send it.
-      else if (t.queue?.length) this.runtime.releaseQueue?.(t.id);
-      else this.bots.endIfOver(now);
-    }
+    this.bots.carryOnHeld(this.tasksOf(g.id));
     this.bots.pump();
     for (const id of membersOf(g)) this.bots.deliver(id, true);
     return this.store.botGroup(g.id);
@@ -638,14 +614,9 @@ export class BotGroups {
   /** Whether a bot's task in line may start: one of a group that is stopped or ended waits, and so does one whose row waits for another row's work. */
   mayStart(task: BotTask) {
     if (!task.groupId) return true;
+    if (!this.bots.groupsOn) return false;
     const g = this.store.botGroups.find((x) => x.id === task.groupId);
     return Boolean(g && !g.ended && g.state !== "held" && !this.frozenIn(g) && !this.waitOf(task));
-  }
-
-  /** The row of the plan a group task is the work of, by its key (`g-<plan>-<rowKey>`, with `-again` or `-helper` after it). */
-  private rowOf(task: BotTask) {
-    const head = `g-${task.planId}-`;
-    return task.planId && task.key.startsWith(head) ? task.key.slice(head.length).split("-")[0] : undefined;
   }
 
   /**
@@ -659,18 +630,7 @@ export class BotGroups {
     const { on, row } = this.awaitedRow(task) ?? {};
     if (!on || !row || on.state === "done") return undefined;
     const name = row.who === "helper" ? undefined : this.nameOf(row.botId ?? "");
-    const waits = `Waits for “${on.title}”`;
-    const why =
-      on.state === "line" || on.state === "working"
-        ? afterPart(on.title, name)
-        : on.state === "failed"
-          ? `${waits}, which failed`
-          : on.state === "gone"
-            ? `${waits}, whose session was deleted`
-            : on.stoppedBy === "out"
-              ? `${waits}, ${name ? "whose bot was taken out" : "as the helper left the group"}`
-              : `${waits}, which was stopped`;
-    return { on, why };
+    return { on, why: waitWhy(on, name, name ? "whose bot was taken out" : "as the helper left the group") };
   }
 
   /** The row a group task's row waits for, in its started plan still the group's newest, and that row's newest work. */
@@ -679,14 +639,7 @@ export class BotGroups {
     const g = this.store.botGroups.find((x) => x.id === task.groupId);
     const plan = g?.plan;
     if (!g || !plan?.started || plan.id !== task.planId) return undefined;
-    const k = this.rowOf(task);
-    const after = plan.rows.find((r) => rowKey(r) === k)?.after;
-    const row = after ? plan.rows.find((r) => rowKey(r) === after) : undefined;
-    if (!row || row.out || !row.title || !row.brief) return undefined;
-    const on = this.tasksOf(g.id)
-      .filter((x) => x.planId === plan.id && x.id !== task.id && this.rowOf(x) === after)
-      .sort((x, y) => y.createdAt - x.createdAt)[0];
-    return { on, row };
+    return awaitedRow(plan.rows, this.tasksOf(g.id), task);
   }
 
   /**
@@ -716,6 +669,7 @@ export class BotGroups {
     helper has one session for all of it. A group whose lead is paused waits. In a project's own folder, one writer at a time.
   */
   pumpHelpers() {
+    if (!this.bots.groupsOn) return;
     this.sayWaits();
     for (const g of this.store.botGroups) {
       if (g.ended || g.state === "held" || this.frozenIn(g)) continue;
@@ -755,6 +709,7 @@ export class BotGroups {
     an ended group's isn't told, as the person ended it.
   */
   planEnded(task: BotTask) {
+    if (!this.bots.groupsOn) return;
     const g = task.groupId ? this.store.botGroups.find((x) => x.id === task.groupId) : undefined;
     // Work of its plan in line may have waited for this piece: done, it starts now; else it says why it still waits.
     if (g && !g.ended && this.tasksOf(g.id).some((x) => x.state === "line" && x.planId === task.planId)) this.bots.pump();
@@ -812,7 +767,7 @@ export class BotGroups {
     also across restarts (the line's id is the limit's).
   */
   limited(t: Thread) {
-    if (t.status !== "limited" || !t.work?.groupId) return;
+    if (t.status !== "limited" || !t.work?.groupId || !this.bots.groupsOn) return;
     const task = this.store.botTasks.find((x) => x.id === t.work!.taskId && x.threadId === t.id);
     const g = this.store.botGroups.find((x) => x.id === t.work!.groupId);
     if (!task || task.state !== "working" || !g || g.ended || !this.store.threads.some((x) => x.id === g.threadId)) return;
@@ -869,8 +824,8 @@ export class BotGroups {
     // Not for a bot the person paused (or one out of the group): when all still out wait on such bots, what is back is heard
     // now, naming those as coming later, and each of their answers is heard on its own when it comes.
     const later = (a: BotAsk) => a.state === "waiting" && this.away(g, a.to);
-    const ready = asks.find((a) => a.from === botId && askOver(a) && !a.heard && this.madeWith(a, asks).every((x) => askOver(x) || later(x)));
-    const set = ready ? this.madeWith(ready, asks) : undefined;
+    const ready = asks.find((a) => a.from === botId && askOver(a) && !a.heard && madeWith(a, asks).every((x) => askOver(x) || later(x)));
+    const set = ready ? madeWith(ready, asks) : undefined;
     const heard = set?.filter((a) => askOver(a) && !a.heard);
     const asked = asks.find((a) => a.to === botId && a.state === "waiting");
     if (!heard && !asked) return false;
@@ -896,17 +851,6 @@ export class BotGroups {
   private nextTurn(chatId: string) {
     return `${chatId}:${this.store.thread(chatId).turns + 1}`;
   }
-  /** An ask's turns with `key` last, its marks kept whatever else is let go. */
-  private turnsWith(a: BotAsk, key: string) {
-    const all = a.turns ?? [];
-    return [...all.filter(isMark), ...all.filter((k) => k !== key && !isMark(k)).slice(-6), key];
-  }
-  /** The asks made in the same turn as `a` (it among them, oldest first); one made before the turn was marked stands alone. */
-  private madeWith(a: BotAsk, asks: BotAsk[]) {
-    const mark = a.turns?.find((k) => isMark(k) && k !== ASKED_AGAIN);
-    return mark ? asks.filter((x) => x.from === a.from && x.turns?.includes(mark)) : [a];
-  }
-
   /**
     The asked bot's turn: the question, as another bot's words (asked once more, after a turn that ended with no words). Its last
     words are the answer (answered). It is cut past WAKE_TURN_MS, or after WAKE_QUIET_MS with nothing from its tool (cut).
@@ -918,7 +862,7 @@ export class BotGroups {
       prompt: again ? askAgainPrompt(a, words) : askPrompt(a, words),
       from: { kind: "wake", botId, why: "ask", askId: a.id },
       begins: () => {
-        this.store.putBotAsk({ ...a, state: "asking", tries: a.tries + 1, turns: this.turnsWith(a, this.nextTurn(chatId)) });
+        this.store.putBotAsk({ ...a, state: "asking", tries: a.tries + 1, turns: turnsWith(a, this.nextTurn(chatId)) });
         // The ask given to the asked bot is one message between bots; asked once more, it is the same message.
         if (!again) this.between(g.id, 1);
         this.edges.get(a.id)?.done();
@@ -1005,7 +949,7 @@ export class BotGroups {
       begins: () => {
         for (const x of list) {
           const now = this.store.botAsks.find((y) => y.id === x.id)!;
-          this.store.putBotAsk({ ...now, heard: true, hearing: true, turns: this.turnsWith(now, this.nextTurn(chatId)) });
+          this.store.putBotAsk({ ...now, heard: true, hearing: true, turns: turnsWith(now, this.nextTurn(chatId)) });
         }
         // Each answer given back is one message between bots; a drop is Liner Code's word, not a bot's.
         const answers = list.filter((x) => x.state === "answered").length;
@@ -1101,8 +1045,7 @@ export class BotGroups {
     if (!question || question.length > 2000) return fail("Ask one question, in up to 2,000 characters.");
     // The same question to the same bot while the first still waits for its answer gets that one: no second ask, and no second
     // message between bots, however often the model asks it again.
-    const same = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
-    const had = this.store.botAsks.find((x) => x.groupId === g.id && x.from === from && x.to === target && (x.state === "waiting" || x.state === "asking" || x.state === "relaying") && same(x.text) === same(question));
+    const had = this.store.botAsks.find((x) => x.groupId === g.id && x.from === from && x.to === target && (x.state === "waiting" || x.state === "asking" || x.state === "relaying") && sameWords(x.text, question));
     if (had) return text(`You asked ${this.nameOf(target)} this already, and its answer hasn't come back yet: it was not asked again. Its answer comes back to you here as a message from Liner Code. End your turn now; don't wait for it.`);
     const chain = this.chainIn(chat);
     const hop = chain.hop + 1;
@@ -1124,9 +1067,10 @@ export class BotGroups {
     As the engine starts: a group chat no group names goes (a crash as one was made), and a seat no group or bot of it names; a
     group with no bot left ends, and one whose bot is gone loses it; a plan started before the engine stopped has all its tasks;
     an ask cut off by the stop is asked once more, or dropped at its second cut, and an answer whose hearing it cut is given
-    again; and a seat's last words are in the chat.
+    again; and a seat's last words are in the chat. With groups off none of it is done, nor anything cleared: it waits for them.
   */
   engineStarted() {
+    if (!this.bots.groupsOn) return;
     const store = this.store;
     for (const t of store.threads.filter((x) => (x.room !== undefined && !store.botGroups.some((g) => g.id === x.room)) || (x.seat !== undefined && !store.botGroups.some((g) => g.id === x.seat && membersOf(g).includes(x.bot ?? "") && g.leadId !== x.bot)))) {
       store.removeThread(t.id);
@@ -1233,13 +1177,10 @@ export class BotGroups {
     for (const [key, r] of given) {
       if (!r.after) continue;
       if (!given.get(r.after)?.title) return fail(`${rowName(key)} waits for ${rowName(r.after)}, which has no work in this plan. Give it work, or leave after out.`);
-      // Round in a circle, none of them could ever start.
-      const seen = [key];
-      for (let at: string | undefined = r.after; at; at = given.get(at)?.after) {
-        if (seen.includes(at)) return fail(`The waits go round in a circle (${[...seen.slice(seen.indexOf(at)), at].map(rowName).join(" waits for ")}), so none of them could start. Let one of them start at Start.`);
-        seen.push(at);
-      }
     }
+    // Round in a circle, none of them could ever start.
+    const circle = circleIn(given);
+    if (circle) return fail(`The waits go round in a circle (${circle.map(rowName).join(" waits for ")}), so none of them could start. Let one of them start at Start.`);
     const rows: GroupRow[] = members.map((id) => given.get(id) ?? (id === g.leadId ? { who: "bot", botId: id, part: LEAD_PART } : { who: "bot", botId: id, part: NOT_NEEDED, out: true }));
     if (g.helper) rows.push(given.get("helper") ?? { who: "helper", part: NOT_NEEDED, out: true });
     const plan: GroupPlan = { id: uid("plan"), rows, at: Date.now() };

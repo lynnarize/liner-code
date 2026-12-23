@@ -6,9 +6,9 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { isAwake, whenAsleep } from "./session-state";
 import { WAKE_RUNS_MAX } from "@contracts";
-import type { AddonInfo, AgentProfile, Bot, BotAsk, BotGroup, BotRoutine, BotServer, BotTask, BotWait, Computer, EngineEvent, Item, LibraryItem, MoveState, ProviderInfo, Project, Routine, RoutineRun, RpcErrorCode, RpcMethod, RpcParams, RpcResult, ServerBot, ServerLink, ServerRun, Settings, SidebarGroup, SwarmSnapshot, Thread, ToolLimits, Updates, WakeRun } from "@contracts";
-import { PLACE_KEY, PLACE_OPEN_KEY, placeBase, placeOpenValue, readPlace, type PlaceOpen } from "./place.ts";
-import { keptWrite } from "./kept.ts";
+import type { AddonInfo, AgentProfile, Bot, BotAsk, BotFolder, BotGroup, BotHold, BotPlan, BotRoutine, BotServer, BotsPause, BotTalk, BotTask, BotWait, Computer, EngineEvent, Item, LibraryItem, MoveState, Project, ProviderInfo, Routine, RoutineRun, RpcErrorCode, RpcMethod, RpcParams, RpcResult, ServerBot, ServerLink, ServerRun, Settings, SidebarGroup, SwarmSnapshot, Thread, ToolLimits, Updates, WakeRun } from "@contracts";
+import { PLACE, placeBase } from "./place.ts";
+import { WAYS } from "./key-gate.ts";
 import { setEngineUp } from "./bots/away-time.ts";
 
 declare global {
@@ -41,11 +41,19 @@ export type EngineState = {
     (Thread.room) and the members' seats in them (Thread.seat) are in `chats` with the bots' own, so no list of sessions holds one.
   */
   botGroups: BotGroup[];
+  /** Your folders in the Bots list, in your order, each with its bots (contracts BotFolder). */
+  botFolders: BotFolder[];
   /** Asks between bots in groups (BotAsk): a group's words show them as they happen; this keeps how each stands. */
   botAsks: BotAsk[];
+  /** Plans bots made in their own chats, and what went between bots there since you last wrote (BotPlan, BotTalk). */
+  botPlans: BotPlan[];
+  botTalks: BotTalk[];
   /** Bots' routines, the waits a local command ends, and the log of their wakes (contracts/src/wakes.ts), for a bot's page and its chat. */
   botRoutines: BotRoutine[];
   botWaits: BotWait[];
+  /** All bots paused, and what bots wait for (contracts/src/bot-safety.ts). */
+  botsPause?: BotsPause;
+  botHolds: BotHold[];
   wakeRuns: WakeRun[];
   agents: AgentProfile[];
   providers: ProviderInfo[];
@@ -79,33 +87,31 @@ export type EngineState = {
   library: LibraryItem[];
   libraryCounting: boolean;
   /**
-    Which engine this window looks at (place.ts): "" for this Mac's, or a server's id, its engine seen through the Mac's. Kept
-    per window; changing it reloads the window (goPlace).
+    Which engine this page talks to (place.ts): "" for this Mac's, as every window's own page does, or a server's id in the page
+    that shows what lives there (bots/ServerFrame.tsx). It never changes while the page lives.
   */
   place: string;
-  /** Set when the engine this window sees is a server's (Snapshot.server): the window says so, and Land pushes there. */
+  /** Set when this page's engine is a server's (Snapshot.server): what it shows says so, and Land pushes there. */
   server?: { name: string; zone: string };
   /**
     Your servers, as the Mac's engine keeps them (contracts/src/servers.ts), how each one's tunnel stands, the runs of adding or
     updating one, and the moves under way. Not in the snapshot: read from the Mac's engine on each connect and kept by its events,
-    and read again every few seconds while the window looks at a server, whose engine doesn't send the Mac's events. A server's
+    and read again every few seconds in a server's page, whose engine doesn't send the Mac's events. A server's
     engine has none of them ("Servers aren't available here."): they stay empty.
   */
   servers: BotServer[];
   serverLinks: Record<string, ServerLink>;
   serverRuns: Record<string, ServerRun>;
   moves: MoveState[];
-  /** Whether the Mac's engine answered its last servers.list, while the window looks at a server (undefined before it first did). */
+  /** Whether the Mac's engine answered its last servers.list, in a server's page (undefined before it first did). */
   macAnswers?: boolean;
   /** The bots living on each server and what each is doing (servers.bots), for the rows of the bots that moved there. */
   serverBots: Record<string, ServerBot[]>;
 };
 
-/** This Mac's own engine, whatever the window looks at: servers.* and the moves are its own. */
+/** This Mac's own engine, whichever this page talks to: servers.* and the moves are its own. */
 const macBase = () => window.__LINER__?.base ?? "";
-/** The place, read once as the window opens: a change of place reloads the window (goPlace). */
-const PLACE = readPlace(typeof sessionStorage === "undefined" ? undefined : sessionStorage);
-/** The engine the window looks at: the Mac's, or a server's through the Mac's (`/remote/<id>`), which swaps in the server's token. */
+/** The engine this page talks to (place.ts PLACE, set for good by its address): the Mac's, or a server's through the Mac's (`/remote/<id>`), which swaps in the server's token. */
 const base = () => placeBase(macBase(), PLACE);
 const token = () => window.__LINER__?.token ?? "liner-dev";
 
@@ -121,9 +127,13 @@ let state: EngineState = {
   bots: [],
   botTasks: [],
   botGroups: [],
+  botFolders: [],
   botAsks: [],
+  botPlans: [],
+  botTalks: [],
   botRoutines: [],
   botWaits: [],
+  botHolds: [],
   wakeRuns: [],
   agents: [],
   providers: [],
@@ -229,7 +239,7 @@ export const onNotify = (fn: (e: NotifyEvent) => void) => {
   is drawing which frame, a picture being made), Liner Security's findings and scans changing. A design shown (an item) goes to the state and
   here too, so the session can bring its Design surface up.
 */
-type Stream = Extract<EngineEvent, { type: "term" | "term.exit" | "devlog" | "launch" | "settled" | "agent.browser" | "design.changed" | "panel.ai" | "canvas.changed" | "canvas.presence" | "pictures.progress" | "security.changed" | "security.scan" | "commands" | "mcp" | "computers" }> | Extract<EngineEvent, { type: "item" }>;
+type Stream = Extract<EngineEvent, { type: "term" | "term.exit" | "devlog" | "launch" | "settled" | "agent.browser" | "design.changed" | "panel.ai" | "canvas.changed" | "canvas.presence" | "pictures.progress" | "security.changed" | "security.scan" | "commands" | "mcp" | "computers" | "vault" }> | Extract<EngineEvent, { type: "item" }>;
 const streamListeners = new Set<(e: Stream) => void>();
 export const onStream = (fn: (e: Stream) => void) => {
   streamListeners.add(fn);
@@ -334,7 +344,7 @@ function apply(e: Numbered) {
       // Until then one has none, so opening it fetches it (loadItems). The teams held go too: useSwarm asks for one it holds
       // nothing for, and a team kept from before the gap would show as it was then.
       cursor.clear();
-      set({ items: kept, swarms: {}, connected: true, ready: true, version: s.version, home: s.home, projects: s.projects, threads: s.threads.filter((t) => !t.sideOf && !t.bot && !t.room && !t.seat), sides: s.threads.filter((t) => t.sideOf), chats: s.threads.filter((t) => (t.bot || t.room || t.seat) && !t.sideOf), bots: s.bots ?? [], botTasks: s.botTasks ?? [], botGroups: s.botGroups ?? [], botAsks: s.botAsks ?? [], botRoutines: s.botRoutines ?? [], botWaits: s.botWaits ?? [], wakeRuns: s.wakeRuns ?? [], agents: s.agents, providers: s.providers, settings: s.settings, keys: s.keys, groups: s.groups ?? [], routines: s.routines ?? [], runs: [...(s.runs ?? [])].sort((a, b) => b.at - a.at), ...(s.updates ? { updates: s.updates } : {}), limits: s.limits ?? [], addons: s.addons ?? [], addonsOff: s.addonsOff ?? false, server: s.server });
+      set({ items: kept, swarms: {}, connected: true, ready: true, version: s.version, home: s.home, projects: s.projects, threads: s.threads.filter((t) => !t.sideOf && !t.bot && !t.room && !t.seat), sides: s.threads.filter((t) => t.sideOf), chats: s.threads.filter((t) => (t.bot || t.room || t.seat) && !t.sideOf), bots: s.bots ?? [], botTasks: s.botTasks ?? [], botGroups: s.botGroups ?? [], botFolders: s.botFolders ?? [], botAsks: s.botAsks ?? [], botPlans: s.botPlans ?? [], botTalks: s.botTalks ?? [], botRoutines: s.botRoutines ?? [], botWaits: s.botWaits ?? [], wakeRuns: s.wakeRuns ?? [], botsPause: s.botsPause, botHolds: s.botHolds ?? [], agents: s.agents, providers: s.providers, settings: s.settings, keys: s.keys, groups: s.groups ?? [], routines: s.routines ?? [], runs: [...(s.runs ?? [])].sort((a, b) => b.at - a.at), ...(s.updates ? { updates: s.updates } : {}), limits: s.limits ?? [], addons: s.addons ?? [], addonsOff: s.addonsOff ?? false, server: s.server });
       // What's on screen at once; the rest after it, one at a time, newest first. One asked for that never came and that nobody shows waits until something shows it (`dropped`).
       for (const id of open) if (held.has(id)) void loadItems(id, true).catch(() => {});
       // A fetch still out from before the gap would land a read from then as current, with its old cursor, and the cursor
@@ -349,7 +359,7 @@ function apply(e: Numbered) {
         .then((computers) => asked === computersAt && set({ computers }))
         .catch(() => {});
       readLibrary();
-      // This Mac's servers and moves, from its own engine; a server's window reads them on its own clock (watchMac).
+      // This Mac's servers and moves, from its own engine; a server's page reads them on its own clock (watchMac).
       if (!PLACE) readServers();
       return;
     }
@@ -434,6 +444,7 @@ function apply(e: Numbered) {
     case "security.scan":
     case "commands":
     case "mcp":
+    case "vault":
       for (const fn of streamListeners) fn(e);
       return;
     case "library":
@@ -441,21 +452,32 @@ function apply(e: Numbered) {
     case "bot":
       return set({ bots: upsert(state.bots, e.bot) });
     case "bot.removed":
-      return set({ bots: state.bots.filter((b) => b.id !== e.id), botTasks: state.botTasks.filter((t) => t.botId !== e.id), botRoutines: state.botRoutines.filter((r) => r.botId !== e.id), botWaits: state.botWaits.filter((w) => w.botId !== e.id) });
+      return set({ bots: state.bots.filter((b) => b.id !== e.id), botTasks: state.botTasks.filter((t) => t.botId !== e.id), botRoutines: state.botRoutines.filter((r) => r.botId !== e.id), botWaits: state.botWaits.filter((w) => w.botId !== e.id), botPlans: state.botPlans.filter((p) => p.botId !== e.id), botTalks: state.botTalks.filter((t) => t.botId !== e.id) });
     case "bot.task":
       return set({ botTasks: upsert(state.botTasks, e.task) });
+    // The whole list each time, in your order.
+    case "bot.folders":
+      return set({ botFolders: e.folders });
     case "bot.group":
       return set({ botGroups: upsert(state.botGroups, e.group) });
     case "bot.group.removed":
       return set({ botGroups: state.botGroups.filter((g) => g.id !== e.id) });
     case "bot.ask":
       return set({ botAsks: upsert(state.botAsks, e.ask) });
+    case "bot.plan":
+      return set({ botPlans: upsert(state.botPlans, e.plan) });
+    case "bot.talk":
+      return set({ botTalks: [...state.botTalks.filter((t) => t.botId !== e.talk.botId), e.talk] });
     case "bot.routine":
       return set({ botRoutines: upsert(state.botRoutines, e.routine) });
     case "bot.routine.removed":
       return set({ botRoutines: state.botRoutines.filter((r) => r.id !== e.id) });
     case "bot.wait":
       return set({ botWaits: upsert(state.botWaits, e.wait) });
+    case "bots.pause":
+      return set({ botsPause: e.pause ?? undefined });
+    case "bots.holds":
+      return set({ botHolds: e.holds });
     case "wake.run":
       // The engine keeps the newest WAKE_RUNS_MAX; so does the app, over a long run of a window.
       return set({ wakeRuns: upsert(state.wakeRuns, e.run).slice(-WAKE_RUNS_MAX) });
@@ -480,7 +502,7 @@ let serversAt = 0;
 let movesAt = 0;
 /**
   Reads the Mac's servers and moves from its own engine. Quietly: an engine with no servers (a server's own, or one before them)
-  leaves them empty. `watching`: the window looks at a server, so whether the Mac answered is kept for its away screen.
+  leaves them empty. `watching`: a server's page, which keeps whether the Mac answered for the words it shows meanwhile.
 */
 export function readServers(watching = Boolean(PLACE)) {
   const asked = serversAt;
@@ -494,14 +516,14 @@ export function readServers(watching = Boolean(PLACE)) {
     () => {},
   );
 }
-/** While the window looks at a server, the Mac's events don't reach it: its servers, links and moves are read every few seconds. */
+/** The Mac's events don't reach a server's page: its servers, links and moves are read every few seconds. */
 const WATCH_MAC_MS = 4000;
 function watchMac() {
   readServers(true);
   window.setInterval(() => readServers(true), WATCH_MAC_MS);
 }
 
-/** Reads the bots living on a server and what each is doing, for the Bots list's rows of the bots that moved there. */
+/** Reads the bots living on a server and what each is doing, for the Bots list (bots/server-bots.ts). */
 export function readServerBots(id: string) {
   void rpcMac("servers.bots", { id }).then(
     (list) => set({ serverBots: { ...state.serverBots, [id]: list } }),
@@ -509,24 +531,13 @@ export function readServerBots(id: string) {
   );
 }
 
+/** The window hears where to open a bot's chat (App.tsx, or bots/ServerFrame.tsx, which passes it on to the window). */
+export const GO_PLACE = "lc:go-place";
 /**
-  Switches the window to another place ("" for this Mac, or a server's id) and reloads it there; `open` is a bot's chat or a
-  group's to show once it has, kept as App.tsx keeps its view (lc:view) so the reload opens it.
+  Opens a bot's chat where it lives ("" for this Mac, or a server's id), in the window as it is: the window stays this Mac's and
+  shows a server's bot in its page (bots/ServerPage.tsx).
 */
-export function goPlace(place: string, open?: PlaceOpen) {
-  // The place is a plain word, as readPlace reads it, not JSON.
-  try {
-    sessionStorage.setItem(PLACE_KEY, place);
-  } catch {
-    // Storage off: the window stays where it is.
-    return;
-  }
-  keptWrite(sessionStorage, "lc:view", open ?? { kind: "home" });
-  // The chat to open, kept apart too: App.tsx opens it once its bot or group has come in, which can be after the first snapshot.
-  if (open) sessionStorage.setItem(PLACE_OPEN_KEY, placeOpenValue(open, Date.now()));
-  else sessionStorage.removeItem(PLACE_OPEN_KEY);
-  location.reload();
-}
+export const goPlace = (place: string, open: { kind: "bot" | "group"; id: string }) => void window.dispatchEvent(new CustomEvent(GO_PLACE, { detail: { place, open } }));
 
 /** How long the event stream may say nothing, heartbeats included, before the engine counts as gone. */
 const SILENT_MS = 45_000;
@@ -612,9 +623,20 @@ export class RpcError extends Error {
 /** The call never got an answer: the app's own Reconnecting pill says so already. */
 export class EngineAway extends RpcError {}
 
-export const rpc = <M extends RpcMethod>(method: M, params: RpcParams<M>): Promise<RpcResult<M>> => call(base(), method, params);
-/** A call to this Mac's own engine, whatever the window looks at: servers.*, the moves and Land here are the Mac's. */
+export const rpc = <M extends RpcMethod>(method: M, params: RpcParams<M>): Promise<RpcResult<M>> => (guard && carriesWords(method) ? guard(method, params).then((p) => call(base(), method, p)) : call(base(), method, params));
+/** The check for keys in front of every call that carries a person's words (key-gate.ts), set once as the app loads (VaultGate.tsx). */
+let guard: (<M extends RpcMethod>(method: M, params: RpcParams<M>) => Promise<RpcParams<M>>) | undefined;
+export const guardCalls = (fn: typeof guard) => void (guard = fn);
+/** The words of a message as they may go, asked about now rather than as they are sent: for one whose sending first takes something back. */
+export const wordsMayGo = async (id: string, text: string): Promise<string> => (guard ? (await guard("thread.send", { id, text })).text : text);
+const carriesWords = (method: RpcMethod) => method === "question.partial" || Object.hasOwn(WAYS, method);
+/** A call to this Mac's own engine, whichever this page talks to: servers.*, the moves and Land here are the Mac's. */
 export const rpcMac = <M extends RpcMethod>(method: M, params: RpcParams<M>): Promise<RpcResult<M>> => call(macBase(), method, params);
+
+/** The place this page is for: "" for this Mac, or a server's id. */
+export const herePlace = PLACE;
+/** A call to the engine of one place, named at the call (New bot, on another computer), with the same look for keys in its words. */
+export const rpcAt = async <M extends RpcMethod>(place: string, method: M, params: RpcParams<M>): Promise<RpcResult<M>> => call(placeBase(macBase(), place), method, guard && carriesWords(method) ? await guard(method, params) : params);
 
 async function call<M extends RpcMethod>(at: string, method: M, params: RpcParams<M>): Promise<RpcResult<M>> {
   // The engine away, or an answer that isn't its own (401 is plain text): said in words, not "Failed to fetch".

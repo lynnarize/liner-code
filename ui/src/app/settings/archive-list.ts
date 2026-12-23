@@ -1,5 +1,5 @@
 /*
-  Settings › Archive's reading of the sessions you put away (settings/Archive.tsx draws it): how each one ended, the four
+  Archive's reading of the sessions you put away (settings/Archive.tsx draws it): how each one ended, the four
   endings it can be narrowed to and how many each holds, when it was archived (Today, This week, Earlier), what the find
   field matches, and what the preview card says of the one picked, from the session and its timeline. No React and no alias
   imports, so plain Node can test it (engine/test/archive-list.test.ts).

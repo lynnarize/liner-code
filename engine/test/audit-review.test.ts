@@ -3,6 +3,7 @@
   fix. The tools are stand-ins: Claude Code's SDK, Node scripts speaking ACP or Codex's app server,
   and a local model endpoint. Nothing real runs. Run with `npm test -w engine`.
 */
+import { testHome } from "./claude-sdk-stand-in.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -76,7 +77,7 @@ function standIn(over: Record<string, unknown> = {}) {
   return { made, restore: () => (sdk.query = saved) };
 }
 
-const claudeOpts = (extra: Partial<OpenOptions> = {}): OpenOptions => ({ cwd: "/tmp", model: "claude-opus-5-5", effort: "medium", access: "edits", soul: "", guard: true, env: { PATH: "" }, ...extra });
+const claudeOpts = (extra: Partial<OpenOptions> = {}): OpenOptions => ({ home: testHome, cwd: "/tmp", model: "claude-opus-5-5", effort: "medium", access: "edits", soul: "", guard: true, env: { PATH: "" }, ...extra });
 const result = (extra: Record<string, unknown> = {}) => ({ type: "result", subtype: "success", is_error: false, result: "", num_turns: 1, duration_ms: 1, duration_api_ms: 1, stop_reason: null, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 }, modelUsage: {}, permission_denials: [], uuid: "r", session_id: "s", ...extra });
 const started = (id: string, extra: Record<string, unknown> = {}) => ({ type: "system", subtype: "task_started", task_id: id, tool_use_id: `tu-${id}`, description: "work", task_type: "local_agent", uuid: "x", session_id: "s", ...extra });
 type Ask = (name: string, input: Record<string, unknown>, o: Record<string, unknown>) => Promise<{ behavior: string; message?: string }>;
@@ -155,7 +156,7 @@ process.stdin.on("data", (d) => {
   const read = () => readFileSync(log, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
   return { file, log, read };
 }
-const toolOpts = (extra: Partial<OpenOptions> = {}) => ({ cwd: mkdtempSync(join(tmpdir(), "lc-audit-cwd-")), model: "default", effort: "medium", access: "edits", soul: "", guard: true, env: { PATH: "" }, ...extra }) as OpenOptions;
+const toolOpts = (extra: Partial<OpenOptions> = {}) => ({ home: testHome, cwd: mkdtempSync(join(tmpdir(), "lc-audit-cwd-")), model: "default", effort: "medium", access: "edits", soul: "", guard: true, env: { PATH: "" }, ...extra }) as OpenOptions;
 const acpAgent = (first = "", newResult = `{ sessionId: "s-1" }`) => `
 ${first}
 if (m.method === "initialize") send({ id: m.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true } } });

@@ -40,7 +40,7 @@ type Seen = { opens: { family: string; o: OpenOptions }[]; turns: { family: stri
 */
 function tools(runtime: () => Runtime, seen: Seen, o: { gate?: () => Promise<void> | undefined; act?: (sink: TurnSink, thread: string, signal: AbortSignal) => Promise<void> | void } = {}) {
   let n = 0;
-  const fake = (family: "claude" | "codex"): Provider =>
+  const fake = (family: "claude" | "codex" | "opencode"): Provider =>
     ({
       id: family,
       detect: async () => ({}) as never,
@@ -63,9 +63,10 @@ function tools(runtime: () => Runtime, seen: Seen, o: { gate?: () => Promise<voi
         };
       },
     }) as unknown as Provider;
-  const saved = { claude: providers.claude, codex: providers.codex };
+  const saved = { claude: providers.claude, codex: providers.codex, opencode: providers.opencode };
   providers.claude = fake("claude");
   providers.codex = fake("codex");
+  providers.opencode = fake("opencode");
   return () => Object.assign(providers, saved);
 }
 /** The thread a session was opened for, by the id Liner Code puts in its environment. */
@@ -85,6 +86,8 @@ function rig() {
   const thread = (id: string, extra: Partial<Thread> = {}) => store.putThread({ id, projectId: "p1", title: id, agent: "@claude:claude-opus-5-5", status: "idle", access: "auto", turns: 0, usage: emptyUsage(), createdAt: 1, updatedAt: 1, ...extra });
   thread("tb", { bot: "b1", projectId: "pb", title: "Keel", access: "read" });
   const runtime = new Runtime(store, { PATH: "/usr/bin:/bin" });
+  // Group chats and seats are said here as they are with groups on, whatever the app's switch says (contracts GROUPS_ON).
+  runtime.groupsOn = true;
   runtime.providerInfo = [
     { id: "claude", label: "Claude Code", available: true, adapter: true, login: "", models: [{ id: "claude-opus-5-5", label: "Opus 5.5", description: "" }], supports: { approvals: true, resume: true, effort: false, plan: true, compact: false } },
     { id: "codex", label: "Codex", available: true, adapter: true, login: "", models: [{ id: "gpt-6", label: "GPT-6", description: "" }], supports: { approvals: true, resume: true, effort: false, plan: true, compact: false } },
@@ -671,7 +674,7 @@ test("A question that appears just as a bot's waiting message is taken from the 
   }
 });
 
-test("A text file attached in a bot's chat on Codex goes in the message itself, as nothing there can open one, and one it can't read is said so; on Claude Code it is named, to be read", async () => {
+test("A text file attached in a bot's chat on Codex or OpenCode goes in the message itself, as nothing there can open one, and one it can't read is said so; on Claude Code it is named, to be read", async () => {
   const { home, store, runtime, thread, seen } = rig();
   const dir = join(home, "attachments", "tb");
   mkdirSync(dir, { recursive: true });
@@ -683,13 +686,15 @@ test("A text file attached in a bot's chat on Codex goes in the message itself, 
   writeFileSync(picture, "x");
   const restore = tools(() => runtime, seen);
   try {
-    store.patchThread("tb", { agent: "@codex:gpt-6" });
-    await runtime.send("tb", "Look at this.", "queue", undefined, [log, zip, picture]);
-    const told = seen.turns.at(-1)!.prompt;
-    assert.ok(told.includes("I attached nightly.log:\n````\nstep 4 failed\n```\ntimed out\n```\n````"), told);
-    assert.match(told, /I attached all\.zip, which this chat can't read/);
-    assert.ok(!told.includes(dir), "no path it could not open");
-    assert.ok(!told.includes("shot.png"), "a picture goes to the model as it is");
+    for (const agent of ["@codex:gpt-6", "@opencode:opencode-go/kimi-k3"]) {
+      store.patchThread("tb", { agent, providerSession: undefined });
+      await runtime.send("tb", "Look at this.", "queue", undefined, [log, zip, picture]);
+      const told = seen.turns.at(-1)!.prompt;
+      assert.ok(told.includes("I attached nightly.log:\n````\nstep 4 failed\n```\ntimed out\n```\n````"), told);
+      assert.match(told, /I attached all\.zip, which this chat can't read/);
+      assert.ok(!told.includes(dir), "no path it could not open");
+      assert.ok(!told.includes("shot.png"), "a picture goes to the model as it is");
+    }
     store.patchThread("tb", { agent: "@claude:claude-opus-5-5", providerSession: undefined });
     await runtime.send("tb", "And this.", "queue", undefined, [log]);
     assert.ok(seen.turns.at(-1)!.prompt.includes(`I attached: ${log}`));

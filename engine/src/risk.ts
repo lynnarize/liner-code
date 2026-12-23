@@ -3,6 +3,7 @@
   again" and is never Auto's or the Reviewer's to answer, and in Full access the guard still asks about anything that can't be undone. Each table
   carries why it matched, so what the card says came from the check that decided (approval `why`).
 */
+import { READS } from "./reads.ts";
 import { homedir } from "node:os";
 import { posix, win32 } from "node:path";
 import { ACCESS_NAMES, type ApprovalWhy, type PermissionRule, type Risk } from "../../contracts/src/index.ts";
@@ -75,7 +76,7 @@ const MEDIUM: [RegExp, ApprovalWhy][] = [
   [/\bcurl\b.*-X\s*(POST|PUT|DELETE|PATCH)/i, { kind: "network", text: "it sends a request that changes something on a server" }],
 ];
 
-/** What's quoted in a word, single quotes then double, each one's text caught: a `\"` in double quotes stays in them, as readsOnly pairs them. */
+/** What's quoted in a word, single quotes then double, each one's text caught: a `\"` in double quotes stays in them, as reads.ts pairs them. */
 export const QUOTES = String.raw`'([^']*)'|"((?:[^"\\]|\\[\s\S])*)"`;
 /** One word as the shell reads it, so a quoted space stays inside it. */
 const WORD = String.raw`(?:${QUOTES}|[^\s"';&|])+`;
@@ -129,63 +130,20 @@ export const argvLine = (argv: unknown[]) => argv.map((a) => (/^[\w./:=@%+,-]+$/
 */
 export const unwrapped = (command: string) => command.trim().replace(/^(?:\/bin\/)?(?:ba|z)?sh\s+-l?c\s+(?:'([^']*)'|"([^"\\$`]*)"|([^'"\\]*))$/, (_, a?: string, b?: string, d?: string) => a ?? b ?? d ?? "").trim();
 
-/**
-  A command that only reads (pwd, ls, cat, sed -n, rg, git diff…), alone or piped and chained,
-  including one wrapped in a login shell the way Codex runs them. Redirects, substitutions,
-  in-place edits, and the flags that make a reader write a file or run a command never count.
-*/
-export function readsOnly(command: string) {
-  const c = unwrapped(command);
-  // What's quoted is an argument (a path with spaces, a sed pattern with < in it), never a redirect or a pipe.
-  // Double quotes still expand $( ) and backticks, so those stay visible. The quoted text is kept
-  // aside, so a sed script in it can still be read. Quotes pair left to right the way the shell
-  // pairs them, and a quote left unpaired or escaped, or a backslash outside quotes, never counts
-  // as a read: it could hide a ; that the shell sees. Neither does a # that starts a comment (the
-  // shell skips a quote after it) or $'…' (where a backslash escapes a quote). A bare ( or ) never
-  // counts either, nor ${( in double quotes: zsh runs code from =(…), a glob's *(e:…:) and ${(e)…}.
-  const quoted: string[] = [];
-  const aside = (m: string) => `\u0000${quoted.push(m.slice(1, -1)) - 1}\u0000`;
-  const bare = c.replace(/'[^']*'|"(?:[^"$`\\]|\\[\s\S]|\$(?!\(|\{\())*"/g, aside);
-  if (!bare || /[<>`'"\\()]|\$\u0000|(?:^|[\s;&|])#/.test(bare)) return false;
-  // A lone & and a new line start another command as surely as ; does.
-  return bare.split(/&&|\|\||;|\||&|[\r\n]/).every((part) => {
-    // Not a cd into git's own folder: a shell the tool keeps between commands writes the next one's `config` there.
-    // Nor a cd of a flag or `--` alone, which goes home as a bare cd does (bash, zsh and sh), nor `cd -`, back where it was:
-    // the folder it takes the next command to isn't one its words say.
-    const cd = /^cd\s+(\S+)$/.exec(part.trim());
-    const to = cd?.[1].replace(/\u0000(\d+)\u0000/g, (_, i: string) => quoted[Number(i)]);
-    if (to !== undefined && (to.startsWith("-") || intoGit(to))) return false;
-    const p = part.trim().replace(/^cd\s+\S+$/, "pwd");
-    const words = p.split(/\s+/).map((w) => w.replace(/\u0000(\d+)\u0000/g, (_, i: string) => quoted[Number(i)]));
-    // A whole word: tree-sitter, cat-file-writer and the like are programs of their own.
-    if (/^(pwd|ls|cat|head|tail|wc|nl|grep|stat|echo)(?=\s|$)/.test(p)) return true;
-    // rg --pre and --hostname-bin run a command; tree -o, file -C and git --output write a file. Long flags by any
-    // start of their name too (longFlagOf): getopt_long and git take `--comp` for `--compile`.
-    if (/^rg(?=\s|$)/.test(p)) return !words.some((w) => longFlagOf(w, ["pre", "hostname-bin"]));
-    if (/^tree(?=\s|$)/.test(p)) return !words.some((w) => /^-[^-]*[oRH]/.test(w) || longFlagOf(w, ["output", "fromfile"]));
-    if (/^file(?=\s|$)/.test(p)) return !words.some((w) => /^-[^-]*C/.test(w) || longFlagOf(w, ["compile"]));
-    if (/^sed(?=\s|$)/.test(p)) return sedReads(words);
-    // Read off the words with their quotes put back, so a quoted '-delete' is seen too.
-    if (/^find(?=\s|$)/.test(p)) return !words.some((w) => /^-(delete|exec|ok|fprint|fls)/.test(w));
-    if (/^git\s+branch(?=\s|$)/.test(p)) return branchLists(words.slice(2));
-    return /^git\s+(status|diff|log|show|ls-files|rev-parse)(?=\s|$)/.test(p) && !words.some((w) => longFlagOf(w, ["output", "ext-diff"]));
-  });
-}
-
 /** `git branch` flags that only list, and the ones of them that take a value (a commit, a key, a format). */
 const LISTS = /^--(?:all|remotes|verbose|list|show-current|ignore-case|no-color|no-column|no-abbrev|omit-empty|(?:color|column|abbrev|contains|no-contains|merged|no-merged|points-at|sort|format)(?:=.*)?)$/;
 const TAKES = /^--(?:contains|no-contains|merged|no-merged|points-at|sort|format)$/;
 
 /**
   `git branch` that only lists: listing flags alone, or --list with patterns. A name alone makes a
-  branch, and -d, -D, -m, -M, -c, -C, -f, -u and the like change them.
+  branch, and -d, -D, -m, -M, -c, -C, -f, -u and the like change them. A name beside -l alone makes one too on a git from before 2.19.
 */
-function branchLists(args: string[]) {
+export function branchLists(args: string[]) {
   let list = false;
   let names = 0;
   for (let i = 0; i < args.length; i++) {
     const w = args[i];
-    if (/^-[arvil]+$/.test(w)) list ||= w.includes("l");
+    if (/^-[arvil]+$/.test(w)) continue;
     else if (LISTS.test(w)) {
       list ||= w === "--list";
       if (TAKES.test(w) && args[i + 1] && !args[i + 1].startsWith("-")) i++;
@@ -193,56 +151,6 @@ function branchLists(args: string[]) {
     else names++;
   }
   return !names || list;
-}
-
-/** `sed -n` with scripts that only print: no -i or -f, and no w, W or e command or s flag (they write a file or run a command). */
-function sedReads(words: string[]) {
-  const scripts: string[] = [];
-  const rest: string[] = [];
-  let quiet = false;
-  for (let i = 1; i < words.length; i++) {
-    const w = words[i];
-    if (w === "-e" || w === "--expression") scripts.push(words[++i] ?? "");
-    else if (w.startsWith("--expression=")) scripts.push(w.slice(13));
-    else if (w === "--quiet" || w === "--silent") quiet = true;
-    else if (/^-[nEru]+$/.test(w)) quiet ||= w.includes("n");
-    else if (w.startsWith("-")) return false;
-    else rest.push(w);
-  }
-  if (!scripts.length) scripts.push(rest[0] ?? "");
-  return quiet && scripts.every(sedScriptReads);
-}
-
-/** A sed script of addresses and commands that print, read left to right so a pattern's own letters aren't taken for commands. */
-function sedScriptReads(s: string) {
-  let i = 0;
-  // Past the text up to and including the closing delimiter `d`, escapes and all.
-  const past = (d: string) => {
-    while (i < s.length && s[i] !== d) i += s[i] === "\\" ? 2 : 1;
-    i++;
-    return i <= s.length;
-  };
-  while (i < s.length) {
-    const ch = s[i];
-    if (ch === "/") {
-      i++;
-      if (!past("/")) return false;
-    } else if (ch === "\\") {
-      const d = s[i + 1];
-      i += 2;
-      if (!d || !past(d)) return false;
-    } else if (ch === "s" || ch === "y") {
-      const d = s[i + 1];
-      if (!d || /[\s\\]/.test(d)) return false;
-      i += 2;
-      if (!past(d) || !past(d)) return false;
-      const flags = ch === "s" ? (/^[a-zA-Z0-9]*/.exec(s.slice(i))?.[0] ?? "") : "";
-      if (/[we]/i.test(flags)) return false;
-      i += flags.length;
-    } else if (/[\d\s,$!;{}+~pP=lnNqQdDgGhHx]/.test(ch)) i++;
-    else return false;
-  }
-  return true;
 }
 
 /** A name ending in .env or starting with it (.env, .env.local, prod.env), wherever it stands in a command. */
@@ -649,19 +557,12 @@ function pytestBans(args: string[]) {
   its config run code). Each returns why not, or nothing when it knows the command.
 */
 const KNOWN: Record<string, (args: string[], k: Known) => ApprovalWhy | undefined> = {
-  ...Object.fromEntries(["ls", "pwd", "cat", "head", "tail", "wc", "nl", "stat", "du", "diff", "cmp", "cut", "tr", "column", "basename", "dirname", "realpath", "echo", "true", "false", "which", "sleep", "grep", "egrep", "fgrep"].map((p) => [p, () => undefined])),
-  // (Readers, these and rg, find, tree, file, sed and sort, may name the temporary folders the floor lets through; see READERS.)
-  printf: (a) => (a.some((w) => /^-[a-zA-Z]*v/.test(w)) ? UNKNOWN : undefined),
-  // A format, UTC, the ISO, RFC 3339 and RFC 2822 spellings, and BSD's -v that shifts the date it shows (`-v-1d`): never
-  // -s or -f, nor a long flag but those named whole (--set, and its starts, sets the clock).
-  date: (a) => (a.every((w) => /^\+|^-u$|^-R$|^-I(?:date|hours|minutes|seconds|ns)?$|^-v[+-]?\d+[ymwdHMS]$|^--(?:iso-8601(?:=(?:date|hours|minutes|seconds|ns))?|rfc-3339=(?:date|seconds|ns)|rfc-email|utc|universal)$/.test(w)) ? undefined : UNKNOWN),
-  sort: BANS.sort,
-  uniq: (a) => (a.filter((w) => !w.startsWith("-")).length > 1 ? WRITES_WHY : undefined),
-  rg: BANS.rg,
-  find: BANS.find,
-  tree: BANS.tree,
-  file: BANS.file,
-  sed: (a) => (sedReads(["sed", ...a]) ? undefined : WRITES_WHY),
+  // The programs that only read, by the one list that says so (reads.ts); they may name the temporary folders the floor lets through (READERS).
+  ...Object.fromEntries(["ls", "pwd", "cat", "head", "tail", "wc", "nl", "stat", "du", "cmp", "cut", "tr", "column", "basename", "dirname", "realpath", "echo", "true", "false", "which", "sleep", "grep", "egrep", "fgrep", "printf", "date", "sort", "uniq", "rg", "find", "file", "sed", "awk"].map((p) => [p, (a: string[]) => (READS[p](a) ? undefined : UNKNOWN)])),
+  // Not on that list, as it reads a cluster its own way (`-Po x out` writes out): here each flag alone, never -o, -R or -H, and a value only by itself.
+  tree: (a) => (a.every((w, i) => (w.startsWith("-") ? /^-(?:[adfilpsugDFCnNrtvJ]|[LPI]|L\d+)$|^--(?:dirsfirst|gitignore|noreport|prune|du)$/.test(w) && !/^-[LPI]$/.test(a[i - 1] ?? "") : true)) ? undefined : UNKNOWN),
+  // -r as well here, where what it walks through a link is judged (acp.ts followsLinks).
+  diff: (a) => (READS.diff(a.filter((w) => w !== "--recursive").map((w) => (/^-[A-Za-z]+$/.test(w) ? w.replace("r", "") : w)).filter((w) => w !== "-")) ? undefined : UNKNOWN),
   mkdir: (a) => writes(a, /^-[pv]+$/, /^-m$/),
   touch: (a) => writes(a, /^-[acmh]+$/, /^-[rtd]$/),
   tee: (a) => writes(a, /^-[ai]+$/),
@@ -726,7 +627,7 @@ const GIT_FOLDER_OR_WRITES = (paths: string[]) => (paths.some(gitPlace) ? GIT_FO
   case, as a Mac's disk doesn't tell them apart, and as git itself reads a name (is_hfs_dotgit, is_ntfs_dotgit): with
   the characters HFS+ ignores taken out and the dots and spaces Windows drops from a name's end.
 */
-const intoGit = (p: string) => p.split(/[\\/]/).some((s) => s.normalize("NFC").replace(/[\u200b-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/g, "").toLowerCase().replace(/[. ]+$/, "") === ".git");
+export const intoGit = (p: string) => p.split(/[\\/]/).some((s) => s.normalize("NFC").replace(/[\u200b-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/g, "").toLowerCase().replace(/[. ]+$/, "") === ".git");
 
 /**
   A place no command on the list writes: one in a .git folder, or a file named HEAD (any case). git takes any folder

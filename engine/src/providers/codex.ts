@@ -10,10 +10,11 @@ import { join } from "node:path";
 import type { Access, ModelInfo, PlanEntry, ProviderInfo } from "../../../contracts/src/index.ts";
 import { rank } from "../../../contracts/src/index.ts";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
-import { closesOnExit, jsonLines, killTree, marking, run, spawn, THREAD_ENV, threadMark, versionOf, which, withCodexPath } from "../exec.ts";
-import { codexAsk, codexConfigKey, codexEffort, codexMcp, codexModel, codexUnstarted, codexWhy, codexWindows, CodexServerSession, editTitle, isLimit, mcpTitle, reasoning, toml, webTitle, type CodexLimits } from "./codex-server.ts";
+import { closesOnExit, jsonLines, killTree, marking, run, spawn, tailLines, THREAD_ENV, threadMark, versionOf, which, withCodexPath } from "../exec.ts";
+import { codexAsk, codexConfigKey, codexEffort, codexMcp, codexModel, codexNoSnapshot, codexUnstarted, codexWhy, codexWindows, codexWords, CodexServerSession, editTitle, isLimit, mcpTitle, reasoning, toml, webTitle, type CodexLimits } from "./codex-server.ts";
 import { imageType } from "./attachments.ts";
 import { effortOf, skillsIn } from "./models.ts";
+import { askToTrust, codexProjects, heldFor } from "./project-files.ts";
 import { ResumeFailed, scrub, type OpenOptions, type Provider, type ProviderSession, type TurnSink } from "./types.ts";
 
 /**
@@ -62,7 +63,9 @@ async function catalog(bin: string, env: NodeJS.ProcessEnv) {
   const r = await run(bin, ["debug", "models"], { env, timeout: 20000 });
   try {
     const d = JSON.parse(r.stdout) as { models: CodexListed[] };
-    return d.models.filter((m) => m.visibility === "list").sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
+    // Its first priority is 1, the most capable (codex-cli 0.179.0): the list reads strongest first, which "stronger" goes by
+    // (contracts bot-models.ts). One with none stands last.
+    return d.models.filter((m) => m.visibility === "list").sort((a, b) => (a.priority ?? Infinity) - (b.priority ?? Infinity) || 0);
   } catch {
     return [];
   }
@@ -93,12 +96,16 @@ class CodexSession implements ProviderSession {
     this.thread = o.resume;
   }
 
-  turn(text: string, sink: TurnSink, signal: AbortSignal, files: string[] = []) {
+  async turn(text: string, sink: TurnSink, signal: AbortSignal, files: string[] = []) {
     // Stopped already: the signal won't say so again, and nothing could stop this.
-    if (signal.aborted) return Promise.resolve();
+    if (signal.aborted) return;
     const o = this.o;
     const bin = which("codex", o.env);
-    if (!bin) return Promise.reject(new Error("Codex isn't installed."));
+    if (!bin) throw new Error("Codex isn't installed.");
+    // The project's own Codex files wait below Full for the person to trust the folder, as on the app server (project-files.ts).
+    await Promise.race([askToTrust("codex", o, sink, signal), new Promise<void>((r) => signal.addEventListener("abort", () => r(), { once: true }))]);
+    if (signal.aborted) return;
+    const held = heldFor(o.cwd, o.access);
     if (CANT_ASK.has(o.access) && this.told !== o.access) {
       this.told = o.access;
       sink.notice("This Codex can't stop to ask, so this session only reads. Update Codex to let it ask, or choose Edits to let it write.");
@@ -112,7 +119,8 @@ class CodexSession implements ProviderSession {
     const model = codexModel(o.model);
     if (effort) common.push("-c", `model_reasoning_effort="${effort}"`);
     if (model) common.push("-m", model);
-    if (o.soul) common.push("-c", `developer_instructions=${JSON.stringify(o.soul)}`);
+    const told = [o.soul, held ? codexWords(o.cwd, o.env) : ""].filter(Boolean).join("\n\n");
+    if (told) common.push("-c", `developer_instructions=${JSON.stringify(told)}`);
     // Liner Code's own tools (the Browser, designs) and an API endpoint's model provider, as the
     // app server gets them.
     // Your connections don't come this way: settings go on `codex exec`'s command line, where their keys could be read. The app server takes them.
@@ -121,12 +129,13 @@ class CodexSession implements ProviderSession {
     // agents of its own, no web search either (OpenOptions.scan).
     // A bot's chat only talks (OpenOptions.chat): no agents of its own either, and no shell, as on Claude Code.
     if (o.sidekick || o.scan || o.chat) common.push("-c", "agents.enabled=false", "-c", "features.multi_agent=false");
-    if (o.chat) common.push("-c", "features.shell_tool=false", "-c", "features.unified_exec=false", "-c", "features.view_image=false");
+    if (o.chat) common.push("-c", "features.shell_tool=false", "-c", "features.unified_exec=false", "-c", "features.view_image=false", "-c", "features.sleep_tool=false");
     // Codex's own goals off, as on the app server: an active goal would keep exec working past the turn's end, where nothing shows it.
     common.push("-c", "features.goals=false");
     // Nor in a bot's chat, which only talks.
     if (o.scan || o.chat) common.push("-c", `web_search="disabled"`);
-    for (const [k, v] of Object.entries(o.config ?? {})) common.push("-c", `${k}=${toml(v)}`);
+    for (const [k, v] of Object.entries({ ...o.config, ...codexNoSnapshot(o.secrets) })) common.push("-c", `${k}=${toml(v)}`);
+    common.push("-c", `projects=${toml(codexProjects(o.cwd, held, o.env))}`);
     const args = this.thread ? ["exec", "resume", ...common, this.thread, "-"] : ["exec", ...common, ...(o.ephemeral ? ["--ephemeral"] : []), "-C", o.cwd, "-"];
     return new Promise<void>((resolve, reject) => {
       // Its session's marker, as codex-server.ts hands it.
@@ -134,7 +143,7 @@ class CodexSession implements ProviderSession {
       const { stdio, done } = marking(["pipe", "pipe", "pipe"], thread ? [threadMark(thread)] : []);
       let child: ChildProcessWithoutNullStreams;
       try {
-        child = spawn(bin, args, { cwd: o.cwd, env: withCodexPath(bin, o.env), stdio: stdio as ["pipe", "pipe", "pipe"] }) as ChildProcessWithoutNullStreams;
+        child = spawn(bin, args, { cwd: o.cwd, env: withCodexPath(bin, { ...o.env, ...o.secrets }), stdio: stdio as ["pipe", "pipe", "pipe"] }) as ChildProcessWithoutNullStreams;
       } finally {
         done();
       }
@@ -157,7 +166,7 @@ class CodexSession implements ProviderSession {
       child.stdin.end(text);
       closesOnExit(child);
       child.stderr.setEncoding("utf8");
-      child.stderr.on("data", (d: string) => (err = (err + d).slice(-4000)));
+      child.stderr.on("data", (d: string) => (err = tailLines(err + d, 4000)));
       const onItem = (it: CodexItem, phase: "started" | "updated" | "completed") => {
         const done = phase === "completed";
         if (!started.has(it.id)) started.set(it.id, Date.now());
@@ -301,11 +310,11 @@ export const codex: Provider = {
     for (const m of listed) if (m.supported_reasoning_levels?.length) reasoning.add(m.slug);
     const models: ModelInfo[] = listed.map(codexListed);
     const usable = !configured || models.some((m) => m.id === configured);
-    // The configured model goes first when this sign-in can use it; otherwise the catalog's own order.
-    if (configured && usable) models.sort((a, b) => Number(b.id === configured) - Number(a.id === configured));
     if (!models.length) models.push({ id: "default", label: configured ?? "Configured model", description: "What ~/.codex/config.toml sets" });
-    if (models[0]) models[0].isDefault = true;
-    const detail = usable ? "Uses your Codex sign-in. Runs in Codex's sandbox; it can't stop to ask." : `Your config.toml picks ${configured}, which this sign-in can't use. Liner Code uses ${models[0].label} instead.`;
+    // The configured model is the default when this sign-in can use it, else the catalog's first. The order stays the catalog's own.
+    const first = (configured && usable && models.find((m) => m.id === configured)) || models[0];
+    first.isDefault = true;
+    const detail = usable ? "Uses your Codex sign-in. Runs in Codex's sandbox; it can't stop to ask." : `Your config.toml picks ${configured}, which this sign-in can't use. Liner Code uses ${first.label} instead.`;
     const said = appServer ? detail.replace(" Runs in Codex's sandbox; it can't stop to ask.", " Asks before it acts, through its app server.") : detail;
     return { ...base, supports: { ...base.supports, approvals: appServer, compact: appServer }, models, modelsFrom: listed.length ? ("cli" as const) : ("builtin" as const), modelsAt: Date.now(), available: true, version, signedIn, detail: signedIn === false ? "Not signed in: run codex login, or add an OpenAI key" : said };
   },

@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { LibraryItem } from "../../contracts/src/library.ts";
-import { actionsOf, changeAt, changeWords, CHANGE_GRACE, csvRows, extWords, framed, freshCount, goesWords, headWords, ideasShown, MOST_FRAMES, newWords, nothingWords, pick, placesOf, plateWords, projectsWith, split, stateOf, toolsShown, wantsShot, whenWords } from "../../ui/src/app/library-ui.ts";
+import { actionsOf, changeAt, changeWords, CHANGE_GRACE, csvRows, extWords, framed, freshCount, goesWords, headWords, ideasShown, MOST_FRAMES, newWords, nothingWords, partTabs, pick, plateWords, projectsWith, rowSub, split, stateOf, toolsShown, wantsShot, whenWords } from "../../ui/src/app/library-ui.ts";
 
 const app = (path: string) => readFileSync(new URL(`../../ui/src/app/${path}`, import.meta.url), "utf8");
 const item = (o: Partial<LibraryItem> & { id: string }): LibraryItem => ({ kind: "document", name: o.id, projectId: "p1", at: 0, ...o });
@@ -27,6 +27,7 @@ test("A tab, a project and the search each leave only what they match, and the s
   assert.deepEqual(ids({ q: "reports" }), ["b", "c"], "the search doesn't read the project's name");
   assert.deepEqual(ids({ q: "Picture" }), ["b"], "the search doesn't read the kind's word");
   assert.deepEqual(ids({ tab: "document", project: "p1" }), []);
+  assert.deepEqual(pick([item({ id: "d", botId: "b1" }), item({ id: "e" })], { tab: "all", project: null, q: "pilot", projectName, botName: (id) => (id === "b1" ? "Pilot" : undefined) }).map((t) => t.id), ["d"], "the search doesn't read the bot that made it");
   // The project filter lists only projects that have something, by name.
   assert.deepEqual(projectsWith(all, projectName), [{ id: "p2", name: "Reports" }, { id: "p1", name: "Shop" }]);
 });
@@ -64,8 +65,12 @@ test("When a thing was made reads Just now, minutes, hours today, Yesterday, a w
   assert.equal(whenWords(at(2, 9), now), "2 Dec");
   assert.equal(whenWords(at(2, 9, 0, 2025), now), "2 Dec 2025");
   assert.equal(whenWords(now + 5000, now), "Just now", "a clock a little ahead says a time to come");
-  // A plate says what it is and when; the opened thing's header says where too.
-  assert.equal(plateWords(item({ id: "r", at: at(15, 14) }), now), "Document · 1 hour ago");
+  // A plate says what it is, or the bot that made it, then where and when; a row says both, its project at its end.
+  assert.equal(plateWords(item({ id: "r", at: at(15, 14) }), "Shop", undefined, now), "Document · Shop · 1 hour ago");
+  assert.equal(plateWords(item({ id: "r", at: at(15, 14) }), "Shop", "Pilot", now), "Pilot · Shop · 1 hour ago");
+  assert.equal(rowSub(item({ id: "r", at: at(15, 14) }), "Pilot", now), "Pilot · Document · 1 hour ago");
+  assert.equal(rowSub(item({ id: "r", at: at(15, 14) }), undefined, now), "Document · 1 hour ago");
+  assert.equal(headWords(item({ id: "r", at: at(15, 14) }), "Shop", now, "this Mac", "Pilot"), "Document by Pilot · Shop · 1 hour ago");
   assert.equal(headWords(item({ id: "r", at: at(15, 14) }), "Shop", now), "Document · Shop · 1 hour ago");
 });
 
@@ -116,12 +121,10 @@ test("A thing's one state word: Changing while its session works, Running for an
   assert.equal(newWords(0), "");
 });
 
-test("The Library is a place in Code and Liner Security, and Liner Design keeps its own Library row with no second one", () => {
-  assert.deepEqual(placesOf("code", false), ["library", "addons"]);
-  assert.deepEqual(placesOf("code", true), ["library", "addons", "routines"]);
-  assert.deepEqual(placesOf("security", true), ["library"]);
-  assert.deepEqual(placesOf("design", false), ["designs", "addons"]);
-  assert.ok(!placesOf("design", true).includes("library"), "Liner Design draws a second Library row");
+test("The Library is in the rail beside every list, on its key and in ⌘K, and Liner Design's own is reached from its list", () => {
+  // Which places each face's top row had is gone with that row (the rail, 2026-12-22): one icon at the rail's foot serves them all.
+  assert.match(app("Rail.tsx"), /icon\(\{ key: "library", name: libraryNew \? `Library, \$\{newWords\(libraryNew\)\}` : "Library"[^\n]*onClick: p\.onLibrary \}\)/);
+  assert.match(app("design/Drawer.tsx"), /openLibrary\("list"\)/);
   // ⌘⇧O opens the Library from any face, and pressing it again goes back; the desktop menu names it.
   const keymap = app("keymap.ts");
   assert.match(keymap, /id: "library", label: "Library: what your agents made, and back"[^\n]*keys: \["mod\+shift\+o"\]/);
@@ -200,23 +203,7 @@ test("Nothing of the Wall is left in the app or the desktop shell but the two li
   for (const gone of ["Wall.tsx", "wall.css", "wall-board.ts"]) assert.throws(() => statSync(new URL(`../../ui/src/app/${gone}`, import.meta.url)), `${gone} is still there`);
 });
 
-test("Where the Sessions heading isn't drawn, a quiet row under the top row says how many need you and opens the first, and never beside the pill", () => {
-  const side = app("Sidebar.tsx");
-  // The heading shows in Code's own list only: not under Liner Design's or Liner Security's body, nor in a put-away place.
-  assert.match(side, /const headingShown = !faceBody && !away;/);
-  assert.match(side, /const needsRow = waits > 0 && !headingShown && \(/, "the row shows beside the pill, or with nothing waiting");
-  assert.match(side, /\{waits > 0 && headingShown && \(\s*<button type="button" className="lc-sb-needs l-focus"/, "the pill shows where the heading isn't");
-  const row = side.slice(side.indexOf("const needsRow = "), side.indexOf("const topRow = ("));
-  assert.match(row, /className="lc-sb-place lc-sb-needrow l-focus" aria-label=\{`\$\{needsWords\}: open the first`\}[^\n]*onClick=\{firstNeeds\}>\s*<StateMark state="needs" size=\{14\} \/>\s*<span>\{needsWords\}<\/span>/);
-  assert.match(side, /const needsWords = `\$\{waits\} \$\{waits === 1 \? "needs" : "need"\} you`;/);
-  // Drawn under the top row in every face: over Liner Design's and Liner Security's bodies, and over Code's list.
-  assert.equal((side.match(/\n\s*\{needsRow\}\n/g) ?? []).length, 2, "the row isn't under the top row in both branches");
-  // The mark is a span, and the places' first span takes the row's room: the row keeps its mark at its size, the words after it.
-  const css = readFileSync(new URL("../../ui/src/app/app.css", import.meta.url), "utf8");
-  assert.match(css, /\n\.lc-sb-needrow > span\.lc-mk \{\s*flex: none;\s*\}/, "the needs mark is stretched across the row");
-  // Opening a session from another face goes to Code, as the Wall's row did.
-  assert.match(app("App.tsx"), /if \(t && getFace\(\) !== "code"\) setFace\("code"\);/);
-});
+// How many need you is said once, by the amber dot on the rail's Inbox, whichever list is open (the rail, 2026-12-22): rail.test.ts.
 
 test("Nothing listens for a window event to open the Library that nothing sends", () => {
   assert.doesNotMatch(app("App.tsx"), /"lc:library"/);
@@ -229,4 +216,18 @@ test("Escape in the run ask puts the ask away and leaves the focus on Start, and
   assert.ok(ask > 0, "Escape in the ask goes back to the list");
   assert.match(key.slice(ask), /^if \(at\?\.closest\("\.lc-lib-ask"\)\) \{\s*e\.preventDefault\(\);\s*setAsked\(null\);\s*requestAnimationFrame\(\(\) => document\.querySelector<HTMLElement>\('\.lc-lib-act\[data-act="start"\]'\)\?\.focus\(\)\);\s*return;\s*\}/);
   assert.match(page, /className="lc-btn lc-lib-act" data-act=\{a\}/);
+});
+
+test("The Library holds what agents made and the add-ons, each with how many, and every old way to Add-ons opens that half", () => {
+  assert.deepEqual(partTabs(12, 3).map((t) => t.label), ["Made by agents 12", "Add-ons 3"]);
+  assert.deepEqual(partTabs(0, 0).map((t) => t.label), ["Made by agents", "Add-ons"]);
+  const page = app("LibraryPage.tsx");
+  assert.match(page, /if \(part === "addons" \|\| addon\) return <AddonsPage /);
+  assert.match(page, /<MyAddons q=\{q\} onOpen=\{setAddon\} onMore=\{\(\) => tabsRow\.onPick\("addons"\)\} \/>/);
+  const shell = app("App.tsx");
+  assert.match(shell, /\{ id: "addons", label: "Add-ons"[^\n]*onSelect: showAddons \}/, "⌘K's Add-ons leads elsewhere");
+  assert.match(shell, /onAddons: showAddons,/, "your menu's Add-ons leads elsewhere");
+  // A place kept from when Add-ons was a page of its own.
+  assert.match(shell, /if \(old\.kind === "addons"\) return \{ kind: "library", part: "addons" \};/);
+  assert.doesNotMatch(shell, /go\(\{ kind: "addons"/);
 });

@@ -1,26 +1,27 @@
 /*
-  Liner Code. The window is one ground: the sidebar beside Home, a session or Usage, with
-  nothing drawn between them. ⌘K reaches everything; the shell's menu bar sends the same commands.
+  Liner Code. The window is one ground: the rail and the list beside it (Rail.tsx, Sidebar.tsx), and Home, a session or Usage
+  on their sheet, with nothing drawn between them. ⌘K reaches everything; the shell's menu bar sends the same commands.
 */
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { AgentProfile, PanelPlace, RoutineRun, SessionMode, Thread } from "@contracts";
-import { CREATE_ADDON_ASK, isOwnProject, ROUTINES_ON } from "@contracts";
-import { CommandMenu, type CommandItem } from "@liner/pro/command-menu/command-menu";
+import type { AgentProfile, BotGroup, PanelPlace, RoutineRun, SessionMode, Thread } from "@contracts";
+import { botsShown, CREATE_ADDON_ASK, GROUPS_ON, isOwnProject, mainBot, ROUTINES_ON } from "@contracts";
+import { Search, sessionRow, type SearchItem } from "./Search";
+import { sessionFor } from "./search-rules.ts";
 import { Toaster, toast } from "@liner/components/toast/toast";
 import { Tips } from "./Tips";
 import { Boundary } from "./Boundary";
 import { Backdrop, Scene } from "./Backdrop";
 import { bridge, onCommand } from "./bridge";
-import { EngineAway, getState, onNotify, onStream, RpcError, rpc, startEngine, useEngine } from "./engine";
+import { useKeyBindings, useWindowStart } from "./window-start";
+import { getState, GO_PLACE, onNotify, onStream, rpc, useEngine } from "./engine";
 import { useLoadWatch } from "./LoadWatch";
 import { Home } from "./Home";
 import { I } from "./icons";
-import { ACCESS_LEVELS, agentOf, ago, markOf, openWork, threadModel } from "./model";
-import { SessionMark } from "./SideList";
+import { ACCESS_LEVELS, agentOf } from "./model";
 import { SideRail } from "./SideRail";
 import { Session, showAppTab, showBelow } from "./Session";
-import { applyLook, entering, readLook } from "./look";
-import { SidebarHidden, usePresence, useSteady, type SidebarHiddenBar } from "./ui";
+import { entering } from "./look";
+import { usePresence, useSteady } from "./ui";
 import { MOTION } from "./motion";
 import { needsYou, Sidebar } from "./Sidebar";
 import { reviewHeld, statusKind } from "./session-state";
@@ -32,9 +33,7 @@ const SettingsScreen = early(() => import("./Settings").then((m) => m.Settings))
 const UsageScreen = early(() => import("./Usage").then((m) => m.Usage));
 const LibraryScreen = early(() => import("./LibraryPage").then((m) => m.LibraryPage));
 const Settings = SettingsScreen.View;
-// The Add-ons page and the agent dialog open now and then: they load at idle too, never with launch.
-const AddonsScreen = early(() => import("./AddonsPage").then((m) => m.AddonsPage));
-const AddonsPage = AddonsScreen.View;
+// The agent dialog opens now and then: it loads at idle too, never with launch. Add-ons come with the Library, whose half they are.
 const AgentScreen = early(() => import("./AgentDialog").then((m) => m.AgentDialog));
 const AgentDialog = AgentScreen.View;
 // The Add-ons page shows Settings › Add-ons' own list.
@@ -43,12 +42,13 @@ const Usage = UsageScreen.View;
 const LibraryPage = LibraryScreen.View;
 const RoutinesPage = lazyAgain(() => import("./Routines").then((m) => m.RoutinesPage));
 const Compare = lazyAgain(() => import("./Compare").then((m) => m.Compare));
-// Inbox, from the sidebar's foot: never with launch, fetched at idle with Settings (below), so the first open doesn't wait on it.
+// Inbox, from the rail's foot: never with launch, fetched at idle with Settings (below), so the first open doesn't wait on it.
 const InboxScreen = early(() => import("./Inbox").then((m) => m.Inbox));
 const Inbox = InboxScreen.View;
 import { keepDock, keptDock, SURFACES, type SurfaceId, type Tab } from "./Surfaces";
 import { openTab } from "./dock";
 import { openSurface } from "./TopBar";
+import { revealFile } from "./reveal";
 import { showDetails } from "./pinned";
 import { askPicker } from "./pr-pick";
 import { AppPage } from "./Addon";
@@ -56,8 +56,12 @@ import { AppModelHost } from "./AppModel";
 import { startAgentBrowser } from "./agentBrowser";
 import { startDesigns } from "./Design";
 import { HiddenBrowsers } from "./Browser";
-import { is, matches, MENU_COMMANDS, menuKeys, pressed, setBindings, shortcutOf } from "./keymap";
-import { currentTab, faceKept, getFace, HOME_TAB, openTab as openDesignTab, setFace, showTab, tabKey, toggleFace, useFace, useTabs } from "./face";
+import { is, matches, MENU_COMMANDS, pressed, shortcutOf } from "./keymap";
+import { currentTab, faceKept, getFace, getPlace, HOME_TAB, openTab as openDesignTab, setFace, setPlace, showTab, tabKey, toggleFace, useFace, usePlaceNow, useTabs, type Face } from "./face";
+import { askingChats, nextNeeding, placeNews, placeOfPage, type RailPlace } from "./rail-rules.ts";
+import { botsMenu } from "./bots-menu";
+import { countNeedsYou } from "./inbox-list.ts";
+import { hintKeys } from "./Rail";
 import { openLibrary } from "./design/library-nav";
 import { designOnScreen, keptOnFaceChange, shownSessions } from "./face-pages";
 import { besideSideOf, besideView } from "./beside";
@@ -84,39 +88,51 @@ import { anyModal, MODAL } from "./menu-keys";
 import { toastRight } from "./toast-place";
 import { DeleteSession } from "./DeleteSession";
 import { BotFace } from "./bots/Face";
-import { botAsks, liveBots } from "./bots/words";
+import { liveBots } from "./bots/words";
 import { liveGroups } from "./bots/groups";
+import { togglePauseAll, usePauseMenu } from "./bots/pause-all";
 import { watchHere } from "./bots/away-time";
 import { PLACES_EVENT } from "./bots/places-nav";
-import { placeOpenThere, takePlaceOpen, type PlaceOpenKept } from "./place";
+import { IMPORT_EVENT } from "./bots/import-nav";
+import { botRows, ofRow, readShow, rowOf, thereOnly, whereLives, type Show } from "./bots/server-page";
+import { useServerBots, useThere } from "./bots/server-bots";
 // A bot's chat and New bot load the first time one is opened, never for someone with no bot.
 const BotChat = lazyAgain(() => import("./bots/BotChat").then((m) => m.BotChat));
 const BotWaits = lazyAgain(() => import("./bots/BotChat").then((m) => m.BotWaits));
 const GroupChat = lazyAgain(() => import("./bots/GroupChat").then((m) => m.GroupChat));
 const GroupWaits = lazyAgain(() => import("./bots/GroupChat").then((m) => m.GroupWaits));
+const MainSetup = lazyAgain(() => import("./bots/MainSetup").then((m) => m.MainSetup));
 const NewBot = lazyAgain(() => import("./bots/NewBot").then((m) => m.NewBot));
-// Your server's parts (bots step 5) load when a window looks at a server, or Where bots live opens.
-const PlaceStrip = lazyAgain(() => import("./bots/Places").then((m) => m.PlaceStrip));
-const PlaceAway = lazyAgain(() => import("./bots/Places").then((m) => m.PlaceAway));
+// Your server's parts load when a bot that lives on one opens, or Where bots live does.
+const ServerPage = lazyAgain(() => import("./bots/ServerPage").then((m) => m.ServerPage));
+const MoveHost = lazyAgain(() => import("./bots/MoveBot").then((m) => m.MoveHost));
+const ImportBots = lazyAgain(() => import("./bots/ImportBots").then((m) => m.ImportBots));
 const BotPlaces = lazyAgain(() => import("./bots/BotPlaces").then((m) => m.BotPlaces));
+
+/** How long after a press in Design's or Security's list the page it asks for may still take you to that face: opening a design reads its files first. */
+const PRESS_MS = 4000;
 
 /** ⌘K's row that asks before a session is deleted for good: it opens the small dialog every Delete asks in (DeleteSession.tsx). */
 const DELETE_ASK = "Delete this session";
 
-type View = { kind: "home"; projectId?: string; mode?: SessionMode; prompt?: { text: string; at: number }; /** The Bots +'s New group chat, when it was asked: With bots, the Helper on. */ group?: number } | { kind: "addons"; at?: number } | { kind: "session"; id: string; beside?: string } | { kind: "library"; at?: number } | { kind: "usage" } | { kind: "routines" } | { kind: "routine"; id?: string; projectId?: string; back?: View } | { kind: "compare"; id: string } | { kind: "app"; id: string; back?: View } | { kind: "inbox"; pick?: string; tab?: "pr" | "issue" } | { kind: "bot"; id: string } | { kind: "group"; id: string };
+type View = { kind: "home"; projectId?: string; mode?: SessionMode; prompt?: { text: string; at: number }; /** The Bots +'s New group chat, when it was asked: With bots, the Helper on. */ group?: number } | { kind: "session"; id: string; beside?: string } | /** `part`: its Add-ons half; unset, what your agents made. */ { kind: "library"; part?: "addons"; at?: number } | { kind: "usage" } | { kind: "routines" } | { kind: "routine"; id?: string; projectId?: string; back?: View } | { kind: "compare"; id: string } | { kind: "app"; id: string; back?: View } | { kind: "inbox"; pick?: string; tab?: "pr" | "issue" } | /** `at`: the server it was asked for on, and `page` what of that server shows in its chat's place (bots/server-page.ts). */ { kind: "bot"; id: string; at?: string; page?: Show["page"] } | /** Your first bot, before there is one (bots/MainSetup.tsx). */ { kind: "firstbot" } | { kind: "group"; id: string };
+
+const NO_GROUPS: BotGroup[] = [];
 
 /** The same place: the same kind of screen, and the same session, app or comparison on it. */
-const samePlace = (a: View, b: View) => a.kind === b.kind && ("id" in a ? a.id : undefined) === ("id" in b ? b.id : undefined);
+const samePlace = (a: View, b: View) => a.kind === b.kind && ("id" in a ? a.id : undefined) === ("id" in b ? b.id : undefined) && pageKey(a) === pageKey(b);
+/** What of a server shows in a bot's place, its chat or a session it runs there, as one word to compare. */
+const pageKey = (v: View) => (v.kind === "bot" && v.page ? JSON.stringify(v.page) : "");
 /** A place as Back and Forward keep it: Home without the mode and words it opened with (Create add-on's), so going back doesn't start that again. */
 const trailed = (v: View): View => (v.kind === "home" ? { kind: "home", projectId: v.projectId } : { ...v });
 
 /** A kept place is trusted only for its outer kind, the words the View type names: a corrupted value starts at Home instead of passing its cast into the code. */
-const VIEW_KINDS = ["home", "addons", "session", "library", "usage", "routines", "routine", "compare", "app", "inbox", "bot", "group"];
+const VIEW_KINDS = ["home", "session", "library", "usage", "routines", "routine", "compare", "app", "inbox", "bot", "firstbot", "group"];
 /**
   Pull requests and Issues became one Inbox (2026-12-11): a place kept from before opens Inbox on that kind, the pull request it
   showed picked. The board of sessions that stood where the Library is went on 2026-12-15: a place kept from it opens Home.
 */
-const OLD_KINDS = ["prs", "issues", "wall"];
+const OLD_KINDS = ["prs", "issues", "wall", "addons"];
 const isView = (v: unknown): v is View => {
   const kind = typeof v === "object" && v !== null ? (v as { kind?: unknown }).kind : undefined;
   return typeof kind === "string" && (VIEW_KINDS.includes(kind) || OLD_KINDS.includes(kind));
@@ -126,6 +142,10 @@ const inboxOf = (v: View): View => {
   if (old.kind === "prs") return { kind: "inbox", tab: "pr", ...(typeof old.pick === "string" && old.pick ? { pick: `pr:${old.pick}` } : {}) };
   if (old.kind === "issues") return { kind: "inbox", tab: "issue" };
   if (old.kind === "wall") return { kind: "home" };
+  // Add-ons had a page of its own until 2026-12-23: it is the Library's second half now.
+  if (old.kind === "addons") return { kind: "library", part: "addons" };
+  // A group chat's page, kept from when they were on: they are switched off now.
+  if (old.kind === "group" && !GROUPS_ON) return { kind: "home" };
   return v;
 };
 const readView = (): View => inboxOf(keptRead<View>(sessionStorage, "lc:view", { kind: "home" }, isView));
@@ -137,7 +157,7 @@ const readView = (): View => inboxOf(keptRead<View>(sessionStorage, "lc:view", {
   session, the thread, the composer and the panel are the side you're in (`side`).
 */
 const AREAS: { root: string; first: string[] }[] = [
-  { root: ".lc-side:not([inert])", first: [".lc-sl-row[aria-current='page'] .lc-sl-pick", ".lc-sb-row[aria-current='page'] .lc-sb-pick", ".lc-sl-pick", ".lc-sb-pick", "button"] },
+  { root: ".lc-side:not([inert])", first: [".lc-sb-row[aria-current='page'] .lc-sb-pick", ".lc-list [aria-current='page']", ".lc-list .lc-sb-stop", ".lc-rail-b[aria-current]", "button"] },
   { root: ".lc-thread .lc-scroll", first: [] },
   { root: ".lc-composer", first: ["textarea"] },
   { root: ".lc-panel", first: [".lc-surface:not([hidden]) textarea", ".lc-surface:not([hidden]) :is(input, select, button, [tabindex='0'])", "[role='tab'][aria-selected='true']"] },
@@ -179,15 +199,6 @@ function moveFocus(step: 1 | -1, side: ParentNode = document) {
     return;
   }
 }
-
-/** A line of a message around what you searched for, for ⌘K. */
-const around = (text: string, q: string) => {
-  const at = text.toLowerCase().indexOf(q.toLowerCase().split(/\s+/)[0] ?? "");
-  const from = Math.max(0, at - 30);
-  const s = text.slice(from, from + 110).replace(/\s+/g, " ").trim();
-  return `${from ? "…" : ""}${s}${from + 110 < text.length ? "…" : ""}`;
-};
-type Hit = { threadId: string; title: string; snippet: string };
 
 /**
   The name while the engine starts, with the app's mark under it where a line of words used to say
@@ -246,22 +257,30 @@ export function App() {
   const providers = useEngine((s) => s.providers);
   const bots = useEngine((s) => s.bots);
   const chats = useEngine((s) => s.chats);
-  const botGroups = useEngine((s) => s.botGroups);
-  // The server whose engine this window looks at ("" for this Mac), and its name for the strip and the words below.
-  const place = useEngine((s) => s.place);
-  const placeName = useEngine((s) => (s.place ? (s.servers.find((x) => x.id === s.place)?.name ?? s.server?.name ?? "your server") : ""));
+  // While group chats are switched off none of them is anywhere in the window: no row, no page, no count.
+  const botGroups = useEngine((s) => (GROUPS_ON ? s.botGroups : NO_GROUPS));
+  const botTasks = useEngine((s) => s.botTasks);
+  const botPlans = useEngine((s) => s.botPlans);
+  // Your servers and the bots on them: one that lives there opens in this window all the same (bots/ServerPage.tsx).
+  const servers = useEngine((s) => s.servers);
+  const serverBots = useEngine((s) => s.serverBots);
   const [view, setViewNow] = useState<View>(readView);
-  /*
-    The bot's or group's chat a switch of place asked for (engine.ts goPlace), read once and taken out of storage so a later reload
-    doesn't open it again. Until it has come in, or its time is up, the window waits for it rather than going Home.
-  */
-  const [placeOpen, setPlaceOpen] = useState<PlaceOpenKept | null>(() => takePlaceOpen(sessionStorage, Date.now()));
   /*
     Where you have been in this window, for Back and Forward (the sidebar's head). Going to another place, or another session, leaves the one you were on behind
     you; a change within a place (Home's project, a session opened beside) does not.
   */
   const trail = useRef<{ back: View[]; forward: View[]; left?: View }>({ back: [], forward: [] });
+  /*
+    The list beside the rail follows the page you open: its own place's, whatever list was open (rail-rules.ts placeOfPage). Only
+    what you open does this. A page that goes by itself (a session deleted elsewhere) leaves the list you are looking at alone.
+  */
+  const follow = (v: View) => {
+    const to = placeOfPage(getFace(), v.kind, botsShown(getState().settings));
+    if (to) setPlace(to);
+    setPop(null);
+  };
   const setView = useCallback((next: View | ((v: View) => View)) => {
+    if (typeof next !== "function") follow(next);
     setViewNow((was) => {
       const v = typeof next === "function" ? next(was) : next;
       const t = trail.current;
@@ -280,9 +299,9 @@ export function App() {
     const s = getState();
     if (v.kind === "session") return s.threads.some((t) => t.id === v.id);
     // A bot you deleted is no place to go back to.
-    if (v.kind === "bot") return s.bots.some((b) => b.id === v.id && !b.retired);
+    if (v.kind === "bot") return s.bots.some((b) => b.id === v.id && !b.retired) || Boolean(whereLives(v.id, s, v.at));
     // Nor is a group you ended.
-    if (v.kind === "group") return s.botGroups.some((g) => g.id === v.id && !g.ended);
+    if (v.kind === "group") return GROUPS_ON && s.botGroups.some((g) => g.id === v.id && !g.ended);
     if (v.kind === "app") return s.addons.some((a) => a.id === v.id && a.panel);
     if (v.kind === "compare") return s.threads.some((t) => t.compare?.id === v.id && !t.archived);
     if (v.kind === "routines") return ROUTINES_ON;
@@ -295,6 +314,7 @@ export function App() {
     if (!v) return;
     to.push(trailed(view));
     setSettings(false);
+    follow(v);
     setViewNow(v);
   };
   const goBack = () => step(trail.current.back, trail.current.forward);
@@ -308,6 +328,9 @@ export function App() {
   };
   // Liner Code or Liner Design: the same sessions under either, remembered per window.
   const face = useFace();
+  // Which list stands beside the rail, and, while the lists are hidden, the one open as a pop-up.
+  const listAt = usePlaceNow();
+  const [pop, setPop] = useState<RailPlace | null>(null);
   const [sidebar, setSidebar] = useState(() => wordRead(localStorage, "lc:sidebar", ["0", "1"], "1") !== "0");
   const [menu, showMenu] = useState(false);
   // Where the keyboard was as ⌘K opened: the menu that had it is gone by the time its Delete ask closes, so the ask hands it back here.
@@ -333,53 +356,15 @@ export function App() {
   const [lastProject, setLastProject] = useState<string | undefined>(() => textRead(localStorage, "lc:project", null) ?? undefined);
 
   useEffect(() => startAgentBrowser(), []);
-  // Files dropped where nothing takes them (the composer, the canvas and the panel take theirs) do nothing: the window never navigates to them.
-  useEffect(() => {
-    const none = (e: DragEvent) => {
-      if (e.defaultPrevented || !e.dataTransfer?.types.includes("Files")) return;
-      e.preventDefault();
-      if (e.type === "dragover") e.dataTransfer.dropEffect = "none";
-    };
-    window.addEventListener("dragover", none);
-    window.addEventListener("drop", none);
-    return () => {
-      window.removeEventListener("dragover", none);
-      window.removeEventListener("drop", none);
-    };
-  }, []);
-  // Settings, Usage, the Library and the pages from the sidebar's foot, fetched while nothing else is going on, a moment after the app is up.
+  useWindowStart();
+  // Settings, Usage, the Library and the pages from the rail's foot, fetched while nothing else is going on, a moment after the app is up.
   useEffect(() => {
     if (!ready || !onboarded) return;
     const idle = (fn: () => void) => (typeof requestIdleCallback === "function" ? requestIdleCallback(fn, { timeout: 4000 }) : window.setTimeout(fn, 0));
-    const t = window.setTimeout(() => idle(() => void Promise.all([SettingsScreen.fetch(), UsageScreen.fetch(), LibraryScreen.fetch(), AddonsScreen.fetch(), AgentScreen.fetch(), InboxScreen.fetch()]).catch(() => {})), 1500);
+    const t = window.setTimeout(() => idle(() => void Promise.all([SettingsScreen.fetch(), UsageScreen.fetch(), LibraryScreen.fetch(), AgentScreen.fetch(), InboxScreen.fetch()]).catch(() => {})), 1500);
     return () => clearTimeout(t);
   }, [ready, onboarded]);
   useEffect(() => startDesigns(), []);
-  useEffect(() => {
-    startEngine();
-    applyLook(readLook());
-    const mq = matchMedia("(prefers-color-scheme: dark)");
-    const follow = () => readLook().theme === "system" && applyLook(readLook());
-    mq.addEventListener("change", follow);
-    // Reduce transparency turned on or off: the see-through window goes solid or comes back (look.ts, lessGlass).
-    const glass = matchMedia("(prefers-reduced-transparency: reduce)");
-    const again = () => applyLook(readLook());
-    glass.addEventListener("change", again);
-    return () => {
-      mq.removeEventListener("change", follow);
-      glass.removeEventListener("change", again);
-    };
-  }, []);
-  // A command with no catch of its own (Pin, Stop, a rename) says when the engine turned it down, rather than nothing happening.
-  useEffect(() => {
-    const on = (e: PromiseRejectionEvent) => {
-      if (!(e.reason instanceof RpcError)) return;
-      e.preventDefault();
-      if (!(e.reason instanceof EngineAway)) toast.error(e.reason.message);
-    };
-    window.addEventListener("unhandledrejection", on);
-    return () => window.removeEventListener("unhandledrejection", on);
-  }, []);
   useEffect(() => keptWrite(sessionStorage, "lc:view", view), [view]);
   useEffect(() => wordWrite(localStorage, "lc:sidebar", sidebar ? "1" : "0"), [sidebar]);
   useEffect(() => {
@@ -401,7 +386,12 @@ export function App() {
   useEffect(() => {
     const onNav = (e: Event) => {
       const detail = (e as CustomEvent<{ securityThreadId?: string }>).detail;
-      if (detail && "securityThreadId" in detail) setSecThreadId(detail.securityThreadId);
+      const to: Face = detail && "securityThreadId" in detail ? "security" : "design";
+      if (to === "security") setSecThreadId(detail.securityThreadId);
+      // A design or a Security page pressed in its list while another face's page shows: that face, with the page asked for. Not when
+      // the event comes by itself (a design that finished opening after you left it): only a press in the list a moment ago goes there.
+      if (getFace() === to) setPop(null);
+      else if (pressedList.current.face === to && Date.now() - pressedList.current.at < PRESS_MS) toFace(to);
       setView((v) => (keptOnFaceChange(v.kind) ? v : { kind: "home" }));
     };
     window.addEventListener("lc:face-nav", onNav);
@@ -434,15 +424,24 @@ export function App() {
   };
   // The bot on screen, and its chat; a bot deleted (here or in another window) hands back to Home, in its place.
   const shownBot = view.kind === "bot" ? bots.find((b) => b.id === view.id && !b.retired) : undefined;
+  // The server it lives on, when it does: its chat is that server's then, and this Mac's copy is from before it moved.
+  const shownOn = view.kind === "bot" ? whereLives(view.id, { bots, servers, serverBots }, view.at) : undefined;
+  useServerBots(shownOn && view.kind === "bot" ? view.id : undefined);
+  // Its server's list isn't in yet as the window opens: it is waited for, a while.
+  const [listsWait, setListsWait] = useState(true);
+  useEffect(() => {
+    if (!ready) return;
+    const t = window.setTimeout(() => setListsWait(false), 5000);
+    return () => clearTimeout(t);
+  }, [ready]);
   const shownChat = shownBot ? chats.find((c) => c.id === shownBot.threadId) : undefined;
   // A bot just made opens before its own event reaches this window: wait for that one rather than send it to Home.
   const madeBot = useRef<string | null>(null);
   useEffect(() => {
-    if (!ready || view.kind !== "bot" || shownBot) return;
+    if (!ready || view.kind !== "bot" || shownBot || shownOn || (view.at && listsWait)) return;
     if (view.id === madeBot.current && !bots.some((b) => b.id === view.id)) return;
-    if (view.id === placeOpen?.id) return;
     setViewNow({ kind: "home" });
-  }, [ready, view, shownBot, bots, placeOpen]);
+  }, [ready, view, shownBot, shownOn, bots, listsWait]);
   // The group chat on screen, and its chat; an ended one (here, by its lead's deletion, in another window) hands back to Home.
   const shownGroup = view.kind === "group" ? botGroups.find((g) => g.id === view.id && !g.ended) : undefined;
   const shownGroupChat = shownGroup ? chats.find((c) => c.id === shownGroup.threadId) : undefined;
@@ -451,27 +450,30 @@ export function App() {
   useEffect(() => {
     if (!ready || view.kind !== "group" || shownGroup) return;
     if (view.id === madeGroup.current && !botGroups.some((g) => g.id === view.id)) return;
-    if (view.id === placeOpen?.id) return;
     setViewNow({ kind: "home" });
-  }, [ready, view, shownGroup, botGroups, placeOpen]);
-  // The chat a switch of place asked for opens as soon as its bot or group is in; past its time the window stays where it is.
+  }, [ready, view, shownGroup, botGroups]);
+  // A bot's chat asked for where it lives (engine.ts goPlace): in this window, whichever computer that is.
   useEffect(() => {
-    if (!placeOpen || !ready) return;
-    if (placeOpenThere(placeOpen, bots, botGroups)) {
-      setPlaceOpen(null);
-      // As any other way of opening a bot: to the Code face, with Settings out of the way.
-      go({ kind: placeOpen.kind, id: placeOpen.id });
-      return;
-    }
-    const t = window.setTimeout(() => setPlaceOpen(null), Math.max(0, placeOpen.until - Date.now()));
-    return () => clearTimeout(t);
-  }, [placeOpen, ready, bots, botGroups]);
+    const on = (e: Event) => {
+      const { place, open } = (e as CustomEvent<{ place: string; open: { kind: "bot" | "group"; id: string } }>).detail;
+      go(open.kind === "group" ? { kind: "group", id: open.id } : { kind: "bot", id: open.id, ...(place ? { at: place } : {}) });
+    };
+    window.addEventListener(GO_PLACE, on);
+    return () => window.removeEventListener(GO_PLACE, on);
+  }, []);
   // Where bots live, from the Bots + and a bot's home line (bots/places-nav.ts); `add` opens it on Add a server.
   const [placesDialog, setPlacesDialog] = useState<{ add?: boolean } | null>(null);
   useEffect(() => {
     const on = (e: Event) => setPlacesDialog({ add: (e as CustomEvent<{ add?: boolean } | undefined>).detail?.add });
     window.addEventListener(PLACES_EVENT, on);
     return () => window.removeEventListener(PLACES_EVENT, on);
+  }, []);
+  // Import bots, from the Bots icon's menu and Search (bots/import-nav.ts).
+  const [importing, setImporting] = useState(false);
+  useEffect(() => {
+    const on = () => setImporting(true);
+    window.addEventListener(IMPORT_EVENT, on);
+    return () => window.removeEventListener(IMPORT_EVENT, on);
   }, []);
   // New bot, and Change on a bot's page, from anywhere (the sidebar's Bots +, Home, ⌘K, the page's Edit).
   const [botDialog, setBotDialog] = useState<{ edit?: string } | null>(null);
@@ -480,6 +482,30 @@ export function App() {
     window.addEventListener("lc:new-bot", on);
     return () => window.removeEventListener("lc:new-bot", on);
   }, []);
+  // With no bot yet, New bot is the first-time page, which wakes your main bot; once there is one, the page gives way to it.
+  const noBots = ready && !liveBots(bots).length;
+  // Where you were as that page opened: Home takes you back there, and the setup waits as you left it.
+  const beforeFirst = useRef<View>({ kind: "home" });
+  const goFirst = () => {
+    if (view.kind !== "firstbot") beforeFirst.current = view;
+    go({ kind: "firstbot" });
+  };
+  useEffect(() => {
+    if (botDialog && !botDialog.edit && noBots) (setBotDialog(null), goFirst());
+  }, [botDialog, noBots]);
+  useEffect(() => {
+    if (view.kind !== "firstbot" || !ready || noBots) return;
+    const main = mainBot(bots);
+    setViewNow(main ? { kind: "bot", id: main.id } : { kind: "home" });
+  }, [view.kind, ready, noBots]);
+  // Bots switched off (Settings › Bots): their list gives way to your sessions, and so does the page that wakes a first one. A bot's own page stays, for one that needs you.
+  const showBots = useEngine((s) => botsShown(s.settings));
+  useLayoutEffect(() => {
+    if (!ready || showBots) return;
+    if (listAt === "bots") setPlace("code");
+    if (pop === "bots") setPop(null);
+    if (view.kind === "firstbot") setViewNow({ kind: "home" });
+  }, [ready, showBots, listAt, pop, view.kind]);
   // A session that went away (removed elsewhere) hands back to the one beside it, or to Home, in its place: Back doesn't lead to it.
   useEffect(() => {
     if (!ready || view.kind !== "session" || current) return;
@@ -497,6 +523,20 @@ export function App() {
   };
 
   /*
+    Goes to a face for something of its own that you opened (a session, a bot, a design, a check), as setFace does, and says the
+    page is chosen already: the effect below then doesn't look for the other face's view of what was on screen, which would take
+    you from what you pressed to that.
+  */
+  const chosen = useRef(false);
+  const toFace = (to: Face) => {
+    if (getFace() !== to) chosen.current = true;
+    setFace(to);
+    setPop(null);
+  };
+  // The last press in Design's or Security's list, for the page it asks for a moment later (lc:face-nav above).
+  const pressedList = useRef<{ face: Face | null; at: number }>({ face: null, at: 0 });
+  const pressIn = (at: Face) => () => void (pressedList.current = { face: at, at: Date.now() });
+  /*
     The two faces of the same work. Design from a session begun from a design (Thread.design) shows
     that design's tab; from another session, its folder's latest design file with that session, as
     before; from anywhere else, the tab Liner Design last showed. Code from a design's tab shows its
@@ -510,7 +550,9 @@ export function App() {
   useEffect(() => {
     const was = lastFace.current;
     lastFace.current = face;
-    if (was === face || !ready) return;
+    const picked = chosen.current;
+    chosen.current = false;
+    if (was === face || !ready || picked) return;
     // A page that belongs to no face (Add-ons, Usage, the Library, an app) is left behind with the face it was opened from.
     if (!keptOnFaceChange(view.kind)) setView({ kind: "home" });
     // Liner Security has its own pages and sessions: going to it or leaving it makes nothing and opens nothing of Design's.
@@ -563,29 +605,36 @@ export function App() {
     } else if (!faceKept() && openIn === "security") setFace("security");
   }, [ready]);
 
-  // The Dock says how many sessions need you, as the sidebar's pill counts them (statusKind: asking you something;
+  // The Dock says how many sessions need you, as the rail's dot counts them (statusKind: asking you something;
   // a finished one you haven't read is news, not a need); notifications say which, while you're elsewhere. Pinned ones too,
-  // and Liner Security's, which the pill leaves out.
+  // and Liner Security's, which the rail's dot leaves out.
   // A bot whose chat asks you counts once, as a session that asks does.
   // A group chat whose lead asks you counts too, once.
-  const askingBots = chats.filter((c) => botAsks(c) && (bots.some((b) => b.threadId === c.id && !b.retired) || botGroups.some((g) => g.threadId === c.id && !g.ended)));
+  const botTalks = useEngine((s) => s.botTalks);
+  const botRoutines = useEngine((s) => s.botRoutines);
+  const askingBots = askingChats(chats, bots, botGroups, botTasks, botPlans, { talks: botTalks, routines: botRoutines });
   const needs = threads.filter((t) => statusKind(t) === "needs").length + askingBots.length;
   useEffect(() => bridge.badge(badgeOn ? needs : 0), [needs, badgeOn]);
-  // The hidden sidebar's dot and its "N need you" stand in for the sidebar's pill, so they count what it counts: open work that needs you.
-  const pillNeeds = threads.filter((t) => openWork(t) && statusKind(t) === "needs").length;
+  // The rail's amber dot on Inbox, and its words: the count of Inbox's own Needs you tab, so the two never disagree (inbox-list.ts).
+  const there = useThere();
+  const railNeeds = useMemo(() => countNeedsYou({ threads, chats, bots, botTasks, botPlans, botTalks, botRoutines, botGroups, there }), [threads, chats, bots, botTasks, botPlans, botTalks, botRoutines, botGroups, there]);
+  // What finished and you haven't opened, for the blue dots on Home and Bots.
+  const railDone = useMemo(() => placeNews({ threads, chats, bots, there, asking: new Set(askingBots.map((c) => c.id)) }), [threads, chats, bots, there, needs]);
   // The menu bar item says the same, with which sessions, while the window is out of sight.
   const menuBar = useEngine((s) => s.settings.menuBar !== false);
   const live = threads.filter((t) => !t.archived && !t.routine);
+  // A saved group's chat that asked something as groups went off waits for nobody: it holds up no quit.
+  const talks = GROUPS_ON ? chats : chats.filter((t) => !t.room && !t.seat);
   const traySay = JSON.stringify({
     show: menuBar,
     working: live.filter((t) => t.status === "running" || t.agentsAtWork).map((t) => ({ id: t.id, title: t.title })),
-    needs: [...live.filter((t) => statusKind(t) === "needs"), ...askingBots].map((t) => ({ id: t.id, title: t.title, waiting: t.status === "waiting" && !reviewHeld(t) })),
+    needs: [...live.filter((t) => statusKind(t) === "needs"), ...askingBots].map((t) => ({ id: t.id, title: t.title, waiting: (t.status === "waiting" && !reviewHeld(t)) || askingBots.includes(t) })),
     // Every turn going, routines' and side chats' too: ⌘Q asks first while there are any.
     // Agents in the background count: quitting ends them.
     // Another computer's sessions (mirrors) aren't: quitting here ends nothing of theirs.
-    running: [...threads, ...sides, ...chats].filter((t) => !t.archived && !t.remote && (t.status === "running" || t.agentsAtWork)).length,
+    running: [...threads, ...sides, ...talks].filter((t) => !t.archived && !t.remote && (t.status === "running" || t.agentsAtWork)).length,
     // Every session waiting on you, the same ones: ⌘Q asks first for those whose request still holds a turn open (the shell looks).
-    asking: [...threads, ...sides, ...chats].filter((t) => !t.archived && !t.remote && t.status === "waiting" && !reviewHeld(t) && !t.agentsAtWork).map((t) => t.id),
+    asking: [...threads, ...sides, ...talks].filter((t) => !t.archived && !t.remote && t.status === "waiting" && !reviewHeld(t) && !t.agentsAtWork).map((t) => t.id),
   });
   useEffect(() => bridge.status(JSON.parse(traySay)), [traySay]);
   useEffect(() => {
@@ -623,7 +672,8 @@ export function App() {
   useEffect(() => {
     const on = () => {
       setSettings(false);
-      if (getFace() !== "code") setFace("code");
+      if (getFace() !== "code") toFace("code");
+      setPlace("code");
       setView((v) => (v.kind === "home" ? v : { kind: "home" }));
     };
     window.addEventListener("lc:behind-home", on);
@@ -639,31 +689,38 @@ export function App() {
     if (v.kind === "session") {
       // A bot's chat (a notification, ⌘K, the tray, the next that needs you) opens its bot.
       const chat = getState().chats.find((x) => x.id === v.id);
+      // Nothing opens a group while they are switched off: an old notice of one leads Home.
+      if ((chat?.room || chat?.seat) && !GROUPS_ON) return go({ kind: "home" });
       // A group's chat (it has `bot` too, its lead) opens the group, not the lead's own chat.
       if (chat?.room) {
-        if (getFace() !== "code") setFace("code");
+        if (getFace() !== "code") toFace("code");
         return setView({ kind: "group", id: chat.room });
       }
       // A member's seat in a group (it has `bot` too, the member) is never opened: the group it speaks in is.
       if (chat?.seat) {
-        if (getFace() !== "code") setFace("code");
+        if (getFace() !== "code") toFace("code");
         return setView({ kind: "group", id: chat.seat });
       }
       if (chat?.bot) {
-        if (getFace() !== "code") setFace("code");
+        if (getFace() !== "code") toFace("code");
         return setView({ kind: "bot", id: chat.bot });
       }
       const t = getState().threads.find((x) => x.id === v.id);
+      // The chat of a bot that lives on a server and that this Mac never had (a notice that it asks you).
+      const far = !t && !chat && thereOnly(getState()).find((b) => b.threadId === v.id);
+      if (far) return go({ kind: "bot", id: far.id, at: far.lives!.on });
       if (t?.security) {
-        if (getFace() !== "security") setFace("security");
+        if (getFace() !== "security") toFace("security");
         void import("./security/store").then((m) => m.goSecurity({ kind: "scan", threadId: t.id }));
         return;
       }
-      if (t && getFace() !== "code") setFace("code");
+      if (t && getFace() !== "code") toFace("code");
     }
     // A bot lives in Code: opened from Design or Security (⌘K, the tray, a notification), it switches there as a session does.
-    if (v.kind === "bot" && getFace() !== "code") setFace("code");
-    if (v.kind === "group" && getFace() !== "code") setFace("code");
+    if (v.kind === "bot" && getFace() !== "code") toFace("code");
+    if (v.kind === "group" && getFace() !== "code") toFace("code");
+    // Liner Code's Home (a new session, one in a project) from another face: its own page, not that face's first one.
+    if (v.kind === "home" && getFace() !== "code") toFace("code");
     setView(v);
   };
   const openSession = (id: string, tab?: Tab) => {
@@ -696,6 +753,8 @@ export function App() {
       const t = d.threadId ? getState().threads.find((x) => x.id === d.threadId) : undefined;
       if (t && d.file) openDesignTab({ projectId: t.projectId, file: d.file, threadId: t.id });
       if (d.threadId) openSession(d.threadId);
+      // openSession chose Liner Code for it: this is that session's design, so the way there is Design's own again.
+      chosen.current = lastFace.current !== "design" && Boolean(t && d.file);
       setFace("design");
     };
     window.addEventListener("lc:open-app", app);
@@ -724,8 +783,14 @@ export function App() {
     libraryBack.current = view;
     go({ kind: "library", at: Date.now() });
   };
-  const leaveLibrary = () => go(libraryBack.current);
-  // The usage ring's pop-up at the sidebar's foot opens Usage and cost (UsageRing.tsx).
+  /** Its Add-ons half: your menu's Add-ons and ⌘K's. Drawn anew, so a press there from an add-on's own page comes back to the list. */
+  const showAddons = () => {
+    if (view.kind !== "library") libraryBack.current = view;
+    go({ kind: "library", part: "addons", at: Date.now() });
+  };
+  // Not through go: the Home it may lead back to is Liner Design's or Security's own first page, when it was opened from there.
+  const leaveLibrary = () => (setSettings(false), setView(libraryBack.current));
+  // The usage pie's pop-up in the rail opens Usage and cost (UsageRing.tsx).
   const goRef = useRef(go);
   goRef.current = go;
   useEffect(() => {
@@ -737,38 +802,35 @@ export function App() {
   const openRun = (run: RoutineRun) => (!ROUTINES_ON ? run.threadId && openSession(run.threadId) : run.threadId ? openSession(run.threadId, `run:${run.id}`) : go({ kind: "routines" }));
   const editRoutine = (id?: string, projectId?: string) => go({ kind: "routine", id, projectId: projectId ?? (here?.projectId || lastProject), back: view.kind === "routine" ? undefined : view });
   const newSession = (projectId?: string) => {
-    if (getFace() !== "code") setFace("code");
     go({ kind: "home", projectId: projectId ?? (here?.projectId || lastProject) });
   };
   const addProject = () => void bridge.pickFolder().then((p) => (p ? rpc("project.add", { path: p }).then((x) => go({ kind: "home", projectId: x.id })) : undefined)).catch((e: Error) => toast.error(e.message));
-  // Create your add-on (the sidebar's Add-ons menu, the Add-ons page): a new task in Workshop, in the
+  // Create your add-on (the Add-ons page): a new task in Workshop, in the
   // project New session would pick (Scratch when there's none), with an ask written in the
   // box and not sent, so you go on to say what it should be.
   const createAddon = async () => {
     try {
       const have = (id?: string) => (id && projects.some((p) => p.id === id && isOwnProject(p)) ? id : undefined);
       const projectId = have(here?.projectId) ?? have(lastProject) ?? projects.find((p) => p.agent !== "demo" && isOwnProject(p))?.id ?? (await rpc("project.scratch", {})).id;
-      setView({ kind: "home", projectId, mode: "creator", prompt: { text: CREATE_ADDON_ASK, at: Date.now() } });
+      go({ kind: "home", projectId, mode: "creator", prompt: { text: CREATE_ADDON_ASK, at: Date.now() } });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : String(e));
     }
   };
 
-  /** The rows as the active sidebar shows them, top to bottom: ⌘1 to ⌘9 and "next that needs you" go by it. */
-  const sidebarRows = () => [...document.querySelectorAll<HTMLElement>(".lc-side [data-row]")];
-  const sidebarOrder = () => sidebarRows().map((r) => r.dataset.row ?? "");
-  // The next session that waits on you, down the sidebar from the one that's open, round to the top.
+  /** The open list's rows, top to bottom (never those of a list that only floats): ⌘1 to ⌘9 open them, and "next that needs you" goes by them. */
+  const sidebarRows = () => [...document.querySelectorAll<HTMLElement>(".lc-list :is([data-row], [data-bot], [data-group])")];
+  // The next session or bot that waits on you: down the open list from the one on screen, then the rest, newest first, round to the top.
   const nextNeeds = () => {
-    const order = sidebarOrder();
-    const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length);
-    // From the side your keys are in, beside another session.
-    const from = here ? rank(here.id) : -1;
-    const needs = [...threads.filter((t) => t.id !== here?.id && needsYou(t)), ...askingBots.filter((c) => c.id !== shownChat?.id)].sort((a, b) => rank(a.id) - rank(b.id));
-    const next = needs.find((t) => rank(t.id) > from) ?? needs[0];
+    const chatOf = (r: HTMLElement) => r.dataset.row ?? bots.find((b) => b.id === r.dataset.bot)?.threadId ?? botGroups.find((g) => g.id === r.dataset.group)?.threadId ?? "";
+    const at = shownChat?.id ?? shownGroupChat?.id ?? here?.id;
+    const waits = [...threads.filter((t) => needsYou(t)), ...askingBots];
+    const rest = [...threads.filter((t) => !t.archived), ...askingBots].sort((a, b) => b.updatedAt - a.updatedAt).map((t) => t.id);
+    const next = nextNeeding([...sidebarRows().map(chatOf), ...rest], waits.map((t) => t.id), at);
     if (next) {
       setSettings(false);
-      openSession(next.id);
-    } else toast(here && needsYou(here) ? "Nothing else needs you" : "Nothing needs you", { duration: 2500 });
+      openSession(next);
+    } else toast(waits.length ? "Nothing else needs you" : "Nothing needs you", { duration: 2500 });
   };
   /** Opens a surface in the open session's panel, or in its kept panel for when it opens; the Terminal, in its bottom panel. */
   const showSurface = (id: string, tab: SurfaceId) => {
@@ -777,6 +839,15 @@ export function App() {
     // Linked pull requests is Pull request with its picker open, which it takes as it shows (pr-pick.ts).
     else if (tab === "linked") (askPicker(id), openSession(id, "pr"));
     else openSession(id, tab);
+  };
+  /** A file found by the search, in the Files of a session of its project (search-rules.ts sessionFor); a project with no session shows it in its folder. */
+  const openFile = (projectId: string, path: string) => {
+    const t = sessionFor(projectId, threads, here?.id);
+    const p = projects.find((x) => x.id === projectId);
+    if (!t) return p && bridge.reveal(`${p.path}/${path}`);
+    revealFile(t.id, { path });
+    if (view.kind !== "session" || face !== "code" || !openSurface(t.id, "files")) openSession(t.id, "files");
+    else setSettings(false);
   };
   /*
     The title's ··· "Open another session beside it": ⌘K, with the sessions to pick from. The one
@@ -799,11 +870,8 @@ export function App() {
     (useSteady: it calls the latest), so Session and Settings, which are memoised, redraw only for
     their own news. Each side of Open beside has its own, reading which session is on it as it's pressed.
   */
+  // The window's own buttons stand in a page's top row while the list is hidden (Sidebar.tsx), so no page draws a way to show it: each is told it shows.
   const showSidebar = useCallback(() => setSidebar(true), []);
-  // What the header keeps while the sidebar is hidden: the face's New as ⌘N makes it, Search as ⌘K opens it, and the pill's count of what needs you.
-  const hiddenNew = useSteady(() => run("new"));
-  const hiddenSearch = useSteady(() => (setBesideOf(null), setMenu(true)));
-  const hiddenBar = useMemo<SidebarHiddenBar>(() => ({ face, needs: pillNeeds, onNew: hiddenNew, onSearch: hiddenSearch }), [face, pillNeeds, hiddenNew, hiddenSearch]);
   const newAgent = useCallback(() => setAgentDialog({ open: true }), []);
   const closeSettings = useCallback(() => setSettings(false), []);
   const settingsLife = usePresence(settings, MOTION.sheetOut);
@@ -823,13 +891,41 @@ export function App() {
       () => toast.error(`Couldn't copy ${what}`),
     );
 
+  /** The card on top of each list, and ⌘N: a session on Home; New bot; Liner Design's first page, where you say what to draw; Liner Security's Start a scan. */
+  const newThing = (at: RailPlace) => {
+    setSettings(false);
+    if (at === "code") return newSession();
+    if (at === "bots") return setPop(null), setBotDialog({});
+    toFace(at);
+    if (at === "design") openLibrary("top");
+    else void import("./security/store").then((m) => m.goSecurity({ kind: "start" }));
+  };
+  /**
+    An icon of the rail: its list, and the page stays. Hidden, that list as a pop-up, and the same icon again closes it. With no
+    bot yet, Bots has the page that wakes your main one with its list, and Home goes back from that page to where you were.
+  */
+  const openPlace = (at: RailPlace) => {
+    if (at === "bots" && noBots && view.kind !== "firstbot") return sidebar && setPlace(at), goFirst();
+    if (sidebar) setPlace(at);
+    else setPop((was) => (was === at ? null : at));
+    if (at === "code" && sidebar && view.kind === "firstbot") leaveFirst();
+  };
+  const leaveFirst = () => {
+    const v = beforeFirst.current;
+    // Home is your sessions: a page of another place that was up before gives way to New session.
+    go(stillThere(v) && v.kind !== "firstbot" && getFace() === "code" ? v : { kind: "home" });
+    setPlace("code");
+  };
+  const onNewGroup = () => go({ kind: "home", group: Date.now() });
+  const toggleList = () => (setPop(null), setSidebar((s) => !s));
+
   // Menu-bar commands from the shell, and the same commands from their keys.
   const run = (name: string) => {
     // Nothing of the window's while first run is up, or under a dialog that has the keyboard (⌘K toggles itself; a menu-bar item naming a session still opens it).
     if (!getState().settings.onboarded) return;
     if (hasOpenModal() && name !== "commands" && name !== "updates" && !name.startsWith("open:")) return;
-    // ⌘N: the face's row 1 (board 6, FACES-20): Design Home while Liner Design shows, where you say what to draw; Start a scan in Liner Security; in Liner Code, a new session as ever.
-    if (name === "new") getFace() === "design" ? (setSettings(false), openLibrary("top")) : getFace() === "security" ? void import("./security/store").then((m) => m.goSecurity({ kind: "start" })) : newSession();
+    // ⌘N makes the open list's own thing, as the card on top of it does.
+    if (name === "new") newThing(pop ?? getPlace());
     else if (name === "commands") {
       if (!menu) setBesideOf(null);
       setMenu(!menu);
@@ -845,9 +941,13 @@ export function App() {
       const t = designShown ? currentTab() : undefined;
       if (t) void import("./design/Tabs").then((m) => m.close(tabKey(t)));
     }
-    else if (name === "sidebar") setSidebar((s) => !s);
+    else if (name === "sidebar") toggleList();
     else if (name === "usage") go({ kind: "usage" });
     else if (name === "library") view.kind === "library" && !settings ? leaveLibrary() : showLibrary();
+    // From a bot's own window, which has no pages (bots/BotWindow.tsx).
+    else if (name.startsWith("settings:")) window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: name.slice(9) }));
+    else if (name === "new-bot") setBotDialog({});
+    else if (name === "places" || name === "places-add") setPlacesDialog({ add: name === "places-add" });
     else if (name === "open-project") addProject();
     else if (name === "next-needs") nextNeeds();
     else if (name === "focus.next") moveFocus(1, sideEl());
@@ -870,28 +970,32 @@ export function App() {
         e.preventDefault();
         return toggleFace();
       }
+      if (is(e, "pause-bots") && getState().settings.onboarded && !hasOpenModal()) {
+        e.preventDefault();
+        return togglePauseAll();
+      }
       const name = pressed(e, MENU_COMMANDS);
       if (name) {
         e.preventDefault();
         return runRef.current(name);
       }
-      // ⌘1 to ⌘9 open the items down the sidebar, unless something inside (a model picker's ⌘1–9) took the press or an overlay has the keyboard.
+      // ⌘1 to ⌘9 open the rows down the open list, unless something inside (a model picker's ⌘1–9) took the press or an overlay has the keyboard.
       const n = [1, 2, 3, 4, 5, 6, 7, 8, 9].find((k) => matches(e, `mod+${k}`));
       if (!n || e.defaultPrevented || hasOpenModal()) return;
       e.preventDefault();
       const row = sidebarRows()[n - 1];
       if (!row) return;
-      // Many bots over the list can push the row out of sight: it comes into view as it opens.
+      // A long list can have it out of sight: it comes into view as it opens.
       row.scrollIntoView({ block: "nearest" });
-      // A design's row opens it as a press on it does: one with no tab yet gets one (design/Drawer.tsx).
-      if (row.dataset.designTab) (row.querySelector<HTMLElement>(".lc-sb-ln-p") ?? row).click();
+      // A design's row, a bot's and a group's open as a press on them does: a design with no tab yet gets one (design/Drawer.tsx), a bot on a server opens there.
+      if (row.dataset.designTab || row.dataset.bot || row.dataset.group) row.click();
       else if (row.dataset.row) runRef.current(`open:${row.dataset.row}`);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  // Held alone, ⌘ shows ⌘1 to ⌘9 on the rows they open; not over an overlay or in a terminal, where the keys aren't the sidebar's.
-  useEffect(() => watchJumpHints({ mac: os.macKeys, rows: sidebarRows, label: (n) => os.keys(`mod+${n}`), blocked: () => hasOpenModal() || Boolean(document.activeElement?.closest(".xterm")) }), []);
+  // Held alone, ⌘ shows ⌘1 to ⌘9 on the rows they open and the keys of the card, Hide, Search and Settings on their buttons; not over an overlay or in a terminal, where the keys aren't the window's.
+  useEffect(() => watchJumpHints({ mac: os.macKeys, rows: sidebarRows, label: (n) => os.keys(`mod+${n}`), named: hintKeys, blocked: () => hasOpenModal() || Boolean(document.activeElement?.closest(".xterm")) }), []);
   // F6 goes back to where you last were in each area.
   useEffect(() => {
     const on = (e: FocusEvent) => {
@@ -902,123 +1006,43 @@ export function App() {
     return () => document.removeEventListener("focusin", on);
   }, []);
 
-  // What the ⌘K field holds, for finding words inside messages (the menu keeps its query to itself).
-  const [asked, setAsked] = useState("");
-  useEffect(() => {
-    if (!menu) return setAsked("");
-    const on = (e: Event) => {
-      const el = e.target;
-      if (!(el instanceof HTMLInputElement) || !el.classList.contains("l-cmd__input")) return;
-      // A page of its own (Permissions) searches only its own items.
-      setAsked(document.querySelector(".l-cmd__crumb") ? "" : el.value.trim());
-    };
-    // Heard as the event bubbles out, after the menu's own onChange. Caught on the way in (capture),
-    // this set state before React's listener ran: App re-rendered in between, the field was put back
-    // to the menu's old query, and every keystroke but the last was lost.
-    document.addEventListener("input", on);
-    return () => document.removeEventListener("input", on);
-  }, [menu]);
-  /*
-    The menu keeps its pages to itself as well. A page opening or closing (its crumb coming or going) clears the field with no
-    input heard, so what it holds is read again then.
-  */
-  useEffect(() => {
-    if (!menu) return;
-    const panel = document.querySelector<HTMLElement>(".l-cmd .l-cmd__panel");
-    const field = panel?.querySelector(".l-cmd__field");
-    if (!panel || !field) return;
-    const mo = new MutationObserver(() => {
-      setAsked(field.querySelector(".l-cmd__crumb") ? "" : (field.querySelector<HTMLInputElement>(".l-cmd__input")?.value.trim() ?? ""));
-    });
-    mo.observe(field, { childList: true });
-    return () => mo.disconnect();
-  }, [menu]);
-  // Timelines already loaded answer at once; the engine's search over every session follows,
-  // a moment after you stop typing, one hit a session.
-  const [found, setFound] = useState<Hit[]>([]);
-  useEffect(() => {
-    const q = asked.toLowerCase();
-    if (q.length < 3) return setFound([]);
-    const open = new Map(threads.filter((t) => !t.archived).map((t) => [t.id, t.title]));
-    const now = new Map<string, Hit>();
-    for (const [id, list] of Object.entries(getState().items)) {
-      const title = open.get(id);
-      if (title === undefined) continue;
-      for (let i = list.length - 1; i >= 0; i--) {
-        const it = list[i];
-        if ((it.kind === "user" || it.kind === "text") && it.text.toLowerCase().includes(q)) {
-          now.set(id, { threadId: id, title, snippet: around(it.text, q) });
-          break;
-        }
-      }
-      if (now.size === 10) break;
-    }
-    setFound([...now.values()]);
-    if (now.size === 10) return;
-    let live = true;
-    const timer = setTimeout(() => {
-      void Promise.all(projects.map((p) => rpc("sessions.search", { projectId: p.id, query: asked }).catch(() => []))).then((all) => {
-        if (!live) return;
-        for (const h of all.flat()) if (open.has(h.threadId) && !now.has(h.threadId)) now.set(h.threadId, { threadId: h.threadId, title: h.title, snippet: around(h.snippet, q) });
-        setFound([...now.values()].slice(0, 10));
-      });
-    }, 220);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [asked]);
-  // Your shortcuts: the keymap reads them, and the Mac app's menu takes the same keys.
-  const keybindings = useEngine((s) => s.settings.keybindings);
-  const [keysSeen, setKeysSeen] = useState(0);
-  useEffect(() => {
-    setBindings(keybindings);
-    bridge.setMenuKeys(menuKeys());
-    setKeysSeen((n) => n + 1);
-  }, [JSON.stringify(keybindings ?? [])]);
+  const keysSeen = useKeyBindings();
 
   /*
     Built while ⌘K is open (and kept as it was while it closes): shut, a session's news doesn't
     rebuild up to 200 rows nobody sees. `whileOpen` stands each input in for nothing while it's shut.
   */
-  const lastCommands = useRef<CommandItem[]>([]);
+  const lastCommands = useRef<SearchItem[]>([]);
   const whileOpen = <T,>(x: T) => (menu ? x : null);
-  // A session among the results reads as its row does (SideList.tsx): the state mark in its model's colour, the title, then where it is and the time since it last did something. Who works on it is still found by its name.
-  const sessionPick = (t: Thread) => {
-    const ref = threadModel(t, agents, providers);
-    return {
-      label: t.title || "New session",
-      // What its row in the sidebar stands on: its state mark, or a quiet row's dot or ring (SideList.tsx SessionMark).
-      icon: <SessionMark t={t} brand={ref ? markOf(ref) : undefined} />,
-      hint: [projects.find((p) => p.id === t.projectId)?.name, ago(t.updatedAt)].filter(Boolean).join(" · "),
-      keywords: [agentOf(t.agent, agents, providers).name],
-    };
-  };
-  const commands = useMemo<CommandItem[]>(() => {
+  const pauseMenu = usePauseMenu();
+  const commands = useMemo<SearchItem[]>(() => {
     if (!menu) return lastCommands.current;
-    const items: CommandItem[] = [
-      // "New", as the sidebar's button and the page it opens are named; a project's own row below keeps "New chat in …".
-      { id: "new", label: "New", group: "Actions", icon: <I.compose size={16} />, keywords: ["new chat", "new session", "code session"], shortcut: shortcutOf("new"), onSelect: () => newSession() },
-      { id: "next-needs", label: "Next session that needs you", group: "Actions", icon: <I.bell size={16} />, keywords: ["waiting", "jump"], shortcut: shortcutOf("next-needs"), onSelect: nextNeeds },
-      { id: "library", label: "Library", group: "Actions", icon: <I.library size={16} />, keywords: ["made", "apps", "pages", "designs", "documents", "pictures", "files"], shortcut: shortcutOf("library"), onSelect: showLibrary },
-      { id: "usage", label: "Usage and cost", group: "Actions", icon: <I.usage size={16} />, onSelect: () => go({ kind: "usage" }) },
-      { id: "inbox", label: "Inbox", group: "Actions", icon: <I.inbox size={16} />, keywords: ["pr", "pull request", "issue", "review", "github", "linear", "merge", "bug"], onSelect: () => go({ kind: "inbox" }) },
+    const items: SearchItem[] = [
+      // "New session", as the card on top of the list says; a project's own row below names the project.
+      { id: "new", label: "New session", group: "Do", icon: <I.compose size={16} />, keywords: ["new chat", "new", "code session"], shortcut: shortcutOf("new"), onSelect: () => newSession() },
+      { id: "next-needs", label: "Next session that needs you", group: "Do", icon: <I.bell size={16} />, keywords: ["waiting", "jump"], shortcut: shortcutOf("next-needs"), onSelect: nextNeeds },
+      { id: "library", label: "Library", group: "Do", icon: <I.library size={16} />, keywords: ["made", "apps", "pages", "designs", "documents", "pictures", "files"], shortcut: shortcutOf("library"), onSelect: showLibrary },
+      { id: "addons", label: "Add-ons", group: "Do", icon: <I.puzzle size={16} />, keywords: ["connections", "panels", "apps", "plugins"], onSelect: showAddons },
+      { id: "usage", label: "Usage and cost", group: "Do", icon: <I.usage size={16} />, onSelect: () => go({ kind: "usage" }) },
+      { id: "inbox", label: "Inbox", group: "Do", icon: <I.inbox size={16} />, keywords: ["pr", "pull request", "issue", "review", "github", "linear", "merge", "bug"], onSelect: () => go({ kind: "inbox" }) },
       // Direct face switch commands, with ⌥⌘E shown on the next face in cycle.
-      ...(face !== "code" ? [{ id: "face-code", label: "Switch to Liner Code", group: "Actions", icon: <I.code size={16} />, keywords: ["code", "sessions", "face"], shortcut: face === "security" ? shortcutOf("face") : undefined, onSelect: () => setFace("code") }] : []),
-      ...(face !== "design" ? [{ id: "face-design", label: "Switch to Liner Design", group: "Actions", icon: <I.edit size={16} />, keywords: ["design", "canvas", "face"], shortcut: face === "code" ? shortcutOf("face") : undefined, onSelect: () => setFace("design") }] : []),
-      ...(face !== "security" ? [{ id: "face-security", label: "Switch to Liner Security", group: "Actions", icon: <I.shield size={16} />, keywords: ["security", "scan", "findings", "face"], shortcut: face === "design" ? shortcutOf("face") : undefined, onSelect: () => setFace("security") }] : []),
+      ...(face !== "code" ? [{ id: "face-code", label: "Switch to Liner Code", group: "Do", icon: <I.code size={16} />, keywords: ["code", "sessions", "face"], shortcut: face === "security" ? shortcutOf("face") : undefined, onSelect: () => setFace("code") }] : []),
+      ...(face !== "design" ? [{ id: "face-design", label: "Switch to Liner Design", group: "Do", icon: <I.edit size={16} />, keywords: ["design", "canvas", "face"], shortcut: face === "code" ? shortcutOf("face") : undefined, onSelect: () => setFace("design") }] : []),
+      ...(face !== "security" ? [{ id: "face-security", label: "Switch to Liner Security", group: "Do", icon: <I.shield size={16} />, keywords: ["security", "scan", "findings", "face"], shortcut: face === "design" ? shortcutOf("face") : undefined, onSelect: () => setFace("security") }] : []),
       ...(ROUTINES_ON
         ? [
-            { id: "routines", label: "Routines", group: "Actions", icon: <I.routines size={16} />, keywords: ["automation", "schedule", "webhook"], onSelect: () => go({ kind: "routines" }) },
-            { id: "routine-new", label: "New routine", group: "Actions", icon: <I.plus size={16} />, onSelect: () => editRoutine() },
+            { id: "routines", label: "Routines", group: "Do", icon: <I.routines size={16} />, keywords: ["automation", "schedule", "webhook"], onSelect: () => go({ kind: "routines" }) },
+            { id: "routine-new", label: "New routine", group: "Do", icon: <I.plus size={16} />, onSelect: () => editRoutine() },
           ]
         : []),
-      { id: "settings", label: "Settings", group: "Actions", icon: <I.settings size={16} />, shortcut: shortcutOf("settings"), onSelect: () => setSettings(true) },
-      { id: "sidebar", label: sidebar ? "Hide the sidebar" : "Show the sidebar", group: "Actions", icon: <I.sidebar size={16} />, shortcut: shortcutOf("sidebar"), onSelect: () => setSidebar((s) => !s) },
-      { id: "agent", label: "New agent", group: "Actions", icon: <I.plus size={16} />, onSelect: () => setAgentDialog({ open: true }) },
-      { id: "project", label: "Add a project", group: "Actions", icon: <I.folder size={16} />, onSelect: addProject },
-      // Last in Actions, so nothing moves for someone with no bot.
-      { id: "new-bot", label: "New bot", group: "Actions", icon: <I.robot size={16} />, keywords: ["bot", "make a bot"], onSelect: () => setBotDialog({}) },
+      { id: "settings", label: "Settings", group: "Do", icon: <I.settings size={16} />, shortcut: shortcutOf("settings"), onSelect: () => setSettings(true) },
+      { id: "sidebar", label: sidebar ? "Hide the sidebar" : "Show the sidebar", group: "Do", icon: <I.sidebar size={16} />, shortcut: shortcutOf("sidebar"), onSelect: toggleList },
+      { id: "agent", label: "New agent", group: "Do", icon: <I.plus size={16} />, onSelect: () => setAgentDialog({ open: true }) },
+      { id: "project", label: "Add a project", group: "Do", icon: <I.folder size={16} />, onSelect: addProject },
+      // Last in Do, so nothing moves for someone with no bot; with bots switched off only Pause all bots is left.
+      ...(showBots ? [{ id: "new-bot", label: "New bot", group: "Do", icon: <I.robot size={16} />, keywords: ["bot", "make a bot"], onSelect: () => setBotDialog({}) }] : []),
+      // The Bots icon's right-click menu, whole.
+      ...botsMenu({ bots: liveBots(bots).length, shown: showBots, pause: pauseMenu, onNewGroup }).map(({ parts: _parts, note: _note, keys, onPick, ...x }) => ({ ...x, group: "Do", ...(x.id === "pause-bots" ? { care: true as const } : {}), shortcut: keys ? shortcutOf(keys) : undefined, onSelect: onPick })),
     ];
     if (here) {
       const branch = here.worktree?.branch ?? projects.find((p) => p.id === here.projectId)?.branch;
@@ -1030,14 +1054,16 @@ export function App() {
         ...(branch ? [{ id: "copy-branch", label: "Copy branch name", group: "This session", hint: branch, icon: <I.branch size={16} />, onSelect: () => copy(branch, "the branch name") }] : []),
         { id: "copy-id", label: "Copy session id", group: "This session", hint: here.id, icon: <I.copy size={16} />, onSelect: () => copy(here.id, "the session id") },
         // A session's own rows in the words and order of its row menu in the sidebar (board RowMenu, row-menu.ts): Pin, Mark unread, Settle; Open beside, Export as Markdown; Stop it while it works, Archive.
-        { id: "pin", label: here.pinned ? "Unpin" : "Pin", group: "This session", icon: <I.pin size={16} />, onSelect: () => void rpc("thread.update", { id: here.id, pinned: !here.pinned }) },
-        { id: "unread", label: unreadRow(here).title, group: "This session", icon: <I.bell size={16} />, onSelect: () => (markUnread(here.id, unreadRow(here).unread), void rpc("thread.update", { id: here.id, unread: unreadRow(here).unread })) },
-        { id: "settle", label: "Settle", group: "This session", keywords: ["done"], icon: <I.settle size={16} />, onSelect: () => void rpc("thread.update", { id: here.id, done: true, unread: false }) },
+        // `care`: it changes something, so the search puts it after the rows that only open one, and Enter runs it only once you moved to it.
+        { id: "pin", label: here.pinned ? "Unpin" : "Pin", group: "This session", care: true, icon: <I.pin size={16} />, onSelect: () => void rpc("thread.update", { id: here.id, pinned: !here.pinned }) },
+        { id: "unread", label: unreadRow(here).title, group: "This session", care: true, icon: <I.bell size={16} />, onSelect: () => (markUnread(here.id, unreadRow(here).unread), void rpc("thread.update", { id: here.id, unread: unreadRow(here).unread })) },
+        { id: "settle", label: "Settle", group: "This session", care: true, keywords: ["done"], icon: <I.settle size={16} />, onSelect: () => void rpc("thread.update", { id: here.id, done: true, unread: false }) },
         { id: "beside", label: "Open beside", group: "This session", keywords: ["split", "two sessions"], icon: <I.split size={16} />, keepOpen: true, onSelect: () => setBesideOf(besideSideOf(besideThread?.id, sideFocus)) },
         {
           id: "export",
           label: "Export as Markdown",
           group: "This session",
+          care: true,
           hint: "Saved in Downloads",
           icon: <I.download size={16} />,
           onSelect: () =>
@@ -1046,12 +1072,13 @@ export function App() {
               (e: Error) => toast.error(e.message),
             ),
         },
-        ...(stopShows(here) ? [{ id: "stop", label: "Stop it", group: "This session", keywords: ["cancel", "interrupt", "stop this session"], icon: <I.stop size={16} />, onSelect: () => void rpc("thread.stop", { id: here.id }) }] : []),
-        { id: "archive", label: "Archive", group: "This session", keywords: ["put away", "hide"], icon: <I.box size={16} />, onSelect: () => void rpc("thread.update", { id: here.id, archived: true }).then(() => leave(here.id)) },
+        ...(stopShows(here) ? [{ id: "stop", label: "Stop it", group: "This session", care: true, keywords: ["cancel", "interrupt", "stop this session"], icon: <I.stop size={16} />, onSelect: () => void rpc("thread.stop", { id: here.id }) }] : []),
+        { id: "archive", label: "Archive", group: "This session", care: true, keywords: ["put away", "hide"], icon: <I.box size={16} />, onSelect: () => void rpc("thread.update", { id: here.id, archived: true }).then(() => leave(here.id)) },
         {
           id: "fork",
           label: "Fork it",
           group: "This session",
+          care: true,
           icon: <I.fork size={16} />,
           onSelect: () => void rpc("thread.create", { projectId: here.projectId, forkOf: here.id }).then((t) => openSession(t.id)),
         },
@@ -1061,7 +1088,7 @@ export function App() {
           group: "This session",
           keywords: ["access", "what it may do"],
           icon: <I.lock size={16} />,
-          items: ACCESS_LEVELS.map((l) => ({ id: `access-${l.id}`, label: l.label, hint: l.note, onSelect: () => void rpc("thread.update", { id: here.id, access: l.id }) })),
+          items: ACCESS_LEVELS.map((l) => ({ id: `access-${l.id}`, care: true, label: l.label, hint: l.note, onSelect: () => void rpc("thread.update", { id: here.id, access: l.id }) })),
         },
         {
           id: "reveal",
@@ -1088,64 +1115,38 @@ export function App() {
           id: "delete",
           label: DELETE_ASK,
           group: "This session",
+          care: true,
           icon: <I.trash size={16} />,
           // It can't be undone, so it asks first, in the small dialog every Delete asks in; Enter there keeps it.
           onSelect: () => setDeleting(here),
         },
       );
     }
-    // With nothing typed, the five sessions last at work come first under Recent sessions, above the actions (the field says it
-    // searches sessions), and the rest follow under Sessions. Once you type, a session that matches is under Sessions, wherever it was.
-    const recent = asked ? [] : threads.filter((x) => !x.archived && !x.security && x.id !== here?.id).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5);
-    items.unshift(...recent.map((t) => ({ id: `t-${t.id}`, ...sessionPick(t), group: "Recent sessions", onSelect: () => openSession(t.id) })));
-    const first = new Set(recent.map((t) => t.id));
-    for (const t of threads.filter((x) => !x.archived && !x.security && !first.has(x.id)).slice(0, 200)) items.push({ id: `t-${t.id}`, ...sessionPick(t), group: "Sessions", onSelect: () => openSession(t.id) });
-    for (const t of threads.filter((x) => !x.archived && x.security).slice(0, 50)) {
-      const p = sessionPick(t);
-      items.push({ id: `t-${t.id}`, ...p, hint: ["Security", p.hint].filter(Boolean).join(" · "), group: "Security sessions", onSelect: () => openSession(t.id) });
-    }
-    // Words inside messages: the query itself is a keyword, so a hit stays listed while you type on.
-    for (const h of found) items.push({ id: `m-${h.threadId}`, label: h.snippet, group: "In messages", hint: h.title, icon: <I.comment size={16} />, keywords: [asked.toLowerCase()], onSelect: () => openSession(h.threadId) });
     // Your bots by name: a press opens its chat.
-    for (const b of liveBots(bots)) items.push({ id: `bot-${b.id}`, label: b.name, group: "Bots", icon: <BotFace face={b.face} size={16} />, hint: b.paused ? "Paused" : undefined, keywords: ["bot", b.job.slice(0, 80)], onSelect: () => go({ kind: "bot", id: b.id }) });
+    if (showBots) for (const b of liveBots(botRows({ bots, servers, serverBots }))) items.push({ id: `bot-${b.id}`, label: b.name, group: "Bots", icon: <BotFace face={b.face} size={16} />, hint: b.paused ? "Paused" : undefined, keywords: ["bot", b.job.slice(0, 80)], onSelect: () => go({ kind: "bot", ...ofRow(b.id) }) });
     // Your group chats by name, under the bots.
-    for (const g of liveGroups(botGroups)) items.push({ id: `group-${g.id}`, label: g.name, group: "Bots", icon: <BotFace face={bots.find((b) => b.id === g.leadId)?.face} size={16} />, hint: "Group chat", keywords: ["group", "bots"], onSelect: () => go({ kind: "group", id: g.id }) });
-    for (const p of projects) if (isOwnProject(p)) items.push({ id: `p-${p.id}`, label: `New chat in ${p.name}`, group: "Projects", icon: <I.folder size={16} />, onSelect: () => go({ kind: "home", projectId: p.id }) });
+    if (showBots) for (const g of liveGroups(botGroups)) items.push({ id: `group-${g.id}`, label: g.name, group: "Bots", icon: <BotFace face={bots.find((b) => b.id === g.leadId)?.face} size={16} />, hint: "Group chat", keywords: ["group", "bots"], onSelect: () => go({ kind: "group", id: g.id }) });
+    for (const p of projects) if (isOwnProject(p)) items.push({ id: `p-${p.id}`, label: `New session in ${p.name}`, group: "Projects", icon: <I.folder size={16} />, onSelect: () => go({ kind: "home", projectId: p.id }) });
     for (const a of agents) items.push({ id: `a-${a.id}`, label: `Edit ${a.name}`, group: "Team", icon: <I.edit size={16} />, onSelect: () => setAgentDialog({ open: true, agent: a }) });
     lastCommands.current = items;
     return items;
     // New session and New routine read where you are and your last project, so they're here too.
-  }, [menu, ...[threads, projects, agents, providers, current, here, sidebar, view, lastProject, found, asked, keysSeen, face, sideFocus, bots, botGroups].map(whileOpen)]);
-  const besidePicks = useMemo<CommandItem[]>(
+  }, [menu, ...[threads, projects, agents, providers, current, here, sidebar, view, lastProject, keysSeen, face, sideFocus, bots, botGroups, showBots, pauseMenu?.title].map(whileOpen)]);
+  const besidePicks = useMemo<SearchItem[]>(
     () =>
       besideOf === null
         ? []
         : threads
             .filter((t) => !t.archived && !t.security && t.id !== current?.id && t.id !== besideThread?.id)
+            .sort((a, b) => b.updatedAt - a.updatedAt)
             .slice(0, 200)
-            .map((t) => ({ id: `b-${t.id}`, ...sessionPick(t), group: "Open beside it", onSelect: () => openBeside(t.id, besideOf) })),
+            .map((t) => ({ ...sessionRow(t, projects.find((p) => p.id === t.projectId)?.name, agentOf(t.agent, agents, providers).name), id: `b-${t.id}`, group: "Open beside it", onSelect: () => openBeside(t.id, besideOf) })),
     [besideOf, threads, projects, agents, providers, current, besideThread, view],
   );
 
-  // A server that hasn't answered says so under its strip, with the way back to this Mac, never an endless spinner.
-  if (!ready)
-    return place ? (
-      <>
-        <Suspense fallback={<Boot label={`Opening ${placeName}`} />}>
-          <PlaceAway />
-        </Suspense>
-        {placesDialog && (
-          <Suspense fallback={null}>
-            <BotPlaces add={placesDialog.add} onClose={() => setPlacesDialog(null)} />
-          </Suspense>
-        )}
-      </>
-    ) : (
-      <Boot label={connected ? "Opening" : "Starting the engine"} />
-    );
+  if (!ready) return <Boot label={connected ? "Opening" : "Starting the engine"} />;
 
-  // Setup is this Mac's: a server's window shows the server's bots, whatever its own engine says of a first run.
-  if (!onboarded && !place)
+  if (!onboarded)
     return (
       <>
         <Boundary label="Setup" place="page">
@@ -1158,46 +1159,85 @@ export function App() {
       </>
     );
 
-  const app = (
-    <div className="lc-app" data-sidebar={sidebar || undefined}>
+  return (
+    <div className="lc-app" data-sidebar={sidebar || undefined} data-pop={pop ?? undefined}>
       {still.hidden}
       {still.scene}
       {/* The app stays under Settings, which opens over it as a pop-up (below); while it's open nothing under it takes the keyboard. */}
       {(
         <>
-          <div ref={side} className="lc-side" inert={!sidebar || settings || undefined}>
-            {/* Back and Forward walk Liner Code's places; Liner Design shows its own tabs over Home and a session alike, so there they rest. */}
+          <div ref={side} className="lc-side" inert={settings || undefined}>
             <Sidebar
-              face={face}
-              onFace={(f) => setFace(f)}
-              // Recent's project: Home's, else the session's on screen, else the one you were last in.
-              recentProject={view.kind === "home" ? (view.projectId ?? lastProject) : here?.projectId || lastProject}
-              onCarryOn={(projectId, text) => go({ kind: "home", projectId, prompt: { text, at: Date.now() } })}
-              faceBody={
-                face === "security" ? (
-                  <Boundary label="Liner Security" quiet>
-                    <Suspense fallback={null}>
-                      {/* The Library shows in Liner Security too: its list lights nothing while the Library or another page of the app's is up. */}
-                      <SecuritySide away={view.kind !== "home" && view.kind !== "session"} />
-                    </Suspense>
-                  </Boundary>
-                ) : face !== "design" ? undefined : (
-                  // Your designs, as Code lists its sessions, under Code's places (the sidebar draws them for Liner Design too). The open
-                  // design's lean, pages and layers are on the sheet beside its canvas, never here; the open tabs are the top row's title menu and ⌃Tab.
-                  <Boundary label="Designs" quiet>
-                    <Suspense fallback={null}>
-                      <DesignDrawer shown={sidebar && !settings} />
-                    </Suspense>
-                  </Boundary>
-                )
+              place={listAt}
+              pop={pop}
+              onPop={setPop}
+              onPlace={openPlace}
+              shown={sidebar}
+              onShown={toggleList}
+              onNewThing={newThing}
+              newOn={view.kind === "home" && !settings && (face === "code" || (face === "design" && designTabs.at === HOME_TAB)) ? face : null}
+              onSearch={() => (setBesideOf(null), setMenu(true))}
+              // Back and Forward walk Liner Code's places; Liner Design shows its own tabs over Home and a session alike, so there they rest.
+              onBack={face === "code" && trail.current.back.some(stillThere) ? goBack : undefined}
+              onForward={face === "code" && trail.current.forward.some(stillThere) ? goForward : undefined}
+              sessions={{
+                // Lit only while Liner Code draws it: Design and Security keep a Code session as the view under their own page.
+                current: view.kind === "session" && face === "code" ? view.id : null,
+                onOpen: (id) => openSession(id),
+                onNew: newSession,
+                onPutAway: leave,
+                onBeside: view.kind === "session" && face === "code" ? (id) => openBeside(id, besideSideOf(besideThread?.id, sideFocus)) : undefined,
+                // Carry on's project: Home's, else the session's on screen, else the one you were last in.
+                recentProject: view.kind === "home" ? (view.projectId ?? lastProject) : here?.projectId || lastProject,
+                onCarryOn: (projectId, text) => go({ kind: "home", projectId, prompt: { text, at: Date.now() } }),
+              }}
+              currentBot={view.kind === "bot" && !settings ? (shownOn ? rowOf(view.id, shownOn.id) : view.id) : null}
+              onBot={(row) => go({ kind: "bot", ...ofRow(row) })}
+              firstBotOn={view.kind === "firstbot" && !settings}
+              currentGroup={view.kind === "group" && !settings ? view.id : null}
+              onGroup={(id) => go({ kind: "group", id })}
+              design={
+                // Your designs, as Code lists its sessions. The open design's lean, pages and layers are on the sheet beside its
+                // canvas, never here; the open tabs are the top row's title menu and ⌃Tab.
+                <Boundary label="Designs" quiet>
+                  <Suspense fallback={null}>
+                    <div className="lc-sb-face" onClickCapture={pressIn("design")} onKeyDownCapture={pressIn("design")}>
+                      <DesignDrawer shown={(sidebar || pop === "design") && !settings} away={face !== "design" || !keptOnFaceChange(view.kind)} />
+                    </div>
+                  </Suspense>
+                </Boundary>
               }
-              faceHomeOn={face === "design" && (view.kind === "home" || view.kind === "session") && !settings && designTabs.at === HOME_TAB}
-              current={view.kind === "session" ? view.id : null} homeOn={view.kind === "home" && !settings} onBack={face === "code" && trail.current.back.some(stillThere) ? goBack : undefined} onForward={face === "code" && trail.current.forward.some(stillThere) ? goForward : undefined} onOpen={(id) => openSession(id)} onNew={newSession} onLibrary={() => (view.kind === "library" && !settings ? setView({ kind: "library", at: Date.now() }) : showLibrary())} libraryOn={view.kind === "library" && !settings} onSettings={() => setSettings(true)} onRoutines={() => setView({ kind: "routines" })} routinesOn={view.kind === "routines" || view.kind === "routine"} onSearch={() => (setBesideOf(null), setMenu(true))} onHide={() => setSidebar(false)} onApp={(id) => setView({ kind: "app", id, back: view.kind === "app" ? view.back : view })} appOn={view.kind === "app" ? view.id : null} onAddons={() => setView({ kind: "addons", at: Date.now() })} addonsOn={view.kind === "addons"} onMakeAddon={() => void createAddon()} onInbox={() => go({ kind: "inbox" })} inboxOn={view.kind === "inbox" && !settings} onPutAway={leave} onBeside={(id) => openBeside(id, besideSideOf(besideThread?.id, sideFocus))} currentBot={view.kind === "bot" && !settings ? view.id : null} onBot={(id) => go({ kind: "bot", id })} onNewBot={() => setBotDialog({})} currentGroup={view.kind === "group" && !settings ? view.id : null} onGroup={(id) => go({ kind: "group", id })} onNewGroup={() => go({ kind: "home", group: Date.now() })} />
+              security={
+                <Boundary label="Liner Security" quiet>
+                  <Suspense fallback={null}>
+                    <div className="lc-sb-face" onClickCapture={pressIn("security")} onKeyDownCapture={pressIn("security")}>
+                      {/* Its list lights nothing while another face's page or a page of the app's is up. */}
+                      <SecuritySide away={face !== "security" || !keptOnFaceChange(view.kind)} />
+                    </div>
+                  </Suspense>
+                </Boundary>
+              }
+              rail={{
+                bots: liveBots(bots).length,
+                needs: railNeeds,
+                done: railDone,
+                onApp: (id) => setView({ kind: "app", id, back: view.kind === "app" ? view.back : view }),
+                appOn: view.kind === "app" && !settings ? view.id : null,
+                onLibrary: () => (view.kind === "library" && !settings ? setView({ kind: "library", at: Date.now() }) : showLibrary()),
+                libraryOn: view.kind === "library" && !settings,
+                onInbox: () => go({ kind: "inbox" }),
+                inboxOn: view.kind === "inbox" && !settings,
+                onRoutines: () => setView({ kind: "routines" }),
+                routinesOn: view.kind === "routines" || view.kind === "routine",
+                onSettings: () => (setPop(null), setSettings(true)),
+                onAddons: showAddons,
+                onUsage: () => go({ kind: "usage" }),
+                onNewGroup,
+              }}
+            />
           </div>
-          {/* The sidebar's edge, to drag it wider or narrower (side-width.ts). */}
+          {/* The list's edge, to drag it wider or narrower (side-width.ts). */}
           <SideRail off={!sidebar || settings} />
-          {/* With the sidebar hidden, every page's Show the sidebar keeps New and Search beside it, and an amber dot while something needs you (ui.tsx ShowSidebar). */}
-          <SidebarHidden.Provider value={sidebar ? null : hiddenBar}>
           <main ref={paper} className="lc-paper" key={view.kind === "session" || view.kind === "bot" || view.kind === "group" ? "s" : view.kind} inert={settings || undefined}>
             {still.backdrop}
             {/* A page or session whose code didn't load (or that broke) says so in its place, and the sidebar goes on; another page tries again. */}
@@ -1206,12 +1246,12 @@ export function App() {
             {face === "security" && (view.kind === "home" || view.kind === "session") ? (
               // Liner Security: its Overview, Findings, Projects, Start a scan, or a scan's session. A fault in it stays in it.
               <Boundary label="Liner Security">
-                <SecurityShell sidebar={sidebar} onSidebar={showSidebar} />
+                <SecurityShell sidebar onSidebar={showSidebar} />
               </Boundary>
             ) : face === "design" && (view.kind === "home" || view.kind === "session") ? (
               // Liner Design: its tabs, Design Home or a design on its canvas. A fault in it stays in it: the sidebar and the Code face go on working.
               <Boundary label="Liner Design">
-                <DesignShell sidebar={sidebar} onSidebar={showSidebar} onNewAgent={newAgent} />
+                <DesignShell sidebar onSidebar={showSidebar} onNewAgent={newAgent} />
               </Boundary>
             ) : view.kind === "session" && current ? (
               besideThread ? (
@@ -1219,50 +1259,60 @@ export function App() {
                 <div ref={besides} className="lc-besides" onFocusCapture={(e) => pickSide(e.currentTarget, e.target)} onPointerDownCapture={(e) => pickSide(e.currentTarget, e.target)}>
                   {[current, besideThread].map((t, i) => (
                     <div key={t.id} className="lc-beside">
-                      <Session key={t.id} thread={t} sidebar={sidebar || i > 0} onSidebar={showSidebar} onNewAgent={newAgent} onOpenSession={steadyOpen} onRoutine={routineAt[i]} onBeside={besideAt[i]} keys={sideFocus === i} onCloseSide={closeAt[i]} />
+                      <Session key={t.id} thread={t} sidebar onSidebar={showSidebar} onNewAgent={newAgent} onOpenSession={steadyOpen} onRoutine={routineAt[i]} onBeside={besideAt[i]} keys={sideFocus === i} onCloseSide={closeAt[i]} />
                     </div>
                   ))}
                 </div>
               ) : (
-              <Session key={current.id} thread={current} sidebar={sidebar} onSidebar={showSidebar} onNewAgent={newAgent} onOpenSession={steadyOpen} onRoutine={routineAt[0]} onBeside={besideAt[0]} />
+              <Session key={current.id} thread={current} sidebar onSidebar={showSidebar} onNewAgent={newAgent} onOpenSession={steadyOpen} onRoutine={routineAt[0]} onBeside={besideAt[0]} />
               )
             ) : view.kind === "bot" ? (
-              // A bot's chat, its page beside it. Gone (deleted), it hands back to Home (above).
-              shownBot && shownChat ? (
-                <BotChat key={shownBot.id} bot={shownBot} chat={shownChat} sidebar={sidebar} onSidebar={showSidebar} />
+              // A bot's chat, its page beside it: that server's own, for one that lives there. Gone (deleted), it hands back to Home (above).
+              shownOn ? (
+                <ServerPage
+                  key={shownOn.id}
+                  server={shownOn}
+                  bot={thereOnly({ bots, servers, serverBots }).find((b) => b.id === view.id && b.lives!.on === shownOn.id) ?? shownBot}
+                  show={{ bot: view.id, ...(readShow({ bot: view.id, page: view.page })?.page ? { page: view.page } : {}) }}
+                  before={shownBot && shownChat && <BotChat bot={shownBot} chat={shownChat} sidebar onSidebar={showSidebar} />}
+                  sidebar={sidebar}
+                  onShow={(s) => go({ kind: "bot", id: s.bot, at: shownOn.id, ...(s.page ? { page: s.page } : {}) })}
+                  onGo={(at, id) => go({ kind: "bot", id, ...(at ? { at } : {}) })}
+                />
+              ) : shownBot && shownChat ? (
+                <BotChat key={shownBot.id} bot={shownBot} chat={shownChat} sidebar onSidebar={showSidebar} />
               ) : shownBot ? (
                 // Its chat not in yet (the engine still sending it): the pill and a quiet line, never a blank page.
                 <BotWaits bot={shownBot} />
               ) : null
+            ) : view.kind === "firstbot" ? (
+              <MainSetup sidebar={sidebar} onSidebar={showSidebar} onMade={(id) => ((madeBot.current = id), go({ kind: "bot", id }))} />
             ) : view.kind === "group" ? (
               // A group chat. Ended, it hands back to Home (above); End itself goes to New with an Undo.
-              shownGroup && shownGroupChat ? <GroupChat key={shownGroup.id} group={shownGroup} chat={shownGroupChat} sidebar={sidebar} onSidebar={showSidebar} onEnded={() => go({ kind: "home" })} onOpen={(id) => go({ kind: "group", id })} /> : shownGroup ? <GroupWaits group={shownGroup} /> : null
+              shownGroup && shownGroupChat ? <GroupChat key={shownGroup.id} group={shownGroup} chat={shownGroupChat} sidebar onSidebar={showSidebar} onEnded={() => go({ kind: "home" })} onOpen={(id) => go({ kind: "group", id })} /> : shownGroup ? <GroupWaits group={shownGroup} /> : null
             ) : view.kind === "library" ? (
               // Drawn anew from the sidebar's Library row, so a press there from a thing opened comes back to the list.
-              <LibraryPage key={view.at} sidebar={sidebar} onSidebar={showSidebar} onAsk={(text) => go({ kind: "home", prompt: { text, at: Date.now() } })} onOpenSession={steadyOpen} />
+              <LibraryPage key={view.at} part={view.part ?? "made"} onPart={(part) => setView((v) => (v.kind === "library" ? { kind: "library", at: v.at, ...(part === "addons" ? { part } : {}) } : v))} onMake={() => void createAddon()} sidebar onSidebar={showSidebar} onAsk={(text) => go({ kind: "home", prompt: { text, at: Date.now() } })} onOpenSession={steadyOpen} />
             ) : ROUTINES_ON && view.kind === "routines" ? (
-              <RoutinesPage sidebar={sidebar} onSidebar={() => setSidebar(true)} onNew={() => editRoutine()} onEdit={(id) => editRoutine(id)} onOpenRun={openRun} />
+              <RoutinesPage sidebar onSidebar={showSidebar} onNew={() => editRoutine()} onEdit={(id) => editRoutine(id)} onOpenRun={openRun} />
             ) : ROUTINES_ON && view.kind === "routine" ? (
               <Suspense fallback={<div className="lc-diff-wait"><span className="l-shimmer">Opening the routine</span></div>}>
                 <RoutineBuilder key={view.id ?? "new"} id={view.id} projectId={view.projectId} onClose={() => setView(view.back ?? { kind: "routines" })} onOpenRun={openRun} />
               </Suspense>
             ) : view.kind === "compare" ? (
-              <Compare id={view.id} sidebar={sidebar} onSidebar={() => setSidebar(true)} onOpen={(id) => openSession(id)} onDone={(id) => openSession(id)} />
+              <Compare id={view.id} sidebar onSidebar={showSidebar} onOpen={(id) => openSession(id)} onDone={(id) => openSession(id)} />
             ) : view.kind === "inbox" ? (
-              <Inbox key={`${view.tab ?? ""}${view.pick ?? ""}`} sidebar={sidebar} onSidebar={() => setSidebar(true)} pick={view.pick} tab={view.tab} />
+              <Inbox key={`${view.tab ?? ""}${view.pick ?? ""}`} sidebar onSidebar={showSidebar} pick={view.pick} tab={view.tab} />
             ) : view.kind === "usage" ? (
-              <Usage sidebar={sidebar} onSidebar={() => setSidebar(true)} />
-            ) : view.kind === "addons" ? (
-              // Drawn anew from the sidebar's Add-ons, so a press there from an add-on's own page comes back to the shelf.
-              <AddonsPage key={view.at} sidebar={sidebar} onSidebar={() => setSidebar(true)} onMake={() => void createAddon()} />
+              <Usage sidebar onSidebar={showSidebar} />
             ) : view.kind === "app" ? (
               <AppPage
                 key={view.id}
                 id={view.id}
-                back={view.back?.kind === "session" ? (threads.find((t) => t.id === (view.back as { id: string }).id)?.title ?? "Back") : view.back?.kind === "library" ? "Library" : view.back?.kind === "compare" ? "Comparison" : view.back?.kind === "usage" ? "Usage" : view.back?.kind === "routines" ? "Routines" : view.back?.kind === "addons" ? "Add-ons" : "Home"}
+                back={view.back?.kind === "session" ? (threads.find((t) => t.id === (view.back as { id: string }).id)?.title ?? "Back") : view.back?.kind === "library" ? (view.back.part ? "Add-ons" : "Library") : view.back?.kind === "compare" ? "Comparison" : view.back?.kind === "usage" ? "Usage" : view.back?.kind === "routines" ? "Routines" : "Home"}
                 onBack={() => setView(view.back ?? { kind: "home" })}
-                sidebar={sidebar}
-                onSidebar={() => setSidebar(true)}
+                sidebar
+                onSidebar={showSidebar}
               />
             ) : (
               <Home
@@ -1280,10 +1330,10 @@ export function App() {
                 onCompare={(id) => setView({ kind: "compare", id })}
                 startMode={view.kind === "home" ? view.mode : undefined}
                 startPrompt={view.kind === "home" ? view.prompt : undefined}
-                sidebar={sidebar}
-                onSidebar={() => setSidebar(true)}
+                sidebar
+                onSidebar={showSidebar}
                 onNewAgent={() => setAgentDialog({ open: true })}
-                onBot={(id) => go({ kind: "bot", id })}
+                onBot={showBots ? (id) => go({ kind: "bot", id }) : undefined}
                 onGroup={(id) => ((madeGroup.current = id), go({ kind: "group", id }))}
                 startGroup={view.kind === "home" ? view.group : undefined}
               />
@@ -1291,7 +1341,8 @@ export function App() {
             </Suspense>
             </Boundary>
           </main>
-          </SidebarHidden.Provider>
+          {/* The window's four buttons stand over the page's top row while the list is hidden, and that row drags the window: this keeps the part under them out of it. After the page, as the last word on a spot is the one that counts. */}
+          <i className="lc-wb-hole" aria-hidden />
           {face === "design" && (view.kind === "home" || (view.kind === "session" && current)) && (
             <Boundary label="Liner Design's introduction" shown={false}>
             <Suspense fallback={null}>
@@ -1312,10 +1363,20 @@ export function App() {
       )}
       {!connected && (
         <div className="lc-offline" role="status">
-          <span className="l-shimmer">{place ? `Reconnecting to ${placeName}` : "Reconnecting to the engine"}</span>
+          <span className="l-shimmer">Reconnecting to the engine</span>
         </div>
       )}
-      <CommandMenu open={menu} onOpenChange={setMenu} items={besideOf === null ? commands : besidePicks} hotkey={null} placeholder={besideOf === null ? "Search sessions, projects and commands" : "Find a session to open beside it"} footer={<span className="lc-cmd-foot">Sessions, projects and commands</span>} />
+      <Search
+        open={menu}
+        onOpenChange={setMenu}
+        items={besideOf === null ? commands : besidePicks}
+        only={besideOf !== null}
+        placeholder={besideOf === null ? "Search sessions, messages, files and commands" : "Find a session to open beside it"}
+        here={here?.id}
+        onSession={openSession}
+        onBeside={view.kind === "session" && face === "code" ? (id) => openBeside(id, besideSideOf(besideThread?.id, sideFocus)) : undefined}
+        onFile={openFile}
+      />
       {/* Loaded the first time it opens (or at idle before), then kept, so it closes as it always has. */}
       {agentEver.current && (
         // Its code loads apart: one that didn't load says so over the window while it's asked for, never takes the window with it.
@@ -1326,7 +1387,7 @@ export function App() {
         </Boundary>
       )}
       {deleting && <DeleteSession thread={deleting} onClose={deleteAsked} onGone={() => leave(deleting.id)} />}
-      {botDialog && (
+      {botDialog && !(noBots && !botDialog.edit) && (
         <Boundary label="New bot" quiet place="float" onClose={() => setBotDialog(null)}>
           <Suspense fallback={null}>
             <NewBot edit={botDialog.edit ? bots.find((b) => b.id === botDialog.edit) : undefined} onClose={() => setBotDialog(null)} onMade={(id) => !botDialog.edit && ((madeBot.current = id), go({ kind: "bot", id }))} />
@@ -1337,6 +1398,18 @@ export function App() {
         <Boundary label="Where bots live" quiet place="float" onClose={() => setPlacesDialog(null)}>
           <Suspense fallback={null}>
             <BotPlaces add={placesDialog.add} onClose={() => setPlacesDialog(null)} />
+          </Suspense>
+        </Boundary>
+      )}
+      {servers.length > 0 && (
+        <Suspense fallback={null}>
+          <MoveHost />
+        </Suspense>
+      )}
+      {importing && (
+        <Boundary label="Import bots" quiet place="float" onClose={() => setImporting(false)}>
+          <Suspense fallback={null}>
+            <ImportBots onClose={() => setImporting(false)} onOpen={(id) => go({ kind: "bot", id })} />
           </Suspense>
         </Boundary>
       )}
@@ -1354,16 +1427,5 @@ export function App() {
       <Toaster className="lc-toaster" />
       <Tips />
     </div>
-  );
-  // A window that looks at a server's engine has the strip across its top, which says whose engine it is and leads back.
-  return place ? (
-    <div className="lc-placed">
-      <Suspense fallback={<div className="lc-pstrip" data-drag />}>
-        <PlaceStrip />
-      </Suspense>
-      {app}
-    </div>
-  ) : (
-    app
   );
 }

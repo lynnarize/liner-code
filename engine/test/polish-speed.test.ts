@@ -97,10 +97,12 @@ test("The details card asks nothing of the thread with :has(), looked at again f
 
 test("Pages Home and a session don't draw stay out of the first script, and Inbox is fetched at idle so its first open doesn't wait", () => {
   const app = src("app/App.tsx");
-  for (const page of ["Settings", "Usage", "LibraryPage", "AddonsPage", "AgentDialog", "Inbox", "Routines", "RoutineBuilder", "Compare", "design/Shell", "security/Shell", "security/Side"]) {
+  for (const page of ["Settings", "Usage", "LibraryPage", "AgentDialog", "Inbox", "Routines", "RoutineBuilder", "Compare", "design/Shell", "security/Shell", "security/Side"]) {
     assert.doesNotMatch(app, new RegExp(`^import [^;]* from "\\./${page.replace("/", "\\/")}(\\.tsx)?";`, "m"), `${page} is imported with launch`);
+    // (Add-ons come with the Library, whose half they are.)
     assert.match(app, new RegExp(`import\\("\\./${page.replace("/", "\\/")}"\\)`), `${page} is not loaded apart`);
   }
+  assert.doesNotMatch(app, /^import [^;]* from "\.\/AddonsPage/m, "Add-ons are imported with launch");
   const idle = /requestIdleCallback[\s\S]*?Promise\.all\(\[([^\]]*)\]\)/.exec(app)?.[1] ?? "";
-  for (const s of ["SettingsScreen", "UsageScreen", "LibraryScreen", "AddonsScreen", "AgentScreen", "InboxScreen"]) assert.ok(idle.includes(`${s}.fetch()`), `${s} isn't fetched at idle`);
+  for (const s of ["SettingsScreen", "UsageScreen", "LibraryScreen", "AgentScreen", "InboxScreen"]) assert.ok(idle.includes(`${s}.fetch()`), `${s} isn't fetched at idle`);
 });

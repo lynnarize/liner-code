@@ -3,9 +3,13 @@
   name in the Bots list, the words of a piece of its work, and which bots are listed at all. No React and no alias imports here,
   so plain Node can test it (engine/test/bots-ui.test.ts).
 */
-import type { Bot, BotTask, Thread } from "../../../../contracts/src/index.ts";
+import type { Bot, BotPlan, BotRoutine, BotTalk, BotTask, Thread } from "../../../../contracts/src/index.ts";
+import { outWords } from "../../../../contracts/src/index.ts";
+import { capAsks } from "../../../../contracts/src/wakes.ts";
 import { asksYou, endWords, markStateOf, reviewHeld, type MarkState } from "../session-state.ts";
 import type { FaceState } from "./faces.ts";
+import { heldLine, planNeeds, planNeedsWords } from "./plan-words.ts";
+import { capWords, safetyLine } from "./safety-words.ts";
 
 /** The bots the lists show and the pickers offer: not the deleted ones, whose names stay only on the work they did. */
 export const liveBots = (bots: readonly Bot[]) => bots.filter((b) => !b.retired);
@@ -35,6 +39,33 @@ export const lastEnded = (bot: Bot, tasks: readonly BotTask[]) =>
     .filter((t) => t.state !== "working" && t.state !== "line" && t.endedAt)
     .sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))[0];
 
+/** Its work that waits on you in its own session, a step to allow or a question, with that session: its chat asks it too (BotCards.tsx WorkAsks). For the bot that leads a plan, a plain helper's as well. */
+export const workAsks = (bot: Bot, tasks: readonly BotTask[], threads: readonly Thread[]): { task: BotTask; thread: Thread }[] =>
+  tasks.flatMap((task) => {
+    if (task.state !== "working" || task.held || !(task.helper ? task.planIn === bot.id : task.botId === bot.id && !task.groupId)) return [];
+    const thread = threads.find((t) => t.id === task.threadId);
+    return thread?.status === "waiting" && !reviewHeld(thread) ? [{ task, thread }] : [];
+  });
+/** A piece of its work that waits for your answer about its model (BotTask.ask): its row and its face say so, as they do for a question. */
+export const modelAsk = (bot: Bot, tasks: readonly BotTask[]) => tasksOf(bot, tasks).find((t) => t.state === "line" && t.ask);
+/** A question of the bot's own: in its chat, or on a card there (which model a piece of its work should use, a skill it offers, the bots it suggested). */
+const itsQuestion = (bot: Bot, chat: Thread | undefined, tasks: readonly BotTask[]) => Boolean(botAsks(chat) || modelAsk(bot, tasks) || bot.skillAsk || bot.teamAsk);
+/** What else can hold a bot until you press: the messages between bots it began, and its routines with its week's part of the plan. */
+export type Stops = { talks: readonly BotTalk[]; routines: readonly BotRoutine[]; now?: number };
+const NO_STOPS: Stops = { talks: [], routines: [] };
+/** The message limit stopped what its chat began: only your Go on starts it again. Your own Stop asks nothing of you. */
+const atLimit = (bot: Bot, h: Stops) => h.talks.find((t) => t.botId === bot.id && t.heldBy === "count");
+const atCap = (bot: Bot, h: Stops) => capAsks(bot, h.routines, h.now ?? Date.now());
+/**
+  Whether a bot waits for an answer of yours: a question of its own, a plan that waits for Start (plan-words.ts planNeeds), what it
+  began stopped at the message limit until you press Go on, or its week's part of the plan used up with the card in its chat not
+  answered. One test for its row, its face, Inbox and the dots, so none says another number. Work of a plan that is ready to land isn't here:
+  each piece is a session, and that is under Ready.
+*/
+export const botWaits = (bot: Bot, chat: Thread | undefined, tasks: readonly BotTask[], plans: readonly BotPlan[], stops: Stops) => itsQuestion(bot, chat, tasks) || planNeeds(bot, plans, [], []) === "start" || (!bot.lives && (Boolean(atLimit(bot, stops)) || atCap(bot, stops)));
+/** What its plan needs, for the amber dot on its face in the lists and the line under its name; nothing while it asks something of its own, which goes first. */
+export const planDot = (bot: Bot, chat: Thread | undefined, tasks: readonly BotTask[], plans: readonly BotPlan[], threads: readonly Thread[]) => (itsQuestion(bot, chat, tasks) ? undefined : planNeeds(bot, plans, tasks, threads));
+
 /** What came back stays the row's line for this long; after it the row says its job again. */
 export const CAME_BACK_MS = 24 * 3600_000;
 
@@ -42,12 +73,15 @@ export const CAME_BACK_MS = 24 * 3600_000;
   The face's state: it asks you (needs), you paused it (asleep), its chat or its work is at it (working), work it started came
   back done and you haven't read its chat since (glad), else awake.
 */
-export function botState(bot: Bot, chat: Thread | undefined, tasks: readonly BotTask[], threads: readonly Thread[] = []): FaceState {
-  if (botAsks(chat)) return "needs";
-  if (bot.paused) return "asleep";
+export function botState(bot: Bot, chat: Thread | undefined, tasks: readonly BotTask[], threads: readonly Thread[] = [], allPaused = false, plans: readonly BotPlan[] = [], stops = NO_STOPS): FaceState {
+  // A skill it offers, the bots it suggests and a plan wait for your yes, as a question does (their cards in the chat).
+  if (botWaits(bot, chat, tasks, plans, stops)) return "needs";
+  // Paused with all, it sleeps, unless it answers the person now.
+  if (bot.paused || (allPaused && chat?.status !== "running")) return "asleep";
   if (chat?.status === "running") return "working";
   const going = workingTask(bot, tasks);
-  if (going) {
+  // Work that is stopped with the rest of a plan is nobody at work.
+  if (going && !going.held) {
     const t = going.threadId ? threads.find((x) => x.id === going.threadId) : undefined;
     // Work that waits on you in its own session is the session's to say; the bot itself is still at it.
     if (!t || t.status === "running" || t.status === "idle" || asksYou(t) || t.agentsAtWork) return "working";
@@ -67,20 +101,40 @@ export const jobLine = (job: string) => {
 const ENDED: Record<"done" | "failed" | "stopped" | "gone", string> = { done: "Done", failed: "Failed", stopped: "Stopped", gone: "Deleted" };
 
 /**
-  The row's second line, the first of these that holds: the question it asks (with the Asks tag), Paused, what its chat does now,
-  the work it is at, the last thing that came back (for a day), its job's first line, else that it is getting to know its job.
+  The row's second line, the first of these that holds: the question it asks (in amber), what its plan needs of you
+  (in amber too: `plan`), Paused, what its chat does now, that what it began is stopped until you go on, the work it is at, the last thing that came back (for a day), its job's first line, else that it is getting to know its job.
 */
-export function botLine(bot: Bot, chat: Thread | undefined, tasks: readonly BotTask[], o: { now?: number; at?: (ms: number) => string } = {}): { text: string; asks?: true; tone?: "warn" | "danger" } {
+export function botLine(bot: Bot, chat: Thread | undefined, tasks: readonly BotTask[], o: { now?: number; at?: (ms: number) => string; plans?: readonly BotPlan[]; threads?: readonly Thread[]; talks?: readonly BotTalk[]; routines?: readonly BotRoutine[] } & Parameters<typeof safetyLine>[1] = {}): { text: string; asks?: true; /** Liner stopped it, and it asks only whether it may go on. */ stop?: "limit" | "cap"; plan?: "start" | "land"; tone?: "warn" | "danger" } {
   const now = o.now ?? Date.now();
   if (chat && botAsks(chat)) return { text: chat.asking?.text || "Waits for your answer", asks: true };
+  const waits = modelAsk(bot, tasks);
+  if (waits?.ask) return { text: waits.ask.why === "stronger" ? "A stronger model?" : waits.ask.why === "every" || waits.ask.why === "gone" ? `Start “${waits.title}”?` : "Which model should I use?", asks: true };
+  if (bot.skillAsk) return { text: `Make “${bot.skillAsk}” a skill?`, asks: true };
+  if (bot.teamAsk) return { text: "Make the bots I suggest?", asks: true };
+  const plan = planDot(bot, chat, tasks, o.plans ?? [], o.threads ?? []);
+  if (plan) return { text: planNeedsWords(plan)!, plan, ...(plan === "start" ? { asks: true as const } : { tone: "warn" as const }) };
+  // Stopped at the message limit, or at its week's part of the plan: it goes on only when you say so.
+  const stops: Stops = { talks: o.talks ?? [], routines: o.routines ?? [], now };
+  const limit = bot.lives ? undefined : atLimit(bot, stops);
+  if (limit) return { text: heldLine(limit), asks: true, stop: "limit" };
+  if (!bot.lives && atCap(bot, stops)) return { text: capWords(bot.agent).replace(/^r/, "R"), asks: true, stop: "cap" };
   if (bot.paused) return { text: "Paused" };
+  // Paused with all bots, stopped as stuck, or waiting for what another one has (safety-words.ts); its answer to the person now goes first.
+  const held = chat?.status === "running" ? undefined : safetyLine(bot, { ...o, tasks });
+  if (held) return held;
   if (chat) {
     const end = endWords(chat, o.at ?? hhmm);
     if (end && chat.status !== "running") return end;
     if (chat.status === "running") return { text: chat.doing?.text || "Writing to you" };
   }
   const going = workingTask(bot, tasks);
-  if (going) return { text: `Working on ${going.title}` };
+  // Stopped by you: said once for all it began, unless work of its own goes on.
+  const stopped = going && !going.held ? "" : heldLine(o.talks?.find((t) => t.botId === bot.id));
+  if (stopped) return { text: stopped };
+  // Its session asks you something: its card is in the chat, so the row says it too.
+  const [asks] = workAsks(bot, tasks, o.threads ?? []);
+  if (asks) return { text: `Asks: ${asks.thread.asking?.text ?? asks.task.title}`, tone: "warn" };
+  if (going) return { text: going.held ? `On hold: ${going.title}` : `Working on ${going.title}` };
   const last = lastEnded(bot, tasks);
   if (last && now - (last.endedAt ?? 0) < CAME_BACK_MS) return { text: `${ENDED[last.state as keyof typeof ENDED]}: ${last.title}` };
   const job = jobLine(bot.job);
@@ -93,12 +147,13 @@ export function botLine(bot: Bot, chat: Thread | undefined, tasks: readonly BotT
 */
 export function taskWords(task: BotTask, thread: Thread | undefined, at: (ms: number) => string = hhmm): string {
   if (task.state === "line") {
+    if (task.ask) return "Waits for your OK";
     const after = task.after?.trim();
     return after ? `Waiting ${/^after\b/i.test(after) ? `after${after.slice(5)}` : `for ${after}`}` : "Waiting";
   }
   if (task.state === "working") {
     if (thread?.status === "waiting" && !reviewHeld(thread)) return "Asks you";
-    if (thread?.status === "limited") return thread.limit?.until ? `Out of plan until ${at(thread.limit.until)}` : "Out of plan";
+    if (thread?.status === "limited") return `${outWords(thread.agent).replace(/^./, (c) => c.toUpperCase())}${thread.limit?.until ? ` until ${at(thread.limit.until)}` : ""}`;
     if (thread?.status === "error") return "Ran into a problem";
     return "Working";
   }
@@ -156,22 +211,10 @@ export function jobEdit(base: string, text: string, now: string): { take?: strin
   return { changed, canSave: typed && text.trim() !== now.trim(), label: changed ? "Save anyway" : "Save" };
 }
 
-/** How many bots the sidebar shows before a quiet "N more" row, so many bots never push Sessions away. */
-export const BOTS_SHOWN = 6;
-/**
-  The bots the sidebar shows, in their order: the first six, and besides them any that asks you something and the open one;
-  the rest wait behind "N more" until it is opened (`all`).
-*/
-export function shownBots(live: readonly Bot[], asks: (b: Bot) => boolean, open: string | null | undefined, all: boolean): { shown: Bot[]; more: number } {
-  if (all || live.length <= BOTS_SHOWN) return { shown: [...live], more: 0 };
-  const shown = live.filter((b, i) => i < BOTS_SHOWN || asks(b) || b.id === open);
-  return { shown, more: live.length - shown.length };
-}
-
 /** What the chat's live region says as a turn of the bot ends: its words cut to about 200 characters, or why it ended. */
-export function saidWords(name: string, chat: Pick<Thread, "status" | "asking" | "limit">, items: readonly { kind: string; text?: string; status?: string }[]): string {
+export function saidWords(name: string, chat: Pick<Thread, "status" | "asking" | "limit"> & Partial<Pick<Thread, "agent">>, items: readonly { kind: string; text?: string; status?: string }[]): string {
   if (chat.status === "waiting") return `${name} asks: ${chat.asking?.text ?? "it waits for your answer"}`;
-  if (chat.status === "limited") return chat.limit?.until ? `${name} is out of plan until ${hhmm(chat.limit.until)}` : `${name} is out of plan`;
+  if (chat.status === "limited") return `${name} is ${outWords(chat.agent)}${chat.limit?.until ? ` until ${hhmm(chat.limit.until)}` : ""}`;
   if (chat.status === "error") return `${name} ran into a problem`;
   const mark = items.findLast((x) => x.kind === "turn");
   if (mark?.status === "stopped") return `${name} stopped`;

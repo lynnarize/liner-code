@@ -2208,6 +2208,23 @@
   contain-intrinsic-size: auto 480px;
   overflow-clip-margin: 12px;
 }
+/* The message the search took you to (use-spot.ts), marked for a moment on a wash that stands 6 past it, then fading; with less
+   motion, or Motion set to Quick, it comes and goes at once. */
+.lc-blk[data-spot="on"] {
+  border-radius: 2px;
+  background: var(--l-accent-soft);
+  box-shadow: 0 0 0 6px var(--l-accent-soft);
+}
+html[data-motion="full"] .lc-blk[data-spot] {
+  transition:
+    background 400ms ease,
+    box-shadow 400ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-motion="full"] .lc-blk[data-spot] {
+    transition: none;
+  }
+}
 /* Skipping paints only inside the turn's own box: a design shown in the chat, wider than the text, would be cut to it. */
 .lc-turn:has(.lc-dz-inline) {
   content-visibility: visible;
@@ -4592,6 +4609,13 @@ html:not([data-bg]) .lc-br-stage:is([data-width="tablet"], [data-width="phone"])
 .lc-ws[data-tab]::before {
   content: "→";
   text-align: left;
+}
+.lc-rv-why {
+  margin: 4px 0 0;
+  padding: 6px 8px;
+  color: var(--l-ink-3);
+  font-size: 12px;
+  line-height: 1.5;
 }
 .lc-rv-hidden {
   display: block;

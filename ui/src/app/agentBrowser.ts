@@ -9,7 +9,9 @@
 import { useSyncExternalStore } from "react";
 import type { AgentBrowserOp } from "@contracts";
 import { bridge, isNative } from "./bridge";
-import { onStream, rpc } from "./engine";
+import { getState, onStream, rpc } from "./engine";
+import { letGo } from "./hidden-browsers";
+import { NO_BROWSER, noPagesWords, PLACE } from "./place.ts";
 
 type Handler = (op: AgentBrowserOp, args: Record<string, unknown>) => Promise<unknown>;
 /** Each session's Browsers that can answer, the newest last: the one on screen over the hidden one. */
@@ -38,7 +40,7 @@ export function onBrowserWanted(threadId: string, open: () => void) {
 
 /* ---------- Hidden Browsers, for sessions that aren't on screen ---------- */
 
-/** Sessions an agent drives out of sight, and when each was last used; one idle for two minutes is let go. */
+/** Sessions an agent drives out of sight, and when each was last used; one idle for two minutes is let go (hidden-browsers.ts). */
 const hidden = new Map<string, number>();
 let shown: string[] = [];
 const watchers = new Set<() => void>();
@@ -46,10 +48,9 @@ const changed = () => {
   shown = [...hidden.keys()];
   for (const w of watchers) w();
 };
-const IDLE = 120_000;
 setInterval(() => {
   const before = hidden.size;
-  for (const [id, at] of hidden) if (Date.now() - at > IDLE) hidden.delete(id);
+  for (const id of letGo(hidden, Date.now(), (t) => getState().threads.some((x) => x.id === t && x.status === "waiting"))) hidden.delete(id);
   if (hidden.size !== before) changed();
 }, 30_000);
 
@@ -99,15 +100,21 @@ function handlerFor(threadId: string, wait: number) {
   comes up and goes there the way an agent's `open` does.
 */
 export async function browseTo(threadId: string, url: string) {
+  if (PLACE) throw new Error(noPagesWords(getState().servers.find((x) => x.id === PLACE)?.name ?? "that server"));
   const h = await handlerFor(threadId, 5000);
   if (!h) throw new Error("The session's Browser didn't open.");
   // Yours, not the agent's: the Browser doesn't say the agent is using it.
   await h("open", { url, yours: true });
 }
 
+/** This window, among several that may have a session open: the engine asks the one that answered before (agent-tools.ts browser). */
+const WINDOW = crypto.randomUUID();
+
 export function startAgentBrowser() {
   return onStream((e) => {
     if (e.type !== "agent.browser") return;
+    // In a server's page there is no Browser: a page it names would be this Mac's, and its picture would go to that server.
+    if (PLACE) return void rpc("agent.browser.reply", { id: e.id, ok: false, error: NO_BROWSER }).catch(() => {});
     // A design's picture, for its agent: drawn out of sight by the shell, no Browser needed. A
     // window that can't (the app's preview in a web browser) says so the way an absent one does,
     // so the app's own answer wins when both are open.
@@ -120,12 +127,14 @@ export function startAgentBrowser() {
       ).catch(() => {});
       return;
     }
+    const { by, ...args } = e.args;
+    if (by !== undefined && by !== WINDOW) return void rpc("agent.browser.reply", { id: e.id, ok: false, error: "That page isn't open in Liner Code here." }).catch(() => {});
     void (async () => {
       const h = await handlerFor(e.threadId, 5000);
       if (!h) return void rpc("agent.browser.reply", { id: e.id, ok: false, error: "This session isn't open in Liner Code, so its Browser isn't open either." }).catch(() => {});
       try {
-        const value = await h(e.op, e.args);
-        await rpc("agent.browser.reply", { id: e.id, ok: true, value });
+        const value = await h(e.op, args);
+        await rpc("agent.browser.reply", { id: e.id, ok: true, value: value && typeof value === "object" ? { ...value, by: WINDOW } : value });
       } catch (err) {
         await rpc("agent.browser.reply", { id: e.id, ok: false, error: err instanceof Error ? err.message : String(err) }).catch(() => {});
       }

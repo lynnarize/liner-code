@@ -33,11 +33,11 @@ const sub = (title: string) => {
   return menu.slice(from, menu.indexOf("</SubMenu>", from));
 };
 
-test("The list's ··· menu is Group by, Sort by and Look opening beside them, then a rule and New group, and Add a project is the heading's + beside it", () => {
+test("The list's ··· menu is Group by, Sort by and Look opening beside them, then a rule, New group and Add a project", () => {
   const rows = [...top.matchAll(/<(SubMenu|Row) title="([^"]+)"|<(Sep) \/>/g)].map((m) => m[2] ?? m[3]);
-  assert.deepEqual(rows, ["Group by", "Sort by", "Look", "Sep", "New group"]);
-  // Sidebar B: one purpose, one control. Add a project left the menu for the Sessions heading's own +, right after it.
-  assert.match(side.slice(at), /^[\s\S]*?<\/Pop>\s*<button type="button" className="lc-ib lc-sb-lopt l-focus" aria-label="Add a project" title="Add a project" onClick=\{addProject\}>/);
+  assert.deepEqual(rows, ["Group by", "Sort by", "Look", "Sep", "New group", "Add a project"]);
+  // One purpose, one control: Add a project came back into the menu when the + beside it went (the rail, 2026-12-22).
+  assert.doesNotMatch(side, /aria-label="Add a project"/);
   // No head and no choice left at the top: every choice is in a side list.
   assert.doesNotMatch(top, /<PanelHead>/);
   // The menu keeps its own size: 228 wide, in the list menu's wrapper.
@@ -69,9 +69,10 @@ test("Each side list holds the choices the old menu's group did, ticking the one
   for (const s of [group, sort, look]) assert.match(s, /\{\(\) => \(\s*\/\/[^\n]*\n\s*<div className="lc-sb-menu lc-sl-menu">/);
 });
 
-test("A pick in a side list applies and leaves the menus open, while New group closes them as before", () => {
+test("A pick in a side list applies and leaves the menus open, while New group and Add a project close them", () => {
   for (const s of ["Group by", "Sort by", "Look"]) assert.doesNotMatch(sub(s), /close\(\)/, `a pick in ${s} closes the menu`);
-  assert.match(top, /\{groupBy === "folder" && \(\s*<>\s*<Sep \/>\s*<Row title="New group" icon=\{<I\.plus size=\{16\} \/>\} onPick=\{\(\) => \(close\(\), setNaming\(\{\}\)\)\} \/>/);
+  assert.match(top, /\{groupBy === "folder" && <Row title="New group" icon=\{<I\.plus size=\{16\} \/>\} onPick=\{\(\) => \(close\(\), setNaming\(\{\}\)\)\} \/>\}/);
+  assert.match(top, /<Row title="Add a project"[^\n]*onPick=\{\(\) => \(close\(\), addProject\(\)\)\} \/>/);
 });
 
 test("Every choice keeps its stored key and its values, so nobody's setting is lost, and the line's two keys are no longer read", () => {
@@ -107,7 +108,7 @@ test("A folder no longer lists its settled sessions: a project whose sessions ar
   assert.deepEqual(listedProjects(["set", "open"], ts, { now, current: "s1" }), ["set", "open"]);
   assert.match(side, /sum: x\.section\?\.sum \?\? \{ live: false, holdsCurrent: false, mark: null \},/);
   // The folder's rows are only what it lists, and its spoken count is theirs.
-  assert.match(side, /\{!open \? null : f\.top\.length \? f\.top\.map\(\(t\) => branch\(t\)\) : f\.empty\}\n\s*<\/FolderLabel>/);
+  assert.match(side, /\{!open \? null : f\.top\.length \? f\.top\.map\(\(t\) => branch\(t\)\) : f\.empty\}/);
   assert.match(side, /label=\{`\$\{f\.name\}, \$\{plural\(f\.all\.length, "session"\)\}/);
   // No project is drawn only when it lists something.
   assert.match(side, /\{folders\.none && projectFolder\(\{ id: "", name: "No project", last: lastUsed\(folders\.none\.all\), section: folders\.none \}\)\}/);

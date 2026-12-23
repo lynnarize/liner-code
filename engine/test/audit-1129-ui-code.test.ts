@@ -20,21 +20,28 @@ import { Store } from "../src/store.ts";
 const ui = fileURLToPath(new URL("../../ui/src/app/", import.meta.url));
 const source = (name: string) => readFileSync(`${ui}${name}`, "utf8");
 
-test("A keyboard press on an answer within 600 ms of its ask coming into view is ignored, and a pointer press or a later press goes through", () => {
-  const tooSoon = (askText as Record<string, unknown>).keyPressTooSoon as ((detail: number, now: number, shownAt: number) => boolean) | undefined;
-  assert.equal(typeof tooSoon, "function", "nothing says when a press from the keyboard came too soon after its ask");
+test("A press on an answer within 600 ms of its ask coming into view, or the second of a double click, is ignored, and a later press goes through", () => {
+  const tooSoon = (askText as Record<string, unknown>).pressTooSoon as ((detail: number, now: number, shownAt: number) => boolean) | undefined;
+  assert.equal(typeof tooSoon, "function", "nothing says when a press came too soon after its ask");
   assert.equal(tooSoon!(0, 1000, 900), true, "a keyboard press 100 ms after the ask came answers it");
   assert.equal(tooSoon!(0, 1000, 996), true, "a held Enter answers the next ask 4 ms after it came");
   assert.equal(tooSoon!(0, 1700, 1000), false);
-  assert.equal(tooSoon!(1, 1000, 900), false, "a pointer click is held back");
+  // A pointer's too, since a double click on one card's yes landed its second press on the next card's.
+  assert.equal(tooSoon!(1, 1000, 900), true, "a click made as the ask came answers it");
+  assert.equal(tooSoon!(1, 1700, 1000), false);
+  assert.equal(tooSoon!(2, 2400, 1000), true, "the second press of a double click answers what the first one brought");
+  assert.equal(tooSoon!(2, 2600, 1000), false, "someone who double clicks everything can never answer");
+  // Held back, the button says so.
+  assert.match(source("fresh-press.ts"), /setAttribute\("aria-disabled", "true"\)/);
+  for (const f of ["Ask.tsx", "VaultLogin.tsx", "VaultAsk.tsx", "SideCards.tsx", "InboxWaits.tsx", "bots/PlanCard.tsx"]) assert.match(source(f), /notYet\(e\.currentTarget\)/, `${f}: a press held back shows nothing`);
 });
 
 test("A sidebar card's answers and the dock's buttons hold back a keyboard press that came with the ask, and never answer on a held key", () => {
   const card = source("SideCards.tsx");
-  assert.match(card, /keyPressTooSoon\(e\.detail, Date\.now\(\), shown\.current\.at\)/, "the card's buttons answer an ask the moment it swaps in under the keyboard");
+  assert.match(card, /pressTooSoon\(e\.detail, Date\.now\(\), shown\.current\.at\)/, "the card's buttons answer an ask the moment it swaps in under the keyboard");
   assert.match(card, /e\.repeat/, "a held Enter on the card's button answers ask after ask");
   const dock = source("Ask.tsx");
-  assert.match(dock, /keyPressTooSoon\(e\.detail, Date\.now\(\), dock\.shownAt\)/, "the dock's own buttons answer an ask the moment it swaps in under the keyboard");
+  assert.match(dock, /pressTooSoon\(e\.detail, Date\.now\(\), dock\.shownAt\)/, "the dock's own buttons answer an ask the moment it swaps in under the keyboard");
 });
 
 test("A session left open in Code is not on screen under Liner Security or on Design Home, so its notification still goes out", () => {
@@ -186,9 +193,9 @@ test("A running session's thread says how far its plan has got, so a sidebar car
 });
 
 test("A working session's card shows its steps from the thread and holds no timeline for them", () => {
-  const card = source("SideCards.tsx");
-  assert.doesNotMatch(card, /useCardSteps/, "a working card loads and holds its whole timeline for a count of steps");
-  assert.match(card, /t\.steps/);
+  // The steps are on the hover card since the rail (2026-12-22): a row has only its title and what is happening. They still come from the thread.
+  assert.doesNotMatch(source("SideCards.tsx") + source("Sidebar.tsx"), /useCardSteps/, "a working session loads and holds its whole timeline for a count of steps");
+  assert.match(source("Sidebar.tsx"), /<StepSquares steps=\{t\.steps\} \/>/);
   assert.doesNotMatch(source("card-live.ts"), /isPlanItem/);
 });
 

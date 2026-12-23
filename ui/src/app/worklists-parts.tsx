@@ -217,7 +217,7 @@ export function Unavailable({ list }: { list: { projectId: string; project: stri
             <b>{u.project}</b> {u.why}
           </span>
           <button type="button" className="lc-wl-link l-focus" onClick={() => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "source" }))}>
-            Settings › Source control
+            Settings › Projects and git
           </button>
         </p>
       ))}

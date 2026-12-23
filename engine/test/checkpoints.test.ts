@@ -14,7 +14,7 @@ import { run } from "../src/exec.ts";
 
 const who = { GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.com", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.com" };
 const git = async (cwd: string, ...args: string[]) => {
-  const r = await run("git", ["-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd, env: { ...process.env, ...who } });
+  const r = await run("git", ["-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd, env: { ...process.env, ...who }, git: "pressed" });
   assert.equal(r.code, 0, `git ${args.join(" ")}: ${r.stderr}`);
   return r.stdout;
 };

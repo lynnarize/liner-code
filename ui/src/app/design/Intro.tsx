@@ -85,16 +85,18 @@ const Who = ({ name, className }: { name: string; className: string }) => (
 );
 
 /**
-  1 · The switch to Design, as the app has it: the faces' menu at the sidebar's foot (Code, Design, Security), its pick
-  moving from Code to Design; then the agent drawing a frame beside two others.
+  1 · The way to Design, as the app has it: the rail at the window's left edge (Home, Bots, Design, Security), its pick
+  moving down to Design; then the agent drawing a frame beside two others.
 */
 function Canvas({ agent }: { agent: string }) {
   return (
     <>
+      {/* The rail at the window's left edge, as the app has it: Home, Bots, Design, Security. */}
       <div className="ld-in-sw">
-        <b><i><G d="M6 8l4 4-4 4M12 16h6" /></i>Code</b>
-        <b className="on"><i><G d="M4 20l4-1L19 8l-3-3L5 16l-1 4z" /></i>Design<G d={TICK} /></b>
-        <b><i><G d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z" /></i>Security</b>
+        <b><G d="M4 11l8-7 8 7v9h-5.5v-5.5h-5V20H4z" /></b>
+        <b><G d="M5 20V11a7 7 0 0 1 14 0v9l-2.4-1.8L14.3 20 12 18.2 9.7 20l-2.3-1.8zM9.5 11.2v.1M14.5 11.2v.1" /></b>
+        <b className="on"><G d="M4 20l4-1L19 8l-3-3L5 16l-1 4z" /></b>
+        <b><G d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z" /></b>
       </div>
       <div className="ld-in-fr ld-in-p1a"><div className="ld-in-fr-n">Web / Launch</div><img src={landing} alt="" /></div>
       <div className="ld-in-fr ld-in-p1b"><div className="ld-in-fr-n">Brand / Board</div><img src={brand} alt="" /></div>

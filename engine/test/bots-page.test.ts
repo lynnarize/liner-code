@@ -1,0 +1,177 @@
+/*
+  What a bot's page and the first-bot page say (ui/src/app/bots/page-words.ts, first-run.ts, words.ts): which sessions share a
+  card, what each button of an ask does in its own words, how a question reads once answered, what the Bots list shows before
+  there is a bot, and that the page only offers what a bot can run on. Run with `node --test engine/test/bots-page.test.ts`.
+*/
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import type { Bot, BotTask, Item, ProviderInfo, Settings, Thread } from "../../contracts/src/index.ts";
+import { firstRunRow, firstTool, wakeTools, wakeWords } from "../../ui/src/app/bots/first-run.ts";
+import { answersOf, askButtons, firstAnswers, foldersAfter, foldersWith, goneNote, letterOf, profileTasks, questionRows, whoLine, workGroups, workHead, workLine } from "../../ui/src/app/bots/page-words.ts";
+import { botLine, botState } from "../../ui/src/app/bots/words.ts";
+
+const ui = (f: string) => readFileSync(new URL(`../../ui/src/app/${f}`, import.meta.url), "utf8");
+const models = [
+  { id: "claude-opus-5-5", label: "Opus 5.5", description: "", isDefault: true, efforts: [{ id: "medium", label: "Medium" }, { id: "high", label: "High" }] },
+  { id: "claude-sonnet-5-5", label: "Sonnet 5.5", description: "", efforts: [{ id: "medium", label: "Medium" }, { id: "high", label: "High" }] },
+];
+const tool = (more: Partial<ProviderInfo> = {}): ProviderInfo => ({ id: "claude", label: "Claude Code", available: true, adapter: true, login: "claude auth login", install: "npm i", models, supports: { approvals: true, resume: true, effort: true, plan: true }, ...more });
+const all = [tool()];
+const OPUS = { agent: "@claude:claude-opus-5-5" };
+const SONNET = { agent: "@claude:claude-sonnet-5-5" };
+const bot = (more: Partial<Bot> = {}): Bot => ({ id: "b1", name: "Pilot", face: { shape: "squircle", tint: "navy" }, job: "Leads big jobs", version: 1, agent: SONNET.agent, limit: "shows", projectId: "pb", threadId: "tb", createdAt: 1, updatedAt: 1, ...more });
+const task = (more: Partial<BotTask> = {}): BotTask => ({ id: "k1", botId: "b1", key: "k", title: "Add a week view", brief: "", projectId: "p1", state: "working", createdAt: 1, ...more });
+const work = (id: string, turn: number, projectId = "p1") => ({ kind: "work", id, turn, at: 1, taskId: id, title: id, projectId }) as Item;
+const text = (id: string, turn: number) => ({ kind: "text", id, turn, at: 1, text: "Hi" }) as Item;
+const question = (more: object = {}) => ({ kind: "question", id: "q", turn: 1, at: 1, state: "asking", questions: [{ question: "Add it?", options: [{ label: "Sure" }, { label: "Not now" }] }], ...more }) as Extract<Item, { kind: "question" }>;
+const settings = (more: Partial<Settings> = {}) => ({ botDefaults: {}, ...more }) as Settings;
+
+test("Sessions a bot started together share one card, and words between them, another project or another turn start a new one", () => {
+  const hidden = (it: Item) => it.kind === "tool";
+  const groups = workGroups([work("a", 1), { kind: "tool", id: "t", turn: 1 } as Item, work("b", 1), text("x", 1), work("c", 1), work("d", 1, "p2"), work("e", 2, "p2")], hidden);
+  assert.deepEqual([...groups].map(([id, l]) => [id, l.map((w) => w.id)]), [["a", ["a", "b"]], ["c", ["c"]], ["d", ["d"]], ["e", ["e"]]]);
+});
+
+test("A work card's head counts only what has started, and says Starting while a row waits for your yes", () => {
+  const line = task({ state: "line" });
+  const asks = task({ state: "line", ask: { why: "stronger", want: OPUS, usual: SONNET } });
+  assert.equal(workHead([task()]), "Started a session");
+  assert.equal(workHead([task(), task({ state: "done" })]), "Started 2 sessions");
+  assert.equal(workHead([task(), line]), "Started 1 of 2 sessions");
+  assert.equal(workHead([line]), "Waits its turn");
+  assert.equal(workHead([task(), asks]), "Starting");
+  assert.deepEqual(workLine(asks, undefined), { text: "Waits for your OK: wants a stronger model", tone: "warn" });
+  assert.equal(workLine(task(), { status: "running" } as Thread), undefined, "a session that is going needs no line");
+  assert.deepEqual(workLine(task(), { status: "waiting" } as Thread), { text: "Asks you", tone: "warn" });
+});
+
+test("The buttons of a stronger-model ask name the very model they allow, and Always goes when Settings asks every time", () => {
+  const ask = { why: "stronger" as const, want: { ...OPUS, effort: "high" }, usual: SONNET };
+  const o = { name: "Pilot", settings: settings(), providers: all };
+  const b = askButtons(ask, ask.want, o);
+  assert.equal(b.yes, "Use Opus 5.5 High");
+  assert.equal(b.no, "Use my usual");
+  assert.equal(b.always?.label, "Always for Pilot");
+  assert.match(b.always!.note, /uses Opus 5\.5 High for tricky jobs without asking/);
+  assert.equal(askButtons(ask, ask.want, { ...o, settings: settings({ botDefaults: { asks: "every" } }) }).always, undefined);
+  assert.deepEqual(askButtons(ask, SONNET, o), { yes: "Use Sonnet 5.5" }, "its usual model picked by hand is one button, with nothing to allow for always");
+  assert.deepEqual(askButtons({ ...ask, why: "every", want: SONNET }, SONNET, o), { yes: "Start with Sonnet 5.5" });
+  // The press sends the model the button named, not what the bot asked for.
+  assert.match(ui("bots/BotCards.tsx"), /onClick=\{\(\) => answer\(\{ pick: want \}\)\}>\s*\{b\.yes\}/);
+});
+
+test("The one question before a new bot's first session offers its usual model first, yours and a stronger one said as such, and a pick of your own", () => {
+  const ask = { why: "first" as const, want: SONNET, usual: SONNET };
+  const same = firstAnswers(bot(), ask, settings({ start: "@claude:claude-sonnet-5-5" }), all);
+  assert.deepEqual(same.map((a) => a.label), ["Same as yours: Sonnet 5.5", "Opus 5.5: stronger", "Let me pick"]);
+  assert.deepEqual(same.map((a) => Boolean(a.best)), [true, false, false]);
+  const other = firstAnswers(bot(), ask, settings({ start: "@claude:claude-opus-5-5" }), all);
+  assert.deepEqual(other.map((a) => a.label), ["The one I think with: Sonnet 5.5", "Same as yours: Opus 5.5, stronger", "Let me pick"], "the same model isn't offered twice");
+});
+
+test("An answered question keeps only what you picked with its letter, and words of your own stay your message", () => {
+  assert.equal(letterOf(3), "D");
+  assert.deepEqual(questionRows(question())[0].options, [{ label: "Sure", letter: "A" }, { label: "Not now", letter: "B" }]);
+  const picked = question({ state: "answered", answers: { "Add it?": "Not now" } });
+  assert.deepEqual(questionRows(picked)[0], { question: "Add it?", options: [{ label: "Not now", letter: "B" }] });
+  assert.equal(answersOf(picked), "Add it?\nNot now");
+  const own = question({ state: "answered", answers: { "Add it?": "Only on phones" } });
+  assert.deepEqual(questionRows(own)[0], { question: "Add it?", options: [], said: "Only on phones" });
+  assert.equal(answersOf(question({ state: "skipped" })), undefined);
+});
+
+test("A bot whose work waits for your yes says so in its row and its face, as a question does", () => {
+  const asks = task({ state: "line", ask: { why: "stronger", want: OPUS, usual: SONNET } });
+  assert.equal(botState(bot(), undefined, [asks]), "needs");
+  assert.deepEqual(botLine(bot(), undefined, [asks]), { text: "A stronger model?", asks: true });
+  assert.deepEqual(botLine(bot(), undefined, [task({ state: "line", ask: { why: "first", want: SONNET, usual: SONNET } })]), { text: "Which model should I use?", asks: true });
+  assert.equal(botLine(bot(), undefined, [task({ state: "stopped", ask: asks.ask })]).asks, undefined, "work that ended asks nothing");
+});
+
+test("The profile lists what waits for you first, then what is going, then what came back newest first", () => {
+  const list = [task({ id: "old", state: "done", endedAt: 5 }), task({ id: "new", state: "failed", endedAt: 9 }), task({ id: "go", state: "working" }), task({ id: "ask", state: "line", createdAt: 3, ask: { why: "every", want: SONNET, usual: SONNET } }), task({ id: "helper", helper: true })];
+  assert.deepEqual(profileTasks(bot(), list).map((t) => t.id), ["ask", "go", "new", "old"]);
+  assert.equal(whoLine(bot(), "Leads big jobs"), "Leads big jobs · Claude Code");
+  assert.equal(whoLine(bot({ main: true }), "Anything"), "Your main bot");
+  assert.equal(whoLine(bot({ onBackup: { model: "@codex:gpt-5.5", since: 1, why: "plan" } }), "Leads big jobs"), "Leads big jobs · Codex for now", "on its backup it says the tool it runs on now");
+});
+
+test("Ticking a project off makes the list yours, so a project added later isn't let in by itself", () => {
+  assert.deepEqual(foldersAfter(["a", "b"], undefined, "b", false), ["a"]);
+  assert.deepEqual(foldersAfter(["a", "b"], ["a"], "b", true), ["a", "b"]);
+  assert.deepEqual(foldersAfter(["a", "b"], ["a", "gone"], "a", false), ["gone"], "one this computer doesn't show stays in the list");
+});
+
+test("Before there is a bot the list shows yours asleep and what it waits for, and nothing once there is one", () => {
+  const row = (o: Partial<Parameters<typeof firstRunRow>[0]>) => firstRunRow({ bots: [], providers: all, keys: [], ...o });
+  assert.deepEqual(row({}), { name: "Your bot", line: "Pick a model to wake it.", face: { shape: "ghost", tint: "ink" }, state: "asleep" });
+  assert.equal(row({ providers: [tool({ signedIn: false })] })?.line, "Sign in to wake it.");
+  assert.equal(row({ providers: [tool({ signedIn: false })], keys: ["anthropic"] })?.line, "Pick a model to wake it.", "a key stands in for the sign-in");
+  assert.equal(row({ providers: [tool({ available: false })] })?.line, "Needs an agent tool first.");
+  assert.equal(row({ ready: false }), undefined);
+  assert.equal(row({ bots: [{}] }), undefined);
+  assert.ok(row({ bots: [{ retired: 1 }] }), "a deleted bot is none");
+});
+
+test("The first-bot page offers only tools a bot runs on, each with its model, and says what is missing in plain words", () => {
+  const list = [tool(), tool({ id: "codex", label: "Codex", models: [], signedIn: false }), tool({ id: "opencode", label: "OpenCode" }), tool({ id: "claude.api-x", label: "An endpoint" }), tool({ id: "hermes", label: "Hermes" })] as ProviderInfo[];
+  const t = wakeTools(list, [], "@claude:claude-sonnet-5-5");
+  assert.deepEqual(t.here.map((x) => [x.id, x.state, x.model]), [["claude", "ready", "claude:claude-sonnet-5-5"], ["codex", "signin", undefined], ["opencode", "ready", "opencode:claude-opus-5-5"], ["claude.api-x", "ready", "claude.api-x:claude-opus-5-5"]]);
+  assert.equal(wakeTools(list, []).here[0].model, "claude:claude-opus-5-5", "with no lead of yours, the tool's own default");
+  assert.equal(firstTool(t.here, "@codex:x")?.id, "claude", "one that isn't signed in is never picked for you");
+  assert.match(wakeWords({ here: [t.here[1]], missing: [] }, "this Mac").line, /Codex is on this Mac but not signed in.*Nothing runs until/);
+  assert.match(wakeWords({ here: [], missing: [] }, "this Mac").title, /Add an agent tool/);
+});
+
+test("Only a press starts a hello: the page has one call for it, and New bot and the first-bot page make theirs with the bot", () => {
+  const chat = ui("bots/BotChat.tsx");
+  assert.equal(chat.match(/rpc\("bots\.hello"/g)?.length, 1);
+  assert.match(chat, /onClick=\{\(\) => \(setWaking\(true\), void rpc\("bots\.hello"/);
+  assert.match(ui("bots/MainSetup.tsx"), /onClick=\{wake\}/);
+  assert.equal(ui("bots/MainSetup.tsx").match(/rpc\("bots\.create"/g)?.length, 1);
+});
+
+test("One × closes the profile, and the button that opens it is there only while it is closed", () => {
+  const chat = ui("bots/BotChat.tsx");
+  assert.match(chat, /\{!pageOpen && \(\s*<button type="button" className="lc-ib l-focus" aria-label=\{`Show \$\{bot\.name\}'s profile`\}/);
+  assert.equal(ui("bots/BotPage.tsx").match(/<I\.close /g)?.length, 1);
+  // The settings draw a × only for a panel that has none of its own, which this one has.
+  assert.match(ui("bots/BotPage.tsx"), /<BotSettings bot=\{bot\} onBack=\{\(\) => onSettings\(false\)\} \/>/);
+  assert.match(ui("bots/BotSettings.tsx"), /\{onClose && \(/);
+});
+
+test("Adding a folder from the projects card leaves every project every project, and joins a list you made", () => {
+  assert.equal(foldersWith(undefined, "new"), undefined);
+  assert.deepEqual(foldersWith(["a"], "new"), ["a", "new"]);
+  assert.match(ui("bots/BotCards.tsx"), /const next = foldersWith\(bot\.folders, p\.id\);\s*if \(next\) await save\(next\);/);
+  assert.match(ui("bots/BotCards.tsx"), /folders`\} on \{server \?\? os\.here\}/, "in a server's window they are the server's folders");
+});
+
+test("Work whose model can't run says which one it was and that the other may be stronger", () => {
+  const ask = { why: "gone" as const, want: OPUS, usual: SONNET };
+  assert.equal(goneNote(ask, all), "It was to run on Sonnet 5.5, which can’t run now. Opus 5.5 is a stronger one.");
+  assert.match(goneNote({ ...ask, usual: { agent: "@codex:gpt-6" } }, all), /may be a stronger one/);
+  const o = { name: "Pilot", settings: settings(), providers: all };
+  assert.deepEqual(askButtons(ask, OPUS, o), { yes: "Start with Opus 5.5" });
+  assert.deepEqual(workLine(task({ state: "line", ask }), undefined), { text: "Waits for your OK: its model can’t run now", tone: "warn" });
+});
+
+test("A hello that failed has Wake it up under it, and none shows while all bots are paused", () => {
+  const chat = ui("bots/BotChat.tsx");
+  assert.match(chat, /const unsaid = loaded && !empty && !busy && !bot\.paused && !bot\.lives && !pause && neverSpoke\(items\);/);
+  assert.match(chat, /\{unsaid && \(/);
+  assert.match(chat, /!held &&\s*tool\?\.available && \(/);
+});
+
+test("A long name in the profile gives way and leaves its job room, a card's main button is ink, and the Routines page says its title once", () => {
+  const css = ui("bots/bot-page.css");
+  assert.match(css, /\.lc-pf-t \{\s*flex: 0 1 auto;/);
+  assert.match(css, /\.lc-pf-row > \.lc-pf-e \{\s*flex: 1 1 0;\s*min-width: 33%;/);
+  assert.match(css, /\.lc-onebot \.lc-btn\[data-kind="ink"\],\s*\.lc-mainsetup \.lc-btn\[data-kind="ink"\] \{\s*background: var\(--l-ink\);/);
+  // The bots' pop-ups and settings too, each in its own file.
+  const ink = "\\{\\s*--lc-act: var\\(--l-ink\\);\\s*--lc-act-ink: var\\(--lc-paper\\);";
+  for (const [file, who] of [["bots/bots.css", "\\.lc-newroutine,\\s*\\.lc-movebot "], ["bots/newbot.css", "\\.lc-newbot "], ["bots/settings/settings.css", "\\.lc-bs "]]) assert.match(ui(file), new RegExp(who + ink), file);
+  assert.match(ui("bots/BotSettings.tsx"), /<div className="lc-bs-own">\s*<RoutinesCard bot=\{bot\} \/>/);
+  assert.match(ui("bots/settings/settings.css"), /\.lc-bs-own \.lc-sf-sh > h3 \{[^}]*clip-path: inset\(50%\)/);
+});

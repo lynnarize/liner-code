@@ -168,16 +168,17 @@ test("at Auto a command that only reads still asks when it searches home or / as
 
 test("a reader's 'don't ask again' rule never reads a key, as Auto and this turn don't, and a key's own card offers no rule", async () => {
   const keys = ["cat ~/.ssh/id_rsa", `cat ${homedir()}/.ssh/id_ed25519`, "cat ~/.aws/credentials"];
+  // `cat -l` isn't on the list of flags that only read, so it asks where a plain `cat notes.txt` goes by itself.
   const ran: Record<string, boolean> = {};
   const { store, runtime, restore } = session("ask", async (sink, signal) => {
-    for (const c of ["cat notes.txt", ...keys, "cat other.txt"]) ran[c] = (await sink.approve(command(c, false), signal).catch(() => ({ allow: false }))).allow;
+    for (const c of ["cat -l notes.txt", ...keys, "cat -l other.txt"]) ran[c] = (await sink.approve(command(c, false), signal).catch(() => ({ allow: false }))).allow;
   });
   try {
-    const cards = await turn(store, runtime, (card) => (card.fields[0].value === "cat notes.txt" ? { allow: true, grant: "rule" } : { allow: false }));
-    assert.equal(ran["cat notes.txt"], true);
-    assert.equal(ran["cat other.txt"], true, "the rule still reads what it was granted for");
+    const cards = await turn(store, runtime, (card) => (card.fields[0].value === "cat -l notes.txt" ? { allow: true, grant: "rule" } : { allow: false }));
+    assert.equal(ran["cat -l notes.txt"], true);
+    assert.equal(ran["cat -l other.txt"], true, "the rule still reads what it was granted for");
     for (const c of keys) assert.equal(ran[c], false, c);
-    assert.deepEqual(cards.map((x) => x.fields[0].value), ["cat notes.txt", ...keys]);
+    assert.deepEqual(cards.map((x) => x.fields[0].value), ["cat -l notes.txt", ...keys]);
     for (const card of cards.slice(1)) assert.deepEqual(card.grants, [], card.fields[0].value);
   } finally {
     restore();
@@ -539,8 +540,8 @@ test("at Auto a recursive diff of a folder that holds a link out of the project 
     try {
       await turn(store, runtime, () => ({ allow: false }));
       for (const c of ask) assert.equal(ran[c], false, `${c}, unjudged ${unjudged}`);
-      // diff is no plain reader (risk.ts, readsOnly), so only a tool with no check of its own runs it on the allowlist.
-      for (const c of go) assert.equal(ran[c], unjudged, `${c}, unjudged ${unjudged}`);
+      // diff -r is no plain reader (reads.ts, onlyReads), so only a tool with no check of its own runs it on the allowlist.
+      for (const c of go) assert.equal(ran[c], unjudged || !/ -rN /.test(c), `${c}, unjudged ${unjudged}`);
     } finally {
       restore();
     }
@@ -612,22 +613,24 @@ test("at Reviewer decides a read goes by itself only where Auto's rule lets it, 
   }
 });
 
-test("at Auto find with -maxdepth 1 and tree -L 1 of a folder under home go ahead, as they list names, while a find that walks it still asks", async () => {
+test("at Auto find with -maxdepth 1 of a folder under home goes ahead, as it lists names, while a find that walks it still asks, and so does tree, which isn't on the list of what only reads, but on a tool with no check of its own", async () => {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "lc-1129-rt-home-")));
   const projects = join(home, "Projects");
   mkdirSync(join(projects, "other"), { recursive: true });
-  const go = [`find ${projects} -maxdepth 1 -type d`, `tree -L 1 ${projects}`];
+  const go = [`find ${projects} -maxdepth 1 -type d`];
   const ask = [`find ${projects} -name package.json`];
+  const tree = `tree -L 1 ${projects}`;
   const was = process.env.HOME;
   process.env.HOME = home;
   try {
     for (const unjudged of [true, false]) {
       const ran: Record<string, boolean> = {};
       const { store, runtime, restore } = session("auto", async (sink, signal) => {
-        for (const c of [...go, ...ask]) ran[c] = (await sink.approve(command(c, unjudged), signal).catch(() => ({ allow: false }))).allow;
+        for (const c of [...go, ...ask, tree]) ran[c] = (await sink.approve(command(c, unjudged), signal).catch(() => ({ allow: false }))).allow;
       });
       try {
         await turn(store, runtime, () => ({ allow: false }));
+        assert.equal(ran[tree], unjudged, `${tree}, unjudged ${unjudged}`);
         for (const c of go) assert.equal(ran[c], true, `${c}, unjudged ${unjudged}`);
         for (const c of ask) assert.equal(ran[c], false, `${c}, unjudged ${unjudged}`);
       } finally {

@@ -75,7 +75,7 @@ test("A step that passed keeps the green tick of the step mark, so only a finish
 test("What you press with words is a round pill with a 0.5px ring and a 1px drop in both looks, a coloured button keeps its colour and takes only the round shape, and a fact is a round chip", () => {
   const css = sheet("app.css");
   assert.ok(css.includes("--lc-r-pill: 999px;"));
-  for (const [look, fill, ring, drop] of [[":root", "#ffffff", "rgba(24, 24, 27, 0.14)", "rgba(0, 0, 0, 0.05)"], ['[data-theme="dark"]', "#1a1a1d", "rgba(255, 255, 255, 0.13)", "rgba(0, 0, 0, 0.32)"]] as const) {
+  for (const [look, fill, ring, drop] of [[":root", "#ffffff", "rgba(24, 24, 27, 0.14)", "rgba(0, 0, 0, 0.05)"], ['[data-theme="dark"]', "var(--lc-card)", "rgba(255, 255, 255, 0.13)", "rgba(0, 0, 0, 0.32)"]] as const) {
     const body = rules(css, look).join("\n");
     assert.equal(value(body, "--lc-pill"), fill, `${look} pill fill`);
     assert.equal(value(body, "--lc-pill-ring"), ring, `${look} pill ring`);

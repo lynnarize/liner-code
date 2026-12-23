@@ -56,7 +56,7 @@ test("A routine's row says how its last run went, for every state a run ends in,
   // The newest run speaks, not the first in the list.
   assert.deepEqual(lastWords(r, [run({ id: "w2", dueAt: at(18, 7), state: "failed", note: "x" }), run({ id: "w1", dueAt: at(17, 7), at: at(17, 7) })], NOW).text, "Failed: x");
   assert.deepEqual(lastWords(routine({ waiting: { until: at(18, 13, 5), tries: 1, since: at(18, 7) } }), [run()], NOW), { text: "Waits for your plan until 13:05" });
-  assert.deepEqual(lastWords(routine({ stopped: { by: "failures", why: "it failed the same way three times", at: 0 } }), [run()], NOW), { text: "Stopped: it failed the same way three times", tone: "warn" });
+  assert.deepEqual(lastWords(routine({ stopped: { by: "failures", why: "it failed the same way three times", at: 0 } }), [run()], NOW), { text: "Paused: failed 3 times", tone: "warn" });
   assert.deepEqual(lastWords(routine({ on: false }), [run()], NOW), { text: "Off" });
   // A routine that ran once turned itself off after it: its row says how that run went, not just "Off".
   const once = routine({ on: false, when: { kind: "once", at: at(18, 9, 12) } });
@@ -152,11 +152,11 @@ test("A quiet wake leaves nothing of its turn in the chat, and every other wake 
   const chat = ui("bots/BotChat.tsx");
   assert.match(chat, /const items = useMemo\(\(\) => hideQuiet\(all\), \[all\]\);/);
   assert.match(chat, /<Timeline threadId=\{chat\.id\} items=\{items\}/);
-  assert.match(chat, /if \(!wakes\.has\(it\.id\) && \(!OWN\.has\(it\.kind\) \|\| \(it\.kind === "user" && it\.from\)\)\) continue;/);
+  assert.match(chat, /if \(it\.id !== hello && !wakes\.has\(it\.id\) && \(!OWN\.has\(it\.kind\) \|\| \(it\.kind === "user" && it\.from\)\)\) \{/);
   assert.match(chat, /const node = wake \? <WakeLabel label=\{wake\} \/>/);
-  // Its working state reads the chat's status and the store's own items, never the shortened list.
-  assert.match(chat, /\{loaded && <LiveLine threadId=\{chat\.id\} \/>\}/);
-  assert.match(chat, /const state = botState\(bot, chat, tasks, threads\);/);
+  assert.match(chat, /const hello = items\[0\]\?\.kind === "turn" && !wakes\.has\(items\[0\]\.id\)/, "a chat that starts with a wake keeps its label");
+  // Its face reads the chat's status, never the shortened list.
+  assert.match(chat, /const state = botState\(bot, chat, tasks, threads, Boolean\(pause\), plans, stops\);/);
 });
 
 test("A quiet wake hides only what it said itself: work that came back, notices, cards and the person's own words in its turn stay", () => {
@@ -213,7 +213,7 @@ test("Coming back after half an hour away makes one away period, shown in the fi
 test("While you were away says the time in words, draws each wake as a bar on an hour scale, and marks what went wrong", () => {
   assert.equal(awayRange(at(17, 23, 40), at(18, 7, 2)), "23:40 to 7:02");
   assert.equal(awayRange(at(15, 23, 40), at(18, 7, 2)), "Tuesday 23:40 to today 7:02");
-  assert.equal(awayTokens(140_000), "About 140k tokens of your plan, Liner's count");
+  assert.equal(awayTokens(140_000), "Wakes used 140k tokens · Liner's count");
   assert.equal(awayTokens(0), undefined);
   const ticks = hourTicks(at(17, 23, 40), at(18, 7, 2));
   assert.deepEqual(ticks.map((t) => t.label), ["0:00", "2:00", "4:00", "6:00"]);
@@ -240,14 +240,14 @@ test("The app keeps the bots' routines, waits and wakes from the snapshot and th
 });
 
 test("A bot's page has its Routines with a named switch each, its Waits, and what its wakes used under Limits; the offer card and the wait row are drawn in its chat", () => {
-  const page = ui("bots/BotPage.tsx");
-  assert.match(page, /<RoutinesCard bot=\{bot\} \/>/);
-  assert.match(page, /<WakeLimits bot=\{bot\} \/>/);
+  assert.match(ui("bots/BotPage.tsx"), /<RoutinesCard bot=\{bot\} \/>/);
+  // Its limits are settings, behind the gear.
+  assert.match(ui("bots/BotSettings.tsx"), /<WakeLimits bot=\{bot\} \/>/);
   const r = ui("bots/BotRoutines.tsx");
   assert.match(r, /<NamedSwitch name=\{`Routine: \$\{r\.title\}`\}/);
-  assert.match(r, /No routines yet\. Ask \{bot\.name\} in the chat, or press Add\./);
+  assert.match(r, /No routines yet\. Ask \{bot\.name\} in the chat, or press New\./);
   assert.match(r, /rpc\("bots\.update", \{ id: bot\.id, wakeCap: cap \}\)/);
-  assert.match(r, /Routines leave the last tenth of each window for you\. What each bot used is Liner's count; the plan only says how full it is\./);
+  assert.match(r, /At 90% bots pause, or go on with their backup: the last tenth is yours\. What each bot used is Liner's estimate\./);
   const pop = ui("bots/NewRoutine.tsx");
   assert.match(pop, /What should \{bot\.name\} do\?/);
   assert.match(pop, /rpc\("bots\.updateRoutine"/);
@@ -258,7 +258,7 @@ test("A bot's page has its Routines with a named switch each, its Waits, and wha
   assert.match(items, /it\.state === "added" \? "Added" : "You said no"/);
   assert.match(items, /rpc\("bots\.dropWait", \{ id: wait\.id \}\)/);
   const chat = ui("bots/BotChat.tsx");
-  assert.match(chat, /const OWN = new Set<Item\["kind"\]>\(\["user", "work", "result", "botchange", "routineoffer", "botwait"\]\);/);
+  assert.match(chat, /const OWN = new Set<Item\["kind"\]>\(\["user", "work", "result", "botchange", "routineoffer", "skilloffer", "botwait", "question", "botproposal", "botfolders", "botstuck", "botbackup", "botfacts", "botplan", "botline"\]\);/);
   // Its words carry no word of git's machinery, as the other bot screens don't.
   const shown = (src: string) => [...src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "").matchAll(/"([^"\n]*)"|`([^`]*)`|>\s*([^<>{}=;()]+?)\s*</g)].map((m) => m[1] ?? m[2] ?? m[3]).join("\n");
   for (const f of ["bots/wake-words.ts", "bots/BotRoutines.tsx", "bots/NewRoutine.tsx", "bots/AwayCard.tsx"]) assert.doesNotMatch(shown(ui(f)), /\b(worktree|merge)\b/i, f);

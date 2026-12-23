@@ -199,15 +199,18 @@ setInterval(() => {}, 1000);
     });
   const late = join(dir, "late.txt");
   const kept = join(dir, "kept.txt");
-  const dead = await start("dead", `sleep 2; touch ${late}`);
-  const alive = await start("alive", `sleep 2.5; touch ${kept}`);
+  // Each writes its file once told to, not after a time: on a busy computer the sweep alone can take longer than any time picked here.
+  const go = join(dir, "go");
+  const told = (file: string) => `while [ ! -e '${go}' ]; do sleep 0.1; done; touch '${file}'`;
+  const dead = await start("dead", told(late));
+  const alive = await start("alive", told(kept));
   // A folder named for a pid that runs (this one) but with another start: not that engine, whatever its pid says.
   const reused = join(dirname(dead.dir), `${process.pid}-1`);
   mkdirSync(reused, { recursive: true });
   const reusedFile = join(reused, "liner-run-reused");
   writeFileSync(reusedFile, "");
   const { stdio, done } = marking(["ignore", "ignore", "ignore"], [{ value: "", file: reusedFile }]);
-  const holder = spawn("/bin/sh", ["-c", `sleep 2; touch ${late}.reused`], { stdio: stdio as ["ignore", "ignore", "ignore"], detached: true });
+  const holder = spawn("/bin/sh", ["-c", told(`${late}.reused`)], { stdio: stdio as ["ignore", "ignore", "ignore"], detached: true });
   done();
   try {
     dead.child.kill("SIGKILL");
@@ -220,11 +223,16 @@ setInterval(() => {}, 1000);
     assert.ok(!existsSync(reused), "a pid that runs, with another start, isn't that engine");
     assert.ok(existsSync(alive.dir) && existsSync(alive.file), "a running engine's markers are left alone");
     assert.ok((await markedPids({ value: "", file: alive.file })).size > 0, "and what holds them runs on");
-    await new Promise((r) => setTimeout(r, 2800));
+    writeFileSync(go, "");
+    for (let i = 0; i < 100 && !existsSync(kept); i++) await new Promise((r) => setTimeout(r, 50));
+    // Whatever else still waits hears it within as long again.
+    await new Promise((r) => setTimeout(r, 500));
     assert.ok(!existsSync(late), "what the dead engine's agent left never wrote its file");
     assert.ok(!existsSync(`${late}.reused`));
     assert.ok(existsSync(kept), "the running engine's command did");
   } finally {
+    // Told in every case, so none of them waits for ever.
+    writeFileSync(go, "");
     alive.child.kill("SIGTERM");
     await new Promise((r) => alive.child.once("exit", r));
     try {

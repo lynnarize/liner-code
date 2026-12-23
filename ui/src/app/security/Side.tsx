@@ -1,20 +1,22 @@
 /*
-  Liner Security's sidebar body, in place of Code's sessions, drawn with Code's own parts since 2026-12-04 (the owner: "make
-  the whole left tab design consistent ... in case of security default are per session not folder"). Under the sidebar's top
-  row (Start a scan as its pill and the Library as a round button, sidebar B) its places in Code's place rows: Overview,
-  Problems (how many are open) and Projects. Then
-  "Scans and fixes ⌄" over the list, in the shape of Code's "Sessions ⌄" and Design's "Designs ⌄": what the list shows
-  (active, or Archived under its back row) and the filter; ··· holds Group by: Session (the default, one flat list, those
-  needing you first, then those working, then the newest, each naming its project by its tile at its second line's end),
+  Liner Security's list beside the rail (Sidebar.tsx), drawn with Code's own parts since 2026-12-04 (the owner: "make
+  the whole left tab design consistent ... in case of security default are per session not folder"). Under the New check card
+  its pages: Overview, Problems (how many are open) and Projects. Then the list. Since 2026-12-23 it is the open problems
+  themselves (side-rules.ts), as Code's list is its sessions: a row names the problem over where it is, with how bad it is at its
+  end, and opens it. Over them stand only the scans and fixes that work, wait for you or are on the page, so nothing that wants
+  you is out of sight; all of them are one press away, at the list's foot and in its heading's menu.
+  "Open problems ⌄" or "Scans and fixes ⌄" is over the list, in the shape of Code's "Sessions ⌄" and Design's "Designs ⌄": what the
+  list shows (those two, or Archived under its back row) and the filter; ··· holds Group by, which for problems says One list,
+  Project and How bad. For scans and fixes: Session (the default, one flat list, those
+  needing you first, then those working, then the newest, each naming its project at its second line's end),
   Folder (each project a folder on a line, as Code's), or Kind (Scans, Fixes and Questions, each a flat list under its name).
   Each scan, fix and question is a row as Code's sessions are (SideCards.tsx LineRow): its title, then its state in plain
-  words, its stop on the sidebar's icon column; no time and no count on a row, as Code's have none. A row is named by what it is, never by
+  words, with its sign at the row's end; no time and no count on a row, as Code's have none. A row is named by what it is, never by
   its project again: "Full scan", "Branch scan · fix/tide-midnight", "Quick checks", "Scan of #128" (contracts scanName),
   "Fix: admin role check", "Ask: admin role check" (fixName, askName, from its problem when the row can find it). Under the
   name, its state: "2 new problems", "Nothing new", "Scanning", "Waiting for your answer", "Fix ready, review it" in amber.
   A row that waits on you is amber until you open it, then grey, as in Code's list (seenAsk). A fix or a question has one
-  action, Archive, as its one button. Import (GitHub alerts through gh, a report file) is two quiet rows at the foot, where
-  Code's and Design's foot rows stand. None of these sessions shows in Code's list (Sidebar.tsx).
+  action, Archive, as its one button. Import (GitHub alerts through gh, a report file) is two quiet rows at the foot. None of these sessions shows in Code's list (Sidebar.tsx).
   Security's rule holds here: no line ends in "…". Each row's words are measured against the list's width as it is drawn
   (useFit), and a row that would not fit takes its shorter words ("Branch scan", "Needs your answer"), never a cut.
   Everything comes from the engine (security.side, the open and closed problems, and the threads and projects it already
@@ -22,17 +24,18 @@
 */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
 import type { ScanRecord, SecurityFinding, Thread } from "@contracts";
-import { askName, fixName, scanName, shortFrom } from "@contracts";
+import { askName, fixName, scanName, SEVERITIES, SEVERITY_LABEL, shortFrom } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "../engine";
 import { I, N } from "../icons";
 import { clock, plural } from "../model";
-import { FolderLabel, LineRow, ProjectTile } from "../SideCards";
-import { SideMark, useFieldNew, useWindowFocused } from "../SideList";
-import { MARK_OF, markLabelOf, markStateOf, prSaid, reviewHeld, seenAsk, sideStateOf, type MarkState, type SideState } from "../session-state";
-import { stopOf } from "../side-folders.ts";
+import { projectTint } from "../project-tint";
+import { FolderLabel, LineRow } from "../SideCards";
+import { listArrows, SideSign, useWindowFocused } from "../SideList";
+import { limitWords, MARK_OF, markLabelOf, markStateOf, noPlan, prSaid, reviewHeld, seenAsk, sideStateOf, type MarkState, type SideState } from "../session-state";
 import { PaneField } from "../Pane";
 import { PanelHead, Pop, Row, Sep } from "../ui";
+import { byPress, fixAt, isSideList, problemSay, problemTitles, type SideList } from "./side-rules.ts";
 import { goSecurity, useSecurity, useSecurityPage, useSecurityProjects, type SecurityPage } from "./store";
 import "./security.css";
 import "./side.css";
@@ -49,9 +52,9 @@ const WAITS = ["Waiting for your answer", "Needs your answer", "Needs you"];
 
 /**
   Words that fit a row, measured as the list draws them: the list's width (watched, so dragging the sidebar wider or
-  narrower picks again) and a canvas with the list's own font, at the row's sizes (app.css .lc-sb-ln-t 13.5 at 500, the
-  second line 12). A row's words start 32 in (--lc-sb-words) and stop 8 short of its edge; `sub` leaves room for the
-  project's tile at the line's end where no folder over the row says it (16, and 8 apart). Each takes the longest of its
+  narrower picks again) and a canvas with the list's own font, at the row's sizes (app.css .lc-sb-ln-t 14 at 500, the
+  second line 12). A row's words start 8 in and stop 38 short of its edge, where its sign stands; `sub` leaves room for the
+  project's name at the line's end where no folder over the row says it (104 at the most, and 8 apart). Each takes the longest of its
   choices that fits, else the last, shortest one.
 */
 function useFit() {
@@ -75,12 +78,13 @@ function useFit() {
       ctx.font = `${weight} ${size}px ${family}`;
       return ctx.measureText(text).width;
     };
-    // The row's own insets (app.css .lc-sb-ln-p: 32 before its words, 8 after) and a pixel to spare.
-    const room = w - 41;
+    // The row's own insets (app.css .lc-sb-ln-p: 8 before its words, 38 after) and a pixel to spare.
+    const room = w - 47;
     const pick = (say: string[], space: number, size: number, weight: number) => say.find((t) => width(t, size, weight) <= space) ?? say[say.length - 1];
     return {
-      title: (say: string[]) => pick(say, room, 13.5, 500),
-      sub: (say: string[], where: boolean) => pick(say, room - (where ? 24 : 0), 12, 400),
+      // `end`: a word at the row's end (how bad a problem is) takes that much more than a sign.
+      title: (say: string[], end = 0) => pick(say, room - end, 14, 500),
+      sub: (say: string[], where?: string, end = 0) => pick(say, room - end - (where ? Math.min(104, width(where, 12, 400)) + 8 : 0), 12, 400),
     };
   }, [w, family, ctx]);
   return { ref, ...measure };
@@ -96,6 +100,20 @@ type Group = "session" | "folder" | "kind";
 const GROUP_KEY = "ls:sb-group";
 const SHUT_KEY = "ls:sb-shut";
 const GROUP_NOTE: Record<Group, string | undefined> = { session: undefined, folder: "Folder", kind: "Kind" };
+/** The same three for problems, in words that fit them. */
+const PROBLEMS_BY: Record<Group, string> = { session: "One list", folder: "Project", kind: "How bad" };
+const LIST_KEY = "ls:sb-list";
+/** How much more room the longest word of how bad ("Critical") takes at a row's end than a sign (side.css [data-level]). */
+const LEVEL_ROOM = 22;
+
+function readList(): SideList {
+  try {
+    const v = localStorage.getItem(LIST_KEY);
+    return isSideList(v) ? v : "problems";
+  } catch {
+    return "problems";
+  }
+}
 
 function readGroup(): Group {
   try {
@@ -128,7 +146,7 @@ type Shape = "line" | "loose";
   rests), when it began, its mark, and whether it waits on you unseen. `seen`: it waits on you and you've opened it since, or
   are looking at it now, so it's no longer news (seenAsk). `name`: its title, for the filter. `draw` makes its row in a shape.
 */
-type Item = { key: string; projectId: string; rank: 0 | 1 | 2; at: number; mark: MarkState; seen?: boolean; name: string; draw: (shape: Shape) => ReactElement };
+type Item = { key: string; projectId: string; rank: 0 | 1 | 2; at: number; mark: MarkState; seen?: boolean; /** Its page is the one on screen. */ current?: boolean; /** A problem's: how bad. */ severity?: SecurityFinding["severity"]; name: string; draw: (shape: Shape) => ReactElement };
 
 /** `away`: a page of the app's own shows instead of Security's (the Library, row 2 here): no row of this list is lit then. */
 export function SecuritySide({ away = false }: { away?: boolean } = {}) {
@@ -142,13 +160,13 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
   const { list: projects, hidden } = useSecurityProjects();
   const [group, setGroup] = useState<Group>(readGroup);
   const [shut, setShut] = useState<string[]>(readShut);
+  const [listed, setListed] = useState<SideList>(readList);
   const [showArchived, setShowArchived] = useState(false);
+  const pickList = (l: SideList) => (setListed(l), keep(LIST_KEY, l));
   const [search, setSearch] = useState<string | null>(null);
   const fit = useFit();
   const now = Date.now();
   const on = (kind: SecurityPage["kind"]) => (!away && page.kind === kind ? "page" : undefined);
-  // Liner Security's new thing sits in the sidebar's field, where Code's New session is: Start a scan, lit while its page is open.
-  useFieldNew({ label: "Start a scan", on: !away && page.kind === "start", onClick: () => goSecurity({ kind: "start" }) });
   // Archived fixes/asks are hidden by default; Archived in the list's menu shows them under its back row.
   const fixes = showArchived
     ? threads.filter((t) => !t.sideOf && t.archived && !hidden(t.projectId) && t.security?.kind === "fix").sort((a, b) => b.updatedAt - a.updatedAt)
@@ -198,36 +216,40 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
   /** A session's state mark, as Code's rows draw it (session-state.ts markStateOf): fresh until you open what finished while you were elsewhere, its pull request after. */
   const markFor = (t: Thread): MarkState => { const mark = markStateOf(t, { looking: looking(t.id) }); return mark === "new" ? "done" : mark; };
   /**
-    A row on the line, as Code draws a session (Sidebar.tsx SessionRow): live while it waits on you or works, its mark as its
-    stop; else quiet, its stop the mark it has to show or a hollow ring (side-folders.ts stopOf). A question you've opened and
+    A row as Code draws a session (Sidebar.tsx SessionRow): live while it waits on you or works, else a step back, and its sign
+    at the end either way. A question you've opened and
     left is still waiting but no longer news: its words grey and no mark (seenAsk, markStateOf's "seen"); never the done tick.
   */
-  const lineRow = (o: { key: string; row?: string; shape: Shape; projectId: string; state: SideState | MarkState; seen?: boolean; label?: string; title: string[]; name: string; say: string[]; tone?: string; current: boolean; acts?: ReactElement; go: () => void }) => {
+  const lineRow = (o: { key: string; row?: string; shape: Shape; projectId: string; state: SideState | MarkState; seen?: boolean; label?: string; /** In its sign's place: how bad a problem is. */ level?: SecurityFinding["severity"]; title: string[]; name: string; say: string[]; tone?: string; current: boolean; acts?: ReactElement; go: () => void }) => {
     const mark: MarkState = o.seen ? "seen" : o.state in MARK_OF ? MARK_OF[o.state as SideState] : (o.state as MarkState);
     const live = mark === "needs" || mark === "working" || mark === "seen";
-    const stop = stopOf({ card: live, mark, left: false });
     const where = o.shape === "loose";
     const project = projects.find((p) => p.id === o.projectId)?.name ?? "A removed project";
     return (
       <LineRow
         key={o.key}
         className="lc-sb-row"
+        data-level={o.level}
         data-row={o.row}
         aria-current={o.current ? "page" : undefined}
-        shape={live ? "card" : "quiet"}
-        stop={stop}
-        // One moving mark a session: the open one's holds still (its page says it works), as Code's open session's.
-        mark={stop === "mark" ? <SideMark state={mark} size={12} label={o.seen ? "Waits for your answer" : o.label} still={o.current || !live} /> : undefined}
+        live={live}
+        sign={
+          o.level ? (
+            <span className="ls-side-lv" data-sev={o.level}>
+              {SEVERITY_LABEL[o.level]}
+            </span>
+          ) : (
+            <SideSign state={mark} label={o.seen ? "Waits for your answer" : o.label} />
+          )
+        }
         current={o.current}
-        title={<span title={o.name}>{fit.title(o.title)}</span>}
-        words={fit.sub(o.say, where)}
+        title={<span title={o.name}>{fit.title(o.title, o.level && LEVEL_ROOM)}</span>}
+        words={fit.sub(o.say, where ? project : undefined, o.level && LEVEL_ROOM)}
         tone={o.tone}
         where={
           where ? (
-            // The project's tile; with folder icons a tile would say nothing of which project, so its name stands there (app.css).
-            <span className="lc-sb-ln-pj" title={project}>
-              <ProjectTile id={o.projectId} name={project} />
-              <span className="lc-sb-ln-pn">{project}</span>
+            <span className="lc-sb-ln-pn" title={project}>
+              {project}
             </span>
           ) : undefined
         }
@@ -246,7 +268,7 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
       : t.status === "waiting" && !reviewHeld(t)
         ? { say: WAITS, tone: seenAsk(t, looking(t.id)) ? undefined : "warn" }
         : t.status === "limited"
-          ? { say: [...(t.limit?.until ? [`Hit its plan's limit, back at ${clock(t.limit.until, now)}`] : []), "Hit its plan's limit", "Plan limit"], tone: "warn" }
+          ? { say: [...(t.limit?.until ? [`${limitWords(t)}, back at ${clock(t.limit.until, now)}`] : []), limitWords(t), noPlan(t) ? "At its limit" : "Plan limit"], tone: "warn" }
           : t.status === "error"
             ? { say: ["Ran into a problem", "Failed"], tone: "danger" }
             : null;
@@ -291,6 +313,7 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
       projectId: s.projectId,
       rank: state === "needs" ? 0 : state === "working" ? 1 : 2,
       at: s.startedAt,
+      current,
       mark: seen ? "seen" : shown === "fresh" ? "fresh" : MARK_OF[state],
       seen,
       name,
@@ -344,6 +367,7 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
       projectId: t.projectId,
       rank: state === "needs" ? 0 : state === "working" ? 1 : 2,
       at: t.createdAt,
+      current: opened(t.id),
       mark: seen ? "seen" : mark,
       seen,
       name,
@@ -379,6 +403,7 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
       projectId: t.projectId,
       rank: state === "needs" ? 0 : state === "working" ? 1 : 2,
       at: t.createdAt,
+      current: opened(t.id),
       mark: seen ? "seen" : mark,
       seen,
       name,
@@ -401,24 +426,61 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
     };
   };
 
+  /** An open problem: a press opens it in Problems, beside the list there. The session of its fix, on the page, is its row's too. */
+  const problemItem = (f: SecurityFinding): Item => {
+    const at = fixAt(f);
+    const current = !away && ((page.kind === "findings" && page.finding === f.id) || opened(f.fix?.threadId));
+    return {
+      key: `problem:${f.id}`,
+      projectId: f.projectId,
+      rank: at === "ready" ? 0 : at === "working" ? 1 : 2,
+      at: f.foundAt,
+      mark: at === "ready" ? "needs" : at === "working" ? "working" : "done",
+      current,
+      severity: f.severity,
+      name: `${f.title} ${f.file ?? ""}`,
+      draw: (shape) =>
+        lineRow({
+          key: `problem:${f.id}`,
+          shape,
+          projectId: f.projectId,
+          state: at === "ready" ? "needs" : at === "working" ? "working" : "done",
+          label: at === "ready" ? "Fix ready to review" : at === "working" ? "Being fixed" : undefined,
+          level: at ? undefined : f.severity,
+          title: problemTitles(f),
+          name: f.title,
+          say: problemSay(f),
+          tone: at === "ready" ? "warn" : undefined,
+          current,
+          go: () => goSecurity({ kind: "findings", finding: f.id }),
+        }),
+    };
+  };
+
   const sq = search?.trim().toLowerCase() ?? "";
   const matchQ = (x: Item) => {
     if (!sq) return true;
     const pname = projects.find((p) => p.id === x.projectId)?.name ?? "";
     return `${x.name}\n${pname}`.toLowerCase().includes(sq);
   };
-  const byPress = (a: Item, b: Item) => a.rank - b.rank || b.at - a.at;
   const scanItems = showArchived ? [] : (data?.scans ?? []).filter((s) => !hidden(s.projectId)).map(scanItem).filter(matchQ);
   const fixItems = fixes.map(fixItem).filter(matchQ);
   const askItems = asks.map(askItem).filter(matchQ);
-  const all = [...scanItems, ...fixItems, ...askItems];
+  const checks = [...scanItems, ...fixItems, ...askItems];
+  const inProblems = listed === "problems" && !showArchived;
+  const open = (problems ?? []).filter((f) => f.state === "open" && !hidden(f.projectId));
+  // A fix whose problem has a row is that row's to say, unless it covers several (a pull request's).
+  const said = new Set(open.map((f) => f.fix?.threadId).filter(Boolean));
+  const news = inProblems ? checks.filter((x) => (x.rank < 2 || x.current) && !(x.key.startsWith("fix:") && said.has(x.key.slice(4)))) : [];
+  const problemItems = inProblems ? open.map(problemItem).filter(matchQ) : [];
+  const all = inProblems ? [...news, ...problemItems] : checks;
 
   // By folder: the projects in the engine's order, each holding its own; one whose project has gone is kept under its own name.
   const folders = [...projects.map((p) => ({ id: p.id, name: p.name })), ...[...new Set(all.map((x) => x.projectId))].filter((id) => !projects.some((p) => p.id === id)).map((id) => ({ id, name: "A removed project" }))]
     .map((p) => ({ ...p, items: all.filter((x) => x.projectId === p.id).sort(byPress) }))
     .filter((p) => p.items.length > 0);
   // Nothing at all yet (board D's sidebar), or nothing the filter finds.
-  const empty = sq ? "Nothing matches" : showArchived ? "Nothing archived" : "Nothing yet. Your scans and the fixes you start show up here.";
+  const empty = sq ? "Nothing matches" : inProblems && checks.length ? "No open problems." : showArchived ? "Nothing archived" : "Nothing yet. Your scans and the fixes you start show up here.";
   /** Folded, the one mark for what waits inside, as Code's folders show it: a question for you first, then work, then a problem. */
   const foldedOf = (items: Item[]): MarkState | undefined => (["needs", "working", "problem"] as const).find((m) => items.some((x) => x.mark === m));
 
@@ -446,24 +508,26 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
       {[...items].sort(byPress).map((x) => x.draw("loose"))}
     </section>
   );
-  const kinds = [
+  const kinds = (inProblems
+    ? [{ name: "Scans and fixes", items: news }, ...SEVERITIES.map((s) => ({ name: SEVERITY_LABEL[s] as string, items: problemItems.filter((x) => x.severity === s) }))]
+    : [
     { name: "Scans", items: scanItems },
     { name: "Fixes", items: fixItems },
     { name: "Questions", items: askItems },
-  ].filter((k) => k.items.length > 0);
+  ]).filter((k) => k.items.length > 0);
   const gh = data?.github.reach;
   const ghNote = !data ? undefined : gh?.installed ? (gh.signedIn ? (data.github.open ? `${data.github.open} open from GitHub` : "Read through GitHub's gh tool") : "Sign in to GitHub's gh tool first") : "Needs GitHub's gh tool";
 
   return (
     <div className="ls-side">
-      {/* Security's places in Code's place rows, under the top row (Start a scan is its pill, useFieldNew above), lit for the page you're on. */}
+      {/* Security's pages, under the New check card, lit for the page you're on. */}
       <div className="lc-sb-places">
         <button type="button" className="lc-sb-place l-focus" aria-current={on("overview")} onClick={() => goSecurity({ kind: "overview" })}>
           <N.shield size={14} />
           <span>Overview</span>
         </button>
         {/* The engine leaves the Sample project out of the count itself (Security.projects) unless the Demo is shown. */}
-        <ProblemsNav current={shownScan ? undefined : on("findings")} open={data?.open ?? 0} />
+        <ProblemsNav current={shownScan || problemItems.some((x) => x.current) ? undefined : on("findings")} open={data?.open ?? 0} />
         <button type="button" className="lc-sb-place l-focus" aria-current={on("projects")} aria-label={`Projects, ${projects.length}`} onClick={() => goSecurity({ kind: "projects" })}>
           <N.folder size={14} />
           <span>Projects</span>
@@ -485,7 +549,7 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
         ) : (
           <>
             <Pop
-              label="Scans and fixes: what the list shows, and the filter"
+              label={`${inProblems ? "Open problems" : "Scans and fixes"}: what the list shows, and the filter`}
               menu
               align="start"
               width={220}
@@ -493,8 +557,8 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
               triggerAttrs={{ title: "What the list shows" }}
               trigger={
                 <>
-                  <span>Scans and fixes</span>
-                  {GROUP_NOTE[group] && <span className="lc-sb-vw-note">· {GROUP_NOTE[group]}</span>}
+                  {inProblems ? <span>Open problems</span> : <span>Scans and fixes</span>}
+                  {!inProblems && GROUP_NOTE[group] && <span className="lc-sb-vw-note">· {GROUP_NOTE[group]}</span>}
                   <I.chevD size={12} />
                 </>
               }
@@ -502,17 +566,29 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
               {(close) => (
                 <div className="lc-sb-menu lc-sl-menu">
                   {/* The words and icons of Code's list menu (Sidebar.tsx): "Active …", "Archived", "Filter …", an icon on every row. */}
-                  <Row title="Active scans and fixes" icon={<I.list size={16} />} keepIcon on onPick={close} />
-                  <Row title="Archived" icon={<I.box size={16} />} keepIcon end={archivedCount || undefined} onPick={() => (close(), setShowArchived(true))} />
+                  <Row title="Open problems" icon={<N.findings size={16} />} keepIcon on={inProblems} end={open.length || undefined} onPick={() => (close(), pickList("problems"))} />
+                  <Row title="Active scans and fixes" icon={<I.list size={16} />} keepIcon on={!inProblems} onPick={() => (close(), pickList("checks"))} />
+                  <Row title="Archived" icon={<I.box size={16} />} keepIcon end={archivedCount || undefined} onPick={() => (close(), setListed("checks"), setShowArchived(true))} />
                   <Sep />
                   {/* The app's one find field (PaneField), as Design's Filter designs opens it. */}
-                  <Row title="Filter scans and fixes" icon={<N.search size={16} />} keepIcon on={search !== null} onPick={() => (close(), setSearch((s) => (s === null ? "" : null)))} />
+                  {inProblems ? (
+                    <Row title="Filter problems" icon={<N.search size={16} />} keepIcon on={search !== null} onPick={() => (close(), setSearch((s) => (s === null ? "" : null)))} />
+                  ) : (
+                    <Row title="Filter scans and fixes" icon={<N.search size={16} />} keepIcon on={search !== null} onPick={() => (close(), setSearch((s) => (s === null ? "" : null)))} />
+                  )}
                 </div>
               )}
             </Pop>
             <span className="lc-grow" />
             <Pop label="Group the list" menu align="end" width={228} triggerClass="lc-ib lc-sb-lopt" triggerAttrs={{ title: "Group the list" }} trigger={<N.more size={16} />}>
-              {(close) => (
+              {(close) => inProblems ? (
+                <div className="lc-sb-menu lc-sl-menu">
+                  <PanelHead>Group by</PanelHead>
+                  {(["session", "folder", "kind"] as const).map((g) => (
+                    <Row key={g} title={PROBLEMS_BY[g]} keepIcon on={group === g} onPick={() => (close(), pickGroup(g))} />
+                  ))}
+                </div>
+              ) : (
                 <div className="lc-sb-menu lc-sl-menu">
                   <PanelHead>Group by</PanelHead>
                   <Row title="Session" keepIcon on={group === "session"} onPick={() => (close(), pickGroup("session"))} />
@@ -526,7 +602,7 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
       </div>
       {search !== null && (
         <PaneField className="lc-sb-filter" icon={<N.search size={14} />}>
-          <input value={search} placeholder="Filter by name or project" aria-label="Filter the scans and fixes by name or project" autoFocus onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), setSearch(null))} onBlur={(e) => !e.target.value.trim() && setSearch(null)} />
+          <input value={search} placeholder="Filter by name or project" aria-label={inProblems ? "Filter the problems by name, file or project" : "Filter the scans and fixes by name or project"} autoFocus onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), setSearch(null))} onBlur={(e) => !e.target.value.trim() && setSearch(null)} />
         </PaneField>
       )}
 
@@ -539,13 +615,14 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
               Couldn't read Security: {error}
             </p>
           )}
-          {!data && !error && loading && (
+          {!error && (data ? inProblems && !problems : loading) && (
             <p className="ls-side-none">
               <span className="l-shimmer">Reading Security</span>
             </p>
           )}
-          {data && !all.length && <p className="ls-side-none">{empty}</p>}
-          {all.length > 0 && group === "session" && flatList(all, "Scans and fixes")}
+          {data && (!inProblems || problems) && !all.length && <p className="ls-side-none">{empty}</p>}
+          {all.length > 0 && !inProblems && group === "session" && flatList(all, "Scans and fixes")}
+          {all.length > 0 && inProblems && group === "session" && flatList(all, "Open problems")}
           {all.length > 0 &&
             group === "folder" &&
             folders.map((p) => {
@@ -555,10 +632,10 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
                 <FolderLabel
                   key={p.id}
                   name={p.name}
-                  what="scans and fixes"
-                  label={`${p.name}, ${plural(p.items.length, "scan or fix", "scans or fixes")}${waits === "needs" ? ", needs you" : waits === "working" ? ", working" : ""}`}
-                  tile={<ProjectTile id={p.id} name={p.name} />}
-                  mark={waits ? <SideMark state={waits} size={12} still /> : undefined}
+                  what={inProblems ? "problems" : "scans and fixes"}
+                  label={`${p.name}, ${inProblems ? plural(p.items.length, "problem") : plural(p.items.length, "scan or fix", "scans or fixes")}${waits === "needs" ? ", needs you" : waits === "working" ? ", working" : ""}`}
+                  tint={projectTint(p.id)}
+                  mark={waits ? <SideSign state={waits} /> : undefined}
                   open={open}
                   onToggle={() => toggle(p.id)}
                 >
@@ -574,10 +651,16 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
                 {flatList(k.items, k.name)}
               </div>
             ))}
+          {/* The way to every scan, fix and question from the problems: a word at the list's foot, as a project's "Show 4 more". */}
+          {inProblems && !sq && checks.length > 0 && (
+            <button type="button" className="lc-sb-more lc-sb-stop ls-side-checks l-focus" onClick={() => pickList("checks")} onKeyDown={listArrows}>
+              Scans and fixes ({checks.length})
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Import at the foot, as Code's and Design's foot rows: GitHub's alerts through gh, and a report from another scanner. */}
+      {/* Import at the list's foot: GitHub's alerts through gh, and a report from another scanner. */}
       <div className="lc-sb-feet" role="group" aria-label="Import">
         <button type="button" className="lc-sb-frow l-focus" aria-label={`Import GitHub alerts${ghNote ? `: ${ghNote}` : ""}`} title={ghNote} onClick={() => goSecurity({ kind: "findings", source: "github" })}>
           <I.branch size={14} />

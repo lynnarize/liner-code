@@ -16,6 +16,7 @@ import { ModelMark } from "./icons";
 import { ago, markOf } from "./model";
 import { NamedSwitch } from "./ui";
 import { AppLogo } from "./settings/LinerMcp";
+import { useFreshPress } from "./fresh-press";
 import "./app-ask.css";
 
 const GAP = 16;
@@ -67,6 +68,7 @@ export function AppAsk() {
 }
 
 function AskCard({ a }: { a: McpAsk }) {
+  const fresh = useFreshPress(a.id);
   const [trust, setTrust] = useState(false);
   const [busy, setBusy] = useState(false);
   const answer = (allow: boolean) => {
@@ -74,7 +76,7 @@ function AskCard({ a }: { a: McpAsk }) {
     void rpc("mcp.decide", { id: a.id, allow, trust: allow && trust }).catch((e) => (setBusy(false), fail(e)));
   };
   return (
-    <section className="lc-appask-card" aria-label={`${a.appName} asks first`}>
+    <section {...fresh} className="lc-appask-card" aria-label={`${a.appName} asks first`}>
       <header>
         <span className="lc-appask-logo">
           <AppLogo kind={a.appKind} size={16} />
@@ -134,6 +136,7 @@ function AskCard({ a }: { a: McpAsk }) {
 const LEVEL_NOTE: Record<McpLevel, string> = { read: "Reads sessions, pull requests, issues and findings", ask: "Starts and messages sessions once you allow each here", trusted: "The same without asking, never at Full access" };
 
 function SignInCard({ s }: { s: McpSignIn }) {
+  const fresh = useFreshPress(s.id);
   const [level, setLevel] = useState<McpLevel>("read");
   const [busy, setBusy] = useState(false);
   const answer = (allow: boolean) => {
@@ -143,7 +146,7 @@ function SignInCard({ s }: { s: McpSignIn }) {
       .catch((e) => (setBusy(false), fail(e)));
   };
   return (
-    <section className="lc-appask-card" aria-label={`An app calling itself ${s.clientName} wants to connect`}>
+    <section {...fresh} className="lc-appask-card" aria-label={`An app calling itself ${s.clientName} wants to connect`}>
       <header>
         {/* No logo: the name is only what the app calls itself, and anyone can call themselves Claude. */}
         <span className="lc-appask-logo">

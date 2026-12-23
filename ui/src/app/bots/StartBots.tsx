@@ -6,13 +6,13 @@
   the lead's model), New bot at the end, and a line that says where the words go. Real buttons, not hidden checkboxes in labels:
   a click from the accessibility tree reaches a button in the Electron window, and it never reached those. The draft is the same
   as Code session's, so switching keeps what you wrote.
-  One bot alone: your words go into its own chat, as before. Two or more bots, or a bot and the Helper: a project row under the
-  box (the app's own project picker), and your words start a group chat the first picked leads (botGroups.create), which shows
+  One bot alone: your words go into its own chat, as before. Two or more bots, or a bot and the Helper: the project
+  beside what to start, over the box (Home's own pickers), and your words start a group chat the first picked leads (botGroups.create), which shows
   you its plan first.
 */
 import { useState, type ReactNode } from "react";
 import type { Bot, Project } from "@contracts";
-import { GROUP_BOTS_MAX } from "@contracts";
+import { GROUP_BOTS_MAX, GROUPS_ON } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { Composer } from "../Composer";
 import { rpc, useEngine } from "../engine";
@@ -21,14 +21,16 @@ import { BotFace, helperMark } from "./Face";
 import { ColourMark } from "../colour-logos";
 import { botState } from "./words";
 import { PICK_FULL, startLine, togglePick } from "./groups";
+import { useStops } from "./stops";
 
 /** The bots picked last, in their order, for as long as the window lives: New opens on them again. */
 let lastPicked: string[] = [];
 
-export function StartBots({ bots, onBot, group: groupAtFirst = false, project: groupProject, picker, onGroup }: { bots: Bot[]; onBot: (id: string) => void; /** Opens on a group (the Bots +'s New group chat): the first two bots, or one and the Helper. */ group?: boolean; /** The project a group would work in, and the row that picks it (Home's own project chip). */ project?: Project; picker?: ReactNode; /** Opens a group chat, once its words were sent. */ onGroup?: (id: string) => void }) {
-  // A group is offered only where one can open (Home hands over the project and where to go): without it, a pick replaces the last.
-  const canGroup = Boolean(groupProject && onGroup);
+export function StartBots({ bots, onBot, group: groupAtFirst = false, first, project: groupProject, picker, onGroup }: { bots: Bot[]; onBot: (id: string) => void; /** Opens on a group (the Bots +'s New group chat): the first two bots, or one and the Helper. */ group?: boolean; /** Opens on this bot alone (Home's Ask chip), whatever was picked last. */ first?: string; /** The project a group would work in, and the row that picks it (Home's own project chip). */ project?: Project; picker?: ReactNode; /** Opens a group chat, once its words were sent. */ onGroup?: (id: string) => void }) {
+  // A group is offered only while group chats are on (contracts GROUPS_ON) and where one can open (Home hands over the project and where to go): without it, a pick replaces the last.
+  const canGroup = GROUPS_ON && Boolean(groupProject && onGroup);
   const [picked, setPickedNow] = useState<string[]>(() => {
+    if (first && bots.some((b) => b.id === first)) return [first];
     if (groupAtFirst && canGroup) return bots.slice(0, 2).map((b) => b.id);
     const kept = lastPicked.filter((id) => bots.some((b) => b.id === id));
     return kept.length ? (canGroup ? kept : kept.slice(0, 1)) : bots.slice(0, 1).map((b) => b.id);
@@ -44,6 +46,8 @@ export function StartBots({ bots, onBot, group: groupAtFirst = false, project: g
   const project = useEngine((s) => s.projects.find((p) => p.id === base?.projectId));
   const chats = useEngine((s) => s.chats);
   const tasks = useEngine((s) => s.botTasks);
+  const plans = useEngine((s) => s.botPlans);
+  const stops = useStops();
   if (!base || !project) return null;
   const flip = (id: string) => setPicked(canGroup ? togglePick(picked, id) : picked[0] === id ? [] : [id]);
   const turnOn = () => lead && void rpc("bots.update", { id: lead.id, paused: false }).catch((e: Error) => toast.error(e.message));
@@ -67,6 +71,11 @@ export function StartBots({ bots, onBot, group: groupAtFirst = false, project: g
   const full = canGroup && picked.length >= GROUP_BOTS_MAX;
   return (
     <div className="lc-home-compose lc-wb-start">
+      {isGroup && picker && (
+        <div className="lc-home-pick" role="group" aria-label="Where it works">
+          {picker}
+        </div>
+      )}
       <Composer
         variant="home"
         project={project}
@@ -77,8 +86,7 @@ export function StartBots({ bots, onBot, group: groupAtFirst = false, project: g
         autoFocus
         bot={{ name: base.name, paused: lead?.paused ? { onTurnOn: turnOn, under: true } : undefined }}
       />
-      {isGroup && picker && <div className="lc-home-top lc-wb-where">{picker}</div>}
-      <div className="lc-wb-faces" role="group" aria-label="Which bots">
+      <div className="lc-wb-faces" role="group" aria-label={canGroup ? "Which bots" : "Which bot"}>
         {bots.map((b) => {
           const on = picked.includes(b.id);
           const leads = isGroup && b.id === lead?.id;
@@ -96,7 +104,7 @@ export function StartBots({ bots, onBot, group: groupAtFirst = false, project: g
               onClick={() => !off && flip(b.id)}
             >
               <span className="lc-wb-fc">
-                <BotFace face={b.face} state={on ? botState(b, chats.find((c) => c.id === b.threadId), tasks) : b.paused ? "asleep" : "awake"} size={40} />
+                <BotFace face={b.face} who={b.id} state={on ? botState(b, chats.find((c) => c.id === b.threadId), tasks, undefined, undefined, plans, stops) : b.paused ? "asleep" : "awake"} size={40} />
                 {on && (
                   <span className="lc-wb-tick" aria-hidden>
                     <I.check size={10} />

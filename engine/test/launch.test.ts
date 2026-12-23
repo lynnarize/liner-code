@@ -359,7 +359,7 @@ test("agents: what the person ran from the Browser runs without a card; Full acc
     await after.said("server_start", { name: "web" });
     assert.equal(after.asked.length, 1);
     assert.ok((await after.l.press("th_a", "web")).ask);
-    // But not what can't be undone, and not in a side chat or Read only.
+    // But not what can't be undone, and never in a side chat or at Read only.
     write([{ name: "web", runtimeExecutable: "sudo", runtimeArgs: ["node", "server.js"], port }]);
     const sudo = agentTools(root, { access: "full", file });
     await sudo.said("server_start", { name: "web" });
@@ -367,8 +367,9 @@ test("agents: what the person ran from the Browser runs without a card; Full acc
     assert.equal(sudo.asked[0].risk, "high");
     write([{ name: "web", runtimeExecutable: process.execPath, runtimeArgs: ["server.js", "--read"], port }]);
     const read = agentTools(root, { access: "read", file });
-    await read.said("server_start", { name: "web" });
-    assert.equal(read.asked.length, 1);
+    // At Read only an agent starts none at all, card or no card (liner-tools.ts, writes).
+    assert.equal((await read.said("server_start", { name: "web" })).error, true);
+    assert.equal(read.asked.length, 0);
     // Nobody there to answer (a routine's step): a new one doesn't run at all.
     const routine = agentTools(root, { access: "full", unwatched: true, file });
     const r = await routine.said("server_start", { name: "web" });

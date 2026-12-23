@@ -89,7 +89,7 @@ const PAGE_HEADERS = { "content-security-policy": "default-src 'none'; style-src
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 /** The page the browser shows while you decide in the Liner app: it asks again every few seconds, with no script. */
 function page(title: string, body: string, refresh?: string): Reply {
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${refresh ? `<meta http-equiv="refresh" content="3;url=${esc(refresh)}">` : ""}<title>${esc(title)}</title><style>body{font:15px/1.5 -apple-system,system-ui,sans-serif;max-width:460px;margin:18vh auto;padding:0 20px;color:#222;background:#fafafa}@media(prefers-color-scheme:dark){body{color:#eee;background:#181818}}h1{font-size:18px;font-weight:600;margin:0 0 8px}p{margin:0;opacity:.75}</style></head><body><h1>${esc(title)}</h1><p>${esc(body)}</p></body></html>`;
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${refresh ? `<meta http-equiv="refresh" content="3;url=${esc(refresh)}">` : ""}<title>${esc(title)}</title><style>body{font:15px/1.5 -apple-system,system-ui,sans-serif;max-width:460px;margin:18vh auto;padding:0 20px;color:#333338;background:#f3f3f4}@media(prefers-color-scheme:dark){body{color:#d0d0d4;background:#111113}}h1{font-size:18px;font-weight:600;margin:0 0 8px}p{margin:0;opacity:.75}</style></head><body><h1>${esc(title)}</h1><p>${esc(body)}</p></body></html>`;
   return { status: 200, headers: PAGE_HEADERS, html };
 }
 const errorPage = (body: string): Reply => ({ ...page("This sign-in can't go on", body), status: 400 });
@@ -207,7 +207,7 @@ export class McpOAuth {
       return redirect(withParams(w.redirectUri, { code, state: w.state, iss: w.issuer }));
     }
     const expected = this.expected && this.expected.until > this.now() ? this.expected : null;
-    if (!expected) return errorPage("Liner Code isn't expecting a sign-in. Start this sign-in from Liner Code › Settings › Liner MCP › Add an app, then try again here.");
+    if (!expected) return errorPage("Liner Code isn't expecting a sign-in. Start this sign-in from Liner Code › Settings › MCP and add-ons › Add an app, then try again here.");
     const client = this.clientOf(q.get("client_id") ?? "");
     if (!client) return errorPage("This sign-in names an app Liner Code doesn't know. Start it again from the app.");
     const redirectUri = q.get("redirect_uri") ?? "";

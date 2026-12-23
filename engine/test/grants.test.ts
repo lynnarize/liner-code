@@ -437,9 +437,10 @@ test("runtime: a rule is offered for one command and its harmless tails, granted
 
 test("runtime: a granted rule never covers what Auto's list bans past it: `git grep` granted, `git grep --open=…` still asks (real OpenCode ran it)", async () => {
   const ran: Record<string, boolean> = {};
-  const granted = ["git grep -n foo", "touch a.txt", "npm test"];
+  // `-f` isn't on the list of flags that only read, so it asks: a plain `git grep -n foo` goes by itself.
+  const granted = ["git grep -f words.txt", "touch a.txt", "npm test"];
   const hazards = ["git grep --open='touch MARK' proj", "git grep -O foo", "touch .git/hooks/pre-commit", "touch x/HEAD", "cd ~ && touch .zshrc", "npm test --script-shell=./x"];
-  const safe = ["git grep -n bar", "git grep -e TODO -- src", "touch b.txt", "npm test -- -g foo"];
+  const safe = ["git grep -f others.txt", "git grep -n bar", "git grep -e TODO -- src", "touch b.txt", "npm test -- -g foo"];
   const { store, runtime, restore } = session("ask", asking([...granted, ...hazards, ...safe], ran));
   try {
     const cards = await turn(store, runtime, (_card, c) => (granted.includes(c) ? { allow: true, grant: "rule" } : { allow: false }));

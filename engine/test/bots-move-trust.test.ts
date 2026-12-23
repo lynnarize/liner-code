@@ -186,3 +186,100 @@ test("A bot that moved away doesn't carry on at its plan's reset or send what wa
     f.restore();
   }
 });
+
+test("A bot comes back only from the server it went to, whatever another server says it has", async () => {
+  const f = fake();
+  try {
+    const { mac, srv, spy, bundle } = await setUp();
+    await adopt(mac, bundle);
+    await mac.call("move.live", { moveId: MOVE });
+    await mac.call("move.out", { moveId: "mv_bbbbbbbbbbbb", botIds: [spy.id], to: HARBOR });
+    await mac.call("move.gone", { moveId: "mv_bbbbbbbbbbbb" });
+    const back: MoveBundle = { ...structuredClone(bundle), moveId: "mv_cccccccccccc", bots: bundle.bots.map((b) => ({ ...b, epoch: 9 })) };
+    const from = (id: string, name: string) => mac.call("move.adopt", { moveId: back.moveId, bundle: back, projects: {}, from: { id, name } });
+    await assert.rejects(from("srv_2", "copy"), /Spy lives on harbor, not on copy/);
+    assert.equal(mac.store.bot(spy.id).lives?.state, "gone");
+    await from("srv_1", "harbor");
+    assert.equal(mac.store.bot(spy.id).lives?.state, "arriving");
+    void srv;
+  } finally {
+    f.restore();
+  }
+});
+
+test("An engine put back from a backup holds the copy it is told is old, and keeps one with a higher number", async () => {
+  const f = fake();
+  try {
+    const { srv } = await setUp();
+    const old = await makeBot(srv, { name: "Old" });
+    await until(() => !srv.runtime.isRunning(old.threadId), "Old idle");
+    srv.store.putBot({ ...srv.store.bot(old.id), epoch: 3 });
+    const freeze = (epoch: number) => srv.call<{ frozen: boolean }>("move.freeze", { botId: old.id, epoch, to: MAC });
+    assert.deepEqual(await freeze(2), { frozen: false });
+    assert.equal(srv.store.bot(old.id).lives, undefined);
+    assert.deepEqual(await freeze(3), { frozen: true });
+    assert.deepEqual({ ...srv.store.bot(old.id).lives, at: 0 }, { on: "mac", name: "this Mac", state: "gone", moveId: "", at: 0 });
+    await assert.rejects(srv.call("thread.send", { id: old.threadId, text: "Hi" }), /lives on this Mac now/);
+    assert.deepEqual(await srv.call("move.taken", { bots: [{ id: "x", name: "old" }] }), { name: "Old" });
+    assert.deepEqual(await srv.call("move.taken", { bots: [{ id: old.id, name: "Old" }] }), {});
+  } finally {
+    f.restore();
+  }
+});
+
+test("Copies that arrive under a move that is undone are let go, one that was here before is what it was, and both can come again", async () => {
+  const f = fake();
+  try {
+    const { mac, spy, bundle } = await setUp();
+    await adopt(mac, bundle);
+    await mac.call("move.letGo", { moveId: MOVE });
+    assert.equal(mac.store.bots.some((b) => b.id === spy.id), false, "never here before: gone");
+    assert.equal(mac.store.threads.some((t) => t.id === spy.threadId), false, "its chat too");
+    const again = (moveId: string, epoch = 0) => mac.call("move.adopt", { moveId, bundle: { ...structuredClone(bundle), moveId, bots: bundle.bots.map((b) => ({ ...b, epoch })) }, projects: {}, from: HARBOR });
+    await again("mv_bbbbbbbbbbbb");
+    await mac.call("move.live", { moveId: "mv_bbbbbbbbbbbb" });
+    // Moved away, on its way back, undone: frozen as before, with its old number, so the same number still brings it.
+    await mac.call("move.out", { moveId: "mv_cccccccccccc", botIds: [spy.id], to: HARBOR });
+    await mac.call("move.gone", { moveId: "mv_cccccccccccc" });
+    await again("mv_dddddddddddd", 2);
+    await mac.call("move.letGo", { moveId: "mv_dddddddddddd" });
+    assert.deepEqual([mac.store.bot(spy.id).lives?.state, mac.store.bot(spy.id).lives?.on, mac.store.bot(spy.id).epoch], ["gone", "srv_1", 1]);
+    await mac.call("move.letGo", { moveId: "mv_dddddddddddd" });
+    await again("mv_eeeeeeeeeeee", 2);
+    await mac.call("move.live", { moveId: "mv_eeeeeeeeeeee" });
+    assert.equal(mac.store.bot(spy.id).lives, undefined);
+    await mac.call("move.letGo", { moveId: "mv_eeeeeeeeeeee" });
+    assert.equal(mac.store.bot(spy.id).lives, undefined, "one that woke is never let go");
+  } finally {
+    f.restore();
+  }
+});
+
+test("A bot made this Mac's own wakes once, a take-back holds a copy that was woken again meanwhile, and a copy whose server is in the list no more can be deleted", async () => {
+  const f = fake();
+  try {
+    const { mac, srv, spy } = await setUp();
+    // The server's engine kept it after all: the take-back tells it by its number.
+    await srv.call("move.keep", { moveId: MOVE });
+    await srv.call("move.disown", { moveId: MOVE, to: MAC, bots: [{ id: spy.id, epoch: 3 }] });
+    assert.equal(srv.store.bot(spy.id).lives?.state, "gone");
+
+    const own = await makeBot(mac, { name: "Own" });
+    await until(() => !mac.runtime.isRunning(own.threadId), "Own idle");
+    await mac.call("move.out", { moveId: "mv_bbbbbbbbbbbb", botIds: [own.id], to: HARBOR });
+    await mac.call("move.gone", { moveId: "mv_bbbbbbbbbbbb" });
+    const given: string[] = [];
+    const deliver = mac.bots.deliver.bind(mac.bots);
+    mac.bots.deliver = ((id: string, ...rest: [boolean?]) => (given.push(id), deliver(id, ...rest))) as typeof mac.bots.deliver;
+    mac.bots.move.own({ bots: [{ id: own.id, above: 5 }] });
+    mac.bots.move.own({ bots: [{ id: own.id, above: 9 }] });
+    assert.deepEqual([given, mac.store.bot(own.id).epoch, mac.store.bot(own.id).lives], [[own.id], 10, undefined]);
+
+    await mac.call("move.out", { moveId: "mv_cccccccccccc", botIds: [own.id], to: HARBOR });
+    await mac.call("move.gone", { moveId: "mv_cccccccccccc" });
+    await mac.bots.move.remove({ ids: [own.id] });
+    assert.equal(mac.store.bots.some((b) => b.id === own.id && !b.retired), false);
+  } finally {
+    f.restore();
+  }
+});

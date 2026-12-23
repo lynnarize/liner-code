@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Bot, BotMemory, BotRoutine, MoveBundle, MovePlan } from "../../contracts/src/index.ts";
 import { engineZone } from "../src/bot-wakes.ts";
-import { addProject, boot, fake, git, makeBot, makeGroup, repo, tick, until, type Engine } from "./bots-stand-in.ts";
+import { addProject, bootWithGroups as boot, fake, git, makeBot, makeGroup, repo, tick, until, type Engine } from "./bots-stand-in.ts";
 
 const temp = (name: string) => realpathSync(mkdtempSync(join(tmpdir(), `lc-move-${name}-`)));
 
@@ -187,6 +187,8 @@ test("Keep it here unfreezes bots whose move never reached the other side, and i
     assert.deepEqual(await s.mac.call("move.holds", { moveId: "mv_lost" }), { holds: false, state: "leaving" });
     await s.mac.call("move.keep", { moveId: "mv_lost" });
     assert.ok(liveOn(s.mac, s.pilot.id) && liveOn(s.mac, s.keel.id), "both live on the Mac again");
+    // A step of that move still on its way must not be told that all is well: the server would wake them too.
+    await assert.rejects(s.mac.call("move.gone", { moveId: "mv_lost" }), /Nothing is held here for that move any more/);
     await s.mac.call("thread.send", { id: s.pilot.threadId, text: "Still there?" });
     await until(() => !s.mac.runtime.isRunning(s.pilot.threadId) && s.mac.store.thread(s.pilot.threadId).turns === 2, "it answers again");
 
@@ -333,6 +335,66 @@ test("A bundle with a lower epoch than the Mac's copy is refused", async () => {
       assert.equal(mac.store.bot(id).epoch, 2);
     }
     assert.ok(!mac.store.botMoves.some((x) => x.id === "mv_stale"));
+  } finally {
+    f.restore();
+  }
+});
+
+test("A bot whose group has ended moves to the server without that group's work, which the server would refuse the move for", async () => {
+  const f = fake();
+  try {
+    const s = await setUp();
+    const { mac, srv, pilot, g } = s;
+    const at = Date.now();
+    mac.store.putTask({ id: "task_old", botId: pilot.id, key: "g-old-lead", title: "Read the form", brief: "Read the login form.", projectId: s.p.id, state: "done", groupId: g.id, createdAt: at, endedAt: at });
+    mac.store.putTask({ id: "task_own", botId: pilot.id, key: "own", title: "Its own job", brief: "Do its own job.", projectId: s.p.id, state: "done", createdAt: at, endedAt: at });
+    await mac.call("botGroups.end", { id: g.id });
+    const there = await move(mac, srv, pilot.id, "mv_ended", { a: MAC, b: HARBOR });
+    assert.deepEqual(there.plan.botIds, [pilot.id], "it goes alone, as its group ended");
+    assert.ok(liveOn(srv, pilot.id));
+    assert.deepEqual(srv.store.botTasks.map((t) => t.id), ["task_own"], "its own work goes along as history");
+    assert.ok(mac.store.botTasks.some((t) => t.id === "task_old"), "the group's stays with the group");
+  } finally {
+    f.restore();
+  }
+});
+
+test("The projects ticked for a bot go with it and come back: found by their remote there, never cloned for it, and kept for the way back when they aren't", async () => {
+  const f = fake();
+  try {
+    const mac = boot();
+    const srv = boot();
+    (srv.env as NodeJS.ProcessEnv).LINER_ALLOW_LOCAL_ORIGIN = "1";
+    srv.bots.move.projectsDir = join(temp("srv"), "Liner Projects");
+    const [a, b] = [await origin(), await origin()];
+    const both = await addProject(mac, a.mine);
+    const macOnly = await addProject(mac, b.mine);
+    const noRemote = await addProject(mac, await repo());
+    const unticked = await addProject(mac, await repo());
+    const theirs = join(temp("srvclone"), "tide");
+    await git(temp("y"), "clone", "-q", a.bare, theirs);
+    const there = await addProject(srv, theirs);
+    const bot = await makeBot(mac, { name: "Pilot" });
+    await mac.call("bots.update", { id: bot.id, folders: [both.id, macOnly.id, noRemote.id] });
+    const M = { id: "mac", name: "This Mac" };
+    const S = { id: "srv", name: "harbor" };
+    // A project with no remote that is only ticked doesn't stop the move, as one the bot's routine works in does.
+    await move(mac, srv, bot.id, "mv_f1", { a: M, b: S });
+    assert.deepEqual(srv.store.bot(bot.id).folders, [there.id, macOnly.id, noRemote.id]);
+    assert.deepEqual(srv.bots.projects(srv.store.bot(bot.id)).map((p) => p.id), [there.id]);
+    assert.equal(srv.store.projects.filter((p) => !p.kind).length, 1, "nothing is cloned only for the list");
+    // The person's tick on the server keeps what the server doesn't know; an id that names another project of the Mac's is not let in.
+    await srv.call("bots.update", { id: bot.id, folders: [there.id, macOnly.id, noRemote.id] });
+    srv.store.putBot({ ...srv.store.bot(bot.id), folders: [...srv.store.bot(bot.id).folders!, unticked.id] });
+    await move(srv, mac, bot.id, "mv_f2", { a: S, b: M });
+    assert.deepEqual(mac.store.bot(bot.id).folders, [both.id, macOnly.id, noRemote.id]);
+    assert.deepEqual(mac.bots.projects(mac.store.bot(bot.id)).map((p) => p.id).sort(), [both.id, macOnly.id, noRemote.id].sort());
+    // A list lost on the way isn't every project.
+    await move(mac, srv, bot.id, "mv_f3", { a: M, b: S });
+    const { folders: _f, ...open } = srv.store.bot(bot.id);
+    srv.store.putBot(open);
+    await move(srv, mac, bot.id, "mv_f4", { a: S, b: M });
+    assert.deepEqual(mac.store.bot(bot.id).folders, [both.id, macOnly.id, noRemote.id]);
   } finally {
     f.restore();
   }

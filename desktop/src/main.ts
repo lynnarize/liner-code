@@ -5,7 +5,7 @@
   keys kept encrypted, Terminal and Finder. The page asks for these over one IPC channel
   ("liner") with the same methods it sent the Swift shell; preload.ts is its side of it.
 */
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, powerSaveBlocker, screen, session, shell, systemPreferences, type MenuItemConstructorOptions, type NativeImage, type Rectangle } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, powerSaveBlocker, screen, session, shell, systemPreferences, type MenuItemConstructorOptions, type NativeImage, type Rectangle, type WebFrameMain } from "electron";
 import { exec, execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -13,9 +13,12 @@ import { homedir, release } from "node:os";
 import { basename, delimiter, join, normalize } from "node:path";
 import { repoName } from "../../contracts/src/index.ts";
 import { sealedFrame } from "../../contracts/src/panel.ts";
+import { type Pressed, Presses, presses } from "./outward.ts";
+import { lookAt } from "./page-look.ts";
+import { dockIcon, isAppIcon, type AppIcon } from "./app-icon";
 import { claimsScheme, extractLaunchTarget, launchQuestion, parseDeepLink, type LaunchTarget } from "./deeplink";
 import { heldOnYou, openAsk, quitQuestion, QuitWhenDone, type Live } from "./finish";
-import { afterCrash, closeOf, hideEvery, MenuFaces, senderOf } from "./window-state";
+import { afterCrash, BOT_WINDOW, botFrame, BotWindows, closeOf, fitsIn, forMain, hideEvery, isId, leavesItsPlace, MenuFaces, PAGE_CALLS, saysItself, senderOf } from "./window-state";
 import { editMenu } from "./edit-menu";
 import { fileIn, folderOf, openAsText, openIn as openInWith, type Opener } from "./editor";
 import { Engine, loginEnvironment, logFile, previousLogFile, whoami, type Paths } from "./engine";
@@ -72,6 +75,8 @@ const whoAtLaunch = firstCopy ? whoami() : undefined;
 let win: BrowserWindow | null = null;
 /** All open Liner Code windows, keyed by BrowserWindow id so secondary windows and pop-outs work beside the primary window. */
 const windows = new Map<number, BrowserWindow>();
+/** Those of them that show one bot's chat (New window in the Bots list): each closes on its own, and `win` is never one of them. */
+const botWindows = new BotWindows<BrowserWindow>();
 /** Deep-link or folder target received before the window finished loading. */
 let pendingTarget: LaunchTarget | null = null;
 let quitting = false;
@@ -82,6 +87,8 @@ let loaded = false;
 let shellEnv: NodeJS.ProcessEnv | undefined;
 const engine = new Engine();
 const keys = new Keys(app.getPath("userData"));
+// Vault's key goes to the engine with the others, on its stdin (engine.ts), and never to the page.
+engine.vaultKey = () => keys.vault();
 /** What the page reads as window.__LINER__ before its scripts run. */
 const boot = { base: "", token: "", machine: "This Mac", user: "" };
 
@@ -91,7 +98,7 @@ const boot = { base: "", token: "", machine: "This Mac", user: "" };
   `port` is asked for again at the next launch: the page's address includes it, and what the
   page keeps (folds, choices) is kept per address, so a new port each launch would forget it all.
 */
-type Prefs = { material?: string; ground?: string; bounds?: Rectangle; maximized?: boolean; port?: number; keepAwake?: boolean };
+type Prefs = { material?: string; ground?: string; bounds?: Rectangle; maximized?: boolean; /** Where a bot's own window was last left. */ botBounds?: Rectangle; port?: number; keepAwake?: boolean; /** The app icon's finish, picked in Settings › Appearance (app-icon.ts). */ icon?: AppIcon };
 const prefsFile = () => join(app.getPath("userData"), "shell.json");
 let prefs: Prefs = {};
 let saveTimer: NodeJS.Timeout | undefined;
@@ -119,17 +126,16 @@ const savePrefs = () => {
 function visibleBounds(b?: Rectangle) {
   if (!b) return undefined;
   const d = screen.getDisplayMatching(b).workArea;
-  const slack = 40;
-  const fits = b.width >= 880 && b.height >= 580 && b.x >= d.x - slack && b.y >= d.y - slack && b.x + b.width <= d.x + d.width + slack && b.y + b.height <= d.y + d.height + slack;
-  return fits ? b : undefined;
+  return b.width >= 880 && b.height >= 580 && fitsIn(b, d) ? b : undefined;
 }
 
 // ---------- The window ----------
 
-// Where the traffic lights go: centred on the sheet's 44px top row, which starts at the window's 8px
-// gap, so their centre is 30px from the top (y is their top edge; they're 14px high), the line the
-// sidebar's top row and the sheet's top row share. (The older Swift shell, mac/, still puts them at 28.)
-const LIGHTS = { x: 20, y: 23 };
+// Where the traffic lights go: centred on the page's 46px top row, which starts at the window's 8px
+// gap, so their centre is 31px from the top (y is their top edge; they're 14px high), the one line the
+// window's four buttons and the page's title share, with the list beside the rail shown or hidden. (The
+// older Swift shell, mac/, still puts them at 28.)
+const LIGHTS = { x: 20, y: 24 };
 // The app's mark, where the page's own boot screen keeps it (App.tsx, Boot), under the name, so it doesn't jump when that loads.
 // It comes in here, the L rising and its blue stroke dropping in beside it, and the stroke breathes until the page takes over,
 // which only goes on breathing. Over the desktop (a see-through window) it's on a tint of the window's colour, as the page will be, not on nothing.
@@ -181,7 +187,7 @@ const applyMaterialEverywhere = () => {
 */
 let lastLights = { x: LIGHTS.x + 54, y: LIGHTS.y + 7 };
 function lights(w: BrowserWindow | null) {
-  if (!isMac) return { x: 0, y: 30 };
+  if (!isMac) return { x: 0, y: LIGHTS.y + 7 };
   if (w && !w.isDestroyed() && w.isFullScreen()) return { x: 0, y: lastLights.y };
   const real = w && !w.isDestroyed() && mac?.lights(w.getNativeWindowHandle());
   if (real) lastLights = real;
@@ -226,12 +232,14 @@ const ours = (url: string) => {
   }
 };
 
-function createWindow(secondary = false) {
-  const bounds = !secondary ? visibleBounds(prefs.bounds) : undefined;
+/** A window of the app: the first, another of the same (`secondary`), or one that shows a bot's chat alone (`bot`). All get the same page, the same preload and the same guards. */
+function createWindow(secondary = false, bot?: { bot: string; thread: string }) {
+  const kept = bot ? prefs.botBounds : undefined;
+  const bounds = bot ? botFrame(kept, botWindows.all.filter((x) => !x.isDestroyed()).map((x) => x.getNormalBounds()), (kept ? screen.getDisplayMatching(kept) : screen.getPrimaryDisplay()).workArea) : !secondary ? visibleBounds(prefs.bounds) : undefined;
   const w = new BrowserWindow({
-    ...(bounds ?? { width: 1360, height: 860 }),
-    minWidth: 880,
-    minHeight: 580,
+    ...(bounds ?? (bot ? { width: BOT_WINDOW.width, height: BOT_WINDOW.height } : { width: 1360, height: 860 })),
+    minWidth: bot ? BOT_WINDOW.minWidth : 880,
+    minHeight: bot ? BOT_WINDOW.minHeight : 580,
     show: false,
     title: "Liner Code",
     // With the addon the page is transparent (the window behind it stays opaque, in the system's
@@ -243,12 +251,14 @@ function createWindow(secondary = false) {
     webPreferences: { preload: join(__dirname, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, devTools: inspect },
   });
   windows.set(w.id, w);
-  if (!win || !secondary) win = w;
+  if (bot) botWindows.add({ ...bot, w });
+  else if (!win || !secondary) win = w;
   const emitWindowState = () => {
     if (w.isDestroyed()) return;
     wc.send("liner:windowState", { maximized: w.isMaximized(), fullScreen: w.isFullScreen(), focused: w.isFocused() });
   };
-  w.on("focus", () => ((win = w), emitWindowState(), menuFaces.focus(w.id) && buildMenu()));
+  // The menu's commands and a link go to a window of the app, never to a bot's: that one has no lists and no pages.
+  w.on("focus", () => (bot || (win = w), emitWindowState(), menuFaces.focus(w.id) && buildMenu()));
   w.on("blur", emitWindowState);
   w.on("maximize", emitWindowState);
   w.on("unmaximize", emitWindowState);
@@ -261,14 +271,14 @@ function createWindow(secondary = false) {
   w.once("ready-to-show", () => {
     // Maximized only now: maximize() shows a hidden window, which would show it before its first paint.
     // It was made at its normal frame, so leaving maximized goes back there.
-    if (!secondary && prefs.maximized) w.maximize();
+    if (!secondary && !bot && prefs.maximized) w.maximize();
     w.show();
     app.focus({ steal: true });
   });
   wc.on("did-finish-load", () => {
     syncLights(w);
     emitWindowState();
-    if (pendingTarget) {
+    if (pendingTarget && !bot) {
       const target = pendingTarget;
       pendingTarget = null;
       dispatchLaunchTarget(target);
@@ -280,7 +290,10 @@ function createWindow(secondary = false) {
   // Electron puts the lights back only after the window has left full screen.
   w.on("leave-full-screen", () => (setTimeout(() => syncLights(w), 300), applyMaterial(w), emitWindowState()));
   const keepFrame = () => {
-    if (secondary || w.isFullScreen()) return;
+    if (w.isFullScreen()) return;
+    if (bot) prefs.botBounds = w.getNormalBounds();
+    if (bot) return savePrefs();
+    if (secondary) return;
     prefs.maximized = w.isMaximized();
     if (!prefs.maximized) prefs.bounds = w.getNormalBounds();
     savePrefs();
@@ -289,8 +302,10 @@ function createWindow(secondary = false) {
   w.on("move", keepFrame);
 
   // Closing the last window open on Mac keeps the app (and its sessions) running; any other window closes (window-state.ts closeOf).
+  // A bot's window just closes, and doesn't count: the app's own window is what keeps it here.
   w.on("close", (e) => {
-    const then = closeOf({ open: windows.size, quitting, mac: isMac });
+    if (bot) return;
+    const then = closeOf({ open: botWindows.mains(windows.values()).length, quitting, mac: isMac });
     if (then === "close") return;
     // Elsewhere closing the window quits, so it asks first while sessions work, as quitting does:
     // asked after the window has gone, Cancel would leave the app running with no window.
@@ -307,13 +322,43 @@ function createWindow(secondary = false) {
   w.on("closed", () => {
     windows.delete(w.id);
     menuFaces.forget(w.id);
-    if (win === w) win = [...windows.values()][0] ?? null;
+    if (bot) return botWindows.forget(w);
+    const left = botWindows.mains(windows.values());
+    if (win === w) win = left[0] ?? null;
+    // Elsewhere closing the last window of the app quits it, and a bot's window left open would keep it running with no way back in.
+    if (!isMac && !left.length) for (const b of botWindows.all) if (!b.isDestroyed()) b.close();
   });
 
   // Links out of the app open in your browser; the app itself stays on the engine's origin. A link
   // that asks for a new window (target="_blank", like the PR card's View pull request) does too.
-  wc.setWindowOpenHandler(({ url }) => {
-    if (/^https?:/i.test(url)) void shell.openExternal(url);
+  // From a page the window shows (the Browser's, a live frame's, a server's, which is on the app's own origin) only on the person's own press in it (outward.ts).
+  const pressed = new Presses();
+  const originOf = (url: string) => URL.parse(url)?.origin;
+  /** The pages the window shows: the frames right under the app's page. */
+  const pages = () => wc.mainFrame.frames.flatMap((f) => (/^https?:/.test(f.url) ? [{ frame: f.frameTreeNodeId, origin: originOf(f.url)! }] : []));
+  /** The page, among those, that a frame is or is in; undefined for the app's own. */
+  const pageOf = (f: WebFrameMain | null | undefined) => {
+    while (f?.parent && f.parent.frameTreeNodeId !== wc.mainFrame.frameTreeNodeId) f = f.parent;
+    return f?.parent ? { frame: f.frameTreeNodeId, origin: originOf(f.url) ?? "" } : undefined;
+  };
+  const inApp = (): Pressed => ({ frame: wc.mainFrame.frameTreeNodeId, origin: originOf(wc.mainFrame.url) ?? "", app: true });
+  /** What is under a point of the window, as the app's own page says: one of the pages it shows, or itself. Of two pages at one address, the one the press gave the keyboard. */
+  const pressedIn = async (m: { globalX?: number; globalY?: number }): Promise<Pressed | null> => {
+    // By its place on the screen: x and y count from the corner of the page that was pressed, not the window's.
+    if (m.globalX === undefined || m.globalY === undefined) return null;
+    const at = w.getContentBounds();
+    const [x, y, z] = [m.globalX - at.x, m.globalY - at.y, wc.getZoomFactor() || 1];
+    const src = String(await wc.mainFrame.executeJavaScript(`(() => { const e = document.elementFromPoint(${x / z}, ${y / z}); return e && e.tagName === "IFRAME" ? e.src || "about:blank" : ""; })()`));
+    if (!src) return inApp();
+    const there = pages().filter((p) => p.origin === originOf(src));
+    if (there.length <= 1) return there[0] ?? null;
+    return there.find((p) => p.frame === pageOf(wc.focusedFrame)?.frame) ?? null;
+  };
+  wc.on("before-mouse-event", (_e, m) => m.type === "mouseDown" && pressed.note(pressedIn(m), Date.now()));
+  wc.on("before-input-event", (_e, k) => presses(k) && pressed.note(Promise.resolve(pageOf(wc.focusedFrame) ?? inApp()), Date.now()));
+  const goOut = (url: string, from: { frame?: number; origin?: string }) => void pressed.mayOpen({ ...from, shown: pages() }, Date.now()).then((ok) => void (ok && shell.openExternal(url)));
+  wc.setWindowOpenHandler(({ url, referrer }) => {
+    if (/^(https?|mailto):/i.test(url)) goOut(url, { origin: originOf(referrer.url) });
     return { action: "deny" };
   });
   // The window itself never leaves the app's origin (a localhost link dropped on it would get the
@@ -323,13 +368,20 @@ function createWindow(secondary = false) {
     // document: not in place, and not out to your browser, where what it read would leave with it.
     // Its links come to the window as a message instead (Page.tsx).
     if (!e.isMainFrame && sealed(e)) return e.preventDefault();
+    // A server's page stays that server's (window-state.ts): not another page of this Mac's, and out to your browser only by a link of its own.
+    if (!e.isMainFrame && leavesItsPlace(e.frame?.url ?? "", e.url, ours)) {
+      e.preventDefault();
+      // A mail link in it opens your mail app as one anywhere else does: on your own press in that page.
+      if (/^mailto:/i.test(e.url)) goOut(e.url, { frame: e.frame?.frameTreeNodeId ?? -1 });
+      return;
+    }
     if (e.isMainFrame ? ours(e.url) : isLocal(e.url)) return;
     // A page's own embeds (a dev app's Stripe or YouTube frame, a design's map) load where they
     // are; only the app's page and the frames it shows pages in stay here, their links opening outside.
     const parent = e.frame?.parent;
     if (!e.isMainFrame && parent && parent.frameTreeNodeId !== wc.mainFrame.frameTreeNodeId) return;
     e.preventDefault();
-    if (/^(https?|mailto):/i.test(e.url)) void shell.openExternal(e.url);
+    if (/^(https?|mailto):/i.test(e.url)) goOut(e.url, { frame: e.frame?.frameTreeNodeId ?? -1 });
   });
   wc.on("will-attach-webview", (e) => e.preventDefault());
 
@@ -398,6 +450,29 @@ function openNewWindow() {
   if (!url) return show();
   const w = createWindow(true);
   void w.loadURL(url);
+}
+
+/** The page a window loads: the app's, and for a bot's window with the bot in its address, so a page loaded again is that chat again. */
+function pageOf(w: BrowserWindow) {
+  const url = new URL(devUrl || `${appOrigin}/`);
+  const b = botWindows.shown(w);
+  if (b) url.searchParams.set("bot", b.bot);
+  return url.href;
+}
+/** Brings a bot's window forward. Coming back to the app by it calls off a quit that waits, as any other way does (show). */
+const front = (w: BrowserWindow) => {
+  if (waiting) show();
+  if (w.isMinimized()) w.restore();
+  w.show();
+  w.focus();
+};
+/** A bot's chat in a window of its own (New window in the Bots list); open already, that window comes forward. */
+function openBotWindow(bot: string, thread: string) {
+  if (!isId(bot) || !isId(thread) || !appOrigin) throw new Error("There's no such chat to open.");
+  const there = botWindows.get(bot);
+  if (there) return front(there);
+  const w = createWindow(true, { bot, thread });
+  void w.loadURL(pageOf(w));
 }
 
 function dispatchLaunchTarget(target: LaunchTarget) {
@@ -530,6 +605,18 @@ ipcMain.handle("liner", async (e, method: unknown, params: unknown) => {
   }
 });
 
+// A server's page in the window's frame, by the door the window lends it: the same window's own page passes it on, and only what is on the list.
+ipcMain.handle("liner:page", async (e, method: unknown, params: unknown) => {
+  const w = senderOf(windows.values(), e.sender, e.senderFrame);
+  if (!w || !ours(e.senderFrame?.url ?? "")) return { ok: false, value: "Not the app's page." };
+  if (!PAGE_CALLS.has(str(method))) return { ok: false, value: "A server's page can't do that on this computer." };
+  try {
+    return { ok: true, value: (await handle(str(method), (params ?? {}) as Record<string, unknown>, w)) ?? null };
+  } catch (err) {
+    return { ok: false, value: (err as Error).message };
+  }
+});
+
 /**
   A local page drawn in a window nobody sees, then captured: no Node, no new windows, nowhere but
   this Mac; gone once captured. `before` sees the window before it loads, `after` captures it once
@@ -557,14 +644,18 @@ async function offscreen<T>(url: string, width: number, height: number, after: (
   }
 }
 
-/** What an agent's screenshot shows when its session isn't on screen. */
-const shoot = (url: string, width: number, height: number) =>
+/** What an agent's screenshot shows when its session isn't on screen. `looked`: with all the page showed right before and right after (page-look.ts). */
+const shoot = (url: string, width: number, height: number, looked: boolean) =>
   offscreen(url, width, height, async (w) => {
     // Its first frames, fonts and images.
     await new Promise((r) => setTimeout(r, 800));
+    const dbg = w.webContents.debugger;
+    if (looked) dbg.attach("1.3");
+    const look = () => lookAt((method, params) => dbg.sendCommand(method, params));
+    const before = looked ? await look() : undefined;
     const img = await w.webContents.capturePage();
     if (img.isEmpty()) throw new Error("The page didn't draw.");
-    return img.toPNG().toString("base64");
+    return { png: img.toPNG().toString("base64"), ...(looked ? { looks: [before, await look()] } : {}) };
   });
 
 /** Rejects after 25 s (under the engine's 30), crashing a renderer stuck in a loop on the way. */
@@ -620,6 +711,19 @@ async function handle(method: string, p: Record<string, unknown>, from: BrowserW
         waiting.heard(str(p.threadId), Date.now());
       }
       return notify(str(p.title), str(p.body), str(p.threadId) || undefined);
+    // A bot's chat in a window of its own.
+    case "botWindow":
+      return openBotWindow(str(p.bot), str(p.thread));
+    // From that window: what it has no page for is done in the app's own, which comes forward (window-state.ts forMain says what).
+    case "inMain": {
+      const command = forMain(str(p.command));
+      if (command) send(command);
+      return;
+    }
+    // Its bot was deleted: the window goes with it. No other window closes by its page's word.
+    case "closeWindow":
+      if (botWindows.shown(from)) from.close();
+      return;
     case "badge": {
       const n = num(p.count);
       if (isMac) app.dock?.setBadge(n > 0 ? String(n) : "");
@@ -655,6 +759,10 @@ async function handle(method: string, p: Record<string, unknown>, from: BrowserW
       engine.setKey(account.replace(/^key:/, ""), value);
       return;
     }
+    case "quit":
+      // Your menu's Quit Liner: the same quit as ⌘Q, so it asks first while sessions or bots work. After the answer, as the page waits for it.
+      setImmediate(() => app.quit());
+      return;
     case "relaunch":
       // Start without add-ons: the engine left its mark for the next start, and this is that start.
       quitting = true;
@@ -681,6 +789,15 @@ async function handle(method: string, p: Record<string, unknown>, from: BrowserW
       nativeTheme.themeSource = t === "dark" || t === "light" ? t : "system";
       return;
     }
+    // The Dock icon's finish: what it is now, or a new one.
+    case "appIcon": {
+      if (isAppIcon(p.icon)) {
+        prefs.icon = p.icon;
+        savePrefs();
+        setDockIcon();
+      }
+      return isAppIcon(prefs.icon) ? prefs.icon : "white";
+    }
     case "haptic":
       return mac?.haptic();
     case "installUpdate": {
@@ -690,7 +807,7 @@ async function handle(method: string, p: Record<string, unknown>, from: BrowserW
         // It was dropped (signed.ts waiting): the engine takes back its "ready" and says why on the update's notice, once. An
         // engine that doesn't answer reads refused.json at its next launch, and this says it meanwhile.
         await engineRpc("updates.refused", {}).catch(() => {
-          throw new Error("The downloaded update didn't check out, so it was removed. Download it again from Settings › About and updates.");
+          throw new Error("The downloaded update didn't check out, so it was removed. Download it again from Settings › About and upkeep.");
         });
         return;
       }
@@ -734,7 +851,7 @@ async function handle(method: string, p: Record<string, unknown>, from: BrowserW
       // The Browser's page while it's out of sight: only pages on this Mac.
       const url = str(p.url);
       if (!/^http:/i.test(url) || !isLocal(url)) throw new Error("Only pages on this Mac.");
-      return shoot(url, Math.min(2400, Math.max(320, num(p.width) || 1280)), Math.min(2400, Math.max(240, num(p.height) || 800)));
+      return shoot(url, Math.min(2400, Math.max(320, num(p.width) || 1280)), Math.min(2400, Math.max(240, num(p.height) || 800)), p.look === true);
     }
     case "shotPage": {
       // A design, for its agent: only pages on this Mac.
@@ -764,14 +881,18 @@ function redDot() {
 // Kept until clicked or closed, or a collected notification loses its click.
 const notes = new Set<Notification>();
 function notify(title: string, body: string, thread?: string) {
-  // Only while you're in another app: in Liner Code, the sidebar already says it.
-  if (BrowserWindow.getFocusedWindow() || !Notification.isSupported()) return;
+  // Only while you're in another app, or in a bot's own window with news of something else: in Liner Code the lists already say it.
+  const at = BrowserWindow.getFocusedWindow();
+  if (saysItself(at ? { bot: botWindows.shown(at) } : undefined, thread) || !Notification.isSupported()) return;
   const n = new Notification({ title, body });
   notes.add(n);
   n.on("click", () => {
     notes.delete(n);
     app.focus({ steal: true });
-    if (thread) send(`open:${thread}`);
+    // A chat that has its own window opens there, not once more in the app's.
+    const own = botWindows.withChat(thread);
+    if (own) front(own);
+    else if (thread) send(`open:${thread}`);
     else show();
   });
   n.on("close", () => notes.delete(n));
@@ -1208,19 +1329,15 @@ app.on("before-quit", (e) => {
 app.on("window-all-closed", () => {
   if (!isMac) app.quit();
 });
-/**
-  The Dock icon, light or dark as the system is. macOS 26 and later (Darwin 25) do that themselves
-  with the icon in Assets.car, so the Dock is left alone there; before that it only knows the .icns,
-  which is light, so the app puts the build's own PNG in. Run from source it's Electron's own app,
-  with Electron's icon on every macOS, so there it always puts the brand PNGs in (docs/brand/ribbon,
-  drawn by scripts/make-icon.swift).
-*/
-const ownDockIcon = isMac && (!app.isPackaged || Number(release().split(".")[0]) < 25);
+/** The Dock icon: the finish picked in Settings › Appearance, or the app's own, light or dark as the system is (app-icon.ts). */
+let dockDressed = false;
 function setDockIcon() {
-  if (!ownDockIcon) return;
-  const look = systemPreferences.getUserDefault("AppleInterfaceStyle", "string") === "Dark" ? "dark" : "light";
-  const file = app.isPackaged ? join(app.getAppPath(), "icons", `${look}.png`) : join(__dirname, "../..", "docs/brand/ribbon", `liner-code-icon-${look}.png`);
-  if (existsSync(file)) app.dock?.setIcon(nativeImage.createFromPath(file));
+  if (!isMac) return;
+  const finish = dockIcon({ picked: prefs.icon, dark: systemPreferences.getUserDefault("AppleInterfaceStyle", "string") === "Dark", packaged: app.isPackaged, darwin: Number(release().split(".")[0]) });
+  // An empty picture gives the Dock back the bundle's own icon; one never dressed is left alone.
+  if (!finish) return void (dockDressed && (app.dock?.setIcon(nativeImage.createEmpty()), (dockDressed = false)));
+  const file = app.isPackaged ? join(app.getAppPath(), "icons", `${finish}.png`) : join(__dirname, "../..", "docs/brand/bend", `bend-${finish}.png`);
+  if (existsSync(file)) (app.dock?.setIcon(nativeImage.createFromPath(file)), (dockDressed = true));
 }
 
 nativeTheme.on("updated", () => {
@@ -1254,7 +1371,7 @@ if (enginePaths && envAtLaunch && whoAtLaunch) {
     boot.token = engine.token;
     appOrigin = origin;
     // Every window, a New Window too: one left on the old address would be talking to nothing.
-    for (const w of windows.values()) if (!w.isDestroyed()) void w.loadURL(`${appOrigin}/`);
+    for (const w of windows.values()) if (!w.isDestroyed()) void w.loadURL(pageOf(w));
   };
   // Asked before Electron is ready (the engine can't be started at all), it says so once it can.
   engine.onFail = (m) => void app.whenReady().then(() => fail(m));
@@ -1277,7 +1394,7 @@ void app.whenReady().then(async () => {
   material = materialOf(prefs.material);
   setDockIcon();
   // It follows the system, not the page: a theme picked in the app doesn't move the system's, so its own notice does.
-  if (ownDockIcon) systemPreferences.subscribeNotification("AppleInterfaceThemeChangedNotification", setDockIcon);
+  if (isMac) systemPreferences.subscribeNotification("AppleInterfaceThemeChangedNotification", setDockIcon);
   guardPermissions();
   watchPower();
   buildMenu();

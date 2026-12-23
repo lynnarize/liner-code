@@ -4,6 +4,7 @@
   the window) at launch, before Settings is ever opened.
 */
 import { useEffect, useState } from "react";
+import { FACE_STYLES, type FaceStyle } from "./bots/faces";
 import { bridge } from "./bridge";
 import { clearTheme, inkOn, readThemes, varsOf } from "./themes";
 
@@ -24,6 +25,9 @@ import { clearTheme, inkOn, readThemes, varsOf } from "./themes";
   nothing. `sea` is the switch it replaced: a look saved with the sea off and no `home` reads as
   nothing, which is what Home has until you choose (the owner, 2026-12-06: no whale in either look by default).
   `homeIn`: whether it shows in both looks or only the dark or the light one.
+  `faces`: how bots' faces are drawn (bots/face-draw.ts), as a dark LED panel or a holographic
+  sticker; `facesMove`: whether they blink and run their dots (the system's Reduce motion stops them too); `facesBox`:
+  whether each stands in a rounded square of its bot's colour.
   `dots`: how your dots are drawn (DotLook), only what was chosen.
   `underFacts`: false hides the session's pull request from the line under its message box (on unless set); what it
   changed left that line for the header menu and the Changes panel (board Foot).
@@ -47,7 +51,7 @@ export type DotMove = "still" | "breathe" | "stir";
   `pic` goes up when the saved picture changes, so it's fetched again.
 */
 export type DotLook = { source: DotSource; words: string; prompt: string; style: DotStyle; tone: DotTone; ink: string; cell: number; light: number; fade: number; move: DotMove; focus: { x: number; y: number }; pic: number };
-export type Look = { theme: "light" | "dark" | "system"; accent: string; composer: Glass; designs: DesignsWhere; designsAuto: boolean; action: ActionColour; motion: Motion; custom?: string; accentColor?: string; actionColor?: string; background?: string; bgBlur?: number; bgShow?: number; bgFrost?: boolean; contrast?: number; sea?: boolean; home?: BehindHome; homeIn?: HomeIn; dots?: Partial<DotLook>; underFacts?: boolean; v?: number };
+export type Look = { theme: "light" | "dark" | "system"; accent: string; composer: Glass; designs: DesignsWhere; designsAuto: boolean; action: ActionColour; motion: Motion; custom?: string; accentColor?: string; actionColor?: string; background?: string; bgBlur?: number; bgShow?: number; bgFrost?: boolean; contrast?: number; sea?: boolean; home?: BehindHome; homeIn?: HomeIn; dots?: Partial<DotLook>; faces: FaceStyle; facesMove: boolean; facesBox: boolean; underFacts?: boolean; v?: number };
 export const LOOK_KEY = "liner-code:look";
 const MOTIONS: Motion[] = ["full", "quick"];
 const HOMES: BehindHome[] = ["sea", "dots", "none"];
@@ -123,7 +127,7 @@ function applyContrast(h: HTMLElement, l: Look) {
   }
 }
 /* Line and dot (2026-11-27) has no blur anywhere, so the message box is solid unless you chose its glass. */
-export const LOOK_DEFAULT: Look = { theme: "system", accent: "blue", composer: "solid", designs: "panel", designsAuto: true, action: "red", motion: "quick" };
+export const LOOK_DEFAULT: Look = { theme: "system", accent: "blue", composer: "solid", designs: "panel", designsAuto: true, action: "red", motion: "quick", faces: "matrix", facesMove: true, facesBox: false };
 export const readLook = (): Look => {
   let saved: Partial<Look> & { v?: number } = {};
   try {
@@ -138,6 +142,10 @@ export const readLook = (): Look => {
   const look = { ...LOOK_DEFAULT, ...rest, v: 3 };
   // A look saved before there was a choice, or with a word this build doesn't know, moves as Quick.
   if (!MOTIONS.includes(look.motion)) look.motion = LOOK_DEFAULT.motion;
+  // The same for how bots' faces are drawn and whether they move.
+  look.faces = oneOf(look.faces, FACE_STYLES, LOOK_DEFAULT.faces);
+  if (typeof look.facesMove !== "boolean") look.facesMove = LOOK_DEFAULT.facesMove;
+  if (typeof look.facesBox !== "boolean") look.facesBox = LOOK_DEFAULT.facesBox;
   // Before the dots, the sea's switch was all there was: a look that turned it on keeps the sea; anything else has nothing behind Home.
   if (!HOMES.includes(look.home as BehindHome)) look.home = look.sea === true ? "sea" : "none";
   // The desktop's "Shows through" went to 75% before 0.2.8; past DESK_MAX it comes back to it.
@@ -204,6 +212,8 @@ export function applyLook(l: Look) {
   }
   h.dataset.composer = l.composer;
   h.dataset.motion = l.motion;
+  // Each bot's face in a rounded square of its colour (bots/bots.css): the stylesheet's alone, so no face is drawn again for it.
+  h.toggleAttribute("data-face-box", l.facesBox);
   // The main buttons' colour: red by default (app.css); your own goes on the page, with ink that reads on it.
   const action = l.action === "own" && !l.actionColor ? "red" : l.action;
   h.dataset.action = action;

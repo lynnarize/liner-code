@@ -219,12 +219,9 @@
   order: -1;
 }
 
-/* Open with nothing in it the head is +, Fill and Hide alone, with no rule under it: the start page reads as one sheet. */
+/* Open with nothing in it the head has no rule under it: the start page reads as one sheet. */
 .lc-ptabs[data-empty] {
   border-bottom-color: transparent;
-}
-.lc-ptabs-list[hidden] {
-  display: none;
 }
 
 /*

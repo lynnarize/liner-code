@@ -44,11 +44,11 @@ const FRAME_MS = { here: 1000 / 15, away: 1000 / 10 };
 const THUMB_CELL = 3;
 const TAU = Math.PI * 2;
 
-/** Where Home's words sit (the headline, the chips over the box, the box, or the ask to add a project): the sea and the dots keep down under them. */
-export const HOME_WORDS = ".lc-home-h, .lc-home-top, .lc-ask-h, .lc-home-compose, .lc-noproj";
+/** Where Home's words sit (the box with its pickers over it, or the ask to add a project): the sea and the dots keep down under them. */
+export const HOME_WORDS = ".lc-ask-h, .lc-home-compose, .lc-noproj";
 
 /** Whether a move landed on the paper, not on something to use: the sea and the dots stir only there. */
-export const onWater = (target: EventTarget | null) => target instanceof Element && !target.closest("button, a, input, textarea, select, [role='button'], [role='menu'], [role='dialog'], .lc-home-compose, .lc-home-top, .lc-sea-hello, .lc-bh, .lc-up-home, .lc-noproj");
+export const onWater = (target: EventTarget | null) => target instanceof Element && !target.closest("button, a, input, textarea, select, [role='button'], [role='menu'], [role='dialog'], .lc-home-compose, .lc-sea-hello, .lc-bh, .lc-up-home, .lc-noproj");
 
 /* ---------- Painting the scenes ---------- */
 

@@ -18,9 +18,10 @@ export const DAY = 24 * HOUR;
 export const ROUTINE = /your routine “/;
 export const WAIT = /the wait you set/;
 
-export async function rig(work: Work = (_t, sink) => sink.text("OK.")) {
+/** `groupsOn`: for a test with a group chat in it, whatever the app's switch says (contracts GROUPS_ON). */
+export async function rig(work: Work = (_t, sink) => sink.text("OK."), groupsOn?: boolean) {
   const f = fake(work);
-  const e = boot();
+  const e = boot(undefined, groupsOn);
   const bot = await makeBot(e);
   const clock = { now: WEDNESDAY };
   e.bots.wakes.now = () => clock.now;

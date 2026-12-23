@@ -2,25 +2,29 @@
   Where bots live: one dialog in the one-card shape (the Add an environment dialog's head row and body), opened from the Bots +
   and from a bot's home line. A card for each of your servers: its name, "Your server. Up 12 days, 3.1 of 8 GB in use." (or
   when it was last seen, while it can't be reached), the faces of the bots on it, Claude Code and Codex as signed in there by
-  you (Liner Code never copies a sign-in), Open (the window then looks at it), and a ··· with Update (when it runs an older
+  you or not, with Sign in, an API key of its own and its room for bots, as it says itself (ServerTools.tsx), and a ··· with Update (when it runs an older
   Liner Code than this Mac's) and Forget. A card for This Mac, awake while it's open, with its bots. Add a server turns the
   dialog to its hosts (your SSH config) and then the six steps, live, with the one fix each problem has, as Add an
   environment does; Update shows its run the same way. Every call is the Mac's own engine's (rpcMac), also from a server's
   window. Words: server-words.ts.
 */
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import type { Bot, BotServer, ServerFacts, ServerRun, SshHost } from "@contracts";
+import type { Bot, BotServer, ServerRun, SshHost } from "@contracts";
 import { SERVER_STEPS } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
-import { goPlace, readServerBots, rpcMac, useEngine } from "../engine";
-import { I, StepMark } from "../icons";
+import { readServerBots, rpcMac, useEngine } from "../engine";
+import { I } from "../icons";
+import * as os from "../os";
 import { closeSheet, openSheet } from "../sheet";
 import { ConfirmDialog } from "../system";
 import { Pop, Row } from "../ui";
 import { hostLine, isBehind, pickerHosts, typedTarget, type ProblemAct } from "../settings/environments";
 import { BotFace } from "./Face";
+import { ForgetServer } from "./ForgetServer";
 import { liveBots } from "./words";
-import { factsLine, nowFace, serverProblemWords, serverStepWords, toolWords } from "./server-words";
+import { RunFoot, RunSteps } from "../settings/RunSteps";
+import { ServerTools, useServerSaid } from "./ServerTools";
+import { factsLine, forgetFirst, forgetWords, nowFace, serverProblemWords, serverStepNote, serverStepWords } from "./server-words";
 import "../settings/environments.css";
 import "./bots.css";
 
@@ -85,7 +89,7 @@ export function BotPlaces({ add, onClose }: { /** Open on Add a server. */ add?:
         </div>
         <div className="lc-env-body">
           {mode.kind === "places" ? (
-            <PlacesList onAdd={() => setMode({ kind: "add" })} onUpdate={(s, runId) => setMode({ kind: "update", id: s.id, name: s.name, runId })} onLeave={leave} />
+            <PlacesList onAdd={() => setMode({ kind: "add" })} onUpdate={(s, runId) => setMode({ kind: "update", id: s.id, name: s.name, runId })} />
           ) : mode.kind === "add" ? (
             <AddServer live={live} onDone={back} />
           ) : (
@@ -98,20 +102,18 @@ export function BotPlaces({ add, onClose }: { /** Open on Add a server. */ add?:
 }
 
 /** The cards: each server, then This Mac, and Add a server under them. */
-function PlacesList({ onAdd, onUpdate, onLeave }: { onAdd: () => void; onUpdate: (s: BotServer, runId: string) => void; onLeave: () => void }) {
+function PlacesList({ onAdd, onUpdate }: { onAdd: () => void; onUpdate: (s: BotServer, runId: string) => void }) {
   const servers = useEngine((s) => s.servers);
   const links = useEngine((s) => s.serverLinks);
   const all = useEngine((s) => s.bots);
-  const place = useEngine((s) => s.place);
-  // This Mac's own version, to say a server is behind; a server's window doesn't know it, and offers no Update.
-  const version = useEngine((s) => (s.place ? "" : s.version));
+  // This Mac's own version, to say a server is behind.
+  const version = useEngine((s) => s.version);
   const bots = useMemo(() => liveBots(all), [all]);
-  // This Mac's bots: in its own window, those that live here; in a server's, those that went back to it.
-  const macBots = useMemo(() => bots.filter((b) => (place ? b.lives?.on === "mac" : !b.lives)), [bots, place]);
+  const macBots = useMemo(() => bots.filter((b) => !b.lives), [bots]);
   return (
     <>
       {servers.map((s) => (
-        <ServerCard key={s.id} server={s} link={links[s.id]?.state} error={links[s.id]?.error} here={place === s.id} version={version} kept={bots.filter((b) => b.lives?.on === s.id)} onUpdate={onUpdate} onLeave={onLeave} />
+        <ServerCard key={s.id} server={s} link={links[s.id]?.state} error={links[s.id]?.error} version={version} kept={bots.filter((b) => b.lives?.on === s.id)} onUpdate={onUpdate} />
       ))}
       <section className="lc-pl-card" aria-label="This Mac">
         <div className="lc-pl-h">
@@ -119,11 +121,6 @@ function PlacesList({ onAdd, onUpdate, onLeave }: { onAdd: () => void; onUpdate:
           <b>This Mac</b>
           <span className="lc-pl-d">Awake while it's open</span>
           <span className="lc-grow" />
-          {place && (
-            <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" onClick={() => goPlace("")}>
-              Open
-            </button>
-          )}
         </div>
         <Faces bots={macBots} none="No bots live here" />
       </section>
@@ -145,7 +142,7 @@ function Faces({ bots, none }: { bots: { id: string; name: string; face: Bot["fa
     <p className="lc-pl-faces" aria-label={bots.map((b) => b.name).join(", ")}>
       {bots.map((b) => (
         <span key={b.id} className="lc-pl-face" title={b.name}>
-          <BotFace face={b.face} state={b.state} size={22} />
+          <BotFace face={b.face} who={b.id} state={b.state} size={22} />
         </span>
       ))}
     </p>
@@ -156,29 +153,24 @@ function Faces({ bots, none }: { bots: { id: string; name: string; face: Bot["fa
   A server's card. Its facts are read as it opens (servers.facts: now, or the last kept and how old); its bots from the server
   (servers.bots), or, while it can't say, this side's records of the bots that moved there.
 */
-function ServerCard({ server, link, error, here, version, kept, onUpdate, onLeave }: { server: BotServer; link: "connected" | "connecting" | "offline" | undefined; error?: string; here: boolean; version: string; kept: Bot[]; onUpdate: (s: BotServer, runId: string) => void; onLeave: () => void }) {
-  const [read, setRead] = useState<{ facts?: ServerFacts; at?: number; stale: boolean } | null>(null);
+function ServerCard({ server, link, error, version, kept, onUpdate }: { server: BotServer; link: "connected" | "connecting" | "offline" | undefined; error?: string; version: string; kept: Bot[]; onUpdate: (s: BotServer, runId: string) => void }) {
+  const has = useServerSaid(server.id, link);
+  const read = has.said;
   const there = useEngine((s) => s.serverBots[server.id]);
   const [forgetting, setForgetting] = useState(false);
-  useEffect(() => {
-    let on = true;
-    void rpcMac("servers.facts", { id: server.id }).then(
-      (r) => on && setRead(r),
-      () => on && setRead(null),
-    );
-    readServerBots(server.id);
-    return () => void (on = false);
-  }, [server.id, link]);
+  useEffect(() => readServerBots(server.id), [server.id, link]);
   const facts = read?.facts ?? server.facts;
   const stale = read ? read.stale : true;
   const at = read?.at ?? server.factsAt;
   const bots = there?.length ? there.map((b) => ({ id: b.id, name: b.name, face: b.face, state: nowFace(b.now) })) : kept;
+  // Those that must move or go before it can be forgotten, while it answers. One that can't be reached is forgotten all the same (ForgetServer.tsx).
+  const staying = bots.map((b) => b.name);
   const behind = Boolean(version) && isBehind(facts?.version ?? server.version, version);
   const update = () =>
     void rpcMac("servers.update", { id: server.id }).then((r) => onUpdate(server, r.runId), fail);
   const forget = () => {
     setForgetting(false);
-    void rpcMac("servers.forget", { id: server.id }).then(() => toast(`${server.name} forgotten`, { description: "Its own files stay on it." }), fail);
+    void rpcMac("servers.forget", { id: server.id }).then(() => toast(`${server.name} forgotten`, { description: "Nothing on it was removed." }), fail);
   };
   return (
     <section className="lc-pl-card" aria-label={`${server.name}, your server`}>
@@ -187,16 +179,11 @@ function ServerCard({ server, link, error, here, version, kept, onUpdate, onLeav
         <b>{server.name}</b>
         <span className="lc-pl-d">{factsLine(facts, stale, at, Date.now())}</span>
         <span className="lc-grow" />
-        {!here && (
-          <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" title={`Look at ${server.name}'s bots in this window`} onClick={() => (onLeave(), goPlace(server.id))}>
-            Open
-          </button>
-        )}
         <Pop label={`${server.name}'s menu`} menu align="end" width={220} triggerClass="lc-ib" triggerAttrs={{ title: "More" }} trigger={<I.more size={16} />}>
           {(close) => (
             <>
               {behind && <Row title={`Update to Liner Code ${version}`} icon={<I.download size={14} />} onPick={() => (close(), update())} />}
-              <Row title={`Forget ${server.name}`} icon={<I.trash size={14} />} danger onPick={() => (close(), setForgetting(true))} />
+              <Row title={`Forget ${server.name}`} icon={<I.trash size={14} />} danger onPick={() => (close(), link === "connected" && staying.length ? toast.error(forgetFirst(server.name, staying)) : setForgetting(true))} />
             </>
           )}
         </Pop>
@@ -204,35 +191,12 @@ function ServerCard({ server, link, error, here, version, kept, onUpdate, onLeav
       {link === "offline" && <p className="lc-pl-warn">{error ?? `${server.name} can't be reached now. Liner Code tries again by itself.`}</p>}
       {facts?.restarting && <p className="lc-pl-none">Switching to the new Liner Code once no bot's turn runs.</p>}
       <Faces bots={bots} none="No bots live here yet. Move one from its page." />
-      {facts && facts.tools.length > 0 && (
-        <ul className="lc-pl-tools">
-          {facts.tools.map((t) => {
-            const w = toolWords(t, server.name);
-            return (
-              <li key={t.id}>
-                <span className="lc-pl-tn">{t.label}</span>
-                <span className="lc-pl-tw" data-tone={w.tone}>
-                  {w.command ? (
-                    <>
-                      Not signed in: run{" "}
-                      <button type="button" className="lc-pl-cmd l-focus" title="Copy" onClick={() => copy(w.command!)}>
-                        <code>{w.command}</code>
-                      </button>{" "}
-                      on {server.name} once
-                    </>
-                  ) : (
-                    w.text
-                  )}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {forgetting && (
+      {facts && <ServerTools server={server} {...has} />}
+      {forgetting && link !== "connected" && <ForgetServer server={server} onClose={() => setForgetting(false)} />}
+      {forgetting && link === "connected" && (
         <ConfirmDialog
           title={`Forget ${server.name}?`}
-          description={`This Mac stops reaching it. Liner Code and its own files stay on ${server.name}; add it again to use it.`}
+          description={forgetWords(server.name, facts, bots.map((b) => b.name))}
           confirm="Forget"
           onConfirm={forget}
           onClose={() => setForgetting(false)}
@@ -275,18 +239,13 @@ function useRun(poll: { runId: string; n: number } | null, target: string) {
 }
 
 /** The six steps of a run, each as it stands, with its short fact once done. */
-function Steps({ run, target, first }: { run: ServerRun | null; target: string; first: boolean }) {
-  const steps = SERVER_STEPS.map((key, i) => run?.steps.find((s) => s.key === key) ?? { key, state: first && !run && i === 0 ? ("working" as const) : ("waiting" as const) });
+function Steps({ run, target, first, onCancel }: { run: ServerRun | null; target: string; first: boolean; /** Shows Cancel under the steps while they go. */ onCancel?: () => void }) {
+  const steps = SERVER_STEPS.map((key, i) => run?.steps.find((s) => s.key === key) ?? { key, state: first && !run && i === 0 ? ("working" as const) : ("waiting" as const) }).map((s) => ({ key: s.key, state: s.state, title: serverStepWords(s.key, target, s.state), note: serverStepNote(s.key, s.state, s.fact) }));
   return (
-    <div className="lc-env-steps" role="list" aria-label={`Setting up ${target}`}>
-      {steps.map((s) => (
-        <div key={s.key} role="listitem" className="lc-env-step" data-state={s.state}>
-          <StepMark state={s.state} size={16} live={s.state === "working"} />
-          <span className="lc-env-step-t">{serverStepWords(s.key, target)}</span>
-          {s.state === "done" && s.fact && <span className="lc-env-step-f">{s.fact}</span>}
-        </div>
-      ))}
-    </div>
+    <>
+      <RunSteps label={`Setting up ${target}`} steps={steps} />
+      {onCancel && !run?.problem && !run?.serverId && <RunFoot steps={steps} onCancel={onCancel} />}
+    </>
   );
 }
 
@@ -320,8 +279,11 @@ function Problem({ run, target, onAct }: { run: ServerRun; target: string; onAct
   );
 }
 
-/** Add a server: the hosts in your SSH config (or user@host typed), then the six steps until it is linked or a problem stops them. */
-function AddServer({ live, onDone }: { live: { current: string | null }; onDone: () => void }) {
+/**
+  Add a server (Where bots live, and Settings' Add a computer): `target` starts with that computer at once, the one picked for
+  sessions a moment ago or a row's own; `bringing`: opened from Import bots, by someone who wants the bots there here. The hosts in your SSH config (or user@host typed), then the six steps until it is linked or a problem stops them.
+*/
+export function AddServer({ live, onDone, onCancel, target: first, bringing }: { target?: string; bringing?: boolean; live: { current: string | null }; onDone: () => void; /** Settings' pop-up has a Cancel under the steps; here the head's back arrow stops them. */ onCancel?: () => void }) {
   const servers = useEngine((s) => s.servers);
   const [hosts, setHosts] = useState<SshHost[] | null>(null);
   const [query, setQuery] = useState("");
@@ -343,6 +305,11 @@ function AddServer({ live, onDone }: { live: { current: string | null }; onDone:
   useEffect(() => {
     if (run?.serverId || run?.problem) live.current = null;
   }, [run?.serverId, run?.problem]);
+  useEffect(() => {
+    // A moment later, so a view made twice while developing starts one run, not two.
+    const t = first ? window.setTimeout(() => void start(first), 0) : 0;
+    return () => clearTimeout(t);
+  }, []);
   const start = async (t: string, fetchNode = false) => {
     setTarget(t);
     if (!fetchNode) setPoll(null);
@@ -400,13 +367,11 @@ function AddServer({ live, onDone }: { live: { current: string | null }; onDone:
         </span>
         {hosts === null ? null : shown.length ? (
           <div className="lc-env-hosts" role="list">
-            {shown.map((h, i) => (
+            {shown.map((h) => (
               <button key={h.alias} type="button" role="listitem" className="lc-env-host l-focus" onClick={() => void start(h.alias)}>
                 <I.server size={16} />
                 <b>{h.alias}</b>
                 <span className="lc-env-host-l">{hostLine(h)}</span>
-                <span className="lc-grow" />
-                {i < 9 && <kbd className="lc-env-kbd">{i + 1}</kbd>}
               </button>
             ))}
           </div>
@@ -421,12 +386,13 @@ function AddServer({ live, onDone }: { live: { current: string | null }; onDone:
   const added = run?.serverId ? servers.find((s) => s.id === run.serverId) : undefined;
   return (
     <>
-      <Steps run={run} target={shownTarget} first />
+      <Steps run={run} target={shownTarget} first onCancel={onCancel} />
       {run?.problem && <Problem run={run} target={shownTarget} onAct={act} />}
       {run?.serverId && (
         <div className="lc-env-panel">
           <b>{added?.name ?? shownTarget} is ready</b>
-          <p>Sign in to Claude Code or Codex there yourself, once: run claude or codex on {added?.name ?? shownTarget}. Then move a bot from its page, and it carries on there with this Mac closed.</p>
+          <p>{bringing ? `Its bots can come here now: press Done and pick ${added?.name ?? shownTarget} in the list.` : `Sign in there next. Each tool signs in there itself: nothing of ${os.here}'s is copied. Then move a bot from its page, and it carries on there with ${os.here} closed.`}</p>
+          {added && !bringing && <Signs server={added} />}
           <div className="lc-env-panel-foot">
             <button type="button" className="lc-btn" data-kind="ghost" data-size="lg" onClick={back}>
               Add another
@@ -440,6 +406,11 @@ function AddServer({ live, onDone }: { live: { current: string | null }; onDone:
       )}
     </>
   );
+}
+
+/** What the server just added has, and its sign-ins. */
+function Signs({ server }: { server: BotServer }) {
+  return <ServerTools server={server} {...useServerSaid(server.id)} />;
 }
 
 /** An update of a server: its run, the same six steps, then back to the cards. */

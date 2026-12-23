@@ -189,3 +189,17 @@ test("Nothing is passed on to a server that still owes a disown, and the next ca
   assert.equal(heard().slice(before)[0], "move.disown", "the window's call asked for it first");
   assert.equal((await get(d.port, `/remote/${id}/echo`)).status, 200);
 });
+
+test("Of what a server answers only its type and how long to keep it reach the page, and a status no answer has ends the call with an error", { timeout: 60_000 }, async (t) => {
+  const f = fakeServerSsh();
+  const { s, id } = await added(f);
+  const d = await door(s);
+  t.after(() => (d.server.close(), s.stop(), f.cleanup()));
+  const r = await get(d.port, `/remote/${id}/act`);
+  assert.equal(r.headers["content-type"], "text/html");
+  const ours = new Set(["content-type", "cache-control", "x-content-type-options", "content-security-policy", "date", "connection", "keep-alive", "transfer-encoding"]);
+  assert.deepEqual(Object.keys(r.headers).filter((h) => !ours.has(h)), []);
+  assert.equal(r.headers["content-security-policy"], "sandbox; default-src 'none'", "data, never a page of the app's origin");
+  for (const status of ["099", "600", "999"]) assert.equal((await get(d.port, `/remote/${id}/status?s=${status}`)).status, 502, status);
+  assert.equal((await get(d.port, `/remote/${id}/status?s=404`)).status, 404);
+});

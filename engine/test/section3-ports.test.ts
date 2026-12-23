@@ -214,7 +214,7 @@ test("resolveContainedPath enforces canonical realpath containment for ACP fs/* 
 });
 
 test("Settings doesn't promise that a deny rule blocks steps no one is asked about: Full access and a tool's own Auto never meet the rules", () => {
-  const settings = readFileSync(new URL("../../ui/src/app/Settings.tsx", import.meta.url), "utf8");
+  const settings = readFileSync(new URL("../../ui/src/app/settings/Permissions.tsx", import.meta.url), "utf8");
   const note = /<Group title="Permission rules" note="([^"]+)"/.exec(settings)?.[1] ?? "";
   assert.ok(note, "the Permission rules group has its note");
   assert.doesNotMatch(note, /strictly block|even under Auto access/i);

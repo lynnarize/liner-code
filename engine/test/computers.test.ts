@@ -1033,11 +1033,11 @@ test("A fixed place stays fixed: a where naming another is refused, one naming t
     r.store.setSettings({ appSessionsOn: computerId });
     const no = await outside.call("liner_start", { project: "Tide tables", message: "go", where: "mac" }, { appId: "app_grok" });
     assert.equal(no.isError, true);
-    assert.equal((no.content[0] as { text: string }).text, "The person set apps' sessions to run on Grok Bot box; ask them to change it in Settings › Environments.");
+    assert.equal((no.content[0] as { text: string }).text, "The person set apps' sessions to run on Grok Bot box; ask them to change it in Settings › Computers and devices.");
     assert.equal((await outside.call("liner_start", { project: "Tide tables", message: "go", where: computerId }, { appId: "app_grok" })).isError, undefined);
     r.store.setSettings({ appSessionsOn: "mac" });
     const no2 = await outside.call("liner_start", { project: "Tide tables", message: "go", where: "Grok Bot box" }, { appId: "app_grok" });
-    assert.equal((no2.content[0] as { text: string }).text, "The person set apps' sessions to run on their Mac; ask them to change it in Settings › Environments.");
+    assert.equal((no2.content[0] as { text: string }).text, "The person set apps' sessions to run on their Mac; ask them to change it in Settings › Computers and devices.");
     assert.deepEqual(made, []);
   } finally {
     await r.close();

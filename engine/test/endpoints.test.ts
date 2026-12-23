@@ -11,6 +11,7 @@ import { endpointKey, VOUCHER } from "../../contracts/src/index.ts";
 import { toml } from "../src/providers/codex-server.ts";
 import { endpointModels, endpointOptions, endpointProvider, hostOf, KEY_VAR } from "../src/providers/endpoint.ts";
 import type { OpenOptions, Provider, ProviderSession } from "../src/providers/types.ts";
+import { askEndpoint } from "../src/providers/plain.ts";
 import { linerName, providers, syncProviders, toolsNote } from "../src/runtime.ts";
 import { defaultSettings } from "../src/store.ts";
 
@@ -157,4 +158,32 @@ test("endpoints: a redeemed voucher is a tool Settings doesn't list, its one mod
 
   syncProviders(defaultSettings, keys);
   assert.equal(providers[`opencode.${VOUCHER.id}`], undefined, "off without it");
+});
+
+test("endpoints: OpenCode Go refuses a chat with no session header, so Claude Code, Codex and an app's own ask send one that is the same for a chat's every turn and says nothing of the person", async () => {
+  const at = (url: string, thread?: string) => {
+    const e = { ...env, ANTHROPIC_CUSTOM_HEADERS: "x-mine: 1", ...(thread ? { LINER_THREAD_ID: thread } : {}) };
+    const claude = String(endpointOptions(ep("anthropic", url), "m", "k", e).env.ANTHROPIC_CUSTOM_HEADERS);
+    const codex = (endpointOptions(ep("responses", url), "m", "k", e).config!["model_providers.liner_api_ex"] as { http_headers?: Record<string, string> }).http_headers;
+    return { claude, codex };
+  };
+  const go = "https://opencode.ai/zen/go/v1";
+  const one = at(go, "th_1");
+  const id = one.codex!["x-opencode-session"];
+  assert.match(id, /^liner-[0-9a-f]{32}$/, "a hash, not the session's id");
+  assert.equal(one.claude, `x-mine: 1\nx-opencode-session: ${id}`, "beside headers of the person's own");
+  assert.deepEqual(at(go, "th_1"), one, "the same on every turn");
+  assert.notEqual(at(go, "th_2").codex!["x-opencode-session"], id);
+  assert.notEqual(at(go).codex!["x-opencode-session"], at(go).codex!["x-opencode-session"], "with no session to name, a value of its own");
+  for (const other of ["https://api.example.com/v1", "https://opencode.ai/zen/v1", "https://opencode.ai.example.com/zen/go/v1", "http://127.0.0.1:1234/go/v1"]) assert.deepEqual(at(other, "th_1"), { claude: "x-mine: 1", codex: undefined }, other);
+  const sent: Record<string, string>[] = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (_u: string, o: { headers: Record<string, string> }) => (sent.push(o.headers), new Response("{}", { status: 500 }))) as unknown as typeof fetch;
+  try {
+    for (const url of [go, "https://api.example.com/v1"]) await askEndpoint(ep("chat", url), "k", "m", { system: "", prompt: "x", signal: new AbortController().signal }).catch(() => {});
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.match(sent[0]["x-opencode-session"], /^liner-/);
+  assert.equal(sent[1]["x-opencode-session"], undefined);
 });

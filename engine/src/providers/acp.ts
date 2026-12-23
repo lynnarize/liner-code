@@ -13,18 +13,20 @@ import { dirname, isAbsolute, join, posix, resolve, sep, win32, type PlatformPat
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import type { Access, AgentStep, CommandInfo, EffortInfo, ModelInfo, PlanEntry, ProviderId, ProviderInfo, Question, ToolKind } from "../../../contracts/src/index.ts";
 import { randomBytes } from "node:crypto";
-import { ANSI, below, closesOnExit, endAll, jsonLines, killTree, marked, markedPids, markFile, marking, noEscapes, processes, RUN_ENV, run, spawn, THREAD_ENV, threadMark, versionOf, which, type Mark, type Proc } from "../exec.ts";
+import { ANSI, below, closesOnExit, endAll, jsonLines, killTree, marked, markedPids, markFile, marking, noEscapes, processes, RUN_ENV, run, spawn, stillGit, tailLines, THREAD_ENV, threadMark, versionOf, which, type Mark, type Proc } from "../exec.ts";
 import { VERSION } from "../version.ts";
-import { argvLine, commandRisk, gitPlace, isDestructive, literalDollars, QUOTES, readsOnly, ruleFor, shellWords, unwrapped } from "../risk.ts";
+import { argvLine, commandRisk, gitPlace, isDestructive, literalDollars, QUOTES, ruleFor, shellWords, unwrapped } from "../risk.ts";
+import { onlyReads } from "../reads.ts";
 import { linerTitle } from "../agent-tools.ts";
 import { TOOLS } from "../liner-tools.ts";
 import { GROUP_TOOL_NAMES } from "../bot-tools.ts";
 import { OWN_CHAT_TOOL_NAMES } from "../bot-wake-tools.ts";
-import { acpCommands, acpModelRequest, acpModels, agyModels, thoughtLevels } from "./models.ts";
+import { acpCommands, acpModelRequest, acpModels, agyModels, opencodeApiIn, thoughtLevels } from "./models.ts";
 import { imagePart } from "./attachments.ts";
 import { pickedParts } from "./picked.ts";
 import { goKeys, goUsage, hermesGoKey } from "./opencode-go.ts";
 import { openOpenCodeServer, opencodeModels } from "./opencode-server.ts";
+import { askToTrust, heldFor, HERMES_HELD, OPENCODE_HELD, OPENCODE_STILL, ownFiles, projectWordsFor, type OwnTool } from "./project-files.ts";
 import { inertSlashes, LINER_WAIT_SEC, ResumeFailed, RunnerExited, saysOf, scrub, type OpenOptions, type Provider, type ProviderSession, type ToolUpdate, type TurnSink } from "./types.ts";
 import type { Connection } from "../addons.ts";
 
@@ -183,16 +185,19 @@ const OPENCODE_NOTES = ["list", "lsp", "question", "skill", "todowrite"];
 /**
   OpenCode 2's own tools that change things without asking anything at all (2.3.0, its `opencode` namespace: worktree_create
   ran at Read only with no ask, seen), so an ask rule can't reach them and only a deny, which takes them off its list, can.
-  `?` for the namespace's dot or underscore, whichever it matches by.
+  `?` for the namespace's dot or underscore, whichever it matches by. 2.6.6's schedules are `automation_*`, named one by one so that an
+  MCP server of the person's whose name begins so keeps its tools, and its tools that make and write to other sessions ask nothing
+  either (opencode-server.ts, which says what still clashes).
 */
-const OPENCODE_UNASKED = ["opencode?worktree_*", "opencode?worktree_create", "opencode?worktree_remove", "worktree_*", "opencode?session_move", "opencode?schedule_*", "opencode?artifact_*", "opencode?watch_*"];
+const OPENCODE_UNASKED = ["cd", "opencode?worktree_*", "opencode?worktree_create", "opencode?worktree_remove", "worktree_*", "opencode?session?*", ...["create", "update", "list", "pause", "resume", "delete"].map((t) => `automation?${t}`), "opencode?schedule_*", "opencode?artifact_*", "opencode?watch_*"];
 /** What a Liner Security scan doesn't get of OpenCode's own (OpenOptions.scan): what reaches past the project, or spawns. */
 const OPENCODE_SCAN_DENIED = ["webfetch", "websearch", "codesearch", "task"];
 /** OpenCode 2's names for 1.x's tools, both ways: your deny under either holds under both. */
 export const RENAMED: Record<string, string> = { bash: "shell", shell: "bash", task: "subagent", subagent: "task" };
 /**
   Liner Code's tools as OpenCode names them, its server's name and the tool's joined with _. Not a bot's own or a group chat's:
-  those chats run only on Claude Code or Codex, so no OpenCode session is ever given them, and none may let them through by itself.
+  those chats run on OpenCode's server alone (opencode-server.ts), which can hold one to talking, never over ACP, so no session
+  here is given them and none may let them through by itself.
 */
 const OPENCODE_LINER = TOOLS.filter((t) => !OWN_CHAT_TOOL_NAMES.includes(t.name) && !GROUP_TOOL_NAMES.includes(t.name)).map((t) => `liner_${t.name}`);
 const isRules = (rule: unknown): rule is Json => typeof rule === "object" && rule !== null;
@@ -446,7 +451,7 @@ function overlay(under: Json, over: Json) {
 }
 
 /** Your OpenCode settings files for a session in `cwd` that parse, in the order OpenCode reads them, the last standing over the rest. */
-function opencodeFiles(cwd: string, env: NodeJS.ProcessEnv): Json[] {
+export function opencodeFiles(cwd: string, env: NodeJS.ProcessEnv): Json[] {
   const { global, walk, dots } = opencodeFolders(cwd, env);
   const names = ["opencode.json", "opencode.jsonc"];
   const files = [join(global, "config.json"), ...names.map((n) => join(global, n)), ...(env.OPENCODE_CONFIG ? [env.OPENCODE_CONFIG] : []), ...walk.flatMap((d) => names.map((n) => join(d, n))), ...dots.flatMap((d) => names.map((n) => join(d, n)))];
@@ -667,7 +672,7 @@ export async function opencodeTurnUsage(cmd: string[], session: string | null | 
         // A session too long to read each turn isn't read at all (OPENCODE_EXPORT_MAX).
         if (stdout.length > OPENCODE_EXPORT_MAX) (over = true), (stdout = ""), killTree(child);
       });
-      child.stderr.on("data", (d: Buffer) => void (stderr = (stderr + d).slice(-2000)));
+      child.stderr.on("data", (d: Buffer) => void (stderr = tailLines(stderr + d, 2000)));
       child.on("error", (e) => end(null, e.message));
       child.on("close", (code) => end(code));
     });
@@ -803,7 +808,7 @@ export const MCP_WRAP = { server: ["server", "serverName", "server_name", "Serve
 const MCP_WRAP_KEYS: readonly string[] = [...MCP_WRAP.server, ...MCP_WRAP.tool, ...MCP_WRAP.args, "toolSummary"];
 
 /** The scalars of a YAML file by their dotted path ("timeouts.mcp.tool_call"): enough for a settings file, not YAML at large. */
-function yamlScalars(text: string) {
+export function yamlScalars(text: string) {
   const out = new Map<string, string>();
   const stack: { indent: number; key: string }[] = [];
   for (const line of text.split("\n")) {
@@ -963,7 +968,7 @@ export function gitInside(folder: string, path: unknown, platform = process.plat
 
 /**
   A word as the shell hands it over: commandWords escapes what was quoted (a quoted * is a *), and every backslash in a word is
-  one of those escapes, since a command with a backslash outside quotes never counts as one that only reads (risk.ts, readsOnly).
+  one of those escapes, since a command with a backslash outside quotes never counts as one that only reads (reads.ts, onlyReads).
 */
 const unescaped = (word: string) => word.replace(/\\([\s\S])/g, "$1");
 /** Whether a word has a pattern the shell expands: a *, ?, [ or { no backslash escapes. */
@@ -1060,7 +1065,7 @@ export const secretFile = (path: string, platform = process.platform) =>
   skills); a shell's history, where tokens get typed; a browser's cookies and saved logins; Liner Code's own keys (its /outside
   door's, the dev build's engine token, the surfaces').
 */
-const CREDENTIAL = /(?:^|[\\/])(?:\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.docker|\.password-store|Keychains|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.pgpass|\.my\.cnf|\.terraformrc|id_(?:rsa|ed25519|ecdsa|dsa)[^\\/]*|[^\\/]*\.(?:pem|key|p12|pfx|keychain|keychain-db|kdbx))(?:[\\/]|$)|[\\/]\.config[\\/](?:gh|gcloud|op|hub|git[\\/]credentials|github-copilot)(?:[\\/]|$)|[\\/]\.codex[\\/]auth\.json$|[\\/]\.claude\.json$|[\\/]\.claude[\\/]\.credentials\.json$|[\\/]opencode[\\/]auth\.json$|[\\/]\.hermes[\\/]auth\.json$|[\\/]\.gemini[\\/](?:oauth_creds|google_accounts|mcp-oauth-tokens)\.json$|[\\/]\.grok[\\/]user-settings\.json$|[\\/]\.cursor[\\/]cli-config\.json$|[\\/]\.liner-code[\\/](?:outside\.json|dev-token|surface-keys|mcp-apps\.json|computers\.json|keys\.json|pairing\.json|headless\.json)(?:[\\/]|$)|[\\/]\.liner-headless(?:[\\/]|$)|^[\\/]proc[\\/][^\\/]+[\\/](?:task[\\/][^\\/]+[\\/])?(?:environ|cmdline|mem|maps)$|[\\/]\.(?:zsh|bash|sh|python|node_repl|psql|mysql|sqlite|irb|rediscli)_history$|[\\/]\.zhistory$|[\\/]fish_history$|[\\/]\.lesshst$|[\\/]cookies\.sqlite$|[\\/]Library[\\/]Cookies(?:[\\/]|$)|[\\/]Application Support[\\/].*[\\/](?:Cookies|Login Data)$/i;
+const CREDENTIAL = /(?:^|[\\/])(?:\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.docker|\.password-store|Keychains|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.pgpass|\.my\.cnf|\.terraformrc|id_(?:rsa|ed25519|ecdsa|dsa)[^\\/]*|[^\\/]*\.(?:pem|key|p12|pfx|keychain|keychain-db|kdbx))(?:[\\/]|$)|[\\/]\.config[\\/](?:gh|gcloud|op|hub|git[\\/]credentials|github-copilot)(?:[\\/]|$)|[\\/]\.codex[\\/](?:auth\.json$|shell_snapshots(?:[\\/]|$))|[\\/]\.claude\.json$|[\\/]\.claude[\\/]\.credentials\.json$|[\\/]opencode[\\/]auth\.json$|[\\/]\.hermes[\\/]auth\.json$|[\\/]\.gemini[\\/](?:oauth_creds|google_accounts|mcp-oauth-tokens)\.json$|[\\/]\.grok[\\/]user-settings\.json$|[\\/]\.cursor[\\/]cli-config\.json$|[\\/]\.liner-(?:code|server)[\\/](?:outside\.json|dev-token|surface-keys|mcp-apps\.json|computers\.json|keys\.json|pairing\.json|headless\.json|vault|servers|token|server-keys\.json)(?:[\\/]|$)|[\\/]\.liner-headless(?:[\\/]|$)|^[\\/]proc[\\/][^\\/]+[\\/](?:task[\\/][^\\/]+[\\/])?(?:environ|cmdline|mem|maps)$|[\\/]\.(?:zsh|bash|sh|python|node_repl|psql|mysql|sqlite|irb|rediscli)_history$|[\\/]\.zhistory$|[\\/]fish_history$|[\\/]\.lesshst$|[\\/]cookies\.sqlite$|[\\/]Library[\\/]Cookies(?:[\\/]|$)|[\\/]Application Support[\\/].*[\\/](?:Cookies|Login Data)$/i;
 /**
   A key or a folder of them by its path alone: ~/.ssh, a .pem, a cloud's sign-in and the like (a .env file is risk.ts namesSecret's),
   Liner Code's own (linerKey), and a process's environment and memory under /proc, where a running engine's keys can be read.
@@ -1085,7 +1090,7 @@ function linerKey(path: string, paths: PlatformPath) {
   if (!home) return false;
   const rel = paths.relative(paths.resolve(home), paths.resolve(path));
   if (!stays(rel, paths)) return false;
-  return headlessHome(home, paths) || /^(?:outside\.json|dev-token|surface-keys|mcp-apps\.json|computers\.json|keys\.json|pairing\.json|headless\.json)(?:[\\/]|$)/.test(rel);
+  return headlessHome(home, paths) || /^(?:outside\.json|dev-token|surface-keys|mcp-apps\.json|computers\.json|keys\.json|pairing\.json|headless\.json|vault|servers|token|server-keys\.json)(?:[\\/]|$)/.test(rel);
 }
 
 /** A key, a password or a sign-in, as far as its path can tell: a .env file, a key folder or file, or a name that says secret. */
@@ -1297,13 +1302,28 @@ export function leaves(word: string, cwd: string, dirs: string[] = [], platform 
   return windows || files.exists(full) || (CREDENTIAL.test(full) && (inFolder(homedir(), full, platform, files) || /^\/proc\//.test(full))) || linerKey(full, pathsOf(platform));
 }
 
+/**
+  The folder a command runs in, from what its call names (`workdir`, a relative one read from the project): the project where it names
+  none. Undefined where it can't be told: a word with a space or a control character at its ends, which OpenCode takes as written
+  (2.6.6, seen: a folder named `sub ` is another one than `sub`), one that names another computer (`gpu:/work`), and no folder there.
+*/
+export function runsFrom(cwd: string, named: unknown, home: string): string | undefined {
+  if (named === undefined || named === null || named === "") return cwd;
+  if (typeof named !== "string" || named !== named.trim() || /[\0-\x1f\x7f]/.test(named) || (process.platform !== "win32" && /^[\w-]+:/.test(named))) return undefined;
+  const at = resolve(cwd, named.replace(/^~(?=$|[\\/])/, home));
+  return isDir(at) ? at : undefined;
+}
+
+/** What a card says of a command that would only read in the project, and may not where it runs (runsFrom, reads.ts). */
+export const MISPLACED = { said: "Liner Code can't tell that this only reads in the folder it runs in.", why: "Liner Code can't tell that it only reads in the folder it runs in" };
+
 /** The words that change a command's folder on the way, as OpenCode 2.4.2's own shell scanner reads them (popd takes none). */
 const CHDIR = new Set(["cd", "chdir", "pushd", "push-location", "set-location"]);
 const FOLDERS_MAX = 32;
 /**
   Every folder a command's words may be read from: the folder it runs in, which is the call's `workdir` when it names one
   (OpenCode 2's shell runs it there, the project without one), and each folder a cd on the way may take it to (a bare cd
-  never only reads, risk.ts readsOnly, so it isn't judged here). A word is judged from each, so `cat ../.ssh/id_rsa` from
+  never only reads, reads.ts onlyReads, so it isn't judged here). A word is judged from each, so `cat ../.ssh/id_rsa` from
   ~/Documents is the key it names, not a path from the project. Over FOLDERS_MAX, as each relative cd may double them, a word
   judged from only some could name nothing there and go unasked: `beyond` is then its last relative word, taken as leaving.
   Each word is the path (`at`) and the shell word that judges it (`as`): its folder escaped, as leaves and autoReadWord read
@@ -1820,6 +1840,23 @@ class AcpSession implements ProviderSession {
   /** It's OpenCode, whose subagents can't be answered for. */
   private opencode: boolean;
 
+  /**
+    Whose project files are held back below Full until the person trusts the folder (project-files.ts): OpenCode's, and Hermes's
+    where the person switched a project's plugins on, which it otherwise leaves alone. Unset for an agent Liner Code can't hold.
+  */
+  private ownTool() {
+    return this.opencode ? ("opencode" as const) : this.pid === "hermes" && /^(?:1|true|yes|on)$/i.test(this.o.env.HERMES_ENABLE_PROJECT_PLUGINS ?? "") ? ("hermes" as const) : undefined;
+  }
+  /** Whether the process under way was started without those files, and whether there were any. */
+  private holding = { held: false, some: false };
+  /** The process under way has the project's instructions from Liner Code, as OpenCode doesn't read them while its files are held. */
+  private worded = false;
+  /** Whether a process started now, at `access`, leaves those files out, and whether there are any. */
+  private ownNow(access = this.o.access) {
+    const tool = this.ownTool();
+    return tool ? { held: heldFor(this.o.cwd, access), some: ownFiles(tool, this.o.cwd).length > 0 } : { held: false, some: false };
+  }
+
   /** What Liner Code knows of this agent's ways (AcpSpec): none of it for an agent you added. */
   private known: Known;
 
@@ -2032,7 +2069,13 @@ class AcpSession implements ProviderSession {
     // Not on Windows (exec.ts marked). A marker of its own for each process, so what a close is still ending can't be taken for
     // the next process's; its file is in this engine's own folder, so an engine that starts after this one died ends what holds it.
     this.marks.push((this.mark = { value: randomBytes(9).toString("hex"), file: process.platform === "win32" ? undefined : markFile("run", randomBytes(9).toString("hex")) }));
-    const env = { ...this.o.env, [RUN_ENV]: this.mark.value };
+    this.holding = this.ownNow();
+    this.worded = false;
+    // Git told what it must not start where it only looks (exec.ts, stillGit). All of it only in a session that reads for good (as claude.ts planless has it): one
+    // of yours may be raised with the process running, and your commits there keep their hooks and their signing.
+    const o = this.o;
+    const looks = o.access === "read" && Boolean(o.botWork || o.chat || o.scan || o.ephemeral || o.sidekick || o.swarm);
+    const env = { ...this.o.env, ...this.o.secrets, ...stillGit(this.o.env, !looks, this.o.cwd), ...(this.holding.held ? heldEnv(this.ownTool()) : this.opencode && this.o.access !== "full" ? OPENCODE_STILL : {}), [RUN_ENV]: this.mark.value };
     // Its session's marker too, for the Browser to know a dev server it starts as the session's (surfaces.ts).
     const thread = this.o.env[THREAD_ENV];
     const { stdio, done } = marking(["pipe", "pipe", "pipe"], [this.mark, ...(thread ? [threadMark(thread)] : [])]);
@@ -2044,7 +2087,7 @@ class AcpSession implements ProviderSession {
     }
     this.child = child;
     child.stderr.setEncoding("utf8");
-    child.stderr.on("data", (d: string) => (this.stderr = (this.stderr + d).slice(-4000)));
+    child.stderr.on("data", (d: string) => (this.stderr = (this.o.hide ?? String)(this.stderr + d).slice(-4000)));
     // A process stopped after Stop's wait can still talk while the next one works: what it says is nobody's now.
     // A throw while handling a line is said in the log, not left as an unhandled rejection.
     jsonLines(child.stdout, (v) => void (this.child === child && this.onMessage(v as Msg).catch((e) => console.error(`${this.cmd[0]} sent a line that couldn't be handled:`, e))));
@@ -2480,13 +2523,20 @@ class AcpSession implements ProviderSession {
       const raw = (call.rawInput ?? {}) as Json;
       const reaching = kind === "other" && (raw.parentDir !== undefined || raw.directories !== undefined);
       const step = reaching ? (KIND[known?.kind ?? ""] ?? "other") : kind;
-      const reader = step === "exec" && readsOnly(command);
       // An edit goes by itself only when every file it names is in the project.
       // What's handed to it to read (your attachments, a long output it saved) is as good as in the project, but only to read.
       // OpenCode 2 names a command's working folder as its place: in the project that says nothing (it isn't a file the command
       // names), outside it, it's where the command runs, and stays. Another agent may name it in its input only (Antigravity's
       // run_command takes a Cwd the model chooses), and it's a place of the step all the same.
-      const workdir = step === "exec" ? (raw.workdir ?? raw.cwd ?? raw.Cwd) : undefined;
+      const input = { ...((known?.rawInput ?? {}) as Json), ...raw };
+      const workdir = step === "exec" ? (input.workdir ?? input.cwd ?? input.Cwd) : undefined;
+      // Whether it only reads is judged from there: `git diff` in a bare repository a clone brought starts what its settings name.
+      // Read only lets nothing read from a folder outside the project, nor from one that can't be told.
+      const folder = step === "exec" ? runsFrom(this.o.cwd, workdir, homedir()) : undefined;
+      const inside = folder !== undefined && (this.inProject(folder) || (this.o.dirs ?? []).some((d) => inFolder(d, folder)));
+      const reader = folder !== undefined && onlyReads(command, folder) && (this.o.access !== "read" || inside);
+      // One that would only read in the project and not known to where it runs: yours each time, or Auto would take it for a read.
+      const misplaced = step === "exec" && !reader && onlyReads(command, this.o.cwd);
       const ran = step === "exec" && (this.opencode || typeof workdir === "string") ? resolve(this.o.cwd, String(workdir ?? ".")) : undefined;
       // An edit's files are every one it names, its places, its diffs and its input's path, in this ask and in every update of
       // its call (or places in the project and a diff outside it would go by themselves). One that names a file in a
@@ -2596,7 +2646,7 @@ class AcpSession implements ProviderSession {
       const fields = [command && { label: "Command", value: command }, file && { label: "File", value: this.rel(file) }, { label: "Where", value: ran ?? this.o.cwd }].filter(Boolean) as { label: string; value: string }[];
       // What reaches outside the project, an edit of files it doesn't name or into git's own folder, is yours each time: high, so Auto and the Reviewer leave it to you, and no rule.
       // Whatever its kind: OpenCode's first ask to go outside (external_directory) is "other", and only the place it names says so.
-      const loose = Boolean(away) || (kind === "edit" && !scoped);
+      const loose = Boolean(away) || (kind === "edit" && !scoped) || misplaced;
       // "other" is a catch-all, so a rule for it would allow every tool nobody named: an unknown request
       // is never turned into a grant. A tool that gives a name, as a connection's does, gets a rule for that name alone, worded so no command
       // or kind can share it. Not doom_loop: that's OpenCode asking whether to go on repeating itself, a different thing each time.
@@ -2608,12 +2658,12 @@ class AcpSession implements ProviderSession {
       const code = this.opencode && kind === "other" && (call.name ?? call.title) === "execute" ? String(raw.code ?? "") : undefined;
       if (code !== undefined) fields.unshift({ label: "Code", value: code.length > 4000 ? `${code.slice(0, 3999)}…` : code });
       const rule = loose || code !== undefined ? undefined : kind === "exec" ? ruleFor(command) : kind === "edit" ? "Edit" : kind !== "other" ? call.kind : named ? `tool ${call.title}` : undefined;
-      const description = loose ? (away ? "This is outside the project." : gitDir ? "This writes into git's own folder, whose hooks and settings run code." : "The agent didn't say which files this changes.") : code !== undefined ? "OpenCode runs this JavaScript, which can send and fetch anything over the network and call its other tools." : undefined;
+      const description = loose ? (away ? "This is outside the project." : gitDir ? "This writes into git's own folder, whose hooks and settings run code." : misplaced ? MISPLACED.said : "The agent didn't say which files this changes.") : code !== undefined ? "OpenCode runs this JavaScript, which can send and fetch anything over the network and call its other tools." : undefined;
       // Why, from what made it loose: the place it names outside the project, an edit into git's own folder, or one that names no file.
-      const why = loose ? [reach ? { kind: "outside" as const, text: reach.text } : gitDir ? { kind: "changes" as const, text: "it writes into git's own folder, whose hooks and settings run code" } : { kind: "changes" as const, text: "the agent didn't say which files it changes" }] : undefined;
+      const why = loose ? [reach ? { kind: "outside" as const, text: reach.text } : gitDir ? { kind: "changes" as const, text: "it writes into git's own folder, whose hooks and settings run code" } : { kind: "changes" as const, text: misplaced ? MISPLACED.why : "the agent didn't say which files it changes" }] : undefined;
       // The agent's own words for its command: OpenCode's bash tool takes a `description` beside it.
       const says = kind === "exec" ? saysOf(raw.description) : undefined;
-      const a: { allow: boolean; reason?: string; level?: boolean } = await sink.approve({ key: call.toolCallId, tool: code !== undefined ? "execute" : (call.kind ?? "tool"), title: this.titled(call.title ?? "Use a tool", ran), description, risk: loose || code !== undefined ? "high" : kind === "exec" ? commandRisk(command) : "low", fields, rule, unjudged: true, ...(says ? { says } : {}), ...(why ? { why } : {}) }, signal).catch(() => ({ allow: false }));
+      const a: { allow: boolean; reason?: string; level?: boolean } = await sink.approve({ key: call.toolCallId, tool: code !== undefined ? "execute" : (call.kind ?? "tool"), title: this.titled(call.title ?? "Use a tool", ran), description, risk: loose || code !== undefined ? "high" : kind === "exec" ? commandRisk(command) : "low", fields, rule, unjudged: true, ...(folder !== undefined && folder !== this.o.cwd ? { cwd: folder } : {}), ...(says ? { says } : {}), ...(why ? { why } : {}) }, signal).catch(() => ({ allow: false }));
       // Refused by the level (Read only), with no card: ACP's answer carries no words, so the model hears why as its next turn starts.
       if (a.level && a.reason) this.refusedLast = `Last turn Liner Code refused a step: ${a.reason}`;
       // Stopped while it asked: a request open when the prompt is cancelled is answered "cancelled", as ACP
@@ -2903,7 +2953,7 @@ class AcpSession implements ProviderSession {
       const data = (meta[key] as Json | undefined)?.data;
       if (typeof data === "string") t.data += data;
     }
-    if (t.data.length > 2 * OUTPUT_MAX) (t.data = t.data.slice(-OUTPUT_MAX)), (t.cut = true);
+    if (t.data.length > 2 * OUTPUT_MAX) (t.data = (this.o.hide?.(t.data) ?? t.data).slice(-OUTPUT_MAX)), (t.cut = true);
     const code = (meta.terminal_exit as Json | undefined)?.exit_code;
     if (typeof code === "number") t.exit = code;
   }
@@ -2930,7 +2980,9 @@ class AcpSession implements ProviderSession {
     const parts = (call.content ?? []).map((c) => (c.type === "content" ? (term && sameOutput(said, blockText(c.content)) ? "" : blockText(c.content)) : c.type === "diff" ? `Edited ${this.rel(String(c.path))}` : ""));
     if (term) parts.unshift(said.replace(/\s+$/, ""));
     if (term?.exit) parts.push(`[exit ${term.exit}]`);
-    const out = parts.filter(Boolean).join("\n");
+    // Without the person's secrets before it is cut short below: half of one is one nothing after this would know.
+    const all = parts.filter(Boolean).join("\n");
+    const out = this.o.hide?.(all) ?? all;
     // A command that exited with a code other than 0 failed, whatever the agent calls its end. agy has no terminal to say so:
     // it ends a command that failed as completed, with only the code in its rawOutput to tell. (codex-acp sends an exit_code
     // there too, which is kept to its terminal, as before.)
@@ -2954,7 +3006,7 @@ class AcpSession implements ProviderSession {
       path: path ? this.rel(path) : undefined,
       input: input === undefined ? undefined : `${ours && JSON.stringify(input).includes(CUT_MARK) ? `(${this.cmd[0]} showed only the end of this, its last 8,000 characters; the tool had it whole.)\n` : ""}${JSON.stringify(input, null, 2)}`,
       // A command with a terminal has its output there: its rawOutput is the agent's own record of the run (codex-acp's end event), not more to show.
-      output: out.length > OUTPUT_MAX || term?.cut ? `…${out.slice(-OUTPUT_MAX)}` : out || (call.rawOutput === undefined || term ? undefined : JSON.stringify(call.rawOutput, null, 2).slice(0, OUTPUT_MAX)),
+      output: out.length > OUTPUT_MAX || term?.cut ? `…${out.slice(-OUTPUT_MAX)}` : out || (call.rawOutput === undefined || term ? undefined : (this.o.hide ?? String)(JSON.stringify(call.rawOutput, null, 2)).slice(0, OUTPUT_MAX)),
       status,
     });
   }
@@ -3090,9 +3142,18 @@ class AcpSession implements ProviderSession {
     // Below Full each step has to reach Liner Code as an ask; with your settings putting saved approvals back, one OpenCode saved
     // would go by itself, so the turn doesn't run rather than seem to hold a level it can't.
     if (this.opencode && this.o.access !== "full" && opencodeSavedOn(this.o.cwd, this.o.env)) throw new Error(OPENCODE_SAVED_ON);
-    if (!this.child && !this.gating) this.boot();
     // Stop reaches an agent that's still starting too: one that never answers would hold the turn for good.
     const stopped = new Promise<void>((r) => (signal.aborted ? r() : signal.addEventListener("abort", () => r(), { once: true })));
+    const tool = this.ownTool();
+    if (tool && !signal.aborted) {
+      await Promise.race([askToTrust(tool, this.o, sink, signal), stopped]);
+      if (signal.aborted) return;
+      // Its process reads the project's files as it starts: one started the other way starts again, on the same session.
+      const now = this.ownNow();
+      if (this.child && now.held !== this.holding.held && (now.some || this.holding.some)) await Promise.race([this.close(), stopped]);
+      if (signal.aborted) return;
+    }
+    if (!this.child && !this.gating) this.boot();
     await Promise.race([this.booting, stopped]);
     // Stopped while the agent was starting: nothing was asked of it yet. A session it couldn't load is said
     // on the next turn instead, so that one still gets the conversation so far.
@@ -3233,9 +3294,10 @@ class AcpSession implements ProviderSession {
       if (!compacting) this.endedLast = "";
       // agy runs a command it knows found anywhere in a prompt: a "/word" in what Liner Code writes in front of your message (a
       // refused step quoting one, say) is kept a word (inertSlashes). Your own message is left as you wrote it.
-      const notes = [this.o.soul && !this.soulSent ? this.o.soul : "", heldNote, levelNow, nameNow, refusedNote, endedNote].map((n) => (n && this.pid === "antigravity" ? inertSlashes(n) : n));
+      const words = !compacting && this.opencode && this.holding.held && !this.worded ? projectWordsFor(this.o.cwd, ["AGENTS.md", "CLAUDE.md"]) : undefined;
+      const notes = [this.o.soul && !this.soulSent ? this.o.soul : "", words ?? "", heldNote, levelNow, nameNow, refusedNote, endedNote].map((n) => (n && this.pid === "antigravity" ? inertSlashes(n) : n));
       const said = compacting ? text.trim() : [...notes, text].filter(Boolean).join("\n\n");
-      if (!compacting) this.soulSent = true;
+      if (!compacting) this.soulSent = this.worded = true;
       // Your images go as they are when the agent takes them; every file is named in the text either way.
       const images = this.images ? files.flatMap((f) => {
         const image = imagePart(f, 20 * 1024 * 1024);
@@ -3287,7 +3349,7 @@ class AcpSession implements ProviderSession {
         // A turn you stopped isn't held for it, Stop before the read or during it: its count follows when OpenCode has said it
         // (within OPENCODE_USAGE_MS, after which the read is ended, with the line in the log), and counts nothing from the
         // next prompt on, which may have gone meanwhile.
-        const reading = this.opencode ? opencodeTurnUsage(this.cmd, session, since, { cwd: this.o.cwd, env: this.o.env, next: () => (session && (PROMPTED.get(session) ?? 0) > since ? PROMPTED.get(session) : undefined) }) : null;
+        const reading = this.opencode ? opencodeTurnUsage(this.cmd, session, since, { cwd: this.o.cwd, env: { ...this.o.env, ...(this.holding.held ? heldEnv(this.ownTool()) : {}) }, next: () => (session && (PROMPTED.get(session) ?? 0) > since ? PROMPTED.get(session) : undefined) }) : null;
         const counts = (real: Awaited<NonNullable<typeof reading>>) => (real ? sink.usage(real) : result());
         let onStop: (() => void) | undefined;
         const stopped = new Promise<"stopped">((r) => (signal.aborted ? r("stopped") : signal.addEventListener("abort", (onStop = () => r("stopped")), { once: true })));
@@ -3313,7 +3375,7 @@ class AcpSession implements ProviderSession {
         sink.notice("OpenCode compacted the conversation.");
         // Its summary keeps the work, not what it was set up with: the soul, the level, its tools' names and the connections it
         // hasn't go again with the next message, as at the start of a session.
-        this.soulSent = false;
+        this.soulSent = this.worded = false;
         this.told = undefined;
         this.toldName = undefined;
         this.toldHeld = "";
@@ -3535,6 +3597,8 @@ class AcpSession implements ProviderSession {
   */
   async setAccess(access: Access) {
     if (access === this.o.access) return true;
+    // What the project's own files started ends now, where the new level holds them: the process that runs them is ended.
+    const runs = this.child && !this.holding.held && this.holding.some && this.ownNow(access).held;
     const had = this.handed().length;
     const will = this.handed({ access }).length;
     const was = this.o.access;
@@ -3545,6 +3609,7 @@ class AcpSession implements ProviderSession {
       // Not landed in time (SWITCH_MS): the turn can't be held to the level, so the runtime stops it, and the next opens at it.
       if (this.levels && !(await landed(switching))) return `${this.cmd[0]} didn't switch to this level's mode in time`;
     }
+    if (runs) return `${this.cmd[0]} started this project's own files at the level before`;
     if (will < had) return `${this.cmd[0]} was given your connections as this turn started, and runs their tools without asking`;
     if (will > had) this.owed = true;
     return true;
@@ -3759,7 +3824,7 @@ export function followsLinks(command: string) {
 
 /**
   A command's parts, split on ; && || | & and new lines where the shell splits them: never inside quotes or after a backslash,
-  as readsOnly sets them aside, so a search's quoted `^|x` doesn't cut it off from a flag after it.
+  as onlyReads sets them aside, so a search's quoted `^|x` doesn't cut it off from a flag after it.
 */
 export function commandParts(command: string) {
   const quoted: string[] = [];
@@ -3781,7 +3846,7 @@ export function listsNames(command: string) {
     if (program === "ls") return !args.some((w) => /^-[^-]*R/.test(w) || (w.length >= 3 && "--recursive".startsWith(w)));
     if (["head", "tail", "wc"].includes(program)) return args.every((w) => /^-|^\d+$/.test(w));
     // find and tree one level down list what ls does; deeper, they're a recursive listing, as ls -R is. What they may not run
-    // or write is readsOnly's.
+    // or write is onlyReads's.
     if (program === "find") return args.some((w, i) => w === "-maxdepth" && /^[01]$/.test(args[i + 1] ?? ""));
     if (program === "tree") return args.some((w, i) => (w === "-L" && args[i + 1] === "1") || w === "-L1");
     return ["stat", "file", "cd", "pwd"].includes(program);
@@ -4033,11 +4098,15 @@ export let COMMANDS_AGAIN_MS = 10 * 60_000;
 /** For tests: a shorter pause. */
 export const setCommandsAgainMs = (ms: number) => void (COMMANDS_AGAIN_MS = ms);
 
+/** The environment that keeps a tool from its project's own files (project-files.ts). */
+const heldEnv = (tool: OwnTool | undefined) => (tool === "opencode" ? OPENCODE_HELD : tool === "hermes" ? HERMES_HELD : {});
+
 /** A tool that speaks ACP: found by its command, its models and commands asked of a throwaway session. */
 export function acpProvider(id: ProviderId, spec: AcpSpec): Provider {
   const { label, cmd } = spec;
   // OpenCode however it's started (an agent you added as `npx opencode-ai acp`), and last, so no variable of yours undoes it.
   const isOpenCode = cmd.some((word) => /opencode/i.test(word));
+  const tool: OwnTool | undefined = isOpenCode ? "opencode" : id === "hermes" ? "hermes" : undefined;
   const own = { ...spec.env, ...(isOpenCode ? { OPENCODE_PERMISSION: opencodeAsks() } : {}) };
   const envOf = (env: NodeJS.ProcessEnv) => ({ ...env, ...own });
   let last: { key: string; at: number; said: Promise<{ signedIn?: boolean; models: ModelInfo[] }> } | undefined;
@@ -4076,10 +4145,10 @@ export function acpProvider(id: ProviderId, spec: AcpSpec): Provider {
       if (isOpenCode && /(^|[\\/])opencode(\.exe|\.cmd)?$/i.test(cmd[0])) {
         const path = which(cmd[0], envOf(env));
         const version = path && !signal?.aborted ? (await checkGate(path, envOf(env), spec.min ?? "0.0.0", label, cmd[0]).catch(() => null))?.version : undefined;
-        const own = path && version ? await opencodeModels(path, envOf(env), scratch, version, signal).catch(() => null) : null;
+        const own = path && version ? await opencodeModels(path, { ...envOf(env), ...OPENCODE_HELD }, scratch, version, signal).catch(() => null) : null;
         if (own) return [{ id: "default", label: `${label} default`, description: `The model ${label} is set up with` }, ...own];
       }
-      if (!spec.listed) return acpModels(cmd, label, envOf(env), scratch, signal);
+      if (!spec.listed) return acpModels(cmd, label, { ...envOf(env), ...heldEnv(tool) }, scratch, signal);
       const path = which(cmd[0], envOf(env));
       const models = path ? (await listed(path, envOf(env))).models : [];
       return models.length ? [{ id: "default", label: `${label} default`, description: `The model ${label} is set up with` }, ...models] : [];
@@ -4097,7 +4166,8 @@ export function acpProvider(id: ProviderId, spec: AcpSpec): Provider {
       let ask = asked.get(cwd);
       if (!ask || (ask.empty && Date.now() - ask.at >= COMMANDS_AGAIN_MS)) {
         const a: { at: number; empty: boolean; got: Promise<CommandInfo[]> } = { at: Date.now(), empty: false, got: Promise.resolve([]) };
-        a.got = acpCommands(cmd, envOf(env), cwd).then(
+        // Asked before any message: what the project itself brings waits for its trust here too (project-files.ts).
+        a.got = acpCommands(cmd, { ...envOf(env), ...(tool && heldFor(cwd, "read") ? heldEnv(tool) : {}) }, cwd).then(
           (c) => ((a.empty = !c.length), (a.at = Date.now()), c),
           () => ((a.empty = true), (a.at = Date.now()), [] as CommandInfo[]),
         );
@@ -4146,6 +4216,11 @@ export const opencode: Provider = {
   ...opencodeAcp,
   // Runs on a shared `opencode serve` V2 HTTP/SSE daemon (opencode-server.ts) so sessions and native subagents share one process; falls back to ACP on older binaries.
   open: (o) => openOpenCodeServer(o, opencodeAcp.open),
+  // A bot's chat needs that server: an OpenCode that hasn't it, or one told to go over ACP, isn't offered for bots.
+  async detect(env) {
+    const d = await opencodeAcp.detect(env);
+    return d.available && (env.LINER_OPENCODE_ACP === "1" || (d.version !== undefined && !opencodeApiIn(d.version))) ? { ...d, supports: { ...d.supports, bots: false } } : d;
+  },
   // OpenCode Go's windows, when it signed in with a Go key; Zen and the rest have none to show. Its auth.json and
   // database are another tool's sign-in, so neither is opened until you agree (Settings.readGoKey).
   async limits(env, _scratch, o) {

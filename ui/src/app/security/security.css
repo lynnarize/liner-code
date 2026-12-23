@@ -507,3 +507,9 @@
     animation: none;
   }
 }
+
+/* Security's main buttons are ink, as the panels' are (pane.css): the red is Send's alone. Said on the button, so a message box beside it keeps its Send. */
+:is(.ls-page, .lf-x, .lsc-scan, .lsc-found) .lc-btn:is([data-kind="accent"], [data-kind="ink"], [data-kind="primary"]) {
+  --lc-act: var(--l-ink);
+  --lc-act-ink: var(--lc-paper);
+}

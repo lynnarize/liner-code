@@ -220,6 +220,7 @@ test("injection: Codex gets them as config, liner waiting long enough for a card
     "mcp_servers.liner.args": mcp.args,
     "mcp_servers.liner.env": mcp.env,
     "mcp_servers.liner.tool_timeout_sec": 1800,
+    "mcp_servers.liner.startup_timeout_sec": 30,
     "mcp_servers.liner.default_tools_approval_mode": "approve",
     "mcp_servers.liner.omit_tools_from": ["deferred"],
     "mcp_servers.linear.url": "https://mcp.linear.app/mcp",

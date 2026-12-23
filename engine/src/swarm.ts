@@ -21,6 +21,7 @@ import { writeAtomic } from "./atomic.ts";
 import { capture, changes, forget, isRepo } from "./checkpoints.ts";
 import { run } from "./exec.ts";
 import { arriving, midway, NO_HOOKS, replaceWords, submoduleMoved, subWords, takeBack, untrackedIn } from "./land.ts";
+import { unsureOf, type Whose } from "./own-git.ts";
 import { SWARM_ENV } from "./liner-tools.ts";
 import { NOBODY } from "./sidekick.ts";
 import { portOffsetFor, removeWorktree, resolveWorktreePath, submodules, worktreeRootOf } from "./worktrees.ts";
@@ -430,7 +431,7 @@ const pausedNow = (p: SwarmPause) => (p.reason === "limit" ? "Paused at the turn
 const spanOf = (ms: number) => (ms >= 60_000 ? `${Math.round(ms / 60_000)} min` : `${Number((ms / 1000).toFixed(2))} s`);
 
 const gitEnv = () => ({ ...process.env, GIT_TERMINAL_PROMPT: "0" });
-const git = (cwd: string, args: string[], timeout = 60_000) => run("git", args, { cwd, timeout, input: "", env: gitEnv() });
+const git = (cwd: string, args: string[], timeout = 60_000, whose?: Whose) => run("git", args, { cwd, timeout, input: "", env: gitEnv(), git: whose });
 const clip = (s: string, max = POST_MAX) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 
 export class SwarmManager {
@@ -1243,7 +1244,7 @@ export class SwarmManager {
     if (count > 1 && this.rosterCount(r) + count > SWARM_ROSTER_MAX) throw new Error(`A team holds at most ${SWARM_ROSTER_MAX} live workers; ${this.rosterCount(r)} are on it, so ${count} more don't fit. End a worker first.`);
     if (by === "person") this.carryOn(r);
     if (count === 1 && cleanTasks.length === 0) {
-      const one = await this.addWorkerNow(threadId, args);
+      const one = await this.addWorkerNow(threadId, args, by);
       return { snapshot: one.snapshot, members: [one.member], note: one.note };
     }
     const members: SwarmMember[] = [];
@@ -1252,7 +1253,7 @@ export class SwarmManager {
     for (let i = 0; i < count; i++) {
       const sliceName = `${args.name}-${i + 1}`;
       const sliceBrief = cleanTasks.length ? `${args.brief.trim()}\n\nAssigned slice: ${cleanTasks[i]}` : args.brief;
-      const res = await this.addWorkerNow(threadId, { ...args, name: sliceName, brief: sliceBrief });
+      const res = await this.addWorkerNow(threadId, { ...args, name: sliceName, brief: sliceBrief }, by);
       members.push(res.member);
       if (res.note) notes.push(res.note);
       snapshot = res.snapshot;
@@ -1284,6 +1285,7 @@ export class SwarmManager {
   private async addWorkerNow(
     threadId: string,
     args: { name: string; role?: string; model?: string; workspace?: SwarmWorkspace; mode?: "read" | "write"; channels?: string[]; brief: string; parent?: string; canDelegate?: boolean; fork?: string; audit?: boolean; of?: string },
+    by: "person" | "agent" = "person",
   ): Promise<{ snapshot: SwarmSnapshot; member: SwarmMember; note?: string }> {
     const r = this.ensure(threadId);
     const name = validWorkerName(args.name);
@@ -1332,24 +1334,34 @@ export class SwarmManager {
     const repo = this.cwdOf(threadId);
     r.data.projectPath = this.host.projectPath(this.host.thread(threadId).projectId);
 
+    // A worktree and its branch are written in the repository, which Read only leaves as it is, whatever the worker may do there.
+    if (workspace === "share" && by === "agent" && this.host.thread(threadId).access === "read") {
+      if (args.workspace === "share") throw new Error("This session is Read only, so it can't make a worktree for a worker. Add one that reads, in the session's folder (workspace inherit), or say what you would hand out.");
+      workspace = "inherit";
+    }
     if (workspace === "share") {
-      if (await isRepo(repo)) {
+      const unsure = (await isRepo(repo)) ? unsureOf(repo, this.host.thread(threadId).access === "full" ? "full" : undefined) : undefined;
+      if (unsure) {
+        workspace = "inherit";
+        note = `Could not create worktree: ${unsure}. It works on the shared folder.`;
+      } else if (await isRepo(repo)) {
         const short = threadId.replace(/[^a-zA-Z0-9]/g, "").slice(-6) || "s";
         branch = `swarm/${short}-${name}`;
         // The app's own rule for the setting (api.ts worktreeRoot) and the project's own layout first, as a session's worktree
         // has them: a raw "~/…" was a relative path, which git made inside the project while the writer opened in its checkout.
         const settings = this.host.settings();
         const wtPath = resolveWorktreePath(repo, `swarm-${short}-${name}`, worktreeRootOf(settings, this.host.home), this.host.projectWorktreePlace?.(this.host.thread(threadId).projectId) ?? settings.worktreePlace);
+        const whose = this.host.thread(threadId).access === "full" ? "full" : undefined;
         const hasBranch = (await git(repo, ["rev-parse", "--verify", "-q", `refs/heads/${branch}`])).code === 0;
         if (!existsSync(wtPath)) {
           await git(repo, ["worktree", "prune"]);
-          const created = await git(repo, hasBranch ? ["worktree", "add", "--", wtPath, branch] : ["worktree", "add", "-b", branch, "--", wtPath, "HEAD"], 120_000);
+          const created = await git(repo, [...NO_HOOKS, ...(hasBranch ? ["worktree", "add", "--", wtPath, branch] : ["worktree", "add", "-b", branch, "--", wtPath, "HEAD"])], 120_000, whose);
           if (created.code !== 0) {
             workspace = "inherit";
             branch = undefined;
             note = `Could not create worktree (${(created.stderr || created.stdout).trim()}); fell back to shared folder.`;
           } else {
-            await submodules(wtPath).catch(() => null);
+            await submodules(wtPath, whose).catch(() => null);
             worktreePath = wtPath;
             portOffset = portOffsetFor(`${threadId}:${name}`);
             madeWorktree = true;
@@ -1743,10 +1755,10 @@ export class SwarmManager {
       // Stage and commit any remaining uncommitted edits inside the worker's own branch so nothing is lost on merge.
       // With no hooks: a repository's hooks folder can be one in its tree (husky's core.hooksPath), which the worker could edit in
       // its worktree, and landing would then run what it wrote, outside its tool's sandbox and level, as the person pressed Land.
-      const st = await git(wt, [...NO_HOOKS, "status", "--porcelain"]);
+      const st = await git(wt, [...NO_HOOKS, "status", "--porcelain"], undefined, "land");
       if (st.code === 0 && st.stdout.trim()) {
-        await git(wt, [...NO_HOOKS, "add", "-A"]);
-        const commit = await git(wt, [...NO_HOOKS, "commit", "--no-verify", "-m", `Swarm @${name}: ${m.role}`]);
+        await git(wt, [...NO_HOOKS, "add", "-A"], undefined, "land");
+        const commit = await git(wt, [...NO_HOOKS, "commit", "--no-verify", "-m", `Swarm @${name}: ${m.role}`], undefined, "land");
         if (commit.code !== 0) throw new Error(`Could not commit @${name}'s worktree changes: ${(commit.stderr || commit.stdout).trim()}`);
       }
 
@@ -1756,7 +1768,7 @@ export class SwarmManager {
       const still = await this.wontLand(repo, wt, tip);
       if (still) throw new Error(still);
 
-      const merged = await git(repo, [...NO_HOOKS, "merge", "--no-edit", "--no-verify", m.branch]);
+      const merged = await git(repo, [...NO_HOOKS, "merge", "--no-edit", "--no-verify", m.branch], undefined, "land");
       if (merged.code !== 0) {
         await takeBack(repo, tip, gitEnv());
         throw new Error(`Merge conflict landing ${m.branch} into the session checkout. Resolve or inspect ${wt} directly: ${(merged.stderr || merged.stdout).trim()}`);
@@ -1772,6 +1784,15 @@ export class SwarmManager {
     const summary = `Landed ${m.branch} into the session checkout${pruned ? ` (worktree kept: ${pruned})` : " and pruned its worktree"}.`;
     this.post(threadId, { from: "system", to: ["coordinator"], channel: "main", kind: "system", text: `@coordinator ${summary}` });
     return { snapshot: this.publish(r), summary };
+  }
+
+  /** The session's level went down: each worker with a session goes on at it (`take`, all in the same moment), and one that can't be held to it is stopped. */
+  async lower(threadId: string, take: (session: ProviderSession) => Promise<boolean | string>) {
+    await Promise.all(
+      [...this.live.values()].filter((x) => x.threadId === threadId).map(async (lw) => {
+        if ((await take(lw.session)) !== true && this.live.get(this.liveKey(threadId, lw.name)) === lw) this.stopWorker(threadId, lw.name);
+      }),
+    );
   }
 
   /** Stops all active workers on a thread and clears its wake queue. */
@@ -1994,19 +2015,21 @@ export class SwarmManager {
     }
   }
 
-  private closeLiveWorker(threadId: string, name: string, abortTurn: boolean) {
+  private closeLiveWorker(threadId: string, name: string, abortTurn: boolean): Promise<void> {
     const k = this.liveKey(threadId, name);
     // A turn that runs on after its session was let go (Hibernate by hand lets a turn under way end and report) is still one a
     // Stop, a kill or a swap ends.
     if (abortTurn) this.turnAborts.get(k)?.abort();
     const lw = this.live.get(k);
-    if (!lw) return;
+    if (!lw) return Promise.resolve();
     if (lw.hibernateTimer) clearTimeout(lw.hibernateTimer);
     if (abortTurn) lw.abort?.abort();
     this.live.delete(k);
     try {
-      void lw.session.close();
-    } catch {}
+      return Promise.resolve(lw.session.close()).catch(() => {});
+    } catch {
+      return Promise.resolve();
+    }
   }
 
   /** Members (other than `except`) whose work sits in a worktree that is still on disk and not landed: it is not in the session checkout yet. */
@@ -2132,6 +2155,12 @@ export class SwarmManager {
         this.live.set(k, created);
         return created;
       };
+      // Its process loaded the project's own files, which changed since the person trusted them: it opens again without them, as the
+      // session itself does, once the old one is gone.
+      if (lw?.session.outdated?.()) {
+        await this.closeLiveWorker(threadId, name, false);
+        lw = undefined;
+      }
       if (lw) {
         if (lw.hibernateTimer) clearTimeout(lw.hibernateTimer);
         lw.hibernateTimer = undefined;
@@ -2170,7 +2199,8 @@ export class SwarmManager {
     let problem: string | undefined;
     let fromSnap: string | null = null;
     const gitOk = m.mode === "write" && (await isRepo(cwd).catch(() => false));
-    if (gitOk) fromSnap = await capture(cwd, `swarm-${threadId}-${name}-${started}-before`).catch(() => null);
+    const atFull = this.host.thread(threadId).access === "full" ? { whose: "full" as const } : {};
+    if (gitOk) fromSnap = await capture(cwd, `swarm-${threadId}-${name}-${started}-before`, atFull).catch(() => null);
 
     const stepKeys = new Map<string, number>();
     m.steps ??= [];
@@ -2303,7 +2333,7 @@ export class SwarmManager {
     // Measure diff for write workers.
     let measured: FileChange[] | undefined;
     if (gitOk && fromSnap) {
-      const toSnap = await capture(cwd, `swarm-${threadId}-${name}-${started}-after`).catch(() => null);
+      const toSnap = await capture(cwd, `swarm-${threadId}-${name}-${started}-after`, { ...atFull, like: fromSnap }).catch(() => null);
       if (toSnap) measured = await changes(cwd, fromSnap, toSnap, { turn: true }).catch(() => undefined);
       if (measured?.length) m.files = measured;
     }

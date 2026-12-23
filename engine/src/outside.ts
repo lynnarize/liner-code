@@ -41,7 +41,7 @@ const CANCELLED = Symbol("cancelled");
 
 async function call(id: string | number, name: string, args: unknown, progress?: string | number) {
   const w = where();
-  if (!w) return failed("Liner Code isn't running, or Settings › Liner MCP › Let other apps in is off.");
+  if (!w) return failed("Liner Code isn't running, or Settings › MCP and add-ons › Let other apps in is off.");
   let n = 0;
   const ac = new AbortController();
   calls.set(id, ac);
@@ -50,7 +50,7 @@ async function call(id: string | number, name: string, args: unknown, progress?:
   try {
     const r = await fetch(w.url, { method: "POST", headers: { "content-type": "application/json", "x-liner-outside": w.key }, body: JSON.stringify({ tool: name, args: args ?? {}, client }), signal: ac.signal });
     if (ac.signal.aborted) return CANCELLED;
-    if (r.status === 401) return failed("Liner Code turned this key down. Turn Let other apps in off and on again in Settings › Liner MCP.");
+    if (r.status === 401) return failed("Liner Code turned this key down. Turn Let other apps in off and on again in Settings › MCP and add-ons.");
     const b = (await r.json()) as { ok: boolean; result?: unknown; error?: string };
     if (ac.signal.aborted) return CANCELLED;
     return b.ok ? b.result : failed(b.error ?? "Liner Code didn't answer.");

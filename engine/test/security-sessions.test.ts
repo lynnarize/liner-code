@@ -51,6 +51,18 @@ test("security sessions: a sealed scan stays sealed and Read only in its side ch
   }
 });
 
+test("A side chat stays at Read only: a higher level is refused before it is saved, so its tool never acts unasked", async () => {
+  const { call, store, runtime } = engine();
+  try {
+    const mine = await call<Thread>("thread.create", { projectId: "p", agent: "@claude:claude-opus-5-5", access: "full", title: "Mine" });
+    const side = await call<Thread>("thread.side", { id: mine.id });
+    for (const access of ["ask", "edits", "auto", "review", "full"]) await assert.rejects(call("thread.update", { id: side.id, access }), /A side chat stays at Read only\./, access);
+    assert.equal(store.thread(side.id).access, "read");
+  } finally {
+    await runtime.shutdown();
+  }
+});
+
 test("security sessions: a question about a finding is held at Read only, as a scan is", async () => {
   const { call, store, runtime } = engine();
   try {

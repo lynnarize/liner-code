@@ -13,13 +13,19 @@ import { addonKey, PR_TEST_TOOL, BROWSER_TOOL as BROWSER, BROWSER_WORDS, bareTit
 import { appIcon, OfferCard } from "./Addon";
 import { toComposer } from "./Find";
 import { StreamedMarkdown } from "@liner/pro/ai-kit/streamed";
-import { isCheckpoint, rpc, threadOf, useEngine, useItems, useItemsWhere } from "./engine";
+import { isCheckpoint, rpc, threadOf, useEngine, useItems, useItemsWhere, wordsMayGo } from "./engine";
 import { I, MARK_WORD, ModelMark, StateMark, StepMark, type StepState } from "./icons";
 import { PageCard } from "./Page";
 import { DesignCard } from "./Design";
 import { PrChatCard } from "./Pr";
 import { commandOf as askCommand, headlineOf, isDockPlan, type PlanDock } from "./Ask";
+import { LETTERS, letterPick } from "./ask-text";
+import { lettersOn } from "./letter-keys";
+import { NO_WORD, YES_WORD } from "./ask-words";
+import { useStopCard } from "./StopCard";
+import { askedWords } from "./run-by";
 import { ApprovalCard } from "@liner/pro/approval-card/approval-card";
+import { useFreshPress } from "./fresh-press";
 import { Segmented } from "@liner/components/segmented/segmented";
 import { agentOf, clock, designPart, duration, effortsFor, isModelAgent, markOf, mergeFiles, modelLabel, threadModel, money, onClaude, planEnd, planStatus, plural, sumLines, turnsOf, type PlanEnd } from "./model";import { Badge, Disc, EnvLine, Lines, ModelTag, Pop, Row as PickRow, Tag, usePresence, useSteady } from "./ui";
 import { MOTION } from "./motion";
@@ -34,6 +40,8 @@ import * as os from "./os";
 import { thoughtLine } from "./live-thought";
 import { liveText, liveThoughts, turnShape } from "./turn-shape";
 import { didTags, errorRuns, inputShown, stepsEdited, tagsThatFit, wentBack } from "./trail-words";
+import { SecretRow } from "./VaultAsk";
+import { LoginRow } from "./VaultLogin";
 import { printedOf, wholeOutput } from "./tool-output";
 import { levelName } from "./picker";
 import { answerOf as answerIn, OTHER, seedOf, selectedOf as selectedIn } from "./question-seed";
@@ -140,10 +148,17 @@ type Props = {
   */
   draw?: (it: Item) => ReactNode | null | undefined;
   /**
-    A bot's chat (bots/BotChat.tsx): its words are bubbles with Copy beside them on hover, taking no room; a turn that ended
-    well and had no step of its own draws no time line, and no Copy row ends a turn. One that stopped or failed still says so.
+    A bot's chat (bots/BotChat.tsx) reads as talking to someone (the owner, 2026-12-23): its words are bubbles with Copy beside
+    them on hover, taking no room, and nothing in it is a turn's time, steps or cost, neither while it works nor after. One that
+    stopped or failed says so by its own line (its notice, its error's card), or by one word where it left none.
   */
   chat?: boolean;
+  /**
+    A bot's chat while its turn goes: the row after the last thing said, where its next words will come (bots/Thinking.tsx), in
+    place of the live line. Not while it asks you something or its words are arriving, which say it themselves. One identity for
+    the chat's life (useCallback), as `draw`'s.
+  */
+  thinking?: (o: { /** The bot the turn says it is on (a group's lead). */ bot?: string; /** It said something in this turn already. */ after: boolean; /** Why it seems stuck, when its tool has gone quiet. */ quiet?: string }) => ReactNode;
   /**
     A group chat (bots/GroupChat.tsx): who speaks, over the first of its words in each turn ("Pilot leads"), as its words are
     the lead's and not the only voice in the chat. Given the bot the turn says led it (the turn item's `bot`), so an old turn
@@ -154,7 +169,7 @@ type Props = {
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 
-export function Timeline({ threadId, items: given, seen, onReview, reviewIn = "in Changes", teamCard = true, reviewing, onGrow, docked, draw, chat, sayHead }: Props) {
+export function Timeline({ threadId, items: given, seen, onReview, reviewIn = "in Changes", teamCard = true, reviewing, onGrow, docked, draw, chat, thinking, sayHead }: Props) {
   const own = useItems(given ? undefined : threadId);
   const items = given ?? own;
   const agents = useEngine((s) => s.agents);
@@ -178,7 +193,7 @@ export function Timeline({ threadId, items: given, seen, onReview, reviewIn = "i
       {turns.map(({ turn, n, items: list }) => (
         // One turn that can't show says so in its place; the rest of the thread stays.
         <Boundary key={turn} label="This turn" quiet>
-          <Turn threadId={threadId} n={n} items={list} agents={agents} providers={providers} seen={seen} onReview={review} reviewing={reviewing} onGrow={grow} docked={docked} draw={draw} chat={chat} sayHead={sayHead} />
+          <Turn threadId={threadId} n={n} items={list} agents={agents} providers={providers} seen={seen} onReview={review} reviewing={reviewing} onGrow={grow} docked={docked} draw={draw} chat={chat} thinking={thinking} sayHead={sayHead} />
         </Boundary>
       ))}
       <Ahead threadId={threadId} items={items} providers={providers} />
@@ -282,7 +297,7 @@ const ChatSay = memo(function ChatSay({ it, animate, onGrow, head }: { it: Extra
   );
 });
 
-const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, onReview, reviewing, onGrow, docked, draw, chat, sayHead }: { threadId: string; n: number; items: Item[]; agents: AgentProfile[]; providers: ProviderInfo[] } & Omit<Props, "items" | "threadId">) {
+const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, onReview, reviewing, onGrow, docked, draw, chat, thinking, sayHead }: { threadId: string; n: number; items: Item[]; agents: AgentProfile[]; providers: ProviderInfo[] } & Omit<Props, "items" | "threadId">) {
   const latestTurn = useEngine((s) => threadOf(s, threadId)?.turns);
   // Why the session's last turn failed (Thread.problem), for this turn's own error only while the session is in error from it.
   const problem = useEngine((s) => {
@@ -290,6 +305,8 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
     return t?.status === "error" ? t.problem : undefined;
   });
   const failed = problem && items.some((x) => x.turn === latestTurn) ? failedAt(items) : undefined;
+  // Signed out or offline is said once, on the card over the message box (StopCard.tsx): here the turn only says it stopped.
+  const stopped = useStopCard(useEngine((s) => (problem && docked ? threadOf(s, threadId) : undefined)));
   // Your turn, and any parts that carried it on (a build, a refine, a fix): one turn, one foot, and
   // a head for each model's part, so who did what reads in order.
   const marks = items.filter((x): x is Mark => x.kind === "turn");
@@ -443,6 +460,7 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
         if (it === lastCp) blocks.push({ key: it.id, node: <TurnFoot cp={shownCp} all={cps.length > 1} review={review} providers={providers} onReview={onReview} reviewing={reviewing} /> });
       }
       else if (it.kind === "review" && !cp && it === review) blocks.push({ key: it.id, node: <TurnFoot review={it} providers={providers} onReview={onReview} reviewing={reviewing} /> });
+      else if (stopped && it === failed) blocks.push({ key: it.id, node: <StoppedLine problem={problem!} said={it.kind === "error" ? it.message : it.kind === "notice" ? it.text : ""} /> });
       else if (it.kind === "limit") blocks.push({ key: it.id, node: <LimitCard threadId={threadId} it={it} /> });
       else if (it.kind === "error" && it.why) blocks.push({ key: it.id, node: <ErrorCard threadId={threadId} it={it} problem={it === failed ? problem : undefined} /> });
       else if (it.kind === "error") blocks.push({ key: it.id, node: <ErrorText message={it.message} problem={it === failed ? problem : undefined} /> });
@@ -467,7 +485,7 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
           key: it.id,
           node: (
             <p className="lc-notice">
-              {it.text}
+              {chat && it.text === "You stopped this turn." ? "You stopped it here." : it.text}
               {it.stop && running && (
                 <button type="button" className="lc-notice-stop l-focus" onClick={() => void rpc("thread.stop", { id: threadId })}>
                   Stop
@@ -526,20 +544,30 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
     return at;
   };
   const busyPart = running ? ([...parts.keys()].findLast(working) ?? partOf.get(marker?.id ?? "") ?? "") : undefined;
-  if (busyPart !== undefined) blocks.splice(rowOf(busyPart), 0, { key: `line-${busyPart}`, still: true, node: <TurnLive threadId={threadId} items={items} docked={docked} draw={draw} sent={gathered.get(busyPart)?.sent} /> });
-  for (const [part, all] of gathered) if (part !== busyPart) blocks.splice(rowOf(part), 0, { key: `line-${part}`, id: firstOf.get(part), part, still: true, trail: all });
+  if (busyPart !== undefined && !chat) blocks.splice(rowOf(busyPart), 0, { key: `line-${busyPart}`, still: true, node: <TurnLive threadId={threadId} items={items} docked={docked} draw={draw} sent={gathered.get(busyPart)?.sent} /> });
+  for (const [part, all] of gathered) if (part !== busyPart && !chat) blocks.splice(rowOf(part), 0, { key: `line-${part}`, id: firstOf.get(part), part, still: true, trail: all });
   // A turn that ended with no step at all still has its line, how long it worked and what it cost, in the same row: the
   // answer ends with Copy alone. Its mark stands for it, so a turn that ended before the session opened doesn't come in again.
-  if (!running && marker && !gathered.size && (leadWords || cost > 0) && !(chat && ended === "done")) {
+  if (!running && marker && !chat && !gathered.size && (leadWords || cost > 0)) {
     const part = partOf.get(marker.id) ?? "";
     blocks.splice(rowOf(part), 0, { key: `line-${part}`, id: marker.id, part, still: true, trail: { entries: [], rows: [], sent: [], who: whoOf(marker, agents, providers) } });
   }
+  // A chat's turn that was stopped or failed and left no word of its own about it (Pause all stops one without a notice) says it in one.
+  if (chat && (ended === "stopped" || ended === "error") && !items.some((x) => x.kind === "notice" || x.kind === "error" || x.kind === "limit"))
+    blocks.push({ key: `end-${marker!.id}`, still: true, node: <p className="lc-notice">{ended === "stopped" ? "Stopped" : "Ran into a problem"}</p> });
   // The plan, one card in its turn under that part's line and above the answer, whether the turn is the newest or not.
   if (plan) {
     const line = blocks.findIndex((b) => b.key === `line-${plan!.part}`);
     blocks.splice(line >= 0 ? line + 1 : rowOf(plan.part), 0, { key: plan.it.id, node: <PlanCard threadId={threadId} it={plan.it} end={planEnd(planStatus(items, plan.it.turn))} /> });
   }
   const lastTrail = blocks.findLastIndex((b) => b.trail);
+  // Last of all, so it stands where the next words will: after your message, or after what the bot said so far.
+  const asksNow = items.some((x) => (x.kind === "approval" || x.kind === "question" || x.kind === "proposal") && x.state === "asking");
+  if (running && thinking && !asksNow && !items.some((x) => x.kind === "text" && x.streaming)) {
+    // A row of its own after each thing said, so it waits a moment under the last words, which most often end the turn.
+    const saidLast = items.findLast((x) => x.kind === "text");
+    blocks.push({ key: `thinking-${saidLast?.id ?? ""}`, still: true, node: thinking({ bot: (at ?? marker)?.bot, after: saidLast !== undefined, quiet: quiet?.text }) });
+  }
   // Over, a turn one agent answered ends with Copy alone: who answered is the composer's, how long and what it cost the folded line.
   const words = !running && marker && parts.size <= 1 && end && end.status !== "running" ? items.flatMap((x) => (x.kind === "text" ? [untag(x.text)] : [])).join("\n\n") : "";
   if (words && marker && !chat)
@@ -1628,6 +1656,8 @@ function Printed({ t }: { t: Tool }) {
   what became of it: refused, in red, "Didn't …", with your words if you gave any.
 */
 function AskRow({ it, fresh }: { it: Ask; fresh: boolean }) {
+  if (it.secret) return <SecretRow it={it} secret={it.secret} fresh={fresh} />;
+  if (it.login) return <LoginRow it={it} login={it.login} fresh={fresh} />;
   // In the agent's words when it gave any; a command without them is "run" and the command in mono
   // after it, cut to the row's line, never the command as the verb.
   const words = headlineOf(it);
@@ -1691,6 +1721,7 @@ const CODE_FIELDS = ["Command", "File", "Environment", "Instructions"];
   shows them open, so you read what happens before you allow it.
 */
 function Approval({ threadId, it, who }: { threadId: string; it: Extract<Item, { kind: "approval" }>; who: string }) {
+  const fresh = useFreshPress(it.id);
   const [always, setAlways] = useState(false);
   const [details, setDetails] = useState(it.risk === "high");
   // An approval answered here stays Liner's card, so it settles into its receipt; one answered
@@ -1722,7 +1753,7 @@ function Approval({ threadId, it, who }: { threadId: string; it: Extract<Item, {
     );
   const asking = it.state === "asking" && !answered;
   return (
-    <div className="lc-appr-wrap">
+    <div className="lc-appr-wrap" {...fresh}>
       <ApprovalCard
         className="lc-appr"
         title={it.title}
@@ -1752,8 +1783,8 @@ function Approval({ threadId, it, who }: { threadId: string; it: Extract<Item, {
         }))}
         // High risk is a plain press as every session ask is (the owner's ruling); the red badge says what it is.
         hold={false}
-        approveLabel={it.risk === "high" && /push/i.test(it.title) ? "Push" : shell ? "Run it" : "Allow"}
-        denyLabel="Not this"
+        approveLabel={it.risk === "high" && /push/i.test(it.title) ? "Push" : YES_WORD}
+        denyLabel={NO_WORD}
         onApprove={() => answer(true)}
         onDeny={(reason) => answer(false, reason)}
         approvedText={it.state === "expired" ? "No longer waiting" : shell ? "Running it" : "Allowed"}
@@ -1791,6 +1822,7 @@ const andList = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0
   line: Undo removes the connection (its file stays), and Restore brings it back.
 */
 function AddonCard({ threadId, it, who }: { threadId: string; it: Ask; who: string }) {
+  const fresh = useFreshPress(it.id);
   const a = it.addon as ConnectionAsk;
   const keys = useEngine((x) => x.keys);
   const have = useEngine((x) => x.addons.find((d) => d.id === a.id));
@@ -1892,7 +1924,7 @@ function AddonCard({ threadId, it, who }: { threadId: string; it: Ask; who: stri
       : []),
   ];
   return (
-    <div className="lc-addon">
+    <div className="lc-addon" {...fresh}>
       <ApprovalCard
         title={`${a.name}, for every agent tool`}
         ask={`${who} asks to ${a.replaces ? "update" : "add"} a connection`}
@@ -1935,6 +1967,7 @@ const kbWords = (n: number) => (n >= 1024 && n % 1024 === 0 ? `${n / 1024} MB` :
   updated without asking (same access), said no to, or removed, each with its way back.
 */
 function PanelAddonCard({ threadId, it, who }: { threadId: string; it: Ask; who: string }) {
+  const fresh = useFreshPress(it.id);
   const a = it.addon as PanelAsk;
   const have = useEngine((x) => x.addons.find((d) => d.id === a.id));
   const [scope, setScope] = useState<"all" | "project">(a.scope ?? "project");
@@ -2011,7 +2044,7 @@ function PanelAddonCard({ threadId, it, who }: { threadId: string; it: Ask; who:
     ...(net ? [] : [{ label: "Network", value: "None" }]),
     ...(a.replaces ? [{ label: "Replaces", value: `v${a.replaces}, which stays kept` }] : []),
     ...(a.place === "page"
-      ? [{ label: "Where", value: "Under Add-ons, in the left sidebar" }]
+      ? [{ label: "Where", value: "A page of its own, from its icon at the window's left" }]
       : [{ label: "Where", value: <Segmented size="sm" value={scope} onValueChange={(v) => setScope(v)} options={[{ value: "project" as const, label: a.project.name }, { value: "all" as const, label: "Every project" }]} aria-label="Where it shows" /> }]),
     { label: "Checked", value: a.checked ?? <span className="lc-quiet">Not checked yet</span> },
     ...(files
@@ -2024,7 +2057,7 @@ function PanelAddonCard({ threadId, it, who }: { threadId: string; it: Ask; who:
   const wider = a.wider?.length ? a.wider : null;
   const title = a.place === "page" ? `${a.name}, a page of its own` : a.place === "tab" ? `${a.name}, a tab beside Chat` : `${a.name}, beside ${scope === "project" ? `every session in ${a.project.name}` : "your sessions"}`;
   return (
-    <div className="lc-addon" data-kind="panel" data-net={net ? true : undefined}>
+    <div className="lc-addon" data-kind="panel" data-net={net ? true : undefined} {...fresh}>
       <ApprovalCard
         title={title}
         ask={wider ? `${a.name} v${a.next} wants more than v${a.replaces} had` : `${who} asks to add ${a.place === "dock" ? "a panel" : "an app"}${net ? " that reaches the internet" : ""}`}
@@ -2120,8 +2153,16 @@ function QuestionCard({ threadId, it, who }: { threadId: string; it: Extract<Ite
   const allAnswered = it.questions.every((x) => Boolean(answerOf(x)));
   const answers = () => Object.fromEntries(it.questions.map((x) => [x.question, answerOf(x)]));
   const submit = () => rpc("question.answer", { threadId, itemId: it.id, answers: answers() }).catch(fail);
+  const options = [...q.options, { label: OTHER, description: "Write your own answer." }];
   return (
-    <section className="lc-q lc-frame" aria-label={`${who} asks: ${q.question}`}>
+    // While the keyboard went to the card by itself (letter-focus.ts) a letter picks its answer, as a press does; it is sent only by Send answer. In its own field a letter is a letter.
+    <section className="lc-q lc-frame" data-letters="" aria-label={`${who} asks: ${q.question}`} onKeyDown={(e) => {
+      if (e.defaultPrevented || e.nativeEvent.isComposing || !lettersOn(e.currentTarget) || (e.target instanceof HTMLElement && e.target.closest("textarea, input"))) return;
+      const pick = letterPick({ key: e.key, mod: e.metaKey || e.ctrlKey, alt: e.altKey, repeat: e.repeat, count: options.length, now: Date.now(), shownAt: 0 });
+      if (pick === null) return;
+      e.preventDefault();
+      if (pick !== "swallow") toggleChoice(options[pick].label);
+    }}>
       <div className="lc-fcard">
         <div className="lc-q-top">
           <span className="lc-dots" aria-hidden>
@@ -2141,7 +2182,7 @@ function QuestionCard({ threadId, it, who }: { threadId: string; it: Extract<Ite
           {q.multiSelect && <p className="lc-quiet">Choose one or more</p>}
         </div>
         <div className="lc-opts" role={q.multiSelect ? "group" : "radiogroup"} aria-label={q.question}>
-          {[...q.options, { label: OTHER, description: "Write your own answer." }].map((o) => {
+          {options.map((o, i) => {
             const on = chosenList.includes(o.label);
             return (
               <div key={o.label} className="lc-opt" role={q.multiSelect ? "checkbox" : "radio"} aria-checked={on} tabIndex={0} data-on={on || undefined} onClick={() => toggleChoice(o.label)} onKeyDown={(e) => {
@@ -2150,7 +2191,9 @@ function QuestionCard({ threadId, it, who }: { threadId: string; it: Extract<Ite
                 e.preventDefault();
                 toggleChoice(o.label);
               }}>
-                <span className="lc-radio" data-on={on || undefined} data-multi={q.multiSelect || undefined} />
+                <span className="lc-ltr" data-on={on || undefined} aria-hidden>
+                  {LETTERS[i]}
+                </span>
                 <span>
                   <b>
                     {o.label}
@@ -2283,6 +2326,8 @@ export function Proposal({ threadId, it, who, dock }: { threadId: string; it: Ex
   const edited = edit && changed ? planOf(it.title, edit, coder.name) : undefined;
   const answer = (approve: boolean) => rpc("proposal.answer", { threadId, itemId: it.id, approve, note: approve ? undefined : note.trim() || undefined, plan: approve ? edited : undefined }).catch(fail);
   // Docked: a yes takes your edited steps; Not this sends back the box's words if there are any, else a plain no.
+  // Round its yes alone: the steps' own buttons are pressed again and again.
+  const fresh = useFreshPress(it.id);
   const approve = () => (dock ? dock.answer(true, { plan: edited }) : void answer(true));
   const decline = () => (dock ? dock.answer(false, { note: dock.box.current?.take() }) : void answer(false));
   const move = (i: number, d: number) => setEdit((e) => {
@@ -2447,9 +2492,11 @@ export function Proposal({ threadId, it, who, dock }: { threadId: string; it: Ex
               {editWord}
             </button>
           )}
+          <span style={{ display: "contents" }} {...fresh}>
           <button type="button" className="lc-btn l-focus" data-kind="accent" disabled={edit !== null && edit.length === 0} onClick={approve}>
             Approve and start
           </button>
+          </span>
         </div>
       </section>
     );
@@ -2490,9 +2537,11 @@ export function Proposal({ threadId, it, who, dock }: { threadId: string; it: Ex
                   </button>
                 </>
               )}
+              <span style={{ display: "contents" }} {...fresh}>
               <button type="button" className="lc-btn" data-kind="accent" disabled={edit !== null && edit.length === 0} onClick={approve}>
                 Approve and start
               </button>
+              </span>
             </div>
           </>
         )}
@@ -2550,6 +2599,21 @@ function ProblemTail({ stderr }: { stderr: string }) {
         What the tool wrote last
       </summary>
       <pre>{stderr}</pre>
+    </details>
+  );
+}
+
+/** A turn that stopped for a reason the card over the box says (signed out, no internet): one grey line, which opens what the tool itself said. */
+function StoppedLine({ problem, said }: { problem: TurnProblem; said: string }) {
+  return (
+    <details className="lc-stopped">
+      <summary className="l-focus">
+        <I.pause size={14} />
+        <span>{problem.waits ? "Stopped as the internet went" : problem.kind === "auth" ? "Stopped: the sign-in was refused" : "Stopped here"}</span>
+        <I.chevR size={12} className="lc-stopped-ch" />
+      </summary>
+      <p>{said}</p>
+      {problem.stderr && <pre>{problem.stderr}</pre>}
     </details>
   );
 }
@@ -2675,6 +2739,9 @@ function LimitCard({ threadId, it }: { threadId: string; it: Extract<Item, { kin
   A message you sent. Edit from here takes the conversation back to just before it: the turns
   after come off, and with Revert files too, so do their changes. Then the edited message goes.
 */
+/** Your words with `code` in them set as code, as an answer's is; a fence or a lone backtick stays as you typed it. */
+const codeSpans = (text: string) => (text.includes("```") ? text : text.split(/`([^`\n]+)`/).map((part, i) => (i % 2 ? <code key={i} className="lc-code">{part}</code> : part)));
+
 /** A chip of what a message Liner wrote is about, by its kind. */
 const SHOWN_ICON: Record<ShownChip["kind"], (p: { size?: number }) => ReactNode> = { check: I.shield, frame: I.page, layer: I.box, compare: I.contrast, build: I.code };
 
@@ -2710,11 +2777,13 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
     el.style.height = `${Math.min(el.scrollHeight, 260)}px`;
   }, [edit === null]);
   const go = async (revertFiles: boolean, force = false) => {
-    const text = (edit ?? "").trim();
+    let text = (edit ?? "").trim();
     if (!text) return;
     setBusy(true);
     let wound = false;
     try {
+      // A key in the words is asked about before anything is taken back, not after.
+      text = await wordsMayGo(threadId, text);
       const r = await rpc("thread.rewind", { threadId, itemId: it.id, files: revertFiles, force });
       wound = true;
       await rpc("thread.send", { id: threadId, text: text + rest });
@@ -2799,7 +2868,7 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
       {asker && (
         <span className="lc-you-asker">
           <BotFace face={asker.face} size={16} />
-          {asker.name} asked
+          {askedWords(it.from, asker)}
         </span>
       )}
       {it.steer && <span className="lc-you-tag">Steered</span>}
@@ -2846,7 +2915,7 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
           )}
         </>
       ) : (
-        said && <p>{said}</p>
+        said && <p>{codeSpans(said)}</p>
       )}
       {/* The files that changed since the last turn, which the agent was told of ahead of your words (SentWith.tsx). */}
       {it.edits && it.edits.length > 0 && <SentWith edits={it.edits} />}
@@ -3053,57 +3122,45 @@ function TurnFoot({ cp, all, review, providers, onReview, reviewing }: { cp?: Ch
               Committed {cp.committed}
             </span>
           ) : (
-            // One bordered card (board Main): a head with the count, the lines and Review, then a row a file with its letter,
-            // its folder in grey and its name in ink, its own lines and five small bars.
-            <section className="lc-ledger" aria-label="What this turn changed">
-              <div className="lc-ledger-h">
-                <I.changes size={14} />
-                <b>{plural(cp.files.length, "file")} changed</b>
-                <span className="lc-grow" />
-                {/* The total only over several files: one file's lines are its row's, and two of the same a column apart read as a fault. */}
-                {cp.files.length > 1 && <Lines {...sumLines(cp.files)} />}
-                {onReview && (
-                  <button type="button" className="lc-btn" data-size="sm" onClick={() => onReview(all ? "all" : cp.id)}>
-                    Review
-                  </button>
-                )}
-              </div>
+            // What changed, a quiet row a file (the redesign, 2026-12-22): a tick, what was done to it in words, its own lines at
+            // the end. A press opens the file in Changes; over several files the last row opens them all, with their total.
+            <section className="lc-did" aria-label="What this turn changed">
               {cp.files.slice(0, 6).map((f) => {
-                // Five squares: the share of the file's changed lines that were added, and removed.
-                const sum = f.added + f.removed;
-                const plus = sum ? Math.max(f.added ? 1 : 0, Math.round((f.added / sum) * 5)) : 0;
-                const minus = sum ? Math.min(5 - plus, Math.max(f.removed ? 1 : 0, 5 - plus)) : 0;
-                const cut = f.path.lastIndexOf("/") + 1;
                 const inside = (
                   <>
-                    <span className="lc-ledger-badge" data-s={f.status} title={FILE_STATUS[f.status]}>
-                      {f.status[0].toUpperCase()}
-                    </span>
-                    <span className="lc-ledger-p">
-                      <span className="lc-ledger-dir">{f.path.slice(0, cut)}</span>
-                      {f.path.slice(cut)}
+                    <I.check size={14} />
+                    <span className="lc-did-t">
+                      {FILE_STATUS[f.status]} {f.path}
                     </span>
                     <span className="lc-grow" />
                     <Lines added={f.added} removed={f.removed} />
-                    <span className="lc-ledger-sq" aria-hidden>
-                      {[0, 1, 2, 3, 4].map((i) => (
-                        <i key={i} data-k={i < plus ? "a" : i < plus + minus ? "d" : undefined} />
-                      ))}
-                    </span>
                   </>
                 );
                 // Nowhere to open it (a Security scan): a plain row, with nothing to press.
                 return onReview ? (
-                  <button key={f.path} type="button" className="lc-ledger-r l-focus" aria-label={`Open ${f.path} ${where}`} aria-current={here === f.path || undefined} data-here={here === f.path || undefined} onClick={() => onReview(all ? "all" : cp.id, f.path)}>
+                  <button key={f.path} type="button" className="lc-did-r l-focus" aria-label={`Open ${f.path} ${where}`} aria-current={here === f.path || undefined} data-here={here === f.path || undefined} onClick={() => onReview(all ? "all" : cp.id, f.path)}>
                     {inside}
                   </button>
                 ) : (
-                  <div key={f.path} className="lc-ledger-r">
+                  <div key={f.path} className="lc-did-r">
                     {inside}
                   </div>
                 );
               })}
-              {cp.files.length > 6 && <span className="lc-ledger-more">and {plural(cp.files.length - 6, "more file")}</span>}
+              {cp.files.length > 1 &&
+                (onReview ? (
+                  <button type="button" className="lc-did-r lc-did-all l-focus" onClick={() => onReview(all ? "all" : cp.id)}>
+                    <span className="lc-did-t">{cp.files.length > 6 ? `Review all ${cp.files.length} files, ${cp.files.length - 6} more than these` : `Review all ${cp.files.length} files`}</span>
+                    <span className="lc-grow" />
+                    <Lines {...sumLines(cp.files)} />
+                  </button>
+                ) : (
+                  <div className="lc-did-r lc-did-all">
+                    <span className="lc-did-t">{cp.files.length > 6 ? `and ${plural(cp.files.length - 6, "more file")}` : plural(cp.files.length, "file")}</span>
+                    <span className="lc-grow" />
+                    <Lines {...sumLines(cp.files)} />
+                  </div>
+                ))}
             </section>
           ))}
         {review && (

@@ -87,6 +87,12 @@ export type ApprovalRequest = {
     its name): the only asks a headless computer whose bot may answer lets through by itself (Runtime.botAnswer).
   */
   web?: "web search" | "web fetch";
+  /** A step of the tool's own that changes things though it is no edit and no command, as its driver knows it: Read only refuses it with no card (runtime.ts readForbids). */
+  changes?: true;
+  /** Its command runs behind the system's wall (wall.ts), which refuses every write whatever git starts. */
+  walled?: true;
+  /** The folder the step runs in, where it isn't the session's: an agent's shell keeps the folder an earlier step went to. */
+  cwd?: string;
 };
 
 /** The agent's words for a step as the card shows them: one line, trimmed, at most 140 characters. None when it said nothing. */
@@ -136,8 +142,8 @@ export type TurnSink = {
   notice(text: string, key?: string, o?: { stop?: boolean; once?: boolean }): void;
   /** The thinking level the tool really runs the model at, when it isn't the one set; undefined when it is (Thread.effortNow). */
   effortNow?(level: string | undefined): void;
-  /** `why`: the provider refused the request, or is overloaded or down (ErrorWhy), so another tool may get round it. */
-  error(message: string, o?: { why?: ErrorWhy }): void;
+  /** `why`: the provider refused the request, or is overloaded or down (ErrorWhy), so another tool may get round it. `status`: what its API answered with, where the tool says. */
+  error(message: string, o?: { why?: ErrorWhy; status?: number }): void;
   /** The tool's plan ran out of usage; `until` is when its window reopens, if it said. */
   limited(message: string, until?: number): void;
   /** One of the plan's windows, as the tool reported it mid-turn (Claude Code's rate limit events). */
@@ -159,6 +165,11 @@ export type TurnSink = {
 export type WakeTurn = {
   /** What woke it, in a few words ("a background task finished"). */
   why?: string;
+  /**
+    It answers a message of yours, sent into its last turn just as that ended: the turn carries your words (Runtime.personSpoke), and
+    nothing says why it runs.
+  */
+  answers?: boolean;
   /** False once a turn of yours took its messages in, so there's nothing left to run. */
   pending(): boolean;
   /** Writes the tool's own turn into `sink`; resolves when it ends. Stopping `signal` stops it. */
@@ -189,6 +200,8 @@ export class RunnerExited extends Error {
 export type OpenOptions = {
   /** The tool as the picker knows it, when it isn't the tool itself ("claude.api-deepseek": an endpoint through Claude Code): its agents' models are named under it. */
   provider?: string;
+  /** The engine's data folder, as it was given (Store.home): where a driver keeps files of its own for the session. Claude Code's needs it (wall.ts) and never makes one up. */
+  home?: string;
   cwd: string;
   model: string;
   effort: Effort;
@@ -247,6 +260,17 @@ export type OpenOptions = {
   noAuto?: boolean;
   /** PATH and friends, from the shell that launched the app. */
   env: NodeJS.ProcessEnv;
+  /**
+    The person's secrets this session may have (vault.ts varsFor), by variable: for the environment of the commands its tool runs,
+    never for a command line, a prompt or a log. Kept apart from `env`, so a driver that shares one process between sessions gives
+    each its own. A driver that ignores it hands none on.
+  */
+  secrets?: Record<string, string>;
+  /**
+    Known values out of a text (vault-hide.ts). The store cleans whatever it is handed; a driver that cuts a text short asks this
+    first, as a value cut in two is one the store can't know.
+  */
+  hide?: (text: string) => string;
   /** Liner Code's own tools for this session (its Browser, the Simulator, pages), as an MCP server on stdio. */
   /** `key`: the session's key itself, for a caller inside the engine (the Demo). The tool's MCP server reads it from the file `env` names; it is never put in an environment or on a command line. */
   mcp?: { command: string; args: string[]; env: Record<string, string>; key?: string };
@@ -307,11 +331,15 @@ export interface ProviderSession {
     is held to a lower level by being stopped, and takes a higher one from its next turn.
   */
   setAccess?(access: Access): Promise<boolean | string>;
+  /** Whether what it was started with no longer holds though none of its settings changed: the runtime closes it before the next turn, which opens it again, resuming. */
+  outdated?(): boolean;
   /**
     The connections changed: take them in now, even mid-turn, where the tool can. A session without
     this (or that answers false) is reopened for its next turn, resuming where it was.
   */
   connect?(connections: Connection[]): Promise<boolean>;
+  /** The person's secrets it may have now (OpenOptions.secrets, all of them): true where its next command has them, with nothing started again. */
+  secrets?(vars: Record<string, string>): Promise<boolean>;
   /** What fills the context now, by the tool's own count; null when it can't say. */
   context?(): Promise<ContextUse | null>;
   /**

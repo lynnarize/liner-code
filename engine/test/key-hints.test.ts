@@ -31,12 +31,13 @@ test("No menu row, ask button, session card or plain tip in the app names a key"
   assert.doesNotMatch(read("Composer.tsx"), /Queue for next turn \(Enter\)|\(\$\{os\.mod\}\$\{os\.shift\}Enter\)/, "the queue's buttons name their keys");
 });
 
-test("The panel toggles keep their keys in their tips", () => {
+test("The panel's button keeps its key in its tip", () => {
   const sw = read("Switcher.tsx");
-  assert.match(sw, /title=\{tip\(details\.on \? "Hide session details" : "Show session details", "surface\.session"\)\}/, "session details lost its key");
-  assert.match(sw, /title=\{tip\(below \? "Hide the terminal" : "Show the terminal", "surface\.terminal"\)\}/, "the terminal's toggle lost its key");
-  // Its words say how many need you while any do (board 2, SHELL-14), and the key still follows them.
-  assert.match(read("ui.tsx"), /title=\{key \? `\$\{name\} \(\$\{key\}\)` : name\}/, "Show the sidebar lost its key");
+  assert.match(sw, /title=\{tip\("Show the panel", "panel"\)\}/, "the panel's button lost its key");
+  // Session details and the terminal are rows of the ··· menu since the redesign (2026-12-22), and a menu row names no key.
+  assert.doesNotMatch(read("SessionTop.tsx"), /keys\(|<kbd|<Kbd/, "a row of the session's menu names a key");
+  // One button shows and hides the list since the rail (2026-12-22), wherever it stands, and names its key both ways.
+  assert.match(read("Sidebar.tsx"), /title=\{`\$\{p\.shown \? "Hide" : "Show"\} the sidebar \(\$\{os\.keys\(shortcutOf\("sidebar"\)/, "Show the sidebar lost its key");
   // Shown, on with nothing picked, and off each say so, and each names the key.
   // The inspector is the right panel's Design tab since the redraw (2026-12-13): the button is the panel's.
   assert.match(read("design/DesignFace.tsx"), /title=\{inspShown \? `Hide the panel: it stays away until you show it \(\$\{os\.keys\("mod\+alt\+i"\)\}\)` : inspOff \? `Panel off: show it, and on a pick \(\$\{os\.keys\("mod\+alt\+i"\)\}\)` : `Show the panel: it comes in on a pick \(\$\{os\.keys\("mod\+alt\+i"\)\}\)`\}/, "the panel's toggle lost its key");
@@ -57,11 +58,12 @@ test("⌘ held alone counts for the sidebar's jump badges, and any other key wit
 
 test("The badges go on the rows ⌘1 to ⌘9 open, take the row end's place, and are kept from overlays and terminals", () => {
   const app = read("App.tsx");
-  assert.match(app, /const sidebarRows = \(\) => \[\.\.\.document\.querySelectorAll<HTMLElement>\("\.lc-side \[data-row\]"\)\];/);
-  assert.match(app, /watchJumpHints\(\{ mac: os\.macKeys, rows: sidebarRows, label: \(n\) => os\.keys\(`mod\+\$\{n\}`\), blocked: \(\) => hasOpenModal\(\) \|\| Boolean\(document\.activeElement\?\.closest\("\.xterm"\)\) \}\)/, "the badges aren't on ⌘1 to ⌘9's rows, or show over an overlay or a terminal");
-  const css = read("app.css");
-  assert.match(css, /\.lc-side \[data-jump\]::after \{\s*content: attr\(data-jump\);/, "nothing draws the badge");
-  assert.match(css, /\.lc-side \[data-jump\] :is\(\.lc-sl-at, \.lc-sl-ago\),\s*\.lc-side \[data-jump\] > \.lc-sl-acts \{\s*visibility: hidden;/, "the badge is drawn over the row's mark, time or actions");
+  // The open list's rows, whichever place it is (the rail, 2026-12-22): a bot's and a group's have no data-row (rail.test.ts).
+  assert.match(app, /const sidebarRows = \(\) => \[\.\.\.document\.querySelectorAll<HTMLElement>\("\.lc-list :is/);
+  assert.match(app, /watchJumpHints\(\{ mac: os\.macKeys, rows: sidebarRows, label: \(n\) => os\.keys\(`mod\+\$\{n\}`\), named: hintKeys, blocked: \(\) => hasOpenModal\(\) \|\| Boolean\(document\.activeElement\?\.closest\("\.xterm"\)\) \}\)/, "the badges aren't on ⌘1 to ⌘9's rows, or show over an overlay or a terminal");
+  const css = read("rail.css");
+  assert.match(css, /\.lc-app \[data-jump\]::after,\s*\.lc-pop-panel \[data-jump\]::after \{\s*content: attr\(data-jump\);/, "nothing draws the badge");
+  assert.match(css, /\.lc-app \.lc-sb-ln\[data-jump\] > :is\(\.lc-sb-ln-end, \.lc-sb-ln-acts\),[^{]*\{\s*visibility: hidden;/, "the badge is drawn over the row's sign or actions");
   const hints = read("jump-hints.ts");
   // The window's watcher takes its rules from the module the tests run, so the two can't drift apart.
   assert.match(hints, /import \{ heldAlone, JUMP_WAIT, keepsHints \} from "\.\/jump-keys\.ts";/);

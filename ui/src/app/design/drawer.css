@@ -10,6 +10,10 @@
   flex-direction: column;
   min-height: 0;
 }
+/* Its heading 8 under the New design card, as the Sessions heading is under its own. */
+.ld-dr > .lc-sb-lrow {
+  margin-top: 8px;
+}
 .ld-dr-list {
   flex: 1;
   min-height: 0;
@@ -96,6 +100,10 @@
   font-size: var(--lc-t-meta);
   line-height: var(--lc-lh-meta);
   color: var(--l-ink-3);
+}
+/* On a lit row the small grey falls under 4.5:1 in the light look, as in Code's list (app.css): a step up. */
+.ld-dr-row:is([data-current], :hover) .ld-dr-l2:not([data-tone]) {
+  color: var(--l-ink-2);
 }
 .ld-dr-facts {
   min-width: 0;

@@ -26,13 +26,13 @@ test("The ground, the sheet, the inks and the lines take the board's values in t
   const dark = blocks(css, '[data-theme="dark"]').find((b) => value(b, "--l-bg"));
   const light = blocks(css, '[data-theme="light"]').find((b) => value(b, "--l-bg"));
   assert.ok(dark && light, "the look's colours are not set on Liner's own tokens for both themes");
-  assert.equal(value(dark, "--l-bg"), "#070708", "the dark ground is not near black");
-  assert.equal(value(dark, "--l-surface"), "#101012", "the dark sheet is not one step up from the ground");
+  assert.equal(value(dark, "--l-bg"), "#111113", "the dark ground is not the redesign's near black (2026-12-22)");
+  assert.equal(value(dark, "--l-surface"), "#1a1a1d", "the dark sheet is not one step up from the ground");
   assert.equal(value(dark, "--l-line"), "rgba(255, 255, 255, 0.07)");
   assert.equal(value(dark, "--l-line-2"), "rgba(255, 255, 255, 0.115)");
   // The light look is a cleaner text and background since 2026-11-27 (the owner's ask).
-  assert.equal(value(light, "--l-bg"), "#fafafa");
-  assert.equal(value(light, "--l-surface"), "#fcfcfc");
+  assert.equal(value(light, "--l-bg"), "#f3f3f4");
+  assert.equal(value(light, "--l-surface"), "#fdfdfd");
   assert.equal(value(light, "--l-line"), "rgba(24, 24, 27, 0.09)");
   // Softer inks since 2026-12-03 (the owner: the text burnt the eyes): the ink is no more than 13:1 on the sheet in either look.
   assert.equal(value(light, "--l-ink"), "#333338");
@@ -41,10 +41,10 @@ test("The ground, the sheet, the inks and the lines take the board's values in t
   assert.ok(contrast(value(dark, "--l-ink")!, value(dark, "--l-surface")!) <= 13, "the dark ink is brighter than 13:1 on the sheet");
   // Small words still read on the dark grounds after the softening.
   const darkInk4 = value(blocks(css, '[data-theme="dark"]').find((b) => value(b, "--l-ink-4")) ?? "", "--l-ink-4")!;
-  for (const g of ["#070708", "#101012"]) assert.ok(contrast(darkInk4, g) >= 4.5, `the dark fourth ink is ${contrast(darkInk4, g).toFixed(2)}:1 on ${g}`);
+  for (const g of ["#111113", "#1a1a1d"]) assert.ok(contrast(darkInk4, g) >= 4.5, `the dark fourth ink is ${contrast(darkInk4, g).toFixed(2)}:1 on ${g}`);
   // Over the desktop the wallpaper already takes contrast away, so the window seen through keeps the firmer inks.
-  assert.ok(has(css, 'html[data-bg="desktop"]:not([data-theme="dark"])', "--l-ink-2", "#3f3f46"), "the light see-through window has the softer second ink");
-  assert.ok(has(css, 'html[data-bg="desktop"][data-theme="dark"]', "--l-ink-2", "#c4c4c6"), "the dark see-through window has the softer second ink");
+  assert.ok(has(css, 'html[data-bg="desktop"]:not([data-theme="dark"])', "--l-ink-2", "#3b3b42"), "the light see-through window has the softer second ink");
+  assert.ok(has(css, 'html[data-bg="desktop"][data-theme="dark"]', "--l-ink-2", "#d2d2d4"), "the dark see-through window has the softer second ink");
   // The default action colour is Liner red, a lighter one in the dark; Appearance's choice still wins (html[data-action]).
   assert.ok(blocks(css, ":root").some((b) => value(b, "--lc-act") === "oklch(0.6 0.215 29)"), "the light action colour is not Liner red");
   assert.ok(blocks(css, '[data-theme="dark"]').some((b) => value(b, "--lc-act") === "oklch(0.66 0.205 31)"), "the dark action colour is not Liner red");
@@ -60,7 +60,8 @@ test("Everything but the sidebar is one sheet, inset 8 at the top, right and foo
   assert.ok(paper.some((b) => value(b, "border-radius") === "var(--lc-paper-r)"));
   assert.ok(paper.some((b) => value(b, "box-shadow") === "0 0 0 0.5px var(--lc-line2)"), "the sheet's edge is not one 0.5px ring");
   assert.ok(paper.every((b) => !/0 1px 2px|-?\d+px -?\d+px \d+px/.test(value(b, "box-shadow")?.replace("0 0 0 0.5px", "") ?? "")), "the sheet still casts a shadow");
-  assert.equal(blocks(css, 'html[data-native="mac"] .lc-app').length, 0, "the Mac app gives the sheet a corner of its own again");
+  // The Mac app says only how wide the hidden rail is there (the window's lights), nothing of the sheet.
+  for (const b of blocks(css, 'html[data-native="mac"] .lc-app')) assert.equal(b.replace(/--lc-rail-hid: [^;]+;/, "").trim(), "", "the Mac app gives the sheet a corner of its own again");
 });
 
 test("The corner tokens are 8 for a row and a field, 12 for a card and 16 for the Settings sheet, a button with words is round, and the sheet and cards use them", () => {
@@ -152,7 +153,7 @@ test("No stylesheet of the app fetches a font or anything else from the network,
 
 test("The shell has no backdrop blur: the window, the sidebar, the sheet and every menu are solid", () => {
   const css = sheet("app.css");
-  for (const sel of [".lc-app", ".lc-side", ".lc-paper", ".lc-sb", ".lc-sb-blur", ".l-pop.lc-pop-panel"]) {
+  for (const sel of [".lc-app", ".lc-side", ".lc-paper", ".lc-sb", ".l-pop.lc-pop-panel"]) {
     for (const b of blocks(css, sel)) assert.ok(!/backdrop-filter:\s*(?!\s|none)/.test(b), `${sel} blurs what is behind it`);
   }
   assert.ok(has(css, ".l-pop.lc-pop-panel", "backdrop-filter", "none"), "a menu does not say it has no blur, so Liner's glass could come back");
@@ -226,12 +227,12 @@ test("Interface text holds to three weights, 400, 500 and 600, in the app's own 
   assert.ok(has(css, ".l-scope .l-seg .l-seg__text", "font-weight", "400") && has(css, ".l-scope .l-seg .l-seg__text-on", "font-weight", "500"), "the segmented control keeps Liner's 450 and 560");
 });
 
-test("The light grounds are nearly one tone: the sidebar and the sheet within two points of lightness, cards and menus white, and the words that must read still at 4.5:1", () => {
+test("The light look is two planes: the sidebar a grey two to four points of lightness under the sheet, cards and menus white, and the words that must read still at 4.5:1", () => {
   const css = sheet("app.css");
   const light = blocks(css, '[data-theme="light"]').find((b) => value(b, "--l-bg")) ?? "";
   const ground = value(light, "--l-bg")!, sheetHex = value(light, "--l-surface")!;
   const gap = Math.abs(lightness(sheetHex) - lightness(ground));
-  assert.ok(gap > 0 && gap <= 2, `the sidebar and the sheet are ${gap.toFixed(2)} points apart, not a near tone (they were #f0f0f1 and #fff, two blocks)`);
+  assert.ok(gap >= 2 && gap <= 4, `the sidebar and the sheet are ${gap.toFixed(2)} points apart: under two they are one tone (#fafafa and #fcfcfc), over four two blocks (#f0f0f1 and #fff)`);
   assert.equal(value(light, "--l-raised"), "#ffffff");
   const surfaces = blocks(css, ":root").find((b) => value(b, "--lc-well")) ?? "";
   for (const t of ["--lc-well", "--lc-card", "--lc-float"]) assert.equal(value(surfaces, t), "var(--l-raised)", `${t} is not white on the light sheet`);

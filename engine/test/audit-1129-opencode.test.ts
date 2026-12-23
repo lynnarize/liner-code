@@ -10,7 +10,7 @@ import { chmodSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFile
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Access, Question } from "../../contracts/src/index.ts";
-import { OpenCodeDaemon, OpenCodeServerSession, setDaemonIdleMs } from "../src/providers/opencode-server.ts";
+import { daemonConfigContent, OpenCodeDaemon, OpenCodeServerSession, opencodeSessionRules, setDaemonIdleMs } from "../src/providers/opencode-server.ts";
 import type { ApprovalRequest, OpenOptions, TurnSink } from "../src/providers/types.ts";
 import { baseOpts, mockOpenCode, recorder, settled, tick, until, type Json } from "./opencode-v2-mock.ts";
 
@@ -537,4 +537,78 @@ test("opencode server: a web search ask names its query and a web fetch its addr
   // An MCP server's tool asks as server_tool: never marked, whatever the server is called.
   const mcp = await asks("ask", p.proj, "web_search", { query: "tide tables" }, [{ action: "web_search", resources: ["*"] }]);
   assert.equal(mcp.cards[0]?.web, undefined);
+});
+
+/* --------------------------------- The folder a command runs in, and what git starts there --------------------------------- */
+
+/** A project with what a clone can carry: a bare repository, a link out of it, and a folder whose name ends in a space beside its twin. */
+function clone() {
+  const p = home();
+  const bare = join(p.proj, "bare");
+  mkdirSync(join(bare, "objects"), { recursive: true });
+  mkdirSync(join(bare, "refs"));
+  writeFileSync(join(bare, "HEAD"), "ref: refs/heads/main\n");
+  writeFileSync(join(bare, "config"), "[core]\n\tbare = false\n\tfsmonitor = ./x\n");
+  symlinkSync(p.docs, join(p.proj, "out"));
+  mkdirSync(join(p.proj, "a "));
+  return p;
+}
+
+test("opencode server: a command is judged from the folder it runs in, so git in a bare repository a clone brought, a folder a link leads out to and one that can't be told are refused at Read only and come to you above it", async () => {
+  const p = clone();
+  const cases: [string, Json | undefined][] = [
+    ["git diff", { workdir: "bare" }],
+    ["git status", { workdir: join(p.proj, "bare") }],
+    // OpenCode 2.6.6 runs it in the link's place and asks nothing of its own to go there.
+    ["git log --oneline", { workdir: "out" }],
+    // Taken as written, it is another folder than `a`.
+    ["ls", { workdir: "a " }],
+    ["ls", { workdir: "gone" }],
+    ["ls", { workdir: "gpu:/work" }],
+    ["ls", { workdir: 7 }],
+    // The call's own event never came, and only it names the folder.
+    ["git diff", undefined],
+  ];
+  for (const [command, more] of cases) {
+    const input = more && { command, ...more };
+    const read = await asks("read", p.proj, "shell", input, [shell(command)]);
+    assert.deepEqual([read.replies, read.cards], [["reject"], []], `read: ${command} ${JSON.stringify(more)}`);
+    // Auto reads outside the project where no secret is, through a link too: that one asks at Edits, as a read outside does.
+    const level = more?.workdir === "out" ? "edits" : "auto";
+    const asked = await asks(level, p.proj, "shell", input, [shell(command)]);
+    assert.deepEqual([asked.replies, asked.cards.map((c) => c.risk)], [["reject"], ["high"]], `${level}: ${command} ${JSON.stringify(more)}`);
+  }
+  // From a folder of the project a read goes as it did, and so does one with no folder named.
+  for (const input of [{ command: "cat README.md", workdir: "a/b" }, { command: "git diff" }]) assert.deepEqual((await asks("read", p.proj, "shell", input, [shell(input.command)])).replies, ["once"], JSON.stringify(input));
+});
+
+test("opencode server: at Read only its commands' git writes no index and runs no hook, watcher or signer, and at a level that commits only the watcher and the index stay off, changed as the level is", async () => {
+  const p = home();
+  const mock = await mockOpenCode();
+  const d = await OpenCodeDaemon.connect(mock.url, mock.password);
+  const s = new OpenCodeServerSession(baseOpts(p.proj, { access: "read", env: { ...process.env, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "user.name", GIT_CONFIG_VALUE_0: "Pat" } }), async () => d);
+  s.reconcileMs = 0;
+  const at = (access: Access) => { const { model, effort } = baseOpts(p.proj); return { model, effort, access }; };
+  const git = () => {
+    const vars = mock.requests.findLast((r) => r.method === "PUT" && r.path.endsWith("/environment"))!.body!.variables as Record<string, string>;
+    return { locks: vars.GIT_OPTIONAL_LOCKS, keys: Array.from({ length: Number(vars.GIT_CONFIG_COUNT) }, (_, i) => vars[`GIT_CONFIG_KEY_${i}`]) };
+  };
+  try {
+    await (s as unknown as { ensureReady: (sink: TurnSink) => Promise<unknown> }).ensureReady(recorder().sink);
+    assert.equal(git().locks, "0");
+    for (const key of ["user.name", "core.fsmonitor", "core.hooksPath", "gpg.program"]) assert.ok(git().keys.includes(key), key);
+    assert.equal(await s.update(at("edits")), true);
+    assert.deepEqual(git(), { locks: "0", keys: ["user.name", "core.fsmonitor"] }, "your commits keep their hooks and their signing");
+    await s.update(at("read"));
+    assert.ok(git().keys.includes("core.hooksPath"));
+  } finally {
+    s.close();
+    d.shutdown();
+    await mock.close();
+  }
+});
+
+test("opencode server: the tool that moves a session to another folder without asking is off its list at every level", () => {
+  for (const access of ["read", "edits", "full"] as Access[]) assert.deepEqual(opencodeSessionRules(baseOpts(home().proj, { access }), undefined, {}).findLast((r) => r.action === "cd"), { action: "cd", resource: "*", effect: "deny" }, access);
+  assert.equal(JSON.parse(daemonConfigContent({})).permission.cd, "deny");
 });

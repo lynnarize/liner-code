@@ -43,6 +43,8 @@ function makeHarness(o: {
   /** False leaves Teamwork switched on in the thread without calling enable, as a restarted engine finds it. */
   enable?: boolean;
   /** Makes opening a worker's tool throw; `nth` counts the opens for that worker, from 1. */
+  /** Whether a worker's open tool says it was started with what no longer holds (ProviderSession.outdated). */
+  outdated?: (name: string, nth: number) => boolean;
   openFails?: (name: string, resume: string | undefined, nth: number) => boolean;
   /** Tools that are not ready or signed in, by "<provider>:<model>" ref; every other is. */
   notReady?: string[];
@@ -158,6 +160,7 @@ function makeHarness(o: {
             allNow--;
           }
         },
+        outdated: () => Boolean(o.outdated?.(member.name, nth)),
         close() {
           if (!closed) {
             closed = true;
@@ -331,6 +334,36 @@ describe("Liner-native Teamwork and Swarm", () => {
       assert.equal(prompts[3].model, "opencode:deepseek-v4.1-flash");
       assert.equal(prompts[3].resume, undefined);
       assert.match(prompts[3].prompt, /Your model was switched/);
+    } finally {
+      h.swarm.dispose();
+    }
+  });
+
+  it("Opens a warm worker's tool again, resuming, when it was started with project files that changed since you trusted them.", async () => {
+    const resumed: (string | undefined)[] = [];
+    let changed = false;
+    const h = makeHarness({
+      maxActive: 2,
+      hibernateSec: 600,
+      outdated: (_name, nth) => changed && nth === 1,
+      onWorkerTurn: async ({ name, resume, sink, swarm }) => {
+        resumed.push(resume);
+        sink.session("sid-1");
+        swarm.post("th_swarm_1", { from: name, text: "@coordinator Done" });
+      },
+    });
+    const state = () => h.swarm.snapshot("th_swarm_1")!.members.find((m) => m.name === "backend")?.state;
+    try {
+      await h.swarm.addWorker("th_swarm_1", { name: "backend", model: "claude:claude-sonnet-5-6", workspace: "inherit", mode: "read", brief: "Check API routes" });
+      await waitFor(() => resumed.length === 1 && state() !== "working");
+      h.swarm.post("th_swarm_1", { from: "you", text: "@backend And the tests", kind: "user" });
+      await waitFor(() => resumed.length === 2 && state() !== "working");
+      assert.equal(h.getClosedCount(), 0, "still warm: nothing changed");
+      changed = true;
+      h.swarm.post("th_swarm_1", { from: "you", text: "@backend And the docs", kind: "user" });
+      await waitFor(() => resumed.length === 3 && state() !== "working");
+      assert.equal(h.getClosedCount(), 1);
+      assert.deepEqual(resumed, [undefined, undefined, "sid-1"]);
     } finally {
       h.swarm.dispose();
     }

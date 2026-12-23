@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import type { BotAsk, BotGroup } from "../../contracts/src/index.ts";
 import { answersPrompt } from "../src/bot-words.ts";
 import type { OpenOptions, TurnSink } from "../src/providers/types.ts";
-import { addProject, boot, fake, Gates, makeBot, makeGroup, repo, tick, until, within, type Engine } from "./bots-stand-in.ts";
+import { addProject, bootWithGroups as boot, fake, Gates, makeBot, makeGroup, repo, tick, until, within, type Engine } from "./bots-stand-in.ts";
 
 const idle = (e: Engine, id: string) => !e.runtime.isRunning(id);
 const asksOf = (e: Engine, g: BotGroup) => e.store.botAsks.filter((a) => a.groupId === g.id);

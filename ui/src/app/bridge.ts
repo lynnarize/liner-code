@@ -3,13 +3,14 @@
   its preload puts on the page; in the older Swift shell (mac/), through a WebKit message handler,
   coming back through window.__linerReply. In a plain browser (dev, or before a shell) each call
   falls back to what the web can do, or does nothing.
-  A window that looks at a server's engine (place.ts) still runs in this Mac's shell: what the shell would do on this Mac for the
-  server (pick a folder for it, reveal or open a path it named, run a command in Terminal, keep a key in the keychain) does
-  nothing there, and says so.
+  A server's page (place.ts) runs in a frame of this Mac's window, which lends it the shell's own door for such a page (index.html):
+  the shell does there only what is on a short list of its own (desktop window-state.ts PAGE_CALLS), whatever this file asks. What
+  the shell would do on this Mac for the server (pick a folder for it, reveal or open a path it named, run a command in Terminal,
+  keep a key in the keychain) is refused here first, and says so.
 */
 import { toast } from "@liner/components/toast/toast";
 import { getState } from "./engine";
-import { keyRefusal, macOnlyWords, readPlace } from "./place.ts";
+import { keyRefusal, macOnlyWords, noPagesWords, onThisComputer, PLACE } from "./place.ts";
 type Handler = { postMessage(m: unknown): void };
 export type WindowState = { maximized: boolean; fullScreen: boolean; focused: boolean };
 type Shell = {
@@ -31,15 +32,13 @@ const shell = () => window.linerShell;
 const webkit = () => window.webkit?.messageHandlers?.liner;
 export const isNative = () => Boolean(shell() || webkit());
 
-/** The server this window looks at, read once as it opens (a change of place reloads the window); "" on this Mac. */
-const PLACE = readPlace(typeof sessionStorage === "undefined" ? undefined : sessionStorage);
 const placeName = () => {
   const s = getState();
   return s.servers.find((x) => x.id === PLACE)?.name ?? s.server?.name ?? "your server";
 };
-/** Why a key can't be kept from this window, on a server's (none on this Mac): said before any key leaves the page. */
+/** Why a key can't be kept from this page, in a server's (none on this Mac): said before any key leaves the page. */
 export const keyRefused = () => (PLACE ? keyRefusal(placeName()) : undefined);
-/** On a server's window: says the press opens on this Mac, not on the server, and answers true, so the call does nothing. */
+/** In a server's page: says the press opens on this Mac, not on the server, and answers true, so the call does nothing. */
 const onServer = () => {
   if (!PLACE) return false;
   toast(macOnlyWords(placeName()));
@@ -87,6 +86,18 @@ export const bridge = {
     if (isNative()) return void call("notify", { title, body, threadId }).catch(() => {});
     if ("Notification" in window && Notification.permission === "granted" && document.hidden) new Notification(title, { body });
   },
+  /** Another window of the app can be opened: the desktop app alone, from a page of this Mac's, which a new window is too. */
+  opensWindows: () => Boolean(shell()) && !PLACE,
+  /** A bot's chat in a window of its own; that window comes forward when it is open already. */
+  botWindow: (bot: string, thread: string) => call<void>("botWindow", { bot, thread }),
+  /** From a bot's own window: the app's window comes forward and does this (desktop window-state.ts forMain lists what it may be). */
+  inMain(command: string) {
+    if (isNative()) void call("inMain", { command }).catch(() => {});
+  },
+  /** Closes this window, when it is a bot's own (BotWindow.tsx). */
+  closeWindow() {
+    if (isNative()) void call("closeWindow").catch(() => {});
+  },
   badge(count: number) {
     if (isNative()) void call("badge", { count }).catch(() => {});
   },
@@ -122,6 +133,12 @@ export const bridge = {
     if (isNative()) return void call("runInTerminal", { command }).catch(() => {});
     void navigator.clipboard?.writeText(command);
   },
+  /** The app icon can be picked: the Mac app in Electron, whose Dock wears it. */
+  dressesDock: () => shell()?.platform === "darwin",
+  /** The Dock icon's finish (app-icon.ts), after setting it to `icon` when one is given. */
+  appIcon(icon?: string): Promise<unknown> {
+    return call("appIcon", icon ? { icon } : {});
+  },
   /** The menu bar's shortcuts, by command ("" takes one away), so they match yours. */
   setMenuKeys(keys: Record<string, string>) {
     if (isNative()) void call("setMenuKeys", { keys }).catch(() => {});
@@ -137,17 +154,25 @@ export const bridge = {
   snapshot(rect: { x: number; y: number; width: number; height: number }, size?: { width: number; height: number }): Promise<string> {
     return call<string>("snapshot", size ? { ...rect, outWidth: size.width, outHeight: size.height } : rect);
   },
-  /** A local page drawn in a window nobody sees, as a PNG in base64: the Browser's, when it's out of sight. */
-  shotUrl(url: string, width: number, height: number): Promise<string> {
-    return call<string>("shotUrl", { url, width, height });
+  /** A local page drawn in a window nobody sees, as a PNG in base64: the Browser's, when it's out of sight. `look`: with what all of it showed right before and right after. */
+  shotUrl(url: string, width: number, height: number, look = false): Promise<{ png: string; looks?: [unknown, unknown] }> {
+    return call<{ png: string; looks?: [unknown, unknown] }>("shotUrl", { url, width, height, look });
   },
   /** A page of this Mac drawn out of sight as tall as it is (a design, for its agent), with the errors it logged. */
   shotPage(url: string, width: number, height: number): Promise<{ png: string; errors: string[]; height: number }> {
     return call<{ png: string; errors: string[]; height: number }>("shotPage", { url, width, height });
   },
   openExternal(url: string) {
+    // The person's press on an address the server named: out by the window's own way (desktop outward.ts), and never to a page of this Mac's.
+    if (PLACE) return void (onThisComputer(url) ? toast(noPagesWords(placeName())) : /^(https?|mailto):/i.test(url) && window.open(url, "_blank", "noopener"));
     if (isNative()) return void call("openExternal", { url }).catch(() => {});
     window.open(url, "_blank", "noopener");
+  },
+  /** The page can quit the app: in the Electron shell alone; a browser's tab is closed by its own means. */
+  canQuit: () => Boolean(shell()),
+  /** Quits the app as ⌘Q does, which asks first while work is going. */
+  quit() {
+    if (shell()) void call("quit").catch(() => {});
   },
   /** Quits and opens Liner Code again (Start without add-ons). False where the shell can't, and nothing happens. */
   async relaunch() {
@@ -188,7 +213,8 @@ export const bridge = {
 // Keep one active subscription across hot module reloads so commands never fire twice.
 const prevOff = (window as { __linerCmdOff?: (() => void) | void }).__linerCmdOff;
 prevOff?.();
-(window as { __linerCmdOff?: (() => void) | void }).__linerCmdOff = window.linerShell?.onCommand((name) => window.dispatchEvent(new CustomEvent("liner:command", { detail: name })));
+// The menu's commands are the window's: a server's page in it hears none.
+if (!PLACE) (window as { __linerCmdOff?: (() => void) | void }).__linerCmdOff = window.linerShell?.onCommand((name) => window.dispatchEvent(new CustomEvent("liner:command", { detail: name })));
 
 /** Subscribes to native window maximize/fullscreen/focus transitions when running inside Electron. */
 export function onWindowState(fn: (state: WindowState) => void) {
@@ -265,3 +291,15 @@ export function quietMenus() {
     if (!editable && !selected) e.preventDefault();
   });
 }
+
+/*
+  A link of the app's own that opens outside (a chat's, a pull request's) goes by the bridge. The shell lets a page open the person's
+  browser only on their press in that page (desktop/src/outward.ts), and a link with no referrer doesn't say which page asked.
+*/
+if (typeof document !== "undefined")
+  document.addEventListener("click", (e) => {
+    const a = (e.target as Element | null)?.closest?.("a[target=_blank]") as HTMLAnchorElement | null;
+    if (!a || e.defaultPrevented || !isNative() || !/^https?:/i.test(a.href)) return;
+    e.preventDefault();
+    bridge.openExternal(a.href);
+  });

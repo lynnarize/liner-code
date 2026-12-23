@@ -40,6 +40,8 @@ export const COMMANDS: Command[] = [
   { id: "library", label: "Library: what your agents made, and back", group: "Anywhere", keys: ["mod+shift+o"] },
   { id: "open-project", label: "Add a project", group: "Anywhere", keys: ["mod+o"] },
   { id: "next-needs", label: "Next session that needs you", group: "Anywhere", keys: ["mod+alt+down"] },
+  // ⌥⌘P: ⌘⇧P is the session's Pull request, which works in a bot's chat's place too.
+  { id: "pause-bots", label: "Pause all bots, or resume them", group: "Anywhere", keys: ["mod+alt+p"] },
   // ⌥⌘E: ⌥⌘D is macOS's own (Dock hiding), ⌘⇧D is Changes; E is the Design surface's letter too.
   { id: "face", label: "Switch between Liner Code, Design and Security", group: "Anywhere", keys: ["mod+alt+e"] },
   // The window's areas: the sidebar, the thread, the composer, the panel.
@@ -70,9 +72,10 @@ export const FIXED: { group: string; label: string; keys: string[] }[] = [
   { group: "Writing a message", label: "A new line", keys: [mac ? "⇧" : "Shift", "Enter"] },
   { group: "Writing a message", label: "Your last messages", keys: ["↑", "↓"] },
   { group: "Writing a message", label: "Point at a file, a command, a skill", keys: ["@", "/", "$"] },
-  { group: "When an agent asks", label: "Run it, while the box is empty and you haven't typed for a moment", keys: ["Enter"] },
-  { group: "When an agent asks", label: "Run it, and don't ask again for the first thing it offers", keys: [MOD, "Enter"] },
-  { group: "When an agent asks", label: "Not this: say what to do instead, or send it back", keys: ["Esc"] },
+  { group: "When an agent asks", label: "Allow it, while the box is empty and you haven't typed for a moment", keys: ["Enter"] },
+  { group: "When an agent asks", label: "Allow it, and the first thing it offers for the rest of the session", keys: [MOD, "Enter"] },
+  { group: "When an agent asks", label: "Don't allow it: say what to do instead, or send it back", keys: ["Esc"] },
+  { group: "When an agent asks", label: "Its answers by their letters, A first, while the keyboard is on the card", keys: ["A"] },
   { group: "In the sessions list", label: "Move between sessions", keys: ["↑", "↓"] },
   { group: "In the sessions list", label: "Pin, snooze, settle", keys: ["P", "S", "D"] },
   { group: "In the sessions list", label: "Rename", keys: ["F2"] },

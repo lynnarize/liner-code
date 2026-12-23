@@ -1,0 +1,230 @@
+/* A server's page in the window's page (ServerPage.tsx), and the app inside that frame (ServerFrame.tsx). */
+.lc-srvp {
+  position: relative;
+  height: 100%;
+}
+/* See-through: the page's sheet and what is behind it are the window's own. Out of sight until its server has answered. */
+.lc-srvp-f {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color-scheme: inherit;
+  visibility: hidden;
+}
+.lc-srvp[data-on] .lc-srvp-f {
+  visibility: visible;
+}
+/* The frame's own page: the window's app with no lists and no ground of its own. */
+html[data-framed],
+html[data-framed] body {
+  background: transparent !important;
+}
+.lc-app.lc-framed {
+  --lc-left: 0px;
+  --lc-top-at: 0px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+  background: transparent;
+  transition: none;
+}
+html[data-framed] .lc-framed > .lc-paper {
+  grid-column: 1;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+/* Over the page's top row, where a press moves the window (the shell reads it from the window's page alone). It takes no press of the page's. */
+.lc-srvp-bar {
+  position: absolute;
+  pointer-events: none;
+}
+html[data-shell="electron"] .lc-srvp-bar {
+  -webkit-app-region: drag;
+}
+html[data-shell="electron"] .lc-srvp-bar[data-hole] {
+  -webkit-app-region: no-drag;
+}
+/* The lists and the ground under the dim of a dialog in the frame, which dims the page itself: over the lists, under the page. */
+.lc-srvp-dim {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  background: var(--lc-scrim);
+  animation: lc-fade var(--lc-sheet-in) var(--lc-ease-even);
+}
+.lc-app:has(> .lc-srvp-dim) > .lc-paper {
+  z-index: 6;
+}
+/* The server's name in the pill, beside the bot's: a quiet word after it, never pressed. */
+.lc-bc-at {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: var(--lc-t-meta);
+  font-weight: 400;
+  color: var(--l-ink-3);
+}
+.lc-bc-at > svg {
+  flex: none;
+}
+.lc-bc-at > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-bc-pill:has(.lc-bc-at) {
+  max-width: 340px;
+}
+/* While the server hasn't answered: the chat's top row, and a plain sentence in the middle of the page. */
+.lc-srvp-wait {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+.lc-srvp-wait .lc-bc-pill {
+  cursor: default;
+}
+.lc-srvp-say {
+  display: grid;
+  flex: 1;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  padding: 0 24px 10vh;
+  text-align: center;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+}
+.lc-srvp-say b {
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-srvp-say p {
+  max-width: 420px;
+  margin: 0;
+  line-height: 19px;
+}
+.lc-srvp-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+/* A bot's move, a card in its chat (MoveCard.tsx): its steps on their line, and what settles one that stuck. */
+.lc-mvc {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0 4px;
+  padding: 12px 14px;
+  border-radius: var(--lc-r-card);
+  background: var(--lc-card);
+  box-shadow: var(--lc-card-ring);
+  font-size: var(--lc-t-ui);
+}
+.lc-mvc > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.lc-mvc > header b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  color: var(--l-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-mvc-at {
+  flex: none;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-mvc > footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-mvc > footer > span:first-child {
+  flex: 1;
+}
+/* In the box's place while it moves: the box's own shape, resting. */
+.lc-bc-lives[data-moving] {
+  justify-content: flex-start;
+  padding: 0 16px;
+  border-radius: 22px;
+  background: var(--lc-pill);
+  box-shadow: 0 0 0 0.5px var(--lc-pill-ring);
+  opacity: 0.6;
+}
+/* What a server has (ServerTools.tsx): a row for each tool, the field for a key, and its room for bots. */
+.lc-srvt {
+  display: grid;
+  gap: 8px;
+}
+.lc-srvt .lc-pl-tools li {
+  min-height: 36px;
+}
+.lc-srvt-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.lc-srvt-key .lc-st-input {
+  flex: 1;
+  min-width: 160px;
+}
+.lc-srvt-key small {
+  flex-basis: 100%;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-srvt-for {
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--lc-r-ctl, 8px);
+  background: var(--l-wash);
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink);
+}
+/* In the page rather than the middle of the window, where the page's own one would stand. */
+.lc-srvp-lost {
+  position: absolute;
+}
+/* Forget it anyway: each bot with what becomes of it here. */
+.lc-fgt {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lc-fgt li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+}
+.lc-fgt-n {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

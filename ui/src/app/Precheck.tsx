@@ -21,7 +21,7 @@ import "./precheck.css";
 const openSession = (id: string) => window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id } }));
 
 /** How the composer sends for an action: the fast model for this message, somewhere else instead (`said`: the box's own words, before skills were named), or past the check. */
-export type SendHow = { once?: string; to?: (m: Outgoing, said: string) => Promise<void>; checked?: boolean };
+export type SendHow = { once?: string; to?: (m: Outgoing, said: string) => Promise<void>; checked?: boolean; /** Past the catch of a key in the words: the person pressed Send anyway (VaultCatch.tsx). */ keys?: true };
 
 type Env = {
   variant: "home" | "session";

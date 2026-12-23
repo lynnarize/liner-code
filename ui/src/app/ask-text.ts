@@ -158,15 +158,34 @@ export function bitsOf(row: string): Bit[] {
 
 /** How long after the last change to the box Enter is still the box's. */
 const TYPING_GUARD = 1500;
-/** How long an ask must have been in view before a key can answer it: a key pressed as it came was meant for what was there before. */
+/** How long an ask must have been in view before a key or a press can answer it: one made as it came was meant for what was there before. */
 const SHOWN_GUARD = 600;
+/** How long the second press of a double click is still taken for the last ask's. */
+const DOUBLE_GUARD = 1500;
 
 /**
-  A press on an answer's own button that came from the keyboard (a click with no pointer, `detail` 0) too soon after its ask
-  came into view: the keyboard stays on the button as the next ask swaps in under it, so a held or second Enter would answer
-  one never seen. The box's Enter goes by the same rule (askKey); a pointer press is always meant.
+  A press on an answer's own button that was meant for what stood there before it: too soon after its ask came into view, whether from
+  the keyboard (which stays on the button as the next ask swaps in under it) or a pointer, or the second press of a double click
+  (`detail` counts them), which lands on the next ask when the first one answered. That one only while the ask is new (DOUBLE_GUARD):
+  later, someone who presses twice means this one. The box's Enter goes by the same rule (askKey). A press held back shows on its button
+  (fresh-press.ts notYet).
 */
-export const keyPressTooSoon = (detail: number, now: number, shownAt: number) => detail === 0 && now - shownAt < SHOWN_GUARD;
+export const pressTooSoon = (detail: number, now: number, shownAt: number) => now - shownAt < SHOWN_GUARD || (detail > 1 && now - shownAt < DOUBLE_GUARD);
+
+/** The letters an ask's answers and a question's options go by, in order. */
+export const LETTERS = "ABCDEFGHIJKLMNOP";
+
+/**
+  The answer a letter picks (its place in the list) while the keyboard is on the ask or the question itself, never while you
+  type in a box. `swallow`: a held key, or one pressed as the ask came into view (SHOWN_GUARD), which was meant for what was
+  there before it. `null`: not one of its letters.
+*/
+export function letterPick(s: { key: string; mod: boolean; alt: boolean; repeat: boolean; count: number; now: number; shownAt: number }): number | "swallow" | null {
+  if (s.mod || s.alt || s.key.length !== 1) return null;
+  const at = LETTERS.indexOf(s.key.toUpperCase());
+  if (at < 0 || at >= s.count) return null;
+  return s.repeat || s.now - s.shownAt < SHOWN_GUARD ? "swallow" : at;
+}
 
 type AskKeyIn = {
   key: string;

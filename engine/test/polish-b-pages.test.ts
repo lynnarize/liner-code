@@ -43,7 +43,8 @@ test("The header title is one style in every face: 13 at 500 in the ink, the ses
 
 test("Home, the Library, Inbox and Add-ons each start with the one page header", () => {
   // Home's header title is plain words (polish-b-review-ui.test.ts): the question over the box is its one h1.
-  assert.match(src("Home.tsx"), /<PageHead plain title="New"/);
+  // What starts is that title since 2026-12-23, and its picker.
+  assert.match(src("Home.tsx"), /<PageHead plain title=\{project \? kindPick : "New"\}/);
   assert.doesNotMatch(src("Home.tsx"), /lc-home-crumb/);
   // The Library has the shelf's head (shelf.tsx Shelf): the large title in the page, its top row empty.
   assert.match(src("LibraryPage.tsx"), /<Shelf title="Library"/);
@@ -52,7 +53,8 @@ test("Home, the Library, Inbox and Add-ons each start with the one page header",
   assert.match(src("Inbox.tsx"), /<header className="lc-top lc-phead lc-ibx-head" data-drag>[\s\S]{0,200}<h1 className="lc-phead-t">Inbox<\/h1>/);
   assert.doesNotMatch(sheet("worklists.css"), /\.lc-wl-title|\.lc-wl-count/);
   // Add-ons takes the Library's head since 2026-12-15 (shelf.tsx Shelf): the large title in the page, its top row empty.
-  assert.match(src("AddonsPage.tsx"), /<Shelf\s+title="Add-ons"/);
+  // It is the Library's second half since 2026-12-23, under the same title.
+  assert.match(src("AddonsPage.tsx"), /<Shelf\s+title="Library"/);
 });
 
 test("Add-ons has the Library's head: the large title, the search, and Add one at its right at 28, with Look again in its menu", () => {
@@ -78,8 +80,9 @@ test("The Library says it is empty in one line with its ideas under it, and Add-
   assert.match(lib, /<p className="lc-shelf-none lc-lib-lead">\{counting \? "Looking through your sessions for what your agents made\." : NONE_YET\}<\/p>/);
   const addons = src("AddonsPage.tsx");
   assert.doesNotMatch(addons, /<PaneNote/);
-  // Nothing added (the Library's look, 2026-12-15): one line where the tabs would be, then the ideas; no tabs over nothing.
-  assert.match(addons, /\{shown\.length > 0 \|\| removed\.length > 0 \? \(\s*<ShelfTabs/);
+  // Nothing added: the Library's two halves, one line under them, then the ideas; no menu of kinds over nothing.
+  assert.match(addons, /\{shown\.length > 0 && <ShelfPick label="Which kind of add-on"/);
+  assert.match(addons, /\{!shown\.length && !removed\.length && <p className="lc-ao-lede">/);
   assert.match(addons, /<p className="lc-ao-lede">Say what you'd like and an agent makes it\./);
 });
 
@@ -120,7 +123,8 @@ test("The sidebar's empty lists and ⌘K with nothing found take the one empty s
 
 test("Home's pickers and the list filters are the one 28 chip, with no fill or ring of their own", () => {
   const home = src("Home.tsx");
-  assert.equal((home.match(/triggerClass="lc-chip lc-home-chip"/g) ?? []).length, 3, "a Home picker isn't the one chip");
+  // What to start (the title), then in the row the project, the branch or a new worktree, and the computer: four since 2026-12-23, when the owner found the row too long.
+  assert.equal((home.match(/triggerClass="lc-chip lc-home-chip( lc-home-proj)?"/g) ?? []).length, 4, "a Home picker isn't the one chip");
   assert.match(home, /<span className="lc-chip lc-home-chip" data-still/);
   const app = sheet("app.css");
   // Home's own rule for its chips holds layout only: no height, size or fill of its own against the chip's.
@@ -136,21 +140,19 @@ test("Home's pickers and the list filters are the one 28 chip, with no fill or r
   assert.equal(one(wl, ".lc-wl-ib", "height"), "28px");
 });
 
-test("Home's branch is a quiet caption after the place chip, not a chip that does nothing", () => {
+test("Home's row is short and starts with the project: then one picker for the branch or a new worktree, then the computer, and what starts is the title", () => {
   const home = src("Home.tsx");
-  const row = span(home, '<div className="lc-home-top">', "</div>");
-  // Right after the place it describes, with no gap pushing it to the row's far end.
-  assert.match(row, /<WhereChip [^\n]*\/>\s*<BranchChip /);
-  assert.doesNotMatch(row, /lc-grow/);
-  const chip = span(home, "function BranchChip", "\n}\n");
-  assert.match(chip, /<span className="lc-home-on" title=/);
-  assert.match(chip, /\{comparing \? "from" : "on"\} \{branch \?\? "HEAD"\}/);
-  assert.doesNotMatch(chip, /directly<|lc-home-direct|lc-home-branch|align="end"/);
-  const css = sheet("app.css");
-  assert.equal(one(css, ".lc-home-on", "font-size"), "var(--lc-t-meta)");
-  assert.equal(one(css, ".lc-home-on", "color"), "var(--l-ink-4)");
-  assert.equal(one(css, ".lc-home-on", "padding"), undefined);
-  assert.equal(blocks(css, ".lc-home-direct").length, 0);
+  const row = home.slice(home.indexOf('className="lc-home-pick"'), home.indexOf("<Composer", home.indexOf('className="lc-home-pick"')));
+  assert.match(row, /^[^\n]*>\s*<ProjectName [^\n]*\/>\s*<TreeChip [^\n]*\/>\s*<WhereChip [^\n]*\/>\s*<\/div>/, "the row isn't the project, the branch and the computer");
+  assert.doesNotMatch(row, /kindPick/, "what starts is still in the row");
+  assert.doesNotMatch(home, /function BranchChip/, "the branch and the checkout are two pickers again");
+  const chip = span(home, "function TreeChip", "\n}\n");
+  // This checkout is said by its branch; a new worktree says so, and where it starts from only if that is another branch.
+  assert.match(chip, /\{worktree \? "New worktree" : branch\}/);
+  assert.match(chip, /\{worktree && from !== branch && <span className="lc-home-from">from \{from\}<\/span>\}/);
+  assert.match(chip, /if \(inWorktree \|\| comparing\)\s*return \(\s*<span className="lc-chip lc-home-chip" data-still title=/, "a worktree carried on looks like it opens something");
+  const rows = span(home, "function TreeRows", "\n}\n");
+  assert.match(rows, /onBase\(b\), onWorktree\(true\), close\(\)/, "a branch picked doesn't make it a new worktree");
 });
 
 test("The whale keeps a still corner caption at 11px, and no label or leader line points at it", () => {

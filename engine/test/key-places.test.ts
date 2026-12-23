@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { keyPlaces } from "../src/providers/codex-keys.ts";
 import { commandWords, keyPlace, namesKeys, outsideWord, readableOutside, runWords, secretPlace } from "../src/providers/acp.ts";
 
 const temp = () => realpathSync(mkdtempSync(join(tmpdir(), "lc-keyplaces-")));
@@ -74,5 +75,28 @@ test("A process's environment and memory under /proc ask at Auto, and the rest o
     assert.ok(autoLeaves("cat /proc/self/environ", home, proj));
     assert.ok(autoLeaves("grep -a KEY /proc/self/environ", home, proj));
     assert.equal(namesKeys("tr '\\0' '\\n' < /proc/self/environ"), true);
+  });
+});
+
+test("Your servers' tokens and the bundles of moves going, and a server's own token and keys, are key places to every tool", () => {
+  withHome((home, proj) => {
+    const app = join(home, ".liner-code");
+    const server = join(home, ".liner-server");
+    const all = [...[app, server].flatMap((h) => ["servers/s_ab12cd34ef.token", "servers/moves/mv_aaaaaaaaaaaa.json", "token", "vault/vault.key", "server-keys.json"].map((f) => join(h, f)))];
+    for (const f of all) {
+      assert.equal(secretPlace(f, "linux"), true, f);
+      assert.equal(namesKeys(`cat ${f}`), true, f);
+    }
+    assert.equal(keyPlace(join(server, "worktrees", "app", "src", "a.ts")), false, "the bots' work there is no key");
+    const closed = keyPlaces({ cwd: proj, env: { HOME: home } });
+    for (const h of [app, server]) for (const f of ["servers", "token", "server-keys.json", "vault"]) assert.equal(closed[join(h, f)], "deny", join(h, f));
+    // Where LINER_HOME moved it, on a server whose bots' worktrees are beside them.
+    const moved = join(home, "elsewhere");
+    mkdirSync(moved);
+    writeFileSync(join(moved, "server-keys.json"), "{}");
+    process.env.LINER_HOME = moved;
+    for (const f of ["servers/s_ab12cd34ef.token", "servers/moves/mv_aaaaaaaaaaaa.json", "token", "server-keys.json"]) assert.equal(namesKeys(`cat ${join(moved, f)}`), true, f);
+    assert.equal(keyPlace(join(moved, "worktrees", "app", "a.ts")), false, "keys for a server's tools don't close the whole home, as a headless one's do");
+    assert.equal(keyPlaces({ cwd: proj, env: { HOME: home, LINER_HOME: moved } })[join(moved, "servers")], "deny");
   });
 });

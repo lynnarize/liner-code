@@ -14,22 +14,42 @@
   its group work goes through the same line, behind work of its own job, its results come back the same way, into the group's
   chat, heard by the group's lead, and each bot speaks one turn at a time across all its chats.
 
+  Bots work together from their own chats too: a plan one makes there and the person starts (bot-plan.ts, BotTask.planIn), whose
+  work goes through each doer's same line and comes back to the lead's chat, and messages from one to another (bot-asks.ts), each
+  answered in the asked bot's own chat through the same gate. Neither has anything of a group's, so they go on with groups off.
+
   One engine owns a bot (contracts/src/servers.ts). A bot that moved to another computer stays here frozen (Bot.lives): nothing
   starts for it, no wake, check or work, and every change to it is refused with where it lives now (here). On a server's engine
   Land pushes the work's branch to the project's remote instead of merging into a folder, which there isn't the person's.
 */
+import type { Vault } from "./vault.ts";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Access, ProviderId, Bot, BotFace, BotGroup, BotLimit, BotTask, BotTaskState, Effort, Item, Project, Question, Sender, Thread, UserShown } from "../../contracts/src/index.ts";
-import { accessOfLimit, BOT_JOB_MAX, BOT_NAME_MAX, BOT_NAME_TAKEN, BOT_SHAPES, BOT_TINTS, botNamed, botNameOf, botRuns, emptyUsage, familyOf, isOwnProject } from "../../contracts/src/index.ts";
+import type { BotAsk, BotPlan, Access, Bot, BotAsks, BotFace, BotGroup, BotKitFields, BotLimit, BotPick, BotTask, BotTaskState, Effort, Item, Project, ProviderId, ProviderInfo, Question, Sender, Thread, UserShown } from "../../contracts/src/index.ts";
+import { accessOfLimit, BOT_JOB_MAX, BOT_NAME_MAX, BOT_NAME_TAKEN, BOT_RUNS_ON, BOT_SHAPES, BOT_TINTS, botNamed, botNameOf, botRuns, checkAsks, checkPick, emptyUsage, GROUP_BETWEEN_MAX, GROUPS_ON, isEndpoint, isOwnProject, limitKey, limitSaid, neverSpoke, outWords, roleOf, runsBots, stoppedAt, toolWord } from "../../contracts/src/index.ts";
 import { addBotLine, botDir, botHome, botMemory, forgetBotLine, undoBotChange } from "./bot-memory.ts";
-import { groupResultPrompt, helloPrompt, livesWords, resultPrompt } from "./bot-words.ts";
-import { BotGroups, clockOf, ownJobFirst } from "./bot-groups.ts";
+import { groupResultPrompt, helloPrompt, livesWords, mainHelloPrompt, planResultPrompt, resultPrompt } from "./bot-words.ts";
+import { BotMain, MAIN_FACE } from "./bot-main.ts";
+import { BotAsks as TeamAsks, type Chain } from "./bot-asks.ts";
+import { BotPlans } from "./bot-plan.ts";
+import { BotGroups, clockOf, GO_ON, ownJobFirst } from "./bot-groups.ts";
+import { BotFolders } from "./bot-folders.ts";
+import { BotReviews } from "./bot-review.ts";
+import { GROUPS_OFF, OFF_ENDED } from "./groups-off.ts";
 import { BotWakes } from "./bot-wakes.ts";
+import { BotPause, PAUSED_AFTER } from "./bot-pause.ts";
+import { BotStuck } from "./bot-stuck.ts";
+import { BotHolds } from "./bot-holds.ts";
+import { agentNow, BotBackup } from "./bot-backup.ts";
+import { doneFacts, factsWords, landedFacts, lookAgainWords } from "./bot-done.ts";
+import { through } from "./checkpoints.ts";
 import { run } from "./exec.ts";
 import { arriving, branchOk, defaultBranchOf, midway, NO_HOOKS, originOf, replaceWords, submoduleMoved, subWords, takeBack, untrackedIn } from "./land.ts";
+import { filtersOut, unsureOf } from "./own-git.ts";
 import { BotMove } from "./bot-move.ts";
+import { giveFiles } from "./bot-files.ts";
+import { BotKit, REMEMBER_ASKED } from "./bot-kit.ts";
 import type { McpResult } from "./agent-tools.ts";
 import { linerName } from "./runtime.ts";
 import { uid, type Store } from "./store.ts";
@@ -39,9 +59,13 @@ type Ended = Exclude<BotTaskState, "line" | "working">;
 
 /** What the bots need of the runtime (runtime.ts), named here so a test can stand in for it. */
 export type BotsRuntime = {
+  /** Vault's hiding of known values: a bot's memory and chat are looked through with them out. */
+  vault?: Pick<Vault, "hider">;
   isRunning(threadId: string): boolean;
   stop(threadId: string, by?: "you" | "other"): void;
   accessChanged(threadId: string, was: Access): Promise<void>;
+  /** Ends what a session with no turn open left running. */
+  endLeft?(threadId: string): void;
   retool(threadId: string): Promise<void>;
   closeThread(threadId: string, cause?: string): unknown;
   askQuestions(threadId: string, questions: Question[]): { id: string; answer: Promise<Record<string, string> | null>; end: (state: "skipped" | "expired") => void };
@@ -50,6 +74,8 @@ export type BotsRuntime = {
   leaveQuestion(threadId: string, questions: Question[]): string;
   /** Questions left for the person in a thread with no turn waiting on them close as expired; how many did. */
   closeQuestions(threadId: string): number;
+  /** A turn there was cut as the internet went, and goes on when it is back. */
+  waitsForLine?(threadId: string): boolean;
   personSpoke(threadId: string): boolean;
   toolOf(threadId: string): { label: string; family: string };
   providerInfo: { id: string; available: boolean }[];
@@ -62,12 +88,35 @@ export type BotsRuntime = {
   deferCarry?: (botId: string, threadId: string) => void;
   /** Carries one of those on now, if it still may; false if it didn't. */
   carryLater?(threadId: string): boolean;
-  /** When a tool out of usage has it again, as the runtime last heard (bot-wakes.ts). */
-  limitedTill?(provider: string): number | undefined;
+  /** When what is out of usage has it again, by its limitKey (contracts bot-models.ts), as the runtime last heard (bot-wakes.ts). */
+  limitedTill?(key: string): number | undefined;
   /** A bot's chat out of usage whose reset passed is free again; true if it is free. */
   clearLimit?(threadId: string, now?: number): boolean;
+  /** Whether a turn of a chat was one between bots (bot-asks.ts turnWas): what it carried is given again, so nothing else carries it on. */
+  betweenBots?: (threadId: string, turn: number) => boolean;
   /** What a bot's own chat is told with its next turn (bot-wakes.ts noteFor). */
   noteFor?: (threadId: string) => string | undefined;
+  /** Whether group chats are on (Bots.groupsOn): off, no turn starts in a group's chat or a seat. */
+  groupsOn?: boolean;
+  /** The API keys you added, by maker: one stands in for its tool's sign-in (bot-main.ts signedOut). */
+  keys?: ReadonlyMap<string, string>;
+  /** What the safety modules need (bot-pause.ts, bot-stuck.ts, bot-backup.ts); see runtime.ts for each. */
+  botsHeld?: (t: Thread) => boolean;
+  botsWatch?: (t: Thread) => boolean;
+  botsBackup?: (t: Thread) => boolean;
+  quietOf?(threadId: string): { turn: number; heard: number } | undefined;
+  goOn?(threadId: string, why: string): boolean;
+  letGo?(threadId: string): void;
+  /** Ends the agents a session left at work after its turn (bot-pause.ts). */
+  endAgents?(threadId: string): Promise<void>;
+  /** Told at the runtime's watchdog beat, once time this computer slept is taken off every turn's silence. */
+  onBeat?: (now: number) => void;
+  /** This computer's internet, as the app says it (offline.ts). */
+  net?: { readonly now: boolean; whenBack(go: () => void): void };
+  /** Told each time it is back, once what it cut or held has been seen to. */
+  onLine?: () => void;
+  /** A session's connections changed: taken at once where its tool can, else from its next turn. */
+  relink?(only?: string): Promise<unknown>;
 };
 
 /** What the bots borrow of the API (api.ts bind): its handlers, so a session is made as the app's are, and its waits. */
@@ -138,6 +187,17 @@ export class Bots {
   private making: Promise<unknown> = Promise.resolve();
   /** Group chats of bots: a lead, its others and maybe a helper, a plan, and only the person's Start. */
   readonly groups: BotGroups;
+  /** Whether group chats are on (contracts GROUPS_ON; a test gives its own). Off, nothing of a group goes on and all of it is kept (groups-off.ts). */
+  readonly groupsOn: boolean;
+  /** Messages between bots' own chats, with the count, Stop and Go on of each chat; and plans a bot makes in its own chat. */
+  readonly asks: TeamAsks;
+  readonly plans: BotPlans;
+  /** Bots' own chats whose turn now hears what came back from a plan of theirs (deliverIn), by the plan. */
+  private hearing = new Map<string, string>();
+  /** A bot reading what a session changed, at the person's press. */
+  readonly reviews: BotReviews;
+  /** The person's folders of the Bots list, and which bots are hidden there. */
+  readonly folders: BotFolders;
   /**
     Chats of each bot whose turn a restart cut and that wait behind another turn of the same bot (runtime.ts continueAfterRestart),
     in the order they carry on: one turn of a bot at a time, as everything else of it goes (deliver).
@@ -145,21 +205,47 @@ export class Bots {
   private deferred = new Map<string, string[]>();
   /** Bots waking by themselves: their routines, waits and runs, given turns through the same gate (deliver). */
   readonly wakes: BotWakes;
+  /** The main bot, the bots it suggests, and what a bot's sessions run on (bot-main.ts). */
+  readonly main: BotMain;
+  /** All bots paused, a stuck turn, who holds what, and the backup model: each in its own file. */
+  readonly pause: BotPause;
+  readonly stuck: BotStuck;
+  readonly holds: BotHolds;
+  readonly backup: BotBackup;
+  private beating?: NodeJS.Timeout;
   /** Both halves of moving bots to or from another computer (bot-move.ts). */
   readonly move: BotMove;
+  /** Its skills, files and the rest of its settings, a copy to share, and bringing bots in (bot-kit.ts). */
+  readonly kit: BotKit;
   /** Set when this engine is a server's (main.ts, LINER_SERVER): Land pushes there. `name` is its hostname. */
   server?: { name: string; zone: string };
   /** The engine is going down or restarting when idle (a server's SIGTERM, server.restartWhenIdle): nothing new starts. */
   draining = false;
 
-  constructor(store: Store, runtime: BotsRuntime, env: NodeJS.ProcessEnv) {
+  constructor(store: Store, runtime: BotsRuntime, env: NodeJS.ProcessEnv, groupsOn = GROUPS_ON) {
     this.store = store;
     this.runtime = runtime;
     this.env = env;
+    this.groupsOn = groupsOn;
+    runtime.groupsOn = groupsOn;
+    this.folders = new BotFolders(store);
+    this.reviews = new BotReviews(this, store);
     this.groups = new BotGroups(this, store, runtime);
+    this.asks = new TeamAsks(this, store, runtime);
+    this.plans = new BotPlans(this, store, runtime);
     this.wakes = new BotWakes(this, store, runtime, env);
     this.move = new BotMove(this, store, runtime, env);
-    runtime.noteFor = (id) => this.wakes.noteFor(id);
+    this.main = new BotMain(this, store, runtime);
+    this.kit = new BotKit(this, store, runtime, env);
+    this.pause = new BotPause(this, store, runtime);
+    this.stuck = new BotStuck(this, store, runtime);
+    this.holds = new BotHolds(this, store);
+    this.backup = new BotBackup(this, store, runtime);
+    runtime.botsHeld = (t) => this.pause.holdsThread(t);
+    runtime.botsWatch = (t) => t.seat === undefined && this.pause.botOf(t) !== undefined;
+    runtime.botsBackup = (t) => this.backup.covers(t.bot);
+    runtime.noteFor = (id) => [this.wakes.noteFor(id), this.main.noteFor(id), this.kit.noteFor(id), this.backup.noteFor(id), this.factsFor(id), this.planNote(id)].filter(Boolean).join("\n") || undefined;
+    runtime.betweenBots = (id, turn) => this.asks.turnWas(id, turn);
     runtime.deferCarry = (botId, threadId) => this.deferred.set(botId, [...(this.deferred.get(botId) ?? []).filter((x) => x !== threadId), threadId]);
     const was = runtime.onIdle;
     runtime.onIdle = (id) => {
@@ -215,12 +301,15 @@ export class Bots {
     if (!(BOT_SHAPES as readonly string[]).includes(String(f.shape)) || !(BOT_TINTS as readonly string[]).includes(String(f.tint))) throw new Error("That isn't a face a bot can have.");
     return { shape: f.shape!, tint: f.tint! };
   }
-  /** A model a bot runs on: bare ("@claude:claude-opus-5-5"), on Claude Code or Codex, installed here. */
+  /** A model a bot runs on: bare ("@claude:claude-opus-5-5"), of a tool bots can run on (botRuns), installed here. */
   private checkAgent(agent: unknown) {
     const m = /^@([\w.-]+):(.+)$/.exec(String(agent ?? ""));
-    if (!m || !botRuns(m[1] as ProviderId)) throw new Error("A bot runs on a model of Claude Code or Codex.");
-    const info = this.runtime.providerInfo.find((p) => p.id === m[1]);
-    if (info && !info.available) throw new Error(`${familyOf(m[1] as never) === "codex" ? "Codex" : "Claude Code"} isn't ready on this computer.`);
+    if (!m || !botRuns(m[1] as ProviderId)) throw new Error(`A bot runs on a model of ${BOT_RUNS_ON}.`);
+    const infos = this.runtime.providerInfo as ProviderInfo[];
+    const info = infos.find((p) => p.id === m[1]);
+    if (!info && isEndpoint(m[1]) && infos.length) throw new Error("That API endpoint isn't on this computer. Add it in Settings, or pick another model.");
+    if (info && !info.available) throw new Error(`${toolWord({ agent: m[0] }, infos)} isn't ready on this computer.`);
+    if (info && !runsBots(info)) throw new Error(`The ${toolWord({ agent: m[0].replace(/\.[\w-]+:/, ":") })} on this computer can't run a bot. Update it, or pick another model.`);
     return String(agent);
   }
   private checkJob(job: unknown) {
@@ -233,32 +322,58 @@ export class Bots {
     return limit;
   }
 
-  /** bots.create: the bot, its empty home, its hidden project and its chat, made in one go. With no job its first turn asks for one. */
-  create(p: { name: string; face: BotFace; agent: string; effort?: Effort; job?: string; limit?: BotLimit }): Bot {
-    const name = this.checkName(p.name);
-    const face = this.checkFace(p.face);
+  /**
+    bots.create: the bot, its empty home, its hidden project and its chat, made in one go. With no job, or asked to (`hello`), it
+    speaks first, which is one turn of its model. `main`: the person's main bot, which asks for its name in that turn. `quiet`: it was brought in
+    from elsewhere, and waits for the person.
+  */
+  create(p: { name?: string; face: BotFace; agent: string; effort?: Effort; job?: string; limit?: BotLimit; main?: boolean; hello?: boolean; role?: string }, o: { quiet?: boolean } = {}): Bot {
     const agent = this.checkAgent(p.agent);
-    const job = this.checkJob(p.job);
+    const first = p.main ? this.main.first(agent) : undefined;
+    const name = first && !p.name ? first.name! : this.checkName(p.name);
+    const face = first ? { ...this.checkFace(p.face), tint: MAIN_FACE.tint } : this.checkFace(p.face);
+    const job = this.checkJob(p.job) || (first?.job ?? "");
     const limit = this.checkLimit(p.limit ?? "shows");
+    if (p.role !== undefined && !roleOf(p.role)) throw new Error("There's no such role.");
     const id = uid("bot");
     const now = Date.now();
     const home = botHome(this.store.home, id);
     mkdirSync(home, { recursive: true });
     const project: Project = { id: uid("pr"), name, path: home, git: false, kind: "bot", createdAt: now };
     const chat: Thread = { id: uid("th"), projectId: project.id, title: name, agent, ...(p.effort ? { effort: p.effort } : {}), status: "idle", access: "read", review: false, bot: id, turns: 0, usage: emptyUsage(), createdAt: now, updatedAt: now };
-    const bot: Bot = { id, name, face, job, ...(job ? { jobBy: "you" as const, jobAt: now } : {}), version: 1, agent, ...(p.effort ? { effort: p.effort } : {}), limit, projectId: project.id, threadId: chat.id, createdAt: now, updatedAt: now };
+    const bot: Bot = { id, name, face, job, ...(this.checkJob(p.job) ? { jobBy: "you" as const, jobAt: now } : {}), version: 1, agent, ...(p.effort ? { effort: p.effort } : {}), limit, projectId: project.id, threadId: chat.id, ...(first ? { main: true as const, ...(p.name ? {} : { unnamed: true as const }) } : {}), ...(this.store.settings.botDefaults?.askOnce === false ? {} : { askOnce: true as const }), createdAt: now, updatedAt: now };
     // The bot last: a crash before it leaves a home no bot names, which start() takes away.
     this.store.putProject(project);
     this.store.putThread(chat);
     this.store.putBot(bot);
-    if (!job) this.hello(bot);
+    if (p.role !== undefined) this.kit.fromRole(bot.id, p.role);
+    // The press that made it is the yes to this one turn. A tool that isn't signed in would only fail it: its chat says so instead.
+    if (!o.quiet && (p.hello ?? (Boolean(first) || !job)) && !this.main.signedOut(agent)) this.hello(bot);
     return bot;
   }
 
-  /** A new bot's first turn: a greeting and one question, so its job is asked for in its first message. */
+  /** A new bot's first turn: a greeting and one question, so its job is asked for in its first message. The main bot asks for its name. */
   private hello(bot: Bot) {
     const n = this.namer(bot.threadId);
-    this.runtime.wakeBot(bot.threadId, { prompt: helloPrompt(bot, n), from: { kind: "wake", botId: bot.id, why: "hello" } });
+    const went = this.runtime.wakeBot(bot.threadId, { prompt: bot.main && bot.unnamed ? mainHelloPrompt(n) : helloPrompt(bot, n), from: { kind: "wake", botId: bot.id, why: "hello" } });
+    // No internet: the same press's yes holds until it is back, for a bot that is still there, still on and still never spoke.
+    if (!went && this.runtime.net?.now)
+      this.runtime.net.whenBack(() => {
+        const b = this.store.bots.find((x) => x.id === bot.id);
+        if (b && !b.retired && !b.lives && !b.paused && !this.pause.on && neverSpoke(this.store.timeline(b.threadId))) this.hello(b);
+      });
+    return went;
+  }
+
+  /** bots.hello: the person woke a bot that never spoke (made by the main bot's card or while all were paused, stopped before its first turn, or its hello failed). Only then: it says hello once. */
+  sayHello(p: { id: string }) {
+    const b = this.live(p.id);
+    if (b.paused) throw new Error(`${b.name} is paused. Turn it on first.`);
+    if (this.pause.on) throw new Error("All bots are paused. Resume them first.");
+    if (!neverSpoke(this.store.timeline(b.threadId))) throw new Error(`${b.name} said hello already.`);
+    if (this.main.signedOut(b.agent)) throw new Error("Its tool isn't signed in yet. Sign in first, then wake it up.");
+    if (!this.hello(b)) throw new Error(this.runtime.net?.now ? `There's no internet. ${b.name} says hello when it's back.` : `${b.name} can't start right now. Try again in a moment.`);
+    return null;
   }
 
   /** Its tools' names as the tool its chat runs on gives them (runtime.ts linerName). */
@@ -273,7 +388,7 @@ export class Bots {
   }
 
   /** bots.update: what you changed on its page. */
-  update(p: { id: string; name?: string; face?: BotFace; agent?: string; effort?: Effort; job?: string; limit?: BotLimit; paused?: boolean; wakeCap?: number }): Bot {
+  update(p: { id: string; name?: string; face?: BotFace; agent?: string; effort?: Effort; job?: string; limit?: BotLimit; paused?: boolean; wakeCap?: number; work?: BotPick | null; strong?: BotPick | null; asks?: BotAsks | null; folders?: string[] | null } & BotKitFields): Bot {
     const b = this.live(p.id);
     const now = Date.now();
     let next: Bot = { ...b, updatedAt: now };
@@ -281,18 +396,27 @@ export class Bots {
     if (p.name !== undefined) {
       // Its name as it is stays, whoever else has it: only another is checked.
       next.name = botNameOf(String(p.name ?? "")) === b.name ? b.name : this.checkName(p.name, b.id);
+      if (next.name !== b.name) delete next.unnamed;
       if (chat) this.store.patchThread(chat.id, { title: next.name });
       const home = this.store.projects.find((x) => x.id === b.projectId);
       if (home) this.store.putProject({ ...home, name: next.name });
     }
-    if (p.face !== undefined) next.face = this.checkFace(p.face);
+    if (p.face !== undefined) next = { ...next, ...this.main.face(b, this.checkFace(p.face)) };
+    // What its sessions run on, when it asks and where it may work: null goes back to what Settings says, or to every project.
+    if (p.work !== undefined) next.work = p.work === null ? undefined : checkPick(p.work);
+    if (p.work) delete next.askOnce;
+    if (p.strong !== undefined) next.strong = p.strong === null ? undefined : checkPick(p.strong);
+    if (p.asks !== undefined) next.asks = p.asks === null ? undefined : checkAsks(p.asks);
+    if (p.folders !== undefined) next.folders = this.main.folders(b, p.folders);
     if ((p.agent !== undefined && p.agent !== b.agent) || (p.effort !== undefined && p.effort !== b.effort)) {
       if (p.agent !== undefined) next.agent = this.checkAgent(p.agent);
       if (p.effort !== undefined) next.effort = p.effort || undefined;
       // Its group chats and its seats in groups are the bot speaking too: they move with its own chat.
-      for (const c of [chat, ...this.groups.chatsOf(b.id).map((id) => this.store.threads.find((t) => t.id === id))]) {
+      for (const c of [chat, ...this.groups.sessionsOf(b.id).map((id) => this.store.threads.find((t) => t.id === id))]) {
         if (!c) continue;
-        this.store.patchThread(c.id, { agent: next.agent, effort: next.effort, model: undefined });
+        // On its backup its chats stay on that; a model picked now is its own from now on, and ends the backup.
+        if (p.agent !== undefined) for (const k of ["onBackup", "backupOff"] as const) delete next[k];
+        this.store.patchThread(c.id, { agent: agentNow(next), ...(next.onBackup ? {} : { effort: next.effort }), model: undefined });
         // What it ran on ends now; its next turn opens on the new model with the conversation so far.
         void this.runtime.retool(c.id).catch(() => {});
       }
@@ -313,17 +437,27 @@ export class Bots {
           this.store.patchThread(t.id, { work: { ...t.work, reads: true }, access: "read" });
           if (was !== "read") void this.runtime.accessChanged(t.id, was).catch(() => {});
         }
+      // Work of it that ended may have left something running in the background: that ends too, while what the work did stays to land.
+      if (next.limit === "reads") for (const task of this.store.botTasks.filter((x) => x.botId === b.id && !x.helper && isEnd(x.state) && x.threadId)) this.runtime.endLeft?.(task.threadId!);
     }
     const unpaused = p.paused === false && b.paused;
     const paused = p.paused === true && !b.paused;
     if (p.paused !== undefined) next.paused = p.paused || undefined;
     if (p.wakeCap !== undefined) next = this.wakes.setCap(next, p.wakeCap);
+    next = this.kit.fields(next, p);
     this.store.putBot(next);
     if (p.wakeCap !== undefined) this.wakes.capChanged(b.id);
+    // The model its sessions use, picked in its profile, answers what waited for that.
+    if (p.work) {
+      this.main.firstKnown(b.id);
+      this.pump(b.id);
+    }
     // Paused: bots waiting on its answers in a group hear what else is back.
     if (paused) this.groups.paused(b.id);
+    if (paused) this.asks.paused(b.id);
     // Turned on again: what waits goes on.
     if (unpaused) {
+      this.pause.turnedOn(b.id);
       this.deliver(b.id, true);
       this.pump(b.id);
     }
@@ -375,13 +509,31 @@ export class Bots {
     a retired record while a session of its work is still there; with none, it goes whole.
   */
   async remove(p: { id: string }) {
-    const b = this.live(p.id);
+    return this.drop(this.live(p.id));
+  }
+  /** The frozen copy of a bot that moved away and was deleted where it lived (api.ts bots.remove has asked there). */
+  async removeCopy(id: string) {
+    const b = this.store.bots.find((x) => x.id === id && !x.retired);
+    if (b?.lives?.state !== "gone") throw new Error("There's no copy of that bot here.");
+    return this.drop(b);
+  }
+  /** A frozen copy here that is nobody's any more, whatever state it is frozen in (bot-move.ts letGo and remove): never one that lives here. */
+  async letGo(id: string) {
+    const b = this.store.bots.find((x) => x.id === id && !x.retired);
+    if (!b?.lives) return null;
+    return this.drop(b);
+  }
+  private async drop(b: Bot) {
     // Nothing new starts for it from here, nor wakes it: its routines go and its waits drop.
     this.store.putBot({ ...b, paused: true });
     this.wakes.botGone(b.id);
     // It leaves its groups as a take-out does, so its group work ends in the group's words and the next bot leads; a group
     // with no bot left ends, and its chat goes with the home.
     await this.groups.botGone(b.id);
+    // Its plans end with its chat, its part in others' stops, and messages to and from it drop.
+    this.plans.botGone(b.id);
+    this.asks.botGone(b.id);
+    this.store.removeBotTeam(b.id);
     // Work in line ends unstarted, and work going stops; both said as tasks of their own, so the app hears it (a task taken
     // out of the list sends no news), and they go with the bot's record.
     for (const task of this.store.botTasks.filter((x) => x.botId === b.id)) {
@@ -414,37 +566,73 @@ export class Bots {
     The next piece of work of a bot starts when nothing of it works: one at a time. Its own work (from its own chat) goes before
     group work, and group work in the order it was started; a group piece waiting behind work of its own job says so. A group's
     helper works beside it, in a line of the group's own (bot-groups.ts); work of a group that is stopped or ended stays where it is.
+    With groups off their work is in no line, so what one left behind holds up nothing of the bot's own.
   */
-  pump(botId?: string) {
+  pump(botId?: string): void {
+    // All bots paused: what is in line says it waits for Resume.
+    if (this.pause.on) {
+      for (const t of this.store.botTasks) if (t.state === "line") this.waits(t, PAUSED_AFTER);
+      return this.holds.tell();
+    }
     this.groups.pumpHelpers();
+    this.plans.pumpHelpers();
     if (this.draining) return;
     for (const b of this.store.bots) {
       if (botId && b.id !== botId) continue;
-      if (b.paused || b.retired || b.lives) continue;
-      const tasks = this.store.botTasks.filter((x) => x.botId === b.id && !x.helper);
-      const working = tasks.find((x) => x.state === "working");
-      const line = tasks.filter((x) => x.state === "line" && this.groups.mayStart(x)).sort((x, y) => Number(Boolean(x.groupId)) - Number(Boolean(y.groupId)) || x.createdAt - y.createdAt);
+      if (b.paused || b.retired || b.lives || this.pause.holds(b.id)) continue;
+      const tasks = this.store.botTasks.filter((x) => x.botId === b.id && !x.helper && (this.groupsOn || !x.groupId));
+      // Work a Stop in another bot's chat holds doesn't hold up this bot's line; once that goes on, the held piece is next.
+      const stopped = (x: BotTask) => x.state === "working" && Boolean(x.held) && this.asks.holderOf(x) !== undefined;
+      const now = tasks.find((x) => x.state === "working" && !stopped(x) && !this.outOfPlan(b, x));
+      const back = now ? undefined : tasks.find((x) => stopped(x) && this.asks.mayStart(x));
+      // Looked at afresh then: the piece may have ended as it was let go, and moved the lines itself.
+      if (back) return (this.carryOnHeld([back]), this.pump(botId));
+      const working = now;
+      // Work of its own job goes before what others ask of it, a group's or a plan's.
+      const shared = (x: BotTask) => Boolean(x.groupId || x.planIn);
+      const line = tasks.filter((x) => x.state === "line" && !x.ask && this.groups.mayStart(x) && this.plans.mayStart(x) && this.asks.mayStart(x)).sort((x, y) => Number(shared(x)) - Number(shared(y)) || x.createdAt - y.createdAt);
       if (!line.length) continue;
       const next = working ? undefined : line.find((x) => !this.projectsGoing.has(x.projectId));
       const ahead = working ?? next;
       // What each in line waits for: a group piece names the bot's own job it waits behind, if any is ahead of it.
-      const own = working && !working.groupId ? working : line.find((x) => !x.groupId);
+      const own = working && !shared(working) ? working : line.find((x) => !shared(x));
       for (const t of line) {
         if (t === next) continue;
-        if (t.groupId && own) this.waits(t, ownJobFirst(own.title));
+        if (shared(t) && own) this.waits(t, ownJobFirst(own.title));
         else if (ahead) this.waits(t, `After “${ahead.title}”`);
       }
       if (!next) continue;
       // One that works in the folder itself, and may change it, waits while another session works there without a copy.
-      if (next.inFolder && b.limit === "shows") {
+      if (next.inFolder && b.limit === "shows" && !next.reads) {
         const busy = this.folderTaken(next);
         if (busy) {
           this.waits(next, busy);
           continue;
         }
       }
+      // New work starts on the model it may use now: its backup, when its own plan is at the line.
+      this.backup.look(b.id);
+      // One whose model can't run now asks rather than start on a stronger one, and what comes after it goes on.
+      if (this.main.asksInstead(this.store.bot(b.id), next)) {
+        this.pump(b.id);
+        continue;
+      }
       this.startTask(next);
     }
+    this.holds.tell();
+  }
+
+  /**
+    Work whose session ran out of plan, where the bot can work again: its reset passed (five minutes on, so one that carries on by
+    itself, resumeLimited, comes first; with no reset known an hour on), or the bot is on its backup, whose plan has room. It stays as
+    it is, for the person to carry on, but no longer holds up what waits behind it, which would wait for their press for ever.
+  */
+  private outOfPlan(b: Bot, task: BotTask, now = Date.now()) {
+    const t = this.store.threads.find((x) => x.id === task.threadId);
+    if (t?.status !== "limited" || this.runtime.isRunning(t.id)) return false;
+    if (t.limit?.until ? now > t.limit.until + 300_000 : now - limitSaid(t) > 3_600_000) return true;
+    const on = limitKey(agentNow(b));
+    return Boolean(t.limit?.provider && on !== limitKey(t.agent) && (this.runtime.limitedTill?.(on) ?? 0) <= now);
   }
 
   /**
@@ -453,11 +641,17 @@ export class Bots {
   */
   folderTaken(task: BotTask): string | undefined {
     const project = this.store.projects.find((x) => x.id === task.projectId);
+    const by = this.folderHolder(task);
+    return project && by ? `After “${by.title}” in ${project.name}` : undefined;
+  }
+  /** Who has the folder that work waits for (folderTaken), for the card that says so (bot-holds.ts). */
+  folderHolder(task: BotTask): { threadId: string; title: string; botId?: string } | undefined {
+    const project = this.store.projects.find((x) => x.id === task.projectId);
     if (!project) return undefined;
     const busy = this.api?.busyIn(project.path);
-    if (busy) return `After “${busy.title}” in ${project.name}`;
-    const other = this.store.botTasks.find((x) => x.id !== task.id && x.state === "working" && x.inFolder && x.projectId === task.projectId && (x.helper || this.store.bots.find((b) => b.id === x.botId)?.limit === "shows"));
-    return other ? `After “${other.title}” in ${project.name}` : undefined;
+    if (busy) return { threadId: busy.id, title: busy.title, ...(this.pause.botOf(busy) ? { botId: this.pause.botOf(busy) } : {}) };
+    const other = this.store.botTasks.find((x) => x.id !== task.id && x.state === "working" && x.inFolder && !x.reads && x.projectId === task.projectId && (this.groupsOn || !x.groupId) && (x.helper || this.store.bots.find((b) => b.id === x.botId)?.limit === "shows"));
+    return other ? { threadId: other.threadId ?? "", title: other.title, botId: other.botId } : undefined;
   }
 
   waits(task: BotTask, after: string) {
@@ -475,7 +669,8 @@ export class Bots {
     const again = this.groups.helperSession(task);
     const tid = again?.id ?? uid("th");
     const { after: _a, ...rest } = task;
-    const started: BotTask = this.store.putTask({ ...rest, state: "working", threadId: tid, startedAt: Date.now() });
+    const pick = this.main.pickOf(b, task);
+    const started: BotTask = this.store.putTask({ ...rest, ...(task.groupId ? {} : { pick }), state: "working", threadId: tid, ...(again ? {} : { making: true as const }), startedAt: Date.now() });
     if (task.helper) this.groups.helperStarted(task, tid);
     if (again) {
       this.store.patchThread(tid, { work: this.workTag(b, task) });
@@ -485,12 +680,18 @@ export class Bots {
     void (async () => {
       try {
         const project = this.store.project(task.projectId);
-        const left = task.inFolder ? undefined : await this.uncommitted(project.path);
+        const left = task.inFolder || task.reviews ? undefined : await this.uncommitted(project.path);
         // A row that waited for another row's work starts from that work, as its copy holds it now: a review reads the change.
-        const from = task.inFolder ? undefined : this.groups.awaited(task);
-        const base = from ? await this.workOf(from) : undefined;
+        const from = task.inFolder ? undefined : (this.groups.awaited(task) ?? this.plans.awaited(task));
+        const base = from ? await this.workOf(from) : await this.reviews.base(task, tid);
+        if (from && base) {
+          const at = this.store.botTasks.find((x) => x.id === task.id);
+          if (at) this.store.putTask({ ...at, madeFrom: { taskId: from.id, commit: base } });
+        }
         // The helper is a plain session that shows the person first, whatever the lead's own limit.
-        const make = this.making.then(() => this.a.call("thread.create", { id: tid, projectId: task.projectId, agent: b.agent, ...(b.effort ? { effort: b.effort } : {}), title: task.title, worktree: !task.inFolder, ...(base ? { base } : {}), access: task.helper ? "auto" : accessOfLimit(b.limit) }));
+        // Another session's work in it: nothing of the project runs there by itself, as that work may have changed what would run.
+        if (base) this.store.putTask({ ...(this.store.botTasks.find((x) => x.id === task.id) ?? started), asIs: true });
+        const make = this.making.then(() => this.a.call("thread.create", { id: tid, projectId: task.projectId, agent: pick.agent, ...(pick.effort ? { effort: pick.effort } : {}), title: task.title, worktree: !task.inFolder, ...(base ? { base, asIs: true } : {}), access: task.reads ? "read" : task.helper ? "auto" : accessOfLimit(b.limit) }));
         this.making = make.catch(() => {});
         const t = (await make) as Thread;
         // thread.create works in the folder when no copy can be made: that is never the bot's to choose.
@@ -501,7 +702,9 @@ export class Bots {
         }
         this.store.patchThread(tid, { work: this.workTag(b, task) });
         const now = this.store.botTasks.find((x) => x.id === task.id);
-        if (now && left !== undefined) this.store.putTask({ ...now, left });
+        if (now) this.store.putTask({ ...now, making: undefined, ...(left !== undefined ? { left } : {}) });
+        // Before the brief: the session is opened with the folders it may read, and these are copies in one of them.
+        if (task.files?.length) giveFiles(this.store.home, b.id, tid, task.files);
         await this.brief(task.id);
       } catch (e) {
         const now = this.store.botTasks.find((x) => x.id === task.id);
@@ -525,21 +728,96 @@ export class Bots {
     try {
       const head = (await git(["rev-parse", "--verify", "-q", "HEAD^{commit}"])).stdout.trim();
       if (!head) return undefined;
-      if ((await git(["read-tree", "HEAD"])).code !== 0 || (await git(["add", "-A"])).code !== 0) return head;
+      // What isn't committed is read through whatever its settings name: left where they aren't known (own-git.ts).
+      if (unsureOf(dir)) return head;
+      if ((await git(["read-tree", "HEAD"])).code !== 0 || (await git(["add", "-A", "--", ".", ...(await this.leaving(dir))])).code !== 0) return head;
       const tree = (await git(["write-tree"])).stdout.trim();
       if (!tree || tree === (await git(["rev-parse", "HEAD^{tree}"])).stdout.trim()) return head;
-      const c = await git(["commit-tree", tree, "-p", head, "-m", `${task.title}, as its copy held it (not yet committed there)`]);
+      // Handed to another copy before: the same commit while nothing changed since, else one on top of it, so every copy made from
+      // this work shares what they have in common and all of them land.
+      const now = this.store.botTasks.find((x) => x.id === task.id);
+      const had = now?.handed && (await git(["merge-base", "--is-ancestor", head, now.handed])).code === 0 ? now.handed : undefined;
+      if (had && (await git(["rev-parse", `${had}^{tree}`])).stdout.trim() === tree) return had;
+      const c = await git(["commit-tree", tree, "-p", had ?? head, "-m", task.title]);
       // With no name for git to sign it with, its commits are still more of the work than the folder.
-      return c.code === 0 && c.stdout.trim() ? c.stdout.trim() : head;
+      const made = c.code === 0 ? c.stdout.trim() : "";
+      if (made && now) this.store.putTask({ ...now, handed: made });
+      return made || head;
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
   }
 
+  /**
+    Why a piece whose copy was made from another's work (BotTask.madeFrom) can't land yet, or nothing. What it read comes in with
+    it, so that must be in your folder first, by its own press: you may not have looked at it, or may have turned it down. `note`:
+    the other work changed after this one read it, said beside whichever answer.
+  */
+  private async heldByRead(task: BotTask, project: Project): Promise<{ why?: string; needs?: string; note?: string }> {
+    const m = task.madeFrom;
+    if (!m) return {};
+    const git = (args: string[], cwd = project.path) => run("git", [...NO_HOOKS, ...args], { cwd, env: this.env, timeout: 30_000 });
+    const read = this.store.botTasks.find((x) => x.id === m.taskId);
+    const name = read ? `“${read.title}”` : "other work";
+    const tree = (await git(["rev-parse", "--verify", "-q", `${m.commit}^{tree}`])).stdout.trim();
+    const dir = read?.threadId ? this.store.threads.find((x) => x.id === read.threadId)?.worktree?.path : undefined;
+    const now = dir && existsSync(dir) ? await this.treeNow(dir) : undefined;
+    const note = now && tree && now !== tree ? `${name} changed after this read it, so this says nothing of what changed since.` : undefined;
+    const no = (why: string, needs?: string) => ({ why, ...(needs ? { needs } : {}), ...(note ? { note } : {}) });
+    // On a server nothing goes into a folder: the other piece's own branch has to be on the remote first.
+    if (this.server) return read && !read.pushed ? no(`It was made on top of ${name}, which isn't pushed yet. Push that first.`, read.id) : note ? { note } : {};
+    // In your folder already: as that very commit, or as one with the same files.
+    if ((await git(["merge-base", "--is-ancestor", m.commit, "HEAD"])).code === 0) return note ? { note } : {};
+    if (tree && (await git(["log", "-500", "--format=%T", "HEAD"])).stdout.split("\n").includes(tree)) return note ? { note } : {};
+    if (read?.landed) return no(`${name} was rewritten after this read it, so landing this would bring the older version back. Have it checked again, then land that.`);
+    if (!read || !dir) return no(`It was made on top of ${name}, whose session is gone before it landed, and landing this would bring that in too. Merge its branch yourself if you want both.`);
+    return no(`It was made on top of ${name}, which isn't in your folder yet. Land that first.`, read.id);
+  }
+  /**
+    What a commit made for another copy leaves out: files that go through a filter of the repository's that doesn't run here (own-git.ts).
+    Kept as they stand they would land in your history as they never should be, unencrypted say. They stay in this copy, for its own Land.
+  */
+  private async leaving(dir: string): Promise<string[]> {
+    const out = filtersOut(dir);
+    if (!out.length) return [];
+    const fresh = (await run("git", ["ls-files", "-c", "-o", "--exclude-standard", "-z"], { cwd: dir, env: this.env, timeout: 60_000, maxBuffer: 256 * 1024 * 1024 })).stdout.split("\0").filter(Boolean);
+    return [...(await through(dir, out, fresh))].map((p) => `:(exclude,literal)${p}`);
+  }
+  /** The tree of a copy's files as they are now, committed or not, its index left as it is; "" when git can't say. */
+  private async treeNow(dir: string): Promise<string> {
+    const tmp = mkdtempSync(join(tmpdir(), "lc-tree-"));
+    const git = (args: string[]) => run("git", [...NO_HOOKS, ...args], { cwd: dir, env: { ...this.env, GIT_INDEX_FILE: join(tmp, "index"), GIT_TERMINAL_PROMPT: "0" }, input: "", timeout: 60_000 });
+    try {
+      if ((await git(["read-tree", "HEAD"])).code !== 0 || (await git(["add", "-A", "--", ".", ...(await this.leaving(dir))])).code !== 0) return "";
+      return (await git(["write-tree"])).stdout.trim();
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  }
+
+  /**
+    What a copy holds that isn't committed, committed on its own branch with the work's title (Land). When another copy was made
+    from this work as it stood (workOf), that very commit goes first, so what the other copy has of it is the same commit in your
+    folder: landed as a commit of its own, the two would meet as two changes of the same lines.
+  */
+  private async commitCopy(task: BotTask, git: (args: string[]) => Promise<{ code: number; stdout: string; stderr: string }>) {
+    const st = await git(["status", "--porcelain"]);
+    if (st.code !== 0 || !st.stdout.trim()) return;
+    await git(["add", "-A"]);
+    if (task.handed && /^[0-9a-f]{40,64}$/.test(task.handed)) {
+      const head = (await git(["rev-parse", "HEAD"])).stdout.trim();
+      if (head && (await git(["merge-base", "--is-ancestor", head, task.handed])).code === 0) await git(["reset", "-q", "--soft", task.handed]);
+      if ((await git(["diff", "--cached", "--quiet"])).code === 0) return;
+    }
+    const c = await git(["commit", "--no-verify", "-m", task.title]);
+    if (c.code !== 0) throw new Error(`Its copy's changes couldn't be committed: ${(c.stderr || c.stdout).trim().split("\n").slice(-2).join(" ")}`);
+  }
+
   /** How a work session is tagged: whose it is and which work, and for a group's, the group (and that it is the helper's). */
   private workTag(b: Bot, task: BotTask): NonNullable<Thread["work"]> {
-    if (task.helper) return { botId: b.id, taskId: task.id, helper: true, groupId: task.groupId };
-    return { botId: b.id, taskId: task.id, ...(b.limit === "reads" ? { reads: true as const } : {}), ...(task.groupId ? { groupId: task.groupId } : {}) };
+    const whose = { ...(task.groupId ? { groupId: task.groupId } : {}), ...(task.planIn ? { planIn: task.planIn } : {}) };
+    if (task.helper) return { botId: b.id, taskId: task.id, helper: true, ...whose };
+    return { botId: b.id, taskId: task.id, ...(b.limit === "reads" || task.reads ? { reads: true as const } : {}), ...whose };
   }
 
   /** Whether a work session has this work's brief: the bot's message on its timeline, or waiting in its queue. */
@@ -561,10 +839,39 @@ export class Bots {
     // Ended meanwhile (archived, stopped, its bot deleted): a brief now would start a turn nobody asked for.
     if (!now || now.archived || this.briefed(now, taskId) || still?.state !== "working" || still.held) return;
     // Its group held meanwhile (Stop, or the count of messages between bots): held with it, so Go on briefs it.
-    if (!this.groups.mayGo(still)) return void this.store.putTask({ ...still, held: true });
+    if (!this.groups.mayGo(still) || !this.asks.mayStart(still)) return void this.store.putTask({ ...still, held: true });
     // Named by its work, so a helper's session told a second piece knows it from the first.
-    void this.runtime.sendAs(t.id, task.brief, { kind: "bot", botId: b.id, taskId: task.id }).catch((e) => console.error("[bots] brief", e));
+    // A plan's brief is its lead's words, whoever does the work.
+    void this.runtime.sendAs(t.id, task.brief, { kind: "bot", botId: task.planIn ?? b.id, taskId: task.id }).catch((e) => console.error("[bots] brief", e));
     if (task.groupId) this.groups.between(task.groupId, 1);
+    if (task.planIn) this.asks.between(task.planIn, 1);
+  }
+
+  /**
+    Work held by a Stop goes on (a group's or a chat's Go on): a session cut off mid-turn is told to carry on, one never briefed is
+    briefed, one that ended meanwhile ends now.
+  */
+  carryOnHeld(tasks: BotTask[]) {
+    // Held work, and any working that never got its brief (held between its start and its brief).
+    for (const task of tasks.filter((x) => x.held || x.state === "working")) {
+      const { held: _h, ...rest } = task;
+      const now = task.held ? this.store.putTask(rest) : task;
+      if (now.state !== "working" || !now.threadId) continue;
+      const t = this.store.threads.find((x) => x.id === now.threadId);
+      if (!t) continue;
+      const last = this.store.timeline(t.id).findLast((x) => x.kind === "turn");
+      if (!this.briefed(t, now.id)) void this.brief(now.id).catch((e) => console.error("[bots] brief", e));
+      else if (!task.held) continue;
+      else if (!this.runtime.isRunning(t.id) && (t.stopped || (last?.kind === "turn" && last.status === "stopped"))) {
+        void this.runtime
+          .sendAs(t.id, GO_ON, { kind: "bot", botId: now.planIn ?? now.botId, taskId: now.id })
+          .then(() => this.runtime.releaseQueue?.(t.id))
+          .catch((e) => console.error("[bots] go on", e));
+      }
+      // A queue its Stop kept (the person wrote to it, or a brief waited behind a turn) goes now: nothing else would send it.
+      else if (t.queue?.length) this.runtime.releaseQueue?.(t.id);
+      else this.endIfOver(now);
+    }
   }
 
   /** Files with changes not committed in a folder, which a copy made now doesn't have. */
@@ -581,6 +888,24 @@ export class Bots {
     return r.code === 0;
   }
 
+  /**
+    A bot's own chat out of plan, with something waiting to be heard or asked there, is free again once its reset passed
+    (bot-wakes.ts tick): nothing else would look at it, as only a due routine does. With no reset known it is tried an hour on.
+  */
+  freeLimits(now = Date.now()) {
+    for (const b of this.store.bots) {
+      if (b.retired || b.lives || b.paused || this.holdsBot(b.id)) continue;
+      // What waits behind work that ran out of plan goes on once the bot can work again (outOfPlan): nothing else would look.
+      if (this.store.botTasks.some((x) => x.botId === b.id && x.state === "working" && this.outOfPlan(b, x, now))) this.pump(b.id);
+      const chat = this.store.threads.find((t) => t.id === b.threadId);
+      if (chat?.status !== "limited" || this.runtime.isRunning(chat.id)) continue;
+      if (!this.asks.waitsFor(b.id) && !this.store.timeline(chat.id).some((x) => x.kind === "result" && !x.heard)) continue;
+      if (!chat.limit?.until && now - limitSaid(chat) > 3_600_000) this.store.patchThread(chat.id, { status: "idle", limit: undefined });
+      else if (!this.runtime.clearLimit?.(chat.id, now)) continue;
+      this.deliver(b.id);
+    }
+  }
+
   /* Ends and results. */
 
   /** A thread's hold ended: a work session may have ended, a chat may be free to hear what came back, a line may move on. */
@@ -590,6 +915,8 @@ export class Bots {
     if (t?.seat !== undefined) this.groups.seatIdle(t);
     // A run a restart cut, carried on here, is marked from that turn before anything else is given.
     if (t?.bot !== undefined) this.wakes.idle(threadId);
+    // Its chat free, it may move to its backup model, or back.
+    if (t?.bot !== undefined) (this.landed(t), this.backup.look(t.bot));
     if (t?.bot !== undefined) this.deliver(t.bot);
     else if (t?.work) {
       const task = this.store.botTasks.find((x) => x.id === t.work!.taskId && x.threadId === t.id);
@@ -606,6 +933,8 @@ export class Bots {
     const t = this.store.threads.find((x) => x.id === task.threadId);
     if (!t || this.going.has(t.id) || task.held) return null;
     if (this.runtime.isRunning(t.id) || this.api?.working(t.id) || t.agentsAtWork || t.queue?.length) return null;
+    // The internet went as it worked: it goes on by itself when the line is back (offline.ts), so it hasn't ended.
+    if (this.runtime.waitsForLine?.(t.id)) return null;
     if (this.stopping.has(task.id)) return "stopped";
     // One that failed before its first turn ran (its tool gone, its folder gone) has ended too.
     if (!t.turns) return t.status === "error" ? "failed" : null;
@@ -644,7 +973,8 @@ export class Bots {
   */
   end(task: BotTask, how: Ended, said?: string) {
     this.stopping.delete(task.id);
-    const b = this.store.bots.find((x) => x.id === task.botId);
+    // What came back is its bot's to hear; a plan's piece, the lead's, whoever did it.
+    const b = this.store.bots.find((x) => x.id === (task.planIn ?? task.botId));
     const t = task.threadId ? this.store.threads.find((x) => x.id === task.threadId) : undefined;
     // A helper's session holds its earlier work too: only what came from this work's brief on is this work's.
     const from = t ? (this.fromBrief(task, t) ?? Infinity) : 0;
@@ -653,23 +983,30 @@ export class Bots {
     const group = task.groupId ? this.store.botGroups.find((g) => g.id === task.groupId) : undefined;
     const chatId = task.groupId ? (group && !group.ended ? group.threadId : undefined) : b && !b.retired ? b.threadId : undefined;
     if (chatId && this.store.threads.some((x) => x.id === chatId)) {
-      const id = `res_${task.id}`;
+      // Tried again after it got stuck, how it went now is a row of its own.
+      const id = `res_${task.id}${task.again ? `_${task.again}` : ""}`;
+      const stuck = this.stuck.said(task.id);
       const had = this.store.timeline(chatId).find((x) => x.id === id);
       if (!had) {
         const files = filesOf(items);
-        const text = said ?? (how === "gone" ? "Its session was deleted before it ended." : lastWords(items));
+        const text = said ?? stuck ?? (how === "gone" ? "Its session was deleted before it ended." : lastWords(items));
         const chat = this.store.thread(chatId);
-        this.store.putItem(chatId, { kind: "result", id, turn: chat.turns, at: Date.now(), taskId: task.id, title: task.title, state: how, text, ...(files ? { files } : {}), ...(task.helper ? { helper: true as const } : {}) });
+        const facts = how === "done" && !said ? doneFacts(items, { brief: task.brief, words: text, changed: files?.count ?? 0, reads: t?.work?.reads || b?.limit === "reads" }) : [];
+        this.store.putItem(chatId, { kind: "result", id, turn: chat.turns, at: Date.now(), taskId: task.id, title: task.title, state: how, text, ...(files ? { files } : {}), ...(facts.length ? { facts } : {}), ...(stuck ? { stuck: true as const } : {}), ...(task.helper ? { helper: true as const } : {}) });
       }
     }
+    if (how === "done" && !task.helper) this.stuck.settle(task.botId);
     const now = this.store.botTasks.find((x) => x.id === task.id) ?? task;
-    const { after: _a, held: _h, ...rest } = now;
+    const { after: _a, held: _h, ask: _q, making: _m, ...rest } = now;
     this.store.putTask({ ...rest, state: how, endedAt: now.endedAt ?? Date.now() });
     // A group's work is heard by the group's lead as it is now, whichever bot did it.
     if (task.groupId) {
       this.groups.planEnded(now);
       if (group && !group.ended) this.deliver(this.store.botGroup(group.id).leadId);
-    } else if (b) this.deliver(b.id);
+    } else {
+      if (task.planIn) this.plans.pieceEnded(now);
+      if (b) this.deliver(b.id);
+    }
   }
 
   /**
@@ -682,7 +1019,8 @@ export class Bots {
   deliver(botId: string, again = false) {
     const b = this.store.bots.find((x) => x.id === botId);
     // A bot that moved away is the other computer's to give turns to; nothing new starts while the engine goes down.
-    if (!b || b.paused || b.retired || b.lives || this.draining) return false;
+    if (!b || b.paused || b.retired || b.lives || this.draining || this.pause.holds(b.id)) return false;
+    if (this.asks.unsettled(b.id)) return false;
     // One turn at a time for each bot: what came back waits while the bot speaks in any chat of its own (its own, the groups
     // it leads, its seats), and its own chat goes before its groups'. The person's message never waits for this.
     if ([b.threadId, ...this.groups.chatsOf(b.id)].some((id) => this.runtime.isRunning(id))) return false;
@@ -691,6 +1029,9 @@ export class Bots {
     if (this.deliverIn(b, b.threadId, again)) return true;
     // Then a routine's or a wait's run, in its own chat, before group work.
     if (this.wakes.give(b)) return true;
+    // Then what other bots wrote to it, or answered.
+    if (this.asks.wake(b.id, again)) return true;
+    if (!this.groupsOn) return false;
     // In a group it leads: what came back, then answers and asks; in one it doesn't, answers and asks in its seat.
     for (const g of this.groups.ofLead(b.id)) if (g.state !== "held" && (this.deliverIn(b, g.threadId, again, g) || this.groups.wake(b.id, g, again))) return true;
     for (const g of this.groups.memberOf(b.id)) if (this.groups.wake(b.id, g, again)) return true;
@@ -717,13 +1058,41 @@ export class Bots {
     const botId = b.id;
     const chat = this.store.threads.find((t) => t.id === chatId);
     if (!chat) return false;
-    if (!again && (chat.status === "error" || chat.status === "limited")) return false;
-    const waiting = this.store.timeline(chatId).filter((x): x is Result => x.kind === "result" && !x.heard);
-    if (!waiting.length) return false;
+    // After a turn that failed only what another bot's message waits on is tried, so one failure there doesn't hold up a chain.
+    const failed = !again && chat.status === "error";
+    if (!again && (chat.status === "limited" || (failed && group))) return false;
+    const batch = this.batchIn(this.store.timeline(chatId).filter((x): x is Result => x.kind === "result" && !x.heard), Boolean(group), failed);
+    if (!batch) return false;
+    const { list: waiting, plan, ask, chain } = batch;
     const words = { tasks: this.store.botTasks, projectName: (id: string) => this.store.projects.find((p) => p.id === id)?.name };
     const prompt = group
       ? groupResultPrompt(waiting, { ...words, name: this.namer(chatId), holdsLanded: (id) => this.groups.holdsLanded(this.store.botTasks.find((x) => x.id === id)), earlier: this.groups.earlier(group.id, waiting.map((r) => r.taskId)), who: (id) => this.groups.whoDid(id) })
-      : resultPrompt(waiting, words);
+      : plan
+        ? planResultPrompt(waiting, { ...words, name: this.namer(chatId), who: (id) => this.plans.whoDid(id), more: this.plans.stillOut(plan) })
+        : resultPrompt(waiting, { ...words, ...(ask ? { owes: this.asks.owesFor(ask, waiting.length) } : {}) });
+    const ends = (end: { turn: number; status: string } | null) => {
+      // In a group chat, a turn cut by the group's Stop or by a hand-over to a new lead heard nothing: what it carried is given
+      // again (after Go on, or to the new lead) whatever it said before it was cut.
+      // So did one of a plan's cut by the chat's Stop, or one hearing work started to answer another bot, whichever way it was cut.
+      // The person's own Stop is not such a cut: they saw it come.
+      this.hearing.delete(chatId);
+      if (chain) for (const r of waiting) this.marksHearing(r.taskId, undefined);
+      const cut = Boolean(group && end?.status === "stopped") || Boolean((plan || chain) && this.asks.cutShort(chatId, end)) || Boolean(ask && this.asks.workHeardEnd(ask.id, chatId, end));
+      if (end && !cut && end.status !== "error" && end.status !== "limited") return;
+      if (!this.store.threads.some((t) => t.id === chatId)) return;
+      const items = this.store.timeline(chatId);
+      // It wrote or did something: the model had them, so they are never given twice.
+      if (end && !cut && items.some((x) => x.turn === end.turn && ((x.kind === "text" && x.text.trim()) || x.kind === "tool"))) return;
+      for (const r of waiting) {
+        const now = items.find((x) => x.id === r.id);
+        if (now?.kind !== "result" || !now.heard) continue;
+        const { heard: _h, ...back } = now;
+        this.store.putItem(chatId, back);
+      }
+      // The chat's lead now (a new one after a hand-over) hears them once the chat is free; a held group waits for Go on.
+      const lead = cut ? this.store.threads.find((t) => t.id === chatId)?.bot : undefined;
+      if (lead) this.deliver(lead);
+    };
     return this.runtime.wakeBot(chatId, {
       prompt,
       from: { kind: "wake", botId, why: "result", taskId: waiting[0].taskId },
@@ -738,27 +1107,75 @@ export class Bots {
         }
         // Each result given to the lead is one message between bots in its group.
         if (group && given) this.groups.between(group.id, given);
+        // So is each of a plan's, in the lead's chat.
+        if (plan) (this.hearing.set(chatId, plan.id), this.asks.between(plan.botId, given));
+        if (ask) this.asks.workHeard(ask.id, chatId);
+        // Work of a chain: the turn that hears it goes on with that chain.
+        if (chain) for (const r of waiting) this.marksHearing(r.taskId, `${chatId}:${this.store.thread(chatId).turns + 1}`);
+        if (plan || ask || chain) this.asks.settling(botId);
       },
       ended: (end) => {
-        // In a group chat, a turn cut by the group's Stop or by a hand-over to a new lead heard nothing: what it carried is given
-        // again (after Go on, or to the new lead) whatever it said before it was cut.
-        const cut = Boolean(group && end?.status === "stopped");
-        if (end && !cut && end.status !== "error" && end.status !== "limited") return;
-        if (!this.store.threads.some((t) => t.id === chatId)) return;
-        const items = this.store.timeline(chatId);
-        // It wrote or did something: the model had them, so they are never given twice.
-        if (end && !cut && items.some((x) => x.turn === end.turn && ((x.kind === "text" && x.text.trim()) || x.kind === "tool"))) return;
-        for (const r of waiting) {
-          const now = items.find((x) => x.id === r.id);
-          if (now?.kind !== "result" || !now.heard) continue;
-          const { heard: _h, ...back } = now;
-          this.store.putItem(chatId, back);
-        }
-        // The chat's lead now (a new one after a hand-over) hears them once the chat is free; a held group waits for Go on.
-        const lead = cut ? this.store.threads.find((t) => t.id === chatId)?.bot : undefined;
-        if (lead) this.deliver(lead);
+        if (plan || ask || chain) this.asks.settled(botId, chatId, end, () => ends(end));
+        else ends(end);
       },
     });
+  }
+  /** Marks the turn that hears how a piece of a chain ended (BotTask.hearing), or that none does. */
+  private marksHearing(taskId: string, turn: string | undefined) {
+    const task = this.store.botTasks.find((x) => x.id === taskId);
+    if (!task) return;
+    const { hearing: _h, ...rest } = task;
+    this.store.putTask(turn ? { ...rest, hearing: turn } : rest);
+  }
+
+  /** What Pause all holds of a bot, where this engine has it (bot-pause.ts): nothing of it goes by itself then, a plan's or a message's either. */
+  holdsBot(botId: string | undefined): boolean {
+    const pause = (this as unknown as { pause?: { holds?(id: string): boolean } }).pause;
+    return botId !== undefined && Boolean(pause?.holds?.(botId));
+  }
+  /** Whether all bots are paused: the person's presses that would start work say so. */
+  allPaused(): boolean {
+    return Boolean((this as unknown as { pause?: { on?: boolean } }).pause?.on);
+  }
+  /** Whether a Stop, or the count, in some bot's chat holds the work of a session: then only Go on there carries it on, whatever else would (bot-pause.ts, Resume). */
+  stopHolds(t: Pick<Thread, "id" | "work">): boolean {
+    const task = t.work && this.store.botTasks.find((x) => x.id === t.work!.taskId && x.threadId === t.id);
+    return Boolean(task && !this.asks.mayStart(task));
+  }
+  /**
+    Whether a chat's running turn is one whose words or work are given again when it is cut (a message, an answer, a plan's results):
+    Pause all doesn't carry such a turn on as well, or it would answer twice.
+  */
+  givesAgain(chatId: string): boolean {
+    return !this.runtime.personSpoke(chatId) && (this.hearing.has(chatId) || this.asks.turnWas(chatId, this.store.threads.find((t) => t.id === chatId)?.turns));
+  }
+
+  /** Whether a bot's own chat now hears what came back from a plan of its (bot-asks.ts stop). */
+  hearsPlan(chatId: string) {
+    return this.hearing.has(chatId);
+  }
+
+  /**
+    Which of the results waiting in a chat one turn hears: a group's, all of them. In a bot's own chat, those of its own work
+    first; then those of work it started to answer another bot's message, whose words are that answer, while that chain isn't
+    stopped; then those of work it started in a chain, by chain; then a plan's, together (bot-plan.ts ready). `failed`: its last
+    turn failed, so only what another bot waits on is tried.
+  */
+  private batchIn(waiting: Result[], group: boolean, failed = false): { list: Result[]; plan?: BotPlan; ask?: BotAsk; chain?: NonNullable<BotTask["chain"]> } | undefined {
+    if (group) return waiting.length ? { list: waiting } : undefined;
+    const task = (r: Result) => this.store.botTasks.find((x) => x.id === r.taskId);
+    const own = waiting.filter((r) => !this.plans.planOf(task(r) ?? {}) && !this.asks.waitsOn(task(r)) && !task(r)?.chain);
+    if (own.length && !failed) return { list: own };
+    for (const r of waiting) {
+      const ask = this.asks.waitsOn(task(r));
+      if (ask && !this.asks.held(ask.origin)) return { list: waiting.filter((x) => task(x)?.askId === ask.id), ask };
+    }
+    if (failed) return undefined;
+    for (const r of waiting) {
+      const chain = this.asks.waitsOn(task(r)) ? undefined : task(r)?.chain;
+      if (chain && !this.asks.held(chain.origin)) return { list: waiting.filter((x) => !this.asks.waitsOn(task(x)) && task(x)?.chain?.origin === chain.origin && Boolean(task(x)?.chain?.woke) === Boolean(chain.woke)), chain };
+    }
+    return this.plans.ready(waiting);
   }
 
   /** api.ts calls this before it deletes a session: work of a bot's there goes as `gone`, not ended on the way. */
@@ -835,23 +1252,82 @@ export class Bots {
     for (const b of store.bots.filter((x) => x.retired && !store.threads.some((t) => t.work?.botId === x.id))) this.forgetBot(b.id);
     // Group chats as they were: a chat whose group never came to be goes, a group whose lead is gone ends, a started plan has its work.
     this.groups.engineStarted();
+    // A plan started before the engine stopped has its work, and messages between bots cut mid-turn are asked or heard again.
+    this.plans.engineStarted();
+    this.asks.engineStarted();
+    // Paused as the engine stopped, and so still: work stays held (bot-pause.ts).
+    this.pause.started();
     for (const task of store.botTasks.filter((x) => x.state === "working")) {
       const t = task.threadId ? store.threads.find((x) => x.id === task.threadId) : undefined;
-      if (!t) this.end(task, "gone");
+      // Its session was never made: the engine stopped while its copy was being set up. It goes back in line and starts afresh.
+      if (!t && task.making) {
+        const { threadId: _t, startedAt: _s, held: _h, making: _m, ...rest } = task;
+        store.putTask({ ...rest, state: "line" });
+      } else if (!t) this.end(task, "gone");
       // Work its group's Stop holds stays held: Go on carries it on.
       else if (task.held) continue;
+      // With groups off nothing carries a group's work on: it ends as its session stands, or as stopped, and never says it works.
+      else if (task.groupId && !this.groupsOn) {
+        this.endIfOver(task);
+        const now = store.botTasks.find((x) => x.id === task.id);
+        if (now?.state === "working") this.end(now, "stopped", OFF_ENDED);
+      }
       else if (!this.briefed(t, task.id)) void this.brief(task.id).catch((e) => console.error("[bots] brief", e));
       else this.endIfOver(task);
     }
+    // Stuck turns are looked at from the runtime's own beat, after a sleep is taken off their silence.
+    this.runtime.onBeat = (now) => this.stuck.look(now);
+    // No wake starts while there is no internet (runtime.ts wakeBot): what waited for it is given as it is back.
+    this.runtime.onLine = () => {
+      for (const b of [...this.store.bots]) this.deliver(b.id);
+    };
+    clearInterval(this.beating);
+    this.beating = setInterval(() => this.backup.lookAll(), 60_000);
+    this.beating.unref?.();
     // Runs cut by the restart are marked, missed ones joined or skipped, and the schedule ticks (bot-wakes.ts).
     this.wakes.start();
     for (const b of store.bots) {
       if (b.retired || b.lives) continue;
-      // Made, then stopped before its first turn: it still asks for its job.
-      if (!b.job && !b.paused && !store.timeline(b.threadId).length) this.hello(b);
-      else this.deliver(b.id, true);
+      // One made and stopped before its first turn stays quiet: a hello costs plan usage, so only the person's press starts it (sayHello).
+      this.deliver(b.id, true);
     }
     this.pump();
+  }
+
+  /**
+    A turn in its own chat ended: words of the bot's that say its work is landed, while nothing of it is, get that said beside them
+    (bot-done.ts), once a turn. No turn starts for it: the bot is told with its next one, or when the person has it look again.
+  */
+  private landed(t: Thread) {
+    const b = this.store.bots.find((x) => x.id === t.bot);
+    if (!b || t.room !== undefined || t.seat !== undefined || t.status !== "done" || t.stopped) return;
+    const items = this.store.timeline(t.id).filter((x) => x.turn === t.turns);
+    if (items.some((x) => x.kind === "botfacts") || !items.some((x) => x.kind === "text")) return;
+    const facts = landedFacts(items.flatMap((x) => (x.kind === "text" ? [x.text] : [])).join("\n"), b, this.store.botTasks);
+    if (!facts.length) return;
+    const work = this.store.botTasks.findLast((x) => x.botId === b.id && x.threadId);
+    this.store.putItem(t.id, { kind: "botfacts", id: uid("it"), turn: t.turns, at: Date.now(), facts, ...(work?.threadId ? { threadId: work.threadId } : {}) });
+    this.untold.set(t.id, facts);
+  }
+  /** Facts put beside a bot's words that it hasn't been given yet, by chat: they go with its next turn. */
+  private untold = new Map<string, string[]>();
+  private factsFor(threadId: string) {
+    const facts = this.untold.get(threadId);
+    this.untold.delete(threadId);
+    return facts ? `(From Liner Code, about your last message. ${factsWords(facts)})` : undefined;
+  }
+  /** bots.lookAgain: the person has the bot look again at what it said, with the facts beside it. One turn, in its own chat. */
+  lookAgain(p: { botId: string; item: string }): null {
+    const b = this.live(p.botId);
+    if (this.pause.on) throw new Error("All bots are paused. Resume them first.");
+    if (b.paused) throw new Error(`${b.name} is paused. Turn it on first.`);
+    const it = this.store.timeline(b.threadId).find((x) => x.id === p.item);
+    const facts = it?.kind === "botfacts" || it?.kind === "result" ? it.facts : undefined;
+    if (!it || !facts?.length) throw new Error("There's nothing to look at again there.");
+    if (!this.runtime.wakeBot(b.threadId, { prompt: lookAgainWords(facts), from: { kind: "wake", botId: b.id, why: "hello" } })) throw new Error(this.runtime.net?.now ? "There's no internet. Try again when it's back." : `${b.name} is busy, or waits for you. Try again in a moment.`);
+    this.untold.delete(b.threadId);
+    if (it.kind === "botfacts") this.store.putItem(b.threadId, { ...it, asked: true });
+    return null;
   }
 
   /** bots.stopTask: work in line comes out of it; work going is stopped, and ends as stopped. */
@@ -860,6 +1336,7 @@ export class Bots {
     if (!task) throw new Error("There's no such work.");
     this.here(task.botId);
     if (isEnd(task.state)) return task;
+    if (task.held && !task.groupId) this.store.putTask({ ...task, held: undefined });
     if (task.state === "line") {
       this.end(task, "stopped", "You took it out of the line before it started.");
       this.pump(task.botId);
@@ -873,7 +1350,7 @@ export class Bots {
 
   /* Land. */
 
-  private async landFacts(taskId: string): Promise<{ task: BotTask; t?: Thread; project?: Project; files: number; added: number; removed: number; onto?: string; can: boolean; why?: string }> {
+  private async landFacts(taskId: string): Promise<{ task: BotTask; t?: Thread; project?: Project; files: number; added: number; removed: number; onto?: string; can: boolean; why?: string; needs?: string; note?: string }> {
     const task = this.store.botTasks.find((x) => x.id === taskId);
     if (!task) throw new Error("There's no such work.");
     const t = task.threadId ? this.store.threads.find((x) => x.id === task.threadId) : undefined;
@@ -881,6 +1358,8 @@ export class Bots {
     const no = (why: string, more: Partial<{ files: number; added: number; removed: number; onto: string }> = {}) => ({ files: 0, added: 0, removed: 0, ...more, can: false, why });
     // Work done before the bot moved here: its session stayed on the computer it came from.
     if (task.on && !t) return { task, ...no(`Its session stayed on ${task.on}, so it lands there.`) };
+    // Its copy holds the change it read, which is another session's to land.
+    if (task.reads) return { task, ...(t ? { t } : {}), ...(project ? { project } : {}), ...no("It only read, so there is nothing to land.") };
     if (!t || !project) return { task, ...no("Its session is gone, so there is nothing to land.") };
     if (!t.worktree) return { task, t, project, ...no("It works in your folder already, so there is nothing to land.") };
     const copy = t.worktree.path;
@@ -924,7 +1403,9 @@ export class Bots {
     if (sub) return { task, t, project, ...facts, can: false, why: subWords(sub) };
     const mine = await untrackedIn(project.path, await arriving(root, base, this.env), this.env);
     if (mine) return { task, t, project, ...facts, can: false, why: replaceWords("Your folder", mine) };
-    return { task, t, project, ...facts, can: true };
+    // Last, so it is the only thing in the way when it says so.
+    const read = await this.heldByRead(task, project);
+    return { task, t, project, ...facts, can: !read.why, ...read };
   }
 
   /**
@@ -939,8 +1420,8 @@ export class Bots {
 
   /** bots.landing: what landing would put in your folder (on a server, push to the project's remote), and whether it can now. */
   async landing(p: { taskId: string }) {
-    const { files, added, removed, can, why, onto } = this.server ? await this.pushFacts(p.taskId) : await this.landFacts(p.taskId);
-    return { files, added, removed, ...(onto ? { onto } : {}), can, ...(why ? { why } : {}) };
+    const { files, added, removed, can, why, onto, needs, note } = this.server ? await this.pushFacts(p.taskId) : await this.landFacts(p.taskId);
+    return { files, added, removed, ...(onto ? { onto } : {}), can, ...(why ? { why } : {}), ...(needs ? { needs } : {}), ...(note ? { note } : {}) };
   }
 
   /**
@@ -958,16 +1439,11 @@ export class Bots {
     const root = t.worktree!.root ?? copy;
     this.landingNow.add(task.id);
     try {
-      const git = (cwd: string, args: string[]) => run("git", [...NO_HOOKS, ...args], { cwd, env: { ...this.env, GIT_TERMINAL_PROMPT: "0" }, input: "", timeout: 120_000 });
+      const git = (cwd: string, args: string[]) => run("git", [...NO_HOOKS, ...args], { cwd, env: { ...this.env, GIT_TERMINAL_PROMPT: "0" }, input: "", timeout: 120_000, git: "land" });
       // Asked again before the commit, so a copy that left its branch since the check is left as it was too.
       const left = await this.offBranch(root, t.worktree!.branch);
       if (left) throw new Error(left);
-      const st = await git(root, ["status", "--porcelain"]);
-      if (st.code === 0 && st.stdout.trim()) {
-        await git(root, ["add", "-A"]);
-        const c = await git(root, ["commit", "--no-verify", "-m", task.title]);
-        if (c.code !== 0) throw new Error(`Its copy's changes couldn't be committed: ${(c.stderr || c.stdout).trim().split("\n").slice(-2).join(" ")}`);
-      }
+      await this.commitCopy(task, (args) => git(root, args));
       const sha = (await git(root, ["rev-parse", "--short", "HEAD"])).stdout.trim();
       // Looked at again as committed: what the merge would bring is what counts now.
       const head = (await git(project.path, ["rev-parse", "HEAD"])).stdout.trim();
@@ -993,6 +1469,8 @@ export class Bots {
       }
       // Its turns are committed now, as git.commit marks them.
       for (const it of this.store.timeline(t.id)) if (it.kind === "checkpoint" && !it.reverted && !it.committed) this.store.putItem(t.id, { ...it, files: [...it.files, ...(it.done ?? [])], done: undefined, committed: sha });
+      // Nothing of it waits for you any more: the lists and a plan's Ready to land card read this.
+      this.store.patchThread(t.id, { toReview: 0 });
       // All the copy had landed: a group's helper's earlier work in the same session is landed with it.
       const landed = { at: Date.now(), files: f.files, ...(f.onto ? { onto: f.onto } : {}) };
       for (const other of this.store.botTasks.filter((x) => x.id === task.id || (x.threadId === t.id && x.helper && task.helper))) this.store.putTask({ ...other, landed });
@@ -1007,13 +1485,14 @@ export class Bots {
     remote under the same name. Nothing is written into the project's folder there, which isn't the person's: so the folder's
     own guards don't apply, and the remote's default branch is never pushed to.
   */
-  private async pushFacts(taskId: string): Promise<{ task: BotTask; t?: Thread; project?: Project; files: number; added: number; removed: number; onto?: string; origin?: string; can: boolean; why?: string }> {
+  private async pushFacts(taskId: string): Promise<{ task: BotTask; t?: Thread; project?: Project; files: number; added: number; removed: number; onto?: string; origin?: string; can: boolean; why?: string; needs?: string; note?: string }> {
     const task = this.store.botTasks.find((x) => x.id === taskId);
     if (!task) throw new Error("There's no such work.");
     const t = task.threadId ? this.store.threads.find((x) => x.id === task.threadId) : undefined;
     const project = this.store.projects.find((x) => x.id === task.projectId);
     const no = (why: string, more: Partial<{ files: number; added: number; removed: number; onto: string }> = {}) => ({ files: 0, added: 0, removed: 0, ...more, can: false, why });
     if (task.on && !t) return { task, ...no(`Its session stayed on ${task.on}, so it lands there.`) };
+    if (task.reads) return { task, ...(t ? { t } : {}), ...(project ? { project } : {}), ...no("It only read, so there is nothing to push.") };
     if (!t || !project) return { task, ...no("Its session is gone, so there is nothing to push.") };
     if (!t.worktree) return { task, t, project, ...no("It works in the project's folder itself, so it has no branch of its own to push.") };
     const root = t.worktree.root ?? t.worktree.path;
@@ -1052,7 +1531,8 @@ export class Bots {
     if (left) return { task, t, project, ...facts, can: false, why: left };
     const sub = await submoduleMoved(root, base, this.env);
     if (sub) return { task, t, project, ...facts, can: false, why: subWords(sub) };
-    return { task, t, project, ...facts, can: true };
+    const read = await this.heldByRead(task, project);
+    return { task, t, project, ...facts, can: !read.why, ...read };
   }
 
   /**
@@ -1070,21 +1550,17 @@ export class Bots {
     this.landingNow.add(task.id);
     try {
       const env = { ...this.env, GIT_TERMINAL_PROMPT: "0", GIT_SSH_COMMAND: this.env.GIT_SSH_COMMAND || "ssh -o BatchMode=yes" };
-      const git = (args: string[]) => run("git", [...NO_HOOKS, ...args], { cwd: root, env, input: "", timeout: 120_000 });
+      const git = (args: string[]) => run("git", [...NO_HOOKS, ...args], { cwd: root, env, input: "", timeout: 120_000, git: "land" });
       const left = await this.offBranch(root, branch);
       if (left) throw new Error(left);
-      const st = await git(["status", "--porcelain"]);
-      if (st.code === 0 && st.stdout.trim()) {
-        await git(["add", "-A"]);
-        const c = await git(["commit", "--no-verify", "-m", task.title]);
-        if (c.code !== 0) throw new Error(`Its copy's changes couldn't be committed: ${(c.stderr || c.stdout).trim().split("\n").slice(-2).join(" ")}`);
-      }
+      await this.commitCopy(task, git);
       const sha = (await git(["rev-parse", "--short", "HEAD"])).stdout.trim();
       // The whole commit pushed, kept with the task: Land here takes that commit and nothing anyone pushed after it.
       const full = (await git(["rev-parse", "HEAD"])).stdout.trim();
       const pushed = await git(["push", "--no-verify", "origin", `${branch}:refs/heads/${branch}`]);
       if (pushed.code !== 0) throw new Error(pushRefused(`${pushed.stderr}\n${pushed.stdout}`, branch));
       for (const it of this.store.timeline(t.id)) if (it.kind === "checkpoint" && !it.reverted && !it.committed) this.store.putItem(t.id, { ...it, files: [...it.files, ...(it.done ?? [])], done: undefined, committed: sha });
+      this.store.patchThread(t.id, { toReview: 0 });
       const mark = { at: Date.now(), branch, origin: f.origin!, files: f.files, sha: full };
       for (const other of this.store.botTasks.filter((x) => x.id === task.id || (x.threadId === t.id && x.helper && task.helper))) this.store.putTask({ ...other, pushed: mark });
       return { files: f.files, onto: branch };
@@ -1106,6 +1582,7 @@ export class Bots {
       // A group chat has the group's tools and bot_ask, and none of the six that start work or change the bot's job or memory.
       // A seat in a group only asks and reads where the work stands.
       const group = tool === "group_plan" || tool === "group_status" || tool === "group_ask";
+      if (!this.groupsOn && (group || (chat.room ?? chat.seat) !== undefined)) return fail(GROUPS_OFF);
       if (chat.seat !== undefined) {
         if (tool === "group_ask" || tool === "group_status") return this.groups.call(chat, tool, args);
         return fail(`${tool} isn't used here: in a group you only talk, and can ask another bot (group_ask) or see where the work stands (group_status).`);
@@ -1114,9 +1591,17 @@ export class Bots {
         if (group) return this.groups.call(chat, tool, args);
         if (tool !== "bot_ask") return fail(`${tool} isn't used in a group chat: work starts from a plan the person starts (group_plan).`);
       } else if (group) return fail(`${tool} is only for a group chat.`);
+      // A turn that goes towards answering another bot is read by that bot, not the person: nothing in it asks them, offers them
+      // something, or keeps in memory what another bot said.
+      const answering = chat.room === undefined ? this.asks.answeringIn(chat) : undefined;
+      if (answering && !["bot_message", "bot_work", "bot_status", "bot_job", "bot_forget"].includes(tool)) return fail(`${tool} isn't used while you answer ${this.asks.nameOf(answering.from)}: this turn's last words go to it, not to the person. If only the person can settle it, say so in your answer, ending with a line that starts "Unblock:".`);
       switch (tool) {
+        case "bot_message":
+          return this.asks.message(chat, args);
+        case "bot_plan":
+          return this.plans.plan(chat, args);
         case "bot_work":
-          return await this.work(b, args);
+          return await this.work(b, args, answering, chat.room === undefined ? this.asks.chainIn(chat) : undefined);
         case "bot_status":
           return text(this.status(b));
         case "bot_job": {
@@ -1131,8 +1616,13 @@ export class Bots {
         }
         case "bot_remember": {
           const spoke = this.runtime.personSpoke(threadId);
+          if (!spoke && b.remembers === false) return fail(REMEMBER_ASKED);
+          const first = args.personal === true ? this.kit.askFirst(chat, b, String(args.fact ?? "")) : undefined;
+          if (first) return first;
           const heard = this.store.timeline(threadId).findLast((x): x is Result => x.kind === "result" && Boolean(x.heard));
-          const r = addBotLine(this.store.home, b.id, { text: String(args.fact ?? ""), by: spoke ? "you" : "work", ...(!spoke && heard ? { from: heard.title } : {}) }, "bot");
+          // A turn that hears another bot's answer learned it there, not from work.
+          const told = spoke ? undefined : this.asks.toldBy(chat);
+          const r = addBotLine(this.store.home, b.id, { text: String(args.fact ?? ""), by: spoke ? "you" : "work", ...(!spoke && (told || heard) ? { from: told ? `${told}'s answer` : heard!.title } : {}) }, "bot");
           if (!r.added || !r.line || !r.change) return text("You remember that already.");
           this.store.putItem(threadId, { kind: "botchange", id: uid("it"), turn: chat.turns, at: Date.now(), what: "memory", op: "add", text: r.line.text, change: r.change.id });
           this.store.putBot({ ...this.store.bot(b.id), memoryAt: Date.now() });
@@ -1142,7 +1632,8 @@ export class Bots {
           if (!this.runtime.personSpoke(threadId)) return fail("Only the person can ask you to forget something. Nothing changed.");
           const words = String(args.fact ?? "").trim().toLowerCase();
           if (!words) return fail("Say which line to forget, in its words.");
-          const lines = botMemory(this.store.home, b.id).lines;
+          // Its words came with every known value out (agent-tools.ts call): its memory is looked through the same way, so a no tells nothing of one.
+          const lines = botMemory(this.store.home, b.id).lines.map((l) => ({ ...l, text: this.runtime.vault?.hider.text(l.text, true) ?? l.text }));
           const exact = lines.filter((l) => l.text.toLowerCase() === words);
           const hits = exact.length ? exact : lines.filter((l) => l.text.toLowerCase().includes(words) || words.includes(l.text.toLowerCase()));
           if (!hits.length) return fail("No line in your memory says that.");
@@ -1152,17 +1643,31 @@ export class Bots {
           this.store.putBot({ ...this.store.bot(b.id), memoryAt: Date.now() });
           return text("Forgotten. The person sees it and can take it back.");
         }
+        case "bot_name":
+        case "bot_propose":
+        case "bot_projects":
+          return await this.main.call(chat, b, tool, args);
         case "bot_routine":
         case "bot_wait":
         case "wake_quiet":
         case "wake_failed":
           return await this.wakes.call(chat, b, tool, args);
+        case "bot_skill":
+        case "bot_suggest":
+        case "bot_file":
+        case "bot_recall":
+          return this.kit.call(chat, b, tool, args);
         case "bot_ask": {
-          const question = String(args.question ?? "").trim();
-          const options = Array.isArray(args.options) ? args.options.map((o) => String(o ?? "").trim()).filter(Boolean) : [];
-          if (!question || question.length > 300) return fail("Ask one question, in a sentence.");
-          if (options.length < 2 || options.length > 4 || options.some((o) => o.length > 80)) return fail("Give two to four short answers to pick from.");
-          this.runtime.leaveQuestion(threadId, [{ question, options: options.map((label) => ({ label })) }]);
+          const also = args.also && typeof args.also === "object" && String((args.also as Record<string, unknown>).question ?? "").trim() ? (args.also as Record<string, unknown>) : undefined;
+          const asked: Question[] = [];
+          for (const a of also ? [args, also] : [args]) {
+            const question = String(a.question ?? "").trim();
+            const options = Array.isArray(a.options) ? a.options.map((o) => String(o ?? "").trim()).filter(Boolean) : [];
+            if (!question || question.length > 300 || asked.some((q) => q.question === question)) return fail("Ask one question, in a sentence.");
+            if (options.length < 2 || options.length > 4 || options.some((o) => o.length > 80)) return fail("Give two to four short answers to pick from.");
+            asked.push({ question, options: options.map((label) => ({ label })) });
+          }
+          this.runtime.leaveQuestion(threadId, asked);
           return text("Asked: the person sees it as a card. Your turn is over: write nothing more, not even that you are waiting. Their answer comes as their next message.");
         }
       }
@@ -1173,12 +1678,12 @@ export class Bots {
   }
 
   /** The person's own projects a bot may work in: not a design, a bot's home, the Demo's, another computer's, or one whose folder is gone. */
-  projects() {
-    return this.store.projects.filter((p) => isOwnProject(p) && !p.missing && !this.api?.elsewhere(p.id));
+  projects(b?: Pick<Bot, "folders">) {
+    return this.store.projects.filter((p) => isOwnProject(p) && !p.missing && !this.api?.elsewhere(p.id) && (!b?.folders || b.folders.includes(p.id)));
   }
 
   /** bot_work: the same name gives the same work; else a new piece, in line, started when its turn comes. */
-  private async work(b: Bot, args: Record<string, unknown>): Promise<McpResult> {
+  private async work(b: Bot, args: Record<string, unknown>, answering?: BotAsk, chain?: Chain): Promise<McpResult> {
     const key = String(args.id ?? "").trim().toLowerCase();
     if (!KEY.test(key)) return { content: [{ type: "text", text: "id is a short name for the work: a-z, 0-9 and -, up to 40 characters." }], isError: true };
     const had = this.store.botTasks.find((x) => x.botId === b.id && x.key === key);
@@ -1188,7 +1693,10 @@ export class Bots {
     if (had) return { content: [{ type: "text", text: `That work is already there, so nothing new started: ${this.line(had)}` }] };
     const going = this.asking.get(`${b.id}:${key}`);
     if (going) return going;
-    const ask = this.newWork(b, key, args);
+    // One message from another bot starts one piece of work at most, whatever it says.
+    const over = this.overOne(answering);
+    if (over) return over;
+    const ask = this.newWork(b, key, args, answering, chain);
     this.asking.set(`${b.id}:${key}`, ask);
     try {
       return await ask;
@@ -1197,20 +1705,31 @@ export class Bots {
     }
   }
 
-  private async newWork(b: Bot, key: string, args: Record<string, unknown>): Promise<McpResult> {
+  /** Why no more work starts for a message that has its one piece already, or nothing. */
+  private overOne(answering: BotAsk | undefined): McpResult | undefined {
+    if (!answering || !this.store.botTasks.some((x) => x.askId === answering.id)) return undefined;
+    return { content: [{ type: "text", text: `You started work to answer ${this.asks.nameOf(answering.from)} already: one message starts one piece at most. Answer with what you have.` }], isError: true };
+  }
+
+  private async newWork(b: Bot, key: string, args: Record<string, unknown>, answering?: BotAsk, chain?: Chain): Promise<McpResult> {
     const fail = (t: string): McpResult => ({ content: [{ type: "text", text: t }], isError: true });
     const title = String(args.title ?? "").replace(/\s+/g, " ").trim();
     const brief = String(args.brief ?? "").trim();
     if (!title || title.length > 80) return fail("title says what the work is, in a few words (80 characters at most).");
     if (brief.length < 10 || brief.length > 8000) return fail("brief says all the session needs, in up to 8,000 characters: it reads nothing else of this chat.");
     const asked = String(args.project ?? "").trim();
-    const mine = this.projects();
+    // Only the projects the person lets it work in (Bot.folders), read again now: they may have changed since it asked where it could.
+    const mine = this.projects(this.store.bot(b.id));
     const project = mine.find((p) => p.id === asked) ?? mine.find((p) => p.name.toLowerCase() === asked.toLowerCase());
+    if (!project && this.projects().some((p) => p.id === asked || p.name.toLowerCase() === asked.toLowerCase())) return fail(`The person hasn't let you work in ${clip(asked, 60)}, so nothing started. Ask them first${b.main ? ", with bot_projects" : ""}.`);
+    const kit = this.kit.forWork(b, args);
+    if (kit.why) return fail(kit.why);
     if (!project) return fail(mine.length ? `There's no project called “${clip(asked, 60)}”. The projects are: ${mine.map((p) => p.name).join(", ")}.` : "The person has no projects yet: ask them to add one in Liner Code first.");
     let inFolder = false;
     if (!(await this.commits(project.path))) {
       // No commits, no copy. A bot that only reads works in the folder as it is; one that may change files asks first.
       if (b.limit === "shows") {
+        if (answering) return fail(`${project.name} has no commits yet, so there is no copy to work in, and only the person can say yes to the folder itself. Say so in your answer to ${this.asks.nameOf(answering.from)}.`);
         const q = this.runtime.askQuestions(b.threadId, [{ question: `${project.name} has no commits yet, so I can't make a copy. Work in the folder itself?`, options: [{ label: "Yes, in the folder" }, { label: "No" }] }]);
         const answer = await q.answer;
         const said = answer ? Object.values(answer)[0] ?? "" : "";
@@ -1223,16 +1742,41 @@ export class Bots {
     }
     const left = inFolder ? 0 : await this.uncommitted(project.path);
     const chat = this.store.thread(b.threadId);
-    const task: BotTask = { id: uid("task"), botId: b.id, key, title, brief, projectId: project.id, state: "line", ...(inFolder ? { inFolder: true } : {}), ...(left ? { left } : {}), createdAt: Date.now() };
+    // Looked at again after the waits above: calls made together would each have found none.
+    const over = this.overOne(answering);
+    if (over) return over;
+    const settled = this.main.settle(this.store.bot(b.id), args.stronger === true);
+    // Asked for a stronger model where none is known to be one (OpenCode's and an endpoint's have no order): it hears that, or it would say a stronger one is at it.
+    const usual = args.stronger === true && !settled.ask && !settled.pick ? " No stronger model than your usual one is known here, so it runs on that one." : "";
+    const task: BotTask = { id: uid("task"), botId: b.id, key, title, brief, projectId: project.id, state: "line", ...(inFolder ? { inFolder: true } : {}), ...(left ? { left } : {}), ...settled, ...(kit.skills ? { skills: kit.skills } : {}), ...(kit.files ? { files: kit.files } : {}), ...(answering ? { askId: answering.id } : {}), ...(chain && (chain.hop || chain.woke) ? { chain: { hop: chain.hop, origin: chain.origin, ...(chain.woke ? { woke: true as const } : {}) } } : {}), createdAt: Date.now() };
     this.store.putTask(task);
     this.store.putItem(b.threadId, { kind: "work", id: `work_${task.id}`, turn: chat.turns, at: Date.now(), taskId: task.id, title, projectId: project.id });
     this.wakes.worked(b.threadId);
     this.pump(b.id);
     const now = this.store.botTasks.find((x) => x.id === task.id) ?? task;
+    if (now.ask) {
+      this.store.emit({ type: "notify", threadId: b.threadId, kind: "waiting", title: `${b.name} needs you`, body: `“${title}” waits for your answer about its model.` });
+      return { content: [{ type: "text", text: `“${title}” ${this.main.waitWords(now)}. ${now.ask.why === "stronger" ? "Say in a sentence why the job needs it" : "Say so in a sentence"} and end your turn: you hear how it ends here.` }] };
+    }
     const where = inFolder ? `in ${project.name}'s own folder` : `in ${project.name}, in a copy of its own`;
     const started = now.state === "working" ? `Started “${title}” ${where}.` : `“${title}” waits in line ${now.after ? now.after.replace(/^After/, "after") : "after your other work"}, ${where}.`;
     const leftWords = left ? ` ${left} ${left === 1 ? "file" : "files"} the person changed and hasn't committed ${left === 1 ? "isn't" : "aren't"} in the copy.` : "";
-    return { content: [{ type: "text", text: `${started}${leftWords} Say so in a sentence and end your turn: you hear how it ends here.` }] };
+    return { content: [{ type: "text", text: `${started}${usual}${leftWords} Say so in a sentence and end your turn: you hear how it ends here${answering ? `, and your answer to ${this.asks.nameOf(answering.from)} goes back then` : ""}.` }] };
+  }
+
+  /** What the lead hears of its plan with its next turn. */
+  private planNote(id: string) {
+    const chat = this.store.threads.find((t) => t.id === id);
+    return chat?.bot !== undefined ? this.plans.noteFor(chat, this.namer(id)) : undefined;
+  }
+  /** Why a piece is held, in words for the bot: whose Stop, or the count of messages between bots. */
+  private heldWords(task: BotTask) {
+    const g = task.groupId ? this.store.botGroups.find((x) => x.id === task.groupId) : undefined;
+    const talk = g ?? this.asks.talkOf(this.asks.holderOf(task) ?? "");
+    const by = talk.heldBy;
+    if (by === "count") return `held: ${g ? GROUP_BETWEEN_MAX : stoppedAt(talk)} messages went between bots, and it waits until the person goes on`;
+    if (by === "you") return g ? "held: the person stopped the group's work, and Go on carries it on" : "held: the person stopped it, and Go on carries it on";
+    return "held for now: it goes on by itself";
   }
 
   /** One piece of work in words, for the bot. */
@@ -1241,7 +1785,9 @@ export class Bots {
     const t = task.threadId ? this.store.threads.find((x) => x.id === task.threadId) : undefined;
     const state =
       task.held && !isEnd(task.state)
-        ? "held: the person stopped the group's work, and Go on carries it on"
+        ? this.heldWords(task)
+        : task.ask && task.state === "line"
+        ? this.main.waitWords(task)
         : task.state === "line"
         ? `waits in line${task.after ? ` (${task.after.replace(/^After/, "after")})` : ""}`
         : task.state === "working"
@@ -1249,8 +1795,8 @@ export class Bots {
             ? "working, and its session waits on the person"
             : t?.status === "limited"
               ? t.limit?.until
-                ? `working, and its session is out of plan until ${clockOf(t.limit.until)}`
-                : "working, and its session is out of plan for now"
+                ? `working, and its session is ${outWords(t.agent)} until ${clockOf(t.limit.until)}`
+                : `working, and its session is ${outWords(t.agent)} for now`
               : "working"
           : task.state === "done"
             ? "done"
@@ -1261,16 +1807,18 @@ export class Bots {
                 : "gone (its session was deleted)";
     const landed = task.landed ? ", landed" : task.state === "done" && !task.inFolder && t?.worktree ? ", not landed" : "";
     const group = task.groupId ? this.store.botGroups.find((g) => g.id === task.groupId) : undefined;
-    const whose = group ? `, ${task.helper ? "the helper's work" : "work"} for the group “${group.name}”` : "";
-    // A group's work has no short name of its own: the person started it, not a tool.
-    return `“${task.title}”${task.groupId ? "" : ` (${task.key})`} in ${project}${whose}: ${state}${landed}.`;
+    const whose = group ? `, ${task.helper ? "the helper's work" : "work"} for the group “${group.name}”` : task.planIn && task.planIn !== task.botId ? `, in ${this.asks.nameOf(task.planIn)}'s plan` : "";
+    // A group's work, and a plan's, has no short name of its own: the person started it, not a tool.
+    return `“${task.title}”${task.groupId || task.planIn ? "" : ` (${task.key})`} in ${project}${whose}: ${state}${landed}.`;
   }
 
   /** bot_status: its work, newest first, and the projects it may work in. */
   private status(b: Bot) {
-    const tasks = this.store.botTasks.filter((x) => x.botId === b.id).sort((x, y) => y.createdAt - x.createdAt).slice(0, 12);
-    const projects = this.projects().map((p) => p.name);
-    return [tasks.length ? `Your work:\n${tasks.map((t) => `- ${this.line(t)}`).join("\n")}` : "You have no work yet.", projects.length ? `The person's projects: ${projects.join(", ")}.` : "The person has no projects yet."].join("\n\n");
+    // With groups off, group work that never ended isn't the bot's to wait for.
+    const tasks = this.store.botTasks.filter((x) => x.botId === b.id && (this.groupsOn || !x.groupId || isEnd(x.state))).sort((x, y) => y.createdAt - x.createdAt).slice(0, 12);
+    const projects = this.projects(b).map((p) => p.name);
+    const others = this.store.bots.filter((x) => !x.retired && x.id !== b.id).map((x) => `- ${x.name}, ${x.limit === "reads" ? "only reads" : "shows the person first"}: ${x.job.trim() ? clip(x.job.trim().replace(/\s+/g, " "), 300) : "no job yet"}${x.lives ? ` (${livesWords(x)})` : x.paused ? " (paused by the person: its work and messages to it wait)" : ""}`);
+    return [tasks.length ? `Your work:\n${tasks.map((t) => `- ${this.line(t)}`).join("\n")}` : "You have no work yet.", projects.length ? `The person's projects${b.folders ? " you may work in" : ""}: ${projects.join(", ")}.` : b.folders && this.projects().length ? "The person hasn't let you work in any project yet." : "The person has no projects yet.", this.plans.status(b.id), this.asks.status(b.id), others.length ? `The person's other bots:\n${others.join("\n")}` : ""].filter(Boolean).join("\n\n");
   }
 }
 

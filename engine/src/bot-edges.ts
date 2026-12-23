@@ -32,7 +32,12 @@ const minutes = (ms: number) => (ms % 60_000 === 0 ? `${ms / 60_000} minute${ms 
 
 /** Watches one turn in `threadId` from now: past `maxMs`, or `quietMs` with nothing said there, it is stopped and named. */
 export function watchTurn(w: Watch): Edges {
-  const later = w.setTimeout ?? setTimeout;
+  // Never what keeps a quitting engine up: a turn the quit cut isn't said to have ended, so nothing calls these off (runtime.ts shutdown).
+  const later = (go: () => void, ms: number) => {
+    const t = (w.setTimeout ?? setTimeout)(go, ms);
+    (t as { unref?: () => void }).unref?.();
+    return t;
+  };
   const cancel = w.clearTimeout ?? clearTimeout;
   let cut: string | undefined;
   let over = false;

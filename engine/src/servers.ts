@@ -27,9 +27,11 @@ import { request, type IncomingHttpHeaders, type IncomingMessage, type ServerRes
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { EngineEvent } from "../../contracts/src/index.ts";
+import { BOT_LIMITS, BOT_NAME_MAX, BOT_SHAPES, BOT_TINTS, type BotFace } from "../../contracts/src/bots.ts";
 import type { SshHost } from "../../contracts/src/computers.ts";
-import { SERVER_SOCKET, SERVER_STEPS, type BotLives, type BotServer, type MoveBundle, type MovePlan, type MoveProject, type MoveState, type MoveStep, type ServerBot, type ServerFacts, type ServerLink, type ServerProblem, type ServerProblemKind, type ServerRun, type ServerStepKey } from "../../contracts/src/servers.ts";
+import { SERVER_SOCKET, SERVER_STEPS, type BotLives, type BotServer, type BotTwice, type MoveBundle, type MoveParts, type MovePlan, type MoveProject, type MoveState, type MoveStep, type ServerBot, type ServerFacts, type ServerLink, type ServerProblem, type ServerProblemKind, type ServerRun, type ServerStepKey } from "../../contracts/src/servers.ts";
 import { writeAtomic } from "./atomic.ts";
+import { checkWhen } from "./bot-wakes.ts";
 import { cleanName } from "./mcp-apps.ts";
 import { BUNDLED, enginePath } from "./paths.ts";
 import { fetchNodeScript, lastLine, okTarget, platformOf, problemOf, RUN_KEPT_MS, saidOf, shq, sshArgs, sshHosts } from "./ssh-env.ts";
@@ -57,7 +59,7 @@ const MOVES_KEPT_MS = 7 * 24 * 3_600_000;
   Each is idempotent by moveId, so a step whose answer was lost is simply asked again.
 */
 export type MoveSide = {
-  plan(p: { botId: string }): MovePlan | Promise<MovePlan>;
+  plan(p: { botId: string; parts?: true; server?: true }): MovePlan | Promise<MovePlan>;
   prepare(p: { projects: MoveProject[] }): { map: Record<string, string>; problems: Record<string, string> } | Promise<{ map: Record<string, string>; problems: Record<string, string> }>;
   out(p: { moveId: string; botIds: string[]; to: { id: string; name: string } }): MoveBundle | Promise<MoveBundle>;
   adopt(p: { moveId: string; bundle: MoveBundle; projects: Record<string, string>; from: { id: string; name: string } }): { adopted: string[] } | Promise<{ adopted: string[] }>;
@@ -65,11 +67,15 @@ export type MoveSide = {
   live(p: { moveId: string }): unknown;
   holds(p: { moveId: string }): { holds: boolean; state?: BotLives["state"] } | Promise<{ holds: boolean; state?: BotLives["state"] }>;
   keep(p: { moveId: string }): unknown;
-  disown(p: { moveId: string; to: { id: string; name: string } }): unknown;
+  disown(p: { moveId: string; to: { id: string; name: string }; bots?: { id: string; epoch: number }[] }): unknown;
+  letGo(p: { moveId: string }): unknown;
 };
 /** This Mac's own half, with Take it back anyway (BotMove.reclaim): the bots live here again with an ownership number above both copies. */
 export type LocalMove = MoveSide & {
-  reclaim(p: { moveId: string; bundle?: MoveBundle; projects: Record<string, string>; from: { id: string; name: string } }): Promise<{ reclaimed: string[] }>;
+  reclaim(p: { moveId: string; bundle?: MoveBundle; projects: Record<string, string>; from: { id: string; name: string }; only?: string[] }): Promise<{ reclaimed: string[] }>;
+  freeze(p: { botId: string; epoch: number; to: { id: string; name: string } }): { frozen: boolean };
+  own(p: { bots: { id: string; above: number }[] }): unknown;
+  remove(p: { ids: string[] }): unknown;
 };
 
 export type ServerPackage = { file: string; version: string; sha256: string };
@@ -86,6 +92,14 @@ export type ServersOptions = {
   livesOn?: (serverId: string) => number;
   /** The ownership number (Bot.epoch) of a bot this Mac holds live, else undefined: a server's word on it with a number no higher is refused. */
   ownEpoch?: (botId: string) => number | undefined;
+  /** The name of another bot here (not `botId`) called `name`, in any case: two of one name can't live on one computer (bot-move.ts adopt). */
+  ownNamed?: (name: string, botId: string) => string | undefined;
+  /** The server a bot of this Mac's moved to and lives on now; undefined for any other. */
+  livesAt?: (botId: string) => string | undefined;
+  /** The ownership number of a bot's record here, frozen or not. */
+  epochOf?: (botId: string) => number | undefined;
+  /** This Mac's records of bots that went to a server, or are on their way there or back. */
+  heldFor?: (serverId: string) => { id: string; name: string }[];
   log?: (line: string) => void;
   now?: () => number;
   /** The first wait before a tunnel is tried again, and the most (doubling between). */
@@ -431,8 +445,73 @@ export function cleanFacts(raw: unknown): ServerFacts | undefined {
   const tools = (Array.isArray(f.tools) ? f.tools : [])
     .filter((t): t is Record<string, unknown> => Boolean(t) && typeof t === "object" && (t.id === "claude" || t.id === "codex"))
     .slice(0, 4)
-    .map((t) => ({ id: t.id as "claude" | "codex", label: str(t.label, 40) || String(t.id), installed: t.installed === true, ...(typeof t.signedIn === "boolean" ? { signedIn: t.signedIn } : {}), ...(typeof t.version === "string" ? { version: str(t.version, 40) } : {}) }));
-  return { host: str(f.host), os: str(f.os), arch: str(f.arch, 40), uptime: num(f.uptime), memTotal: num(f.memTotal), memFree: num(f.memFree), version: str(f.version, 40), zone: str(f.zone, 60), tools, bots: num(f.bots), busy: num(f.busy), ...(f.restarting === true ? { restarting: true } : {}) };
+    .map((t) => ({ id: t.id as "claude" | "codex", label: str(t.label, 40) || String(t.id), installed: t.installed === true, ...(typeof t.signedIn === "boolean" ? { signedIn: t.signedIn } : {}), ...(typeof t.version === "string" ? { version: str(t.version, 40) } : {}), ...(t.key === true ? { key: true as const } : {}) }));
+  return { host: str(f.host), os: str(f.os), arch: str(f.arch, 40), uptime: num(f.uptime), memTotal: num(f.memTotal), memFree: num(f.memFree), version: str(f.version, 40), zone: str(f.zone, 60), tools, bots: num(f.bots), busy: num(f.busy), ...(f.kit === true ? { kit: true as const } : {}), ...(typeof f.room === "number" && Number.isFinite(f.room) && f.room >= 0 ? { room: Math.min(1000, Math.floor(f.room)) } : {}), ...(f.takesKeys === true ? { takesKeys: true as const } : {}), ...(f.restarting === true ? { restarting: true } : {}) };
+}
+
+/** The highest ownership number a server may say: this Mac can still go above it. */
+const MOST_EPOCH = Number.MAX_SAFE_INTEGER - 1000;
+/** The bots a server says live there, as this Mac keeps and shows them: known fields alone, each of its kind, one of each id. */
+export function cleanBots(raw: unknown): ServerBot[] {
+  const id = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(v);
+  const seen = new Set<string>();
+  return (Array.isArray(raw) ? (raw.slice(0, 500) as unknown[]) : []).flatMap((v): ServerBot[] => {
+    const b = v as Record<string, unknown> | null;
+    if (!b || typeof b !== "object" || !id(b.id) || seen.has(b.id)) return [];
+    seen.add(b.id);
+    const f = (b.face ?? {}) as Partial<BotFace>;
+    const known = (BOT_SHAPES as readonly unknown[]).includes(f.shape) && (BOT_TINTS as readonly unknown[]).includes(f.tint);
+    return [
+      {
+        id: b.id,
+        name: cleanName(b.name, "A bot").slice(0, BOT_NAME_MAX),
+        face: known ? { shape: f.shape!, tint: f.tint! } : { shape: BOT_SHAPES[0], tint: BOT_TINTS[0] },
+        now: (["idle", "working", "needs", "waking", "paused"] as const).find((n) => n === b.now) ?? "idle",
+        groupIds: (Array.isArray(b.groupIds) ? b.groupIds : []).filter(id).slice(0, 50),
+        ...(typeof b.epoch === "number" && b.epoch >= 0 ? { epoch: Math.min(Math.floor(b.epoch), MOST_EPOCH) } : {}),
+        ...(id(b.threadId) ? { threadId: b.threadId } : {}),
+        ...(typeof b.at === "number" && Number.isFinite(b.at) && b.at > 0 ? { at: b.at } : {}),
+        ...(b.unread === true ? { unread: true as const } : {}),
+      },
+    ];
+  });
+}
+
+/**
+  Each bot whole as a server says it (MovePlan.parts), its fields taken one by one for the review of Import bots, or nothing when
+  any of it isn't what it should be or doesn't belong to the plan: the review then shows what the plan alone says.
+*/
+export function cleanParts(raw: unknown, botIds: readonly string[]): MoveParts[] | undefined {
+  try {
+    if (!Array.isArray(raw) || raw.length !== botIds.length) return undefined;
+    const str = (v: unknown, n: number) => {
+      if (typeof v !== "string" || v.length > n) throw new Error("not words of that length");
+      return v;
+    };
+    const list = (v: unknown, n: number) => {
+      if (!Array.isArray(v) || v.length > n) throw new Error("not a list of that length");
+      return v as Record<string, unknown>[];
+    };
+    const out = raw.map((r: Record<string, unknown>): MoveParts => {
+      if (!Object.hasOwn(BOT_LIMITS, String(r.limit))) throw new Error("not a limit");
+      return {
+        id: str(r.id, 80),
+        agent: str(r.agent, 300),
+        job: str(r.job, 100_000),
+        limit: r.limit as MoveParts["limit"],
+        ...(r.talk === "detailed" ? { talk: "detailed" as const } : {}),
+        ...(r.quick !== undefined ? { quick: list(r.quick, 20).map((q) => str(q, 400)) } : {}),
+        skills: list(r.skills, 200).map((s) => ({ name: str(s.name, 400), when: str(s.when, 1000), text: str(s.text, 100_000) })),
+        memory: list(r.memory, 1000).map((m) => str(m, 10_000)),
+        // A time that passed is a missed one, not a wrong one, as adopt reads it.
+        routines: list(r.routines, 500).map((x) => ({ title: str(x.title, 1000), what: str(x.what, 100_000), when: checkWhen(x.when, 0), on: x.on === true })),
+        files: list(r.files, 500).map((f) => ({ name: str(f.name, 400), size: Number(f.size) || 0 })),
+      };
+    });
+    return new Set(out.map((x) => x.id)).size === botIds.length && out.every((x) => botIds.includes(x.id)) ? out : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Whether a bundle holds exactly the bots a move named. */
@@ -496,8 +575,13 @@ const passOn = (h: IncomingHttpHeaders, drop: Set<string>) => {
   for (const [k, v] of Object.entries(h)) if (v !== undefined && !drop.has(k) && !named.has(k)) out[k] = v;
   return out;
 };
-/** What a server's answer must not carry to the page: no redirect is followed or passed on, and no cookie is set for the Mac's engine. */
-const BACK_DROP = new Set(["connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade", "location", "set-cookie"]);
+/**
+  What of a server's answer reaches the page, which is on the Mac's engine's own origin: what it is and whether to keep it, and nothing
+  else. By a list of what may pass: a header kept out by name leaves the next one open (Clear-Site-Data emptied the app's own storage).
+  The two added say it is data and never a page of this origin, whatever the server calls it.
+*/
+const BACK = ["content-type", "cache-control"] as const;
+const backHeaders = (h: IncomingHttpHeaders): Record<string, string> => ({ ...Object.fromEntries(BACK.flatMap((k) => (typeof h[k] === "string" ? [[k, h[k] as string]] : []))), "x-content-type-options": "nosniff", "content-security-policy": "sandbox; default-src 'none'" });
 
 /** `rest` as a path the proxy passes on: plain characters, no `..` or `.` part (also %-escaped), no empty part, no backslash. */
 export function okRest(rest: unknown): rest is string {
@@ -696,6 +780,8 @@ export class Servers {
   private tokens = new Map<string, string>();
   /** Moves this engine is driving now, so a second press doesn't drive one twice. */
   private driving = new Set<string>();
+  /** The last move started to each computer ("mac" or a server's id): the next one there waits for it. */
+  private lines = new Map<string, Promise<void>>();
   private lastLinks = "";
   private quitting = false;
 
@@ -771,6 +857,16 @@ export class Servers {
     const s = this.find(id);
     if (!s) throw new Error("That server isn't in Liner Code's list any more.");
     return s;
+  }
+
+  /** Whether a server is in the list. */
+  has(id: string) {
+    return Boolean(this.find(id));
+  }
+  /** The server in the list a bot of this Mac's lives on; one that went to a server no longer there is nobody's. */
+  private at(botId: string): string | undefined {
+    const on = this.o.livesAt?.(botId);
+    return on !== undefined && this.find(on) ? on : undefined;
   }
 
   linkStates(): Record<string, ServerLink> {
@@ -866,6 +962,8 @@ export class Servers {
         if (typeof facts.version === "string") s.version = facts.version;
         this.save();
         this.changed(true);
+        // Also with no window open: a server put back from a backup is told of the bots it holds no more as soon as it answers.
+        await this.bots({ id: s.id });
       }
     } catch {
       // the state says so
@@ -969,8 +1067,13 @@ export class Servers {
     headers.host = "127.0.0.1";
     headers["x-liner-token"] = token;
     const up = request({ socketPath: l.local, path: `/${rest}${q ? `?${q}` : ""}`, method: req.method, headers }, (back) => {
-      const h = passOn(back.headers, BACK_DROP);
-      res.writeHead(back.statusCode ?? 502, h);
+      const status = back.statusCode ?? 0;
+      // No status an answer has (Node won't write one under 100, and one of 1xx would leave the page waiting): an error, and the call ends.
+      if (status < 200 || status > 599) {
+        back.destroy();
+        return void res.writeHead(502, { "content-type": "text/plain; charset=utf-8" }).end(`${s.name} gave an answer that isn't one.`);
+      }
+      res.writeHead(status, backHeaders(back.headers));
       // An event stream's lines go on as they come.
       res.flushHeaders();
       res.socket?.setNoDelay(true);
@@ -1338,6 +1441,9 @@ export class Servers {
         throw stop("unreachable", `Liner Code on ${name} didn't answer through the SSH tunnel: ${words(e)}`);
       }),
     );
+    // The same server under another address, told by the key only it and this Mac have: its entry takes the new address, so the bots that went there are still on it.
+    const same = this.saved.servers.find((x) => x.id !== live.id && this.sameKey(x.id, live.id));
+    if (same && !this.find(live.id)) return this.newAddress(live, same, facts);
     const had = this.find(live.id);
     const s: BotServer = { id: live.id, name, target: live.run.target, home: live.probe!.home, ...(facts?.version ? { version: facts.version } : live.pack ? { version: live.pack.version } : {}), addedAt: had?.addedAt ?? this.now(), ...(facts ? { facts, factsAt: this.now() } : {}) };
     if (had) Object.assign(had, s);
@@ -1353,6 +1459,32 @@ export class Servers {
     void this.owed(live.id);
     if (live.pack && facts?.version && facts.version !== live.pack.version) return `Connected · it still runs ${facts.version}`;
     return "Socket to socket over SSH · no port opened";
+  }
+
+  /** Whether two servers gave this Mac the same key: a random one each makes for itself (server-mode.ts serverToken). */
+  private sameKey(a: string, b: string) {
+    try {
+      return this.token(a) === this.token(b);
+    } catch {
+      return false;
+    }
+  }
+
+  private async newAddress(live: Live, s: BotServer, facts: ServerFacts | undefined): Promise<string> {
+    const run = live.id;
+    live.link?.stop();
+    live.link = undefined;
+    rmSync(this.tokenFile(run), { force: true });
+    this.tokens.delete(run);
+    live.id = s.id;
+    Object.assign(s, { target: live.run.target, home: live.probe!.home, ...(facts ? { facts, factsAt: this.now(), version: facts.version ?? s.version } : {}) });
+    this.save();
+    this.dropLink(s.id);
+    this.keepLink(s);
+    this.changed(true);
+    if (!(await this.whenConnected(s.id, this.waits.upMs))) throw stop("unreachable", `Liner Code on ${s.name} didn't answer through the SSH tunnel at its new address.`);
+    void this.owed(s.id);
+    return `${s.name}, at its new address · no port opened`;
   }
 
   /* ---------------------------------------------------------------- facts, bots, forget */
@@ -1375,24 +1507,60 @@ export class Servers {
   /** A server's bots, less any this Mac holds live with a number as high: the newer owner always wins. */
   async bots(p: { id?: unknown }): Promise<ServerBot[]> {
     const s = this.get(p?.id);
-    const list = (await this.rpcVia(s.id, "server.bots", {})) as ServerBot[];
-    return list.filter((b) => !this.newerHere(b.id, b.epoch));
+    const all = cleanBots(await this.rpcVia(s.id, "server.bots", {}));
+    const list = all.filter((b) => this.o.ownEpoch?.(b.id) === undefined);
+    await this.oneOwner(s, all);
+    // Kept for the list while the server can't be reached. Written only when who lives there changed, not with each thing they do.
+    const who = (l: ServerBot[] | undefined) => JSON.stringify((l ?? []).map((b) => [b.id, b.name, b.face, b.threadId, b.epoch]));
+    if (who(s.bots) !== who(list)) {
+      s.bots = list.map((b) => ({ ...b, now: "idle" as const, unread: undefined }));
+      this.save();
+      this.changed(true);
+    }
+    return list;
   }
 
-  /** Whether this Mac holds a bot live with an ownership number at least `epoch` (unset: 0). */
-  private newerHere(botId: string, epoch: number | undefined) {
-    const mine = this.o.ownEpoch?.(botId);
-    return mine !== undefined && mine >= (epoch ?? 0);
+  /**
+    A bot this Mac holds awake that the server lists as awake too. With a number no higher than this Mac's it is an old copy (that
+    computer was put back from a backup): the server is told to freeze it, each time it is listed, until it has. With a higher one the
+    old copy may be this Mac's, so nothing is frozen. Either way it is kept (BotServer.twice), and the bot's row here says it.
+  */
+  private async oneOwner(s: BotServer, all: ServerBot[]) {
+    const twice: BotTwice[] = [];
+    for (const b of all) {
+      const mine = this.o.ownEpoch?.(b.id);
+      if (mine === undefined) continue;
+      if (mine < (b.epoch ?? 0)) {
+        twice.push({ id: b.id, kind: "newer" });
+        continue;
+      }
+      const r = (await this.rpcVia(s.id, "move.freeze", { botId: b.id, epoch: mine, to: { id: "mac", name: this.macName() } }).catch((e: unknown) => void this.log(`${s.name}: an old copy of ${b.name} still runs there: ${words(e)}`))) as { frozen?: unknown } | undefined;
+      if (r?.frozen === true) this.log(`${s.name}: froze an old copy of ${b.name}, which lives on this Mac.`);
+      else twice.push({ id: b.id, kind: "old" });
+    }
+    if (JSON.stringify(s.twice ?? []) === JSON.stringify(twice)) return;
+    if (twice.length) s.twice = twice;
+    else delete s.twice;
+    this.save();
+    this.changed(true);
   }
 
   /** A server let go of here: refused while a bot lives there, a move with it is under way, or it owes a disown. Its tunnel and its key here go; nothing there is touched. */
-  forget(p: { id?: unknown }) {
+  forget(p: { id?: unknown; anyway?: unknown; bots?: unknown }): null | Promise<null> {
     const s = this.get(p?.id);
+    if (p.anyway === true) return this.forgetAnyway(s, p.bots);
     const n = this.o.livesOn?.(s.id) ?? 0;
-    if (n > 0) throw new Error(`${plural(n, "bot")} ${n === 1 ? "lives" : "live"} on ${s.name}. Move ${n === 1 ? "it" : "them"} to this Mac first.`);
+    if (n > 0) throw new Error(`${plural(n, "bot")} ${n === 1 ? "lives" : "live"} on ${s.name}. ${this.connected(s.id) ? `Move ${n === 1 ? "it" : "them"} to this Mac first.` : `It can't be reached: forget it anyway, and say what becomes of ${n === 1 ? "it" : "each"} here.`}`);
+    // Those made there, which this Mac has no record of: they would go on there with no way to them. A server that can't be reached can still be let go.
+    const made = this.connected(s.id) ? (s.bots?.length ?? 0) : 0;
+    if (made > 0) throw new Error(`${plural(made, "bot")} ${made === 1 ? "lives" : "live"} on ${s.name}. Move ${made === 1 ? "it" : "them"} to this Mac or delete ${made === 1 ? "it" : "them"} there first.`);
     if (this.saved.moves.some((m) => m.serverId === s.id && LIVE_STEPS.includes(m.step))) throw new Error(`A move with ${s.name} is under way. Finish it or keep the bots where they were first.`);
     // A server that still has to hear that bots were taken back from it would run its copies for good once forgotten.
     if (this.owes(s.id)) throw new Error(`${s.name} still has to hear that its bots were taken back to ${this.macName()}. Let it answer once, then forget it.`);
+    return this.letServerGo(s);
+  }
+
+  private letServerGo(s: BotServer): null {
     this.dropLink(s.id);
     rmSync(this.tokenFile(s.id), { force: true });
     rmSync(this.socketFile(s.id), { force: true });
@@ -1401,6 +1569,98 @@ export class Servers {
     this.saved.disown = this.saved.disown.filter((d) => d.serverId !== s.id);
     this.save();
     this.changed(true);
+    return null;
+  }
+
+  /**
+    Forget it anyway: a server that can't be reached, with everything of this Mac's that was tied to it settled first. For each bot
+    that went there, or was on its way, the person says what becomes of it here: this Mac's copy wakes with an ownership number above
+    any copy there (the bundle of a move back, where this Mac has one, is the newer copy), or it is deleted here. A move that stuck
+    ends with it, and a take-back it never heard of is let go: should it ever be added again, its copies are old ones and are held
+    as any (oneOwner). Refused while it answers, when each bot can be moved or deleted there.
+  */
+  private async forgetAnyway(s: BotServer, said: unknown): Promise<null> {
+    const l = this.links.get(s.id);
+    if (l && !l.stopped && l.alive && (await this.viaLink(l, "server.facts", {}, Math.min(this.waits.rpcMs, 10_000)).then(() => true, () => false))) throw new Error(`${s.name} answers. Move its bots to this Mac or delete them there, then forget it.`);
+    const moves = this.saved.moves.filter((m) => m.serverId === s.id && LIVE_STEPS.includes(m.step));
+    if (moves.some((m) => this.driving.has(m.id))) throw new Error(`A move with ${s.name} still waits for its answer. Try again in a moment.`);
+    // A bot made there whose move back got as far as the bundle is only in that.
+    const bundles = moves.flatMap((m) => ((b) => (m.dir === "from" && b ? [{ m, b }] : []))(this.bundleOf(m.id)));
+    const held = this.o.heldFor?.(s.id) ?? [];
+    const all = new Map([...bundles.flatMap(({ m }) => m.bots ?? []), ...held].map((b) => [b.id, b.name]));
+    const pick = (said && typeof said === "object" ? said : {}) as Record<string, unknown>;
+    const open = [...all].filter(([id]) => !Object.hasOwn(pick, id) || (pick[id] !== "here" && pick[id] !== "delete"));
+    if (open.length) throw new Error(`Say first what becomes of ${open.map(([, n]) => n).join(", ")} on ${this.macName()}.`);
+    const here = [...all.keys()].filter((id) => pick[id] === "here");
+    for (const m of moves) this.driving.add(m.id);
+    try {
+      const woke = new Set<string>();
+      for (const { m, b } of bundles) {
+        const only = m.botIds.filter((id) => here.includes(id));
+        if (!only.length) continue;
+        try {
+          (await this.o.move.reclaim({ moveId: m.id, bundle: b, projects: m.projects ?? {}, from: { id: s.id, name: s.name }, only })).reclaimed.forEach((id) => woke.add(id));
+        } catch (e) {
+          // The copy from before it went is still here for a bot this Mac knew.
+          if (!only.every((id) => held.some((x) => x.id === id))) throw e;
+          this.log(`${s.name}: the newer copy couldn't be taken in, so the one from before it moved wakes: ${words(e)}`);
+        }
+      }
+      // It was taken in there with one more than it left with, and may have been listed with more since.
+      const above = (id: string) => Math.max(s.bots?.find((x) => x.id === id)?.epoch ?? 0, (this.o.epochOf?.(id) ?? 0) + 1);
+      await this.o.move.own({ bots: here.filter((id) => !woke.has(id)).map((id) => ({ id, above: above(id) })) });
+      await this.o.move.remove({ ids: [...all.keys()].filter((id) => pick[id] === "delete") });
+      for (const m of moves) {
+        m.step = m.botIds.some((id) => here.includes(id)) ? "forced" : "failed";
+        delete m.keeping;
+        delete m.unanswered;
+        m.error = `${s.name} was forgotten.`;
+        this.put(m);
+        rmSync(this.bundleFile(m.id), { force: true });
+      }
+    } finally {
+      for (const m of moves) this.driving.delete(m.id);
+    }
+    return this.letServerGo(s);
+  }
+
+  /**
+    Which of two copies of a bot stays, when a server runs one with a higher ownership number than this Mac's (BotServer.twice): that
+    one, and this Mac's is held as moved there; or this Mac's, which takes a number above it, and the server is told to hold its own.
+  */
+  async settle(p: { id?: unknown; botId?: unknown; use?: unknown }): Promise<null> {
+    const s = this.get(p?.id);
+    const botId = String(p.botId ?? "");
+    if (p.use !== "there" && p.use !== "here") throw new Error("Pick which one stays.");
+    const mine = this.o.ownEpoch?.(botId);
+    if (mine === undefined) throw new Error("That bot doesn't live on this Mac.");
+    if (this.underWay([botId])) throw new Error("A move of this bot is under way.");
+    const there = cleanBots(await this.rpcVia(s.id, "server.bots", {})).find((b) => b.id === botId);
+    // Settled meanwhile, or never so: the list says how it stands now.
+    if (there && (there.epoch ?? 0) > mine && this.o.ownEpoch?.(botId) === mine) {
+      if (p.use === "here") await this.o.move.own({ bots: [{ id: botId, above: there.epoch ?? 0 }] });
+      else this.o.move.freeze({ botId, epoch: there.epoch ?? 0, to: { id: s.id, name: s.name } });
+    } else if (p.use === "there") throw new Error(`${s.name} has no newer copy of it any more.`);
+    await this.bots({ id: s.id });
+    return null;
+  }
+
+  /**
+    The frozen copy here of a bot that lives nowhere any more (deleted there, or its server was set up afresh or is in the list no
+    more), awake again. Only once its server, if there is one, says it doesn't run it.
+  */
+  async wakeHere(p: { botId?: unknown }): Promise<null> {
+    const botId = String(p.botId ?? "");
+    const on = this.o.livesAt?.(botId);
+    if (on === undefined) throw new Error("There's no copy of that bot here to wake.");
+    if (this.underWay([botId])) throw new Error("A move of this bot is under way.");
+    const s = this.find(on);
+    if (s) {
+      const there = cleanBots(await this.rpcVia(s.id, "server.bots", {})).find((b) => b.id === botId);
+      if (there) throw new Error(`${there.name} lives on ${s.name}. Move it to this Mac instead.`);
+      if (this.o.livesAt?.(botId) !== on) throw new Error("That was settled meanwhile.");
+    }
+    await this.o.move.own({ bots: [{ id: botId, above: Math.max(s?.bots?.find((b) => b.id === botId)?.epoch ?? 0, (this.o.epochOf?.(botId) ?? 0) + 1) }] });
     return null;
   }
 
@@ -1419,6 +1679,7 @@ export class Servers {
       holds: c<{ holds: boolean; state?: BotLives["state"] }>("move.holds"),
       keep: c<null>("move.keep"),
       disown: c<null>("move.disown"),
+      letGo: c<null>("move.letGo", 60_000),
     };
   }
 
@@ -1439,23 +1700,64 @@ export class Servers {
   }
 
   /** What a move would take, for the Move pop-up: asked of the engine the bots live on now. */
-  async planMove(p: { botId?: unknown; serverId?: unknown; dir?: unknown }): Promise<MovePlan> {
+  async planMove(p: { botId?: unknown; serverId?: unknown; dir?: unknown; parts?: unknown }): Promise<MovePlan> {
     const s = this.get(p?.serverId);
     if (typeof p.botId !== "string" || (p.dir !== "to" && p.dir !== "from")) throw new Error("That isn't a move Liner Code can make.");
     if (p.dir === "from") {
-      const plan = (await this.rpcVia(s.id, "move.plan", { botId: p.botId })) as MovePlan;
+      const { parts: said, ...plan } = (await this.rpcVia(s.id, "move.plan", { botId: p.botId, ...(p.parts === true ? { parts: true } : {}) }).catch((e: unknown) => {
+        throw e instanceof Lost ? new Lost(`${e.message} If ${s.name} is gone for good, forget it in Where bots live.`) : e;
+      })) as MovePlan;
+      const parts = p.parts === true ? cleanParts(said, plan.botIds) : undefined;
+      if (parts) Object.assign(plan, { parts });
       // A bot this Mac holds live is newer here than any copy there (it was taken back): nothing of that copy comes back.
       const mine = plan.bots.find((b) => this.o.ownEpoch?.(b.id) !== undefined);
-      return mine ? { ...plan, can: false, why: `${mine.name} lives on ${this.macName()} already.` } : plan;
+      if (mine) return { ...plan, can: false, why: `${mine.name} lives on ${this.macName()} already.` };
+      // It comes back from the server it went to, whatever another says it has: adopt would refuse it with the bot held in between.
+      const away = plan.bots.find((b) => (this.at(b.id) ?? s.id) !== s.id);
+      return away ? { ...plan, can: false, why: `${away.name} lives on another computer of yours, not on ${s.name}.` } : this.nameHere(plan);
     }
-    const plan = await this.o.move.plan({ botId: p.botId });
+    const plan = await this.o.move.plan({ botId: p.botId, server: true });
     if (plan.can && !this.connected(s.id)) return { ...plan, can: false, why: `${s.name} can't be reached right now.` };
+    if (plan.can) {
+      // A copy there that is awake would refuse this one with it held in between: an old one is told to hold first, a newer one is the person's to settle.
+      await this.oneOwner(s, cleanBots(await this.rpcVia(s.id, "server.bots", {})));
+      const t = s.twice?.find((x) => plan.botIds.includes(x.id));
+      const name = plan.bots.find((b) => b.id === t?.id)?.name ?? "It";
+      if (t) return { ...plan, can: false, why: t.kind === "newer" ? `A newer copy of ${name} runs on ${s.name}. Open ${name}'s chat to pick which one stays.` : `An old copy of ${name} still runs on ${s.name}. Update Liner Code there, then move it.` };
+    }
     const going = this.underWay(plan.botIds);
     if (plan.can && going) return { ...plan, can: false, why: "A move of these bots is under way." };
-    return plan;
+    if (plan.can) {
+      const taken = await this.nameThere(s, plan);
+      if (taken !== undefined) return { ...plan, can: false, why: `You have a bot called ${taken} on ${s.name} already. Rename one of them first, then move.` };
+    }
+    // A server whose engine is older than skills and files would drop them: they stay here, and the person is told before the move.
+    return plan.kit && !s.facts?.kit ? { ...plan, kitStays: true } : plan;
   }
 
-  /** Starts a move; it goes on by itself, step by step, each saved before it's taken (`server.move` events). */
+  /** The name another bot on the server has already, asked of it before anything freezes. An engine too old for the question answers with the bots it lists. */
+  private async nameThere(s: BotServer, plan: MovePlan): Promise<string | undefined> {
+    const said = (n: unknown) => (typeof n === "string" && n ? cleanName(n, "that").slice(0, BOT_NAME_MAX) : undefined);
+    try {
+      return said(((await this.rpcVia(s.id, "move.taken", { bots: plan.bots.map((b) => ({ id: b.id, name: b.name })) })) as { name?: unknown } | null)?.name);
+    } catch (e) {
+      if (e instanceof Lost) throw e;
+      const there = cleanBots(await this.rpcVia(s.id, "server.bots", {}));
+      return there.find((x) => plan.bots.some((b) => b.id !== x.id && b.name.toLowerCase() === x.name.toLowerCase()))?.name;
+    }
+  }
+
+  /** A bot whose name another one here has can't come: said before anything freezes, where adopt would refuse it with the bot held in between. */
+  private nameHere(plan: MovePlan): MovePlan {
+    const taken = plan.can ? plan.bots.map((b) => this.o.ownNamed?.(b.name, b.id)).find((n) => n !== undefined) : undefined;
+    return taken === undefined ? plan : { ...plan, can: false, why: `You have a bot called ${taken} on ${this.macName()} already. Rename one of them first, then move.` };
+  }
+
+  /**
+    Starts a move; it goes on by itself, step by step, each saved before it's taken (`server.move` events). Moves to the same computer
+    go one after another, in the order they were started: two at once would each clone a project neither found there. One that sticks
+    or fails lets the next go on.
+  */
   async move(p: { botId?: unknown; serverId?: unknown; dir?: unknown }): Promise<MoveState> {
     const s = this.get(p?.serverId);
     const plan = await this.planMove(p);
@@ -1463,10 +1765,11 @@ export class Servers {
     const botIds = plan.botIds.length ? plan.botIds : [String(p.botId)];
     if (this.underWay(botIds)) throw new Error("A move of these bots is under way.");
     const now = this.now();
-    const m: MoveState = { id: `mv_${randomBytes(6).toString("hex")}`, serverId: s.id, dir: p.dir as "to" | "from", botId: String(p.botId), botIds, groupIds: plan.groupIds ?? [], step: "prepare", createdAt: now, updatedAt: now };
+    const m: MoveState = { id: `mv_${randomBytes(6).toString("hex")}`, serverId: s.id, dir: p.dir as "to" | "from", botId: String(p.botId), botIds, groupIds: plan.groupIds ?? [], bots: plan.bots, step: "prepare", createdAt: now, updatedAt: now };
     this.saved.moves.push(m);
     this.put(m);
-    void this.drive(m.id, plan.projects ?? []);
+    const to = m.dir === "to" ? s.id : "mac";
+    this.lines.set(to, (this.lines.get(to) ?? Promise.resolve()).then(() => this.drive(m.id, plan.projects ?? [])));
     return structuredClone(m);
   }
 
@@ -1503,10 +1806,13 @@ export class Servers {
     m.step = "stuck";
     m.at = at;
     m.error = words(e);
+    if (e instanceof Lost) m.unanswered = true;
+    else delete m.unanswered;
     this.put(m);
   }
   private failed(m: MoveState, at: MoveStep, error: string) {
     m.step = "failed";
+    delete m.unanswered;
     m.at = at;
     m.error = error;
     this.put(m);
@@ -1518,6 +1824,45 @@ export class Servers {
     if (this.driving.has(id)) return;
     this.driving.add(id);
     try {
+      await this.steps(id, projects);
+    } finally {
+      this.driving.delete(id);
+    }
+  }
+
+  /**
+    One hand on a move at a time: its own steps, Try again, Keep it here and Take it back anyway each wait on the other computer in the
+    middle, and two of them at once would undo a move on one side while the other finishes it, with the bot awake on both.
+  */
+  private async claim<T>(id: string, work: () => Promise<T>): Promise<T> {
+    if (this.driving.has(id)) throw new Error("That move is being settled already. Look again in a moment.");
+    this.driving.add(id);
+    try {
+      return await work();
+    } finally {
+      this.driving.delete(id);
+    }
+  }
+
+  /** Whether the source of a move runs its bots, awake and held by nothing: all of them, none, or only some. */
+  private async sourceRuns(m: MoveState): Promise<"all" | "none" | "some" | undefined> {
+    const source = m.dir === "to" ? this.o.move : this.remote(m.serverId);
+    // Held for this very move after all: nothing to conclude.
+    const h = await source.holds({ moveId: m.id });
+    if (h?.state) return undefined;
+    const awake = m.dir === "to" ? m.botIds.filter((id) => this.o.ownEpoch?.(id) !== undefined) : cleanBots(await this.rpcVia(m.serverId, "server.bots", {})).map((b) => b.id);
+    const n = m.botIds.filter((id) => awake.includes(id)).length;
+    return n === m.botIds.length ? "all" : n ? "some" : "none";
+  }
+
+  /** Whether a move is still where it was before a wait: anything else since is another hand's, and nothing more is done to it here. */
+  private still(m: MoveState, step: MoveStep) {
+    return m.step === step && this.saved.moves.includes(m) && !this.quitting;
+  }
+
+  /** The steps themselves, for the one that holds the move's claim. */
+  private async steps(id: string, projects: MoveProject[]) {
+    try {
       const m = this.moveOf(id);
       const { source, target } = this.sides(m);
       const to = { id: target.id, name: target.name };
@@ -1525,6 +1870,7 @@ export class Servers {
       if (m.step === "prepare") {
         try {
           const r = await target.side.prepare({ projects });
+          if (!this.still(m, "prepare")) return;
           const problems = Object.values(r?.problems ?? {});
           if (problems.length) return this.failed(m, "prepare", problems.join(" "));
           m.projects = r?.map ?? {};
@@ -1537,6 +1883,7 @@ export class Servers {
       if (m.step === "freeze") {
         try {
           const bundle = await source.side.out({ moveId: m.id, botIds: m.botIds, to });
+          if (!this.still(m, "freeze")) return;
           // The source's word on what goes: a bundle of other bots than the move named is no part of this move.
           if (!sameBots(bundle, m.botIds)) throw new Error(`${source.name} gave other bots than the move named, so nothing was taken.`);
           this.keepBundle(m.id, bundle);
@@ -1561,6 +1908,7 @@ export class Servers {
         } catch (e) {
           return this.stuck(m, "adopt", e);
         }
+        if (!this.still(m, "adopt")) return;
         m.step = "confirm";
         this.put(m);
       }
@@ -1568,8 +1916,21 @@ export class Servers {
         try {
           await source.side.gone({ moveId: m.id });
         } catch (e) {
-          return this.stuck(m, "confirm", e);
+          if (e instanceof Lost) return this.stuck(m, "confirm", e);
+          // It holds nothing for this move. Where it runs them again they were kept there, and the copies the target took in go; where it
+          // doesn't have them at all, those are the only ones, and they wake.
+          const runs = await this.sourceRuns(m).catch(() => undefined);
+          if (runs === undefined || runs === "some") return this.stuck(m, "confirm", e);
+          if (runs === "all") {
+            try {
+              await target.side.letGo({ moveId: m.id });
+            } catch (g) {
+              return this.stuck(m, "confirm", g);
+            }
+            return this.failed(m, "confirm", `Kept on ${source.name}.`);
+          }
         }
+        if (!this.still(m, "confirm")) return;
         m.step = "live";
         this.put(m);
       }
@@ -1580,16 +1941,16 @@ export class Servers {
         } catch (e) {
           return this.stuck(m, "live", e);
         }
+        if (!this.still(m, "live")) return;
         m.step = "done";
         delete m.at;
         delete m.error;
+        delete m.unanswered;
         this.put(m);
         rmSync(this.bundleFile(m.id), { force: true });
       }
     } catch (e) {
       this.log(`move ${id}: ${words(e)}`);
-    } finally {
-      this.driving.delete(id);
     }
   }
 
@@ -1603,8 +1964,9 @@ export class Servers {
     }
     await Promise.all(
       this.saved.moves
-        .filter((m) => m.step === "freeze" || m.step === "adopt" || m.step === "confirm" || m.step === "live")
+        .filter((m) => m.step === "freeze" || m.step === "adopt" || m.step === "confirm" || m.step === "live" || (m.step === "stuck" && m.keeping))
         .map(async (m) => {
+          if (m.keeping) return void ((await this.whenConnected(m.serverId, this.waits.upMs)) && (await this.keepHere({ id: m.id }).catch((e: unknown) => this.log(`move ${m.id}: ${words(e)}`))));
           if (!this.find(m.serverId)) return this.stuck(m, m.step, new Error("That server isn't in the list any more."));
           if (!(await this.whenConnected(m.serverId, this.waits.upMs))) return this.stuck(m, m.step, new Lost(`${this.get(m.serverId).name} can't be reached right now.`));
           await this.drive(m.id);
@@ -1615,13 +1977,16 @@ export class Servers {
   /** Try again: a stuck move repeats the step that stuck, with the same id. */
   async retryMove(p: { id?: unknown }): Promise<MoveState> {
     const m = this.moveOf(p?.id);
-    if (m.step !== "stuck" || !m.at) throw new Error("That move isn't waiting to be tried again.");
-    if (this.driving.has(m.id)) return structuredClone(m);
-    m.step = m.at;
-    delete m.error;
-    this.put(m);
-    await this.drive(m.id);
-    return structuredClone(this.moveOf(m.id));
+    return this.claim(m.id, async () => {
+      if (m.step !== "stuck" || !m.at) throw new Error("That move isn't waiting to be tried again.");
+      if (m.keeping) return this.finishKeep(m);
+      m.step = m.at;
+      delete m.error;
+      delete m.unanswered;
+      this.put(m);
+      await this.steps(m.id, []);
+      return structuredClone(this.moveOf(m.id));
+    });
   }
 
   /**
@@ -1630,20 +1995,43 @@ export class Servers {
   */
   async keepHere(p: { id?: unknown }): Promise<MoveState> {
     const m = this.moveOf(p?.id);
+    return this.claim(m.id, () => this.keepIt(m));
+  }
+  private async keepIt(m: MoveState): Promise<MoveState> {
     if (m.step !== "stuck") throw new Error("Only a move that stuck can be kept where it was.");
-    const { source, target } = this.sides(m);
+    if (m.keeping) return this.finishKeep(m);
+    const { target } = this.sides(m);
     let h: { holds: boolean };
     try {
       h = await target.side.holds({ moveId: m.id });
     } catch (e) {
       throw new Error(e instanceof Lost ? `${target.name} can't be reached, so Liner Code can't tell whether it took the bots. Try again once it answers.` : `${target.name} couldn't say whether it took the bots: ${words(e)}`);
     }
+    if (!this.still(m, "stuck")) throw new Error("That move was settled meanwhile.");
     if (h?.holds) throw new Error(`${target.name} has the bots already. Press Try again to finish the move.`);
+    // Saved before the source is told: it may do it and its answer not come, and the move can't go on once it has.
+    m.keeping = true;
+    this.put(m);
+    return this.finishKeep(m);
+  }
+
+  /** The source told to wake what it held, again if its answer was lost (it does nothing twice), and the move ended as kept. */
+  private async finishKeep(m: MoveState): Promise<MoveState> {
+    const { source, target } = this.sides(m);
     try {
       await source.side.keep({ moveId: m.id });
+      // A source that lost them (set up afresh, put back from before they were made) keeps nothing, and what this Mac was given of them stays.
+      if (m.dir === "from" && this.bundleOf(m.id) && (await this.sourceRuns(m)) === "none") throw new Error(`${source.name} doesn't have ${(m.bots ?? []).map((b) => b.name).join(", ") || "them"} any more. Try again takes in what it gave this Mac.`);
     } catch (e) {
-      throw new Error(e instanceof Lost ? `${source.name} can't be reached to wake the bots again. Try again once it answers.` : words(e));
+      if (e instanceof Lost) {
+        this.stuck(m, m.at ?? "freeze", new Lost(`${source.name} hasn't said yet that it kept ${m.botIds.length === 1 ? "it" : "them"}.`));
+        throw new Error(`${source.name} can't be reached to wake the bots again. Try again once it answers.`);
+      }
+      delete m.keeping;
+      this.stuck(m, m.at ?? "freeze", e);
+      throw new Error(words(e));
     }
+    delete m.keeping;
     this.failed(m, m.at ?? "stuck", `Kept on ${source.name}: ${target.name} never took the bots.`);
     return structuredClone(m);
   }
@@ -1657,6 +2045,9 @@ export class Servers {
   */
   async takeBack(p: { id?: unknown }): Promise<MoveState> {
     const m = this.moveOf(p?.id);
+    return this.claim(m.id, () => this.takeIt(m));
+  }
+  private async takeIt(m: MoveState): Promise<MoveState> {
     const s = this.get(m.serverId);
     const from = { id: s.id, name: s.name };
     if (m.step !== "stuck") throw new Error("Only a move that stuck can be taken back.");
@@ -1672,6 +2063,7 @@ export class Servers {
     } catch {
       // can't be reached: what this is for
     }
+    if (!this.still(m, "stuck")) throw new Error("That move was settled meanwhile.");
     if (answers) throw new Error(`${s.name} answers again. Press Try again to finish the move.`);
     const bundle = this.bundleOf(m.id);
     if (!bundle) throw new Error("There is nothing here to take back yet.");
@@ -1682,6 +2074,8 @@ export class Servers {
   /** A move taken back: marked forced, and its server owes a disown, saved before anything else is asked of it. */
   private forced(m: MoveState, why: string) {
     m.step = "forced";
+    delete m.keeping;
+    delete m.unanswered;
     m.error = why;
     if (!this.saved.disown.some((d) => d.moveId === m.id)) this.saved.disown.push({ moveId: m.id, serverId: m.serverId });
     this.put(m);
@@ -1698,7 +2092,8 @@ export class Servers {
   private async owed(serverId: string) {
     for (const d of this.saved.disown.filter((x) => x.serverId === serverId)) {
       try {
-        await this.rpcVia(serverId, "move.disown", { moveId: d.moveId, to: { id: "mac", name: this.macName() } });
+        const bots = (this.saved.moves.find((m) => m.id === d.moveId)?.botIds ?? []).flatMap((id) => ((epoch) => (epoch === undefined ? [] : [{ id, epoch }]))(this.o.ownEpoch?.(id)));
+        await this.rpcVia(serverId, "move.disown", { moveId: d.moveId, to: { id: "mac", name: this.macName() }, bots });
         this.saved.disown = this.saved.disown.filter((x) => x.moveId !== d.moveId);
         this.save();
         this.log(`${this.find(serverId)?.name ?? serverId}: froze the bots of move ${d.moveId}, taken back to this Mac.`);

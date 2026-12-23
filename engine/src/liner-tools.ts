@@ -12,6 +12,9 @@ import { TOOLS as PICTURE_TOOLS } from "./pictures-tools.ts";
 import { SECURITY_READS, TOOLS as SECURITY_TOOLS } from "./security-tools.ts";
 import { GROUP_TOOL_NAMES, GROUP_TOOLS, SEAT_TOOL_NAMES, TOOLS as BOT_TOOLS } from "./bot-tools.ts";
 import { OWN_CHAT_TOOL_NAMES, WAKE_TOOLS } from "./bot-wake-tools.ts";
+import { MAIN_TOOL_NAMES, MAIN_TOOLS } from "./bot-main-tools.ts";
+import { KIT_TOOLS } from "./bot-kit-tools.ts";
+import { TEAM_TOOLS } from "./bot-team-tools.ts";
 
 /**
   A property's description may be left out where its name says it all: Antigravity's agy leaves a tool over about a
@@ -47,20 +50,37 @@ const securityOffered = (name: string, env: Record<string, string | undefined>) 
   Set in the server's environment only for a bot's own chat (Thread.bot): it is offered the bot's tools (bot-tools.ts) and
   nothing else of Liner's, as the chat only talks. Anyone else is offered none of the bot's tools. "room" for a group chat the
   bot leads (Thread.room): the group's tools (GROUP_TOOL_NAMES) and nothing else, not even the bot's own. "seat" for a member's
-  seat in a group (Thread.seat): asking another bot and where the work stands (SEAT_TOOL_NAMES), nothing else.
+  seat in a group (Thread.seat): asking another bot and where the work stands (SEAT_TOOL_NAMES), nothing else. "off" for either
+  while group chats are switched off: no tool at all.
 */
 export const BOT_ENV = "LINER_BOT";
+/**
+  Set in the server's environment for a session that only reads for as long as it lasts (a bot's work that only reads, a side chat;
+  agent-tools.ts serverFor): it isn't offered the tools that would refuse it. An ordinary session at Read only keeps them, as its
+  level may rise in the middle of a turn, and its words say they refuse until then (runtime.ts toolsNote).
+*/
+export const READS_ENV = "LINER_READS";
+/**
+  The tools that only look, ask, report or hand on work that is held itself, so they stay at Read only. Every other one refuses there
+  (WRITING_TOOLS), a new one too until it is named here: it writes a file, a memory, a mode or an add-on, starts or stops a server, or
+  works a page or a phone, whose app can do anything. A bot's own chat is at Read only and has tools of its own (OWN_CHAT_TOOL_NAMES).
+*/
+const LOOKING_TOOLS = new Set(["browser_open", "browser_read", "browser_screenshot", "server_list", "server_logs", "device_list", "device_screenshot", "sessions_search", "machine_load", "show_page", "design_files", "design_tree", "design_node", "design_selection", "design_shot", "liner_inspect", "addon_check", "sidekick", "subagent", "swarm_manage", "swarm_post", "swarm_read"]);
+export const writes = (tool: string) => !LOOKING_TOOLS.has(tool) && !tool.startsWith("security_") && !OWN_CHAT_TOOL_NAMES.includes(tool) && !GROUP_TOOL_NAMES.includes(tool);
 const SWARM_WORKER_TOOLS = new Set(["swarm_post", "swarm_read"]);
 const SWARM_ALL_TOOLS = new Set(["swarm_manage", "swarm_post", "swarm_read"]);
 /** The tools a session is offered: `sidekick` only for a pair's lead, `subagent` only where the provider has no native subagents, `swarm_*` only in Swarm sessions (workers get board tools; orchestrators also get swarm_manage), Liner Security's only in its sessions, and a bot's only in its own chat, which is offered nothing else. */
 export const toolsFor = (env: Record<string, string | undefined>) => {
+  if (env[BOT_ENV] === "off") return [];
   if (env[BOT_ENV] === "room") return TOOLS.filter((t) => GROUP_TOOL_NAMES.includes(t.name));
   if (env[BOT_ENV] === "seat") return TOOLS.filter((t) => SEAT_TOOL_NAMES.includes(t.name));
-  if (env[BOT_ENV] === "1") return TOOLS.filter((t) => OWN_CHAT_TOOL_NAMES.includes(t.name));
+  if (env[BOT_ENV] === "1") return TOOLS.filter((t) => OWN_CHAT_TOOL_NAMES.includes(t.name) && !MAIN_TOOL_NAMES.includes(t.name));
+  // The main bot's own chat: every bot's tools, and the three that are its alone.
+  if (env[BOT_ENV] === "main") return TOOLS.filter((t) => OWN_CHAT_TOOL_NAMES.includes(t.name));
   const swarm = env[SWARM_ENV];
   if (swarm === "worker") return TOOLS.filter((t) => SWARM_WORKER_TOOLS.has(t.name));
   if (swarm === "orchestrator") return TOOLS.filter((t) => SWARM_ALL_TOOLS.has(t.name));
-  return TOOLS.filter((t) => (t.name !== "sidekick" || env[PAIR_ENV] === "1") && (t.name !== "subagent" || env[SUBAGENT_ENV] === "1") && (!SWARM_ALL_TOOLS.has(t.name) || swarm === "coordinator") && securityOffered(t.name, env) && !OWN_CHAT_TOOL_NAMES.includes(t.name) && !GROUP_TOOL_NAMES.includes(t.name));
+  return TOOLS.filter((t) => (t.name !== "sidekick" || env[PAIR_ENV] === "1") && (t.name !== "subagent" || env[SUBAGENT_ENV] === "1") && (!SWARM_ALL_TOOLS.has(t.name) || swarm === "coordinator") && securityOffered(t.name, env) && !(env[READS_ENV] === "1" && writes(t.name)) && !OWN_CHAT_TOOL_NAMES.includes(t.name) && !GROUP_TOOL_NAMES.includes(t.name));
 };
 export const TOOLS: ToolDef[] = [
   {
@@ -107,6 +127,11 @@ export const TOOLS: ToolDef[] = [
       required: ["key"],
     },
   },
+  {
+    name: "browser_login",
+    description: "Asks the person to sign in on the page the Browser shows, with a login from their Vault. On their yes Liner Code types it into the form itself; you never get the password, and never ask for one in the chat. It presses nothing: press the form's button after. Each sign-in asks again. A code, a captcha or a passkey is the person's to do.",
+    inputSchema: { type: "object", properties: { user: { type: "string", description: "Which account, when you know its user name" }, why: { type: "string", description: "What it is for, in a line the person reads" } } },
+  },
   { name: "browser_screenshot", description: "A screenshot of the page in the Browser, as the person sees it.", inputSchema: none },
   {
     name: "server_start",
@@ -149,6 +174,12 @@ export const TOOLS: ToolDef[] = [
     description:
       "Saves one fact about this project for later sessions, which start knowing it: a command that works here, a convention the code follows, a decision the person made, a trap you found. One sentence, true beyond this task. Not for progress notes.",
     inputSchema: { type: "object", properties: { fact: { type: "string", description: "The fact, in one sentence" } }, required: ["fact"] },
+  },
+  {
+    name: "secret_ask",
+    description:
+      "Asks the person for a secret a command needs (an API key, a token, a database address), by the name of the environment variable it goes in. They type it or say yes on a card and it is kept in their Vault; you hear only that it is there, as $NAME in your commands' environment, or that they said no. Never ask for a secret in the chat, and never print one. Leave name out to hear which you have. One at a time.",
+    inputSchema: { type: "object", properties: { name: { type: "string", description: "The variable, in capitals: STRIPE_TEST_KEY" }, why: { type: "string", description: "What it is for, in a line the person reads" } } },
   },
   {
     name: "sessions_search",
@@ -197,6 +228,11 @@ export const TOOLS: ToolDef[] = [
   ...BOT_TOOLS,
   // And its routines, its waits, and how a turn it woke for by itself ends.
   ...WAKE_TOOLS,
+  // The main bot's own: its name, the bots it suggests, the projects it may work in.
+  ...MAIN_TOOLS,
+  // And its skills and the files the person gave it.
+  ...KIT_TOOLS,
+  ...TEAM_TOOLS,
   // A group chat a bot leads: its plan and where its work stands (bot_ask is above).
   ...GROUP_TOOLS,
   {
@@ -346,3 +382,6 @@ export const TOOLS: ToolDef[] = [
     inputSchema: { type: "object", properties: { id: { type: "string", description: "The add-on's id" } }, required: ["id"] },
   },
 ];
+
+/** The tools that refuse at Read only (writes). */
+export const WRITING_TOOLS = TOOLS.map((t) => t.name).filter(writes);

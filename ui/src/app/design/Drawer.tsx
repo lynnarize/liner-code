@@ -1,7 +1,7 @@
 /*
-  Liner Design's sidebar body since the redraw of 2026-12-13 (the owner's "build it as shown"): its recent designs as Code
-  lists its sessions, one design a row. Code's places sit over it (New design, Library with the count, Add-ons:
-  Sidebar.tsx draws them for this face); every design is in the Library (DesignHome.tsx, Library.tsx), which this file also
+  Liner Design's list beside the rail (Sidebar.tsx) since the redraw of 2026-12-13 (the owner's "build it as shown"): its recent
+  designs, one a row, under the New design card. Every design is in Design's own Library (DesignHome.tsx, Library.tsx), which
+  "Every design" in the heading's menu and "All N designs" at the list's end open, and which this file also
   feeds: the list from design.all, a design's facts, its picture and its menu are read here once for both.
 
   "Recent ⌄" over the list opens what it shows (the recent designs, every design in the Library) and the filter, the only
@@ -33,13 +33,13 @@ import { DESIGNS_FOLDER, FRAME_SIZES } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "../bridge";
 import { getState, onStream, rpc, subscribe as subscribeEngine, useEngine } from "../engine";
-import { currentTab, getTabs, lastDesignTab, moveTab, openTab, showTab, tabKey, useTabs } from "../face";
+import { currentTab, getTabs, HOME_TAB, lastDesignTab, moveTab, openTab, showTab, tabKey, useTabs } from "../face";
 import { I, ModelMark, N } from "../icons";
 import { codeProjects, markOf, plural, threadModel } from "../model";
 import * as os from "../os";
 import { PaneField } from "../Pane";
 import { ProjectChooser } from "../Projects";
-import { rowWords, SideMark, useFieldNew, useWindowFocused } from "../SideList";
+import { rowWords, SideMark, useWindowFocused } from "../SideList";
 import { asksYou, bucketOf, markLabelOf, markStateOf, worksNow, needsYou } from "../session-state";
 import { liveNow, QUIET_MARKS } from "../side-folders.ts";
 import { ConfirmRow, ContextMenu, PanelHead, Pop, Row, Sep, SubMenu } from "../ui";
@@ -662,19 +662,18 @@ const MOST = 8;
 const FEWEST = 3;
 
 /**
-  The Design face's sidebar body. `shown`: the sidebar is on screen; hidden, no picture holds an iframe and none is read.
+  Liner Design's list. `shown`: it is on screen; hidden, no picture holds an iframe and none is read. `away`: another face's page,
+  or a page of the app's, is on the sheet while this list is open, so no design is lit as the open one.
 */
-export function DesignDrawer({ shown }: { shown: boolean }) {
+export function DesignDrawer({ shown, away = false }: { shown: boolean; away?: boolean }) {
   const { list, failed, entries, sessions } = useDesigns();
   const projects = useEngine((s) => s.projects);
-  const { at } = useTabs();
+  const { at: tabAt } = useTabs();
+  const at = away ? HOME_TAB : tabAt;
   const [sort, setSort] = useKept<Sort>("ld:sb-sort", "changed", isSort);
   const [q, setQ] = useState("");
   const [filtering, setFiltering] = useState(false);
   const menu = useDesignMenu(sessions);
-  // New design sits in the sidebar's field, where Code's New is (SideList.tsx useFieldNew), under the same ⌘N: it opens the
-  // Library at its top with the box focused, where you say what to draw; nothing is made until you send (board 6, FACES-20).
-  useFieldNew({ label: "New design", title: "New design: say what to draw", onClick: () => openLibrary("top") });
   const focused = useWindowFocused();
   // The checks are run for the open design only, and say nothing anywhere while they are off (checks.ts).
   const checksOn = useChecksOn();

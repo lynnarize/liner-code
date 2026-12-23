@@ -10,7 +10,7 @@ import type { BotGroup } from "../../contracts/src/index.ts";
 import type { BotsApi } from "../src/bots.ts";
 import { GROUP_BETWEEN_MAX } from "../../contracts/src/index.ts";
 import { GO_ON } from "../src/bot-groups.ts";
-import { addProject, boot, both, fake, Gates, helperOnly, makeBot, makeGroup, planIn, repo, resultsIn, tick, until, type Engine } from "./bots-stand-in.ts";
+import { addProject, bootWithGroups as boot, both, fake, Gates, helperOnly, makeBot, makeGroup, planIn, repo, resultsIn, tick, until, type Engine } from "./bots-stand-in.ts";
 
 const idle = (e: Engine, id: string) => !e.runtime.isRunning(id);
 const tasksOf = (e: Engine, g: BotGroup) => e.store.botTasks.filter((t) => t.groupId === g.id);

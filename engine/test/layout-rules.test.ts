@@ -320,7 +320,7 @@ test("the classes nothing references are gone from every stylesheet", () => {
 test("the sidebar's width is said once", () => {
   const css = sheet("app.css");
   assert.equal((css.match(/--lc-side:/g) ?? []).length, 1, "--lc-side is declared more than once");
-  assert.ok(css.includes("--lc-side: 256px"), "the one declaration is not --lc-side: 256px (the default since 2026-11-28), so a wrong width would pass");
+  assert.ok(css.includes("--lc-side: 252px"), "the one declaration is not --lc-side: 252px (the list beside the 52 wide rail, 304 together, since 2026-12-22), so a wrong width would pass");
 });
 
 test("the corner scale declares its four tokens", () => {
@@ -350,12 +350,10 @@ test("corners follow the four-size scale outside the skipped ranges", () => {
   }
 });
 
-
 test("the dead [data-panel] closing copy of the panel's look is gone", () => {
   const css = sheet("app.css");
   assert.equal(blocks(css, ".lc-session[data-panel]:not([data-wide]) .lc-body > .lc-panel").length, 0, "the closing copy that asks for [data-panel] is still there: the session has lost that mark by then, so it never matches");
 });
-
 
 test("an add-on's story takes the page's place with the way back to Add-ons, and Remove asks in its ··· as a confirm row that isn't red", () => {
   // The sheet from the right became a story in the page (the magazine build, 2026-12-06); Remove still keeps the files.
@@ -486,7 +484,7 @@ test("Code's and the shell's buttons, marks and code take the app's sizes, one l
   const app = sheet("app.css");
   // Every icon button is 28 since line and dot (a header's was 30, R11), in content and in a header, the sidebar's Hide too.
   assert.ok(blocks(app, ".lc-tb").some((b) => value(b, "height") === "28px" && value(b, "min-width") === "28px"), "the header's button is not 28px");
-  assert.ok(blocks(app, ".lc-sb-hb").some((b) => value(b, "width") === "28px" && value(b, "height") === "28px"), "the sidebar's Hide is not 28 square");
+  assert.ok(blocks(sheet("rail.css"), ".lc-wb-b").some((b) => value(b, "width") === "28px" && value(b, "height") === "28px"), "the window's Hide is not 28 square");
   // Pressed, an icon button looks as the right edge's lit icon does: a wash, no ring, in content and in a header.
   for (const sel of ['.lc-ib[aria-pressed="true"]', '.lc-tb[aria-pressed="true"]']) {
     const b = blocks(app, sel);
@@ -547,13 +545,18 @@ test("The model picker is one card, the rail and the list side by side with the 
     assert.equal(bs.length, 1, `models.css should hold one ${selector} block`);
     return bs[0];
   };
-  // Board B: one card 340 wide, a 37px rail with a hairline at its right, then the list; one fill and shadow, no gaps.
+  // Board B: a 37px rail (flat in a menu; the floating card below is wider) with a hairline at its right, then the list; one fill and shadow, no gaps.
   assert.equal(value(one(".lc-pk"), "grid-template-columns"), "37px minmax(0, 1fr)", "the rail isn't 37 wide beside the list");
   assert.equal(value(one(".lc-pk"), "gap"), undefined, "the picker's parts stand apart");
-  assert.match(value(one(".lc-pk"), "--lc-pk-tall") ?? "", /^min\(var\(--lc-pk-h, 400px\)/, "the card isn't 400 high");
+  assert.match(value(one(".lc-pk"), "--lc-pk-tall") ?? "", /^min\(var\(--lc-pk-h, 480px\)/, "the card isn't at most 480 high");
   assert.equal(value(one(".lc-pk"), "align-items"), "start");
   const card = one(".lc-pk[data-side]");
-  assert.equal(value(card, "width"), "340px", "the card isn't 340 wide");
+  // Board SModelPick: the floating card is roomier than the flat picker in a menu, whose sizes are read below.
+  assert.equal(value(card, "width"), "356px", "the card isn't 356 wide");
+  assert.equal(value(card, "grid-template-columns"), "48px minmax(0, 1fr)", "the floating rail isn't 48 wide");
+  assert.equal(value(one(".lc-pk[data-side] .lc-pk-tool"), "height"), "34px");
+  assert.equal(value(one(".lc-pk[data-side] .lc-who-row.lc-pk-row"), "height"), "36px");
+  assert.equal(value(one(".lc-pk[data-side] .lc-pk-top"), "height"), "46px");
   assert.equal(value(card, "border-radius"), "var(--lc-r-menu)");
   assert.equal(value(card, "background"), "var(--lc-float)");
   assert.equal(value(card, "box-shadow"), "var(--lc-float-shadow)");
@@ -623,7 +626,7 @@ test("The model picker is one card, the rail and the list side by side with the 
   // The sources' chip sits in the Find row, never in what scrolls.
   const top = picker.slice(picker.indexOf("const top ="), picker.indexOf("const pinned ="));
   assert.match(top, /className="lc-pk-chip lc-pk-srcchip l-focus"/, "the sources' chip isn't in the Find row");
-  assert.match(top, /label=\{tool \? `Find in \$\{tool\.label\}` : "Find a model"\}/, "Find doesn't name the rail's tool");
+  assert.match(top, /label=\{form \? "Find a model to lead" : tool \? `Find in \$\{tool\.label\}` : "Find a model"\}/, "Find doesn't name the rail's tool");
   assert.match(models, /className="lc-pk-rail" role="toolbar" aria-orientation="vertical" aria-label="Tools"/, "the rail isn't a vertical toolbar");
   assert.match(models, /className="lc-pk-slide l-focus"\s+role="slider"/, "the effort levels aren't one slider");
   assert.doesNotMatch(picker, /onPointerOver|onPointerEnter|settle\(|overCard|data-low/, "the foot still follows the pointer");
@@ -633,10 +636,10 @@ test("The model picker is one card, the rail and the list side by side with the 
   const pop = composer.split("\n").find((l) => l.includes("<Pop label={`Who works on this, and how hard"));
   assert.ok(pop, "the who panel's Pop is gone");
   // The chip stands straight after the + (board Main), so the picker hangs from its left edge, the rail before the chip.
-  assert.match(pop, /align="start" width=\{PICKER\.width\} out=\{pickerOut\("start"\)\} bare/, "the who chip doesn't open the picker at its width, its list over the chip, drawing its own card");
+  assert.match(pop, /align=\{hang\} width=\{PICKER\.width\} out=\{pickerOut\(hang\)\} bare/, "the who chip doesn't open the picker at its width, its list over the chip, drawing its own card");
   assert.match(composer, /side="foot"/, "the who panel isn't the one card");
   const picker_ = readFileSync(new URL("../../ui/src/app/picker.ts", import.meta.url), "utf8");
-  assert.match(picker_, /export const PICKER = \{ rail: 37, list: 303, width: 340, height: 400 \} as const;/, "the picker's sizes moved");
+  assert.match(picker_, /export const PICKER = \{ rail: 48, list: 308, width: 356, height: 480, least: 320 \} as const;/, "the picker's sizes moved");
   assert.doesNotMatch(picker_, /PICKER_WIDE|PICKER_NARROW|pickerWide/, "the wide and narrow forms are left behind");
 });
 

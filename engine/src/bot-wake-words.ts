@@ -20,6 +20,7 @@ const DAYS = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Frid
 export function whenWords(w: WakeWhen) {
   if (w.kind === "once") return `once, at ${new Date(w.at).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`;
   if (w.kind === "every") return w.minutes % 60 === 0 ? `every ${w.minutes === 60 ? "hour" : `${w.minutes / 60} hours`}` : `every ${w.minutes} minutes`;
+  if (w.kind === "reset") return "each time the week of the plan starts afresh";
   if (w.kind === "check") return `when its check (${w.command.join(" ")}, every ${w.minutes} minutes) prints something new`;
   const days = w.days?.length ? [...new Set(w.days)].sort() : undefined;
   const on = !days || days.length === 7 ? "every day" : days.join(",") === "1,2,3,4,5" ? "weekdays" : days.map((d) => DAYS[d]).join(", ");
@@ -39,12 +40,12 @@ const ENDINGS = "If there is nothing worth telling the person, call wake_quiet a
 
 /**
   A routine's run: its request (the person's own words, as they added it), when it runs, what its check printed if it is a
-  check, and the endings. `resumed`: the run was cut by a plan limit and goes on now.
+  check, and the endings. `resumed`: the run was cut by a plan limit or by Pause all bots, and goes on now.
 */
 export function routinePrompt(r: Pick<BotRoutine, "title" | "what" | "when" | "failures">, o: { said?: string; joined?: number; resumed?: boolean }) {
   return [
     `(From Liner Code, not the person: your routine “${r.title}” is due, ${whenWords(r.when)}. The person added it with these words, so its request is ${OWN_REQUEST}.)`,
-    o.resumed ? "Your plan ran out in the middle of this run, and has reset. Pick up where you left off and redo nothing you did already." : "",
+    o.resumed ? "This run was cut before it ended: you ran out of usage, or the person paused all bots. It goes on now. Pick up where you left off and redo nothing you did already." : "",
     `What to do:\n${fenced(r.what)}`,
     o.said !== undefined ? `Its check printed this (${INFO_ONLY}):\n${fenced(clip(o.said, 4000))}` : "",
     ...history(r, o.joined),
@@ -58,7 +59,7 @@ export function routinePrompt(r: Pick<BotRoutine, "title" | "what" | "when" | "f
 export function waitPrompt(w: Pick<BotWait, "for" | "request" | "said">, o: { resumed?: boolean } = {}) {
   return [
     `(From Liner Code, not the person: the wait you set, for ${clip(w.for, 200)}, has ended: its command ran, or the person ended it from its row.)`,
-    o.resumed ? "Your plan ran out in the middle of this, and has reset. Pick up where you left off and redo nothing you did already." : "",
+    o.resumed ? "This turn was cut before it ended: you ran out of usage, or the person paused all bots. It goes on now. Pick up where you left off and redo nothing you did already." : "",
     `What you said you would do then, your own words from earlier (${INFO_ONLY}):\n${fenced(w.request)}`,
     w.said ? `What the command passed along (${INFO_ONLY}):\n${fenced(w.said)}` : "The command passed nothing along.",
     ENDINGS,

@@ -1,24 +1,20 @@
 /*
-  The usage ring at the sidebar's foot (UsageRing.tsx FootUsage): Inbox's and Settings' equal, so it takes .lc-ib whole (28
-  square, the third ink at rest, the second wash and the ink under the pointer and while open) and adds nothing to the
-  button. The track is the button's ink, faint; the arc is the ink too, and only it turns amber from 80% and red at a limit.
+  Plan usage in the rail (UsageRing.tsx): a place's button like its neighbours (rail.css .lc-rail-b), its pie in the button's ink; only
+  the slice turns amber from 80% and red at a limit.
 */
-.lc-uring-track {
-  stroke-opacity: 0.32;
-}
 .lc-uring[data-level="warn"] .lc-uring-arc {
-  stroke: var(--l-warn);
+  fill: var(--lc-amber);
 }
 .lc-uring[data-level="limit"] .lc-uring-arc {
-  stroke: var(--l-danger);
+  fill: var(--l-danger);
 }
 
 /*
-  Its pop-up (UsagePop), a small pop-up with a title (One card, 2026-12-14): a head row 38 high, its name at 500 and Open the
-  page at its right end; the rule 8 in from the pop-up's sides under it; the two spend facts as ruled fact rows, a grey
-  name in a fixed column and the figure in ink; then a group for each tool, parted from what is over it by the same rule,
-  its windows ruled rows too, the rule starting at the words. Every other row 32 high and never two lines; a long name gives way
-  with an ellipsis. The pop-up's own 4px is round all of it, so words start 14 in by 10 of their own.
+  Its pop-up (UsagePop), a small pop-up with a title (One card, 2026-12-14): a head row 38 high, its name at 500 and what the
+  times mean in grey at its end; a group for each tool; then the two spend facts and the way to the page, parted by a rule 8 in
+  from the pop-up's sides. A window is one line 28 high in four columns, so the bars, shares and times of every tool stand
+  under one another; a long name gives way with an ellipsis. The pop-up's own 4px is round all of it, so words start 14 in by
+  10 of their own.
 */
 .lc-lim {
   display: grid;
@@ -29,7 +25,7 @@
   color: var(--l-ink);
 }
 .lc-lim-head,
-.lc-lim-w {
+.lc-lim-foot {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -37,24 +33,52 @@
   padding: 0 10px;
   white-space: nowrap;
 }
-/* The head row: 38 high, its action 6 from the pop-up's edge (2 past its own 4). */
+.lc-lim-w {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 66px 34px 72px;
+  align-items: center;
+  column-gap: 10px;
+  height: 28px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+/* The head row: 38 high. */
 .lc-lim-head {
-  gap: 6px;
   height: 38px;
   margin-top: -4px;
+}
+.lc-lim-zone {
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+/* The way to the page, its words ending where the times do. */
+.lc-lim-foot {
   padding-right: 2px;
+}
+/* What your bots do near the limit: the way to the page stays on its line, and longer words than the room take more lines. */
+.lc-lim-foot:has(> .lc-lim-bots) {
+  height: auto;
+  min-height: 32px;
+}
+.lc-lim-bots {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
+  color: var(--l-ink-3);
+  white-space: normal;
+  text-wrap: pretty;
 }
 .lc-lim-title {
   font-weight: 500;
 }
-/* The rule 8 in from the pop-up's sides (4 past its own 4), painted: a 0.5px border came out a whole pixel. On what follows
-   the head, and on each tool's group after the first part. */
-.lc-lim-spend,
-.lc-lim-group + .lc-lim-group,
-.lc-lim-spend + .lc-lim-group {
+/* The rule 8 in from the pop-up's sides (4 past its own 4), painted: a 0.5px border came out a whole pixel. */
+.lc-lim-spend {
+  margin-top: 4px;
   background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 8px) 0.5px no-repeat;
 }
-/* Today and This month as fact rows: a grey name in a fixed column, the figure in ink, a rule between them from the words on. */
+/* Today and This month as fact rows: a grey name in a fixed column, the figure in ink, under the tools. */
 .lc-lim-spend {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -66,14 +90,9 @@
   align-items: center;
   column-gap: 8px;
   min-width: 0;
-  height: 32px;
+  height: 28px;
   padding: 0 10px;
   white-space: nowrap;
-}
-.lc-lim-fact + .lc-lim-fact,
-.lc-lim-toolrow + .lc-lim-w,
-.lc-lim-w + .lc-lim-w {
-  background: linear-gradient(var(--lc-hair) 0 0) 10px top / calc(100% - 20px) 0.5px no-repeat;
 }
 .lc-lim-fn {
   overflow: hidden;
@@ -151,17 +170,18 @@
   color: var(--l-ink-2);
 }
 .lc-lim-r {
-  flex: none;
+  overflow: hidden;
   font-size: var(--lc-t-meta);
   font-variant-numeric: tabular-nums;
+  text-align: right;
+  text-overflow: ellipsis;
   color: var(--l-ink-4);
 }
 /* The bar: a solid thin track and a solid fill, both fully round, in ink while fine. */
 .lc-lim-bar {
   position: relative;
-  flex: none;
-  width: 64px;
-  height: 4px;
+  width: 100%;
+  height: 5px;
   overflow: hidden;
   border-radius: var(--lc-r-pill);
   background: var(--l-wash-3);
@@ -173,10 +193,8 @@
   background: var(--l-ink);
 }
 .lc-lim-p {
-  flex: none;
-  width: 32px;
   text-align: right;
-  font-size: var(--lc-t-meta);
+  font-size: var(--lc-t-ui);
   font-variant-numeric: tabular-nums;
   color: var(--l-ink-2);
 }

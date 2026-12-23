@@ -17,14 +17,17 @@
   A bot is never live on both engines: the source freezes before the bundle leaves it, the target wakes it only after the source
   let go, and the target refuses a bot it holds live. The newer owner always wins.
 
+  A bot takes the plans of its own chat along (BotPlan) only when they need no bot that stays; one that waits for Start with another
+  bot in it, one with work not ended, and a message between bots not over keep it here, and the plan says what must end first.
+
   What doesn't go: work sessions (their tasks go as history, read "on <source>"), the CLI's own conversation (the first turn on the
   other side opens fresh with the conversation so far, as a changed job does), and waits (their command is a script on the source).
 */
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { Bot, BotAsk, BotGroup, BotRoutine, BotTask, Item, MoveBundle, MovePlan, MoveProject, Project, Thread, WakeRun } from "../../contracts/src/index.ts";
-import { emptyUsage, GROUP_BOTS_MAX, isOwnProject, membersOf, MOVE_BUNDLE_MAX, MOVE_RUNS_DAYS, rowKey, SERVER_PROJECTS } from "../../contracts/src/index.ts";
+import type { Bot, BotAsk, BotGroup, BotPlan, BotRoutine, BotTask, Item, MoveBundle, MoveParts, MovePlan, MoveProject, Project, ProviderInfo, Thread, WakeRun } from "../../contracts/src/index.ts";
+import { emptyUsage, ENDPOINT_TOOL, GROUP_BOTS_MAX, isEndpoint, isOwnProject, membersOf, MOVE_BUNDLE_MAX, MOVE_RUNS_DAYS, planWord, rowKey, SERVER_PROJECTS, splitModel, toolWord } from "../../contracts/src/index.ts";
 import { botHome, putRawBotMemory, rawBotMemory } from "./bot-memory.ts";
 import { checkWhen, engineZone, nextAt } from "./bot-wakes.ts";
 import { livesWords } from "./bot-words.ts";
@@ -42,6 +45,8 @@ const askOver = (a: BotAsk) => a.state === "answered" || a.state === "dropped";
 
 /** Why a check routine that moved here is off: its command would run on this computer, which the person hasn't said yes to here. */
 export const CHECK_OFF = "It moved here. Turn it on to let its command run on this computer.";
+/** Why nothing moves while Pause all is on. */
+const PAUSED = "All bots are paused. Resume them first, then move.";
 /** Why a project can't go with a move: it has no remote the other computer could clone. */
 export const noRemote = (name: string) => `“${name}” has no remote the server can clone. Push it first.`;
 
@@ -55,6 +60,8 @@ export class BotMove {
   projectsDir = join(homedir(), SERVER_PROJECTS);
   /** The most a move's chats and memory may hold (MOVE_BUNDLE_MAX): a test stands in a smaller one. */
   bundleMax = MOVE_BUNDLE_MAX;
+  /** Whether a server is in this Mac's list (servers.ts): a bot that went to one that no longer is may come back from the server that has it now. */
+  listed: (serverId: string) => boolean = () => true;
 
   constructor(bots: Bots, store: Store, runtime: BotsRuntime, env: NodeJS.ProcessEnv) {
     this.bots = bots;
@@ -72,11 +79,13 @@ export class BotMove {
 
   /**
     The bots and live groups that must go with `botId`: each live group a bot is in, and every bot of those groups, until nothing
-    new is found. Past GROUP_BOTS_MAX bots it stops: the plan says so.
+    new is found. Past GROUP_BOTS_MAX bots it stops: the plan says so. With groups off a bot goes alone: its groups stay here as
+    they are, and are there for it when it comes back.
   */
   private closure(botId: string) {
     const botIds = [botId];
     const groupIds: string[] = [];
+    if (!this.bots.groupsOn) return { botIds, groupIds };
     for (let i = 0; i < botIds.length && botIds.length <= GROUP_BOTS_MAX; i++) {
       for (const g of this.store.botGroups.filter((x) => !x.ended && membersOf(x).includes(botIds[i]))) {
         if (!groupIds.includes(g.id)) groupIds.push(g.id);
@@ -86,24 +95,69 @@ export class BotMove {
     return { botIds, groupIds };
   }
 
-  /** The real projects the bots and their groups work from: each group's, and each routine's. Each needs a remote. */
+  /**
+    The plans of the bots' own chats that go along: each needs no bot that stays (its own row, the other moving bots' and the
+    helper's), and either waits for Start or has all its work ended. One the person put off (Not now) stays behind as words.
+  */
+  private plansAlong(botIds: string[]): BotPlan[] {
+    return this.store.botPlans.filter((p) => botIds.includes(p.botId) && (p.state === "asking" || (p.state === "started" && p.ended !== undefined)) && p.rows.every((r) => r.who === "helper" || botIds.includes(r.botId ?? "")));
+  }
+  /** Why what a bot does with others keeps it here now, or undefined: a chat stopped, messages not over, a plan going or waiting for Start with a bot that stays. */
+  private teamRefusal(bots: Bot[]): string | undefined {
+    const botIds = bots.map((b) => b.id);
+    const name = (id: string | undefined) => this.store.bots.find((b) => b.id === id)?.name ?? "a bot";
+    for (const b of bots) {
+      if (this.bots.asks.held(b.id)) return `What ${b.name}'s chat started is stopped. Press Go on there first, then move it.`;
+      const going = this.store.botTasks.find((x) => x.planIn === b.id && (x.state === "line" || x.state === "working"));
+      if (going) return `${b.name}'s plan isn't done: “${going.title}” is ${going.state === "line" ? "waiting in line" : "working"}. Wait for it to end, or stop it, then move.`;
+      const plan = this.store.botPlans.find((p) => p.botId === b.id && p.state === "asking");
+      const stay = plan ? [...new Set(plan.rows.flatMap((r) => (r.who === "bot" && !botIds.includes(r.botId ?? "") ? [name(r.botId)] : [])))] : [];
+      if (stay.length) return `${b.name}'s plan waits for your Start, and ${stay.join(" and ")} ${stay.length > 1 ? "stay" : "stays"} here. Start it or press Not now, then move.`;
+    }
+    const ask = this.store.botAsks.find((a) => a.groupId === undefined && (!askOver(a) ? [a.from, a.to, a.origin] : a.hearing || !a.heard ? [a.from] : []).some((id) => id !== undefined && botIds.includes(id)));
+    if (ask) return askOver(ask) ? `${name(ask.from)} hasn't read ${name(ask.to)}'s answer yet. Let it read that, then move.` : `${name(ask.from)} and ${name(ask.to)} are still talking. Wait for the answer, or stop them, then move.`;
+    return undefined;
+  }
+
+  /**
+    The real projects the bots and their groups work from: each group's, and each routine's. Each needs a remote. And the ones the
+    person ticked for a bot (Bot.folders), only so that its list finds them on the other side (MoveProject.ticked).
+  */
   private async projectsOf(botIds: string[], groupIds: string[]): Promise<MoveProject[]> {
     const ids = new Set<string>();
     for (const g of this.store.botGroups.filter((x) => groupIds.includes(x.id))) ids.add(g.projectId);
     for (const r of this.store.botRoutines.filter((x) => botIds.includes(x.botId) && x.projectId)) ids.add(r.projectId!);
+    const ticked = this.store.bots.filter((b) => botIds.includes(b.id)).flatMap((b) => b.folders ?? []).filter((id) => !ids.has(id));
+    for (const p of this.plansAlong(botIds)) if (p.state === "asking") ids.add(p.projectId);
     const out: MoveProject[] = [];
-    for (const id of ids) {
+    for (const id of [...ids, ...new Set(ticked)]) {
       const p = this.store.projects.find((x) => x.id === id);
       if (!p) continue;
       const origin = existsSync(p.path) ? await originOf(p.path, this.env) : "";
       const branch = origin ? ((await defaultBranchOf(p.path, this.env)) ?? ((await run("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: p.path, env: this.env })).stdout.trim() || undefined)) : undefined;
-      out.push({ projectId: p.id, name: p.name, ...(origin ? { origin } : {}), ...(branch && branch !== "HEAD" ? { branch } : {}), ...(!origin || cloneUrlProblem(origin) ? { problem: noRemote(p.name) } : {}) });
+      out.push({ projectId: p.id, name: p.name, ...(origin ? { origin } : {}), ...(branch && branch !== "HEAD" ? { branch } : {}), ...(!ids.has(id) ? { ticked: true as const } : !origin || cloneUrlProblem(origin) ? { problem: noRemote(p.name) } : {}) });
     }
     return out;
   }
 
-  /** move.plan: what moving `botId` takes, and whether it can go now (`why` when it can't), for bots living here. */
-  async plan(p: { botId: string }): Promise<MovePlan> {
+  /** One bot whole, for the review of Import bots on the computer it would come to. */
+  private parts(b: Bot): MoveParts {
+    return {
+      id: b.id,
+      agent: b.agent,
+      job: b.job,
+      limit: b.limit,
+      ...(b.talk ? { talk: b.talk } : {}),
+      ...(b.quick?.length ? { quick: b.quick } : {}),
+      skills: this.bots.kit.skills({ id: b.id }).map((s) => ({ name: s.name, when: s.when, text: s.text })),
+      memory: this.bots.memory({ id: b.id }).lines.map((l) => l.text),
+      routines: this.store.botRoutines.filter((r) => r.botId === b.id).map((r) => ({ title: r.title, what: r.what, when: r.when, on: r.on })),
+      files: this.bots.kit.files({ id: b.id }).map((f) => ({ name: f.name, size: f.size })),
+    };
+  }
+
+  /** move.plan: what moving `botId` takes, and whether it can go now (`why` when it can't), for bots living here; with `parts`, each bot whole. `server`: it goes to a server of the person's. */
+  async plan(p: { botId: string; parts?: true; server?: true }): Promise<MovePlan> {
     const first = this.bots.live(String(p.botId ?? ""));
     const { botIds, groupIds } = this.closure(first.id);
     const bots = botIds.map((id) => this.store.bots.find((b) => b.id === id)).filter((b): b is Bot => Boolean(b));
@@ -114,13 +168,21 @@ export class BotMove {
     const sessions = this.store.threads.filter((t) => t.work && (botIds.includes(t.work.botId) || (t.work.groupId !== undefined && groupIds.includes(t.work.groupId)))).length;
     // Each check's command, for the Move pop-up: it comes in switched off on the other side, and the person sees what it would run.
     const checks = this.store.botRoutines.filter((r) => botIds.includes(r.botId) && r.when.kind === "check").map((r) => ({ id: r.id, title: r.title, command: r.when.kind === "check" ? r.when.command : [] }));
-    const why = this.refusal(bots, groups, projects);
-    return { botIds, groupIds, bots: bots.map((b) => ({ id: b.id, name: b.name, face: b.face })), groups: groups.map((g) => ({ id: g.id, name: g.name })), projects, waits, routines, checks, sessions, can: !why, ...(why ? { why } : {}) };
+    const why = (p.server === true ? this.noTool(bots) : undefined) ?? this.refusal(bots, groups, projects);
+    return { botIds, groupIds, bots: bots.map((b) => ({ id: b.id, name: b.name, face: b.face })), groups: groups.map((g) => ({ id: g.id, name: g.name })), projects, waits, routines, checks, sessions, ...(botIds.some((id) => this.bots.kit.has(id)) ? { kit: true as const } : {}), ...(p.parts === true ? { parts: bots.map((b) => this.parts(b)) } : {}), can: !why, ...(why ? { why } : {}) };
+  }
+
+  /** A server has Claude Code and Codex, signed in there by the person; OpenCode and API endpoints are set up on this computer alone, so a bot that thinks with one could say nothing there. */
+  private noTool(bots: Bot[]): string | undefined {
+    const b = bots.find((x) => /^@opencode\b/.test(x.agent) || isEndpoint(splitModel(x.agent.replace(/^@/, "")).provider));
+    return b && `${b.name} thinks with ${toolWord(b, this.store.settings.endpoints?.map((e) => ({ id: `${ENDPOINT_TOOL[e.protocol]}.${e.id}`, label: e.label })) as ProviderInfo[] | undefined)}, and a server has only Claude Code and Codex. Give it a model of one of those first, then move it.`;
   }
 
   /** Why the bots can't move now, or undefined: each reason the ruling names, in the person's words. */
   private refusal(bots: Bot[], groups: BotGroup[], projects: MoveProject[]): string | undefined {
     if (bots.length > GROUP_BOTS_MAX) return `${bots[0].name}'s groups hold more than ${GROUP_BOTS_MAX} bots together, more than one move can take. Take a bot out of a group first.`;
+    // Refused at the freeze anyway (out): said before the person presses.
+    if (this.bots.pause.on) return PAUSED;
     const now = this.now();
     const botIds = bots.map((b) => b.id);
     const groupIds = groups.map((g) => g.id);
@@ -132,19 +194,24 @@ export class BotMove {
       // A chat at its plan's limit carries on by itself at the reset, and one with messages waiting sends them: either would be a
       // turn here after the move.
       const threads = chats.map((id) => this.store.threads.find((t) => t.id === id)).filter((t) => t !== undefined);
-      if (threads.some((t) => t.status === "limited" || t.limit)) return `${b.name}'s chat waits for its plan to reset. Move it once that has passed.`;
+      const out = threads.find((t) => t.status === "limited" || t.limit);
+      if (out) return `${b.name}'s chat waits for its ${planWord(out.agent) ? "plan to reset" : "model's limit to pass"}. Move it once that has passed.`;
       if (threads.some((t) => t.queue?.length)) return `${b.name}'s chat has messages waiting to go. Let them go or take them out, then move it.`;
     }
     // The bundle goes in one call, whose body the other engine takes up to its limit.
     let size = 0;
     for (const t of this.store.threads.filter((x) => x.bot !== undefined && botIds.includes(x.bot) && (x.room === undefined || groupIds.includes(x.room)) && (x.seat === undefined || groupIds.includes(x.seat)))) size += Buffer.byteLength(JSON.stringify(this.store.timeline(t.id)));
     for (const id of botIds) size += Buffer.byteLength(JSON.stringify(rawBotMemory(this.store.home, id) ?? null));
+    const files = botIds.reduce((n, id) => n + this.bots.kit.packedSize(id), 0);
+    if (size <= this.bundleMax && size + files > this.bundleMax) return `Their files are too big to move in one go with their chats (at most ${Math.floor(this.bundleMax / 1_000_000)} MB). Remove some on the bot's page, then move.`;
     if (size > this.bundleMax) return `Their chats are too long to move in one go (about ${Math.ceil(size / 1_000_000)} MB, at most ${Math.floor(this.bundleMax / 1_000_000)} MB). Delete or archive older chats of theirs, then move.`;
-    const task = this.store.botTasks.find((x) => (x.state === "line" || x.state === "working") && (botIds.includes(x.botId) || (x.groupId !== undefined && groupIds.includes(x.groupId))));
+    const task = this.store.botTasks.find((x) => (x.state === "line" || x.state === "working") && (this.bots.groupsOn || !x.groupId) && (botIds.includes(x.botId) || (x.groupId !== undefined && groupIds.includes(x.groupId))));
     if (task) return `“${task.title}” is ${task.state === "line" ? "waiting in line" : "working"}. Wait for it to end, or stop it, then move.`;
     const held = groups.find((g) => g.state === "held");
     if (held) return `“${held.name}” is stopped with work in it. Go on or end the group first.`;
-    const ask = this.store.botAsks.find((a) => groupIds.includes(a.groupId) && (!askOver(a) || a.hearing));
+    const team = this.teamRefusal(bots);
+    if (team) return team;
+    const ask = this.store.botAsks.find((a) => a.groupId !== undefined && groupIds.includes(a.groupId) && (!askOver(a) || a.hearing));
     if (ask) return "A bot is asking another in a group now. Wait for the answer, then move.";
     const run = this.store.wakeRuns.find((r) => botIds.includes(r.botId) && (r.state === "due" || r.state === "running"));
     if (run) return `${this.store.bots.find((b) => b.id === run.botId)?.name ?? "A bot"} is waking now. Wait for it to end, then move.`;
@@ -176,6 +243,12 @@ export class BotMove {
       const name = String(m?.name ?? "project");
       const origin = String(m?.origin ?? "");
       if (!ID.test(id)) continue;
+      // Only ticked for a bot: its own folder here if there is one, never a clone or a reason not to move.
+      if (m?.ticked === true) {
+        const mine = origin && here.find((x) => x.key === repoKey(origin));
+        if (mine) map[id] = mine.project.id;
+        continue;
+      }
       const bad = origin ? cloneUrlProblem(origin) : noRemote(name);
       // A folder as a remote is a folder on the computer the move comes from, never one a server should read from its own disk:
       // only a test's stand-in server, which shares the disk, is let do it (LINER_ALLOW_LOCAL_ORIGIN=1).
@@ -233,6 +306,8 @@ export class BotMove {
     const frozen = this.store.bots.filter((b) => b.lives?.moveId === moveId);
     if (frozen.length) return this.bundle(moveId, frozen.map((b) => b.id));
     if (!asked.length) throw new Error("Say which bots move.");
+    // What Pause all cut and holds is this engine's to carry on (bot-pause.ts): moved now, it would stay held for good.
+    if (this.bots.pause.on) throw new Error(PAUSED);
     const plan = await this.plan({ botId: asked[0] });
     if (!plan.can) throw new Error(plan.why ?? "They can't move now.");
     if (plan.botIds.length !== asked.length || plan.botIds.some((id) => !asked.includes(id))) throw new Error("What goes with it changed since the move was planned. Look at the move again.");
@@ -246,13 +321,14 @@ export class BotMove {
   /** The bundle of bots frozen for a move, as they are now: nothing of them changes while they are frozen, so it is the same each time. */
   private async bundle(moveId: string, botIds: string[]): Promise<MoveBundle> {
     const self = this.self();
-    const bots = botIds.map((id) => this.store.bot(id)).map(({ lives: _l, ...b }) => b as Bot);
+    // Hidden and pinned are this computer's own list's (bot-folders.ts): neither goes along.
+    const bots = botIds.map((id) => this.store.bot(id)).map(({ lives: _l, hidden: _h, ...b }) => b as Bot);
     const { groupIds } = this.closure(botIds[0]);
     const groups = this.store.botGroups.filter((g) => groupIds.includes(g.id));
     const homes = this.store.projects.filter((x) => bots.some((b) => b.projectId === x.id));
     const threadIds = new Set<string>([...bots.map((b) => b.threadId), ...groups.map((g) => g.threadId)]);
     for (const t of this.store.threads) if (t.seat !== undefined && groupIds.includes(t.seat) && t.bot !== undefined && botIds.includes(t.bot)) threadIds.add(t.id);
-    const threads = this.store.threads.filter((t) => threadIds.has(t.id));
+    const threads = this.store.threads.filter((t) => threadIds.has(t.id)).map(({ pinned: _p, ...t }) => t as Thread);
     const items: Record<string, Item[]> = {};
     for (const t of threads) items[t.id] = this.store.timeline(t.id);
     const memory: Record<string, unknown> = {};
@@ -264,10 +340,16 @@ export class BotMove {
     const routines = this.store.botRoutines.filter((r) => botIds.includes(r.botId)).map((r) => (r.when.kind === "daily" && !r.when.zone ? { ...r, when: { ...r.when, zone: self.zone } } : r));
     const since = this.now() - MOVE_RUNS_DAYS * DAY_MS;
     const runs = this.store.wakeRuns.filter((r) => botIds.includes(r.botId) && ((r.at ?? r.endedAt ?? r.dueAt) >= since || r.state === "waiting"));
-    const asks = this.store.botAsks.filter((a) => groupIds.includes(a.groupId));
-    const tasks = this.store.botTasks.filter((x) => botIds.includes(x.botId) || (x.groupId !== undefined && groupIds.includes(x.groupId)));
+    const asks = this.store.botAsks.filter((a) => a.groupId !== undefined && groupIds.includes(a.groupId));
+    // Work of a group that stays here (it ended, or groups are off) stays with it: the other side has no such group and refuses it.
+    const tasks = this.store.botTasks.filter((x) => (x.groupId === undefined ? botIds.includes(x.botId) : groupIds.includes(x.groupId)));
     const work = await this.projectsOf(botIds, groupIds);
-    return { v: 1, moveId, from: self, bots, groups, homes, threads, items, memory, routines, runs, asks, tasks, work };
+    const kit: Record<string, unknown> = {};
+    for (const b of bots) {
+      const k = this.bots.kit.packed(b.id);
+      if (k !== undefined) kit[b.id] = k;
+    }
+    return { v: 1, moveId, from: self, bots, groups, homes, threads, items, memory, kit, routines, runs, asks, tasks, work, plans: this.plansAlong(botIds) };
   }
 
   /* The target: taking the bundle. */
@@ -302,7 +384,11 @@ export class BotMove {
     for (const bot of b.bots) {
       const here = this.store.bots.find((x) => x.id === bot.id);
       if (here && !here.lives) throw new Error(`${here.name} lives here already, so it can't come here again.`);
-      if (here && (here.epoch ?? 0) >= (bot.epoch ?? 0)) throw new Error(`The ${here.name} here is newer than the one ${String(p.from?.name ?? b.from?.name ?? "") || "the other computer"} has, so that one isn't taken.`);
+      // It comes back from the computer it went to, and from no other that says it has it.
+      if (here?.lives?.state === "gone" && here.lives.on !== from.id && this.listed(here.lives.on)) throw new Error(`${here.name} lives on ${here.lives.name}, not on ${from.name}, so it isn't taken from there.`);
+      // One still arriving from there under another move never woke, and that move was undone: whatever its owner has now is as new.
+      const undone = here?.lives?.state === "arriving" && here.lives.on === from.id;
+      if (here && !undone && (here.epoch ?? 0) >= (bot.epoch ?? 0)) throw new Error(`The ${here.name} here is newer than the one ${String(p.from?.name ?? b.from?.name ?? "") || "the other computer"} has, so that one isn't taken.`);
       const same = this.store.bots.find((x) => x.id !== bot.id && !x.retired && x.name.toLowerCase() === bot.name.toLowerCase());
       if (same) throw new Error(`A bot here is called ${same.name} already. Rename one of them first.`);
     }
@@ -320,6 +406,9 @@ export class BotMove {
       this.store.putProject({ ...home, path, kind: "bot", git: false });
     }
     for (const bot of b.bots) if (b.memory?.[bot.id] !== undefined) putRawBotMemory(this.store.home, bot.id, b.memory[bot.id]);
+    // Its skills and files, each checked as its page would check them here. A bundle that says nothing of them comes from an engine
+    // too old to have taken them: the ones its frozen copy still holds here stay.
+    if (b.kit !== undefined) for (const bot of b.bots) this.bots.kit.unpack(bot.id, b.kit[bot.id]);
     // Their chats, group chats and seats, as timelines. Nothing of the other computer's tool is resumed: the next turn opens fresh
     // with the conversation so far.
     // Only what a bot's chat is made with goes on (bots.ts, bot-groups.ts): no worktree, grant, queue, limit, remote or access of
@@ -329,11 +418,11 @@ export class BotMove {
       this.store.putTimeline(t.id, list);
       const asking = list.some((x) => x.kind === "question" && x.state === "asking");
       const keep = (k: keyof Thread) => (t[k] !== undefined ? { [k]: t[k] } : {});
-      this.store.putThread({ id: t.id, projectId: t.projectId, title: String(t.title ?? ""), agent: t.agent, ...keep("effort"), ...keep("model"), status: asking ? "waiting" : t.status === "error" ? "error" : "idle", access: "read", review: false, bot: t.bot, ...keep("room"), ...keep("seat"), ...keep("botVersion"), ...keep("archived"), ...keep("pinned"), ...keep("unread"), turns: Number(t.turns) || 0, usage: t.usage ?? emptyUsage(), createdAt: Number(t.createdAt) || now, updatedAt: now } as Thread);
+      this.store.putThread({ id: t.id, projectId: t.projectId, title: String(t.title ?? ""), agent: t.agent, ...keep("effort"), ...keep("model"), status: asking ? "waiting" : t.status === "error" ? "error" : "idle", access: "read", review: false, bot: t.bot, ...keep("room"), ...keep("seat"), ...keep("botVersion"), ...keep("freshAfter"), ...keep("archived"), ...(this.store.threads.find((x) => x.id === t.id)?.pinned ? { pinned: true } : {}), ...keep("unread"), turns: Number(t.turns) || 0, usage: t.usage ?? emptyUsage(), createdAt: Number(t.createdAt) || now, updatedAt: now } as Thread);
     }
     // A group of theirs here that isn't in the bundle went on without this computer and ended or lost them there: it ends here too,
-    // so nothing of it starts again with them.
-    for (const g of this.store.botGroups.filter((x) => !x.ended && !groupIds.includes(x.id) && membersOf(x).some((id) => botIds.includes(id)))) this.store.putBotGroup({ ...g, ended: now, updatedAt: now });
+    // so nothing of it starts again with them. One that never left (its bot went while groups were off) is as it was.
+    for (const g of this.store.botGroups.filter((x) => !x.ended && !groupIds.includes(x.id) && this.wentAlong(x, botIds))) this.store.putBotGroup({ ...g, ended: now, updatedAt: now });
     for (const g of b.groups) {
       // A helper's session stayed on the other side; a started plan with a row whose work didn't come (only ended work comes) is
       // left as words in the chat, so nothing of it starts here by itself.
@@ -360,21 +449,46 @@ export class BotMove {
     }
     for (const r of b.runs as WakeRun[]) this.store.putRun(v.run(r, now));
     for (const a of b.asks.filter(askOver)) this.store.putBotAsk(a);
+    // Their own chats' plans; one here that didn't come along can't start any more, as its bot went on without it. The count starts anew.
+    for (const p of this.store.botPlans.filter((x) => botIds.includes(x.botId) && (x.state === "asking" || x.state === "later") && !v.plans.some((y) => y.id === x.id))) this.store.putPlan({ ...p, state: "replaced", updatedAt: now });
+    for (const p of v.plans) this.store.putPlan({ ...p, projectId: mapped(p.projectId) ?? p.projectId, updatedAt: now });
+    for (const id of botIds) if (this.store.botTalks.some((x) => x.botId === id)) this.store.putTalk({ botId: id, between: 0 });
     for (const task of v.tasks) {
       const projectId = mapped(task.projectId) ?? task.projectId;
       // Its session is here only when it is that work's own session (it ran here before the bot left); else it stayed there.
       const t = task.threadId !== undefined ? this.store.threads.find((x) => x.id === task.threadId) : undefined;
       const here = t !== undefined && t.work?.taskId === task.id && t.work.botId === task.botId;
-      const { on: _o, ...rest } = task;
-      this.store.putTask({ ...rest, projectId, ...(here ? {} : { on: task.on ?? from.name }) });
+      const { on: _o, planIn, askId: _a, ...rest } = task;
+      // Work of a plan whose lead stayed behind is only its doer's history there; back here, it is that plan's again.
+      const lead = this.store.botTasks.find((x) => x.id === task.id)?.planIn ?? (planIn !== undefined && botIds.includes(planIn) ? planIn : undefined);
+      this.store.putTask({ ...rest, ...(lead ? { planIn: lead } : {}), projectId, ...(here ? {} : { on: task.on ?? from.name }) });
     }
+    const was = Object.fromEntries(botIds.flatMap((id) => ((h) => (h ? [[id, h.lives?.state === "arriving" ? 0 : (h.epoch ?? 0)]] : []))(this.store.bots.find((x) => x.id === id && !x.retired))));
     // The bots last, arriving, each a version on (its chats' next turns open fresh, runtime.ts botFresh) and a number on.
     for (const bot of b.bots) {
-      const { lives: _l, ...rest } = bot;
-      this.store.putBot({ ...rest, lives: { on: from.id, name: from.name, state: "arriving", moveId, at: now }, version: (bot.version ?? 1) + 1, epoch: (bot.epoch ?? 0) + 1, updatedAt: now } as Bot);
+      const { lives: _l, hidden: _h, ...rest } = bot;
+      const was = this.store.bots.find((x) => x.id === bot.id);
+      const hidden = was?.hidden;
+      const folders = this.foldersHere(bot.folders, was, map);
+      this.store.putBot({ ...rest, folders, ...(hidden ? { hidden } : {}), lives: { on: from.id, name: from.name, state: "arriving", moveId, at: now }, version: (bot.version ?? 1) + 1, epoch: (bot.epoch ?? 0) + 1, updatedAt: now } as Bot);
     }
-    this.store.putMove({ id: moveId, side: "in", botIds, groupIds, other: from, at: now });
+    // One main bot here: the one that comes is main only while there is none.
+    for (const id of botIds) this.bots.main.arrived(id);
+    this.store.putMove({ id: moveId, side: "in", botIds, groupIds, other: from, at: now, ...(Object.keys(was).length ? { was } : {}) });
     return { adopted: botIds };
+  }
+
+  /**
+    The projects a bot that comes may work in, by their ids here: those with a folder here (move.prepare's map) take its id, and the
+    rest keep the id they had, for the way back to the computer that knows them. An id nobody mapped that is a project of this
+    computer's counts only if the person ticked it here before the bot left (`was`, its frozen copy), and a list the person made here
+    isn't dropped: the other computer's word never lets a bot into more of theirs.
+  */
+  private foldersHere(folders: string[] | undefined, was: Bot | undefined, map: Record<string, string>): string[] | undefined {
+    if (!folders) return was?.folders;
+    const mine = (id: string) => this.store.projects.some((x) => x.id === id && isOwnProject(x));
+    const kept = folders.map(String).flatMap((id) => (map[id] ? [map[id]] : !mine(id) || !was?.folders || was.folders.includes(id) ? [id] : []));
+    return [...new Set(kept)];
   }
 
   /**
@@ -467,9 +581,9 @@ export class BotMove {
       if (had && !ours(had.botId)) no("names a wake of this computer's");
     }
     for (const a of b.asks) {
-      if (!groupIds.has(a.groupId)) no("carries an ask of a group it doesn't carry");
+      if (a.groupId === undefined || !groupIds.has(a.groupId)) no("carries an ask of a group it doesn't carry");
       const had = this.store.botAsks.find((x) => x.id === a.id);
-      if (had && !groupIds.has(had.groupId)) no("names an ask of this computer's");
+      if (had && (had.groupId === undefined || !groupIds.has(had.groupId))) no("names an ask of this computer's");
     }
     const tasks: BotTask[] = [];
     for (const task of b.tasks as BotTask[]) {
@@ -482,6 +596,19 @@ export class BotMove {
       if (!map[task.projectId] && this.store.projects.some((x) => x.id === task.projectId)) continue;
       tasks.push(task);
     }
+    // Their own chats' plans, kept to what a plan is: rows of the bundle's bots or the helper only, one that waits only in a project
+    // mapped here, and a started one only with all its work ended, so none makes work here.
+    const plans = (Array.isArray(b.plans) ? b.plans : []).flatMap((p): BotPlan[] => {
+      if (!p || typeof p.id !== "string" || !ID.test(p.id) || !ours(p.botId) || !Array.isArray(p.rows)) return no("carries a plan of a bot it doesn't carry");
+      const had = this.store.botPlans.find((x) => x.id === p.id);
+      if (had && !ours(had.botId)) no("names a plan of this computer's");
+      if (p.rows.some((r) => !r || typeof r.title !== "string" || typeof r.brief !== "string" || (r.who !== "helper" && !(r.who === "bot" && ours(r.botId))))) no("carries a plan with a bot it doesn't carry");
+      const rows = p.rows.map((r) => ({ who: r.who, ...(r.who === "bot" ? { botId: r.botId } : {}), title: r.title, brief: r.brief, ...(typeof r.after === "string" ? { after: r.after } : {}), ...(r.out ? { out: true as const } : {}), ...(typeof r.outWith === "string" ? { outWith: r.outWith } : {}) }));
+      const at = Number(p.at) || 0;
+      const plan = { id: p.id, botId: p.botId, projectId: String(p.projectId ?? ""), rows, at, updatedAt: at };
+      if (p.state === "asking") return map[plan.projectId] ? [{ ...plan, state: "asking" }] : [];
+      return p.state === "started" && p.ended !== undefined ? [{ ...plan, state: "started", started: Number(p.started) || at, ended: Number(p.ended) || at, told: Number(p.told) || at, heard: true, ...(p.inFolder ? { inFolder: true as const } : {}) }] : [];
+    });
     // Whether every row of a started plan that would get work has its ended work along, so the plan never makes work here (bot-groups.ts makeTasks).
     const planComplete = (g: BotGroup, plan: NonNullable<BotGroup["plan"]>) =>
       plan.rows.every((r) => {
@@ -493,15 +620,21 @@ export class BotMove {
       });
     // A wake that hadn't ended comes as skipped, unless it waits for the plan's reset of one of the routines that came along.
     const run = (r: WakeRun, at: number): WakeRun => (r.state === "due" || r.state === "running" || (r.state === "waiting" && (r.waitId !== undefined || r.routineId === undefined)) ? { ...r, state: "skipped", note: "Moved before it ran.", endedAt: r.endedAt ?? at } : r);
-    return { when, tasks, planComplete, run };
+    return { when, tasks, planComplete, run, plans };
   }
 
   /* After the move. */
 
-  /** move.gone: the other side holds them: the frozen records here are marked gone, and their waits end (their command wakes nothing). */
+  /**
+    move.gone: the other side holds them: the frozen records here are marked gone, and their waits end (their command wakes nothing).
+    Refused when this engine holds nothing frozen for that move: the person kept them here meanwhile, and waking them there too would
+    leave them awake on both.
+  */
   gone(p: { moveId: string }) {
     const moveId = String(p.moveId ?? "");
-    for (const b of this.store.bots.filter((x) => x.lives?.moveId === moveId && x.lives.state !== "arriving")) {
+    const held = this.store.bots.filter((x) => x.lives?.moveId === moveId && x.lives.state !== "arriving");
+    if (!held.length) throw new Error("Nothing is held here for that move any more, so its bots stay where they are.");
+    for (const b of held) {
       if (b.lives!.state !== "gone") this.store.putBot({ ...b, lives: { ...b.lives!, state: "gone" } });
       for (const w of this.store.botWaits.filter((x) => x.botId === b.id && x.state === "waiting")) this.bots.wakes.dropWaitOf(w.id);
     }
@@ -520,6 +653,14 @@ export class BotMove {
     if (held.length) return held.some((b) => b.lives) ? { holds: true, state: "arriving" } : { holds: true };
     const frozen = this.store.bots.find((b) => b.lives?.moveId === moveId);
     return frozen ? { holds: false, state: frozen.lives!.state } : { holds: false };
+  }
+
+  /** Whether a group here with bots of `botIds` in it left with them, by the last move out of any of those; never with groups off. */
+  private wentAlong(g: BotGroup, botIds: string[]) {
+    const mine = membersOf(g).filter((id) => botIds.includes(id));
+    if (!mine.length || !this.bots.groupsOn) return false;
+    const last = this.store.botMoves.findLast((m) => m.side === "out" && m.botIds.some((id) => mine.includes(id)));
+    return !last || last.groupIds.includes(g.id);
   }
 
   /** The move a bot was last taken in under here, if any. */
@@ -544,11 +685,77 @@ export class BotMove {
   }
 
   /**
+    move.freeze: a bot that runs here is held awake by the other computer with a number as high (this engine's home was put back from a
+    backup): it is frozen here for good as gone there, and a turn of its going now stops. One with a higher number stays: it is the newer.
+  */
+  freeze(p: { botId: string; epoch: number; to: { id: string; name: string } }): { frozen: boolean } {
+    const b = this.store.bots.find((x) => x.id === String(p.botId ?? "") && !x.retired);
+    if (!b || b.lives) return { frozen: true };
+    if (!(Number.isFinite(p.epoch) && (b.epoch ?? 0) <= p.epoch)) return { frozen: false };
+    const to = { id: String(p.to?.id ?? ""), name: String(p.to?.name ?? "") || "another computer" };
+    this.store.putBot({ ...b, lives: { on: to.id, name: to.name, state: "gone", moveId: "", at: this.now() } });
+    for (const id of [b.threadId, ...this.bots.groups.chatsOf(b.id)]) if (this.runtime.isRunning(id)) this.runtime.stop(id, "other");
+    this.store.flush();
+    return { frozen: true };
+  }
+
+  /**
+    move.letGo: the source of a move still runs the bots (they were kept there), so the copies arriving here under it go: they never
+    woke. One that had a frozen copy here before is that again, on the computer it lives on, with the number it had, so it can still
+    come later; one that never was here is gone from here.
+  */
+  async letGo(p: { moveId: string }) {
+    const moveId = String(p.moveId ?? "");
+    const was = this.store.botMoves.find((m) => m.id === moveId && m.side === "in")?.was ?? {};
+    for (const b of this.store.bots.filter((x) => x.lives?.state === "arriving" && x.lives.moveId === moveId)) {
+      if (was[b.id] === undefined) await this.bots.letGo(b.id);
+      else this.store.putBot({ ...b, epoch: was[b.id], lives: { ...b.lives!, state: "gone", moveId: "", at: this.now() } });
+    }
+    this.store.flush();
+    return null;
+  }
+
+  /**
+    On the Mac (servers.ts): these bots are this Mac's from now on, each with an ownership number above `above`, the highest the other
+    computer may have. A frozen copy wakes; one that is awake already only takes the number, so nothing is woken twice.
+  */
+  own(p: { bots: { id: string; above: number }[] }) {
+    const now = this.now();
+    const woke: string[] = [];
+    for (const { id, above } of p.bots) {
+      const b = this.store.bots.find((x) => x.id === id && !x.retired);
+      if (!b) continue;
+      const { lives, ...rest } = b;
+      this.store.putBot({ ...rest, epoch: Math.max(b.epoch ?? 0, above) + 1, updatedAt: now } as Bot);
+      if (lives) woke.push(id);
+    }
+    this.store.flush();
+    this.wake(woke, now);
+    return null;
+  }
+
+  /** On the Mac: the frozen copies here of bots that went to a server that is forgotten, deleted. */
+  async remove(p: { ids: string[] }) {
+    for (const id of p.ids) await this.bots.letGo(id);
+    this.store.flush();
+    return null;
+  }
+
+  /** move.taken: the first of these bots whose name another bot here has, frozen ones too, as adopt compares them. */
+  taken(p: { bots: { id: string; name: string }[] }): { name?: string } {
+    for (const x of Array.isArray(p.bots) ? p.bots : []) {
+      const same = this.store.bots.find((b) => b.id !== x?.id && !b.retired && b.name.toLowerCase() === String(x?.name ?? "").toLowerCase());
+      if (same) return { name: same.name };
+    }
+    return {};
+  }
+
+  /**
     move.disown: the person took the bots of a move back to the other computer without this engine (servers.takeBack): the ones
     taken in here under it, live or still arriving, are frozen for good as gone there, and a turn of theirs going now stops; the
     ones this engine froze as the move's source stay frozen for good too, so a later keep can't wake them beside the other copy.
   */
-  disown(p: { moveId: string; to: { id: string; name: string } }) {
+  disown(p: { moveId: string; to: { id: string; name: string }; bots?: { id: string; epoch: number }[] }) {
     const moveId = String(p.moveId ?? "");
     const to = { id: String(p.to?.id ?? ""), name: String(p.to?.name ?? "") || "another computer" };
     const at = this.now();
@@ -557,6 +764,8 @@ export class BotMove {
       for (const id of [b.threadId, ...this.bots.groups.chatsOf(b.id)]) if (this.runtime.isRunning(id)) this.runtime.stop(id, "other");
     }
     for (const b of this.store.bots.filter((x) => x.lives?.moveId === moveId && x.lives.state === "leaving")) this.store.putBot({ ...b, lives: { ...b.lives!, state: "gone" } });
+    // One this engine had woken again meanwhile (kept here, its answer lost) is no copy of that move any more: told by its number.
+    for (const x of Array.isArray(p.bots) ? p.bots : []) this.freeze({ botId: x.id, epoch: x.epoch, to });
     this.store.flush();
     return null;
   }
@@ -567,7 +776,7 @@ export class BotMove {
     holds is refused here from now on. A move out of here unfreezes what it froze, even once marked gone; a move in takes the kept
     bundle in if it isn't in yet, and wakes it.
   */
-  async reclaim(p: { moveId: string; bundle?: MoveBundle; projects: Record<string, string>; from: { id: string; name: string } }): Promise<{ reclaimed: string[] }> {
+  async reclaim(p: { moveId: string; bundle?: MoveBundle; projects: Record<string, string>; from: { id: string; name: string }; /** A move in: only these wake, the rest stay as they arrived. */ only?: string[] }): Promise<{ reclaimed: string[] }> {
     const moveId = String(p.moveId ?? "");
     const sent = new Map((p.bundle?.bots ?? []).map((b) => [b.id, b.epoch ?? 0]));
     const above = (b: Bot) => Math.max(b.epoch ?? 0, (sent.get(b.id) ?? b.epoch ?? 0) + 1) + 1;
@@ -583,7 +792,7 @@ export class BotMove {
     } else {
       if (!p.bundle) throw new Error("There is nothing here to take back yet.");
       await this.adopt({ moveId, bundle: p.bundle, projects: p.projects, from: p.from });
-      back = this.store.bots.filter((b) => b.lives?.state === "arriving" && b.lives.moveId === moveId);
+      back = this.store.bots.filter((b) => b.lives?.state === "arriving" && b.lives.moveId === moveId && (p.only?.includes(b.id) ?? true));
       for (const b of back) {
         const { lives: _l, ...rest } = b;
         this.store.putBot({ ...rest, epoch: above(b), updatedAt: now } as Bot);

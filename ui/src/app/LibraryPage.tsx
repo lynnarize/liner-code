@@ -2,8 +2,10 @@
   The Library: what your agents made that you can open, across your projects (the mockup approved 2026-12-15). Never the
   sessions themselves and never every file they changed: an app they run, a page they showed you, a design, a document, a
   picture, one entry each (the engine keeps the list, engine/src/library.ts; the app keeps a copy, engine.ts). The newest
-  three stand on plates, the rest are rows; a thing opened grows to fill the page, with a box under it that sends what to
-  change to the session that made it. The rules it follows are in library-ui.ts, the shared parts in shelf.tsx.
+  three stand on plates, the rest are rows, each naming the bot that made it when one did; a thing opened grows to fill the page,
+  with a box under it that sends what to change to the session that made it. Add-ons are its other half since 2026-12-23
+  (AddonsPage.tsx), under a tab of their own, and the ones you have are listed at the foot of the first half too. The rules it
+  follows are in library-ui.ts, the shared parts in shelf.tsx.
 */
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { LaunchAsk, LibraryContent, LibraryItem } from "@contracts";
@@ -17,9 +19,12 @@ import { I, StateMark } from "./icons";
 import { documentOf } from "./page-doc";
 import { settingsOver } from "./menu-keys";
 import { theme, THEME_ATTRS } from "./Page";
-import { Pop, Row, ShowSidebar } from "./ui";
-import { Plate, Plates, Shelf, ShelfRow, ShelfRows, ShelfTabs } from "./shelf";
-import { ACTION_WORD, actionsOf, changeAt, changeWords, csvRows, extWords, framed, goesWords, headWords, IDEAS, ideasShown, KIND_WORD, makerOf, NONE_YET, nothingWords, pick, plateWords, projectsWith, split, stateOf, TABS, toolsShown, wantsShot, whenWords, type Action, type ChangeAt, type Change, type StateWord, type Tab } from "./library-ui";
+import { ShowSidebar } from "./ui";
+import { Plate, Plates, Shelf, ShelfPick, ShelfRow, ShelfRows, ShelfTabs } from "./shelf";
+import { AddonsPage, MyAddons, type LibraryTabs } from "./AddonsPage";
+import { BotFace } from "./bots/Face";
+import { botById } from "./bots/words";
+import { ACTION_WORD, actionsOf, changeAt, changeWords, csvRows, extWords, framed, goesWords, headWords, IDEAS, ideasShown, KIND_WORD, makerOf, NONE_YET, nothingWords, partTabs, pick, plateWords, projectsWith, rowSub, split, stateOf, TABS, toolsShown, wantsShot, whenWords, type Action, type ChangeAt, type Change, type Part, type StateWord, type Tab } from "./library-ui";
 import * as os from "./os";
 import "./library.css";
 
@@ -278,7 +283,7 @@ function shootApps(items: readonly LibraryItem[]) {
     () =>
       void bridge
         .shotUrl(url, 1280, 800)
-        .then((png) => rpc("library.shot", { id: t.id, png }))
+        .then(({ png }) => rpc("library.shot", { id: t.id, png }))
         .catch(() => {})
         .finally(() => {
           shooting = false;
@@ -289,13 +294,18 @@ function shootApps(items: readonly LibraryItem[]) {
 
 /* ---------- The page ---------- */
 
-type Props = { sidebar: boolean; onSidebar: () => void; onAsk: (text: string) => void; onOpenSession: (id: string) => void };
+type Props = { sidebar: boolean; onSidebar: () => void; onAsk: (text: string) => void; onOpenSession: (id: string) => void; /** The half that is open, kept with the place you are in, so Back, a reload and ⌘K's Add-ons come to it. */ part: Part; onPart: (part: Part) => void; /** Make an add-on with an agent (Workshop). */ onMake: () => void };
 
-export function LibraryPage({ sidebar, onSidebar, onAsk, onOpenSession }: Props) {
+export function LibraryPage({ sidebar, onSidebar, onAsk, onOpenSession, part, onPart, onMake }: Props) {
   const items = useEngine((s) => s.library);
   const counting = useEngine((s) => s.libraryCounting);
   const projects = useEngine((s) => s.projects);
   const threads = useEngine((s) => s.threads);
+  const bots = useEngine((s) => s.bots);
+  const botName = useCallback((id: string | undefined) => botById(bots, id)?.name, [bots]);
+  const addonCount = useEngine((s) => s.addons.reduce((n, a) => n + (a.removed ? 0 : 1), 0));
+  // An add-on's story, opened from either half: back is where it was opened from.
+  const [addon, setAddon] = useState<string | null>(null);
   const projectName = useCallback((id: string) => projects.find((p) => p.id === id)?.name ?? "Its project", [projects]);
   const [tab, setTab] = useState<Tab>("all");
   const [project, setProject] = useState<string | null>(null);
@@ -326,7 +336,7 @@ export function LibraryPage({ sidebar, onSidebar, onAsk, onOpenSession }: Props)
   // A project that has nothing left falls back to all of them.
   const listed = useMemo(() => projectsWith(items, projectName), [items, projectName]);
   const pj = project && listed.some((p) => p.id === project) ? project : null;
-  const found = useMemo(() => pick(items, { tab, project: pj, q, projectName }), [items, tab, pj, q, projectName]);
+  const found = useMemo(() => pick(items, { tab, project: pj, q, projectName, botName }), [items, tab, pj, q, projectName, botName]);
   const { plates, rows } = split(found);
   const frames = framed(
     plates.filter((t) => t.kind === "page").map((t) => t.id),
@@ -353,41 +363,26 @@ export function LibraryPage({ sidebar, onSidebar, onAsk, onOpenSession }: Props)
   }, [openId, opened, items.length]);
 
   const lead = !sidebar && <ShowSidebar onShow={onSidebar} />;
+  const tabsRow: LibraryTabs = { tabs: partTabs(items.length, addonCount), value: part, onPick: (p) => (setQ(""), onPart(p)) };
+  if (part === "addons" || addon) return <AddonsPage sidebar={sidebar} onSidebar={onSidebar} onMake={onMake} part={tabsRow} open={addon} onOpen={setAddon} />;
   if (opened)
     return (
       <div ref={root} className="lc-apppage lc-lib-page">
-        <Opened t={opened} lead={lead} projectName={projectName(opened.projectId)} changing={changing(opened.id)} changeLine={changeWords(changing(opened.id), sessionOf(opened.id))} onBack={close} onOpenSession={onOpenSession} onSent={() => redraw((n) => n + 1)} />
+        <Opened t={opened} lead={lead} projectName={projectName(opened.projectId)} bot={botName(opened.botId)} changing={changing(opened.id)} changeLine={changeWords(changing(opened.id), sessionOf(opened.id))} onBack={close} onOpenSession={onOpenSession} onSent={() => redraw((n) => n + 1)} />
       </div>
     );
 
   const word = (t: LibraryItem) => <Word s={stateOf(t, changing(t.id))} />;
   const label = (t: LibraryItem) => {
     const s = stateOf(t, changing(t.id));
-    return `${t.name}, ${KIND_WORD[t.kind]}, ${projectName(t.projectId)}, ${whenWords(t.at, now)}${s ? `, ${s.word}` : ""}`;
+    const by = botName(t.botId);
+    return `${t.name}, ${KIND_WORD[t.kind]}${by ? ` by ${by}` : ""}, ${projectName(t.projectId)}, ${whenWords(t.at, now)}${s ? `, ${s.word}` : ""}`;
   };
-  const filter = (
-    <Pop
-      label="Which project"
-      menu
-      align="end"
-      width={208}
-      triggerClass="lc-shelf-tab lc-lib-pj l-focus"
-      trigger={
-        <>
-          <span>{pj ? projectName(pj) : "All projects"}</span>
-          <I.chevD size={12} />
-        </>
-      }
-    >
-      {(closeMenu) => (
-        <div className="lc-sb-menu lc-sl-menu">
-          <Row title="All projects" keepIcon on={!pj} onPick={() => (closeMenu(), setProject(null))} />
-          {listed.map((p) => (
-            <Row key={p.id} title={p.name} keepIcon on={pj === p.id} onPick={() => (closeMenu(), setProject(p.id))} />
-          ))}
-        </div>
-      )}
-    </Pop>
+  const filters = tools && (
+    <>
+      <ShelfPick label="Which kind" options={TABS} value={tab} onPick={setTab} />
+      {listed.length > 1 && <ShelfPick label="Which project" options={[{ id: "", label: "All projects" }, ...listed.map((p) => ({ id: p.id, label: p.name }))]} value={pj ?? ""} onPick={(id) => setProject(id || null)} />}
+    </>
   );
   const ideas = ideasShown(items) && !(counting && !items.length);
   const ideaPlates = (
@@ -402,7 +397,7 @@ export function LibraryPage({ sidebar, onSidebar, onAsk, onOpenSession }: Props)
   return (
     <div ref={root} className="lc-lib-page lc-lib-list">
       <Shelf title="Library" lead={lead} search={tools ? { value: q, onChange: setQ, label: "Search the Library" } : undefined}>
-        {tools && <ShelfTabs label="What to show" tabs={TABS} value={tab} onPick={setTab} end={filter} />}
+        <ShelfTabs label="Library" {...tabsRow} end={filters} />
         {!items.length ? (
           <>
             <p className="lc-shelf-none lc-lib-lead">{counting ? "Looking through your sessions for what your agents made." : NONE_YET}</p>
@@ -414,7 +409,7 @@ export function LibraryPage({ sidebar, onSidebar, onAsk, onOpenSession }: Props)
           <>
             <Plates label="The newest">
               {plates.map((t) => (
-                <Plate key={t.id} name={t.name} sub={plateWords(t, now)} word={word(t)} label={label(t)} open={() => open(t)} dim={t.kind === "app" && t.app?.state !== "running" && !t.shot}>
+                <Plate key={t.id} name={t.name} sub={<By bot={t.botId} words={plateWords(t, projectName(t.projectId), botName(t.botId), now)} />} word={word(t)} label={label(t)} open={() => open(t)} dim={t.kind === "app" && t.app?.state !== "running" && !t.shot}>
                   <span className="lc-lib-in" ref={watch} data-lib={t.id}>
                     <PlateArt t={t} live={inView.has(t.id)} frame={frames.has(t.id)} />
                   </span>
@@ -427,9 +422,9 @@ export function LibraryPage({ sidebar, onSidebar, onAsk, onOpenSession }: Props)
                 <ShelfRow
                   key={t.id}
                   name={t.name}
-                  sub={KIND_WORD[t.kind]}
+                  sub={<By bot={t.botId} words={rowSub(t, botName(t.botId), now)} />}
                   word={word(t)}
-                  facts={[projectName(t.projectId), whenWords(t.at, now)]}
+                  facts={[projectName(t.projectId)]}
                   label={label(t)}
                   open={() => open(t)}
                   thumb={
@@ -442,6 +437,7 @@ export function LibraryPage({ sidebar, onSidebar, onAsk, onOpenSession }: Props)
             />
           </>
         )}
+        {tab === "all" && !pj && <MyAddons q={q} onOpen={setAddon} onMore={() => tabsRow.onPick("addons")} />}
         {items.length > 0 && ideas && (
           <section className="lc-shelf-sec" aria-label="Try asking for">
             <h2>Try asking for</h2>
@@ -450,6 +446,17 @@ export function LibraryPage({ sidebar, onSidebar, onAsk, onOpenSession }: Props)
         )}
       </Shelf>
     </div>
+  );
+}
+
+/** The line under a thing's name, with the small face of the bot that made it before its words, which start with its name. */
+function By({ bot: id, words }: { bot: string | undefined; words: string }) {
+  const bot = useEngine((s) => botById(s.bots, id));
+  return (
+    <>
+      {bot && <BotFace face={bot.face} size={14} />}
+      {words}
+    </>
   );
 }
 
@@ -486,7 +493,7 @@ function Idea({ art }: { art: "site" | "report" | "chart" }) {
 
 /* ---------- One thing, opened ---------- */
 
-function Opened({ t, lead, projectName, changing, changeLine, onBack, onOpenSession, onSent }: { t: LibraryItem; lead: ReactNode; projectName: string; changing: ChangeAt; changeLine: string; onBack: () => void; onOpenSession: (id: string) => void; onSent: () => void }) {
+function Opened({ t, lead, projectName, bot, changing, changeLine, onBack, onOpenSession, onSent }: { t: LibraryItem; lead: ReactNode; projectName: string; /** The name of the bot that made it. */ bot?: string; changing: ChangeAt; changeLine: string; onBack: () => void; onOpenSession: (id: string) => void; onSent: () => void }) {
   const c = useContent(t, t.kind !== "design");
   const { el, size } = useSize<HTMLDivElement>();
   const [text, setText] = useState("");
@@ -586,7 +593,7 @@ function Opened({ t, lead, projectName, changing, changeLine, onBack, onOpenSess
           <I.chevL size={16} />
         </button>
         <b className="lc-lib-name">{t.name}</b>
-        <span className="lc-lib-state">{changing ? <Word s={stateOf(t, changing)} /> : headWords(t, projectName, Date.now(), os.here)}</span>
+        <span className="lc-lib-state">{changing ? <Word s={stateOf(t, changing)} /> : headWords(t, projectName, Date.now(), os.here, bot)}</span>
         <span className="lc-grow" data-drag />
         {actionsOf(t).map((a) =>
           a === "design" ? (

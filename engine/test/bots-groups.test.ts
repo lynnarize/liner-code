@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import type { BotGroup, Snapshot } from "../../contracts/src/index.ts";
 import { GROUP_BETWEEN_MAX } from "../../contracts/src/index.ts";
 import { GO_ON } from "../src/bot-groups.ts";
-import { addProject, boot, both, fake, Gates, helperOnly, makeBot, makeGroup, planIn, repo, resultsIn, sessionsOf, tick, until, type Engine } from "./bots-stand-in.ts";
+import { addProject, bootWithGroups as boot, both, fake, Gates, helperOnly, makeBot, makeGroup, planIn, repo, resultsIn, sessionsOf, tick, until, type Engine } from "./bots-stand-in.ts";
 
 const said = (r: { content: { type: string; text?: string }[] }) => r.content.map((c) => c.text ?? "").join("\n");
 const idle = (e: Engine, id: string) => !e.runtime.isRunning(id);

@@ -5,20 +5,15 @@
   them. A credential git would have to ask for fails at once (GIT_TERMINAL_PROMPT=0) instead of waiting on a terminal no
   one reads. The agent's work is pushed as a branch by the bot itself, so the person reviews it as a pull request.
 */
-import { execFile } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { run } from "../exec.ts";
 
 type Git = { code: number; stdout: string; stderr: string };
 /** The transports git may use here: no remote helper (ext::, fd::, or one a package put on PATH) gets the address. */
 export const ALLOWED = "https:ssh:git:file";
-function git(args: string[], o: { cwd?: string; env: NodeJS.ProcessEnv; timeout?: number }): Promise<Git> {
-  return new Promise((resolve) =>
-    execFile("git", args, { cwd: o.cwd, env: { ...o.env, GIT_TERMINAL_PROMPT: "0", GIT_ALLOW_PROTOCOL: ALLOWED }, timeout: o.timeout ?? 60_000, maxBuffer: 8 * 1024 * 1024, encoding: "utf8" }, (err, stdout, stderr) =>
-      resolve({ code: err ? (typeof (err as { code?: unknown }).code === "number" ? (err as unknown as { code: number }).code : 1) : 0, stdout: stdout ?? "", stderr: stderr || (err ? err.message : "") }),
-    ),
-  );
-}
+/** Liner Code's own git (own-git.ts): an agent has worked in the copy since, and a hook or a program it named there doesn't run here. */
+const git = (args: string[], o: { cwd?: string; env: NodeJS.ProcessEnv; timeout?: number }): Promise<Git> => run("git", args, { cwd: o.cwd, env: { ...o.env, GIT_TERMINAL_PROMPT: "0", GIT_ALLOW_PROTOCOL: ALLOWED }, timeout: o.timeout ?? 60_000, maxBuffer: 8 * 1024 * 1024 });
 
 /** The folder name for a repository's copy: its last path part without .git, made safe. */
 export function repoName(url: string): string {

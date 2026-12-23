@@ -1,0 +1,295 @@
+/*
+  The Bots list (BotList.tsx): the pinned bots' big faces, the folders' names, and the rows' sizes. A row's inks and its open plate
+  are in app.css under "Bots", where every list's are.
+*/
+.lc-bl,
+.lc-bl-rows,
+.lc-bl-part {
+  display: flex;
+  flex-direction: column;
+}
+.lc-bl {
+  padding-bottom: 12px;
+}
+.lc-bl-part,
+.lc-bl-rows {
+  gap: 2px;
+}
+.lc-bl-rows {
+  margin-top: 8px;
+}
+
+/* ---------- While all bots are paused: one line on top, with the way back on ---------- */
+.lc-bl-paused {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 4px 0 8px;
+  font-size: var(--lc-t-ui);
+  white-space: nowrap;
+  color: var(--l-ink-3);
+}
+.lc-bl-paused > svg {
+  flex: none;
+  margin-right: 1px;
+}
+.lc-bl-paused > button {
+  height: 24px;
+  padding: 0 6px;
+  margin-left: -5px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  font-weight: 500;
+  color: var(--l-ink);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .lc-bl-paused > button:hover {
+    background: var(--l-wash);
+  }
+}
+
+/* ---------- A row: 54 high, a face of 36, its name and its line ---------- */
+.lc-sb-bot {
+  gap: 10px;
+  height: 54px;
+  padding: 0 10px 0 8px;
+  border-radius: var(--lc-r-card);
+}
+.lc-sb-bot-f {
+  position: relative;
+  width: 36px;
+  height: 36px;
+}
+.lc-sb-bot-t {
+  gap: 2px;
+}
+.lc-sb-bot-n {
+  line-height: 18px;
+}
+.lc-sb-bot-s {
+  font-size: var(--lc-t-ui);
+  line-height: 17px;
+}
+.lc-sb-bot[data-new] .lc-sb-bot-n,
+.lc-bl-pin[data-new] .lc-bl-pn {
+  font-weight: 600;
+}
+/* The row whose menu is open stays lit, so it is clear what the menu is about. */
+.lc-sb-bot[data-held]:not([aria-current]),
+.lc-bl-pin[data-held]:not([aria-current]),
+.lc-bl-h[data-held] {
+  background: var(--l-wash);
+}
+.lc-sb-bot .lc-bl-star {
+  right: -4px;
+  bottom: -2px;
+  width: 15px;
+  height: 15px;
+}
+.lc-sb-bot .lc-bl-star > svg {
+  width: 9px;
+  height: 9px;
+}
+
+/* ---------- Pinned: a big face and its name, two to a line, three from the third on ---------- */
+.lc-bl-pins,
+.lc-bl[data-first] {
+  display: flex;
+  flex-flow: row wrap;
+  justify-content: center;
+  gap: 2px;
+  /* 12 under the card, 8 of them the scroller's own. */
+  padding: 4px 0;
+}
+.lc-bl-pin {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100px;
+  height: 96px;
+  box-sizing: border-box;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--lc-r-card);
+  background: none;
+  font: inherit;
+  color: var(--l-ink-2);
+  cursor: pointer;
+}
+.lc-bl-pins[data-many] > .lc-bl-pin {
+  width: 77px;
+}
+@media (hover: hover) {
+  .lc-bl-pin:not([aria-current]):hover {
+    background: var(--l-wash);
+  }
+}
+.lc-bl-pin[aria-current] {
+  background: var(--lc-plate);
+  color: var(--l-ink);
+}
+.lc-bl-pf {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 56px;
+}
+.lc-bl-pn {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--lc-t-ui);
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-bl-star {
+  position: absolute;
+  right: -3px;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--l-ink-2);
+  box-shadow: 0 0 0 2px var(--lc-bl-on, var(--lc-ground));
+  color: var(--lc-bl-on, var(--lc-ground));
+}
+/* What the marks' thin ring is cut out of: the ground, a menu's colour over the page, or the open bot's plate. */
+.lc-list[data-as="pop"] .lc-bl {
+  --lc-bl-on: var(--lc-float);
+}
+.lc-bl :is(.lc-sb-bot, .lc-bl-pin)[aria-current] {
+  --lc-bl-on: var(--lc-plate);
+}
+
+/* Asks you, in amber; wrote to you and you haven't looked, in the accent. */
+.lc-bl-dot,
+.lc-bl-new {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.lc-bl-dot {
+  background: var(--lc-amber);
+}
+.lc-bl-new {
+  background: var(--l-accent);
+}
+.lc-sb-bot-f > .lc-bl-dot,
+.lc-bl-pf > :is(.lc-bl-dot, .lc-bl-new) {
+  position: absolute;
+  top: 2px;
+  right: -1px;
+  box-shadow: 0 0 0 2px var(--lc-bl-on, var(--lc-ground));
+}
+
+/* ---------- A folder's name ---------- */
+.lc-bl-h {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  height: 28px;
+  box-sizing: border-box;
+  margin-top: 8px;
+  padding: 0 11px 0 8px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+  text-align: left;
+  cursor: pointer;
+}
+.lc-bl-h > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Its small arrow shows under the pointer, with the keyboard on it, and while it is folded, when it points at the name. */
+.lc-bl-h > svg {
+  flex: none;
+  opacity: 0;
+  rotate: 90deg;
+  transition:
+    rotate 160ms ease,
+    opacity 120ms ease;
+}
+.lc-bl-h:is(:hover, :focus-visible, [aria-expanded="false"]) > svg {
+  opacity: 1;
+}
+.lc-bl-h[aria-expanded="false"] > svg {
+  rotate: 0deg;
+}
+.lc-bl-h > .lc-bl-dot {
+  margin-left: auto;
+}
+@media (hover: hover) {
+  .lc-bl-h:hover {
+    background: var(--l-wash);
+    color: var(--l-ink-2);
+  }
+}
+.lc-bl-name {
+  width: 100%;
+  height: 28px;
+  box-sizing: border-box;
+  margin: 8px 0 0;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: var(--lc-pill);
+  box-shadow: 0 0 0 1.5px var(--l-accent);
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink);
+  outline: none;
+}
+.lc-list[data-as="pop"] .lc-bl-name {
+  background: var(--lc-float);
+}
+.lc-bl-menu {
+  display: contents;
+}
+
+/* ---------- With no bot: the main one asleep, and what it waits for ---------- */
+.lc-bl-hint {
+  flex: 0 0 100%;
+  margin: 6px 0 0;
+  padding: 0 12px;
+  font-size: var(--lc-t-ui);
+  line-height: 18px;
+  color: var(--l-ink-3);
+  text-align: center;
+}
+
+/* ---------- The keys, while ⌘ is held ---------- */
+.lc-app .lc-sb-bot[data-jump] > .lc-bl-new {
+  visibility: hidden;
+}
+.lc-app .lc-bl-pin[data-jump]::after {
+  top: 14px;
+  right: 6px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-bl-h > svg {
+    transition: none;
+  }
+}
+html[data-motion="quick"] .lc-bl-h > svg {
+  transition: none;
+}

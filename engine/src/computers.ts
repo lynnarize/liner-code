@@ -276,7 +276,7 @@ export class Computers {
   /** A one-time code for the bot, and the message you send it: refused while the listener is off, as nothing could reach it. */
   pair(name?: string): ComputerPairing {
     const door = this.o.door();
-    if (!door.on || !door.port) throw new Error("Let apps outside Liner Code in first, in Settings › Liner MCP. The other computer reaches this Mac through it.");
+    if (!door.on || !door.port) throw new Error("Let apps outside Liner Code in first, in Settings › MCP and add-ons. The other computer reaches this Mac through it.");
     const now = this.now();
     const wanted = cleanName(name, "");
     const shownCode = this.pairCode(wanted);
@@ -404,6 +404,7 @@ export class Computers {
     // Apps' sessions went there: they come back to this Mac rather than to a computer that's gone.
     // Asked each time with no computer left to name: this Mac, as asking would only ever say.
     if (store.settings.appSessionsOn === id || (store.settings.appSessionsOn === "ask" && !this.data.computers.length)) store.setSettings({ appSessionsOn: "mac" });
+    if (store.settings.newSessionsOn === id) store.setSettings({ newSessionsOn: undefined });
     this.save();
     this.emit();
   }
@@ -747,7 +748,7 @@ export class Computers {
       if (method !== "GET") return answer(res, 405, { error: "Fetch it with a GET." }, { allow: "GET" });
       if (this.limited("pair", PAIR_RATE)) return answer(res, 429, { error: "Too many tries. Wait a minute." });
       const held = this.codes.get(plainCode(decodeURIComponent(byCode[1])));
-      if (!held || held.expiresAt <= this.now()) return answer(res, 403, { error: "That code isn't right, or it has run out. Make a new one in Liner Code › Settings › Environments." });
+      if (!held || held.expiresAt <= this.now()) return answer(res, 403, { error: "That code isn't right, or it has run out. Make a new one in Liner Code › Settings › Computers and devices." });
       return this.sendPack(res);
     }
     if (rest === "/pair") {
@@ -772,7 +773,7 @@ export class Computers {
         }
         return answer(res, 200, { ok: true });
       }
-      return answer(res, 401, { error: "This computer isn't paired with Liner Code here, or it was forgotten. Pair it again with a new code from Settings › Environments." }, { "www-authenticate": "Bearer" });
+      return answer(res, 401, { error: "This computer isn't paired with Liner Code here, or it was forgotten. Pair it again with a new code from Settings › Computers and devices." }, { "www-authenticate": "Bearer" });
     }
     if (this.limited(c.id, COMPUTER_RATE)) return answer(res, 429, { error: `More than ${COMPUTER_RATE} calls in a minute. Wait a moment.` });
     // A push is heard from once it's kept, so the app reads what it said of itself with it.
@@ -848,7 +849,7 @@ export class Computers {
     const held = this.codes.get(code);
     if (!held || held.expiresAt <= now) {
       if (held) this.codes.delete(code);
-      return answer(res, 403, { error: "That code isn't right, or it has run out. Make a new one in Liner Code › Settings › Environments." });
+      return answer(res, 403, { error: "That code isn't right, or it has run out. Make a new one in Liner Code › Settings › Computers and devices." });
     }
     // Used once, whatever comes of it.
     this.codes.delete(code);

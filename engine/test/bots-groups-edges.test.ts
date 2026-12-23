@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { BotGroup } from "../../contracts/src/index.ts";
 import type { OpenOptions, TurnSink } from "../src/providers/types.ts";
-import { addProject, boot, fake, makeBot, makeGroup, repo, tick, until, within, type Engine } from "./bots-stand-in.ts";
+import { addProject, bootWithGroups as boot, fake, makeBot, makeGroup, repo, tick, until, within, type Engine } from "./bots-stand-in.ts";
 
 const idle = (e: Engine, id: string) => !e.runtime.isRunning(id);
 const asksOf = (e: Engine, g: BotGroup) => e.store.botAsks.filter((a) => a.groupId === g.id);
@@ -46,7 +46,7 @@ async function askKeel(e: Engine, g: BotGroup, sink: TurnSink) {
 }
 const stopped = (signal: AbortSignal) => new Promise<void>((r) => (signal.aborted ? r() : signal.addEventListener("abort", () => r(), { once: true })));
 
-test("An answering turn with nothing from its tool for five minutes is stopped, its ask dropped with why, the asker told, and the group warned", async () => {
+test("An answering turn with nothing from its tool for seven minutes is stopped, its ask dropped with why, the asker told, and the group warned", async () => {
   const { f, e, g } = await rig(async ({ e, text, sink, signal, o }) => {
     if (isLead(o) && text.includes("Ask Keel")) return askKeel(e, g, sink);
     if (isSeat(o) && text.includes(ASKED)) return stopped(signal);
@@ -56,12 +56,12 @@ test("An answering turn with nothing from its tool for five minutes is stopped, 
     await e.call("thread.send", { id: g.threadId, text: "Ask Keel which tests are slow" });
     await until(() => asksOf(e, g)[0]?.state === "dropped", "the ask was dropped", 1000);
     const a = asksOf(e, g)[0];
-    assert.equal(a.why, "Keel made no progress for 5 minutes and was stopped");
+    assert.equal(a.why, "Keel made no progress for 7 minutes and was stopped");
     const seat = e.store.threads.find((t) => t.seat === g.id)!;
     await until(() => idle(e, seat.id), "its turn stopped");
-    await until(() => f.texts.some((x) => /your ask to Keel .* was dropped: Keel made no progress for 5 minutes and was stopped/.test(x.text)), "Pilot heard why");
+    await until(() => f.texts.some((x) => /your ask to Keel .* was dropped: Keel made no progress for 7 minutes and was stopped/.test(x.text)), "Pilot heard why");
     const warn = notes(e, g).find((x) => x.tone === "warn");
-    assert.equal(warn?.text, "Keel made no progress for 5 minutes and was stopped, so its answer to Pilot was dropped.");
+    assert.equal(warn?.text, "Keel made no progress for 7 minutes and was stopped, so its answer to Pilot was dropped.");
     assert.equal(warn?.botId, a.to);
   } finally {
     f.restore();
@@ -72,7 +72,7 @@ test("An answering turn that keeps going past twenty minutes is stopped, and its
   const { f, e, g } = await rig(async ({ e, text, sink, signal, o }) => {
     if (isLead(o) && text.includes("Ask Keel")) return askKeel(e, g, sink);
     if (isSeat(o) && text.includes(ASKED)) {
-      // Words every 30 ms (a minute and a half on the edges' clock): never quiet for five minutes.
+      // Words every 30 ms (a minute and a half on the edges' clock): never quiet for seven minutes.
       while (!signal.aborted) {
         sink.reasoning("thinking ");
         await tick(30);

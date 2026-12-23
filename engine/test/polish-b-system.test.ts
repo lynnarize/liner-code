@@ -10,7 +10,7 @@ import { test } from "node:test";
 import type { Thread } from "../../contracts/src/index.ts";
 import { emptyUsage } from "../../contracts/src/index.ts";
 import { markStateOf } from "../../ui/src/app/session-state.ts";
-import { QUIET_MARKS, stopOf } from "../../ui/src/app/side-folders.ts";
+import { QUIET_MARKS } from "../../ui/src/app/side-folders.ts";
 import { CONFIRM_LAPSE, confirmPress } from "../../ui/src/app/confirm.ts";
 
 const src = (file: string) => readFileSync(new URL(`../../ui/src/${file}`, import.meta.url), "utf8");
@@ -92,9 +92,9 @@ test("A stopped session wears its own Stopped mark, read or not, wherever its wo
   assert.equal(markStateOf(t({ stopped: true, status: "error" })), "problem");
   assert.equal(markStateOf(t({ unread: true })), "fresh");
   assert.equal(markStateOf(t()), "done");
-  // A quiet row shows it as its stop, so a stopped session never reads as Finished.
+  // A row's sign is its own for it (the rail, 2026-12-22), so a stopped session never reads as Finished.
   assert.ok(QUIET_MARKS.has("stopped"));
-  assert.equal(stopOf({ card: false, mark: "stopped", left: false }), "mark");
+  assert.match(src("app/SideList.tsx"), /stopped: I\.stopped,/);
   assert.match(src("app/icons.tsx"), /\n {2}stopped: "Stopped",\n/, "the mark has no words for a screen reader");
 });
 

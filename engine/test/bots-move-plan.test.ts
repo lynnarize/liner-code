@@ -11,7 +11,7 @@ import { join } from "node:path";
 import type { Bot, BotGroup, MoveBundle, MovePlan } from "../../contracts/src/index.ts";
 import { GROUP_BOTS_MAX } from "../../contracts/src/index.ts";
 import { uid } from "../src/store.ts";
-import { addProject, boot, fake, Gates, git, makeBot, repo, until, type Engine } from "./bots-stand-in.ts";
+import { addProject, bootWithGroups as boot, fake, Gates, git, makeBot, repo, until, type Engine } from "./bots-stand-in.ts";
 
 /** A project with a bare origin it was cloned from. */
 async function cloned(e: Engine) {

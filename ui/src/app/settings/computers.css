@@ -72,9 +72,6 @@
   align-items: center;
   min-height: 150px;
   padding: 22px 20px;
-  background-image: radial-gradient(circle, var(--l-line-2) 1px, transparent 1.2px);
-  background-size: 14px 14px;
-  background-position: 7px 7px;
 }
 .lc-cmp-lines {
   position: absolute;
@@ -107,6 +104,10 @@
 }
 .lc-cmp-col[data-right] {
   justify-items: stretch;
+}
+/* Compare's columns go by the same class and rule each other off at the left (surfaces.css): the map's don't. */
+.lc-cmp-canvas > .lc-cmp-col + .lc-cmp-col {
+  border-left: 0;
 }
 .lc-cmp-colh {
   color: var(--l-ink-4);
@@ -230,4 +231,11 @@
 /* The one-time word that offers a paired computer for apps' sessions. */
 .lc-cmp-offer {
   margin: 12px 0 4px;
+}
+/* A way to add a computer: its press and the quieter way beside it. */
+.lc-cmp-ways {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
 }

@@ -1,5 +1,5 @@
 /*
-  What Settings › Maintenance and Settings › Projects say and how their rules turn on and off, with no React here, so
+  What Settings › About and upkeep (its Tidy up) and Settings › Projects and git say and how their rules turn on and off, with no React here, so
   plain Node can test it (engine/test/settings-maintenance.test.ts). The engine does the cleaning (engine/src/maintenance.ts);
   this only reads and writes the rules (contracts CleanupRules) and puts what it finds into words.
 */
@@ -102,12 +102,12 @@ export function projectCleanNote(mode: Project["cleanup"], everywhere: CleanupRu
   if (mode === "never") return "Its worktrees stay until you delete them.";
   if (mode === "own") return "Rules for this project alone, below.";
   const said = [ruleOn(everywhere, "merged") ? "merged" : "", ruleOn(everywhere, "deleted") ? "its session deleted" : "", ruleOn(everywhere, "idleDays") ? `not used for ${everywhere?.idleDays} days` : "", ruleOn(everywhere, "settledDays") ? `settled for ${everywhere?.settledDays} days` : "", ruleOn(everywhere, "unchanged") ? "no commits of its own" : ""].filter(Boolean);
-  if (!said.length) return "Follows Maintenance, where every worktree rule is off.";
+  if (!said.length) return "Follows the rules in About and upkeep, where every worktree rule is off.";
   const list = said.length > 1 ? `${said.slice(0, -1).join(", ")} or ${said[said.length - 1]}` : said[0];
-  return `Follows Maintenance: ${list}.`;
+  return `Follows the rules in About and upkeep: ${list}.`;
 }
 
-/** The tools' row in Maintenance: how many have an update, what it says under that, and whether Update all has anything to do. */
+/** The tools' row in About and upkeep: how many have an update, what it says under that, and whether Update all has anything to do. */
 export function toolsRow(tools: ToolUpdate[]): { title: string; note: string; due: ToolUpdate[]; marks: ToolUpdate[] } {
   const due = tools.filter((t) => t.state === "available" || t.state === "failed");
   const busy = tools.filter((t) => t.state === "updating" || t.state === "waiting");
@@ -164,11 +164,3 @@ export function removeNote(sessions: number): string {
   if (sessions === 1) return "Deletes its session here, its history and any worktree Liner made. The folder stays.";
   return `Deletes its ${sessions} sessions here, their history and the worktrees Liner made. The folder stays.`;
 }
-
-/**
-  The tools' "Look for new versions" switch, on the existing tools setting (Settings.updateTools): on while it is
-  anything but "off". Turned on it goes back to "notify" (the default: it looks and tells you); About and updates still
-  offers "Automatically" for those who want updates to go in by themselves.
-*/
-export const looksForTools = (mode: "auto" | "notify" | "off" | undefined) => (mode ?? "notify") !== "off";
-export const toolsModeFor = (on: boolean, was: "auto" | "notify" | "off" | undefined): "auto" | "notify" | "off" => (!on ? "off" : was && was !== "off" ? was : "notify");

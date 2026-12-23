@@ -22,7 +22,7 @@ test("Memory that runs short is said once that day, with what is free and where 
   const n = loadNotice({ ...calm, memFreeBytes: 0.9 * GB, warn: "memory" }, {}, noon)!;
   assert.equal(n.title, "This Mac is short of memory");
   assert.match(n.body, /^922 MB free of 16 GB\./);
-  assert.match(n.body, /Settings › Maintenance/);
+  assert.match(n.body, /Settings › About and upkeep/);
   assert.deepEqual(n.said, { memory: dayOf(noon) });
   // Later that day, however often it comes back: nothing.
   assert.equal(loadNotice({ ...calm, memFreeBytes: 0.5 * GB, warn: "memory" }, n.said, noon + 3 * 3600_000), null);

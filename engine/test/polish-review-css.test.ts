@@ -107,10 +107,9 @@ test("A row's button is 24 with a 14px icon everywhere, the floating picked bar'
   assert.equal(one(app, ".lc-sb-bulk .lc-sb-a > svg", "width"), "16px");
   assert.match(src("app/security/Findings.tsx"), /<div className="lc-sb-bulk l-glass lf-bulk"[\s\S]*?aria-label="Let go of them"/, "Findings' Let go of them is not in the bar the rule sizes");
   // A Pop's trigger sits inside its .lc-pop, so only a descendant rule reaches it.
-  for (const acts of [".lc-sb-ln-acts", ".lc-sb-fd-acts"]) {
-    assert.equal(blocks(app, `${acts} > button`).length, 0, `${acts} reaches only the buttons that aren't a menu's trigger`);
-    assert.equal(one(app, `${acts} .lc-sb-a`, "color"), "var(--l-ink-2)");
-  }
+  // The button's one ink is its own (.lc-sb-a) since the rail (2026-12-22), in a row and on a project's name alike.
+  for (const acts of [".lc-sb-ln-acts", ".lc-sb-fd-acts"]) assert.equal(blocks(app, `${acts} > button`).length, 0, `${acts} reaches only the buttons that aren't a menu's trigger`);
+  assert.equal(one(app, ".lc-sb-a", "color"), "var(--l-ink-3)");
   assert.doesNotMatch(src("app/SideList.tsx"), /28px on a folder/, "SideList's note still sizes a folder's buttons 28");
 });
 

@@ -27,7 +27,7 @@ const input = (o: Partial<StartInput> = {}): StartInput => ({
   ...o,
 });
 
-test("The panel open with no tabs draws the start page, with no tabs and no rule under its head", () => {
+test("The panel open with nothing in it draws the start page, with none of its names lit and no rule under its head", () => {
   const open = dock.showDock(dock.emptyDock());
   assert.equal(dock.isEmptyOpen(open), true, "the panel's toggle on nothing doesn't leave it open and empty");
   assert.equal(open.panes.length, 0, "the panel opened on a surface by itself");
@@ -35,11 +35,12 @@ test("The panel open with no tabs draws the start page, with no tabs and no rule
   assert.match(panel, /\{all\.length === 0 && <PanelStart /, "the panel with nothing in it draws no start page");
   assert.match(panel, /<aside ref=\{box\} className="lc-panel"[^>]*>\s*<PanelTabs /, "the head row isn't first");
   const sw = read("Switcher.tsx");
-  assert.match(sw, /<div className="lc-ptabs" data-empty=\{tabs\.length === 0 \|\| undefined\}>/, "the head doesn't know it is empty");
-  assert.match(sw, /className="lc-ptabs-list" role="tablist" hidden=\{tabs\.length === 0\}/, "an empty tab list still shows");
+  assert.match(sw, /<div className="lc-ptabs" data-empty=\{open\.length === 0 \|\| undefined\}>/, "the head doesn't know it is empty");
+  // Its five main surfaces are always named since the redesign (2026-12-22), so the list never goes.
+  assert.match(sw, /const tabs: Tab\[\] = \[\.\.\.PANEL_FIRST, \.\.\.open\.filter\(/);
+  assert.doesNotMatch(sw, /className="lc-ptabs-list" role="tablist" hidden=/, "an empty panel's head names nothing");
   const css = read("dock.css");
   assert.match(css, /\n\.lc-ptabs\[data-empty\] \{\s*border-bottom-color: transparent;\s*\}/, "the hairline stays under an empty panel's head");
-  assert.match(css, /\n\.lc-ptabs-list\[hidden\] \{\s*display: none;\s*\}/);
   // The head keeps +, Fill the window and Hide the panel.
   const head = sw.slice(sw.indexOf("export function PanelTabs("), sw.indexOf("function SurfaceMenu("));
   assert.match(head, /"Fill the window"[\s\S]*aria-label="Hide the panel"[\s\S]*<SurfaceMenu [\s\S]*\{fill\}\s*\{hide\}/);

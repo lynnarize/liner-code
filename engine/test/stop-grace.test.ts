@@ -6,6 +6,7 @@
   finished Codex command keeps the tail of its output only. Stand-ins and small Node scripts play the tools. Run with
   `node --test test/stop-grace.test.ts`.
 */
+import { testHome } from "./claude-sdk-stand-in.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -39,7 +40,7 @@ const alive = (pid: number) => {
     return false;
   }
 };
-const opts = (extra: Partial<OpenOptions> = {}) => ({ cwd: tmpdir(), model: "default", effort: "medium", access: "edits", soul: "", guard: true, env: { PATH: process.env.PATH ?? "" }, ...extra }) as OpenOptions;
+const opts = (extra: Partial<OpenOptions> = {}) => ({ home: testHome, cwd: tmpdir(), model: "default", effort: "medium", access: "edits", soul: "", guard: true, env: { PATH: process.env.PATH ?? "" }, ...extra }) as OpenOptions;
 function recorder() {
   const r = { text: "", notices: [] as string[], errors: [] as string[], sessions: [] as string[], tools: [] as { key: string; status?: string; output?: string }[] };
   const sink = {

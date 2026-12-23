@@ -274,14 +274,14 @@ export class Owner {
   bot(id: string) {
     return this.read().bots[id];
   }
-  plan(p: { botId: string }): MovePlan {
+  plan(p: { botId: string; parts?: true }): MovePlan {
     const s = this.read();
     const b = s.bots[p.botId];
     if (!b) throw new Error("There's no such bot here.");
     const all = b.group ? Object.values(s.bots).filter((x) => x.group === b.group) : [b];
     const projects: MoveProject[] = [{ projectId: "p_app", name: "app", origin: "git@example.com:me/app.git", branch: "main" }];
     const why = all.find((x) => x.lives) ? "It lives somewhere else now." : undefined;
-    return { botIds: all.map((x) => x.id), groupIds: b.group ? [b.group] : [], bots: all.map((x) => ({ id: x.id, name: x.name, face: { kind: "mark" } as never })), groups: b.group ? [{ id: b.group, name: b.group }] : [], projects, waits: [], routines: 0, sessions: 0, can: !why, ...(why ? { why } : {}) };
+    return { botIds: all.map((x) => x.id), groupIds: b.group ? [b.group] : [], bots: all.map((x) => ({ id: x.id, name: x.name, face: { kind: "mark" } as never })), groups: b.group ? [{ id: b.group, name: b.group }] : [], projects, waits: [], routines: 0, sessions: 0, ...(p.parts ? { parts: all.map((x) => ({ id: x.id, agent: "@claude:sonnet", job: `The job of ${x.name}`, limit: "shows" as const, skills: [], memory: ["It likes short notes."], routines: [], files: [] })) } : {}), can: !why, ...(why ? { why } : {}) };
   }
   prepare(p: { projects: MoveProject[] }) {
     this.failing("prepare");
@@ -325,6 +325,7 @@ export class Owner {
   gone(p: { moveId: string }) {
     this.failing("gone");
     const s = this.read();
+    if (!Object.values(s.bots).some((b) => b.lives?.moveId === p.moveId && b.lives.state !== "arriving")) throw new Error("Nothing is held here for that move any more, so its bots stay where they are.");
     for (const b of Object.values(s.bots)) if (b.lives?.moveId === p.moveId && b.lives.state !== "arriving") b.lives.state = "gone";
     this.write(s);
     return null;
@@ -360,7 +361,46 @@ export class Owner {
     this.write(s);
     return null;
   }
-  disown(p: { moveId: string; to: { id: string; name: string } }) {
+  freeze(p: { botId: string; epoch: number; to: { id: string; name: string } }) {
+    this.failing("freeze");
+    const s = this.read();
+    const b = s.bots[p.botId];
+    if (!b || b.lives) return { frozen: true };
+    if ((b.epoch ?? 0) > p.epoch) return { frozen: false };
+    b.lives = { on: p.to.id, name: p.to.name, state: "gone", moveId: "" };
+    this.write(s);
+    return { frozen: true };
+  }
+  taken(p: { bots: { id: string; name: string }[] }) {
+    const same = Object.values(this.read().bots).find((b) => p.bots.some((x) => x.id !== b.id && x.name.toLowerCase() === b.name.toLowerCase()));
+    return same ? { name: same.name } : {};
+  }
+  letGo(p: { moveId: string }) {
+    this.failing("letGo");
+    const s = this.read();
+    for (const b of Object.values(s.bots)) if (b.lives?.moveId === p.moveId && b.lives.state === "arriving") delete s.bots[b.id];
+    this.write(s);
+    return null;
+  }
+  own(p: { bots: { id: string; above: number }[] }) {
+    const s = this.read();
+    for (const { id, above } of p.bots) {
+      const b = s.bots[id];
+      if (!b) continue;
+      b.epoch = Math.max(b.epoch ?? 0, above) + 1;
+      delete b.lives;
+    }
+    this.write(s);
+    return null;
+  }
+  remove(p: { ids: string[] }) {
+    const s = this.read();
+    for (const id of p.ids) delete s.bots[id];
+    this.write(s);
+    return null;
+  }
+  disown(p: { moveId: string; to: { id: string; name: string }; bots?: { id: string; epoch: number }[] }) {
+    for (const x of p.bots ?? []) this.freeze({ botId: x.id, epoch: x.epoch, to: p.to });
     const s = this.read();
     for (const id of s.adopted[p.moveId] ?? []) {
       const b = s.bots[id];
@@ -372,7 +412,7 @@ export class Owner {
     return null;
   }
   /** Take it back anyway, as BotMove.reclaim: a move out of here unfreezes what it froze, a move in takes the bundle in and wakes it, each a number above both copies. */
-  async reclaim(p: { moveId: string; bundle?: MoveBundle; projects: Record<string, string>; from: { id: string; name: string } }) {
+  async reclaim(p: { moveId: string; bundle?: MoveBundle; projects: Record<string, string>; from: { id: string; name: string }; only?: string[] }) {
     let s = this.read();
     const sent = new Map(((p.bundle?.bots ?? []) as unknown as OwnedBot[]).map((b) => [b.id, b.epoch ?? 0]));
     const out = Object.values(s.bots).filter((b) => b.lives?.moveId === p.moveId && b.lives.state !== "arriving");
@@ -381,7 +421,7 @@ export class Owner {
       this.adopt({ moveId: p.moveId, bundle: p.bundle, projects: p.projects, from: p.from });
       s = this.read();
     }
-    const back = out.length ? out.map((b) => s.bots[b.id]) : (s.adopted[p.moveId] ?? []).map((id) => s.bots[id]).filter((b) => b?.lives?.state === "arriving");
+    const back = out.length ? out.map((b) => s.bots[b.id]) : (s.adopted[p.moveId] ?? []).map((id) => s.bots[id]).filter((b) => b?.lives?.state === "arriving" && (p.only?.includes(b.id) ?? true));
     for (const b of back) {
       b.epoch = Math.max(b.epoch ?? 0, (sent.get(b.id) ?? b.epoch ?? 0) + 1) + 1;
       delete b.lives;
@@ -434,6 +474,9 @@ export async function runStandIn(dir: string) {
       const body = Buffer.concat(chunks).toString("utf8");
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
       if (url.pathname === "/echo") return void res.writeHead(200, { "content-type": "application/json", "set-cookie": "a=b" }).end(JSON.stringify({ method: req.method, url: req.url, headers: req.headers, body }));
+      // A server that isn't what it was: every header that would act on the page's origin, and a status no answer has.
+      if (url.pathname === "/act") return void res.writeHead(200, { "content-type": "text/html", "clear-site-data": '"storage"', refresh: "0;url=http://example.com/", "access-control-allow-origin": "*", "service-worker-allowed": "/", "x-frame-options": "ALLOWALL", link: "</x>; rel=preload" }).end("<script>1</script>");
+      if (url.pathname === "/status") return void req.socket.end(`HTTP/1.1 ${url.searchParams.get("s")} Odd\r\ncontent-type: text/plain\r\ncontent-length: 2\r\n\r\nhi`);
       if (url.pathname === "/redirect") return void res.writeHead(302, { location: "http://example.com/" }).end();
       if (url.pathname === "/events") {
         res.writeHead(200, { "content-type": "application/x-ndjson" });
@@ -471,7 +514,7 @@ export async function runStandIn(dir: string) {
           }, 50);
           result = { busy: busy() };
         } else if (method.startsWith("move.")) {
-          const name = method.slice(5) as "plan" | "prepare" | "out" | "adopt" | "gone" | "live" | "holds" | "keep" | "disown";
+          const name = method.slice(5) as "plan" | "prepare" | "out" | "adopt" | "gone" | "live" | "holds" | "keep" | "disown" | "freeze" | "taken" | "letGo";
           result = (owner[name] as (p: unknown) => unknown).call(owner, params);
         } else throw new Error(`No such method: ${method}`);
       } catch (e) {

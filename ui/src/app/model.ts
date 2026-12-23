@@ -22,7 +22,7 @@ export const ACCESS_LEVELS: Level[] = [
 ];
 /** Levels Liner sets itself: a side chat or a routine's run only reads. */
 const OWN_LEVELS: Level[] = [
-  { id: "read", label: "Read only", short: "Read only", note: "Reads and answers. Changes nothing." },
+  { id: "read", label: "Read only", short: "Read only", note: "Reads and answers. Refuses edits and any command it can't tell only reads." },
   { id: "edits", label: "Edits on its own", short: "Edits on its own", note: "Edits files, asks before commands." },
 ];
 export const accessOf = (a: Access) => ACCESS_LEVELS.find((x) => x.id === a) ?? OWN_LEVELS.find((x) => x.id === a) ?? ACCESS_LEVELS[0];

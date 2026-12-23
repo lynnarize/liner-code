@@ -49,18 +49,18 @@ cat > "$STAGE/package.json" <<JSON
 JSON
 if [[ -z "$REPO" ]]; then echo "  (no GitHub repository yet: this build won't look for updates)"; fi
 
-echo "→ Drawing the icon"
-ICONSET="$ROOT/build/AppIcon.iconset"
-rm -rf "$ICONSET"
-swift scripts/make-icon.swift "$ICONSET" >/dev/null
-iconutil -c icns "$ICONSET" -o "$ROOT/build/AppIcon.icns"
-# Before macOS 26 the Dock only knows the .icns, which is light, so the app sets these as the system's appearance changes.
-swift scripts/make-icon.swift "$STAGE/icons/light.png" light 512 >/dev/null
-swift scripts/make-icon.swift "$STAGE/icons/dark.png" dark 512 >/dev/null
+echo "→ Making the icon"
+# The brand's own files (docs/brand/bend): the white finish is the app's icon.
+mkdir -p "$ROOT/build"
+iconutil -c icns docs/brand/bend/AppIcon.iconset -o "$ROOT/build/AppIcon.icns"
+# The four finishes for the Dock while the app is open: the one picked in Settings › Appearance, and before macOS 26, whose
+# Dock only knows the .icns, the dark one while the system is dark (desktop/src/app-icon.ts).
+mkdir -p "$STAGE/icons"
+for finish in white sky cobalt dark; do cp "docs/brand/bend/bend-$finish.png" "$STAGE/icons/$finish.png"; done
 # macOS 26 and later switch an app's icon with the appearance only when it comes from an Icon
 # Composer icon compiled into Assets.car and named by CFBundleIconName. actool (Xcode 26 or later)
 # takes desktop/AppIcon.icon as it is: icon.json with a light and a dark fill for the tile and each
-# layer, and the two turns as filled outlines (it fills an SVG's stroked paths as shapes). It comes
+# layer, and the caret's folds as filled outlines (it fills an SVG's stroked paths as shapes). It comes
 # out as IconImageStack renditions for NSAppearanceNameAqua, NSAppearanceNameDarkAqua and
 # ISAppearanceTintable (`xcrun assetutil --info Assets.car`). The .icns stays for older macOS.
 CAR="$ROOT/build/icon-car"

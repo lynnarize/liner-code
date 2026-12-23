@@ -11,9 +11,10 @@
   (Bot.lives), so a bot is never awake on both. Sign-ins on the server are the person's own, made there.
 */
 import type { Item, Project, Thread } from "./index.ts";
-import type { Bot, BotAsk, BotFace, BotGroup, BotTask } from "./bots.ts";
+import type { SkillDraft } from "./bot-kit.ts";
+import type { Bot, BotAsk, BotFace, BotGroup, BotLimit, BotPlan, BotTask } from "./bots.ts";
 import type { SshProblemKind } from "./computers.ts";
-import type { BotRoutine, WakeRun } from "./wakes.ts";
+import type { BotRoutine, WakeRun, WakeWhen } from "./wakes.ts";
 
 /** The server engine's home under the person's home there, and the folder of the socket the tunnel reaches (0700). */
 export const SERVER_HOME = ".liner-server";
@@ -58,12 +59,25 @@ export type BotServer = {
   /** The last facts read through the tunnel, and when: Where bots live shows them while the server can't be reached. */
   facts?: ServerFacts;
   factsAt?: number;
+  /** Its bots as last read, so those made there keep their rows in the Bots list while it can't be reached: what they do is as old as this. */
+  bots?: ServerBot[];
+  /** Bots this Mac holds awake that run there as well, as the server last listed them (BotTwice): each one's row here says so. */
+  twice?: BotTwice[];
 };
+/**
+  A bot awake on both computers. `old`: the server's copy has an ownership number no higher than this Mac's, as when that computer was
+  put back from a backup; it is told to freeze it (move.freeze) and is asked again until it has. `newer`: the server's is higher, so
+  this Mac's may be the old one (its own home put back), and nothing is frozen by itself.
+*/
+export type BotTwice = { id: string; kind: "old" | "newer" };
 /** How the tunnel to a server stands right now. `error` is one plain sentence while it isn't connected. */
 export type ServerLink = { state: "connected" | "connecting" | "offline"; error?: string };
 
-/** One agent tool as the server sees it: installed, and signed in there by the person (`undefined`: couldn't tell). */
-export type ServerTool = { id: "claude" | "codex"; label: string; installed: boolean; signedIn?: boolean; version?: string };
+/** One agent tool as the server sees it: installed, and signed in there by the person (`undefined`: couldn't tell). `key`: it has an API key the person gave this server for it (server.setKey). */
+export type ServerTool = { id: "claude" | "codex"; label: string; installed: boolean; signedIn?: boolean; version?: string; key?: true };
+/** The API keys a server can be given, each for one tool there, and the longest one it takes. */
+export const SERVER_KEYS = { claude: "anthropic", codex: "openai" } as const;
+export const SERVER_KEY_MAX = 500;
 /** What a server engine says about itself (server.facts): for the server's card in Where bots live. */
 export type ServerFacts = {
   /** Its hostname. */
@@ -82,13 +96,25 @@ export type ServerFacts = {
   /** Bots that live there, and how many have a turn running now. */
   bots: number;
   busy: number;
+  /** It takes a bot's skills and files with a move (MoveBundle.kit). Unset: an older engine, which would drop them. */
+  kit?: true;
+  /**
+    How many bots its memory holds at work at once, worked out there from what is free now with the ones at work given back (a GiB
+    kept for the system, a GiB for each). Unset: an older engine, or one that can't tell, and then the app says it isn't known.
+  */
+  room?: number;
+  /** It takes an API key of its own (server.setKey). Unset: an older engine. */
+  takesKeys?: true;
   /** It quits as soon as no bot turn runs (server.restartWhenIdle). */
   restarting?: boolean;
 };
 /** What a bot on a server is doing, for its row in the Mac's Bots list: the app turns it into words. */
 export type ServerBotNow = "idle" | "working" | "needs" | "waking" | "paused";
-/** `epoch` is the server's Bot.epoch: the Mac leaves out a bot it holds live with a number as high. */
-export type ServerBot = { id: string; name: string; face: BotFace; now: ServerBotNow; groupIds: string[]; epoch?: number };
+/**
+  `epoch` is the server's Bot.epoch: the Mac leaves out a bot it holds live with a number as high. `threadId` is its chat there, `at`
+  when that last changed and `unread` that it wrote something the person hasn't looked at; an older engine says none of the three.
+*/
+export type ServerBot = { id: string; name: string; face: BotFace; now: ServerBotNow; groupIds: string[]; epoch?: number; threadId?: string; at?: number; unread?: true };
 
 /**
   Where a bot went, on the engine it left: set from the moment a move freezes it (`leaving`) and kept once the other side has it
@@ -116,9 +142,15 @@ export type MoveState = {
   botId: string;
   botIds: string[];
   groupIds: string[];
+  /** Their names and faces as the move began, for the lists that show it: a bot this engine never held has no other record here. */
+  bots?: MovePlan["bots"];
   step: MoveStep;
   /** The step that was going when it stuck or failed. */
   at?: MoveStep;
+  /** It stuck because no answer came, rather than on a refusal in words (`error`). */
+  unanswered?: true;
+  /** Keep it here was pressed and the source is told so, but its answer hasn't come: from here on Try again and a restart finish that, never the move. */
+  keeping?: true;
   error?: string;
   /** Source project id → target project id, once prepared. */
   projects?: Record<string, string>;
@@ -127,7 +159,11 @@ export type MoveState = {
 };
 
 /** A project the moving bots work in, as the move sees it: the target needs a folder of the same repository. */
-export type MoveProject = { projectId: string; name: string; origin?: string; branch?: string; problem?: string };
+/**
+  `ticked`: only a project the person lets a bot work in (Bot.folders), which nothing that moves needs: the target looks for its
+  own folder of the same repository, and neither clones it nor stops the move when there is none.
+*/
+export type MoveProject = { projectId: string; name: string; origin?: string; branch?: string; problem?: string; ticked?: true };
 /**
   What a move would take (servers.planMove), for the Move pop-up: the bots and groups that go together (a group lives on one
   computer), the projects (each needs a remote), the waits that end, the work sessions that stay, and whether it can go now.
@@ -144,8 +180,27 @@ export type MovePlan = {
   checks?: { id: string; title: string; command: string[] }[];
   /** Work sessions that stay where they are. */
   sessions: number;
+  /** One of the bots has skills or files; `kitStays`: the other side's engine is too old to take them, so they stay on this one. */
+  kit?: true;
+  kitStays?: true;
+  /** Each bot whole, when it was asked for (`parts`) and the engine it lives on can say it. */
+  parts?: MoveParts[];
   can: boolean;
   why?: string;
+};
+
+/** One bot as Import bots shows it before it moves here from a server: all of its words, so nothing comes unseen. Its files by name only. */
+export type MoveParts = {
+  id: string;
+  agent: string;
+  job: string;
+  limit: BotLimit;
+  talk?: "detailed";
+  quick?: string[];
+  skills: SkillDraft[];
+  memory: string[];
+  routines: { title: string; what: string; when: WakeWhen; on: boolean }[];
+  files: { name: string; size: number }[];
 };
 
 /**
@@ -165,9 +220,13 @@ export type MoveBundle = {
   threads: Thread[];
   items: Record<string, Item[]>;
   memory: Record<string, unknown>;
+  /** Each bot's skills and files (contracts/src/bot-kit.ts), taken only as its own page would take them. Unset from an engine that had none. */
+  kit?: Record<string, unknown>;
   routines: BotRoutine[];
   runs: WakeRun[];
   asks: BotAsk[];
   tasks: BotTask[];
+  /** The plans of the bots' own chats that go along (BotPlan): only those that need no bot that stays. */
+  plans?: BotPlan[];
   work: MoveProject[];
 };

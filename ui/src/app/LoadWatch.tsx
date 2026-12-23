@@ -38,7 +38,7 @@ export function useLoadWatch() {
           } catch {
             // private window: it may say so again
           }
-          toast(n.title, { description: n.body, action: { label: "Maintenance", onClick: () => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "maintenance" })) }, duration: 12000 });
+          toast(n.title, { description: n.body, action: { label: "Tidy up", onClick: () => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "maintenance" })) }, duration: 12000 });
         },
         // An engine too old to know machine.load, or one that went: nothing to say.
         () => {},

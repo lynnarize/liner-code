@@ -56,12 +56,11 @@ test("Every old way into the Session surface opens the card, wherever the panel 
   const app = read("App.tsx");
   assert.match(app, /if \(tab === "session"\) showDetails\(\{ session: id \}\);\s*else if \(tab\) keepDock\(id, openTab\(keptDock\(id\), tab\)\);/, "openSession with the Session tab puts it in the panel");
   assert.match(app, /\{ id: "surface-session", label: "Show session details",[^\n]*shortcut: shortcutOf\("surface\.session"\), onSelect: \(\) => openSession\(here\.id, "session"\) \}/, "⌘K's Show session details doesn't show the card");
-  // The message box's ring and its share, shown once the context is nearly full, open the card's own Context part as a pop-up
-  // over the meter (board 3 topic 6), unfolded, so the chat never moves; the card itself stays in the header.
-  const composer = read("Composer.tsx");
-  const under = span(composer, "const under = ", "const ready = Boolean(text");
-  assert.match(under, /<Pop label="Context" side="top" align="end" width=\{280\} triggerClass="lc-under-u lc-under-b"[^\n]*trigger=\{<><i className="lc-under-ring"[^\n]*\{ctxPct\}%<span className="lc-under-w">· compacts soon<\/span><\/>\}>/, "the ring and its share don't open what fills the context");
-  assert.match(span(composer, "function ContextPop(", "\n}\n"), /setContextOpen\(true\);/, "the pop-up opens on the Context row folded");
+  // The message box's context pill opens a pop-up of its own over the line (ContextPop.tsx, the redesign), so the chat never
+  // moves; each source on its own stays the card's.
+  const under = span(read("Composer.tsx"), "const under = ", "const ready = Boolean(text");
+  assert.match(under, /<ContextPill /, "the line doesn't open what fills the context");
+  assert.doesNotMatch(read("ContextPop.tsx"), /showDetails|setSessionPinned/, "the pill opens the card over the chat");
   // The keymap still names the key for the card.
   assert.match(read("keymap.ts"), /\["session", "Session", "i"\]/, "the Session key's id went, so a binding of yours stops working");
 });

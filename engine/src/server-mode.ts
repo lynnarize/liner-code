@@ -6,18 +6,22 @@
     once over ssh;
   - it listens on a Unix socket in a 0700 folder of its home besides 127.0.0.1, and the Mac's tunnel reaches only that socket;
   - SIGTERM, and an update's restart once idle, start nothing new and wait for the turns going (SERVER_DRAIN_MS at most);
-  - it says what it is (server.facts) and what its bots are doing (server.bots), for Where bots live and the Mac's Bots list.
+  - it says what it is (server.facts) and what its bots are doing (server.bots), for Where bots live and the Mac's Bots list;
+  - it can be given an API key of its own for Claude Code or Codex (server.setKey), typed for it by the person, kept in a 0600 file
+    beside its token, as those tools keep their own sign-ins on a computer with no keychain. No key of the Mac's comes here.
 */
 import { randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { arch, freemem, homedir, hostname, release, totalmem, type, uptime } from "node:os";
 import { join } from "node:path";
-import type { ProviderInfo, ServerBot, ServerBotNow, ServerFacts, ServerTool } from "../../contracts/src/index.ts";
-import { membersOf, SERVER_DRAIN_MS } from "../../contracts/src/index.ts";
+import type { Bot, ProviderInfo, ServerBot, ServerBotNow, ServerFacts, ServerTool } from "../../contracts/src/index.ts";
+import { capAsks, membersOf, SERVER_DRAIN_MS, SERVER_KEY_MAX, SERVER_KEYS } from "../../contracts/src/index.ts";
 import { engineZone } from "./bot-wakes.ts";
 import type { Bots } from "./bots.ts";
 import type { Store } from "./store.ts";
 
+/** What an agent on a server hears when it asks for the Browser or a picture of a page: the person's window can't show that computer's pages yet (ui/src/app/place.ts). */
+export const NO_BROWSER = "The Browser isn't open in Liner Code: pages on this server can't be shown there yet. Go on without it.";
 /** What a server says to a message while it goes down or restarts. */
 export const DRAINING = "This server is restarting. Send it again in a minute.";
 
@@ -76,7 +80,7 @@ function osName() {
   return `${type()} ${release()}`;
 }
 
-/** Free memory as Linux counts what can be had (MemAvailable, page cache included), else the system's free. */
+/** Free memory as Linux counts what can be had (MemAvailable, page cache included); undefined where the system doesn't say it. */
 function memAvailable() {
   try {
     const m = /^MemAvailable:\s+(\d+)\s*kB/m.exec(readFileSync("/proc/meminfo", "utf8"));
@@ -84,10 +88,29 @@ function memAvailable() {
   } catch {
     // not Linux
   }
-  return freemem();
+  return undefined;
 }
 
-type ServerRuntime = { isRunning(threadId: string): boolean; providerInfo: ProviderInfo[]; draining?: string };
+const GiB = 1024 ** 3;
+/**
+  How many bots can be at work at once in this memory: what is free, with a GiB for each at work now given back, a GiB kept for the
+  system and the engine, and a GiB for each. The same rule a computer that runs sessions limits itself by (headless/facts.ts).
+*/
+export const roomFor = (free: number, busy: number) => Math.max(0, Math.floor((free + busy * GiB - GiB) / GiB));
+
+/** Its name is its own: a folder with a keys.json reads as a headless home, closed whole to the agents (providers/acp.ts headlessHome), and the bots' worktrees are in this one. */
+export const SERVER_KEYS_FILE = "server-keys.json";
+/** The keys file: what the person gave this server, by the names the engine keeps keys under. Anything else in it is no key. */
+export function readServerKeys(home: string): Record<string, string> {
+  try {
+    const j = JSON.parse(readFileSync(join(home, SERVER_KEYS_FILE), "utf8")) as Record<string, unknown>;
+    return Object.fromEntries(Object.values(SERVER_KEYS).flatMap((k) => (typeof j[k] === "string" && j[k] ? [[k, j[k] as string]] : [])));
+  } catch {
+    return {};
+  }
+}
+
+type ServerRuntime = { isRunning(threadId: string): boolean; providerInfo: ProviderInfo[]; draining?: string; keys?: Map<string, string> };
 
 export class ServerMode {
   private store: Store;
@@ -111,6 +134,34 @@ export class ServerMode {
     this.env = o.env;
     this.version = o.version;
     this.quit = o.quit;
+    for (const [k, v] of Object.entries(readServerKeys(o.store.home))) this.runtime.keys?.set(k, v);
+  }
+
+  /**
+    server.setKey: an API key for one tool here, typed for this server by the person, or null to take it away. api.ts then has
+    Claude Code bill to its key, as setup does when one is added on the Mac, and to its own sign-in again without one.
+  */
+  setKey(p: { tool?: unknown; key?: unknown }) {
+    const tool = p?.tool === "claude" || p?.tool === "codex" ? p.tool : undefined;
+    const key = typeof p?.key === "string" ? p.key.trim() : null;
+    if (!tool) throw new Error("A key here is for Claude Code or Codex.");
+    if (key !== null && (!/^[\x21-\x7e]+$/.test(key) || key.length > SERVER_KEY_MAX)) throw new Error("That doesn't look like an API key: it is one word, with no spaces.");
+    const name = SERVER_KEYS[tool];
+    const all = readServerKeys(this.store.home);
+    if (key) all[name] = key;
+    else delete all[name];
+    // Only the person's from its first byte, and whole or not at all.
+    const file = join(this.store.home, SERVER_KEYS_FILE);
+    const tmp = `${file}.${randomBytes(4).toString("hex")}.tmp`;
+    try {
+      writeFileSync(tmp, `${JSON.stringify(all)}\n`, { mode: 0o600, flag: "wx" });
+      renameSync(tmp, file);
+    } finally {
+      rmSync(tmp, { force: true });
+    }
+    if (key) this.runtime.keys?.set(name, key);
+    else this.runtime.keys?.delete(name);
+    return null;
   }
 
   /** Whether a bot speaks in any of its chats now. */
@@ -142,15 +193,19 @@ export class ServerMode {
       const info = this.runtime.providerInfo.find((p) => p.id === id);
       const installed = Boolean(info?.available);
       const signedIn = installed ? has(file) : undefined;
-      return { id, label, installed, ...(signedIn !== undefined ? { signedIn } : {}), ...(info?.version ? { version: info.version } : {}) };
+      return { id, label, installed, ...(signedIn !== undefined ? { signedIn } : {}), ...(info?.version ? { version: info.version } : {}), ...(this.runtime.keys?.has(SERVER_KEYS[id]) ? { key: true as const } : {}) };
     };
+    const free = memAvailable();
     return {
       host: this.name,
       os: osName(),
       arch: arch(),
       uptime: Math.round(uptime()),
       memTotal: totalmem(),
-      memFree: memAvailable(),
+      kit: true,
+      memFree: free ?? freemem(),
+      ...(free !== undefined ? { room: roomFor(free, this.busy()) } : {}),
+      takesKeys: true,
       version: this.version,
       zone: this.zone,
       tools: [tool("claude", "Claude Code", join(this.env.CLAUDE_CONFIG_DIR || join(home, ".claude"), ".credentials.json")), tool("codex", "Codex", join(this.env.CODEX_HOME || join(home, ".codex"), "auth.json"))],
@@ -160,20 +215,22 @@ export class ServerMode {
     };
   }
 
-  /** server.bots: each bot living here and what it is doing now, for its row in the Mac's Bots list. */
+  /** server.bots: each bot living here and what it is doing now, for its row in the Mac's Bots list. It asks when its row there would say so (ui bots/words.ts botWaits), and when work of its waits for the person in its own session, which its chat shows too: nothing else on the Mac tells of that session. */
   botsNow(): ServerBot[] {
+    // Stopped at the message limit, or at its week's part of the plan: it goes on only when the person says so, paused or not.
+    const stopped = (b: Bot) => this.store.botTalks.some((t) => t.botId === b.id && t.heldBy === "count") || capAsks(b, this.store.botRoutines, Date.now());
     return this.live().map((b) => {
       const chats = [b.threadId, ...this.bots.groups.chatsOf(b.id)].map((id) => this.store.threads.find((t) => t.id === id)).filter((t) => t !== undefined);
       const now: ServerBotNow = b.paused
-        ? "paused"
-        : chats.some((t) => t.status === "waiting")
+        ? stopped(b) ? "needs" : "paused"
+        : chats.some((t) => t.status === "waiting") || b.skillAsk || b.teamAsk || this.store.botTasks.some((x) => x.botId === b.id && !x.helper && x.state === "line" && x.ask) || this.store.threads.some((t) => t.work?.botId === b.id && !t.archived && t.status === "waiting") || this.store.botPlans.some((p) => p.botId === b.id && p.state === "asking") || stopped(b)
           ? "needs"
           : this.store.wakeRuns.some((r) => r.botId === b.id && r.state === "running")
             ? "waking"
-            : this.speaking(b.id) || this.store.botTasks.some((x) => x.botId === b.id && x.state === "working")
+            : this.speaking(b.id) || this.store.botTasks.some((x) => x.botId === b.id && x.state === "working" && (this.bots.groupsOn || !x.groupId))
               ? "working"
               : "idle";
-      return { id: b.id, name: b.name, face: b.face, now, groupIds: this.store.botGroups.filter((g) => !g.ended && membersOf(g).includes(b.id)).map((g) => g.id), epoch: b.epoch ?? 0 };
+      return { id: b.id, name: b.name, face: b.face, now, groupIds: this.store.botGroups.filter((g) => this.bots.groupsOn && !g.ended && membersOf(g).includes(b.id)).map((g) => g.id), epoch: b.epoch ?? 0, threadId: b.threadId, at: Math.max(0, ...chats.map((t) => t.updatedAt)), ...(chats[0]?.unread ? { unread: true as const } : {}) };
     });
   }
 

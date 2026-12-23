@@ -1,0 +1,251 @@
+/*
+  A server's page: the app inside the frame the window shows a server's bot in (ServerPage.tsx; place.ts says why). It talks to that
+  one server's engine and draws what the window asks for: a bot's chat with its profile, a session it runs there with its panels,
+  that server's usage, and over them that server's own Settings and New bot. What is the window's (Where bots live, the Move pop-up,
+  a bot of another computer, a notice) it asks the window for, in the words of server-page.ts. It draws no lists and no ground: the
+  sheet, and what is behind it, are the window's.
+
+  The window's shortcuts work from here: a press with Command (or Ctrl) that nothing here took is made again in the window, and what
+  the window took is no longer this page's. The person's shortcuts are this Mac's settings, so the window hands them over; this
+  server's own are never read for it.
+*/
+import { Suspense, useEffect, useRef, useState } from "react";
+import type { AgentProfile, KeyBinding } from "@contracts";
+import { Toaster, toast } from "@liner/components/toast/toast";
+import { startAgentBrowser } from "../agentBrowser";
+import { Boundary } from "../Boundary";
+import { lazyAgain } from "../early";
+import { openTab } from "../dock";
+import { getState, GO_PLACE, onNotify, useEngine } from "../engine";
+import { wordWrite } from "../kept.ts";
+import { setBindings } from "../keymap";
+import { anyModal, MODAL } from "../menu-keys";
+import { noPagesWords, onThisComputer } from "../place.ts";
+import { keepDock, keptDock, type Tab } from "../Surfaces";
+import { Tips } from "../Tips";
+import { useWindowStart } from "../window-start";
+import { watchHere } from "./away-time";
+import { BotChat, BotWaits } from "./BotChat";
+import { PLACES_EVENT } from "./places-nav";
+import { heardFrom, readToPage, sameShow, windowsKey, type Bar, type Show } from "./server-page";
+import { tell } from "./tell";
+import "./server-page.css";
+
+const Session = lazyAgain(() => import("../Session").then((m) => m.Session));
+const Usage = lazyAgain(() => import("../Usage").then((m) => m.Usage));
+const Settings = lazyAgain(() => import("../Settings").then((m) => m.Settings));
+const AgentDialog = lazyAgain(() => import("../AgentDialog").then((m) => m.AgentDialog));
+const NewBot = lazyAgain(() => import("./NewBot").then((m) => m.NewBot));
+const AppAsk = lazyAgain(() => import("../AppAsk").then((m) => m.AppAsk));
+
+const none = () => {};
+/** What stands over the page and holds the keyboard or the eye: a dialog, a menu, Settings. */
+const DIM = "dialog[open]:not([data-closing]), .lc-st-pop:not([data-closing])";
+
+export function ServerFrame() {
+  useWindowStart();
+  const ready = useEngine((s) => s.ready);
+  const connected = useEngine((s) => s.connected);
+  const name = useEngine((s) => s.servers.find((x) => x.id === s.place)?.name ?? s.server?.name ?? "your server");
+  const [show, setShow] = useState<Show | null>(null);
+  const [sidebar, setSidebar] = useState(true);
+  const [settings, setSettings] = useState(false);
+  const [making, setMaking] = useState<{ edit?: string } | null>(null);
+  const [agent, setAgent] = useState<{ agent?: AgentProfile } | null>(null);
+  const bots = useEngine((s) => s.bots);
+  const bot = bots.find((b) => b.id === show?.bot && !b.retired);
+  const chat = useEngine((s) => (bot ? s.chats.find((c) => c.id === bot.threadId) : undefined));
+  const thread = useEngine((s) => (show?.page?.kind === "session" ? s.threads.find((t) => t.id === (show.page as { id: string }).id) : undefined));
+  // One just made comes in a moment after the window was asked to show it: it is missing only once that has passed.
+  const missing = ready && Boolean(show) && !bot;
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    setGone(false);
+    if (!missing) return;
+    const t = window.setTimeout(() => setGone(true), 1500);
+    return () => clearTimeout(t);
+  }, [missing, show?.bot]);
+
+  useEffect(() => tell({ liner: "state", ready: ready && (Boolean(bot) || gone), gone }), [ready, Boolean(bot), gone]);
+
+  useEffect(() => {
+    document.documentElement.dataset.framed = "";
+    const hear = (e: MessageEvent) => {
+      if (!heardFrom(e, window.parent, location.origin)) return;
+      const m = readToPage(e.data);
+      if (m?.liner === "pressed") return void document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      if (!m) return;
+      setBindings(m.keys as KeyBinding[]);
+      setSidebar(m.sidebar);
+      setShow((was) => {
+        if (was && sameShow(was, m.show)) return was;
+        const p = m.show.page;
+        if (p?.kind === "session" && p.tab) keepDock(p.id, openTab(keptDock(p.id), p.tab as Tab));
+        return m.show;
+      });
+    };
+    window.addEventListener("message", hear);
+    tell({ liner: "up" });
+    // Who is there is the window's to say of itself. An agent there that asks for a Browser hears that there is none (agentBrowser.ts).
+    const there = window.parent;
+    const stops = [watchHere({ localStorage, document: there.document, setInterval: (f, ms) => window.setInterval(f, ms), clearInterval: (id) => window.clearInterval(id), addEventListener: (t, f) => there.addEventListener(t, f), removeEventListener: (t, f) => there.removeEventListener(t, f) }), startAgentBrowser(), onNotify((e) => tell({ liner: "notice", title: e.title, body: e.body }))];
+    // The frame can go without any of this being cleaned up: what it left on the window is taken back as it does.
+    const off = () => stops.splice(0).forEach((f) => typeof f === "function" && f());
+    window.addEventListener("pagehide", off);
+    return () => {
+      off();
+      window.removeEventListener("message", hear);
+      window.removeEventListener("pagehide", off);
+    };
+  }, []);
+
+  // What the chat, a session or a card asks for elsewhere: this server's own in this page, the rest from the window.
+  const at = useRef(show);
+  at.current = show;
+  useEffect(() => {
+    const open = (id: string, tab?: string) => {
+      const s = getState();
+      const its = s.chats.find((c) => c.id === id)?.bot;
+      if (its) return tell({ liner: "open", show: { bot: its } });
+      if (at.current) tell({ liner: "open", show: { bot: s.threads.find((t) => t.id === id)?.work?.botId ?? at.current.bot, page: { kind: "session", id, ...(tab ? { tab } : {}) } } });
+    };
+    const on: Record<string, (d: { id?: string; tab?: string; add?: boolean; edit?: string; place?: string; open?: { kind: string; id: string } } | string | undefined) => void> = {
+      "lc:open-session": (d) => typeof d === "object" && d.id && open(d.id),
+      "lc:show-surface": (d) => typeof d === "object" && d.id && open(d.id, d.tab),
+      "lc:open-settings": (d) => (wordWrite(sessionStorage, "lc:settings", typeof d === "string" ? d : "general"), setSettings(true)),
+      "lc:usage": () => at.current && tell({ liner: "open", show: { bot: at.current.bot, page: { kind: "usage" } } }),
+      "lc:new-bot": (d) => setMaking({ edit: typeof d === "object" ? d?.edit : undefined }),
+      [PLACES_EVENT]: (d) => tell({ liner: "window", ask: typeof d === "object" && d?.add ? "places-add" : "places" }),
+      [GO_PLACE]: (d) => typeof d === "object" && d.open?.kind === "bot" && tell({ liner: "go", place: d.place ?? "", bot: d.open.id }),
+      "lc:open-liner-design": () => void toast(`Liner Design works on this Mac's files, not on ${name}'s`),
+    };
+    const hear = (e: Event) => on[e.type]((e as CustomEvent).detail);
+    for (const k of Object.keys(on)) window.addEventListener(k, hear);
+    return () => {
+      for (const k of Object.keys(on)) window.removeEventListener(k, hear);
+    };
+  }, [name]);
+
+  // A link to a localhost page in what was written there is a page of that server's: here it would open this Mac's.
+  useEffect(() => {
+    const press = (e: MouseEvent) => {
+      const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a[href]") : null;
+      if (!a || !onThisComputer(a.href) || a.hasAttribute("download")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      toast(noPagesWords(name));
+    };
+    for (const t of ["click", "auxclick"] as const) window.addEventListener(t, press, true);
+    return () => {
+      for (const t of ["click", "auxclick"] as const) window.removeEventListener(t, press, true);
+    };
+  }, [name]);
+  useWindowKeys();
+  useEdges();
+  // Once its own dialog closes, or the page changes, the chat has the room again.
+  useEffect(() => setSettings(false), [show?.bot, JSON.stringify(show?.page)]);
+
+  return (
+    <div className="lc-app lc-framed" data-sidebar={sidebar || undefined}>
+      <main className="lc-paper" inert={settings || undefined}>
+        <Boundary label={show?.page?.kind === "session" ? "This session" : show?.page ? "This page" : "This chat"} quiet place="page" resetKey={JSON.stringify(show)}>
+          <Suspense fallback={<div className="lc-diff-wait"><span className="l-shimmer">Opening</span></div>}>
+            {!ready || !show ? null : show.page?.kind === "usage" ? (
+              <Usage sidebar onSidebar={none} />
+            ) : show.page?.kind === "session" ? (
+              thread ? (
+                <Session key={thread.id} thread={thread} sidebar onSidebar={none} onNewAgent={() => setAgent({})} onRoutine={none} onOpenSession={(id) => tell({ liner: "open", show: { bot: show.bot, page: { kind: "session", id } } })} />
+              ) : (
+                <div className="lc-srvp-say" role="status">
+                  <b>That session isn't on {name}</b>
+                  <p>It was deleted there, or it stayed on the computer its bot moved from.</p>
+                </div>
+              )
+            ) : bot && chat ? (
+              <BotChat key={bot.id} bot={bot} chat={chat} sidebar onSidebar={none} />
+            ) : bot ? (
+              <BotWaits bot={bot} />
+            ) : null}
+          </Suspense>
+        </Boundary>
+      </main>
+      <Boundary label="Settings" quiet place="float" onClose={() => setSettings(false)}>
+        <Suspense fallback={null}>
+          {settings && <Settings onClose={() => setSettings(false)} onAgent={(a) => setAgent({ agent: a })} onOpen={(id) => tell({ liner: "open", show: { bot: show?.bot ?? "", page: { kind: "session", id } } })} />}
+          {agent && <AgentDialog open agent={agent.agent} onClose={() => setAgent(null)} />}
+          {making && <NewBot edit={making.edit ? bots.find((b) => b.id === making.edit) : undefined} onClose={() => setMaking(null)} onMade={(id) => !making.edit && tell({ liner: "open", show: { bot: id } })} />}
+          <AppAsk />
+        </Suspense>
+      </Boundary>
+      {!connected && ready && (
+        <div className="lc-offline" role="status">
+          <span className="l-shimmer">Reconnecting to {name}</span>
+        </div>
+      )}
+      <Toaster className="lc-toaster" />
+      <Tips />
+    </div>
+  );
+}
+
+/** Hands the window the presses that are its shortcuts, and each press of the pointer, so its open menus close as they do for one outside them. */
+function useWindowKeys() {
+  useEffect(() => {
+    const there = window.parent;
+    const typing = (e: KeyboardEvent) => e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));
+    const key = (e: KeyboardEvent) => {
+      if (!windowsKey(e, typing(e)) || (e.key !== "Meta" && e.key !== "Control" && anyModal(document.querySelectorAll(MODAL)))) return;
+      const again = new KeyboardEvent(e.type, { key: e.key, code: e.code, metaKey: e.metaKey, ctrlKey: e.ctrlKey, altKey: e.altKey, shiftKey: e.shiftKey, repeat: e.repeat, bubbles: true, cancelable: true });
+      there.document.body.dispatchEvent(again);
+      if (again.defaultPrevented) e.preventDefault();
+    };
+    // A press made by hand alone: the one the window passes on here (pressed) is not sent back to it.
+    const press = (e: PointerEvent) => e.isTrusted && window.frameElement?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    window.addEventListener("keydown", key);
+    window.addEventListener("keyup", key);
+    window.addEventListener("pointerdown", press, true);
+    return () => {
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("keyup", key);
+      window.removeEventListener("pointerdown", press, true);
+    };
+  }, []);
+}
+
+/** Tells the window when a dialog stands over the page, and where the top row moves the window: the shell reads neither from a frame. */
+function useEdges() {
+  useEffect(() => {
+    let over = false;
+    let bar = "";
+    let frame = 0;
+    const look = () => {
+      frame = 0;
+      const now = Boolean(document.querySelector(DIM));
+      if (now !== over) tell({ liner: "over", on: (over = now) });
+      // Nothing moves the window from under a dialog or a menu, as in the window's own page.
+      const next: Bar[] = [];
+      if (!anyModal(document.querySelectorAll(MODAL)) && !now)
+        for (const top of document.querySelectorAll<HTMLElement>(".lc-top[data-drag]")) {
+          const r = top.getBoundingClientRect();
+          if (!r.width || !r.height) continue;
+          next.push({ x: r.x, y: r.y, w: r.width, h: r.height });
+          for (const b of top.querySelectorAll<HTMLElement>("button, a, input, [role], [tabindex], [title]")) {
+            const h = b.getBoundingClientRect();
+            if (h.width && h.height) next.push({ x: h.x, y: h.y, w: h.width, h: h.height, hole: true });
+          }
+        }
+      const said = JSON.stringify(next);
+      if (said !== bar) tell({ liner: "bar", bar: ((bar = said), next) });
+    };
+    const soon = () => (frame ||= requestAnimationFrame(look));
+    const seen = new MutationObserver(soon);
+    seen.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["open", "data-closing", "hidden"] });
+    window.addEventListener("resize", soon);
+    soon();
+    return () => {
+      seen.disconnect();
+      window.removeEventListener("resize", soon);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+}

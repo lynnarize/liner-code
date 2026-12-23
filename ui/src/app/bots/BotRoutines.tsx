@@ -1,21 +1,28 @@
 /*
   A bot's routines and waits on its page (About), and what its wakes used under Limits. Routines: a row each, its icon (a
   clock for a time, an eye for a check), its title, when it runs and how its last run went, and its switch; a row opens the
-  New routine pop-up on it, with Run now and Remove. Waits: what it waits for and until when, Copy command and Drop. Limits:
-  its wakes this week against its cap (a picker), its tool's plan windows, and a line on whose count is whose.
+  New routine pop-up on it, with Run now and Remove. One that paused itself says why, with Turn on again; under them, the two
+  ways a routine pauses itself. Waits: what it waits for and until when, Copy command and Drop. Limits: its tool's plan this week
+  with each bot's part of it, and its wakes against their cap (a picker).
   On a server a check's row says it runs there, and a wait's says its command runs there, with End it now in place of a
   command you could run yourself.
 */
-import { useState } from "react";
-import type { Bot, BotRoutine, BotWait } from "@contracts";
+import { useEffect, useState, type ReactNode } from "react";
+import type { Bot, BotRoutine, BotWait, PlanShares } from "@contracts";
+import { UNREAD_POSTS_MAX, WAKE_FAILS_MAX } from "@contracts";
 import { Segmented } from "@liner/components/segmented/segmented";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "../engine";
 import { I } from "../icons";
-import { LimitRow, NamedSwitch } from "../ui";
+import { NamedSwitch } from "../ui";
+import { BotFace } from "./Face";
+import { tintColour } from "./faces";
+import { botById } from "./words";
+import { capLine, sharesHead } from "./safety-words";
 import { NewRoutine } from "./NewRoutine";
 import { serverName } from "./server-words";
-import { BOT_CAPS, botWeek, botWindows, lastWords, routineIcon, tokenWords, waitWords, whenWords } from "./wake-words";
+import { BOT_CAPS, botWeek, dayOf, lastWords, pausedItself, routineIcon, tokenWords, waitWords, whenWords } from "./wake-words";
+import "./safety.css";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const NO_ROUTINES: BotRoutine[] = [];
@@ -31,55 +38,123 @@ export function RoutinesCard({ bot }: { bot: Bot }) {
   const [editing, setEditing] = useState<BotRoutine | null | undefined>(undefined);
   const runsOn = useEngine((s) => serverName(s));
   const now = Date.now();
+  const held = useEngine((s) => Boolean(s.botsPause));
   return (
     <>
-      <section className="lc-bp-card" aria-labelledby="lc-bp-rt">
-        <div className="lc-bp-ch">
+      <section className="lc-sf-sec" aria-labelledby="lc-bp-rt">
+        <div className="lc-sf-sh">
           <h3 id="lc-bp-rt">Routines</h3>
-          <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" aria-label="Add a routine" onClick={() => setEditing(null)}>
-            Add
+          <button type="button" className="lc-sf-new l-focus" aria-label="Add a routine" onClick={() => setEditing(null)}>
+            <I.plus size={12} />
+            New
           </button>
         </div>
-        {routines.length === 0 ? (
-          <p className="lc-bp-text lc-bp-none">No routines yet. Ask {bot.name} in the chat, or press Add.</p>
-        ) : (
-          <ul className="lc-bp-rows">
-            {routines.map((r) => {
-              const last = lastWords(r, runs, now);
-              const Icon = routineIcon(r.when) === "eye" ? I.eye : I.clock;
-              const where = runsOn && r.when.kind === "check" ? ` Runs on ${runsOn}.` : "";
-              return (
-                <li key={r.id} className="lc-wr-row" data-off={!r.on || undefined}>
-                  <button type="button" className="lc-bp-task l-focus" aria-label={`${r.title}: ${whenWords(r.when, now)}. ${last.text}. Change it`} onClick={() => setEditing(r)}>
-                    <Icon size={16} className="lc-wr-ic" />
-                    <span className="lc-bp-tw">
-                      <span className="lc-bp-tn">{r.title}</span>
-                      <span className="lc-bp-ts">
-                        {whenWords(r.when, now)}.{where} <span data-tone={last.tone}>{last.text}</span>
-                      </span>
-                    </span>
-                  </button>
-                  <NamedSwitch name={`Routine: ${r.title}`} checked={r.on} onCheckedChange={(on) => void rpc("bots.updateRoutine", { id: r.id, on }).catch(fail)} />
-                </li>
-              );
-            })}
-          </ul>
+        <div className="lc-sf-box" data-rows>
+          {routines.length === 0 ? (
+            <p className="lc-bp-text lc-bp-none lc-sf-none">No routines yet. Ask {bot.name} in the chat, or press New.</p>
+          ) : (
+            <ul className="lc-sf-rows">
+              {routines.map((r) => (
+                <RoutineRow key={r.id} r={r} last={lastWords(r, runs, now)} now={now} held={held} runsOn={runsOn} onEdit={() => setEditing(r)} />
+              ))}
+            </ul>
+          )}
+        </div>
+        {routines.length > 0 && (
+          <div className="lc-sf-box" data-rows>
+            <ul className="lc-sf-rows">
+              <SelfPause bot={bot} what="unread" icon={<I.pause size={16} />} title="Pause unread routines" note={`After ${UNREAD_POSTS_MAX} posts you didn't open`} />
+              <SelfPause bot={bot} what="failures" icon={<I.alert size={16} />} title="Pause on repeated failures" note={`After ${WAKE_FAILS_MAX} the same way`} />
+            </ul>
+          </div>
         )}
-        {waits.length > 0 && (
-          <>
-            <div className="lc-bp-ch lc-wr-wh">
-              <h3 id="lc-bp-wt">Waits</h3>
-            </div>
+      </section>
+      {waits.length > 0 && (
+        <section className="lc-sf-sec" aria-labelledby="lc-bp-wt">
+          <h3 id="lc-bp-wt">Waits</h3>
+          <div className="lc-sf-box" data-rows>
             <ul className="lc-bp-rows" aria-labelledby="lc-bp-wt">
               {waits.map((w) => (
                 <WaitLine key={w.id} wait={w} now={now} runsOn={runsOn} />
               ))}
             </ul>
-          </>
-        )}
-      </section>
+          </div>
+        </section>
+      )}
       {editing !== undefined && <NewRoutine bot={bot} routine={editing ?? undefined} onClose={() => setEditing(undefined)} />}
     </>
+  );
+}
+
+const ICONS = { clock: I.clock, eye: I.eye, reset: I.refresh };
+
+/**
+  One routine: its icon, title, when it runs and how it went, and its switch. One that paused itself has a button in the switch's
+  place: Turn on again, or See why, which opens Liner's reason under the row with Turn on again.
+*/
+function RoutineRow({ r, last, now, held, runsOn, onEdit }: { r: BotRoutine; last: { text: string; tone?: "warn" }; now: number; /** All bots are paused: its times wait for Resume. */ held: boolean; runsOn?: string; onEdit: () => void }) {
+  const [why, setWhy] = useState(false);
+  const Icon = ICONS[routineIcon(r.when)];
+  const where = runsOn && r.when.kind === "check" ? ` Runs on ${runsOn}.` : "";
+  const paused = r.stopped && pausedItself(r.stopped.by) ? r.stopped : undefined;
+  const turnOn = () => void rpc("bots.updateRoutine", { id: r.id, on: true }).then(() => setWhy(false), fail);
+  const again = (
+    <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" aria-label={`Turn on again: ${r.title}`} onClick={turnOn}>
+      Turn on again
+    </button>
+  );
+  return (
+    <li className="lc-sf-rt" data-off={(!r.on && !paused) || undefined}>
+      <div className="lc-wr-row">
+        <button type="button" className="lc-bp-task l-focus" aria-label={`${r.title}: ${whenWords(r.when, now)}. ${last.text}. Change it`} onClick={onEdit}>
+          <Icon size={16} className="lc-wr-ic" />
+          <span className="lc-bp-tw">
+            <span className="lc-bp-tn">{r.title}</span>
+            <span className="lc-bp-ts">
+              {paused ? (
+                <span data-tone="warn">{last.text}</span>
+              ) : (
+                <>
+                  {whenWords(r.when, now)}.{where} <span data-tone={last.tone}>{held && r.on ? "Waits for Resume" : last.text}</span>
+                </>
+              )}
+            </span>
+          </span>
+        </button>
+        {!paused ? (
+          <NamedSwitch name={`Routine: ${r.title}`} checked={r.on} onCheckedChange={(on) => void rpc("bots.updateRoutine", { id: r.id, on }).catch(fail)} />
+        ) : paused.by === "unread" ? (
+          again
+        ) : (
+          <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" aria-expanded={why} aria-label={`See why it paused: ${r.title}`} onClick={() => setWhy(!why)}>
+            {why ? "Hide" : "See why"}
+          </button>
+        )}
+      </div>
+      {why && paused && (
+        <div className="lc-sf-why">
+          <p>{paused.by === "failures" ? `Its last ${WAKE_FAILS_MAX} runs failed the same way: ${paused.why}` : paused.why}</p>
+          {again}
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** One of the two ways a routine pauses itself, on or off for all of this bot's. */
+function SelfPause({ bot, what, icon, title, note }: { bot: Bot; what: "unread" | "failures"; icon: ReactNode; title: string; note: string }) {
+  const on = !(what === "unread" ? bot.keepUnread : bot.keepFailing);
+  return (
+    <li className="lc-wr-row">
+      <span className="lc-bp-task">
+        <span className="lc-wr-ic lc-sf-ic">{icon}</span>
+        <span className="lc-bp-tw">
+          <span className="lc-bp-tn">{title}</span>
+          <span className="lc-bp-ts">{note}</span>
+        </span>
+      </span>
+      <NamedSwitch name={title} checked={on} onCheckedChange={(v) => void rpc("bots.selfPause", { id: bot.id, [what]: v }).catch(fail)} />
+    </li>
   );
 }
 
@@ -108,42 +183,85 @@ function WaitLine({ wait, now, runsOn }: { wait: BotWait; now: number; /** The s
   );
 }
 
-/** Under Limits: what its wakes used this week against its cap, its tool's plan windows, and whose count is whose. */
+/**
+  Under Limits: its tool's plan this week and whose part is whose (Liner's estimate, by the tokens it counted), then the most its
+  wakes may use in a week, and whether that is reached.
+*/
 export function WakeLimits({ bot }: { bot: Bot }) {
   const limits = useEngine((s) => s.limits);
+  const bots = useEngine((s) => s.bots);
   const now = Date.now();
   const week = botWeek(bot, now);
-  const windows = botWindows(limits, bot.agent);
+  const line = capLine(bot, now);
+  // Read again as the tool's own reading changes, which each turn on it brings.
+  const at = limits.find((l) => l.provider === (bot.onBackup?.model ?? bot.agent).replace(/^@/, "").split(":")[0])?.at;
+  const [shares, setShares] = useState<PlanShares | null>(null);
+  useEffect(() => {
+    let live = true;
+    void rpc("bots.planShares", { id: bot.id }).then(
+      (s) => live && setShares(s),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [bot.id, at, bot.onBackup?.model]);
   const pick = (v: string) => {
     const cap = Number(v);
     if (cap !== week.cap) void rpc("bots.update", { id: bot.id, wakeCap: cap }).catch(fail);
   };
   return (
-    <section className="lc-bp-card" aria-labelledby="lc-bp-wk">
-      <div className="lc-bp-ch">
-        <h3 id="lc-bp-wk">Waking up</h3>
-      </div>
-      <div className="lc-wr-week">
-        <span className="lc-bp-rk">{week.words}</span>
-        <span className="lc-wr-bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(week.pct)} aria-label={week.words} data-high={week.pct >= 100 || undefined}>
-          <i style={{ width: `${week.pct}%` }} />
-        </span>
-        <div className="lc-wr-cap">
-          <span className="lc-bp-rn">At most a week</span>
-          <span className="lc-grow" />
-          <Segmented<string> size="sm" aria-label="Most its wakes may use in a week" value={String(week.cap)} onValueChange={pick} options={BOT_CAPS.map((c) => ({ value: String(c), label: tokenWords(c) }))} />
-        </div>
-      </div>
-      {windows.length > 0 && (
-        <div className="lc-limits lc-wr-plan">
-          {windows.map((w) => (
-            <LimitRow key={w.label} w={w} label="Its tool's plan" now={now} />
-          ))}
-        </div>
+    <>
+      {shares && (
+        <section className="lc-sf-sec" aria-labelledby="lc-sf-pl">
+          <h3 id="lc-sf-pl">{sharesHead(shares)}</h3>
+          <div className="lc-sf-box lc-sf-plan">
+            <span className="lc-sf-pu">
+              <span>{shares.percent}% used</span>
+              {shares.resetsAt && <span>Resets {/^\d/.test(dayOf(shares.resetsAt, now)) ? "on " : ""}{dayOf(shares.resetsAt, now)}</span>}
+            </span>
+            <span className="lc-sf-shares" role="img" aria-label={[...shares.bots.map((x) => `${botById(bots, x.botId)?.name ?? "A bot"} ${x.percent}%`), `You ${shares.you}%`, "bots pause at 90%"].join(", ")}>
+              {shares.bots.map((x) => (
+                <i key={x.botId} style={{ width: `${x.percent}%`, background: tintColour(botById(bots, x.botId)?.face.tint) }} />
+              ))}
+              <i data-you style={{ width: `${shares.you}%` }} />
+              <b aria-hidden title="Bots pause here" />
+            </span>
+            <ul className="lc-sf-who" aria-hidden>
+              {shares.bots.map((x) => (
+                <li key={x.botId}>
+                  <BotFace face={botById(bots, x.botId)?.face} size={14} />
+                  <span>{botById(bots, x.botId)?.name ?? "A bot"}</span>
+                  <span>{x.percent}%</span>
+                </li>
+              ))}
+              <li>
+                <span className="lc-sf-you" />
+                <span>You</span>
+                <span>{shares.you}%</span>
+              </li>
+            </ul>
+            <p>At 90% bots pause, or go on with their backup: the last tenth is yours. What each bot used is Liner's estimate.</p>
+          </div>
+        </section>
       )}
-      <p className="lc-bp-foot lc-bp-hold">
-        Routines leave the last tenth of each window for you. What each bot used is Liner's count; the plan only says how full it is.
-      </p>
-    </section>
+      <section className="lc-sf-sec" aria-labelledby="lc-bp-wk">
+        <h3 id="lc-bp-wk">Waking up</h3>
+        <div className="lc-sf-box lc-wr-week">
+          <div className="lc-wr-cap">
+            <I.effort size={16} className="lc-wr-ic" />
+            <span className="lc-bp-tw">
+              <span className="lc-bp-rk">Wakes use at most</span>
+              <span className="lc-bp-rn">{tokenWords(week.cap)} tokens a week</span>
+            </span>
+            <span className="lc-sf-pct" data-tone={line.tone}>{line.text}</span>
+          </div>
+          <span className="lc-wr-bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(week.pct)} aria-label={week.words} data-high={week.pct >= 100 || undefined}>
+            <i style={{ width: `${week.pct}%` }} />
+          </span>
+          <Segmented<string> size="sm" full aria-label="Most its wakes may use in a week" value={String(week.cap)} onValueChange={pick} options={BOT_CAPS.map((c) => ({ value: String(c), label: tokenWords(c) }))} />
+        </div>
+      </section>
+    </>
   );
 }

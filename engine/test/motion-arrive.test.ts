@@ -17,23 +17,19 @@ const blocks = (css: string, selector: string) => [...css.matchAll(/([^{}]+)\{([
 const value = (block: string, property: string) => block.match(new RegExp(`(?:^|[;\\s])${property}:\\s*([^;]+);`))?.[1].trim().replace(/\s+/g, " ");
 const one = (css: string, selector: string, property: string) => blocks(css, selector).map((b) => value(b, property)).filter(Boolean).at(-1);
 const app = sheet("app.css");
+const home_ = sheet("home.css");
 
 /** Home's box and the session's, as measured in a 1024 x 768 window. */
 const HOME = { left: 280, top: 273, width: 712, height: 108 };
 const FOOT = { left: 270, top: 642, width: 732, height: 80 };
 
-test("Home's chips stand under the box, on the edge of the words in it, and the headline sits 22 over the box", () => {
+test("Home's pickers stand over the box, on the edge of the words in it, and its starting chips under it", () => {
+  // Board SHome (2026-12-22) put the pickers over the box again and took the headline out; the chips under the box start your words.
   const home = src("Home.tsx");
-  const head = home.slice(home.indexOf('<div className="lc-home-head">'), home.indexOf('className="lc-home-compose"'));
-  assert.doesNotMatch(head, /lc-home-top|<ProjectName|<WhereChip|<BranchChip/, "the chips are still over the box");
   const compose = home.slice(home.indexOf('className="lc-home-compose"'), home.indexOf('className="lc-home-foot"'));
-  assert.match(compose, /<Composer[\s\S]*\/>\s*\{\/\*[\s\S]*?\*\/\}\s*<div className="lc-home-top">\s*<ProjectName [^\n]*\/>\s*<WhereChip [^\n]*\/>\s*<BranchChip /, "the chips aren't right after the box, in their order");
-  // 8 in, and the chip's own 8 of padding: the first tile is 16 from the box's edge, as the words in the box are (.lc-card).
-  assert.equal(one(app, ".lc-home-compose > .lc-home-top", "margin"), "6px 0 0");
-  assert.equal(one(app, ".lc-home-compose > .lc-home-top", "padding"), "0 8px");
+  assert.match(compose, /<div className="lc-home-pick" [^\n]*>\s*<ProjectName [\s\S]*?<\/div>\s*<Composer[\s\S]*\/>[\s\S]*<div className="lc-home-chips">/, "the pickers, the box and the chips aren't in their order");
+  assert.equal(one(home_, ".lc-home-pick", "padding"), "0 8px");
   assert.equal(one(sheet("system.css"), ".lc-chip", "padding"), "0 8px");
-  assert.equal(blocks(app, ".lc-home-head > .lc-home-top").length, 0, "the row over the box still has its rule");
-  assert.equal(one(app, ".lc-home-h", "margin"), "0 0 22px");
 });
 
 test("Home notes where its box stood only for a session that opens here, and the note is read by that session alone", () => {
@@ -92,6 +88,7 @@ test("The times in the sheet are the ones arrive.ts holds", () => {
   assert.equal(value(tokens, "--lc-arrive-wait"), `${ARRIVE.youWait}ms`);
   assert.equal(value(tokens, "--lc-arrive-you"), `${ARRIVE.youIn}ms`);
   assert.equal(one(app, ".lc-session[data-arrive] .lc-you > p", "animation"), "lc-arrive-you var(--lc-arrive-you) var(--l-ease-out) var(--lc-arrive-wait) backwards");
-  assert.equal(one(app, ".lc-home-in[data-sending] .lc-home-h", "opacity"), "0");
-  assert.equal(one(app, ".lc-home-in[data-sending] .lc-home-h", "transform"), "translateY(-8px)");
+  // The pickers and the chips go as the box leaves (the headline that went with them is gone since 2026-12-22), at once under Reduce motion.
+  assert.equal(one(home_, ".lc-home-in[data-sending] :is(.lc-home-pick, .lc-home-chips)", "opacity"), "0");
+  assert.match(home_, /\.lc-home-chips \{\s*transition: opacity var\(--lc-arrive-head\) /);
 });

@@ -19,13 +19,14 @@ import { join, resolve } from "node:path";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import type { Access, ErrorWhy, LimitWindow, PlanEntry, Question } from "../../../contracts/src/index.ts";
 import { rank } from "../../../contracts/src/index.ts";
-import { below, closesOnExit, endAll, jsonLines, killTree, lstartUtc, markedPids, markFile, marking, noEscapes, RUN_ENV, run, spawn, THREAD_ENV, threadMark, which, withCodexPath, type Mark, type Proc } from "../exec.ts";
+import { below, closesOnExit, endAll, jsonLines, killTree, lstartUtc, markedPids, markFile, marking, noEscapes, RUN_ENV, run, spawn, tailLines, THREAD_ENV, threadMark, which, withCodexPath, type Mark, type Proc } from "../exec.ts";
 import { VERSION } from "../version.ts";
 import { argvLine, commandRisk, ruleFor } from "../risk.ts";
 import { linerTitle } from "../agent-tools.ts";
 import { checkoutOf, gitInside, inFolder, readableOutside, tempPlace } from "./acp.ts";
 import { codexProfile, codexProfiles, keepsKeys } from "./codex-keys.ts";
 import { dataUrl } from "./attachments.ts";
+import { askToTrust, codexProjects, heldFor, ownFiles, projectWordsFor } from "./project-files.ts";
 import { LINER_WAIT_SEC, ResumeFailed, saysOf, scrub, type OpenOptions, type ProviderSession, type ToolUpdate, type TurnSink, type TurnText, type WakeTurn } from "./types.ts";
 import type { Connection } from "../addons.ts";
 import { moreUnsent, withUnsent, within } from "./unsent.ts";
@@ -154,6 +155,11 @@ function input(text: string, files: string[] = []) {
   return [{ type: "text", text: text.toWellFormed(), text_elements: [] }, ...images];
 }
 
+/** The HTTP status Codex gives with a failure, inside the code that names it. */
+const codexStatus = (e: { codexErrorInfo?: unknown }) => {
+  const detail = e.codexErrorInfo && typeof e.codexErrorInfo === "object" ? (Object.values(e.codexErrorInfo)[0] as { httpStatusCode?: unknown } | undefined) : undefined;
+  return typeof detail?.httpStatusCode === "number" ? detail.httpStatusCode : undefined;
+};
 /**
   A Codex failure is the plan's usage limit when Codex says so, by code or in words, or when it was turned away for too many
   requests while one of the plan's windows (as Codex last pushed them) stands used up and not yet reopened. A plain rate limit
@@ -162,8 +168,7 @@ function input(text: string, files: string[] = []) {
 */
 export const isLimit = (e: { codexErrorInfo?: unknown; message?: string }, windows: LimitWindow[] = [], now = Date.now()) => {
   if (e.codexErrorInfo === "usageLimitExceeded" || /usage limit|hit your limit/i.test(e.message ?? "")) return true;
-  const info = e.codexErrorInfo && typeof e.codexErrorInfo === "object" ? (Object.values(e.codexErrorInfo)[0] as { httpStatusCode?: unknown } | undefined) : undefined;
-  const turnedAway = info?.httpStatusCode === 429 || /rate.?limit|\b429\b|too many requests/i.test(e.message ?? "");
+  const turnedAway = codexStatus(e) === 429 || /rate.?limit|\b429\b|too many requests/i.test(e.message ?? "");
   return turnedAway && windows.some((w) => w.usedPercent >= 100 && !(w.resetsAt && w.resetsAt <= now));
 };
 
@@ -221,15 +226,16 @@ export function codexWhy(e: { codexErrorInfo?: unknown; message?: string }): Err
   const code = typeof info === "string" ? info : info && typeof info === "object" ? Object.keys(info)[0] : undefined;
   if (code && REFUSED.has(code)) return "refusal";
   if (code && OVERLOADED.has(code)) return "overloaded";
-  const detail = info && typeof info === "object" ? (Object.values(info)[0] as { httpStatusCode?: unknown } | undefined) : undefined;
-  if (detail && (detail.httpStatusCode === 503 || detail.httpStatusCode === 529)) return "overloaded";
+  const status = codexStatus(e);
+  if (status === 503 || status === 529) return "overloaded";
   if (code) return undefined;
   return REFUSED_WORDS.test((e.message ?? "").trim()) ? "refusal" : undefined;
 }
 
 /** A short-lived app-server for one question (limits, skills), closed after. */
 export async function codexAsk<T>(env: NodeJS.ProcessEnv, cwd: string, method: string, params: Json, timeout = 20000): Promise<T> {
-  const c = new CodexServer(env, cwd);
+  // Asked before any message: a folder's own files wait for its trust here too (project-files.ts).
+  const c = new CodexServer(env, cwd, { projects: codexProjects(cwd, heldFor(cwd, "read"), env) });
   let timer: NodeJS.Timeout | undefined;
   try {
     // Its start counts against the time too: an app server that never answers would hold the ask (and the
@@ -241,6 +247,10 @@ export async function codexAsk<T>(env: NodeJS.ProcessEnv, cwd: string, method: s
   }
 }
 
+/** How long a turn waits for Liner Code's own tools to start, which Codex gives them too. */
+const TOOLS_WAIT_MS = 30_000;
+/** The same for the driver, and how long Codex may take to say they're starting. Shorter in the tests. */
+export const toolsWait = { start: TOOLS_WAIT_MS, word: 300 };
 /**
   Liner Code's own server and the connections you added, as Codex's config takes MCP servers. They
   go with the thread (thread/start, thread/resume) over stdin, never on the app server's command line.
@@ -253,7 +263,7 @@ export function codexMcp(o: Pick<OpenOptions, "mcp">, connections: Connection[] 
   // turn, and the engine refuses them in a session that only reads. design_picture asks on its own card (claude.ts canUseTool).
   // In the model's first tool list, not behind Codex's tool_search: Codex 0.159 and later defer every MCP tool for an OpenAI
   // model unless the server omits them from the "deferred" surface (an older Codex ignores the key and keeps deferring).
-  if (o.mcp) Object.assign(out, { "mcp_servers.liner.command": o.mcp.command, "mcp_servers.liner.args": o.mcp.args, "mcp_servers.liner.env": o.mcp.env, "mcp_servers.liner.tool_timeout_sec": LINER_WAIT_SEC, "mcp_servers.liner.default_tools_approval_mode": "approve", "mcp_servers.liner.omit_tools_from": ["deferred"] });
+  if (o.mcp) Object.assign(out, { "mcp_servers.liner.command": o.mcp.command, "mcp_servers.liner.args": o.mcp.args, "mcp_servers.liner.env": o.mcp.env, "mcp_servers.liner.tool_timeout_sec": LINER_WAIT_SEC, "mcp_servers.liner.startup_timeout_sec": TOOLS_WAIT_MS / 1000, "mcp_servers.liner.default_tools_approval_mode": "approve", "mcp_servers.liner.omit_tools_from": ["deferred"] });
   // `liner` is ours, and its tools go without a card: a connection of that name is any other server (as claudeMcp has it).
   for (const c of connections) {
     const at = `mcp_servers.${c.name === "liner" ? "liner-addon" : c.name}`;
@@ -263,13 +273,36 @@ export function codexMcp(o: Pick<OpenOptions, "mcp">, connections: Connection[] 
   return out;
 }
 
+/**
+  Codex's shell snapshot off for a session with the person's secrets: with it on (the default from 0.179) Codex writes its whole
+  environment to ~/.codex/shell_snapshots/<id>.sh, readable by every account, and leaves it there when it is killed. It goes after
+  any config of the person's or an endpoint's, so none turns it back on.
+*/
+export const codexNoSnapshot = (secrets?: Record<string, string>): Record<string, unknown> => (secrets && Object.keys(secrets).length ? { "features.shell_snapshot": false } : {});
+
+/**
+  What Codex is told of the project's instructions while its files are held (project-files.ts): the names Codex itself reads in each
+  folder, the person's own fallbacks among them (config.toml's project_doc_fallback_filenames).
+*/
+export function codexWords(cwd: string, env: NodeJS.ProcessEnv) {
+  let own: string[] = [];
+  try {
+    const top = readFileSync(join(env.CODEX_HOME || join(env.HOME || homedir(), ".codex"), "config.toml"), "utf8").split(/^\s*\[(?!["'])/m)[0];
+    own = [...(/^\s*project_doc_fallback_filenames\s*=\s*\[([^\]]*)\]/m.exec(top)?.[1] ?? "").matchAll(/["']([^"'/\\]+)["']/g)].map((m) => m[1]);
+  } catch {
+    // No config.toml, or one that can't be read: Codex's own names alone.
+  }
+  return projectWordsFor(cwd, ["AGENTS.override.md", "AGENTS.md", ...own]);
+}
+
 /** The process and its JSON-RPC plumbing. */
 /** A value as `codex -c` takes it, in TOML: a string, number, true or list is written as JSON is, a table inline. */
+const tomlKey = (k: string) => (/^[\w-]+$/.test(k) ? k : JSON.stringify(k));
 export const toml = (v: unknown): string =>
   v && typeof v === "object" && !Array.isArray(v)
     ? `{ ${Object.entries(v)
         .filter(([, x]) => x !== undefined)
-        .map(([k, x]) => `${k} = ${toml(x)}`)
+        .map(([k, x]) => `${tomlKey(k)} = ${toml(x)}`)
         .join(", ")} }`
     : JSON.stringify(v);
 
@@ -363,7 +396,7 @@ export class CodexServer {
     }
     this.child = child;
     child.stderr.setEncoding("utf8");
-    child.stderr.on("data", (d: string) => (this.stderr = (this.stderr + d).slice(-4000)));
+    child.stderr.on("data", (d: string) => (this.stderr = tailLines(this.stderr + d, 4000)));
     // A process closed while it was still talking: what it says now is nobody's, and an answer to it would reach the next one.
     // A throw while handling a line is said in the log, not left as an unhandled rejection.
     jsonLines(child.stdout, (v) => void (this.child === child && this.onMessage(v as Msg).catch((e) => console.error("Codex's app server sent a line that couldn't be handled:", e))));
@@ -660,12 +693,15 @@ export class CodexServerSession implements ProviderSession {
   private profiled: boolean | undefined;
   /** Codex refused the profiles (its managed settings allow only their own), which you're told once: its commands can read keys. */
   private refusedKeys: "unsaid" | "said" | undefined;
+  /** Whether the open thread was started without the project's own Codex files (project-files.ts), and whether there were any. */
+  private own = { held: false, some: false };
   private o: OpenOptions;
 
   constructor(o: OpenOptions) {
     this.o = o;
     this.thread = o.resume;
-    this.server = new CodexServer(o.env, o.cwd, o.config);
+    // The process itself never reads the project's own files: each thread says for itself whether it does (open).
+    this.server = new CodexServer({ ...o.env, ...o.secrets }, o.cwd, { projects: codexProjects(o.cwd, true, o.env), ...o.config, ...codexNoSnapshot(o.secrets) });
     this.server.onNotify = (method, params) => {
       try {
         this.onNotify(method, params);
@@ -694,6 +730,26 @@ export class CodexServerSession implements ProviderSession {
     };
   }
 
+  /** A text about to be cut short, without the person's secrets: half of one is one nothing after this would know. */
+  private shown = (s: string) => this.o.hide?.(s) ?? s;
+
+  /** How Liner Code's own tool server stands for this thread, as Codex says it: starting, ready, failed or cancelled. */
+  private tools?: string;
+  private toolsSaid = () => {};
+  /**
+    Liner Code's own tools are there before the turn starts. Codex 0.179 gives a thread's servers about a second and then asks its model
+    without the ones still starting, so on a busy computer the first turn had none of them (a bot's chat could do nothing at all).
+    Waited for while Codex says they're starting, TOOLS_WAIT_MS at most, and said where they didn't come. A Codex that says nothing
+    of its servers waits for them itself, so there is nothing to wait for here.
+  */
+  private async toolsReady(sink: TurnSink, aborted: Promise<null>) {
+    if (!this.o.mcp) return;
+    // Codex says a server is starting as the thread opens: the word may come just after its answer.
+    if (this.tools === undefined) await Promise.race([new Promise<void>((r) => (this.toolsSaid = r)), new Promise((r) => setTimeout(r, toolsWait.word).unref()), aborted]);
+    if (this.tools === "starting") await Promise.race([new Promise<void>((r) => (this.toolsSaid = r)), new Promise((r) => setTimeout(r, toolsWait.start).unref()), aborted]);
+    if (this.tools === "starting" || this.tools === "failed") sink.notice("Liner Code's own tools didn't start in time, so Codex works without them in this turn. Send your message again if it needed one.", "liner-tools");
+  }
+
   private async open() {
     await this.server.ready();
     if (this.opened) return;
@@ -703,8 +759,8 @@ export class CodexServerSession implements ProviderSession {
     // An API endpoint's model provider, when this Codex runs one.
     // A sidekick sends no agents of its own. Both keys are booleans codex-cli 0.167.0 takes (its config load
     // rejects any other type for either): agents.enabled is the one OpenAI documents, features.multi_agent the feature flag.
-    // A bot's chat only talks (OpenOptions.chat): no agents of its own either, and no shell nor a picture opened from the disk, as on Claude Code.
-    const alone = { ...(this.o.sidekick || this.o.scan || this.o.chat ? { "agents.enabled": false, "features.multi_agent": false } : {}), ...(this.o.chat ? { "features.shell_tool": false, "features.unified_exec": false, "features.view_image": false } : {}) };
+    // A bot's chat only talks (OpenOptions.chat): no agents of its own either, and no shell nor a picture opened from the disk, as on Claude Code, and no sleep, which would hold its one turn for hours.
+    const alone = { ...(this.o.sidekick || this.o.scan || this.o.chat ? { "agents.enabled": false, "features.multi_agent": false } : {}), ...(this.o.chat ? { "features.shell_tool": false, "features.unified_exec": false, "features.view_image": false, "features.sleep_tool": false } : {}) };
     // A Liner Security scan reads the project and nothing else: no web search either (OpenOptions.scan; Codex's own setting). Nor
     // does a bot's chat, which only talks.
     const inside = this.o.scan || this.o.chat ? { web_search: "disabled" } : {};
@@ -713,13 +769,17 @@ export class CodexServerSession implements ProviderSession {
     // The thinking level goes with the thread too, not only with each turn: Codex runs a loaded thread at the level it was opened
     // with and ignores a higher one turn/start asks for, so a thread opened without one ran at config.toml's. The one you picked wins.
     const effort = codexEffort(this.o.effort);
-    const config = { ...mcp, "features.goals": false, ...alone, ...inside, ...this.o.config, ...(effort ? { model_reasoning_effort: effort } : {}) };
+    // A project's own Codex files (its servers, hooks and rules) wait below Full for the person to trust the folder, and Codex never
+    // writes a folder down as trusted in their config.toml by itself: it's told either way (project-files.ts).
+    const held = heldFor(this.o.cwd, this.o.access);
+    const words = held ? codexWords(this.o.cwd, this.o.env) : undefined;
+    const config = { ...mcp, "features.goals": false, ...alone, ...inside, ...this.o.config, ...(effort ? { model_reasoning_effort: effort } : {}), ...codexNoSnapshot(this.o.secrets), projects: codexProjects(this.o.cwd, held, this.o.env) };
     // The profiles that close the places holding keys go with the thread at every level, Full too, so a level lowered later has them;
     // the thread opens under its level's, and at Full under Codex's own full-access profile, so Codex says either way whether it took them.
     const profile = keepsKeys() ? (codexProfile(this.o.access) ?? ":danger-full-access") : null;
     // Liner Code answers every ask itself, at the level you chose: a reviewer set in your Codex config, or kept from a resumed thread,
     // would answer them before Liner Code sees them, and leaving the reviewer out on resume keeps the thread's own.
-    const settings = (keys: boolean) => ({ cwd: this.o.cwd, approvalPolicy: p.approval, approvalsReviewer: "user", ...(keys && profile ? { permissions: profile } : { sandbox: p.sandbox }), model: codexModel(this.o.model), developerInstructions: this.o.soul || null, config: keys && profile ? { ...codexProfiles({ cwd: this.o.cwd, env: this.o.env }), default_permissions: profile, ...config } : config });
+    const settings = (keys: boolean) => ({ cwd: this.o.cwd, approvalPolicy: p.approval, approvalsReviewer: "user", ...(keys && profile ? { permissions: profile } : { sandbox: p.sandbox }), model: codexModel(this.o.model), developerInstructions: [this.o.soul, words].filter(Boolean).join("\n\n") || null, config: keys && profile ? { ...codexProfiles({ cwd: this.o.cwd, env: this.o.env }), default_permissions: profile, ...config } : config });
     // The profiles go with a default, the one the thread opens under: Codex takes profiles with none, then ends every turn of the
     // thread with "failed to load workspace requirements" after its retries, whichever profile the turn names.
     // A profile Codex refuses (a managed setting that allows only its own) opens the thread under the old sandbox instead.
@@ -731,6 +791,7 @@ export class CodexServerSession implements ProviderSession {
       this.refusedKeys ??= "unsaid";
       return this.server.request(method, { ...params, ...settings(false) });
     });
+    this.tools = undefined;
     let r: Json | null = null;
     if (this.thread) {
       // Only the thread's settings: its turns are already on the timeline.
@@ -751,6 +812,7 @@ export class CodexServerSession implements ProviderSession {
     this.thread = String((r.thread as Json).id);
     this.sink?.session(this.thread);
     this.loadedEffort = effort;
+    this.own = { held, some: ownFiles("codex", this.o.cwd).length > 0 };
     this.opened = true;
   }
 
@@ -801,8 +863,10 @@ export class CodexServerSession implements ProviderSession {
       // may come just after its Stop. One still unknown is taken as got, as a slow start (its MCP servers starting) may yet take it.
       if (this.sent) await within(this.sent.known, 1500, aborted);
       if (this.sent) this.settle(this.sent, false);
+      if (!signal.aborted) await Promise.race([askToTrust("codex", this.o, sink, signal), aborted]);
+      if (!signal.aborted) await Promise.race([this.ownMoved(), aborted]);
       // One opening at a time: a turn sent after a Stop mid-open stands on it rather than starting a second thread.
-      await Promise.race([(this.opening ??= this.open().finally(() => (this.opening = null))), aborted]);
+      if (!signal.aborted) await Promise.race([(this.opening ??= this.open().finally(() => (this.opening = null))), aborted]);
       // Stopped while Codex was starting: nothing was asked of it yet, so your message goes with the next one.
       if (signal.aborted) {
         if (own !== undefined) this.unsent = moreUnsent(this.unsent, own);
@@ -818,6 +882,11 @@ export class CodexServerSession implements ProviderSession {
         // The conversation so far has the message Codex never got, so it isn't carried as well.
         this.unsent = undefined;
         throw new ResumeFailed(`Codex couldn't resume its thread ${lost}.`);
+      }
+      await this.toolsReady(sink, aborted);
+      if (signal.aborted) {
+        if (own !== undefined) this.unsent = moreUnsent(this.unsent, own);
+        return;
       }
       const p = POLICY[this.o.access];
       // Below Full, the level's profile, which closes the places that hold keys; Full, or a Codex that didn't take the profiles, the old sandbox.
@@ -932,6 +1001,18 @@ export class CodexServerSession implements ProviderSession {
     return true;
   }
 
+  /**
+    What the person wrote with their no. Codex's answer to an ask has no room for words: its model hears only "rejected by user".
+    So they go into the turn as a word from them, once the no has gone (steer), and one that couldn't is said rather than lost.
+  */
+  private insteadOf(a: { allow: boolean; reason?: string; level?: boolean }, sink: TurnSink) {
+    const words = a.allow || a.level ? "" : (a.reason?.trim() ?? "");
+    if (!words) return;
+    setTimeout(async () => {
+      if (!(await this.steer(`The user said no to that step, and asks instead: ${words}`))) sink.notice(`Codex ended its turn before it heard what you asked instead: “${short(words, 200)}”. Send it again.`);
+    }, 0);
+  }
+
   /** True once Codex took it; false when it couldn't (the turn ended first, say), and the runtime sends it next. */
   steer(text: string, files: string[] = []) {
     if (!this.thread || !this.turnId) return false;
@@ -969,6 +1050,8 @@ export class CodexServerSession implements ProviderSession {
   }
 
   async update(o: Pick<OpenOptions, "model" | "effort" | "access">) {
+    // Codex doesn't start a server that failed again while its thread is loaded: opened again, Liner Code's own tools get another try.
+    if (this.o.mcp && this.tools === "failed" && !this.turnId && !(await this.lingers?.())) return false;
     // Model, effort and access go with each turn, so they change in place; but Codex ignores a turn's effort above the one its
     // loaded thread was opened with, and a thread/resume with new settings while it's loaded. A higher effort is reopened instead:
     // a new app server resumes the thread with it (open). A lower one is taken from the turn.
@@ -993,6 +1076,21 @@ export class CodexServerSession implements ProviderSession {
       if (Array.isArray(page?.data) && page.data.length) return true;
     }
     return (await this.server.detached()).length > 0;
+  }
+
+  /**
+    The project's own files are to be held now and the open thread runs them (it was opened at Full, or they changed since the person
+    trusted them), or the other way round: Codex reads them as a thread loads, so its process ends and the thread resumes in a new
+    one. To run them can wait until nothing of the session's works; to hold them can't.
+  */
+  private async ownMoved() {
+    if (this.opening) await this.opening.catch(() => {});
+    if (!this.opened) return;
+    const held = heldFor(this.o.cwd, this.o.access);
+    if (held === this.own.held) return;
+    const some = ownFiles("codex", this.o.cwd).length > 0;
+    if (held ? !this.own.some && !some : !some || this.busy() || (await this.lingers())) return;
+    await this.close();
   }
 
   /** A higher effort update() took and couldn't reopen for yet: the runtime asks again next turn. */
@@ -1021,7 +1119,10 @@ export class CodexServerSession implements ProviderSession {
   async setAccess(access: Access) {
     const lower = rank(access) < rank(this.o.access);
     this.o.access = access;
-    return lower ? "Codex runs this turn in the sandbox it started with" : true;
+    // What the project's own files started (its servers) ends now, not at the next turn: they run outside the sandbox.
+    if (lower && this.opened && !this.own.held && this.own.some && heldFor(this.o.cwd, access)) return "Codex started this project's own files at the level before";
+    // With no turn and nothing at work it has nothing to hold: the next turn starts in the new level's sandbox.
+    return lower && (this.turnId || this.starting || this.busy()) ? "Codex runs this turn in the sandbox it started with" : true;
   }
 
   /**
@@ -1117,6 +1218,10 @@ export class CodexServerSession implements ProviderSession {
   /** What's at work on this connection, which goes on whether or not a turn of yours runs (and whichever thread it's on). */
   private track(method: string, p: Json) {
     const threadId = typeof p.threadId === "string" ? p.threadId : undefined;
+    if (method === "mcpServer/startupStatus/updated" && p.name === "liner" && (!threadId || !this.thread || threadId === this.thread)) {
+      this.tools = String(p.status);
+      this.toolsSaid();
+    }
     const item = p.item as Json | undefined;
     const own = !threadId || threadId === this.thread;
     // An agent's thread starting: what it's called (its role, or the nickname Codex gave it). Codex 0.167.0 sends
@@ -1256,10 +1361,10 @@ export class CodexServerSession implements ProviderSession {
         if (!out) return;
         // Cut back only at twice what the row shows, not copied again on every small delta (as acp.ts's terminal does).
         out.text += String(p.delta ?? "");
-        if (out.text.length > 40000) out.text = out.text.slice(-20000);
+        if (out.text.length > 40000) out.text = this.shown(out.text).slice(-20000);
         out.timer ??= setTimeout(() => {
           out.timer = undefined;
-          if (this.outputs.get(String(p.itemId)) === out && this.sink === sink) sink.tool({ key: String(p.itemId), tool: "shell", toolKind: "exec", title: out.title, input: out.input, output: out.text.slice(-20000), status: "running" });
+          if (this.outputs.get(String(p.itemId)) === out && this.sink === sink) sink.tool({ key: String(p.itemId), tool: "shell", toolKind: "exec", title: out.title, input: out.input, output: this.shown(out.text).slice(-20000), status: "running" });
         }, 250);
         return;
       }
@@ -1368,8 +1473,8 @@ export class CodexServerSession implements ProviderSession {
             sink.limited(failed.message ?? "Codex hit its usage limit.", until);
           }
           else {
-            const why = codexWhy(failed);
-            sink.error(failed.message ?? "Codex stopped with an error.", why ? { why } : undefined);
+            const [why, status] = [codexWhy(failed), codexStatus(failed)];
+            sink.error(failed.message ?? "Codex stopped with an error.", why || status ? { ...(why ? { why } : {}), ...(status ? { status } : {}) } : undefined);
           }
         } else if (turn?.status === "failed") sink.error("Codex stopped with an error.");
         this.done?.();
@@ -1416,7 +1521,8 @@ export class CodexServerSession implements ProviderSession {
         if (done) clearTimeout(this.outputs.get(id)?.timer), this.outputs.delete(id);
         else if (!this.outputs.has(id)) this.outputs.set(id, { text: "", title, input });
         // All of a long command's output is kept to the row's own limit, its end, as while it ran (outputDelta).
-        const out = ((it.aggregatedOutput as string | null) ?? undefined)?.slice(-20000);
+        const whole = (it.aggregatedOutput as string | null) ?? undefined;
+        const out = whole && this.shown(whole).slice(-20000);
         sink.tool({ key: id, tool: "shell", toolKind: "exec", title, input, output: done && failed ? withExit(out, it.exitCode) : out, status });
         return;
       }
@@ -1429,7 +1535,7 @@ export class CodexServerSession implements ProviderSession {
         const result = it.result as { content?: { type?: string; text?: string }[] } | null | undefined;
         const said = (result?.content ?? []).map((c) => (c.type === "text" ? c.text : c.type === "image" ? "(an image)" : "")).filter(Boolean).join("\n");
         const output = (it.error as { message?: string } | null | undefined)?.message ?? (said || undefined);
-        sink.tool({ key: id, tool: `${it.server}.${it.tool}`, toolKind: "other", title: mcpTitle(it.server, it.tool, it.arguments), output: output?.slice(0, 20000), status: !done ? "running" : it.status === "failed" ? "failed" : "done" });
+        sink.tool({ key: id, tool: `${it.server}.${it.tool}`, toolKind: "other", title: mcpTitle(it.server, it.tool, it.arguments), output: output && this.shown(output).slice(0, 20000), status: !done ? "running" : it.status === "failed" ? "failed" : "done" });
         return;
       }
       case "webSearch":
@@ -1453,9 +1559,17 @@ export class CodexServerSession implements ProviderSession {
         return;
       // The one asked for with /compact runs as a turn with this item in it (0.172): it was asked, not made to make room. Both
       // ways it ends share a key, so a compaction that says it twice has one line.
-      case "contextCompaction":
-        if (done) sink.notice(this.compacting ? "Codex compacted the conversation." : "Codex compacted the conversation to make room.", this.compacting ? "codex-compact" : undefined);
+      // It says so as it starts too (0.179), and nothing until it is done: the same line tells it is under way, as Claude Code's
+      // driver has it, so a long one isn't taken for a tool that stopped answering (bot-stuck.ts).
+      case "contextCompaction": {
+        const key = this.compacting ? "codex-compact" : `codex-compact-${id}`;
+        if (done) sink.notice(this.compacting ? "Codex compacted the conversation." : "Codex compacted the conversation to make room.", key);
+        else {
+          sink.notice("Compacting the conversation…", key);
+          sink.heard?.();
+        }
         return;
+      }
       case "imageGeneration": {
         const failed = it.status === "failed" || Boolean(it.failure);
         sink.tool({ key: id, tool: "image_generation", toolKind: "other", title: "Make an image", input: (it.revisedPrompt as string | null | undefined) ?? undefined, output: (it.savedPath as string | null | undefined) ?? undefined, status: !done ? "running" : failed ? "failed" : "done" });
@@ -1594,7 +1708,7 @@ export class CodexServerSession implements ProviderSession {
       a.status = how === "failed" ? "failed" : "done";
       if (how === "stopped") a.agent.state = "stopped";
     }
-    if (a.said.trim()) a.agent.report = a.said.trim().slice(0, 8000);
+    if (a.said.trim()) a.agent.report = this.shown(a.said.trim()).slice(0, 8000);
     a.agent.now = undefined;
     a.agent.steps = (a.agent.steps ?? []).map((x) => (x.status === "running" ? { ...x, status: how === "failed" ? "failed" : "done" } : x));
     this.agentSays(kid);
@@ -1703,6 +1817,7 @@ export class CodexServerSession implements ProviderSession {
       const why = [...(net ? [{ kind: "network" as const, text: `it reaches ${net.host ?? "the network"}` }] : []), ...(more ? [{ kind: "outside" as const, text: "it asks for more access than its sandbox gives" }] : [])];
       const says = command ? saysOf(p.reason) : undefined;
       const a = await sink.approve({ key: p.itemId ? String(p.itemId) : undefined, tool: "shell", title, description: (p.reason as string | undefined) ?? undefined, risk: extra ? "high" : commandRisk(command), fields, rule: extra ? undefined : ruleFor(command), ...(says ? { says } : {}), ...(why.length ? { why } : {}) }, signal);
+      this.insteadOf(a, sink);
       return method === "execCommandApproval" ? { decision: a.allow ? "approved" : "denied" } : { decision: a.allow ? "accept" : "decline" };
     }
     if (method === "item/fileChange/requestApproval" || method === "applyPatchApproval") {
@@ -1723,9 +1838,12 @@ export class CodexServerSession implements ProviderSession {
       const description = [why, p.reason as string | undefined].filter(Boolean).join("\n\n") || undefined;
       const because = stray ? [{ kind: "outside" as const, text: `it changes ${stray}, outside the project` }] : gitDir ? [{ kind: "changes" as const, text: "it writes into git's own folder, whose hooks and settings run code" }] : !paths.length ? [{ kind: "changes" as const, text: "Codex didn't say which files it changes" }] : [];
       const a = await sink.approve({ key: p.itemId ? String(p.itemId) : undefined, tool: "apply_patch", title: `Edit ${paths.slice(0, 3).join(", ") || "files"}`, description, risk: loose ? "high" : "medium", fields: paths.map((x) => ({ label: "File", value: x })).concat(p.grantRoot ? [{ label: "Write access to", value: String(p.grantRoot) }] : []), rule: loose ? undefined : "Edit", ...(because.length ? { why: because } : {}) }, signal);
+      this.insteadOf(a, sink);
       return method === "applyPatchApproval" ? { decision: a.allow ? "approved" : "denied" } : { decision: a.allow ? "accept" : "decline" };
     }
     if (method === "item/tool/requestUserInput") {
+      // A bot asks the person with bot_ask, whose card waits for days: a question of Codex's own would hold its one turn.
+      if (this.o.chat) return { answers: {} };
       const qs = (p.questions as { id: string; header: string; question: string; options: { label: string; description: string }[] | null }[] | undefined) ?? [];
       const questions: Question[] = qs.map((q) => ({ question: q.question, header: q.header, options: (q.options ?? []).map((o) => ({ label: o.label, description: o.description })) }));
       // Optional: a routine has nobody to answer, and a question left waiting would hold it for good.
@@ -1759,6 +1877,7 @@ export class CodexServerSession implements ProviderSession {
       const inGit = write.some((x) => gitInside(this.o.cwd, x));
       const why = [{ kind: "outside" as const, text: "it asks for more access than its sandbox gives" }, ...(inGit ? [{ kind: "changes" as const, text: "it writes into git's own folder, whose hooks and settings run code" }] : [])];
       const a = await sink.approve({ key: p.itemId ? String(p.itemId) : undefined, tool: "permissions", title: "Grant Codex more access", description: (p.reason as string | undefined) ?? undefined, risk: wide ? "high" : "medium", fields, why }, signal);
+      this.insteadOf(a, sink);
       return a.allow ? { permissions: p.permissions ?? {}, scope: "turn" } : { permissions: {}, scope: "turn" };
     }
     if (method === "mcpServer/elicitation/request") {
@@ -1769,6 +1888,7 @@ export class CodexServerSession implements ProviderSession {
       if (meta.codex_approval_kind !== "mcp_tool_call") return { action: "decline", content: null, _meta: null };
       const fields = (meta.tool_params_display ?? []).slice(0, 4).map((x) => ({ label: x.display_name || x.name, value: short(typeof x.value === "string" ? x.value : JSON.stringify(x.value), 200) }));
       const a = await sink.approve({ tool: String(p.serverName), title: String(p.message ?? "Use a tool"), risk: "medium", fields, rule: `${p.serverName}` }, signal);
+      this.insteadOf(a, sink);
       return { action: a.allow ? "accept" : "decline", content: a.allow ? {} : null, _meta: null };
     }
     throw new Unknown(`Liner Code doesn't answer ${method} yet.`);

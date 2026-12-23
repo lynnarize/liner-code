@@ -19,14 +19,19 @@
   --lc-font-name: "Instrument Sans Variable", "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
   --l-track-body: 0em;
   --l-track-display: -0.012em;
-  /* The sidebar's width until you drag its edge: 256 since 2026-11-28, when 240 still cut a session's
-     title to a few words; 240 from 2026-11-26, 264 before that. A dragged width rides on the shell
+  /* The rail (Rail.tsx), and the list beside it until you drag its edge: 304 together. A dragged width rides on the shell
      (SideRail.tsx), from 224 to 420 (side-width.ts). */
-  --lc-side: 256px;
-  /* The one top row: the sidebar's head, the session's header and the panel's tabs share it (44, as
-     the approved one-row header has it; 52 before 0.2.5). Its centre, the window's gap plus half of
-     it, is where both shells put the traffic lights: 28px from the window's top. */
-  --lc-head: 44px;
+  --lc-rail: 52px;
+  --lc-side: 252px;
+  /* The one top row: the window's four buttons, the page's header and the panel's tabs share it. Its centre, the window's
+     gap plus half of it, is where the desktop app puts the traffic lights: 31px from the window's top. */
+  --lc-head: 46px;
+  /* A row's height, one of two for every list (the redesign, 2026-12-22): a row of one line (a folder, a menu's place, a
+     setting's name alone), and a row of two (a bot or a session: its title, then a small sign and what is happening). */
+  --lc-row-1: 30px;
+  --lc-row-2: 46px;
+  /* The square an icon button or a row's leading mark stands in, so marks and buttons in a column share one centre line. */
+  --lc-slot: 28px;
   /* How far a ring reaches past its control: Liner's focus ring (2px, 2px out) and a picked row's
      halo. A list that clips its rows (it scrolls, or folds) keeps this much room inside its edge
      and gives it back with a negative margin, so the rows stay put and no ring is cut. */
@@ -45,6 +50,8 @@
   --lc-r-menu: 16px;
   --lc-r-menu-row: 12px;
   --lc-r-box: 20px;
+  /* The one-line message box, half its 52: a full round end, 10 round the + and Send inside it. */
+  --lc-r-line: 26px;
   --lc-r-field: 8px;
   --lc-r-card: 12px;
   --lc-r-sheet: 16px;
@@ -133,19 +140,20 @@ html[data-action="ink"] {
   the ground the sidebar sits on (--l-bg), the sheet (--l-surface), four inks, two strengths of line, two of wash,
   and the state colours. The fourth ink is for words that must still read (4.5:1 on the sidebar's ground); the fifth
   is for marks and rules only, never words.
-  The light look (the owner, 2026-11-27: the text and background read cleaner this way): grounds
-  nearly one tone (the sidebar #fafafa, the sheet #fcfcfc, cards, menus and the message box #fff), so the sheet's 0.5px
-  ring alone parts it from the sidebar; zinc inks, softer than the near-black they were.
+  Two planes (the redesign, approved 2026-12-22): a grey ground for the sidebar (#f3f3f4) and a white sheet for the page
+  (#fdfdfd), far enough apart that the tone parts them and not only the sheet's 0.5px ring; cards, menus and the message box
+  are #fff. Zinc inks, softer than the near-black they were.
   Softer again (the owner, 2026-12-03: the text burnt the eyes in both looks): the ink is about 12:1 on the sheet, not
-  17, and the second ink about 7.5:1, not 10. The greys stay where they were, the floor for small words.
+  17, and the second ink about 7.5:1, not 10. The greys stay the floor for small words: a shade darker than they were, since
+  the ground is.
 */
 :root,
 [data-theme="light"] {
-  --l-bg: #fafafa;
-  --l-surface: #fcfcfc;
+  --l-bg: #f3f3f4;
+  --l-surface: #fdfdfd;
   --l-ink: #333338;
   --l-ink-2: #55555d;
-  --l-ink-3: #71717b;
+  --l-ink-3: #6e6e78;
   --l-ink-5: #9f9fa9;
   --l-line: rgba(24, 24, 27, 0.09);
   --l-line-2: rgba(24, 24, 27, 0.14);
@@ -176,8 +184,14 @@ html[data-action="ink"] {
   --lc-field: var(--lc-well);
   --lc-float: var(--l-raised);
   --lc-g4: color-mix(in oklab, var(--l-ink) 10%, var(--lc-paper));
-  /* Your message's bubble: a grey of its own (#ebebed in the light look), apart from the white cards. */
-  --lc-bubble: color-mix(in oklab, var(--l-ink) 7.5%, var(--lc-paper));
+  /* How much of the ink the sidebar's open row takes over the ground (app.css .lc-sb): #e3e3e4 in the light look, #272729 in the dark. */
+  --lc-plate-on-ground: 7.5%;
+  /* The same for a pill there, under the pointer and as the place you are in: #eaeaec and #e2e2e3 beside a white one at rest,
+     #2a2a2d and #2f2f32 beside #232326 in the dark. Mixed from the pill's white, the first was the ground's own grey. */
+  --lc-pill-hover-on-ground: 4%;
+  --lc-pill-current-on-ground: 8%;
+  /* Your message's bubble: a grey of its own (#f0f0f0 in the light look), apart from the white cards. */
+  --lc-bubble: color-mix(in oklab, var(--l-ink) 6%, var(--lc-paper));
   /* The agent's answers, at 90% of the ink, so a long answer reads lighter than the chrome round it. */
   --lc-ink-chat: color-mix(in oklab, var(--l-ink) 90%, transparent);
   /* A card on the sheet: its own fill and a 0.5px edge, no shadow. */
@@ -203,9 +217,11 @@ html[data-action="ink"] {
   /* What moves while something runs (the state mark's Working): a progress yellow, a gold on the light
      sheet so three small pixels still show. Yellow, not the amber of Needs you. */
   --lc-progress: oklch(0.7 0.16 82);
-  /* No text lighter than this: the fourth grey is the third's zinc-500, 4.6:1 on the sidebar's ground and 4.7:1 on the
-     sheet; any lighter (#9f9fa9 is 2.5:1) and the small words that use it stop reading. */
-  --l-ink-4: #71717b;
+  /* No text lighter than this: the fourth grey is the third's, 4.55:1 on the sidebar's ground and 5:1 on the sheet; any
+     lighter (#9f9fa9 is 2.4:1) and the small words that use it stop reading. */
+  --l-ink-4: #6e6e78;
+  /* Needs you as a mark, brighter than the amber words are set in: the dot on Inbox, a row's hand, a plan nearly used. Never for words. */
+  --lc-amber: oklch(0.72 0.16 62);
   /* What floats (a menu, a pop-up, ⌘K, a dialog): a 0.5px edge and a very soft overlay shadow, three short layers that
      lift it without a dark pool under it (the owner, 2026-11-27: leaner). */
   --lc-float-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.11), 0 6px 18px rgba(0, 0, 0, 0.03), 0 3px 9px rgba(0, 0, 0, 0.04), 0 1px 1px rgba(0, 0, 0, 0.05);
@@ -222,19 +238,20 @@ html[data-action="ink"] {
   --lc-menu-stroke: 0.8;
 }
 /*
-  In the dark the ground is near black and the sheet one step up from it (#070708 and #101012), so the sidebar
-  reads as the window's edge and the work as one sheet. Set on Liner's colours, not ours, so one of your own
-  themes (which sets them inline) still wins.
+  In the dark the two planes are #111113 for the ground and #1a1a1d for the sheet, one step up, so the sidebar reads as the
+  window's edge and the work as one sheet; a card and the message box are a step over the sheet (#232326), and a menu or a
+  dialog one more (#2b2b2e). Set on Liner's colours, not ours, so one of your own themes (which sets them inline) still wins.
 */
 :root[data-theme="dark"],
 [data-theme="dark"] {
-  --l-bg: #070708;
-  --l-surface: #101012;
-  /* Softer since 2026-12-03 (the owner: white on the near-black burnt the eyes): the ink about 13:1 on the sheet, not
-     17, and each grey a step down with it. Neutral greys: a cool one read murky on the near-black. */
+  --l-bg: #111113;
+  --l-surface: #1a1a1d;
+  /* Softer since 2026-12-03 (the owner: white on the near-black burnt the eyes): the ink about 11:1 on the sheet, not
+     17, and each grey a step down with it. Neutral greys: a cool one read murky on the near-black. The third and the fourth
+     are one grey, as in the light look: the faintest that still reads at 4.5:1 on a menu, the lightest plane words stand on. */
   --l-ink: #d0d0d4;
   --l-ink-2: #aaaaaf;
-  --l-ink-3: #8e8e93;
+  --l-ink-3: #929297;
   --l-ink-5: #616166;
   --l-line: rgba(255, 255, 255, 0.07);
   --l-line-2: rgba(255, 255, 255, 0.115);
@@ -249,16 +266,21 @@ html[data-action="ink"] {
 }
 [data-theme="dark"] {
   --lc-act: oklch(0.66 0.205 31);
-  --lc-well: color-mix(in oklab, var(--l-ink) 3.5%, var(--lc-paper));
+  /* Each step is a share of the ink over the sheet, so a theme of your own has the same ladder: a card, a field and the
+     message box 6, your bubble 10.5, what floats 11, a picked thing 12 and a control in a menu 16. */
+  --lc-well: color-mix(in oklab, var(--l-ink) 6%, var(--lc-paper));
   --lc-recess: var(--l-wash);
-  --lc-plate: color-mix(in oklab, var(--l-ink) 8%, var(--lc-paper));
+  --lc-plate: color-mix(in oklab, var(--l-ink) 12%, var(--lc-paper));
   --lc-field: var(--lc-well);
-  --lc-float: color-mix(in oklab, var(--l-ink) 6.5%, var(--lc-paper));
-  --lc-g4: color-mix(in oklab, var(--l-ink) 12%, var(--lc-paper));
-  --lc-bubble: var(--lc-well);
-  --lc-card: color-mix(in oklab, var(--l-ink) 2%, var(--lc-paper));
+  --lc-float: color-mix(in oklab, var(--l-ink) 11%, var(--lc-paper));
+  --lc-g4: color-mix(in oklab, var(--l-ink) 16%, var(--lc-paper));
+  --lc-plate-on-ground: 14%;
+  --lc-pill-hover-on-ground: 16%;
+  --lc-pill-current-on-ground: 19%;
+  --lc-bubble: color-mix(in oklab, var(--l-ink) 10.5%, var(--lc-paper));
+  --lc-card: color-mix(in oklab, var(--l-ink) 6%, var(--lc-paper));
   --lc-card-ring: 0 0 0 0.5px var(--lc-line2);
-  --lc-pill: #1a1a1d;
+  --lc-pill: var(--lc-card);
   --lc-pill-ring: rgba(255, 255, 255, 0.13);
   --lc-pill-drop: rgba(0, 0, 0, 0.32);
   --lc-ctl: oklch(0.13 0.003 265);
@@ -268,12 +290,13 @@ html[data-action="ink"] {
   --lc-blue: oklch(0.77 0.11 264);
   --lc-merged: oklch(0.74 0.14 300);
   --lc-progress: oklch(0.85 0.14 95);
-  --l-ink-4: #848489;
+  --l-ink-4: #929297;
+  --lc-amber: oklch(0.76 0.15 66);
   --lc-float-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 3px 8px rgba(0, 0, 0, 0.13), 0 2px 5px rgba(0, 0, 0, 0.13), 0 1px 1px rgba(0, 0, 0, 0.13);
   --lc-scrim: oklch(0 0 0 / 0.55);
   --lc-menu-hl: color-mix(in oklab, var(--l-ink) 6.5%, transparent);
   --lc-icon: color-mix(in oklab, var(--l-ink) 50%, var(--lc-float));
-  --lc-icon-faint: color-mix(in oklab, var(--l-ink) 46%, var(--lc-float));
+  --lc-icon-faint: color-mix(in oklab, var(--l-ink) 48%, var(--lc-float));
 }
 /*
   Everything Liner floats (popovers, menus, ⌘K, toasts, tooltips' panels) is a solid float
@@ -395,46 +418,58 @@ pre {
 
 /* ---------- The window: one ground, and the paper ---------- */
 /*
-  Line and dot: the sidebar sits flush on the ground with no card. Home, a session, Usage and Settings'
+  Line and dot: the rail and the list beside it sit flush on the ground with no card. Home, a session, Usage and Settings'
   places sit on the paper, one sheet inset 8 at the top, right and foot (0 beside the sidebar), its corner
   12, a 0.5px ring at its edge and no shadow. The side panel beside the thread is a flush column of it.
 */
-/* With the sidebar away its column keeps the window's gap, so the paper's edge rides the one
-   animated track and never steps by the gap when the sidebar starts to go or come. */
 .lc-app {
   --lc-gap: 8px;
   --lc-paper-r: var(--lc-r-card);
+  /* The top row's height as anything on the page may read it, and how far down the window it starts: the gap, but nothing in
+     a server's page, which is a frame on the sheet (bots/server-page.css .lc-framed). */
+  --lc-top-row: var(--lc-head);
+  --lc-top-at: var(--lc-gap);
+  /* The rail with the lists hidden: as wide as the window's three lights with their margins, so they never stand on the page;
+     where there are none (Windows, Linux, a browser, full screen) only as wide as its bigger buttons. */
+  --lc-rail-hid: max(68px, calc(var(--lc-lights-x, 0px) + 18px));
+  /* The list's width as drawn: the one you set, but never so wide that the chat keeps less than 640 of the window, nor under
+     its least for it (side-width.ts sideMax), so a width kept from a wide screen gives way in a small window. */
+  --lc-side-now: min(var(--lc-side), max(224px, 100vw - 692px));
+  /* What stands left of the page: the rail and the list, or the wide rail alone. Everything here moves with it. */
+  --lc-left: var(--lc-rail-hid);
+  /* The four buttons in the page's top row while the lists are hidden, and where the row's own words start after them. */
+  --lc-wb-w: 122px;
+  --lc-wb-in: 142px;
   position: relative;
   display: grid;
-  grid-template-columns: var(--lc-gap) minmax(0, 1fr);
+  grid-template-columns: var(--lc-left) minmax(0, 1fr);
   height: 100%;
   box-sizing: border-box;
   padding: var(--lc-gap) var(--lc-gap) var(--lc-gap) 0;
   background: var(--lc-ground);
-  /* With Motion set to Full the sidebar's column opens over 300ms and shuts over 240, on a curve that starts at once and
-     settles (the motion study); Quick keeps its 180 (the Motion section below). */
+  /* With Motion set to Full the page's left edge moves over 300ms to open the list and 240 to hide it, on a curve that starts at
+     once and settles (the motion study); with Quick it is there at once (the Motion section below). */
   transition: grid-template-columns var(--lc-side-shut) var(--lc-ease-settle);
 }
+html[data-native="mac"] .lc-app {
+  --lc-rail-hid: max(68px, calc(var(--lc-lights-x, 74px) + 18px));
+}
 .lc-app[data-sidebar] {
-  grid-template-columns: var(--lc-side-now) minmax(0, 1fr);
+  --lc-left: calc(var(--lc-rail) + var(--lc-side-now));
   transition-duration: var(--lc-side-open);
 }
-/* The width drawn: the one you set, but never so wide that the chat keeps less than 640 of the window, nor under the
-   default for it (side-width.ts sideMax), so a width kept from a wide screen gives way in a small window. */
-.lc-app {
-  --lc-side-now: min(var(--lc-side), max(256px, 100vw - 640px));
-}
 /* While you drag the edge the column follows the pointer: no glide behind it. */
-.lc-app[data-sizing] {
+.lc-app[data-sizing],
+.lc-app[data-sizing] .lc-wb {
   transition: none;
 }
-/* The sidebar's edge (SideRail.tsx): 8 wide over the seam, a hairline only after you point at it a moment, while you drag
+/* The list's edge (SideRail.tsx): 8 wide over the seam, a hairline only after you point at it a moment, while you drag
    it, or with the keyboard on it. It takes the press from the window's drag region. */
 .lc-side-rail {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: calc(var(--lc-side-now) - 4px);
+  left: calc(var(--lc-rail) + var(--lc-side-now) - 4px);
   z-index: 3;
   width: 8px;
   cursor: col-resize;
@@ -466,39 +501,71 @@ pre {
 .lc-app:not([data-sidebar]) .lc-side-rail {
   display: none;
 }
-/* The sidebar keeps its width while its column opens and shuts, held to the paper's edge: it
-   slides under the window's edge rather than squeezing, so no name re-truncates on the way. */
+/* The rail's and the list's column. What it holds is placed on the window itself (rail.css), so the page's edge can pass over the
+   list as it hides, and nothing in the column is laid out again as the edge moves. */
 .lc-side {
-  display: flex;
-  justify-content: flex-end;
   min-width: 0;
   min-height: 0;
-  overflow: hidden;
 }
-.lc-side > .lc-sb {
-  flex: none;
+/*
+  The list, a column beside the rail that keeps its own width while the page's edge moves: it fades under the page rather than
+  squeezing, so no name is cut again on the way. The same element is the pop-up a hidden list opens as, and the list that floats
+  while you point at an icon (Sidebar.tsx data-as): a card of the menus' colour, as tall as what is in it, over the page.
+*/
+.lc-list {
+  position: absolute;
+  top: calc(var(--lc-top-at) + var(--lc-top-row) - 2px);
+  bottom: 0;
+  left: var(--lc-rail);
   width: var(--lc-side-now);
-}
-/* Quick: the sidebar fades as a whole as its column goes, as it always has. */
-html[data-motion="quick"] .lc-side {
-  transition: opacity 320ms var(--l-ease-out);
-}
-html[data-motion="quick"] .lc-app:not([data-sidebar]) .lc-side {
-  opacity: 0;
-  transition-duration: 260ms;
-}
-/* Full: as it shuts, what it holds slides 8px left and fades over 180ms, and comes back the same way (a nudge). */
-html:not([data-motion="quick"]) .lc-side > .lc-sb {
   transition:
     opacity var(--lc-side-fade) ease,
-    transform var(--lc-side-fade) ease;
+    transform var(--lc-side-shut) var(--lc-ease-settle),
+    visibility 0s;
 }
-html:not([data-motion="quick"]) .lc-app:not([data-sidebar]) .lc-side > .lc-sb {
+.lc-list[data-as="column"]:not([data-open]) {
+  visibility: hidden;
   opacity: 0;
-  transform: translateX(-8px);
+  transform: translateX(-20px);
+  transition-delay: 0s, 0s, var(--lc-side-fade);
+}
+.lc-list[data-as="pop"] {
+  z-index: 8;
+  top: calc(var(--lc-top-at) + var(--lc-top-row) + 2px);
+  bottom: auto;
+  display: flex;
+  width: 272px;
+  max-height: calc(100% - var(--lc-top-at) - var(--lc-top-row) - 12px);
+  border-radius: var(--lc-r-menu);
+  background: var(--lc-float);
+  box-shadow: var(--lc-float-shadow), 0 14px 36px rgb(20 20 24 / 0.12);
+}
+.lc-list[data-as="pop"] {
+  left: calc(var(--lc-rail-hid) - 8px);
+  transform-origin: 0 60px;
+  transition:
+    opacity var(--lc-menu-out) var(--lc-ease-in),
+    transform var(--lc-menu-out) var(--lc-ease-in),
+    visibility 0s;
+}
+.lc-list[data-as="pop"]:not([data-open]) {
+  visibility: hidden;
+  opacity: 0;
+  transform: translateX(-10px) scale(0.97);
+  transition-delay: 0s, 0s, var(--lc-menu-out);
+}
+.lc-list[data-as="pop"][data-open] {
+  transition-duration: var(--lc-menu-in), var(--lc-menu-in), 0s;
+  transition-timing-function: var(--lc-ease-out);
+}
+/* Liner Design's list shows as many designs as fit its height, so with any to show it is given one. */
+.lc-list[data-as="pop"][data-place="design"]:has(.ld-dr-rows) {
+  height: min(600px, calc(100% - var(--lc-top-at) - var(--lc-top-row) - 12px));
 }
 .lc-paper {
   position: relative;
+  /* What stands over the page's edge (the window's buttons, a list as a pop-up) is over all of it, whatever its own parts stack. */
+  isolation: isolate;
   min-width: 0;
   min-height: 0;
   /* Clip, not hidden: a thread's screen-reader labels reach past the paper, which made it
@@ -567,15 +634,16 @@ html[data-bg="desktop"] {
   --l-ink-4: var(--l-ink-3);
 }
 /* The desktop already takes contrast away, so here the inks stay as firm as they were before the softer ones of 2026-12-03:
-   over a black wallpaper the softer second ink fell to 3.2:1 in the light look. */
+   over a black wallpaper the softer second ink fell to 3.2:1 in the light look. The second ink, and the dark look's grey, are
+   a shade firmer since the two planes (2026-12-22), whose ground is nearer to the wallpaper's worst: they read as they did. */
 html[data-bg="desktop"]:not([data-theme="dark"]) {
   --l-ink: #18181b;
-  --l-ink-2: #3f3f46;
+  --l-ink-2: #3b3b42;
 }
 html[data-bg="desktop"][data-theme="dark"] {
   --l-ink: #f4f4f5;
-  --l-ink-2: #c4c4c6;
-  --l-ink-3: #a1a1a3;
+  --l-ink-2: #d2d2d4;
+  --l-ink-3: #adadaf;
 }
 html[data-bg="desktop"],
 html[data-bg="desktop"] body {
@@ -611,25 +679,18 @@ html[data-shell="electron"] body > :not(#root) {
   -webkit-app-region: no-drag;
 }
 /*
-  With the sidebar away, the paper's top bar starts after the traffic lights. Both shells put their
-  centre on the row's (28px: the gap and half the 44px row), so it stays put; were they higher, as
-  the Swift shell's toolbar row once had them, the row moves up by the difference to sit on theirs,
-  keeping its height. In full screen the lights are hidden (their x is 0), so the cap is 0 and the
-  row stays put. With a session open beside another, only the left one's bar is under the lights.
-  Over the whole paper the session header stays the paper's header, so it is the one under the lights.
+  With the lists hidden the window's four buttons stand at the start of the page's top row (Sidebar.tsx .lc-wb), so the row's own
+  words start after them, and move there with the page's edge, on its curve and at its lengths. With a session open beside
+  another, only the left one's row is under them. A bot's row has nothing at its start: its name is in its middle, and stays there.
 */
-/* The room for the traffic lights moves with the sidebar's column, on its curve and at its lengths. */
-html[data-native="mac"] .lc-top {
-  transition: padding var(--lc-side-shut) var(--lc-ease-settle);
+html body .lc-app :is(.lc-top, .ld-bar) {
+  transition: padding-left var(--lc-side-shut) var(--lc-ease-settle);
 }
-html[data-native="mac"] .lc-app[data-sidebar] .lc-top {
+html body .lc-app[data-sidebar] :is(.lc-top, .ld-bar) {
   transition-duration: var(--lc-side-open);
 }
-html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc-beside .lc-top) {
-  --lc-up: clamp(0px, calc(var(--lc-gap) + var(--lc-head) / 2 - var(--lc-lights-y, 28px)), min(6px, var(--lc-lights-x, 70px)));
-  padding-top: calc(6px - var(--lc-up));
-  padding-bottom: calc(6px + var(--lc-up));
-  padding-left: max(20px, calc(var(--lc-lights-x, 70px) + 4px));
+html .lc-app:not([data-sidebar]) :is(.lc-top:not(.lc-beside + .lc-beside .lc-top, .lc-bc-top), .ld-bar) {
+  padding-left: var(--lc-wb-in);
 }
 
 /* ---------- Shared bits ---------- */
@@ -889,7 +950,7 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
   .lc-btn[data-kind="plain"]:hover:not(:disabled),
   .lc-btn[data-kind="secondary"]:hover:not(:disabled),
   .lc-btn[data-kind="outline"]:hover:not(:disabled) {
-    background: color-mix(in oklab, var(--l-ink) 5%, var(--lc-pill));
+    background: var(--lc-pill-hover, color-mix(in oklab, var(--l-ink) 5%, var(--lc-pill)));
     color: var(--l-ink);
   }
   .lc-btn[data-kind="ghost"]:hover:not(:disabled) {
@@ -934,8 +995,7 @@ html[data-native="mac"] .lc-app:not([data-sidebar]) .lc-top:not(.lc-beside + .lc
   }
   .lc-ad-dd:not([data-off]):hover,
   .lc-spec:not([data-on]):hover,
-  .lc-st-link:hover,
-  .lc-sb-update-go:hover {
+  .lc-st-link:hover {
     background: var(--lc-plate);
   }
   .lc-st-mode:not([data-on]):hover {
@@ -1396,8 +1456,8 @@ svg.lc-mark {
   min-height: 30px;
   border-radius: var(--lc-r-menu-row);
 }
-/* The rows a menu draws in its own shape (who works and how, the face switch, the model lists) light the same: 12 in the 16. */
-.l-pop.lc-pop-panel :is(.lc-who-row, .lc-who-opt, .lc-how-row, .lc-how-opt, .lc-face-opt, .lc-mp-row, .lc-mp-pick) {
+/* The rows a menu draws in its own shape (who works and how, the model lists) light the same: 12 in the 16. */
+.l-pop.lc-pop-panel :is(.lc-who-row, .lc-who-opt, .lc-how-row, .lc-how-opt, .lc-mp-row, .lc-mp-pick) {
   border-radius: var(--lc-r-menu-row);
 }
 /* A key at a row's end is plain grey glyphs at 12px, not a key cap. */
@@ -1438,91 +1498,26 @@ svg.lc-mark {
 }
 
 /* ---------- Sidebar ---------- */
-/* With no lights to follow (Windows, a browser), the head row's 32px sit centred on the top row's 44,
-   which starts at the window's gap like the sidebar does. Since the layout of 2026-11-26 every part
-   is 8 in from both edges and sets its own space above it (no gap), as the board measures them; the
-   foot reaches to the edges for its hairline. */
+/* One place's list (Sidebar.tsx): its card, its heading and its rows, 8 in from both edges, each setting its own space above it. */
 .lc-sb {
   display: flex;
   flex-direction: column;
-  gap: 0;
   height: 100%;
   box-sizing: border-box;
-  padding: calc(var(--lc-head) / 2 - 16px) 8px 0;
+  padding: 2px 8px 0;
 }
-/* The top row 10 under the head row (sidebar B). Code's list, Liner Design's designs and Liner Security's scans follow it,
-   each starting with its own header row (.lc-sb-lrow, "Bots", "Designs" and "Scans and fixes"), so the three faces'
-   sidebars read the same; Security's body brings its own places under it (security/side.css). */
-.lc-sb > .lc-sb-head + * {
-  margin-top: 10px;
-}
-.lc-sb > .lc-sb-tops + .lc-sb-design:not([data-face="design"]) {
-  margin-top: 0;
-}
-/*
-  The top row (sidebar B, 2026-12-17), the same shape and places in every face: the face's new thing as one wide pill (Code's
-  New, Design's New design, Security's Start a scan) and its places as round buttons 32 across, 6 apart, 4 in from the list's
-  edges. Both are the app's pill (.lc-btn: its fill, one 0.5px ring and its small drop), here 32 high; lit while their page shows.
-*/
-.lc-sb-tops {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  padding: 0 4px;
-}
-.lc-sb-new {
+/* As a pop-up or floating it is as tall as what it holds, up to the window. */
+.lc-list[data-as="pop"] > .lc-sb {
   flex: 1;
   min-width: 0;
-  height: 32px;
-  gap: 7px;
-  padding: 0 12px;
+  height: auto;
+  max-height: inherit;
+  padding: 8px 8px 4px;
 }
-.lc-sb-new > svg {
-  flex: none;
-  color: var(--l-ink-2);
+.lc-list[data-as="pop"] .lc-sb-scroll {
+  flex: 0 1 auto;
 }
-.lc-sb-new > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.lc-sb-rb {
-  position: relative;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  color: var(--l-ink-2);
-}
-.lc-sb-rb > svg {
-  flex: none;
-}
-.lc-sb-new[aria-current],
-.lc-sb-rb[aria-current] {
-  background: color-mix(in oklab, var(--l-ink) 8%, var(--lc-pill));
-  color: var(--l-ink);
-}
-.lc-sb-new[aria-current] > svg {
-  color: var(--l-ink);
-}
-/* Something new in the Library, or a routine handed back: a small dot on the button, its words in the button's spoken name. */
-.lc-sb-rb-dot {
-  position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--l-accent);
-  box-shadow: 0 0 0 1.5px var(--lc-ground);
-  pointer-events: none;
-}
-/* How many need you, in Design, Security and a put-away place where no Sessions heading says it: a place row 8 under the top row. */
-.lc-sb > .lc-sb-tops + .lc-sb-places {
-  margin-top: 8px;
-}
-/* Place rows, 30px, one under another with no hairline: Liner Security's own places (Overview, Problems, Projects) and the
-   "N need you" row where no Sessions heading says it. Code's and Design's places are round buttons in the top row since sidebar B. */
+/* Liner Security's own pages at the top of its list (Overview, Problems, Projects), one line each, their icon and then their name. */
 .lc-sb-places {
   display: flex;
   flex: none;
@@ -1530,16 +1525,15 @@ svg.lc-mark {
   gap: 0;
   margin-top: 8px;
 }
-/* Their 14px icon on the sidebar's icon axis and their name on its text column (sidebar B), as every row of the list. */
 .lc-sb-place {
   display: flex;
   flex: none;
   align-items: center;
-  gap: calc(var(--lc-sb-words) - var(--lc-sb-axis) - 7px);
+  gap: 10px;
   width: 100%;
-  height: 30px;
+  height: var(--lc-row-1);
   box-sizing: border-box;
-  padding: 0 8px 0 calc(var(--lc-sb-axis) - 7px);
+  padding: 0 8px;
   border: 0;
   border-radius: var(--lc-r-row);
   background: none;
@@ -1581,85 +1575,56 @@ svg.lc-mark {
     color: var(--l-ink);
   }
 }
-.lc-sb-pill {
-  flex: none;
-  padding: 2px 6px;
-  border-radius: 99px;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1.3;
-  font-variant-numeric: tabular-nums;
-}
-.lc-sb-pill[data-k="warn"] {
-  background: color-mix(in oklab, var(--l-warn) 14%, transparent);
-  color: var(--l-warn-text);
-}
 .lc-sb-pcount {
   flex: none;
   font-size: var(--lc-t-meta);
   font-variant-numeric: tabular-nums;
   color: var(--l-ink-4);
 }
-/*
-  The sidebar hidden (ui.tsx ShowSidebar, board 2 SHELL-14): Show the sidebar, the face's New and Search, three 28 buttons 2
-  apart at the header's start, 10 before what follows; an amber dot on the first while something needs you, ringed in the
-  sheet's colour so it reads apart from the icon.
-*/
-.lc-sb-hid {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 2px;
-  margin-right: 6px;
+@property --lc-fade-up {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
 }
-.lc-sw-b:has(> .lc-sb-hid-dot) {
+@property --lc-fade-down {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+/* Where the list runs on past an edge it dissolves, so nothing draws a line. */
+.lc-sb-scroll {
+  flex: 1;
+  min-height: 0;
+  margin: calc(8px - var(--lc-ring)) calc(var(--lc-ring) * -1) 0;
+  padding: var(--lc-ring) var(--lc-ring) 0;
+  overflow: hidden auto;
+  scrollbar-width: none;
+  /* At the foot the fade stops at a fifth, not at nothing, so the row under the edge still shows through it and says there is more. */
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--lc-fade-up), #000 calc(100% - var(--lc-fade-down)), rgb(0 0 0 / 0.2));
+  transition:
+    --lc-fade-up 260ms var(--l-ease-out),
+    --lc-fade-down 260ms var(--l-ease-out);
+}
+.lc-sb-scroll[data-up] {
+  --lc-fade-up: 20px;
+}
+/* 24 at the foot, only while more is under it. Nothing here changes a size by data-down: that would move the list's edge and set data-down again. */
+.lc-sb-scroll[data-down] {
+  --lc-fade-down: 24px;
+}
+.lc-sb-inner {
   position: relative;
-}
-.lc-sb-hid-dot {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--l-warn);
-  box-shadow: 0 0 0 1.5px var(--lc-paper);
-  pointer-events: none;
-}
-/* The head row's centre sits on the traffic lights' centre, which the shell reports from the
-   window's top: the window's gap is above the sidebar already. The lights sit 30 down, on the
-   sheet's top row's centre (its 8 inset and half its 44), so the three share one line. */
-html[data-native="mac"] .lc-sb {
-  padding-top: max(0px, calc(var(--lc-lights-y, 30px) - var(--lc-gap) - 17px));
-}
-.lc-sb-head {
   display: flex;
-  flex: none;
-  align-items: center;
-  min-height: 32px;
-  padding: 2px 0 2px 4px;
+  flex-direction: column;
+  /* Its last row stands clear of the window's foot; it scrolls with the list. */
+  padding-bottom: 12px;
 }
-/* The traffic lights sit at the top left of the window: the row is as high as they are round their centre, and its buttons sit beside them (board Quiet, 2026-11-28). */
-html[data-native="mac"] .lc-sb-head {
-  height: 34px;
-  min-height: 34px;
-  box-sizing: border-box;
-  padding-top: 0;
-  padding-bottom: 0;
-  padding-left: max(4px, calc(var(--lc-lights-x, 70px) + 2px));
+.lc-sb-sec {
+  display: flex;
+  flex-direction: column;
+  margin-top: 2px;
 }
-.lc-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-  font-size: 17px; /* The wordmark, drawn at its own size, off the type scale. */
-  font-weight: 600;
-  font-family: var(--lc-font-name);
-  letter-spacing: -0.025em;
-  line-height: 1;
-  white-space: nowrap;
-}
+/* A field that finds by name: Settings' places and its lists of models (settings.css sizes it there as .lc-st-find). */
 .lc-sb-find {
   display: flex;
   align-items: center;
@@ -1690,139 +1655,6 @@ html[data-native="mac"] .lc-sb-head {
 .lc-sb-find > svg {
   flex: none;
 }
-/*
-  One row for every place in Design's and Security's sidebars (Code's are the places' rows and the foot's groups since quiet
-  rows, .lc-sb-frow). 28px with the row corner, the icon in ink-3 at 14, the name at 13 medium in the
-  second ink; the place you're on sits on the selected wash in full ink. (Settings' places: settings.css.)
-*/
-.lc-sb-nav {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  height: 28px;
-  box-sizing: border-box;
-  padding: 0 9px;
-  border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
-  font: inherit;
-  font-weight: 500;
-  letter-spacing: 0;
-  color: var(--l-ink-2);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    background 140ms ease,
-    color 140ms ease;
-}
-/* An icon that brings no size of its own is 16px; the navigation icons are drawn for theirs and keep it. */
-.lc-sb-nav > svg {
-  flex: none;
-  color: var(--l-ink-3);
-  transition: color 140ms ease;
-}
-.lc-sb-nav > svg:not([width]) {
-  width: 16px;
-  height: 16px;
-}
-.lc-sb-nav[aria-current] {
-  color: var(--l-ink);
-}
-.lc-sb-nav[aria-current] > svg {
-  color: var(--l-ink);
-}
-.lc-sb-nav[aria-current] {
-  background: var(--l-wash-2);
-  box-shadow: none;
-}
-/* More, while its menu is open. */
-.lc-sb-nav[data-open]:not([aria-current]) {
-  background: var(--l-wash-2);
-  color: var(--l-ink);
-}
-@media (hover: hover) {
-  .lc-sb-nav:not([aria-current]):hover {
-    background: var(--l-wash);
-    color: var(--l-ink);
-  }
-  .lc-sb-nav:hover > svg {
-    color: var(--l-ink);
-  }
-}
-@property --lc-fade-up {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-@property --lc-fade-down {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-/* Where the list runs on past an edge it dissolves: it fades out and, at the foot, blurs on its
-   way under the tray. Nothing draws a line. Its first row starts 2 under the label (board Quiet). */
-.lc-sb-scroll {
-  flex: 1;
-  min-height: 0;
-  margin: calc(2px - var(--lc-ring)) calc(var(--lc-ring) * -1) 0;
-  padding: var(--lc-ring) var(--lc-ring) 0;
-  overflow: hidden auto;
-  scrollbar-width: none;
-  /* At the foot the fade stops at a fifth, not at nothing, so the row under the edge still shows through it and says there is more. */
-  mask-image: linear-gradient(to bottom, transparent, #000 var(--lc-fade-up), #000 calc(100% - var(--lc-fade-down)), rgb(0 0 0 / 0.2));
-  transition:
-    --lc-fade-up 260ms var(--l-ease-out),
-    --lc-fade-down 260ms var(--l-ease-out);
-}
-.lc-sb-scroll[data-up] {
-  --lc-fade-up: 20px;
-}
-/*
-  24 at the foot, only while more is under it. Before (2026-11-28, the owner's window): a 44 mask that ended at nothing, the
-  ground's colour laid over it (.lc-sb-blur) and the foot's 12 above Add-ons made a blank band where the list seemed to end,
-  and the next row never showed. Now the next row shows through a soft fade right down to the foot groups, which sit on
-  the list's edge; the 12 between the list's last row and them is the list's own (.lc-sb-inner), so it scrolls with it,
-  and scrolled to the end there is no fade and the last row is whole. Nothing here changes a size by data-down: that would
-  move the list's edge and set data-down again.
-*/
-.lc-sb-scroll[data-down] {
-  --lc-fade-down: 24px;
-}
-.lc-sb-blur {
-  position: sticky;
-  bottom: 0;
-  height: 24px;
-  margin-top: -24px;
-  pointer-events: none;
-  /* Never drawn since 2026-11-28: the ground's colour over the list's foot was a solid band that hid the next row (the mask alone fades it). */
-  opacity: 0;
-  background: var(--lc-ground);
-  mask-image: linear-gradient(to bottom, transparent, #000 70%);
-}
-.lc-sb-inner {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  /* The 12 between the list's last row and the foot groups (Add-ons, Settled), inside the list so it scrolls with it. */
-  padding-bottom: 12px;
-}
-.lc-sb-plate {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  /* The open session's row is a flat tint of the ink, no ring or lift (the owner, 2026-12-03: the raised card read as glass), in both themes (.lc-sl-row[data-current]). */
-  background: var(--l-wash-2);
-  pointer-events: none;
-  /* It's on the open session as you get there: no glide or spring between rows, only a fade in and out. */
-  transition: opacity 160ms ease;
-}
-.lc-sb-sec {
-  display: flex;
-  flex-direction: column;
-}
 /* A row that comes fades in where it stands; it doesn't rise into place. */
 @keyframes lc-row-in {
   from {
@@ -1849,7 +1681,7 @@ html[data-native="mac"] .lc-sb-head {
   color: var(--l-ink);
 }
 /* A button inside a row or on a folder's label (···, +, a close cross), defined here alone: 24 square with the row corner and a
-   14px icon, as icons in rows are. The top row's and the foot's icon buttons are .lc-ib, 28. */
+   14px icon, as icons in rows are. The window's own buttons are .lc-ib, 28. */
 .lc-sb-a {
   display: grid;
   place-items: center;
@@ -1883,61 +1715,8 @@ html[data-native="mac"] .lc-sb-head {
    16 in from its sides (written past system.css's own margin for a left empty state, which loads after this file). */
 .lc-empty.lc-sb-none[data-align] {
   margin: 12px 0 0;
-  padding: 0 16px;
+  padding: 0 8px;
   animation: lc-row-in 220ms ease-out backwards;
-}
-/* Along the foot, 48 high under a half-pixel hairline across the whole sidebar: the name, which
-   switches the face, and Settings at the end. */
-.lc-sb-foot {
-  position: relative;
-  display: flex;
-  flex: none;
-  align-items: center;
-  height: 48px;
-  box-sizing: border-box;
-}
-/* Its rule: a half-pixel hairline, 8 in from each side. */
-.lc-sb-foot::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  right: 8px;
-  left: 8px;
-  border-top: 0.5px solid var(--lc-hair);
-  pointer-events: none;
-}
-.lc-sb-foot .lc-ib {
-  display: grid;
-  place-items: center;
-  border-radius: 8px;
-}
-/*
-  A face's places as short rows, 1px apart (Design's and Security's bodies; Code's are the places' rows under the field and
-  the foot's groups since 2026-11-28, the blocks "Code's rows in three-line shapes" and "The foot's groups" at the end of this sheet).
-*/
-.lc-sb-top {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: 1px;
-  padding: 4px 0;
-}
-.lc-sb-nav > span:first-of-type {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lc-sb-ndot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--l-warn);
-}
-.lc-sb-ndot[data-k="danger"] {
-  background: var(--l-danger);
 }
 /* The sidebar's menus: their icons in the muted grey as every menu's (.lc-row-tick), the picked one's icon in full ink. */
 .lc-sb-menu {
@@ -1952,50 +1731,6 @@ html[data-native="mac"] .lc-sb-head {
 }
 .lc-sb-menu:not(.lc-sl-menu):has(.lc-row-tick) > .lc-row[data-bare] > .lc-row-t {
   grid-column: 2;
-}
-/* A new Liner Code, over the foot. */
-.lc-sb-update {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 10px;
-  margin: 8px 0;
-  padding: 8px 8px 8px 11px;
-  border-radius: var(--lc-r-card);
-  background: var(--lc-well);
-  color: var(--l-ink-3);
-  animation: lc-row-in 220ms ease-out backwards;
-}
-.lc-sb-update > svg {
-  flex: none;
-}
-.lc-sb-update-t {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-  line-height: 1.35;
-}
-.lc-sb-update-t > b {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--l-ink);
-}
-.lc-sb-update-t > span {
-  font-size: 12px;
-}
-.lc-sb-update-go {
-  flex: none;
-  height: 26px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--l-surface);
-  box-shadow: 0 0 0 0.5px var(--l-line);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--l-ink);
-  cursor: pointer;
 }
 
 /* ---------- The state mark ----------
@@ -2356,6 +2091,19 @@ html[data-native="mac"] .lc-sb-head {
   row-gap: 8px;
   align-items: start;
   margin-top: 10px;
+}
+/* The logo of the app that started it through Liner MCP, or a terminal's or a cube's mark for one without. */
+.lc-sb-applogo {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  object-fit: cover;
+}
+.lc-sb-applogo[data-none] {
+  color: var(--l-ink-3);
 }
 .lc-sbc-i {
   display: grid;
@@ -4522,8 +4270,9 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
   One card, the same on Home, in a session, a side chat, Liner Security and Liner Design ("One card", 2026-12-14, after
   the shape Liner Design's dock had alone): the box's corner (--lc-r-box, 20), the card fill and the card's 0.5px edge,
   flat on the sheet as every card in it is (no lift); floating on Liner Design's canvas, the float shadow. Its controls sit
-  in a row 28 high under what you write: the + plain, the who and access chips as words, and at the right end Send, 28
-  square at the row's corner, quiet until there is something to send and then the accent; while a turn runs it is Stop.
+  in a row under what you write: a round + 32 across, the who and access chips as words, and at the right end a round Send of
+  the same size, grey until there is something to send and then the accent; while a turn runs it is Stop. In a session, a
+  bot's chat and a group's the same parts stand on one line while your words fit it (.lc-composer[data-box], below).
   Over what you write, inside the same card and only while there is something to say, its rows: an ask docked here, the
   prompt check, a drawing on the canvas, a scan's row, what is queued, each a head row 38 high, parted from the next and
   from the field by a 0.5px rule 8 in from the card's sides. The composer is anchored at the paper's foot, so the rows
@@ -4539,6 +4288,12 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   container: lc-composer / inline-size;
+  /* What the round + and a Send with nothing to send yet stand on: a tint, so it reads on the box's glass too. */
+  --lc-round: color-mix(in oklab, var(--l-ink) 6%, transparent);
+  --lc-round-send: color-mix(in oklab, var(--l-ink) 9%, transparent);
+}
+[data-theme="dark"] .lc-composer {
+  --lc-round-send: var(--lc-round);
 }
 /* The side chat's box keeps a session's 752 at most, centred, however wide its pane grows (Fill the window): its pane is no
    thread, so the thread's measure that caps a session's box isn't there. */
@@ -4655,11 +4410,88 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   /* The field and its controls, the card's last part with no fill, edge or corner of their own: 12 over the text, 16 before
-     it, 8 at the right and under the control row (28, 4 over it), which starts 6 under the last line. */
-  padding: 12px 8px 8px 16px;
+     it, 10 at the right and under the control row, where the one line has its + and Send too, so neither moves as it grows. */
+  padding: 12px 10px 10px 16px;
 }
 .lc-card > .lc-field-box {
-  margin-right: 8px;
+  margin-right: 6px;
+}
+/*
+  The one line (Composer.tsx, composer-rules.ts boxTall; the redesign, 2026-12-22): one row 52 high with a round end, the +,
+  your words at 15, who works and the permissions, Send. The parts and their order in the page are the tall box's; the row of
+  controls gives up its own box here, so the + can stand before the words and the rest after them. Under rows docked in the
+  card (an ask, what is queued) the corner is the box's 20, with this row as the card's last part. The words keep their 15
+  once the box is tall, so nothing you wrote changes size as it grows.
+*/
+.lc-composer[data-box] .lc-field {
+  font-size: var(--lc-text-chat);
+}
+/* Reduce motion gives everything a 1ms transition, which held the old paddings a frame and jumped the controls: these take the new layout at once. */
+.lc-composer[data-box] :is(.lc-card, .lc-card > .lc-field-box, .lc-card > .lc-card-row, .lc-card-row > :not(button)) {
+  transition: none;
+}
+.lc-composer[data-box="one"] .lc-tray {
+  border-radius: var(--lc-r-line);
+}
+.lc-composer[data-box="one"] .lc-tray:has(> :is(.lc-tray-head:not(:empty), .lc-queued)) {
+  border-radius: var(--lc-r-box);
+}
+.lc-composer[data-box="one"] .lc-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  box-sizing: border-box;
+  padding: 0 10px;
+}
+.lc-composer[data-box="one"] .lc-field-box {
+  order: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+}
+/* A box with no + (a session of another computer) starts its words where the tall one does. */
+.lc-composer[data-box="one"] .lc-card:not(:has(.lc-plus-b)) > .lc-field-box {
+  margin-left: 6px;
+}
+.lc-composer[data-box="one"] .lc-card-row {
+  display: contents;
+}
+.lc-composer[data-box="one"] .lc-card-row > * {
+  order: 2;
+}
+.lc-composer[data-box="one"] .lc-card-row > :is(.lc-plus-b, .lc-pop:has(> .lc-plus-b)) {
+  order: 0;
+}
+.lc-composer[data-box="one"] .lc-card-row > .lc-grow {
+  display: none;
+}
+.lc-composer[data-box="one"] .lc-card-row > .lc-send {
+  order: 3;
+  margin-left: 0;
+}
+/* The app's own grey words stay on the row and fade out at its end when they don't fit (yours make the box tall instead). An
+   ellipsis won't do: the browser cuts mid-letter while the field has the caret, which is most of the time. */
+.lc-composer[data-box="one"] .lc-field::placeholder {
+  overflow: hidden;
+  white-space: nowrap;
+}
+.lc-composer[data-box="one"] .lc-field:placeholder-shown {
+  mask-image: linear-gradient(to left, transparent, #000 24px);
+}
+/* On its way between one line and tall (Composer.tsx): the + and Send hold still at the foot, where both have them, and the
+   top edge moves over what is inside, cut to the box as it goes. */
+.lc-tray[data-turning] {
+  overflow: clip;
+  align-content: end;
+}
+/* Coming from Home it starts as tall as Home's box: the + and Send ride at its foot, where Home had them. */
+.lc-composer[data-box="one"][data-travel] .lc-card {
+  align-items: flex-end;
+  padding-bottom: 10px;
+}
+.lc-composer[data-box="one"][data-travel] .lc-card > .lc-field-box {
+  margin-bottom: 5px;
 }
 /* The box is solid unless you chose its glass (Settings › Appearance › Glass, Tinted or Clear): then in a session the
    thread scrolling under it shows through, blurred, under the whole card, its rows too. The window's own see-through look
@@ -4719,16 +4551,15 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
 .lc-field::placeholder {
   color: var(--l-ink-3);
 }
-/* The controls sit straight in the box, a row under what you type: 28 high, 4 over it and the card's 8 under it, 8 in from
-   the card's edges (the card's left padding is 16, hence the -8). */
+/* The controls sit straight in the box, a row under what you type: as high as the round + and Send (32), 6 over it and the
+   card's 10 under it, 10 in from the card's edges (the card's left padding is 16, hence the -6). */
 .lc-card-row {
   display: flex;
   align-items: center;
   gap: 2px;
   min-width: 0;
-  min-height: 28px;
-  margin: 6px 0 0 -8px;
-  padding: 4px 0 0;
+  min-height: 32px;
+  margin: 6px 0 0 -6px;
 }
 .lc-card-row > * {
   flex-shrink: 0;
@@ -4781,12 +4612,21 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
   color: var(--l-ink-3);
 }
 .lc-seg-b > svg:last-child,
-.lc-who-eff {
+.lc-who-eff,
+.lc-who-once {
   color: var(--l-ink-3);
 }
-/* Who works: the model's mark (or an agent's glyph, or Fusion's two strokes) bare, in ink; how hard follows its name in grey. */
+/* The pick is for one message: said after how hard, and there still when the row gives way. */
+.lc-who-once {
+  font-weight: 400;
+}
+/* Who works: its tool's mark (or an agent's glyph, or Fusion's two strokes) bare, in ink; how hard follows its name in grey. */
 .lc-seg-b.lc-who > :is(.lc-mark, svg:first-child) {
   color: var(--l-ink);
+}
+/* The tool it runs in, in its maker's own colour as the picker's rail has it (board SModelPick). */
+.lc-seg-b.lc-who > .lc-mark[data-brand] {
+  fill: var(--lc-tint, currentColor);
 }
 .lc-who-eff {
   font-weight: 400;
@@ -4822,7 +4662,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
     box-shadow 240ms ease,
     transform 200ms var(--l-spring-snappy);
 }
-/* The +: a plain icon button 28 square, as the header's are. */
+/* The +: an icon button 28 square, as the header's are; in the message box's row it is the round one below. */
 .lc-plus-b {
   width: 28px;
   height: 28px;
@@ -4830,8 +4670,20 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
   background: none;
   color: var(--l-ink-3);
 }
-.lc-plus-b[data-open] {
-  background: var(--l-wash-2);
+/* In the message box's row (every box: Home's, a session's, Liner Design's, a side chat's) the + and Send are the one round pair, 32 across. */
+.lc-card-row .lc-plus-b,
+.lc-card-row > .lc-send {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+.lc-card-row .lc-plus-b {
+  background: var(--lc-round);
+  color: var(--l-ink-2);
+}
+.lc-plus-b[data-open],
+.lc-card-row .lc-plus-b[data-open] {
+  background: var(--l-wash-3);
   color: var(--l-ink);
 }
 /* A choice after the + that isn't its default (Home's mode, what a design is drawn for): its icon, its name, a cross that puts the default back. */
@@ -4884,7 +4736,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
 .lc-plus-menu .lc-sep {
   margin: 4px -4px;
 }
-/* Send is the composer's main button (board Main's .send): 28 square at the row's corner, flat as the buttons beside it.
+/* Send is the composer's main button, flat: 28 square at the row's corner where a small box holds it (.lc-sbox), the round 32 above in the message box's row.
    Until there's something to send it is quiet, a wash with a grey arrow, and says it does nothing yet (aria-disabled);
    with something to send, and as Stop, it is the action colour whole. */
 .lc-card-row > .lc-send {
@@ -4899,6 +4751,9 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
   background: var(--lc-act);
   color: var(--lc-act-ink);
   cursor: pointer;
+}
+.lc-card-row > .lc-send:not([data-ready], [data-stop]) {
+  background: var(--lc-round-send);
 }
 /* Send and Stop are one button: both marks sit in one cell and the one in use shows, so the arrow
    gives way to the square (and back) where it is, while the colour under it turns. */
@@ -4938,6 +4793,24 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
 }
 .lc-send[data-clock] > .lc-send-sq {
   color: var(--lc-act);
+}
+/* In the message box's row Stop takes Send's place and size, the action colour with a white square: how long the turn has run
+   is on its live line just over the box, and still this button's description. */
+.lc-card-row > .lc-send[data-stop][data-clock] {
+  display: grid;
+  gap: 0;
+  width: 32px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--lc-bot-tint, var(--lc-act));
+  box-shadow: none;
+  color: var(--lc-act-ink);
+}
+.lc-card-row > .lc-send[data-clock] > .lc-send-sq {
+  color: inherit;
+}
+.lc-card-row > .lc-send[data-clock] > .lc-send-t {
+  display: none;
 }
 .lc-send-t {
   font-size: var(--lc-t-meta);
@@ -4985,8 +4858,14 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
   .lc-send[data-stop]:hover {
     background: color-mix(in oklab, var(--lc-act) 88%, black);
   }
+  .lc-card-row .lc-plus-b:hover {
+    background: var(--l-wash-3);
+  }
   .lc-send[data-stop][data-clock]:hover {
     background: color-mix(in oklab, var(--l-ink) 5%, var(--lc-pill));
+  }
+  .lc-card-row > .lc-send[data-stop][data-clock]:hover {
+    background: color-mix(in oklab, var(--lc-bot-tint, var(--lc-act)) 88%, black);
   }
 }
 /*
@@ -5344,6 +5223,28 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
 }
 /* A row as a menu's (.lc-row): 28 high, the menu row's corner (4 in from the list's 16), a 14px icon in the menu's icon grey,
    8 to the words; the lit one on the wash. */
+/* Over the box while your words name a bot: whose chat they go to as you send them, and the way to keep them here. */
+.lc-tobot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 8px 0 16px;
+  color: var(--l-ink-2);
+  font-size: var(--lc-t-ui);
+}
+.lc-tobot-f {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+}
+.lc-tobot-t {
+  flex: 1;
+  min-width: 0;
+}
+.lc-tobot > .lc-btn {
+  flex: none;
+}
 .lc-mention-row {
   display: flex;
   align-items: center;
@@ -7403,14 +7304,12 @@ html[data-shell="electron"] .lc-boot-bar,
   .lc-thread-foot,
   .lc-top,
   .lc-fold,
-  .lc-fold > div,
-  .lc-sb-plate {
+  .lc-fold > div {
     transition: none !important;
   }
   .lc-blk[data-fresh],
   .lc-q,
   .lc-plan,
-  .lc-sl-row,
   .lc-session,
   .lc-home,
   .lc-usage,
@@ -8621,12 +8520,10 @@ html[data-shell="electron"] .lc-boot-bar,
    watch: entering() in look.ts ends what a view starts as it opens, before its first frame. That is
    done from script, not from a rule here, because a rule on the view's root has to come off again,
    and both putting it on and taking it off restyle everything in the view (about twice what Full
-   costs a switch, measured). What you open by pressing keeps its move, shorter: the sidebar's column
-   (with the header's room for the traffic lights, which moves with it) takes 180ms, and so does the
-   panel's as it shuts. The panel opens as it does at Full (300ms on the settling curve, its content
-   fading in 60ms after): at 180 on the spring it covered half its way in the first 30ms and read as a
-   jump (2026-12-03). Each frame of the sidebar's move lays the paper out again, so the shorter it is
-   the fewer there are. Menus, tips, dialogs, hover cards and folds are short already and move the
+   costs a switch, measured). Hiding the lists and showing them again is at once (2026-12-22): the page's
+   edge, the rail and its icons are where they will be in the first frame. The panel shuts over 180ms and
+   opens as it does at Full (300ms on the settling curve, its content fading in 60ms after): at 180 on
+   the spring it covered half its way in the first 30ms and read as a jump (2026-12-03). Menus, tips, dialogs, hover cards and folds are short already and move the
    same at both levels (since 2026-11-27).
    The system's Reduce motion turns all of it off at either level (foundation.css, at the end), but
    for the 100ms fade what appears and goes keeps (Reduce motion, at the end of this sheet).
@@ -8634,137 +8531,22 @@ html[data-shell="electron"] .lc-boot-bar,
 html[data-motion="quick"] .lc-panel[data-leaving] {
   animation-duration: 220ms;
 }
-/* Quick's widths stay as they were: 180ms on Liner's smooth spring. (A dialog takes the same 225ms at both levels.) */
-html[data-motion="quick"] .lc-session .lc-body,
-html[data-motion="quick"] .lc-app,
-html[data-motion="quick"][data-native="mac"] .lc-top {
+/* The panel's width at Quick: 180ms on Liner's smooth spring. (A dialog takes the same 225ms at both levels.) */
+html[data-motion="quick"] .lc-session .lc-body {
   transition-duration: 180ms;
   transition-timing-function: var(--l-spring-smooth);
+}
+/* The rail and the lists are there at once. */
+html[data-motion="quick"] body :is(.lc-app, .lc-app .lc-wb, .lc-app .lc-list, .lc-app .lc-rail, .lc-app .lc-rail-b, .lc-app .lc-rail-b > svg, .lc-app .lc-rail-mark),
+html[data-motion="quick"] body .lc-app :is(.lc-top, .ld-bar),
+html[data-motion="quick"] body .lc-app .lc-list[data-as="pop"] {
+  transition: none;
+  animation: none;
 }
 /* But the panel's column opens as at Full, gliding in over 300ms on the settling curve (the block above says why). */
 html[data-motion="quick"] .lc-session[data-panel] .lc-body {
   transition-duration: var(--lc-side-open);
   transition-timing-function: var(--lc-ease-settle);
-}
-
-/* ---------- 0.2.7: the sidebar ---------- */
-/*
-  The head is the name with Back, Forward and Hide at its right end, so the sidebar is 20 wider
-  than it was (264). Under it your places are plain rows (New session lit while Home is up,
-  Search, the Library, Add-ons), the session rows carry no project tile, and the foot holds Code or
-  Design as one option where your name was. Navigation icons are the 20px drawings (icons.tsx, N).
-  Since 0.2.8 the name has gone to the foot as that option, and the head is only the window's
-  controls (the block at the end of this sheet).
-*/
-.lc-brand {
-  flex: none;
-  cursor: default;
-}
-/* Hide, Back and Forward 2 apart, beside the lights (board Quiet). */
-.lc-sb-head {
-  gap: 2px;
-}
-/* The head row's Hide, Back and Forward: 28 square ghosts with the row corner and 16px drawings in the third ink (2026-11-28). */
-.lc-sb-hb {
-  width: 28px;
-  height: 28px;
-  border-radius: var(--lc-r-row);
-  color: var(--l-ink-3);
-}
-.lc-sb-hb:disabled {
-  opacity: 0.38;
-  cursor: default;
-}
-.lc-sb-nav > svg {
-  width: auto;
-  height: auto;
-  color: var(--l-ink-3);
-}
-/*
-  The foot's option: an 18px tile with a 12px drawing, Code or Design at 13, and the arrow that
-  says it opens, 28 high. Its menu stays inside the sidebar (Pop's `within`), its tiles 20px, each
-  description one line. Since 0.2.8 the option is the name, "Liner Code", with no tile (.lc-sb-name,
-  at the end of this sheet); its menu is as it was.
-*/
-.lc-sb-facepick {
-  border: 0;
-  background: none;
-  font: inherit;
-  color: var(--l-ink);
-  cursor: pointer;
-  transition: background 140ms ease;
-}
-.lc-sb-facepick > svg {
-  color: var(--l-ink-3);
-}
-.lc-sb-facepick[data-open] {
-  background: var(--l-wash-2);
-}
-@media (hover: hover) {
-  .lc-sb-facepick:hover {
-    background: var(--l-wash-2);
-  }
-  .lc-face-opt:hover {
-    background: var(--l-wash);
-  }
-}
-/* Line and dot (board Menus, "The name at the foot"): each face on a plain 24px tile of the selected wash, no colour of its own; the face you're in on the selected wash, its drawing in ink. */
-.lc-face-tile {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: var(--lc-r-row);
-  background: var(--l-wash-2);
-  color: var(--l-ink-3);
-}
-.lc-face-opt[aria-checked="true"] .lc-face-tile {
-  color: var(--l-ink);
-}
-/* min-width 0: the menu's grid column would otherwise grow to an option's whole words and scroll sideways under the last row. */
-.lc-face-opt {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-  /* 6 at the right, where the chosen row's 12px tick ends: "Sessions in your projects" fits whole at the sidebar's 240. */
-  padding: 6px 6px 6px 8px;
-  border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
-  font: inherit;
-  color: var(--l-ink);
-  text-align: left;
-  cursor: pointer;
-}
-.lc-face-opt[aria-checked="true"] {
-  background: var(--l-wash-2);
-}
-.lc-face-opt > svg {
-  flex: none;
-  color: var(--l-ink-2);
-}
-.lc-face-tx {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-}
-.lc-face-tx > b {
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 17px;
-}
-.lc-face-tx > small {
-  overflow: hidden;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--l-ink-3);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* ---------- 0.2.7: Home ---------- */
@@ -8780,15 +8562,6 @@ html[data-motion="quick"] .lc-session[data-panel] .lc-body {
   gap: 12px;
   padding: 4vh 24px 0;
   overflow: visible;
-}
-.lc-home-top {
-  display: flex;
-  align-self: end;
-  align-items: center;
-  gap: 8px;
-}
-.lc-home-top > .lc-pop {
-  min-width: 0;
 }
 .lc-home-in[data-mid] .lc-home-compose {
   width: 100%;
@@ -8815,7 +8588,7 @@ html[data-motion="quick"] .lc-session[data-panel] .lc-body {
   border-radius: var(--lc-r-row);
   font-size: 12px;
 }
-/* ---------- 0.2.7, second pass: type, and the sidebar as the mockup lays it ---------- */
+/* ---------- 0.2.7, second pass: type ---------- */
 /*
   Chrome is 13px at weight 400. Only a section head or a picked item goes to 500; 600 is for the
   app's name, Home's project name and real headings. Answers (.lc-md) and code keep their own.
@@ -8828,11 +8601,6 @@ body,
   font-optical-sizing: auto;
   font-synthesis: none;
   text-rendering: auto;
-}
-/* The sidebar: places at 13 medium, lit or not (the list's labels: SideList's block). */
-.lc-sb-nav {
-  font-size: 13px;
-  font-weight: 500;
 }
 /* The composer's controls (the Reviewer and the mode chip: in their own sheets). */
 .lc-seg-b,
@@ -8868,40 +8636,9 @@ body,
   font-size: var(--lc-t-meta);
 }
 
-/*
-  The sidebar against the approved board (the layout of 2026-11-26): the head row's buttons end 8
-  in from the sidebar's edge; session rows stack with no gap at a 6px corner; the foot runs to the
-  sidebar's edges (its hairline) with the name 8 in and Settings, 32 square with its 20px drawing, 6
-  from the right.
-*/
-.lc-sb-head {
-  padding-right: 0;
-}
-.lc-sb-sec {
-  gap: 0;
-}
-.lc-sb-plate {
-  border-radius: var(--lc-r-row);
-}
-/* Line and dot: the foot's buttons are the 28 square icon buttons, the name 8 in. */
-.lc-sb-foot {
-  gap: 0;
-  margin: 0 -8px;
-  padding: 0 8px;
-}
-.lc-sb-foot .lc-ib {
-  width: 28px;
-  height: 28px;
-  border-radius: var(--lc-r-row);
-}
-/* Home: the project's row stands where the mockup puts it. */
-.lc-home-top {
-  padding: 0 8px 0 6px;
-}
-
 /* ---------- 2026-11-27 "line and dot": Home (board Home) ---------- */
 /*
-  One column 752 wide: the headline and the row of chips over the box, the box, and Carry on's cards under it. The box
+  One column 752 wide: the row of pickers over the box, the box, and the chips under it (home.css). The box
   stays a little above the middle whether or not there are cards: the column's two ends share what is left, the top
   less than the foot.
 */
@@ -8912,55 +8649,6 @@ body,
   /* A window too short for the headline, the box and the import banner scrolls the column, with room under its last line. */
   padding: 0 24px 48px;
   overflow-y: auto;
-}
-/*
-  Home's words stand straight on whatever the person chose behind Home (the owner's ruling, 2026-11-27: no sheet, no fade):
-  the whole column is lifted above the backdrop (.lc-home > .lc-home-in over .lc-sea), so the whale passes behind them.
-*/
-.lc-home-head {
-  display: flex;
-  flex-direction: column;
-  align-self: end;
-  min-width: 0;
-}
-.lc-home-h {
-  /* 22 over the box, with nothing between them: the chips are under the box (2026-12-14). */
-  margin: 0 0 22px;
-  font: 600 28px/1.15 var(--lc-font-name);
-  letter-spacing: -0.018em;
-  word-spacing: 0.04em;
-  color: var(--l-ink);
-  text-wrap: balance;
-}
-.lc-home-h > span {
-  color: var(--l-ink-3);
-}
-/* The row under the box: 6 under it, and in by 8, so with its chips' own padding the first chip's tile starts on the edge
-   of the words in the box, where a session's line under its box (.lc-under) starts too. */
-.lc-home-compose > .lc-home-top {
-  gap: 2px;
-  margin: 6px 0 0;
-  padding: 0 8px;
-  font-size: 13px;
-  color: var(--l-ink-2);
-}
-/*
-  The ask is sent and its session will open here (Home.tsx, sending): the headline goes up and out, and so do the chips a
-  session has no place for, the project and the branch. The place stays: the session's line says it again. arrive.ts
-  holds the times; motion-arrive.test.ts keeps the two together.
-*/
-.lc-home-h,
-.lc-home-compose > .lc-home-top > :not(:nth-child(2)) {
-  transition:
-    opacity var(--lc-arrive-head) cubic-bezier(0.4, 0, 1, 1),
-    transform var(--lc-arrive-head) cubic-bezier(0.4, 0, 1, 1);
-}
-.lc-home-in[data-sending] .lc-home-h {
-  opacity: 0;
-  transform: translateY(-8px);
-}
-.lc-home-in[data-sending] .lc-home-compose > .lc-home-top > :not(:nth-child(2)) {
-  opacity: 0;
 }
 /*
   The session that opens from Home (Composer.tsx puts data-arrive on it for the box's way, and ends the paper's own fade
@@ -8982,12 +8670,6 @@ body,
 html[data-motion="quick"] .lc-session[data-arrive] .lc-you > p {
   animation-duration: calc(var(--lc-arrive-you) / 2);
   animation-delay: calc(var(--lc-arrive-wait) / 2);
-}
-@media (prefers-reduced-motion: reduce) {
-  .lc-home-h,
-  .lc-home-compose > .lc-home-top > :not(:nth-child(2)) {
-    transition: none;
-  }
 }
 /*
   The chips over the box are the one chip (system.css .lc-chip, board 2 topic 5): 28 high, 13/400 in the second ink, no fill
@@ -9012,18 +8694,6 @@ html[data-motion="quick"] .lc-session[data-arrive] .lc-you > p {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-/* The branch after the place chip (board 2 topic 6, option B): a quiet caption, "on main", 12 in the fourth ink, no chip. */
-.lc-home-on {
-  flex: 0 1 auto;
-  min-width: 0;
-  margin-left: 2px;
-  overflow: hidden;
-  font-size: var(--lc-t-meta);
-  line-height: var(--lc-lh-meta);
-  color: var(--l-ink-4);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 /* Home's foot: Carry on's import banner rests at its bottom, in the middle (CarryOn.tsx HomeImport). */
 .lc-home-foot {
@@ -9377,19 +9047,7 @@ html[data-bg] .lc-session .lc-body > .lc-panel {
   margin-top: var(--lc-head);
 }
 
-/* ---------- 0.2.7, third pass: the sidebar's head in its new order ---------- */
-/*
-  Hide the sidebar, then the window's drag area, then Back and Forward (0.2.8: the name went to the
-  foot, and the arrows to the row's right end, where they end with the list's + under them; they
-  no longer run into the sidebar's right inset to make room for "Liner Design"). On macOS the row
-  starts just past the traffic lights. Since the layout of 2026-11-26 the drag area comes first
-  and Search, Hide, Back and Forward sit together at the right end; Settings' own head still starts here.
-*/
-html[data-native="mac"] .lc-sb-head {
-  padding-left: max(4px, calc(var(--lc-lights-x, 70px) - 4px));
-}
-
-/* ---------- 0.2.8: a compact Home and Recent in the sidebar (the smaller Code / Design switch is in its own rules, "The foot's option") ---------- */
+/* ---------- 0.2.8: a compact Home ---------- */
 /*
   Home's project picker, a small card (Projects.tsx ProjectQuickPick): the model picker's find line across its top (no box,
   a hairline under it, reaching the card's edges), the projects as the app's 30px rows with their paths at their ends, six
@@ -9434,21 +9092,7 @@ html[data-native="mac"] .lc-sb-head {
   font-size: 13px;
 }
 
-/* ---------- 0.2.8: the sidebar's name at the foot, its list on one grid, and Carry on ---------- */
-/*
-  The top row: the drag area, then Search, Hide, Back and Forward at the right end (Sidebar.tsx;
-  the counts pill that stood there went with the layout of 2026-11-26). With no lights (Windows,
-  Linux, a browser) the row is the same.
-*/
-html:not([data-native="mac"]) .lc-sb-head {
-  padding-left: 7px;
-}
-.lc-sb-inner {
-  gap: 0;
-}
-.lc-sb-inner .lc-sb-hint {
-  margin: 2px 8px 6px;
-}
+/* ---------- 0.2.8: Carry on ---------- */
 .lc-carry {
   display: grid;
 }
@@ -9569,118 +9213,8 @@ html:not([data-native="mac"]) .lc-sb-head {
     background: var(--l-wash-2);
   }
 }
-/*
-  The name at the foot, set as the brand kit's wordmark: "Liner" in ink and the face in grey after
-  it, both at 600, in the name's own type at 16 (the layout of 2026-11-26) and drawn a little tight, then the
-  small arrow that says it opens the switch, level with the middle of the small letters. No tile;
-  its words start 16 in, on the Sessions heading. The foot is 48 high (its rule above) with the name
-  34 in it and Settings centred on the same line.
-*/
-.lc-sb-foot .lc-sb-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  height: 34px;
-  box-sizing: border-box;
-  padding: 0 8px;
-  border-radius: var(--lc-r-row);
-  font-family: var(--lc-font-name);
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1;
-  color: var(--l-ink);
-  white-space: nowrap;
-}
-.lc-sb-name .lc-brand {
-  display: inline;
-  font: inherit;
-  font-weight: 600;
-  letter-spacing: inherit;
-  line-height: inherit;
-  cursor: inherit;
-}
-.lc-sb-name-face {
-  color: var(--l-ink-3);
-  transition: color 140ms ease;
-}
-/* The line box's middle sits above the small letters' middle: the arrow drops to meet them. */
-.lc-sb-name > svg {
-  margin-left: 0;
-  translate: 0 1px;
-  color: var(--l-ink-4);
-}
-.lc-sb-name[data-open] .lc-sb-name-face {
-  color: var(--l-ink-2);
-}
-@media (hover: hover) {
-  button.lc-sb-name:hover .lc-sb-name-face {
-    color: var(--l-ink-2);
-  }
-}
-span.lc-sb-name {
-  cursor: default;
-}
 
-
-/* ---------- The sidebar's list parts (SideList.tsx), for Code, Design and Security alike ---------- */
-/*
-  As the approved mockup draws them. A heading (14 at 600) with one menu at its right; a group's
-  label at 13 in the third grey on the places' edge, its count right after it; a folder's header,
-  32 high, the folder in the 24px mark column and its name at 500, its chevron while you point at
-  it or it's folded, and folded, what hides in it at its end; a row two lines and 44 high on the
-  same grid, the mark level with the title, the title at 13.5, under it what it is doing or how it
-  ended at 12.5, a 20px end. No borders, no fills but the open row's plate and the pointer's wash.
-  Code's sidebar draws them smaller, in the layout of 2026-11-26 (the `compact` rules after these, 2026-11-26).
-*/
-.lc-sl-head {
-  display: flex;
-  flex: none;
-  align-items: center;
-  height: 30px;
-  margin-top: 8px;
-  padding: 0 2px 0 10px;
-}
-.lc-sl-head > h2 {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--l-ink);
-  white-space: nowrap;
-}
-.lc-sl-head-note {
-  min-width: 0;
-  margin-left: 8px;
-  overflow: hidden;
-  font-size: 13px;
-  color: var(--l-ink-3);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lc-sl-head > .lc-sl-count {
-  margin-left: 7px;
-  font-size: 13px;
-}
-.lc-sl-head .lc-sl-head-b {
-  width: 28px;
-  height: 28px;
-  border-radius: var(--lc-r-row);
-  color: var(--l-ink-3);
-}
-.lc-sl-head .lc-sl-head-b[data-open],
-.lc-sl-head .lc-sl-head-b[aria-pressed="true"] {
-  background: var(--lc-plate);
-  box-shadow: none;
-  color: var(--l-ink);
-}
-@media (hover: hover) {
-  .lc-sl-head .lc-sl-head-b:not([data-open], [aria-pressed="true"]):hover {
-    background: var(--l-wash-2);
-    color: var(--l-ink);
-  }
-}
+/* ---------- The lists beside the rail (Sidebar.tsx, SideCards.tsx, SideList.tsx), for every place alike ---------- */
 /*
   The heading's menu (SideHead, the same in each face), as the approved drawing has it: 236 wide,
   4 in, at the menus' corner, rows 28 high and 8 in with 8 between icon and name (every menu's), no gap between them. A picked row has
@@ -9748,434 +9282,6 @@ span.lc-sb-name {
 .lc-sl-menu .lc-row-end > svg {
   margin-right: -2px;
 }
-.lc-sl-count {
-  flex: none;
-  color: var(--l-ink-4);
-  font-variant-numeric: tabular-nums;
-}
-/* A group's label. 12 above it, none for the first thing in the list (past a plate that marks the open row). */
-.lc-sl-label {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 7px;
-  height: 26px;
-  box-sizing: border-box;
-  margin-top: 12px;
-  padding: 4px 10px 0;
-  font-size: 13px;
-  font-weight: 400;
-  color: var(--l-ink-3);
-}
-.lc-sl-label-i {
-  display: grid;
-  flex: none;
-  place-items: center;
-  margin-right: -1px;
-  color: var(--l-ink-4);
-}
-.lc-sl-label-n {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lc-sl-label-end {
-  display: flex;
-  align-items: center;
-  margin-left: auto;
-}
-.lc-sl-list > :first-child,
-.lc-sl-list > :first-child > .lc-sl-label:first-child,
-.lc-sl-list > [aria-hidden]:first-child + *,
-.lc-sl-list > [aria-hidden]:first-child + * > .lc-sl-label:first-child {
-  margin-top: 0;
-}
-/* A folder: its header, then its rows while it's open. 8 above every folder but the first. */
-.lc-sl-folder {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  margin-top: 8px;
-}
-.lc-sl-fold {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  border-radius: var(--lc-r-row);
-  transition: background 140ms ease;
-}
-.lc-sl-fold-b {
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) auto;
-  grid-column: 1 / -1;
-  grid-row: 1;
-  column-gap: 8px;
-  align-items: center;
-  width: 100%;
-  min-width: 0;
-  height: 32px;
-  box-sizing: border-box;
-  padding: 0 10px 0 8px;
-  border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
-  font: inherit;
-  font-size: 13px;
-  color: var(--l-ink-2);
-  text-align: left;
-  cursor: pointer;
-}
-.lc-sl-fold-i {
-  display: grid;
-  place-items: center;
-  color: var(--l-ink-3);
-}
-.lc-sl-fold-n {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-}
-.lc-sl-fold-n > span {
-  min-width: 0;
-  overflow: hidden;
-  font-weight: 500;
-  color: var(--l-ink-2);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lc-sl-fold-n > svg {
-  flex: none;
-  color: var(--l-ink-4);
-  opacity: 0;
-  transition:
-    opacity 140ms ease,
-    rotate 200ms ease;
-}
-.lc-sl-fold-b[aria-expanded="true"] .lc-sl-fold-n > svg {
-  rotate: 90deg;
-}
-.lc-sl-fold:hover .lc-sl-fold-n > svg,
-.lc-sl-fold-b:focus-visible .lc-sl-fold-n > svg,
-.lc-sl-fold-b[aria-expanded="false"] .lc-sl-fold-n > svg {
-  opacity: 1;
-}
-.lc-sl-fold-end {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: var(--l-ink-4);
-}
-/* A row, two lines. Its root is a grid of two: the words (the pick) across it, and the actions that take the end's place while you point at it. */
-/* Rows that light up (the open one, the one under the pointer) keep 2px apart, so two plates never run into one. */
-:is(.lc-sl-row, .lc-sl-fold) + .lc-sl-row {
-  margin-top: 2px;
-}
-.lc-sl-row {
-  position: relative;
-  display: grid;
-  flex: none;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  border-radius: var(--lc-r-row);
-  animation: lc-row-in 180ms ease-out backwards;
-}
-/* The open one is a flat tint of the ink (2026-12-03: the raised card read as glass), in both themes. No row has an edge. */
-.lc-sl-row[data-current] {
-  background: var(--l-wash-2);
-}
-@media (hover: hover) {
-  .lc-sl-row:not([data-current]):hover,
-  .lc-sl-fold:hover {
-    background: var(--l-wash);
-  }
-}
-.lc-sl-pick {
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) auto;
-  grid-column: 1 / -1;
-  grid-row: 1;
-  column-gap: 8px;
-  align-content: center;
-  min-width: 0;
-  min-height: 44px;
-  box-sizing: border-box;
-  padding: 0 9px 0 8px;
-  border-radius: var(--lc-r-row);
-  cursor: pointer;
-}
-.lc-sl-mark {
-  display: grid;
-  grid-column: 1;
-  grid-row: 1 / span 2;
-  place-items: center;
-  align-self: start;
-  height: 19px;
-  color: var(--l-ink-4);
-}
-.lc-sl-title {
-  grid-column: 2;
-  grid-row: 1;
-  min-width: 0;
-  overflow: hidden;
-  font-size: var(--lc-t-ui);
-  font-weight: 500;
-  line-height: 19px;
-  color: var(--l-ink);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lc-sl-row[data-quiet]:not([data-current]) .lc-sl-title {
-  color: var(--l-ink-2);
-}
-/* The time since it last did something, at the title's end: the fourth ink, in figures that don't jitter as they change. */
-.lc-sl-ago {
-  grid-column: 3;
-  grid-row: 1;
-  font-size: 12px;
-  line-height: 19px;
-  color: var(--l-ink-4);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-/* The second line across the title and the time: the words, which give way with an ellipsis, then the facts, which never wrap. */
-.lc-sl-l2 {
-  display: flex;
-  grid-column: 2 / -1;
-  grid-row: 2;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  height: 17px;
-}
-.lc-sl-sub {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  font-size: var(--lc-t-meta);
-  line-height: 17px;
-  color: var(--l-ink-3);
-  /* A new state fades in over the old one's place: no letters sliding or popping. */
-  animation: lc-row-in 160ms ease-out backwards;
-}
-.lc-sl-sub > svg {
-  flex: none;
-}
-.lc-sl-words {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* Who runs it, where, its pull request (board Main): marks in grey at 12, the tool's a little stronger than the place's. */
-.lc-sl-facts {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
-  color: var(--l-ink-3);
-}
-.lc-sl-fact {
-  display: grid;
-  place-items: center;
-}
-.lc-sl-who {
-  opacity: 0.7;
-}
-.lc-sl-where {
-  opacity: 0.6;
-}
-/* A pull request's number after its mark takes its state's colour: green open or ready, purple merged, red when its checks failed, grey while they run or once it's closed. */
-.lc-sl-pr {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  font-size: var(--lc-t-tag);
-  font-weight: 500;
-  line-height: 17px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.lc-sl-pr > svg {
-  flex: none;
-}
-.lc-sl-pr[data-s="open"] {
-  color: var(--l-ok-text);
-}
-.lc-sl-pr[data-s="merged"] {
-  color: var(--lc-merged);
-}
-.lc-sl-pr[data-s="bad"] {
-  color: var(--l-danger-text);
-}
-.lc-sl-sub[data-tone="warn"] {
-  color: var(--l-warn-text);
-}
-/* What a working session is doing now, in the live blue (line and dot: blue while working, amber when it needs you). */
-.lc-sl-sub[data-tone="live"] {
-  color: var(--lc-blue);
-}
-.lc-sl-sub[data-tone="danger"] {
-  color: var(--l-danger-text);
-}
-/* Something left for you (files to review): a step darker than grey, so the row stands out without a mark. */
-.lc-sl-sub[data-tone="strong"] {
-  color: var(--l-ink-2);
-}
-/* Security's rows: every word shown, the title and the words on two lines when they need them; the time and the facts stay on their lines' ends. */
-.lc-sl-row[data-wrap] .lc-sl-pick {
-  padding-top: 5px;
-  padding-bottom: 5px;
-}
-.lc-sl-row[data-wrap] .lc-sl-l2 {
-  align-items: start;
-  height: auto;
-}
-.lc-sl-row[data-wrap] :is(.lc-sl-title, .lc-sl-words) {
-  overflow: visible;
-  text-overflow: clip;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.lc-sl-row[data-wrap] .lc-sl-sub {
-  align-items: start;
-}
-.lc-sl-row[data-wrap] .lc-sl-facts {
-  height: 17px;
-}
-/* Renaming in place: the field takes the title's line. */
-.lc-sl-title:has(.lc-sb-rename) {
-  overflow: visible;
-}
-.lc-sl-title .lc-sb-rename {
-  width: calc(100% + 8px);
-  height: 19px;
-  box-sizing: border-box;
-  font-size: var(--lc-t-ui);
-  font-weight: 500;
-}
-/*
-  Pointing at a row or a folder, or the keyboard in it: the actions show. A folder's take its end's place, vertically centred, and its name makes room.
-  Hidden, they are hidden by sight alone, so Tab still goes from a row to its buttons and a screen reader still finds them. The
-  keyboard's reveal is :focus-visible, not :focus-within: a row you clicked keeps the focus, and its buttons (and facts) stayed
-  up until you clicked elsewhere (2026-11-28).
-*/
-.lc-sl-acts {
-  display: flex;
-  grid-column: 2;
-  grid-row: 1;
-  gap: 1px;
-  padding-right: 6px;
-  opacity: 0;
-  pointer-events: none;
-}
-.lc-sl-row:is(:hover, :has(:focus-visible)) > .lc-sl-acts,
-.lc-sl-fold:is(:hover, :has(:focus-visible)) > .lc-sl-acts,
-.lc-sl-acts:has([data-open]) {
-  opacity: 1;
-  pointer-events: auto;
-}
-.lc-sl-fold:is(:hover, :has(:focus-visible)):has(> .lc-sl-acts) > .lc-sl-fold-b {
-  grid-column: 1;
-  padding-right: 4px;
-}
-/*
-  A row's actions are 24px buttons at its title's end, level with the title (Settle, Archive, ··· in
-  Code; one where a row has one). The time gives way to them and comes back after; the title ends
-  short of them by as many buttons as there are; the second line keeps its whole width.
-*/
-.lc-sl-row > .lc-sl-acts {
-  align-self: center;
-  gap: 0;
-  padding-right: 5px;
-}
-.lc-sl-row:has(.lc-sl-l2) > .lc-sl-acts {
-  align-self: start;
-  margin-top: 2px;
-}
-.lc-sl-row[data-wrap] > .lc-sl-acts {
-  margin-top: 3px;
-}
-:is(.lc-sl-row:not([data-compact]):is(:hover, :has(:focus-visible)):has(> .lc-sl-acts), .lc-sl-row:not([data-compact]):has(> .lc-sl-acts [data-open])) .lc-sl-ago {
-  display: none;
-}
-:is(.lc-sl-row:not([data-compact]):is(:hover, :has(:focus-visible)):has(> .lc-sl-acts), .lc-sl-row:not([data-compact]):has(> .lc-sl-acts [data-open])) .lc-sl-title {
-  margin-right: 18px;
-}
-:is(.lc-sl-row:not([data-compact]):is(:hover, :has(:focus-visible)):has(> .lc-sl-acts > :nth-child(2)), .lc-sl-row:not([data-compact]):has(> .lc-sl-acts > :nth-child(2)):has(> .lc-sl-acts [data-open])) .lc-sl-title {
-  margin-right: 42px;
-}
-:is(.lc-sl-row:not([data-compact]):is(:hover, :has(:focus-visible)):has(> .lc-sl-acts > :nth-child(3)), .lc-sl-row:not([data-compact]):has(> .lc-sl-acts > :nth-child(3)):has(> .lc-sl-acts [data-open])) .lc-sl-title {
-  margin-right: 66px;
-}
-.lc-sl-fold:is(:hover, :has(:focus-visible)):has(> .lc-sl-acts) .lc-sl-fold-end {
-  display: none;
-}
-.lc-sl-acts .lc-sb-a[data-open] {
-  background: var(--lc-plate);
-  box-shadow: none;
-  color: var(--l-ink);
-}
-/*
-  Code's sessions on those parts. The moving plate marks the open row (Sidebar.tsx measures it), so
-  the row's own plate steps aside for it. A session's forks: their toggle on the second line, left
-  of the end, and the forks under it on a line that runs down from under its mark. Carry on's panel
-  hangs from a button kept out of sight at the heading's end; the menu's row opens it.
-*/
-.lc-sb-inner .lc-sl-row[data-current] {
-  background: none;
-}
-/* A row first drawn already open (a session just sent from Home) is there at once, with its
-   words: the plate is drawn under it at once, so a fade would leave the plate empty. data-fresh
-   never comes off (Sidebar.tsx), so no animation value changes as the open row changes. The
-   mark has no fade of its own to stop. */
-.lc-sb-inner .lc-sl-row[data-fresh],
-.lc-sb-inner .lc-sl-row[data-fresh] .lc-sl-sub:not([data-swap]) {
-  animation: none;
-}
-/* The open session's own row changes its words without a fade: the live line in the chat beside it already shows each
-   step, so a second movement for the same step was noise (2026-11-26, calmer). */
-.lc-sl-row[data-current] .lc-sl-sub {
-  animation: none;
-}
-/* A session's forks toggle (only rows on a folder's line have forks under them: its place there is the block "Left tab: lines with live sessions"). */
-.lc-sb-row > .lc-sb-forks {
-  position: absolute;
-  right: 9px;
-  bottom: 5px;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  height: 18px;
-  padding: 0 5px 0 3px;
-  border: 0;
-  border-radius: var(--lc-r-tag);
-  background: none;
-  font: inherit;
-  font-size: 12px;
-  color: var(--l-ink-3);
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-}
-.lc-sb-forks > svg:first-child {
-  color: var(--l-ink-4);
-  transition: transform 300ms var(--l-spring-smooth);
-}
-.lc-sb-forks[aria-expanded="true"] > svg:first-child {
-  transform: rotate(90deg);
-}
-@media (hover: hover) {
-  .lc-sb-forks:hover {
-    background: var(--l-wash-2);
-    color: var(--l-ink);
-  }
-}
 .lc-sb-carry-at {
   position: absolute;
   top: 0;
@@ -10191,35 +9297,7 @@ span.lc-sb-name {
   height: 28px;
   padding: 0;
 }
-/*
-  The sidebar in the layout of approved board Main (2026-11-26). In every face the heading is at 13
-  medium 16 in from the sidebar's edge, 32 high with 4 under it, its buttons at the right, and a
-  group's header is one 28px line at 12 (since line and dot: the fold arrow, the name, and folded its
-  count at the end). In Code the Filter's field is right under the heading, groups (Pinned too) are
-  12 apart, and rows touch (the rows themselves: the block "A session's row" below). Pointing at a
-  row, its buttons take the end of its title's line.
-*/
-.lc-sb .lc-sl-head {
-  height: 32px;
-  box-sizing: border-box;
-  padding: 0 0 4px;
-}
-.lc-sb .lc-sl-head > h2 {
-  padding: 0 8px;
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: -0.005em;
-}
-.lc-sb .lc-sl-head-note {
-  margin-left: 0;
-}
-.lc-sb .lc-sl-head .lc-sl-head-b {
-  border-radius: var(--lc-r-row);
-}
-/* The ··· 4 after the Filter. */
-.lc-sb .lc-sl-head > .lc-pop {
-  margin-left: 4px;
-}
+/* The Filter's field (Pane.tsx PaneField, the app's one find field), 28 high on the well. */
 /* The Filter's field (Pane.tsx PaneField, the app's one find field), 28 high on the well. */
 .lc-sb .lc-sb-filter {
   flex: none;
@@ -10236,407 +9314,67 @@ span.lc-sb-name {
 .lc-sb .lc-sb-filter > input::placeholder {
   color: var(--l-ink-4);
 }
-/* A put-away place's flat rows start 2 under its back row (cards and folders, 2026-11-29). */
-.lc-sb-inner > .lc-sb-sec {
-  margin-top: 2px;
-}
-.lc-sb .lc-sl-label {
-  gap: 6px;
-  height: 28px;
-  padding: 0 8px;
-  border-radius: var(--lc-r-row);
-  font-size: 12px;
-}
-/* Code's sections carry the space between groups; Design's and Security's labels keep their own 12 above. Code's start 10 in, on its rows' words. */
-.lc-sb-inner .lc-sl-label {
-  margin-top: 0;
-  padding: 0 10px;
-}
-.lc-sb .lc-sl-label-i {
-  margin-right: 0;
-  color: inherit;
-}
-.lc-sb-inner .lc-sb-gx {
-  margin: 0 -6px 0 0;
-}
-/*
-  A group's header (line and dot, board Main): 28 high, the fold arrow first in the fourth ink (down while it's open),
-  an icon only where one is given, the name at 12 medium in the second ink; folded, what waits or works in it and its
-  count at the end. In Code an open project's + stays at its end; its ··· comes as you point at it.
-*/
-.lc-sl-folder[data-compact] .lc-sl-fold {
-  border-radius: var(--lc-r-row);
-}
-.lc-sl-folder[data-compact] .lc-sl-fold-b {
-  display: flex;
-  gap: 6px;
-  height: 28px;
-  padding: 0 8px 0 9px;
-  border-radius: var(--lc-r-row);
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--l-ink-3);
-}
-.lc-sl-folder[data-compact] .lc-sl-fold-i {
-  color: inherit;
-}
-.lc-sl-folder[data-compact] .lc-sl-fold-n {
-  flex: 0 1 auto;
-}
-.lc-sl-folder[data-compact] .lc-sl-fold-n > span {
-  font-weight: 500;
-  color: var(--l-ink-2);
-}
-.lc-sl-folder[data-compact] .lc-sl-fold-b > svg {
-  flex: none;
-  color: var(--l-ink-4);
-  transition: rotate 200ms ease;
-}
-.lc-sl-folder[data-compact] .lc-sl-fold-b[aria-expanded="true"] > svg {
-  rotate: 90deg;
-}
-.lc-sl-folder[data-compact] .lc-sl-fold-end {
-  gap: 6px;
-  margin-left: auto;
-  color: var(--l-ink-3);
-}
-.lc-sl-folder[data-compact] .lc-sl-fold-end .lc-sl-count {
-  color: inherit;
-}
-.lc-sl-folder[data-compact] > .lc-sl-fold > .lc-sl-acts {
-  align-self: center;
-  padding-right: 3px;
-}
-/* A project's + stays at an open folder's end (Design's and Security's folders; Code's are its own, SideCards.tsx). */
-.lc-sb .lc-sl-folder[data-compact] > .lc-sl-fold:has(> .lc-sl-fold-b[aria-expanded="true"]) > .lc-sl-acts:has([data-new]) {
-  opacity: 1;
-  pointer-events: auto;
-}
-.lc-sb .lc-sl-folder[data-compact] > .lc-sl-fold:has(> .lc-sl-fold-b[aria-expanded="true"]):has(> .lc-sl-acts [data-new]) > .lc-sl-fold-b {
-  grid-column: 1;
-  padding-right: 4px;
-}
-.lc-sb .lc-sl-folder[data-compact] > .lc-sl-fold:not(:hover, :has(:focus-visible)):not(:has([data-open])) > .lc-sl-acts > .lc-sb-a:not([data-new]) {
-  opacity: 0;
-  pointer-events: none;
-}
-/* Rows touch: the plate and the wash meet the next row's edge. */
-:is(.lc-sl-row, .lc-sl-fold) + .lc-sl-row[data-compact] {
-  margin-top: 0;
-}
-/*
-  A session's row (line and dot, board Main, asked for by name): two lines, 50 high with the row corner. Line one: the
-  title at 13.5 medium in the second ink (full ink for the open one and one that waits on you), and at its end the state
-  mark, the time or both. Line two at 12 in the third ink: what it is doing on the left (blue while it works, amber when
-  it wants you), and on the right who runs it, where, and its pull request in its state's colour.
-*/
-.lc-sl-row[data-compact] {
-  border-radius: var(--lc-r-row);
-}
-.lc-sl-row[data-compact] .lc-sl-pick {
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: 18px 16px;
-  column-gap: 8px;
-  row-gap: 1px;
-  align-content: start;
-  min-height: 50px;
-  padding: 7px 9px 8px;
-  border-radius: var(--lc-r-row);
-}
-.lc-sl-row[data-compact] .lc-sl-title {
-  grid-column: 1;
-  font-size: var(--lc-t-ui);
-  font-weight: 500;
-  line-height: 18px;
-  color: var(--l-ink-2);
-}
-.lc-sl-row[data-compact]:is([data-current], [data-loud]) .lc-sl-title {
-  color: var(--l-ink);
-}
-.lc-sl-at {
-  display: flex;
-  grid-column: 2;
-  grid-row: 1;
-  align-items: center;
-  gap: 6px;
-  height: 18px;
-}
-/*
-  ⌘1 to ⌘9 while ⌘ is held (jump-hints.ts): the key takes the place of the row's end, its mark and time and
-  the actions under the pointer, on the title's line in the time's size and ink, and goes when the key is let go.
-*/
-.lc-side [data-jump]::after {
-  content: attr(data-jump);
-  position: absolute;
-  top: 7px;
-  right: 9px;
-  font: 400 12px/18px var(--l-font-body);
-  font-variant-numeric: tabular-nums;
-  color: var(--l-ink-3);
-  pointer-events: none;
-}
-.lc-side [data-jump] :is(.lc-sl-at, .lc-sl-ago),
-.lc-side [data-jump] > .lc-sl-acts {
-  visibility: hidden;
-}
-.lc-sl-row[data-compact] .lc-sl-mark {
-  display: grid;
-  place-items: center;
-  height: 18px;
-}
-.lc-sl-mark:empty {
-  display: none;
-}
-/* A row that is finished and read, or not started, shows no mark: nothing waits on you there, and a grey
-   diamond on every such row was noise. The time on its second line says when; the title takes the room (2026-11-26).
-   Working, Needs you, finished and not opened (blue), a problem and a pull request's states keep theirs. */
-.lc-sl-row[data-compact] .lc-sl-mark:has(> .lc-mk:is([data-s="done"], [data-s="new"])) {
-  display: none;
-}
-.lc-sl-row[data-compact] .lc-sl-l2 {
-  grid-column: 1 / -1;
-  gap: 6px;
-  height: 16px;
-  font-size: 12px;
-  color: var(--l-ink-3);
-}
-.lc-sl-row[data-compact] .lc-sl-sub {
-  gap: 4px;
-  font-size: 12px;
-  line-height: 16px;
-}
-.lc-sl-row[data-compact] .lc-sl-sub:not([data-tone]) {
-  color: inherit;
-}
-.lc-sl-row[data-compact] .lc-sl-facts {
-  gap: 6px;
-  margin-left: auto;
-}
-.lc-sl-row[data-compact] .lc-sl-pr {
-  font-size: var(--lc-t-tag);
-  line-height: 16px;
-}
-.lc-sl-row[data-compact] .lc-sl-ago {
-  flex: none;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--l-ink-3);
-}
-.lc-sl-row[data-compact] .lc-sl-title .lc-sb-rename {
-  height: 18px;
-  font-size: var(--lc-t-ui);
-  font-weight: 500;
-}
-/* Pointing at it, its buttons take the end of the title's line (the mark's and the time's place), level with the title. */
-.lc-sl-row[data-compact]:has(.lc-sl-l2) > .lc-sl-acts {
-  margin-top: 4px;
-}
-:is(.lc-sl-row[data-compact]:is(:hover, :has(:focus-visible)):has(> .lc-sl-acts), .lc-sl-row[data-compact]:has(> .lc-sl-acts [data-open])) :is(.lc-sl-mark, .lc-sl-ago) {
-  display: none;
-}
-/*
-  The buttons lie over the title's end rather than cutting it short (a 32px fade under them,
-  2026-11-28): the title keeps its whole line and fades out where the buttons begin, so pointing at a row never turns
-  "QA the app again, audit th" into "QA the app again. …". The fade is a mask on the words, not a fill behind the
-  buttons, so it reads the same on the open row's card, the wash under the pointer and a see-through window.
-  --lc-acts-over is how far the buttons reach into the title: 24 a button, less the 12 between the title's end and the
-  row's (its 9 of padding and the 8 of the emptied time's column, against the buttons' 5), and 2 of air. Renaming in
-  place, the field is whole: no fade over what you type. On a flat row (Code's three lines) the buttons lie over its first
-  line, the project's name (.lc-sl-place), not over the title on the line under it.
-*/
-:is(.lc-sl-row[data-compact]:is(:hover, :has(:focus-visible)), .lc-sl-row[data-compact]:has(> .lc-sl-acts [data-open])):has(> .lc-sl-acts) :is(.lc-sl-row:not([data-shape="flat"]) .lc-sl-title, .lc-sl-place):not(:has(.lc-sb-rename)) {
-  --lc-acts-over: 14px;
-  mask-image: linear-gradient(to left, transparent var(--lc-acts-over), #000 calc(var(--lc-acts-over) + 24px));
-}
-:is(.lc-sl-row[data-compact]:is(:hover, :has(:focus-visible)), .lc-sl-row[data-compact]:has(> .lc-sl-acts [data-open])):has(> .lc-sl-acts > :nth-child(2)) :is(.lc-sl-row:not([data-shape="flat"]) .lc-sl-title, .lc-sl-place):not(:has(.lc-sb-rename)) {
-  --lc-acts-over: 38px;
-}
-:is(.lc-sl-row[data-compact]:is(:hover, :has(:focus-visible)), .lc-sl-row[data-compact]:has(> .lc-sl-acts [data-open])):has(> .lc-sl-acts > :nth-child(3)) :is(.lc-sl-row:not([data-shape="flat"]) .lc-sl-title, .lc-sl-place):not(:has(.lc-sb-rename)) {
-  --lc-acts-over: 62px;
-}
-/*
-  Code's rows in three-line shapes (2026-11-28, the owner: per project, or by status, each row three lines): one
-  shape for every row of a view, never a row that loses a line, 1px apart, the open one on its raised card (the plate).
-  Since cards and folders (2026-11-29) only the put-away places (Snoozed, Settled, Archive) draw these rows, all flat: three
-  lines, 8 above and below, the project's name at 12 medium in grey with the time, 2 under them the title, 4 under that the state line. The title at 14 medium, full
-  ink while it is live and the second ink once finished (colour is the only difference); the time 12 in the fourth ink; the
-  state line 12, its mark (12, the 3x3 dots) then the words in their tone, and the tool and where it runs at its end only
-  while you point at the row or the keyboard is on it (hidden by sight alone, so a screen reader still reads them).
-  Pointing at a row, its 24px buttons with 16px icons take the time's place on the first line and what is under them fades
-  (the mask above): the buttons 6 in, the words 18 short of the row's end, so the same 14, 38 and 62 of reach.
-*/
-:is(.lc-sl-row, .lc-sl-fold) + .lc-sl-row[data-shape] {
-  margin-top: 1px;
-}
-.lc-sl-row[data-shape] .lc-sl-pick {
-  grid-template-rows: 20px 22px 20px;
-  row-gap: 0;
-  min-height: 0;
-  padding: 8px 10px;
-}
-.lc-sl-row[data-shape] .lc-sl-title {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  align-self: end;
-  font-size: var(--lc-t-ui);
-  font-weight: 500;
-  line-height: 20px;
-  color: var(--l-ink-2);
-}
-/* A flat row's first line: the project's 16px tile in its own colour, as its folder's label has it, and its name in grey. */
-.lc-sl-place {
-  display: flex;
-  grid-column: 1;
-  grid-row: 1;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  height: 20px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--l-ink-3);
-}
-.lc-sl-place > .lc-crumb-tile {
-  flex: none;
-}
-.lc-sl-place-n {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lc-sl-row[data-shape] .lc-sl-at {
-  height: 20px;
-}
-.lc-sl-row[data-shape] .lc-sl-ago {
-  line-height: 20px;
-  color: var(--l-ink-4);
-}
-.lc-sl-row[data-shape] .lc-sl-l2 {
-  grid-row: 3;
-  align-self: end;
-  gap: 6px;
-}
-.lc-sl-lead {
-  display: grid;
-  flex: none;
-  place-items: center;
-}
-.lc-sl-sub[data-tone="ok"] {
-  color: var(--l-ok-text);
-}
-.lc-sl-sub[data-tone="merged"] {
-  color: var(--lc-merged);
-}
-.lc-sl-row[data-shape]:not(:hover, :has(:focus-visible)) .lc-sl-facts {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-/* Renaming in place: the field has the title's whole line, inside the row's padding, its ring clear of the row's edge; no buttons or facts are drawn (Sidebar.tsx gives none). */
-.lc-sl-row[data-shape] .lc-sl-title:has(.lc-sb-rename) {
-  grid-column: 1 / -1;
-}
-.lc-sl-row[data-shape]:has(.lc-sb-rename) .lc-sl-at {
-  display: none;
-}
-.lc-sl-row[data-shape] .lc-sl-title .lc-sb-rename {
-  height: 20px;
-  font-size: var(--lc-t-ui);
-}
-.lc-sl-row[data-shape]:has(.lc-sl-l2) > .lc-sl-acts {
-  margin-top: 6px;
-  padding-right: 6px;
-}
-/* ⌘1 to ⌘9 on the first line, in the time's place. */
-.lc-side .lc-sl-row[data-shape][data-jump]::after {
-  top: 8px;
-  right: 10px;
-  line-height: 20px;
-}
-/*
-  Grouped by status (the owner, 2026-12-05: "three row, just like in archived") Code's rows are these three lines too
-  (Sidebar.tsx, shape "loose"): the project's tile as a put-away row has it, and while the session works its moving state mark
-  in the tile's place, centred in its 16 square before the project's name; the model's mark at line one's end in the time's place, a step dimmer (.lc-sl-who); and what a card answers in place
-  (.lc-sb-go) under the state line, in from the row's edge as its words are. The rows are 1px apart, as a put-away list's.
-*/
-.lc-sl-place-i {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-}
-.lc-sl-row[data-shape] > .lc-sb-go {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  margin-top: -2px;
-  padding: 0 10px 8px;
-}
-.lc-sb-rows[data-band] {
-  gap: 0;
-}
-/* ---------- Left tab: lines with live sessions (2026-11-29, the owner's "ok this are good. build it" on the fused mockup) ---------- */
-/*
-  Code's list (Sidebar.tsx, SideCards.tsx): one menu button over the list, then a label for each folder and, open, its sessions
-  on one line drawn down the 24 axis (16 in from the list's edge, which sits 8 in from the sidebar's). Every row's stop sits on
-  that axis level with its title, and its words start 32 in. A live session is a row like any other, two lines and no fill,
-  ring or border, its mark on the line and its words in its state's colour saying it is live (the owner, 2026-12-03). The open session
-  is a flat tint of the ink where it stands, with no ring, edge or lift (the owner, 2026-12-03: the raised card read as
-  glass), and nothing of it reaches the sheet. No times, no
-  counts, one moving mark a session.
-  The axis, the words' edge, a row's top padding and the line's colour are custom properties here and nowhere else.
-*/
 .lc-sb {
-  /*
-    Sidebar B (2026-12-17): one icon column 26 wide, 5 in from the list's edge, for the bots' faces, the folders' icons and
-    the sessions' state marks alike, so its axis is 18 in; every name starts on one text column 10 after it, 41 in (49 from
-    the sidebar's edge, as the drawing measures). Nothing is indented and no line runs down a folder.
-  */
-  --lc-sb-slot: 26px;
-  --lc-sb-axis: 18px;
-  --lc-sb-words: 41px;
+  /* A picked thing here stands on the ground, not on the sheet: the plate is mixed from the ground, or the light look's (a
+     step under the white sheet) would come out lighter than the grey under it and the open row would not show. */
+  --lc-plate: color-mix(in oklab, var(--l-ink) var(--lc-plate-on-ground), var(--lc-ground));
+  --lc-pill-hover: color-mix(in oklab, var(--l-ink) var(--lc-pill-hover-on-ground), var(--lc-ground));
+}
+/* Over the page a list stands on a menu's colour instead. */
+.lc-list[data-as="pop"] > .lc-sb {
+  --lc-plate: color-mix(in oklab, var(--l-ink) var(--lc-plate-on-ground), var(--lc-float));
+}
+/* On a lit row, the open one or the one under the pointer, the small grey is 3.9:1 and 4.3:1 in the light look: its second line
+   steps up to the second ink. Bots' rows too: their measures are in bots/bot-list.css, their inks here. */
+.lc-sb .lc-sb-ln:is([data-current], :hover) :is(.lc-sb-ln-s, .lc-sb-ln-pn),
+.lc-sb .lc-sb-bot:is([aria-current], :hover) .lc-sb-bot-s:not([data-tone]) {
+  color: var(--l-ink-2);
 }
 
-/* ---------- The list header: "Sessions" view switcher and ··· options, or a place's back row ---------- */
+/* ---------- The heading: "Sessions" and its ···, or a put-away place's back row ---------- */
 .lc-sb-lrow {
   position: relative;
   display: flex;
   flex: none;
   align-items: center;
   gap: 4px;
-  min-height: 28px;
-  margin-top: 10px;
-  padding: 0 2px;
+  min-height: 33px;
+  padding-top: 3px;
 }
-/* "Sessions" and its small chevron: switches session scope (Active, Settled, Snoozed, Archive, Carry on). The sidebar's one
-   heading (board 2): 12 at 500 in the third ink, a small button's 24 and corner 8; a place's back row, the status bands and
-   Design's and Security's lists take the same. */
+/* The heading says which list this is, in the app's own name's type, at 15; a press on it opens what the list shows. Its small
+   chevron shows only under the pointer, with the keyboard on it or while its menu is open. The words start on the rows' own. */
 .lc-sb-vw {
   display: flex;
   flex: none;
   align-items: center;
   gap: 4px;
-  height: 24px;
+  height: 28px;
   box-sizing: border-box;
-  padding: 0 6px;
+  padding: 0 8px;
   border: 0;
   border-radius: var(--lc-r-row);
   background: none;
-  font: inherit;
-  font-size: var(--lc-t-meta);
-  font-weight: 500;
-  color: var(--l-ink-3);
+  font-family: var(--lc-font-name);
+  font-size: 15px; /* A list's own name, drawn in the wordmark's face as the board has it, off the type scale. */
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: -0.01em;
+  color: var(--l-ink);
   cursor: pointer;
 }
 .lc-sb-vw > svg {
   flex: none;
+  color: var(--l-ink-3);
+  opacity: 0;
+}
+.lc-sb-vw:is(:hover, :focus-visible, [aria-expanded="true"]) > svg {
+  opacity: 1;
 }
 .lc-sb-vw-note {
+  font-family: var(--l-font-body);
+  font-size: var(--lc-t-meta);
   font-weight: 400;
+  letter-spacing: 0;
   color: var(--l-ink-4);
 }
 .lc-sb-vw[aria-expanded="true"],
@@ -10644,86 +9382,42 @@ span.lc-sb-name {
   background: var(--l-wash-2);
   color: var(--l-ink);
 }
-/*
-  The Sessions heading's "2 need you", the amber tag, before its ···. It keeps its width and the heading's words give way
-  first, so at the sidebar's narrowest (224) the ··· and the tag never move off the row.
-*/
+/* It keeps its room beside the ··· at the list's narrowest: its words give way first. */
 .lc-sb-lrow > .lc-sb-vw,
 .lc-sb-lrow > .lc-pop:has(> .lc-sb-vw) {
   flex: 0 1 auto;
   min-width: 0;
 }
-/* The heading's word itself gives way too, with its +, ··· and tag beside it (sidebar B put a + after the ···). */
 .lc-sb-lrow > .lc-pop > .lc-sb-vw {
   max-width: 100%;
 }
-.lc-sb-vw > span:first-child {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.lc-sb-vw > span:first-child,
 .lc-sb-vw-note {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* The Sessions heading measures itself, so a narrow sidebar (224 at the least) shortens the tag before it cuts "Sessions". */
-.lc-sb-lrow[data-k="sessions"] {
-  container: lc-sb-head / inline-size;
-}
-@container lc-sb-head (max-width: 216px) {
-  .lc-sb-needs-w {
-    display: none;
-  }
-}
-.lc-sb-needs {
-  display: flex;
-  flex: none;
-  align-items: center;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
-  font: inherit;
-  cursor: pointer;
-}
-/* The same count where the Sessions heading isn't drawn: a place row in the quiet ink, its words never in amber, the mark says it. */
-.lc-sb-needrow {
-  color: var(--l-ink-3);
-}
-/* The mark is a span, so the places' "first span takes the room" rule would stretch it: the words take it instead. */
-.lc-sb-needrow > span.lc-mk {
-  flex: none;
-}
-.lc-sb-needrow > span:last-child {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* Inline ··· display & organization button at the Sessions header's end. */
+/* The heading's ··· and a place's back are the small buttons of a row (.lc-sb-a): 24 with a 14px icon, the ··· in the column the rows' signs stand in. */
 .lc-sb-lopt {
   flex: none;
   width: 24px;
   height: 24px;
+  margin-right: 6px;
   border-radius: var(--lc-r-row);
-  color: var(--l-ink-4);
+  color: var(--l-ink-3);
 }
-/* A place's back row, "‹ Settled 12": the back button on the label's edge, then its name and count. */
+/* A place's back row, "‹ Settled 12": the back button, then its name and count. */
 .lc-sb-lab {
   display: flex;
   flex: none;
   align-items: center;
   gap: 6px;
-  height: 24px;
+  height: 28px;
   padding: 0 0 0 2px;
-  font-size: var(--lc-t-meta);
+  font-size: var(--lc-t-ui);
   font-weight: 500;
-  color: var(--l-ink-3);
+  color: var(--l-ink);
 }
 .lc-sb-lab > em {
   font-style: normal;
@@ -10735,90 +9429,59 @@ span.lc-sb-name {
   width: 24px;
   height: 24px;
   border-radius: var(--lc-r-row);
-  color: var(--l-ink-4);
+  color: var(--l-ink-3);
 }
-/* The heading's ··· and a place's back are the small buttons of a row (.lc-sb-a): 24 with a 14px icon (board 2: 16 in the top and foot rows, 14 in rows). */
 .lc-sb-lopt > svg,
 .lc-sb-lab .lc-ib > svg {
-  width: 14px;
-  height: 14px;
-}
-.lc-sb-back > span {
-  color: var(--l-ink-3);
+  width: 16px;
+  height: 16px;
 }
 @media (hover: hover) {
   .lc-sb-vw:hover,
   .lc-sb-lopt:hover,
   .lc-sb-lab .lc-ib:hover {
-    background: var(--l-wash-2);
-    color: var(--l-ink-2);
-  }
-}
-/* The headings are in the list since sidebar B, and the first, Bots, stands 10 under the top row (the list's own 2 above it). */
-.lc-sb-botsec > .lc-sb-lrow {
-  margin-top: 8px;
-}
-/* Bots' heading folds its list rather than opening a menu: open is its resting look, and folded its chevron points right. */
-.lc-sb-vw.lc-sb-vfold[aria-expanded] {
-  background: none;
-  color: var(--l-ink-3);
-}
-.lc-sb-vfold > svg {
-  transition: rotate 140ms ease;
-}
-.lc-sb-vfold[aria-expanded="false"] > svg {
-  rotate: -90deg;
-}
-@media (hover: hover) {
-  .lc-sb-vw.lc-sb-vfold:hover {
-    background: var(--l-wash-2);
-    color: var(--l-ink-2);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .lc-sb-vfold > svg {
-    transition: none;
+    background: var(--l-wash);
+    color: var(--l-ink);
   }
 }
 
-/* ---------- Bots in the sidebar (bots/BotList.tsx) ---------- */
-/* Past six bots: one quiet row that opens the rest, on the rows' text column. */
-.lc-sb-bots-more {
+/* ---------- Bots (bots/BotList.tsx) ---------- */
+/* Past a project's first sessions: one quiet row that opens the rest, on the rows' words. */
+.lc-sb-more {
   display: flex;
+  flex: none;
   align-items: center;
   width: 100%;
   height: 28px;
-  padding: 0 8px 0 39px;
+  box-sizing: border-box;
+  padding: 0 8px;
   border: 0;
   border-radius: var(--lc-r-row);
   background: none;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--lc-t-meta);
   color: var(--l-ink-3);
   text-align: left;
   cursor: pointer;
 }
-.lc-sb-bots-more:hover {
-  background: var(--l-wash);
-  color: var(--l-ink-2);
+@media (hover: hover) {
+  .lc-sb-more:hover {
+    background: var(--l-wash);
+    color: var(--l-ink-2);
+  }
 }
 /*
-  A bot's row, 44 high as a session's: its face 26 in the icon column, its name at 13/500 in full ink and its line at 12 in the
-  rows' grey on the one text column, the Asks tag at its end. The open bot stands on the open session's plate.
+  A bot's row: its face, its name at 14/500 in full ink and its line in the rows' grey, in amber while it asks you something. The
+  open bot stands on the open session's plate. The row's height, its face's size and its insets are in bots/bot-list.css.
 */
-.lc-sb-bots {
-  display: flex;
-  flex-direction: column;
-}
 .lc-sb-bot {
+  position: relative;
   display: flex;
   flex: none;
   align-items: center;
-  gap: calc(var(--lc-sb-words) - var(--lc-sb-axis) - var(--lc-sb-slot) / 2);
   width: 100%;
-  height: 44px;
   box-sizing: border-box;
-  padding: 0 8px 0 calc(var(--lc-sb-axis) - var(--lc-sb-slot) / 2);
+  padding: 0 8px 0 0;
   border: 0;
   border-radius: var(--lc-r-row);
   background: none;
@@ -10839,8 +9502,6 @@ span.lc-sb-name {
   display: grid;
   flex: none;
   place-items: center;
-  width: var(--lc-sb-slot);
-  height: var(--lc-sb-slot);
   color: var(--l-ink-3);
 }
 .lc-sb-bot-t {
@@ -10856,9 +9517,9 @@ span.lc-sb-name {
   white-space: nowrap;
 }
 .lc-sb-bot-n {
-  font-size: var(--lc-t-ui);
+  font-size: var(--lc-t-read);
   font-weight: 500;
-  line-height: var(--lc-lh-ui);
+  line-height: 19px;
 }
 .lc-sb-bot-s {
   font-size: var(--lc-t-meta);
@@ -10871,19 +9532,15 @@ span.lc-sb-name {
 .lc-sb-bot-s[data-tone="danger"] {
   color: var(--l-danger-text);
 }
-/* With no bot yet, the one quiet row that makes the first: its + in the icon column in grey, its name a step back. */
-.lc-sb-bot[data-first] .lc-sb-bot-n {
-  color: var(--l-ink-2);
-}
 
-/* ---------- A folder's label: it folds, and folded it says what waits inside with one mark ---------- */
+/* ---------- A folder's label ---------- */
 .lc-sb-fd {
   flex: none;
   border-radius: var(--lc-r-card);
 }
-/* The next project follows its last line 6 under (lit sheets, 2026-12-12), so a project reads as its rows, not a block apart. */
+/* 8 between one project's last row and the next one's name, so a project reads as its rows under its name. */
 .lc-sb-fd + .lc-sb-fd {
-  margin-top: 6px;
+  margin-top: 8px;
 }
 /* A session dragged over Pinned or a group. */
 .lc-sb-fd[data-drop] {
@@ -10892,20 +9549,20 @@ span.lc-sb-name {
 .lc-sb-fd-h {
   position: relative;
 }
-/* 28 high, its mark in the icon column, its name on the text column at 12/600 in the third ink, open or folded (sidebar B, 2026-12-17). */
+/* One line: the name at 600 where the rows' titles start, in its project's own colour, a group's or No project's in grey. */
 .lc-sb-fd-b {
   display: flex;
   align-items: center;
-  gap: calc(var(--lc-sb-words) - var(--lc-sb-axis) - var(--lc-sb-slot) / 2);
+  gap: 8px;
   width: 100%;
   height: 28px;
   box-sizing: border-box;
-  padding: 0 10px 0 calc(var(--lc-sb-axis) - var(--lc-sb-slot) / 2);
+  padding: 0 8px;
   border: 0;
   border-radius: var(--lc-r-row);
   background: none;
   font: inherit;
-  color: var(--l-ink-4);
+  color: var(--l-ink-3);
   text-align: left;
   cursor: pointer;
 }
@@ -10918,7 +9575,7 @@ span.lc-sb-name {
   display: grid;
   flex: none;
   place-items: center;
-  width: var(--lc-sb-slot);
+  width: 16px;
   height: 16px;
 }
 .lc-sb-fd-tile > .lc-crumb-tile > svg {
@@ -10929,13 +9586,19 @@ span.lc-sb-name {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  font-size: var(--lc-t-meta);
+  font-size: var(--lc-t-ui);
   font-weight: 600;
-  color: var(--l-ink-3);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* Folded, the one mark for what waits inside (side-folders.ts foldedMark), before the chevron. */
+/* The tile's colour is made for white letters on it; as words on the ground it is a step darker, and in the dark look a light one of the same hue (4.5:1 on either, engine/test/rail.test.ts). */
+.lc-sb-fd-b[data-tint] > .lc-sb-fd-n {
+  color: oklch(from var(--lc-tile) 0.49 c h);
+}
+[data-theme="dark"] .lc-sb-fd-b[data-tint] > .lc-sb-fd-n {
+  color: oklch(from var(--lc-tile) 0.76 0.1 h);
+}
+/* Folded, the one sign for what waits inside (side-folders.ts foldedMark), then the chevron that says it opens. */
 .lc-sb-fd-mk {
   display: grid;
   flex: none;
@@ -10943,96 +9606,61 @@ span.lc-sb-name {
   width: 16px;
   height: 16px;
 }
-/* The room its buttons take while you point at the label; empty otherwise. */
-.lc-sb-fd-at {
-  flex: none;
-  min-width: 0;
-}
-/* A small chevron at the label's end in the fourth ink, always there as the drawing has it (sidebar B): down when open, right when folded. */
 .lc-sb-fd-b > svg {
   flex: none;
+  margin-right: 2px;
   color: var(--l-ink-4);
-  rotate: 90deg;
-  transition: rotate 140ms ease;
 }
-.lc-sb-fd:not([data-open]) > .lc-sb-fd-h > .lc-sb-fd-b > svg {
-  rotate: 0deg;
-}
-/* Its ··· and + (a group's remove) before the chevron, for the pointer and the keyboard. Hidden by sight alone, so Tab still reaches them, and lying over the label, so hidden they take no room. */
+/* Its + and ··· (a group's remove) at the name's end, for the pointer and the keyboard, in the sign's and the chevron's place.
+   Hidden by sight alone, so Tab still reaches them. */
 .lc-sb-fd-acts {
   position: absolute;
   top: 2px;
-  right: 24px;
+  right: 6px;
   display: flex;
   opacity: 0;
   pointer-events: none;
-}
-/* Its buttons a step darker than other rows' (.lc-sb-a holds their size and corner), a menu's trigger inside its .lc-pop too. */
-.lc-sb-fd-acts .lc-sb-a {
-  color: var(--l-ink-2);
 }
 .lc-sb-fd-h:is(:hover, :has(:focus-visible)) > .lc-sb-fd-acts,
 .lc-sb-fd-acts:has([data-open]) {
   opacity: 1;
   pointer-events: auto;
 }
-/* Pointed at, the folded mark gives way to the buttons and leaves them their room. */
-.lc-sb-fd-h:has(> .lc-sb-fd-acts > :nth-child(2)) {
-  --lc-sb-acts-w: 48px;
+.lc-sb-fd-h:is(:hover, :has(:focus-visible), :has([data-open])):has(> .lc-sb-fd-acts) > .lc-sb-fd-b {
+  padding-right: 56px;
 }
-.lc-sb-fd-h:is(:hover, :has(:focus-visible), :has([data-open])):has(> .lc-sb-fd-acts) .lc-sb-fd-mk {
+.lc-sb-fd-h:is(:hover, :has(:focus-visible), :has([data-open])):has(> .lc-sb-fd-acts) > .lc-sb-fd-b > :is(.lc-sb-fd-mk, svg) {
   display: none;
 }
-.lc-sb-fd-h:is(:hover, :has(:focus-visible), :has([data-open])):has(> .lc-sb-fd-acts) .lc-sb-fd-at {
-  min-width: var(--lc-sb-acts-w, 24px);
-  visibility: hidden;
-}
-/* An open folder draws no card and no ring: its sessions follow under its label, touching, 44 apart (sidebar B). */
 .lc-sb-rows {
   display: flex;
   flex-direction: column;
 }
-.lc-sb-rows > .lc-sb-hint {
-  margin: 2px 6px 4px var(--lc-sb-words);
+.lc-sb .lc-sb-hint {
+  margin: 2px 8px 6px;
 }
-/* Grouped by status, the status headings over their rows ("Needs you", "Working", "Done"), drawn as the Sessions heading is (.lc-sb-vw): 12 at 500 in the third ink, its words on that heading's edge. No counts. */
+/* Grouped by status, the status over its rows ("Needs you", "Working", "Done"), as a group's name is. No counts. */
 .lc-sb-bh {
   display: flex;
   align-items: center;
-  height: 24px;
+  height: 28px;
   margin: 0;
   padding: 0 8px;
-  font-size: var(--lc-t-meta);
-  font-weight: 500;
+  font-size: var(--lc-t-ui);
+  font-weight: 600;
   color: var(--l-ink-3);
 }
 .lc-sb-rows[data-band] + .lc-sb-rows[data-band] {
-  margin-top: 12px;
-}
-/* The keyboard on a session's row rings the whole row, its answers and its ··· with it, not its words alone (the pick inside it). */
-.lc-sb-row > .lc-sb-pick:focus-visible {
-  outline: none;
-}
-:root:not([data-pointer]) .lc-sb-row:has(> .lc-sb-pick:focus-visible) {
-  outline: 2px solid color-mix(in oklab, var(--l-accent) 60%, transparent);
-  outline-offset: 0;
-}
-/* A session's quiet stop where it is listed outside the sidebar (⌘K, SideList.tsx SessionMark): the dot or the ring centred in a 16 square, where a mark would stand. */
-.lc-sl-stop {
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
+  margin-top: 8px;
 }
 
-/* ---------- A session under its folder: live or quiet, one shape ---------- */
-/* Sidebar B's scale (2026-12-17): the title 13/18 and right under it the second line 12/16, 5 above and below, so a two-line
-   row is 44, as a bot's is, and a one-line row 28. Its top padding sets where its stop and its end sit. */
+/* ---------- A session's row ---------- */
+/* Two lines, 46 in all: the title, then what is happening, and one square at its end for its sign, its ··· or its shortcut, level
+   with its middle. The words stop short of that square whatever is in it, so none of the three moves them. */
 .lc-sb-ln {
-  --lc-sb-pad: 5px;
   position: relative;
   flex: none;
-  padding-bottom: 5px;
+  min-height: var(--lc-row-2);
   border-radius: var(--lc-r-row);
   cursor: pointer;
 }
@@ -11041,50 +9669,59 @@ span.lc-sb-name {
     background: var(--l-wash);
   }
 }
-/* The open session, whichever shape: a soft filled plate where it stands at the row corner (lit sheets, 2026-12-12), never joined to the sheet. */
+/* The open session: a plain fill where it stands, never joined to the sheet. */
 .lc-sb-ln[data-current] {
-  border-radius: var(--lc-r-row);
   background: var(--lc-plate);
-  box-shadow: none;
 }
-/* A fork sits 16 further in (--lc-sb-in, set on its branch by Sidebar.tsx). A row with who works in it at its end keeps that
-   column clear: the mark 14, 8 from the edge and 10 from the words. */
+/* The keyboard on a row rings the whole row, its answers and its ··· with it, not its words alone (the pick inside it). */
+.lc-sb-row > .lc-sb-pick:focus-visible {
+  outline: none;
+}
+:root:not([data-pointer]) .lc-sb-row:has(> .lc-sb-pick:focus-visible) {
+  outline: 2px solid color-mix(in oklab, var(--l-accent) 60%, transparent);
+  outline-offset: 0;
+}
+/* A fork sits 16 further in (--lc-sb-in, set on its branch by Sidebar.tsx). */
 .lc-sb-ln-p {
   display: block;
-  padding: var(--lc-sb-pad) 8px 0 calc(var(--lc-sb-words) + var(--lc-sb-in, 0px));
+  box-sizing: border-box;
+  height: var(--lc-row-2);
+  padding: 5px 38px 0 calc(8px + var(--lc-sb-in, 0px));
   border-radius: inherit;
-}
-.lc-sb-ln[data-end] > .lc-sb-ln-p {
-  padding-right: 32px;
 }
 .lc-sb-ln-t {
   display: block;
   overflow: hidden;
-  font-size: var(--lc-t-ui);
-  font-weight: 500;
-  line-height: var(--lc-lh-ui);
+  font-size: var(--lc-t-read);
+  font-weight: 400;
+  line-height: 19px;
+  letter-spacing: -0.005em;
   color: var(--l-ink-2);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.lc-sb-ln[data-current] .lc-sb-ln-t {
+.lc-sb-ln:is([data-live], [data-current]) .lc-sb-ln-t {
   color: var(--l-ink);
+}
+.lc-sb-ln[data-live] .lc-sb-ln-t {
+  font-weight: 500;
 }
 .lc-sb-ln-t:has(.lc-sb-rename) {
   overflow: visible;
 }
-/* Renaming keeps the title's 18, so the row doesn't grow as the field comes. */
+/* Renaming keeps the title's line, so the row doesn't grow as the field comes. */
 .lc-sb-ln-t .lc-sb-rename {
-  height: var(--lc-lh-ui);
+  height: 19px;
 }
 .lc-sb-ln-s {
   display: flex;
   align-items: center;
   gap: 8px;
   height: var(--lc-lh-meta);
+  margin-top: 1px;
   font-size: var(--lc-t-meta);
   line-height: var(--lc-lh-meta);
-  color: var(--l-ink-4);
+  color: var(--l-ink-3);
 }
 .lc-sb-ln-w {
   flex: 1;
@@ -11092,198 +9729,139 @@ span.lc-sb-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* New words fade in over the old ones' place: no letters sliding or popping. */
+  animation: lc-row-in 160ms ease-out backwards;
 }
-/* A card's words in their state's colour; what a working session does now stays grey, its mark says it works. */
+.lc-sb-ln[data-current] .lc-sb-ln-w {
+  animation: none;
+}
+/* What it asks of you in amber, what went wrong in red; what it does now stays grey, its sign says it works. */
 .lc-sb-ln-w[data-tone="warn"] {
   color: var(--l-warn-text);
 }
 .lc-sb-ln-w[data-tone="danger"] {
   color: var(--l-danger-text);
 }
-.lc-sb-ln-w[data-tone="ok"] {
-  color: var(--l-ok-text);
-}
-.lc-sb-ln-w[data-tone="merged"] {
-  color: var(--lc-merged);
-}
-.lc-sb-ln-w[data-tone="strong"] {
-  color: var(--l-ink-2);
-}
-/*
-  A quiet row's facts in its words' place (Sidebar.tsx RowFacts): where it runs as a word in the third ink, then at the line's
-  end the pull request's number. Who works in it stands at the row's own end since sidebar B (.lc-sb-ln-end). A long branch
-  name is cut short; the number never is.
-*/
-.lc-sb-ln-f {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-}
-.lc-sb-ln-fact {
-  display: inline-flex;
-  flex: 0 1 auto;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-.lc-sb-ln-fact > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* Where it runs leads with its 14px icon in the words' ink (Sidebar.tsx PlaceIcon); the name gives way, never the icon. */
-.lc-sb-ln-fact > svg {
-  flex: none;
-}
-/* A working card's plan at its second line's end, after its words, so the card keeps two lines as it works (SideCards.tsx RowSteps). */
-.lc-sb-ln-steps {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-}
-.lc-sb-ln-fact[data-k="branch"] {
-  flex-shrink: 4;
-}
-/* The pull request's chip at the line's end: its 12px mark and number at 11/14 and 500, 3 apart (lit sheets, 2026-12-12). */
-.lc-sb-ln-pr {
-  flex: none;
-  gap: 3px;
-  margin-left: auto;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 14px;
-  font-variant-numeric: tabular-nums;
-}
-.lc-sb-ln-pr[data-tone="ok"] {
-  color: var(--l-ok-text);
-}
-.lc-sb-ln-pr[data-tone="merged"] {
-  color: var(--lc-merged);
-}
-.lc-sb-ln-pr[data-tone="danger"] {
-  color: var(--l-danger-text);
-}
-/* Grouped by status, a row names its project at its second line's end: its tile, or with no initials its name. */
-.lc-sb-ln-pj {
-  display: flex;
-  flex: none;
-  align-items: center;
-  min-width: 0;
-}
+/* Liner Security's flat list names a row's project at its second line's end. */
 .lc-sb-ln-pn {
-  display: none;
-  max-width: 96px;
+  flex: none;
+  max-width: 104px;
   overflow: hidden;
-  color: var(--l-ink-4);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.lc-sb:is([data-tile="folder"], [data-tile="none"]) .lc-sb-ln-pj > .lc-crumb-tile {
-  display: none;
-}
-.lc-sb:is([data-tile="folder"], [data-tile="none"]) .lc-sb-ln-pj > .lc-sb-ln-pn {
-  display: block;
-}
-
-/* ---------- The stop ---------- */
-/*
-  A row's stop column runs its whole height, its 16 square centred on the icon axis: the state mark sits in it level with the
-  middle of the row's two lines (a one-line row's title), where the bots' faces and the folders' icons sit, so one column of
-  marks runs down the list. No line is drawn since sidebar B (2026-12-17). The mark is 14 there, 3px pixels a pixel apart, in
-  every face's list (StateMark sets the sizes inline, so they are set here with !important, one rule for all three faces).
-*/
-.lc-sb-nd {
-  position: absolute;
-  z-index: 1;
-  top: 0;
-  bottom: 0;
-  left: calc(var(--lc-sb-axis) - 8px + var(--lc-sb-in, 0px));
-  width: 16px;
-  pointer-events: none;
-}
-.lc-sb-nd-s {
-  position: absolute;
-  top: calc(var(--lc-sb-pad) + 1px);
-  left: 0;
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-}
-.lc-sb-ln[data-two] .lc-sb-nd-s {
-  top: calc(var(--lc-sb-pad) + 9px);
-}
-.lc-sb-nd-s > .lc-mk {
-  --mk-d: 3px !important;
-  --mk-g: 1px !important;
-  --mk-box: 14px !important;
-}
-/* A grey dot for a question you have seen, which the state mark draws as nothing (side-folders.ts stopOf); every other row wears its mark. */
-.lc-sb-st {
-  display: block;
-  box-sizing: border-box;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-}
-.lc-sb-st[data-k="grey"] {
-  background: var(--l-ink-4);
-}
-/* Forks: 16 further in, under the session they came from, with no branch drawn. */
 .lc-sb-kids {
-  position: relative;
   display: flex;
   flex-direction: column;
 }
-/* Who works in it, at the row's end level with its stop (Sidebar.tsx Who): a bot's face, or the tool's logo in its colours. */
+/* The square at the end, 20 wide: the sign, and in its place the ··· while you point at the row or the keyboard is on it. */
 .lc-sb-ln-end {
   position: absolute;
-  top: calc(var(--lc-sb-pad) + 1px);
+  top: 13px;
   right: 8px;
   display: grid;
   place-items: center;
-  width: 14px;
-  height: 16px;
-  pointer-events: none;
-  transition: opacity 140ms ease;
-}
-.lc-sb-ln[data-two] > .lc-sb-ln-end {
-  top: calc(var(--lc-sb-pad) + 9px);
+  width: 20px;
+  height: 20px;
+  transition: opacity 120ms ease;
 }
 .lc-sb-who {
   display: grid;
-  flex: none;
   place-items: center;
-  width: 14px;
-  height: 14px;
-  color: var(--l-ink-3);
 }
-/* The ··· takes its place while you point at the row or the keyboard is on it. */
-.lc-sb-ln[data-end]:is(:hover, :has(:focus-visible), :has(> .lc-sb-ln-acts [data-open])) > .lc-sb-ln-end {
+.lc-sb-ln-acts {
+  position: absolute;
+  z-index: 2;
+  top: 11px;
+  right: 6px;
+  display: flex;
+  opacity: 0;
+  pointer-events: none;
+}
+.lc-sb-ln:is(:hover, :has(:focus-visible)) > .lc-sb-ln-acts,
+.lc-sb-ln-acts:has([data-open]) {
+  opacity: 1;
+  pointer-events: auto;
+}
+.lc-sb-ln:has(> .lc-sb-ln-acts):is(:hover, :has(:focus-visible), :has(> .lc-sb-ln-acts [data-open])) > .lc-sb-ln-end {
   opacity: 0;
 }
-
-/* ---------- What a card answers or watches in place, and a row's one button ---------- */
-/* A question's choices wrap onto a second line rather than run past the card, and a long one is cut short with its whole name spoken. */
+/* How a session stands (SideList.tsx SideSign), in each state's colour; at rest in the fourth ink. */
+.lc-sign {
+  display: grid;
+  place-items: center;
+  color: var(--l-ink-3);
+}
+.lc-sign[data-s="needs"] {
+  color: var(--lc-amber);
+}
+.lc-sign:is([data-s="ready"], [data-s="done"], [data-s="new"], [data-s="seen"], [data-s="stopped"]) {
+  color: var(--l-ink-4);
+}
+.lc-sign:is([data-s="pr"]) {
+  color: var(--l-ok-text);
+}
+.lc-sign[data-s="merged"] {
+  color: var(--lc-merged);
+}
+.lc-sign[data-s="problem"] {
+  color: var(--l-danger-text);
+}
+.lc-sign[data-s="limit"] {
+  color: var(--l-warn-text);
+}
+/* An answer you haven't opened: the round blue mark of a new message. */
+.lc-sign > i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--l-accent);
+}
+/* A session's forks: their toggle at the title's end, before its sign. */
+.lc-sb-ln > .lc-sb-forks {
+  position: absolute;
+  top: 5px;
+  right: 34px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  padding: 0 5px 0 3px;
+  border: 0;
+  border-radius: var(--lc-r-tag);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+/* The title stops 5 short of the count, which is 45 wide and starts 4 into the end every row keeps. */
+.lc-sb-ln[data-forks] .lc-sb-ln-t {
+  padding-right: 50px;
+}
+.lc-sb-forks > svg:first-child {
+  color: var(--l-ink-4);
+  transition: transform 200ms var(--lc-ease-settle);
+}
+.lc-sb-forks[aria-expanded="true"] > svg:first-child {
+  transform: rotate(90deg);
+}
+@media (hover: hover) {
+  .lc-sb-forks:hover {
+    background: var(--l-wash-2);
+    color: var(--l-ink);
+  }
+}
+/* What it asks, answered where it sits: the app's small buttons, on a line of their own under its words; a long one is cut short with its whole name spoken. */
 .lc-sb-go {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin-top: 6px;
-  padding: 0 10px 0 calc(var(--lc-sb-words) + var(--lc-sb-in, 0px));
+  padding: 1px 8px 8px calc(8px + var(--lc-sb-in, 0px));
 }
-/* A working card's plan is a second line's size under its words (board 2): 16 high, straight under them. */
-.lc-sb-go[data-k="steps"] {
-  height: var(--lc-lh-meta);
-  margin-top: 0;
-}
-/* An ask is answered where it sits: the first answer solid in the ink. */
-/* A card's answers are the app's small buttons (.lc-btn, 24 high, the row corner), as everywhere; here only how they fit: a long one is cut short. */
 .lc-sb-bt {
   display: block;
   flex: 0 1 auto;
@@ -11294,8 +9872,12 @@ span.lc-sb-name {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A working session's plan: one 3px square a step, done in the second ink, the running one in the live blue as its Working
-   mark is (board 2), none of them blinking. */
+/* A working session's plan on its hover card: one 3px square a step, done in the second ink, the running one in the live blue, none of them blinking. */
+.lc-sbc-steps {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 .lc-sb-mt {
   display: flex;
   flex: none;
@@ -11312,100 +9894,31 @@ span.lc-sb-name {
 .lc-sb-mt > [data-s="cur"] {
   background: var(--lc-blue);
 }
-.lc-sb-stp {
-  font-size: var(--lc-t-meta);
-  line-height: var(--lc-lh-meta);
-  color: var(--l-ink-4);
-}
-/* Pointing at a row or the keyboard on it: its ··· takes the title's end, and the title fades out under it; on a row with who works
-   in it at its end, the ··· stands in that mark's place, level with it. Hidden by sight alone, so Tab still reaches it. */
-.lc-sb-ln-acts {
-  position: absolute;
-  z-index: 2;
-  top: calc(var(--lc-sb-pad) - 3px);
-  right: 6px;
-  display: flex;
-  opacity: 0;
-  pointer-events: none;
-}
-.lc-sb-ln-acts .lc-sb-a {
-  color: var(--l-ink-2);
-}
-.lc-sb-ln:is(:hover, :has(:focus-visible)) > .lc-sb-ln-acts,
-.lc-sb-ln-acts:has([data-open]) {
-  opacity: 1;
-  pointer-events: auto;
-}
-.lc-sb-ln[data-end] > .lc-sb-ln-acts {
-  right: 3px;
-}
-.lc-sb-ln[data-end][data-two] > .lc-sb-ln-acts {
-  top: calc(var(--lc-sb-pad) + 5px);
-}
-.lc-sb-ln:not([data-end]):is(:hover, :has(:focus-visible), :has(> .lc-sb-ln-acts [data-open])) .lc-sb-ln-t:not(:has(.lc-sb-rename)) {
-  mask-image: linear-gradient(90deg, #000 calc(100% - 46px), transparent calc(100% - 26px));
-}
-/* A row's forks: their toggle on the title's line, left of the ···'s place. */
-.lc-sb-ln > .lc-sb-forks {
-  top: var(--lc-sb-pad);
-  right: 34px;
-  bottom: auto;
-}
-.lc-sb-ln[data-forks] .lc-sb-ln-t {
-  padding-right: 44px;
-}
-/* Holding ⌘: each row's number on its title's line, in the ···'s place. */
-.lc-side .lc-sb-ln[data-jump]::after {
-  top: var(--lc-sb-pad);
-  right: 10px;
-}
-.lc-side .lc-sb-ln[data-jump] .lc-sb-ln-t {
-  padding-right: 28px;
-}
-.lc-side .lc-sb-ln[data-jump] > .lc-sb-ln-acts {
-  visibility: hidden;
-}
-/* Reduce motion: the chevrons turn at once. */
-@media (prefers-reduced-motion: reduce) {
-  .lc-sb-fd-b > svg {
-    transition: none;
-  }
-}
-/*
-  Quiet single-line Settled toggle under the list and never scrolled away: 28 high at 12 medium in the third ink,
-  with its count at the right and no chevron. Your add-ons live in the top nav strip (.lc-sb-places), and under
-  "‹ Add-ons" in the list's place: short rows, 32 high, their own icon at 14 in grey and the name at 13 medium, as the places.
-*/
+
+/* ---------- What a list's foot holds, and a project's mark ---------- */
+/* Liner Security's two ways to import, never scrolled away: one line each, their icon and then their name. */
 .lc-sb-feet {
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: 1px;
-  /* On the list's edge: the 12 above is the list's own last space (.lc-sb-inner), so an overflowing list's next row shows right down to here. */
-  margin-top: 0;
-  padding: 4px 0 4px;
+  padding: 4px 0 8px;
 }
-/* Their icon on the sidebar's icon axis and their name on its text column (sidebar B), as the place rows'. */
 .lc-sb-frow {
   display: flex;
   align-items: center;
-  gap: calc(var(--lc-sb-words) - var(--lc-sb-axis) - 8px);
+  gap: 10px;
   width: 100%;
-  height: 28px;
+  height: var(--lc-row-1);
   box-sizing: border-box;
-  padding: 0 8px 0 calc(var(--lc-sb-axis) - 8px);
+  padding: 0 8px;
   border: 0;
   border-radius: var(--lc-r-row);
   background: none;
   font: inherit;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--lc-t-ui);
   color: var(--l-ink-3);
   text-align: left;
   cursor: pointer;
-  transition:
-    background 140ms ease,
-    color 140ms ease;
 }
 .lc-sb-frow > span:first-of-type {
   flex: 1;
@@ -11416,25 +9929,27 @@ span.lc-sb-name {
 }
 .lc-sb-fcount {
   flex: none;
-  font-size: 12px;
+  font-size: var(--lc-t-meta);
   font-variant-numeric: tabular-nums;
   color: var(--l-ink-4);
 }
 .lc-sb-frow > svg {
   flex: none;
 }
-.lc-sb-fset > svg:first-child {
-  color: var(--l-ink-4);
+@media (hover: hover) {
+  .lc-sb-frow:hover {
+    background: var(--l-wash);
+    color: var(--l-ink-2);
+  }
 }
 /*
-  A project's tile holds its letters and, hidden, the usual folder icon. Initials on folders switched off (the list's menu,
-  lc:sb-tile; the owner, 2026-11-29), the icon shows in the third ink with no fill behind it, and a row grouped by status
-  names its project in words where its tile stood, as a folder icon says nothing of which (.lc-sb-ln-pn).
+  A project's tile holds its letters and, hidden, the usual folder icon (the list's Look menu, lc:sb-tile). With None nothing
+  stands before a name; with Folder the icon takes the project's own colour, a group's or No project's the third ink, and an
+  open folder's label shows it open.
 */
 .lc-crumb-tile > :is(.lc-tile-f, .lc-tile-fo) {
   display: none;
 }
-/* The folder icon takes its project's own colour (sidebar B), a group's or No project's the third ink; an open folder's label shows it open. */
 .lc-sb[data-tile="folder"] .lc-crumb-tile:has(> .lc-tile-f) {
   background: none;
   color: var(--lc-tile, var(--l-ink-3));
@@ -11455,89 +9970,13 @@ span.lc-sb-name {
   width: 16px;
   height: 16px;
 }
-/* No mark (the list menu's Project mark, None): nothing stands before a folder's name, which still starts on the text column, nor on a flat row. */
-.lc-sb[data-tile="none"] .lc-sb-fd-tile {
-  visibility: hidden;
-}
-.lc-sb[data-tile="none"] .lc-sl-place > .lc-crumb-tile {
-  display: none;
-}
-.lc-sb-frow[aria-current] {
-  background: var(--l-wash-2);
-  color: var(--l-ink);
-}
-@media (hover: hover) {
-  .lc-sb-frow:not([aria-current]):hover {
-    background: var(--l-wash);
-    color: var(--l-ink-2);
-  }
-}
-.lc-sb-apps {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  margin: 0 -2px;
-}
-.lc-sb-app {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  height: 32px;
-  box-sizing: border-box;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
-  font: inherit;
-  font-size: var(--lc-t-ui);
-  font-weight: 500;
-  color: var(--l-ink-2);
-  text-align: left;
-  cursor: pointer;
-}
-.lc-sb-app > svg {
-  flex: none;
-  color: var(--l-ink-3);
-}
-.lc-sb-app > span {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lc-sb-app[data-make],
-.lc-sb-app[data-make] > svg {
-  color: var(--l-ink-4);
-}
-/* The app on screen: the open session's flat tint. */
-.lc-sb-app[aria-current] {
-  background: var(--l-wash-2);
-  color: var(--l-ink);
-}
-@media (hover: hover) {
-  .lc-sb-app:not([aria-current]):hover {
-    background: var(--l-wash);
-    color: var(--l-ink);
-  }
-}
 @media (prefers-reduced-motion: reduce) {
-  .lc-sl-folder[data-compact] .lc-sl-fold-b > svg {
-    transition: none;
-  }
-  .lc-sb .lc-sb-filter {
+  .lc-sb .lc-sb-filter,
+  .lc-sb-ln-w {
     animation: none;
   }
-}
-@media (prefers-reduced-motion: reduce) {
-  .lc-sl-fold-n > svg,
   .lc-sb-forks > svg:first-child {
     transition: none;
-  }
-  .lc-sl-sub {
-    animation: none;
   }
 }
 
@@ -11655,76 +10094,4 @@ button.lc-cardl-r {
     transition-duration: var(--lc-reduced) !important;
     transition-timing-function: linear !important;
   }
-}
-
-/* ---------- Your server's window (bots/Places.tsx) ---------- */
-/* A window that looks at a server's engine: the strip across its top, then the app as ever under it. The strip is the row the
-   traffic lights sit in, so the app under it makes no room for them (their x and y read as 0 in there, as in full screen). */
-.lc-placed {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-}
-.lc-placed > .lc-app {
-  --lc-lights-x: 0px;
-  --lc-lights-y: 0px;
-  flex: 1;
-  min-height: 0;
-  height: auto;
-  padding-top: 0;
-}
-/* The strip in the top row's look, flat on the ground: an icon, the server's name, "your server" and how its link stands in
-   grey, Back to this Mac at its end. It starts after the traffic lights and is as high as they need, centred on them. */
-.lc-pstrip {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  min-height: var(--lc-head);
-  box-sizing: border-box;
-  padding: 0 8px 0 max(16px, calc(var(--lc-lights-x, 0px) + 12px));
-  background: var(--lc-ground);
-  font-size: var(--lc-t-ui);
-  color: var(--l-ink-3);
-  white-space: nowrap;
-}
-html[data-native="mac"] .lc-pstrip {
-  min-height: max(var(--lc-head), min(56px, calc(var(--lc-lights-y, 22px) * 2)));
-}
-.lc-pstrip-i {
-  flex: none;
-  color: var(--l-ink-2);
-}
-.lc-pstrip-n {
-  font-weight: 600;
-  color: var(--l-ink);
-}
-.lc-pstrip-l {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.lc-pstrip-l[data-state="offline"] {
-  color: var(--l-warn-text);
-}
-/* While the server hasn't answered: a plain sentence in the middle of the window, under the strip. */
-.lc-paway {
-  display: grid;
-  flex: 1;
-  place-content: center;
-  justify-items: center;
-  gap: 8px;
-  padding: 0 24px 10vh;
-  text-align: center;
-  font-size: var(--lc-t-ui);
-  color: var(--l-ink-3);
-}
-.lc-paway b {
-  font-weight: 500;
-  color: var(--l-ink);
-}
-.lc-paway p {
-  max-width: 420px;
-  margin: 0;
-  line-height: 19px;
 }

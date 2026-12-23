@@ -15,14 +15,6 @@
 .lc-lib-lead {
   margin-top: 10px;
 }
-/* The project filter: the tabs' look, at the row's end, its words on the column's edge. */
-.lc-lib-pj {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-right: -13px;
-  color: var(--l-ink-2);
-}
 
 /* What stands on a plate: a box over the whole stage, so a float sits in its middle and a rise on its bottom edge. */
 .lc-lib-in {

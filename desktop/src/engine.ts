@@ -33,6 +33,9 @@ export class Engine {
   private log?: WriteStream;
   private keys: Record<string, string> = {};
   private keysRead: Promise<void> = Promise.resolve();
+  /** Vault's key, or why there is none (keys.ts): asked for once the keys are read, when Electron is ready. */
+  private vault: { key?: string; why?: string } = { why: "Vault's key wasn't read." };
+  vaultKey?: () => { key?: string; why?: string };
 
   /**
     `keys` may still be on their way: the shell starts the engine before Electron is ready, and the keys need Electron
@@ -54,7 +57,7 @@ export class Engine {
       envNotices.length = 0;
     }
     // Keys that can't be read start the engine without them, as a file sealed by another build's key does.
-    this.keysRead = Promise.resolve(keys).then((k) => void (this.keys = { ...k, ...this.keys }), () => {});
+    this.keysRead = Promise.resolve(keys).then((k) => void (this.keys = { ...k, ...this.keys }), () => {}).then(() => void (this.vaultKey && (this.vault = this.vaultKey())));
     this.launch(paths, env);
   }
 
@@ -76,7 +79,7 @@ export class Engine {
     this.child = child;
     // An engine that fell over as it started: its exit below brings it back. Unheard, this EPIPE would stop the shell with an error box.
     child.stdin.on("error", (e) => console.error("[shell] the engine's stdin:", e.message));
-    void this.keysRead.then(() => child.stdin.writable && child.stdin.write(`${JSON.stringify({ token: this.token, keys: this.keys })}\n`));
+    void this.keysRead.then(() => child.stdin.writable && child.stdin.write(`${JSON.stringify({ token: this.token, keys: this.keys, vault: this.vault })}\n`));
     let buffer = "";
     child.stdout.on("data", (data: Buffer) => {
       this.log?.write(data);

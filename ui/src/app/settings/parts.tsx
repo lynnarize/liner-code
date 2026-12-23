@@ -7,29 +7,55 @@
   So a busy page reads plainly, it says how it stands first (Status, a line of Pills under its title), keeps what most
   people never change in Folds that show their value while shut, and sets things side by side in Boxes.
 */
-import { Children, useId, useState, type ReactNode } from "react";
+import { Children, createContext, useContext, useId, useState, type ReactNode } from "react";
 import { I } from "../icons";
+
+/** Set inside a Part, so the groups in it take the next heading down. */
+const InPart = createContext(false);
+
+/**
+  A part of a page that was a place of its own (Worktrees in Projects and git): its name over its groups, a size up from
+  theirs, one line when it needs it, and the `anchor` a jump or an old link brings up (settings/places.ts).
+*/
+export function Part({ title, anchor, note, end, children }: { title: string; anchor: string; note?: ReactNode; end?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="lc-st-part" data-anchor={anchor} aria-label={title}>
+      <header className="lc-st-part-h">
+        <span>
+          <h2>{title}</h2>
+          {note && <p>{note}</p>}
+        </span>
+        {end}
+      </header>
+      <InPart value={true}>{children}</InPart>
+    </section>
+  );
+}
 
 /**
   A titled group of rows on a card. `end` sits at the right of the title (a Look again, a count); `aside` is quiet words
   there ("Most people never change these"), before any `end`; `note` is one quiet line under the title; `anchor` names
   it, so Settings can open a place at this group (an old place that moved here). `flush` drops the card's side padding,
-  for a list that draws its own; `bare` drops the card, for cards of their own (the modes' grid, Boxes).
+  for a list that draws its own; `bare` drops the card, for cards of their own (the modes' grid, Boxes). With no `title` it is
+  the card alone, for a Part's first group, which the part's own name already names.
 */
-export function Section({ title, tag, note, aside, end, anchor, flush, bare, children }: { title: string; tag?: ReactNode; note?: ReactNode; aside?: ReactNode; end?: ReactNode; anchor?: string; flush?: boolean; bare?: boolean; children: ReactNode }) {
+export function Section({ title, tag, note, aside, end, anchor, flush, bare, children }: { title?: string; tag?: ReactNode; note?: ReactNode; aside?: ReactNode; end?: ReactNode; anchor?: string; flush?: boolean; bare?: boolean; children: ReactNode }) {
+  const H = useContext(InPart) ? "h3" : "h2";
   return (
     <section className="lc-st-group" data-anchor={anchor}>
-      <header>
-        <span>
-          <h2 data-title={title}>
-            {title}
-            {tag}
-          </h2>
-          {note && <p>{note}</p>}
-        </span>
-        {aside && <span className="lc-st-aside">{aside}</span>}
-        {end}
-      </header>
+      {title && (
+        <header>
+          <span>
+            <H data-title={title}>
+              {title}
+              {tag}
+            </H>
+            {note && <p>{note}</p>}
+          </span>
+          {aside && <span className="lc-st-aside">{aside}</span>}
+          {end}
+        </header>
+      )}
       {bare ? (
         children
       ) : (

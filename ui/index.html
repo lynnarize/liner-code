@@ -6,6 +6,25 @@
     <title>Liner Code</title>
     <meta name="color-scheme" content="light dark" />
     <script>
+      // A server's page (src/app/place.ts) is a frame inside this app's own window, where the shell puts nothing: the window lends it
+      // where this Mac's engine is, and the part of the shell a server's page may use (desktop window-state.ts PAGE_CALLS). Only the
+      // frame the window made for a server gets either (place.ts serverFrame, the same check): the app's page in any other frame,
+      // which a page or a server's word could ask for, gets nothing and doesn't start (main.tsx).
+      (function () { try {
+        var f = window.parent !== window && window.parent === window.top && window.frameElement;
+        if (f && f.className === "lc-srvp-f" && /^\?at=[A-Za-z0-9_-]{1,80}$/.test(location.search)) {
+          window.__LINER__ = window.parent.__LINER__;
+          var s = window.parent.linerShell;
+          if (s && s.page) window.linerShell = s.page;
+          // What the server says is drawn here, and nothing it says is loaded from this Mac: no page of a local address in a frame, a picture or a call.
+          var m = document.createElement("meta");
+          m.httpEquiv = "Content-Security-Policy";
+          var own = "'self'" + (window.__LINER__ && window.__LINER__.base ? " " + new URL(window.__LINER__.base, location.href).origin : "");
+          // Scripts and styles are the app's own files too (style attributes aside, which the app writes), or what a server says could bring one in. Vite's own inline script runs in development.
+          m.content = "script-src 'self' 'wasm-unsafe-eval'" + ("%MODE%" === "development" ? " 'unsafe-inline'" : "") + "; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self'; img-src " + own + " data: blob: https:; media-src " + own + " data: blob:; connect-src " + own + " ws://" + location.host + "; object-src 'none'; base-uri 'none'; form-action 'none'";
+          document.head.appendChild(m);
+        }
+      } catch (e) {} })();
       // Theme and motion before first paint, so nothing flashes or moves that shouldn't.
       (function () {
         try {

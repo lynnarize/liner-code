@@ -2,16 +2,19 @@
   The commands the app can send, one handler each. Anything slow (a turn) runs in the
   background and reports through events; handlers answer as soon as the command is accepted.
 */
+import { NO_HOOKS } from "./land.ts";
 import { fileURLToPath } from "node:url";
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, type Dirent } from "node:fs";
 import { readdir as readdirAsync, stat as statAsync } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { homedir, hostname, userInfo } from "node:os";
-import { castOf, CodedError, endpointKey, familyOf, isPair, isRemote, NO_PROJECT, READS_GO_KEY, ROUTINES_ON, sealable, splitModel, startIn, startOf, VOUCHER, WRITER_CANCELLED } from "../../contracts/src/index.ts";
-import type { AddedAgent, CommandInfo, FileChange, Item, FoundRepo, GitCommit, ModelInfo, PairTuning, Project, SkillInfo, ProviderId, ProviderInfo, QueuedMessage, Rpc, RpcMethod, RpcParams, RpcResult, ServerBot, ServerFacts, Snapshot, SystemCheck, Thread, ToolLimits, UsageRecord, UsageSummary } from "../../contracts/src/index.ts";
+import { isOwnProject, ownRun, castOf, checkBotDefaults, CodedError, endpointKey, familyOf, isPair, isRemote, NO_PROJECT, READS_GO_KEY, ROUTINES_ON, sealable, splitModel, startIn, startOf, VOUCHER, WRITER_CANCELLED } from "../../contracts/src/index.ts";
+import type { Vault } from "./vault.ts";
+import type { AddedAgent, CommandInfo, FileChange, Item, FoundRepo, GitCommit, ModelInfo, OnceRun, PairTuning, Project, SkillInfo, ProviderId, ProviderInfo, QueuedMessage, Rpc, RpcMethod, RpcParams, RpcResult, ServerBot, ServerFacts, Snapshot, SystemCheck, Thread, ToolLimits, UsageRecord, UsageSummary } from "../../contracts/src/index.ts";
 import { CLASSES, pairShare, TUNING } from "./sidekick.ts";
 import { emptyUsage, keptSince, prChecksOf, sameChecks, speedOf, speedOver, USUAL_MIN_TURNS, type SpeedInsight } from "../../contracts/src/index.ts";
-import { branchOf, capture, changes, diffFiles, forget, isRepo, keep, literal, local, PATCH, prefixOf, undo } from "./checkpoints.ts";
+import { branchOf, capture, changes, diffFiles, forget, isRepo, keep, literal, local, lookChanged, PATCH, prefixOf, through, undo } from "./checkpoints.ts";
+import { filtersOut, filterWords, unsureOf, type Whose } from "./own-git.ts";
 import { portOffsetFor, recreateWorktree, removeWorktree, resolveWorktreePath, submodules, worktreeHookPath, worktreeRootOf, wouldKeep } from "./worktrees.ts";
 import { saveExport, sessionJson, sessionMarkdown } from "./export.ts";
 import { recentSessions, streamTranscript } from "./imports.ts";
@@ -47,6 +50,7 @@ import * as security from "./security.ts";
 import { wake as wakeSecurity } from "./security-scan.ts";
 import { demoOnUse } from "./security-demo.ts";
 import { touched as touchedDesign } from "./design-start.ts";
+import { Search } from "./search.ts";
 import { distillSessionToMemory, factsOf, forget as forgetFact, readWorkspaceMemory, remember, searchSessions, writeWorkspaceMemory } from "./memory.ts";
 import { checkManifest } from "./addons.ts";
 import { refusal, type PanelEnv, type PanelMethod, type PanelWhere } from "./panels.ts";
@@ -57,7 +61,7 @@ import { Updater } from "./updates.ts";
 import { Maintenance, setPower } from "./maintenance.ts";
 import { Doctor } from "./doctor.ts";
 import { SourceControl, checkScmPatch, commitStyleNote, mergeMethodFor, prTemplateNote } from "./sourcecontrol.ts";
-import { useWorklists } from "./worklists.ts";
+import { LINEAR_HOST, useWorklists } from "./worklists.ts";
 import { checkMcpPatch, type LinerMcp } from "./mcp-http.ts";
 import type { Computers } from "./computers.ts";
 import { startOn, type SshEnv } from "./ssh-env.ts";
@@ -65,6 +69,10 @@ import { machineLoad } from "./machine.ts";
 import { landHere } from "./land-here.ts";
 import { Library } from "./library.ts";
 import type { Bots } from "./bots.ts";
+import { livesWords, writtenNote } from "./bot-words.ts";
+import { GROUPS_OFF } from "./groups-off.ts";
+import { agentNow } from "./bot-backup.ts";
+import { planShares } from "./bot-plan-share.ts";
 
 type Handlers = { [M in RpcMethod]: (p: Rpc[M][0]) => Promise<Rpc[M][1]> | Rpc[M][1] };
 
@@ -84,7 +92,32 @@ export function settledCopy(it: Item, keepAsks = false): Item {
   return copy;
 }
 
-const git = (cwd: string, args: string[]) => run("git", ["-c", "log.showSignature=false", ...args], { cwd, timeout: 120000 });
+const git = (cwd: string, args: string[], whose?: Whose) => run("git", ["-c", "log.showSignature=false", ...args], { cwd, timeout: 120000, git: whose });
+/** Why git refused to switch branches, with the files it names, which it lists over the "Aborting" it ends on. */
+function whyNoSwitch(said: string) {
+  const files = /would be overwritten by checkout:\s*\n((?:[ \t]+\S.*\n?)+)/.exec(said)?.[1].split("\n").map((f) => f.trim()).filter(Boolean) ?? [];
+  if (files.length) {
+    const some = `${files.slice(0, 3).join(", ")}${files.length > 3 ? ` and ${files.length - 3} more` : ""}`;
+    return /untracked/.test(said) ? `That branch has ${some} too, and git doesn't track yours, so switching would write over ${files.length === 1 ? "it" : "them"}. Move or commit ${files.length === 1 ? "it" : "them"} first. Nothing changed.` : `You have changes in ${some} that you haven't committed, and that branch has other versions. Commit or stash them first. Nothing changed.`;
+  }
+  return said.trim().split("\n").filter((l) => !/^(?:hint:|Aborting$)/.test(l)).pop() || "git couldn't switch branches.";
+}
+/**
+  A branch or a stash writes files, which go through the repository's filters. Where those don't run (own-git.ts) git would leave its
+  own form of each file in the folder, so it isn't done: the sentence says why. `full`: for a session at Full access they run.
+*/
+async function noFilters(cwd: string, full: boolean, what: string) {
+  const unsure = unsureOf(cwd, full ? "full" : undefined);
+  if (unsure) throw new Error(`${what} isn't done from here: ${unsure}. Trust it when a session asks, or use git yourself. Nothing changed.`);
+  const out = filtersOut(cwd, full ? "full" : undefined);
+  if (out.length && (await through(cwd, out)).size) throw new Error(`${what} here writes files that go through ${filterWords(out)}. Trust it when a session asks, or use git yourself. Nothing changed.`);
+}
+/** Said in a session whose worktree was made without the repository's filters: its files there are git's own form of them. */
+const unfiltered = async (root: string, full: boolean) => {
+  const out = filtersOut(root, full ? "full" : undefined);
+  const n = out.length ? (await through(root, out)).size : 0;
+  return n ? `${n === 1 ? "A file" : `${n} files`} in this session's worktree ${n === 1 ? "stands as git keeps it" : "stand as git keeps them"}, as ${n === 1 ? "it goes" : "they go"} through ${filterWords(out)}.` : undefined;
+};
 /** The names of a folder's package.json scripts: none when it has no package.json or one that isn't JSON. */
 const npmScriptsOf = (cwd: string): string[] => {
   try {
@@ -249,7 +282,7 @@ const isInfo = (d: unknown): d is ProviderInfo => {
   to ask; and a tool gone since the list was saved then fails in its own words, as one gone mid-session does.
   defaultStart (thread.create) and limited() (usage.limits) read the look too.
 */
-const LOOK_FIRST = new Set(["thread.create", "thread.send", "thread.carryOn", "thread.tryAgain", "compare.start", "git.message", "pr.draft", "agent.commands", "usage.limits", "bots.create"]);
+const LOOK_FIRST = new Set(["thread.create", "thread.send", "thread.carryOn", "thread.tryAgain", "compare.start", "git.message", "pr.draft", "agent.commands", "usage.limits", "bots.create", "bots.hello", "bots.importMake"]);
 
 /** An output longer than this is sent cut when a session opens (loadedCopy). */
 export const LOAD_OUTPUT_MAX = 4096;
@@ -278,6 +311,14 @@ export function loadedCopy(it: Item): Item {
   return tail.trim() ? { ...it, output: tail, outputCut: true } : it;
 }
 
+/** thread.send's `once` as it is taken: a model ref, and an effort only as one short word. Anything else is none, so the message goes on the session's own. */
+const onceOf = (x: unknown): OnceRun | undefined => {
+  const o = typeof x === "string" ? { model: x } : x && typeof x === "object" ? (x as { model?: unknown; effort?: unknown }) : {};
+  if (typeof o.model !== "string" || !/^[\w.@/-]+:[\w.:/@-]+$/.test(o.model)) return undefined;
+  const effort = "effort" in o ? o.effort : undefined;
+  return { model: o.model, ...(typeof effort === "string" && /^[\w-]{0,40}$/.test(effort) ? { effort } : {}) };
+};
+
 /** What you do to another computer's mirror that goes to that computer's inbox (computers.ts command). */
 const MIRROR_SENDS = new Set(["thread.send", "thread.stop", "approval.answer", "question.answer", "proposal.answer"]);
 /**
@@ -298,9 +339,9 @@ const MIRROR_MAKES = new Set(["thread.create", "thread.warmNew", "compare.start"
 /** The Mac's servers (servers.ts), by what the api asks of them: a method for each servers.* call but Land here, named after it. */
 export type ServersApi = { [M in RpcMethod as M extends `servers.${infer N}` ? (N extends "landHere" ? never : N) : never]: (p: RpcParams<M>) => RpcResult<M> | Promise<RpcResult<M>> };
 /** A server's own engine (server-mode.ts), by what the api asks of it. */
-export type ServerModeApi = { name: string; zone: string; facts(): ServerFacts; botsNow(): ServerBot[]; restartWhenIdle(): { busy: number } };
+export type ServerModeApi = { name: string; zone: string; facts(): ServerFacts; botsNow(): ServerBot[]; restartWhenIdle(): { busy: number }; setKey(p: RpcParams<"server.setKey">): null };
 
-type Extras = { routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; /** Bots (bots.ts): none headless, where the bots.* calls say so. */ bots?: Bots; computers?: Computers; environments?: SshEnv; /** false: no Library (headless, where nothing can reach it). */ library?: false; /** The Mac's servers (servers.ts): none on a server's engine or headless. */ servers?: ServersApi; /** Set on a server's engine (LINER_SERVER, server-mode.ts). */ server?: ServerModeApi };
+type Extras = { routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; /** Bots (bots.ts): none headless, where the bots.* calls say so. */ bots?: Bots; /** Vault (vault.ts): none headless. */ vault?: Vault; computers?: Computers; environments?: SshEnv; /** false: no Library (headless, where nothing can reach it). */ library?: false; /** The Mac's servers (servers.ts): none on a server's engine or headless. */ servers?: ServersApi & { /** A call to a server's own engine through its tunnel (servers.ts). */ rpcVia?(serverId: string, method: string, params?: unknown, ms?: number): Promise<unknown>; /** Whether a server is in the list. */ has?(id: string): boolean }; /** Set on a server's engine (LINER_SERVER, server-mode.ts). */ server?: ServerModeApi };
 
 export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv, x: Extras) {
   syncProviders(store.settings, runtime.keys, runtime.promo);
@@ -316,7 +357,13 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     const wide = toolLevels(d.models);
     return { ...d, models: [...d.models, ...mine.map((c): ModelInfo => ({ id: c.id, label: c.label?.trim() || c.id, description: "A model id you added", custom: true, ...(wide ? { efforts: wide } : {}) }))] };
   };
-  const shown = () => detected.map(withCustom);
+  // A model the tool's own settings send to this computer needs no internet, and the app says so (tool-address.ts).
+  const withHere = (d: ProviderInfo): ProviderInfo => {
+    if (d.id === "demo" || d.endpoint || !d.available) return d;
+    const here = runtime.modelsHere(d.id, homedir());
+    return d.models.some((m) => here(m.id)) ? { ...d, models: d.models.map((m) => (here(m.id) ? { ...m, here: true as const } : m)) } : d;
+  };
+  const shown = () => detected.map(withCustom).map(withHere);
   const apply = () => {
     runtime.providerInfo = shown();
     // An agent that's gone stands in as your sidekick's model, the quicker of your two, never as another of your agents.
@@ -522,6 +569,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   };
   store.onUsage = (r) => void askLimits(r.provider, true);
   // A bot's wakes read its tool's plan windows before a run, paced on their side (bot-wakes.ts read).
+  if (x.bots) x.bots.pause.tellServer = (id, on) => (x.servers?.rpcVia ? x.servers.rpcVia(id, "bots.pauseAll", { on }, 10_000) : Promise.reject(new Error("no servers")));
   if (x.bots) x.bots.wakes.readPlan = (id) => askLimits(id as ProviderId).then(() => limits.get(id as ProviderId));
   // Agreeing to (or taking back) reading OpenCode's and Hermes's Go key asks them again at once, past the minute's answer.
   let readGoKey = store.settings.readGoKey === true;
@@ -547,7 +595,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   const keyList = () => [...runtime.keys.keys()];
   // Settings › Source control & issues, and the Pull requests and Issues lists (one Worklists, shared with Liner's MCP server).
   const scm = new SourceControl({ env, keys: runtime.keys });
-  const lists = useWorklists({ env, keys: runtime.keys });
+  // A request to Linear carries its key: when it last went is noted for its row in Vault.
+  const lists = useWorklists({ env, keys: runtime.keys, fetch: (to, init) => (String(to).startsWith(`https://${LINEAR_HOST}/`) && x.vault?.keyUses.given("scm.linear"), fetch(to, init)) });
   // A side chat works in its session's own folder, so letting it go never touches the worktree.
   const dropSide = (id: string) => {
     store.thread(id);
@@ -634,9 +683,13 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     if (busy) return busy;
     const note = (text: string) => store.putItem(threadId, { kind: "notice", id: uid("it"), turn: t.turns, at: Date.now(), text });
     const back = (async () => {
-      await recreateWorktree(store.project(t.projectId).path, root, w.branch);
+      await recreateWorktree(store.project(t.projectId).path, root, w.branch, t.access === "full" ? "full" : undefined);
       note(`This session's worktree was gone, so it's back at ${root}, on ${w.branch}.`);
-      const sub = await submodules(root);
+      const as = await unfiltered(root, t.access === "full");
+      if (as) note(as);
+      // Made from another session's work: nothing of the project runs in it by itself, now as when it was made.
+      if (w.asIs) return;
+      const sub = await submodules(root, t.access === "full" ? "full" : undefined);
       if (sub) note(`Its submodules didn't check out (${sub}), so their folders are empty.`);
       const steps = setupSteps(t.projectId);
       if (steps.length) await setUp(threadId, w.path, steps.join(" && "));
@@ -740,7 +793,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       store.putProject(gone ? { ...rest, missing: true } : rest);
     }
   };
-  const snapshot = (): Snapshot => (lookFolders(), { version: updates.state.app.current, seq: store.seq, keys: keyList(), home: store.home, projects: store.projects, threads: store.threads, agents: store.agents, providers: shown(), settings: store.settings, groups: store.groups, ...(x.server ? { server: { name: x.server.name, zone: x.server.zone } } : {}), routines: x.routines.routines, runs: x.routines.recent, updates: updates.state, limits: [...limits.values()], addons: runtime.addons?.list() ?? [], addonsOff: runtime.addons?.off ?? false, bots: store.bots, botTasks: store.botTasks, botGroups: store.botGroups, botAsks: store.botAsks, botRoutines: store.botRoutines, botWaits: store.botWaits, wakeRuns: store.wakeRuns });
+  const snapshot = (): Snapshot => (lookFolders(), { version: updates.state.app.current, seq: store.seq, keys: keyList(), home: store.home, projects: store.projects, threads: store.threads, agents: store.agents, providers: shown(), settings: store.settings, groups: store.groups, ...(x.server ? { server: { name: x.server.name, zone: x.server.zone } } : {}), routines: x.routines.routines, runs: x.routines.recent, updates: updates.state, limits: [...limits.values()], addons: runtime.addons?.list() ?? [], addonsOff: runtime.addons?.off ?? false, bots: store.bots, botTasks: store.botTasks, botFolders: store.botFolders, botGroups: store.botGroups, botAsks: store.botAsks, botRoutines: store.botRoutines, botWaits: store.botWaits, wakeRuns: store.wakeRuns, botPlans: store.botPlans, botTalks: store.botTalks, ...(x.bots?.pause.state ? { botsPause: x.bots.pause.state } : {}), botHolds: x.bots?.holds.list() ?? [] });
 
   // Each change to your add-ons reaches the app; the sessions get theirs from the runtime (relink), and a
   // ported DeepSeek Harness plugin whose add-on went off, or to another version, has its program stopped.
@@ -786,11 +839,13 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         return path;
       });
     }
-    return { text: mentioned.length ? `${text}\n\nFiles I pointed at: ${[...new Set(mentioned)].join(", ")}` : text, files: saved.length ? saved : undefined };
+    // A folder is named as one, so it isn't opened as a file.
+    const dirs = mentioned.some((p) => p.endsWith("/"));
+    return { text: mentioned.length ? `${text}\n\n${dirs ? "Files and folders" : "Files"} I pointed at: ${[...new Set(mentioned)].join(", ")}` : text, files: saved.length ? saved : undefined };
   };
 
   /** A message that couldn't start isn't lost: it waits in the queue, and the timeline says why. */
-  const keepMessage = (id: string, text: string, files: { name: string; data: string }[] | undefined, anchor: QueuedMessage["anchor"], why: string, shown?: QueuedMessage["shown"]) => {
+  const keepMessage = (id: string, text: string, files: { name: string; data: string }[] | undefined, anchor: QueuedMessage["anchor"], why: string, shown?: QueuedMessage["shown"], once?: OnceRun) => {
     const t = store.threads.find((x) => x.id === id);
     if (!t) return;
     let saved: string[] | undefined;
@@ -800,7 +855,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     } catch {
       lost = Boolean(files?.length);
     }
-    runtime.keepQueued(id, text, saved, anchor, shown);
+    runtime.keepQueued(id, text, saved, anchor, shown, once);
     store.putItem(id, { kind: "notice", id: uid("it"), turn: t.turns, at: Date.now(), text: `${why} Your message is in the queue.${lost ? " Its files couldn't be kept, so add them again." : ""}` });
   };
 
@@ -877,6 +932,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     // This computer's own turns only: another computer's mirror working there reads nothing here.
     quiet: () => !store.threads.some((t) => t.status === "running" && !t.remote),
   });
+  // ⌘K's search over every session, bot's chat and project: it holds nothing until the first search.
+  const search = new Search(store);
   /** Runs a call that makes, names, moves or removes a design, then has the Library look again: these calls send no news of their own. */
   const shelf = () => {
     if (!library) throw new Error("The Library isn't available here.");
@@ -976,8 +1033,9 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       ...((review ?? parent?.review) !== undefined ? { review: review ?? parent?.review } : {}),
       status: "idle",
       access: tag?.kind === "scan" || tag?.kind === "ask" ? "read" : (access ?? parent?.access ?? store.settings.defaultAccess),
-      model: model ?? parent?.model,
-      effort: effort ?? parent?.effort,
+      // The parent's own, not what one message of it is running on now.
+      model: model ?? (parent && ownRun(parent).model),
+      effort: effort ?? (parent && ownRun(parent).effort),
       forkOf,
       forkSession: parent ? (live ? "" : (parent.providerSession ?? "")) : undefined,
       worktree: tree ?? parent?.worktree,
@@ -1033,9 +1091,19 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     if (!x.bots) throw new Error("Bots aren't available here.");
     return x.bots;
   };
+  /** Group chats, or why not: switched off (contracts, GROUPS_ON), every press answers so. */
+  const groupsOf = () => {
+    const b = botsOf();
+    if (!b.groupsOn) throw new Error(GROUPS_OFF);
+    return b.groups;
+  };
   const serversOf = () => {
     if (!x.servers) throw new Error("Servers aren't available here.");
     return x.servers;
+  };
+  const vaultOf = () => {
+    if (!x.vault) throw new Error("Vault isn't available here.");
+    return x.vault;
   };
   const serverOf = () => {
     if (!x.server) throw new Error("This engine isn't a server's.");
@@ -1350,12 +1418,12 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       const name = basename(remote).replace(/\.git$/, "");
       const dest = join(root, name);
       if (existsSync(dest)) throw new Error(`${dest} already exists.`);
-      const r = await run("git", ["clone", remote, dest], { timeout: 600000, env });
+      const r = await run("git", ["clone", remote, dest], { timeout: 600000, env, git: "pressed" });
       if (r.code !== 0) throw new Error(r.stderr.trim().split("\n").pop() || "The clone failed.");
       return addProject(dest);
     },
 
-    "thread.create": async ({ projectId, agent, sidekick, swarm, review, title, forkOf, forkTurn, id, access, effort, model, worktree, base, inWorktree, mode, design: drawn, tuning, security: tagged }) => {
+    "thread.create": async ({ asIs, projectId, agent, sidekick, swarm, review, title, forkOf, forkTurn, id, access, effort, model, worktree, base, inWorktree, mode, design: drawn, tuning, security: tagged }) => {
       // Checked before anything is made for it (a worktree): one it can't take fails here.
       tuningOf(tuning);
       const tag = securityTag(tagged);
@@ -1399,6 +1467,10 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
           notice = "This project's folder isn't a git repository, so no worktree can be made. This session works in the project folder instead.";
         } else if (head.code !== 0) {
           notice = "This project's repository has no commits yet, so a new worktree would be empty. This session works in the project folder instead.";
+        } else if (unsureOf(project.path, access === "full" ? "full" : undefined)) {
+          const why = `No worktree was made: ${unsureOf(project.path)}.`;
+          if (tag?.kind === "fix") throw new Error(`A fix works in a separate copy of the project. ${why} Trust it when a session asks, then try Fix again.`);
+          notice = `${why} This session works in the project folder instead.`;
         } else {
           const prefix = store.settings.branchPrefix.trim() || "liner/";
           // The short name is the id's time: two sessions made in the same moment (a group's Start) would share it, so the
@@ -1406,8 +1478,9 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
           const short = `${prefix}${tid.slice(3, 11)}`;
           const branch = (await git(project.path, ["show-ref", "--verify", "-q", `refs/heads/${short}`])).code === 0 ? `${prefix}${tid.slice(3)}` : short;
           const root = resolveWorktreePath(top.stdout.trim(), tid, worktreeRoot(), project.worktreePlace ?? store.settings.worktreePlace);
-          const r = await git(project.path, ["worktree", "add", "-b", branch, root, ...(base ? [base] : [])]);
+          const r = await git(project.path, [...NO_HOOKS, "worktree", "add", "-b", branch, root, ...(base ? [base] : [])], access === "full" ? "full" : undefined);
           if (r.code !== 0) throw new Error(r.stderr.trim() || "Couldn't make a worktree.");
+          const as = await unfiltered(root, access === "full");
           // A project inside a bigger repository works in the same folder of the worktree.
           const sub = relative(top.stdout.trim(), realpathSync(project.path));
           tree = sub ? { path: join(root, sub), branch, root, made: true } : { path: root, branch, made: true };
@@ -1415,7 +1488,10 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
           // command, optional trusted `.liner/worktree-setup.sh`, and scripts marked to run there.
           // A fix of a pull request starts at its head, someone else's code: the setup command (an install runs the scripts its
           // package.json names) and its hook would run that code as you, outside the session's level, so neither runs.
-          const foreign = tag?.kind === "fix" && Boolean(base);
+          // A copy that starts from another session's work the same (`asIs`): that session may have changed what the setup runs.
+          const others = asIs === true && Boolean(base);
+          const foreign = others || (tag?.kind === "fix" && Boolean(base));
+          if (others) tree = { ...tree, asIs: true };
           const steps = foreign ? [] : setupSteps(projectId);
           const hookFile = foreign ? null : worktreeHookPath(tree.path);
           const hookTrusted = Boolean(hookFile && store.settings.worktreeHooksTrusted?.includes(projectId));
@@ -1425,11 +1501,14 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
           if (hookSame) steps.push(`sh ${JSON.stringify(hookFile)}`);
           else if (hookTrusted) notice = "This worktree's .liner/worktree-setup.sh isn't the one you trusted in the project's folder (the branch it starts from changed it), so it didn't run. Read it, then run it yourself if it's right.";
           else if (hookFile) notice = "Found .liner/worktree-setup.sh — trust worktree setup hooks for this project in Settings to run it automatically.";
-          if (foreign && (setupSteps(projectId).length || worktreeHookPath(tree.path))) notice = "This fix starts at the pull request's head, someone else's code, so the worktree wasn't set up: the project's setup command and setup hook would have run that code as you. Set it up yourself once you've read the changes.";
-          const mods = existsSync(join(root, ".gitmodules"));
+          if (others) notice = setupSteps(projectId).length || worktreeHookPath(tree.path) ? "This copy starts from another session's work, which may have changed what the project's setup runs, so the setup didn't run here by itself." : undefined;
+          else if (foreign && (setupSteps(projectId).length || worktreeHookPath(tree.path))) notice = "This fix starts at the pull request's head, someone else's code, so the worktree wasn't set up: the project's setup command and setup hook would have run that code as you. Set it up yourself once you've read the changes.";
+          if (as) notice = [notice, as].filter(Boolean).join(" ");
+          // Its submodules too, unless they come from where yours do: another list would fetch from wherever that work says.
+          const mods = existsSync(join(root, ".gitmodules")) && (!others || sameFile(join(root, ".gitmodules"), join(top.stdout.trim(), ".gitmodules")));
           const at = tree.path;
           const prep = async () => {
-            const why = mods ? await submodules(root) : null;
+            const why = mods ? await submodules(root, access === "full" ? "full" : undefined) : null;
             if (why) store.putItem(tid, { kind: "notice", id: uid("it"), turn: 0, at: Date.now(), text: `The worktree's submodules didn't check out (${why}), so their folders are empty.` });
             if (steps.length) await setUp(tid, at, steps.join(" && "));
           };
@@ -1486,8 +1565,10 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       // A security scan only reads: no level above Read only, from the composer or anywhere else; nor does a question about a finding.
       if (t.security?.kind === "scan" && clean.access !== undefined && clean.access !== "read") throw new Error("A security scan stays at Read only.");
       if (t.security?.kind === "ask" && clean.access !== undefined && clean.access !== "read") throw new Error("A question about a finding stays at Read only.");
+      // A side chat only reads, and what it asks comes to you: at another level its tool would act unasked.
+      if (t.sideOf && clean.access !== undefined && clean.access !== "read") throw new Error("A side chat stays at Read only.");
       // A bot's work that only reads stays there: the bot's limit is changed on its page, never in one of its sessions.
-      if (t.work?.reads && clean.access !== undefined && clean.access !== "read") throw new Error(`${store.bots.find((b) => b.id === t.work!.botId)?.name ?? "This bot"} only reads. Change it on its page.`);
+      if (t.work?.reads && clean.access !== undefined && clean.access !== "read") throw new Error(store.botTasks.find((x) => x.id === t.work!.taskId)?.reviews ? "A review only reads." : `${store.bots.find((b) => b.id === t.work!.botId)?.name ?? "This bot"} only reads. Change it on its page.`);
       // A sealed scan stays on a tool that can seal it.
       if (t.security?.sealed) {
         const off = unsealable(clean.agent as string | undefined, clean.sidekick as string | undefined, (a) => store.agents.find((x) => x.id === a)?.model);
@@ -1505,6 +1586,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       if (patch.archived && !t.archived) leftBehind(id);
       // Opened again: a worktree a clean-up took is put back.
       if (patch.archived === false && t.archived) void ensureWorktree(id).catch((e) => store.emit({ type: "notify", threadId: id, kind: "error", title: "Its worktree didn't come back", body: String(e?.message ?? e) }));
+      // An effort picked while one message runs at another is the session's from now on, so the way back keeps only the model.
+      if (clean.effort !== undefined && t.onceFrom?.onceEffort !== undefined) (clean as Partial<Thread>).onceFrom = { ...t.onceFrom, effort: undefined, onceEffort: undefined };
       const next = clean;
       // A lower (or higher) level reaches a turn under way at once, not from the next turn.
       if (clean.access !== undefined && clean.access !== t.access) queueMicrotask(() => void runtime.accessChanged(id, t.access));
@@ -1528,8 +1611,11 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     },
     "thread.export": async ({ id, format }) => {
       const cwd = cwdOf(id);
-      const diff = async (from: string, to: string) => (await git(cwd, ["diff", "--relative", ...PATCH, "-M", from, to])).stdout;
-      const content = format === "json" ? await sessionJson(store, id, diff) : await sessionMarkdown(store, id, diff);
+      // Known values out before a long one is cut to size (export.ts), and all of it once more below.
+      const diff = async (from: string, to: string) => ((d) => x.vault?.hide(d) ?? d)((await git(cwd, ["diff", "--relative", ...PATCH, "-M", from, to])).stdout);
+      const said = format === "json" ? await sessionJson(store, id, diff) : await sessionMarkdown(store, id, diff);
+      // Its diffs come from git as they are: a known value in one stays out of a file made to be shared.
+      const content = x.vault?.hide(said) ?? said;
       return { path: saveExport(store.thread(id).title, content, { format }) };
     },
     // Its usage records are read from when it was made: none of its own is older. Finished turns only: mid-turn a brief's use
@@ -1626,14 +1712,20 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     // The person's own search: it may match and show what they read of a message (shown); an agent's never does.
     // Archive's find looks for every archived session that matches, so it can narrow its whole list, not the ten best.
     "sessions.search": ({ projectId, query, archived }) => searchSessions(store, store.project(projectId).id, query, archived ? { person: true, archived: true, limit: 500 } : { person: true, limit: 10 }),
+    "search.messages": ({ query, limit }) => search.messages(typeof query === "string" ? query : "", Math.min(Number(limit) || 10, 50)),
+    "search.files": ({ query, limit }) => search.files(typeof query === "string" ? query : "", Math.min(Number(limit) || 8, 50)),
     "thread.carryOn": async ({ id, model }) => (runtime.swarm.personSpoke(id), await ensureWorktree(id), await runtime.carryOn(id, model), null),
     "thread.tryAgain": async ({ id }) => (runtime.swarm.personSpoke(id), await ensureWorktree(id), await runtime.tryAgain(id), null),
-    "thread.send": ({ id, text, files, mode, anchor, design, shown: said, once }) => {
+    "thread.sendAnyway": async ({ id }) => (await ensureWorktree(id), await runtime.sendAnyway(id), null),
+    "net.online": ({ online }) => (runtime.net.tell(online === true), null),
+    "thread.send": ({ id, text, files, mode, anchor, design, shown: said, once, about }) => {
       const t = store.thread(id);
       // A server going down or restarting starts no new turn (server-mode.ts): the message is refused, never lost in a queue.
       if (runtime.draining) throw new Error(runtime.draining);
       // What the person reads of it (Liner Design's asks): kept on the item and in the queue, never in what the agent is sent.
-      const shown = shownOf(said);
+      let shown = shownOf(said);
+      // A bot's chat runs on the bot's own model, which its page changes.
+      const run = t.bot === undefined ? onceOf(once) : undefined;
       // A bot's chat: words go as they are (no /goal, /teamwork, /swarm or /reviewer there), and not to a bot that is paused.
       const bot = t.bot !== undefined ? store.bots.find((b) => b.id === t.bot) : undefined;
       if (t.bot !== undefined) {
@@ -1646,6 +1738,15 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         if ((t.room ?? t.seat) !== undefined && store.botGroups.find((g) => g.id === (t.room ?? t.seat))?.ended !== undefined) throw new Error("This group was ended.");
       }
       const chat = Boolean(bot);
+      // Written with @ somewhere else: the bot is told where, and its chat shows your words alone.
+      if (bot && about && typeof about === "object") {
+        const from = store.threads.find((x) => x.id === about.threadId);
+        const project = store.projects.find((p) => p.id === (from?.projectId ?? about.projectId) && isOwnProject(p));
+        if (from || project) {
+          shown = { text };
+          text = `${text}\n\n${writtenNote({ ...(from ? { session: from.title } : {}), ...(project ? { project: project.name } : {}) })}`;
+        }
+      }
       // Liner Code's own commands, whichever tool the session runs on.
       const goal = chat ? null : /^\/goal(?:\s+([\s\S]*))?$/.exec(text.trim());
       const what = (goal?.[1] ?? "").trim();
@@ -1692,18 +1793,18 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         try {
           await setups.get(t.sideOf ?? id);
           if (!stopped()) await ensureWorktree(id);
-          if (stopped()) return keepMessage(id, text, files, anchor, "You stopped this before it started.", shown);
+          if (stopped()) return keepMessage(id, text, files, anchor, "You stopped this before it started.", shown, run);
           c = withContext(t, text, files);
         } catch (e) {
           const why = String((e as Error)?.message ?? e);
           store.emit({ type: "notify", threadId: id, kind: "error", title: "That didn't start", body: why });
-          return keepMessage(id, text, files, anchor, `That didn't start: ${why}.`, shown);
+          return keepMessage(id, text, files, anchor, `That didn't start: ${why}.`, shown, run);
         }
         // A goal with work in flight waits in the queue, like any message, and starts from there.
         if (goal && !runtime.isRunning(id)) return void (await runtime.startGoal(id, what).catch((e) => store.emit({ type: "notify", threadId: id, kind: "error", title: "The goal didn't start", body: String(e?.message ?? e) })));
         // Sent from Liner Design: the turn hears where the design is and what's selected (runtime.ts, lean.ts designNote).
-        // `once`: the prompt check's fast model for this message only (Runtime.dispatch), a model ref of the session's own tool.
-        await runtime.send(id, c.text, twSwitched ? "queue" : mode, anchor, c.files, design?.file ? { file: String(design.file), ...(design.sel ? { sel: design.sel } : {}) } : undefined, shown, typeof once === "string" && /^[\w.@/-]+:[\w.:/@-]+$/.test(once) ? once : undefined);
+        // `once`: another model or effort for this message only (Runtime.dispatch), a model ref of the session's own tool.
+        await runtime.send(id, c.text, twSwitched ? "queue" : mode, anchor, c.files, design?.file ? { file: String(design.file), ...(design.sel ? { sel: design.sel } : {}) } : undefined, shown, run);
       })().catch((e) => store.emit({ type: "notify", threadId: id, kind: "error", title: "That didn't start", body: String(e?.message ?? e) }));
       return null;
     },
@@ -1756,7 +1857,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
           // Newest first, so each file ends as it was before the first of these turns. The files as they
           // are now are kept in a snapshot first, and one changed after its turn stops it unless forced.
           const turns = [...later].reverse().flatMap((cp) => (cp.from ? [{ from: cp.from, to: cp.to, files: cp.files }] : []));
-          await undo(cwdOf(threadId), `${threadId}/undo-${Date.now().toString(36)}`, turns, force);
+          await undo(cwdOf(threadId), `${threadId}/undo-${Date.now().toString(36)}`, turns, force, store.thread(threadId).access === "full" ? "full" : undefined);
           undone = new Set(later.flatMap((x) => x.files.map((f) => f.path))).size;
         }
         // Claude's memory notes those turns wrote go back too: they live outside the project, where the undo above never
@@ -1812,8 +1913,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         agent: parent.agent,
         status: "idle",
         access: "read",
-        model: parent.model,
-        effort: parent.effort,
+        ...ownRun(parent),
         forkOf: id,
         forkSession: parent.providerSession ?? "",
         sideOf: id,
@@ -2005,7 +2105,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         const first = store.timeline(threadId).find((x) => x.kind === "checkpoint");
         if (first?.kind !== "checkpoint" || !first.from) return { files: [], total: 0 };
         const cwd = cwdOf(threadId);
-        const now = await capture(cwd, `${threadId}/now`);
+        const now = await capture(cwd, `${threadId}/now`, { like: first.from, ...atFull(threadId) });
         return now ? diffOf(cwd, first.from, now, await changes(cwd, first.from, now)) : { files: [], total: 0 };
       }
       // "branch": what a pull request from this branch would carry, from where it left the main branch.
@@ -2013,8 +2113,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         const cwd = cwdOf(threadId);
         const base = await mainBranch(cwd);
         const mb = base ? (await git(cwd, ["merge-base", "HEAD", base])).stdout.trim() : "";
-        const now = await capture(cwd, `${threadId}/now`);
-        return mb && now ? diffOf(cwd, mb, now, await changes(cwd, mb, now)) : { files: [], total: 0 };
+        const now = mb ? await capture(cwd, `${threadId}/now`, { like: mb, ...atFull(threadId) }) : null;
+        return mb && now ? noted(cwd, await diffOf(cwd, mb, now, await changes(cwd, mb, now))) : { files: [], total: 0 };
       }
       // "worktree": what is changed and not committed, against the last commit, for Changes before any turn changed a file:
       // the lines behind the working tree's "+4 −2" (board 4 topic 5), in the view a turn's diff uses. A side chat and a
@@ -2026,8 +2126,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         const cwd = cwdOf(threadId);
         const head = (await git(cwd, ["rev-parse", "--verify", "-q", "HEAD"])).stdout.trim();
         const from = head || (await isRepo(cwd) ? (await run("git", ["hash-object", "-t", "tree", "--stdin"], { cwd, input: "" })).stdout.trim() : "");
-        const now = from ? await capture(cwd, `${threadId}/now`) : null;
-        return from && now ? diffOf(cwd, from, now, await changes(cwd, from, now)) : { files: [], total: 0 };
+        const now = from ? await capture(cwd, `${threadId}/now`, { like: head || undefined, ...atFull(threadId) }) : null;
+        return from && now ? noted(cwd, await diffOf(cwd, from, now, await changes(cwd, from, now))) : { files: [], total: 0 };
       }
       const it = store.item(threadId, itemId);
       if (it.kind !== "checkpoint" || !it.from || !it.to) return { files: [], total: 0 };
@@ -2046,7 +2146,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         await ensureWorktree(threadId);
         // The files as they are now are kept first, so the undo can be taken back too; a file changed
         // after the turn stops it unless forced, since putting the turn back would lose that change.
-        const redo = await undo(cwdOf(threadId), `${threadId}/undo-${it.turn}-${Date.now().toString(36)}`, [{ from: it.from!, to: it.to, files: it.files }], force);
+        const redo = await undo(cwdOf(threadId), `${threadId}/undo-${it.turn}-${Date.now().toString(36)}`, [{ from: it.from!, to: it.to, files: it.files }], force, store.thread(threadId).access === "full" ? "full" : undefined);
         const next = store.putItem(threadId, { ...it, reverted: true, redo });
         store.patchThread(threadId, { toReview: runtime.toReview(threadId) });
         return next;
@@ -2059,7 +2159,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       if (!branch) throw new Error("This session isn't on a branch.");
       const remote = await remoteOf(cwd);
       if (!remote) throw new Error("This project has no remote to push to. Add one with gh repo create, or git remote add.");
-      const r = await run("git", ["push", "-u", remote, branch], { cwd, env, timeout: 120000 });
+      const r = await run("git", ["push", "-u", remote, branch], { cwd, env, timeout: 120000, git: "pressed" });
       if (r.code !== 0) throw new Error(r.stderr.trim().split("\n").pop() || "The push failed.");
       return { branch, remote };
     },
@@ -2105,8 +2205,9 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       const name = branch.trim();
       if (!name || name.startsWith("-") || /[\s~^:?*[\\]|\.\.|@\{/.test(name)) throw new Error("That isn't a name git takes for a branch.");
       const cwd = t.worktree ? t.worktree.path : store.project(t.projectId).path;
-      const r = await run("git", ["switch", ...(create ? ["-c"] : []), name], { cwd, env, timeout: 30000 });
-      if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().split("\n").filter((l) => !/^hint:/.test(l)).pop() || "git couldn't switch branches.");
+      if (!create) await noFilters(cwd, t.access === "full", "Switching branches");
+      const r = await run("git", ["switch", ...(create ? ["-c"] : []), name], { cwd, env, timeout: 30000, git: t.access === "full" ? "full" : undefined });
+      if (r.code !== 0) throw new Error(whyNoSwitch(r.stderr || r.stdout));
       if (t.worktree) store.patchThread(threadId, { worktree: { ...t.worktree, branch: name } });
       else store.putProject({ ...store.project(t.projectId), branch: name });
       return { branch: name };
@@ -2166,7 +2267,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       if (!going.length) throw new Error("Nothing to commit.");
       // Never with no paths: that would add the whole folder.
       if (adding.length) {
-        const add = await git(cwd, ["add", "-A", "--", ...literal(adding)]);
+        const add = await git(cwd, ["add", "-A", "--", ...literal(adding)], "pressed");
         if (add.code !== 0) throw new Error(add.stderr.trim() || "git add failed.");
       }
       // The approved plan's title, or the first line of what you asked, says what the commit is.
@@ -2176,7 +2277,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       const line = (plan?.kind === "proposal" ? plan.title : asked?.kind === "user" ? (asked.shown?.text || asked.text).split("\n")[0] : t.title).trim();
       const subject = message ?? (line.length > 72 ? `${line.slice(0, 71).trimEnd()}…` : line);
       // Hooks and signing can take minutes, and nothing here can answer a prompt. What they say, all of it, is why it failed.
-      const c = await run("git", ["commit", "-m", subject, "--", ...literal(going)], { cwd, env: { ...env, GIT_TERMINAL_PROMPT: "0" }, input: "", timeout: 10 * 60_000 });
+      const c = await run("git", ["commit", "-m", subject, "--", ...literal(going)], { cwd, env: { ...env, GIT_TERMINAL_PROMPT: "0" }, input: "", timeout: 10 * 60_000, git: "pressed" });
       if (c.code !== 0) throw new Error(c.stderr.trim() || c.stdout.trim() || "The commit failed.");
       const sha = (await git(cwd, ["rev-parse", "--short", "HEAD"])).stdout.trim();
       // A turn is committed once all its files are; until then the committed ones wait in `done`,
@@ -2204,6 +2305,18 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       if (provider.startsWith("addon.") && runtime.addons?.get(provider.split(".")[1])?.enabled) void runtime.relink();
       return keyList();
     },
+    // Vault (vault.ts): only the person's presses, here; no agent tool and no other computer reaches these.
+    "vault.list": () => vaultOf().view(),
+    "vault.add": (p) => vaultOf().add(p),
+    "vault.replace": (p) => vaultOf().replace(p),
+    "vault.update": (p) => vaultOf().update(p),
+    "vault.remove": (p) => vaultOf().remove(p),
+    "vault.answer": (p) => vaultOf().answer(p, store.item(store.thread(p.threadId).id, p.itemId)),
+    "vault.login.add": (p) => (vaultOf().logins.add(p), vaultOf().view()),
+    "vault.login.update": (p) => (vaultOf().logins.update(p), vaultOf().view()),
+    "vault.login.remove": (p) => (vaultOf().logins.remove(p), vaultOf().view()),
+    "vault.spot": (p) => vaultOf().spot(p),
+    "vault.startOver": () => vaultOf().startOver(),
     "voucher.redeem": async ({ code }) => {
       const k = code?.trim();
       if (k) {
@@ -2250,6 +2363,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       if (patch.start === null) patch.start = undefined;
       // Home and the sidebar read it as on unless it is false, so only a yes or a no is kept.
       if (patch.carryOn !== undefined && typeof patch.carryOn !== "boolean") throw new Error("Carry on is on or off.");
+      // Bots are shown unless it is false, so only a yes or a no is kept.
+      if (patch.showBots !== undefined && typeof patch.showBots !== "boolean") throw new Error("Bots are shown in the sidebar or not.");
       if (patch.maxActiveSubagents !== undefined && (!Number.isInteger(patch.maxActiveSubagents) || patch.maxActiveSubagents < 1 || patch.maxActiveSubagents > 8)) throw new Error("Parallel subagents must be a whole number from 1 to 8.");
       if (patch.swarmMaxActive !== undefined && (!Number.isInteger(patch.swarmMaxActive) || patch.swarmMaxActive < 1 || patch.swarmMaxActive > 4)) throw new Error("Swarm active processes must be a whole number from 1 to 4.");
       if (patch.swarmHibernateSec !== undefined && (!Number.isInteger(patch.swarmHibernateSec) || patch.swarmHibernateSec < 0 || patch.swarmHibernateSec > 300)) throw new Error("Swarm hibernation delay must be a whole number of seconds from 0 to 300.");
@@ -2269,8 +2384,22 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         if (on === null) patch.appSessionsOn = undefined;
         else if (on !== "mac" && on !== "ask" && !(typeof on === "string" && x.computers?.list().some((c) => c.id === on))) throw new Error("Apps' sessions run on this Mac, on a computer paired with it, or where you say each time.");
       }
+      // Where new sessions run and new bots live by default: a computer that is there now, or this one (null clears it).
+      if (patch.newSessionsOn !== undefined) {
+        const on = patch.newSessionsOn as string | null;
+        if (on === null || on === "") patch.newSessionsOn = undefined;
+        else if (!x.computers?.list().some((c) => c.id === on)) throw new Error("New sessions run on this Mac or on a computer you added.");
+      }
+      if (patch.newBotsOn !== undefined) {
+        const on = patch.newBotsOn as string | null;
+        if (on === null || on === "") patch.newBotsOn = undefined;
+        else if (!(x.servers?.list({}) as RpcResult<"servers.list"> | undefined)?.servers.some((y) => y.id === on)) throw new Error("New bots live on this Mac or on a server you added.");
+      }
+      // The backup every bot has: a model a bot may run on, or none (null or "none" clears it).
+      if (patch.botBackup !== undefined) patch.botBackup = patch.botBackup === null || patch.botBackup === "none" || patch.botBackup === "" ? undefined : botsOf().backup.check(String(patch.botBackup));
       checkScmPatch(patch);
       checkMcpPatch(patch);
+      if (patch.botDefaults !== undefined && patch.botDefaults !== null) patch.botDefaults = checkBotDefaults(patch.botDefaults);
       pairSettings(patch as Record<string, unknown>);
       const settings = store.setSettings(patch);
       if (patch.hosts || patch.trackers) lists.forget();
@@ -2294,7 +2423,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "updates.tool": ({ id }) => updates.updateTool(id),
     "updates.dismiss": ({ key }) => updates.dismiss(key),
 
-    "fs.files": ({ projectId, threadId, query, limit }) => findFiles(threadId ? cwdOf(threadId) : store.project(projectId).path, query, limit),
+    "fs.files": ({ projectId, threadId, query, limit, folders }) => findFiles(threadId ? cwdOf(threadId) : store.project(projectId).path, query, limit, folders === true),
     "fs.tree": ({ projectId, threadId }) => tree(threadId ? cwdOf(threadId) : store.project(projectId).path),
     "fs.read": ({ threadId, path }) => readFile(cwdOf(threadId), path),
     // Only inside the session's folder, with links followed first, so a symlink can't reach out of it.
@@ -2315,13 +2444,13 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       // A pull rewrites the files under any other session working in this folder, as a branch switch would.
       const other = busyIn(cwd, threadId);
       if (other) throw new Error(`"${other.title}" is working in this folder now. Wait for it to finish before pulling.`);
-      const fetchedRes = await run("git", ["fetch", "--prune"], { cwd, env, timeout: 60000 });
+      const fetchedRes = await run("git", ["fetch", "--prune"], { cwd, env, timeout: 60000, git: "pressed" });
       if (fetchedRes.code !== 0) throw new Error(fetchedRes.stderr.trim().split("\n").pop() || "git fetch failed.");
       const before = await gitStatus(cwd);
       let pulled = false;
       if (before.behind > 0) {
         const pullArgs = rebase ? ["pull", "--rebase"] : ["pull", "--ff-only"];
-        const r = await run("git", pullArgs, { cwd, env, timeout: 60000 });
+        const r = await run("git", pullArgs, { cwd, env, timeout: 60000, git: "pressed" });
         if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().split("\n").pop() || "git pull failed.");
         pulled = true;
       }
@@ -2335,15 +2464,18 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       const other = action !== "list" ? busyIn(cwd, threadId) : undefined;
       if (other) throw new Error(`"${other.title}" is working in this folder now. Wait for it to finish before changing the stash.`);
       let output: string | undefined;
+      const full = threadId ? store.thread(threadId).access === "full" : false;
+      if (action !== "list") await noFilters(cwd, full, "The stash");
+      const whose = full ? "full" : undefined;
       if (action === "push") {
         const args = ["stash", "push", "-u", ...(message?.trim() ? ["-m", message.trim()] : [])];
-        const r = await run("git", args, { cwd, env, timeout: 30000 });
+        const r = await run("git", args, { cwd, env, timeout: 30000, git: whose });
         if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().split("\n").pop() || "git stash push failed.");
         output = r.stdout.trim() || undefined;
       } else if (action === "pop") {
         if (ref && !/^stash@\{\d+\}$/.test(ref)) throw new Error("That isn't a valid stash reference.");
         const args = ["stash", "pop", ...(ref ? [ref] : [])];
-        const r = await run("git", args, { cwd, env, timeout: 30000 });
+        const r = await run("git", args, { cwd, env, timeout: 30000, git: whose });
         if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().split("\n").pop() || "git stash pop failed.");
         output = r.stdout.trim() || undefined;
       }
@@ -2418,7 +2550,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       const t = store.thread(threadId);
       if (!t.compare || !t.worktree) throw new Error("That session isn't part of a comparison.");
       const project = store.project(t.projectId);
-      const now = await capture(t.worktree.root ?? t.worktree.path, `${threadId}/keep`);
+      const now = await capture(t.worktree.root ?? t.worktree.path, `${threadId}/keep`, { whose: "pressed" });
       if (!now) throw new Error("Couldn't read that session's changes.");
       const diff = await run("git", ["diff", "--binary", ...PATCH, t.compare.base, now], { cwd: t.worktree.root ?? t.worktree.path, maxBuffer: 256 * 1024 * 1024, timeout: 120000 });
       // Cut short by its limits, what's read would apply as far as it goes and look kept.
@@ -2427,7 +2559,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       const files = (patch.match(/^diff --git /gm) ?? []).length;
       if (!files) throw new Error("That one didn't change anything.");
       const top = (await git(project.path, ["rev-parse", "--show-toplevel"])).stdout.trim() || project.path;
-      const applied = await run("git", ["apply", "--3way", "--whitespace=nowarn", "-"], { cwd: top, input: patch, env });
+      const applied = await run("git", ["apply", "--3way", "--whitespace=nowarn", "-"], { cwd: top, input: patch, env, git: "pressed" });
       if (applied.code !== 0) throw new Error(applied.stderr.trim().split("\n").pop() || "The changes didn't apply to this checkout.");
       // The others are put away, as archiving each would: a turn still running stops, and their shells
       // and servers go. Their worktrees stay until you delete them.
@@ -2687,14 +2819,67 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     // Bots (bots.ts): none where the engine runs without them (headless).
     "bots.create": (p) => botsOf().create(p),
     "bots.update": (p) => botsOf().update(p),
+    "bots.hello": (p) => botsOf().sayHello(p),
+    "bots.makeMain": (p) => botsOf().main.make(p),
+    "bots.answerProposal": (p) => botsOf().main.answer(p),
+    "bots.answerModel": (p) => botsOf().main.answerModel(p),
     "bots.undoJob": (p) => botsOf().undoJob(p),
-    "bots.remove": (p) => botsOf().remove(p),
+    // One that moved to a server is that server's to delete. Once it is gone there, its frozen copy here goes with the same press.
+    "bots.remove": async (p) => {
+      const b = store.bots.find((y) => y.id === p.id && !y.retired);
+      if (b?.lives?.state !== "gone" || !x.servers) return botsOf().remove(p);
+      const on = b.lives;
+      // Its server is in the list no more: nobody is left to ask.
+      if (x.servers.has && !x.servers.has(on.on)) return botsOf().removeCopy(b.id);
+      const there = await Promise.resolve(x.servers.bots({ id: on.on })).catch((e: unknown) => {
+        throw new Error(`${on.name} can't say now whether ${b.name} is still there: ${e instanceof Error ? e.message : String(e)} If ${on.name} is gone for good, forget it in Where bots live.`);
+      });
+      if (there.some((y) => y.id === b.id)) throw new Error(livesWords(b));
+      return botsOf().removeCopy(b.id);
+    },
+    // The person's Bots list (bot-folders.ts): only their presses, here; no agent tool reaches these.
+    "bots.hide": (p) => botsOf().folders.hide(p),
+    "bots.folder.add": (p) => botsOf().folders.add(p),
+    "bots.folder.update": (p) => botsOf().folders.update(p),
+    "bots.folder.order": (p) => botsOf().folders.order(p),
+    "bots.folder.remove": (p) => botsOf().folders.remove(p),
+    "bots.folder.put": (p) => botsOf().folders.put(p),
     "bots.memory": (p) => botsOf().memory(p),
     "bots.forget": (p) => botsOf().forget(p),
     "bots.undoMemory": (p) => botsOf().undoMemory(p),
+    // Its skills, files and the rest of its settings, a copy to share and Import bots (bot-kit.ts): the person's presses.
+    "bots.skills": (p) => botsOf().kit.skills(p),
+    "bots.saveSkill": (p) => botsOf().kit.saveSkill(p),
+    "bots.setSkill": (p) => botsOf().kit.setSkill(p),
+    "bots.undoSkill": (p) => botsOf().kit.undoSkill(p),
+    "bots.removeSkill": (p) => botsOf().kit.removeSkill(p),
+    "bots.giveSkill": (p) => botsOf().kit.giveSkill(p),
+    "bots.foundSkills": (p) => botsOf().kit.foundSkills(p),
+    "bots.takeSkill": (p) => botsOf().kit.takeSkill(p),
+    "bots.lookUp": (p) => botsOf().kit.lookUp(p),
+    "bots.answerSkill": (p) => botsOf().kit.answerSkill(p),
+    "bots.saveMemory": (p) => botsOf().kit.saveMemory(p),
+    "bots.files": (p) => botsOf().kit.files(p),
+    "bots.addFile": (p) => botsOf().kit.addFile(p),
+    "bots.removeFile": (p) => botsOf().kit.removeFile(p),
+    "bots.freshChat": (p) => botsOf().kit.freshChat(p),
+    "bots.share": (p) => botsOf().kit.share(p),
+    "bots.importFound": () => botsOf().kit.importFound(),
+    "bots.importRead": (p) => botsOf().kit.importRead(p),
+    "bots.importFile": (p) => botsOf().kit.importFile(p),
+    "bots.importMake": (p) => botsOf().kit.importMake(p),
     "bots.stopTask": (p) => botsOf().stopTask(p),
     "bots.landing": (p) => botsOf().landing(p),
     "bots.land": (p) => botsOf().land(p),
+    // Plans in bots' own chats, and Stop and Go on for what goes between bots there (bot-plan.ts, bot-asks.ts): only the person's presses, no agent tool.
+    "bots.plan.row": (p) => botsOf().plans.row(p),
+    "bots.plan.facts": (p) => botsOf().plans.facts(p),
+    "bots.plan.start": (p) => botsOf().plans.start(p),
+    "bots.plan.later": (p) => botsOf().plans.later(p),
+    "bots.plan.again": (p) => botsOf().plans.again(p),
+    "bots.plan.toHelper": (p) => botsOf().plans.toHelper(p),
+    "bots.talk.stop": (p) => botsOf().asks.stop(p),
+    "bots.talk.goOn": (p) => botsOf().asks.goOn(p),
     // Group chats (bot-groups.ts): only the person's presses, here; no agent tool reaches these.
     "bots.addRoutine": (p) => botsOf().wakes.addRoutine(p),
     "bots.updateRoutine": (p) => botsOf().wakes.updateRoutine(p),
@@ -2704,6 +2889,32 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "bots.dropWait": (p) => botsOf().wakes.dropWait(p),
     "bots.away": (p) => botsOf().wakes.away(p),
     "bots.endWait": (p) => botsOf().wakes.endWait(p),
+    // What keeps bots in hand (contracts/src/bot-safety.ts), the person's own presses.
+    "bots.pauseAll": async ({ on }) => {
+      const bots = botsOf();
+      if (typeof on !== "boolean") throw new Error("Pause all bots is on or off.");
+      if (on) bots.pause.pause();
+      else bots.pause.resume();
+      // Bots that moved to your servers are paused there too; a server that doesn't answer is named, never passed over.
+      const there = new Map(store.bots.flatMap((b) => (!b.retired && b.lives?.state === "gone" && b.lives.on !== "mac" ? [[b.lives.on, b.lives.name] as const] : [])));
+      const missed = await bots.pause.tellServers(on, [...there].map(([id, name]) => ({ id, name })));
+      if (!on && missed.length) throw new Error(`The bots here go on. ${missed.join(" and ")} didn't answer, so bots there are still paused: Liner tells ${missed.length === 1 ? "it" : "them"} to resume as soon as ${missed.length === 1 ? "it" : "they"} can be reached.`);
+      return bots.pause.state ?? null;
+    },
+    "bots.tryAgain": (p) => botsOf().stuck.again(p),
+    "bots.review": (p) => botsOf().reviews.ask(p),
+    "bots.lookAgain": (p) => botsOf().lookAgain(p),
+    "bots.hold": (p) => botsOf().holds.press(p),
+    "bots.backup": (p) => botsOf().backup.set(p),
+    "bots.backups": (p) => botsOf().backup.choices(p),
+    "bots.testCheck": (p) => botsOf().wakes.test(p),
+    "bots.capAnswer": (p) => botsOf().wakes.capAnswer(p),
+    "bots.selfPause": (p) => botsOf().wakes.selfPause(p),
+    "bots.planShares": ({ id }) => {
+      const b = store.bots.find((y) => y.id === id && !y.retired);
+      if (!b) throw new Error("There's no such bot.");
+      return planShares(store, b, limits.get((/^@([\w.-]+):/.exec(agentNow(b))?.[1] ?? "") as ProviderId));
+    },
     // Your server (contracts/src/servers.ts): the Mac's list, the halves of a move every engine answers, and a server's own.
     "servers.hosts": (p) => serversOf().hosts(p),
     "servers.list": (p) => serversOf().list(p),
@@ -2720,6 +2931,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "servers.retryMove": (p) => serversOf().retryMove(p),
     "servers.keepHere": (p) => serversOf().keepHere(p),
     "servers.takeBack": (p) => serversOf().takeBack(p),
+    "servers.settle": (p) => serversOf().settle(p),
+    "servers.wakeHere": (p) => serversOf().wakeHere(p),
     // A server's folder isn't the person's: Land here is the Mac's, into its own folder of the repository.
     "servers.landHere": (p) => {
       if (x.server ?? x.bots?.server) throw new Error("Land here brings work into your own folder, so it is the Mac's to do.");
@@ -2734,23 +2947,35 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "move.holds": (p) => botsOf().move.holds(p),
     "move.keep": (p) => botsOf().move.keep(p),
     "move.disown": (p) => botsOf().move.disown(p),
+    "move.freeze": (p) => botsOf().move.freeze(p),
+    "move.letGo": (p) => botsOf().move.letGo(p),
+    "move.taken": (p) => botsOf().move.taken(p),
     "server.facts": () => serverOf().facts(),
     "server.bots": () => serverOf().botsNow(),
     "server.restartWhenIdle": () => serverOf().restartWhenIdle(),
-    "botGroups.create": (p) => botsOf().groups.create(p),
-    "botGroups.update": (p) => botsOf().groups.update(p),
-    "botGroups.row": (p) => botsOf().groups.row(p),
-    "botGroups.bringIn": (p) => botsOf().groups.bringIn(p),
-    "botGroups.takeOut": (p) => botsOf().groups.takeOut(p),
-    "botGroups.again": (p) => botsOf().groups.again(p),
-    "botGroups.toHelper": (p) => botsOf().groups.toHelper(p),
-    "botGroups.say": (p) => botsOf().groups.say(p),
-    "botGroups.facts": (p) => botsOf().groups.facts(p),
-    "botGroups.start": (p) => botsOf().groups.start(p),
-    "botGroups.stop": (p) => botsOf().groups.stop(p),
-    "botGroups.goOn": (p) => botsOf().groups.goOn(p),
-    "botGroups.end": (p) => botsOf().groups.end(p),
-    "botGroups.undoEnd": (p) => botsOf().groups.undoEnd(p),
+    "server.setKey": async (p) => {
+      serverOf().setKey(p);
+      // Claude Code bills to its key from then on, as setup does with one added on the Mac, and to its own sign-in again without one.
+      if (p.tool === "claude") await handlers["settings.save"]({ claudeBilling: p.key ? "key" : "plan" });
+      store.emit({ type: "keys", keys: keyList() });
+      // Whether its tool can think now is told by looking at the tool again.
+      void detect();
+      return null;
+    },
+    "botGroups.create": (p) => groupsOf().create(p),
+    "botGroups.update": (p) => groupsOf().update(p),
+    "botGroups.row": (p) => groupsOf().row(p),
+    "botGroups.bringIn": (p) => groupsOf().bringIn(p),
+    "botGroups.takeOut": (p) => groupsOf().takeOut(p),
+    "botGroups.again": (p) => groupsOf().again(p),
+    "botGroups.toHelper": (p) => groupsOf().toHelper(p),
+    "botGroups.say": (p) => groupsOf().say(p),
+    "botGroups.facts": (p) => groupsOf().facts(p),
+    "botGroups.start": (p) => groupsOf().start(p),
+    "botGroups.stop": (p) => groupsOf().stop(p),
+    "botGroups.goOn": (p) => groupsOf().goOn(p),
+    "botGroups.end": (p) => groupsOf().end(p),
+    "botGroups.undoEnd": (p) => groupsOf().undoEnd(p),
   };
 
   /** The branch pull requests go into: origin's default, else main or master. */
@@ -2792,6 +3017,15 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   /** A diff card's files, and how many there are past the ones it holds. */
   async function diffOf(cwd: string, from: string, to: string, files: FileChange[]) {
     return { files: await diffFiles(cwd, from, to, files), total: files.length };
+  }
+  /** What a snapshot for a session at Full is told (checkpoints.ts capture). */
+  function atFull(threadId: string) {
+    return store.thread(threadId).access === "full" ? { whose: "full" as const } : {};
+  }
+  /** That diff with why a file in it may not have changed, where it was measured without the repository's filters. */
+  async function noted(cwd: string, d: Awaited<ReturnType<typeof diffOf>>) {
+    const note = await lookChanged(cwd, d.files.flatMap((f) => (f.status === "modified" ? [f.path] : [])));
+    return { ...d, ...(note ? { note } : {}) };
   }
   /** The Claude sessions a thread holds (its lead's and a sidekick's), each with its account's environment. */
   function claudeSessions(t: Thread) {
@@ -2876,12 +3110,14 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     A bot's chat (Thread.bot) and its home (Project.kind "bot") are the bot's: they go only with it (bots.remove), and the
     chat only talks. What would put the chat away, move it, branch it, rewind it, team it or change what it runs on is
     refused, as is anything that would make a session, a routine or a scan in its home, move or bring one in there, or change
-    that home. Its unread mark and its spending cap stay the person's. A paused bot's chat runs nothing: an answer to its
-    question waits, and its card stays, until the bot is on again.
+    that home. Its unread mark, its pin in the Bots list and its spending cap stay the person's. A paused bot's chat runs nothing: an answer to its
+    question waits, and its card stays, until the bot is on again. While group chats are switched off, a group's chat and its
+    seats run nothing either, whichever way it is asked: what was said there can still be read.
   */
   const BOT_CHAT_REFUSED = new Set(["thread.remove", "thread.move", "thread.side", "thread.rewind", "compare.keep", "precheck.split"]);
   const BOT_CHAT_OWN = new Set(["id", "unread", "spendLimit"]);
-  const BOT_CHAT_RUNS = new Set(["question.answer", "thread.carryOn", "thread.tryAgain"]);
+  const BOT_CHAT_RUNS = new Set(["question.answer", "thread.carryOn", "thread.tryAgain", "thread.sendAnyway"]);
+  const GROUP_CHAT_RUNS = new Set([...BOT_CHAT_RUNS, "thread.send", "thread.queue", "thread.steerAgent", "proposal.answer", "approval.answer", "offer.answer"]);
   const BOT_HOME_REFUSED = new Set(["project.remove", "project.update", "project.relocate", "project.rules.save", "thread.create", "thread.move", "sessions.import", "compare.start", "precheck.split", "routine.save", "memory.add", "memory.forget", "memory.file.write", "worktrees.clean", "git.sync", "git.stash"]);
   for (const method of Object.keys(own)) {
     const h = own[method];
@@ -2895,7 +3131,11 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       if (chat || fork) {
         const words = "A bot's chat goes only with its bot: change the bot on its page.";
         if (fork || BOT_CHAT_REFUSED.has(method) || method.startsWith("swarm.")) throw new Error(words);
-        if (method === "thread.update" && Object.entries(q).some(([k, v]) => v !== undefined && !BOT_CHAT_OWN.has(k))) throw new Error(words);
+        if (method === "thread.update" && Object.entries(q).some(([k, v]) => v !== undefined && !BOT_CHAT_OWN.has(k) && !(k === "pinned" && (chat!.room ?? chat!.seat) === undefined))) throw new Error(words);
+        if (chat && (chat.room ?? chat.seat) !== undefined && !runtime.groupsOn) {
+          if (method === "thread.warm") return null;
+          if (GROUP_CHAT_RUNS.has(method)) throw new Error(GROUPS_OFF);
+        }
         const bot = chat ? store.bots.find((b) => b.id === chat.bot) : undefined;
         if (bot?.paused && !bot.retired && BOT_CHAT_RUNS.has(method)) throw new Error(`${bot.name} is paused. Turn it on on its page to write to it.`);
       }
@@ -2932,7 +3172,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         if (method === "thread.warmNew") return null;
         throw new Error(`${x.computers?.ofProject(q.projectId ?? fork?.projectId)?.name ?? "Another computer"}'s sessions start there: from its terminal, with liner run.`);
       }
-      if (method === "project.remove" && x.computers?.ofProject(q.id)) throw new Error("This project is another computer's sessions. Forget the computer in Settings › Environments to take it away.");
+      if (method === "project.remove" && x.computers?.ofProject(q.id)) throw new Error("This project is another computer's sessions. Forget the computer in Settings › Computers and devices to take it away.");
       return h(p);
     };
   }
@@ -2992,7 +3232,13 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     async call(method: string, params: unknown) {
       const h = Object.hasOwn(handlers, method) ? (handlers as Record<string, (p: unknown) => unknown>)[method] : undefined;
       if (!h) throw new Error(`Unknown method ${method}`);
-      return h(params ?? {});
+      try {
+        return await h(params ?? {});
+      } catch (e) {
+        // What went wrong may quote a value (a command's own words, an address with a password): it is shown and logged without it.
+        if (x.vault && e instanceof Error) e.message = x.vault.hide(e.message);
+        throw e;
+      }
     },
   };
 }

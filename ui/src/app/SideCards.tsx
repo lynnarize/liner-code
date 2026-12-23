@@ -1,12 +1,10 @@
 /*
-  The Code face's own parts of its left tab since lines with live sessions (2026-11-29, the owner's "ok this are good. build
-  it"): a folder's label, which folds and, folded, shows one mark for what waits inside; a session under its folder, as a
-  card while it is live (answered and watched in place) or as a quiet row, its stop on the sidebar's icon axis with no line
-  since sidebar B (2026-12-17); and a working card's plan as one small square a step. Liner Security keeps the shared rows (SideList.tsx); Liner Design's list of designs
-  (design/Drawer.tsx, since 2026-12-02) is drawn with these same parts. Which sessions and folders show, in what order, open or folded, and what a row's stop is, is side-folders.ts;
-  what a session's row says is SessionRow's (Sidebar.tsx), which hands its words, stop and buttons to these.
+  A list's own parts beside the rail: a folder's label, which folds and carries its project's colour in its name; a session's
+  row, 46 high, its title over what is happening with one sign at its end; and the answers a session that asks something offers
+  right there. Code's sessions and Liner Security's scans are both drawn with them. Which sessions and folders show, in what
+  order, open or folded, and what a row's second line says is side-folders.ts; a session's row gathers it (Sidebar.tsx SessionRow).
   Every press target here is a stop of the list's ↑ and ↓ (.lc-sb-stop, SideList.tsx listArrows), in the order they show.
-  Styles: app.css, the block headed "Left tab: lines with live sessions" (class prefix lc-sb-).
+  Styles: app.css, the blocks "The lists beside the rail" (class prefix lc-sb-).
 */
 import { forwardRef, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import type { McpAsk, Thread } from "@contracts";
@@ -15,9 +13,10 @@ import { I } from "./icons";
 import { listArrows } from "./SideList";
 import { tileLetters } from "./letters";
 import { projectTint } from "./project-tint";
-import { stepWords, type Stop } from "./side-folders.ts";
+import { stepWords } from "./side-folders.ts";
 import { answerHeld, useCardAsk, type CardSteps } from "./card-live";
-import { keyPressTooSoon } from "./ask-text";
+import { pressTooSoon } from "./ask-text";
+import { notYet } from "./fresh-press";
 
 /** A working session's plan: one square a step (done, the one running, and those to do), then "Step k of n". */
 export function StepSquares({ steps }: { steps: NonNullable<CardSteps> }) {
@@ -33,19 +32,10 @@ export function StepSquares({ steps }: { steps: NonNullable<CardSteps> }) {
   );
 }
 
-/** A working card's plan on its second line, at the end after its words (the owner, 2026-12-05: every row two lines), not a line of its own under them. */
-export function RowSteps({ steps }: { steps: NonNullable<CardSteps> }) {
-  return (
-    <span className="lc-sb-ln-steps">
-      <StepSquares steps={steps} />
-    </span>
-  );
-}
-
 /*
   An answer pressed from the keyboard, or with the keyboard on the button: once its buttons go (the session moves on and its
-  card has nothing more to answer), the sidebar gives the keyboard a home (Sidebar.tsx): that session's own row, which stays
-  where it is, else the next row, else the Library's. Kept here because the buttons that pressed it are gone by then.
+  card has nothing more to answer), the list gives the keyboard a home (Sidebar.tsx): that session's own row, which stays
+  where it is, else the next row, else the card on top. Kept here because the buttons that pressed it are gone by then.
 */
 let answered: { el: HTMLButtonElement; threadId: string; after: string[] } | null = null;
 /** The press to find the keyboard a home for, once its button has gone or come back after a refusal; null while it's still waiting on the stream. */
@@ -57,15 +47,13 @@ export function takeAnswered() {
 }
 
 /**
-  A card's third line, only when there is something for it: the buttons that answer what it asks, by the cards' gate
-  (card-live.ts: a step, a question asked alone, or a plan's Approve and start and Not this), the first the solid one; or, while it works with a plan, its steps (`plan`: Code's rows draw those at their
-  second line's end instead, RowSteps). With neither, nothing: a press on the card opens the session as always. Its own part,
-  so the timelines are read only for the cards that ask for them.
+  What a session's row offers under its words, only when there is something to answer: the buttons that answer what it asks, by
+  the cards' gate (card-live.ts: a step, a question asked alone, or a plan's Approve and start and Not this), the first the solid
+  one. With nothing to answer, nothing: a press on the row opens the session as always. Its own part, so the timelines are read
+  only for the rows that ask for them.
 */
-export function CardLive({ t, appAsk, working, title, plan = true }: { t: Thread; appAsk?: McpAsk; working: boolean; title: string; plan?: boolean }) {
+export function CardLive({ t, appAsk, title }: { t: Thread; appAsk?: McpAsk; title: string }) {
   const ask = useCardAsk(t, appAsk);
-  // Its plan's steps come on the thread (the engine counts them), so a working card reads no timeline.
-  const steps = working && plan ? (t.steps ?? null) : null;
   // A press is on its way: the buttons wait for it, and the card's own state takes over once it lands.
   const [sending, setSending] = useState(false);
   // When the ask under the buttons came into view: they are keyed by label, so the keyboard stays on them as the next one swaps in.
@@ -88,8 +76,8 @@ export function CardLive({ t, appAsk, working, title, plan = true }: { t: Thread
             // A held key clicks again on every repeat: only the first press answers.
             onKeyDown={(e) => e.repeat && (e.key === "Enter" || e.key === " ") && e.preventDefault()}
             onClick={(e) => {
-              // A key pressed as this ask came was meant for the one before it (ask-text.ts keyPressTooSoon).
-              if (keyPressTooSoon(e.detail, Date.now(), shown.current.at)) return;
+              // A key pressed as this ask came was meant for the one before it (ask-text.ts pressTooSoon).
+              if (pressTooSoon(e.detail, Date.now(), shown.current.at)) return notYet(e.currentTarget);
               const el = e.currentTarget;
               // From the keyboard (a click with no pointer) or with the keyboard on it: remember where its row stood among the others.
               if (e.detail === 0 || document.activeElement === el) {
@@ -106,13 +94,6 @@ export function CardLive({ t, appAsk, working, title, plan = true }: { t: Thread
         ))}
       </div>
     );
-  if (working && steps && steps.total > 0)
-    return (
-      // Its plan sits as a second line does, straight under the words (app.css .lc-sb-go[data-k="steps"]).
-      <div className="lc-sb-go" data-k="steps">
-        <StepSquares steps={steps} />
-      </div>
-    );
   return null;
 }
 
@@ -121,27 +102,20 @@ type Pick = HTMLAttributes<HTMLDivElement>;
 const keysThen = (pick?: Pick) => (e: KeyboardEvent<HTMLDivElement>) => (pick?.onKeyDown?.(e), listArrows(e));
 
 type LineProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
-  /** A card (live) or a quiet row: side-folders.ts rowShape. */
-  shape: "card" | "quiet";
-  /** What stands on the line in the gutter (side-folders.ts stopOf), and the state mark when that is a mark. */
-  stop: Stop;
-  mark?: ReactNode;
+  /** It works, waits on you or has news: its title at medium weight and in full ink. A finished one steps back. */
+  live?: boolean;
   title: ReactNode;
-  /** The second line's words, when the row has one, and their tone (a card's state colour). */
+  /** What is happening, and its tone where it asks something of you or went wrong. */
   words?: string;
-  /** A quiet row's second line as its facts instead of words (who runs it, where, its pull request: Sidebar.tsx RowFacts). */
-  facts?: ReactNode;
   tone?: string;
-  /** At the second line's end, where no folder over the row names its project (grouped by status): the project's tile or name. */
+  /** At the second line's end, where no folder over the row names its project (Liner Security's flat list). */
   where?: ReactNode;
-  /** A working card's plan at its second line's end, after its words (RowSteps), so the card stays two lines as it works. */
-  steps?: ReactNode;
-  /** A card's third line (CardLive), when there is one. */
+  /** The one sign at the row's end, level with its middle: the face of the bot that is on it, or its state (SideList.tsx SideSign). */
+  sign?: ReactNode;
+  /** Under the two lines, only while it asks something that can be answered here (CardLive). */
   third?: ReactNode;
-  /** Who works in it, at the row's end and level with its two lines (Sidebar.tsx Who): a bot's face or the tool's logo. The ··· takes its place while you point at the row. */
-  end?: ReactNode;
   current?: boolean;
-  /** The ··· that takes the title's end while you point at the row or the keyboard is on it. */
+  /** The ··· (or a row's one button), in the sign's place while you point at the row or the keyboard is on it. */
   acts?: ReactNode;
   /** The part that opens it: the session's own control (role, tabIndex, onClick, onKeyDown). */
   pick?: Pick;
@@ -149,58 +123,48 @@ type LineProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
 };
 
 /**
-  A session under its folder, in one of two shapes that share one part, so a session that turns from live to quiet keeps
-  its row and the keyboard on it. Its stop sits on the sidebar's icon axis, where the bots' faces and the folders' icons sit,
-  level with the middle of its two lines (inside the pick, so a press on it opens the session); no line runs down a folder
-  since sidebar B (2026-12-17), so nothing is indented and every title starts on one text column. A card's third line sits
-  outside the pick, so its buttons are never inside another control; a press anywhere else on the row, its padding or beside
-  its buttons, opens it as a press on its words does (the pick opens its own presses, and a button keeps its).
+  A session's row: two lines and one sign at its end, whatever its state, so a session that starts or stops keeps its row and
+  the keyboard on it. The sign, the row's button under the pointer and the shortcut while ⌘ is held (app.css [data-jump]) take
+  turns in one square at the end, so none of them moves the words. The answers under it sit outside the pick, so its buttons are
+  never inside another control; a press anywhere else on the row opens it as a press on its words does (the pick opens its own
+  presses, and a button keeps its).
 */
-export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ shape, stop, mark, title, words, facts, tone, where, steps, third, end, current, acts, pick, children, className, ...rest }, ref) {
-  const two = facts !== undefined || words !== undefined;
+export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ live, title, words, tone, where, sign, third, current, acts, pick, children, className, ...rest }, ref) {
   return (
-    <div ref={ref} {...rest} className={cx("lc-sb-ln", className)} data-shape={shape} data-stop={stop} data-two={two || undefined} data-end={end !== undefined || undefined} data-current={current || undefined} onClick={(e: MouseEvent<HTMLDivElement>) => !(e.target as HTMLElement).closest("button, input, a, .lc-sb-ln-p") && pick?.onClick?.(e)}>
+    <div ref={ref} {...rest} className={cx("lc-sb-ln", className)} data-live={live || undefined} data-current={current || undefined} onClick={(e: MouseEvent<HTMLDivElement>) => !(e.target as HTMLElement).closest("button, input, a, .lc-sb-ln-p") && pick?.onClick?.(e)}>
       <div {...pick} className={cx("lc-sb-ln-p lc-sb-stop", pick?.className)} onKeyDown={keysThen(pick)}>
-        <span className="lc-sb-nd">
-          <span className="lc-sb-nd-s">{stop === "mark" ? mark : <i className="lc-sb-st" data-k={stop} />}</span>
-        </span>
         <span className="lc-sb-ln-t">{title}</span>
-        {two && (
-          <span className="lc-sb-ln-s">
-            {facts !== undefined ? (
-              <span className="lc-sb-ln-f">{facts}</span>
-            ) : (
-              // Drawn anew when it says something else, so the new words fade in where the old were (as a row's do).
-              <span key={words} className="lc-sb-ln-w" data-tone={tone}>
-                {words}
-              </span>
-            )}
-            {steps}
-            {where}
+        <span className="lc-sb-ln-s">
+          {/* Drawn anew when it says something else, so the new words fade in where the old were. */}
+          <span key={words} className="lc-sb-ln-w" data-tone={tone}>
+            {words}
           </span>
-        )}
+          {where}
+        </span>
       </div>
-      {third}
-      {end !== undefined && <span className="lc-sb-ln-end">{end}</span>}
+      <span className="lc-sb-ln-end">{sign}</span>
       {acts && <span className="lc-sb-ln-acts">{acts}</span>}
+      {third}
       {children}
     </div>
   );
 });
 
 /**
-  A folder's label: its mark on the sidebar's icon axis (the folder icon in the project's colour, open or shut as the folder is,
-  or its initials), its name on the rows' text column, and folded, the one mark for what waits inside (side-folders.ts
-  foldedMark); a small chevron at its end, down while open, right while folded (sidebar B, 2026-12-17).
-  Pointed at or focused, its buttons (··· and +, a group's remove) take the room before the chevron, and they stay in the tab
-  order while hidden. Open, its sessions follow on the line (`children`); `what` names them in its tip (Liner Design's are designs).
+  A folder's label: a project's name in the project's own colour (`tint`), a group's, Pinned's or No project's in grey, and before it
+  the mark you picked in Look, if you picked one (`tile`). A press folds it; folded, it shows one sign for what waits inside
+  (side-folders.ts foldedMark) and a small chevron at its end. Pointed at or focused, its buttons take the end (a project's +, a
+  group's remove, the ···), and they stay in the tab order while hidden. Open, its sessions follow (`children`); `what` names
+  them in its tip.
 */
-export function FolderLabel({ name, label, tile, mark, open, onToggle, actions, onContextMenu, what = "sessions", children, ...rest }: Omit<HTMLAttributes<HTMLElement>, "children" | "onToggle" | "onContextMenu"> & {
+export function FolderLabel({ name, label, tile, tint, mark, open, onToggle, actions, onContextMenu, what = "sessions", children, ...rest }: Omit<HTMLAttributes<HTMLElement>, "children" | "onToggle" | "onContextMenu"> & {
   name: string;
   /** What a screen reader hears for the label: its name, how many sessions it holds and what waits in it. */
   label: string;
-  tile: ReactNode;
-  /** Folded, the 12px state mark for what waits inside, if anything does. */
+  tile?: ReactNode;
+  /** The project's colour (project-tint.ts), for its name. */
+  tint?: string;
+  /** Folded, the sign for what waits inside, if anything does. */
   mark?: ReactNode;
   open: boolean;
   onToggle: () => void;
@@ -212,13 +176,11 @@ export function FolderLabel({ name, label, tile, mark, open, onToggle, actions, 
   return (
     <section {...rest} className="lc-sb-fd" aria-label={name} data-open={open || undefined}>
       <div className="lc-sb-fd-h" onContextMenu={onContextMenu}>
-        <button type="button" className="lc-sb-fd-b lc-sb-stop l-focus" aria-expanded={open} aria-label={label} title={open ? `Fold its ${what}` : `Show its ${what}`} onClick={onToggle} onKeyDown={listArrows}>
-          <span className="lc-sb-fd-tile">{tile}</span>
+        <button type="button" className="lc-sb-fd-b lc-sb-stop l-focus" data-tint={tint ? "" : undefined} style={tint ? ({ "--lc-tile": tint } as CSSProperties) : undefined} aria-expanded={open} aria-label={label} title={open ? `Fold its ${what}` : `Show its ${what}`} onClick={onToggle} onKeyDown={listArrows}>
+          {tile && <span className="lc-sb-fd-tile">{tile}</span>}
           <span className="lc-sb-fd-n">{name}</span>
           {!open && mark && <span className="lc-sb-fd-mk">{mark}</span>}
-          {/* The room its buttons take while you point at the label; nothing is written in it. */}
-          <span className="lc-sb-fd-at" aria-hidden />
-          <I.chevR size={10} />
+          {!open && <I.chevR size={12} />}
         </button>
         {actions && <span className="lc-sb-fd-acts">{actions}</span>}
       </div>
@@ -230,8 +192,8 @@ export function FolderLabel({ name, label, tile, mark, open, onToggle, actions, 
 /**
   A project's tile in the sidebar and its hover card, as the session's header and Home draw it (.lc-crumb-tile): its letters
   (letters.ts tileLetters) in white on the project's own colour (project-tint.ts projectTint, from its id), so one project
-  never shows two colours; a grey one with its letters for a design, and with a dash for no project. Where the sidebar asks for
-  the folder icon instead (its default since sidebar B), the icon takes the project's colour, and an open folder's label shows it open.
+  never shows two colours; a grey one with its letters for a design, and with a dash for no project. Where Look asks for
+  the folder icon instead, the icon takes the project's colour, and an open folder's label shows it open.
 */
 export function ProjectTile({ id, name, neutral }: { id?: string; name: string; neutral?: boolean }) {
   return (

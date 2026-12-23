@@ -1,26 +1,33 @@
 /*
   What the Library page (LibraryPage.tsx) decides, with no React and no alias imports, so plain Node can test it
   (engine/test/library-ui.test.ts): which things a tab, a project and the search leave, the words for an empty pick and for
-  when a thing was made, its state word, the actions its header offers, and the sidebar's places in each face.
+  when a thing was made, its state word, and the actions its header offers.
 */
 import type { LibraryItem, LibraryKind } from "../../../contracts/src/library.ts";
 
 export type Tab = "all" | LibraryKind;
-/** The tabs, in their order. */
+/** The kinds, in their order: the menu at the tabs' end. */
 export const TABS: { id: Tab; label: string }[] = [
-  { id: "all", label: "All" },
+  { id: "all", label: "All kinds" },
   { id: "app", label: "Apps" },
   { id: "page", label: "Pages" },
   { id: "design", label: "Designs" },
   { id: "document", label: "Documents" },
   { id: "picture", label: "Pictures" },
 ];
+/** The Library's two halves: what your agents made, and the add-ons they or you added to Liner Code. */
+export type Part = "made" | "addons";
+/** The halves as the page's tabs, each with how many it holds ("Made by agents 12"); none is said by the page, not by a 0. */
+export const partTabs = (made: number, addons: number): { id: Part; label: string }[] => [
+  { id: "made", label: made ? `Made by agents ${made}` : "Made by agents" },
+  { id: "addons", label: addons ? `Add-ons ${addons}` : "Add-ons" },
+];
 /** A kind as one word, under a thing's name. */
 export const KIND_WORD: Record<LibraryKind, string> = { app: "App", page: "Page", design: "Design", document: "Document", picture: "Picture" };
 
 /** How many stand on plates; the rest are rows. */
 export const ON_PLATES = 3;
-/** The tabs, the search and the project filter show only once there is more than this. */
+/** The search and the menus of kinds and projects show only once there is more than this. */
 export const TOOLS_FROM = 3;
 /** With this many things or fewer, "Try asking for" shows its three ideas under them. */
 export const IDEAS_UP_TO = 4;
@@ -30,10 +37,10 @@ export const MOST_FRAMES = 6;
 export const toolsShown = (all: readonly LibraryItem[]) => all.length > TOOLS_FROM;
 export const ideasShown = (all: readonly LibraryItem[]) => all.length <= IDEAS_UP_TO;
 
-/** What a tab, a project and the search leave, in the list's order. The search reads the name, the project's name and the kind's word. */
-export function pick(all: readonly LibraryItem[], o: { tab: Tab; project: string | null; q: string; projectName: (id: string) => string }): LibraryItem[] {
+/** What a tab, a project and the search leave, in the list's order. The search reads the name, the project's name, the kind's word and the bot that made it. */
+export function pick(all: readonly LibraryItem[], o: { tab: Tab; project: string | null; q: string; projectName: (id: string) => string; botName?: (id: string | undefined) => string | undefined }): LibraryItem[] {
   const q = o.q.trim().toLowerCase();
-  return all.filter((t) => (o.tab === "all" || t.kind === o.tab) && (!o.project || t.projectId === o.project) && (!q || `${t.name} ${o.projectName(t.projectId)} ${KIND_WORD[t.kind]}`.toLowerCase().includes(q)));
+  return all.filter((t) => (o.tab === "all" || t.kind === o.tab) && (!o.project || t.projectId === o.project) && (!q || `${t.name} ${o.projectName(t.projectId)} ${KIND_WORD[t.kind]} ${o.botName?.(t.botId) ?? ""}`.toLowerCase().includes(q)));
 }
 /** The first few on plates, the rest as rows. */
 export const split = <T>(found: readonly T[]) => ({ plates: found.slice(0, ON_PLATES), rows: found.slice(ON_PLATES) });
@@ -71,9 +78,9 @@ export function whenWords(at: number, now = Date.now()): string {
   return d.toLocaleDateString("en-GB", d.getFullYear() === today.getFullYear() ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" });
 }
 
-/** How many things are new to you: the sidebar's quiet "2 new". */
+/** How many things are new to you: the small dot on the rail's Library, and its name's "2 new". */
 export const freshCount = (all: readonly LibraryItem[]) => all.reduce((n, t) => n + (t.fresh ? 1 : 0), 0);
-/** The sidebar's count in words, or nothing when none is new. */
+/** That count in words, or nothing when none is new. */
 export const newWords = (n: number) => (n > 0 ? `${n} new` : "");
 
 /** A thing's one state, as a plain coloured word after its name: Changing while its session works on it, Needs you while that session waits for you, Running for an app that runs, New until you open it. */
@@ -116,7 +123,7 @@ export function actionsOf(t: LibraryItem): Action[] {
 export const ACTION_WORD: Record<Action, string> = { start: "Start", stop: "Stop", browser: "Open in browser", open: "Open", design: "Open in Liner Design" };
 
 /** The grey words after an opened thing's name: an app's state, else what it is, where and when. */
-export function headWords(t: LibraryItem, projectName: string, now = Date.now(), here = "this computer"): string {
+export function headWords(t: LibraryItem, projectName: string, now = Date.now(), here = "this computer", bot?: string): string {
   if (t.kind === "app") {
     const s = t.app?.state;
     if (s === "running") return `Running on ${here}`;
@@ -124,10 +131,14 @@ export function headWords(t: LibraryItem, projectName: string, now = Date.now(),
     if (t.app?.ended) return `Stopped: ${t.app.ended}`;
     return t.shot ? "Stopped. This is how it last looked." : "Stopped";
   }
-  return `${KIND_WORD[t.kind]} · ${projectName} · ${whenWords(t.at, now)}`;
+  return `${KIND_WORD[t.kind]}${bot ? ` by ${bot}` : ""} · ${projectName} · ${whenWords(t.at, now)}`;
 }
-/** A plate's line under the name: "Document · 1 hour ago". */
-export const plateWords = (t: LibraryItem, now = Date.now()) => `${KIND_WORD[t.kind]} · ${whenWords(t.at, now)}`;
+/**
+  A plate's line under the name: who made it when a bot did, else what it is (which its picture shows as well), then where and
+  when: "Pilot · foreshore · 1 hour ago", "Document · foreshore · 1 hour ago". A row's has room for both, and its project at its end.
+*/
+export const plateWords = (t: LibraryItem, projectName: string, bot: string | undefined, now = Date.now()) => `${bot ?? KIND_WORD[t.kind]} · ${projectName} · ${whenWords(t.at, now)}`;
+export const rowSub = (t: LibraryItem, bot: string | undefined, now = Date.now()) => [bot, KIND_WORD[t.kind], whenWords(t.at, now)].filter(Boolean).join(" · ");
 /** The session a change goes to: the one that made it, unless it is gone or archived, when the engine starts a new one (library.ts change). */
 export const makerOf = (t: LibraryItem) => (t.from && !t.from.archived ? t.from : undefined);
 /** The line under the box: where a change goes. */
@@ -183,15 +194,3 @@ export const framed = (order: readonly string[], inView: ReadonlySet<string>, mo
 */
 export const ownPort = (app: NonNullable<LibraryItem["app"]>) => app.own === true;
 export const wantsShot = (t: LibraryItem, taken: ReadonlySet<string>) => t.kind === "app" && t.app?.state === "running" && Boolean(t.app.url) && ownPort(t.app) && !taken.has(t.id);
-
-/**
-  The places under the face's first row, top to bottom. Code: the Library, Add-ons, Routines while on. Liner Design: its own
-  Library of designs (the face's first page) and Add-ons; ⌘⇧O still opens the whole Library from there. Liner Security: the
-  Library alone, over its own pages.
-*/
-export type Place = "library" | "designs" | "addons" | "routines";
-export function placesOf(face: string, routinesOn: boolean): Place[] {
-  if (face === "security") return ["library"];
-  if (face === "design") return ["designs", "addons", ...(routinesOn ? (["routines"] as const) : [])];
-  return ["library", "addons", ...(routinesOn ? (["routines"] as const) : [])];
-}

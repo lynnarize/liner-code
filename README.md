@@ -108,7 +108,7 @@ attribute on the app it installs. The published betas are signed ad hoc and carr
 ID, so an update is checked for a signature that still holds and is not pinned to a developer. A
 copy a developer has signed takes an update only from that same Team ID. Windows doesn't update
 itself yet: run the next setup, which puts the new version in place of the old one. Settings ›
-About and updates starts on Automatically, and can be Just tell me or Off. The checks are written out under
+About and upkeep starts on Automatically, and can be Just tell me or Off. The checks are written out under
 [Updates](#updates).
 
 On Windows the Terminal is PowerShell, without full-screen programs for now. Building it from a
@@ -158,7 +158,7 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
     </td>
     <td width="33%" valign="top">
       <b>Bots</b><br>
-      <sub>A name, one job, a memory and a chat that never ends. Ask it for work; it starts the session and tells you how it went. Or put up to six bots in a group chat, each doing its own job.</sub>
+      <sub>A name, one job, a memory and a chat that never ends. Ask it for work; it starts the session and tells you how it went.</sub>
     </td>
     <td width="33%" valign="top"></td>
   </tr>
@@ -200,6 +200,12 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   tool's process in memory. For Claude, Anthropic asks apps built on its Agent SDK to use an API key (see its
   [terms](https://code.claude.com/docs/en/legal-and-compliance)), so Settings › Agent tools lets Claude
   Code bill to your Anthropic key.
+- **Secrets in Vault** (Settings › Vault) stay on this Mac: Liner Code sends them nowhere, and a bot you move to
+  your server goes without them. A session you allow gets one by name, in the environment of the commands it runs
+  (Claude Code, Codex, OpenCode and Hermes). Liner Code hides the value in chats, saved chats, exports and its log,
+  but a command an agent runs can read it, and what a command prints goes to that tool's model.
+  A login kept there is typed into its own site's page in the Browser, each time after you press Fill, and goes
+  nowhere else from Liner Code.
 - **A voucher** (Settings › Agent tools › Voucher) is the one model that runs through Liner Code's
   site: DeepSeek V4.1 Flash, on the site's OpenCode Go plan, under Promo in the model picker.
   Redeeming it sends only the code to linercode.dev, which says whether it's good; the code is then
@@ -231,8 +237,8 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   last one closes. Its model traffic goes to its providers as before.
 - **Pull requests and issues come through your own sign-ins.** Inbox reads each GitHub project's
   through `gh` in its folder (`gh pr list`, `gh pr view`, `gh issue list`, `gh issue view`, and
-  `gh api user` to tell which are yours), each list kept for the refresh Settings › Source control &
-  issues sets (two minutes unless you change it). Opening a pull request also reads its checks
+  `gh api user` to tell which are yours), each list kept for the refresh Settings › Projects and
+  git sets (two minutes unless you change it). Opening a pull request also reads its checks
   (`gh pr checks`) and its comments (`gh pr view --json comments`, `gh issue view --json comments`,
   or Linear's), and a failing check's log (`gh run view --log-failed`) only when you press Fix in a
   session. Once you've opened Inbox on this Mac (or the Pull requests page of an earlier version: it
@@ -244,10 +250,10 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   `gh pr comment` or `gh issue comment` (or Linear's `commentCreate` with your key), Approve,
   Request changes and a review's Comment use `gh pr review`, each as you, with the words sent on
   stdin. Open on GitHub and Open on Linear open the page in your browser, and Merge asks you first.
-  Settings › Source control &
-  issues asks each tool it finds (git, gh, glab, az, fj or tea, Cursor's `origin`) for its version
+  Settings › Projects and
+  git asks each tool it finds (git, gh, glab, az, fj or tea, Cursor's `origin`) for its version
   and whether it's signed in; only names come back, never a token.
-- **Linear, once you add its key.** A Linear key you add in Settings › Source control & issues is
+- **Linear, once you add its key.** A Linear key you add in Settings › Projects and git is
   sealed in the keychain with the others and goes to api.linear.app and nowhere else: once when you
   add it, to check it, then whenever Linear's issues are listed or opened while its switch is on,
   and when you post a comment on one.
@@ -259,7 +265,7 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   this Mac it fetches it from your `origin` (`git fetch origin pull/<n>/head`: objects only, no
   branch, no checkout). Its summary goes on the pull request or issue (`gh pr comment`, `gh issue
   comment`) only when you press Comment and then press it again. Scan new pull requests is off
-  until you turn it on in Settings › Source control & issues; then, while a window is open and no
+  until you turn it on in Settings › Projects and git; then, while a window is open and no
   more often than every five minutes, it lists your projects' open pull requests, asks `gh pr view`
   for the head commit of those that changed (fifty at most a look), and scans one that's new or has
   new commits: one at a time, never a draft, at most ten a day.
@@ -272,7 +278,7 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   alerts through your `gh` sign-in (`gh api repos/<repo>/dependabot/alerts` and
   `/code-scanning/alerts`), only when you press it.
 - **Liner MCP lets apps outside Liner Code in, when you say so.** Nothing is let in until you turn
-  on Let other apps in (Settings › Liner MCP). Then a terminal agent reaches it on
+  on Let other apps in (Settings › MCP and add-ons). Then a terminal agent reaches it on
   stdio through `~/.liner-code/outside.json`, and other apps through a listener of its own on
   127.0.0.1 (port 7318, or a free one), which takes only a key you made for that app (shown once,
   kept only as a hash, good for 30 days, revoked in one press) or a sign-in you allowed on a card in
@@ -296,7 +302,7 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   you made, or a computer you paired (with its key), can download it from your Liner MCP listener
   under `/computers/v1/package/`: the app's own code, the same version as yours, and nothing else.
 - **Another computer reports here only if you pair it.** A computer that runs Liner Code headless
-  (a bot's own computer, Settings › Environments) pairs once with a code made here, which works once
+  (a bot's own computer, Settings › Computers and devices) pairs once with a code made here, which works once
   for 10 minutes, through Liner MCP's listener and the way in you picked (under `/computers/v1`).
   From then on it starts every call; this Mac never connects to it. It sends here its sessions as
   they stand, their timelines (its agents' words, steps, asks and changes), what it says of itself
@@ -309,12 +315,12 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   those keys on its own disk (readable only by its user, not encrypted), so it works while this Mac
   is off. Forget takes its key back at once and removes what it sent. Apps you let in through Liner
   MCP don't see that computer's sessions, except one you let them start there: with Settings ›
-  Environments set to run apps' sessions on that computer (or to ask you each time, in the app's own
+  Computers and devices set to run apps' sessions on that computer (or to ask you each time, in the app's own
   chat, and you say that computer), an app's new session is sent there, never
   run on this Mac, as a start that carries its message, the project's repository address (an https
   or ssh origin, with any password in it taken out; never a folder on this Mac), the project
   folder's name and the model the app named.
-- **Liner Code runs `ssh` to a server only when you add it as an environment.** Add an environment ›
+- **Liner Code runs `ssh` to a server only when you add it as a computer.** Add a computer ›
   Over SSH lists the `Host` names in your `~/.ssh/config` (it reads that file and the files it
   Includes, never a key or `known_hosts`) and runs your own `ssh` to the one you pick, signing in
   with what your SSH already uses: never a password, and never a host key accepted for you (an
@@ -329,7 +335,7 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   A session you start there from Home sends its words, the project's repository address (passwords
   taken out) and its folder's name, never its files. Forgetting that server runs one more `ssh`
   there, which removes what Liner Code set up to start it and stops it.
-- **Ping an app, if you set it up.** Give an https address under Settings › Liner MCP › Ping an
+- **Ping an app, if you set it up.** Give an https address under Settings › MCP and add-ons › Ping an
   app when a session needs you, and whenever a session starts waiting on you Liner Code posts one line there: that a session
   needs you, its title, and "Liner Code", with your secret as a bearer token if you gave one (kept in
   the keychain). Nothing of the session's code or words goes with it. It goes whether or not apps
@@ -351,11 +357,11 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   model of another maker than the ones that wrote it whenever one is ready. So with Claude Code and
   Codex both here, diffs Claude writes also go to OpenAI through Codex, billed to that account. A
   pair's sidekick can be another maker's model too, and then its briefs and what it reads go to
-  that maker. Turn the Reviewer off in Settings › Fusion and review, or for one session from its
+  that maker. Turn the Reviewer off in Settings › Agents and modes, or for one session from its
   word in the session's bar.
-- **Bots run on your own Claude Code or Codex, on your plan.** A bot's chat and the work it starts are
-  ordinary turns of the tool you picked for it, billed as any session is, and no new request goes
-  anywhere. A bot starts sessions by itself when you ask it for work: one at a time, each in a copy of
+- **Bots run on your own Claude Code, Codex, OpenCode or API endpoint, on your plan or key.** A bot's chat and
+  the work it starts are ordinary turns of the tool or endpoint you picked for it, billed as any session is, and
+  no new request goes anywhere. A bot starts sessions by itself when you ask it for work: one at a time, each in a copy of
   the project of its own (a git worktree). A project with no commits can't have a copy: a bot set to
   Only reads works in the folder as it is, as it changes nothing, and one that may change files asks
   you first and waits while another session works there. Its job and its memory are kept by Liner
@@ -369,15 +375,32 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   changed a submodule. A bot can't change its own job or forget a line unless you asked in its chat,
   it never keeps a line that looks like a key or a password, and apps outside Liner Code can't see or
   reach its chat; they can read and stop its work, but not write to it or answer it.
-- **A group chat is up to six bots, and a helper if you want one.** Pick them on New's With bots: the
-  first leads and answers with a plan card, one row for each bot, and nothing starts until you press
-  Start. Each bot's piece is an ordinary session in a copy of its own, at that bot's own limit, after
-  the work of its own job. The helper is a plain session on the lead's model, with no name, memory or
-  job. Results come back into the group chat, and you press Land. Bots can ask each other in words and
-  answer in the group, at most four hand-ons in a row; you can write to one bot alone with @. The group
-  chat and the bots' places in it only talk: they can't start work, land, or change a bot's job or
-  memory. Stop all work holds everything at once; after 20 messages between bots it stops by itself and
-  asks you. Take a bot out or bring one in from the name at the top.
+  A new bot says hello when you make it, which is one short turn on your plan or key; nothing else starts that
+  by itself. A bot asks you before it uses a stronger model than its usual one, unless you said it
+  needn't, and your main bot, or another you switch that on for, can suggest other bots but never make one:
+  only your press does. A bot can look up older words of its own chat and notes, never another bot's chat,
+  and only when you write to it or a routine of it runs; a turn that looked something up writes to no other bot.
+  What it finds goes to its model's service as the rest of its chat does; you can switch that off.
+- **A bot's skills and files are yours, on this Mac.** A skill is a way of working you wrote, or one the bot
+  offered whose whole text you read and saved: a bot can never save one itself. Files you give a bot are
+  copied into Liner Code's folder, and its work gets copies of those it needs. Like its job, what a bot reads
+  of them goes to its model's service. A project's own skills are listed for a bot only once you trusted that
+  folder, each off, and one you switch on is a copy of the words you were shown. Share a copy writes a bot's
+  face, name, job, skills and routines to a file, with those of its files you tick and no others, and never its
+  memory, chats or keys; folders of this Mac and your name are taken out of its words. A ticked file goes as it
+  is, and one that holds a key stops the copy. Import bots reads Hermes' folder, Claude Code's agent files or a file you choose only when you ask,
+  shows you all of it first, leaves out lines and text files that hold a key, and brings every routine in
+  switched off. A PDF or a picture can't be looked into for keys, and the review says so.
+  None of this sends a request anywhere. Import bots › Another computer of yours moves bots here from your own
+  server, over the same ssh as the point on your own server says, and only once you open it.
+- **Your bots can work together, and you see all of it.** A bot can write to another of your bots, at
+  most four hand-ons in a row: the other answers in its own chat, and both chats show what was said. A
+  message is one bot's words, never yours: it can't change the other's job, limit or memory, and the
+  most it can lead to is one piece of work a message, at the asked bot's own limit. For a bigger job a
+  bot shows a plan in its own chat, who does what, and nothing starts until you press Start. Each part
+  is an ordinary session in a copy of its own, and you press Land. In a project with no commits the
+  card says the work goes in the folder itself before you press. Stop holds it all; after 20 messages (10 or 40, as you set it)
+  between bots it stops by itself until you press Go on. No new request goes anywhere.
 - **A bot wakes by itself only for a routine you added, or a wait it set.** A bot can only offer a
   routine, as a card; it runs only once you press Add, as one ordinary turn of its tool in its own chat,
   on your plan. A check is the command the card showed, run by Liner Code every few minutes with no
@@ -386,19 +409,34 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   A wait is woken by a small script in `~/.liner-code/wakes` that posts to the engine on 127.0.0.1
   with that wait's own key, kept in a file only you can read; it wakes that one wait once. Nothing
   new goes over the network.
-- **Bots can live on your own server, over your own SSH.** Where bots live › Add a server runs your
-  own `ssh` to a `Host` in your `~/.ssh/config`, as Add an environment does (never a password, never a
+- **A bot's backup model sends its chat to that model's maker while it is in use.** You pick one on the
+  bot's page, or for every bot; none is set until you do. When the bot's own plan is at 90%, or its tool
+  says it is used up, its chat and new work go on with the backup, with the conversation so far, and the
+  chat says so. It goes back when the plan resets. It never gets more access than before, and never
+  switches because a sign-in was lost: that still asks you. Pause all bots (⌥⌘P) stops every bot until you
+  resume, also after a restart, and asks your servers' bots to pause too; one it can't reach is named.
+- **Bots can live on your own server, over your own SSH.** Where bots live › Add a server (or
+  Settings › Computers and devices › Add a computer, for bots or for both) runs your own `ssh` to a `Host` in your `~/.ssh/config`, as Add a computer does (never a password, never a
   host key accepted for you). It sends this Liner Code's server package there, installs it with npm
   there (which fetches its packages from registry.npmjs.org), and starts the same engine as a service
   of your user, listening on 127.0.0.1 and on a socket in a folder only your account there can open.
   No port is opened on the server and no address of this Mac is given out: this Mac reaches that socket
   through `ssh -N -L`, socket to socket, and the window sees the server through this Mac's engine. The
-  server's token stays in a file only you can read, there and here. Moving a bot there sends its chats,
-  its group chats, its memory, its routines, the last 30 days of its wakes, its groups' asks, its
-  ended work (as history) and its hidden home's record over that ssh, and nothing else; a check
+  server's token stays in a file only you can read, there and here. Moving a bot there sends all of the
+  bot over that ssh: its name, face, job and settings, its chats, its memory with its history, its
+  skills and the files you gave it, its plans, its routines, the last 30 days of its wakes, what it
+  asked other bots and was asked, its ended work (as history) and its hidden home's record, and nothing else; a check
   routine arrives switched off until you turn it on on the other side; the server clones the projects it works in from their remotes (what's pushed; changes
   not pushed stay here). On the server its tools are the ones installed there, signed in there by you,
   and call their own makers on that server's plan; Liner Code never copies a sign-in from this Mac.
+  Sign in and Install there open your Terminal here on that tool's own command, run on the server by your
+  `ssh`. An API key you type for a server goes to that server alone, over the same tunnel, and stays there
+  in a file only you can read. This Mac asks each server now and then what its bots are doing, for your
+  Bots list and Inbox. What a server sends stays in its own page: it can't open an address, a file or
+  a page on this Mac, and web pages from there aren't shown yet. Forget takes away this Mac's key to it and
+  removes nothing there: Liner Code goes on running, and your sign-ins and any API key you gave it stay.
+  For a server that can't be reached any more you pick, for each bot that went there, whether its copy on this
+  Mac wakes or is deleted. The same server added under a new address stays one entry, known by its key.
   The server pushes only when you press Land there: the work's own branch to the project's remote,
   never forced and never its default branch, which needs push rights there (`gh auth login`, or a
   deploy key). Land here then fetches that branch into your folder on this Mac.
@@ -475,7 +513,7 @@ changes, and "done" is said once, when everything your message set off is done.
 
 **Picking who works.** The model picker starts with **Pair**, **Best** (the lead alone) and
 **Fast** (the sidekick alone), filled in from what's ready, then every model by tool, then your
-agents. Picking Pair shows who leads and who works beside it. Settings › Fusion and review has two
+agents. Picking Pair shows who leads and who works beside it. Settings › Agents and modes has two
 parts: your pair (the lead, the sidekick, and what new sessions start with) and the Reviewer.
 
 | | Lead | Sidekick | Reviewer |
@@ -598,6 +636,7 @@ engine/                    the local backend (Node, TypeScript run directly, one
   src/agent-tools.ts       what agents reach of the app through mcp.ts: the Browser, the simulator, pages, designs, memory
   src/liner-tools.ts       Liner Code's own tools as agents are told of them, `sidekick` offered to a pair's lead only
   src/checkpoints.ts       a git snapshot before and after every turn (undo, diff, commit)
+  src/own-git.ts           what the app's own git leaves out of a repository: its hooks, its pager, and its filters until you trust it
   src/store.ts             state.json plus an append-only log per thread
   src/providers/claude.ts  Claude Code through the Claude Agent SDK (canUseTool, resume, fork)
   src/providers/codex.ts   Codex through `codex app-server` (`codex exec --json` for an older Codex), models from its own catalog
@@ -641,7 +680,9 @@ docs/BACKEND.md            what the backend needs, now and later
 | Sessions with no project ("No project") | `~/.liner-code/Scratch` (a Git repo) |
 | Each thread's timeline | `~/.liner-code/threads/<id>.jsonl` |
 | Bots and the work they were asked for (a bot's job is here) | `~/.liner-code/state.json` |
+| That all bots are paused, and what to go on with when you resume | `~/.liner-code/bots-paused.json` |
 | A bot's memory, and the empty folder its chat runs in | `~/.liner-code/bots/<id>/memory.json`, `~/.liner-code/bots/<id>/home/` |
+| A bot's skills, and the files you gave it | `~/.liner-code/bots/<id>/skills.json`, `~/.liner-code/bots/<id>/files/` |
 | Tokens and cost per turn | `~/.liner-code/usage.jsonl` |
 | The anonymous usage count's install id, last ping day and what was counted since | `~/.liner-code/usage.json` |
 | Which engine holds the folder (one at a time) | `~/.liner-code/engine.lock` |
@@ -649,6 +690,8 @@ docs/BACKEND.md            what the backend needs, now and later
 | Turn snapshots | `refs/liner/<thread>/<turn>-before|after` in each repo |
 | A design's file, and its versions | `.liner/designs/` in the session's folder; `~/.liner-code/designs/<thread>/<design>/v<n>.html` |
 | API keys | `~/Library/Application Support/Liner Code/keys.json`, sealed with a key macOS keeps in the login keychain as "Liner Code Safe Storage" (the engine gets them in memory only) |
+| When each of your keys was last used, for Vault: a time and which bot, never a key | `~/.liner-code/key-uses.json` |
+| Secrets you keep in Vault | `~/.liner-code/vault/vault.json`, sealed with a key of its own that sits in `keys.json` beside the API keys (run from source: in a file next to it, readable only by you) |
 | The window's frame and material | `~/Library/Application Support/Liner Code/shell.json` |
 | Engine log | `~/Library/Logs/Liner Code/engine.log`, and `engine.previous.log` from the launch before (a test home's own: `$LINER_HOME/logs`) |
 | A downloaded update, waiting to go in | `~/.liner-code/updates/` |
@@ -662,7 +705,7 @@ docs/BACKEND.md            what the backend needs, now and later
 ## Updates
 
 Liner Code keeps itself and the agent tools current; both show on Home's corner and in
-Settings › About and updates, each set to Automatically, Just tell me, or Off. Liner Code itself starts on
+Settings › About and upkeep, each set to Automatically, Just tell me, or Off. Liner Code itself starts on
 Automatically. The tools are yours, so they start on Just tell me.
 
 - **Liner Code** looks at the latest release of its GitHub repository (a draft or a release marked
@@ -732,7 +775,8 @@ service's address and protocol. Then its key and its models (**Find its models**
 of its own. Its key is sealed in the keychain with the others and goes to that tool's process,
 under a variable of its own, and from the engine to the endpoint itself (never on a redirect) for
 Find its models, a tool's checks (Is it working?) and an add-on app's asks of its model, and nowhere else; your Anthropic key never goes to another maker's endpoint,
-and Claude Code's own sign-in isn't sent there either. One on this Mac needs no key.
+and Claude Code's own sign-in isn't sent there either. One on this Mac needs no key. OpenCode Go,
+added by its address, is also sent a made-up id for each chat, which it asks for and which says nothing of you.
 
 ## Licence
 

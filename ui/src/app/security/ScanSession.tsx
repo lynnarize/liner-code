@@ -31,6 +31,7 @@ import { StreamedMarkdown } from "@liner/pro/ai-kit/streamed";
 import { toast } from "@liner/components/toast/toast";
 import { AskDock, useDockAsk } from "../Ask";
 import { Composer, type Outgoing, type RunSettings } from "../Composer";
+import { useSpot } from "../use-spot";
 import { getState, isCheckpoint, loadItems, rpc, threadOf, useEngine, useItems, useItemsWhere } from "../engine";
 import { I, MARK_WORD, ModelMark, N, StateMark, StepMark, type MarkKind } from "../icons";
 import { Pop, Row, ShowSidebar } from "../ui";
@@ -291,6 +292,10 @@ function ScanChat({ thread, sidebar, onSidebar }: { thread: Thread; sidebar: boo
     if (it.kind === "security" && (it.event.type === "look" || it.event.type === "done")) return null;
     return drawOwn(it);
   }, [first, drawOwn]);
+
+  // A message found by the search: what a finished scan said is in its folded work, which opens for it.
+  const loaded = useEngine((s) => s.items[thread.id] !== undefined);
+  useSpot(thread.id, scroller, loaded, () => folded && setWorkOpen(true));
 
   const settings: RunSettings = { agent: thread.agent, model: thread.model, effort: thread.effort ?? coder.effort, access: thread.access, ...(thread.sidekick ? { sidekick: thread.sidekick } : {}) };
   const update = (patch: Partial<RunSettings>) => {

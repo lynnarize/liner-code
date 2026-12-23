@@ -38,7 +38,7 @@ test("The session details card's Push and Open a pull request go out only on a s
 });
 
 test("Restore defaults in Settings asks for a second press, since what it puts back can't be undone", async () => {
-  const restore = between(await uiSrc("Settings.tsx"), "{reset && (", "Restore defaults");
+  const restore = between(await uiSrc("Settings.tsx"), "{reset && (", "{resetWords}");
   assert.match(restore, /<SureButton/, "one press of Restore defaults wipes your look and your saved dots");
   assert.doesNotMatch(restore, /onClick=\{\(\) => \(reset\(\)/);
 });

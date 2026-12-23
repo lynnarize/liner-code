@@ -58,8 +58,8 @@ test("A bot's name, face and model are checked: no name, an unknown face or a mo
     const e = boot();
     await assert.rejects(e.call("bots.create", { name: " ", face: { shape: "round", tint: "teal" }, agent: "@claude:claude-opus-5-5" }), /name/);
     await assert.rejects(e.call("bots.create", { name: "Keel", face: { shape: "cube", tint: "teal" }, agent: "@claude:claude-opus-5-5" }), /face/);
-    await assert.rejects(e.call("bots.create", { name: "Keel", face: { shape: "round", tint: "teal" }, agent: "@opencode:x" }), /Claude Code or Codex/);
-    await assert.rejects(e.call("bots.create", { name: "Keel", face: { shape: "round", tint: "teal" }, agent: "@claude.api-deepseek:x" }), /Claude Code or Codex/);
+    for (const agent of ["@hermes:x", "@acp.goose:x", "@cursor:x", "@demo:x"]) await assert.rejects(e.call("bots.create", { name: "Keel", face: { shape: "round", tint: "teal" }, agent }), /a model of Claude Code, Codex, OpenCode or an API endpoint of yours/, agent);
+    await assert.rejects(e.call("bots.create", { name: "Keel", face: { shape: "round", tint: "teal" }, agent: "@claude.api-deepseek:x" }), /isn't on this computer/, "an endpoint nobody added");
     assert.equal(e.store.bots.length, 0);
     assert.equal(e.store.projects.filter((p) => p.kind === "bot").length, 0);
   } finally {
@@ -331,7 +331,8 @@ test("In a bot's chat a slash command goes as words: /goal and /reviewer start n
   }
 });
 
-test("A bot's chat can't be deleted, moved, forked, rewound, archived, pinned or switched to another model as a session; its unread mark stays the person's", async () => {
+// Pinning was refused too, before the Bots list had pins: a bot's pin is its chat's own now, and what else a session is sorted by still isn't.
+test("A bot's chat can't be deleted, moved, forked, rewound, archived, settled or switched to another model as a session; its unread mark and its pin stay the person's", async () => {
   const f = fake();
   try {
     const e = boot();
@@ -343,10 +344,11 @@ test("A bot's chat can't be deleted, moved, forked, rewound, archived, pinned or
     await assert.rejects(e.call("thread.move", { id, projectId: p.id }), /goes only with its bot/);
     await assert.rejects(e.call("thread.side", { id }), /goes only with its bot/);
     await assert.rejects(e.call("thread.create", { projectId: p.id, forkOf: id }), /goes only with its bot/);
-    for (const patch of [{ archived: true }, { pinned: true }, { snoozedUntil: Date.now() + 1000 }, { done: true }, { group: "g" }, { access: "full" }, { agent: "@claude:x" }, { model: "x" }]) await assert.rejects(e.call("thread.update", { id, ...patch }), /goes only with its bot/, JSON.stringify(patch));
+    for (const patch of [{ archived: true }, { snoozedUntil: Date.now() + 1000 }, { done: true }, { group: "g" }, { access: "full" }, { agent: "@claude:x" }, { model: "x" }]) await assert.rejects(e.call("thread.update", { id, ...patch }), /goes only with its bot/, JSON.stringify(patch));
     await assert.rejects(e.call("swarm.enable", { threadId: id, enabled: true }), /goes only with its bot/);
     const t = await e.call<Thread>("thread.update", { id, unread: false });
     assert.equal(t.unread, false);
+    assert.equal((await e.call<Thread>("thread.update", { id, pinned: true })).pinned, true);
     // Its home takes nothing of a project's.
     await assert.rejects(e.call("thread.create", { projectId: bot.projectId }), /bot's own home/);
     await assert.rejects(e.call("project.remove", { id: bot.projectId }), /bot's own home/);
@@ -638,7 +640,8 @@ test("Work whose session went while the engine was stopped is gone as it starts 
   }
 });
 
-test("A bot made just before the engine stopped, with no turn yet, still asks for its job as it starts again; a home no bot names is taken away", async () => {
+// It asked by itself as the engine started again; a hello costs plan usage, so now only the person's press starts it.
+test("A bot made just before the engine stopped, with no turn yet, asks for its job once the person wakes it, not by itself; a home no bot names is taken away", async () => {
   const f = fake((_t, sink) => sink.text("Hello."));
   try {
     const e = boot();
@@ -651,6 +654,9 @@ test("A bot made just before the engine stopped, with no turn yet, still asks fo
     e.store.flush();
     const again = boot(e.home);
     again.bots.start();
+    await tick(40);
+    assert.equal(f.texts.length, 0, "nothing is spent as the engine starts");
+    await again.call("bots.hello", { id: bot.id });
     await until(() => f.texts.length === 1, "it asks");
     assert.match(f.texts[0].text, /just made/);
     assert.ok(!again.store.projects.some((p) => p.id === "pr_orphan"));

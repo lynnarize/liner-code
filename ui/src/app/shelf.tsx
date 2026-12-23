@@ -1,11 +1,13 @@
 /*
-  The parts the Library and Add-ons pages are made of (the Library mockup of 2026-12-15): one large title with the page's
-  search at its right, a row of plain text tabs with only the picked one filled, up to three things standing on quiet plates,
-  and the rest as open rows on hairlines, with no box round the list. Both pages use these, so they read as one place.
+  The parts the Library's two halves are made of, what agents made and your add-ons (the mockups of 2026-12-15 and 12-21): one
+  large title with the page's search at its right, the two halves as plain text tabs with only the open one filled and the menus
+  that narrow the list at the row's end, up to three things standing on quiet plates, and the rest as open rows on hairlines, with
+  no box round the list. Both halves use these, so they read as one place.
   Styles: shelf.css (class prefix lc-shelf-).
 */
 import { useState, type ReactNode } from "react";
 import { I } from "./icons";
+import { Pop, Row } from "./ui";
 import "./shelf.css";
 
 /** How many things stand on plates, and how many rows follow before the rest fold behind "Show N older". */
@@ -80,6 +82,33 @@ export function ShelfTabs<T extends string>({ label, tabs, value, onPick, end }:
       <span className="lc-grow" />
       {end}
     </div>
+  );
+}
+
+/** A menu at the tabs' end that narrows the list to one of its options, the first of which is all of them: its name is what is picked. */
+export function ShelfPick<T extends string>({ label, options, value, onPick }: { label: string; options: { id: T; label: string }[]; value: T; onPick: (id: T) => void }) {
+  return (
+    <Pop
+      label={label}
+      menu
+      align="end"
+      width={208}
+      triggerClass="lc-shelf-tab lc-shelf-pick l-focus"
+      trigger={
+        <>
+          <span>{(options.find((o) => o.id === value) ?? options[0]).label}</span>
+          <I.chevD size={12} />
+        </>
+      }
+    >
+      {(close) => (
+        <div className="lc-sb-menu lc-sl-menu">
+          {options.map((o) => (
+            <Row key={o.id} title={o.label} keepIcon on={o.id === value} onPick={() => (close(), onPick(o.id))} />
+          ))}
+        </div>
+      )}
+    </Pop>
   );
 }
 

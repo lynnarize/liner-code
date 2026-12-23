@@ -1,18 +1,19 @@
 /*
   Bots: a name, a face, one job, a memory of its own and one chat that never ends. A bot isn't a model and has no agent loop:
-  each of its turns is an ordinary turn of Claude Code or Codex. Its job and its memory are Liner Code's own records, outside any
+  each of its turns is an ordinary turn of Claude Code, Codex or OpenCode, or of an API endpoint of yours through one of them. Its job and its memory are Liner Code's own records, outside any
   folder a bot works in, so it can change model and stay the same bot, and nothing it runs can rewrite them.
 
   A bot's chat is a session of its own kind (Thread.bot) in a hidden home of its own (Project.kind "bot"), and only talks. Work
   is done in ordinary sessions (Thread.work) in your projects, which it starts one at a time.
 */
-import type { Access, Project, ProviderId, Thread } from "./index.ts";
+import type { Access, Item, Project, ProviderId, ProviderInfo, Thread } from "./index.ts";
+import type { OnBackup } from "./bot-safety.ts";
 import type { BotLives } from "./servers.ts";
 
-/** The bodies a face can have, on a 32-unit box (ui/src/app/bots/faces.ts draws them). */
-export const BOT_SHAPES = ["round", "block", "arch", "leaf", "hex", "bean", "drop", "pill", "kite", "sail", "gem", "clover", "bloom", "shell"] as const;
+/** The bodies a face can have, on a 32-unit box (ui/src/app/bots/faces.ts has their outlines). New ones go at the end: the first is the one an unknown shape falls back to, and a saved bot keeps any of them. */
+export const BOT_SHAPES = ["round", "block", "arch", "leaf", "hex", "bean", "drop", "pill", "kite", "sail", "gem", "clover", "bloom", "shell", "ghost", "squircle", "triangle", "octopus", "dome", "shield", "octagon", "cloud"] as const;
 export type BotShape = (typeof BOT_SHAPES)[number];
-export const BOT_TINTS = ["ink", "red", "rust", "amber", "olive", "green", "teal", "navy", "violet", "plum", "slate"] as const;
+export const BOT_TINTS = ["ink", "red", "rust", "amber", "olive", "green", "teal", "navy", "violet", "plum", "slate", "lavender", "pink", "sky"] as const;
 export type BotTint = (typeof BOT_TINTS)[number];
 export type BotFace = { shape: BotShape; tint: BotTint };
 
@@ -40,6 +41,25 @@ export const botNamed = (bots: readonly Pick<Bot, "id" | "name" | "retired">[], 
 };
 export const BOT_NAME_TAKEN = "You already have a bot with this name.";
 
+/** A model and an effort a bot's sessions run on: `agent` is a bare model, as Bot.agent. */
+export type BotPick = { agent: string; effort?: string };
+/**
+  When a bot asks before it starts a session: `every` time, only for a `stronger` model than its usual one, or `never` (it may
+  use its model for tricky jobs without asking). What "stronger" goes by is bot-models.ts strongerThan.
+*/
+export type BotAsks = "every" | "stronger" | "never";
+/**
+  Settings › Bots: what holds for every bot that has no pick of its own (contracts/src/bot-models.ts reads it).
+  `model`: its sessions run on the model your own new sessions start with ("yours"), or on the one the bot thinks with ("own",
+  the default). `strong`: what it asks for when a job is tricky; unset, the first model its tool lists above its usual one.
+  `asks`: unset is "stronger". `askOnce`: a new bot asks which model to use before its first session; on unless false.
+  `message`: which bots may write to each other by themselves: any (unset), only to and from your `main` bot, or `none`.
+  `pauseAfter`: how many messages go between bots before they stop and ask you, one of BETWEEN_CHOICES; unset is GROUP_BETWEEN_MAX.
+*/
+export type BotDefaults = { model?: "yours" | "own"; strong?: BotPick; asks?: BotAsks; askOnce?: boolean; message?: "main" | "none"; pauseAfter?: number };
+/** Whether the app shows its bots (Settings.showBots): the Bots icon, Search and the New session page offer them. It stops no bot, and one that needs you is in Inbox either way. */
+export const botsShown = (s: { showBots?: boolean }) => s.showBots !== false;
+
 export type Bot = {
   id: string;
   name: string;
@@ -56,13 +76,30 @@ export type Bot = {
     opened with (Thread.botVersion); another number opens a fresh context on its next turn, with the conversation so far.
   */
   version: number;
-  /** The model it runs on, a bare one: "@claude:claude-opus-5-5". Claude Code and Codex only (botRuns). */
+  /** The model it runs on, a bare one: "@claude:claude-opus-5-5", "@opencode:opencode-go/kimi-k3", "@claude.api-deepseek:deepseek-v4". Only of a tool botRuns names. */
   agent: string;
   effort?: string;
   limit: BotLimit;
   /** Its hidden home (Project.kind "bot") and its chat (Thread.bot) there. */
   projectId: string;
   threadId: string;
+  /**
+    Your main bot, one at most: its face is black and white, and it alone is offered the tools that suggest other bots and show
+    which projects it may work in (engine/src/bot-main-tools.ts). Only your press makes a bot main. `tintBefore`: the colour its
+    face had before, given back when another is made main.
+  */
+  main?: true;
+  tintBefore?: BotTint;
+  /** Your main bot before you said what to call it: it asks in its hello, and the first name it gets clears this. */
+  unnamed?: true;
+  /** The projects it may start work in, by id, as you ticked them; unset: all of yours. */
+  folders?: string[];
+  /** What the sessions it starts run on, when you picked it for this bot: the usual model, the one for tricky jobs, and when it asks. Unset: Settings › Bots (BotDefaults). */
+  work?: BotPick;
+  strong?: BotPick;
+  asks?: BotAsks;
+  /** It asks which model its sessions should use before its first one, once. */
+  askOnce?: true;
   /** You paused it: it starts nothing, and what comes back for it is shown but not read until you turn it on again. */
   paused?: boolean;
   /**
@@ -74,6 +111,20 @@ export type Bot = {
   wakeCap?: number;
   /** Tokens its wakes used in the week that began at `from` (Monday 00:00, local). */
   wakeWeek?: { from: number; tokens: number };
+  /** Its backup model, on another plan ("@codex:gpt-5.5"), or "none"; unset: Settings.botBackup. `agent` stays its own model while it is on the backup. */
+  backup?: string;
+  /** It is on its backup now (bot-backup.ts), until its own plan resets. */
+  onBackup?: OnBackup;
+  /** The person switched it back before the reset: it stays on its own model until this moment. */
+  backupOff?: number;
+  /** A turn of it got stuck and was stopped (bot-stuck.ts): the row in its chat that says so, until the person tries again or writes there, or later work of it ends done. */
+  stuck?: { item: string; at: number };
+  /** At its weekly cap, the week (its Monday) the person said it may go on in, or said it should wait in. */
+  capGo?: number;
+  capWait?: number;
+  /** Its routines don't pause themselves after posts nobody opened, or after runs that fail the same way: off by the person. */
+  keepUnread?: true;
+  keepFailing?: true;
   /** When its memory last changed, so a page showing it reads it again (bots.memory). */
   memoryAt?: number;
   /**
@@ -87,9 +138,44 @@ export type Bot = {
     Unset counts as 0.
   */
   epoch?: number;
+  /**
+    You put it out of the Bots list (bots.hide): it waits in the list's Hidden group. Only about the list, and only this computer's:
+    it works, wakes and asks as before, and a move to a server doesn't take the mark along.
+  */
+  hidden?: true;
+  /** How its settings page changed it (contracts/src/bot-kit.ts). `talk`: its answers are short unless this says detailed. `quick`: your own asks, as buttons under its message box. */
+  talk?: "detailed";
+  quick?: string[];
+  /** False: it may not offer you a skill, or keep a memory of its own accord (only when you ask it to in its chat). Unset: it may. */
+  skillOffers?: false;
+  remembers?: false;
+  /** False: it may not look up older words of its own chat and notes (bot_recall), or keeps a fact about you that isn't about the work without asking you first. Unset: it looks up, and asks. */
+  looksUp?: false;
+  asksAboutYou?: false;
+  /** The fact about you it asked to keep, word for word, while its question waits for your answer (bot-kit.ts). */
+  keepAsk?: string;
+  /** Whether it may suggest new bots on a card (bot_propose), which only your Make makes. Unset: your main bot may, any other may not. */
+  suggests?: boolean;
+  /** Your connections (add-ons with tools) its work doesn't get. A bot's setting only ever takes away. */
+  connectionsOff?: string[];
+  /** When its skills or files last changed, so a page showing them reads them again (bots.skills, bots.files). */
+  kitAt?: number;
+  /** The skill it offers you now, by its name, while its card waits for your answer: its row says so, as a question it asks. */
+  skillAsk?: string;
+  /** The bots it suggested wait for your answer on their card in its chat (bot_propose): its row and Inbox say so, as a question it asks. */
+  teamAsk?: true;
   createdAt: number;
   updatedAt: number;
 };
+
+/**
+  A folder of your own in the Bots list (bots.folder.*). The folders are kept in your order, and `bots` are the ids of the bots in
+  it, in yours too: a new one goes last. A bot is in one folder at most, a pinned one (Thread.pinned of its chat) and a deleted one
+  in none; one in no folder is in none of these lists. Only about the list, kept on this computer.
+*/
+export type BotFolder = { id: string; name: string; folded?: true; bots: string[] };
+export const BOT_FOLDERS_MAX = 50;
+export const BOT_FOLDER_NAME_MAX = 60;
 
 /**
   Where one piece of work stands. `line`: waits in line behind the bot's work before it, or behind another session in a folder that
@@ -111,12 +197,31 @@ export type BotTask = {
   /** Its session, once it has started. */
   threadId?: string;
   state: BotTaskState;
+  /** Its copy was made from another session's work, so the project's setup hasn't run there (thread.create `asIs`): its session is told. */
+  asIs?: true;
+  /** This piece only reads, whatever its bot may do otherwise: its session is held at Read only and it has nothing to land. */
+  reads?: true;
+  /** The session whose change it reads (bots.review), and how many turns that had as it was read: a turn since has changed what it says nothing of. */
+  reviews?: { threadId: string; turns: number };
   /** Works in the project's own folder, as it has no commits to copy from: you said yes to that before it started. */
   inFolder?: boolean;
   /** Files with changes you hadn't committed as its copy was made, so they aren't in the copy. */
   left?: number;
   /** What it waits for while in line, in a few words: "After Read pull request 43". */
   after?: string;
+  /** The model its session runs on, once that is settled: the bot's usual one as it started, or the one you said yes to. */
+  pick?: BotPick;
+  /**
+    It waits in line for your answer about its model, and never starts before it (bots.answerModel). `why`: the bot wants a
+    `stronger` one for this job, it asks before `every` session, it is the bot's `first` one, or the model it was to run on is
+    `gone` (its tool isn't ready, or its plan is at the line) and what would take its place isn't known to be no stronger.
+    `want`: what you are asked about; `usual`: its usual one as it asked ("Use my usual" takes the one it has when you press).
+  */
+  ask?: { why: "stronger" | "every" | "first" | "gone"; want: BotPick; usual: BotPick };
+  /** You said yes to exactly `pick`, as the model it was to run on couldn't: it starts on that, also while the bot is on its backup. */
+  agreed?: true;
+  /** The commit another copy was made from, holding this work as its own copy held it then (a check reads the change it waits for): Land keeps it, so both land without a conflict. */
+  handed?: string;
   /** The last you landed of it in your folder. */
   landed?: { at: number; files: number; onto?: string };
   /**
@@ -129,13 +234,36 @@ export type BotTask = {
   /** A row of a group's plan (BotGroup): the group, the plan it came from. */
   groupId?: string;
   planId?: string;
+  /**
+    A row of a plan made in a bot's own chat (BotPlan, `planId`): the bot that leads it, whose chat its result goes to. Never
+    beside groupId: such work goes on whether or not group chats are on.
+  */
+  planIn?: string;
+  /** Started by a bot while it answered another bot's message (BotAsk): its answer waits for how this ends, and it stops with that chain. */
+  askId?: string;
+  /**
+    Started in a turn that was part of a chain between bots, or that a bot woke for by itself: how far that chain had gone, the chat
+    it began in and whether a wake began it. The turn that hears how this ends goes on with it, so work starts no new count.
+  */
+  chain?: { hop: number; origin: string; woke?: true };
+  /** Its session is being made, with its copy: work the engine stopped in the middle of that starts afresh, where a session missing later was deleted. */
+  making?: true;
+  /** With `chain`: the bot's turn that hears how it ended is going, as "thread:turn". A restart that cuts it gives it again. */
+  hearing?: string;
+  /** Its copy was made from another piece's work as it stood (a check reads the change it waits for): that piece, and the commit. It lands only after it. */
+  madeFrom?: { taskId: string; commit: string };
   /** The helper's row: a plain session with no name, memory or job of its own. Its `botId` is the lead's, and it is in no bot's line. */
   helper?: true;
-  /** Stopped by its group's Stop, not ended: Go on carries it on. */
+  /** Stopped by its group's Stop or with all bots (bot-pause.ts), not ended: Go on, or Resume, carries it on. */
   held?: true;
+  /** How many times the person had it try again after its turn got stuck. */
+  again?: number;
+  /** The skills (their ids) and files (their names) of the bot's this work was given (contracts/src/bot-kit.ts). */
+  skills?: string[];
+  files?: string[];
   /**
     A group's piece the person's press ended for good: the group ended (`end`), its bot was taken out (`out`), or a helper does it
-    instead (`helper`). Try again isn't offered for those.
+    instead (`helper`). Try again isn't offered for those. A plan's piece the same: its lead was deleted (`end`), its bot was (`out`).
   */
   stoppedBy?: "end" | "out" | "helper";
   createdAt: number;
@@ -161,10 +289,27 @@ export const sameSender = (a?: Sender, b?: Sender) => JSON.stringify(a ?? null) 
 /** One line of a bot's memory. `by`: you wrote or confirmed it in your own words, or it learned it from work (`from`, the work's title). */
 export type BotMemory = { id: string; text: string; at: number; by: "you" | "work"; from?: string };
 /** A change to a bot's memory, kept so it can be taken back (bots.undoMemory); the last 50. */
-export type BotMemoryChange = { id: string; at: number; op: "add" | "forget"; line: BotMemory; who: "you" | "bot"; undone?: boolean };
+export type BotMemoryChange =
+  | { id: string; at: number; op: "add" | "forget"; line: BotMemory; who: "you" | "bot"; undone?: boolean }
+  /** You saved its memory as a file: one change however many lines it touched. `before`: all of its lines until then, which Undo puts back. `after`: the ids it held then, so a line kept since stays. */
+  | { id: string; at: number; op: "save"; before: BotMemory[]; after: string[]; who: "you"; undone?: boolean };
 
-/** Whether a bot may run on a tool: Claude Code or Codex, an account of either included, never an API endpoint run through them. */
-export const botRuns = (provider: ProviderId) => /^(?:claude|codex)(?:\.(?!api-)[\w-]+)?$/.test(provider);
+/**
+  Whether a bot's job is reading changes: what the foot of Changes offers first. Read off its name and its job, as you wrote them,
+  since a bot has no other word for what it is for.
+*/
+export const readsChanges = (b: Pick<Bot, "name" | "job">) => /\breview/i.test(b.name) || /\breview(?:s|ing|er)?\b|\b(?:read|check)s? (?:the |my |our |your |a |every |each |all )?(?:changes?|diffs?|pull requests?|code)\b/i.test(b.job);
+
+/**
+  Whether a bot may run on a tool, by its id: Claude Code, Codex or OpenCode, an account of one included, and an API endpoint of
+  yours, which runs through one of the three. Each of them can be held to a bot's chat that only talks (OpenOptions.chat): its
+  own tools for files, commands, the web and agents are left out of what the model is given. An ACP agent can't be, so none is here.
+*/
+export const botRuns = (provider: ProviderId) => /^(?:claude|codex|opencode)(?:\.[\w-]+)?$/.test(provider);
+/** The same of a tool as it was found on this computer: one whose copy can't hold such a chat (supports.bots) isn't offered. */
+export const runsBots = (p: Pick<ProviderInfo, "id"> & Partial<Pick<ProviderInfo, "supports">>) => botRuns(p.id) && p.supports?.bots !== false;
+/** What a bot can run on, for a sentence that says so. */
+export const BOT_RUNS_ON = "Claude Code, Codex, OpenCode or an API endpoint of yours";
 
 /** A project of the person's own, as the lists, pickers and tools mean it: not a design on its own, not a bot's home, not the Demo's stand-in. */
 export const isOwnProject = (p: Pick<Project, "kind" | "demoFor">) => !p.kind && !p.demoFor;
@@ -237,6 +382,13 @@ export const GROUP_BOTS_MAX = 6;
 /** A group's bots, for a group saved before groups had members too. */
 export const membersOf = (g: Pick<BotGroup, "leadId"> & { members?: string[] }) => (g.members?.length ? g.members : [g.leadId]);
 export const GROUP_BETWEEN_MAX = 20;
+/** How many messages may go between bots' own chats before they stop and ask you, as Settings › Bots offers it (BotDefaults.pauseAfter). There is always a stop. */
+export const BETWEEN_CHOICES = [10, 20, 40] as const;
+export const betweenMax = (d: Pick<BotDefaults, "pauseAfter"> | undefined) => d?.pauseAfter ?? GROUP_BETWEEN_MAX;
+/** Whether one bot may write to another by itself, as Settings › Bots says. An answer to a message isn't one: it goes back whatever this says. */
+export const mayMessage = (d: Pick<BotDefaults, "message"> | undefined, from: Pick<Bot, "main">, to: Pick<Bot, "main">) => d?.message !== "none" && (d?.message !== "main" || Boolean(from.main || to.main));
+/** Whether a bot may suggest new ones (Bot.suggests). */
+export const maySuggest = (b: Pick<Bot, "main" | "suggests">) => b.suggests ?? Boolean(b.main);
 export const GROUP_NAME_MAX = 60;
 /** A group's chat, which no list of sessions holds: the Bots list opens it. It is a bot chat too (Thread.bot is its lead). */
 export const isGroupChat = (t: Pick<Thread, "room">) => t.room !== undefined;
@@ -254,7 +406,19 @@ export const GROUP_HOPS_MAX = 4;
 */
 export type BotAsk = {
   id: string;
-  groupId: string;
+  /** The group it was asked in; none for a message from one bot's own chat to another's (`origin`). */
+  groupId?: string;
+  /**
+    A direct message (bot_message): the bot whose chat the person writes in where this chain began, which every ask of the chain
+    carries on. The hand-ons and the messages between bots are counted there (BotTalk), whichever chats the chain passes through.
+  */
+  origin?: string;
+  /** The chain began in a turn a bot woke for by itself (contracts/src/wakes.ts): it stays inside the weekly caps and the plan's last tenth, as that turn does. */
+  woke?: true;
+  /** A direct message whose asked bot started work for it: its turn that hears how the work ended is going, and that turn's words are the answer. */
+  working?: true;
+  /** Turns that heard its answer, or its work, and failed: it is given once more, and then the message that waits on it is dropped. */
+  fails?: number;
   from: string;
   to: string;
   text: string;
@@ -278,3 +442,68 @@ export type BotAsk = {
 };
 /** A member's seat in a group: its hidden talk-only session there (Thread.seat), in its own hidden home. */
 export const isSeat = (t: Pick<Thread, "seat">) => t.seat !== undefined;
+
+/**
+  One bot your main bot suggests (bot_propose), as its card shows it: all of it in the main bot's own words. Nothing is made
+  before you press Make, which makes exactly what the card shows.
+*/
+export type BotDraft = { name: string; job: string; face: BotFace; agent: string; effort?: string; limit: BotLimit };
+/** The most bots one card suggests. */
+export const BOT_DRAFTS_MAX = 4;
+/** What your main bot is called until you say. */
+export const MAIN_NAME = "Your bot";
+/** Your main bot, if there is one: a deleted bot is none. */
+export const mainBot = <B extends Pick<Bot, "main" | "retired">>(bots: readonly B[]): B | undefined => bots.find((b) => b.main && !b.retired);
+
+/**
+  Whether a bot hasn't said hello yet: nothing is in its chat, or only a hello that failed or was stopped. Its Wake it up shows
+  then, and only then (bots.hello): a chat with a word of yours, a question, work or a wake in it has begun.
+*/
+export const neverSpoke = (items: readonly Item[]) =>
+  items.every((x) => (x.kind === "turn" ? (x.status === "error" || x.status === "stopped") && !x.wake : !["user", "question", "work", "result", "botproposal", "botfolders", "routineoffer", "botwait", "skilloffer"].includes(x.kind)));
+/* Bots working together from their own chats: direct messages (BotAsk with `origin`) and a plan in the lead's own chat. */
+
+/** One row of a plan in a bot's own chat: whose it is, the work it gets at Start, and the row whose work it waits for (as GroupRow.after). */
+export type PlanRow = {
+  who: "bot" | "helper";
+  /** The bot whose row it is, when `who` is "bot". */
+  botId?: string;
+  title: string;
+  brief: string;
+  after?: string;
+  /** Left out by the person (the x on the card); nothing starts for it. */
+  out?: true;
+  /** Left out because the row it waits for was (that row's rowKey): it comes back with that row, or by itself when the person says so. */
+  outWith?: string;
+};
+/**
+  A plan a bot made in its own chat (bot_plan): who does what, in one of the person's projects. Nothing starts before the person's
+  Start. `state`: `asking` (it waits for Start), `later` (the person pressed Not now: Start still works), `started`, `replaced`
+  (the bot made another before it was started, or it can't start any more).
+*/
+export type BotPlan = {
+  id: string;
+  /** The bot that made it and leads: its chat holds the card, and the results come back there. */
+  botId: string;
+  projectId: string;
+  rows: PlanRow[];
+  state: "asking" | "later" | "started" | "replaced";
+  at: number;
+  started?: number;
+  /** When all its work had ended; unset again while Try again has new work going. */
+  ended?: number;
+  /** The person was told that its work had all ended: once, also across a restart. */
+  told?: number;
+  /** The project had no commits as it was started, so its work goes in the folder itself: the person saw that before Start. */
+  inFolder?: true;
+  /** The lead was told, with its next turn, that the person started it (or said not now). */
+  heard?: true;
+  updatedAt: number;
+};
+/**
+  What went between bots in chains that began in one bot's chat, since the person last wrote there. At betweenMax, or when
+  the person presses Stop, it holds: nothing of those chains or of that bot's plans starts until Go on.
+*/
+export type BotTalk = { botId: string; between: number; heldBy?: "you" | "count"; /** Held by the count: the most there was then. Several can come back at once, so `between` may be past it. */ most?: number };
+/** The number a chat held by the count says it stopped at. */
+export const stoppedAt = (t: Pick<BotTalk, "between" | "most">) => t.most ?? t.between;

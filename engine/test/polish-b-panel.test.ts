@@ -47,7 +47,7 @@ test("Over the whole window the panel's tabs and + go into the session's top row
   const session = app("Session.tsx");
   assert.match(session, /const wide = dock\.open && dock\.full;/);
   assert.match(session, /\{wide && <span ref=\{setTabsAt\} className="lc-top-tabs" \/>\}\s*<span className="lc-grow" data-drag \/>/, "the tabs' place isn't after the title, before the row's own spacer");
-  assert.match(session, /<TopToggles [^\n]*\/>\}?\s*\{\/\*[^\n]*\*\/\}\s*\{wide && <span ref=\{setEndAt\} className="lc-top-end" \/>\}/, "Back and Hide's place isn't after the three toggles");
+  assert.match(session, /<TopToggles\s[\s\S]*?\/>\s*\)\}\s*\{\/\*[^\n]*\*\/\}\s*\{wide && <span ref=\{setEndAt\} className="lc-top-end" \/>\}/, "Back and Hide's place isn't after the row's own buttons");
   assert.match(session, /head=\{wide && tabsAt && endAt \? \{ tabs: tabsAt, end: endAt \} : null\}/);
   assert.match(app("Panel.tsx"), /<PanelTabs [^\n]*into=\{head\} \/>/);
   const css = app("app.css");
@@ -189,10 +189,14 @@ test("Every empty note in the panel starts on one line, 38% down the surface's r
   assert.equal(value(rule(app("pane.css"), ".lc-pane-btn"), "box-shadow"), "var(--lc-pill-shadow)");
 });
 
-test("A surface's one main action is the red primary, not the inverted ink board 1 retired", () => {
+test("A surface's one main action is ink, in a panel, on Security's pages and in Settings, since the red is Send's alone", () => {
+  // It was the red primary until 2026-12-23.
   const b = rule(app("pane.css"), ".lc-pane-btn[data-ink]");
-  assert.equal(value(b, "background"), "var(--lc-act)");
-  assert.equal(value(b, "color"), "var(--lc-act-ink)");
+  assert.equal(value(b, "background"), "var(--l-ink)");
+  assert.equal(value(b, "color"), "var(--lc-paper)");
+  // Security sets the colour on its buttons, never on a page: a message box there keeps its red Send.
+  assert.match(app("security/security.css"), /:is\(\.ls-page, \.lf-x, \.lsc-scan, \.lsc-found\) \.lc-btn:is\([^{]*\) \{\s*--lc-act: var\(--l-ink\);/);
+  assert.match(app("settings.css"), /\.lc-st-sheet \.lc-btn:is\([^{]*\) \{\s*--lc-act: var\(--l-ink\);/);
 });
 
 test("Agents' tasks name who took each in plain grey words, on This session's left edge", () => {

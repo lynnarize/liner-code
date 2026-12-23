@@ -32,8 +32,9 @@ export const MODAL = "dialog[open], .l-pop.lc-layer, .lc-ao-sheet, [role='dialog
   Whether any of the elements found for MODAL holds the app's keys: one that shows, and is not one of the ask cards left
   over a page (the Browser's, the Device's, a design's comment), which stay up while you work round them. `hidden` on
   the element alone missed a card in a surface the panel had hidden, and the app's keys stayed off until you went back.
+  Nor the list beside the rail while it is put away: it waits as a pop-up (role="dialog", inert), and held every key but ⌘K.
 */
-export const anyModal = (found: Iterable<{ closest: (selector: string) => unknown; checkVisibility?: () => boolean }>) => [...found].some((el) => !el.closest(".lc-br-ask") && el.checkVisibility?.() !== false);
+export const anyModal = (found: Iterable<{ closest: (selector: string) => unknown; checkVisibility?: () => boolean }>) => [...found].some((el) => !el.closest(".lc-br-ask") && !el.closest("[inert]") && el.checkVisibility?.() !== false);
 /** The Settings sheet while it is up (Settings.tsx): one on its way out says data-closing. */
 const SHEET = ".lc-st-pop:not([data-closing]) .lc-st-sheet";
 /**

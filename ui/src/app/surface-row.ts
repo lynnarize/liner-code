@@ -15,6 +15,13 @@ export const MENU_ORDER = ["changes", "files", "browser", "agents", "pr", "desig
 /** The three surfaces + always lists first: every session has something in each. */
 export const ALWAYS = ["changes", "files", "browser"];
 
+/**
+  The five the panel's head always names, in this order, open or not (the redesign, 2026-12-22), and the same five "On this
+  session" lists while the panel is shut (OnSession.tsx). Terminal stands with them and opens the drawer under the chat, where
+  the shells live. Anything else open in the panel is a tab after them, with its own close.
+*/
+export const PANEL_FIRST = ["changes", "files", "terminal", "browser", "design"] as const;
+
 /** What the session has now, for which surfaces + lists before More (SurfaceMenu reads each from what the app holds). */
 export type SurfaceNow = {
   /** It works with agents now or did (agent-rows.ts hasAgents). */

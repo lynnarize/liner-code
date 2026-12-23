@@ -75,7 +75,9 @@ test("Every surface stays reachable: + lists each one (at most under More) with 
   assert.match(sw, /title="New terminal"[^\n]*onPick=\{\(\) => run\(pickOf\("terminal"\)\)\}/, "+ has no New terminal, or it doesn't press through runPick");
   assert.match(sw, /if \(pick\.kind === "terminal"\) return \(runScript\(thread\.id, \{ name: "Shell", command: "" \}\), onBelow\(true\)\);/, "New terminal doesn't open a shell below");
   assert.doesNotMatch(sw, /"Show the terminal" \/>|title=\{below \? "Hide the terminal"/, "+ still has a Show the terminal row: the top row's toggle does that");
-  assert.match(sw, /aria-label=\{below \? "Hide the terminal" : "Show the terminal"\}/, "the top row has no terminal toggle");
+  // The top row's toggle is a ticked row of its ··· menu since the redesign, and the panel's head and On this session name it too.
+  assert.match(read("SessionTop.tsx"), /<Row title="Terminal" [^\n]*on=\{below\} onPick=\{\(\) => \(close\(\), onBelow\(\)\)\}/, "the session's menu has no terminal toggle");
+  assert.match(sw, /t === "terminal" \? onBelow\(true\) : onDock\(openTab\(dock, t\)\)/, "the panel's Terminal opens a terminal of its own instead of the one below");
   const session = read("Session.tsx");
   assert.match(session, /const s = SURFACES\.find\(\(x\) => is\(e, `surface\.\$\{x\.id\}`\)\);/, "the surfaces' keys are no longer read");
   assert.match(session, /else if \(!e\.repeat\) setDock\(\(d\) => toggleTab\(d, s\.id\)\);/, "a surface's key no longer shows or hides it");
@@ -152,7 +154,7 @@ test("Changes offers the white Commit in every view of it, now that no commit ta
   const review = read("Review.tsx");
   // The working tree's own view (no turn made a change) has its foot with Commit.
   const wt = review.slice(review.indexOf("const wtFiles = wtStatus?.changes ?? [];"), review.indexOf("<SurfaceNote icon={<I.changes size={20} />} title=\"No changes yet\">"));
-  assert.match(wt, /<PaneFoot [^>]*>\s*<CommitButton thread=\{thread\} files=\{wtFiles\.length\}/, "the working tree's view has no Commit");
+  assert.match(wt, /<PaneFoot [^>]*>\s*<AskReview thread=\{thread\} \/>\s*<CommitButton thread=\{thread\} files=\{wtFiles\.length\}/, "the working tree's view has no Commit");
   // The turns' view commits what is open, else what the working tree holds (every turn committed or undone): never Push
   // while there are files to commit.
   assert.match(review, /const toCommit = openFiles \|\| \(turnsOpen \? 0 : \(wtStatus\?\.changes\.length \?\? 0\)\);/);

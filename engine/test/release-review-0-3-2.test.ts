@@ -105,9 +105,11 @@ test("Split view's Previous and Next and its line asks find what CodeDiff draws"
 });
 
 test("An ask card left in the Browser, the Device or the design, or one in a hidden surface, doesn't hold the app's keys", () => {
-  const el = (o: { ask?: boolean; shows?: boolean }) => ({ closest: (s: string) => (o.ask && s === ".lc-br-ask" ? {} : null), checkVisibility: () => o.shows !== false });
+  const el = (o: { ask?: boolean; shows?: boolean; away?: boolean }) => ({ closest: (s: string) => ((o.ask && s === ".lc-br-ask") || (o.away && s === "[inert]") ? {} : null), checkVisibility: () => o.shows !== false });
   assert.equal(anyModal([el({ ask: true })]), false, "a Browser ask card blocks every shortcut");
   assert.equal(anyModal([el({ shows: false })]), false, "a dialog in a hidden surface blocks every shortcut");
+  // The list beside the rail, hidden, waits as an inert pop-up that still "shows" by its box: Command \\ hid it and could never bring it back.
+  assert.equal(anyModal([el({ away: true })]), false, "a part that is put away blocks every shortcut");
   assert.equal(anyModal([el({})]), true, "an open popup no longer holds the keys");
   assert.equal(anyModal([]), false);
   assert.match(app("App.tsx"), /const hasOpenModal = \(\) => anyModal\(document\.querySelectorAll\(MODAL\)\);/);
@@ -173,7 +175,7 @@ test("Ending a Swarm worker from its ··· asks once more, as turning the team 
 });
 
 test("A permission rule's × asks before it removes the rule, so a stray click can't drop a deny", () => {
-  const matrix = span(app("Settings.tsx"), "function PermissionMatrix(", "function Safety(");
+  const matrix = span(app("settings/Permissions.tsx"), "function PermissionMatrix(", "function Safety(");
   assert.doesNotMatch(matrix, /onClick=\{\(\) => onSave\(rules\.filter/, "the × removes the rule on one press");
   assert.match(matrix, /const step = confirmPress\(sure\?\.key === key \? sure\.at : null, now\);/, "the × doesn't go through the app's two-press confirm");
   assert.match(matrix, /if \(step === "ask"\) return setSure\(\{ key, at: now \}\);\s*if \(step === "wait"\) return;/);

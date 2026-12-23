@@ -22,10 +22,13 @@ export const TOOLS: ToolDef[] = [
     inputSchema: {
       type: "object",
       properties: {
-        id: { type: "string", description: "A short name for the work, a-z, 0-9 and -" },
-        project: { type: "string", description: "A project's name, as bot_status lists them" },
-        title: { type: "string", description: "What the work is, in a few words" },
+        id: { type: "string", description: "a-z, 0-9 and -" },
+        project: { type: "string", description: "Its name in bot_status" },
+        title: { type: "string", description: "The work in a few words" },
         brief: { type: "string" },
+        stronger: { type: "boolean", description: "For a tricky job: asks the person first" },
+        skills: { type: "array", items: { type: "string" } },
+        files: { type: "array", items: { type: "string" } },
       },
       required: ["id", "project", "title", "brief"],
     },
@@ -40,13 +43,13 @@ export const TOOLS: ToolDef[] = [
   {
     name: "bot_remember",
     description: "Keeps one lasting fact in your memory, one short sentence: something the person told you, or that work proved. Never a key, a password or anything secret. The person sees it and can take it back.",
-    inputSchema: { type: "object", properties: { fact: { type: "string" } }, required: ["fact"] },
+    inputSchema: { type: "object", properties: { fact: { type: "string" }, personal: { type: "boolean", description: "It is about the person, not the work: they may be asked first" } }, required: ["fact"] },
   },
   { name: "bot_forget", description: "Takes a line out of your memory, by its words. Only when the person asked for it in this chat.", inputSchema: { type: "object", properties: { fact: { type: "string" } }, required: ["fact"] } },
   {
     name: "bot_ask",
     description: "Asks the person one question, with two to four short answers to pick from, as a card in this chat. Put no greeting in it, and write nothing after it: your turn ends with it, and the answer comes as the person's next message, maybe much later.",
-    inputSchema: { type: "object", properties: { question: { type: "string" }, options: { type: "array", items: { type: "string" } } }, required: ["question", "options"] },
+    inputSchema: { type: "object", properties: { question: { type: "string" }, options: { type: "array", items: { type: "string" } }, also: { type: "object", description: "One more question on the same card, with question and options" } }, required: ["question", "options"] },
   },
 ];
 

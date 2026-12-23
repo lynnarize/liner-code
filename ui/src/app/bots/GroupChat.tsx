@@ -20,11 +20,12 @@ import { EngineAway, getState, loadItems, rpc, subscribe, threadOf, useEngine, u
 import { Composer, type AtRow } from "../Composer";
 import { AskDock, useDockAsk } from "../Ask";
 import { I } from "../icons";
-import { LiveLine, Timeline } from "../Timeline";
+import { Timeline } from "../Timeline";
 import { Pop, ShowSidebar } from "../ui";
 import { useReadWhileShown } from "../unread";
 import { ColourMark } from "../colour-logos";
 import { BotFace, GroupFaces, helperMark } from "./Face";
+import { Thinking } from "./Thinking";
 import { botById, botState, dayWords, liveBots } from "./words";
 import { againOn, atBot, atChoices, betweenWords, canStart, freeBots, groupFaceList, groupGoing, heldWords, memberSub, notInGroupNote, NOTHING_TO_START, ownFirst, planWaits, roomFor, rowHelperTask, rowPiece, rowTask, rowView, rowWaits, startNote, turnBot, whoWords, type RowAct } from "./groups";
 import { AskBubble, ChatAsk, DayLine, plainAsk, ResultCard, WorkRow, YouBubble } from "./ChatItems";
@@ -153,6 +154,8 @@ export function GroupChat({ group, chat, sidebar, onSidebar, onEnded, onOpen }: 
     },
     [facesKey, group.leadId],
   );
+  // The bot that leads this turn, thinking, where its next words will stand (as in a bot's own chat).
+  const thinking = useCallback(({ bot, after, quiet }: { bot?: string; after: boolean; quiet?: string }) => <Thinking bot={botById(botsNow.current, turnBot(bot, group.leadId))} after={after} quiet={quiet} />, [facesKey, group.leadId]);
 
   const asking = useDockAsk(chat, leadName);
   const question = useMemo(() => items.findLast((x): x is Extract<Item, { kind: "question" }> => plainAsk(x) && x.state === "asking"), [items]);
@@ -220,7 +223,7 @@ export function GroupChat({ group, chat, sidebar, onSidebar, onEnded, onOpen }: 
                 ) : !loaded ? (
                   <div className="lc-tl-wait" role="status" />
                 ) : (
-                  <Timeline threadId={chat.id} docked chat teamCard={false} seen={seen.current ?? NONE} onGrow={follow} draw={draw} sayHead={sayHead} />
+                  <Timeline threadId={chat.id} docked chat teamCard={false} seen={seen.current ?? NONE} onGrow={follow} draw={draw} thinking={thinking} sayHead={sayHead} />
                 )}
                 {loaded && <AwayCard chatId={chat.id} />}
               </div>
@@ -233,7 +236,6 @@ export function GroupChat({ group, chat, sidebar, onSidebar, onEnded, onOpen }: 
                 Latest
               </button>
             )}
-            {loaded && <LiveLine threadId={chat.id} />}
             {/* A group lives where its lead does: moved away, its chat is read here, and the box gives way to where it lives. */}
             {lead?.lives ? (
               <LivesBar name={group.name} lives={lead.lives} open={{ kind: "group", id: group.id }} />
@@ -311,7 +313,7 @@ function GroupNote({ it, groupId }: { it: Extract<Item, { kind: "groupnote" }>; 
   };
   return (
     <div className="lc-gc-note" role="note" data-tone={it.tone}>
-      {bot && <BotFace face={bot.face} size={14} />}
+      {bot && <BotFace face={bot.face} size={16} />}
       <span>{it.text}</span>
       {bring && bot && (
         <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} onClick={bringIn}>
@@ -467,7 +469,7 @@ function GroupMenu({ group, bots, mark, tasks, onEnd }: { group: BotGroup; bots:
 /** A member's face in the menu, as it stands now (its own chat read here, so the pill doesn't redraw with every chat). */
 function MemberFace({ bot, tasks }: { bot: Bot | undefined; tasks: BotTask[] }) {
   const chat = useEngine((s) => (bot ? s.chats.find((c) => c.id === bot.threadId) : undefined));
-  return <BotFace face={bot?.face} state={bot ? botState(bot, chat, tasks) : "awake"} size={24} />;
+  return <BotFace face={bot?.face} who={bot?.id} state={bot ? botState(bot, chat, tasks) : "awake"} size={24} />;
 }
 
 /** The group's name, changed as it loses focus or on Enter; Esc puts it back. Empty, it keeps the old name. */
@@ -570,7 +572,7 @@ function PlanRow({ group, planId, row, bot, waits, mark, started, can, busy, tas
   const who = helper ? "the helper" : name;
   return (
     <li className="lc-gc-row" data-out={row.out || undefined}>
-      <span className="lc-gc-rf">{helper ? <ColourMark kind={mark} size={20} /> : <BotFace face={bot?.face} state={bot?.paused ? "asleep" : "awake"} size={22} />}</span>
+      <span className="lc-gc-rf">{helper ? <ColourMark kind={mark} size={20} /> : <BotFace face={bot?.face} who={bot?.id} state={bot?.paused ? "asleep" : "awake"} size={22} />}</span>
       <span className="lc-gc-rt">
         <span className="lc-gc-rn">{name}</span>
         <span className="lc-gc-rp">{row.part}</span>

@@ -12,6 +12,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { Item } from "@contracts";
 import { I } from "../icons";
+import { giveLetters, lettersOn } from "../letter-keys";
 import { PaneTool } from "../Pane";
 
 export type QuestionItem = Extract<Item, { kind: "question" }>;
@@ -38,11 +39,12 @@ export function ScanQuestions({ it, state, onState, onDone, note }: { it: Questi
   useEffect(() => setHl(start), [at, it.id]);
   const card = useRef<HTMLElement>(null);
   // The card takes the keys when it comes, so A, B and C answer at once; but never from someone typing (in the composer,
-  // a field): their letters stay theirs, and the card answers to its keys only once it has focus (a click, Tab).
+  // a field): their letters stay theirs, and the card answers to its letters only once the keyboard goes there by itself (letter-focus.ts).
   useEffect(() => {
     const at = document.activeElement;
     if (at instanceof HTMLElement && at.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']")) return;
     card.current?.focus({ preventScroll: true });
+    if (card.current) giveLetters(card.current);
   }, [it.id]);
   if (!q) return null;
   const pick = (label: string) => onState(onward(it, { at, answers: state.answers }, { ...state.answers, [q.question]: label }, onDone));
@@ -57,7 +59,7 @@ export function ScanQuestions({ it, state, onState, onDone, note }: { it: Questi
     if (e.key === "Escape") {
       e.preventDefault();
       skip();
-    } else if (e.key.length === 1 && i >= 0 && i < q.options.length) {
+    } else if (e.key.length === 1 && i >= 0 && i < q.options.length && !e.repeat && lettersOn(e.currentTarget)) {
       e.preventDefault();
       pick(q.options[i].label);
     } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && q.options.length) {
@@ -69,7 +71,7 @@ export function ScanQuestions({ it, state, onState, onDone, note }: { it: Questi
     }
   };
   return (
-    <section ref={card} className="lc-dask lsc-ask" tabIndex={-1} aria-label={`The scan asks: ${q.question}`} onKeyDown={onKey}>
+    <section ref={card} className="lc-dask lsc-ask" data-letters="" tabIndex={-1} aria-label={`The scan asks: ${q.question}`} onKeyDown={onKey}>
       <div className="lc-dask-top">
         {/* No mark at the head (the owner's ruling): the card's amber edge says it waits; a screen reader hears it in words. */}
         <span className="l-sr-only">Waiting for you: </span>

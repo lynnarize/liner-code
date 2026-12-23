@@ -17,16 +17,12 @@ const span = (s: string, from: string, to: string) => {
   return s.slice(a, b < 0 ? undefined : b);
 };
 
-test("Home's headline is the board's words in the name's face, with nothing drawn above it", () => {
+test("Home has no headline to look at: its pickers, its box and its chips say what it is, and a screen reader hears one heading", () => {
+  // Board SHome (2026-12-22) took the headline and the switch beside it out, over the owner's words of 2026-11-27; what the box
+  // is for is its own grey words.
   const home = app("Home.tsx");
-  const head = span(home, '<div className="lc-home-head"', "</h1>");
-  // It asks for a folder only while there is none (No project): the chip under it names the one picked (polish, SHELL-17).
-  assert.match(head, /What are we making\?\{project\.name === NO_PROJECT && !botsOn && <> <span>Pick a folder, say it plainly\.<\/span><\/>\}/);
-  // Nothing before the headline in its block: no icon, no mark, no picture.
-  const before = head.slice(0, head.indexOf("<h1"));
-  assert.doesNotMatch(before, /<I\.|<svg|Mark|<img|lc-ht/, "something is drawn above the headline");
-  const css = app("app.css");
-  assert.match(span(css, ".lc-home-h {", "}"), /font: 600 28px\/1\.15 var\(--lc-font-name\)/, "the headline isn't Instrument Sans 28/600");
+  assert.match(home, /<h1 className="l-sr-only">\{botsOn \? "New, with your bots" : "New session"\}<\/h1>/);
+  assert.doesNotMatch(home, /What are we making|lc-home-h"|Segmented/);
 });
 
 test("Home has no Runs on row", () => {
@@ -106,7 +102,7 @@ test("Turned off, the sidebar's Carry on is not mounted, so it reads nothing and
 });
 
 test("Settings has one switch for Carry on, on by default, where Home's other choices are", () => {
-  const settings = app("Settings.tsx");
+  const settings = app("settings/Appearance.tsx");
   const field = span(settings, "function CarryOnField()", "\n}\n");
   assert.match(field, /const on = useEngine\(\(x\) => carryOnOn\(x\.settings\)\);/);
   assert.match(field, /<NamedSwitch name="Show Carry on on Home" checked=\{on\} onCheckedChange=\{\(carryOn\) => save\(\{ carryOn \}\)\} \/>/);
@@ -134,8 +130,11 @@ test("Everything Home shows sits above whatever is behind it, its words straight
   }
 });
 
-test("Settings' column of places is wide enough for Source control & issues with its New tag", () => {
+// The column was 248 for "Source control & issues" with its New tag. Since 2026-12-22 that place is a part of Projects and git, and the
+// longest names ("Computers and devices", "Agents and modes") carry no tag: the approved boards' 240 holds them.
+test("Settings' column of places is wide enough for the longest place, and a long name never carries a tag", () => {
   const css = app("settings.css");
   const cols = [...css.matchAll(/grid-template-columns: (\d+)px minmax\(0, 1fr\);/g)].map((m) => Number(m[1]));
-  assert.ok(cols.at(-1)! >= 248, `the column is ${cols.at(-1)}px, and the longest place is cut short`);
+  assert.ok(cols.at(-1)! >= 240, `the column is ${cols.at(-1)}px, and the longest place is cut short`);
+  for (const m of app("settings/places.ts").matchAll(/label: "([^"]+)",\s*group: "[^"]*",\s*tag: /g)) assert.ok(m[1].length <= 12, `${m[1]} and its tag don't fit the column`);
 });

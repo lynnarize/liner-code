@@ -8,7 +8,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Bot, BotGroup, BotTask, GroupRow, Thread } from "../../contracts/src/index.ts";
+import { GROUPS_ON } from "../../contracts/src/index.ts";
 import { afterPartWords, AGAIN_HELD, againOn, atBot, atChoices, betweenWords, canStart, currentTasks, freeBots, fromGroupSaid, groupFaceList, groupGoing, groupLine, groupTaskWords, helpingIn, joinNames, leavesWords, liveGroups, memberSub, notInGroupNote, NOTHING_TO_START, ownFirst, PICK_FULL, planWaits, rowHelperTask, rowPiece, rowTask, rowView, rowWaits, startLine, startNote, togglePick, turnBot, waitsIn, whoWords } from "../../ui/src/app/bots/groups.ts";
+import { chatOf } from "../../ui/src/app/bots/list-rules.ts";
 import { botLine, tasksOf } from "../../ui/src/app/bots/words.ts";
 
 const ui = (f: string) => readFileSync(new URL(`../../ui/src/app/${f}`, import.meta.url), "utf8");
@@ -45,16 +47,19 @@ test("A group chat and a member's seat in it are never in the sessions list: the
 });
 
 test("A bot's own row never takes its group chat or its seat in a group for its own chat, and never counts the helper's work as the lead's", () => {
-  assert.match(ui("bots/BotList.tsx"), /chats\.find\(\(t\) => t\.id === b\.threadId \|\| \(t\.bot === b\.id && !t\.room && !t\.seat\)\)/);
+  // Found by the bot's own record first; with that one missing, never the group's chat or the seat that carry the bot's id too.
+  const seat = chat({ id: "c_seat", room: undefined, seat: "g2" });
+  assert.equal(chatOf(lead(), [chat(), seat, chat({ id: "c_pilot", room: undefined })])?.id, "c_pilot");
+  assert.equal(chatOf(lead(), [chat(), seat]), undefined);
   assert.deepEqual(tasksOf(lead(), [task(), task({ id: "t2", helper: undefined })]).map((t) => t.id), ["t2"]);
   assert.equal(botLine(lead(), undefined, [task()]).text, "Plans it and hands it out", "the helper's work is not the lead's own");
 });
 
 test("Opening a group chat by its session id (a notification, the tray, ⌘K) opens the group, not its lead's own chat", () => {
   const app = ui("App.tsx");
-  assert.match(app, /if \(chat\?\.room\) \{\s*if \(getFace\(\) !== "code"\) setFace\("code"\);\s*return setView\(\{ kind: "group", id: chat\.room \}\);\s*\}/);
+  assert.match(app, /if \(chat\?\.room\) \{\s*if \(getFace\(\) !== "code"\) toFace\("code"\);\s*return setView\(\{ kind: "group", id: chat\.room \}\);\s*\}/);
   // A seat has `bot` too (its member): it opens the group it speaks in, never the member's own chat.
-  assert.match(app, /if \(chat\?\.seat\) \{\s*if \(getFace\(\) !== "code"\) setFace\("code"\);\s*return setView\(\{ kind: "group", id: chat\.seat \}\);\s*\}\s*if \(chat\?\.bot\)/);
+  assert.match(app, /if \(chat\?\.seat\) \{\s*if \(getFace\(\) !== "code"\) toFace\("code"\);\s*return setView\(\{ kind: "group", id: chat\.seat \}\);\s*\}\s*if \(chat\?\.bot\)/);
 });
 
 test("The Helper and the bots are offered only on With bots: the code session's box and its path have no trace of them", () => {
@@ -62,7 +67,8 @@ test("The Helper and the bots are offered only on With bots: the code session's 
   const withBots = home.indexOf("{botsOn && onBot ? (");
   const code = home.indexOf(") : (", withBots);
   assert.ok(withBots > 0 && code > withBots);
-  assert.match(home.slice(withBots, code), /<StartBots [^\n]*group=\{Boolean\(startGroup\)\}[^\n]*onGroup=\{onGroup\}/);
+  // Asked for by one bot's own chip (Ask Cove), it opens on that bot alone, never on a group.
+  assert.match(home.slice(withBots, code), /<StartBots\s[\s\S]*first=\{asked\}\s*group=\{Boolean\(startGroup\) && !asked\}[\s\S]*onGroup=\{onGroup\}/);
   assert.doesNotMatch(home.slice(code), /Helper|botGroups|StartBots/, "the code session's path knows the helper");
   const start = ui("bots/StartBots.tsx");
   assert.match(start, /rpc\("botGroups\.create", \{ leadId: lead\.id, others: chosen\.slice\(1\)\.map\(\(b\) => b\.id\), helper, projectId: groupProject\.id, text: m\.text, files: m\.files \}\)/);
@@ -70,7 +76,8 @@ test("The Helper and the bots are offered only on With bots: the code session's 
   assert.match(start, /const isGroup = canGroup && \(chosen\.length > 1 \|\| \(chosen\.length === 1 && helper\)\);/);
   assert.match(start, /placeholder=\{isGroup \? "What should the group do\?" :/);
   assert.match(start, /\{leads && <span className="lc-wb-lead">Leads<\/span>\}/);
-  assert.match(start, /\{isGroup && picker && /, "the project row shows only for a group");
+  // Over the box beside what to start since the New session page took its pickers there (2026-12-22).
+  assert.match(start, /\{isGroup && picker && \(\s*<div className="lc-home-pick" [^\n]*>\s*\{picker\}\s*<\/div>\s*\)\}\s*<Composer/, "the project's picker shows only for a group");
   assert.match(start, /\{startLine\(chosen\.map\(\(b\) => b\.name\), helper\)\}/);
 });
 
@@ -98,12 +105,12 @@ test("Picking on With bots: the first picked leads, unpicking it makes the next 
   assert.equal(startLine(["Pilot", "Keel"], false), "Pilot leads this group chat, and shows you the plan first.");
 });
 
-test("The Bots + offers New bot and New group chat, and New group chat opens New on With bots on a group", () => {
-  const side = ui("Sidebar.tsx");
-  assert.match(side, /<Row title="New bot" icon=\{<I\.robot size=\{16\} \/>\} keepIcon onPick=\{\(\) => \(close\(\), onNewBot\(\)\)\} \/>/);
-  assert.match(side, /<Row title="New group chat" icon=\{<I\.group size=\{16\} \/>\} keepIcon onPick=\{\(\) => \(close\(\), onNewGroup\(\)\)\} \/>/);
-  assert.match(ui("App.tsx"), /onNewGroup=\{\(\) => go\(\{ kind: "home", group: Date\.now\(\) \}\)\}/);
-  assert.match(ui("Home.tsx"), /if \(startGroup\) setWithBots\(true\);/);
+test("New bot is the card on top of the Bots list, New group chat is in the menu of all your bots, and it opens New on With bots on a group", () => {
+  // The Bots heading and its + went with the rail (2026-12-22): the card makes a bot, and a right-click on the Bots icon has the rest (rail.test.ts).
+  assert.match(ui("rail-rules.ts"), /bots: "New bot"/);
+  assert.match(ui("bots-menu.tsx"), /label: "New group chat", icon: <I\.group size=\{16\} \/>[^\n]*onPick: onNewGroup/);
+  assert.match(ui("App.tsx"), /const onNewGroup = \(\) => go\(\{ kind: "home", group: Date\.now\(\) \}\);/);
+  assert.match(ui("Home.tsx"), /if \(startGroup\) \(setAsked\(undefined\), setWithBots\(true\)\);/);
   // On a group: the first two bots, or one bot and the Helper.
   const start = ui("bots/StartBots.tsx");
   assert.match(start, /if \(groupAtFirst && canGroup\) return bots\.slice\(0, 2\)\.map\(\(b\) => b\.id\);/);
@@ -255,7 +262,7 @@ test("A group's faces are its bots' then the helper's, three at most, and its em
   assert.equal(joinNames(["Keel", "Quill"]), "Keel and Quill");
   // The pill draws them in a row; the Bots list and the bot's page one over two.
   assert.match(block(ui("bots/GroupChat.tsx"), "function GroupMenu("), /<GroupFaces faces=\{groupFaceList\(group, bots\)\} helper=\{mark\} size=\{20\} shape="row" \/>/);
-  assert.match(ui("bots/BotList.tsx"), /<GroupFaces faces=\{groupFaceList\(group, bots\)\} helper=\{helperMark\(botById\(bots, group\.leadId\)\)\} size=\{15\} \/>/);
+  assert.match(ui("bots/BotList.tsx"), /<GroupFaces faces=\{groupFaceList\(group, bots\)\} helper=\{helperMark\(botById\(bots, group\.leadId\)\)\} size=\{20\} \/>/);
 });
 
 test("A group's row in the Bots list names who failed, who is out of plan and which member is paused, after its question and a waiting plan", () => {
@@ -301,9 +308,9 @@ test("Typing @ in the group's box offers its bots to ask alone, then your others
   // The box offers bots on @ only where a group hands it some: a bot's own chat and a code session keep theirs.
   const box = ui("Composer.tsx");
   assert.match(box, /if \(bot\?\.at\) \{\s*const m = mentionAt\(v\.slice\(0, caret\)\);\s*if \(m\?\.kind === "@"\) setMention\(m\);\s*\}/);
-  assert.match(box, /\{f\.icon \? <span className="lc-mention-f">\{f\.icon\}<\/span> : f\.kind === "@" \? <I\.file size=\{14\} \/>/);
+  assert.match(box, /\{f\.icon \? <span className="lc-mention-f">\{f\.icon\}<\/span> : f\.dir \? <I\.folder size=\{14\} \/> : f\.kind === "@" \? <I\.file size=\{14\} \/>/);
   assert.match(box, /if \(mention\.kind === "@" && atRows\.current\) \{/);
-  assert.match(box, /aria-label=\{mention\.kind === "@" \? \(bot\?\.at \? "Bots" : "Files"\) :/);
+  assert.match(box, /aria-label=\{mention\.kind === "@" \? \(bot\?\.at \? "Bots" : nameable\.length \? "Bots, folders and files" : "Folders and files"\) :/);
   assert.match(ui("bots/BotChat.tsx"), /bot=\{\{ name: bot\.name, paused: bot\.paused \? \{ onTurnOn: turnOn \} : undefined \}\}/, "a bot's own chat hands the box no bots for @");
 });
 
@@ -345,10 +352,14 @@ test("A bot's page shows the groups it helps in and what it does there, and dele
   assert.equal(leavesWords(keel, [rel], bots), "It also leaves Release 0.5.");
   assert.equal(leavesWords(lead(), [solo], bots), "Solo ends, with no other bot in it.");
   assert.equal(leavesWords(quill, [rel, old], bots), "");
-  const page = ui("bots/BotPage.tsx");
+  // Deleting asks in one dialog wherever it is pressed (step 2b), which names the groups it leaves while groups are on.
+  assert.match(ui("bots/DeleteBot.tsx"), /GROUPS_ON \? leavesWords\(bot, groups, bots\) : ""\]\.filter\(Boolean\)\.join\(" "\)/);
+});
+
+test("A bot's settings list the groups it helps in, each a way into it", { skip: GROUPS_ON ? false : "group chats are switched off (contracts GROUPS_ON), and the settings have no Helping in card until they are back" }, () => {
+  const page = ui("bots/BotSettings.tsx");
   assert.match(page, /<h3 id="lc-bp-help">Helping in<\/h3>/);
   assert.match(page, /onClick=\{\(\) => open\(group\.threadId\)\}/);
-  assert.match(page, /leavesWords\(bot, groups, bots\)\]\.filter\(Boolean\)\.join\(" "\)/);
 });
 
 test("A group's row in the Bots list says what needs you first, then how its work stands", () => {
@@ -377,7 +388,8 @@ test("Back to the group and Asked in show only on work a group chat asked for, s
   assert.match(block(work, "export function TalkChip("), /if \(thread\.work\?\.groupId\) \{[\s\S]{0,700}Back to the group/);
   assert.match(block(work, "export function AskedIn("), /<p className="lc-bw-asked">Asked in \{group\.name\}<\/p>/);
   const s = ui("Session.tsx");
-  assert.match(s, /\{thread\.work && <TalkChip thread=\{thread\} \/>\}/);
+  // Since the redesign a bot's own work says who runs it (SessionTop.tsx RunBy); the way back to a group stays on a group's work.
+  assert.match(s, /\{thread\.work\?\.groupId \? <TalkChip thread=\{thread\} \/> : thread\.work && <RunBy thread=\{thread\} \/>\}/);
   assert.match(s, /\{thread\.work\?\.groupId && <AskedIn thread=\{thread\} \/>\}/);
   // The timeline names a speaker only where a group chat hands it one.
   assert.match(ui("Timeline.tsx"), /head=\{headed \? undefined : \(\(headed = true\), typeof sayHead === "function" \? sayHead\(\(at \?\? marker\)\?\.bot\) : sayHead\)\}/);
@@ -405,9 +417,8 @@ test("The helper shows its tool's logo in its maker's colours everywhere, never 
   assert.match(block(g, "function GroupResult("), /const helper = it\.helper \|\| task\?\.helper;\s*return <ResultCard it=\{it\} who=\{helper \? \{ mark: <ColourMark kind=\{mark\} size=\{14\} \/>, name: "Helper" \}/);
   assert.match(block(g, "function PlanRow("), /const helper = row\.who === "helper";[\s\S]*\{helper \? <ColourMark kind=\{mark\} size=\{20\} \/>/);
   for (const f of ["bots/GroupChat.tsx", "bots/StartBots.tsx", "bots/BotList.tsx", "bots/Face.tsx"]) assert.doesNotMatch(ui(f), /I\.(robot|agents|group|terminal|code)\b/, `${f} draws an icon where a logo goes`);
-  // In Sessions, a helper's row ends with its tool's logo, not its lead's face.
-  assert.match(ui("Sidebar.tsx"), /const who = <Who bot=\{workBot\} [^\n]*helper=\{t\.work\?\.helper\} \/>;/);
-  assert.match(ui("Sidebar.tsx"), /const bot = helper \? undefined : worker;/);
+  // In Sessions a helper's row never wears its lead's face: it ends with its state, as any session no bot is on (no tool's logo on a row since the rail, 2026-12-22).
+  assert.match(ui("Sidebar.tsx"), /const worker = useEngine\(\(s\) => \(t\.work && !t\.work\.helper \? botById\(s\.bots, t\.work\.botId\) : undefined\)\);/);
 });
 
 test("The group screens say no worktree or merge, draw no dotted lines and move nothing under reduced motion", () => {

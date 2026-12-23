@@ -1,8 +1,8 @@
 /*
-  Settings › Projects: the list of the folders agents work in, newest work first, and one project's own page, opened by
+  Settings › Projects and git › Projects: the list of the folders agents work in, newest work first, and one project's own page, opened by
   a press on its row. The shell holds which is open (as Agent tools holds a tool's page), so the crumbs read Settings /
-  Projects / its name, and Escape or the crumbs go back to the list. A project's page: who new sessions start with and
-  how its worktrees are cleaned up (Maintenance's rules, never, or rules of its own), its scripts, what every agent there
+  Projects and git / its name, and Escape or the crumbs go back to the list. A project's page: who new sessions start with and
+  how its worktrees are cleaned up (the rules in About and upkeep, never, or rules of its own), its scripts, what every agent there
   knows (its rules, kept in AGENTS.md, and the facts agents saved), how a new worktree is set up, and Remove at the foot.
   A project whose folder is gone says so on its row, and its page offers Find it… to point it at the folder again.
 */
@@ -42,7 +42,7 @@ const addProject = () =>
   });
 
 /**
-  Settings › Projects: the list, or one project's page when `open` names it. `heading` is the page's title, which a
+  Settings › Projects and git: the list, or one project's page when `open` names it. `heading` is the page's title, which a
   project's page draws itself (its tile, name and folder).
 */
 export function ProjectsPlace({ open, onOpen, heading }: { open: string | null; onOpen: (id: string | null) => void; heading: RefObject<HTMLHeadingElement | null> }) {
@@ -62,7 +62,12 @@ function ProjectList({ projects, onOpen }: { projects: Project[]; onOpen: (id: s
   const threads = useEngine((x) => x.threads);
   const [query, setQuery] = useState("");
   const [all, setAll] = useState(false);
-  if (!projects.length) return <Empty align="left" title="No projects yet" line="Add a folder to start a session in it." action={{ label: "Add a project", onClick: addProject }} />;
+  if (!projects.length)
+    return (
+      <Group title="Projects" anchor="projects">
+        <Empty align="left" title="No projects yet" line="Add a folder to start a session in it." action={{ label: "Add a project", onClick: addProject }} />
+      </Group>
+    );
   const ordered = newestFirst(projects, threads);
   const hits = findProjects(ordered, query);
   // A search shows all it finds; otherwise the newest few, then Show all.
@@ -70,7 +75,8 @@ function ProjectList({ projects, onOpen }: { projects: Project[]; onOpen: (id: s
   return (
     <>
       <Group
-        title={plural(projects.length, "project")}
+        title="Projects"
+        anchor="projects"
         flush
         end={
           <span className="lc-pj-tools">

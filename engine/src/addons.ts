@@ -938,4 +938,4 @@ Offering one
 When the person didn't ask for an add-on but your answer has a clear use they'll come back to (a record they keep, results they'll explore again), you may answer first and then call addon_offer: a card at the end of your answer offers to make it as an app in the background, where they choose. One a turn, and only when it would really help.
 
 Either kind
-To change one, edit its draft and call addon_install again. addon_remove takes one away; the person can restore it in Settings › Add-ons. A read-only session can't add or remove one, and the person may have turned agent add-ons off.`;
+To change one, edit its draft and call addon_install again. addon_remove takes one away; the person can restore it in Settings › MCP and add-ons. A read-only session can't add or remove one, and the person may have turned agent add-ons off.`;

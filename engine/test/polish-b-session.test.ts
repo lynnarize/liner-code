@@ -176,16 +176,17 @@ test("Effort shows once, in the picker's foot: the model rows say no level", () 
 
 test("The effort track is today's solid slider at the board's size: 20 high, a flat 16 knob, a faint dot at each stop", () => {
   const css = sheet("models.css");
-  assert.equal(one(css, ".lc-pk-slide", "height"), "20px");
-  assert.equal(one(css, ".lc-pk-slide-fill", "background"), "var(--lc-act)", "the fill is no longer the solid slider's");
-  assert.equal(one(css, ".lc-pk-slide-knob", "width"), "16px");
+  assert.equal(one(css, ".lc-pk-slide", "height"), "var(--lc-pk-track, 20px)");
+  assert.equal(one(css, ".lc-pk[data-side] .lc-pk-slide", "--lc-pk-track"), "26px", "the floating card's track isn't board SModelPick's");
+  assert.equal(one(css, ".lc-pk-slide-fill", "background"), "var(--l-ink)", "the fill is no longer the solid slider's, in ink since the redesign");
+  assert.equal(one(css, ".lc-pk-slide-knob", "width"), "calc(var(--lc-pk-track, 20px) - 4px)");
   assert.equal(one(css, ".lc-pk-slide-knob", "box-shadow"), undefined, "the knob still has a bevel");
   assert.equal(one(css, ".lc-pk-slide-stop::after", "height"), "2px", "a stop is still a tick, not a dot");
   assert.equal(one(css, ".lc-pk-fl", "min-height"), "28px");
   assert.equal(blocks(css, ".lc-pk-xr").length + blocks(css, ".lc-pk-fx").length, 0, "the old switches' rows are still drawn");
 });
 
-test("Two small tokens: trail tags, the plan's size and a step's answer are the app's Tag, inline code wears the tag's corner in 400, and the main answer on the box is red", () => {
+test("Two small tokens: trail tags, the plan's size and a step's answer are the app's Tag, inline code wears the tag's corner in 400, and an ask's main answer is its card's main button", () => {
   const tl = src("Timeline.tsx");
   assert.match(fn(tl, "function DidTags("), /<Tag key=\{t\} tone=\{bad\(i\) \? "danger" : "neutral"\} className="lc-trail-tag">/, "the folded line's tags are a pill of their own");
   assert.match(fn(tl, "function StepRow("), /<Tag key=\{t\} tone="muted" className="lc-wk-tag">/);
@@ -196,10 +197,12 @@ test("Two small tokens: trail tags, the plan's size and a step's answer are the 
   const app = sheet("app.css");
   assert.equal(one(app, ".lc-md :where(:not(pre)) > code", "border-radius"), "var(--lc-r-tag)");
   assert.equal(one(app, ".lc-md :where(:not(pre)) > code", "font"), "400 13px/1 var(--l-font-mono)", "inline code is set bolder than the words round it");
-  // The one main action on the box is red; nothing in the command ask is the inverted ink any more.
+  // The card's one main button is the app's own kind, which the card over the box draws in ink so that Send alone is red there
+  // (session-page.css .lc-dock, the redesign); where the ask is still a row of the box it is red, as before.
   const ask = src("Ask.tsx");
   assert.doesNotMatch(ask, /data-kind="primary"|"data-kind": "primary"/, "an answer on the box is still the inverted ink");
-  assert.match(ask, /data-kind="accent" \{\.\.\.press\(\(\) => dock\.run\(\)\)\}>\s*\{yes\}/);
+  assert.match(ask, /data-kind="accent" \{\.\.\.press\(answers\[0\]\)\}>\s*\{letter\(0\)\}\s*\{yes\}/);
+  assert.equal(one(sheet("session-page.css"), ".lc-dock", "--lc-act"), "var(--l-ink)");
 });
 
 test("The design card has one row of actions, each with its icon: Open in the panel only while the panel shows something else, and Build it only while the panel is shut", () => {
@@ -219,8 +222,9 @@ test("The context meter opens a pop-up over the box, so the chat never moves, in
   const composer = src("Composer.tsx");
   const under = composer.slice(composer.indexOf("const under = "), composer.indexOf("const ready = Boolean(text"));
   assert.doesNotMatch(under, /showDetails\(\{ context: true \}\)/, "the meter still docks the session's details");
-  assert.match(under, /<Pop label="Context" side="top" align="end"/);
-  assert.match(fn(composer, "function ContextPop("), /<CardContext thread=\{thread\} info=\{info\} \/>/);
+  const pop = src("ContextPop.tsx");
+  assert.match(pop, /<Pop label=\{`\$\{said\}\. What fills it, and Compact now`\} [^\n]*side="top" align="end"/);
+  assert.match(pop, /rpc\("thread\.info", \{ id: thread\.id \}\)/, "the pop-up's figures aren't the tool's own");
 });
 
 test("The message box, with an ask docked in it, is one card of the box's corner, and the ask has no corner of its own", () => {

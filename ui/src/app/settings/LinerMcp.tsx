@@ -1,5 +1,5 @@
 /*
-  Settings › Connections › Liner MCP (board Mcp, made plain 2026-12-02): apps outside Liner Code that reach it, and what
+  Settings › MCP and add-ons › Let other apps in (Liner MCP; board Mcp, made plain 2026-12-02): apps outside Liner Code that reach it, and what
   Liner's own agents can reach. Let other apps in (the switch); How they reach it as two boxes, On this Mac (the server
   terminal agents start, with its setup command and their level) and From the internet (off, Tailscale Funnel, a
   Cloudflare quick tunnel or your own address, with its state, its address and its steps behind Details); the apps let in
@@ -131,7 +131,7 @@ export function LinerMcpPlace() {
               <I.plug size={16} />
             </HostTile>
           }
-          title="Let other apps in"
+          title={`Apps can reach ${os.here}'s Liner Code`}
           // The line says what the switch does now: who can reach it while it's on, that nothing can while it's off.
           note={on ? `Apps on ${os.here} can reach it${reach === "off" ? "; nothing from the internet can" : ", and from the internet through the address below"}.` : "While it's off, nothing outside Liner Code can reach it."}
         >
@@ -683,16 +683,16 @@ const safeHost = (u: string) => {
   }
 };
 
-/** The other direction, as the last card's foot: the connections (add-ons) Liner hands its own agents, counted here and changed in Add-ons. */
+/** The other direction, as the last card's foot: the connections (add-ons) Liner hands its own agents, counted here and changed under MCP servers, at the page's top. */
 function Reaches() {
   const addons = useEngine((x) => x.addons);
   const list = addons.filter((a: AddonInfo) => a.kind === "connection" && !a.removed);
   const off = list.filter((a) => !a.enabled).length;
   return (
     <div className="lc-mcp-foot">
-      <span>{list.length ? `The connections your own agents use (${list.length}${off ? `, ${off} of them off` : ""}) are in Add-ons.` : "The connections your own agents use are in Add-ons. There are none yet."}</span>
+      <span>{list.length ? `The connections your own agents use (${list.length}${off ? `, ${off} of them off` : ""}) are under MCP servers, above.` : "The connections your own agents use are under MCP servers, above. There are none yet."}</span>
       <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "addons" }))}>
-        Open Add-ons
+        Show them
       </button>
     </div>
   );

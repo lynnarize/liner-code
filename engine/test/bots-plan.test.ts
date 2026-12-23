@@ -1,0 +1,529 @@
+/*
+  A plan in a bot's own chat (engine/src/bot-plan.ts): the bot shows who does what, only the person's Start begins it, each row
+  becomes that bot's own work in its own line, a row can wait for another or be left out, what comes back is heard once in the
+  lead's chat, and Stop, Go on, Try again, a helper, deleted bots and a restart at each stage. Group chats are off throughout, as in
+  the app. Claude Code is faked (bots-team-rig.ts). Run with `node --test engine/test/bots-plan.test.ts`.
+*/
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Bot, BotPlan, BotTask } from "../../contracts/src/index.ts";
+import { GROUP_BETWEEN_MAX } from "../../contracts/src/index.ts";
+import { Gates, git, makeBot, resultsIn, tick, until, type Engine } from "./bots-stand-in.ts";
+import { again, idle, lines, rig, said, talk, write, type Rig, type Turn } from "./bots-team-rig.ts";
+
+const CHANGE = { bot: "Keel", title: "Add a week view", brief: "Add a week view to the tide tables." };
+const REVIEW = { bot: "Gull", title: "Check the week view", brief: "Read the week view and say what is wrong.", after: "Keel" };
+const NOTES = { bot: "Cove", title: "Write the release notes", brief: "Write the release notes for 0.5." };
+const HELP = { bot: "helper", title: "Tidy the readme", brief: "Tidy the readme's first section." };
+const BACK = /of the plan the person started ha(s|ve) come back/;
+
+/** bot_plan from Cove's own chat, as its MCP server passes it on. */
+const make = async (r: Rig, rows: unknown[], e: Engine = r.e) => said(await e.bots.call(r.cove.threadId, "bot_plan", { project: r.p.name, rows }));
+const plan = (e: Engine): BotPlan => e.store.botPlans.at(-1)!;
+const tasks = (e: Engine) => e.store.botTasks;
+const of = (e: Engine, b: Bot): BotTask => tasks(e).filter((t) => t.botId === b.id && !t.helper).at(-1)!;
+const start = (e: Engine, more: object = {}) => e.call<BotPlan>("bots.plan.start", { id: plan(e).id, ...more });
+const heard = (r: Rig) => r.f.texts.filter((x) => BACK.test(x.text)).map((x) => x.text);
+/** Work sessions answer "Done.", each after its gate when one is given; chats answer in a word. */
+const work = (o: { gates?: Gates; fails?: (text: string) => boolean; does?: (cwd: string, text: string) => void } = {}): Turn => async ({ who, text, sink, signal, cwd }) => {
+  if (who) return sink.text("OK.");
+  if (o.gates) await o.gates.wait(signal);
+  if (signal.aborted) return;
+  if (o.fails?.(text)) return sink.error("The tool fell over.");
+  o.does?.(cwd, text);
+  sink.text("Done.");
+};
+
+test("A bot's plan is a card in its own chat and starts nothing: only the person's Start does, and no tool of a bot can press it", async () => {
+  const r = await rig(work());
+  const { f, e, cove, keel, gull, p } = r;
+  try {
+    assert.match(await make(r, [CHANGE, REVIEW, NOTES]), /The person sees the card with Start, and nothing starts before they press it\..*write nothing more/);
+    const now = plan(e);
+    assert.deepEqual([now.botId, now.projectId, now.state], [cove.id, p.id, "asking"]);
+    assert.deepEqual(now.rows.map((x) => [x.botId, x.title, x.after]), [[keel.id, CHANGE.title, undefined], [gull.id, REVIEW.title, keel.id], [cove.id, NOTES.title, undefined]]);
+    assert.deepEqual(e.store.timeline(cove.threadId).flatMap((x) => (x.kind === "botplan" ? [x.planId] : [])), [now.id]);
+    await tick(60);
+    assert.equal(tasks(e).length, 0);
+    for (const tool of ["bots.plan.start", "bot_start", "bot_plan_start"]) assert.match(said(await e.bots.call(cove.threadId, tool, { id: now.id })), /There's no bot tool called/);
+    assert.equal(plan(e).state, "asking");
+    assert.equal(e.store.botGroups.length, 0, "nothing of a group is made");
+  } finally {
+    f.restore();
+  }
+});
+
+test("Start gives each bot its row's work once, in its own line, tagged as the plan's and never a group's; what comes back is in the lead's chat alone, heard once when all of it has ended, and told once", async () => {
+  const gates = new Gates();
+  const r = await rig(work({ gates }));
+  const { f, e, events, cove, keel, gull } = r;
+  try {
+    await make(r, [CHANGE, { ...REVIEW, after: undefined }]);
+    await Promise.all([start(e), start(e)]);
+    await start(e);
+    assert.equal(tasks(e).length, 2, "however often it is pressed");
+    assert.ok(tasks(e).every((t) => t.planIn === cove.id && t.planId === plan(e).id && t.groupId === undefined));
+    await until(() => tasks(e).every((t) => t.threadId && !idle(e, t.threadId)), "both work, each in its own line");
+    const session = e.store.thread(of(e, gull).threadId!);
+    assert.deepEqual(session.work, { botId: gull.id, taskId: of(e, gull).id, reads: true, planIn: cove.id });
+    assert.equal(session.access, "read", "a bot that only reads reads only in a plan too");
+    const brief = e.store.timeline(session.id).find((x) => x.kind === "user");
+    assert.ok(brief?.kind === "user" && brief.from?.kind === "bot" && brief.from.botId === cove.id, "the brief is the lead's words");
+    const soul = f.opened.find((o) => o.soul.includes(`doing a piece of work for Gull`))!.soul;
+    assert.match(soul, /in a plan Cove made and the person started/);
+    assert.match(soul, /Your last words go back to Cove's chat as your report/);
+    assert.deepEqual(lines(e, cove).map((x) => [x.what, x.bots, x.planId]), [["sent", [keel.id, gull.id], plan(e).id]]);
+    gates.open();
+    await until(() => tasks(e).some((t) => t.state === "done"), "one ended");
+    await tick(80);
+    assert.equal(heard(r).length, 0, "one that ended well waits for the rest");
+    gates.open();
+    await until(() => heard(r).length === 1 && idle(e, cove.threadId), "heard together");
+    assert.match(heard(r)[0], /2 pieces of the plan the person started have come back\. That is all of it\./);
+    assert.match(heard(r)[0], /### Keel's work, Add a week view/);
+    assert.equal(resultsIn(e, cove.threadId).length, 2);
+    assert.deepEqual([resultsIn(e, keel.threadId).length, resultsIn(e, gull.threadId).length], [0, 0]);
+    assert.ok(plan(e).ended);
+    e.bots.start();
+    await tick(80);
+    assert.equal(heard(r).length, 1);
+    const told = events.filter((x) => x.type === "notify" && x.kind === "done");
+    assert.deepEqual(told.map((x) => x.type === "notify" && [x.threadId, x.title]), [[cove.threadId, "Cove: the plan's work is done"]]);
+    assert.equal(talk(e, cove).between, 4, "two briefs and two results");
+  } finally {
+    f.restore();
+  }
+});
+
+test("A row that waits for another starts once that work ended done, in a copy that has it, committed or not", async () => {
+  const gates = new Gates();
+  const read: string[] = [];
+  const r = await rig(async ({ who, text, sink, signal, cwd }) => {
+    if (who) return sink.text("OK.");
+    if (text === CHANGE.brief) {
+      await gates.wait(signal);
+      writeFileSync(join(cwd, "week.txt"), "seven columns\n");
+    } else read.push(readFileSync(join(cwd, "week.txt"), "utf8"));
+    sink.text("Done.");
+  });
+  const { f, e, keel, gull } = r;
+  try {
+    await make(r, [CHANGE, REVIEW]);
+    await start(e);
+    await until(() => of(e, keel).state === "working", "the change works");
+    await tick(60);
+    assert.deepEqual([of(e, gull).state, of(e, gull).threadId, of(e, gull).after], ["line", undefined, "After “Add a week view”, Keel's part"]);
+    assert.match(said(await e.bots.call(r.cove.threadId, "bot_status", {})), /Your plan, started by the person:\n- Keel: “Add a week view”.*working\.\n- Gull: “Check the week view”.*waits in line \(after “Add a week view”, Keel's part\)/s);
+    gates.open();
+    await until(() => of(e, gull).state === "done", "the check ran after it");
+    assert.deepEqual(read, ["seven columns\n"], "it read the change it waited for");
+  } finally {
+    f.restore();
+  }
+});
+
+test("A piece that fails is heard at once with the rest named as still to come; what waits for it says so, and Try again releases it", async () => {
+  let fails = true;
+  const r = await rig(work({ fails: (t) => t === CHANGE.brief && fails }));
+  const { f, e, events, cove, keel, gull } = r;
+  try {
+    await make(r, [CHANGE, REVIEW]);
+    await start(e);
+    await until(() => heard(r).length === 1 && idle(e, cove.threadId), "the lead hears the failure");
+    assert.match(heard(r)[0], /Still to come:\n- Gull: “Check the week view”/);
+    assert.match(heard(r)[0], /Say plainly whose work didn't end well/);
+    assert.equal(of(e, gull).after, "Waits for “Add a week view”, which failed");
+    assert.equal(plan(e).ended, undefined);
+    assert.equal(events.filter((x) => x.type === "notify" && x.kind === "done").length, 0);
+    fails = false;
+    const failed = of(e, keel);
+    await e.call("bots.plan.again", { id: plan(e).id, taskId: failed.id });
+    await e.call("bots.plan.again", { id: plan(e).id, taskId: failed.id });
+    assert.equal(tasks(e).filter((t) => t.botId === keel.id).length, 2, "one new piece however often it is pressed");
+    await until(() => of(e, gull).state === "done" && heard(r).length === 2, "the check ran and the rest was heard");
+    await assert.rejects(e.call("bots.plan.again", { id: plan(e).id, taskId: of(e, gull).id }), /Only work that failed or stopped/);
+  } finally {
+    f.restore();
+  }
+});
+
+test("Taking a piece that waits for failed work out of the line ends the plan", async () => {
+  const r = await rig(work({ fails: (t) => t === CHANGE.brief }));
+  const { f, e, gull } = r;
+  try {
+    await make(r, [CHANGE, REVIEW]);
+    await start(e);
+    await until(() => of(e, gull).after === "Waits for “Add a week view”, which failed", "it waits for failed work");
+    await e.call("bots.stopTask", { taskId: of(e, gull).id });
+    assert.ok(plan(e).ended);
+    assert.equal(of(e, gull).state, "stopped");
+  } finally {
+    f.restore();
+  }
+});
+
+test("Leaving a row out takes the rows that wait for it along and brings them back with it; one brought back by itself starts at Start", async () => {
+  const r = await rig(work());
+  const { f, e, keel, gull, cove } = r;
+  try {
+    await make(r, [CHANGE, REVIEW, NOTES]);
+    const row = (row: string, out: boolean) => e.call<BotPlan>("bots.plan.row", { id: plan(e).id, row, out });
+    const outs = () => plan(e).rows.map((x) => Boolean(x.out));
+    await row(keel.id, true);
+    assert.deepEqual(outs(), [true, true, false]);
+    await row(keel.id, false);
+    assert.deepEqual(outs(), [false, false, false]);
+    await row(gull.id, true);
+    await row(keel.id, true);
+    await row(keel.id, false);
+    assert.deepEqual(outs(), [false, true, false], "one the person left out itself stays out");
+    await row(gull.id, false);
+    await row(keel.id, true);
+    await row(gull.id, false);
+    assert.deepEqual(outs(), [true, false, false]);
+    await start(e);
+    await until(() => tasks(e).length === 2 && tasks(e).every((t) => t.state === "done"), "the two left in ran");
+    assert.deepEqual(tasks(e).map((t) => t.botId).sort(), [gull.id, cove.id].sort());
+    await assert.rejects(row(keel.id, false), /doesn't wait for Start any more/);
+    await make(r, [CHANGE]);
+    await e.call("bots.plan.row", { id: plan(e).id, row: keel.id, out: true });
+    await assert.rejects(start(e), /Every row is left out/);
+  } finally {
+    f.restore();
+  }
+});
+
+test("A new plan replaces the one that waits, which can't start then; Not now stops the asking and Start still works; the bot is told either way with its next turn", async () => {
+  const r = await rig(work());
+  const { f, e, cove, keel } = r;
+  try {
+    await make(r, [CHANGE, NOTES]);
+    const first = plan(e);
+    await e.call("bots.plan.row", { id: first.id, row: keel.id, out: true });
+    await write(e, cove, "Give the notes to Keel instead");
+    await until(() => idle(e, cove.threadId), "answered");
+    const told = f.texts.at(-1)!.text;
+    assert.match(told, /^Give the notes to Keel instead\n\n\(From Liner Code: your plan still waits for the person's Start\. They left out Keel\./);
+    await make(r, [{ ...NOTES, bot: "Keel" }]);
+    assert.equal(e.store.botPlans.find((x) => x.id === first.id)!.state, "replaced");
+    await assert.rejects(e.call("bots.plan.start", { id: first.id }), /was replaced/);
+    await e.call("bots.plan.later", { id: plan(e).id });
+    assert.equal(plan(e).state, "later");
+    await start(e);
+    await until(() => Boolean(plan(e).ended) && idle(e, cove.threadId), "it ran");
+    await tick(40);
+    const says = f.texts.filter((x) => x.text.includes("the person pressed Start on your plan"));
+    assert.equal(says.length, 0, "the turn that heard all of it needs no word that it was started");
+    await write(e, cove, "Thanks");
+    await until(() => f.texts.at(-1)!.text === "Thanks", "nothing more is added");
+  } finally {
+    f.restore();
+  }
+});
+
+test("Stop holds a plan's work without ending it and Go on carries it on; nothing of it starts, is tried again or is heard meanwhile", async () => {
+  const gates = new Gates();
+  const r = await rig(work({ gates }));
+  const { f, e, cove, keel, gull } = r;
+  try {
+    await make(r, [CHANGE, REVIEW]);
+    await start(e);
+    await until(() => Boolean(of(e, keel).threadId) && !idle(e, of(e, keel).threadId!), "the change works");
+    await e.call("bots.talk.stop", { id: cove.id });
+    await until(() => idle(e, of(e, keel).threadId!), "its turn stopped");
+    assert.deepEqual([of(e, keel).state, of(e, keel).held, of(e, gull).state], ["working", true, "line"]);
+    assert.match(said(await e.bots.call(cove.threadId, "bot_status", {})), /is stopped until the person goes on/);
+    await tick(60);
+    assert.equal(tasks(e).filter((t) => t.state === "working").length, 1);
+    await assert.rejects(e.call("bots.plan.toHelper", { id: plan(e).id, taskId: of(e, gull).id }), /Press Go on first/);
+    // The person may still talk with any of the bots.
+    await write(e, keel, "Hello");
+    await until(() => f.texts.some((x) => x.text === "Hello") && idle(e, keel.threadId), "Keel answers the person");
+    await e.call("bots.talk.goOn", { id: cove.id });
+    await until(() => f.texts.some((x) => x.text.includes("Go on from where you stopped")), "its session is told to go on");
+    gates.open();
+    gates.open();
+    gates.open();
+    await until(() => Boolean(plan(e).ended) && heard(r).length === 1, "it ends and is heard once");
+    assert.equal(tasks(e).length, 2);
+  } finally {
+    f.restore();
+  }
+});
+
+test("At twenty messages a plan in the middle holds: what works goes on, nothing new starts, and Go on starts the count again", async () => {
+  const gates = new Gates();
+  const r = await rig(work({ gates }));
+  const { f, e, cove, keel, gull } = r;
+  try {
+    e.store.putTalk({ botId: cove.id, between: GROUP_BETWEEN_MAX - 1 });
+    await make(r, [CHANGE, REVIEW]);
+    await start(e);
+    await until(() => talk(e, cove).heldBy === "count", "the brief was the twentieth");
+    await until(() => !idle(e, of(e, keel).threadId!), "the change works on");
+    gates.open();
+    await until(() => of(e, keel).state === "done", "and ends");
+    await tick(80);
+    assert.equal(of(e, gull).state, "line", "the check doesn't start");
+    await e.call("bots.talk.goOn", { id: cove.id });
+    assert.equal(talk(e, cove).between, 0);
+    gates.open();
+    await until(() => Boolean(plan(e).ended), "it goes on");
+  } finally {
+    f.restore();
+  }
+});
+
+test("A bot's part in a plan waits behind work of its own job, and a paused bot's part waits until it is on again", async () => {
+  const gates = new Gates();
+  const r = await rig(work({ gates }));
+  const { f, e, keel, gull, p } = r;
+  try {
+    await e.bots.call(keel.threadId, "bot_work", { id: "own", project: p.name, title: "Its own work", brief: "Do the work of your own job." });
+    await e.call("bots.update", { id: gull.id, paused: true });
+    assert.match(await make(r, [CHANGE, { ...REVIEW, after: undefined }]), /Gull is paused, so that work waits until the person turns it on/);
+    await start(e);
+    await tick(60);
+    assert.deepEqual([of(e, keel).state, of(e, keel).after], ["line", "After “Its own work”, its own job"]);
+    assert.equal(of(e, gull).state, "line");
+    gates.open();
+    gates.open();
+    await until(() => of(e, keel).state === "done", "after its own");
+    await e.call("bots.update", { id: gull.id, paused: false });
+    gates.open();
+    await until(() => Boolean(plan(e).ended), "and Gull's once it is on");
+  } finally {
+    f.restore();
+  }
+});
+
+test("The helper's row is a plain session told nothing of any bot's job or memory, and Use a helper hands it a piece that waits", async () => {
+  const gates = new Gates();
+  const r = await rig(work({ gates }));
+  const { f, e, cove, keel, gull, p } = r;
+  try {
+    await e.bots.call(keel.threadId, "bot_work", { id: "own", project: p.name, title: "Its own work", brief: "Do the work of your own job." });
+    await make(r, [CHANGE, HELP, REVIEW]);
+    await start(e);
+    const helps = () => tasks(e).filter((t) => t.helper);
+    await until(() => Boolean(helps()[0]?.threadId) && !idle(e, helps()[0].threadId!), "the helper works at once");
+    const session = e.store.thread(helps()[0].threadId!);
+    assert.deepEqual(session.work, { botId: cove.id, taskId: helps()[0].id, helper: true, planIn: cove.id });
+    const soul = f.opened.find((o) => o.soul.startsWith("You are a helper in Liner Code"))!.soul;
+    assert.match(soul, /one piece of a plan that Cove, one of the person's bots, made/);
+    assert.doesNotMatch(soul, /Plan the work and keep it moving|Look after the tests/);
+    await e.call("bots.plan.toHelper", { id: plan(e).id, taskId: of(e, keel).id });
+    assert.deepEqual([of(e, keel).state, of(e, keel).stoppedBy], ["stopped", "helper"]);
+    assert.equal(helps().length, 2);
+    await assert.rejects(e.call("bots.plan.again", { id: plan(e).id, taskId: of(e, keel).id }), /A helper does it instead/);
+    await tick(60);
+    assert.equal(of(e, gull).after, "After “Add a week view”, the helper's part", "the check waits for the helper's piece now");
+    assert.equal(heard(r).length, 0, "a piece a helper took over isn't one that went wrong");
+    for (let i = 0; i < 6; i++) gates.open();
+    await until(() => Boolean(plan(e).ended) && heard(r).length === 1, "all of it ended");
+  } finally {
+    f.restore();
+  }
+});
+
+test("In a folder with no commits Start needs the card to have said so, and then one of them writes there at a time", async () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "lc-plan-bare-")));
+  writeFileSync(join(dir, "a.txt"), "one\n");
+  const gates = new Gates();
+  const r = await rig(work({ gates }), { dir });
+  const { f, e, cove, keel } = r;
+  try {
+    await make(r, [CHANGE, NOTES]);
+    assert.deepEqual(await e.call("bots.plan.facts", { id: plan(e).id }), { left: 0, noCommits: true });
+    await assert.rejects(start(e), /has no commits yet, so this would work in the folder itself/);
+    assert.equal(tasks(e).length, 0);
+    await start(e, { inFolder: true });
+    await until(() => tasks(e).some((t) => t.state === "working"), "one works");
+    await tick(60);
+    assert.deepEqual([of(e, keel).state, of(e, cove).state].sort(), ["line", "working"]);
+    gates.open();
+    gates.open();
+    await until(() => Boolean(plan(e).ended), "then the other");
+  } finally {
+    f.restore();
+  }
+});
+
+test("Files not committed are told before Start", async () => {
+  const r = await rig(work());
+  try {
+    writeFileSync(join(r.dir, "new.txt"), "mine\n");
+    await make(r, [CHANGE]);
+    assert.deepEqual(await r.e.call("bots.plan.facts", { id: plan(r.e).id }), { left: 1, noCommits: false });
+  } finally {
+    r.f.restore();
+  }
+});
+
+test("bot_plan refuses what couldn't run, in words the bot can act on: an unknown bot or project, two rows, no brief, a wait on nothing, on itself or in a circle, and a bot that lives elsewhere", async () => {
+  const r = await rig(work());
+  const { f, e, gull, cove } = r;
+  try {
+    assert.match(await make(r, [{ ...CHANGE, bot: "Tern" }]), /no bot called “Tern”\. The rows can be for: Cove, Keel, Gull, helper\./);
+    assert.match(await make(r, [CHANGE, { ...CHANGE, title: "More" }]), /Keel has two rows/);
+    assert.match(await make(r, [{ ...CHANGE, brief: "Go" }]), /10 to 8,000 characters/);
+    assert.match(await make(r, [{ ...CHANGE, title: "" }]), /title says its work/);
+    assert.match(await make(r, [REVIEW]), /Gull waits for Keel, which has no row in this plan/);
+    assert.match(await make(r, [{ ...CHANGE, after: "Keel" }]), /names its own row/);
+    assert.match(await make(r, [{ ...CHANGE, after: "Gull" }, REVIEW]), /The waits go round in a circle \(Keel waits for Gull waits for Keel\)/);
+    assert.match(await make(r, []), /rows is a list/);
+    assert.match(said(await e.bots.call(cove.threadId, "bot_plan", { project: "nowhere", rows: [CHANGE] })), /no project called “nowhere”/);
+    e.store.putBot({ ...e.store.bot(gull.id), lives: { on: "srv", name: "harbor", state: "gone", moveId: "mv", at: 1 } });
+    assert.match(await make(r, [{ ...REVIEW, after: undefined }]), /Gull lives on harbor now\. It can't take part/);
+    assert.equal(e.store.botPlans.length, 0);
+  } finally {
+    f.restore();
+  }
+});
+
+test("Start is refused while a bot of the plan lives elsewhere, the lead is paused, or its chat is stopped", async () => {
+  const r = await rig(work());
+  const { f, e, gull, cove } = r;
+  try {
+    await make(r, [CHANGE, REVIEW]);
+    e.store.putBot({ ...e.store.bot(gull.id), lives: { on: "srv", name: "harbor", state: "gone", moveId: "mv", at: 1 } });
+    await assert.rejects(start(e), /Gull lives on harbor now\. Leave its row out/);
+    await e.call("bots.plan.row", { id: plan(e).id, row: gull.id, out: true });
+    await e.call("bots.update", { id: cove.id, paused: true });
+    await assert.rejects(start(e), /Cove is paused/);
+    await e.call("bots.update", { id: cove.id, paused: false });
+    await e.call("bots.talk.stop", { id: cove.id });
+    await assert.rejects(start(e), /Press Go on first/);
+    await e.call("bots.talk.goOn", { id: cove.id });
+    await start(e);
+    await until(() => Boolean(plan(e).ended), "then it starts");
+  } finally {
+    f.restore();
+  }
+});
+
+test("A restart with a plan half started makes the work that is missing, briefs it once, and hears what came back once", async () => {
+  const gates = new Gates();
+  const r = await rig(work({ gates }));
+  const { cove, keel, gull, p } = r;
+  try {
+    await make(r, [CHANGE, REVIEW, NOTES]);
+    const now = Date.now();
+    // As a stop right after Start leaves it: the plan started, one of its tasks made, none of its sessions.
+    r.e.store.putPlan({ ...plan(r.e), state: "started", started: now });
+    r.e.store.putTask({ id: "task_one", botId: keel.id, key: `g-${plan(r.e).id}-${keel.id}`, title: CHANGE.title, brief: CHANGE.brief, projectId: p.id, state: "line", planIn: cove.id, planId: plan(r.e).id, createdAt: now });
+    const e = again(r);
+    e.bots.start();
+    assert.equal(tasks(e).length, 3);
+    await until(() => [keel, cove].every((b) => of(e, b).state === "working" && of(e, b).threadId && !idle(e, of(e, b).threadId!)), "both that may, work");
+    e.bots.start();
+    assert.equal(tasks(e).length, 3, "started again, nothing is made twice");
+    assert.equal(of(e, gull).state, "line", "the one that waits still waits");
+    for (let i = 0; i < 4; i++) gates.open();
+    await until(() => Boolean(plan(e).ended) && heard(r).length === 1, "all ended, heard once");
+    assert.equal(r.f.texts.filter((x) => x.text === CHANGE.brief).length, 1);
+    // And again once it is over: nothing is made or told anew.
+    const e2 = again({ ...r, e });
+    e2.bots.start();
+    await tick(100);
+    assert.equal(tasks(e2).length, 3);
+    assert.equal(heard(r).length, 1);
+  } finally {
+    r.f.restore();
+  }
+});
+
+test("A plan stopped before a restart stays stopped, and Go on after it carries its work on", async () => {
+  const gates = new Gates();
+  const r = await rig(work({ gates }));
+  const { cove, keel } = r;
+  try {
+    await make(r, [CHANGE]);
+    await start(r.e);
+    await until(() => Boolean(of(r.e, keel).threadId) && !idle(r.e, of(r.e, keel).threadId!), "it works");
+    await r.e.call("bots.talk.stop", { id: cove.id });
+    await until(() => idle(r.e, of(r.e, keel).threadId!), "stopped");
+    const e = again(r);
+    e.runtime.continueAfterRestart();
+    e.bots.start();
+    await tick(100);
+    assert.deepEqual([of(e, keel).state, of(e, keel).held, idle(e, of(e, keel).threadId!)], ["working", true, true]);
+    await e.call("bots.talk.goOn", { id: cove.id });
+    gates.open();
+    gates.open();
+    await until(() => Boolean(plan(e).ended), "it goes on");
+  } finally {
+    r.f.restore();
+  }
+});
+
+test("Deleting a bot of a plan takes its row out of one that waits and stops its part of one going, which the lead hears; deleting the lead stops all of its plan and tells nobody it is done", async () => {
+  const gates = new Gates();
+  const r = await rig(work({ gates }));
+  const { f, e, events, cove, keel, gull } = r;
+  try {
+    const tern = await makeBot(e, { name: "Tern" });
+    await make(r, [{ ...CHANGE, bot: "Tern" }, { ...REVIEW, after: "Tern" }, NOTES]);
+    await e.call("bots.remove", { id: tern.id });
+    assert.deepEqual(plan(e).rows.map((x) => [x.botId, x.out, x.after]), [[gull.id, true, undefined], [cove.id, undefined, undefined]]);
+    await make(r, [CHANGE, { ...REVIEW, after: undefined }]);
+    await start(e);
+    await until(() => tasks(e).every((t) => t.threadId && !idle(e, t.threadId)), "both work");
+    await e.call("bots.remove", { id: keel.id });
+    await until(() => heard(r).length === 1 && idle(e, cove.threadId), "the lead hears it");
+    assert.match(heard(r)[0], /Keel was deleted before this work ended/);
+    events.length = 0;
+    const gulls = of(e, gull).id;
+    await e.call("bots.remove", { id: cove.id });
+    const left = tasks(e).find((t) => t.id === gulls)!;
+    assert.deepEqual([left.state, left.stoppedBy], ["stopped", "end"]);
+    assert.equal(e.store.botPlans.length, 0);
+    assert.equal(events.filter((x) => x.type === "notify" && x.kind === "done").length, 0);
+  } finally {
+    f.restore();
+  }
+});
+
+test("A finished piece of a plan lands through the same Land as any of a bot's work, one press a piece", async () => {
+  const r = await rig(work({ does: (cwd, text) => text === CHANGE.brief && writeFileSync(join(cwd, "week.txt"), "seven columns\n") }));
+  const { f, e, dir, keel, gull } = r;
+  try {
+    await make(r, [CHANGE, REVIEW]);
+    await start(e);
+    await until(() => Boolean(plan(e).ended) && idle(e, of(e, keel).threadId!) && idle(e, of(e, gull).threadId!), "all ended");
+    assert.ok((e.store.thread(of(e, keel).threadId!).toReview ?? 0) > 0, "the change waits for Land");
+    assert.equal(e.store.thread(of(e, gull).threadId!).toReview ?? 0, 0, "the check changed nothing of its own");
+    await e.call("bots.land", { taskId: of(e, keel).id });
+    assert.equal(readFileSync(join(dir, "week.txt"), "utf8"), "seven columns\n");
+    assert.ok(of(e, keel).landed);
+    assert.equal(e.store.thread(of(e, keel).threadId!).toReview ?? 0, 0);
+    assert.match((await git(dir, "log", "--oneline")).split("\n")[0], /Add a week view/);
+  } finally {
+    f.restore();
+  }
+});
+
+test("A check that changed something on top of the work it read lands after that work, with no conflict", async () => {
+  const r = await rig(
+    work({
+      does: (cwd, text) => {
+        if (text === CHANGE.brief) writeFileSync(join(cwd, "a.txt"), "one\ntwo\n");
+        if (text === NOTES.brief) writeFileSync(join(cwd, "a.txt"), "one\ntwo\nthree\n");
+      },
+    }),
+  );
+  const { f, e, dir, cove, keel } = r;
+  try {
+    await make(r, [CHANGE, { ...NOTES, after: "Keel" }]);
+    await start(e);
+    await until(() => Boolean(plan(e).ended) && idle(e, of(e, cove).threadId!) && idle(e, cove.threadId), "both ended");
+    await e.call("bots.land", { taskId: of(e, keel).id });
+    await e.call("bots.land", { taskId: of(e, cove).id });
+    assert.equal(readFileSync(join(dir, "a.txt"), "utf8"), "one\ntwo\nthree\n");
+  } finally {
+    f.restore();
+  }
+});

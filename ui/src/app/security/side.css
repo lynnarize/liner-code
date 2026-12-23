@@ -11,9 +11,12 @@
   flex-direction: column;
   min-height: 0;
 }
-/* The places stand 8 under the top row (Start a scan and the Library, sidebar B), their icons on the sidebar's icon column (app.css .lc-sb-place). */
+/* Its pages stand 8 under the New check card, and 8 over the heading, whose list follows it as Code's does. */
 .ls-side > .lc-sb-places {
-  margin-top: 8px;
+  margin: 8px 0;
+}
+.ls-side > .lc-sb-scroll {
+  margin-top: calc(var(--lc-ring) * -1);
 }
 .ls-side .lc-sb-ln :is(.lc-sb-ln-t, .lc-sb-ln-w) {
   text-overflow: clip;
@@ -35,4 +38,22 @@
 }
 .ls-side-kind > .lc-sb-lab {
   padding-left: 8px;
+}
+/* A problem's row: how bad it is, in a word where the other rows have their sign; the words keep clear of the longest ("Critical"). */
+.ls-side .lc-sb-row[data-level] > .lc-sb-ln-p {
+  padding-right: 60px;
+}
+.ls-side .lc-sb-row[data-level] > .lc-sb-ln-end {
+  width: auto;
+}
+.ls-side-lv {
+  font-size: var(--lc-t-meta);
+  line-height: 20px;
+  color: var(--l-ink-3);
+}
+.ls-side-lv:is([data-sev="critical"], [data-sev="high"]) {
+  color: var(--l-danger-text);
+}
+.ls-side-checks {
+  margin-top: 6px;
 }

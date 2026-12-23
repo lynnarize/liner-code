@@ -370,6 +370,57 @@ test("Each OpenCode session's commands get its own environment on the shared ser
   }
 });
 
+test("A session's Vault secrets reach its own commands on the shared OpenCode server, change in place, and are never in the server's own environment", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "lc-ocs-secrets-"));
+  const m = await mock();
+  const d = await OpenCodeDaemon.connect(m.url, m.password);
+  try {
+    let with_: NodeJS.ProcessEnv = {};
+    const o = opts(dir, { secrets: { STRIPE_TEST_KEY: "value-1" } });
+    const s = new OpenCodeServerSession(o, async () => ((with_ = o.env), d));
+    m.prompted((sid) => queueMicrotask(() => m.emit("session.execution.succeeded", { sessionID: sid })));
+    s.settleMs = 0;
+    await s.turn("go", recorder().sink, new AbortController().signal);
+    const puts = () => m.requests.filter((r) => r.method === "PUT" && r.path.endsWith("/environment")).map((r) => r.body?.variables as Record<string, string>);
+    assert.equal(puts()[0].STRIPE_TEST_KEY, "value-1");
+    assert.ok(!Object.values(with_).includes("value-1"), "what the server is started with, which every session shares");
+    assert.equal(await s.secrets({ HOOK_SECRET: "value-2" }), true);
+    assert.equal(puts().at(-1)!.HOOK_SECRET, "value-2");
+    assert.ok(!("STRIPE_TEST_KEY" in puts().at(-1)!), "one taken away is gone from the next command");
+    s.close();
+  } finally {
+    d.shutdown();
+    await m.close();
+  }
+});
+
+test("A value at the edge where a long OpenCode output is cut is hidden whole, with no half of it left", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "lc-ocs-cut-"));
+  const m = await mock();
+  const d = await OpenCodeDaemon.connect(m.url, m.password);
+  try {
+    const value = "zq81-value-that-is-secret-9f3b";
+    const s = new OpenCodeServerSession(opts(dir, { hide: (t: string) => t.replaceAll(value, "[hidden]") }), async () => d);
+    const seen: string[] = [];
+    m.prompted((sid) => queueMicrotask(() => {
+      m.emit("session.tool.called", { sessionID: sid, id: "c1", name: "bash", input: { command: "x" } });
+      // The last 20,000 letters begin in the middle of the value.
+      m.emit("session.tool.success", { sessionID: sid, id: "c1", name: "bash", content: [{ type: "text", text: `${"a".repeat(500)}${value}${"b".repeat(19_985)}` }] });
+      m.emit("session.execution.succeeded", { sessionID: sid });
+    }));
+    s.settleMs = 0;
+    const r = recorder();
+    const sink = new Proxy(r.sink, { get: (t, k) => (k === "tool" ? (u: { output?: string }) => (seen.push(u.output ?? ""), t.tool(u as never)) : Reflect.get(t, k)) });
+    await s.turn("go", sink, new AbortController().signal);
+    const out = seen.at(-1)!;
+    assert.ok(out.length > 19_000 && !out.includes("is-secret") && !out.includes("9f3b"), out.slice(0, 60));
+    s.close();
+  } finally {
+    d.shutdown();
+    await m.close();
+  }
+});
+
 test("The shared OpenCode server is started in its stdio mode with OPENCODE_PASSWORD, and with no session's own variables", { skip: process.platform === "win32" }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "lc-ocs-spawn-"));
   const bin = join(dir, "opencode");

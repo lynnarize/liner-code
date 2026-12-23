@@ -1,18 +1,15 @@
 /*
-  What the session page and a bot's chat say of each other, as the app works it out before it draws: the foot of Changes
-  (review-ask.ts), the pick for one message (once.ts), @ and a bot's name (at-bots.ts), the cards of a tool that is signed out and of
-  no internet (stop-card.ts), what a bot's work asks in its chat, and every bot's part of a plan in its lead's profile. Run with
+  What the session page and a bot's chat say of each other, as the app works it out before it draws: the pick for one
+  message (once.ts), @ and a bot's name (at-bots.ts), the cards of a tool that is signed out and of no internet (stop-card.ts), what a bot's work asks in its chat, and every bot's part of a plan in its lead's profile. Run with
   `node --test engine/test/session-and-bots-ui.test.ts`.
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Bot, BotPlan, BotTask, Item, Thread } from "../../contracts/src/index.ts";
-import { BOT_ROLES, readsChanges } from "../../contracts/src/index.ts";
 import { botsFor, botsNamed, canName, handOut, handWords, wordsFor } from "../../ui/src/app/at-bots.ts";
 import { mentionAt } from "../../ui/src/app/composer-rules.ts";
 import { onceNow, onceSent, ownRuns, pickOnce, shownRuns, takesOnce, turnOnce } from "../../ui/src/app/once.ts";
-import { reviewersFor, reviewFoot } from "../../ui/src/app/review-ask.ts";
 import { alsoOut, alsoWords, stopWords, whenWords } from "../../ui/src/app/stop-card.ts";
 import { rowAskOf } from "../../ui/src/app/inbox-list.ts";
 import { profileParts, workAskWords } from "../../ui/src/app/bots/page-words.ts";
@@ -23,41 +20,6 @@ const bot = (id: string, name: string, o: Partial<Bot> = {}) => ({ id, name, fac
 const session = (id: string, o: Partial<Thread> = {}) => ({ id, projectId: "pr", title: id, status: "done", turns: 2, ...o }) as Thread;
 const keel = bot("keel", "Keel", { job: "Reviews changes before they land." });
 const quill = bot("quill", "Quill", { job: "Writes the release notes." });
-
-/* ---------- The foot of Changes ---------- */
-
-test("The foot of Changes offers a bot whose job is reviewing by name, else any of yours to choose, else nothing", () => {
-  const t = session("s");
-  assert.deepEqual(reviewFoot(t, [quill, keel], [], []), { kind: "one", bot: keel, label: "Ask Keel to review" });
-  assert.deepEqual(reviewFoot(t, [quill], [], []), { kind: "pick", bots: [quill], label: "Ask a bot to review" });
-  assert.equal(reviewFoot(t, [], [], []), undefined);
-  // It waits for the turn, as Commit does.
-  assert.match(ui("AskReview.tsx"), /const off = busy \|\| held \|\| turning;/);
-  // Not the one that did the work, one kept out of the project, one that lives elsewhere, a deleted or a paused one.
-  assert.deepEqual(reviewersFor(session("s", { work: { botId: "keel", taskId: "k" } }), [keel, quill]).map((b) => b.name), ["Quill"]);
-  assert.equal(reviewFoot(t, [{ ...keel, folders: ["other"] }, { ...keel, id: "a", retired: 1 }, { ...keel, id: "b", paused: true }, { ...keel, id: "c", lives: { at: 1 } as never }], [], []), undefined);
-  assert.equal(reviewFoot(session("s", { sideOf: "x" }), [keel], [], []), undefined);
-});
-
-test("Of the roles a bot can start from, only the Reviewer's job reads as reviewing", () => {
-  assert.deepEqual(BOT_ROLES.filter((r) => readsChanges(r)).map((r) => r.id), ["reviewer"]);
-});
-
-test("Once asked, the foot says how the review stands and opens it, and asks again only after the session has changed since", () => {
-  const t = session("s", { turns: 3 });
-  const task = (o: Partial<BotTask>) => ({ id: "k", botId: "keel", key: "review-k", title: "Review", brief: "", projectId: "pr", state: "working", threadId: "r", reads: true, reviews: { threadId: "s", turns: 3 }, createdAt: 5, ...o }) as BotTask;
-  const see = (o: Partial<BotTask>, at: Thread["status"] = "running", turns = 3) => {
-    const f = reviewFoot({ ...t, turns }, [keel], [task(o)], [{ id: "r", status: at }])!;
-    return [f.kind, f.label, "open" in f ? f.open : ""];
-  };
-  assert.deepEqual(see({ state: "line", threadId: undefined }), ["going", "Keel reviews it next", "t_keel"]);
-  assert.deepEqual(see({ state: "line", ask: { why: "first", want: { agent: "@claude:x" }, usual: { agent: "@claude:x" } } }), ["going", "Keel asks which model to use", "t_keel"]);
-  assert.deepEqual(see({}), ["going", "Keel is reviewing", "r"]);
-  assert.deepEqual(see({}, "waiting"), ["going", "Keel asks you", "r"]);
-  assert.deepEqual(see({ state: "done" }, "done"), ["read", "Keel reviewed it", "r"]);
-  assert.deepEqual(see({ state: "done" }, "done", 4), ["one", "Ask Keel again", ""], "a review from before the last change still reads as one of it");
-  assert.deepEqual(see({ state: "failed" }, "error"), ["one", "Ask Keel to review", ""]);
-});
 
 /* ---------- Only for the next message ---------- */
 

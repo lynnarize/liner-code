@@ -2826,8 +2826,6 @@ export type Rpc = {
   "bots.pauseAll": [{ on: boolean }, BotsPause | null];
   /** Try again on a stuck turn's card (`item` in the bot's chat): the same session goes on from where it was. */
   "bots.tryAgain": [{ botId: string; item: string }, null];
-  /** Your press at the foot of a session's Changes: this bot reads what the session changed, in a session of its own that only reads (engine/src/bot-review.ts). One going already is that one. */
-  "bots.review": [{ botId: string; threadId: string }, BotTask];
   /** The bot looks again at what it said, with the facts Liner saw (`item`: a botfacts row, or a result with facts, in its chat). One turn. */
   "bots.lookAgain": [{ botId: string; item: string }, null];
   /** A bot waiting for the Browser goes first (`first`), or waits no more and does without it (`stop`); one waiting for a folder can only stop. */

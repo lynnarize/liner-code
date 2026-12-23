@@ -35,7 +35,6 @@ import { BotAsks as TeamAsks, type Chain } from "./bot-asks.ts";
 import { BotPlans } from "./bot-plan.ts";
 import { BotGroups, clockOf, GO_ON, ownJobFirst } from "./bot-groups.ts";
 import { BotFolders } from "./bot-folders.ts";
-import { BotReviews } from "./bot-review.ts";
 import { GROUPS_OFF, OFF_ENDED } from "./groups-off.ts";
 import { BotWakes } from "./bot-wakes.ts";
 import { BotPause, PAUSED_AFTER } from "./bot-pause.ts";
@@ -194,8 +193,6 @@ export class Bots {
   readonly plans: BotPlans;
   /** Bots' own chats whose turn now hears what came back from a plan of theirs (deliverIn), by the plan. */
   private hearing = new Map<string, string>();
-  /** A bot reading what a session changed, at the person's press. */
-  readonly reviews: BotReviews;
   /** The person's folders of the Bots list, and which bots are hidden there. */
   readonly folders: BotFolders;
   /**
@@ -229,7 +226,6 @@ export class Bots {
     this.groupsOn = groupsOn;
     runtime.groupsOn = groupsOn;
     this.folders = new BotFolders(store);
-    this.reviews = new BotReviews(this, store);
     this.groups = new BotGroups(this, store, runtime);
     this.asks = new TeamAsks(this, store, runtime);
     this.plans = new BotPlans(this, store, runtime);
@@ -680,10 +676,10 @@ export class Bots {
     void (async () => {
       try {
         const project = this.store.project(task.projectId);
-        const left = task.inFolder || task.reviews ? undefined : await this.uncommitted(project.path);
+        const left = task.inFolder ? undefined : await this.uncommitted(project.path);
         // A row that waited for another row's work starts from that work, as its copy holds it now: a review reads the change.
         const from = task.inFolder ? undefined : (this.groups.awaited(task) ?? this.plans.awaited(task));
-        const base = from ? await this.workOf(from) : await this.reviews.base(task, tid);
+        const base = from ? await this.workOf(from) : undefined;
         if (from && base) {
           const at = this.store.botTasks.find((x) => x.id === task.id);
           if (at) this.store.putTask({ ...at, madeFrom: { taskId: from.id, commit: base } });

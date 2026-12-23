@@ -110,7 +110,6 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - Right-click a folder of bots to move it up or down.
 - Your menu has Help, which opens the questions and answers on GitHub in your browser, and Quit Liner, which asks first while work is going.
 - With Border around faces on, a bot's profile shows its face at full size inside the border.
-- Ask a bot to review, at the foot of a session's Changes. The bot whose job is reviewing is offered by name, else you pick one. It only reads, sees what the session changed as it stands, committed or not, and what it finds comes back in its chat. The project's setup command never runs by itself in a copy that holds another session's work.
 - "Only for the next message" in the model picker: pick a stronger or a faster model for one message, and the session goes back to its own after it, also when that turn fails or Liner Code restarts. A turn that goes on after a restart goes on with the model you picked for it. It works within the tool the session runs on.
 - The model picker is roomier: bigger rows and tool icons, the model's tool right beside its name, one line on what each effort level does, and no empty space under a short list. The message box shows the tool in its own colour.
 - In a session the permissions (Auto, Manual and the rest) are on the line under the message box, after its speed, so the box holds only what you write, the model and Send.

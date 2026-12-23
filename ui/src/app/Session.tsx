@@ -715,8 +715,6 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   const empty = loaded && count === 0;
   // Work a bot started (Thread.work): its bot, for the chip back to its chat and the words on a lock it holds.
   const workBot = useEngine((s) => botById(s.bots, thread.work?.botId));
-  // A review a bot was asked for reads whatever the bot may do otherwise (engine/src/bot-review.ts), so its page has no say in it.
-  const reviews = useEngine((s) => Boolean(thread.work && s.botTasks.find((x) => x.id === thread.work!.taskId)?.reviews));
   const placeholder = elsewhere ? `Message this session on ${elsewhere}` : stop ? stopWords(stop, os.here).box : (slot?.placeholder ?? boxWords(thread.work?.helper ? undefined : workBot));
 
   // ⌥↑ and ⌥↓ go to the prompt before or after the one you're reading (in the composer, only while it's empty).
@@ -1029,7 +1027,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                   autoFocus
                   ask={asking ?? undefined}
                   // A bot's work that only reads stays at Read only, whatever asks for more: its page changes that.
-                  accessLock={thread.work?.reads ? (reviews ? "A review only reads" : readsLock(workBot?.name ?? "This bot")) : undefined}
+                  accessLock={thread.work?.reads ? readsLock(workBot?.name ?? "This bot") : undefined}
                   // The one card over the box: an ask waiting on you, else why the session can't go on, else a bot's work ready to land.
                   // Who the work waits on is the card at the chat's end now (Crew.tsx
                   // CrewCard), not a strip here (SPEC rule 6). What is to commit has no row over the box any more (the owner,

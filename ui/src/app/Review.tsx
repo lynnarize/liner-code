@@ -31,7 +31,6 @@ import { fileLetter, fileStatus, patchOf } from "./patch.ts";
 import { ship } from "./Ship";
 import { Lines, MenuFoot, ModelTag, PanelHead, Pop, Row as MenuRow, Sep, SubMenu } from "./ui";
 import { SendBox } from "./Composer";
-import { AskReview } from "./AskReview";
 import { StreamedMarkdown } from "@liner/pro/ai-kit/streamed";
 import { FindBar } from "./Find";
 import { MoreFiles, SurfaceNote, TurnPicker } from "./Surfaces";
@@ -544,7 +543,6 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
           {wtStatus?.note && <p className="lc-rv-why">{wtStatus.note}</p>}
           {/* The message box's commit tab steps aside while Changes shows, so the white Commit is here, in this view too. */}
           <PaneFoot say={plural(wtFiles.length, "file") + " in the working tree"}>
-            <AskReview thread={thread} />
             <CommitButton thread={thread} files={wtFiles.length} disabled={thread.status === "running"} />
           </PaneFoot>
         </div>
@@ -756,9 +754,8 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
               })
             )}
           </div>
-          {/* Where things stand, then a bot to read it, then Undo, then the one action in ink: Commit, or with nothing to commit, Push. */}
+          {/* Where things stand, then Undo, then the one action in ink: Commit, or with nothing to commit, Push. */}
           <PaneFoot say={`${Math.min(seen, files.length)} of ${files.length} viewed`}>
-            {openCps.length + cps.filter((c) => c.committed).length > 0 && <AskReview thread={thread} />}
             {cp && !cp.reverted && !cp.committed && (
               <PaneButton icon={<I.undo size={14} />} disabled={busy !== null || thread.status === "running"} onClick={() => void undo()}>
                 Undo turn {cp.turn}

@@ -328,16 +328,14 @@ export function helloPrompt(bot: Pick<Bot, "name" | "job">, name: (tool: string)
 const ENDED: Record<ResultItem["state"], string> = { done: "it ended", failed: "it failed", stopped: "it was stopped", gone: "its session was deleted before it ended" };
 
 /** What came back in words, one part per piece: its title, project and how it ended, its last words fenced as a report, its files. */
-function resultParts(items: ResultItem[], o: { tasks: Pick<BotTask, "id" | "projectId" | "inFolder" | "reviews">[]; projectName: (projectId: string) => string | undefined; who?: (taskId: string) => string | undefined }) {
+function resultParts(items: ResultItem[], o: { tasks: Pick<BotTask, "id" | "projectId" | "inFolder">[]; projectName: (projectId: string) => string | undefined; who?: (taskId: string) => string | undefined }) {
   return items.map((r) => {
     const task = o.tasks.find((t) => t.id === r.taskId);
     const project = task ? o.projectName(task.projectId) : undefined;
     const fence = fenceFor(r.text);
     const files = r.files?.count
       ? `It changed ${r.files.count} ${r.files.count === 1 ? "file" : "files"} (+${r.files.added} −${r.files.removed}), ${task?.inFolder ? "in the project's own folder" : "in its own copy, not landed in the person's folder yet"}.`
-      : task?.reviews
-        ? "The person asked you for this review from that session's Changes, and it only read: the change is that session's, and they land it there."
-        : "It changed no files.";
+      : "It changed no files.";
     // In a group each piece is named by who did it, so the lead can say plainly whose failed or stopped.
     const by = o.who?.(r.taskId);
     const who = r.helper ? "The helper's work, " : by ? `${by}'s work, ` : "";
@@ -377,7 +375,7 @@ const fenceFor = (text: string) => "`".repeat(Math.max(3, ...[...text.matchAll(/
   What came back from the bot's work, in one turn: each piece's title, project and how it ended, its last words fenced as a
   report, the files it changed and where they are; then what to say to the person.
 */
-export function resultPrompt(items: ResultItem[], o: { tasks: Pick<BotTask, "id" | "projectId" | "inFolder" | "reviews">[]; projectName: (projectId: string) => string | undefined; /** Work started to answer another bot's message: who wrote, what, and whether more it waits for is still out. */ owes?: { from: string; text: string; more: boolean } }) {
+export function resultPrompt(items: ResultItem[], o: { tasks: Pick<BotTask, "id" | "projectId" | "inFolder">[]; projectName: (projectId: string) => string | undefined; /** Work started to answer another bot's message: who wrote, what, and whether more it waits for is still out. */ owes?: { from: string; text: string; more: boolean } }) {
   const one = items.length === 1;
   const parts = resultParts(items, o);
   return [

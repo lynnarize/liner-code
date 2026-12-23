@@ -199,10 +199,8 @@ export type BotTask = {
   state: BotTaskState;
   /** Its copy was made from another session's work, so the project's setup hasn't run there (thread.create `asIs`): its session is told. */
   asIs?: true;
-  /** This piece only reads, whatever its bot may do otherwise: its session is held at Read only and it has nothing to land. */
+  /** This piece only reads, whatever its bot may do otherwise: its session is held at Read only and it has nothing to land. Nothing starts such a piece now; one saved from before stays held. */
   reads?: true;
-  /** The session whose change it reads (bots.review), and how many turns that had as it was read: a turn since has changed what it says nothing of. */
-  reviews?: { threadId: string; turns: number };
   /** Works in the project's own folder, as it has no commits to copy from: you said yes to that before it started. */
   inFolder?: boolean;
   /** Files with changes you hadn't committed as its copy was made, so they aren't in the copy. */
@@ -293,12 +291,6 @@ export type BotMemoryChange =
   | { id: string; at: number; op: "add" | "forget"; line: BotMemory; who: "you" | "bot"; undone?: boolean }
   /** You saved its memory as a file: one change however many lines it touched. `before`: all of its lines until then, which Undo puts back. `after`: the ids it held then, so a line kept since stays. */
   | { id: string; at: number; op: "save"; before: BotMemory[]; after: string[]; who: "you"; undone?: boolean };
-
-/**
-  Whether a bot's job is reading changes: what the foot of Changes offers first. Read off its name and its job, as you wrote them,
-  since a bot has no other word for what it is for.
-*/
-export const readsChanges = (b: Pick<Bot, "name" | "job">) => /\breview/i.test(b.name) || /\breview(?:s|ing|er)?\b|\b(?:read|check)s? (?:the |my |our |your |a |every |each |all )?(?:changes?|diffs?|pull requests?|code)\b/i.test(b.job);
 
 /**
   Whether a bot may run on a tool, by its id: Claude Code, Codex or OpenCode, an account of one included, and an API endpoint of

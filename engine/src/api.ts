@@ -1568,7 +1568,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       // A side chat only reads, and what it asks comes to you: at another level its tool would act unasked.
       if (t.sideOf && clean.access !== undefined && clean.access !== "read") throw new Error("A side chat stays at Read only.");
       // A bot's work that only reads stays there: the bot's limit is changed on its page, never in one of its sessions.
-      if (t.work?.reads && clean.access !== undefined && clean.access !== "read") throw new Error(store.botTasks.find((x) => x.id === t.work!.taskId)?.reviews ? "A review only reads." : `${store.bots.find((b) => b.id === t.work!.botId)?.name ?? "This bot"} only reads. Change it on its page.`);
+      if (t.work?.reads && clean.access !== undefined && clean.access !== "read") throw new Error(`${store.bots.find((b) => b.id === t.work!.botId)?.name ?? "This bot"} only reads. Change it on its page.`);
       // A sealed scan stays on a tool that can seal it.
       if (t.security?.sealed) {
         const off = unsealable(clean.agent as string | undefined, clean.sidekick as string | undefined, (a) => store.agents.find((x) => x.id === a)?.model);
@@ -2902,7 +2902,6 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       return bots.pause.state ?? null;
     },
     "bots.tryAgain": (p) => botsOf().stuck.again(p),
-    "bots.review": (p) => botsOf().reviews.ask(p),
     "bots.lookAgain": (p) => botsOf().lookAgain(p),
     "bots.hold": (p) => botsOf().holds.press(p),
     "bots.backup": (p) => botsOf().backup.set(p),

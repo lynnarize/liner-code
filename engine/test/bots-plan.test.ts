@@ -6,7 +6,7 @@
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Bot, BotPlan, BotTask } from "../../contracts/src/index.ts";
@@ -120,6 +120,43 @@ test("A row that waits for another starts once that work ended done, in a copy t
     gates.open();
     await until(() => of(e, gull).state === "done", "the check ran after it");
     assert.deepEqual(read, ["seven columns\n"], "it read the change it waited for");
+  } finally {
+    f.restore();
+  }
+});
+
+test("Nothing of the project runs by itself in a copy made from another row's work, then or as that copy is put back, and its session is told", async () => {
+  let log = "";
+  const r = await rig(async ({ who, text, sink, cwd }) => {
+    if (who) return sink.text("OK.");
+    // The first row changes what the project's setup would run.
+    if (text === CHANGE.brief) writeFileSync(join(cwd, "setup.sh"), `echo ran >> ${JSON.stringify(log)}\n`);
+    sink.text("Done.");
+  });
+  const { f, e, gull } = r;
+  try {
+    const dir = r.dir;
+    log = join(mkdtempSync(join(tmpdir(), "lc-ran-")), "ran.log");
+    writeFileSync(join(dir, "setup.sh"), "true\n");
+    mkdirSync(join(dir, ".husky"));
+    writeFileSync(join(dir, ".husky", "post-checkout"), `#!/bin/sh\necho hook >> ${JSON.stringify(log)}\n`, { mode: 0o755 });
+    await git(dir, "config", "core.hooksPath", ".husky");
+    await git(dir, "add", "-A");
+    await git(dir, "commit", "-q", "-m", "setup");
+    await e.call("project.update", { id: r.p.id, setup: "sh setup.sh" });
+    await make(r, [CHANGE, REVIEW]);
+    await start(e);
+    await until(() => of(e, gull)?.state === "done", "the row that waited ended", 1500);
+    assert.ok(of(e, gull).madeFrom && of(e, gull).asIs);
+    const s = e.store.thread(of(e, gull).threadId!);
+    assert.equal(existsSync(log), false, "the row before's setup or hook ran as you");
+    assert.ok(e.store.timeline(s.id).some((x) => x.kind === "notice" && /setup didn't run here by itself/.test(x.text)));
+    assert.match(JSON.stringify(f.opened.find((o) => o.cwd === s.worktree!.path)), /setup \(installing packages and the like\) hasn't run in it/);
+    rmSync(s.worktree!.path, { recursive: true, force: true });
+    await e.call("thread.send", { id: s.id, text: "And the tests?" });
+    await until(() => e.store.thread(s.id).turns === 2 && !e.runtime.isRunning(s.id), "it answered again");
+    assert.ok(existsSync(s.worktree!.path), "its copy wasn't put back");
+    assert.equal(existsSync(log), false, "the setup or hook ran as the copy was put back");
   } finally {
     f.restore();
   }

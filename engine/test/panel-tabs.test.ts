@@ -154,13 +154,22 @@ test("Changes offers the white Commit in every view of it, now that no commit ta
   const review = read("Review.tsx");
   // The working tree's own view (no turn made a change) has its foot with Commit.
   const wt = review.slice(review.indexOf("const wtFiles = wtStatus?.changes ?? [];"), review.indexOf("<SurfaceNote icon={<I.changes size={20} />} title=\"No changes yet\">"));
-  assert.match(wt, /<PaneFoot [^>]*>\s*<AskReview thread=\{thread\} \/>\s*<CommitButton thread=\{thread\} files=\{wtFiles\.length\}/, "the working tree's view has no Commit");
+  assert.match(wt, /<PaneFoot [^>]*>\s*<CommitButton thread=\{thread\} files=\{wtFiles\.length\}/, "the working tree's view has no Commit");
   // The turns' view commits what is open, else what the working tree holds (every turn committed or undone): never Push
   // while there are files to commit.
   assert.match(review, /const toCommit = openFiles \|\| \(turnsOpen \? 0 : \(wtStatus\?\.changes\.length \?\? 0\)\);/);
   assert.match(review, /\{toCommit > 0 \? <CommitButton thread=\{thread\} files=\{toCommit\}/, "the turns' view offers Push while there are files to commit");
   assert.match(review, /if \(!project\?\.git \|\| turnsOpen\) return;/, "the working tree isn't read once every turn is committed");
   assert.match(read("Commit.tsx"), /triggerClass="lc-pane-btn" triggerAttrs=\{\{ "data-ink": true \}\}/, "Commit isn't the white button");
+});
+
+test("The foot of Changes holds only what you do with the change yourself: Undo, then Commit or Push, and never one of your bots", () => {
+  const review = read("Review.tsx");
+  const at = review.indexOf("<PaneFoot say={`${Math.min(seen, files.length)} of ${files.length} viewed`}>");
+  assert.ok(at > 0, "the foot no longer says how many files you viewed");
+  const foot = review.slice(at, review.indexOf("</PaneFoot>", at));
+  assert.deepEqual([...foot.matchAll(/<([A-Z][A-Za-z]*)[\s>]/g)].map((m) => m[1]), ["PaneFoot", "PaneButton", "CommitButton", "PushButton"]);
+  assert.match(foot, /Undo turn \{cp\.turn\}/);
 });
 
 test("Changes opens at the one width every surface in the panel shares, the stylesheet's 500 until you drag it, and keeps no width of its own", () => {

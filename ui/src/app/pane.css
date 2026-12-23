@@ -458,26 +458,6 @@ button.lc-pane-row,
     color: var(--l-ink);
   }
 }
-/* Ask a bot to review, at the foot of Changes: it gives way first where the foot is narrow, down to the bot's face. */
-.lc-pane-foot > .lc-rv-askb {
-  flex: 0 1 auto;
-  min-width: 38px;
-}
-.lc-pane-foot:has(> .lc-rv-askb) > .lc-pane-say {
-  flex: 1 0 auto;
-}
-.lc-rv-askb .lc-pane-btn {
-  max-width: 100%;
-}
-.lc-rv-askt {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lc-rv-askb[data-asks] {
-  color: var(--l-warn-text);
-}
 /* The one main action of a surface, in ink since 2026-12-23: the red is Send's alone. */
 .lc-pane-btn[data-ink] {
   padding: 0 12px;

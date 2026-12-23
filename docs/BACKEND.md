@@ -278,15 +278,9 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   project's checkout with no hooks, and takes a conflict back. It counts and lands all the copy changed, also for a project
   in a folder of a bigger repository, and refuses to write over a path git doesn't track in the person's folder, or to land
   a changed submodule. `bots.*` are refused headless. Nothing of it goes over the network.
-- **A bot reads a session's change** (`bot-review.ts`). `bots.review`, the person's press at the foot of Changes, makes one
-  ordinary task of that bot with `BotTask.reads` (its session stays at Read only, whatever the bot may do) and
-  `BotTask.reviews` (the session, and its turns then). As it starts, the session's files are captured as they are
-  (`checkpoints.ts` `capture`, under the reading session's refs) and its copy is made from that commit; the brief names the
-  changed files and the `git diff` that shows them. `bots.landing` has nothing to land for it, as its copy holds the other
-  session's change. One at a time for a session and a bot; refused while the bot or all bots are paused, and while the session's
-  turn runs. A copy made from another session's work (a review, or a plan's row that starts from another row's) is made with
-  `thread.create` `asIs`: no setup command, setup hook or changed submodule list runs there, then or as the copy is put back
-  (`Thread.worktree.asIs`), and the session is told (`BotTask.asIs`).
+- **A copy made from another session's work** (a plan's row that starts from another row's) is made with `thread.create` `asIs`: no
+  setup command, setup hook or changed submodule list runs there, then or as the copy is put back (`Thread.worktree.asIs`), and the
+  session is told (`BotTask.asIs`).
 - **One message on its own** (`thread.send`). `once` (a model ref, or `{ model, effort }`) runs that message on another model or
   effort of the session's own tool; `Thread.onceFrom` keeps the way back, put back as the turn ends however it ends and as the
   engine starts; a fork or a side chat made meanwhile takes the session's own (`ownRun`). When that turn failed, or was cut by a quit

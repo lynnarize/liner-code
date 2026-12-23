@@ -37,12 +37,14 @@ alone before you blame your change.
 - `engine/src` — the local engine: `runtime.ts` (the turn loop), `api.ts` (the `/rpc` handlers), `providers/` (one driver
   per agent tool), `store.ts` (what is saved), `server.ts` (the HTTP server on 127.0.0.1).
 - `ui/src/app` — the app (React 19): Code, Liner Design (`design/`) and Liner Security (`security/`).
+- Bots — `engine/src/bots.ts` and `engine/src/bot-*.ts`, `ui/src/app/bots/`, and `contracts/src/bots.ts` and `wakes.ts`.
 - `desktop/src` — the Electron shell; `desktop/native/mac.mm` is a small Mac addon.
 
 ## Do not touch unless asked
 
 - `ui/src/liner` — a copy of the separate Liner UI library. Change it upstream, then `npm run sync-liner`.
-- Routines — switched off on purpose behind `ROUTINES_ON` (`contracts/src/index.ts`). Do not fix or re-enable them.
+- The old Routines (`engine/src/routines.ts`) — switched off on purpose behind `ROUTINES_ON` (`contracts/src/index.ts`). Do
+  not fix or re-enable them. Bots' routines (`engine/src/bot-wakes.ts`) are separate and live; this rule does not cover them.
 - `mac/` — an older Swift shell, kept as it is.
 - The Demo provider and its sample project (`engine/src/providers/demo*.ts`).
 - `CHANGELOG.md` — the website is built from it. Notes for the next release go in `docs/CHANGELOG-next.md`.

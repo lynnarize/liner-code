@@ -22,7 +22,7 @@
 */
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { request, type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -34,6 +34,7 @@ import { writeAtomic } from "./atomic.ts";
 import { checkWhen } from "./bot-wakes.ts";
 import { cleanName } from "./mcp-apps.ts";
 import { BUNDLED, enginePath } from "./paths.ts";
+import { WORDS_COPY } from "./say.ts";
 import { fetchNodeScript, lastLine, okTarget, platformOf, problemOf, RUN_KEPT_MS, saidOf, shq, sshArgs, sshHosts } from "./ssh-env.ts";
 import { VERSION } from "./version.ts";
 
@@ -49,6 +50,8 @@ const UP_MS = 60_000;
 const IDLE_WAIT_MS = 30 * 60_000;
 /** How often a kept tunnel asks the server how it is, so its state and the server's card stay true. */
 const PING_MS = 60_000;
+/** How often a move that lost an answer goes on by itself before it waits for the person: a line that drops at each try would send its whole bundle for ever. */
+const CARRY_ON = 5;
 /** Moves that ended are kept this long, for the app to read how they went. */
 const MOVES_KEPT_MS = 7 * 24 * 3_600_000;
 
@@ -112,8 +115,8 @@ export type ServersOptions = {
   macName?: string;
   /** Where Node is fetched from, and the SHA-256 to check, for a test's own server; nodejs.org and ssh-env's NODE_SHA256 otherwise. */
   nodeDist?: { url: string; sha256: Record<string, string> };
-  /** Waits, for a test: a call's answer, a server engine coming up, the wait for running turns and its polling, the tunnel's ping. */
-  waits?: { rpcMs?: number; upMs?: number; idleMs?: number; pollMs?: number; pingMs?: number };
+  /** Waits, for a test: a call's answer, a server engine coming up, the wait for running turns and its polling, the tunnel's ping; and how often a move is carried on by itself. */
+  waits?: { rpcMs?: number; upMs?: number; idleMs?: number; pollMs?: number; pingMs?: number; carryOn?: number };
 };
 
 /* ---------------------------------------------------------------- what runs there */
@@ -403,6 +406,8 @@ export function stageServer(dest: string, root = REPO) {
   const keep = (src: string) => !/(^|\/)(\.DS_Store|node_modules|[^/]*\.test\.ts)$/.test(src);
   cpSync(join(root, "contracts", "src"), join(dest, "contracts", "src"), { recursive: true, filter: keep });
   cpSync(join(root, "engine", "src"), join(dest, "engine", "src"), { recursive: true, filter: keep });
+  // The Indonesian words, for what a bot there says to its owner's phone (say.ts): nothing else of ui/ goes along.
+  if (existsSync(join(root, "ui", "lang", "id"))) cpSync(join(root, "ui", "lang", "id"), join(dest, "engine", "src", WORDS_COPY), { recursive: true, filter: keep });
   return dest;
 }
 
@@ -447,6 +452,17 @@ export function cleanFacts(raw: unknown): ServerFacts | undefined {
     .slice(0, 4)
     .map((t) => ({ id: t.id as "claude" | "codex", label: str(t.label, 40) || String(t.id), installed: t.installed === true, ...(typeof t.signedIn === "boolean" ? { signedIn: t.signedIn } : {}), ...(typeof t.version === "string" ? { version: str(t.version, 40) } : {}), ...(t.key === true ? { key: true as const } : {}) }));
   return { host: str(f.host), os: str(f.os), arch: str(f.arch, 40), uptime: num(f.uptime), memTotal: num(f.memTotal), memFree: num(f.memFree), version: str(f.version, 40), zone: str(f.zone, 60), tools, bots: num(f.bots), busy: num(f.busy), ...(f.kit === true ? { kit: true as const } : {}), ...(typeof f.room === "number" && Number.isFinite(f.room) && f.room >= 0 ? { room: Math.min(1000, Math.floor(f.room)) } : {}), ...(f.takesKeys === true ? { takesKeys: true as const } : {}), ...(f.restarting === true ? { restarting: true } : {}) };
+}
+
+/** What a server says stays there with a move, for the pop-up: names, and few of them. */
+function cleanStays(raw: unknown): MovePlan["stays"] {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const out: NonNullable<MovePlan["stays"]> = {};
+  for (const k of ["telegram", "apps", "connections"] as const) {
+    const names = (Array.isArray(r[k]) ? r[k] : []).filter((x): x is string => typeof x === "string" && Boolean(x));
+    if (names.length) out[k] = names.slice(0, 50).map((x) => cleanName(x, "one").slice(0, 80));
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 /** The highest ownership number a server may say: this Mac can still go above it. */
@@ -769,7 +785,7 @@ export class Servers {
   readonly env: NodeJS.ProcessEnv;
   readonly now: () => number;
   readonly retry: { first: number; max: number };
-  readonly waits: { rpcMs: number; upMs: number; idleMs: number; pollMs: number; pingMs: number };
+  readonly waits: { rpcMs: number; upMs: number; idleMs: number; pollMs: number; pingMs: number; carryOn: number };
   readonly sshBin = "ssh";
   private o: ServersOptions;
   private dir: string;
@@ -780,6 +796,8 @@ export class Servers {
   private tokens = new Map<string, string>();
   /** Moves this engine is driving now, so a second press doesn't drive one twice. */
   private driving = new Set<string>();
+  /** How often each stuck move was carried on by itself (carryOn). */
+  private carried = new Map<string, number>();
   /** The last move started to each computer ("mac" or a server's id): the next one there waits for it. */
   private lines = new Map<string, Promise<void>>();
   private lastLinks = "";
@@ -791,7 +809,7 @@ export class Servers {
     this.now = o.now ?? Date.now;
     this.retry = o.retryMs ?? { first: 2000, max: 60_000 };
     const w = o.waits ?? {};
-    this.waits = { rpcMs: w.rpcMs ?? RPC_MS, upMs: w.upMs ?? UP_MS, idleMs: w.idleMs ?? IDLE_WAIT_MS, pollMs: w.pollMs ?? 3000, pingMs: w.pingMs ?? PING_MS };
+    this.waits = { rpcMs: w.rpcMs ?? RPC_MS, upMs: w.upMs ?? UP_MS, idleMs: w.idleMs ?? IDLE_WAIT_MS, pollMs: w.pollMs ?? 3000, pingMs: w.pingMs ?? PING_MS, carryOn: w.carryOn ?? CARRY_ON };
     this.dir = join(o.home, "servers");
     this.file = join(o.home, "servers.json");
     this.saved = this.read();
@@ -911,6 +929,7 @@ export class Servers {
 
   /** Every server's tunnel kept from when the engine starts, and the moves a restart cut short carried on. */
   start() {
+    this.sweepBundles();
     for (const s of this.saved.servers) {
       try {
         this.keepLink(s);
@@ -964,9 +983,26 @@ export class Servers {
         this.changed(true);
         // Also with no window open: a server put back from a backup is told of the bots it holds no more as soon as it answers.
         await this.bots({ id: s.id });
+        this.carryOn(s.id);
       }
     } catch {
       // the state says so
+    }
+  }
+
+  /**
+    A move that stuck because an answer was lost goes on once its server answers again: its bots sleep on both computers until then,
+    and every step does nothing twice, so repeating one is safe. One refused in words is the person's to settle, and so is one they
+    pressed Keep it here on, or that lost its answer CARRY_ON times.
+  */
+  private carryOn(serverId: string) {
+    for (const m of this.saved.moves) {
+      if (m.serverId !== serverId || m.step !== "stuck" || !m.unanswered || m.keepAsked || this.driving.has(m.id)) continue;
+      const n = this.carried.get(m.id) ?? 0;
+      if (n >= this.waits.carryOn) continue;
+      this.carried.set(m.id, n + 1);
+      this.log(`move ${m.id}: goes on from ${m.at}, as ${this.get(serverId).name} answers again.`);
+      void this.retryMove({ id: m.id }).catch((e: unknown) => this.log(`move ${m.id}: ${words(e)}`));
     }
   }
 
@@ -1350,11 +1386,18 @@ export class Servers {
   /**
     start: an engine already running there with the old package (an update, or adding the server again) is asked to quit once
     no bot turn runs (server.restartWhenIdle), which is waited for and said ("Waits for 2 running turns"); then the service
-    is written and started, or the engine started with nohup where there is no systemd.
+    is written and started, or the engine started with nohup where there is no systemd. Whether it is the old one is told by what
+    runs, not by what this run installed: one cut off after its install left the new package there with the old engine still going.
   */
   private async startStep(live: Live, name: string, say: (fact: string) => void): Promise<string> {
     let switched = false;
-    if (live.installed && live.probe!.up) switched = await this.switchOver(live, name, say);
+    // No answer means no engine to switch: none runs, or one that stopped left its socket behind.
+    const link = live.probe!.up ? await this.openLink(live, name, 0).catch(() => undefined) : undefined;
+    if (link) {
+      const runs = cleanFacts(await this.viaLink(link, "server.facts", {}, 10_000).catch(() => undefined))?.version;
+      if (live.installed || (runs && runs !== live.pack!.version)) switched = await this.switchOver(live, link, name, say);
+    }
+    if (live.cancelled) throw stop("other", "Stopped.");
     const zone = this.o.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
     if (!okZone(zone)) throw stop("other", `This Mac's time zone (${String(zone).slice(0, 40)}) can't be given to ${name}.`);
     const r = await this.script(live, serverStartScript({ zone, ownNode: Boolean(live.ownNode) }), 2 * 60_000);
@@ -1374,15 +1417,9 @@ export class Servers {
 
   /**
     The engine there asked to quit once no bot turn runs, and that waited for: until a call through the tunnel no longer
-    answers. False when no engine answered (none was running, or a socket was left behind).
+    answers. False when it stopped answering before it was asked.
   */
-  private async switchOver(live: Live, name: string, say: (fact: string) => void): Promise<boolean> {
-    let link: Link;
-    try {
-      link = await this.openLink(live, name, 0);
-    } catch {
-      return false;
-    }
+  private async switchOver(live: Live, link: Link, name: string, say: (fact: string) => void): Promise<boolean> {
     let busy: number;
     try {
       busy = Number(((await this.viaLink(link, "server.restartWhenIdle", {}, 15_000)) as { busy?: number })?.busy ?? 0);
@@ -1406,7 +1443,8 @@ export class Servers {
 
   /**
     The tunnel for this run: the server's kept one (started afresh, since the token may be new) once the token was read over
-    ssh into the 0600 file here, or the run's own while the server isn't in the list yet. Waits for a call through it to answer.
+    ssh into the 0600 file here, or the run's own while the server isn't in the list yet. Waits for a call through it to answer;
+    with no `wait` (is there an engine at all?) the first call that finds none is the answer.
   */
   private async openLink(live: Live, name: string, wait: number): Promise<Link> {
     const r = await this.script(live, farCheckScript({ token: true, wait }), (wait + 30) * 1000);
@@ -1427,8 +1465,11 @@ export class Servers {
     const until = Date.now() + this.waits.upMs;
     while (!(link.alive && link.answered)) {
       if (live.cancelled) throw stop("other", "Stopped.");
-      if (Date.now() >= until) throw stop("unreachable", `Liner Code on ${name} didn't answer through the SSH tunnel${link.error ? `: ${link.error}` : "."}`);
-      await new Promise((r) => setTimeout(r, 100));
+      const silent = link.alive && link.error !== undefined;
+      if (Date.now() >= until || (silent && !wait)) throw stop("unreachable", `Liner Code on ${name} didn't answer through the SSH tunnel${link.error ? `: ${link.error}` : "."}`);
+      await new Promise((r) => setTimeout(r, silent ? 500 : 100));
+      // Up, with no engine behind it yet: one that is starting, past the socket of the one before it. Asked again here, as the tunnel's own next call is a minute off.
+      if (silent && link.alive && !link.answered) await this.pingLink(link);
     }
     return link;
   }
@@ -1457,7 +1498,11 @@ export class Servers {
     this.save();
     this.changed(true);
     void this.owed(live.id);
-    if (live.pack && facts?.version && facts.version !== live.pack.version) return `Connected · it still runs ${facts.version}`;
+    if (live.pack && facts?.version && facts.version !== live.pack.version) {
+      // An update that changed nothing is none, whatever went well before: said, with a way to try again.
+      if (live.run.update) throw stop("other", `${name} still runs ${facts.version}. Try again.`);
+      return `Connected · it still runs ${facts.version}`;
+    }
     return "Socket to socket over SSH · no port opened";
   }
 
@@ -1709,6 +1754,9 @@ export class Servers {
       })) as MovePlan;
       const parts = p.parts === true ? cleanParts(said, plan.botIds) : undefined;
       if (parts) Object.assign(plan, { parts });
+      const stays = cleanStays(plan.stays);
+      if (stays) plan.stays = stays;
+      else delete plan.stays;
       // A bot this Mac holds live is newer here than any copy there (it was taken back): nothing of that copy comes back.
       const mine = plan.bots.find((b) => this.o.ownEpoch?.(b.id) !== undefined);
       if (mine) return { ...plan, can: false, why: `${mine.name} lives on ${this.macName()} already.` };
@@ -1716,7 +1764,8 @@ export class Servers {
       const away = plan.bots.find((b) => (this.at(b.id) ?? s.id) !== s.id);
       return away ? { ...plan, can: false, why: `${away.name} lives on another computer of yours, not on ${s.name}.` } : this.nameHere(plan);
     }
-    const plan = await this.o.move.plan({ botId: p.botId, server: true });
+    // With each bot whole for what it thinks with, which the pop-up itself has no use for.
+    const { parts, ...plan } = await this.o.move.plan({ botId: p.botId, server: true, parts: true });
     if (plan.can && !this.connected(s.id)) return { ...plan, can: false, why: `${s.name} can't be reached right now.` };
     if (plan.can) {
       // A copy there that is awake would refuse this one with it held in between: an old one is told to hold first, a newer one is the person's to settle.
@@ -1728,11 +1777,33 @@ export class Servers {
     const going = this.underWay(plan.botIds);
     if (plan.can && going) return { ...plan, can: false, why: "A move of these bots is under way." };
     if (plan.can) {
+      const tool = await this.toolsThere(s, plan, parts ?? []);
+      if (tool.why) return { ...plan, can: false, why: tool.why };
+      if (tool.signIn.length) Object.assign(plan, { signIn: tool.signIn });
+    }
+    if (plan.can) {
       const taken = await this.nameThere(s, plan);
       if (taken !== undefined) return { ...plan, can: false, why: `You have a bot called ${taken} on ${s.name} already. Rename one of them first, then move.` };
     }
     // A server whose engine is older than skills and files would drop them: they stay here, and the person is told before the move.
     return plan.kit && !s.facts?.kit ? { ...plan, kitStays: true } : plan;
+  }
+
+  /**
+    Whether the server has the tools the moving bots think with, asked of it now: one that isn't installed there would leave its bot with
+    nothing to answer with, while the copy here is held. One not signed in there, and with no key of its own, only keeps it waiting.
+  */
+  private async toolsThere(s: BotServer, plan: MovePlan, parts: MoveParts[]): Promise<{ why?: string; signIn: NonNullable<MovePlan["signIn"]> }> {
+    const { facts, stale } = await this.facts({ id: s.id });
+    const signIn: NonNullable<MovePlan["signIn"]> = [];
+    if (stale) return { signIn };
+    for (const b of plan.bots) {
+      const provider = parts.find((x) => x.id === b.id)?.agent.replace(/^@/, "").split(":")[0];
+      const t = facts?.tools.find((x) => x.id === provider);
+      if (t && !t.installed) return { why: `${t.label} isn't on ${s.name} yet. Install it in Where bots live first, then move ${b.name}.`, signIn };
+      if (t?.signedIn === false && !t.key) signIn.push({ bot: b.name, tool: t.label });
+    }
+    return { signIn };
   }
 
   /** The name another bot on the server has already, asked of it before anything freezes. An engine too old for the question answers with the bots it lists. */
@@ -1793,6 +1864,16 @@ export class Servers {
   /** The bundle a move handed over, kept in a 0600 file until it's done: a retried adopt sends it again, a take back adopts it here. */
   private keepBundle(moveId: string, bundle: MoveBundle) {
     this.writeSecret(this.bundleFile(moveId), JSON.stringify(bundle));
+  }
+  /** As the engine starts: what a move that is over left here, whole or half written (a crash, an older Liner Code): its bots' chats and memory, which nothing reads or removes any more. */
+  private sweepBundles() {
+    const kept = new Set(this.saved.moves.filter((m) => LIVE_STEPS.includes(m.step)).map((m) => `${m.id}.json`));
+    const dir = join(this.dir, "moves");
+    try {
+      for (const f of existsSync(dir) ? readdirSync(dir) : []) if (/^mv_[a-f0-9]{12}\.json/.test(f) && !kept.has(f)) rmSync(join(dir, f), { force: true });
+    } catch (e) {
+      this.log(`bundles: ${words(e)}`);
+    }
   }
   private bundleOf(moveId: string): MoveBundle | undefined {
     try {
@@ -1983,6 +2064,7 @@ export class Servers {
       m.step = m.at;
       delete m.error;
       delete m.unanswered;
+      delete m.keepAsked;
       this.put(m);
       await this.steps(m.id, []);
       return structuredClone(this.moveOf(m.id));
@@ -2005,6 +2087,11 @@ export class Servers {
     try {
       h = await target.side.holds({ moveId: m.id });
     } catch (e) {
+      // They want it kept: it doesn't go on by itself once that computer answers, also after a restart.
+      if (this.still(m, "stuck")) {
+        m.keepAsked = true;
+        this.put(m);
+      }
       throw new Error(e instanceof Lost ? `${target.name} can't be reached, so Liner Code can't tell whether it took the bots. Try again once it answers.` : `${target.name} couldn't say whether it took the bots: ${words(e)}`);
     }
     if (!this.still(m, "stuck")) throw new Error("That move was settled meanwhile.");
@@ -2079,6 +2166,8 @@ export class Servers {
     m.error = why;
     if (!this.saved.disown.some((d) => d.moveId === m.id)) this.saved.disown.push({ moveId: m.id, serverId: m.serverId });
     this.put(m);
+    // Taken in here by now: the file with their chats and memory is nobody's any more.
+    rmSync(this.bundleFile(m.id), { force: true });
     void this.owed(m.serverId);
     return structuredClone(m);
   }

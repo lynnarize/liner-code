@@ -17,14 +17,15 @@
 
   Logins (vault-login.ts) are kept in the same sealed piece and hidden the same way. A password's one way out is into the page of its
   own site, a yes at a time. So are the tokens of the person's Telegram bots (telegram/token.ts), by the bot each answers for: one's
-  only way out is the address of the engine's own calls to Telegram, and the page shows a row that it is there.
+  only way out is the address of the engine's own calls to Telegram, and the page shows a row that it is there. And so is what opens the
+  person's Composio account (apps-composio/account.ts), whose only way out is a header of the engine's own calls to Composio.
 */
 import { createHash, randomBytes } from "node:crypto";
 import type { Bot, Item, LoginAsk, Project, Risk, SecretAsk, Settings, Thread, UserShown, VaultAskFirst, VaultEntry, VaultKeyRow, VaultUse, VaultView } from "../../contracts/src/index.ts";
 import { HIDE_MIN, isRemote, takesSecrets, VAULT_ALL_MAX, VAULT_ENTRIES_MAX, VAULT_NOTE_MAX, takesNamed, VAULT_VALUE_MAX, vaultNameProblem } from "../../contracts/src/index.ts";
 import { webhookOk } from "./mcp-webhook.ts";
 import { LINEAR_HOST } from "./worklists.ts";
-import { Box, type HandedKey } from "./vault-box.ts";
+import { Box, type HandedKey, NotKept } from "./vault-box.ts";
 import { KeyUses } from "./vault-key-uses.ts";
 import { type KeptLogin, Logins } from "./vault-login.ts";
 import { Hider, KEY_HIDE_MIN, type Known, UNCHECKED } from "./vault-hide.ts";
@@ -35,6 +36,8 @@ type Kept = Omit<VaultEntry, "bare"> & { value: string; ok: string[] };
 type KeptToken = { botId: string; value: string };
 /** A yes for this once. It ends with the turn it was in, or with the next one where the tool had to start again to get it (`until`). */
 type Once = { name: string; value: string; until: number };
+
+const APPS_LABEL = "[Composio account]";
 
 const USES_KEPT = 6;
 /** Uses are saved a moment after a turn starts, together. */
@@ -86,6 +89,8 @@ export class Vault {
   private tokens: KeptToken[] = [];
   /** Tokens kept outside Vault, on a server that has none: only hidden here. */
   private tokensElsewhere: KeptToken[] = [];
+  /** What opens the person's Composio account, whole as account.ts keeps it, and every secret part of it; on a server only the parts, to hide. */
+  private apps: { kept?: unknown; secrets: string[] } = { secrets: [] };
   /** Values that were removed or replaced while this engine runs: a process may still print one. */
   private past: Known[] = [];
   private keys: Map<string, string> = new Map();
@@ -104,14 +109,15 @@ export class Vault {
   /** An add-on's name and server, for its keys' rows. */
   addonOf: (id: string) => { name: string; host?: string } | undefined = () => undefined;
 
-  constructor(store: VaultStore, o: { handed?: HandedKey; off?: string } = {}) {
+  constructor(store: VaultStore, o: { handed?: HandedKey; off?: string; keep?: () => Promise<HandedKey> } = {}) {
     this.store = store;
-    this.box = new Box(store.home, o.handed, o.off);
+    this.box = new Box(store.home, o.handed, o.off, o.keep);
     this.keyUses = new KeyUses({ home: store.home, keys: () => this.keys, settings: () => store.settings, noted: () => store.emit({ type: "vault" }) });
     this.logins = new Logins({ store, host: () => this.host, never: (t) => this.never(t), off: () => this.box.keeper === "off" || Boolean(this.box.locked), change: (work) => this.change(work), usedSoon: () => this.saveSoon(), hide: (s) => this.hide(s), canHide: (v) => this.canHide(v) });
-    const had = this.box.read() as { entries?: Kept[]; logins?: KeptLogin[]; tokens?: KeptToken[] } | undefined;
+    const had = this.box.read() as { entries?: Kept[]; logins?: KeptLogin[]; tokens?: KeptToken[]; apps?: { kept?: unknown; secrets?: unknown } } | undefined;
     this.logins.load(had?.logins);
     this.tokens = (Array.isArray(had?.tokens) ? had.tokens : []).filter((t) => t && typeof t.botId === "string" && typeof t.value === "string");
+    if (had?.apps?.kept) this.apps = { kept: had.apps.kept, secrets: (Array.isArray(had.apps.secrets) ? had.apps.secrets : []).filter((x): x is string => typeof x === "string") };
     // One whose name isn't allowed any more stays: no session gets it (usable), but it is hidden as before, and its value isn't lost.
     this.kept = (Array.isArray(had?.entries) ? had.entries : []).filter((e) => e && typeof e.value === "string" && typeof e.name === "string");
     store.hider = this.hider;
@@ -153,6 +159,7 @@ export class Vault {
       ...this.kept.map((e) => ({ name: e.name, value: e.value })),
       ...this.logins.known(),
       ...[...this.tokens, ...this.tokensElsewhere].map((t) => ({ name: `[${this.tokenLabel(t.botId)}]`, value: t.value })),
+      ...this.apps.secrets.map((value) => ({ name: APPS_LABEL, value })),
       ...[...this.once.values()].flat().map((o) => ({ name: o.name, value: o.value })),
       ...this.past,
       ...[...this.keys].filter(([, v]) => v.length >= KEY_HIDE_MIN).map(([k, v]) => ({ name: `[${this.labelOf(k)}]`, value: v })),
@@ -202,7 +209,8 @@ export class Vault {
   /** The keys that live in other places of Settings, each a row that opens its place. */
   private keyRows(): VaultKeyRow[] {
     const tokens = this.tokens.map((t): VaultKeyRow => ({ id: `telegram.${t.botId}`, label: this.tokenLabel(t.botId), kind: "service", what: "Answers customers on Telegram · goes only to api.telegram.org", place: "bots" }));
-    return [...tokens, ...[...this.keys.keys()].flatMap((k): VaultKeyRow[] => {
+    const apps: VaultKeyRow[] = this.apps.kept ? [{ id: "composio", label: "Composio account", kind: "service", what: "Your bots' apps · goes only to composio.dev", place: "bots" }] : [];
+    return [...tokens, ...apps, ...[...this.keys.keys()].flatMap((k): VaultKeyRow[] => {
       const [kind, id] = k.split(".");
       const row = (r: Omit<VaultKeyRow, "id" | "label">) => [{ id: k, label: this.labelOf(k), ...r, ...(this.keyUses.of(k) ? { used: this.keyUses.of(k) } : {}) }];
       if (k === "anthropic") return row({ kind: "api", what: this.store.settings.claudeBilling === "key" ? "Claude Code" : "Claude Code, when you bill an API key", place: "tools" });
@@ -251,10 +259,25 @@ export class Vault {
     throw new Error(`${name} is in Vault already${where ? ` for ${where}` : ""}. Open it to replace its value.`);
   }
 
+  /** Vault's key kept, before something is saved that can't be done again after (a sign-in in the browser). Fails with why. */
+  ready(): Promise<void> {
+    return this.box.ready();
+  }
+  /** Does what saves something. Vault's very first save waits for its key to be kept, then is done again: a change that couldn't be saved left nothing behind. */
+  async saving<T>(work: () => T): Promise<T> {
+    try {
+      return work();
+    } catch (e) {
+      if (!(e instanceof NotKept)) throw e;
+    }
+    await this.ready();
+    return work();
+  }
+
   private save() {
     clearTimeout(this.saver);
     this.saver = undefined;
-    this.box.write({ entries: this.kept, logins: this.logins.kept, ...(this.tokens.length ? { tokens: this.tokens } : {}) });
+    this.box.write({ entries: this.kept, logins: this.logins.kept, ...(this.tokens.length ? { tokens: this.tokens } : {}), ...(this.apps.kept ? { apps: this.apps } : {}) });
   }
   /** A change of the person's: saved first, and taken back whole when it can't be, so what the page says is what is on disk. */
   private change(work: () => void) {
@@ -405,6 +428,46 @@ export class Vault {
     for (const t of this.tokensElsewhere) if (!list.some((x) => x.value === t.value)) this.over(`[${this.tokenLabel(t.botId)}]`, t.value);
     this.tokensElsewhere = list;
     if (this.refresh()) void this.store.hideSaved?.().catch((e) => console.error("[vault] cleaning saved chats:", e));
+  }
+
+  /* -------------------------------------------------------------- the person's Composio account (apps-composio/account.ts) */
+
+  noApps(): string | undefined {
+    if (this.box.locked) return "Vault can't be opened, so there is nowhere safe for the sign-in. Look in Settings › Vault first.";
+    return this.box.keeper === "off" ? `Vault can't keep the sign-in on this computer. ${this.box.why ?? ""}`.trim() : undefined;
+  }
+  appsKept(): unknown {
+    return this.apps.kept;
+  }
+  /**
+    A sign-in is renewed every hour or so, so this is no change of the person's: no session is looked at again for it, and the chats are
+    looked through only for a value they had in hand themselves (`mayBeSaid`). Of the ones it took the place of the last few stay hidden,
+    as an old one opens nothing.
+  */
+  keepApps(kept: unknown, secrets: string[], mayBeSaid: boolean) {
+    this.canSave();
+    for (const s of secrets) this.canHide(s);
+    const was = this.apps;
+    this.apps = kept ? { kept, secrets } : { secrets: [] };
+    try {
+      // Forgetting one that was never there changes nothing kept.
+      if (kept || was.kept) this.save();
+    } catch (e) {
+      this.apps = was;
+      throw e;
+    }
+    this.appsOver(was.secrets, secrets);
+    if (this.refresh() && mayBeSaid) void this.store.hideSaved?.().catch((e) => console.error("[vault] cleaning saved chats:", e));
+    if (Boolean(was.kept) !== Boolean(kept)) this.store.emit({ type: "vault" });
+  }
+  hideApps(secrets: string[]) {
+    this.appsOver(this.apps.secrets, secrets);
+    this.apps = { secrets };
+    this.refresh();
+  }
+  private appsOver(was: string[], now: string[]) {
+    const mine = (p: Known) => p.name === APPS_LABEL;
+    this.past = [...this.past.filter((p) => !mine(p)), ...[...this.past.filter(mine), ...was.filter((s) => !now.includes(s)).map((value) => ({ name: APPS_LABEL, value }))].slice(-4)];
   }
 
   /* -------------------------------------------------------------- what a session gets */

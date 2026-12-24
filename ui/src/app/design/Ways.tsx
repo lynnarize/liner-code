@@ -15,10 +15,11 @@
   "3 more like this" on a picture box asks its maker for more takes instead (Pictures.tsx moreTakes).
 */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type TransitionEvent } from "react";
-import type { DesignFrame, FrameBy, LeanTokens, Thread } from "@contracts";
+import type { DesignFrame, FrameBy, LeanTokens, Thread, UserShown } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { getState, loadItems, rpc, useEngine, useHoldItems } from "../engine";
 import { I, MARK_WORD, ModelMark, StateMark } from "../icons";
+import { orList } from "../list-words";
 import { duration, markOf, modelLabel, money, plural } from "../model";
 import { ContextMenu, PanelHead, Row, usePresence } from "../ui";
 import { countFor, fixerName, leanSeen, useChecksOn } from "./checks";
@@ -170,7 +171,7 @@ async function threeHere(frame: string, node?: string) {
   const about = node ? ` Start from ${getDesign().node?.id === node ? `“${getDesign().node!.name}”` : "the element"} (data-l ${node}) in it.` : "";
   const text = `Draw 3 more ways of “${f.name}” (frames/${f.id}.html), one into each of these new frames, which start as copies of it: ${paths}.${about} ${RULES}`;
   const sel = selectionOf({ ...getDesign(), sel: [{ frame: f.id }, ...ids.map((id) => ({ frame: id }))], node: undefined });
-  const shown = { text: `Draw 3 more ways of ${f.name}`, chips: [{ kind: "frame" as const, label: f.name }] };
+  const shown: UserShown = { text: `Draw 3 more ways of ${f.name}`, chips: [{ kind: "frame", label: f.name }] };
   await rpc("thread.send", { id: t.id, text, mode: "queue", design: { file: s.file.id, ...(sel ? { sel } : {}) }, shown }).catch((e: Error) => toast.error(e.message));
 }
 
@@ -264,7 +265,8 @@ async function onePerTool(frame: string, tools: { ref: string; name: string }[])
     try {
       const sel = isOpen(at) ? selectionOf({ ...getDesign(), sel: [{ frame: f.id }, { frame: id }], node: undefined }) : { file, frames: [f.id, id], nodes: [] };
       const text = `Draw another way of “${f.name}” (frames/${f.id}.html) into frames/${id}.html, which starts as a copy of it. Change only that one file. ${RULES}`;
-      await rpc("thread.send", { id: session, text, mode: "queue", design: { file, ...(sel ? { sel } : {}) }, shown: { text: `Draw another way of ${f.name}`, chips: [{ kind: "frame", label: f.name }] } });
+      const shown: UserShown = { text: `Draw another way of ${f.name}`, chips: [{ kind: "frame", label: f.name }] };
+      await rpc("thread.send", { id: session, text, mode: "queue", design: { file, ...(sel ? { sel } : {}) }, shown });
     } catch (e) {
       await takeAway(at, id);
       made.pop();
@@ -356,7 +358,7 @@ function MoreMenu() {
             <Row title={`Three takes by ${who}`} note="One message, three new frames" icon={<I.layers size={16} />} onPick={() => go(() => threeHere(m.frame, m.node))} />
             <Row
               title={tools.length ? `One each by ${tools.map((t) => t.name).join(", ")}` : "One each by your other tools"}
-              note={mock ? "Not on the sample canvas" : tools.length ? "One after another, each in a session here that asks before edits" : tools.unready.length ? `Sign in to ${tools.unready.slice(0, 3).join(" or ")} in Settings › Agent tools` : "Set up another tool in Settings › Agent tools"}
+              note={mock ? "Not on the sample canvas" : tools.length ? "One after another, each in a session here that asks before edits" : tools.unready.length ? `Sign in to ${orList(tools.unready.slice(0, 3))} in Settings › Agent tools` : "Set up another tool in Settings › Agent tools"}
               icon={<I.fanout size={16} />}
               disabled={mock || !tools.length}
               onPick={() => go(() => onePerTool(m.frame, tools))}
@@ -587,7 +589,7 @@ export function WaysRow() {
       <span className="lc-grow" />
       {picked && (
         <button type="button" className="lc-btn lc-trow-commit l-focus" data-kind={ink ? "ink" : "ghost"} onClick={() => void keep(w, picked)}>
-          Keep {names.size > 1 ? `${byOf(picked)?.name}'s` : "this one"}
+          {names.size > 1 ? `Keep ${byOf(picked)?.name}'s` : "Keep this one"}
         </button>
       )}
     </div>

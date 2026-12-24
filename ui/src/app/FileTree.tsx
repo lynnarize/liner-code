@@ -13,6 +13,7 @@ import { useGlide } from "./glide";
 import { I } from "./icons";
 import { PaneStatus } from "./Pane";
 import { focusOf, TREE_ROWS, treeRows, type TreeNode } from "./treeRows";
+import { LOCALE } from "./lang.ts";
 
 const FOLDER = <I.folder size={16} />;
 const FILE = <I.file size={16} />;
@@ -141,7 +142,7 @@ export function FileTree({ nodes, label, defaultExpanded = [], selected, onSelec
       </ul>
       {more > 0 && (
         <button type="button" className="lc-files-more l-focus" onClick={() => setLimit((n) => n + TREE_ROWS)}>
-          Show {Math.min(more, TREE_ROWS).toLocaleString()} more <span className="lc-quiet">of {more.toLocaleString()}</span>
+          Show {Math.min(more, TREE_ROWS).toLocaleString(LOCALE)} more <span className="lc-quiet">of {more.toLocaleString(LOCALE)}</span>
         </button>
       )}
     </div>

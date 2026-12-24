@@ -6,12 +6,14 @@
   runs nothing there, and a bundle with an ownership number no higher than the copy here is refused. Claude Code is faked
   (bots-stand-in.ts).
 */
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, realpathSync } from "node:fs";
+import fs, { mkdtempSync, realpathSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Bot, BotMemory, BotRoutine, MoveBundle, MovePlan } from "../../contracts/src/index.ts";
+import type { Bot, BotFile, BotMemory, BotRoutine, MoveBundle, MovePlan } from "../../contracts/src/index.ts";
+import { botDir } from "../src/bot-memory.ts";
 import { engineZone } from "../src/bot-wakes.ts";
 import { addProject, bootWithGroups as boot, fake, git, makeBot, makeGroup, repo, tick, until, type Engine } from "./bots-stand-in.ts";
 
@@ -153,6 +155,47 @@ test("Bots move to a server and back with their group, chats, memory and routine
     assert.equal(mac.store.botRoutines.find((x) => x.id === s.routine.id)?.projectId, s.p.id);
     assert.deepEqual(await mac.call("move.holds", { moveId: "mv_back" }), { holds: true });
     assert.deepEqual(await mac.call("move.holds", { moveId: "mv_there" }), { holds: false }, "the Mac holds them under the move back, not the first");
+  } finally {
+    f.restore();
+  }
+});
+
+test("A bot that answered customers on Telegram from this Mac goes on with that connection when it comes back, whatever the bundle says, and its token is never let go", async () => {
+  const f = fake();
+  try {
+    const mac = boot();
+    const srv = boot();
+    srv.bots.server = { name: "harbor", zone: "UTC" };
+    const tide = await makeBot(mac, { name: "Tide" });
+    const mine = { way: "bot", username: "tide_bot", name: "Tide", needs: [], owner: "Ada", answers: true, mode: "self", phone: true, always: { refunds: true, complaints: true, discounts: true }, more: ["wholesale"], since: 1 };
+    mac.store.putBot({ ...mac.store.bot(tide.id), telegram: mine as unknown as Bot["telegram"] });
+    const dropped: string[] = [];
+    (mac.bots.telegram as unknown as { tokens: { drop(id: string): void } }).tokens.drop = (id) => void dropped.push(id);
+    mac.bots.telegram.start();
+    const out = await move(mac, srv, tide.id, "mv_tg1", { a: MAC, b: HARBOR });
+    assert.equal(out.plan.stays?.telegram?.[0], "Tide");
+    assert.deepEqual([srv.store.bot(tide.id).telegram, srv.store.bot(tide.id).telegramAsk], [undefined, true], "there it offers to connect");
+    // Not now, there; and a bundle that brings a connection of its own.
+    await srv.call("telegram.later", { botId: tide.id });
+    const plan = await srv.call<MovePlan>("move.plan", { botId: tide.id });
+    const bundle = await srv.call<MoveBundle>("move.out", { moveId: "mv_tg2", botIds: plan.botIds, to: MAC });
+    bundle.bots[0] = { ...bundle.bots[0], telegramAsk: true, telegram: { ...mine, username: "other_bot", owner: "Mallory" } as unknown as Bot["telegram"] };
+    await mac.call("move.adopt", { moveId: "mv_tg2", bundle, projects: {}, from: HARBOR });
+    await srv.call("move.gone", { moveId: "mv_tg2" });
+    await mac.call("move.live", { moveId: "mv_tg2" });
+    await tick(20);
+    const back = mac.store.bot(tide.id);
+    assert.equal(back.lives, undefined);
+    // Who the owner is stands in its own file, which this test has none of.
+    assert.deepEqual([back.telegram?.username, back.telegram?.mode, back.telegram?.more, back.telegram?.owner], ["tide_bot", "self", ["wholesale"], undefined], "as it left, by this Mac's own record");
+    assert.equal(back.telegramAsk, undefined, "nothing to connect again");
+    assert.deepEqual(dropped, [], "its token stayed all the while");
+    // One that never answered customers here takes no connection from another computer.
+    const gull = await makeBot(srv, { name: "Gull" });
+    const other = await srv.call<MoveBundle>("move.out", { moveId: "mv_tg3", botIds: [gull.id], to: MAC });
+    other.bots[0] = { ...other.bots[0], telegram: mine as unknown as Bot["telegram"] };
+    await mac.call("move.adopt", { moveId: "mv_tg3", bundle: other, projects: {}, from: HARBOR });
+    assert.equal(mac.store.bot(gull.id).telegram, undefined);
   } finally {
     f.restore();
   }
@@ -395,6 +438,92 @@ test("The projects ticked for a bot go with it and come back: found by their rem
     srv.store.putBot(open);
     await move(srv, mac, bot.id, "mv_f4", { a: S, b: M });
     assert.deepEqual(mac.store.bot(bot.id).folders, [both.id, macOnly.id, noRemote.id]);
+  } finally {
+    f.restore();
+  }
+});
+
+test("A move whose files can't be written is refused in words, and the bot and all its files stay where they were", async () => {
+  const f = fake();
+  try {
+    const mac = boot();
+    const srv = boot();
+    srv.bots.server = { name: "harbor", zone: "UTC" };
+    const b = await makeBot(mac, { name: "Pilot" });
+    const add = (e: Engine, name: string, words: string) => e.call("bots.addFile", { id: b.id, name, data: Buffer.from(words).toString("base64") });
+    for (const n of ["a-notes.txt", "price list.csv"]) await add(mac, n, `first ${n}`.repeat(n.startsWith("price") ? 100_000 : 1));
+    await mac.bots.call(b.threadId, "bot_remember", { fact: "Ships on Fridays." });
+    await move(mac, srv, b.id, "mv_there", { a: MAC, b: HARBOR });
+    const names = async (e: Engine) => (await e.call<BotFile[]>("bots.files", { id: b.id })).map((x) => x.name);
+    assert.deepEqual(await names(srv), ["a-notes.txt", "price list.csv"]);
+    await add(srv, "z-last.txt", "written on the server");
+
+    // On the way back the Mac's disk has room for small files only.
+    const dir = botDir(mac.home, b.id);
+    const write = fs.writeFileSync;
+    const full = mock.method(fs, "writeFileSync", (...a: Parameters<typeof fs.writeFileSync>) => {
+      if ((a[1] as { length: number }).length > 1_000_000) throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
+      return write(...a);
+    });
+    syncBuiltinESMExports();
+    try {
+      await assert.rejects(move(srv, mac, b.id, "mv_back", { a: HARBOR, b: MAC }), /There isn't enough room on .+ for the files of Pilot, so it stays on harbor\./);
+    } finally {
+      full.mock.restore();
+      syncBuiltinESMExports();
+    }
+    assert.equal(mac.store.bot(b.id).lives?.state, "gone", "it didn't come back");
+    assert.deepEqual(fs.readdirSync(join(dir, "files")).sort(), ["a-notes.txt", "price list.csv"], "what the Mac's copy had is as it was");
+    assert.equal(fs.statSync(join(dir, "files", "price list.csv")).size, 2_000_000);
+    assert.deepEqual(await names(srv), ["a-notes.txt", "price list.csv", "z-last.txt"]);
+    await srv.call("move.keep", { moveId: "mv_back" });
+    assert.ok(liveOn(srv, b.id), "and it goes on there");
+
+    // With room again it comes, with all of them.
+    await move(srv, mac, b.id, "mv_again", { a: HARBOR, b: MAC });
+    assert.deepEqual(await names(mac), ["a-notes.txt", "price list.csv", "z-last.txt"]);
+    assert.ok(!fs.readdirSync(dir).some((n) => /\.(?:new|old)$/.test(n)));
+  } finally {
+    f.restore();
+  }
+});
+
+test("Of a bundle's files a name no bot could have is left out and the rest come, and a disk with no room is said as that", async () => {
+  const f = fake();
+  try {
+    const mac = boot();
+    const srv = boot();
+    srv.bots.server = { name: "harbor", zone: "UTC" };
+    const b = await makeBot(mac, { name: "Pilot" });
+    await mac.call("bots.addFile", { id: b.id, name: "good.txt", data: Buffer.from("good").toString("base64") });
+    await mac.bots.call(b.threadId, "bot_remember", { fact: "Ships on Fridays." });
+    const plan = await mac.call<MovePlan>("move.plan", { botId: b.id });
+    const bundle = await mac.call<MoveBundle>("move.out", { moveId: "mv1", botIds: plan.botIds, to: HARBOR });
+    (bundle.kit![b.id] as { files: { name: string; data: string }[] }).files.unshift({ name: "../../state.json", data: "eA==" });
+    const adopt = () => srv.call("move.adopt", { moveId: "mv1", bundle, projects: {}, from: MAC });
+    const { unpack } = srv.bots.kit;
+    srv.bots.kit.unpack = () => {
+      throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
+    };
+    await assert.rejects(adopt(), /^Error: There isn't enough room on harbor for the files of Pilot, so it stays on this Mac\.$/);
+    assert.deepEqual([srv.store.bots, srv.store.projects.filter((p) => p.kind === "bot")], [[], []], "nothing of it is there");
+    srv.bots.kit.unpack = unpack;
+    // Its files fit and its memory doesn't: the files go again, as nobody would know they are there.
+    const write = fs.writeFileSync;
+    const full = mock.method(fs, "writeFileSync", (...a: Parameters<typeof fs.writeFileSync>) => {
+      if (String(a[1]).startsWith('{"lines"')) throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
+      return write(...a);
+    });
+    syncBuiltinESMExports();
+    try {
+      await assert.rejects(adopt(), /There isn't enough room on harbor/);
+    } finally {
+      full.mock.restore();
+      syncBuiltinESMExports();
+    }
+    assert.ok(!fs.existsSync(botDir(srv.home, b.id)));
+    await adopt();
+    assert.deepEqual((await srv.call<BotFile[]>("bots.files", { id: b.id })).map((x) => x.name), ["good.txt"]);
   } finally {
     f.restore();
   }

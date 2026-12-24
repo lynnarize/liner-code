@@ -561,7 +561,8 @@ export function lookFile(cwd: string, slug: string): DesignFile {
     try {
       raw = JSON.parse(readFileSync(index, "utf8"));
     } catch {
-      throw new Error(`${DESIGN_UNREADABLE} ${CANVAS_DIR}/${slug}/design.json can't be read (it isn't whole JSON), so nothing is written to it.`);
+      const unread = `${CANVAS_DIR}/${slug}/design.json can't be read (it isn't whole JSON), so nothing is written to it.`;
+      throw new Error(`${DESIGN_UNREADABLE} ${unread}`);
     }
   }
   const file = normal(raw, slug);
@@ -641,7 +642,8 @@ function unreadable(ctx: DesignCtx, cwd: string, slug: string, bytes: Buffer) {
     }
   });
   const back = earlier ? ` Bring this back (Versions, in the session “${earlier.title}”) has an earlier copy: put it back, or fix the file.` : " Liner Code has no earlier copy of it, and has left the broken file as it is: fix it by hand.";
-  return `${DESIGN_UNREADABLE} ${CANVAS_DIR}/${slug}/design.json can't be read (it isn't whole JSON), so nothing is written to it; a copy of it as it is now is kept at ${keep}.${back}`;
+  const unread = `${CANVAS_DIR}/${slug}/design.json can't be read (it isn't whole JSON), so nothing is written to it; a copy of it as it is now is kept at ${keep}.`;
+  return `${DESIGN_UNREADABLE} ${unread}${back}`;
 }
 
 function writeIndex(st: State, cwd: string, file: DesignFile) {

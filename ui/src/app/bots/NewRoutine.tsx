@@ -11,6 +11,7 @@ import type { Bot, BotRoutine, CheckTest } from "@contracts";
 import { planWord, WAKE_ROUTINE_WEEK, WATCH_DAYS } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "../engine";
+import { tr } from "../lang.ts";
 import { I } from "../icons";
 import { codeProjects } from "../model";
 import { Dialog, TwoPress } from "../system";
@@ -21,7 +22,7 @@ import { serverName } from "./server-words";
 import { appZone, zoned } from "./zone";
 import { testWords } from "./safety-words";
 import "./safety.css";
-import { CHECK_MINUTES, commandLine, EVERY_HOURS, formOf, isCheck, needsProject, newForm, ROUTINE_CAPS, routineWeek, splitCommand, titleFrom, tokenWords, whenOf, whenWords, type RoutineForm, type WhenPick } from "./wake-words";
+import { CHECK_MINUTES, commandLine, EVERY_HOURS, formOf, isCheck, latest, needsProject, newForm, ROUTINE_CAPS, routineWeek, splitCommand, titleFrom, tokenWords, whenOf, whenWords, type RoutineForm, type WhenPick } from "./wake-words";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 /** The three ways a routine runs, and the choices under the first two. */
@@ -66,8 +67,10 @@ export function NewRoutine({ bot, routine, onClose }: { bot: Bot; /** The routin
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [test, setTest] = useState<{ busy: boolean; said?: CheckTest }>({ busy: false });
-  // What a test saw is of the command it ran: another one hasn't been tested.
-  const put = (p: Partial<RoutineForm>) => (setForm((f) => ({ ...f, ...p })), setError(null), setTest({ busy: false }));
+  // What a test saw is of the command it ran, in its project: another one hasn't been tested, also while the last still checks.
+  const [tests] = useState(latest);
+  const untested = () => (tests.drop(), setError(null), setTest({ busy: false }));
+  const put = (p: Partial<RoutineForm>) => (setForm((f) => ({ ...f, ...p })), untested());
   const way = wayOf(form.pick, form.kept);
   // Going from one way to another and back finds what was picked there.
   const last = useRef<Record<Way, WhenPick>>({ time: way === "time" ? form.pick : "weekdays", watch: way === "watch" ? form.pick : "build", reset: "reset" });
@@ -100,17 +103,19 @@ export function NewRoutine({ bot, routine, onClose }: { bot: Bot; /** The routin
     if ("missing" in when) return setError(when.missing);
     if (when.kind !== "check") return;
     if (project && !projectId) return setError("Pick the project it looks at.");
+    const one = tests.start();
     setTest({ busy: true });
     void rpc("bots.testCheck", { botId: bot.id, command: when.command, ...(projectId ? { projectId } : {}) }).then(
-      (said) => setTest({ busy: false, said }),
-      (e: Error) => (setTest({ busy: false }), setError(e.message)),
+      (said) => tests.is(one) && setTest({ busy: false, said }),
+      (e: Error) => tests.is(one) && (setTest({ busy: false }), setError(e.message)),
     );
   };
   const runNow = () => {
     if (!routine) return;
     setBusy(true);
     void rpc("bots.runRoutine", { id: routine.id }).then(
-      () => (onClose(), toast(`${routine.title} runs once ${bot.name} is free`, { duration: 3000 })),
+      // One that a cap or its plan holds back says so here, rather than that it runs.
+      (run) => (run.state === "skipped" || run.state === "waiting" ? (setBusy(false), setError(tr(run.note, "WakeRun.note") ?? "It can't run now.")) : (onClose(), toast(`${routine.title} runs once ${bot.name} is free`, { duration: 3000 }))),
       (e: Error) => (setBusy(false), setError(e.message)),
     );
   };
@@ -271,7 +276,7 @@ export function NewRoutine({ bot, routine, onClose }: { bot: Bot; /** The routin
             <label className="lc-nb-row">
               <span className="lc-nb-rk">Project</span>
               <span className="lc-grow" />
-              <select className="lc-wr-sel l-focus" value={projectId} aria-invalid={(project && !projectId) || undefined} onChange={(e) => (setProjectId(e.target.value), setError(null), setTest({ busy: false }))}>
+              <select className="lc-wr-sel l-focus" value={projectId} aria-invalid={(project && !projectId) || undefined} onChange={(e) => (setProjectId(e.target.value), untested())}>
                 <option value="">{project ? "Pick one" : "None"}</option>
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>

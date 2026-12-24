@@ -19,7 +19,7 @@ import { useEvery } from "../../mirror";
 import { NamedSwitch, copyText, saidCopied, Unfold } from "../../ui";
 import { FoldsAway, useGrow } from "../leaving";
 import { Circle, Name } from "./CustomerParts";
-import { askWords, canAgain, canUndo, cardNow, fromWords, headWords, holdsWords, leaveWords, marks, mediaLine, oddWords, olderWords, pressOf, seen, settledWords, shortName, typedFor, typedStore, unsentWords, unsureWords, untilWords, whyWords, wordsNow, wordsOver, type Ask, type Typed } from "./customer-words.ts";
+import { aboutLine, askWords, canAgain, canUndo, cardNow, fromWords, headWords, holdsWords, leaveWords, marks, mediaLine, oddWords, olderWords, pressOf, seen, settledWords, shortName, typedFor, typedStore, unsentWords, unsureWords, untilWords, whyWords, wordsNow, wordsOver, type Ask, type Typed } from "./customer-words.ts";
 
 const isAsk = (it: Item) => it.kind === "customerask";
 const typedWords = typedStore(() => localStorage);
@@ -398,6 +398,13 @@ function Said({ it, media }: { it: Ask; /** What they sent that isn't words, and
   useGrow(() => body.current, String(all));
   return (
     <div className="lc-cu-said" role="group" aria-label={`${shortName(it.name)} wrote`}>
+      {!it.tookBack &&
+        it.about?.map((a, i) => (
+          <p key={i} className="lc-cu-src lc-cu-about" title={a.text && aboutLine(a)}>
+            <I.reply size={14} />
+            <span dir="auto">{aboutLine(a)}</span>
+          </p>
+        ))}
       {said && (
         <div ref={body} className="lc-cu-q" data-cut={(long && !all) || undefined}>
           {said.split("\n").map((l, i) => (

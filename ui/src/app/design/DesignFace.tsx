@@ -31,6 +31,7 @@ import { toast } from "@liner/components/toast/toast";
 import { rpc } from "../engine";
 import { I, N } from "../icons";
 import { matches } from "../keymap";
+import { tr } from "../lang.ts";
 import { Over, PaneButton, PaneNote } from "../Pane";
 import { Pop, Row, Sep, SubMenu } from "../ui";
 import { bridge } from "../bridge";
@@ -75,6 +76,8 @@ const LeanPart = memo(LeanLayer);
   place, in one plain sentence, with Draw it again; the rest of the face, the sidebar and the Code
   face go on working. As Boundary.tsx does for the panel's surfaces and the timeline's turns.
 */
+/** A part of the face as its fault names it; any other says its name itself (the panel's tabs). */
+const PARTS: Record<string, string> = { canvas: "canvas", tools: "tools", pages: "pages", panel: "panel", dock: "dock" };
 export class FaceBoundary extends Component<{ children: ReactNode; what: string }, { error: Error | null }> {
   state = { error: null as Error | null };
   static getDerivedStateFromError(error: Error) {
@@ -87,7 +90,7 @@ export class FaceBoundary extends Component<{ children: ReactNode; what: string 
     if (!this.state.error) return this.props.children;
     return (
       <div className="lc-broke ld-broke" role="alert" data-quiet data-what={this.props.what}>
-        <b>The {this.props.what} hit a fault and stopped; your design file is as it was.</b>
+        <b>The {PARTS[this.props.what] ?? this.props.what} hit a fault and stopped; your design file is as it was.</b>
         <span className="lc-quiet">{this.state.error.message || String(this.state.error)}</span>
         <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => {
           // What it showed is read again from the file, without the layer it tripped on.
@@ -139,7 +142,7 @@ function Unreadable({ thread, cwd, broken }: { thread?: Thread; cwd?: string; br
         ) : undefined
       }
     >
-      {broken.why}
+      {tr(broken.why)}
       <span className="ld-mono">.liner/designs/{broken.file}/design.json</span>
       {copies && !last && <span>This session kept no copy of it to bring back. Its files are still in the folder as they are.</span>}
     </PaneNote>

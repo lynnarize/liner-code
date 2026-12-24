@@ -28,6 +28,7 @@ import { DetailsCard, EnvMenu } from "./Env";
 import { ShipCard } from "./Ship";
 import { I, ModelMark } from "./icons";
 import { computerOf, MirrorNote } from "./mirror";
+import { andList } from "./list-words";
 import { agentOf, checkpointsOf, markOf, modelLabel, sumLines, threadModel } from "./model";
 import { ModelPicker } from "./Models";
 import { myPicks, reviewerFor, savePick } from "./Agentic";
@@ -46,6 +47,7 @@ import { FindBar, onComposerInsert, toComposer } from "./Find";
 import { revealFile } from "./reveal";
 import { spotWaits } from "./message-spot.ts";
 import { letGo, PROMPT_PAD, topOf, useSpot } from "./use-spot";
+import { lastAtOrAbove, tickCount, tickGroups, tickOf } from "./prompt-at.ts";
 import { onBrowserWanted } from "./agentBrowser";
 import { is, matches } from "./keymap";
 import { entering, readLook } from "./look";
@@ -1035,7 +1037,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                   dock={asking ? <AskDock dock={asking} by={thread.work?.helper ? undefined : workBot} /> : stop ? <StopCard thread={thread} card={stop} /> : thread.work ? <LandCard thread={thread} onLook={() => setDock((d) => openTab(d, "changes"))} onKeep={() => foot.current?.querySelector<HTMLTextAreaElement>("textarea")?.focus()} /> : undefined}
                   // The line under the box: what the details card's Changes row and the panel's start page count, the same way.
                   facts={{ onPr: () => setDock((d) => openTab(d, "pr")) }}
-                  mates={slot || thread.security || thread.remote ? undefined : { onHanded: (to) => toast(`Sent to ${to.map((b) => b.name).join(" and ")}`, { description: "It answers in its own chat.", action: { label: "Open", onClick: () => window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id: to[0].threadId } })) } }) }}
+                  mates={slot || thread.security || thread.remote ? undefined : { onHanded: (to) => toast(`Sent to ${andList(to.map((b) => b.name))}`, { description: "It answers in its own chat.", action: { label: "Open", onClick: () => window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id: to[0].threadId } })) } }) }}
                 />
               </div>
             )}
@@ -1119,25 +1121,28 @@ function blockAt(el: HTMLElement) {
 /**
   The prompt you're reading under: the last one that starts at the top of the view or above it,
   or, scrolled to the end where the last prompts can't reach the top, in its upper part. -1 above the first.
+  `no`: each prompt's number by its item. This runs at every frame of a scroll, a reply's own following included, so the turn under
+  the line is found by the turns' boxes and only the prompts in it are looked at, never one search of the page for each prompt.
 */
-function promptAt(el: HTMLElement, prompts: Item[]) {
+function promptAt(el: HTMLElement, no: ReadonlyMap<string, number>) {
   const end = el.scrollHeight - el.clientHeight - el.scrollTop < 4;
   const line = el.scrollTop + (end ? el.clientHeight * 0.6 : PROMPT_PAD + 24);
   const zero = el.getBoundingClientRect().top - el.scrollTop;
-  let at = -1;
-  prompts.forEach((p, i) => {
-    const b = el.querySelector<HTMLElement>(`[data-item="${CSS.escape(p.id)}"]`);
-    if (!b) return;
-    // A turn far from the view skips its layout (surfaces.css, content-visibility), and measuring a
-    // block inside it lays the turn out again, every frame of a scroll. The turn's own box answers
-    // whenever the line is outside it; only the turn the line crosses, which is drawn, is measured inside.
-    const turn = b.closest(".lc-turn")?.getBoundingClientRect();
-    if (turn && turn.bottom - zero <= line) at = i;
-    else if (!turn || turn.top - zero <= line) {
-      if (b.getBoundingClientRect().top - zero <= line) at = i;
+  const turns = el.querySelectorAll<HTMLElement>(".lc-turn");
+  const under = lastAtOrAbove(turns.length, (i) => turns[i].getBoundingClientRect().top - zero, line);
+  // A turn far from the view skips its layout (surfaces.css, content-visibility), and measuring a
+  // block inside it lays the turn out again, every frame of a scroll. The turn's own box answers
+  // whenever the line is outside it; only the turn the line crosses, which is drawn, is measured inside.
+  const crossed = under >= 0 && turns[under].getBoundingClientRect().bottom - zero > line;
+  for (let t = under; t >= 0; t--) {
+    let at = -1;
+    for (const b of turns[t].querySelectorAll<HTMLElement>("[data-item]")) {
+      const i = no.get(b.dataset.item!);
+      if (i !== undefined && i > at && (!crossed || t < under || b.getBoundingClientRect().top - zero <= line)) at = i;
     }
-  });
-  return at;
+    if (at >= 0) return at;
+  }
+  return -1;
 }
 function toPrompt(el: HTMLElement, id: string) {
   const t = topOf(el, id);
@@ -1148,20 +1153,31 @@ function toPrompt(el: HTMLElement, id: string) {
 
 /*
   Your prompts as a column of ticks at the thread's left edge, one each, the one you're reading
-  under drawn darker: point at one to read it, press it to go there.
+  under drawn darker: point at one to read it, press it to go there. Where there are more than the
+  column has room for, neighbours share a tick, which goes to the first of them (prompt-at.ts).
   Fewer than three prompts need no map.
 */
 function PromptMap({ prompts, scroller }: { prompts: Item[]; scroller: RefObject<HTMLDivElement | null> }) {
   const [at, setAt] = useState(-1);
   const [hover, setHover] = useState<number | null>(null);
   const many = prompts.length >= 3;
+  const column = useRef<HTMLElement>(null);
+  const [height, setHeight] = useState<number>();
+  useEffect(() => {
+    const el = column.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setHeight(el.clientHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [many]);
   useEffect(() => {
     const el = scroller.current;
     if (!el || !many) return;
     let frame = 0;
+    const no = new Map(prompts.map((p, i) => [p.id, i] as const));
     const look = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => setAt(promptAt(el, prompts)));
+      frame = requestAnimationFrame(() => setAt(promptAt(el, no)));
     };
     look();
     el.addEventListener("scroll", look, { passive: true });
@@ -1171,29 +1187,37 @@ function PromptMap({ prompts, scroller }: { prompts: Item[]; scroller: RefObject
     };
   }, [prompts, many]);
   if (!many) return null;
-  const shown = hover !== null ? prompts[hover] : null;
+  const groups = tickGroups(prompts.length, tickCount(prompts.length, height));
+  const now = at < 0 ? -1 : tickOf(at, prompts.length, groups.length);
+  const name = (g: { first: number; last: number }) => (g.last > g.first ? `Prompts ${g.first + 1} to ${g.last + 1}` : `Prompt ${g.first + 1}`);
+  // A tick pointed at as the window grew shorter may be gone.
+  const over = hover !== null ? groups[hover] : undefined;
+  const shown = over && prompts[over.first];
   const text = shown?.kind === "user" ? shown.text.replace(/\s+/g, " ").trim() : "";
   return (
-    <nav className="lc-pmap" aria-label="Your prompts" style={{ "--n": prompts.length } as CSSProperties} onMouseLeave={() => setHover(null)}>
-      {prompts.map((p, i) => (
-        <button
-          key={p.id}
-          type="button"
-          className="lc-pmap-tick l-focus"
-          data-at={i === at || undefined}
-          data-near={hover !== null && Math.abs(i - hover) === 1 ? true : undefined}
-          data-hover={i === hover || undefined}
-          aria-label={`Prompt ${i + 1}: ${p.kind === "user" ? p.text.slice(0, 80) : ""}`}
-          aria-current={i === at ? "location" : undefined}
-          onMouseEnter={() => setHover(i)}
-          onFocus={() => setHover(i)}
-          onBlur={() => setHover(null)}
-          onClick={() => scroller.current && toPrompt(scroller.current, p.id)}
-        />
-      ))}
-      {shown && (
+    <nav ref={column} className="lc-pmap" aria-label="Your prompts" style={{ "--n": prompts.length, "--ticks": groups.length } as CSSProperties} onMouseLeave={() => setHover(null)}>
+      {groups.map((g, i) => {
+        const p = prompts[g.first];
+        return (
+          <button
+            key={p.id}
+            type="button"
+            className="lc-pmap-tick l-focus"
+            data-at={i === now || undefined}
+            data-near={hover !== null && Math.abs(i - hover) === 1 ? true : undefined}
+            data-hover={i === hover || undefined}
+            aria-label={`${name(g)}: ${p.kind === "user" ? p.text.slice(0, 80) : ""}`}
+            aria-current={i === now ? "location" : undefined}
+            onMouseEnter={() => setHover(i)}
+            onFocus={() => setHover(i)}
+            onBlur={() => setHover(null)}
+            onClick={() => scroller.current && toPrompt(scroller.current, p.id)}
+          />
+        );
+      })}
+      {over && (
         <span className="lc-pmap-tip l-glass" style={{ "--i": hover } as CSSProperties} aria-hidden>
-          <small className="l-num">Prompt {(hover ?? 0) + 1}</small>
+          <small className="l-num">{name(over)}</small>
           {text.length > 160 ? `${text.slice(0, 159)}…` : text || "A message with files"}
         </span>
       )}

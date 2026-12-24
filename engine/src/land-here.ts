@@ -8,7 +8,7 @@
 import type { Project } from "../../contracts/src/index.ts";
 import { isOwnProject } from "../../contracts/src/index.ts";
 import { run } from "./exec.ts";
-import { arriving, branchOk, midway, NO_HOOKS, originOf, repoKey, replaceWords, submoduleMoved, subWords, takeBack, untrackedIn } from "./land.ts";
+import { arriving, branchOk, midway, NO_HOOKS, originOf, repoKey, replaceWords, signerOf, submoduleMoved, subWords, takeBack, untrackedIn } from "./land.ts";
 import type { Store } from "./store.ts";
 
 /** How long a fetch or a merge may take. */
@@ -35,7 +35,8 @@ export async function landHere(store: Pick<Store, "projects">, env: NodeJS.Proce
   }
   if (!project) throw new Error(`No project here is a folder of that repository, so ${branch} can't land here. Add your folder of it as a project, or bring ${branch} in yourself.`);
   const folder = project.path;
-  const git = (args: string[]) => run("git", [...NO_HOOKS, ...args], { cwd: folder, env: { ...env, GIT_TERMINAL_PROMPT: "0", GIT_SSH_COMMAND: env.GIT_SSH_COMMAND || "ssh -o BatchMode=yes" }, input: "", timeout: GIT_MS, git: "land" });
+  const by = await signerOf(folder, env);
+  const git = (args: string[]) => run("git", [...NO_HOOKS, ...args], { cwd: folder, env: { ...env, ...by, GIT_TERMINAL_PROMPT: "0", GIT_SSH_COMMAND: env.GIT_SSH_COMMAND || "ssh -o BatchMode=yes" }, input: "", timeout: GIT_MS, git: "land" });
   const working = busy?.(folder);
   if (working) throw new Error(`“${working}” is working in your folder. Wait for it to finish.`);
   // A merge, rebase or the like the person has open is theirs to finish, and taking a failed landing back would take theirs too.

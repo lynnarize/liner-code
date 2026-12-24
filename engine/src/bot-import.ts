@@ -5,7 +5,7 @@
 
   What is read are other programs' files and strangers' words. A folder is read by name, never followed: a link is passed over, a
   .env and a sign-in are never opened, and the number of files and bytes is limited as in an archive (bot-zip.ts), one count for
-  everything read. Lines that hold a key are left out, and said, and so is a text file with one in it; names of keys the words
+  everything read. The same goes for a .zip of Hermes' whole folder. Lines that hold a key are left out, and said, and so is a text file with one in it; names of keys the words
   mention are listed, so the person can add them. Routines always come off. A text is limited before it is looked through
   (IMPORT_TEXT_MAX, IMPORT_WORDS_MAX): the engine stands still while it reads, so no file may make it read for long. Everything a
   bot here checks is checked here (fit), so nothing is found wrong once bots are being made.
@@ -82,24 +82,43 @@ export function folderTree(root: string, c: Count = count()): Tree {
     files: (path) => entries(path).filter((d) => d.isFile()).map((d) => d.name).sort(),
   };
 }
-/** An archive as the same, from the folder in it that `mark` says is the one. */
-function zipTree(files: Map<string, Buffer>, mark: (names: Set<string>) => boolean): Tree | undefined {
-  const paths = [...files.keys()];
-  const roots = [...new Set(["", ...paths.map((p) => (p.includes("/") ? `${p.slice(0, p.lastIndexOf("/"))}/` : ""))])].sort((a, b) => a.length - b.length);
-  const root = roots.find((r) => mark(new Set(paths.filter((p) => p.startsWith(r)).map((p) => p.slice(r.length)))));
+/**
+  Hermes' folder in an archive as the same. It is somebody's whole folder, with the hundreds of files Hermes puts there itself and
+  its keys, so only what a bot is read from is opened (bot-zip.ts `want`): first the lists of the skills that are Hermes' own, then
+  the rest without those. What else is there is known by its name alone. `env`: a .env was among them, and wasn't opened.
+*/
+function hermesZip(b: Buffer): { tree: Tree; env: boolean } | undefined {
+  const paths: string[] = [];
+  const shipped = readZip(b, (p) => (paths.push(p), /(?:^|\/)skills\/\.bundled_manifest$/.test(p)));
+  // The folder that is the one: the outermost with one of its files.
+  const root = paths.filter((p) => HERMES_MARKS.includes(basename(p))).map((p) => p.slice(0, -basename(p).length)).sort((a, c) => a.length - c.length)[0];
   if (root === undefined) return undefined;
+  const own = new Map([...shipped].map(([p, list]) => [p.slice(0, -"skills/.bundled_manifest".length), new Set(shippedIn(list.toString("utf8")))]));
+  const files = readZip(b, (p) => {
+    const m = p.startsWith(root) ? /^((?:profiles\/[^/]+\/)?)(?:SOUL\.md|profile\.yaml|memories\/(?:MEMORY|USER)\.md|cron\/jobs\.json|skills\/(?:\.bundled_manifest|(?:[^/.][^/]*\/){0,2}([^/.][^/]*)\/SKILL\.md))$/.exec(p.slice(root.length)) : null;
+    return m !== null && !(m[2] !== undefined && own.get(root + m[1])?.has(m[2]));
+  });
+  const names = new Set(paths);
+  // Each folder's own folders, as deep as a skill is looked for.
+  const kids = new Map<string, Set<string>>();
+  for (const p of paths) {
+    if (!p.startsWith(root)) continue;
+    const parts = p.slice(root.length).split("/", 8);
+    for (let k = 0, dir = ""; k < parts.length - 1; dir += (dir ? "/" : "") + parts[k++]) if (!parts[k].startsWith(".")) kids.set(dir, (kids.get(dir) ?? new Set()).add(parts[k]));
+  }
   const c = count();
   const passed: string[] = [];
-  return {
+  const tree: Tree = {
     passed,
     files: () => [],
-    has: (p) => files.has(root + p),
+    has: (p) => names.has(root + p),
     read(p) {
-      const b = files.get(root + p);
-      return b && !readable(c, b.length) ? void passed.push(basename(p)) : b?.toString("utf8");
+      const one = files.get(root + p);
+      return one && !readable(c, one.length) ? void passed.push(basename(p)) : one?.toString("utf8");
     },
-    dirs: (p) => [...new Set(paths.filter((x) => x.startsWith(`${root}${p ? `${p}/` : ""}`)).map((x) => x.slice(root.length + (p ? p.length + 1 : 0)).split("/")).filter((x) => x.length > 1 && !x[0].startsWith(".")).map((x) => x[0]))].sort(),
+    dirs: (p) => [...(kids.get(p) ?? [])].sort(),
   };
+  return { tree, env: paths.some((p) => p.startsWith(root) && basename(p) === ".env") };
 }
 
 /* The words at the top of a Markdown file. */
@@ -129,6 +148,8 @@ export function frontmatter(text: string): { head: Record<string, string>; body:
 
 const HERMES_MARKS = ["SOUL.md", "config.yaml", "profile.yaml", "state.db"];
 const hermesDir = (env: NodeJS.ProcessEnv) => env.HERMES_HOME || join(homedir(), ".hermes");
+/** The skills Hermes ships with, by its own list of them in a home. */
+const shippedIn = (manifest: string) => manifest.split("\n").map((l) => l.split(":")[0].trim()).filter(Boolean);
 const isHermes = (t: Tree, at: string) => HERMES_MARKS.some((m) => t.has(`${at}${m}`));
 
 /** A schedule as Hermes keeps it, as one of ours, or nothing when ours can't say it. */
@@ -173,7 +194,7 @@ function hermesBot(t: Tree, at: string, fallback: string): Found {
     return out.map((x) => x.trim()).filter(Boolean);
   };
   // The skills Hermes ships with are its own: listed in its manifest, they stay there.
-  const shipped = new Set((t.read(`${at}skills/.bundled_manifest`) ?? "").split("\n").map((l) => l.split(":")[0].trim()).filter(Boolean));
+  const shipped = new Set(shippedIn(t.read(`${at}skills/.bundled_manifest`) ?? ""));
   const skills: SkillDraft[] = [];
   const walk = (dir: string, deep: number) => {
     if (t.has(`${at}${dir}/SKILL.md`)) {
@@ -468,10 +489,11 @@ export function readBots(o: ReadFrom): Read {
     passed = t.passed;
     if (!found.length) throw new Error(`There is no Hermes folder on ${here}. Choose a .zip of it instead.`);
   } else if (o.from === "hermes") {
-    const t = zipTree(readZip(o.data!), (names) => HERMES_MARKS.some((m) => names.has(m)));
-    found = t ? hermes(t) : [];
-    passed = t?.passed ?? [];
+    const z = hermesZip(o.data!);
+    found = z ? hermes(z.tree) : [];
+    passed = z?.tree.passed ?? [];
     if (!found.length) throw new Error("There is no Hermes bot in that file. Nothing was made.");
+    if (z?.env) left.push("Its .env was passed over: keys stay in Hermes.");
   } else if (o.from === "claude") {
     where = `Claude Code's agents on ${here}`;
     const files = agentFiles(o.env, o.projects, count());

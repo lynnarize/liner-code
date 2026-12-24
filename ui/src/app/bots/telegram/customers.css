@@ -166,6 +166,22 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* What their message replies to: enough of it to know it by, and the whole on hover. */
+.lc-cu-note.lc-cu-about {
+  align-items: flex-start;
+}
+.lc-cu-about > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.lc-cu-about > span {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
 .lc-cu-src[data-tone="warn"] {
   color: var(--l-warn-text);
 }

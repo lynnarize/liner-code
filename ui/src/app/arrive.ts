@@ -47,6 +47,13 @@ export function arriving(id: string, now: number): Box | null {
   return note.box;
 }
 
+/**
+  What follows once it is started: it opens where Home stood, or a toast offers it. Started with ⌘Enter it always was the toast; and
+  so it is when you went somewhere else while it was being made, or the window would leave what you are reading, and what you type
+  there would go to the new session. `here`: the page it was started from is still on screen.
+*/
+export const afterStart = ({ here, quietly }: { here: boolean; quietly: boolean }): "open" | "toast" => (here && !quietly ? "open" : "toast");
+
 /** The way is done (or was never taken): the note goes, so opening the session again moves nothing. */
 export function arrived(id: string) {
   if (note?.id === id) note = null;

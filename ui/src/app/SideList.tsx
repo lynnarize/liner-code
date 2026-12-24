@@ -117,9 +117,9 @@ export function rowWords(t: Thread, o: { busy: boolean; agents?: number; seenQ?:
   if (t.status === "running" && asleepNow(t)) return { text: "Asleep" };
   const agents = o.agents ?? 0;
   if (o.busy) {
+    // The engine's own line for sending agents ("Sending an agent", its English): only how many are at work, not the same word twice.
+    if (agents > 0 && t.status === "running" && t.doing?.text.startsWith("Sending an agent")) return { text: `${plural(agents, "agent")} working` };
     const doing = t.status === "running" ? t.doing?.text || "Working" : "Working";
-    // The engine's own line for sending agents ("Sending an agent"): only how many are at work, not the same word twice.
-    if (agents > 0 && doing.startsWith("Sending an agent")) return { text: `${plural(agents, "agent")} working` };
     return { text: agents > 0 ? `${doing} · ${plural(agents, "agent")}` : doing };
   }
   if (reviewHeld(t)) return { text: "Reviewer blocked it" };

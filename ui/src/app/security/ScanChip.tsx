@@ -8,10 +8,10 @@
 */
 import { useMemo, useState, type KeyboardEvent } from "react";
 import type { ScanReaderChoice, ScanSummary, ScanTarget } from "@contracts";
-import { targetName } from "@contracts";
+import { SEVERITY_LABEL, targetName } from "@contracts";
 import { useEngine } from "../engine";
 import { I, ModelMark, StateMark } from "../icons";
-import { modelLabel, toolMarkOf } from "../model";
+import { levelWord, modelLabel, toolMarkOf } from "../model";
 import { ModelPicker, rove, type InList } from "../Models";
 import { PICKER, pickCloses, pickerOut, pickSends } from "../picker";
 import { Pop } from "../ui";
@@ -24,7 +24,7 @@ export { startTargetScan, useScanSummary } from "./target-store";
 /** What a finished scan found, in a few words: "1 high · 1 low", "Clean", "Real · medium", "Not real". */
 export function summaryWords(s: ScanSummary, kind: ScanTarget["kind"]): { words: string; found: boolean; worst?: "high" | "medium" | "low" } {
   if (kind === "issue" && s.verdict) {
-    if (s.verdict === "real") return { words: `Real${s.severity ? ` · ${s.severity === "critical" ? "critical" : s.severity}` : ""}`, found: true, worst: s.severity === "low" ? "low" : s.severity === "medium" ? "medium" : "high" };
+    if (s.verdict === "real") return { words: `Real${s.severity ? ` · ${SEVERITY_LABEL[s.severity].toLowerCase()}` : ""}`, found: true, worst: s.severity === "low" ? "low" : s.severity === "medium" ? "medium" : "high" };
     return { words: s.verdict === "not-real" ? "Not real" : "Couldn't tell", found: false };
   }
   const parts = [s.high && `${s.high} high`, s.medium && `${s.medium} medium`, s.low && `${s.low} low`].filter(Boolean) as string[];
@@ -74,7 +74,7 @@ export function ScanChip(p: { target: ScanTarget; verb?: "Scan" | "Check" }) {
   const ask = scanAsk(reader, levelFor);
   return (
     <span className="lst-split" data-again={again || undefined} title={again ? (s!.state === "failed" ? "The last scan didn't finish" : "The last scan was stopped") : undefined}>
-      <button type="button" className="lst-run l-focus" disabled={readers !== null && !reader} onClick={() => void startTargetScan(p.target, ask.reader, ask.effort)} aria-label={`${verb} ${name}${reader ? ` with ${readerName}${ask.effort ? `, ${ask.effort}` : ""}` : ""}`}>
+      <button type="button" className="lst-run l-focus" disabled={readers !== null && !reader} onClick={() => void startTargetScan(p.target, ask.reader, ask.effort)} aria-label={`${verb} ${name}${reader ? ` with ${readerName}${ask.effort ? `, ${levelWord(ask.effort)}` : ""}` : ""}`}>
         <I.shield size={14} />
         {verb}
       </button>

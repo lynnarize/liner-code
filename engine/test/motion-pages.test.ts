@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { CONFIRM_SETTLE, confirmPress } from "../../ui/src/app/confirm.ts";
-import { originOf, rowsAfter } from "../../ui/src/app/motion.ts";
+import { originOf, rowsAfter, samePicture } from "../../ui/src/app/motion.ts";
 
 const raw = (path: string) => readFileSync(new URL(`../../ui/src/app/${path}`, import.meta.url), "utf8");
 /** A source without its comments, so words about the old way don't count as the old way. */
@@ -177,4 +177,53 @@ test("A panel that slides over its own button grows from the button, wherever th
 test("A copy on these pages says so once: on the button that was pressed, or in the one toast that a repeat replaces", () => {
   for (const file of [...settingsFiles, "Env.tsx", "worklists-parts.tsx", "Inbox.tsx"]) assert.doesNotMatch(src(file), /clipboard/, `${file} copies by hand, and its toasts pile up`);
   assert.match(src("settings/LinerMcp.tsx"), /<CopyIcon text=\{tunnel\?\.publicUrl \?\? ""\} label="Copy the address" \/>/);
+});
+
+/* ---------- A page as it opens ---------- */
+
+const app = new URL("../../ui/src/app/", import.meta.url);
+const files = (end: string) => (readdirSync(app, { recursive: true }) as string[]).filter((f) => f.endsWith(end));
+
+test("Every page shows as it is at Quick, a page of Liner Security and Liner Design's first page too", () => {
+  // Who opens each view that comes in with the page's fade: look.ts ends what it starts, before its first frame.
+  const opens: Record<string, string> = { ".lc-session": "App.tsx", ".lc-home": "App.tsx", ".lc-usage": "App.tsx", ".lc-apppage": "App.tsx", ".lc-rb": "App.tsx", ".ls-page": "security/Shell.tsx", ".ld-lib": "design/Shell.tsx" };
+  const quick = new Set<string>();
+  const plays = new Set<string>();
+  for (const f of files(".css"))
+    for (const [, selectors, block] of sheet(f).matchAll(/([^{}]+)\{([^{}]*)\}/g))
+      for (const s of selectors.split(",").map((x) => x.trim().replace(/\s+/g, " "))) {
+        if (/animation: lc-paper-in/.test(block)) plays.add(s);
+        if (s.startsWith('html[data-motion="quick"] ') && /animation: none;/.test(block)) quick.add(s.slice('html[data-motion="quick"] '.length));
+      }
+  assert.ok(plays.has(".ls-page") && plays.has(".ld-lib"), "the sheets are not where they were looked for");
+  for (const s of plays) if (!quick.has(s)) assert.match(src(opens[s] ?? assert.fail(`${s} fades in at Quick on every visit`)), /entering\(/, `${opens[s]} never opens ${s} as it is`);
+  // A problem picked in Security is the same page: its panel still moves as you press.
+  assert.doesNotMatch(/const shown = (.*);/.exec(src("security/Shell.tsx"))![1], /finding|state|source/);
+});
+
+test("Every window and frame that draws the page's sheet opens it as it is at Quick, a server's page and a bot's own window too", () => {
+  const drawn = files(".tsx").filter((f) => /<main [^>]*className="lc-paper"/.test(src(f)));
+  assert.ok(drawn.length >= 3, "the pages are not where they were looked for");
+  for (const f of drawn) {
+    assert.match(src(f), /<main ref=\{paper\} className="lc-paper"/, `${f} doesn't know its own sheet`);
+    assert.match(src(f), /useLayoutEffect\(\(\) => entering\(paper\.current\), \[/, `${f} fades its page in on every visit`);
+  }
+});
+
+test("The first design and the first Security page of a launch don't go through a blank page that says Opening", () => {
+  const code = src("App.tsx");
+  for (const [name, path, place] of [["DesignScreen", "design", "DesignShell"], ["SecurityScreen", "security", "SecurityShell"]]) assert.ok(code.includes(`const ${name} = early(() => import("./${path}/Shell").then((m) => m.${place}));`), `${place} can't be fetched ahead`);
+  // By the press on its own place in the rail, a press before any page of it: someone who never goes there loads neither.
+  assert.match(code, /listAt === "design" \? DesignScreen\.fetch\(\) : listAt === "security" \? SecurityScreen\.fetch\(\) : undefined\)\?\.catch\(\(\) => \{\}\), \[listAt\]\);/);
+  assert.equal(code.match(/(Design|Security)Screen\.fetch\(\)/g)?.length, 2, "one of them is loaded for everyone");
+  // React keeps a fallback up for 300ms once it has shown one, so words that come sooner would flash.
+  assert.ok(Number(/<Late ms=\{(\d+)\}><span className="l-shimmer">Opening<\/span><\/Late>/.exec(code)?.[1]) > 300);
+});
+
+test("The picture behind the session stays as you go between Home and a session, and only another picture fades in", () => {
+  assert.equal(samePicture(null, "blob:a"), false, "the first one is there at once");
+  assert.equal(samePicture("blob:a", "blob:a"), true, "the same one goes and comes in again");
+  assert.equal(samePicture("blob:a", "blob:b"), false, "another one is there at once");
+  assert.match(src("Backdrop.tsx"), /data-still=\{samePicture\(last, url\) \|\| undefined\}/);
+  assert.equal(value(blocks(sheet("app.css"), ".lc-bg[data-still]")[0], "animation"), "none");
 });

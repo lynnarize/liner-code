@@ -10,7 +10,8 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } fr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Bot, BotTask } from "../../contracts/src/index.ts";
-import { addProject, boot, fake, git, makeBot, repo, sessionsOf, until, type Engine } from "./bots-stand-in.ts";
+import { addProject, boot, fake, git, makeBot, repo, sessionsOf, until, who, type Engine } from "./bots-stand-in.ts";
+import { rig } from "./bots-team-rig.ts";
 
 type Landing = { files: number; added: number; removed: number; onto?: string; can: boolean; why?: string };
 const temp = (name: string) => realpathSync(mkdtempSync(join(tmpdir(), `lc-push-${name}-`)));
@@ -48,6 +49,55 @@ async function worked(bare: string) {
 }
 
 const tipOf = async (bare: string, branch: string) => (await git(bare, "rev-parse", `refs/heads/${branch}`)).trim();
+
+/**
+  An engine's git as a new server has it: no name or email in its environment, none in its home, and none made up from the
+  computer's own name (user.useConfigOnly: git on a server whose hostname has no domain refuses in the same way). `known`: what
+  the person set there.
+*/
+function noName(e: Engine, known: { name?: string; email?: string } = {}) {
+  const home = temp("nobody");
+  const file = join(home, "gitconfig");
+  writeFileSync(file, ["[user]", "\tuseConfigOnly = true", ...Object.entries(known).map(([k, v]) => `\t${k} = ${v}`), ""].join("\n"));
+  for (const k of Object.keys(who)) delete (e.env as NodeJS.ProcessEnv)[k];
+  Object.assign(e.env, { HOME: home, GIT_CONFIG_SYSTEM: file });
+}
+
+for (const [known, author] of [
+  [{}, "Liner Code <bots@liner.local>"],
+  [{ name: "Ada" }, "Ada <bots@liner.local>"],
+  [{ name: "Ada", email: "ada@example.com" }, "Ada <ada@example.com>"],
+] as const)
+  test(`Land works on a server whose git has ${known.name ? ("email" in known ? "a name and email, and signs with them" : "a name and no email, and keeps the name") : "no name and email yet, and signs as Liner Code"}`, async () => {
+    const bare = await remote();
+    const { f, srv, t, task } = await worked(bare);
+    try {
+      noName(srv, known);
+      await srv.call("bots.land", { taskId: task.id });
+      assert.equal(await git(bare, "show", `refs/heads/${t.worktree!.branch}:a.txt`), "two\n", "its work left the server");
+      assert.equal((await git(bare, "log", "-1", "--format=%an <%ae>|%cn <%ce>", t.worktree!.branch)).trim(), `${author}|${author}`);
+    } finally {
+      f.restore();
+    }
+  });
+
+test("On a server whose git has no name and email, a check of a plan starts from the change it waited for, not from the code without it", async () => {
+  let read = "";
+  const r = await rig(({ who: bot, text, sink, cwd }) => {
+    if (!bot && text.includes("Make the change")) writeFileSync(join(cwd, "a.txt"), "two\n");
+    if (!bot && text.includes("Check the change")) read = readFileSync(join(cwd, "a.txt"), "utf8");
+    sink.text("Done.");
+  });
+  try {
+    noName(r.e);
+    await r.e.bots.call(r.cove.threadId, "bot_plan", { project: r.p.name, rows: [{ bot: "Keel", title: "Change", brief: "Make the change now." }, { bot: "Gull", title: "Check", brief: "Check the change now.", after: "Keel" }] });
+    await r.e.call("bots.plan.start", { id: r.e.store.botPlans.at(-1)!.id });
+    await until(() => Boolean(r.e.store.botPlans.at(-1)!.ended), "the plan ended", 1500);
+    assert.equal(read, "two\n");
+  } finally {
+    r.f.restore();
+  }
+});
 
 test("Land on a server pushes the work's own branch to the project's remote, says so on the task, and then has nothing more to push", async () => {
   const bare = await remote();
@@ -129,6 +179,29 @@ test("Land here brings a branch a server pushed into the Mac's own folder of the
     await assert.rejects(srv.call("servers.landHere", { origin: bare, branch, sha }), /the Mac's to do/);
     await assert.rejects(mac.call("servers.landHere", { origin: "https://example.com/o/other.git", branch, sha }), new RegExp(`${branch.replace(/\//g, "\\/")} can't land here`));
     await assert.rejects(mac.call("servers.landHere", { origin: bare, branch: "-x", sha }), /isn't a branch/);
+  } finally {
+    f.restore();
+  }
+});
+
+test("Land here works on a Mac whose git has no name and email yet, and its merge is signed as Liner Code", async () => {
+  const bare = await remote();
+  const { f, srv, t, task } = await worked(bare);
+  try {
+    const branch = t.worktree!.branch;
+    await srv.call("bots.land", { taskId: task.id });
+    const sha = srv.store.botTasks.find((x) => x.id === task.id)!.pushed!.sha!;
+    const mac = boot();
+    const mine = await clone(bare, "mac");
+    await addProject(mac, mine);
+    // A commit of the folder's own, so landing takes a merge.
+    writeFileSync(join(mine, "mine.txt"), "mine\n");
+    await git(mine, "add", "-A");
+    await git(mine, "commit", "-q", "-m", "mine");
+    noName(mac);
+    await mac.call("servers.landHere", { origin: bare, branch, sha });
+    assert.equal(readFileSync(join(mine, "a.txt"), "utf8"), "two\n");
+    assert.equal((await git(mine, "log", "-1", "--format=%s|%an <%ae>|%cn <%ce>")).trim(), `Land ${branch}|Liner Code <bots@liner.local>|Liner Code <bots@liner.local>`);
   } finally {
     f.restore();
   }

@@ -83,7 +83,8 @@ test("The failed turn's error adds its kind and exit code at the row's end, and 
   const tl = read("Timeline.tsx");
   // Only the session's latest turn, only while the session is in error from it, and only one place in that turn.
   assert.match(tl, /return t\?\.status === "error" \? t\.problem : undefined;/);
-  assert.match(tl, /const failed = problem && items\.some\(\(x\) => x\.turn === latestTurn\) \? failedAt\(items\) : undefined;/);
+  assert.match(tl, /const failed = problem && latest !== undefined \? failedAt\(items\) : undefined;/);
+  assert.match(tl, /latest=\{latestIn\(list, newest\)\}/, "every turn is told it is the latest");
   assert.match(tl, /return items\.findLast\(\(x\) => x\.kind === "error"\) \?\? items\.findLast\(\(x\) => x\.kind === "notice" && x\.text\.startsWith\("This turn failed \("\)\);/);
   assert.match(tl, /<ErrorText message=\{it\.message\} problem=\{it === failed \? problem : undefined\} \/>/);
   assert.match(tl, /<ErrorCard threadId=\{threadId\} it=\{it\} problem=\{it === failed \? problem : undefined\} \/>/);

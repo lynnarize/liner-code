@@ -25,10 +25,12 @@ import { Fragment, isValidElement, useContext, useEffect, useLayoutEffect, useMe
 import type { Access, Bot, CommandInfo, SkillInfo, Effort, OnceRun, PairTuning, PairWays, Project, ProviderInfo, QueuedMessage, Item, SessionMode, SidekickClass, Thread } from "@contracts";
 import { botsShown, castOf, frontierClass, listedHere, openCodeHasGo, picturesOf, shortlistOf, splitModel, waysOf } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
+import { shownWords } from "./chat-cards.ts";
 import { is } from "./keymap";
 import { anyModal, MODAL } from "./menu-keys";
 import { mirror } from "./mdMirror";
 import { isPrompt, onStream, rpc, useEngine, useItemsWhere } from "./engine";
+import { tr } from "./lang.ts";
 import { serverName } from "./bots/server-words";
 import { turnStartOf } from "./stop-clock";
 import { Glyph, I, ModelMark, StateMark } from "./icons";
@@ -50,7 +52,9 @@ import { usePrecheck, type SendHow } from "./Precheck";
 import { takesSecrets, withoutKeys } from "@contracts";
 import { typedKnown } from "./key-gate";
 import { useKeyCatch } from "./VaultCatch";
-import { draftRead, draftSaves, wordRead } from "./kept";
+import { draftRead, draftSaves } from "./kept";
+import { cameBack, wentOut, type DraftPlace } from "./draft-back.ts";
+import { setEnterMode, useEnterMode } from "./enter-mode.ts";
 import { BOX_WORDS, boxTall, boxTurn, coldCompact, commandIconOf, commandsAsk, enterRow, mentionAt, pasteAttaches, skillsFor, stashKeyOf, steersHere, stepRow, suggestionShown, tabRow, takesSuggestion } from "./composer-rules";
 import { Speed } from "./Speed";
 import { ContextPill, contextPct } from "./ContextPop";
@@ -401,8 +405,9 @@ function readDrafts(): Drafts {
     return {};
   }
 }
-const draftOf = (key: string) => readDrafts()[key]?.text ?? "";
-function keepDraft(key: string, text: string) {
+/** What is written under a key and not sent: a session's id, "home", or another box of its own (the Inbox's answers). */
+export const draftOf = (key: string) => readDrafts()[key]?.text ?? "";
+export function keepDraft(key: string, text: string) {
   // A key waiting in the words (VaultCatch.tsx) is never written down with them.
   text = withoutKeys(text, undefined, typedKnown);
   try {
@@ -425,8 +430,8 @@ export function addToDraft(key: string, text: string) {
   keepDraft(key, was.trim() ? `${was.trimEnd()}\n\n${text}` : text);
 }
 
-/** The boxes on screen now, by their draft key (a session's id, "home", "design-home"). */
-const shownBoxes = new Set<string>();
+/** The boxes on screen now, by their draft key (a session's id, "home", "design-home"), each with what it holds. */
+const shownBoxes = new Map<string, DraftPlace<File>>();
 /**
   Words put in a box from elsewhere, to send with its own Send (a lean from a site, a brand to start
   with): at the caret of the box when it's on screen, else after its draft, which it finds when it
@@ -439,6 +444,15 @@ export function seedComposer(key: string, text: string) {
 
 /** Files waiting to go, by draft: kept in memory, and in IndexedDB so a reload doesn't lose them (draftFiles.ts). */
 const draftFiles = new Map<string, File[]>();
+function keepFiles(key: string, files: File[]) {
+  // Newest last, and at most MAX_DRAFTS drafts' files, as the drafts themselves are kept: a session left with files long ago lets them go.
+  draftFiles.delete(key);
+  if (files.length) draftFiles.set(key, files);
+  for (const k of draftFiles.keys()) if (draftFiles.size > MAX_DRAFTS) draftFiles.delete(k);
+  if (draftSaves(key, files)) void saveDraftFiles(key, files, MAX_DRAFTS);
+}
+/** Where a send whose box has gone finds its draft: in the box on screen for it by now, else as it is kept (draft-back.ts). */
+const draftPlace = (key: string): DraftPlace<File> => shownBoxes.get(key) ?? { words: () => draftOf(key), files: () => draftFiles.get(key) ?? [], set: (text, files) => (keepDraft(key, text), keepFiles(key, files)) };
 /** Each file's own name for as long as it is attached: by its place in the row, taking one away made every chip after it anew, all of them blinking out and in. */
 const fileKeys = new WeakMap<File, number>();
 let filesSeen = 0;
@@ -627,8 +641,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   // A queued message being edited: it keeps its place in the queue, and the draft it pushed aside comes back after.
   const [editing, setEditing] = useState<{ id: string; draft: string; /** The message it answers, in a bot's chat, held from the start: the queue may take it while you edit. */ reply?: string } | null>(null);
   const [files, setFiles] = useState<File[]>(() => draftFiles.get(draftKey) ?? []);
-  // Read guarded: a window whose storage throws would otherwise fail here and take the whole session view with it.
-  const [mode, setMode] = useState<"queue" | "steer">(() => wordRead(localStorage, "lc:enter", ["queue", "steer"], "queue") as "queue" | "steer");
+  // The app's one choice, which Settings can change over a session that stays open.
+  const mode = useEnterMode();
   const [mention, setMention] = useState<{ start: number; query: string; kind: "@" | "/" | "$" | "#" } | null>(null);
   // A group chat's @ rows, read as the list opens or its query changes (a ref: a new array each render would ask again each render).
   const atRows = useRef(bot?.at);
@@ -765,22 +779,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       live = false;
     };
   }, [draftKey]);
-  useEffect(() => {
-    if (files.length) {
-      // Newest last, and at most MAX_DRAFTS drafts' files, as the drafts themselves are kept: a session left with files long ago lets them go.
-      draftFiles.delete(draftKey);
-      draftFiles.set(draftKey, files);
-      for (const k of draftFiles.keys()) if (draftFiles.size > MAX_DRAFTS) draftFiles.delete(k);
-    } else draftFiles.delete(draftKey);
-    if (draftSaves(draftKey, files)) void saveDraftFiles(draftKey, files, MAX_DRAFTS);
-  }, [files, draftKey]);
-  useEffect(() => {
-    try {
-      localStorage.setItem("lc:enter", mode);
-    } catch {
-      // Shut storage: Enter does this for as long as the window is open.
-    }
-  }, [mode]);
+  useEffect(() => keepFiles(draftKey, files), [files, draftKey]);
 
   // The ask at the composer reads the box through this: its words are the reason a no carries.
   // Words that were there before the ask came are a draft of yours, not a reason: they stay put.
@@ -1129,13 +1128,16 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   };
 
   // The prompt check (Precheck.tsx): its row in the tray's head, and its say before a session's message goes.
-  const check = usePrecheck({ variant, project, thread, settings, mode: sessionMode, off: Boolean(canvas || checkOff || bot || editing || compare.length || ask || handed.length), busy, files: files.length, text, send: (how) => void send(mode, how), keep: (t) => setText((cur) => (cur.trim() ? cur : t)) });
+  const check = usePrecheck({ variant, project, thread, settings, mode: sessionMode, off: Boolean(canvas || checkOff || bot || editing || compare.length || ask || handed.length), busy, files: files.length, text, send: (how) => void send(mode, how), keep: (t) => (here.current ? setText((cur) => (cur.trim() ? cur : t)) : cameBack(draftPlace(draftKey), { text: t, kept: t, files: [] }, true, MAX_FILES)) });
 
   // One send at a time: a second Enter while the files are read, or while the first is on its way, does nothing.
   const sending = useRef(false);
+  // Whether this box is still on screen: a send can outlast it (you opened another chat meanwhile), and what it has to say then goes to the draft.
+  const here = useRef(true);
+  useEffect(() => ((here.current = true), () => void (here.current = false)), []);
   // The box as it is now, for a send that waited on the check: what is in it after the wait is what goes.
-  const box = useRef({ text, files, handed });
-  box.current = { text, files, handed };
+  const box = useRef({ text, files, handed, editing });
+  box.current = { text, files, handed, editing };
   const send = async (how: Outgoing["mode"] = bot ? "queue" : mode, way: SendHow = {}) => {
     if ((!text.trim() && !files.length) || sending.current) return;
     // A paused bot starts nothing: its row over the box says so, with Turn on.
@@ -1180,9 +1182,12 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       if (still) setQueue(queue.filter((x) => x.id !== edit.id));
     }
     sending.current = true;
+    const key = draftKey;
     // What was written, put back if the send fails, so nothing is lost.
-    const draft = { text: said, files: sent, skills: new Map(skillsUsed.current) };
+    const draft = { text: said, kept: withoutKeys(said, undefined, typedKnown), files: sent, skills: new Map(skillsUsed.current) };
     let given = false;
+    // Whether they left the box: words changed meanwhile stay, and need no putting back.
+    let left = false;
     try {
       // $skill in the text: the tool is told to use it, by name (and where it lives, when known).
       const used = [...skillsUsed.current].filter(([name]) => t.includes(`$${name}`));
@@ -1195,6 +1200,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       const oneRun = way.once ?? (waits ? undefined : picked);
       const payload: Outgoing = { text: t || "Here are the files.", files: await Promise.all(sent.map(async (f) => ({ name: f.name, data: await toBase64(f) }))), mode: how, ...(oneRun ? { once: oneRun } : {}), ...(edit?.reply ? { reply: edit.reply } : {}) };
       // Reading the files can take a moment: words written in the box meanwhile aren't what was sent, so they stay.
+      left = here.current ? box.current.text === said : wentOut(draftPlace(key), draft, edit?.draft);
       setText((cur) => (cur === said ? (edit?.draft ?? "") : cur));
       setFiles((cur) => cur.filter((f) => !sent.includes(f)));
       // A list still up goes with the message, not after it.
@@ -1219,7 +1225,9 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       // That was the one message: the box shows the session's own again.
       setOnce(undefined);
     } catch (e) {
-      // The draft comes back to try again, unless you've started a new one. Whoever sent it has said what went wrong.
+      // The draft comes back to try again, unless you've started a new one. Whoever sent it has said what went wrong. With this box gone it
+      // comes back to the draft it left, where the next box finds it.
+      if (!here.current) cameBack(draftPlace(key), draft, left, MAX_FILES);
       setText((cur) => (cur.trim() ? cur : draft.text));
       setFiles((cur) => [...draft.files.filter((f) => !cur.includes(f)), ...cur].slice(0, MAX_FILES));
       skillsUsed.current = draft.skills;
@@ -1420,9 +1428,30 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     el.setSelectionRange(el.value.length, el.value.length);
   }, [text, seed?.at]);
 
+  // A message that didn't go comes back after what you are writing here by now (draft-back.ts): the caret stays in your words, or the next letter would go into the ones that came back.
+  const caretStays = useRef<readonly [number, number] | null>(null);
+  useLayoutEffect(() => {
+    const at = caretStays.current;
+    caretStays.current = null;
+    if (at) field.current?.setSelectionRange(at[0], at[1]);
+  }, [text]);
   // Text sent here from elsewhere (a quote, a terminal excerpt, words seeded for a box with no session) lands at the caret.
   useEffect(() => {
-    shownBoxes.add(draftKey);
+    // While a queued message is edited, the draft is the one it pushed aside.
+    const mine: DraftPlace<File> = {
+      words: () => box.current.editing?.draft ?? box.current.text,
+      files: () => box.current.files,
+      set: (words, now) => {
+        const el = field.current;
+        if (box.current.editing) setEditing((e) => e && { ...e, draft: words });
+        else {
+          if (el && document.activeElement === el && words !== box.current.text) caretStays.current = [el.selectionStart, el.selectionEnd];
+          setText(words);
+        }
+        setFiles(now);
+      },
+    };
+    shownBoxes.set(draftKey, mine);
     const off = onComposerInsert(draftKey, (add) => {
       // Asked here, once: an update function can run twice, and by then focus may have moved.
       const box = field.current;
@@ -1443,7 +1472,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     });
     return () => {
       off();
-      shownBoxes.delete(draftKey);
+      if (shownBoxes.get(draftKey) === mine) shownBoxes.delete(draftKey);
     };
   }, [draftKey]);
 
@@ -1582,7 +1611,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     >
       {(close) => (
         <AccessMenu threadId={variant === "session" ? thread?.id : undefined}>
-          {(more) => <PermissionRows levels={picks} apart={full} value={settings.access} more={more} noteOf={(l) => (l.id === "auto" && autoOff ? autoOff : l.id === "auto" && noAuto ? "With this model Liner Code decides what's routine itself, by simple rules: the safety check Auto relies on only runs on Anthropic's own models." : l.note)} off={(l) => l.id === "auto" && Boolean(autoOff)} onPick={(access) => (onSettings({ access }), close())} />}
+          {(more) => <PermissionRows levels={picks} apart={full} value={settings.access} more={more} noteOf={(l) => (l.id === "auto" && autoOff ? tr(autoOff) : l.id === "auto" && noAuto ? "With this model Liner Code decides what's routine itself, by simple rules: the safety check Auto relies on only runs on Anthropic's own models." : l.note)} off={(l) => l.id === "auto" && Boolean(autoOff)} onPick={(access) => (onSettings({ access }), close())} />}
         </AccessMenu>
       )}
     </Pop>
@@ -1706,7 +1735,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
         className="lc-seg-b l-focus"
         aria-pressed={mode === "queue"}
         title="Queue for next turn"
-        onClick={() => setMode("queue")}
+        onClick={() => setEnterMode("queue")}
       >
         Queue
       </button>
@@ -1715,7 +1744,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
         className="lc-seg-b l-focus"
         aria-pressed={mode === "steer"}
         title="Steer active turn mid-flight (or type /steer <message>)"
-        onClick={() => setMode("steer")}
+        onClick={() => setEnterMode("steer")}
       >
         Steer
       </button>
@@ -1828,7 +1857,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
           </span>
           <span className="lc-queued-k" title="Queued for the next turn">Queued</span>
           {/* A line Liner wrote for you: the whole of what the agent will be told is its tooltip (a fold has no room in the row). */}
-          <span className="lc-queued-t" title={q.shown ? q.text : undefined}>{q.shown?.text || designPart(q.text).said}</span>
+          <span className="lc-queued-t" title={q.shown ? q.text : undefined}>{(q.shown?.text && shownWords(q)) || designPart(q.text).said}</span>
           {/* Sent to steer, but the tool couldn't take it mid-turn: the row says why it waits. Editing it is said once, by the box. */}
           {q.unsteered && (
             <span className="lc-queued-why" title={`${toolName} can't take a message mid-turn: it goes when the turn ends`}>
@@ -2302,6 +2331,7 @@ const HOW: { k: TuneKey; name: string; opts: { v: string | number; label: string
   },
 ];
 const CLASS_TAG: Record<SidekickClass, string> = { small: "Small sidekick", mid: "Mid sidekick", frontier: "Frontier-class sidekick" };
+const CLASS_WORD: Record<SidekickClass, string> = { small: "Small", mid: "Mid", frontier: "Frontier-class" };
 /**
   The pair's ways in one sentence, the lead's short name first: how it briefs, how it reads what
   comes back and when it takes the work back, with a clause when it hands over only when asked.
@@ -2531,7 +2561,7 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
           <HoverNote note={howSaid(ways, isModelAgent(lead) ? nameAlone(leadName) : leadName, nameAlone(label(side)))}>
             <button ref={howBtn} type="button" className="lc-who-row l-focus" data-rove data-own={changed > 0 || undefined} aria-pressed={open !== ""} aria-label={`How Fusion works here: ${CLASS_TAG[ways.cls]}${changed ? `, ${changed} changed for this session` : ""}. Change it for this session`} onClick={() => (open !== "" ? shut() : toLines())}>
               <span className="lc-pk-k lc-pk-how">How it works</span>
-              <span className="lc-who-row-n lc-pk-note-n">{howNote(CLASS_TAG[ways.cls], changed)}</span>
+              <span className="lc-who-row-n lc-pk-note-n">{howNote(CLASS_TAG[ways.cls], changed, CLASS_WORD[ways.cls])}</span>
               <I.chevR size={14} />
             </button>
           </HoverNote>

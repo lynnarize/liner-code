@@ -382,7 +382,7 @@ test("What a stranger writes takes the checks no time to speak of, however it is
   // Thirty messages as long as Telegram lets one be: rows of digits took eight seconds before each step went by its length.
   const known = [{ n: 1, source: { kind: "file" as const, name: "a.txt" }, title: "a.txt", text: PRICES }];
   let worst: [string, number] = ["", 0];
-  for (const bit of ["1,", "1.", "1 ", "2-", "%", "satu ", "one-", "a.a.a@", "@ ", " ", "\n", "1\u0336", "٣", "①", "一二三", "🙂", "Jl. A ", "jl 1 ", "bisa ", "can't ", "gratis ", "退款", "возвa_", "are you really ", "uang x ", "http://", "( . )", "Kak Aa ", "line id "]) {
+  for (const bit of ["1,", "1.", "1 ", "2-", "%", "satu ", "one-", "a.a.a@", "@ ", " ", "\n", "1\u0336", "٣", "①", "一二三", "🙂", "Jl. A ", "jl 1 ", "bisa ", "can't ", "gratis ", "退款", "возвa_", "are you really ", "uang x ", "http://", "( . )", "Kak Aa ", "line id ", "kak ", "kalau ", "belum aku ", "ongkir ", "setengah ", "1 juta ", "jam ", "a.n. ", "pecah ", "ga ", "iya. ", "pembayaran kak ", "alamat "]) {
     const open = Array.from({ length: 30 }, () => bit.repeat(Math.ceil(4096 / bit.length)).slice(0, 4096));
     let best = Infinity;
     // The better of two: another program may have had the computer for a moment.

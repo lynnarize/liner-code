@@ -33,6 +33,30 @@ test("Liner Design's top row folds by what its script measures, never the tools,
   assert.doesNotMatch(css, /\.ld-bar\[data-fold[^{]*\.ld-rail/, "a narrow step still hides a tool");
 });
 
+test("In a bot's profile \"For tricky jobs\" is never cut: a model's grey Default goes to the chip's tip, and a long model's name gives way first", () => {
+  // The panel is 340 at any window's width, too narrow for the label, "Claude Opus 5.5" and "Default" in one row.
+  const css = sheet("bots/bot-page.css");
+  const rule = (selector: string) => blocks(css, selector).at(-1) ?? "";
+  assert.equal(value(rule(".lc-pf-set > .lc-pf-t"), "flex"), "none");
+  // The chip gives way only when what holds it does too, or it runs out past the row's end.
+  assert.equal(value(rule(".lc-pf-set > .lc-pop"), "min-width"), "0");
+  assert.equal(value(rule(".lc-pf-set .lc-pick.lc-pc"), "min-width"), "0");
+  assert.equal(value(rule(".lc-pf-set .lc-pick.lc-pc"), "max-width"), "100%");
+  assert.equal(value(rule(".lc-pf-set .lc-pc [data-tail]"), "display"), "none");
+  const chip = readFileSync(new URL("../../ui/src/app/bots/PickChip.tsx", import.meta.url), "utf8");
+  assert.match(chip, /triggerAttrs=\{\{ title: words,/, "the chip has no tip with the whole of it");
+  assert.match(chip, /\{tail && <span className="lc-pc-e" data-tail>\{tail\}<\/span>\}/);
+});
+
+test("Words that are longer in another language than in English stay inside the profile's card and their column of Security's projects", () => {
+  // "Tidak ada yang lebih kuat" ran out of the card beside "Untuk tugas sulit", and "Belum pernah dipindai" over the next column.
+  const word = blocks(sheet("bots/bot-page.css"), ".lc-pf-set .lc-pc > .lc-pc-e:first-child").at(-1) ?? "";
+  assert.deepEqual(["flex", "min-width", "overflow", "text-overflow"].map((p) => value(word, p)), ["0 1 auto", "0", "hidden", "ellipsis"]);
+  const tsx = readFileSync(new URL("../../ui/src/app/security/Projects.tsx", import.meta.url), "utf8");
+  assert.match(tsx, /<span className=\{never \? "lo-td lo-ell" : "lo-td"\} role="cell">\s*\{never \? \(\s*<span className="lo-q">Never scanned<\/span>/);
+  assert.equal(value(blocks(sheet("security/overview.css"), ".lo-td.lo-ell")[0], "overflow"), "hidden");
+});
+
 test("The Add-ons page's top row is in the flow, not laid over its scroller", () => {
   const tops = blocks(sheet("addons-page.css"), ".lc-ao-page > .lc-top");
   assert.ok(tops.every((b) => value(b, "position") === undefined), "a block for the top row still sets position");
@@ -297,10 +321,12 @@ test("Browser's servers, pages and the rest of the Mac are in the address's list
   assert.ok(!/lc-br-ports|LaunchRows/.test(browser), "the start page or a servers button still lists what the address's list lists");
 });
 
-test("Setup's install list fades at its bottom to say it scrolls", () => {
-  const b = blocks(sheet("setup.css"), ".lc-wel-fold[data-open] > div > .lc-wel-fscroll")[0];
-  assert.equal(value(b, "padding-bottom"), "12px", "the open install list has no room for a fade");
-  assert.equal(value(b, "mask-image"), "linear-gradient(#000 calc(100% - 12px), transparent)", "the open install list does not fade");
+test("Setup's list of every repository ends in the middle of a row to say it scrolls", () => {
+  const setup = readFileSync(new URL("../../ui/src/app/Setup.tsx", import.meta.url), "utf8");
+  assert.match(setup, /const TALLEST = 6\.5;/, "the list ends at a row's end, as if there were no more");
+  assert.match(setup, /style=\{\{ maxHeight: Math\.min\(rows, TALLEST\) \* REPO_H \}\}/);
+  assert.equal(value(blocks(sheet("setup.css"), ".lc-wel-repo")[0], "height"), "44px", "a row isn't the height the list counts in");
+  assert.match(setup, /const REPO_H = 44;/);
 });
 
 import { readdirSync } from "node:fs";
@@ -807,4 +833,31 @@ test("A problem's tick box stands inside its row's left edge, in a slot of its o
   assert.equal(blocks(css, ".lf-li:focus-within > .lc-pane-check").length, 0, "any focus in a row still shows its box");
   assert.equal(blocks(css, ".lf-li:has(:focus-visible) > .lc-pane-check").length, 1, "the keyboard's focus doesn't show a row's box");
   assert.equal(value(blocks(css, ".lf[data-panel] .lf-col")[0], "margin"), "0 24px");
+});
+
+test("No rule asks the window's own boxes what they hold in order to style something below them, which restyled the whole page at every word of a reply", () => {
+  const files = (readdirSync(new URL("../../ui/src/app/", import.meta.url), { recursive: true }) as string[]).filter((f) => f.endsWith(".css"));
+  assert.ok(files.length > 30, "the sheets are not where they were looked for");
+  // One that styles the box itself (.ld-face:has(...) { … }) costs nothing: it is what comes after it that has every part looked at again.
+  const big = /(?:^|[\s>+~,(])(?:html|body|:root|\.lc-app|\.lc-paper|\.lc-session|\.lc-tl|\.ld-face)(?:[.#\[:][^\s>+~]*)?$/;
+  const found: string[] = [];
+  for (const file of files)
+    for (const [, selectors] of sheet(file).matchAll(/([^{}]+)\{/g)) {
+      for (let at = selectors.indexOf(":has("); at >= 0; at = selectors.indexOf(":has(", at + 1)) {
+        let end = at + 5;
+        for (let depth = 1; depth && end < selectors.length; end++) depth += selectors[end] === "(" ? 1 : selectors[end] === ")" ? -1 : 0;
+        const after = selectors.slice(end).replace(/^(?:[.#:\[][^\s>+~,]*)+/, "");
+        if (big.test(selectors.slice(0, at)) && /^\s*[^\s,]/.test(after)) found.push(`${file}: ${selectors.trim().replace(/\s+/g, " ")}`);
+      }
+    }
+  assert.deepEqual(found, []);
+  // The dim of a dialog in a server's page is said by a mark on the window instead, which goes with the page.
+  assert.equal(value(blocks(sheet("bots/server-page.css"), ".lc-app[data-srv-dim] > .lc-paper")[0], "z-index"), "6");
+  const page = readFileSync(new URL("../../ui/src/app/bots/ServerPage.tsx", import.meta.url), "utf8");
+  assert.match(page, /useLayoutEffect\(\(\) => \{\s*const app = over \? document\.querySelector\("\.lc-app"\) : null;\s*app\?\.setAttribute\("data-srv-dim", ""\);\s*return \(\) => app\?\.removeAttribute\("data-srv-dim"\);\s*\}, \[over\]\);/);
+});
+
+test("A streamed word lets go of its fade once it has come in, so a long reply doesn't keep a layer for each of its words", () => {
+  const fade = value(blocks(sheet("app.css"), ".l-scope .l-chunk")[0], "animation") ?? "";
+  assert.match(fade, /^lc-chunk-in 180ms ease-out backwards$/);
 });

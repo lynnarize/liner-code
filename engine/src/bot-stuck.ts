@@ -5,17 +5,22 @@
   long again as it had been printing when that is more, so a long build that prints, or did a while ago, is never cut. A turn that
   waits on the person, or on something another bot has, is waiting, not stuck.
 
+  An agent its work sent off, which goes on after the turn that sent it ended, is watched the same way, with a command's time: the work
+  waits for it, and so does the line behind that.
+
   Only a bot's own turns are watched: its chat, and its work that hasn't ended. The person's own sessions keep the notice they
   always had (runtime.ts watchQuiet), and a turn a bot woke for by itself keeps its own edges (bot-edges.ts), which its run names.
 */
 import type { BotTask, Item, Thread } from "../../contracts/src/index.ts";
-import { outWords, STUCK_COMMAND_MS, STUCK_DEEP_MS, STUCK_MS, STUCK_STEP_MS } from "../../contracts/src/index.ts";
+import { agentState, outWords, STUCK_COMMAND_MS, STUCK_DEEP_MS, STUCK_MS, STUCK_STEP_MS } from "../../contracts/src/index.ts";
 import { commandOf } from "./bot-done.ts";
 import type { Bots, BotsRuntime } from "./bots.ts";
 import { uid, type Store } from "./store.ts";
 
 type Tool = Extract<Item, { kind: "tool" }>;
 const DEEP = new Set(["high", "xhigh", "max", "ultra"]);
+/** The most one look adds to an agent's silence: looks are half a minute apart, so a longer gap is this computer asleep, which is no silence. */
+const LOOK_MS = 60_000;
 
 /** What a turn is doing now, for how long it may be silent: its running step (a command before any other), else nothing. */
 export const runningStep = (items: readonly Item[], turn: number): Tool | undefined => {
@@ -51,6 +56,9 @@ export class BotStuck {
   private runtime: BotsRuntime;
   /** Work whose turn was stopped as stuck and hasn't ended yet, with what its result says. */
   private saying = new Map<string, string>();
+  /** Work whose turn has ended while agents it sent go on, by its session: how long none of them has said anything, look by look, and when one last did. */
+  private silent = new Map<string, { ms: number; heard: number }>();
+  private looked = 0;
   now = () => Date.now();
 
   constructor(bots: Bots, store: Store, runtime: BotsRuntime) {
@@ -59,6 +67,7 @@ export class BotStuck {
     this.runtime = runtime;
     // The person wrote there, or its turn went on some other way: the row stays, and nothing waits for them any more.
     store.on((e) => {
+      if (e.type === "item" && e.item.kind === "tool" && e.item.agent) this.silent.delete(e.threadId);
       if (e.type !== "item" || e.item.kind !== "user" || e.item.from) return;
       const b = store.bots.find((x) => x.stuck && (x.threadId === e.threadId || this.itemOf(x.threadId, x.stuck.item)?.threadId === e.threadId));
       if (b) this.settle(b.id);
@@ -88,6 +97,28 @@ export class BotStuck {
       if (quietMs < quietLimit(step, q.heard, t.effortNow ?? t.effort)) continue;
       this.cut(t, botId, quietMs, step);
     }
+    this.lookAgents(now);
+  }
+  /** Stops work whose turn has ended while an agent it sent says nothing for longer than a command may: nothing else would end that work, and its line would wait for good. */
+  private lookAgents(now: number) {
+    const since = this.looked ? Math.min(Math.max(0, now - this.looked), LOOK_MS) : 0;
+    this.looked = now;
+    const on = new Set<string>();
+    for (const task of this.store.botTasks.filter((x) => x.state === "working" && !x.held && x.threadId)) {
+      const t = this.store.threads.find((x) => x.id === task.threadId);
+      // Its session asking the person, out of plan or waiting for the internet is waiting, as a turn is.
+      if (!t?.agentsAtWork || this.runtime.isRunning(t.id) || t.status === "waiting" || t.status === "limited" || this.runtime.waitsForLine?.(t.id) || this.bots.holds.waiting(t.id)) continue;
+      on.add(t.id);
+      const was = this.silent.get(t.id);
+      const is = was ? { ...was, ms: was.ms + since } : { ms: 0, heard: now };
+      this.silent.set(t.id, is);
+      const agents = this.store.timeline(t.id).filter((x): x is Tool => x.kind === "tool" && Boolean(x.agent) && agentState(x) === "running");
+      if (is.ms < Math.max(STUCK_COMMAND_MS, ...agents.map((x) => is.heard - x.at))) continue;
+      this.cut(t, task.botId, is.ms, agents.at(-1));
+      this.bots.end(this.store.botTasks.find((x) => x.id === task.id)!, "stopped");
+      this.bots.pump();
+    }
+    for (const id of this.silent.keys()) if (!on.has(id)) this.silent.delete(id);
   }
 
   /** Stops a stuck turn, and says so in the bot's chat. Work ends as stopped with these words, so the bot hears them and its line moves on. */
@@ -102,7 +133,8 @@ export class BotStuck {
     this.store.putItem(chat.id, { kind: "botstuck", id, turn: chat.turns, at: this.now(), threadId: t.id, ...(task ? { taskId: task.id, title: task.title } : {}), ...said });
     this.store.putBot({ ...b, stuck: { item: id, at: this.now() }, updatedAt: this.now() });
     if (task && !task.groupId) this.saying.set(task.id, stuckWords(said));
-    this.runtime.stop(t.id, "other");
+    // What the person wrote in the bot's chat meanwhile goes now: this stop isn't theirs, and nothing else reaches a chat with a message waiting. Work ends here, so what they wrote there stays in its box.
+    this.runtime.stop(t.id, "other", t.bot !== undefined ? { queue: "goes" } : {});
     this.store.emit({ type: "notify", threadId: chat.id, kind: "error", title: `${b.name} was stopped`, body: `No progress for ${minutes(quietMs)}${task ? ` on ${task.title}` : ""}` });
   }
   private toolName(threadId: string) {
@@ -143,6 +175,9 @@ export class BotStuck {
       const busy = this.store.botTasks.find((x) => x.botId === b.id && !x.helper && x.state === "working" && x.id !== task.id);
       if (busy) throw new Error(`${b.name} is on “${busy.title}” now. Try again when that is done.`);
       if (task.landed) throw new Error("That work was landed already.");
+      // In the project's own folder another may be writing by now: one at a time there, as the line keeps it (bots.ts pump).
+      const taken = task.inFolder && !task.reads && (task.helper || b.limit === "shows") ? this.bots.folderTaken(task) : undefined;
+      if (taken) throw new Error(`${taken}. Try again when that is done.`);
       const { endedAt: _e, held: _h, ...rest } = task;
       this.store.putTask({ ...rest, state: "working", again: (task.again ?? 0) + 1 });
     }

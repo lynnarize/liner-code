@@ -136,7 +136,8 @@ export class BotBackup {
     const plan = this.plans.get(provider);
     const windows = windowsOf(plan, b.agent);
     if ((this.runtime.limitedTill?.(limitKey(b.agent)) ?? 0) > now || atLine(windows, now)) return false;
-    if (on.until === undefined && !windows.length && planWord(b.agent) === undefined) return now - on.since >= LIMIT_AGAIN_MS ? (this.back(b), true) : false;
+    // No time was said and no plan is there to read, as with a sign-in that bills by the token, whichever tool it is: an hour on, its own model is tried again.
+    if (on.until === undefined && !windows.length) return now - on.since >= LIMIT_AGAIN_MS ? (this.back(b), true) : false;
     // Its reset passed. Before that, or where the tool named none, only a reading since that shows a window begun afresh, or a plan
     // well under the line: one that wavers round it (90, 89.6) would move the bot back and forth.
     if (on.until === undefined || on.until > now) {
@@ -181,13 +182,24 @@ export class BotBackup {
       // A level of effort is its own model's: the backup starts at its tool's own.
       this.store.patchThread(id, { agent, model: undefined, effort: b.onBackup && !same ? undefined : b.effort, usage: { ...t.usage, contextWindow: undefined }, ...(cut ? { status: "idle" as const, limit: undefined } : {}) });
       void this.runtime.retool(id).catch(() => {});
-      if (cut && id === b.threadId && !this.bots.wakes.waitsIn(b.id)) this.runtime.goOn?.(id, `(From Liner Code: your last turn stopped as ${planWord(b.agent) ? "its plan ran out" : "its model reached its limit"}. You go on now with another model, with the conversation so far.)`);
+      // Not a turn whose words come again by themselves (another bot's message, what its work brought back): it would answer twice.
+      if (cut && id === b.threadId && !this.bots.wakes.waitsIn(b.id) && !this.bots.comesAgain(id, t.turns)) this.runtime.goOn?.(id, `(From Liner Code: your last turn stopped as ${planWord(b.agent) ? "its plan ran out" : "its model reached its limit"}. You go on now with another model, with the conversation so far.)`, this.filesCut(id, t.turns));
+      // Where nothing carries on here, what the person wrote meanwhile goes now: nothing else would send it, and nothing is given to a chat with a message waiting.
+      if (cut && id === b.threadId) (this.runtime.releaseQueue?.(id), this.runtime.letGo?.(id));
     }
     this.bots.wakes.goNow(b.id);
     queueMicrotask(() => {
       this.bots.deliver(b.id, true);
       this.bots.pump(b.id);
     });
+  }
+
+  /** What the person attached to the messages the limit cut, of a turn cut again on the other model too: the note of the conversation names them, but the model that takes over has to be given them. */
+  private filesCut(id: string, turn: number): string[] {
+    const items = this.store.timeline(id);
+    const cut = new Set(items.flatMap((x) => (x.kind === "limit" ? [x.turn] : [])));
+    const before = items.findLast((x) => x.kind === "turn" && x.turn < turn && !cut.has(x.turn))?.turn ?? 0;
+    return [...new Set(items.flatMap((x) => (x.kind === "user" && !x.from && x.turn > before ? (x.files ?? []) : [])))];
   }
 
   /** Chats whose bot hasn't heard yet that it moved: told with its next turn, once. */

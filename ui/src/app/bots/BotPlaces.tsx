@@ -3,7 +3,7 @@
   and from a bot's home line. A card for each of your servers: its name, "Your server. Up 12 days, 3.1 of 8 GB in use." (or
   when it was last seen, while it can't be reached), the faces of the bots on it, Claude Code and Codex as signed in there by
   you or not, with Sign in, an API key of its own and its room for bots, as it says itself (ServerTools.tsx), and a ··· with Update (when it runs an older
-  Liner Code than this Mac's) and Forget. A card for This Mac, awake while it's open, with its bots. Add a server turns the
+  Liner Code than this Mac's) or Start (while it doesn't answer) and Forget. A card for This Mac, awake while it's open, with its bots. Add a server turns the
   dialog to its hosts (your SSH config) and then the six steps, live, with the one fix each problem has, as Add an
   environment does; Update shows its run the same way. Every call is the Mac's own engine's (rpcMac), also from a server's
   window. Words: server-words.ts.
@@ -25,7 +25,7 @@ import { useGrow } from "./leaving";
 import { liveBots } from "./words";
 import { RunFoot, RunSteps } from "../settings/RunSteps";
 import { ServerTools, useServerSaid } from "./ServerTools";
-import { factsLine, forgetFirst, forgetWords, nowFace, serverProblemWords, serverStepNote, serverStepWords } from "./server-words";
+import { bringUp, factsLine, forgetFirst, forgetWords, nowFace, serverProblemWords, serverStepNote, serverStepWords } from "./server-words";
 import "../settings/environments.css";
 import "./bots.css";
 
@@ -33,7 +33,7 @@ const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String
 /** How often a run is read while it goes. */
 const RUN_EVERY_MS = 400;
 
-type Mode = { kind: "places" } | { kind: "add" } | { kind: "update"; id: string; name: string; runId: string };
+type Mode = { kind: "places" } | { kind: "add" } | { kind: "update"; id: string; name: string; runId: string; /** Only started again, on the version it has. */ start?: boolean };
 
 export function BotPlaces({ add, onClose }: { /** Open on Add a server. */ add?: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -83,8 +83,8 @@ export function BotPlaces({ add, onClose }: { /** Open on Add a server. */ add?:
               <I.back size={16} />
             </button>
           )}
-          <h2 id={`${id}-t`}>{mode.kind === "add" ? "Add a server" : mode.kind === "update" ? `Update ${mode.name}` : "Where bots live"}</h2>
-          <span className="lc-env-head-d">{mode.kind === "add" ? "Any Linux machine you can reach over SSH" : mode.kind === "update" ? "It switches over once no bot's turn runs there" : "This Mac, and your servers"}</span>
+          <h2 id={`${id}-t`}>{mode.kind === "add" ? "Add a server" : mode.kind === "update" ? (mode.start ? `Start Liner Code on ${mode.name}` : `Update ${mode.name}`) : "Where bots live"}</h2>
+          <span className="lc-env-head-d">{mode.kind === "add" ? "Any Linux machine you can reach over SSH" : mode.kind === "update" ? (mode.start ? "The bots there wake with it" : "It switches over once no bot's turn runs there") : "This Mac, and your servers"}</span>
           <span className="lc-grow" />
           <button type="button" className="lc-ib l-focus" aria-label="Close" onClick={leave}>
             <I.close size={16} />
@@ -92,11 +92,11 @@ export function BotPlaces({ add, onClose }: { /** Open on Add a server. */ add?:
         </div>
         <div className="lc-env-body">
           {mode.kind === "places" ? (
-            <PlacesList onAdd={() => setMode({ kind: "add" })} onUpdate={(s, runId) => setMode({ kind: "update", id: s.id, name: s.name, runId })} />
+            <PlacesList onAdd={() => setMode({ kind: "add" })} onUpdate={(s, runId, start) => setMode({ kind: "update", id: s.id, name: s.name, runId, start })} />
           ) : mode.kind === "add" ? (
             <AddServer live={live} onDone={back} />
           ) : (
-            <UpdateRun key={mode.runId} id={mode.id} name={mode.name} runId={mode.runId} onDone={back} />
+            <UpdateRun key={mode.runId} id={mode.id} name={mode.name} runId={mode.runId} start={mode.start} onDone={back} />
           )}
         </div>
       </div>
@@ -105,7 +105,7 @@ export function BotPlaces({ add, onClose }: { /** Open on Add a server. */ add?:
 }
 
 /** The cards: each server, then This Mac, and Add a server under them. */
-function PlacesList({ onAdd, onUpdate }: { onAdd: () => void; onUpdate: (s: BotServer, runId: string) => void }) {
+function PlacesList({ onAdd, onUpdate }: { onAdd: () => void; onUpdate: (s: BotServer, runId: string, start: boolean) => void }) {
   const servers = useEngine((s) => s.servers);
   const links = useEngine((s) => s.serverLinks);
   const all = useEngine((s) => s.bots);
@@ -156,7 +156,7 @@ function Faces({ bots, none }: { bots: { id: string; name: string; face: Bot["fa
   A server's card. Its facts are read as it opens (servers.facts: now, or the last kept and how old); its bots from the server
   (servers.bots), or, while it can't say, this side's records of the bots that moved there.
 */
-function ServerCard({ server, link, error, version, kept, onUpdate }: { server: BotServer; link: "connected" | "connecting" | "offline" | undefined; error?: string; version: string; kept: Bot[]; onUpdate: (s: BotServer, runId: string) => void }) {
+function ServerCard({ server, link, error, version, kept, onUpdate }: { server: BotServer; link: "connected" | "connecting" | "offline" | undefined; error?: string; version: string; kept: Bot[]; onUpdate: (s: BotServer, runId: string, start: boolean) => void }) {
   const has = useServerSaid(server.id, link);
   const read = has.said;
   const there = useEngine((s) => s.serverBots[server.id]);
@@ -168,9 +168,9 @@ function ServerCard({ server, link, error, version, kept, onUpdate }: { server: 
   const bots = there?.length ? there.map((b) => ({ id: b.id, name: b.name, face: b.face, state: nowFace(b.now) })) : kept;
   // Those that must move or go before it can be forgotten, while it answers. One that can't be reached is forgotten all the same (ForgetServer.tsx).
   const staying = bots.map((b) => b.name);
-  const behind = Boolean(version) && isBehind(facts?.version ?? server.version, version);
+  const up = bringUp(link, Boolean(version) && isBehind(facts?.version ?? server.version, version));
   const update = () =>
-    void rpcMac("servers.update", { id: server.id }).then((r) => onUpdate(server, r.runId), fail);
+    void rpcMac("servers.update", { id: server.id }).then((r) => onUpdate(server, r.runId, up === "start"), fail);
   const forget = () => {
     setForgetting(false);
     void rpcMac("servers.forget", { id: server.id }).then(() => toast(`${server.name} forgotten`, { description: "Nothing on it was removed." }), fail);
@@ -185,13 +185,14 @@ function ServerCard({ server, link, error, version, kept, onUpdate }: { server: 
         <Pop label={`${server.name}'s menu`} menu align="end" width={220} triggerClass="lc-ib" triggerAttrs={{ title: "More" }} trigger={<I.more size={16} />}>
           {(close) => (
             <>
-              {behind && <Row title={`Update to Liner Code ${version}`} icon={<I.download size={14} />} onPick={() => (close(), update())} />}
+              {up === "update" && <Row title={`Update to Liner Code ${version}`} icon={<I.download size={14} />} onPick={() => (close(), update())} />}
+              {up === "start" && <Row title={`Start Liner Code on ${server.name}`} icon={<I.play size={14} />} onPick={() => (close(), update())} />}
               <Row title={`Forget ${server.name}`} icon={<I.trash size={14} />} danger onPick={() => (close(), link === "connected" && staying.length ? toast.error(forgetFirst(server.name, staying)) : setForgetting(true))} />
             </>
           )}
         </Pop>
       </div>
-      {link === "offline" && <p className="lc-pl-warn">{error ?? `${server.name} can't be reached now. Liner Code tries again by itself.`}</p>}
+      {(link === "offline" || (link === "connecting" && error)) && <p className="lc-pl-warn">{error ?? `${server.name} can't be reached now. Liner Code tries again by itself.`}</p>}
       {facts?.restarting && <p className="lc-pl-none">Switching to the new Liner Code once no bot's turn runs.</p>}
       <Faces bots={bots} none="No bots live here yet. Move one from its page." />
       {facts && <ServerTools server={server} {...has} />}
@@ -413,8 +414,8 @@ function Signs({ server }: { server: BotServer }) {
   return <ServerTools server={server} {...useServerSaid(server.id)} />;
 }
 
-/** An update of a server: its run, the same six steps, then back to the cards. */
-function UpdateRun({ id, name, runId, onDone }: { id: string; name: string; runId: string; onDone: () => void }) {
+/** An update of a server, or its start again: its run, the same six steps, then back to the cards. */
+function UpdateRun({ id, name, runId, start, onDone }: { id: string; name: string; runId: string; start?: boolean; onDone: () => void }) {
   const [poll, setPoll] = useState({ runId, n: 1 });
   const run = useRun(poll, name);
   const again = () => void rpcMac("servers.update", { id }).then((r) => setPoll((p) => ({ runId: r.runId, n: p.n + 1 })), fail);
@@ -426,8 +427,8 @@ function UpdateRun({ id, name, runId, onDone }: { id: string; name: string; runI
       {run?.problem && <Problem run={run} target={name} onAct={act} />}
       {run?.serverId && (
         <div className="lc-env-panel">
-          <b>{name} has the new Liner Code</b>
-          <p>It switches over once no bot's turn runs there, and carries on where it was.</p>
+          <b>{start ? `${name} is running again` : `${name} has the new Liner Code`}</b>
+          <p>Its bots carry on where they were.</p>
           <div className="lc-env-panel-foot">
             <span className="lc-grow" />
             <button type="button" className="lc-btn" data-kind="ink" data-size="lg" autoFocus onClick={onDone}>

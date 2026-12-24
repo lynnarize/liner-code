@@ -21,6 +21,7 @@ import { DISMISS_LABEL, SECOND_LOOK_LABEL, SEVERITIES, SEVERITY_LABEL, SOURCE_LA
 import { Segmented } from "@liner/components/segmented/segmented";
 import { toast } from "@liner/components/toast/toast";
 import { rpc } from "../engine";
+import { andList as and } from "../list-words";
 import { plural } from "../model";
 import { I, StateMark } from "../icons";
 import { Chip } from "../system";
@@ -115,7 +116,6 @@ const SOURCES = Object.keys(SOURCE_LABEL) as FindingSource[];
 const LOOKS = (["confirmed", "unconfirmed", "none"] as SecondLookState[]).map((value) => ({ value, label: SECOND_LOOK_LABEL[value] }));
 const rank = (s: Severity) => SEVERITIES.indexOf(s);
 const baseName = (file: string) => file.split("/").pop() || file;
-const and = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
 /** The footnote: where the open problems came from, in one sentence. */
 function cameFrom(list: SecurityFinding[]) {

@@ -17,6 +17,7 @@ import { commandOn, glyphs, specOf } from "../keymap";
 import { listedProjects, plural } from "../model";
 import * as os from "../os";
 import { Select } from "../Select";
+import { REMOVE_IT } from "../same-words";
 import { ProjectTile } from "../SideCards";
 import { ConfirmDialog, Empty } from "../system";
 import { Kbd, LookAgain, NamedSwitch, Pop, Row as MenuRow, Sep, takeFocus, Unfold, UnfoldRows } from "../ui";
@@ -266,6 +267,8 @@ function worktreeRules(r: CleanupRules | undefined): CleanupRules {
 function MemoryEditor({ project }: { project: Project }) {
   const [facts, setFacts] = useState<string[] | null>(null);
   const [memFile, setMemFile] = useState<{ exists: boolean; text: string; path: string } | null>(null);
+  /** Why the file that is there can't be opened here: an empty box in its place would be saved over it. */
+  const [memShut, setMemShut] = useState<string | null>(null);
   const [memDraft, setMemDraft] = useState("");
   const [memOpen, setMemOpen] = useState(false);
   const [memSaving, setMemSaving] = useState(false);
@@ -274,10 +277,11 @@ function MemoryEditor({ project }: { project: Project }) {
   const [draft, setDraft] = useState("");
   const [again, setAgain] = useState(0);
   useEffect(() => {
-    void Promise.all([rpc("memory.list", { projectId: project.id }), rpc("memory.file.read", { projectId: project.id }).catch(() => null)])
+    void Promise.all([rpc("memory.list", { projectId: project.id }), rpc("memory.file.read", { projectId: project.id }).catch((e) => (e instanceof Error ? e.message : String(e)))])
       .then(([f, m]) => {
         setFacts(f);
-        if (m) {
+        setMemShut(typeof m === "string" ? m : null);
+        if (typeof m !== "string") {
           setMemFile(m);
           setMemDraft(m.text);
         }
@@ -341,10 +345,10 @@ function MemoryEditor({ project }: { project: Project }) {
             </button>
           </form>
           <div className="lc-pj-memfile">
-            <button type="button" className="lc-st-link l-focus" aria-expanded={memOpen} onClick={() => setMemOpen((o) => !o)}>
+            {memShut ? <span className="lc-sinfo-note">{memShut}</span> : <button type="button" className="lc-st-link l-focus" aria-expanded={memOpen} onClick={() => setMemOpen((o) => !o)}>
               {memOpen ? "Hide MEMORY.md" : memFile?.exists ? "Edit MEMORY.md" : "Create MEMORY.md"}
               {!memOpen && <I.chevR size={14} />}
-            </button>
+            </button>}
             <Unfold open={memOpen}>
               <div className="lc-pj-memedit">
                 <textarea
@@ -352,7 +356,7 @@ function MemoryEditor({ project }: { project: Project }) {
                   rows={6}
                   value={memDraft}
                   onChange={(e) => setMemDraft(e.target.value)}
-                  placeholder="# Project Memory\n\n- Build commands, conventions, and decisions distilled from sessions"
+                  placeholder={"# Project Memory\n\n- Build commands, conventions, and decisions distilled from sessions"}
                   aria-label={`MEMORY.md for ${project.name}`}
                 />
                 <div className="lc-pj-memacts">
@@ -506,7 +510,7 @@ function ScriptsEditor({ project }: { project: Project }) {
                     <MenuRow title="Change name and command" icon={<I.edit size={16} />} onPick={() => (close(), setEditing(x.id))} />
                     <MenuRow title="Run in each new worktree" note="Before its first turn" keepNote on={Boolean(x.onWorktree)} onPick={() => (close(), commit(list.map((y, k) => (k === i ? { ...y, onWorktree: !x.onWorktree } : y))))} />
                     <Sep />
-                    <MenuRow title="Remove" icon={<I.trash size={16} />} onPick={() => (close(), commit(list.filter((_, k) => k !== i)))} />
+                    <MenuRow title={REMOVE_IT} icon={<I.trash size={16} />} onPick={() => (close(), commit(list.filter((_, k) => k !== i)))} />
                   </>
                 )}
               </Pop>

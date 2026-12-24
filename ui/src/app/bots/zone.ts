@@ -4,6 +4,7 @@
   short name. No React and no alias imports, so plain Node can test it (engine/test/servers-ui-zone.test.ts).
 */
 import type { WakeWhen } from "../../../../contracts/src/index.ts";
+import { locale } from "../lang.ts";
 
 /** The app's own time zone (IANA, "Asia/Jakarta"), as the system says it. */
 export function appZone(): string {
@@ -17,7 +18,7 @@ export function appZone(): string {
 /** A zone's short name at a moment ("CET", "GMT+7"), or the zone itself when the system can't name it. */
 export function zoneShort(zone: string, at = Date.now()): string {
   try {
-    return new Intl.DateTimeFormat("en-GB", { timeZone: zone, timeZoneName: "short" }).formatToParts(at).find((p) => p.type === "timeZoneName")?.value ?? zone;
+    return new Intl.DateTimeFormat(locale("en-GB"), { timeZone: zone, timeZoneName: "short" }).formatToParts(at).find((p) => p.type === "timeZoneName")?.value ?? zone;
   } catch {
     return zone;
   }

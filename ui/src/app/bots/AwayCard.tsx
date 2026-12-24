@@ -7,22 +7,22 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import type { AwayView } from "@contracts";
 import { rpc, useEngine } from "../engine";
+import { askSpot } from "../message-spot.ts";
 import { I } from "../icons";
 import { BotFace } from "./Face";
-import { tintColour } from "./faces";
+import { markColour } from "./faces";
 import { FoldsAway } from "./leaving";
 import { botById } from "./words";
+import { askTitle } from "./apps/tool-title";
 import { awayFor, claim, hereNow, seen, setHere, subscribeHere } from "./away-time";
 import "./safety.css";
-import { awayIcon, awayRange, awayTokens, barOf, clockOf, hourTicks } from "./wake-words";
+import { awayIcon, awayRange, awaySaid, awayTokens, barOf, clockOf, hourTicks } from "./wake-words";
 
-/** Opens where a row happened: its chat, and the item in it once the chat has drawn it. */
+/** Opens where a row happened: its chat, at the item, which the chat goes to once it has it, however far back it is (use-spot.ts). */
 function openRow(threadId: string | undefined, itemId: string | undefined) {
   if (!threadId) return;
+  if (itemId) askSpot(threadId, itemId);
   window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id: threadId } }));
-  if (!itemId) return;
-  // The chat may still be opening: look for the item a few times, then let it be.
-  for (const ms of [60, 400, 1200]) setTimeout(() => document.querySelector(`[data-item="${CSS.escape(itemId)}"]`)?.scrollIntoView({ block: "center" }), ms);
 }
 
 export function AwayCard({ chatId }: { chatId: string }) {
@@ -72,7 +72,7 @@ export function AwayCard({ chatId }: { chatId: string }) {
           {lanes.map((l) => {
             const bot = botById(bots, l.botId);
             return (
-              <div key={l.botId} className="lc-aw-lane" style={{ "--lc-aw-tint": tintColour(bot?.face.tint) } as CSSProperties}>
+              <div key={l.botId} className="lc-aw-lane" style={{ "--lc-aw-tint": markColour(bot?.face.tint) } as CSSProperties}>
                 <BotFace face={bot?.face} size={16} />
                 <span className="lc-aw-n">{bot?.name ?? "A bot"}</span>
                 <span className="lc-aw-track">
@@ -108,7 +108,7 @@ export function AwayCard({ chatId }: { chatId: string }) {
                   <b>
                     {r.title ?? r.text} at {clockOf(r.at)}
                   </b>
-                  {r.detail && <span data-tone={icon === "ask" ? "warn" : undefined}>{r.detail}</span>}
+                  {r.detail && <span data-tone={icon === "ask" ? "warn" : undefined}>{icon === "ask" ? askTitle(r.detail) : r.detail}</span>}
                 </span>
                 {r.threadId && <I.chevR size={12} className="lc-aw-c" />}
               </>
@@ -117,7 +117,7 @@ export function AwayCard({ chatId }: { chatId: string }) {
               <li key={`${r.at}-${i}`}>
                 {r.threadId ? (
                   // Whose row it is, is said too: its face is drawing alone.
-                  <button type="button" className="lc-aw-row l-focus" aria-label={`${name}: ${r.text}, ${clockOf(r.at)}`} onClick={() => openRow(r.threadId, r.itemId)}>
+                  <button type="button" className="lc-aw-row l-focus" aria-label={`${name}: ${awaySaid(r)}, ${clockOf(r.at)}`} onClick={() => openRow(r.threadId, r.itemId)}>
                     {body}
                   </button>
                 ) : (

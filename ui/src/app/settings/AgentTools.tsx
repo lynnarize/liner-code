@@ -13,6 +13,7 @@ import { Segmented } from "@liner/components/segmented/segmented";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "../bridge";
 import { rpc, useEngine } from "../engine";
+import { tr } from "../lang.ts";
 import { I, ModelMark, StepMark } from "../icons";
 import { accessOf, makerName, markOf, since } from "../model";
 import * as os from "../os";
@@ -21,7 +22,7 @@ import { groupOf, SERVICES } from "../services";
 import { LookAgain, NamedSwitch, Pop, Row as MenuRow, takeFocus, Unfold, UnfoldRows } from "../ui";
 import { Empty } from "../system";
 import { Fold, HostTile, Mono, Pill, Row, Section, Status, Tag, type Tone } from "./parts";
-import { inToolOrder, toolName } from "./tools";
+import { andList, inToolOrder, toolName } from "./tools";
 import "./agent-tools.css";
 
 // Liner Design's picture model settings load when their page is shown.
@@ -46,8 +47,6 @@ const UNTRIED = new Set(["cursor", "grok", "antigravity"]);
 const ANTIGRAVITY_TERMS = "https://antigravity.google/terms";
 /** The models a tool listed, as its list shows them: its "default" stands for one of them, so it isn't counted. */
 const listed = (p: ProviderInfo) => p.models.filter((m) => !m.legacy && m.id !== "default");
-/** "A", "A and B", "A, B and C". */
-const andList = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 /** The first `k` names, then how many more. */
 const some = (xs: string[], k: number) => (xs.length <= k ? andList(xs) : `${xs.slice(0, k).join(", ")} and ${xs.length - k} more`);
 /** A version as a person reads it: "Hermes Agent v0.23.6 (2026.9.24) · stable" is 0.23.6. The whole string is in Technical details. */
@@ -740,10 +739,10 @@ function Working({ p, id, row, busy, onCheck }: { p?: ProviderInfo; id: string; 
 }
 
 /** Words for how an endpoint is spoken to. */
-const PROTOCOLS: { value: EndpointProtocol; label: string; note: string; url: string }[] = [
-  { value: "anthropic", label: "Anthropic Messages", note: "Runs through Claude Code. DeepSeek, Kimi, GLM and MiniMax have Anthropic-compatible addresses.", url: "https://api.deepseek.com/anthropic" },
-  { value: "responses", label: "OpenAI Responses", note: "Runs through Codex. OpenAI, OpenRouter, LM Studio and Ollama speak it.", url: "http://localhost:1234/v1" },
-  { value: "chat", label: "OpenAI Chat Completions", note: "Runs through OpenCode: anything else OpenAI-compatible.", url: "https://api.example.com/v1" },
+const PROTOCOLS: { value: EndpointProtocol; label: string; /** The tool it runs through. */ tool: string; note: string; url: string }[] = [
+  { value: "anthropic", label: "Anthropic Messages", tool: "Claude Code", note: "Runs through Claude Code. DeepSeek, Kimi, GLM and MiniMax have Anthropic-compatible addresses.", url: "https://api.deepseek.com/anthropic" },
+  { value: "responses", label: "OpenAI Responses", tool: "Codex", note: "Runs through Codex. OpenAI, OpenRouter, LM Studio and Ollama speak it.", url: "http://localhost:1234/v1" },
+  { value: "chat", label: "OpenAI Chat Completions", tool: "OpenCode", note: "Runs through OpenCode: anything else OpenAI-compatible.", url: "https://api.example.com/v1" },
 ];
 
 /** What only a technical reader wants, folded: the raw version, ids, paths, commands and where the models came from. */
@@ -752,7 +751,7 @@ function Technical({ p, row, account, endpoint, agent }: { p?: ProviderInfo; row
   const lines: [string, ReactNode][] = [];
   if (p?.version) lines.push(["Version", <Mono>{p.version}</Mono>]);
   if (p) lines.push(["Its id in Liner Code", <Mono>{p.id}</Mono>]);
-  if (p?.detail) lines.push(["How Liner Code drives it", p.detail]);
+  if (p?.detail) lines.push(["How Liner Code drives it", tr(p.detail)]);
   if (found) lines.push(["Found at", <Mono>{found}</Mono>]);
   // A tool's own sign-in command only: an account's carries its variables with their values (a router's token), so it is never drawn.
   if (p?.login && !account && !endpoint && !agent) lines.push(["Its sign-in, in a terminal", <Mono>{p.login}</Mono>]);
@@ -1050,7 +1049,7 @@ function EndpointForm({ taken, onDone }: { taken: Endpoint[]; onDone: () => void
         await rpc("keys.set", { provider: endpointKey(id), key: key.trim() });
       }
       await rpc("settings.save", { endpoints: [...taken, { id, label: label.trim(), url: url.trim(), protocol, models: list }] });
-      toast.success(`Added ${label.trim()}`, { description: `Its models are in the model picker, through ${proto.note.split(".")[0].replace("Runs through ", "")}.` });
+      toast.success(`Added ${label.trim()}`, { description: `Its models are in the model picker, through ${proto.tool}.` });
       onDone();
     } catch (e) {
       fail(e);
@@ -1204,7 +1203,7 @@ function Registry({ onDone }: { onDone: () => void }) {
       </div>
       <div className="lc-reg-list" role="list">
         {!list && <p className="l-shimmer lc-reg-none">Reading the ACP registry</p>}
-        {list && !shown.length && <p className="lc-quiet lc-reg-none">{error ? `Couldn't read the registry: ${error}` : "No agent matches that."}</p>}
+        {list && !shown.length && <p className="lc-quiet lc-reg-none">{error ? `Couldn't read the registry: ${tr(error)}` : "No agent matches that."}</p>}
         {shown.map((a) => (
           <div key={a.id} className="lc-reg-row" role="listitem" data-off={!a.runnable || undefined}>
             <span className="lc-reg-t">

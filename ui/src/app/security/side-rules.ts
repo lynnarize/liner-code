@@ -26,7 +26,7 @@ export const problemTitles = (f: Pick<SecurityFinding, "title" | "short">): stri
 export function problemSay(f: Pick<SecurityFinding, "state" | "fix" | "file" | "line" | "severity" | "source">): string[] {
   const at = fixAt(f);
   const bad = SEVERITY_LABEL[f.severity];
-  if (at === "ready") return [`${bad} · Fix ready, review it`, `${bad} · Fix ready`, "Fix ready"];
+  if (at === "ready") return [`${bad} · Fix ready, review it`, `${bad} · Fix ready`, "Fix ready", "Ready"];
   if (at === "working") return [`${bad} · Fixing`, "Fixing"];
   if (!f.file) return [SOURCE_LABEL[f.source]];
   const name = f.file.split("/").pop() || f.file;

@@ -12,6 +12,7 @@ import { notYet } from "./fresh-press";
 import { BotFace } from "./bots/Face";
 import { rpc, useEngine } from "./engine";
 import { I } from "./icons";
+import { projectSaid } from "./no-project";
 import { answeredWords, askWords } from "./settings/vault-words";
 import { SecretField } from "./settings/Vault";
 import "./vault.css";
@@ -78,7 +79,7 @@ export function SecretAskCard({ threadId, it, secret, who }: { threadId: string;
           </button>
         )}
         <button type="button" className="lc-btn l-focus" data-kind="accent" disabled={!ready} {...press(main)}>
-          {secret.onceOnly ? "Allow once" : secret.have ? `Allow for ${secret.project}` : `Save and allow for ${secret.project}`}
+          {secret.onceOnly ? "Allow once" : secret.have ? `Allow for ${projectSaid(secret.project)}` : `Save and allow for ${projectSaid(secret.project)}`}
         </button>
       </div>
     </section>

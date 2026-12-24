@@ -8,8 +8,8 @@ import { stoppedAt, GROUP_HOPS_MAX, rowKey } from "../../../../contracts/src/bot
 import type { MarkState } from "../session-state.ts";
 import { joinNames } from "./groups.ts";
 import { botById, taskMark, taskWords } from "./words.ts";
+import { hhmm } from "../when.ts";
 
-const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 const threadOf = (t: BotTask | undefined, threads: readonly Thread[]) => (t?.threadId ? threads.find((x) => x.id === t.threadId) : undefined);
 
 /** The plan's pieces, and the newest of each row: Try again and a helper make another for the same row. */
@@ -41,10 +41,10 @@ export function canLand<T extends { id: string }>(list: readonly T[], facts: Rec
   for (const t of list) if (facts[t.id]?.can || (facts[t.id]?.needs !== undefined && ok.some((x) => x.id === facts[t.id]!.needs))) ok.push(t);
   return ok;
 }
-/** The finished plans of a bot with something to land, newest first, each with those pieces in the order they land. */
+/** The plans of a bot with something to land, finished or with nothing left that goes on without you, newest first, each with those pieces in the order they land. */
 export function toLand(botId: string, plans: readonly BotPlan[], tasks: readonly BotTask[], threads: readonly Thread[]): { plan: BotPlan; list: BotTask[] }[] {
   return plans
-    .filter((p) => p.botId === botId && p.state === "started" && p.ended !== undefined)
+    .filter((p) => p.botId === botId && p.state === "started" && (p.ended !== undefined || p.stood !== undefined))
     .map((plan) => ({ plan, list: waitOrder(plan.rows).flatMap((r) => rowTask(plan, r, tasks) ?? []).filter((t) => waitsForLand(t, threadOf(t, threads))) }))
     .filter((x) => x.list.length > 0)
     .reverse();
@@ -52,7 +52,7 @@ export function toLand(botId: string, plans: readonly BotPlan[], tasks: readonly
 
 /**
   What a bot's plan needs of you, for the amber on its face in the lists and wherever else a bot shows that it needs you: `start`
-  while a plan waits for Start (not once you said Not now), `land` while a finished plan has something to land, else nothing.
+  while a plan waits for Start (not once you said Not now), `land` while a finished plan, or one whose rest waits for you, has something to land, else nothing.
   Nothing for a bot that moved to another computer (Bot.lives): its presses are there, and its row here opens it there.
 */
 export function planNeeds(bot: Pick<Bot, "id" | "lives">, plans: readonly BotPlan[], tasks: readonly BotTask[], threads: readonly Thread[]): "start" | "land" | undefined {
@@ -76,8 +76,8 @@ export type PlanRowView = {
   mark?: MarkState;
   tone?: "warn";
   thread?: string;
-  /** Before Start: the x leaves it out, or Bring back. After: `again` on a failure, `helper` on one that is held up, `drop` on one still in line. */
-  acts: ("out" | "back" | "again" | "helper" | "drop")[];
+  /** Before Start: the x leaves it out, or Bring back. After: `again` on a failure, `helper` on one that is held up, `drop` on one still in line, `model` on one that asks which model it may use. */
+  acts: ("out" | "back" | "again" | "helper" | "drop" | "model")[];
   task?: BotTask;
 };
 
@@ -90,6 +90,7 @@ function stateOf(task: BotTask, thread: Thread | undefined, o: { bot?: Bot; wait
   if (task.state === "line") {
     if (o.waits) return `Waits for ${o.waits}`;
     if (o.held) return "Stopped";
+    if (task.ask) return taskWords(task, thread);
     if (task.after?.startsWith("Resume")) return "Paused";
     if (o.bot?.paused) return `${o.bot.name} is paused`;
     if (task.after?.endsWith(", its own job")) return "After its own work";
@@ -99,7 +100,7 @@ function stateOf(task: BotTask, thread: Thread | undefined, o: { bot?: Bot; wait
   return taskWords(task, thread, hhmm);
 }
 function markOf(task: BotTask, thread: Thread | undefined, held: boolean): MarkState {
-  if (task.state === "line") return "new";
+  if (task.state === "line") return task.ask && !held ? "needs" : "new";
   if ((held || task.held) && task.state === "working") return "stopped";
   if (task.state === "done") return waitsForLand(task, thread) ? "ready" : "done";
   if (task.state === "working") return taskMark(task, thread);
@@ -122,13 +123,15 @@ export function planRows(plan: BotPlan, o: { bots: readonly Bot[]; tasks: readon
     if (plan.state !== "started" || !task) return { ...base, who: name, state: plan.state !== "started" ? "" : plan.ended || !bot ? "Gone" : "Starting", acts: [] };
     const thread = threadOf(task, o.threads);
     const waited = on && !on.out ? rowTask(plan, on, o.tasks) : undefined;
-    const waits = task.state === "line" && waited && waited.state !== "done" ? (waited.helper ? "the helper" : nameOf(on)) : undefined;
+    // One with no work any more lost it with its bot, which you deleted: what waits for it waits still.
+    const waits = task.state === "line" && on && !on.out && waited?.state !== "done" ? (waited?.helper ? "the helper" : nameOf(on)) : undefined;
+    const askedModel = task.state === "line" && Boolean(task.ask) && !waits && !held;
     const limited = task.state === "working" && thread?.status === "limited";
     const helped = task.helper && row.who === "bot";
     const failed = task.state === "failed" || task.state === "gone" || (task.state === "stopped" && !task.stoppedBy);
-    const acts: PlanRowView["acts"] = held || plan.ended && !failed ? [] : failed ? (row.who === "helper" || (bot && !bot.retired && !bot.lives) ? ["again"] : []) : !task.helper && ((task.state === "line" && !waits && bot?.paused) || limited) ? ["helper"] : task.state === "line" ? ["drop"] : [];
+    const acts: PlanRowView["acts"] = held || plan.ended && !failed ? [] : failed ? (row.who === "helper" || (bot && !bot.retired && !bot.lives) ? ["again"] : []) : !task.helper && ((task.state === "line" && !waits && bot?.paused) || limited) ? ["helper"] : askedModel ? ["model", "drop"] : task.state === "line" ? ["drop"] : [];
     const asks = task.state === "working" && !held && (thread?.status === "waiting" || thread?.status === "error");
-    return { ...base, who: helped ? `A helper, for ${name}` : name, state: stateOf(task, thread, { bot, waits, held }), mark: markOf(task, thread, held), ...(task.state === "failed" || asks ? { tone: "warn" as const } : {}), ...(thread ? { thread: thread.id } : {}), acts, task };
+    return { ...base, who: helped ? `A helper, for ${name}` : name, state: stateOf(task, thread, { bot, waits, held }), mark: markOf(task, thread, held), ...(task.state === "failed" || asks || askedModel ? { tone: "warn" as const } : {}), ...(thread ? { thread: thread.id } : {}), acts, task };
   });
 }
 

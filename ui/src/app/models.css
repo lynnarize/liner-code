@@ -1023,6 +1023,10 @@
   font-weight: 400;
   color: var(--l-ink-3);
 }
+/* The sidekick's word is longer in Indonesian, so the column there is too, and what stands under it starts as far in. */
+.lc-pk-k:lang(id) {
+  width: 72px;
+}
 .lc-pk-k.lc-pk-how {
   width: auto;
 }
@@ -1057,6 +1061,9 @@
 .lc-pk-fl-say[data-keyed] {
   padding-left: 76px;
 }
+.lc-pk-fl-say[data-keyed]:lang(id) {
+  padding-left: 90px;
+}
 .lc-pk-fl-say:empty {
   display: none;
 }
@@ -1090,6 +1097,9 @@
 }
 .lc-pk-ux[data-line] {
   padding-left: 58px;
+}
+.lc-pk-ux[data-keyed]:lang(id) {
+  padding-left: 90px;
 }
 .lc-pk-ux[data-keyed] {
   padding-left: 76px;
@@ -1445,6 +1455,9 @@
   margin-bottom: 6px;
   padding: 0 10px 0 80px;
 }
+.lc-pk[data-side] .lc-pk-form .lc-pk-fl-say[data-keyed]:lang(id) {
+  padding-left: 94px;
+}
 @media (hover: hover) {
   .lc-pk[data-side] .lc-pk-form .lc-who-row:not(:disabled):hover {
     background: var(--lc-menu-hl);
@@ -1489,6 +1502,9 @@
 .lc-pk[data-side] .lc-pk-fl-say[data-keyed] {
   padding-left: 70px;
 }
+.lc-pk[data-side] .lc-pk-fl-say[data-keyed]:lang(id) {
+  padding-left: 84px;
+}
 .lc-pk[data-side] .lc-pk-ux {
   height: 30px;
   margin: 0;
@@ -1497,6 +1513,9 @@
 }
 .lc-pk[data-side] .lc-pk-ux[data-keyed] {
   padding-left: 70px;
+}
+.lc-pk[data-side] .lc-pk-ux[data-keyed]:lang(id) {
+  padding-left: 84px;
 }
 /* The track 26 high with a 22px knob, 2 in as the smaller one's. */
 .lc-pk[data-side] .lc-pk-slide {

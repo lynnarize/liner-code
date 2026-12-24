@@ -348,6 +348,8 @@ test("a message sent in a folder where nothing changed leaves the other sessions
     assert.equal(items.has("B"), false, "nothing changed: B's log was never kept");
     assert.equal(peeks.includes("B"), false, "nothing changed: B's log was never read");
     writeFileSync(join(s.dir, "app.ts"), "two\n");
+    // Something happened in B since: one nothing happened in changed nothing either, and isn't read (edits.test.ts).
+    s.store.patchThread("B", { title: "B" });
     await s.send("third", 3);
     assert.deepEqual(s.lastUser().edits?.map((e) => `${e.path}:${e.by}`), ["app.ts:outside"]);
     assert.equal(peeks.includes("B"), true, "something changed: B's log was read for its checkpoints and its last turn");
@@ -363,6 +365,7 @@ test("a turn an old engine left running in another session's log doesn't claim t
   try {
     await git(s.dir, "update-ref", "refs/liner/B/1-before", s.start);
     await s.send("first", 1);
+    s.store.patchThread("B", { title: "B" });
     writeFileSync(join(s.dir, "app.ts"), "two\n");
     await s.send("second", 2);
     assert.deepEqual(s.lastUser().edits?.map((e) => `${e.path}:${e.by}`), ["app.ts:outside"]);

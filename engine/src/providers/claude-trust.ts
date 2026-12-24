@@ -19,24 +19,25 @@
   (printOf), looked at before each turn: a repository that changes them after (a pull that adds a hook or a server) is asked about
   again. What a hook's script does isn't in the print, only that the hook runs it.
 
-  The same trust is about what the repository's own git settings (.git/config) name for git to start, filters first (own-git.ts), as
-  Liner Code's own git leaves those out until then. Kept by repository, with a print of its own.
+  The same trust is about what the repository's own git settings (.git/config) name for git to start, filters first, and what of its git
+  would write or sign in outside the folder (own-git.ts), as Liner Code's own git leaves those out until then. Kept by repository, with
+  a print of its own.
 */
 import { createHash } from "node:crypto";
 import { chmodSync, closeSync, existsSync, openSync, readdirSync, readSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { writeAtomic } from "../atomic.ts";
-import { programsOf, repoKey } from "../own-git.ts";
+import { elsewhere, programsOf, repoKey } from "../own-git.ts";
 
 /**
   What a folder's own Claude files hold, which isn't there until the folder is trusted: the hook events its settings name, its .mcp.json
   servers, the plugins its settings turn on, the files that can't be read (`unreadable`), the variables they set (`env`), the sign-in
   commands they name (`helpers`), their allow rules (`allow`), sandbox settings (`sandbox`), its skills and commands (`skills`), its
   agents (`agents`), and anything else (`other`), in words. `git`: what its git settings name for git to start, in words. Only for the
-  question: nothing is let in by its not being here.
+  question: nothing is let in by its not being here. `reach`: what of its git has git write or sign in outside the folder, starting nothing.
 */
-export type ProjectHolds = { hooks: string[]; servers: string[]; plugins: string[]; unreadable: string[]; env: string[]; helpers: string[]; allow: string[]; sandbox: boolean; skills: string[]; agents: string[]; other: string[]; git: string[] };
+export type ProjectHolds = { hooks: string[]; servers: string[]; plugins: string[]; unreadable: string[]; env: string[]; helpers: string[]; allow: string[]; sandbox: boolean; skills: string[]; agents: string[]; other: string[]; git: string[]; reach: string[] };
 
 /** The settings whose value is a command Claude Code runs by itself for its sign-in or its telemetry. */
 const HELPERS = ["apiKeyHelper", "awsAuthRefresh", "awsCredentialExport", "gcpAuthRefresh", "otelHeadersHelper"];
@@ -47,6 +48,31 @@ const TOLD_RULES = new Set(["deny", "ask", "disableAutoMode"]);
 const NO_PART = new Set(["CLAUDE.md", "rules", "worktrees", "plans", "todos", "launch.json", ".cc-writes", ".DS_Store", ".gitignore", "README.md", "settings.json", "settings.local.json", "skills", "commands", "agents"]);
 /** Other tools' files that run things in a project, which the same trust is about: in the print, so a change to one asks again. */
 const OTHER_TOOLS = [".codex", ".opencode", "opencode.json", "opencode.jsonc", ".hermes", ".gemini", ".agents"];
+/**
+  What stands in a tool's own folder and starts nothing there: Codex's skills, which it loads trusted or not, and what a tool or Finder
+  keeps for itself. In neither the question (project-files.ts) nor the print, so a trust doesn't end by it.
+*/
+export const TOOL_KEPT: Record<string, string[]> = { ".codex": ["skills", ".gitignore", ".DS_Store"], ".opencode": ["node_modules", ".gitignore", ".DS_Store"], ".hermes/plugins": [".DS_Store"] };
+/** Whether a path in a tool's folder starts nothing: of Hermes's, which keeps its plans there too, only the plugins count. A tool's own packages are its lock file's to say. */
+const startsNone = (tool: string, path: string) => {
+  const parts = path.split(sep);
+  return parts.includes("node_modules") || parts.at(-1) === ".DS_Store" || (tool === ".hermes" ? parts[0] !== "plugins" : (TOOL_KEPT[tool] ?? []).includes(parts[0]));
+};
+/**
+  What .opencode/package.json says of packages, undefined for nothing: an older OpenCode (before 2.6) writes its own plugin's package there
+  and its version anew as it updates. Named by a plain version it is OpenCode's own; by an address or another package's name it isn't.
+*/
+function packagesSaid(text: string | undefined): string | undefined {
+  try {
+    const all = JSON.parse(text ?? "") as { dependencies?: Record<string, unknown> };
+    const { "@opencode-ai/plugin": own, ...others } = all.dependencies ?? {};
+    if (typeof own !== "string" || !/^[\^~]?\d+\.\d+\.\d+(?:[-+][\w.+-]*)?$/.test(own)) return text;
+    const rest = { ...all, dependencies: Object.keys(others).length ? others : undefined };
+    return Object.values(rest).some((v) => v !== undefined) ? JSON.stringify(rest) : undefined;
+  } catch {
+    return text;
+  }
+}
 
 /** The engine's data folder. A test that gave none has none: it reads nobody's trust, and writing one fails rather than land in the person's own folder. */
 const home = () => {
@@ -130,9 +156,9 @@ function foldersOf(cwd: string) {
 /** Where the files a folder's trust covers stand, for watching them (trust-watch.ts): the folders, and the names in each that matter. */
 export const trustPlaces = (cwd: string, dirs: string[] = []) => ({ folders: [...new Set([cwd, ...dirs].flatMap(foldersOf))], names: [".claude", ".mcp.json", ...OTHER_TOOLS] });
 
-/** Every file under `dir`, links followed, each folder once. Undefined past OWN_MAX of them. */
+/** Every file under `dir`, links followed, each folder once, but for what `skip` says of a path in it. Undefined past OWN_MAX of them. */
 const OWN_MAX = 5000;
-function filesIn(dir: string): string[] | undefined {
+function filesIn(dir: string, skip?: (path: string) => boolean): string[] | undefined {
   const out: string[] = [];
   const seen = new Set<string>();
   const walk = (at: string): boolean => {
@@ -145,6 +171,7 @@ function filesIn(dir: string): string[] | undefined {
     }
     for (const n of names(at)) {
       const f = join(at, n);
+      if (skip?.(relative(dir, f))) continue;
       let folder: boolean;
       try {
         folder = statSync(f).isDirectory();
@@ -189,11 +216,12 @@ const pluginNames = (x: Record<string, unknown>) => (isMap(x.enabledPlugins) ? O
 const listOf = (xs: string[]) => (xs.length <= 2 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 /** What `cwd`'s own Claude files hold, those of the folders above it and of the ones attached (`dirs`) too; empty lists when nothing. */
 export function projectHolds(cwd: string, dirs: string[] = []): ProjectHolds {
-  const h: ProjectHolds = { hooks: [], servers: [], plugins: [], unreadable: [], env: [], helpers: [], allow: [], sandbox: false, skills: [], agents: [], other: [], git: [] };
+  const h: ProjectHolds = { hooks: [], servers: [], plugins: [], unreadable: [], env: [], helpers: [], allow: [], sandbox: false, skills: [], agents: [], other: [], git: [], reach: [] };
   const add = (to: string[], ...xs: string[]) => void to.push(...xs.filter((x) => !to.includes(x)));
   for (const at of [cwd, ...dirs]) {
     if (gitTrusted(at)) continue;
-    const { filters, merges, diffs, includes, updates, hooks, fetches, watcher, odd, blind } = programsOf(at);
+    const { filters, merges, diffs, includes, updates, hooks, fetches, web, away, linked, watcher, odd, blind } = programsOf(at);
+    add(h.reach, ...(web.length ? [`its ${web.length === 1 ? "setting" : "settings"} ${listOf(web)}, which ${web.length === 1 ? "says" : "say"} what git keeps and whom it trusts as it fetches`] : []), ...elsewhere({ away, linked }));
     add(h.git, ...hooks.map((n) => `the hook ${n}`), ...[...filters.keys()].map((n) => `the filter ${n}`), ...merges.map((n) => `the merge driver ${n}`), ...diffs.map((n) => `the diff program ${n}`), ...updates.map((n) => `the command that updates ${n}`), ...(watcher ? ["the program that watches its files"] : []), ...(fetches ? ["the program it fetches or signs in with"] : []), ...includes.map((n) => `what ${n} adds to them`), ...(odd.length ? [`its ${odd.length === 1 ? "setting" : "settings"} ${listOf(odd)}, which Liner Code doesn't know`] : []), ...blind);
   }
   for (const folder of new Set([cwd, ...dirs].flatMap(foldersOf))) {
@@ -237,15 +265,15 @@ export function projectHolds(cwd: string, dirs: string[] = []): ProjectHolds {
 }
 
 /** Whether what `h` holds is in its git settings alone, so nothing of Claude Code's own is missing. */
-export const onlyGit = (h: ProjectHolds) => h.git.length > 0 && !holdsAny({ ...h, git: [] });
+export const onlyGit = (h: ProjectHolds) => h.git.length + h.reach.length > 0 && !holdsAny({ ...h, git: [], reach: [] });
 /** Whether there's anything in `h` to hold back. */
-export const holdsAny = (h: ProjectHolds) => h.sandbox || [h.hooks, h.servers, h.plugins, h.unreadable, h.env, h.helpers, h.allow, h.skills, h.agents, h.other, h.git].some((x) => x.length > 0);
+export const holdsAny = (h: ProjectHolds) => h.sandbox || [h.hooks, h.servers, h.plugins, h.unreadable, h.env, h.helpers, h.allow, h.skills, h.agents, h.other, h.git, h.reach].some((x) => x.length > 0);
 
 /**
   A print of what `cwd`'s own files say that runs things, as they stand: each settings file but for the rules Liner Code tells itself,
   the whole of one that can't be read as JSON, the .mcp.json files, the skills, commands, agents and plugins (ownFiles), what else in
-  .claude isn't known, and the other tools' files that run things. By where each stands under the top of its repository, so a worktree
-  with the files its main checkout has gives the same print.
+  .claude isn't known, and the other tools' files that run things (startsNone says which don't). By where each stands under the top of
+  its repository, so a worktree with the files its main checkout has gives the same print.
 */
 export function printOf(cwd: string) {
   const said = new Set<string>();
@@ -272,12 +300,15 @@ export function printOf(cwd: string) {
       if (!existsSync(at)) continue;
       let files: string[] | undefined;
       try {
-        files = statSync(at).isDirectory() ? filesIn(at) : [at];
+        files = statSync(at).isDirectory() ? filesIn(at, (path) => startsNone(n, path)) : [at];
       } catch {
         // Gone since.
       }
-      // A tool's own packages there are its lock file's to say.
-      for (const f of files ?? [at]) if (!/[\\/]node_modules[\\/]/.test(f)) say(relative(folder, f), files ? (readText(f) ?? "?") : "more than can be read");
+      for (const f of files ?? [at]) {
+        const text = files && readText(f);
+        const says = f === join(folder, ".opencode", "package.json") && text !== undefined ? packagesSaid(text) : files ? (text ?? "?") : "more than can be read";
+        if (says !== undefined) say(relative(folder, f), says);
+      }
     }
   }
   return createHash("sha256").update(JSON.stringify([...said].sort())).digest("hex");
@@ -433,7 +464,11 @@ export function heldWords(h: ProjectHolds) {
     h.env.length ? `the environment ${h.env.length === 1 ? "variable" : "variables"} it sets (${list(h.env)})` : "",
     ...h.other,
     h.git.length ? `what its git settings name for git to start (${list(h.git)})` : "",
+    ...h.reach,
   ].filter(Boolean);
-  if (onlyGit(h)) return { what: list(parts), own: " Meanwhile Liner Code's own git works without them, so files they change may show as changed, and git commands that would start them are asked about, or refused at Read only. Trusting it here counts for every agent tool." };
-  return { what: list(parts), own: " Meanwhile Claude Code works here without the project's own .claude files, but for what its CLAUDE.md, deny and ask rules say, and without servers you added in Claude Code for this folder alone. Trusting it here counts for every agent tool; trusting it in Claude Code doesn't count here." };
+  // Nothing to start, so nothing is said of programs: what its git would do outside the folder.
+  if (onlyGit(h) && !h.git.length) return { what: list(parts), brings: "This project's git reaches outside its folder", full: "At Full access git goes by them.", own: " Meanwhile Liner Code's own git doesn't do what these would lead astray, such as fetching by itself or switching branches. Trusting it here counts for every agent tool." };
+  const more = { brings: "This project brings programs of its own", full: "At Full access they run." };
+  if (onlyGit(h)) return { ...more, what: list(parts), own: " Meanwhile Liner Code's own git works without them, so files they change may show as changed, and git commands that would start them are asked about, or refused at Read only. Trusting it here counts for every agent tool." };
+  return { ...more, what: list(parts), own: " Meanwhile Claude Code works here without the project's own .claude files, but for what its CLAUDE.md, deny and ask rules say, and without servers you added in Claude Code for this folder alone. Trusting it here counts for every agent tool; trusting it in Claude Code doesn't count here." };
 }

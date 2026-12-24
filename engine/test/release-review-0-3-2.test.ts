@@ -165,7 +165,8 @@ test("A draft's kept files aren't let go by the empty box that opens before they
   draftRead("d1");
   assert.equal(draftSaves("d1", []), true, "the last file taken out is still kept");
   const composer = app("Composer.tsx");
-  assert.match(composer, /if \(draftSaves\(draftKey, files\)\) void saveDraftFiles\(draftKey, files, MAX_DRAFTS\);/);
+  assert.match(composer, /useEffect\(\(\) => keepFiles\(draftKey, files\), \[files, draftKey\]\);/);
+  assert.match(composer, /if \(draftSaves\(key, files\)\) void saveDraftFiles\(key, files, MAX_DRAFTS\);/);
   assert.match(composer, /draftRead\(draftKey\);/);
 });
 

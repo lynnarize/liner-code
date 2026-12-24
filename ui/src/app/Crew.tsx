@@ -19,15 +19,17 @@ import { SWARM_SELF_TURNS_MAX, agentState, isPair, isSwarm, type AgentProfile, t
 import { getState, rpc, threadOf, useEngine, useItemsWhere, useSwarm } from "./engine";
 import { I, ModelMark, StepMark, type StepState } from "./icons";
 import { useLaunch } from "./launch";
-import { agentOf, compact, duration, isModelAgent, markOf, modelLabel, planEnd, planStatus, plural, sumLines, type PlanEnd } from "./model";
+import { agentOf, compact, duration, isModelAgent, levelWord, markOf, modelLabel, planEnd, planStatus, plural, sumLines, type PlanEnd } from "./model";
 import { ModelPop } from "./Models";
 import { openSurface } from "./TopBar";
 import { ConfirmRow, Lines, MenuFoot, NamedSwitch, Num, PanelHead, Pop, Row, Sep, Unfold } from "./ui";
 import { PANE_PICK, PANE_ROW, PANE_TOOL, PaneButton, PaneHead, PaneNote, PaneRow, PaneRowIn, PaneTool, PaneWords } from "./Pane";
 import { agentsReach, crewCounts, teamCounts, teamLine, teamTree, type TeamLevel } from "./chat-cards";
 import { crewMessages } from "./crew-messages.ts";
-import type { AgentRow, RowState } from "./agent-rows";
+import { partSaid, WRITER_SAID, type AgentRow, type RowState } from "./agent-rows";
 import { SendBox } from "./Composer";
+import { LANG, locale, point, tr } from "./lang.ts";
+import { andList } from "./list-words";
 import "./crew.css";
 
 type Tool = Extract<Item, { kind: "tool" }>;
@@ -49,7 +51,7 @@ export const stateOf = (t: Tool): State => agentState(t);
 /** A path's last part: "src/tides.js" is tides.js. */
 const nameOf = (path: string) => path.split("/").pop() || path;
 /** The frames a sidekick drew on the canvas (AgentRun.frames), said as a row says files: by name for one or two. */
-const drewSaid = (frames: { name: string }[], after = false) => `${frames.length <= 2 ? (after ? "drew" : "Drew") : after ? "changed" : "Changed"} ${frames.length <= 2 ? frames.map((f) => f.name).join(" and ") : plural(frames.length, "frame")}`;
+const drewSaid = (frames: { name: string }[], after = false) => `${frames.length <= 2 ? (after ? "drew" : "Drew") : after ? "changed" : "Changed"} ${frames.length <= 2 ? andList(frames.map((f) => f.name)) : plural(frames.length, "frame")}`;
 /** "+3 −1" in words, for a screen reader: "3 lines added, 1 removed". */
 const linesSaid = ({ added, removed }: { added: number; removed: number }) => [added > 0 && `${plural(added, "line")} added`, removed > 0 && `${added > 0 ? removed : plural(removed, "line")} removed`].filter(Boolean).join(", ");
 const FILE_WORD: Record<string, string> = { added: "Added", deleted: "Deleted", renamed: "Renamed" };
@@ -82,8 +84,12 @@ export function pairOf(t: Thread, agents: AgentProfile[], providers: ProviderInf
 export type PairNames = NonNullable<ReturnType<typeof pairOf>>;
 /** Its first line said plainly: no list marks, headings, code ticks or bold. */
 const firstLine = (s?: string) => s?.split("\n").map((x) => x.replace(/^[#>*\-\s]+/, "").replace(/`|\*\*/g, "").trim()).find(Boolean);
-/** A step's title as what it's doing: "Read a.ts" is "reading a.ts". */
+/** English after a step's verb, which that verb can't be put into another language in front of ("List the dev servers"). */
+const ENGLISH = /(?:^|\s)(?:the|a|an|for|in|of|on|to|from|with|and|its|your)\s/i;
+/** A step's title as what it's doing: "Read a.ts" is "reading a.ts". Another language says the title whole where it knows it, and turns the verb only before a name. */
 export function doing(title: string) {
+  const whole = tr(title);
+  if (whole !== title || (LANG !== "en" && ENGLISH.test(title))) return whole.charAt(0).toLowerCase() + whole.slice(1);
   const m = /^(\S+)\s(.*)$/.exec(title);
   const ing: Record<string, string> = { Read: "reading", Search: "searching", Run: "running", Fetch: "fetching", Write: "writing", Edit: "editing", Find: "finding", Update: "updating", Start: "starting", List: "listing" };
   return m && ing[m[1]] ? `${ing[m[1]]} ${m[2]}` : title.charAt(0).toLowerCase() + title.slice(1);
@@ -436,7 +442,7 @@ function memberEnd(m: SwarmMember, now: number) {
   return m.landed ? "landed" : "finished";
 }
 /** "@scout" in a Swarm, "Scene builder" in Teamwork: peers go by name, a team's agents by their part. */
-const memberName = (m: SwarmMember, swarmMode: boolean) => (swarmMode ? `@${m.name}` : m.role || `@${m.name}`);
+const memberName = (m: SwarmMember, swarmMode: boolean) => (swarmMode ? `@${m.name}` : partSaid(m.role) || `@${m.name}`);
 
 /** Which of a team's views the Agents surface shows when it opens: the whole list, the board, the worktrees, or the add-worker form. */
 export type TeamView = "all" | "board" | "worktrees" | "add";
@@ -805,8 +811,8 @@ function PairTokens({ thread, total }: { thread: Thread; total: ReactNode }) {
           {sent > 0 && <div>{`${plural(sent, "brief")} · ${kept} kept · ${tookBack} taken back`}</div>}
           {thread.spendLimit !== undefined && thread.spendLimit > 0 && (
             <div>
-              Spend cap: ${thread.spendLimit.toFixed(2)}
-              {thread.usage?.costUsd ? ` ($${thread.usage.costUsd.toFixed(2)} used)` : ""}
+              Spend cap: ${point(thread.spendLimit.toFixed(2))}
+              {thread.usage?.costUsd ? ` ($${point(thread.usage.costUsd.toFixed(2))} used)` : ""}
             </div>
           )}
           {live && <div>Through the last finished turn.</div>}
@@ -898,7 +904,7 @@ export function Fanout({ threadId, tools }: { threadId: string; tools: Tool[] })
         `${whoIs(t, providers)}${side ? ", the sidekick" : ""}`,
         on ? `${word} on: ${task}. Now: ${doing}` : doing.toLowerCase().startsWith(word.toLowerCase()) ? doing : `${word}: ${doing}`,
         on ? agentStats(t, now) : duration(secsOf(t, now)),
-        files && !unstarted(t) ? (files.length ? `Changed ${files.length <= 2 ? files.map((f) => nameOf(f.path)).join(" and ") : plural(files.length, "file")}, ${linesSaid(sumLines(files))}` : frames.length ? null : "Changed no file") : null,
+        files && !unstarted(t) ? (files.length ? `Changed ${files.length <= 2 ? andList(files.map((f) => nameOf(f.path))) : plural(files.length, "file")}, ${linesSaid(sumLines(files))}` : frames.length ? null : "Changed no file") : null,
         frames.length && !unstarted(t) ? drewSaid(frames) : null,
       ]
         .filter((x): x is string => Boolean(x))
@@ -925,7 +931,7 @@ export function Fanout({ threadId, tools }: { threadId: string; tools: Tool[] })
             {(files || frames.length > 0) && !unstarted(t) && (
               <span className="lc-fan-2">
                 <span className="lc-fan-now">
-                  {files?.length ? <>Changed {files.length <= 2 ? files.map((f) => nameOf(f.path)).join(" and ") : plural(files.length, "file")} <Lines {...sumLines(files)} /></> : frames.length ? null : "Changed no file"}
+                  {files?.length ? <>Changed {files.length <= 2 ? andList(files.map((f) => nameOf(f.path))) : plural(files.length, "file")} <Lines {...sumLines(files)} /></> : frames.length ? null : "Changed no file"}
                   {frames.length > 0 && (files?.length ? `; ${drewSaid(frames, true)}` : drewSaid(frames))}
                 </span>
                 <span className="lc-fan-m">measured</span>
@@ -967,7 +973,7 @@ function earlierOf(t: Tool, kept: AgentStep[]) {
   return Math.max(0, (t.agent?.tools ?? calls) - calls);
 }
 /** A step's time, to the second: "10:02:14". */
-const stepAt = (at: number) => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const stepAt = (at: number) => new Date(at).toLocaleTimeString(locale("en-GB"), { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 /**
   An agent's row opened in place: its last few steps under it, a thought in quiet italics, the one at
@@ -986,7 +992,7 @@ function Peek({ threadId, t }: { threadId: string; t: Tool }) {
           {shown.map((s, i) => (
             <li key={i} data-think={s.toolKind === "think" || undefined} data-state={s.status}>
               {s.status === "running" ? <Mark state="running" /> : <span className="lc-fan-hook" aria-hidden>⎿</span>}
-              <span>{s.title}</span>
+              <span>{tr(s.title, 'Item.title<"tool">')}</span>
             </li>
           ))}
         </ul>
@@ -1465,11 +1471,11 @@ function AgentView({ thread, crew, it, items }: { thread: Thread; crew: Crew | n
         // role="list": WebKit drops a list's role once its bullets are styled away, and VoiceOver stops saying "list, 4 items".
         <ul className="lc-cr-steps" role="list">
           {steps.map((s, i) => {
-            const label = cleanStepTitle(s.title, cwd);
+            const label = tr(cleanStepTitle(s.title, cwd), 'Item.title<"tool">');
             return (
               <li key={i} ref={i === steps.length - 1 ? end : undefined} data-state={s.status} data-think={s.toolKind === "think" || undefined}>
                 {s.toolKind === "think" ? null : <Mark state={s.status === "running" ? "running" : s.status === "failed" ? "failed" : "done"} />}
-                <span title={s.title}>{label}</span>
+                <span title={tr(s.title, 'Item.title<"tool">')}>{label}</span>
                 {s.at !== undefined && <time className="lc-cr-at" dateTime={new Date(s.at).toISOString()}>{s.status === "running" && i === steps.length - 1 ? "now" : stepAt(s.at)}</time>}
               </li>
             );
@@ -1610,7 +1616,7 @@ function swarmMark(s: SwarmMember["state"]): { state: State; waiting?: boolean }
 }
 
 /** A worker's effort after its model, only when it differs from the session's (a reader one lower, a model without that level). */
-const effortNote = (m: SwarmMember, thread: Thread) => (m.effort && m.effort !== (thread.effort ?? "") ? ` · ${m.effort}` : "");
+const effortNote = (m: SwarmMember, thread: Thread) => (m.effort && m.effort !== (thread.effort ?? "") ? ` · ${levelWord(m.effort)}` : "");
 
 /** Native Liner Code Agents surface in Teamwork (hierarchy tree) or Swarm (peer board + Overview) mode. */
 function SwarmSurface({ thread, swarm, view, onView }: { thread: Thread; swarm: SwarmSnapshot; view: TeamView; onView: (v: TeamView) => void }) {
@@ -1630,7 +1636,8 @@ function SwarmSurface({ thread, swarm, view, onView }: { thread: Thread; swarm: 
       return next;
     });
   const [wName, setWName] = useState("");
-  const [wRole, setWRole] = useState("Writer");
+  // Unset, it is the engine's own Writer: shown in the window's language, and sent as the engine and the agents know it.
+  const [wRole, setWRole] = useState<string>();
   const [wWs, setWWs] = useState<"share" | "inherit">("share");
   const [wFork, setWFork] = useState("");
   const [wBrief, setWBrief] = useState("");
@@ -1662,12 +1669,12 @@ function SwarmSurface({ thread, swarm, view, onView }: { thread: Thread; swarm: 
       return (
         <div key={m.name} className="lc-cr-kid" data-last={i === nodes.length - 1 || undefined}>
           <div className="lc-sw-node">
-            <button type="button" className="lc-cr-row l-focus lc-sw-mrow" onClick={openDetails} disabled={!m.itemId} title={m.itemId ? `Inspect ${m.role}` : m.now || SWARM_STATE_WORD[m.state]}>
+            <button type="button" className="lc-cr-row l-focus lc-sw-mrow" onClick={openDetails} disabled={!m.itemId} title={m.itemId ? `Inspect ${partSaid(m.role)}` : m.now || SWARM_STATE_WORD[m.state]}>
               <Mark state={isActive ? "running" : mk.state} waiting={!isActive && mk.waiting} />
               <span className="lc-cr-t">
                 <b>
-                  {peerLabel ? `@${m.name}` : m.role}
-                  {peerLabel && m.role ? <span> · {m.role}</span> : null}
+                  {peerLabel ? `@${m.name}` : partSaid(m.role)}
+                  {peerLabel && m.role ? <span> · {partSaid(m.role)}</span> : null}
                   {kids.length > 0 && <span> ({plural(kids.length, peerLabel ? "helper" : "subagent")})</span>}
                 </b>
                 <small>
@@ -1681,7 +1688,7 @@ function SwarmSurface({ thread, swarm, view, onView }: { thread: Thread; swarm: 
               <span className="lc-cr-n l-num">{m.state === "working" && m.rssMb ? `~${m.rssMb} MB` : `${shortModel(modelLabel(m.model, providers))}${effortNote(m, thread)}`}</span>
             </button>
             {kids.length > 0 && (
-              <button type="button" className="lc-ib l-focus lc-sw-fold" aria-label={isFolded ? `Expand ${m.role}` : `Collapse ${m.role}`} aria-expanded={!isFolded} onClick={() => toggleFold(m.name)}>
+              <button type="button" className="lc-ib l-focus lc-sw-fold" aria-label={isFolded ? `Expand ${partSaid(m.role)}` : `Collapse ${partSaid(m.role)}`} aria-expanded={!isFolded} onClick={() => toggleFold(m.name)}>
                 {isFolded ? <I.chevR size={16} /> : <I.chevD size={16} />}
               </button>
             )}
@@ -1690,7 +1697,7 @@ function SwarmSurface({ thread, swarm, view, onView }: { thread: Thread; swarm: 
                 menu
                 align="end"
                 width={230}
-                label={`Actions for ${m.role}`}
+                label={`Actions for ${partSaid(m.role)}`}
                 triggerClass="lc-ib l-focus lc-sw-more"
                 trigger={<I.more size={16} />}
               >
@@ -1729,7 +1736,7 @@ function SwarmSurface({ thread, swarm, view, onView }: { thread: Thread; swarm: 
     const name = wName.trim();
     const brief = wBrief.trim();
     if (!name || !brief) return toast.error("Give the worker a short name and a brief.");
-    void rpc("swarm.addWorker", { threadId: thread.id, name, role: wRole.trim() || "Writer", workspace: wWs, mode: wWs === "share" ? "write" : "read", brief, ...(wFork ? { fork: wFork } : {}) })
+    void rpc("swarm.addWorker", { threadId: thread.id, name, role: wRole?.trim() || "Writer", workspace: wWs, mode: wWs === "share" ? "write" : "read", brief, ...(wFork ? { fork: wFork } : {}) })
       .then(() => {
         setWName("");
         setWBrief("");
@@ -1921,7 +1928,7 @@ function SwarmSurface({ thread, swarm, view, onView }: { thread: Thread; swarm: 
             <div className="lc-sw-form">
               <div className="lc-sw-fgrid">
                 <input type="text" className="lc-sw-in l-focus" placeholder="Name (backend, tester…)" value={wName} onChange={(e) => setWName(e.target.value)} />
-                <input type="text" className="lc-sw-in l-focus" placeholder="Role (Writer, Verifier…)" value={wRole} onChange={(e) => setWRole(e.target.value)} />
+                <input type="text" className="lc-sw-in l-focus" placeholder="Role (Writer, Verifier…)" value={wRole ?? WRITER_SAID} onChange={(e) => setWRole(e.target.value)} />
               </div>
               {/* A choice among several is a row with its value and a menu, never a segmented control or a native select. */}
               <Pop menu triggerClass={PANE_ROW} label="Where the worker works" width={260} trigger={<PaneRowIn icon={<I.branch size={14} />} value={wWs === "share" ? "Its own worktree, writes" : "The shared folder, reads"} quiet opens>Workspace</PaneRowIn>}>
@@ -1986,7 +1993,7 @@ function SwarmSurface({ thread, swarm, view, onView }: { thread: Thread; swarm: 
                 <li key={p.seq} className="lc-sw-post" data-kind={p.kind}>
                   <div className="lc-sw-ph">
                     <span className="lc-mono lc-quiet">#{p.seq}</span>
-                    <b>@{p.from}</b>
+                    <b>@{p.from === "you" ? "you" : p.from === "system" ? "system" : p.from}</b>
                     {p.channel !== "main" && <span className="lc-crp-role">#{p.channel}</span>}
                     {p.autoPosted && <span className="lc-crp-role">auto</span>}
                     {p.kind === "stall" && <span className="lc-crp-role">stall</span>}
@@ -2012,7 +2019,7 @@ function SwarmSurface({ thread, swarm, view, onView }: { thread: Thread; swarm: 
             <span>{worktrees.length}</span>
           </div>
           {worktrees.length === 0 ? (
-            <p className="lc-cr-none">No worktree writers yet. Writers added with workspace "share" get their own git branch and worktree here.</p>
+            <p className="lc-cr-none">No worktree writers yet. Writers added with “Its own worktree” get their own git branch and worktree here.</p>
           ) : (
             worktrees.map((m) => (
               <div key={m.name} className="lc-sw-wt">
@@ -2028,7 +2035,7 @@ function SwarmSurface({ thread, swarm, view, onView }: { thread: Thread; swarm: 
                       disabled={m.state === "working"}
                       onClick={() =>
                         void rpc("swarm.land", { threadId: thread.id, name: m.name })
-                          .then((r) => toast.success(r.summary))
+                          .then((r) => toast.success(tr(r.summary)))
                           .catch(fail)
                       }
                     >

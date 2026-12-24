@@ -10,6 +10,7 @@ import type { BotAnswer, BotTelegram, CustomerTry, KnownFile, TelegramNeeds } fr
 import { addedWords, knowledgeLine, knownLine, tryWords } from "../../ui/src/app/bots/settings/kit-words.ts";
 import { onBotPart, onConnect, openBotPart, openConnect, takePart } from "../../ui/src/app/bots/telegram/open-part.ts";
 import { answersLine, asLink, canGoOn, isWhole, MODES, needWords, offersConnect, SAFE_SKILL, seenBy, stepAt, stepHead, stillWords, telegramLine, todos, told, tokenIn, troubleIn, wrongWith } from "../../ui/src/app/bots/telegram/telegram-words.ts";
+import { helloSaver, typedHello } from "../../ui/src/app/bots/telegram/hello.ts";
 import { phoneOff } from "../src/telegram/phone.ts";
 import { BOT_ROLES, roleSkills } from "../../contracts/src/index.ts";
 
@@ -68,11 +69,46 @@ test("What customers see is the bot that is connected, by its own name, and a ma
 
 test("With a separate bot the last step says that your first message goes out at once, and what you change it to is kept however you leave", () => {
   const pop = ui("bots/telegram/Connect.tsx");
-  assert.match(pop, /\{t\.way === "bot" && <Hello bot=\{bot\} now=\{t\.welcome \?\? TELEGRAM_WELCOME\} \/>\}/);
+  assert.match(pop, /\{t\.way === "bot" && <Hello bot=\{bot\} now=\{t\.welcome \?\? TELEGRAM_WELCOME\} leaves=\{hello\} \/>\}/);
   const hello = pop.slice(pop.indexOf("function Hello("));
   assert.match(hello, /New customers get your first message at once/);
-  assert.match(hello, /onBlur=\{save\}/);
-  assert.match(hello, /useEffect\(\(\) => \(\) => last\.current\(\), \[\]\);/, "Done, Back, Escape and the × all save it");
+  assert.match(hello, /onBlur=\{\(\) => void saver\.save\(text, now\)\}/);
+  assert.match(hello, /return \(\) => \(\(leaves\.current = null\), void last\.current\(\)\);/, "whatever takes the step away saves it");
+  // Done, Escape, the × and a press beside it close by onClose, and Back by its own: each waits for the save, and stays when there was none.
+  assert.match(pop, /open=\{shown\}\s*onClose=\{out\}/);
+  assert.match(pop, /const out = \(\) => \(setShown\(false\), void left\(\)\.then\(\(ok\) => \(ok \? onClose\(\) : setShown\(true\)\)\)\);/);
+  assert.match(pop, /void left\(\)\.then\(\(ok\) => ok && setStep\(\(step - 1\) as Step\)\)/);
+});
+
+test("A first message that wasn't saved, as the person kept a key out of it or the engine didn't answer, is still in its box, and there when the step opens again", async () => {
+  const KEY = "Hi! Pay with sk_live_FAKE.";
+  const asked: string[] = [];
+  const said: string[] = [];
+  let answer: (words: string) => Promise<unknown> = async () => {};
+  const saver = helloSaver("b_1", { save: (w) => (asked.push(w), answer(w)), saved: () => said.push("saved"), fail: (e) => said.push((e as Error).message) });
+  const now = "Hello.";
+  assert.equal(await saver.leave(null, now), true, "with nothing typed the step goes at once");
+  assert.equal(await saver.leave("  Hello. ", now), true);
+  assert.deepEqual(asked, []);
+  // The press on the × leaves the field too: one question, and both hear its answer.
+  let back!: (e: Error) => void;
+  answer = () => new Promise((_ok, no) => (back = no));
+  const blurred = saver.save(KEY, now);
+  const left = saver.leave(KEY, now);
+  assert.deepEqual(asked, [KEY]);
+  back(new Error("Not sent. The key is still in your words."));
+  assert.deepEqual([await blurred, await left], [false, false], "the step stays, or comes back");
+  assert.equal(said.at(-1), "Not sent. The key is still in your words.");
+  assert.equal(typedHello("b_1"), KEY, "and it is true");
+  assert.equal(typedHello("b_2"), null, "for that bot alone");
+  // Left once more as it is, nobody is asked again, and the words are there the next time.
+  assert.equal(await saver.leave(KEY, now), true);
+  assert.deepEqual([asked.length, typedHello("b_1")], [1, KEY]);
+  // Other words are saved as ever, and nothing is left to go on with.
+  answer = async () => {};
+  saver.typing();
+  assert.equal(await saver.leave("Hi! We write back soon.", now), true);
+  assert.deepEqual([asked.at(-1), said.at(-1), typedHello("b_1")], ["Hi! We write back soon.", "saved", null]);
 });
 
 test("What Telegram said so far stands under the steps as it comes: found, Secretary Mode, who the owner is, and that it may answer", () => {

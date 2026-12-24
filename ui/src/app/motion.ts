@@ -23,7 +23,7 @@ export const MOTION = {
   cardFade: 120,
   /** A fold, both ways. */
   fold: 240,
-  /** The sidebar's and the panel's width with Motion set to Full. */
+  /** The panel's width with Motion set to Full and to Quick, Liner Design's too, and the sidebar's with Full. */
   sideOpen: 300,
   sideShut: 240,
   /** How long a Copy button shows its tick before its own icon comes back. */
@@ -54,6 +54,9 @@ export function stageAfter(s: Stage, e: "open" | "close" | "ended"): Stage {
   if (e === "close") return s === "shut" ? "shut" : "closing";
   return s === "closing" ? "shut" : s;
 }
+
+/** Whether the picture behind the page (Backdrop.tsx) is the one that was there a moment ago (`last`): it is simply there again, and only another picture fades in. */
+export const samePicture = (last: string | null, now: string) => last === now;
 
 /* ---------- Where a panel grows from ---------- */
 

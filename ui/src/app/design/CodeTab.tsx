@@ -28,9 +28,11 @@ const WAYS = [
   { value: "jsx" as const, label: "JSX" },
   { value: "tailwind" as const, label: "Tailwind" },
 ];
+/** A token as a frame's CSS names it. In a gap of the note below, which would be taken for CSS with it inside and stay English (ui/lang/pieces.ts). */
+const A_TOKEN = "var(--space-3)";
 /** What each way is, for the strip's note (its tooltip): the words that sat under the code before. */
 const WAY_NOTE: Record<Way, string> = {
-  html: "This is the layer itself, not an export. Type here and the layer redraws; move a control in Style and its line changes. Where the frame declares the lean's tokens, their names stay names (var(--space-3), not 12), so the build can map them to the project's own tokens.",
+  html: `This is the layer itself, not an export. Type here and the layer redraws; move a control in Style and its line changes. Where the frame declares the lean's tokens, their names stay names (${A_TOKEN}, not 12), so the build can map them to the project's own tokens.`,
   jsx: "Read only. The same layer said in JSX: attributes as React names them, inline styles as a style object, event attributes left out.",
   tailwind: "Read only. A Tailwind class only where one says exactly the same, on its default scale; everything else stays in style.",
 };

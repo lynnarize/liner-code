@@ -8,7 +8,7 @@ import type { BotPick, ProviderInfo } from "@contracts";
 import { runsBots } from "@contracts";
 import { useEngine } from "../engine";
 import { I } from "../icons";
-import { effortsFor, levelName, modelLabel, toolMarkOn } from "../model";
+import { effortsFor, levelName, levelWord, modelLabel, toolMarkOn } from "../model";
 import { ColourMark } from "../colour-logos";
 import { ModelPicker } from "../Models";
 import { PICKER, pickCloses, pickerOut, pickSends } from "../picker";
@@ -25,7 +25,7 @@ export function PickWords({ pick, mark = true }: { pick: BotPick; mark?: boolean
     <>
       {mark && <ColourMark kind={toolMarkOn(ref)} size={13} />}
       <span className="lc-pc-m">{modelLabel(ref, providers)}</span>
-      {pick.effort && <span className="lc-pc-e">{level ? levelName(level.label) : pick.effort}</span>}
+      {pick.effort && <span className="lc-pc-e">{level ? levelName(level.label) : levelWord(pick.effort)}</span>}
     </>
   );
 }
@@ -33,7 +33,7 @@ export function PickWords({ pick, mark = true }: { pick: BotPick; mark?: boolean
 export function PickChip({ label, value, empty = "Pick a model", mark = true, tail, lit, only, align = "end", first, onPick }: { /** What it is, for its spoken name: "Usual model". */ label: string; value?: BotPick; /** What it says with none. */ empty?: string; mark?: boolean; /** A grey word after the model ("Default"). */ tail?: string; /** The pick a card asks about: a ring of ink round it. */ lit?: boolean; only?: (p: ProviderInfo) => boolean; align?: "start" | "end"; /** Rows pinned over the models. */ first?: (close: () => void) => ReactNode; onPick: (pick: BotPick) => void }) {
   const providers = useEngine((s) => s.providers);
   const ref = value ? refOf(value) : undefined;
-  const words = value ? [modelLabel(ref!, providers), value.effort, tail].filter(Boolean).join(", ") : empty;
+  const words = value ? [modelLabel(ref!, providers), value.effort && levelWord(value.effort), tail].filter(Boolean).join(", ") : empty;
   const held = (r: string) => r === ref && Boolean(value?.effort);
   return (
     <Pop
@@ -43,11 +43,12 @@ export function PickChip({ label, value, empty = "Pick a model", mark = true, ta
       bare
       align={align}
       triggerClass="lc-pc"
-      triggerAttrs={lit ? { "data-lit": "" } : undefined}
+      // The whole of it as a tip: in a narrow row a long name is cut, and its grey word isn't drawn (bot-page.css .lc-pf-set).
+      triggerAttrs={{ title: words, "data-lit": lit ? "" : undefined }}
       trigger={
         <>
           {value ? <PickWords pick={value} mark={mark} /> : <span className="lc-pc-e">{empty}</span>}
-          {tail && <span className="lc-pc-e">{tail}</span>}
+          {tail && <span className="lc-pc-e" data-tail>{tail}</span>}
           <I.chevD size={11} />
         </>
       }

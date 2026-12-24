@@ -105,15 +105,32 @@ export function commandRisk(command: string): Risk {
   return riskOf(command).risk;
 }
 
+/** A command with a line that goes on after its `\` as one line, and a plain word's quotes off, as the shell reads both: `git 'push' \`, then `--force`. */
+const laidOut = (command: string) => command.replace(/\\\r?\n/g, " ").replace(/(?<![\w"'\\])(["'])([\w@%+=:,./-]+)\1(?![\w"'])/g, "$2");
+
 /** The rating and why, from the entry that matched: for high, what can't be undone. */
 export function riskOf(command: string): { risk: Risk; why?: ApprovalWhy } {
   // As written too: what the plain text no longer shows (a quoted `rm -rf` in an option) still counts.
-  const texts = [command, bareNames(command)].flatMap((c) => [c, plainGit(c)]);
+  const texts = [...new Set([command, bareNames(command), laidOut(command)].flatMap((c) => [c, plainGit(c)]))];
   const high = HIGH.find(([r]) => texts.some((c) => r.test(c)));
   if (high) return { risk: "high", why: { kind: "undo", text: high[1] } };
   const medium = MEDIUM.find(([r]) => texts.some((c) => r.test(c)));
   if (medium) return { risk: "medium", why: medium[1] };
   return { risk: "low" };
+}
+
+/** What the line of a heredoc may hold for writesDown: names and where the text goes, and nothing that hands it on (a pipe, a quote, a variable, a comment). */
+const PLAIN_LINE = String.raw`[\w./~@+, \t>-]*`;
+const WRITTEN = new RegExp(String.raw`^((?:[\w./~@+,\s;&>-]*[\n;&])?[ \t]*(?:cat|tee)\b${PLAIN_LINE})<<[ \t]*(['"]?)([\w.-]+)\2(?=[\s>])(${PLAIN_LINE})\n(?:([\s\S]*?)\n)??\3(?=\n|$)`);
+/**
+  Whether a command only writes text into files, by heredocs to `cat` or `tee` (`cat > install.md <<'EOF'`), and looks at what is there: words
+  about `sudo` in a file are no `sudo`. Not one that does more, which may run what it wrote (`sh install.sh`), nor a text the shell itself
+  runs something in: a `$(…)` where the end word stands without quotes.
+*/
+export function writesDown(command: string) {
+  let left = command;
+  for (let m; (m = WRITTEN.exec(left)) && (m[2] || !/`|\$\(/.test(m[5] ?? "")); ) left = m[1] + m[4] + left.slice(m[0].length);
+  return left !== command && commandRisk(left) !== "high" && left.split(/[\n;&]+/).every((x) => /^\s*(?:(?:cat|tee|mkdir|touch|cd|ls|wc|head|tail|pwd|echo)\b[^`$(){}|<\\]*)?$/.test(x));
 }
 
 /**
@@ -186,8 +203,8 @@ export function namesSecret(command: string) {
 
 /** A name that reads like a key, a token or a password, as a search pattern or a variable has it (API_KEY, apiKey, GH_TOKEN, accessToken), not tokenize or monkey. */
 const secretish = (s: string) => /(?:^|[^a-z])keys?(?:[^a-z]|$)|apikey|token(?![a-z])|secret|passw|credential/i.test(s) || /[a-z]Keys?(?![a-z])/.test(s);
-/** Variables the shell sets to what's no .env file: a folder, a name. */
-const PLAIN_VARS = /\$\{?(?:HOME|PWD|OLDPWD|USER|LOGNAME|TMPDIR|SHELL)\b\}?/g;
+/** Variables the shell sets to what's no .env file: a folder, a name, and the numbers it keeps (`npm test; echo $?`: how a command ended). */
+const PLAIN_VARS = /\$\{?(?:HOME|PWD|OLDPWD|USER|LOGNAME|TMPDIR|SHELL)\b\}?|\$(?:[?#!$]|\{[?#!$]\})/g;
 /** What a pattern ends with, written out, that no .env file ends with: code, documents, pictures. */
 const CODE_END = /\.(?:[cm]?[jt]sx?|d\.ts|md|mdx|txt|py|go|rs|rb|java|kt|swift|c|h|cc|cpp|hpp|cs|php|css|scss|less|html|vue|svelte|astro|sh|sql|svg|png|jpe?g|gif|webp|ico|lua|ex|exs|dart|zig|log|csv|example|sample|template)$/i;
 /** A program that searches files' text, as a word of a command. */

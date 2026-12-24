@@ -116,10 +116,10 @@ test("What runs out together: a tool's models, but on OpenCode only those of one
   assert.equal(planShares(e.store, bots[1], go, now), null, "no plan of its own to share out");
 });
 
-test("With no plan, a limit's end isn't known: it counts as passed an hour on, and never where a time was said or there is a plan", () => {
+test("A limit whose end nobody said counts as passed an hour on, with a plan as without one, and never where a time was said", () => {
   const at = Date.now();
   const t = (agent: string, until?: number) => ({ agent, updatedAt: at - 3_600_000, limit: until ? { until } : {} });
-  assert.deepEqual([limitPassed(t("@claude.api-x:a"), at), limitPassed(t("@claude.api-x:a"), at - 1), limitPassed(t("@claude.api-x:a", at + 9), at), limitPassed(t("@claude:a"), at)], [true, false, false, false]);
+  for (const agent of ["@claude.api-x:a", "@claude:a", "@codex:gpt-6"]) assert.deepEqual([limitPassed(t(agent), at), limitPassed(t(agent), at - 1), limitPassed(t(agent, at + 9), at)], [true, false, false], agent);
   for (const words of ["API Error: 402 Insufficient balance", "unexpected status 402 Payment Required: x", "You exceeded your current quota, please check"]) assert.equal(outOfCredit(words), true, words);
   for (const words of ["429 Too Many Requests", "Invalid API key", "Service overloaded"]) assert.equal(outOfCredit(words), false, words);
 });
@@ -178,6 +178,9 @@ test("The first page lists every tool a bot could think with, endpoints by their
   assert.equal(wakeRows(many.slice(0, 5), "t0", false).more, 0, "a fold for one row would save nothing");
   const none = wakeTools([{ ...ALL[0], available: false }, { ...ALL[2], available: false }, { ...ALL[3], available: false }], []);
   assert.deepEqual(none.missing.map((t) => t.label), ["Claude Code", "OpenCode"], "an endpoint isn't something to install");
+  // On Windows without Node there is nothing to press for one, so the row says what it needs first.
+  const bare = wakeTools([{ ...ALL[0], available: false, detail: "Claude Code isn't installed. It needs Node.js first, from nodejs.org." }, { ...ALL[2], available: false, install: "npm install -g opencode-ai", detail: "OpenCode isn't installed." }], []);
+  assert.deepEqual(bare.missing.map((t) => t.why), ["Claude Code isn't installed. It needs Node.js first, from nodejs.org.", undefined], "a row with no Install doesn't say why");
   assert.match(wakeWords(none, "this Mac").line, /through Claude Code, Codex, OpenCode or an API endpoint of yours, and none is ready on this Mac/);
   const old = { ...ALL[2], supports: { ...ALL[2].supports, bots: false as const } };
   assert.equal(wakeTools([old], []).here.length, 0);

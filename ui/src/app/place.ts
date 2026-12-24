@@ -96,10 +96,12 @@ export function awayWords(name: string, link: ServerLink | undefined, macAnswers
   if (!link || link.state === "connecting") {
     // The link's own sentence says more than a wait: said as soon as there is one.
     if (waited < AWAY_SAY_MS && !link?.error) return { title: `Connecting to ${name}`, working: true };
+    // Reached over SSH, with no Liner Code running there for a while: on a server with no systemd it stays so until it is started.
+    if (link?.error && waited >= AWAY_SAY_MS) return { title: `${name} isn't answering yet`, line: `${link.error} Start it from Where bots live, or restart it on ${name}.`, working: true };
     return { title: `${name} isn't answering yet`, line: link?.error ?? "Liner Code keeps trying. Everything on this Mac goes on meanwhile.", working: true };
   }
   if (waited < AWAY_SAY_MS) return { title: `Opening ${name}`, working: true };
-  return { title: `Liner Code on ${name} isn't answering`, line: `The link is up, but its engine doesn't answer. Update it from Where bots live, or restart it on ${name}.`, working: false };
+  return { title: `Liner Code on ${name} isn't answering`, line: `The link is up, but its engine doesn't answer. Start it from Where bots live, or restart it on ${name}.`, working: false };
 }
 
 /**

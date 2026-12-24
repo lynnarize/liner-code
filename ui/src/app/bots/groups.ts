@@ -6,7 +6,11 @@
 */
 import type { Bot, BotGroup, BotTask, GroupPlan, GroupRow, Thread } from "../../../../contracts/src/index.ts";
 import { GROUP_BETWEEN_MAX, GROUP_BOTS_MAX, membersOf, rowKey } from "../../../../contracts/src/bots.ts";
+import { afterPartWords, afterWords, ownFirstWords } from "./after-words.ts";
 import { botAsks, botById, jobLine, liveBots, taskWords } from "./words.ts";
+import { LOCALE } from "../lang.ts";
+import { andList } from "../list-words.ts";
+export { afterPartWords, ownFirstWords };
 
 /** The groups the Bots list shows: not the ended ones, whose work stays under Sessions (Undo brings one back). */
 export const liveGroups = (groups: readonly BotGroup[]) => groups.filter((g) => !g.ended);
@@ -57,7 +61,7 @@ export const canStart = (plan: Pick<GroupPlan, "rows" | "started"> | undefined) 
 export const turnBot = (bot: string | undefined, leadId: string) => bot || leadId;
 
 /** A short local time, as "1:05 pm" or "13:05" by the computer's own way of writing it. */
-export const shortTime = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+export const shortTime = (ms: number) => new Date(ms).toLocaleTimeString(LOCALE, { hour: "numeric", minute: "2-digit" });
 
 /**
   How one piece of a group's work stands, in the words its row in the group chat and its line on the plan card say: "Stopped"
@@ -67,7 +71,7 @@ export const shortTime = (ms: number) => new Date(ms).toLocaleTimeString(undefin
 */
 export function groupTaskWords(task: BotTask, thread: Thread | undefined, at: (ms: number) => string = shortTime, bot?: Pick<Bot, "paused">): string {
   if (task.held && (task.state === "working" || task.state === "line")) return "Stopped";
-  if (task.state === "line") return bot?.paused && !task.helper ? "Paused by you" : task.after?.trim() || "In line";
+  if (task.state === "line") return bot?.paused && !task.helper ? "Paused by you" : afterWords(task.after) || "In line";
   if (task.state === "stopped" && task.stoppedBy === "helper") return "A helper does it instead";
   if (task.state === "stopped" && task.stoppedBy === "out") return "Left the group";
   const w = taskWords(task, thread, at);
@@ -126,8 +130,6 @@ export function againOn(task: BotTask | undefined, g: (Pick<BotGroup, "leadId" |
   return g.state === "held" ? { off: AGAIN_HELD } : {};
 }
 
-/** What a piece whose row waits for another row's work waits for, as the engine says it (bot-groups.ts afterPart): no name, the helper's. */
-export const afterPartWords = (title: string, name?: string) => `After “${title}”, ${name ? `${name}'s` : "the helper's"} part`;
 /**
   What a row of a plan that waits for Start will wait for: the work of the row it waits for (GroupRow.after), by its title and
   whose part it is. Nothing for a row with no work, or a wait on a row left out or with no work, as the engine starts those at once.
@@ -155,8 +157,6 @@ export function waitsIn(g: Pick<BotGroup, "id" | "plan">, tasks: readonly BotTas
   });
 }
 
-/** What a bot's piece will wait for before Start, as the engine says it after: its own job comes first. */
-export const ownFirstWords = (title: string) => `After “${title}”, its own job`;
 /** The work of its own job (asked in its own chat, not by a group) that a bot's group work would wait behind: the last of it going or in line. */
 export function ownFirst(botId: string | undefined, tasks: readonly BotTask[]): string | undefined {
   if (!botId) return undefined;
@@ -168,7 +168,7 @@ export function ownFirst(botId: string | undefined, tasks: readonly BotTask[]): 
 export const heldWords = (g: Pick<BotGroup, "heldBy">) => (g.heldBy === "count" ? `Stopped after ${GROUP_BETWEEN_MAX} messages between bots` : "Stopped by you");
 
 /** "Keel", "Keel and Quill", "Keel, Quill and Gull". */
-export const joinNames = (names: readonly string[]) => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
+export const joinNames = andList;
 /** Who does a piece of the group's work, by name: "Helper" for the helper's. */
 const doer = (t: BotTask, bots: readonly Bot[]) => (t.helper ? "Helper" : (botById(bots, t.botId)?.name ?? "A bot"));
 const named = (list: readonly BotTask[], bots: readonly Bot[]) => joinNames([...new Set(list.map((t) => doer(t, bots)))]);

@@ -385,6 +385,12 @@
 }
 
 /* The catch: a row at the head of the message box, whose edge goes amber while it waits, as an ask's does. */
+.lc-vcatch,
+.lc-vgate {
+  /* The button that keeps the key is ink, over the box and in the question before any other box: red is Send's. */
+  --lc-act: var(--l-ink);
+  --lc-act-ink: var(--lc-paper);
+}
 .lc-vcatch {
   display: flex;
   flex-wrap: wrap;

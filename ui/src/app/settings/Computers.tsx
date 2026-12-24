@@ -26,7 +26,8 @@ import { thereOnly } from "../bots/server-page";
 import { rpc, useEngine } from "../engine";
 import { AWAKE_MS, clockAt, useEvery } from "../mirror";
 import { I, StateMark } from "../icons";
-import { accessOf, ago, plural } from "../model";
+import { accessOf, agoSaid, plural } from "../model";
+import { andList as listed } from "../list-words";
 import * as os from "../os";
 import { copyText, NamedSwitch, Pop, Row as MenuRow, saidCopied, Tag, Unfold, UnfoldRows } from "../ui";
 import { Choice } from "./LinerMcp";
@@ -54,8 +55,7 @@ export { factsLine };
 export function stateLine(seenAt: number | undefined, now: number) {
   if (seenAt && now - seenAt < AWAKE_MS) return "Awake";
   if (!seenAt) return "Asleep · not heard from yet";
-  const when = ago(seenAt, now);
-  return `Asleep · last seen ${/^\d+[mh]$/.test(when) ? `${when} ago` : when}`;
+  return `Asleep · last seen ${agoSaid(seenAt, now, "now")}`;
 }
 
 
@@ -415,8 +415,6 @@ const Said = ({ t, n, n2 }: { t: ReactNode; n: ReactNode; n2?: ReactNode }) => (
   </span>
 );
 
-/** Names in a sentence: "A", "A and B", "A, B and C". */
-const listed = (names: string[]) => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 /** Said with Forget, the first time and once it's done: what a computer could still have a copy of, and that only you can revoke it. */
 const REVOKE = "Forget stops it fetching them again. If you think that computer was misused, revoke these at each provider too.";
 /** A key used from two places within this long is still news on the row. */

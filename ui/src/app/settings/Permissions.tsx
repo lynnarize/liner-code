@@ -41,7 +41,7 @@ function PermissionMatrix({ rules, onSave }: { rules: { kind: "command" | "path"
             return (
               <div key={key} className="lc-mem-row">
                 <span className="lc-mono">
-                  <b>{r.action.toUpperCase()}</b> · {r.kind}: {r.pattern}
+                  <b>{r.action === "deny" ? "DENY" : r.action === "ask" ? "ASK" : "ALLOW"}</b> · {r.kind === "path" ? "path" : "command"}: {r.pattern}
                 </span>
                 {/* The first press asks, as a project's Remove does; the second click of a double-click is held back. */}
                 <button

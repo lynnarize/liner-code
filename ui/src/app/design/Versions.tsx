@@ -19,9 +19,10 @@ import { I } from "../icons";
 import { Over, PaneButton, PaneNote, PaneRowIn, PaneSection } from "../Pane";
 import * as os from "../os";
 import { design, getDesign, onCanvasEvent, useDesign } from "./store";
+import { LOCALE } from "../lang.ts";
 import "./build.css";
 
-const when = (at: number) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const when = (at: number) => new Date(at).toLocaleTimeString(LOCALE, { hour: "numeric", minute: "2-digit" });
 
 
 /**

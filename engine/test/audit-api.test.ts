@@ -35,13 +35,13 @@ const until = async (ok: () => boolean, ms = 8000) => {
   }
 };
 
-/** The API over a real store, with a Runtime that runs nothing unless a test swaps in its own send. */
-async function apiFor(path: string, git = false) {
+/** The API over a real store, with a Runtime that runs nothing unless a test swaps in its own send. `more`: what its environment has besides. */
+async function apiFor(path: string, git = false, more: NodeJS.ProcessEnv = {}) {
   const { createApi } = await import("../src/api.ts");
   const { Runtime } = await import("../src/runtime.ts");
   const store = new Store(temp("home"));
   store.putProject({ id: "p", name: "p", path, git, createdAt: 1 });
-  const env = { PATH, HOME: store.home };
+  const env = { PATH, HOME: store.home, ...more };
   const runtime = new Runtime(store, env);
   const api = createApi(store, runtime, env, { routines: { routines: [], recent: [] }, terms: {}, logs: {}, proxies: {} } as never);
   const call = <T>(m: string, p: unknown) => api.call(m, p) as Promise<T>;
@@ -149,6 +149,81 @@ test("git.commit: a file made in one turn and gone by the next doesn't stop the 
   const r = await call<{ sha: string }>("git.commit", { threadId: "th_a", message: "work" });
   assert.ok(r.sha);
   assert.equal(execFileSync("git", ["show", "--format=", "--name-only", "HEAD"], { cwd: dir, encoding: "utf8" }).trim().split("\n").sort().join(","), "a.txt,kept.txt");
+});
+
+for (const [known, author] of [
+  [{}, "Liner Code <bots@liner.local>"],
+  [{ name: "Ada" }, "Ada <bots@liner.local>"],
+  [{ name: "Ada", email: "ada@example.com" }, "Ada <ada@example.com>"],
+] as const)
+  test(`git.commit: where git knows ${"email" in known ? "a name and email they sign it" : "name" in known ? "a name and no email the name is kept" : "no name and no email, as on a new server, it is signed as Liner Code"}, and Pull with a rebase writes it again`, async () => {
+    const { dir, git } = repo();
+    git("config", "--unset", "user.name");
+    git("config", "--unset", "user.email");
+    // None made up from the computer's own name either: git on a server whose hostname has no domain refuses in the same way.
+    const file = join(temp("nobody"), "gitconfig");
+    writeFileSync(file, ["[user]", "\tuseConfigOnly = true", ...Object.entries(known).map(([k, v]) => `\t${k} = ${v}`), ""].join("\n"));
+    const { store, call } = await apiFor(dir, true, { GIT_CONFIG_SYSTEM: file });
+    store.putThread(thread("th_a"));
+    // A remote that has a commit of its own by then.
+    const bare = temp("bare");
+    const other = join(temp("other"), "copy");
+    const T = ["-c", "user.name=T", "-c", "user.email=t@example.com"];
+    execFileSync("git", ["clone", "-q", "--bare", dir, bare]);
+    execFileSync("git", ["clone", "-q", bare, other]);
+    writeFileSync(join(other, "theirs.txt"), "theirs\n");
+    for (const a of [["add", "-A"], [...T, "commit", "-q", "-m", "theirs"], ["push", "-q"]]) execFileSync("git", a, { cwd: other, stdio: "ignore" });
+    git("remote", "add", "origin", bare);
+    git("fetch", "-q");
+    git("branch", "-u", "origin/main");
+    writeFileSync(join(dir, "a.txt"), "changed\n");
+    store.putItem("th_a", { kind: "checkpoint", id: "c1", turn: 1, at: 1, files: [{ path: "a.txt", status: "modified", added: 1, removed: 1 }] });
+    await call("git.commit", { threadId: "th_a", message: "work" });
+    const signed = () => execFileSync("git", ["log", "-1", "--format=%s|%an <%ae>|%cn <%ce>"], { cwd: dir, encoding: "utf8" }).trim();
+    assert.equal(signed(), `work|${author}|${author}`);
+    assert.equal((await call<{ pulled: boolean }>("git.sync", { projectId: "p", rebase: true })).pulled, true);
+    assert.equal(signed(), `work|${author}|${author}`);
+    assert.equal(readFileSync(join(dir, "theirs.txt"), "utf8"), "theirs\n");
+  });
+
+test("Where git knows who writes a change and not who commits it, or the other way, only the missing one is filled in", async () => {
+  const { signerOf } = await import("../src/land.ts");
+  const { dir, git } = repo();
+  git("config", "--unset", "user.name");
+  git("config", "--unset", "user.email");
+  const file = join(temp("half"), "gitconfig");
+  const env = { PATH, HOME: temp("nobody"), GIT_CONFIG_SYSTEM: file };
+  const known = (words: string) => (writeFileSync(file, `[user]\n\tuseConfigOnly = true\n${words}`), signerOf(dir, env));
+  assert.deepEqual(await known("[committer]\n\tname = Ada\n\temail = ada@example.com\n"), { GIT_AUTHOR_NAME: "Liner Code", GIT_AUTHOR_EMAIL: "bots@liner.local" });
+  // The name is git's own to say, and it does: only the address is given to it.
+  const half = await known("[author]\n\tname = Ada\n");
+  assert.deepEqual(half, { GIT_AUTHOR_EMAIL: "bots@liner.local", GIT_COMMITTER_NAME: "Liner Code", GIT_COMMITTER_EMAIL: "bots@liner.local" });
+  assert.match(execFileSync("git", ["var", "GIT_AUTHOR_IDENT"], { cwd: dir, env: { ...env, ...half }, encoding: "utf8" }), /^Ada <bots@liner\.local> /);
+  assert.deepEqual(await known("[author]\n\tname = Ada\n\temail = ada@example.com\n[committer]\n\tname = Bo\n\temail = bo@example.com\n"), {});
+});
+
+test("git.commit: with a hook and no name set, the hook runs as at any commit, and one that says no is why it failed", async () => {
+  const { dir, git } = repo();
+  git("config", "--unset", "user.name");
+  git("config", "--unset", "user.email");
+  const file = join(temp("nobody"), "gitconfig");
+  writeFileSync(file, "[user]\n\tuseConfigOnly = true\n");
+  const { store, call } = await apiFor(dir, true, { GIT_CONFIG_SYSTEM: file });
+  store.putThread(thread("th_a"));
+  writeFileSync(join(dir, "a.txt"), "changed\n");
+  store.putItem("th_a", { kind: "checkpoint", id: "c1", turn: 1, at: 1, files: [{ path: "a.txt", status: "modified", added: 1, removed: 1 }] });
+  const hook = join(dir, ".git", "hooks", "pre-commit");
+  mkdirSync(join(dir, ".git", "hooks"), { recursive: true });
+  writeFileSync(hook, "#!/bin/sh\necho \"no: $GIT_AUTHOR_NAME\" >&2\nexit 1\n", { mode: 0o755 });
+  await assert.rejects(call("git.commit", { threadId: "th_a", message: "work" }), /no: Liner Code/);
+  writeFileSync(hook, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  await call("git.commit", { threadId: "th_a", message: "work" });
+  // Signing that can't work here is git's to say, in its own words: nothing is signed or left unsigned behind the person's back.
+  git("config", "commit.gpgsign", "true");
+  git("config", "gpg.program", "/usr/bin/false");
+  writeFileSync(join(dir, "a.txt"), "again\n");
+  store.putItem("th_a", { kind: "checkpoint", id: "c2", turn: 2, at: 2, files: [{ path: "a.txt", status: "modified", added: 1, removed: 1 }] });
+  await assert.rejects(call("git.commit", { threadId: "th_a", message: "signed" }), /failed to sign/);
 });
 
 test("git.commit: a tracked file an agent removed with git rm still goes in", async () => {

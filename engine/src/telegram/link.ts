@@ -35,6 +35,8 @@ export type KeptLink = {
   /** The next thing to ask for, and when Telegram last brought anything, by its own clock (Poll asks without an offset after a quiet week). */
   offset: number;
   heard?: number;
+  /** When a poll last worked, by Telegram's clock: with more than a day between two, some of what was written meanwhile is gone there. Saved every few minutes. */
+  worked?: number;
   /** Secretary Mode as Telegram last said it. */
   secretary: boolean;
   owner?: { id: number; name: string };
@@ -128,13 +130,13 @@ export type Trouble = NonNullable<BotTelegram["trouble"]>;
 export const TROUBLE: Record<Trouble["why"], string> = {
   token: "Telegram doesn't take this bot's token any more. Get a new one from @BotFather and paste it here.",
   taken: "Another program reads this bot's messages, so none come here. Stop it there, or make a new bot in @BotFather.",
-  net: "Telegram can't be reached now. Liner keeps trying, and what customers write meanwhile comes in then.",
+  net: "Telegram can't be reached now. Liner keeps trying. What customers write meanwhile waits at Telegram for one day.",
   key: "The token can't be read from Vault. Open Settings › Vault, or paste a new token here.",
-  disk: "Liner Code can't save what customers write on this computer. Make sure its folder can be written to: their messages wait at Telegram and come in then.",
+  disk: "Liner Code can't save what customers write on this computer. Make sure its folder can be written to: their messages wait at Telegram for one day.",
 };
 
 /** What is said when it can't be saved here: a full disk is the one the person can do something about at once. */
-export const diskTrouble = (e: unknown) => ((e instanceof DiskError ? e : new DiskError(e)).full ? "Your disk is full, so what customers write can't be kept. Free some space: their messages wait at Telegram and come in then." : TROUBLE.disk);
+export const diskTrouble = (e: unknown) => ((e instanceof DiskError ? e : new DiskError(e)).full ? "Your disk is full, so what customers write can't be kept. Free some space: their messages wait at Telegram for one day." : TROUBLE.disk);
 
 /**
   How long after the last thing that came the offset is still good. Telegram counts on by one, but picks a number at random once a week

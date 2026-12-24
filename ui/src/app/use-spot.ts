@@ -26,11 +26,11 @@ const FRAMES = 90;
 
 /**
   Takes the chat to the message asked for, once its timeline is in (`loaded`), and marks it for a moment. `open`: what must open
-  first for the message to be drawn. It is there at once, never on a long ride past the messages between: turns far from the view
+  first for the message to be drawn, given which it is. It is there at once, never on a long ride past the messages between: turns far from the view
   have only a guessed height until they are near it (surfaces.css, content-visibility), so the place is set again each frame
   until it holds. Your own scroll, key or press ends that.
 */
-export function useSpot(threadId: string, scroller: RefObject<HTMLElement | null>, loaded: boolean, open?: () => void) {
+export function useSpot(threadId: string, scroller: RefObject<HTMLElement | null>, loaded: boolean, open?: (itemId: string) => void) {
   const [asked, setAsked] = useState(() => spotWaits(threadId));
   useEffect(() => {
     const look = () => setAsked((was) => spotWaits(threadId) ?? was);
@@ -44,7 +44,7 @@ export function useSpot(threadId: string, scroller: RefObject<HTMLElement | null
     const items = getState().items[threadId] ?? [];
     // Rewound or deleted since it was found: the chat opens as it does.
     if (!items.some((x) => x.id === asked.itemId)) return;
-    open?.();
+    open?.(asked.itemId);
     let frame = 0;
     let timer = 0;
     let marked: HTMLElement | null = null;

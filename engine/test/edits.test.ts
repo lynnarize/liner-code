@@ -251,6 +251,42 @@ test("edits: another session's turn still running in the same folder, and anothe
   }
 });
 
+test("edits: only sessions that did something since this one's last turn are read to say who changed a file", async () => {
+  let s!: Awaited<ReturnType<typeof setup>>;
+  const f = fake((text) => {
+    const at = /^write (\S+)$/.exec(text);
+    // Each its own words, or one that goes as another comes reads as renamed.
+    if (at) writeFileSync(join(s.dir, at[1]), `${at[1]} in a few words of its own\n`.repeat(3));
+  });
+  try {
+    s = await setup();
+    const beside = async (title: string, file: string) => {
+      const x = await s.call<Thread>("thread.create", { projectId: "p", agent: "@claude:claude-opus-5-5", review: false, worktree: false, title });
+      s.store.patchThread(x.id, { title });
+      await s.call("thread.send", { id: x.id, text: `write ${file}` });
+      await until(() => !s.runtime.isRunning(x.id) && s.store.timeline(x.id).some((i) => i.kind === "checkpoint"), `${title} did its turn`);
+      return x.id;
+    };
+    const old = await beside("Old work", "old.ts");
+    const undone = await beside("Undone work", "undone.ts");
+    await tick(20);
+    await s.turn("first", 1);
+    await tick(20);
+    // One works after this session's turn, and an old one's turn is undone; the other old one is left as it was.
+    const now = await beside("New work", "new.ts");
+    await s.call("checkpoint.revert", { threadId: undone, itemId: s.store.timeline(undone).findLast((x) => x.kind === "checkpoint")!.id });
+    const read: string[] = [];
+    const peek = s.store.peek.bind(s.store);
+    s.store.peek = ((id: string, ...rest: never[]) => (read.push(id), (peek as (id: string, ...r: never[]) => never)(id, ...rest))) as typeof s.store.peek;
+    await s.turn("second", 2);
+    assert.deepEqual(s.lastUser().edits?.map((e) => `${e.path}:${e.by}:${e.title}`).sort(), ["new.ts:session:New work", "undone.ts:session:Undone work"]);
+    assert.deepEqual([...new Set(read)].sort(), [now, undone].sort(), "the one nothing happened in isn't read");
+    assert.ok(!read.includes(old));
+  } finally {
+    f.restore();
+  }
+});
+
 /**
   Git on PATH for this file's own calls (edits.ts runs git from process.env): each call is logged, and the note's list of the
   session's refs waits eight seconds while the file `slowFile` is there. Everything else goes to the real git.

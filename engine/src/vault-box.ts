@@ -3,7 +3,9 @@
   too, so a program that can write in Liner Code's folder can't give a project a secret by editing the file. Sealed with AES-256-GCM
   under a key of its own that is never in the file:
   - in the app, the key is made once by the desktop shell, kept in the app's keys.json sealed by the system's keychain
-    (desktop/src/keys.ts), and handed to the engine on its stdin with the API keys. So the file is as strong as those.
+    (desktop/src/keys.ts), and handed to the engine on its stdin with the API keys. So the file is as strong as those. While there
+    is no file the shell hands none (`fresh`), so an empty Vault never has the keychain ask for a password: the first save asks the
+    shell for it (ready), and nothing is written before the shell has said it is kept, or the next launch couldn't open it.
   - in an engine run from source, with no shell and no keychain, the key is a file beside it (vault.key, 0600). That keeps values
     out of a stray copy of vault.json, and nothing more: what can read one can read the other. Settings says so.
 
@@ -15,8 +17,14 @@ import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readF
 import { join } from "node:path";
 import type { VaultKeeper } from "../../contracts/src/vault.ts";
 
-/** What the shell says of the key as the engine starts (stdin): the key itself, or why there is none. */
-export type HandedKey = { key?: string; why?: string };
+/** What the shell says of the key as the engine starts (stdin): the key itself, why there is none, or that nothing here was ever sealed, so it wasn't asked for. */
+export type HandedKey = { key?: string; why?: string; fresh?: true };
+/** Nothing can be written yet: the key has to be kept first (Box.ready), and then the same is done again. */
+export class NotKept extends Error {
+  constructor() {
+    super("Vault's key isn't kept yet, so nothing was saved. Try again.");
+  }
+}
 /** Bound to the sealed piece, so one made for something else under the same key doesn't open here. */
 const FOR = Buffer.from("liner-vault-1");
 
@@ -39,9 +47,12 @@ export class Box {
   why: string | undefined;
   locked = false;
   private key: Buffer | undefined;
+  /** Asks the shell for the key, while it was never needed; and that asking, once however many wait. */
+  private keep: (() => Promise<HandedKey>) | undefined;
+  private keeping: Promise<void> | undefined;
 
-  /** `handed`: the shell's word on the key; none for an engine with no shell, which keeps a key file. `off`: no Vault here, and why. */
-  constructor(home: string, handed?: HandedKey, off?: string) {
+  /** `handed`: the shell's word on the key; none for an engine with no shell, which keeps a key file. `off`: no Vault here, and why. `keep`: asks the shell for the key it hasn't handed. */
+  constructor(home: string, handed?: HandedKey, off?: string, keep?: () => Promise<HandedKey>) {
     const dir = join(home, "vault");
     this.file = join(dir, "vault.json");
     if (off) {
@@ -51,7 +62,15 @@ export class Box {
     try {
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       if (process.platform !== "win32") chmodSync(dir, 0o700);
-      if (handed) {
+      if (handed?.fresh) {
+        this.keep = keep;
+        this.keeper = "keychain";
+        // The shell saw no file, and here is one: it is another's to open, and never written over.
+        if (existsSync(this.file)) {
+          this.locked = true;
+          this.why = "Vault's file is there, but its key wasn't asked for as Liner Code opened. Quit and open Liner Code again.";
+        }
+      } else if (handed) {
         const key = Buffer.from(handed.key ?? "", "base64");
         if (key.length !== 32) {
           this.why = handed.why ?? "This computer can't encrypt the values, so nothing is kept.";
@@ -107,9 +126,21 @@ export class Box {
     }
   }
 
+  /** The key kept, asked of the shell where none was needed before. Fails with why where it can't be, and a later try asks again. */
+  ready(): Promise<void> {
+    if (this.key || !this.keep || this.locked) return Promise.resolve();
+    return (this.keeping ??= this.keep()
+      .then((said) => {
+        const key = Buffer.from(said.key ?? "", "base64");
+        if (key.length !== 32) throw new Error(said.why ?? "This computer can't encrypt the values, so nothing is kept.");
+        this.key = key;
+      })
+      .finally(() => (this.keeping = undefined)));
+  }
+
   write(what: unknown) {
-    if (!this.key) throw new Error(this.why ?? "Vault can't save here.");
     if (this.locked) throw new Error(this.why);
+    if (!this.key) throw this.keep ? new NotKept() : new Error(this.why ?? "Vault can't save here.");
     const iv = randomBytes(12);
     const c = createCipheriv("aes-256-gcm", this.key, iv, { authTagLength: 16 });
     c.setAAD(FOR);

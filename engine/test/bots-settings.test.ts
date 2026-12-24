@@ -13,6 +13,7 @@ import { dirname, join } from "node:path";
 import type { Bot, BotFile, BotFileDoc, BotMemory, BotSkill, FoundSkills, ImportedBot, ImportReview, Item, Recalled } from "../../contracts/src/index.ts";
 import { betweenMax, checkBotDefaults, mayMessage, maySuggest } from "../../contracts/src/index.ts";
 import { AgentTools, type McpResult } from "../src/agent-tools.ts";
+import { APP_TOOL_NAMES } from "../src/bot-app-tools.ts";
 import { KIT_TOOLS, LESS_ENV, lessFor } from "../src/bot-kit-tools.ts";
 import { lookUp, recalledWords } from "../src/bot-recall.ts";
 import { chatSoul } from "../src/bot-words.ts";
@@ -124,10 +125,14 @@ test("With messages between bots switched off none is sent, one still on its way
 
 test("A bot isn't offered what its settings switched off, may suggest new bots only when it is the main one or you said so, and never gets the main bot's other tools", async () => {
   assert.deepEqual([maySuggest({}), maySuggest({ main: true }), maySuggest({ suggests: true }), maySuggest({ main: true, suggests: false })], [false, true, true, false]);
+  // The person's apps are offered only while there is an account to reach them by (apps-bots.test.ts), so with none, or where nobody says, all three are left out.
+  const apps = ["app_connect", "app_find", "app_use"];
+  assert.deepEqual(APP_TOOL_NAMES.slice().sort(), apps);
   // What keeps an answer for customers is only for a bot that answers some on Telegram, or was made to.
-  assert.deepEqual(lessFor({ main: true }, undefined), ["bot_answer"]);
-  assert.deepEqual(lessFor({ main: true, telegramAsk: true }, undefined), []);
-  assert.deepEqual(lessFor({ suggests: true, looksUp: false, skillOffers: false }, { message: "none" }).sort(), ["bot_answer", "bot_message", "bot_name", "bot_projects", "bot_recall", "bot_suggest"]);
+  assert.deepEqual(lessFor({ main: true }, undefined).sort(), [...apps, "bot_answer"]);
+  assert.deepEqual(lessFor({ main: true }, undefined, true), ["bot_answer"]);
+  assert.deepEqual(lessFor({ main: true, telegramAsk: true }, undefined, true), []);
+  assert.deepEqual(lessFor({ suggests: true, looksUp: false, skillOffers: false }, { message: "none" }, true).sort(), ["bot_answer", "bot_message", "bot_name", "bot_projects", "bot_recall", "bot_suggest"]);
   const f = fake();
   try {
     const e = boot();
@@ -141,7 +146,7 @@ test("A bot isn't offered what its settings switched off, may suggest new bots o
     const v = e.store.bot(b.id).version;
     await e.call("bots.update", { id: b.id, suggests: true, looksUp: false });
     assert.equal(e.store.bot(b.id).version, v + 1, "its next turn opens knowing it");
-    assert.deepEqual([env()[BOT_ENV], env()[LESS_ENV]], ["main", "bot_name,bot_projects,bot_recall,bot_answer"]);
+    assert.deepEqual([env()[BOT_ENV], env()[LESS_ENV]], ["main", "app_find,app_use,app_connect,bot_name,bot_projects,bot_recall,bot_answer"]);
     // What its server really lists, asked of it as an agent tool asks.
     const child = spawn(process.execPath, [script("mcp")], { env: { ...process.env, ...env() }, stdio: ["pipe", "pipe", "ignore"] });
     const out = await new Promise<string>((ok) => {
@@ -152,7 +157,7 @@ test("A bot isn't offered what its settings switched off, may suggest new bots o
     child.kill();
     const names = (JSON.parse(out) as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name);
     assert.ok(names.includes("bot_propose") && names.includes("bot_work"));
-    assert.deepEqual(names.filter((n) => ["bot_name", "bot_projects", "bot_recall"].includes(n)), []);
+    assert.deepEqual(names.filter((n) => ["bot_name", "bot_projects", "bot_recall", ...apps].includes(n)), []);
     assert.equal((await e.bots.call(b.threadId, "bot_propose", { bots: [{ name: "Quill", job: "Writes." }] })).isError, undefined);
     assert.ok(!e.store.bots.some((x) => x.name === "Quill"), "suggesting makes none");
     assert.match(said(await e.bots.call(b.threadId, "bot_name", { name: "Max" })), /only for the person's main bot/);

@@ -12,6 +12,8 @@
                    key made for this run: sent on to Liner Code's site with the voucher (promo.ts)
   - POST /wake/<id>  a bot's wait ended by a command on this computer (bot-wakes.ts): the wait's own key, from its 0600 file, in
                    x-liner-wake, stands in for the app's token; it wakes that one wait once, and nothing else
+  - GET  /apps/signed-in  the person's browser, back from signing in to Composio (apps-composio/account.ts): no token, as a browser
+                   opens it. It answers only while a sign-in waits, to that sign-in's own word, once, with one plain page
   - ANY  /remote/<server id>/…  the window reaching one of the Mac's servers (servers.ts): with the app's token, passed on
                    through that server's tunnel with the server's own token in its place, only to servers in the Mac's list
   - GET  /*        the built app, when there is one
@@ -45,6 +47,8 @@ type Dsh = (token: string, rest: string, search: string, req: IncomingMessage, r
 type Promo = (rest: string, req: IncomingMessage, res: ServerResponse) => Promise<void>;
 /** A bot's waits (bot-wakes.ts): whether a key may wake a wait, as an HTTP status, asked before the body is read; then the wake. */
 type Wake = { knows(id: string, key: string): number; woke(id: string, said: string): number };
+/** The browser back from a sign-in at Composio: the page to show, or nothing while none waits. */
+type SignedIn = (q: URLSearchParams) => Promise<{ status: number; headers: Record<string, string>; html: string } | undefined>;
 /** The most a wait's command may send. */
 const WAKE_BYTES = 4096;
 /**
@@ -57,19 +61,34 @@ const SOCKET_HOST = /^(?:127\.0\.0\.1|localhost)(?::\d{1,5})?$/;
 
 /** How long the stream gathers lines before one write to each app: a token streamed is an event, and twenty sessions streaming are a thousand a second. */
 export const BATCH_MS = 16;
-/** What may wait unread for one app before it's let go: one that stopped reading (a frozen window) reconnects to a fresh snapshot instead of filling the engine's memory. */
+/**
+  What may wait unread for one app before it's let go: one that stopped reading (a frozen window) reconnects to a fresh snapshot
+  instead of filling the engine's memory. One big piece on its way (its own first snapshot) isn't counted against it.
+*/
 export const BEHIND_BYTES = 4 * 1024 * 1024;
 /** The most a panel check's report (twenty errors and blocked hosts kept) or one of its bridge calls may send: room for a storage.set of a panel's whole 1 MB (addons.ts STORAGE_MAX). */
 const CHECK_BYTES = 2 * 1024 * 1024;
 
 /** `alone`: the last app's event stream closed, so no window is open to let go of what it watched (a reload never says off). */
-export function startServer(o: { store: Store; api: Api; snapshot: () => Promise<Snapshot>; token: string; port: number; ui?: string; hooks?: Hooks; surface?: Surface; outside?: Outside; /** Whether a key is one of ours, asked before a call's body is read: a caller without one isn't worth 64 MB of reading. Unset: the call itself says. */ knows?: { surface(key: string): boolean; outside(key: string): boolean }; check?: Check; dsh?: Dsh; promo?: Promo; wake?: Wake; alone?: () => void; /** A server's engine: the socket path it answers on too (server-mode.ts serverSocket, its folder 0700 and emptied already). */ socket?: string; /** The Mac's servers, reached at /remote/<id>/… (servers.ts). */ remote?: Remote }) {
+export function startServer(o: { store: Store; api: Api; snapshot: () => Promise<Snapshot>; token: string; port: number; ui?: string; hooks?: Hooks; surface?: Surface; outside?: Outside; /** Whether a key is one of ours, asked before a call's body is read: a caller without one isn't worth 64 MB of reading. Unset: the call itself says. */ knows?: { surface(key: string): boolean; outside(key: string): boolean }; check?: Check; dsh?: Dsh; promo?: Promo; wake?: Wake; signedIn?: SignedIn; alone?: () => void; /** A server's engine: the socket path it answers on too (server-mode.ts serverSocket, its folder 0700 and emptied already). */ socket?: string; /** The Mac's servers, reached at /remote/<id>/… (servers.ts). */ remote?: Remote }) {
   const { store, api, token } = o;
   const clients = new Set<ServerResponse>();
   /** Clients whose snapshot is being taken: what's sent meanwhile waits, numbered, until it's written. */
   const waiting = new Map<ServerResponse, { seq: number; line: string }[]>();
   /** Lines for each app since the last write, each whole and numbered as it was made, sent together every BATCH_MS. Gathered, never merged. */
   const out = new Map<ServerResponse, string[]>();
+  /**
+    The size of one piece on its way to an app that is big by itself (the first snapshot, a long session's items): the engine made it,
+    so it isn't what the app is behind by until it has left. One at a time, so an app that never reads is still let go.
+  */
+  const whole = new Map<ServerResponse, number>();
+  const put = (res: ServerResponse, text: string) => {
+    const size = Buffer.byteLength(text);
+    if (size < BEHIND_BYTES / 4 || whole.has(res)) return void res.write(text);
+    whole.set(res, size);
+    // As bytes: a socket counts what waits in it by a string's letters, which are fewer than its bytes.
+    res.write(Buffer.from(text), () => whole.delete(res));
+  };
   let batch: NodeJS.Timeout | undefined;
   const flush = () => {
     clearTimeout(batch);
@@ -78,11 +97,11 @@ export function startServer(o: { store: Store; api: Api; snapshot: () => Promise
       out.delete(res);
       if (res.destroyed) continue;
       // An app that has stopped reading: let go, so it comes back to a snapshot rather than the engine holding all it missed.
-      if (res.writableLength > BEHIND_BYTES) {
+      if (res.writableLength - (whole.get(res) ?? 0) > BEHIND_BYTES) {
         res.destroy();
         continue;
       }
-      res.write(lines.join(""));
+      put(res, lines.join(""));
     }
   };
   store.on((e: EngineEvent) => {
@@ -162,6 +181,7 @@ export function startServer(o: { store: Store; api: Api; snapshot: () => Promise
           const was = clients.delete(res);
           waiting.delete(res);
           out.delete(res);
+          whole.delete(res);
           // Once, as the last one goes: with two windows, one reloading keeps its count until both have closed.
           if (was && clients.size === 0) o.alone?.();
         };
@@ -174,7 +194,7 @@ export function startServer(o: { store: Store; api: Api; snapshot: () => Promise
           return void res.end();
         }
         if (res.destroyed) return drop();
-        res.write(`${JSON.stringify({ type: "hello", snapshot })}\n`);
+        put(res, `${JSON.stringify({ type: "hello", snapshot })}\n`);
         for (const x of waiting.get(res) ?? []) if (x.seq > (snapshot.seq ?? 0)) res.write(x.line);
         waiting.delete(res);
         // A heartbeat keeps the stream open and lets the app notice a dead engine.
@@ -275,6 +295,12 @@ export function startServer(o: { store: Store; api: Api; snapshot: () => Promise
         chunks.push(c as Buffer);
       }
       return void res.writeHead(o.wake.woke(wake[1], Buffer.concat(chunks).toString("utf8"))).end();
+    }
+    // Back from Composio's sign-in, in the person's browser. Never on a server's socket, whose browser isn't theirs.
+    if (url.pathname === "/apps/signed-in") {
+      const page = req.method === "GET" && !socket ? await o.signedIn?.(url.searchParams) : undefined;
+      if (!page) return void res.writeHead(404, { "cache-control": "no-store" }).end("Not found");
+      return void res.writeHead(page.status, page.headers).end(page.html);
     }
     const hook = /^\/hooks\/r\/([\w-]+)$/.exec(url.pathname);
     if (hook && req.method === "POST" && o.hooks) {

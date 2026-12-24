@@ -4,6 +4,8 @@
 */
 import type { Bot, ProviderInfo, Thread } from "../../../contracts/src/index.ts";
 import { splitModel } from "../../../contracts/src/index.ts";
+import { locale } from "./lang.ts";
+import { andList } from "./list-words.ts";
 
 export type StopCard =
   | { kind: "offline"; /** The line is back, and what waited is about to go. */ back: boolean; /** Settings says cut work stays where it stopped. */ stays?: true; /** Something waits here for the line, so it can be sent anyway. */ held?: true }
@@ -66,8 +68,8 @@ export function stopCardOf(o: { thread: Pick<Thread, "status" | "problem" | "rem
 /** A moment as the card says it: "10:46", and on another day the day too, so an old one never reads as today's. */
 export function whenWords(at: number, now = Date.now()): string {
   const d = new Date(at);
-  const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  return d.toDateString() === new Date(now).toDateString() ? time : `${time} on ${d.toLocaleDateString("en-GB", { day: "numeric", month: "long" })}`;
+  const time = d.toLocaleTimeString(locale("en-GB"), { hour: "2-digit", minute: "2-digit" });
+  return d.toDateString() === new Date(now).toDateString() ? time : `${time} on ${d.toLocaleDateString(locale("en-GB"), { day: "numeric", month: "long" })}`;
 }
 
 /** The sessions stopped by the same tool's refused sign-in, and the bots they are: each stands where that refusal left it, in the bot's chat or in work of its. Not a paused bot's, nor `but`'s own. */
@@ -89,7 +91,7 @@ export function alsoOut(provider: string, but: Pick<Thread, "id" | "bot" | "work
 export function alsoWords(names: readonly string[]): string {
   if (!names.length) return "";
   const shown = names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} more bots`] : names;
-  return `${shown.length < 2 ? shown[0] : `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}`} ${names.length === 1 ? "waits" : "wait"} for this too`;
+  return `${andList(shown)} ${names.length === 1 ? "waits" : "wait"} for this too`;
 }
 
 /** The card's words. "Signed out" only when the tool says so itself: a refusal alone can be a key that was taken back. `at`: when the refusal stopped the session (whenWords). */

@@ -9,9 +9,10 @@ import type { Bot, BotAsk } from "@contracts";
 import { betweenMax } from "@contracts";
 import { useEngine } from "../engine";
 import { I, StateMark } from "../icons";
+import { andList } from "../list-words";
 import { BotFace } from "./Face";
 import { chainOf, chainOthers, handOns, handOnWords, pairSaid } from "./plan-words";
-import { tintColour } from "./faces";
+import { markColour } from "./faces";
 import { botById, taskMark, taskWords } from "./words";
 import "./team.css";
 
@@ -19,11 +20,12 @@ import "./team.css";
 type Talk = { botId: string; askId: string; line: string; chain: boolean; from?: HTMLElement };
 let now: Talk | null = null;
 const hear = new Set<() => void>();
-export function openTalk(next: Talk | null) {
+/** `back`: closed, the focus goes back to the line it was opened from; not when something else is to stand in its place, which has the focus then. */
+export function openTalk(next: Talk | null, back = true) {
   const was = now;
   now = next;
   for (const fn of hear) fn();
-  if (!next && was?.from?.isConnected) requestAnimationFrame(() => was.from?.focus());
+  if (!next && back && was?.from?.isConnected) requestAnimationFrame(() => was.from?.focus());
 }
 /** The talk open beside this bot's chat, if one is. */
 export function useTalk(botId: string): Talk | null {
@@ -43,7 +45,7 @@ export function TalkPanel({ talk, onPage }: { talk: Talk; /** Back to the bot's 
   useEffect(() => shut.current?.focus(), []);
   const pair = ask ? [ask.from, ask.to].map((id) => botById(bots, id)) : [];
   const more = ask && !talk.chain && chainOthers(asks, ask.id, talk.botId).length > 1;
-  const title = talk.chain ? "How they sorted it out" : pair.map((b) => b?.name ?? "A bot you deleted").join(" and ") || "What they said";
+  const title = talk.chain ? "How they sorted it out" : andList(pair.map((b) => b?.name ?? "A bot you deleted")) || "What they said";
   return (
     <aside id="lc-talk" className="lc-botpage lc-tk" aria-label={title} onKeyDown={(e) => e.key === "Escape" && !e.defaultPrevented && (e.stopPropagation(), openTalk(null))}>
       <div className="lc-tk-top">
@@ -84,7 +86,7 @@ function Pair({ asks, a, b, bots }: { asks: readonly BotAsk[]; a: string; b: str
                 <BotFace face={bot?.face} size={20} />
               </span>
               <div>
-                <b style={bot ? { color: tintColour(bot.face.tint) } : undefined}>{nameOf(bots, x.by)}</b>
+                <b style={bot ? { color: markColour(bot.face.tint) } : undefined}>{nameOf(bots, x.by)}</b>
                 <p>{x.text}</p>
                 {!x.answer && <Started ask={x.ask} />}
               </div>

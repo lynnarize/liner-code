@@ -23,11 +23,13 @@ import { GROUP_TOOL_NAMES } from "../bot-tools.ts";
 import { OWN_CHAT_TOOL_NAMES } from "../bot-wake-tools.ts";
 import { acpCommands, acpModelRequest, acpModels, agyModels, opencodeApiIn, thoughtLevels } from "./models.ts";
 import { imagePart } from "./attachments.ts";
+import { installOf, notInstalled, type Install } from "./install.ts";
 import { pickedParts } from "./picked.ts";
 import { goKeys, goUsage, hermesGoKey } from "./opencode-go.ts";
-import { openOpenCodeServer, opencodeModels } from "./opencode-server.ts";
+import { commandOf as slashOf, openOpenCodeServer, opencodeModels, runsByItself, shellLineIn } from "./opencode-server.ts";
 import { askToTrust, heldFor, HERMES_HELD, OPENCODE_HELD, OPENCODE_STILL, ownFiles, projectWordsFor, type OwnTool } from "./project-files.ts";
-import { inertSlashes, LINER_WAIT_SEC, ResumeFailed, RunnerExited, saysOf, scrub, type OpenOptions, type Provider, type ProviderSession, type ToolUpdate, type TurnSink } from "./types.ts";
+import { inertSlashes, LINER_WAIT_SEC, lookedFor, ResumeFailed, RunnerExited, saysOf, scrub, type OpenOptions, type Provider, type ProviderSession, type ToolUpdate, type TurnSink, type TurnText } from "./types.ts";
+import { besides, moreUnsent, withUnsent } from "./unsent.ts";
 import type { Connection } from "../addons.ts";
 
 type Json = Record<string, unknown>;
@@ -372,7 +374,7 @@ function hermesStep(name: string, args: string): Omit<AgentStep, "status"> {
       return { title: p ? `Read ${cut(p)}` : "Read a file", toolKind: "read", ...(p ? { path: p } : {}) };
     }
     case "search_files":
-      return { title: `Search ${cut(arg("pattern", "query") || "files")}`, toolKind: "search" };
+      return { title: `Search ${cut(lookedFor(arg("pattern", "query"), "files"))}`, toolKind: "search" };
     case "terminal":
       return { title: `Run ${cut(arg("command") || "a command", 60)}`, toolKind: "exec" };
     case "write_file":
@@ -381,7 +383,7 @@ function hermesStep(name: string, args: string): Omit<AgentStep, "status"> {
       return { title: `${name === "patch" ? "Edit" : "Write"} ${p ? cut(p) : "a file"}`, toolKind: "edit", ...(p ? { path: p } : {}) };
     }
     case "web_search":
-      return { title: `Search the web for ${cut(arg("query") || "something", 60)}`, toolKind: "web" };
+      return { title: `Search the web for ${cut(lookedFor(arg("query"), "something"), 60)}`, toolKind: "web" };
     case "web_extract":
       return { title: `Fetch ${cut(arg("url", "urls") || "a page", 60)}`, toolKind: "fetch" };
     case "execute_code":
@@ -463,6 +465,13 @@ export function opencodeFiles(cwd: string, env: NodeJS.ProcessEnv): Json[] {
     }
   };
   return files.map(read).filter((c): c is Json => c !== null && typeof c === "object" && !Array.isArray(c));
+}
+
+/** What OpenCode reads for a session in `cwd`, in the form its server says it (`GET /api/config`): each settings file that parses, those handed to it, and the folders it looks for commands in. */
+export function opencodeRead(cwd: string, env: NodeJS.ProcessEnv): Json[] {
+  const { global, dots } = opencodeFolders(cwd, env);
+  const documents = [...opencodeFiles(cwd, env), jsonc(env.OPENCODE_CONFIG_CONTENT || "{}") ?? {}];
+  return [...documents.map((info) => ({ type: "document", info })), ...[global, ...(env.OPENCODE_CONFIG_DIR ? [env.OPENCODE_CONFIG_DIR] : []), ...dots].map((path) => ({ type: "directory", path }))];
 }
 
 /**
@@ -1065,7 +1074,7 @@ export const secretFile = (path: string, platform = process.platform) =>
   skills); a shell's history, where tokens get typed; a browser's cookies and saved logins; Liner Code's own keys (its /outside
   door's, the dev build's engine token, the surfaces').
 */
-const CREDENTIAL = /(?:^|[\\/])(?:\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.docker|\.password-store|Keychains|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.pgpass|\.my\.cnf|\.terraformrc|id_(?:rsa|ed25519|ecdsa|dsa)[^\\/]*|[^\\/]*\.(?:pem|key|p12|pfx|keychain|keychain-db|kdbx))(?:[\\/]|$)|[\\/]\.config[\\/](?:gh|gcloud|op|hub|git[\\/]credentials|github-copilot)(?:[\\/]|$)|[\\/]\.codex[\\/](?:auth\.json$|shell_snapshots(?:[\\/]|$))|[\\/]\.claude\.json$|[\\/]\.claude[\\/]\.credentials\.json$|[\\/]opencode[\\/]auth\.json$|[\\/]\.hermes[\\/]auth\.json$|[\\/]\.gemini[\\/](?:oauth_creds|google_accounts|mcp-oauth-tokens)\.json$|[\\/]\.grok[\\/]user-settings\.json$|[\\/]\.cursor[\\/]cli-config\.json$|[\\/]\.liner-(?:code|server)[\\/](?:outside\.json|dev-token|surface-keys|mcp-apps\.json|computers\.json|keys\.json|pairing\.json|headless\.json|vault|servers|token|server-keys\.json|telegram-keys\.json|bots[\\/][^\\/]+[\\/]telegram)(?:[\\/]|$)|[\\/]\.liner-headless(?:[\\/]|$)|^[\\/]proc[\\/][^\\/]+[\\/](?:task[\\/][^\\/]+[\\/])?(?:environ|cmdline|mem|maps)$|[\\/]\.(?:zsh|bash|sh|python|node_repl|psql|mysql|sqlite|irb|rediscli)_history$|[\\/]\.zhistory$|[\\/]fish_history$|[\\/]\.lesshst$|[\\/]cookies\.sqlite$|[\\/]Library[\\/]Cookies(?:[\\/]|$)|[\\/]Application Support[\\/].*[\\/](?:Cookies|Login Data)$/i;
+const CREDENTIAL = /(?:^|[\\/])(?:\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.docker|\.password-store|Keychains|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.pgpass|\.my\.cnf|\.terraformrc|id_(?:rsa|ed25519|ecdsa|dsa)[^\\/]*|[^\\/]*\.(?:pem|key|p12|pfx|keychain|keychain-db|kdbx))(?:[\\/]|$)|[\\/]\.config[\\/](?:gh|gcloud|op|hub|git[\\/]credentials|github-copilot)(?:[\\/]|$)|[\\/]\.codex[\\/](?:auth\.json$|shell_snapshots(?:[\\/]|$))|[\\/]\.claude\.json$|[\\/]\.claude[\\/]\.credentials\.json$|[\\/]opencode[\\/]auth\.json$|[\\/]\.hermes[\\/]auth\.json$|[\\/]\.gemini[\\/](?:oauth_creds|google_accounts|mcp-oauth-tokens)\.json$|[\\/]\.grok[\\/]user-settings\.json$|[\\/]\.cursor[\\/]cli-config\.json$|[\\/]\.liner-(?:code|server)[\\/](?:outside\.json|dev-token|surface-keys|mcp-apps\.json|computers\.json|keys\.json|pairing\.json|headless\.json|vault|servers|token|server-keys\.json|telegram-keys\.json|composio-keys\.json|bots[\\/][^\\/]+[\\/](?:telegram|apps\.json))(?:[\\/]|$)|[\\/]\.liner-headless(?:[\\/]|$)|^[\\/]proc[\\/][^\\/]+[\\/](?:task[\\/][^\\/]+[\\/])?(?:environ|cmdline|mem|maps)$|[\\/]\.(?:zsh|bash|sh|python|node_repl|psql|mysql|sqlite|irb|rediscli)_history$|[\\/]\.zhistory$|[\\/]fish_history$|[\\/]\.lesshst$|[\\/]cookies\.sqlite$|[\\/]Library[\\/]Cookies(?:[\\/]|$)|[\\/]Application Support[\\/].*[\\/](?:Cookies|Login Data)$/i;
 /**
   A key or a folder of them by its path alone: ~/.ssh, a .pem, a cloud's sign-in and the like (a .env file is risk.ts namesSecret's),
   Liner Code's own (linerKey), and a process's environment and memory under /proc, where a running engine's keys can be read.
@@ -1090,7 +1099,7 @@ function linerKey(path: string, paths: PlatformPath) {
   if (!home) return false;
   const rel = paths.relative(paths.resolve(home), paths.resolve(path));
   if (!stays(rel, paths)) return false;
-  return headlessHome(home, paths) || /^(?:outside\.json|dev-token|surface-keys|mcp-apps\.json|computers\.json|keys\.json|pairing\.json|headless\.json|vault|servers|token|server-keys\.json|telegram-keys\.json|bots[\\/][^\\/]+[\\/]telegram)(?:[\\/]|$)/.test(rel);
+  return headlessHome(home, paths) || /^(?:outside\.json|dev-token|surface-keys|mcp-apps\.json|computers\.json|keys\.json|pairing\.json|headless\.json|vault|servers|token|server-keys\.json|telegram-keys\.json|composio-keys\.json|bots[\\/][^\\/]+[\\/](?:telegram|apps\.json))(?:[\\/]|$)/.test(rel);
 }
 
 /** A key, a password or a sign-in, as far as its path can tell: a .env file, a key folder or file, or a name that says secret. */
@@ -3138,10 +3147,37 @@ class AcpSession implements ProviderSession {
     void look();
   }
 
-  async turn(text: string, sink: TurnSink, signal: AbortSignal, files: string[] = []) {
+  /** What you sent that the agent never got, as Stop came while it was starting: it goes in front of your next message, once (unsent.ts). */
+  private unsent: string | undefined;
+  async turn(text: string, sink: TurnSink, signal: AbortSignal, files: string[] = [], said: TurnText = {}) {
+    // Your own words in it, but for a command, which nothing goes in front of and which is no word to keep.
+    const own = said.own !== undefined && !/^\s*\//.test(text) ? said.own : undefined;
+    this.unsent = besides(this.unsent, this.pid === "antigravity" && own !== undefined ? inertSlashes(own) : own);
+    let went = false;
+    try {
+      await this.go(withUnsent(own !== undefined ? this.unsent : undefined, text), sink, signal, files, () => {
+        went = true;
+        if (own !== undefined) this.unsent = undefined;
+      });
+    } catch (e) {
+      // It gets the conversation so far, which has the message it never got: that isn't carried as well.
+      if (e instanceof ResumeFailed) this.unsent = undefined;
+      throw e;
+    } finally {
+      // Kept as words alone: agy runs a command found anywhere in a prompt, and this one was stopped.
+      if (!went && signal.aborted && own !== undefined) this.unsent = moreUnsent(this.unsent, this.pid === "antigravity" ? inertSlashes(own) : own);
+    }
+  }
+
+  /** The turn itself (turn). `went`: called as its prompt goes to the agent; not at all when Stop comes first. */
+  private async go(text: string, sink: TurnSink, signal: AbortSignal, files: string[], went: () => void) {
     // Below Full each step has to reach Liner Code as an ask; with your settings putting saved approvals back, one OpenCode saved
     // would go by itself, so the turn doesn't run rather than seem to hold a level it can't.
     if (this.opencode && this.o.access !== "full" && opencodeSavedOn(this.o.cwd, this.o.env)) throw new Error(OPENCODE_SAVED_ON);
+    // Nor does a command with a shell line in it at Read only: OpenCode runs that line as it reads the command, with no ask to refuse.
+    const slash = this.opencode && (this.o.access === "read" || this.o.side || this.o.scan) ? slashOf(text) : undefined;
+    const line = slash && shellLineIn(slash, opencodeRead(this.o.cwd, this.o.env));
+    if (slash && line) return sink.notice(runsByItself(slash.name, line));
     // Stop reaches an agent that's still starting too: one that never answers would hold the turn for good.
     const stopped = new Promise<void>((r) => (signal.aborted ? r() : signal.addEventListener("abort", () => r(), { once: true })));
     const tool = this.ownTool();
@@ -3313,6 +3349,7 @@ class AcpSession implements ProviderSession {
         // Stopped while the look above ran (or cut): the prompt isn't sent at all. Sent after its session/cancel, the agent
         // would take it as a new turn and work it through, with nobody running it (seen: Stop then waited out the prompt).
         if (signal.aborted || cut) throw new Stopped();
+        went();
         r = await Promise.race([this.request("session/prompt", { sessionId: this.session, prompt: [{ type: "text", text: said }, ...images] }), gaveUp]).catch((e) => {
           if (cut) return null;
           throw e;
@@ -3624,7 +3661,7 @@ class AcpSession implements ProviderSession {
     Nothing would end or be lost with its process now (ProviderSession.settled). Only an agent whose work ends with each turn
     (AcpSpec.endsWork: Antigravity), since only that one's background work Liner Code can find: everything it starts carries its
     marker, and what's left when a turn ends is ended then (endWork). So between turns, with its session one it resumes or loads,
-    nothing it said it would tell the next turn (endedLast, refusedLast, notes), and nothing marked beside itself and the servers
+    nothing it said it would tell the next turn (endedLast, refusedLast, notes, unsent), and nothing marked beside itself and the servers
     it was handed, it's settled. Any other ACP agent (OpenCode, Hermes, Cursor, Grok, one you added) runs its commands in its own
     process group, beside language servers and the like, and nothing says which of those a close would cut short: those have no
     `settled` at all (constructor), so the runtime gives them no idle timer.
@@ -3632,7 +3669,7 @@ class AcpSession implements ProviderSession {
   settled?: () => Promise<boolean>;
   private async settledNow() {
     const idle = () => !this.sink && !this.own && !this.gating && !this.asking && !this.pending.size;
-    if (!this.known.endsWork || !this.session || this.lost || !(this.canResume || this.canLoad) || this.endedLast || this.refusedLast || this.notes.length || !idle()) return false;
+    if (!this.known.endsWork || !this.session || this.lost || !(this.canResume || this.canLoad) || this.endedLast || this.refusedLast || this.unsent !== undefined || this.notes.length || !idle()) return false;
     const child = this.child;
     // Its process is gone already (a turn's end ended it): its session loads in the next one.
     if (!child) return true;
@@ -3973,7 +4010,8 @@ export function standingNote(bin: string, server = "liner") {
 export type AcpSpec = {
   label: string;
   cmd: string[];
-  install?: string;
+  /** What installs it, or its package and its maker's script, of which the computer decides (install.ts). */
+  install?: string | Install;
   login: string;
   env?: Record<string, string>;
   added?: ProviderInfo["added"];
@@ -4123,7 +4161,10 @@ export function acpProvider(id: ProviderId, spec: AcpSpec): Provider {
       const path = which(cmd[0], envOf(env));
       // OpenCode compacts on request however it's driven (its server's compact, its ACP /compact); another agent says so as its session opens (canCompact).
       const base = { id, label, adapter: true, login: spec.login, models: [{ id: "default", label: `${label} default`, description: `The model ${label} is set up with` }], modelsFrom: "builtin" as const, added: spec.added, supports: { approvals: true, resume: true, effort: false, plan: true, ...(isOpenCode ? { compact: true } : {}) } };
-      if (!path) return { ...base, available: false, detail: `${label} isn't installed.`, install: spec.install };
+      if (!path) {
+        const install = typeof spec.install === "object" ? installOf(spec.install, envOf(env)) : spec.install;
+        return { ...base, available: false, detail: typeof spec.install === "object" ? notInstalled(label, install) : `${label} isn't installed.`, install };
+      }
       // A package runner (npx, uvx) reports its own version, not the agent's.
       const runner = /^(npx|uvx|bunx|pnpx)$/.test(cmd[0]);
       const detail = spec.detail ?? "Talks over the Agent Client Protocol";
@@ -4211,7 +4252,7 @@ export const hermes: Provider = {
     return windows && { plan: "OpenCode Go", windows, models: "opencode-go" };
   },
 };
-const opencodeAcp = acpProvider("opencode", { label: "OpenCode", cmd: ["opencode", "acp"], install: "npm install -g opencode-ai && opencode auth login", login: "opencode auth login" });
+const opencodeAcp = acpProvider("opencode", { label: "OpenCode", cmd: ["opencode", "acp"], install: { npm: "opencode-ai", script: "curl -fsSL https://opencode.ai/install | bash", dir: ".opencode/bin", then: "opencode auth login", npmFirst: true }, login: "opencode auth login" });
 export const opencode: Provider = {
   ...opencodeAcp,
   // Runs on a shared `opencode serve` V2 HTTP/SSE daemon (opencode-server.ts) so sessions and native subagents share one process; falls back to ACP on older binaries.
@@ -4232,7 +4273,7 @@ export const opencode: Provider = {
 };
 export const cursor = acpProvider("cursor", { label: "Cursor", cmd: ["cursor-agent", "acp"], install: "curl https://cursor.com/install -fsS | bash", login: "cursor-agent login" });
 // Grok Build asks before each step the same way; Liner Code answers from the session's access.
-export const grok = acpProvider("grok", { label: "Grok Build", cmd: ["grok", "agent", "stdio"], install: "npm install -g @xai-official/grok", login: "grok login" });
+export const grok = acpProvider("grok", { label: "Grok Build", cmd: ["grok", "agent", "stdio"], install: { npm: "@xai-official/grok", script: "curl -fsSL https://x.ai/cli/install.sh | bash", dir: ".grok/bin", npmFirst: true }, login: "grok login" });
 /**
   Google's Antigravity CLI, whose ACP came in 1.5.0 (`agy acp`). Its own settings may start it in a mode that acts before
   Liner Code is asked, so each level puts it in a mode of its own: Read only plans, and Liner Code refuses what its plan mode

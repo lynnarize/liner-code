@@ -32,7 +32,7 @@ const plan = (o: Partial<MovePlan> = {}): MovePlan => ({ botIds: ["b1"], groupId
 /** This Mac with no bots and a server with three, each its own. */
 async function rig(f: FakeServer, mac: Owner, ownNamed?: (name: string, id: string) => string | undefined) {
   const pkg = standInPackage(f.root, "0.0.1");
-  const s = new Servers({ home: f.macLiner, env: f.env, move: mac, ownNamed, emit: () => {}, zone: "UTC", package: async () => pkg, retryMs: { first: 100, max: 400 }, waits: { rpcMs: 2000, upMs: 6000, idleMs: 20_000, pollMs: 100, pingMs: 300 } });
+  const s = new Servers({ home: f.macLiner, env: f.env, move: mac, ownNamed, emit: () => {}, zone: "UTC", package: async () => pkg, retryMs: { first: 100, max: 400 }, waits: { rpcMs: 2000, upMs: 6000, idleMs: 20_000, pollMs: 100, pingMs: 300, carryOn: 0 } });
   const { runId } = s.add({ target: "harbor" });
   const run = await until(() => ((r: ServerRun) => (r.serverId || r.problem ? r : undefined))(s.run({ runId })), 30_000, "the run");
   assert.ok(run.serverId, run.problem?.message);

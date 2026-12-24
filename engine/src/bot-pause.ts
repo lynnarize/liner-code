@@ -24,6 +24,8 @@ import type { Store } from "./store.ts";
 export const RESUME_GAP_MS = 4000;
 /** How often a server that missed Pause all or Resume is told again. */
 export const TELL_AGAIN_MS = 30_000;
+/** How long after the engine starts a server that was asked and hadn't answered as it stopped is told once more: its connection comes up first. */
+export const ASKED_AGAIN_MS = 5000;
 /** What a turn cut by Pause all is told as it goes on. */
 export const PAUSED_WORDS = "(From Liner Code: the person paused all bots while you worked, so your turn was stopped where it was, and they have resumed now. Any command or agent you had running was stopped before it finished: run again what you still need. Pick up where you left off, and redo nothing you did already.)";
 /** What work in line waits for meanwhile (BotTask.after). */
@@ -33,8 +35,13 @@ export const PAUSED_AFTER = "Resume, as all bots are paused";
 type Cut = { threadId: string; turn: number; agents?: true };
 /** A server that hasn't heard the person's last press yet. */
 type Owed = { id: string; name: string; on: boolean };
-/** `resumed`: the person resumed, and what is left here still has to go on. */
-type Saved = { at: number; stopped: string[]; resumed?: true; cut: Cut[]; held: string[]; owed?: Owed[] };
+/**
+  `resumed`: the person resumed, and what is left here still has to go on. `told`: the servers this pause was told to, which must hear
+  Resume. `asked`: those being told of it now, each until it answered or is owed: an engine that quits in between leaves them for the next
+  one, which tells them once more and names only those that don't answer it either. `given`: turns it cut that what started them gives again (a routine's run, a message, an answer, what came back from work), so they aren't carried on:
+  only what the person wrote there meanwhile waits for Resume.
+*/
+type Saved = { at: number; stopped: string[]; resumed?: true; cut: Cut[]; given?: Cut[]; held: string[]; owed?: Owed[]; asked?: Owed[]; told?: { id: string; name: string }[] };
 
 export class BotPause {
   private store: Store;
@@ -50,6 +57,7 @@ export class BotPause {
   tellServer?: (serverId: string, on: boolean) => Promise<unknown>;
   /** For tests. */
   gapMs = RESUME_GAP_MS;
+  askedMs = ASKED_AGAIN_MS;
 
   constructor(bots: Bots, store: Store, runtime: BotsRuntime) {
     this.bots = bots;
@@ -67,16 +75,21 @@ export class BotPause {
     try {
       const v = JSON.parse(readFileSync(this.file, "utf8")) as Partial<Saved>;
       const ids = (x: unknown) => (Array.isArray(x) ? x.filter((s): s is string => typeof s === "string") : []);
-      const cut = Array.isArray(v.cut) ? v.cut.filter((c) => c && typeof c.threadId === "string" && typeof c.turn === "number") : [];
-      const owed = Array.isArray(v.owed) ? v.owed.filter((o) => o && typeof o.id === "string" && typeof o.name === "string" && typeof o.on === "boolean") : [];
-      return { at: typeof v.at === "number" ? v.at : Date.now(), stopped: ids(v.stopped), ...(v.resumed === true ? { resumed: true as const } : {}), cut, held: ids(v.held), ...(owed.length ? { owed } : {}) };
+      const cuts = (x: unknown) => (Array.isArray(x) ? (x as Cut[]).filter((c) => c && typeof c.threadId === "string" && typeof c.turn === "number") : []);
+      const cut = cuts(v.cut);
+      const given = cuts(v.given);
+      const servers = (x: unknown) => (Array.isArray(x) ? (x as Owed[]).filter((o) => o && typeof o.id === "string" && typeof o.name === "string" && typeof o.on === "boolean") : []);
+      const owed = servers(v.owed);
+      const asked = servers(v.asked);
+      const told = Array.isArray(v.told) ? v.told.filter((o) => o && typeof o.id === "string" && typeof o.name === "string") : [];
+      return { at: typeof v.at === "number" ? v.at : Date.now(), stopped: ids(v.stopped), ...(v.resumed === true ? { resumed: true as const } : {}), cut, ...(given.length ? { given } : {}), held: ids(v.held), ...(owed.length ? { owed } : {}), ...(asked.length ? { asked } : {}), ...(told.length ? { told } : {}) };
     } catch {
       return { at: Date.now(), stopped: [], cut: [], held: [] };
     }
   }
   /** Written whole each time; gone once the person resumed and nothing is left to go on or to tell. */
   private write(s: Saved) {
-    if (s.resumed && !s.cut.length && !s.held.length && !s.owed?.length) {
+    if (s.resumed && !s.cut.length && !s.given?.length && !s.held.length && !s.owed?.length) {
       this.saved = undefined;
       return rmSync(this.file, { force: true });
     }
@@ -95,6 +108,10 @@ export class BotPause {
   }
   get on() {
     return this.saved !== undefined && !this.saved.resumed;
+  }
+  /** The servers the pause going now was told to, whether they answered or not. */
+  get told() {
+    return this.saved?.told ?? [];
   }
   /** Whether nothing of this bot goes by itself now: all are paused, or it waits its turn after Resume. */
   holds(botId: string) {
@@ -116,6 +133,21 @@ export class BotPause {
     return this.winding.has(threadId);
   }
 
+  /** Whether a chat's turn is one the pause cut and Resume carries on: nothing else gives it again (bots.ts unheard). */
+  cutTurn(threadId: string, turn: number) {
+    return Boolean(this.saved?.cut.some((c) => c.threadId === threadId && c.turn === turn));
+  }
+
+  /** Whether it is one the pause cut that what started it gives again (a routine's run, what came back from work). */
+  gives(threadId: string, turn: number) {
+    return Boolean(this.saved?.given?.some((c) => c.threadId === threadId && c.turn === turn));
+  }
+
+  /** Whether a turn that ended was cut by the pause and what it was given goes back, to be given again with Resume. */
+  gaveBack(threadId: string, end: { turn: number; status: string } | null) {
+    return end?.status === "stopped" && this.gives(threadId, end.turn);
+  }
+
   /** Pause all bots. Pressed again it changes nothing. */
   pause(now = Date.now()): BotsPause {
     if (this.on) return this.state!;
@@ -131,12 +163,16 @@ export class BotPause {
     // A turn a bot woke for by itself is due again as its run; every other cut turn carries on in its chat.
     const woke = new Set(going.filter((t) => this.bots.wakes.liveFor(t.id) || this.bots.givesAgain(t.id)).map((t) => t.id));
     const cut: Cut[] = [...going.filter((t) => !woke.has(t.id)).map((t) => ({ threadId: t.id, turn: t.turns })), ...agents.map((t) => ({ threadId: t.id, turn: t.turns, agents: true as const }))];
+    const given: Cut[] = going.filter((t) => woke.has(t.id)).map((t) => ({ threadId: t.id, turn: t.turns }));
     const stops = [...going, ...agents];
     this.write({
       at: now,
       stopped: [...new Set(stops.map((t) => this.botOf(t)!))],
       cut: [...(left?.cut ?? []).filter((c) => !cut.some((x) => x.threadId === c.threadId)), ...cut],
+      given: [...(left?.given ?? []).filter((c) => !given.some((x) => x.threadId === c.threadId)), ...given],
       held: [...new Set([...(left?.held ?? []), ...held.map((x) => x.id)])],
+      // A server that hadn't heard the last Resume yet is still paused by that press: it must hear the end of this one.
+      ...(left?.owed?.length ? { told: left.owed.map(({ id, name }) => ({ id, name })) } : {}),
     });
     // Held, a stopped turn doesn't end its work.
     for (const task of held) this.store.putTask({ ...task, held: true });
@@ -173,9 +209,13 @@ export class BotPause {
     // Those whose turn was cut first, in the order they stopped.
     const order = [...new Set([...s.stopped, ...bots.map((b) => b.id)])].filter((id) => bots.some((b) => b.id === id));
     this.later = new Set(order);
+    // Work in line no longer waits for Resume, also a bot's that is paused on its own: what it waits for now is said as the lines move.
+    for (const t of this.store.botTasks) if (t.state === "line" && t.after === PAUSED_AFTER) this.store.putTask({ ...t, after: undefined });
     // Nothing waits for a bot that was deleted or moved away meanwhile.
     const mine = this.mineOf(order);
-    this.write({ ...s, resumed: true, cut: s.cut.filter(mine.cut), held: s.held.filter(mine.held), owed: undefined });
+    // Each server that was told of the pause is owed its end until it has heard it (tellServers), also when Liner Code quits before it answers.
+    const owed = s.told?.map((t) => ({ ...t, on: false }));
+    this.write({ ...s, resumed: true, cut: s.cut.filter(mine.cut), given: s.given?.filter(mine.cut), held: s.held.filter(mine.held), owed: owed?.length ? owed : undefined, asked: undefined, told: undefined });
     this.say();
     // What each routine missed becomes one run, or none, as it says; its turn still waits for its bot below. Checks go one by one.
     this.bots.wakes.catchUp(this.store.botRoutines, this.bots.wakes.now(), "while all bots were paused");
@@ -212,8 +252,8 @@ export class BotPause {
     const mine = this.mineOf([botId]);
     // Resumed while a turn it cut still winds down: that turn ends first, or it would neither go on nor be over.
     for (const [id, end] of this.winding) if (this.store.threads.some((t) => t.id === id && this.botOf(t) === botId)) await end;
-    // Paused again meanwhile, that pause has its part.
-    if (this.on) return;
+    // Paused again meanwhile, that pause has its part. As the engine goes down nothing can go on any more: its part waits for the next one.
+    if (this.on || this.bots.goingDown) return;
     this.later.delete(botId);
     const b = this.store.bots.find((x) => x.id === botId);
     if (!b || b.retired || b.lives || b.paused) return;
@@ -224,6 +264,8 @@ export class BotPause {
       const mark = this.store.timeline(t.id).findLast((x) => x.kind === "turn");
       // The person stopped what it is part of meanwhile (bots.talk.stop): Go on carries it on.
       if (this.bots.stopHolds(t)) continue;
+      // Or had stopped that very turn as they paused: it stays stopped.
+      if (this.bots.asks.stopHeard(c.threadId, c.turn)) continue;
       if (!c.agents && (mark?.kind !== "turn" || mark.status !== "stopped")) continue;
       if (this.runtime.goOn?.(t.id, PAUSED_WORDS)) went.add(t.id);
     }
@@ -239,7 +281,11 @@ export class BotPause {
     }
     // On disk before its part leaves the file, so a crash here never leaves work held with nothing to let it go.
     this.store.flush();
-    if (this.saved) this.write({ ...this.saved, cut: this.saved.cut.filter((c) => !mine.cut(c)), held: this.saved.held.filter((id) => !mine.held(id)) });
+    const given = (this.saved?.given ?? []).filter(mine.cut);
+    if (this.saved) this.write({ ...this.saved, cut: this.saved.cut.filter((c) => !mine.cut(c)), given: this.saved.given?.filter((c) => !mine.cut(c)), held: this.saved.held.filter((id) => !mine.held(id)) });
+    // What the person wrote while such a turn went goes first: that turn doesn't carry on, and what gives it again can't while a message waits there.
+    // Not what their own Stop kept there just before they paused.
+    for (const c of given) if (!this.bots.asks.stopHeard(c.threadId, c.turn) && this.store.threads.find((t) => t.id === c.threadId)?.turns === c.turn && !this.runtime.isRunning(c.threadId)) this.runtime.releaseQueue?.(c.threadId);
     for (const t of this.store.threads) if (this.botOf(t) === botId) this.runtime.letGo?.(t.id);
     this.bots.deliver(botId, true);
     this.bots.pump();
@@ -251,18 +297,19 @@ export class BotPause {
 
   /**
     As the engine starts, before the bots look at their work. Paused: work a crash left unheld is held too, so a turn the restart cut
-    doesn't end it. Resumed, with bots that hadn't gone yet: they go now, in turn.
+    doesn't end it. Resumed, with bots that hadn't gone yet: they go now, in turn. `again`: chats whose cut turn is given again by what
+    started it (bots.ts start).
   */
-  started() {
+  started(again: ReadonlySet<string> = new Set()) {
     const s = this.saved;
     if (!s) return;
     if (s.resumed) {
       // What was left for a bot deleted or moved away since is nobody's.
       const all = this.mineOf(this.store.bots.filter((b) => !b.retired && !b.lives).map((b) => b.id));
-      this.write({ ...s, cut: s.cut.filter(all.cut), held: s.held.filter(all.held) });
+      this.write({ ...s, cut: s.cut.filter(all.cut), given: s.given?.filter(all.cut), held: s.held.filter(all.held) });
       const order = [...new Set(this.store.bots.filter((b) => !b.retired && !b.lives).map((b) => b.id))].filter((id) => {
         const mine = this.mineOf([id]);
-        return s.cut.some(mine.cut) || s.held.some(mine.held);
+        return s.cut.some(mine.cut) || s.given?.some(mine.cut) || s.held.some(mine.held);
       });
       this.later = new Set(order);
       // A moment on, once the bots have started.
@@ -277,8 +324,37 @@ export class BotPause {
         this.write({ ...s, held: [...new Set([...s.held, ...loose.map((x) => x.id)])], cut: [...s.cut, ...cut] });
         for (const x of loose) this.store.putTask({ ...x, held: true });
       }
+      this.keepCut(again);
     }
-    this.tellAgain();
+    // One that was asked and never answered may still run its bots. It is told with the rest that are owed it, and named only if it doesn't answer this time.
+    const asked = this.on ? (this.saved?.asked ?? []) : [];
+    if (!asked.length) return this.tellAgain();
+    clearTimeout(this.telling);
+    this.telling = setTimeout(() => this.on && void this.tellServers(true, [...asked, ...(this.saved?.owed ?? []).filter((o) => !asked.some((a) => a.id === o.id))].map(({ id, name }) => ({ id, name }))), this.askedMs);
+    this.telling.unref?.();
+  }
+
+  /**
+    Turns the person's own messages began while all were paused, which the engine went in: nothing of a bot carries on while it is held, so
+    they go on with Resume, as those the pause cut do. Not one that waited on the person (its card went with it), as after any restart, nor
+    any where Settings says cut work stays where it stopped.
+  */
+  private keepCut(again: ReadonlySet<string>) {
+    const s = this.saved!;
+    if (this.store.settings.continueAfterRestart === false) return;
+    const cut: Cut[] = [];
+    const given: Cut[] = [];
+    for (const t of this.store.threads) {
+      if (this.botOf(t) === undefined || this.runtime.isRunning(t.id) || [...s.cut, ...(s.given ?? [])].some((c) => c.threadId === t.id && c.turn === t.turns)) continue;
+      const of = this.store.timeline(t.id).filter((x) => x.turn === t.turns);
+      const mark = of.find((x) => x.kind === "turn");
+      // The engine went in it: it has no length (store.ts timeline).
+      if (mark?.kind !== "turn" || mark.status !== "stopped" || mark.seconds !== undefined || mark.at < s.at) continue;
+      if (of.some((x) => (x.kind === "approval" || x.kind === "question" || x.kind === "proposal") && x.state === "expired")) continue;
+      (again.has(t.id) || this.bots.asks.turnWas(t.id, t.turns) ? given : cut).push({ threadId: t.id, turn: t.turns });
+    }
+    const others = (list: Cut[] | undefined) => (list ?? []).filter((c) => ![...cut, ...given].some((x) => x.threadId === c.threadId));
+    if (cut.length || given.length) this.write({ ...s, cut: [...others(s.cut), ...cut], given: [...others(s.given), ...given] });
   }
 
   /**
@@ -287,17 +363,23 @@ export class BotPause {
   */
   async tellServers(on: boolean, servers: { id: string; name: string }[]): Promise<string[]> {
     const missed: Owed[] = [];
+    // Kept before they are told: one may do it and its answer be lost.
+    const others = <T extends { id: string }>(list: T[] | undefined, than = servers) => (list ?? []).filter((t) => !than.some((s) => s.id === t.id));
+    const left = (list: Owed[]) => (list.length ? list : undefined);
+    if (on && this.on && servers.length) this.write({ ...this.saved!, told: [...others(this.told), ...servers], asked: [...others(this.saved!.asked), ...servers.map((s) => ({ ...s, on }))] });
     await Promise.all(servers.map(async (s) => {
       try {
         if (!this.tellServer) throw new Error("no servers");
         await this.tellServer(s.id, on);
+        // It heard: nothing is left to tell it, whenever the others answer.
+        if (this.on && on && this.saved!.asked?.some((x) => x.id === s.id)) this.write({ ...this.saved!, asked: left(others(this.saved!.asked, [s])) });
       } catch {
         missed.push({ ...s, on });
       }
     }));
     // Pressed the other way meanwhile: that press tells them itself.
     if (this.on !== on) return [];
-    if (this.saved || missed.length) this.write({ ...(this.saved ?? { at: Date.now(), stopped: [], resumed: true, cut: [], held: [] }), owed: missed.length ? missed : undefined });
+    if (this.saved || missed.length) this.write({ ...(this.saved ?? { at: Date.now(), stopped: [], resumed: true, cut: [], held: [] }), owed: left(missed), ...(this.saved?.asked ? { asked: left(others(this.saved.asked)) } : {}) });
     if (on) this.say();
     this.tellAgain();
     return missed.map((s) => s.name);

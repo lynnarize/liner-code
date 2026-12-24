@@ -6,7 +6,7 @@ import { execFile, execFileSync, spawn as nodeSpawn, type ChildProcess } from "n
 import { accessSync, closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, delimiter, dirname, extname, isAbsolute, join, sep } from "node:path";
-import { noHooks, ownGit, withSettings, type Whose } from "./own-git.ts";
+import { askedAhead, noHooks, ownGit, withSettings, type Whose } from "./own-git.ts";
 
 const win = process.platform === "win32";
 
@@ -211,7 +211,7 @@ export function linkHelpers(dir: string, env: NodeJS.ProcessEnv, helpers = HELPE
 /** "cursor-agent" → "LINER_BIN_CURSOR_AGENT". */
 export const binVar = (cmd: string) => `LINER_BIN_${cmd.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`;
 
-export type Secrets = { token?: string; keys: Record<string, string>; vault?: { key?: string; why?: string } };
+export type Secrets = { token?: string; keys: Record<string, string>; vault?: { key?: string; why?: string; fresh?: true } };
 
 /**
   The engine's token and the keys from the keychain, taken out of `env`. Everything the engine
@@ -238,9 +238,9 @@ export function secretsFrom(line: string | null): Secrets {
   try {
     const v = JSON.parse(line ?? "") as { token?: unknown; keys?: unknown };
     const keys = v.keys && typeof v.keys === "object" ? Object.fromEntries(Object.entries(v.keys).filter((e): e is [string, string] => typeof e[1] === "string")) : {};
-    // The key Vault's file is sealed under, or why there is none (vault-box.ts): the shell always says one or the other.
-    const said = (v as { vault?: { key?: unknown; why?: unknown } }).vault;
-    const vault = said && typeof said === "object" ? { ...(typeof said.key === "string" ? { key: said.key } : {}), ...(typeof said.why === "string" ? { why: said.why } : {}) } : undefined;
+    // The key Vault's file is sealed under, why there is none, or that none was needed yet (vault-box.ts): the shell always says one of them.
+    const said = (v as { vault?: { key?: unknown; why?: unknown; fresh?: unknown } }).vault;
+    const vault = said && typeof said === "object" ? { ...(typeof said.key === "string" ? { key: said.key } : {}), ...(typeof said.why === "string" ? { why: said.why } : {}), ...(said.fresh === true ? { fresh: true as const } : {}) } : undefined;
     return { token: typeof v.token === "string" && v.token ? v.token : undefined, keys, ...(vault ? { vault } : {}) };
   } catch {
     return { token: undefined, keys: {} };
@@ -293,11 +293,18 @@ export function stillGit(env: NodeJS.ProcessEnv, commits = false, cwd?: string):
 /**
   Runs a command to the end and collects its output. Never throws on a non-zero exit. `verbatim`: shellOf's arguments, passed to cmd.exe
   as they are. Every git goes through ownGit here (own-git.ts), and gh, which starts git: no hook, filter or other program a repository
-  names runs from Liner Code's own git unless `git` says the person pressed for it.
+  names runs from Liner Code's own git unless `git` says the person pressed for it. What it names is asked of git first, without holding
+  the engine meanwhile (askedAhead); once that is known the command starts at once.
 */
-export function run(cmd: string, given: string[], o: { cwd?: string; env?: NodeJS.ProcessEnv; input?: string; timeout?: number; maxBuffer?: number; onOutput?: (chunk: string) => void; verbatim?: boolean; signal?: AbortSignal; git?: Whose } = {}): Promise<RunResult> {
+export function run(cmd: string, given: string[], o: RunOptions = {}): Promise<RunResult> {
+  const wait = startsGit(cmd) && o.git !== "pressed" ? askedAhead(o.cwd) : undefined;
+  return wait ? wait.then(() => started(cmd, given, o)) : started(cmd, given, o);
+}
+type RunOptions = { cwd?: string; env?: NodeJS.ProcessEnv; input?: string; timeout?: number; maxBuffer?: number; onOutput?: (chunk: string) => void; verbatim?: boolean; signal?: AbortSignal; git?: Whose };
+const startsGit = (cmd: string) => cmd === "git" || /^gh(?:\.exe)?$/i.test(basename(cmd));
+function started(cmd: string, given: string[], o: RunOptions): Promise<RunResult> {
   // On Windows a .cmd shim starts what it names, and no console window flashes up (see launch).
-  const gits = cmd === "git" || /^gh(?:\.exe)?$/i.test(basename(cmd));
+  const gits = startsGit(cmd);
   const still = gits ? { ...(o.env ?? process.env), ...stillGit(o.env ?? process.env, true) } : (o.env ?? process.env);
   const own = gits ? ownGit(cmd === "git" ? given : [], still, o.cwd, o.git) : undefined;
   const env = own?.env ?? still;

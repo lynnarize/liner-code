@@ -3,7 +3,9 @@
   (engine/test/library-ui.test.ts): which things a tab, a project and the search leave, the words for an empty pick and for
   when a thing was made, its state word, and the actions its header offers.
 */
-import type { LibraryItem, LibraryKind } from "../../../contracts/src/library.ts";
+import type { LibraryContent, LibraryItem, LibraryKind } from "../../../contracts/src/library.ts";
+import { locale } from "./lang.ts";
+import { whenText } from "./when.ts";
 
 export type Tab = "all" | LibraryKind;
 /** The kinds, in their order: the menu at the tabs' end. */
@@ -74,8 +76,8 @@ export function whenWords(at: number, now = Date.now()): string {
     return `${h} ${h === 1 ? "hour" : "hours"} ago`;
   }
   if (at >= start - DAY) return "Yesterday";
-  if (at >= start - 6 * DAY) return d.toLocaleDateString("en-GB", { weekday: "long" });
-  return d.toLocaleDateString("en-GB", d.getFullYear() === today.getFullYear() ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" });
+  if (at >= start - 6 * DAY) return whenText(at, locale("en-GB"), { weekday: "long" });
+  return whenText(at, locale("en-GB"), d.getFullYear() === today.getFullYear() ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" });
 }
 
 /** How many things are new to you: the small dot on the rail's Library, and its name's "2 new". */
@@ -120,6 +122,8 @@ export function actionsOf(t: LibraryItem): Action[] {
   if (t.kind === "page") return t.path && !t.shown ? ["open"] : [];
   return t.path ? ["open"] : [];
 }
+/** Why there is nothing on an opened thing's stage, in the engine's words ("That file is over 10 MB, too big to show."). None while something of it shows, or while it is read; an app and a design have a drawing of their own there. */
+export const stageSays = (kind: LibraryKind, c: LibraryContent | undefined, why: string | undefined) => (c || kind === "app" || kind === "design" ? undefined : why);
 export const ACTION_WORD: Record<Action, string> = { start: "Start", stop: "Stop", browser: "Open in browser", open: "Open", design: "Open in Liner Design" };
 
 /** The grey words after an opened thing's name: an app's state, else what it is, where and when. */

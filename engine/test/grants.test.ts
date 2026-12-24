@@ -427,6 +427,10 @@ test("runtime: a rule is offered for one command and its harmless tails, granted
     assert.equal(typeof answered.answeredAt, "number");
     assert.deepEqual(answered.granted, { kind: "rule", label: "npm test" });
     assert.equal(asks(store.timeline("t"))[1].granted, undefined, "a no takes nothing");
+    // A name it doesn't have is said out loud: the window sent another language's word for it once, and the grant went on in silence.
+    assert.throws(() => runtime.forget("t", "rule", "uji npm"), /“uji npm” isn't among what this session no longer asks about/);
+    assert.throws(() => runtime.forget("t", "skill", "npm test"), /isn't among/);
+    assert.equal(runtime.grantsOf("t").grants.length, 1);
     // Forgotten, it asks again.
     runtime.forget("t", "rule", "npm test");
     assert.deepEqual(runtime.grantsOf("t").grants, []);

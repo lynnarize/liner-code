@@ -119,6 +119,25 @@ export async function codexBare(o: Pick<OpenOptions, "env" | "home" | "cwd">): P
   return { config: { ...BARE_CONFIG, model_catalog_json: file }, wall: mac ? ["/usr/bin/sandbox-exec", "-p", rules] : [] };
 }
 
+/** What a bot's chat leaves out of Codex, which would give it more than the bot's own tools: apps signed in to in ChatGPT, plugins, and Codex's own memory. */
+export const CHAT_CONFIG: Json = Object.fromEntries(["apps", "plugins", "memories"].map((f) => [`features.${f}`, false]));
+
+/**
+  The servers of a bot's chat: Liner Code's own (codexMcp's settings, `mcp_servers.<name>.<key>`), and each of the person's off by name
+  (serversOff). As one table: a server's name may have a dot in it, which such a key can't say (Codex takes what follows it for the
+  next key), and of a table and keys side by side the later would take the other's place.
+*/
+export function chatServers(own: Json, config: unknown): Json {
+  const servers: Record<string, Json> = { ...(serversOff(config).mcp_servers as Record<string, Json> | undefined) };
+  // Its own replaces one of the person's by the same name.
+  for (const k of Object.keys(own)) delete servers[k.split(".")[1]];
+  for (const [k, v] of Object.entries(own)) {
+    const [, name, key] = k.split(".");
+    servers[name] = { ...servers[name], [key]: v };
+  }
+  return { mcp_servers: servers };
+}
+
 /** The person's MCP servers, off by name, as Codex says it has them (its config/read): a thread's settings can only be added to theirs. */
 export const serversOff = (config: unknown): Json => {
   const servers = (config as { mcp_servers?: unknown } | undefined)?.mcp_servers;

@@ -1,6 +1,6 @@
 /*
   What every window of the app does as it starts, the app's own (App.tsx) and a bot's (bots/BotWindow.tsx): it connects to the
-  engine, wears your look and follows the system's, says when the engine turns a command down, lets no dropped file take the
+  engine, wears your look and follows the system's, speaks your language, says when the engine turns a command down, lets no dropped file take the
   window away from its page, and reads your shortcuts.
 */
 import { useEffect, useState } from "react";
@@ -8,10 +8,12 @@ import { toast } from "@liner/components/toast/toast";
 import { bridge } from "./bridge";
 import { EngineAway, RpcError, startEngine, useEngine } from "./engine";
 import { menuKeys, setBindings } from "./keymap";
+import { useLanguage } from "./language";
 import { applyLook, LOOK_KEY, readLook } from "./look";
 import { startOnline } from "./online";
 
 export function useWindowStart() {
+  useLanguage();
   // Files dropped where nothing takes them (the composer, the canvas and the panel take theirs) do nothing: the window never navigates to them.
   useEffect(() => {
     const none = (e: DragEvent) => {

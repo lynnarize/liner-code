@@ -119,6 +119,17 @@ test("A dialog shut while it comes in, or opened again while it leaves, starts f
   }
 });
 
+test("Settings shut while it comes in, or opened again while it leaves, starts from what it shows then", () => {
+  const st = src("settings.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  // Keyframes start from a number of their own: shut half way in it went to full first, and opened again half way out it blinked to nothing.
+  for (const [, selector, block] of st.matchAll(/([^{}]+)\{([^{}]*)\}/g)) if (/\.lc-st-(pop|sheet)(\[data-closing\])?$/.test(selector.trim())) assert.doesNotMatch(block, /animation/, `${selector.trim()} moves by keyframes`);
+  for (const name of ["lc-st-dim", "lc-st-rise", "lc-st-undim"]) assert.ok(!st.includes(name) && !app.includes(name), `${name} is still there`);
+  // Under Reduce motion both still fade over its 100ms, and nothing else moves.
+  const reduce = app.slice(app.lastIndexOf("@media (prefers-reduced-motion: reduce) {"));
+  assert.match(reduce, /\.l-root\.l-scope \.lc-st-pop \{\s*transition-property: background-color !important;\s*transition-duration: var\(--lc-reduced\) !important;/);
+  assert.match(reduce, /\.l-root\.l-scope \.lc-st-sheet,[^{}]*\{\s*transform: none !important;\s*transition-property: opacity !important;/);
+});
+
 test("A dialog's main button and its gentler way can close it with Cancel's fade, once, and the step after waits for the scrim", () => {
   const code = src("system.tsx");
   const dialog = fn(code, "Dialog");

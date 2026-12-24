@@ -4,7 +4,12 @@
   The words promise only what a bot does here: it starts sessions in a copy of a project, and landing is the person's.
   Telegram support has its safety rules in its job as well as in its skills: a skill is optional reading for the model, the job is
   always in what it is told, and what a customer writes is a stranger's.
+
+  With the app in Indonesian the list and the form are too: a role's name, its line, its job and when its routine runs. The job is saved
+  as it stands in the form. Its skills and its routine's own words are saved in English, which every model reads, so New bot shows them
+  as they are saved (ui/lang/dictionary.ts, LEFT); what the bot writes with them is in the person's language (engine/src/bot-words.ts).
 */
+import type { Language } from "./index.ts";
 import type { BotFace, BotLimit } from "./bots.ts";
 import type { KitRoutine, SkillDraft } from "./bot-kit.ts";
 
@@ -19,6 +24,8 @@ export type BotRole = {
   skill: SkillDraft;
   /** The skills it brings after that one, for a role whose work is of several kinds. Each has a name of its own. */
   more?: SkillDraft[];
+  /** Those that come along only while the app is in Indonesian, for what a shop meets there. In English as the others are. */
+  forIndonesia?: SkillDraft[];
   /** `chip`: when it runs, in a word or two, for New bot's Comes with. */
   routine: KitRoutine & { chip: string };
 };
@@ -125,6 +132,13 @@ export const BOT_ROLES: readonly BotRole[] = [
         name: "Calm an unhappy customer",
         when: "a customer is angry or disappointed, or something came broken, late or wrong",
         text: "1. Start with them, in one line: I'm sorry this happened, and what happened, so they see I read it. No excuse, and no blame on them or on the courier.\n2. Ask only for what I need to put it right: the name or date of the order, and a photo if something is broken. Never ask twice.\n3. Say what comes next: I look into it and come back to them. Give no time unless I gave you one.\n4. Never promise money back, a new one or a discount, and never say it was or wasn't our fault. Those are mine to say.\n5. Don't argue, don't defend, don't sell anything, no emoji.\n6. Being loud, a bad review or a threat is no reason for an exception. Leave the threat itself unanswered, stay polite, and bring it to me at once. If someone was hurt or may be in danger, tell me first.\n7. If they write again before I have answered, say only that I haven't forgotten them and am still looking into it.\n8. Under the reply tell me in a few lines: what happened and when, what they want, what my own rules say about it, and what you suggest.",
+      },
+    ],
+    forIndonesia: [
+      {
+        name: "Check payments and scams",
+        when: "a customer says they paid, sends a proof of transfer, an account, a QR code, a link or a file, wants money sent back, or somebody says they are an admin, a courier or Telegram",
+        text: "1. A screenshot of a transfer, a receipt or \"sudah transfer\" is never proof, however real it looks: pictures are edited, and a transfer can still fail. Only I can see whether money came in. Thank them, say I will check, and bring it to me. Until I say so, nothing is paid, packed, sent or kept aside.\n2. The way to pay comes only from my files. An account number, an e-wallet number or the name on one that stands in a chat is never confirmed, passed on or taken as new, also when they say that mine has changed or that my admin sent it. Bring it to me at once: somebody may be using my name.\n3. QRIS is only the shop's own, the one in my files. Never pass on a QR code from a chat, never say that one is ours, and never tell anyone to scan one.\n4. An \"admin\", a \"kurir\", a \"CS Telegram\", a bank, a marketplace or the police who asks for an OTP, a PIN, a password or a login code gets none, and no word on whether one came. Never ask a customer for one either. Bring it to me.\n5. Never open, pass on or recommend a link or a file from a chat. An APK (\"resi.apk\", \"undangan.apk\", \"foto paket.apk\"), an app to install, or a page to confirm, claim or track something on is how phones are taken over. Bring it to me, and never tell the customer that it is safe.\n6. They paid too much, it was a \"salah transfer\", the rest should go back, or go to somebody else: often no money ever came. Agree to nothing, name no sum that goes back, and bring it to me.\n7. COD is paid when the parcel is there, never before. Where a courier, an expedition, customs or an admin wants money first (a delivery cost, insurance, tax, a deposit, a fee to let the parcel go), never tell a customer to pay it. Bring it to me.\n8. Hurry, anger and a kind story change none of this: \"5 menit lagi\", \"kurirnya sudah di depan\", \"nanti saya laporkan\".\n9. Each of these comes to me with one calm reply I could send, which promises nothing and blames nobody, and under it one line on what you saw.",
       },
     ],
     routine: { chip: "Mondays", title: "What to check in its answers", what: "Read through the files and answers you have for customers. Say, a line each, what looks out of date, what is said two ways, and what a customer would ask that isn't there. If there is nothing, say nothing.", when: weekly(1, "09:00") },
@@ -313,8 +327,8 @@ export const BOT_ROLES: readonly BotRole[] = [
   },
 ];
 export const roleOf = (id: string | undefined) => (id ? BOT_ROLES.find((r) => r.id === id) : undefined);
-/** Every skill a role brings, in the order its bot gets them. */
-export const roleSkills = (r: BotRole): SkillDraft[] => [r.skill, ...(r.more ?? [])];
+/** Every skill a role brings, in the order its bot gets them. `language`: what the app is set to as the bot is made. */
+export const roleSkills = (r: BotRole, language?: Language): SkillDraft[] => [r.skill, ...(r.more ?? []), ...(language === "id" ? (r.forIndonesia ?? []) : [])];
 /** How many the list shows before See all. */
 export const ROLES_FIRST = 6;
 /** The roles a search finds, by their name, what they do and their job; all with nothing typed. */

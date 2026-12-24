@@ -55,6 +55,6 @@ test("A no-project folder listed as Scratch before takes the new name the next t
 test("Home's project menu offers No project, and not while you are in it, even from a project of yours named Scratch", () => {
   // The store renames only the old no-project folder (store.ts): a project of yours called Scratch is another project.
   const home = readFileSync(new URL("../../ui/src/app/Home.tsx", import.meta.url), "utf8");
-  assert.match(home, /project\.name !== NO_PROJECT \? \[\{ title: NO_PROJECT,/);
+  assert.match(home, /project\.name !== NO_PROJECT_SAID \? \[\{ title: NO_PROJECT_SAID,/);
   assert.doesNotMatch(home, /A scratch folder/);
 });

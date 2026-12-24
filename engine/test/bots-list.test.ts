@@ -65,6 +65,19 @@ test("A folder says that a bot in it asks you only while it is folded, and Hidde
   assert.deepEqual(asks(false), [["a", false], ["b", true], [NO_FOLDER, false], [HIDDEN, false]]);
 });
 
+test("A folded folder says that a bot in it wrote to you, unless one asks, and Hidden never does", () => {
+  const bots = [bot("pilot"), bot("keel"), bot("orbit"), bot("gull", { hidden: true }), bot("away", { lives: { on: "s", name: "harbor", state: "gone" } as unknown as Bot["lives"] })];
+  const s = { bots, tasks: [], plans: [], threads: [], talks: [], routines: [], wrote: new Set(["away"]) };
+  const wrote = (folded: boolean, chats: Thread[]) => botList({ ...s, chats, folders: [folder("a", ["pilot", "keel"], folded ? { folded } : {}), folder("b", ["away"], { folded: true })] }, { none: folded, hidden: true }).parts.map((p) => [p.id, p.asks, p.wrote]);
+  const news = (id: string, o: Partial<Thread> = {}) => chat(id, { unread: true, ...o });
+  assert.deepEqual(wrote(true, [news("pilot"), chat("keel"), news("orbit", { status: "running" }), news("gull")]), [["a", false, true], ["b", false, true], [NO_FOLDER, false, false], [HIDDEN, false, false]]);
+  assert.deepEqual(wrote(false, [news("pilot"), chat("keel"), news("orbit"), news("gull")]), [["a", false, false], ["b", false, true], [NO_FOLDER, false, false], [HIDDEN, false, false]], "open, its rows say it themselves");
+  assert.deepEqual(wrote(true, [news("pilot"), chat("keel", { status: "waiting" }), news("orbit")])[0], ["a", true, false], "one that asks goes first");
+  const list = ui("bots/BotList.tsx");
+  assert.match(list, /part\.asks \? ", one of them asks you" : part\.wrote \? ", one of them wrote" : ""/);
+  assert.match(list, /\{part\.asks \? <i className="lc-bl-dot" aria-hidden \/> : part\.wrote && <i className="lc-bl-new" aria-hidden \/>\}/);
+});
+
 /* ---------- A plan ---------- */
 
 const plan = (botId: string, o: Partial<BotPlan> = {}) => ({ id: "p1", botId, projectId: "p", rows: [{ who: "bot", botId: "pilot", title: "Add a week view", brief: "" }], state: "asking", at: 1, updatedAt: 1, ...o }) as BotPlan;
@@ -215,13 +228,15 @@ test("Switched off, a group chat is in no list, count, search or page, and a pag
   assert.match(app, /if \(v\.kind === "group"\) return GROUPS_ON && s\.botGroups/);
   assert.match(app, /if \(old\.kind === "group" && !GROUPS_ON\) return \{ kind: "home" \};/);
   assert.match(app, /if \(\(chat\?\.room \|\| chat\?\.seat\) && !GROUPS_ON\) return go\(\{ kind: "home" \}\);/);
-  assert.match(app, /const talks = GROUPS_ON \? chats : chats\.filter\(\(t\) => !t\.room && !t\.seat\);/, "a saved group that asked holds up every quit");
+  assert.match(ui("rail-rules.ts"), /groupsOn = GROUPS_ON\) \{[\s\S]*const talks = groupsOn \? s\.chats : s\.chats\.filter\(\(t\) => !t\.room && !t\.seat\);/, "a saved group that asked holds up every quit");
   assert.match(ui("bots/StartBots.tsx"), /const canGroup = GROUPS_ON && Boolean\(groupProject && onGroup\);/);
   assert.match(ui("Home.tsx"), /const WITH_BOTS = GROUPS_ON \? "With bots" : "With a bot";/);
 });
 
 test("New session's chip asks your main bot, else the first, of those that live here", () => {
-  assert.match(ui("Home.tsx"), /const askBot = useMemo\(\(\) => mainBot\(bots\.filter\(\(b\) => !b\.lives\)\) \?\? bots\.find\(\(b\) => !b\.lives\), \[bots\]\);/);
+  const home = ui("Home.tsx");
+  assert.match(home, /const bots = useMemo\(\(\) => canName\(allBots\), \[allBots\]\);/);
+  assert.match(home, /const askBot = useMemo\(\(\) => mainBot\(bots\) \?\? bots\[0\], \[bots\]\);/);
 });
 
 /* ---------- A bot's own window ---------- */
@@ -238,6 +253,13 @@ test("What a bot's own window has no page for is asked of the app's window, and 
   assert.equal(askMain("lc:bot-places", { add: true }, "th_cove"), "places-add");
   assert.equal(askMain("lc:bot-places", {}, "th_cove"), "places");
   assert.equal(askMain("lc:new-bot", undefined, "th_cove"), "new-bot");
+  // Edit beside its name is this bot's, not a new one's.
+  assert.equal(askMain("lc:new-bot", { edit: "b_cove" }, "th_cove"), "edit-bot:b_cove");
+  for (const edit of ["../x", "", 7, "a b", "x".repeat(81)]) assert.equal(askMain("lc:new-bot", { edit }, "th_cove"), "new-bot", String(edit));
+  const run = app.slice(app.indexOf('else if (name.startsWith("edit-bot:"))')).split("\n")[0].replace("else ", "");
+  const edits = (bots: { id: string; retired?: number }[]) => { const got: unknown[] = []; new Function("name", "getState", "setBotDialog", run)("edit-bot:b_cove", () => ({ bots }), (d: unknown) => got.push(d)); return got; };
+  assert.deepEqual(edits([{ id: "b_cove" }]), [{ edit: "b_cove" }]);
+  assert.deepEqual([edits([]), edits([{ id: "b_cove", retired: 1 }])], [[], []], "a bot deleted meanwhile opens New bot");
   // The app's window knows each of those words.
   for (const word of ['name.startsWith("open:")', 'name.startsWith("settings:")', 'name === "new-bot"', 'name === "places"', 'name === "usage"']) assert.ok(app.includes(word), word);
 });

@@ -165,8 +165,8 @@ export const saysItself = (front: { bot?: { thread: string } } | undefined, thre
 /** An id as the engine makes them: it goes into a window's address, so nothing else is taken. */
 export const isId = (v: string) => /^[A-Za-z0-9_-]{1,80}$/.test(v);
 
-/** What a bot's own window may ask of the app's main one, which comes forward for it: a session opened, a page of Settings, its other dialogs. */
-export const forMain = (command: string) => (/^(?:open:[^\s]{1,200}|settings:[a-z-]{1,40}|usage|new-bot|places|places-add)$/.test(command) ? command : undefined);
+/** What a bot's own window may ask of the app's main one, which comes forward for it: a session opened, a page of Settings, its other dialogs (its own name and face among them). */
+export const forMain = (command: string) => (/^(?:open:[^\s]{1,200}|settings:[a-z-]{1,40}|usage|new-bot|edit-bot:[A-Za-z0-9_-]{1,80}|places|places-add)$/.test(command) ? command : undefined);
 
 type Frame = { x: number; y: number; width: number; height: number };
 /** A bot's window as it first opens, and the least it may be. */

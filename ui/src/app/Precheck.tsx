@@ -15,6 +15,7 @@ import { rpc, useEngine } from "./engine";
 import { I, StateMark } from "./icons";
 import type { Outgoing, RunSettings } from "./Composer";
 import { DraftMemory, sayWait } from "./precheck-state";
+import { afterStart } from "./arrive";
 import "./precheck.css";
 
 /** Opens a session, as the app's own lc:open-session does (Addon.tsx openSession), without bringing the add-on code along. */
@@ -75,6 +76,9 @@ export function usePrecheck(env: Env) {
   const draft = keyOf(text);
   const envRef = useRef(env);
   envRef.current = env;
+  // Whether its box is still on screen: a session started from it opens only then (arrive.ts afterStart).
+  const here = useRef(true);
+  useEffect(() => ((here.current = true), () => void (here.current = false)), []);
 
   memory.see(draft);
   const live = on && !off && !thread?.sideOf && !thread?.routine && thread?.mode !== "creator" && !thread?.design && project.kind !== "design";
@@ -163,7 +167,8 @@ export function usePrecheck(env: Env) {
     } catch (e) {
       return told(e);
     }
-    openSession(t.id);
+    if (afterStart({ here: here.current, quietly: false }) === "open") openSession(t.id);
+    else toast("Started in the background", { description: "It's in the sidebar.", action: { label: "Open", onClick: () => openSession(t.id) }, duration: 6000 });
   };
 
   /** "Split into N sessions": one session per task, each in a worktree of its own from the same commit (engine: precheck.split), the tasks read from the box's words as they are now. */

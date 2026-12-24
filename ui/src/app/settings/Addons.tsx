@@ -35,8 +35,8 @@ export function AddonsPlace() {
   const projects = useEngine((x) => x.projects);
   const keys = useEngine((x) => x.keys);
   const home = useEngine((x) => x.home);
-  // A restart stops turns where they are, so it waits for the sessions at work.
-  const working = useEngine((x) => x.threads.filter((t) => t.status === "running").length);
+  // A restart stops turns where they are, so it waits for the sessions at work, and for a bot that answers in its chat.
+  const working = useEngine((x) => [...x.threads, ...x.chats].filter((t) => t.status === "running").length);
   const [adding, setAdding] = useState(false);
   const update = (id: string, p: { enabled?: boolean; version?: number; removed?: boolean }) => void rpc("addons.update", { id, ...p }).catch(fail);
   const shown = addons.filter((a) => !a.removed && !a.panel);
@@ -48,7 +48,8 @@ export function AddonsPlace() {
       {(close) => [...a.versions].reverse().map((v) => <Row key={v} title={`v${v}`} note={v === a.version ? "In use" : undefined} end={a.dates?.[v] ? dayOf(a.dates[v]) : undefined} on={v === a.version} onPick={() => (update(a.id, { version: v }), close())} />)}
     </Pop>
   );
-  const where = (a: AddonInfo) => (a.project ? `${projects.find((p) => p.id === a.project)?.name ?? "One project"} only` : "Every project");
+  const projectOf = (a: AddonInfo) => projects.find((p) => p.id === a.project)?.name ?? "One project";
+  const where = (a: AddonInfo) => (a.project ? `${projectOf(a)} only` : "Every project");
   const keyed = (a: AddonInfo) => (!a.secrets.length ? null : a.secrets.every((k) => keys.includes(addonKey(a.id, k.name))) ? `${a.secrets.length === 1 ? "key" : "keys"} in the keychain` : "a key is missing");
   // The app opens again without them; a window that can't (the browser preview) turns them off until the engine next starts.
   const restart = async () => {
@@ -115,7 +116,7 @@ export function AddonsPlace() {
                 </span>
               }
               title={a.name}
-              note={[a.panel?.place === "page" ? "A page of its own" : where(a).replace(/ only$/, ""), a.reaches, `made by ${a.by.agent}${a.by.title ? ` in “${a.by.title}”` : ""}`].filter(Boolean).join(" · ")}
+              note={[a.panel?.place === "page" ? "A page of its own" : a.project ? projectOf(a) : "Every project", a.reaches, `made by ${a.by.agent}${a.by.title ? ` in “${a.by.title}”` : ""}`].filter(Boolean).join(" · ")}
             >
               {versions(a)}
               <NamedSwitch name={a.name} checked={a.enabled} onCheckedChange={(enabled) => update(a.id, { enabled })} />

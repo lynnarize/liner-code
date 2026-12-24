@@ -20,7 +20,6 @@ import { botById } from "./bots/words";
 import { rpc, useEngine } from "./engine";
 import { I } from "./icons";
 import { heldAlone, JUMP_WAIT, keepsHints } from "./jump-keys.ts";
-import { landWords } from "./land-words";
 import { askSpot } from "./message-spot.ts";
 import { agentOf, plural } from "./model";
 import * as os from "./os";
@@ -128,7 +127,7 @@ function useLand(open: boolean): SearchItem[] {
             (r) => toast.success(server ? `Pushed the branch of “${t.title}”` : `Landed “${t.title}”`, { description: `${plural(r.files, "file")}${r.onto ? ` on ${r.onto}` : ""}` }),
             (e: Error) => toast.error(`“${t.title}” didn't land`, { description: e.message }),
           );
-        return [{ id: `land-${id}`, label: server ? `Push the branch of “${t.title}”` : `Land “${t.title}”`, group: "Do", care: true, icon: <I.merge size={16} />, hint: server ? plural(l.files, "file") : landWords(l, server).yes.replace(/^Land on /, "On ").replace(/^Land$/, ""), onSelect: land }];
+        return [{ id: `land-${id}`, label: server ? `Push the branch of “${t.title}”` : `Land “${t.title}”`, group: "Do", care: true, icon: <I.merge size={16} />, hint: server ? plural(l.files, "file") : l.onto ? `On ${l.onto}` : "", onSelect: land }];
       }),
     [can, threads, server],
   );

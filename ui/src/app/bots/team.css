@@ -180,6 +180,21 @@ html[data-motion="quick"] .lc-tm-x {
     opacity: 0;
   }
 }
+/* What a part asks about its model, under its words: a face and its gap in from the row's edge. */
+.lc-tm-ask {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 10px 10px 51px;
+}
+.lc-tm-ask > p {
+  flex: 1 0 100%;
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--l-ink-3);
+  overflow-wrap: anywhere;
+}
 .lc-tm-note {
   margin: 2px 10px 0;
   font-size: 13px;

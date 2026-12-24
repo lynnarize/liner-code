@@ -4,13 +4,17 @@
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { emptyUsage, type Item, type Thread } from "../../contracts/src/index.ts";
 import { Store } from "../src/store.ts";
 import { formsOf, Hider, UNCHECKED } from "../src/vault-hide.ts";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { addBotLine, botDir } from "../src/bot-memory.ts";
+import { putAnswer } from "../src/telegram/knowledge.ts";
+import { Vault } from "../src/vault.ts";
+import { boot, fake, makeBot, until } from "./bots-stand-in.ts";
 
 const VALUE = "p4ss/w+rd:9Zq=kLm%2";
 const hider = (...known: [string, string][]) => {
@@ -214,4 +218,69 @@ test("a value saved in Vault later is taken out of the chats from before it, ope
   assert.ok(!log("t").includes(VALUE) && !log("old").includes(VALUE) && !readFileSync(join(home, "state.json"), "utf8").includes(VALUE));
   assert.ok(!readFileSync(join(home, "state.json.bak"), "utf8").includes(VALUE), "nor in the copy kept of the last save");
   assert.equal((again.timeline("old")[0] as { text: string }).text, "my key is •••• DB_PASS");
+});
+
+test("A value put in Vault later leaves a bot's memory, skills, answers and job, their older copies too, and is not told to its model again", async () => {
+  const f = fake();
+  try {
+    const e = boot();
+    const vault = new Vault(e.store, { handed: { key: randomBytes(32).toString("base64") } });
+    vault.host = e.runtime;
+    e.runtime.vault = vault;
+    const own = "Sunflower7xQz";
+    const b = await makeBot(e, { job: `Watch the shop. Its page opens with lin and ${own}.` });
+    addBotLine(e.home, b.id, { text: `The shop's staging login is lin with ${own}`, by: "you" }, "you");
+    addBotLine(e.home, b.id, { text: "Weeks start on Monday.", by: "you" }, "you");
+    await e.call("bots.saveSkill", { id: b.id, name: "Look", when: "asked", text: `Open the page with ${own}.` });
+    putAnswer(e.home, b.id, { q: "How do I see the preview?", a: `Use lin and ${own}.` });
+    const dir = botDir(e.home, b.id);
+    writeFileSync(join(dir, "memory.json.broken"), `{"lines":[{"text":"${own}`);
+    await e.call("thread.send", { id: b.threadId, text: "Hello" });
+    await until(() => f.texts.length === 1 && !e.runtime.isRunning(b.threadId), "it answered");
+    assert.ok(f.opened.at(-1)!.soul?.includes(own));
+
+    vault.add({ name: "SHOP_LOGIN", value: own, projects: [] });
+    await until(() => !readFileSync(join(e.home, "state.json"), "utf8").includes(own), "what was saved is cleaned");
+    for (const n of readdirSync(dir).filter((x) => x.includes(".json"))) assert.ok(!readFileSync(join(dir, n), "utf8").includes(own), n);
+    for (const n of readdirSync(e.home).filter((x) => x.includes(".json"))) assert.ok(!readFileSync(join(e.home, n), "utf8").includes(own), n);
+    const { lines } = await e.call<{ lines: { text: string }[] }>("bots.memory", { id: b.id });
+    assert.deepEqual(lines.map((l) => l.text), ["The shop's staging login is lin with •••• SHOP_LOGIN", "Weeks start on Monday."]);
+    assert.equal(e.store.bot(b.id).job, "Watch the shop. Its page opens with lin and •••• SHOP_LOGIN.");
+    await e.call("thread.send", { id: b.threadId, text: "Go on" });
+    await until(() => f.texts.length === 2 && !e.runtime.isRunning(b.threadId), "it answered again");
+    assert.equal(f.opened.length, 2, "its chat opened fresh");
+    assert.ok(!f.opened.at(-1)!.soul!.includes(own) && f.opened.at(-1)!.soul!.includes("lin with •••• SHOP_LOGIN"));
+    // Whatever way one gets into a file of its own, it goes out by its name.
+    writeFileSync(join(dir, "memory.json"), JSON.stringify({ lines: [{ id: "m", text: `Back by hand: ${own}`, at: 1, by: "you" }], changes: [] }));
+    e.store.putBot({ ...e.store.bot(b.id), version: e.store.bot(b.id).version + 1 });
+    await e.call("thread.send", { id: b.threadId, text: "And now" });
+    await until(() => f.texts.length === 3 && !e.runtime.isRunning(b.threadId), "it answered a third time");
+    assert.match(f.opened.at(-1)!.soul ?? "", /Back by hand: •••• SHOP_LOGIN/);
+  } finally {
+    f.restore();
+  }
+});
+
+test("A file of one bot's that can't be read doesn't keep a value put in Vault later in the other bots' files, their jobs and the copy of the last save", async () => {
+  const f = fake();
+  try {
+    const e = boot();
+    const own = "Sunflower7xQz";
+    const [a, b] = [await makeBot(e, { name: "Ayla" }), await makeBot(e, { name: "Bram", job: `Open the shop with ${own}.` })];
+    for (const x of [a, b]) addBotLine(e.home, x.id, { text: `The shop's login is lin with ${own}`, by: "you" }, "you");
+    // A folder by a file's name stands for one that can't be opened, for whoever runs this.
+    mkdirSync(join(botDir(e.home, a.id), "answers.json"));
+    e.store.flush();
+    const h = new Hider();
+    h.set([{ name: "SHOP_LOGIN", value: own }]);
+    e.store.hider = h;
+    const version = e.store.bot(a.id).version;
+    await e.store.hideSaved();
+    for (const x of [a, b]) assert.match(readFileSync(join(botDir(e.home, x.id), "memory.json"), "utf8"), /lin with •••• SHOP_LOGIN/, x.name);
+    assert.equal(e.store.bot(b.id).job, "Open the shop with •••• SHOP_LOGIN.");
+    assert.equal(e.store.bot(a.id).version, version + 1, "the one with that file opens fresh too");
+    for (const n of ["state.json", "state.json.bak", "bots-state.json"]) assert.ok(!readFileSync(join(e.home, n), "utf8").includes(own), n);
+  } finally {
+    f.restore();
+  }
 });

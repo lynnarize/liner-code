@@ -13,7 +13,7 @@ import { MenuList, NamedSwitch, Pop, Row } from "../../ui";
 import { FoldsAway } from "../leaving";
 import { useInner, useLeaving } from "./inner";
 import { Leaving } from "./Leaving";
-import { agoWords, lastChange, lineFrom, memoryLines, memoryText, MEMORY_SHOWN_MAX, plural } from "./kit-words";
+import { agoWords, lastChange, lineFrom, memoryLines, memoryText, MEMORY_SHOWN_MAX, plural, recalledWho } from "./kit-words";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 type Mem = { lines: BotMemory[]; changes: BotMemoryChange[] };
@@ -193,7 +193,7 @@ function LookUp({ bot, locked, inner, lines, onDone }: { bot: Bot; locked: boole
                 <span className="lc-bs-tx">
                   <span className="lc-bs-nm">{f.text}</span>
                   <span className="lc-bs-ln">
-                    {f.who === "you" ? "You" : f.who.charAt(0).toUpperCase() + f.who.slice(1)} · {agoWords(f.at)}
+                    {recalledWho(f.who)} · {agoWords(f.at)}
                   </span>
                 </span>
               </li>

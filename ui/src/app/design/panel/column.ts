@@ -9,9 +9,6 @@ import { prefersReducedMotion } from "@liner/lib/spring";
 import { pictureOf } from "../../glide";
 import { EXIT_SLACK, MOTION, SETTLE } from "../../motion.ts";
 
-/** Shut at Quick, as Code's panel is (app.css, the panel's width at Quick); with Full the shell's own time. */
-const shutMs = () => (document.documentElement.dataset.motion === "quick" ? 180 : MOTION.sideShut);
-
 /** What the column holds keeps `width` while the column round it moves. */
 function hold(col: HTMLElement, width: number) {
   col.style.overflow = "clip";
@@ -55,9 +52,9 @@ function shut(col: HTMLElement) {
     el.style.pointerEvents = "none";
     main.append(el);
     picture.at();
-    const run = el.animate([{ width: `${from}px`, opacity: seen }, { width: "0px", opacity: 0 }], { duration: shutMs(), easing: SETTLE, fill: "forwards" });
+    const run = el.animate([{ width: `${from}px`, opacity: seen }, { width: "0px", opacity: 0 }], { duration: MOTION.sideShut, easing: SETTLE, fill: "forwards" });
     const gone = () => (window.clearTimeout(timer), el.remove());
-    const timer = window.setTimeout(gone, shutMs() + EXIT_SLACK);
+    const timer = window.setTimeout(gone, MOTION.sideShut + EXIT_SLACK);
     run.onfinish = gone;
   });
 }

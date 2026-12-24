@@ -1,8 +1,11 @@
 /*
   One check in front of every word a person sends (engine.ts rpc): a message, an answer to a question, the reason for a no, changes to
-  a plan, a word to one agent, a post on a team's board. Whichever box it was typed in, words that hold a key's shape, or a value
-  Vault keeps, wait until the person says what to do (VaultGate.tsx shows it), and go on with the key, with its name instead, or not
-  at all. The message box catches them sooner, as they are typed (VaultCatch.tsx); what was let go there passes here.
+  a plan, a word to one agent, a post on a team's board, and beyond a session's chat a bot's job and routines, what a project's rules
+  and memory say, a picture's words, and what goes to other people: a reply to a customer, a commit, a pull request, a comment.
+  Whichever box it was typed in, words that hold a key's shape, or a value Vault keeps, wait until the person says what to do
+  (VaultGate.tsx shows it), and go on with the key, with its name instead, or not at all. A call that carries words and isn't here is
+  on the test's own list, with why (engine/test/vault-gate.test.ts). The message box catches them sooner, as they are typed
+  (VaultCatch.tsx); what was let go there passes here.
   No React and no calls of its own, so node can test it (engine/test/vault-gate.test.ts).
 */
 import { keysIn, type KeyFound, type RpcMethod, type RpcParams, withoutKeys } from "../../../contracts/src/index.ts";
@@ -37,12 +40,25 @@ export function swapped(text: string, k: { from: number; to: number }, name?: st
 
 /* ---------------------------------------------------------------- the calls */
 
-type Typed = { at: string; text: string };
-type Way = { read(p: Record<string, unknown>): Typed[]; thread?: string; project?: string };
+/**
+  Where words go when it isn't a session's chat, for what is said of a key in them. "people": to someone else as they are, where a
+  secret's name would only be read. "kept": saved, and told to the model each time. "model": to one that draws or answers once, and
+  can't use a name either. "remote": to a session on another computer.
+*/
+export type Goes = "people" | "kept" | "model" | "remote";
+type Typed = { at: string; text: string; goes?: Goes };
+/** `thread`, `project`, `bot`, `routine`: the params that say whose words these are, by their ids. */
+type Way = { read(p: Record<string, unknown>): Typed[]; thread?: string; project?: string; bot?: string; routine?: string; goes?: Goes };
+/** Whose words are asked about, and where they go. */
+export type At = { threadId?: string; projectId?: string; botId?: string; routineId?: string; goes?: Goes };
 const field = (...names: string[]) => (p: Record<string, unknown>): Typed[] => names.flatMap((at) => (typeof p[at] === "string" && p[at] ? [{ at, text: p[at] as string }] : []));
-/** Each call that carries a person's words to an agent, and which of its fields they are in. */
+/** The same of the maps or the list a param holds: `within("brief", "description")`, or every one of `agents`. */
+const within = (name: string, ...names: string[]) => (p: Record<string, unknown>): Typed[] =>
+  (Array.isArray(p[name]) ? (p[name] as unknown[]).map((v, i) => [`${name}\0${i}`, v] as const) : [[name, p[name]] as const]).flatMap(([at, v]) => (typeof v === "string" ? (v ? [{ at, text: v }] : []) : field(...names)((v ?? {}) as Record<string, unknown>).map((t) => ({ ...t, at: `${at}\0${t.at}` }))));
+/** Each call that carries a person's words out of the window, and which of its fields they are in. */
 export const WAYS: { [M in RpcMethod]?: Way } = {
-  "thread.send": { read: field("text"), thread: "id" },
+  // What the chat shows in place of the words, too (Liner Design), which is saved beside them.
+  "thread.send": { read: (p) => [...field("text")(p), ...within("shown", "text")(p)], thread: "id" },
   "thread.steerAgent": { read: field("text"), thread: "id" },
   "compare.start": { read: field("text"), project: "projectId" },
   "precheck.split": { read: field("text"), project: "projectId" },
@@ -51,17 +67,51 @@ export const WAYS: { [M in RpcMethod]?: Way } = {
   "approval.answer": { read: field("reason"), thread: "threadId" },
   "proposal.answer": { read: field("note", "plan"), thread: "threadId" },
   "question.answer": { read: (p) => Object.entries((p.answers ?? {}) as Record<string, unknown>).flatMap(([q, a]) => (typeof a === "string" && a ? [{ at: `answers\0${q}`, text: a }] : [])), thread: "threadId" },
+  "offer.answer": { read: field("custom"), thread: "threadId" },
+  "swarm.addWorker": { read: field("brief"), thread: "threadId" },
+  "security.finding.ask": { read: field("text") },
+  "environments.start": { read: field("text"), project: "projectId", goes: "remote" },
+  "bots.create": { read: field("job"), goes: "kept" },
+  "bots.update": { read: field("job"), bot: "id", goes: "kept" },
+  "bots.addRoutine": { read: field("title", "what"), bot: "botId", goes: "kept" },
+  "bots.updateRoutine": { read: field("title", "what"), routine: "id", goes: "kept" },
+  "agents.save": { read: within("agents", "soul", "prompt"), goes: "kept" },
+  "memory.add": { read: field("fact"), project: "projectId", goes: "kept" },
+  "memory.file.write": { read: field("text"), project: "projectId", goes: "kept" },
+  "project.rules.save": { read: field("text"), project: "id", goes: "kept" },
+  // Told to a later scan that finds the same again.
+  "security.finding.dismiss": { read: field("note"), goes: "kept" },
+  "security.finding.note": { read: field("text"), goes: "kept" },
+  "security.model.write": { read: field("text"), project: "projectId", goes: "kept" },
+  "lean.write": { read: field("text"), goes: "kept" },
+  // What a secret is for, which agents read beside its name.
+  "vault.add": { read: field("note"), goes: "kept" },
+  "vault.update": { read: field("note"), goes: "kept" },
+  "telegram.update": { read: (p) => [...field("welcome")(p).map((t) => ({ ...t, goes: "people" as const })), ...within("more")(p)], bot: "botId", goes: "kept" },
+  "telegram.answer": { read: field("text"), goes: "people" },
+  "git.commit": { read: field("message"), goes: "people" },
+  "pr.create": { read: field("title", "body"), goes: "people" },
+  "worklists.comment": { read: field("body"), goes: "people" },
+  "worklists.review": { read: field("body"), goes: "people" },
+  "telegram.try": { read: field("text"), goes: "model" },
+  "pictures.make": { read: field("prompt"), goes: "model" },
+  "pictures.change": { read: field("words"), goes: "model" },
+  "wallpaper.draw": { read: field("prompt"), goes: "model" },
+  "icons.draw": { read: (p) => [...within("brief", "description")(p), ...within("subjects")((p.brief ?? {}) as Record<string, unknown>).map((t) => ({ ...t, at: `brief\0${t.at}` }))], goes: "model" },
 };
 
-function put(p: Record<string, unknown>, at: string, text: string): Record<string, unknown> {
-  const [name, key] = at.split("\0");
-  return key === undefined ? { ...p, [name]: text } : { ...p, [name]: { ...(p[name] as Record<string, unknown>), [key]: text } };
+/** The params with one text changed, by its place in them: `at` goes down through maps and lists. */
+function put<T>(p: T, at: string, text: string): T {
+  const cut = at.indexOf("\0");
+  const [name, rest] = cut < 0 ? [at, undefined] : [at.slice(0, cut), at.slice(cut + 1)];
+  const next = rest === undefined ? text : put((p as Record<string, unknown>)[name], rest, text);
+  return (Array.isArray(p) ? p.map((v, i) => (String(i) === name ? next : v)) : { ...p, [name]: next }) as T;
 }
 
 /** The words weren't sent, by the person's choice: the box they were typed in still has them. */
 export class NotSent extends Error {
-  constructor() {
-    super("Not sent. The key is still in your words.");
+  constructor(goes?: Goes) {
+    super(goes === "kept" ? "Not saved. The key is still in your words." : "Not sent. The key is still in your words.");
   }
 }
 
@@ -69,9 +119,9 @@ export type Gate = {
   /** Where a text holds a value Vault keeps. None when the engine doesn't answer: the send that follows says so itself. */
   spot(text: string): Promise<Spot[]>;
   /** Asks the person. */
-  choose(found: readonly Held[], at: { threadId?: string; projectId?: string }): Promise<"send" | "save" | "back">;
+  choose(found: readonly Held[], at: At): Promise<"send" | "save" | "back">;
   /** Keeps a key in Vault and says the name it goes by. */
-  save(key: string, k: Held, at: { threadId?: string; projectId?: string }): Promise<string>;
+  save(key: string, k: Held, at: At): Promise<string>;
 };
 
 /** A call's params as they may go: as they came, or with keys changed to their names. Throws NotSent when the person keeps the words. */
@@ -81,19 +131,31 @@ export async function pass<M extends RpcMethod>(method: M, params: RpcParams<M>,
   if (method === "question.partial") return { ...p, answers: Object.fromEntries(Object.entries((p.answers ?? {}) as Record<string, string>).map(([q, a]) => [q, withoutKeys(a, undefined, typedKnown)])) } as RpcParams<M>;
   const way = WAYS[method];
   if (!way) return params;
-  const at = { ...(way.thread && typeof p[way.thread] === "string" ? { threadId: p[way.thread] as string } : {}), ...(way.project && typeof p[way.project] === "string" ? { projectId: p[way.project] as string } : {}) };
-  for (const w of way.read(p)) {
+  const id = (name: string | undefined, as: keyof At) => (name && typeof p[name] === "string" ? { [as]: p[name] as string } : {});
+  const whose: At = { ...id(way.thread, "threadId"), ...id(way.project, "projectId"), ...id(way.bot, "botId"), ...id(way.routine, "routineId") };
+  // A key named in one field goes by that name in the next, with nobody asked again.
+  const named = new Map<string, string>();
+  for (const w of way.read(p).map((t) => ({ ...t, was: t.text }))) {
+    for (const [key, name] of named) w.text = w.text.split(key).join(`$${name}`);
+    if (w.text !== w.was) p = put(p, w.at, w.text);
     const found = heldIn(w.text, w.text.trim().length < 6 ? [] : await gate.spot(w.text).catch(() => []));
     if (!found.length) continue;
+    const goes = w.goes ?? way.goes;
+    const at: At = { ...whose, ...(goes ? { goes } : {}) };
     const said = await gate.choose(found, at);
-    if (said === "back") throw new NotSent();
+    if (said === "back") throw new NotSent(goes);
     if (said === "send") {
       letGo(found.map((k) => w.text.slice(k.from, k.to)));
       continue;
     }
     let text = w.text;
     // From the end, so the places of those before stay right.
-    for (const k of [...found].reverse()) text = swapped(text, k, k.known ? k.name : await gate.save(w.text.slice(k.from, k.to), k, at));
+    for (const k of [...found].reverse()) {
+      const key = w.text.slice(k.from, k.to);
+      const name = k.known ? k.name : await gate.save(key, k, at);
+      named.set(key, name);
+      text = swapped(text, k, name);
+    }
     p = put(p, w.at, text);
   }
   return p as RpcParams<M>;

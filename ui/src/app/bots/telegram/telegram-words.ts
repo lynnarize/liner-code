@@ -3,6 +3,7 @@
   imports, so plain Node can test it (engine/test/telegram-settings-ui.test.ts). The steps' words are the ones the owner agreed to.
 */
 import type { Bot, BotTelegram, TelegramAlways, TelegramNeeds, TelegramWay } from "../../../../../contracts/src/index.ts";
+import { andList } from "../../list-words.ts";
 
 export type Step = 1 | 2 | 3 | 4;
 export const STEPS = 4;
@@ -131,11 +132,11 @@ export function answersLine(t: Pick<BotTelegram, "answers">, o: { paused?: boole
   return "On";
 }
 
+const STILL = { refunds: "refunds", complaints: "complaints", discounts: "discounts" };
 /** What still comes to you when it answers easy ones by itself, of what is on: with all of it on, in the words the owner agreed to. */
 export function stillWords(always: TelegramAlways): string {
   const on = (["refunds", "complaints", "discounts"] as const).filter((k) => always[k]);
-  const list = [...(on.length === 3 ? on.slice(0, 2) : on), "doubts"];
-  const words = `${list.length > 1 ? `${list.slice(0, -1).join(", ")} and ` : ""}${list.at(-1)} still come to you`;
+  const words = `${andList([...(on.length === 3 ? on.slice(0, 2) : on).map((k) => STILL[k]), "doubts"])} still come to you`;
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 /** The two ways a reply can go out, as the pop-up and the settings offer them. The second's line is the page's own (stillWords, SELF_LINE). */
@@ -152,5 +153,5 @@ export const SELF_LINE = "Only from its knowledge";
 /** What always comes to the person unless switched off, and what always does. */
 export const ALWAYS = [["refunds", "Refunds"], ["complaints", "Complaints"], ["discounts", "Discounts"]] as const;
 export const ALWAYS_FIXED = ["Anything it doesn’t know", "“Are you a bot?”"] as const;
-/** The skill that comes with the Telegram support role (contracts/src/bot-roles.ts), which the settings open. */
+/** The skill that comes with the Telegram support role (contracts/src/bot-roles.ts), which the settings open: by the name it is saved under, whatever language the app speaks. */
 export const SAFE_SKILL = "Answer a customer safely";

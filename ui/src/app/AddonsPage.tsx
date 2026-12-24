@@ -32,6 +32,8 @@ import * as os from "./os";
 import { ALL_TOOLS } from "./settings/tools";
 import { Dialog } from "./system";
 import { Plate, Plates, PLATES, Shelf, ShelfPage, ShelfPick, ShelfRow, ShelfRows, ShelfTabs } from "./shelf";
+import { point, tr } from "./lang.ts";
+import { andList } from "./list-words";
 import "./addons-page.css";
 
 // The by-hand form for a connection lives with Settings, which loads only when it's needed.
@@ -137,7 +139,7 @@ function touchRows(a: AddonInfo): { icon: ReactNode; words: string; none?: boole
   if (!p) {
     return [
       { icon: <I.plug size={14} />, words: `Every agent tool: ${ALL_TOOLS}` },
-      a.secrets.length ? { icon: <I.lock size={14} />, words: `Signs in with your ${a.secrets.map((k) => k.label).join(" and ")}` } : { icon: <I.lock size={14} />, words: "It needs no key", none: true },
+      a.secrets.length ? { icon: <I.lock size={14} />, words: `Signs in with your ${andList(a.secrets.map((k) => k.label))}` } : { icon: <I.lock size={14} />, words: "It needs no key", none: true },
     ];
   }
   const x = p.access;
@@ -475,7 +477,7 @@ function Story({ a, back, lead, failed, onRetry, onToggle, onClose }: { a: Addon
               ["Gives your agents", (a.dsh.tools ?? []).join(", ")],
             ] as [string, ReactNode][])
           : []),
-        ["Signs in", !a.secrets.length ? "It needs no key" : missing.length ? `Its ${missing[0].label} is missing: type it in Settings › MCP and add-ons` : `With your ${a.secrets.map((k) => k.label).join(" and ")}, kept in ${os.keyStore("this Mac's keychain")}`],
+        ["Signs in", !a.secrets.length ? "It needs no key" : missing.length ? `Its ${missing[0].label} is missing: type it in Settings › MCP and add-ons` : `With your ${andList(a.secrets.map((k) => k.label))}, kept in ${os.keyStore("this Mac's keychain")}`],
         ["Version", [`v${a.version}`, when, a.version < latest ? `v${latest} is kept` : ""].filter(Boolean).join(" · ")],
         ["Added by", madeBy(a, threads.some((t) => t.id === a.by.threadId))],
         ["Projects", where],
@@ -737,10 +739,10 @@ function DshCard({ o, p: a, more, aside, yes, no }: { o: Opened; p: PanelAsk | C
   const d = a.dsh!;
   const p = a.kind === "panel" ? (a as PanelAsk) : null;
   const gives = d.gives ?? [];
-  const mb = (n: number) => (n < 1_000_000 ? `${Math.max(1, Math.round(n / 1000))} KB` : `${(n / 1_000_000).toFixed(1)} MB`);
+  const mb = (n: number) => (n < 1_000_000 ? `${Math.max(1, Math.round(n / 1000))} KB` : `${point((n / 1_000_000).toFixed(1))} MB`);
   const fields = [
     { label: "Plugin", value: <span className="lc-addon-wrap"><code className="lc-addon-mono">{d.package} {d.version}</code> · {mb(d.size)}</span> },
-    { label: "Program", value: <span className="lc-addon-wrap lc-addon-long">{d.host ? (d.sandbox ?? "Runs as you, with no sandbox here: it can read and change your files and reach the internet.") : "None: only its page, in a sealed frame with no network"}</span> },
+    { label: "Program", value: <span className="lc-addon-wrap lc-addon-long">{d.host ? (tr(d.sandbox) ?? "Runs as you, with no sandbox here: it can read and change your files and reach the internet.") : "None: only its page, in a sealed frame with no network"}</span> },
     ...(gives.length
       ? [
           {
@@ -792,7 +794,7 @@ function DshCard({ o, p: a, more, aside, yes, no }: { o: Opened; p: PanelAsk | C
           },
         ]
       : []),
-    ...(d.left.length ? [{ label: "Left out", value: <span className="lc-addon-wrap">{d.left.map((l) => <span key={l} style={{ display: "block" }}>{l}</span>)}</span> }] : []),
+    ...(d.left.length ? [{ label: "Left out", value: <span className="lc-addon-wrap">{d.left.map((l) => <span key={l} style={{ display: "block" }}>{tr(l, "DshAsk.left")}</span>)}</span> }] : []),
     ...(a.replaces ? [{ label: "Replaces", value: `v${a.replaces}, which stays kept` }] : []),
     { label: "Where", value: !p ? `Every agent tool (${ALL_TOOLS}), in every project` : p.place === "page" ? "A page of its own, from its icon at the window's left" : "In the panel, under ··· › Your apps, in every project" },
     ...(more
@@ -825,8 +827,6 @@ function DshCard({ o, p: a, more, aside, yes, no }: { o: Opened; p: PanelAsk | C
   );
 }
 
-/** "Claude Code, Codex, OpenCode and Hermes". */
-const andList = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 const kbWords = (n: number) => (n >= 1024 && n % 1024 === 0 ? `${n / 1024} MB` : `${n} KB`);
 
 /**

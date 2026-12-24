@@ -14,6 +14,7 @@ import type { Bot, Item } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { useFreshPress } from "../fresh-press";
 import { rpc, threadOf, useEngine } from "../engine";
+import { shownWords } from "../chat-cards.ts";
 import { I, StateMark } from "../icons";
 import { CopyIcon, Lines } from "../ui";
 import { Attachments } from "../Timeline";
@@ -41,7 +42,7 @@ export const DayLine = ({ words }: { words: string }) => (
 /** Your message, at the right in the bot's tint. Liner Code's own wake words are never shown, nor a brief another bot sent. */
 export function YouBubble({ it, answer }: { it: Extract<Item, { kind: "user" }>; /** Your answer to its question, said alone: never the question over it. */ answer?: string }) {
   const typed = it.files?.length ? it.text.replace(/\n*I attached: [^\n]*$/, "") : it.text;
-  const words = answer ?? it.shown?.text ?? typed;
+  const words = answer ?? (it.shown ? shownWords(it) : typed);
   return (
     <Message it={it} className="lc-bc-you" words={words}>
       {it.reply && <Quoted reply={it.reply} />}

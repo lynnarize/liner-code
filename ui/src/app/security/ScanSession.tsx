@@ -32,6 +32,7 @@ import { StreamedMarkdown } from "@liner/pro/ai-kit/streamed";
 import { toast } from "@liner/components/toast/toast";
 import { AskDock, useDockAsk } from "../Ask";
 import { Composer, type Outgoing, type RunSettings } from "../Composer";
+import { shownWords } from "../chat-cards.ts";
 import { useSpot } from "../use-spot";
 import { getState, isCheckpoint, loadItems, rpc, threadOf, useEngine, useItems, useItemsWhere } from "../engine";
 import { I, MARK_WORD, ModelMark, N, StateMark, StepMark, type MarkKind } from "../icons";
@@ -512,7 +513,7 @@ function leftOf(scan: ScanRecord, done: number, total: number, now: number) {
 function FirstMessage({ it, plain }: { it: Extract<Item, { kind: "user" }>; plain?: boolean }) {
   const { scan } = useContext(View);
   const [told, setTold] = useState(false);
-  const words = it.shown?.text ?? it.text.split(/\n\s*\n/)[0];
+  const words = it.shown ? shownWords(it) : it.text.split(/\n\s*\n/)[0];
   // A pull request's or an issue's scan was started from its chip (or Scan new PRs, or an app), not Start a scan.
   const from = scan?.target ? `From ${scan.target.kind === "pr" ? "pull request" : "issue"} ${targetName(scan.target)}${scan.auto ? ", by Scan new PRs" : ""}` : "From Start a scan";
   const meta = [from, scan && !scan.target && (scan.depth === "branch" ? "this branch's changes" : DEPTH_LABEL[scan.depth].toLowerCase()), scan?.stopsAfter && `stops after ${scan.stopsAfter} min`].filter(Boolean).join(" · ");

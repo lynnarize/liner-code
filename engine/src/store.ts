@@ -1,24 +1,60 @@
 /*
   The engine's memory. Projects, agents, threads and settings live in one state.json; each
   thread's timeline is an append-only log (threads/<id>.jsonl) of item snapshots, the newest
-  line for an id winning. Writes are small and atomic, and on disk before they count; a crash
-  loses at most the text that was still streaming.
+  line for an id winning. Writes are small and atomic, and on disk before they count; text still
+  streaming is logged every few seconds, so a crash loses its last seconds, or the last fifth of
+  a long answer. The bots' part of the state is kept in a file of its own too (bots-state.json):
+  a version from before bots saves state.json without it.
 */
 import { execFileSync } from "node:child_process";
-import { appendFileSync, closeSync, copyFileSync, existsSync, fchmodSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, copyFileSync, existsSync, fchmodSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { homedir } from "node:os";
-import { NO_PROJECT, WAKE_RUNS_MAX } from "../../contracts/src/index.ts";
-import type { BotPlan, BotTalk, Access, AgentProfile, Bot, BotAsk, BotFolder, BotGroup, BotRoutine, BotTask, BotWait, EngineEvent, Item, LimitWindow, ModelPicks, Project, ProviderId, Settings, SidebarGroup, Thread, UsageRecord, WakeRun } from "../../contracts/src/index.ts";
+import { APP_CHANGES, APP_SLUG, NO_PROJECT, WAKE_RUNS_MAX } from "../../contracts/src/index.ts";
+import type { BotPlan, BotTalk, ConnectedApp, Access, AgentProfile, Bot, BotAsk, BotFolder, BotGroup, BotRoutine, BotTask, BotWait, EngineEvent, Item, LimitWindow, ModelPicks, Project, ProviderId, Settings, SidebarGroup, Thread, UsageRecord, WakeRun } from "../../contracts/src/index.ts";
 import { readFile } from "node:fs/promises";
-import { Streams, type Hider } from "./vault-hide.ts";
+import { Streams, UNCHECKED, type Hider } from "./vault-hide.ts";
 import { askingOf } from "../../contracts/src/doing.ts";
 import { planStepsOf } from "../../contracts/src/plan-steps.ts";
 import { startIn } from "../../contracts/src/cast.ts";
 import { defaultAgents, modelAgent } from "./agents.ts";
 import { startedAt } from "./exec.ts";
+import { writeAtomic as writeBeside } from "./atomic.ts";
 
-type State = { projects: Project[]; threads: Thread[]; agents: AgentProfile[]; settings: Settings; groups: SidebarGroup[]; bots: Bot[]; botTasks: BotTask[]; botFolders: BotFolder[]; botGroups: BotGroup[]; botAsks: BotAsk[]; botRoutines: BotRoutine[]; botWaits: BotWait[]; wakeRuns: WakeRun[]; botMoves: BotMoveRecord[]; botPlans: BotPlan[]; botTalks: BotTalk[] };
+type State = { projects: Project[]; threads: Thread[]; agents: AgentProfile[]; settings: Settings; groups: SidebarGroup[]; bots: Bot[]; botTasks: BotTask[]; botFolders: BotFolder[]; botGroups: BotGroup[]; botAsks: BotAsk[]; botRoutines: BotRoutine[]; botWaits: BotWait[]; wakeRuns: WakeRun[]; botMoves: BotMoveRecord[]; botPlans: BotPlan[]; botTalks: BotTalk[]; apps: ConnectedApp[]; /** Homes of bots that came back with no bot of theirs (botsBack): kept, with their chats. */ botHomesKept?: string[] };
+
+/** The bots' part of the state. A version from before bots knows none of these, and saves state.json without them. */
+const BOTS_PART = ["bots", "botTasks", "botFolders", "botGroups", "botAsks", "botRoutines", "botWaits", "wakeRuns", "botMoves", "botPlans", "botTalks", "apps"] as const satisfies readonly (keyof State)[];
+type BotsPart = Pick<State, (typeof BOTS_PART)[number]>;
+/** Where a copy of that part is kept, beside state.json: written with every save that changes it, and read only when state.json came without it. */
+export const BOTS_BESIDE = "bots-state.json";
+
+/**
+  The bots' part from the copy beside state.json, for a state an older version saved without it: the bots whose home and chat are
+  still there, and what is theirs. Nothing when the state has its bots, or there is no copy that reads.
+*/
+function botsBack(home: string, saved: Partial<Pick<State, "projects" | "threads" | "bots">>): Partial<BotsPart> | undefined {
+  if ("bots" in saved || !Array.isArray(saved.projects) || !existsSync(join(home, BOTS_BESIDE))) return undefined;
+  const had = loadState<BotsPart>(join(home, BOTS_BESIDE));
+  if (!Array.isArray(had.bots)) return undefined;
+  const { projects } = saved;
+  const threads = Array.isArray(saved.threads) ? saved.threads : [];
+  const bots = had.bots.filter((b) => b && (b.retired ? threads.some((t) => t?.work?.botId === b.id) : projects.some((p) => p?.id === b.projectId) && threads.some((t) => t?.id === b.threadId)));
+  const here = new Set(bots.map((b) => b.id));
+  const its = <T>(list: T[] | undefined, of: (x: T) => string[]) => (Array.isArray(list) ? list : []).filter((x) => x && of(x).every((id) => here.has(id)));
+  return {
+    ...had,
+    bots,
+    botTasks: its(had.botTasks, (x) => [x.botId]),
+    botGroups: its(had.botGroups, (x) => [x.leadId]),
+    botAsks: its(had.botAsks, (x) => [x.from, x.to]),
+    botRoutines: its(had.botRoutines, (x) => [x.botId]),
+    botWaits: its(had.botWaits, (x) => [x.botId]),
+    wakeRuns: its(had.wakeRuns, (x) => [x.botId]),
+    botPlans: its(had.botPlans, (x) => [x.botId]),
+    botTalks: its(had.botTalks, (x) => [x.botId]),
+  };
+}
 
 /**
   One half of a move of bots between this engine and another (bot-move.ts), as this engine did it: "out" froze and gave them,
@@ -33,6 +69,11 @@ export const MOVES_KEPT = 100;
 export const ASKS_KEPT = 200;
 /** The most plans of bots' own chats kept: the oldest that can't start and have no work going go first. */
 export const PLANS_KEPT = 200;
+/** The most waits kept, and the most work that ended kept whole: the state is written whole on every save, so what is over can't pile up in it. */
+export const WAITS_KEPT = 300;
+export const TASKS_KEPT = 500;
+/** How much of its brief older work that ended keeps. */
+const BRIEF_KEPT = 300;
 
 /**
   A group as it is kept now, from one saved before groups had members: its lead alone, and a plan row that said "lead" as the
@@ -58,6 +99,19 @@ export function foldersAsSaved(saved: unknown, bots: Bot[], threads: Thread[]): 
 }
 
 /**
+  The apps the person connected for their bots, as saved, kept to what one is: what a file says a bot may do with an app is only taken
+  where it is one of the answers there are, and asks else.
+*/
+export function appsAsSaved(saved: unknown): ConnectedApp[] {
+  const seen = new Set<string>();
+  return (Array.isArray(saved) ? saved : []).flatMap((a: Partial<ConnectedApp> | null) => {
+    if (!a || typeof a.slug !== "string" || !APP_SLUG.test(a.slug) || typeof a.name !== "string" || seen.has(a.slug)) return [];
+    seen.add(a.slug);
+    return [{ slug: a.slug, name: a.name, changes: APP_CHANGES.includes(a.changes!) ? a.changes! : "asks", bots: (Array.isArray(a.bots) ? a.bots : []).filter((x) => typeof x === "string"), since: Number(a.since) || 0, ...(a.trouble === "signin" ? { trouble: "signin" as const } : {}), ...((at) => (at.length ? { at } : {}))((Array.isArray(a.at) ? a.at : []).filter((x) => typeof x === "string" && /^ca_[\w-]{3,80}$/.test(x)).slice(0, 10)) }];
+  });
+}
+
+/**
   Whether a session is held at Read only, whatever asks for more (a plan approved, the picker, a patch): a security scan and a
   question about a finding, a bot's own chat (it only talks), and the work of a bot that only reads.
 */
@@ -66,6 +120,11 @@ export const heldRead = (t: Pick<Thread, "security" | "bot" | "work">) => t.secu
 /** How many timelines stay in memory once they have sat unused for TIMELINE_IDLE_MS (letGoTimelines): the rest are read from their logs again when next asked for. */
 export const TIMELINES_KEPT = 30;
 export const TIMELINE_IDLE_MS = 10 * 60_000;
+/** How often what is still being written is logged (saveStreaming). */
+const STREAM_SAVE_MS = 5000;
+/** How long after a save that failed the next try is: twice as long each time, up to the longest. */
+const SAVE_AGAIN_MS = 2000;
+const SAVE_AGAIN_MAX_MS = 30_000;
 type Listener = (e: EngineEvent) => void;
 
 /**
@@ -98,6 +157,10 @@ export function writeAtomic(file: string, text: string, o: { backup?: boolean; m
     if (o.mode !== undefined) fchmodSync(fd, o.mode);
     writeFileSync(fd, text);
     fsyncSync(fd);
+  } catch (e) {
+    // Half of it on a full disk would only take up the room that is left.
+    rmSync(tmp, { force: true });
+    throw e;
   } finally {
     closeSync(fd);
   }
@@ -376,6 +439,12 @@ export class Store {
     mkdirSync(join(home, "threads"), { recursive: true });
     const file = join(home, "state.json");
     const saved = loadState<Omit<State, "settings"> & { settings: OldSettings & Legacy }>(file);
+    // Saved last by a version from before bots: they come back from the copy beside it. A home still without a bot after that isn't
+    // a leftover of a crash, so it is noted and kept, whatever is made of it later (bots.ts start).
+    const botless = !("bots" in saved) && Array.isArray(saved.projects);
+    const back = botsBack(home, saved);
+    if (back) console.error(`[store] state.json came without its bots, as an older version saves it; ${back.bots!.length} back from ${BOTS_BESIDE}`);
+    Object.assign(saved, back);
     // Before anything is moved to pairs, the state as it was is kept once beside it, for the owner to find.
     const pairsDue = Boolean(saved.settings && !saved.settings.pairVersion);
     // Settings from before modes had neither a mode nor pairs.
@@ -422,7 +491,11 @@ export class Store {
       // Nor plans in bots' own chats, or messages between them.
       botPlans: kept<BotPlan>(saved.botPlans, "plan"),
       botTalks: kept<BotTalk>(saved.botTalks, "talk"),
+      // Nor the apps bots may use (apps-composio/service.ts).
+      apps: appsAsSaved(saved.apps),
     };
+    const left = botless ? this.state.projects.filter((p) => p.kind === "bot" && !bots.some((b) => b.projectId === p.id)).map((p) => p.id) : (Array.isArray(saved.botHomesKept) ? saved.botHomesKept : []).filter((id) => this.state.projects.some((p) => p.id === id));
+    if (left.length) this.state.botHomesKept = left;
     if (beforeModes) this.flush();
     // The no-project folder is named "No project" now (api.ts project.scratch): one an older copy listed as Scratch takes the
     // name as the store loads, not only once a session with no project starts. Told by its folder, so a project of yours that
@@ -450,6 +523,9 @@ export class Store {
         console.error(`[store] the sessions didn't move to pairs (${e instanceof Error ? e.message : String(e)}); they'll be tried again on the next start`);
       }
     }
+    // Written down at once, so what came back is in state.json again whatever happens next. With no room for it the engine starts all
+    // the same, and it is tried again by itself.
+    if (back || (botless && left.length)) this.saveByItself();
     // A start edited by hand into something that isn't one of its forms reads as unset, here once, so neither Home's
     // picker nor Settings has to guard against it (settings.save refuses one through /rpc).
     if (this.state.settings.start !== undefined && !startIn(this.state.settings.start)) delete this.state.settings.start;
@@ -475,6 +551,8 @@ export class Store {
     for (const t of this.state.threads) if (t.agentsAtWork) t.agentsAtWork = undefined;
     // What it was doing went with its turn: a line saved by chance alongside a later save is never read back.
     for (const t of this.state.threads) if (t.doing) t.doing = undefined;
+    // What only reads (a bot's chat, say) still does where an older version, for which it was a session like any, let it do more.
+    for (const t of this.state.threads) if (heldRead(t)) t.access = "read";
     // So did the tool that could take a message mid-turn: no turn runs, so nothing offers Steer.
     for (const t of this.state.threads) if (t.steers) delete t.steers;
     // And a steer it couldn't take only waits in the queue now, like any message: its row stops saying why.
@@ -532,6 +610,10 @@ export class Store {
   get botTasks() {
     return this.state.botTasks;
   }
+  /** Bots' homes that no bot names since an older version saved the state without its bots: never taken for a crash's leftovers. */
+  get botHomesKept(): readonly string[] {
+    return this.state.botHomesKept ?? [];
+  }
   bot(id: string) {
     const b = this.state.bots.find((x) => x.id === id);
     if (!b) throw new Error(`No bot ${id}`);
@@ -550,10 +632,24 @@ export class Store {
     this.save();
     this.emit({ type: "bot.removed", id });
   }
+  /**
+    Keeps a piece of work as it is now. Past TASKS_KEPT that ended, the oldest whose session is gone go, and one whose session is
+    still there stays for its Land with only the start of its brief. Left as it is: work of a plan or a group that is kept (its
+    card shows it, and Try again gives its brief again), work whose end is still to be heard, and work pushed from a server that
+    isn't landed here yet.
+  */
   putTask(task: BotTask) {
     const i = this.state.botTasks.findIndex((x) => x.id === task.id);
     if (i < 0) this.state.botTasks.push(task);
     else this.state.botTasks[i] = task;
+    const over = this.state.botTasks.length - TASKS_KEPT;
+    const old = over > 0 ? new Set(this.state.botTasks.filter((x) => x.state !== "line" && x.state !== "working").slice(0, -TASKS_KEPT)) : undefined;
+    if (old?.size) {
+      const inUse = new Set([...this.state.botPlans, ...this.state.botGroups, ...this.state.botAsks.filter((x) => !x.heard)].map((x) => x.id));
+      const has = new Set(this.state.threads.map((t) => t.id));
+      const stays = (x: BotTask) => !old.has(x) || x.id === task.id || x.hearing !== undefined || [x.planId, x.groupId, x.askId].some((id) => id !== undefined && inUse.has(id)) || (x.pushed !== undefined && x.landed === undefined);
+      this.state.botTasks = this.state.botTasks.flatMap((x) => (stays(x) ? [x] : x.threadId === undefined || !has.has(x.threadId) ? [] : [x.brief.length > BRIEF_KEPT ? { ...x, brief: `${x.brief.slice(0, BRIEF_KEPT)}…` } : x]));
+    }
     this.save();
     this.emit({ type: "bot.task", task });
     return task;
@@ -623,6 +719,14 @@ export class Store {
     this.emit({ type: "bot.plan", plan: p });
     return p;
   }
+  /** The apps the person connected for their bots: who may use each, and what is done with a change (apps-composio/service.ts). */
+  get apps() {
+    return this.state.apps;
+  }
+  setApps(apps: ConnectedApp[]) {
+    this.state.apps = apps;
+    this.save();
+  }
   get botTalks() {
     return this.state.botTalks;
   }
@@ -658,10 +762,21 @@ export class Store {
   get botWaits() {
     return this.state.botWaits;
   }
+  /**
+    Keeps a wait as it is now; past WAITS_KEPT the oldest that ended go. Never one still waiting, one that woke its bot in the last
+    hour (the hourly limit counts it), or one whose run is still to come or going.
+  */
   putWait(w: BotWait) {
     const i = this.state.botWaits.findIndex((x) => x.id === w.id);
     if (i < 0) this.state.botWaits.push(w);
     else this.state.botWaits[i] = w;
+    const over = this.state.botWaits.length - WAITS_KEPT;
+    if (over > 0) {
+      const hour = Date.now() - 3_600_000;
+      const going = new Set(this.state.wakeRuns.filter((r) => r.state === "due" || r.state === "waiting" || r.state === "running").map((r) => r.waitId));
+      const old = new Set(this.state.botWaits.filter((x) => x.id !== w.id && x.state !== "waiting" && (x.wokenAt ?? 0) <= hour && !going.has(x.id)).slice(0, over).map((x) => x.id));
+      this.state.botWaits = this.state.botWaits.filter((x) => !old.has(x.id));
+    }
     this.save();
     this.emit({ type: "bot.wait", wait: w });
     return w;
@@ -1057,14 +1172,33 @@ export class Store {
       if (t && (news || said)) this.patchThread(threadId, news ? { unread: true } : {});
     }
     if (item.kind === "plan" || item.kind === "turn") this.putSteps(threadId);
-    if (log) appendFileSync(this.logFile(threadId), `${JSON.stringify(item)}\n`);
+    if (log) {
+      this.logLine(threadId, item);
+      this.writing.delete(item.id);
+    }
     return item;
+  }
+
+  /** Adds an item to its thread's log, whole or not at all: half a line (a full disk) would take the next one written with it, and the last of the room. */
+  private logLine(threadId: string, item: Item) {
+    const file = this.logFile(threadId);
+    const had = statSync(file, { throwIfNoEntry: false })?.size ?? 0;
+    try {
+      appendFileSync(file, `${JSON.stringify(item)}\n`);
+    } catch (e) {
+      try {
+        truncateSync(file, had);
+      } catch {
+        // Not there, or it can't be written at all: it is as it was.
+      }
+      throw e;
+    }
   }
 
   /** On the way out: what's still streaming is logged as it stands, so quitting keeps an answer so far. */
   keepStreaming() {
     for (const [threadId, list] of this.items)
-      for (const it of list) if ((it.kind === "text" || it.kind === "reasoning") && it.streaming && it.text) appendFileSync(this.logFile(threadId), `${JSON.stringify({ ...it, text: it.text + (this.hiding?.streams.end(it.id) ?? ""), streaming: false })}\n`);
+      for (const it of list) if ((it.kind === "text" || it.kind === "reasoning") && it.streaming && it.text) this.logLine(threadId, { ...it, text: it.text + (this.hiding?.streams.end(it.id) ?? ""), streaming: false });
   }
 
   /** An item as its log and the app get it, for whoever compares one with what is there: known values are in it by their names. */
@@ -1119,12 +1253,75 @@ export class Store {
       if (open) this.emit({ type: "timeline", threadId: t.id, items: list });
       else this.items.delete(t.id);
     }
+    this.hideInBots(h);
     // Twice: the copy kept of the last save has the old words until it is saved over.
     this.flush();
     this.flush();
   }
+  /**
+    What bots keep of their own, cleaned the same way: the files of each that hold words it is told or tells customers, their copies
+    of before too, and its job. One that changed opens its chat fresh, without the value, and its page reads again. A file that can't be
+    read or written is left and said in the log, and every other one is still cleaned.
+  */
+  private hideInBots(h: Hider) {
+    for (const b of [...this.state.bots]) {
+      const dir = join(this.home, "bots", b.id.replace(/[^\w-]/g, "_"));
+      let changed = false;
+      for (const f of existsSync(dir) ? readdirSync(dir) : []) {
+        if (!/^(?:memory|skills|answers)\.json(?:\..+)?$/.test(f)) continue;
+        try {
+          changed = this.hideInFile(h, join(dir, f)) || changed;
+        } catch (e) {
+          console.error(`[store] ${join(dir, f)} couldn't be cleaned of what Vault keeps (${e instanceof Error ? e.message : String(e)})`);
+        }
+      }
+      const { job, jobBefore, quick, keepAsk } = b;
+      const words = h.deep({ job, jobBefore, quick, keepAsk });
+      if (!changed && words.job === job && words.jobBefore === jobBefore && words.quick === quick && words.keepAsk === keepAsk) continue;
+      const now = Date.now();
+      this.putBot({ ...b, ...Object.fromEntries(Object.entries(words).filter(([, v]) => v !== undefined)), version: b.version + 1, memoryAt: now, kitAt: now, updatedAt: now });
+    }
+  }
 
-  /** Appends streamed text to a text or reasoning item, in memory; it is logged when it ends. */
+  /** One of those files. Whether it held a value. */
+  private hideInFile(h: Hider, file: string): boolean {
+    const text = readFileSync(file, "utf8");
+    if (h.text(text) === text) return false;
+    let clean: string;
+    try {
+      clean = JSON.stringify(h.deep(JSON.parse(text)));
+    } catch {
+      clean = h.text(text);
+    }
+    // A text that couldn't be checked says so in its place, which would be all that is left of what it kept.
+    if (clean === text || (clean.includes(UNCHECKED) && !text.includes(UNCHECKED))) return false;
+    writeAtomic(file, clean, { mode: statSync(file).mode & 0o777 });
+    return true;
+  }
+
+  /** Texts being written, by item: whose timeline each is in, and how much of it was logged last (saveStreaming). */
+  private writing = new Map<string, { threadId: string; saved: number }>();
+  private writingTimer: NodeJS.Timeout | null = null;
+  /**
+    Logs what is still being written as it stands, so a crash or a power cut doesn't take an answer the person has read. Only one that
+    grew by a quarter since the last time, so a long answer isn't written again whole every few seconds: all its lines together stay
+    a few times its size. One read back is settled as it loads (timeline). Another computer's mirror is that computer's to keep.
+  */
+  saveStreaming() {
+    for (const [id, w] of this.writing) {
+      const it = this.removed.has(w.threadId) ? undefined : this.items.get(w.threadId)?.findLast((x) => x.id === id);
+      if (!it || (it.kind !== "text" && it.kind !== "reasoning") || !it.streaming) this.writing.delete(id);
+      else if (it.text && it.text.length >= w.saved * 1.25 && it.text.length > w.saved) {
+        this.logLine(w.threadId, it);
+        w.saved = it.text.length;
+      }
+    }
+    if (this.writing.size || !this.writingTimer) return;
+    clearInterval(this.writingTimer);
+    this.writingTimer = null;
+  }
+
+  /** Appends streamed text to a text or reasoning item, in memory; it is logged every few seconds as it grows, and as it ends. */
   appendText(threadId: string, itemId: string, text: string) {
     if (this.removed.has(threadId)) return;
     const it = this.timeline(threadId).findLast((x) => x.id === itemId);
@@ -1132,6 +1329,15 @@ export class Store {
     // What could be the start of a secret waits for the piece after it.
     if (this.hiding && !(text = this.hiding.streams.push(itemId, text))) return;
     it.text += text;
+    if (!this.writing.has(itemId) && !this.state.threads.some((t) => t.id === threadId && t.remote)) this.writing.set(itemId, { threadId, saved: 0 });
+    this.writingTimer ??= setInterval(() => {
+      try {
+        this.saveStreaming();
+      } catch (e) {
+        // A full disk, say: it is tried again at the next beat, and as the text ends.
+        console.error("[store] what is being written couldn't be logged:", e instanceof Error ? e.message : String(e));
+      }
+    }, STREAM_SAVE_MS).unref();
     this.emit({ type: "delta", threadId, itemId, text });
   }
 
@@ -1174,7 +1380,25 @@ export class Store {
 
   private save() {
     if (this.saveTimer) return;
-    this.saveTimer = setTimeout(() => this.flush(), 120);
+    this.saveTimer = setTimeout(() => this.saveByItself(), 120);
+  }
+  /** Saves that failed in a row. */
+  private unsaved = 0;
+  /** A save nobody waits for: one that fails has said so and is tried again (flush). */
+  private saveByItself() {
+    try {
+      this.flush();
+    } catch {
+      // Tried again by its timer.
+    }
+  }
+  /** A save failed (a full disk, a folder that can't be written): the change is only in memory, so it is tried again until one works, and the person hears of it once it lasts. */
+  private saveAgain(e: unknown) {
+    this.unsaved++;
+    if (this.unsaved === 1) console.error(`[store] state.json couldn't be saved (${e instanceof Error ? e.message : String(e)}); trying again`);
+    if (this.unsaved === 3) this.emit({ type: "notify", threadId: "", kind: "error", title: "Liner Code can't save right now", body: "Is the disk full? It tries again by itself. Don't quit until there is room, or the newest changes are lost." });
+    // Not for this alone does an engine with nothing else to do stay up.
+    this.saveTimer = setTimeout(() => this.saveByItself(), Math.min(SAVE_AGAIN_MS * 2 ** (this.unsaved - 1), SAVE_AGAIN_MAX_MS)).unref();
   }
   /** The state as it goes to disk: a message waiting in line is sent as you wrote it, but no known value in it is written down. */
   private asSaved(): State {
@@ -1183,11 +1407,41 @@ export class Store {
     if (!h?.on || !state.threads.some((t) => t.queue?.length)) return state;
     return { ...state, threads: state.threads.map((t) => (t.queue?.length ? { ...t, queue: h.deep(t.queue) } : t)) };
   }
+  /** Saves now. Throws when it can't, for whoever goes on only once it is on disk; it is tried again by itself either way. */
   flush() {
     if (this.saveTimer) clearTimeout(this.saveTimer);
     this.saveTimer = null;
-    // Written plain, not indented: it is rewritten whole as sessions change, and indenting made it about 40% larger.
-    writeAtomic(join(this.home, "state.json"), JSON.stringify(this.asSaved()), { backup: true });
+    const state = this.asSaved();
+    try {
+      // Written plain, not indented: it is rewritten whole as sessions change, and indenting made it about 40% larger.
+      writeAtomic(join(this.home, "state.json"), JSON.stringify(state), { backup: true });
+    } catch (e) {
+      this.saveAgain(e);
+      throw e;
+    }
+    if (this.unsaved) console.error("[store] state.json is saved again");
+    this.unsaved = 0;
+    this.saveBeside(state);
+  }
+  /** The bots' part as it stands in BOTS_BESIDE. */
+  private beside: string | undefined;
+  /**
+    The bots' part beside state.json (botsBack), when it changed. Not flushed to disk by itself: state.json is, and holds the same.
+    One that can't be written isn't a save that failed; the next save writes it.
+  */
+  private saveBeside(state: State) {
+    const file = join(this.home, BOTS_BESIDE);
+    try {
+      this.beside ??= existsSync(file) ? readFileSync(file, "utf8") : "";
+      // A home that never had a bot gets no such file.
+      if (!this.beside && BOTS_PART.every((k) => !state[k].length)) return;
+      const text = JSON.stringify(Object.fromEntries(BOTS_PART.map((k) => [k, state[k]])));
+      if (text === this.beside) return;
+      writeBeside(file, text);
+      this.beside = text;
+    } catch (e) {
+      console.error(`[store] ${BOTS_BESIDE} couldn't be saved (${e instanceof Error ? e.message : String(e)})`);
+    }
   }
 }
 

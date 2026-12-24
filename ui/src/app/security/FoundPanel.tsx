@@ -23,6 +23,8 @@ import "./scan.css";
 /** What a scan's own data is, when it doesn't come from the engine (the dev mock). */
 export type FoundData = { scan: ScanRecord; findings: SecurityFinding[]; model: ThreatModel };
 
+/** What the foot says while the double-check reads on. */
+const LOOKING = { word: "double-checking" };
 /** Where a finding is: "alerts.js:27", the file's name alone. */
 export const placeOf = (f: Pick<SecurityFinding, "file" | "line">) => (f.file ? `${f.file.split("/").pop()}${f.line ? `:${f.line}` : ""}` : "");
 /** What its row says under its title: where, and the double-check or where it came from (how bad is its mark's word, as on Problems). */
@@ -90,7 +92,7 @@ export function FoundPanel({ leaving, onLeft, scanId, threadId, projectId, findi
         ? [plural(n, "problem"), `stopped${took ? ` after ${took}` : ""}`]
         : scan.state === "failed"
           ? [plural(n, "problem"), "it didn't finish"]
-          : [n ? `${plural(n, "problem")} so far` : "Nothing yet", paused || scan.state === "asking" ? "paused until you answer or skip" : scan.looking ? "double-checking" : left ? `scanning, ${left}` : "scanning"];
+          : [n ? `${plural(n, "problem")} so far` : "Nothing yet", paused || scan.state === "asking" ? "paused until you answer or skip" : scan.looking ? LOOKING.word : left ? `scanning, ${left}` : "scanning"];
   const row = (f: SecurityFinding) => {
     // Where it is at the row's right end, so the title keeps its room; the double-check and where it came from in its tooltip.
     const note = noteOf(f, scan, waiting);

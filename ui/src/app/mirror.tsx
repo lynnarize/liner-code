@@ -10,6 +10,7 @@ import { getState, useEngine } from "./engine";
 import { I, ModelMark, type MarkKind } from "./icons";
 import { accessOf, markOf, modelLabel, sourceMarkOf, toolMarkOf } from "./model";
 import { AWAKE_MS, isAwake } from "./session-state";
+import { LOCALE } from "./lang.ts";
 import "./mirror.css";
 
 /** Awake: heard from within AWAKE_MS (session-state.ts, where the app's live counts read it too). */
@@ -18,8 +19,8 @@ export { AWAKE_MS, isAwake };
 /** A time as a line says it: its hour and minute today, with the weekday before that. */
 export const clockAt = (at: number, now = Date.now()) => {
   const d = new Date(at);
-  const hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  return d.toDateString() === new Date(now).toDateString() ? hm : `${d.toLocaleDateString([], { weekday: "short" })} ${hm}`;
+  const hm = d.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
+  return d.toDateString() === new Date(now).toDateString() ? hm : `${d.toLocaleDateString(LOCALE, { weekday: "short" })} ${hm}`;
 };
 
 /** Now, every `ms`: enough for a computer to fall asleep on screen without an event to say so. */

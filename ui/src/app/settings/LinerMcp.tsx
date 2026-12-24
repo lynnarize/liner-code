@@ -15,12 +15,13 @@ import { APP_LOGO } from "../app-logos";
 import { bridge } from "../bridge";
 import { onStream, rpc, useEngine } from "../engine";
 import { I, StepMark } from "../icons";
-import { ago, plural } from "../model";
+import { agoSaid, plural } from "../model";
 import * as os from "../os";
 import { ConfirmRow, CopyIcon, copyText, MenuFoot, NamedSwitch, Pop, Row as MenuRow, saidCopied, takeFocus, Unfold, UnfoldRows } from "../ui";
 import { Dialog, type Done, Empty } from "../system";
 import { wordRead, wordWrite } from "../kept";
 import { Box, Boxes, Fold, HostTile, Mono, Pill, Row, RowMore, Section, SubRow, Tag } from "./parts";
+import { LOCALE, tr } from "../lang.ts";
 import "./liner-mcp.css";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
@@ -285,10 +286,12 @@ function ReachPill({ s, on, reach }: { s: McpStatus | null; on: boolean; reach: 
 
 /** After this long on one step, the list says so and offers Stop: the tools give up at 30 seconds. */
 const SLOW_MS = 20_000;
+/** The tunnel's state, a word of the shared types, as Copy details writes it. */
+const TUNNEL_WORDS: Record<McpStatus["tunnel"]["state"], string> = { off: "off", starting: "starting", up: "up", down: "down" };
 const REACH_NAMES: Record<McpReach, string> = { off: "Off", tailscale: "Tailscale Funnel", cloudflare: "Cloudflare quick tunnel", own: "Your own address" };
 const secondsSince = (at: number | undefined, now: number) => Math.max(0, Math.round((now - (at ?? now)) / 1000));
 const linkWord = (link: string) => (/(^|\.)tailscale\.com$/.test(safeHost(link)) ? "Open Tailscale" : "Open the page");
-const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const clock = (at: number) => new Date(at).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
 
 /** Now, ticking each second while `on`, for a step's seconds. */
 export function useNow(on: boolean) {
@@ -315,8 +318,7 @@ function calledCheck(s: McpStatus, now: number): Step | null {
   const since = t.since ?? 0;
   const heard = apps.filter((a) => (a.lastCallAt ?? 0) >= since).sort((a, b) => (b.lastCallAt ?? 0) - (a.lastCallAt ?? 0))[0];
   if (heard) {
-    const when = ago(heard.lastCallAt!, now);
-    return { id: "called", label, state: "ok", value: `${heard.name}, ${when === "now" ? "just now" : `${when} ago`}` };
+    return { id: "called", label, state: "ok", value: `${heard.name}, ${agoSaid(heard.lastCallAt!, now)}` };
   }
   // A quick tunnel's address is new each start: an app heard from before it has the old one.
   const old = s.reach === "cloudflare" ? apps.find((a) => a.lastCallAt && a.lastCallAt < since) : undefined;
@@ -357,10 +359,10 @@ function TunnelLine({ s }: { s: McpStatus }) {
 /** The steps as text, for Copy details: what a bug report or a friend needs, and nothing else. */
 function detailsOf(s: McpStatus, checks: TunnelCheck[]) {
   const mark = { ok: "✓", bad: "✗", warn: "!", run: "…", wait: "·" } as const;
-  const lines = [`Liner MCP · ${REACH_NAMES[s.reach]}`, `Tunnel: ${s.tunnel.state}${s.tunnel.note ? `: ${s.tunnel.note}` : ""}`, `Address: ${s.publicUrl ?? "none yet"}`];
+  const lines = [`Liner MCP · ${REACH_NAMES[s.reach]}`, `Tunnel: ${TUNNEL_WORDS[s.tunnel.state]}${s.tunnel.note ? `: ${s.tunnel.note}` : ""}`, `Address: ${s.publicUrl ?? "none yet"}`];
   for (const c of checks) {
-    lines.push(`${mark[c.state]} ${c.label}${c.value ? ` (${c.value})` : ""}`);
-    if (c.why) lines.push(`    ${c.why}`);
+    lines.push(`${mark[c.state]} ${tr(c.label)}${c.value ? ` (${tr(c.value)})` : ""}`);
+    if (c.why) lines.push(`    ${tr(c.why)}`);
     if (c.fix) lines.push(`    Fix: ${c.fix}`);
   }
   if (s.tunnel.checkedAt) lines.push(`Checked at ${new Date(s.tunnel.checkedAt).toISOString()}`);
@@ -535,9 +537,8 @@ function AppRow({ a, stdioLevel, publicUp }: { a: McpApp; stdioLevel: McpLevel; 
   const recent = Boolean(a.lastCallAt && Date.now() - a.lastCallAt < 10 * 60_000);
   // How it really comes in now: an app with a key reaches the internet address only while one is up, else this Mac's.
   const way = a.via === "stdio" ? `On ${os.here}, in a terminal` : !publicUp ? `Over HTTP on ${os.here}` : a.auth === "oauth" ? "From the internet, signed in" : "From the internet";
-  const when = a.lastCallAt ? ago(a.lastCallAt) : "";
   const what = a.auth === "oauth" ? "its sign-in" : "its key";
-  const bits = [way, a.lastCallAt ? `last used ${when === "now" ? "just now" : /^\d/.test(when) ? `${when} ago` : when}` : "waiting for its first call", ...(days === null ? [] : [days ? `${what} lasts ${plural(days, "more day")}` : `${what} ran out`])];
+  const bits = [way, a.lastCallAt ? `last used ${agoSaid(a.lastCallAt)}` : "waiting for its first call", ...(days === null ? [] : [days ? `${what} lasts ${plural(days, "more day")}` : `${what} ran out`])];
   // What only a bug report needs: the tool it last called and the end of its key.
   const tech = [...(a.lastTool ? [`last called ${a.lastTool}`] : []), ...(a.keyEnd && a.auth === "key" ? [`key …${a.keyEnd}`] : [])];
   const revoke = () => void rpc("mcp.revoke", { id: a.id }).then(() => toast(a.via === "stdio" ? `Liner turns ${a.name} away by its name` : `${a.name} can't reach Liner Code any more`, a.via === "stdio" ? { description: "To keep every terminal agent out, switch Let other apps in off." } : undefined)).catch(fail);

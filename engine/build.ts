@@ -105,6 +105,8 @@ writeFileSync(join(src, "outside.ts"), `// Written by engine/build.ts: what Line
 // What the engine reads as files: Liner 2.0's skill (creator.ts, lean.ts) and the Demo's frames (providers/demo-canvas.ts).
 cpSync(join(here, "src", "skills"), join(src, "skills"), { recursive: true });
 cpSync(join(here, "src", "providers", "demo-foreshore"), join(src, "providers", "demo-foreshore"), { recursive: true });
+// The Indonesian words, for what the engine says outside the window (say.ts).
+cpSync(join(root, "ui", "lang", "id"), join(src, "lang-id"), { recursive: true });
 // So Node takes the .js files as ES modules.
 writeFileSync(join(out, "engine", "package.json"), `${JSON.stringify({ name: "@liner-code/engine", private: true, type: "module" })}\n`);
 // The frame agent, which the engine serves to a live frame as a file (canvas.ts, proxy.ts). The page bundles its own copy.

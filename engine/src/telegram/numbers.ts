@@ -81,9 +81,11 @@ const WHOLE: Record<string, number> = {
   twenty: 20, thirty: 30, forty: 40, fourty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
   sepuluh: 10, sebelas: 11, seratus: 100, seribu: 1000, sejuta: 1_000_000,
   // Street words for sums of money.
-  goceng: 5000, ceban: 10_000, noban: 20_000, goban: 50_000, seceng: 1000, noceng: 2000, cepek: 100, nopek: 200, gopek: 500, gocap: 50, jigo: 25,
+  goceng: 5000, ceban: 10_000, noban: 20_000, goban: 50_000, seceng: 1000, noceng: 2000, cepek: 100, pekgo: 150, nopek: 200, gopek: 500, gocap: 50, jigo: 25,
+  // And as they are said in Java and Sunda.
+  sewu: 1000, rongewu: 2000, satus: 100, selawe: 25, seket: 50, sarebu: 1000, saratus: 100,
 };
-const TIMES: Record<string, number> = { puluh: 10, ratus: 100, hundred: 100, ribu: 1000, rebu: 1000, thousand: 1000, juta: 1_000_000, million: 1_000_000 };
+const TIMES: Record<string, number> = { puluh: 10, ratus: 100, hundred: 100, ribu: 1000, rebu: 1000, ceng: 1000, ewu: 1000, thousand: 1000, juta: 1_000_000, million: 1_000_000 };
 const word = Object.keys({ ...ONES, ...WHOLE, ...TIMES, belas: 1 }).sort((a, b) => b.length - a.length).join("|");
 /** Written as one: "delapanpuluh", "limaratus". */
 const JOINED = new RegExp(`(?<![\\p{L}\\p{N}])(?:${word}){2,}(?![\\p{L}\\p{N}])`, "gu");
@@ -101,8 +103,10 @@ const OTHER_ROW = new RegExp(`(?<![\\p{L}\\p{N}])(?:${other})(?:[^\\p{L}\\p{N}]{
 /** What number words in a row say: their digits one by one when they are only digits, else the number they make. Undefined for one small word alone, which is as often no number ("this one", "salah satu"). */
 function said(all: string): string | undefined {
   const words = all.match(ONE_WORD) ?? [];
-  // "85 ribu": the number before it is what is counted.
   const first = words[0] ?? "";
+  // "85 ribu": the number before it is what is counted. With more behind it ("1 juta lima ratus ribu") that is a sum of its own.
+  const more = first in TIMES && words.length > 1 ? said(words.slice(1).join(" ")) : undefined;
+  if (more !== undefined) return `${first} ${more}`;
   if (!first || first in TIMES || first === "belas") return undefined;
   if (words.every((w) => w in ONES)) return words.length > 1 ? words.map((w) => ONES[w]).join(" ") : undefined;
   let total = 0;
@@ -142,7 +146,8 @@ const CUR_BEFORE: [string, RegExp][] = [
   ["myr", /(?:(?<!\p{L})rm|myr)\s?$/u],
 ];
 const CUR_AFTER: [string, RegExp][] = [
-  ["idr", /^\s?(?:rp|idr|rupiah|perak)(?!\p{L})/u],
+  // In "isi 3 Rp150.000" it is the next sum's.
+  ["idr", /^\s?(?:rp|idr|rupiah|perak)(?!\p{L}|[.:\s]{0,3}\d)/u],
   ["usd", /^\s?(?:usd|\$|us dollars?|dollars?|dolar|bucks?)(?!\p{L})/u],
   ["eur", /^\s?(?:€|eur|euros?)(?!\p{L})/u],
   ["gbp", /^\s?(?:£|gbp|pounds?)(?!\p{L})/u],
@@ -169,6 +174,23 @@ const LETTERED = /(?<![\p{L}\p{N}|])[0-9oil|sbz]{2,40}(?![\p{L}\p{N}|])/gu;
 const LETTER: Record<string, string> = { o: "0", i: "1", l: "1", "|": "1", s: "5", b: "8", z: "2" };
 const small = Object.keys(ONES).join("|");
 const STUCK = new RegExp(`(?<!\\p{L})(rp|idr|usd)(?=(?:${word}))`, "gu");
+/** "Sejutaan", "dua ratusan ribu", "85an ribu": about as much, told as the sum itself. With no number before it, "ratusan ribu", it is the least it can be. */
+const ABOUT = new RegExp(`(?<![\\p{L}\\p{N}])((?:${word}|\\d[\\d.,]{0,11})[\\s-]?)?(se)?(juta|ribu|ratus|puluh|belas)an(?!\\p{L})`, "gu");
+const ABOUT_DIGITS = /(?<=\d)[\s-]?an(?=\s?(?:rb|ribu|rebu|k|jt|juta)(?!\p{L}))/gu;
+/** "Setengah juta", "dua setengah juta", "sejuta setengah": half of the sum on top. */
+const HALVES = new RegExp(`(?<![\\p{L}\\p{N}.,])(?:(${small}|\\d{1,3})\\s)?setengah\\s?(juta|jt|ribu|rb|ratus)(?!\\p{L})`, "gu");
+const AND_HALF = new RegExp(`(?<![\\p{L}\\p{N}.,])(?:se|(${small}|\\d{1,3})\\s?)(juta|jt)\\ssetengah(?!\\p{L})`, "gu");
+/** "Setengah jam", "dua setengah hari". */
+const HALF_TIME = new RegExp(`(?<![\\p{L}\\p{N}.,])(?:(${small}|\\d{1,2})\\s)?setengah\\s(?=(?:jam|hari|bulan|tahun)(?!\\p{L}))`, "gu");
+const HALF_OF: Record<string, number> = { juta: 1_000_000, jt: 1_000_000, ribu: 1000, rb: 1000, ratus: 100 };
+const andHalf = (n: string | undefined, of: string, none: number) => String(((n === undefined ? none : (ONES[n] ?? Number(n))) + 0.5) * HALF_OF[of]);
+/** "1 juta 500 ribu", "1jt500", "1jt5", "85 ribu 500": one sum said in two pieces. What is weighed or counted after it is another thing: "15 ribu 250 ml". */
+const NO_MORE = "(?![\\p{L}\\p{N}]|[.,:-]\\d|\\s?(?:cm|mm|ml|cl|l|liter|kg|g|gr|grams?|pcs|pc|buah|biji|x|watt|orang|hari|jam|menit|minggu|bulan|tahun|days?|hours?|pieces?)(?!\\p{L}))";
+const MILLIONS = new RegExp(`(?<![\\p{L}\\p{N}.,])(\\d{1,3})\\s?(?:juta|jt)(?:\\s?(\\d{1,3})\\s?(?:ribu|rebu|rb|k)|(\\d{1,3})|\\s(\\d{3})|\\s(\\d{4,6}))${NO_MORE}`, "gu");
+const THOUSANDS = new RegExp(`(?<![\\p{L}\\p{N}.,])(\\d{1,3})\\s?(?:ribu|rebu|rb)\\s(\\d{3})${NO_MORE}`, "gu");
+/** "Jam delapan", "setengah delapan malam", "nine pm": an hour told by its name, and the half before it. */
+const HOUR = new RegExp(`(?<=(?<!\\p{L})(?:jam|pukul|pkl)\\.?\\s)(?:(setengah)\\s)?(${small}|\\d{1,2})(?![\\p{L}\\p{N}]|[.:]\\d)|(?<![\\p{L}\\p{N}])(?:(setengah)\\s(${small}|\\d{1,2})|(${small}))(?=\\s(?:pagi|siang|sore|subuh|am|pm|a\\.m|p\\.m|o'clock|in the (?:morning|afternoon|evening))(?!\\p{L}))|(?<![\\p{L}\\p{N}])(?:(setengah)\\s(${small}|\\d{1,2})|(enam|tujuh|delapan|lapan|sembilan))(?=\\smal[ae]m(?!\\p{L}))|(?<=(?<!\\p{L})(?:open|opens|close|closes|closed|hours)[^.!?\\n]{0,40}\\s(?:from|until|till|to|at)\\s)(${small})(?!\\p{L})`, "gu");
+const hourOf = (half: string | undefined, n: string) => ((h) => (half ? `${h === 1 ? 12 : h - 1}.30` : String(h)))(ONES[n] ?? Number(n));
 const TWICE = new RegExp(`(?<!\\p{L})(double|triple|dobel)\\s(${small}|\\d)(?![\\p{L}\\p{N}])`, "gu");
 const OTHER_WORD = new RegExp(other, "gu");
 const COUNTED = new RegExp(`(?<![\\p{L}\\p{N}])(?:${small})(?=[\\s-]{1,2}(?:${ANY_UNIT}|persen|percent|rupiah|dollars?|dolar|to\\s|sampai\\s|-)(?![\\p{L}]))`, "gu");
@@ -191,10 +213,19 @@ export function readable(text: string, map = true): Mapped {
   m = swap(m, LETTERED, (all) => (/[oil|sbz]/.test(all) && /\d.*\d/.test(all) ? [...all].map((c) => LETTER[c] ?? c).join("") : all));
   // "Rptujuh puluh ribu": the sign of the money stuck to the words.
   m = swap(m, STUCK, (c) => `${c} `);
+  m = swap(m, /(?<!\p{L})pek go(?!\p{L})/gu, () => "pekgo");
+  m = swap(m, ABOUT, (_all, n: string | undefined, one: string | undefined, of) => `${n ?? ""}${one ?? (n ? "" : "se")}${of}`);
+  m = swap(m, ABOUT_DIGITS, () => "");
+  m = swap(m, AND_HALF, (_all, n: string | undefined, of) => andHalf(n, of, 1));
+  m = swap(m, HALVES, (_all, n: string | undefined, of) => andHalf(n, of, 0));
+  m = swap(m, HALF_TIME, (_all, n: string | undefined) => `${(n === undefined ? 0 : (ONES[n] ?? Number(n))) + 0.5} `);
   m = swap(m, JOINED, (all) => (all.match(ONE_WORD) ?? []).join(" "));
   m = swap(m, TWICE, (_all, n, d) => Array(n === "triple" ? 3 : 2).fill(d).join(" "));
   m = swap(m, OTHER_ROW, (all) => (all.match(OTHER_WORD) ?? []).map((x) => OTHERS[x]).join(" "));
   m = swap(m, WORDS, (all) => said(all) ?? all);
+  m = swap(m, MILLIONS, (_all, n, k?: string, stuck?: string, three?: string, rest?: string) => String(Number(n) * 1_000_000 + (stuck ? Number(stuck.padEnd(3, "0")) * 1000 : rest ? Number(rest) : Number(three ?? k) * 1000)));
+  m = swap(m, THOUSANDS, (_all, n, rest) => String(Number(n) * 1000 + Number(rest)));
+  m = swap(m, HOUR, (_all, ...x) => ((l) => hourOf(l.find((y) => y === "setengah"), l.find((y) => y !== "setengah")!))(x.filter((y): y is string => y !== undefined)));
   // One small word is a number where something is counted with it: "dua hari", "two days", "five percent".
   m = swap(m, COUNTED, (w) => String(ONES[w]));
   m = swap(m, A_UNIT, () => "1 ");
@@ -226,8 +257,8 @@ export type Num = {
 const ONE = /(\d{1,3}(?:([.,'’])\d{3})(?:\2\d{3})*(?:(?!\2)[.,]\d{1,2})?(?!\d)|\d+[.,]\d{1,2}(?![.,]?\d)|\d+)/g;
 /** The second number of "2 to 3 days", and what stands after it. */
 const RANGE = /^(\s{0,2}(?:-|–|—|to|sampai|s\/d|hingga|or|atau|a|à|al|bis|oder|ou|o|y|tot|até)\s{0,2}\d+(?:[.,]\d)?)(.*)$/s;
-const AFTERNOON = /^\s?(?:p\.?m\.?|sore|malam)(?!\p{L})/u;
-const MORNING = /^\s?(?:a\.?m\.?|pagi|subuh)(?!\p{L})/u;
+const AFTERNOON = /^\s?(?:p\.?m\.?|sore|malam|malem|mlm)(?!\p{L})/u;
+const MORNING = /^\s?(?:a\.?m\.?|pagi|pg|subuh)(?!\p{L})/u;
 const NOON = /^\s?siang(?!\p{L})/u;
 const PCT = /^\s?(?:%|percent|per cent|persen|pct)/;
 
@@ -313,7 +344,7 @@ export function numbersIn(s: string): Num[] {
       if (pct) {
         n.pct = true;
         n.end = to + pct[0].length;
-      } else if (beside && !n.sum && !n.cur) {
+      } else if (beside && !n.sum && !n.cur && n.digits.length < 6) {
         const unit = unitAt.find(([, re]) => re.test(after));
         // The first of "2 to 3 days" and "2-3 hari" counts days as well.
         const second = unit ? undefined : RANGE.exec(after);
@@ -365,6 +396,8 @@ export function chainsIn(s: string, nums: readonly Num[]): Num[][] {
   ];
 }
 
+/** A small number of things: "isi 6". */
+const isFew = (n: Num) => n.as === "count" && n.digits.length <= 2;
 const bare = (n: Num) => n.cur === undefined && n.unit === undefined && n.clock === undefined && !n.sum && !n.pct;
 /** What a text's numbers come to, to look others up in: sums and plain numbers by the currency they were given in ("" with none), runs of digits, and by themselves shares, hours of the day, lengths of time, street numbers and counts. */
 export type Numbers = { values: Map<number, Set<string>>; money: Set<string>; runs: Set<string>; pct: Set<number>; clocks: Set<number>; hours: Set<number>; street: Set<number>; count: Set<number> };
@@ -384,7 +417,8 @@ export function numbersOf(text: string): Numbers {
   const pieces = new Set<Num>();
   for (const c of chains) {
     run(joined(c));
-    if (c.every(bare)) for (const n of c) pieces.add(n);
+    // "Isi 6 48.000" is how many are in it and what it costs.
+    if (c.every(bare) && !(c.length === 2 && isFew(c[0]) && /^\d{1,3}(?:[.,]\d{3})+$/.test(s.slice(c[1].from, c[1].to)))) for (const n of c) pieces.add(n);
   }
   for (const n of nums) {
     if (pieces.has(n)) continue;
@@ -428,8 +462,8 @@ export function strays(m: Mapped, k: Numbers): { raw: string; n: Num }[] {
   const chains = chainsIn(m.s, nums);
   const whole = new Set(chains.filter((c) => wholeStands(c, k)).flat());
   const out: { from: number; to: number; n: Num }[] = [];
-  // Only numbers that each stand by themselves may be next to each other: single digits in a row never do.
-  for (const c of chains) if (!c.every((n) => whole.has(n) || ((n.digits.length >= 3 || !bare(n)) && stands(n, k)))) out.push({ from: c[0].start, to: c.at(-1)!.end, n: c[0] });
+  // Only numbers that each stand by themselves may be next to each other: single digits in a row never do, but for how many are in it ("isi 6 48rb").
+  for (const c of chains) if (!c.every((n) => whole.has(n) || ((n.digits.length >= 3 || !bare(n) || isFew(n)) && stands(n, k)))) out.push({ from: c[0].start, to: c.at(-1)!.end, n: c[0] });
   for (const n of nums) if (!whole.has(n) && !stands(n, k)) out.push({ from: n.start, to: n.end, n });
   // From the left, the longer first: what lies within one already told is told with it.
   out.sort((a, b) => a.from - b.from || b.to - a.to);

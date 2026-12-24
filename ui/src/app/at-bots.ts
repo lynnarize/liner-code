@@ -4,6 +4,7 @@
   are named is read off the words alone, so a draft kept from before still says it. No React, so plain Node can test it.
 */
 import type { Bot } from "../../../contracts/src/index.ts";
+import { andList as list } from "./list-words.ts";
 
 /** The bots @ can name here: not a deleted one, nor one that lives on another computer, whose chat is there. */
 export const canName = <B extends Pick<Bot, "retired" | "lives">>(bots: readonly B[]) => bots.filter((b) => !b.retired && !b.lives);
@@ -43,7 +44,6 @@ export function wordsFor(typed: string, name: string): string {
   return text.slice(m.index + m[0].length).replace(/^[\s,:]+/, "") || text;
 }
 
-const list = (names: readonly string[]) => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 /**
   Sends a message to each bot in turn, and stops at the first that doesn't take it: `got` are the ones that have it, so sending the
   same words again leaves them out.

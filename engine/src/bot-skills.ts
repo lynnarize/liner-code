@@ -4,11 +4,11 @@
   of work calls for it (bot-kit.ts). A skill is instructions, so every way in ends in the person's press, and words that hold a key
   are refused as its memory's are. Saving over one keeps the words before, once, for Undo.
 */
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { BotSkill, SkillBy, SkillDraft } from "../../contracts/src/index.ts";
 import { BOT_SKILLS_MAX, SKILL_NAME_MAX, SKILL_TEXT_MAX, SKILL_WHEN_MAX, skillKey } from "../../contracts/src/index.ts";
-import { botDir, holdsSecret } from "./bot-memory.ts";
+import { botDir, holdsSecret, keptFile, readable } from "./bot-memory.ts";
 import { plainWords, tidyWords } from "./plain-words.ts";
 import { uid, writeAtomic } from "./store.ts";
 
@@ -16,21 +16,17 @@ const fileOf = (home: string, botId: string) => join(botDir(home, botId), "skill
 
 const isDraft = (x: unknown): x is SkillDraft => Boolean(x) && typeof x === "object" && ["name", "when", "text"].every((k) => typeof (x as Record<string, unknown>)[k] === "string");
 
-/** A bot's skills in the order they were made. A file that doesn't read is no skills, not an error, and a skill in it that isn't whole is left out. */
-export function botSkills(home: string, botId: string): BotSkill[] {
-  const file = fileOf(home, botId);
-  if (!existsSync(file)) return [];
-  try {
-    const list = JSON.parse(readFileSync(file, "utf8")) as unknown;
-    return Array.isArray(list) ? list.filter((x): x is BotSkill => isDraft(x) && typeof (x as BotSkill).id === "string").map((x) => ({ ...x, on: x.on === true })) : [];
-  } catch {
-    return [];
-  }
+/** A bot's skills in the order they were made, for whoever saves them changed or takes them elsewhere: throws when their file is there and can't be opened (bot-memory.ts keptFile). A skill in it that isn't whole is left out. */
+export function skillsToChange(home: string, botId: string): BotSkill[] {
+  const list = keptFile(home, botId, "skills.json");
+  return Array.isArray(list) ? list.filter((x): x is BotSkill => isDraft(x) && typeof (x as BotSkill).id === "string").map((x) => ({ ...x, on: x.on === true })) : [];
 }
+/** The same to read only: a file that can't be opened is no skills, not an error. */
+export const botSkills = (home: string, botId: string): BotSkill[] => readable(() => skillsToChange(home, botId), []);
 
 export function saveSkills(home: string, botId: string, list: BotSkill[]) {
   mkdirSync(botDir(home, botId), { recursive: true });
-  writeAtomic(fileOf(home, botId), JSON.stringify(list));
+  writeAtomic(fileOf(home, botId), JSON.stringify(list), { backup: true });
   return list;
 }
 

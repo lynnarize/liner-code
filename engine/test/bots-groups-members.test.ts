@@ -653,6 +653,21 @@ function heardFake(gates: Gates, o: { quick?: (text: string) => boolean } = {}) 
   return { f, heardBy };
 }
 
+test("A turn that an engine of an earlier test still had on its way doesn't run in the next test's stand-in", async () => {
+  const before = fake();
+  const e = boot();
+  const bot = await makeBot(e);
+  before.restore();
+  const f = fake();
+  try {
+    await e.call("thread.send", { id: bot.threadId, text: "Late" }).catch(() => {});
+    await tick(80);
+    assert.deepEqual([before.texts.length, f.texts.length], [0, 0]);
+  } finally {
+    f.restore();
+  }
+});
+
 test("Taking out a lead with work of its own still going hands what that work says to the new lead, who hears it", async () => {
   const gates = new Gates();
   const { f, heardBy } = heardFake(gates);

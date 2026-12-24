@@ -8,6 +8,7 @@
 */
 import type { Item, Thread } from "../../../../contracts/src/index.ts";
 import { PROBLEM_WORDS } from "../../../../contracts/src/index.ts";
+import { locale, short } from "../lang.ts";
 
 /** How a session ended, as Archive sorts it. One that waited on you or still worked when you archived it reads as Stopped. */
 export type Ending = "finished" | "problem" | "limit" | "stopped";
@@ -93,18 +94,18 @@ export function keepPick(ids: string[], picked: string | null, was: number): str
 /** "Today 06:12", "Yesterday 21:40", "Mon 18:00" this week, "Dec 2 10:00" before, and the year when it isn't this one. */
 export function stamp(at: number, now = Date.now()): string {
   const d = new Date(at);
-  const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const time = d.toLocaleTimeString(locale("en-GB"), { hour: "2-digit", minute: "2-digit" });
   const midnight = new Date(now).setHours(0, 0, 0, 0);
   if (at >= midnight) return `Today ${time}`;
   if (at >= midnight - DAY) return `Yesterday ${time}`;
-  if (at >= midnight - 6 * DAY) return `${d.toLocaleDateString("en-US", { weekday: "short" })} ${time}`;
+  if (at >= midnight - 6 * DAY) return `${d.toLocaleDateString(locale("en-US"), { weekday: "short" })} ${time}`;
   const sameYear = d.getFullYear() === new Date(now).getFullYear();
-  return `${d.toLocaleDateString("en-US", sameYear ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" })} ${time}`;
+  return `${d.toLocaleDateString(locale("en-US"), sameYear ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" })} ${time}`;
 }
 
 const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 /** 3.1k, 410k, 1.2M: model.ts compact's, here so plain Node can read it. */
-const compact = (n: number) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${+(n / 1e3).toFixed(n >= 1e4 ? 0 : 1)}k` : `${n}`);
+const compact = (n: number) => (n >= 1e6 ? short(+(n / 1e6).toFixed(1), "M") : n >= 1e3 ? short(+(n / 1e3).toFixed(n >= 1e4 ? 0 : 1), "k") : `${n}`);
 
 export type Preview = { head: string; why: string; turns: string; changes: string; last: string };
 

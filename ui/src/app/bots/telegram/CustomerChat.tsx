@@ -14,7 +14,8 @@ import { useEvery } from "../../mirror";
 import { NamedSwitch } from "../../ui";
 import { dayWords } from "../words";
 import { Circle, Name, useOfCustomers } from "./CustomerParts";
-import { byWords, mediaWords, seen, shortName, WAITS } from "./customer-words.ts";
+import { aboutLine, byWords, mediaWords, seen, shortName, WAITS } from "./customer-words.ts";
+import { locale } from "../../lang.ts";
 
 /** How near its end the chat has to be for a new line to bring it along. */
 const NEAR = 80;
@@ -123,7 +124,7 @@ export function ChatLines({ lines, name, now }: { lines: readonly CustomerLine[]
 function Line({ l, who, last }: { l: CustomerLine; who: string; last: boolean }) {
   const theirs = l.by === "customer";
   const by = last ? byWords(l.by) : undefined;
-  const at = new Date(l.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const at = new Date(l.at).toLocaleTimeString(locale("en-GB"), { hour: "2-digit", minute: "2-digit" });
   return (
     <>
       <div className="lc-cu-m" data-me={theirs ? undefined : ""} data-gone={l.gone || undefined} title={at}>
@@ -132,6 +133,12 @@ function Line({ l, who, last }: { l: CustomerLine; who: string; last: boolean })
           <span className="lc-cu-note">{theirs ? "They deleted this" : "Deleted in Telegram"}</span>
         ) : (
           <>
+            {l.about && (
+              <span className="lc-cu-note lc-cu-about" title={l.about.text && aboutLine(l.about)}>
+                <I.reply size={14} />
+                <span dir="auto">{aboutLine(l.about)}</span>
+              </span>
+            )}
             {l.media && (
               <span className="lc-cu-note">
                 <I.attach size={14} />

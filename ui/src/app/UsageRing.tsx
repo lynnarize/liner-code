@@ -11,6 +11,7 @@ import { useEffect, useState } from "react";
 import type { LimitWindow, ToolLimits } from "@contracts";
 import { rpc, useEngine } from "./engine";
 import { I, ModelMark } from "./icons";
+import { tr } from "./lang.ts";
 import { clock, markOf, money } from "./model";
 import { Pop } from "./ui";
 import { botsAtLine } from "./usage-words";
@@ -58,7 +59,7 @@ export function UsagePie({ pct }: { pct: number }) {
 }
 
 /** A window's name for one short line: "5-hour window" says "5-hour", "Weekly, Opus" says "Weekly · Opus". */
-export const windowName = (w: LimitWindow) => w.label.replace(/ window$/i, "").replace(/, /g, " · ");
+export const windowName = (w: LimitWindow) => tr(w.label, "LimitWindow.label").replace(/ window$/i, "").replace(/, /g, " · ");
 
 /** Today's and this month's spend, as the Usage page reads them (usage.summary, whole local days from midnight). */
 function useSpend() {

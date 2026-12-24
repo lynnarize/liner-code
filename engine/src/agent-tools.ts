@@ -391,7 +391,7 @@ export class AgentTools {
   /** "Make it an app" cards, and the background sessions that make them. */
   offers?: Offers;
   /** Bots (bots.ts): a bot's chat calls its own tools (bot-tools.ts) through them. */
-  bots?: Pick<Bots, "call"> & Partial<Pick<Bots, "groupsOn" | "holds">>;
+  bots?: Pick<Bots, "call"> & Partial<Pick<Bots, "groupsOn" | "holds">> & { apps?: { readonly offered: boolean } };
   /** Vault (vault.ts): secret_ask, and known values out of what agents hand Liner Code to keep and out of what its tools answer. */
   vault?: Pick<Vault, "ask" | "hider"> & Partial<Pick<Vault, "logins">>;
   /** The dev servers of the sessions' launch.json files. */
@@ -449,7 +449,7 @@ export class AgentTools {
     // the seat's, told by the thread alone. While group chats are switched off, both are offered none.
     // What its own settings leave out goes beside it by name (bot-kit-tools.ts lessFor), which only takes away.
     const own = held?.bot === undefined || (held.room ?? held.seat) !== undefined ? undefined : this.store.bots?.find((b) => b.id === held.bot);
-    if (o.bot || held?.bot !== undefined) return { command: process.execPath, args: [script("mcp")], env: { ...electron, LINER_SURFACE_URL: `${this.url}/surface`, LINER_SURFACE_KEY_FILE: keyFile, [BOT_ENV]: (held?.seat ?? held?.room) !== undefined && !this.groupsOn ? "off" : held?.seat !== undefined ? "seat" : held?.room !== undefined ? "room" : own && (own.main || maySuggest(own)) ? "main" : "1", ...(own ? { [LESS_ENV]: lessFor(own, this.store.settings?.botDefaults).join(",") } : {}) }, key };
+    if (o.bot || held?.bot !== undefined) return { command: process.execPath, args: [script("mcp")], env: { ...electron, LINER_SURFACE_URL: `${this.url}/surface`, LINER_SURFACE_KEY_FILE: keyFile, [BOT_ENV]: (held?.seat ?? held?.room) !== undefined && !this.groupsOn ? "off" : held?.seat !== undefined ? "seat" : held?.room !== undefined ? "room" : own && (own.main || maySuggest(own)) ? "main" : "1", ...(own ? { [LESS_ENV]: lessFor(own, this.store.settings?.botDefaults, this.bots?.apps?.offered).join(",") } : {}) }, key };
     return { command: process.execPath, args: [script("mcp")], env: { ...electron, LINER_SURFACE_URL: `${this.url}/surface`, LINER_SURFACE_KEY_FILE: keyFile, ...(o.pair && !o.sidekick && !isSubSwarm ? { [PAIR_ENV]: "1" } : {}), ...(o.subagent && !o.sidekick && !isSubSwarm ? { [SUBAGENT_ENV]: "1" } : {}), ...(o.swarm ? { [SWARM_ENV]: o.swarm } : {}), ...(level && !isSubSwarm ? { [SECURITY_ENV]: level } : {}), ...(held && (held.sideOf || heldRead(held)) ? { [READS_ENV]: "1" } : {}) }, key };
   }
 
@@ -641,7 +641,7 @@ export class AgentTools {
     if (botTool && (!chat || sidekick || parsed.worker)) return fail(`${tool} is only for a bot, in its own chat.`);
     if (botTool) {
       if (!this.bots) return fail("Bots aren't available here.");
-      return this.clean(await this.bots.call(own, tool, args));
+      return this.clean(await this.bots.call(own, tool, args, gone));
     }
     // Two bots at work in the Browser would change each other's pages: the second waits its turn (bot-holds.ts).
     const held2 = tool.startsWith("browser_") ? await this.bots?.holds?.browser(own, gone) : undefined;

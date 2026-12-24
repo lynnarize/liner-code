@@ -15,7 +15,7 @@
 */
 import { useEffect, useMemo, useState } from "react";
 import type { DismissReason, FreeCheckId, FreeCheckResult, ScanRecord, SecurityFinding, SecurityOverview, SecurityProject, Severity, SeverityCounts } from "@contracts";
-import { FREE_CHECK_LABEL, SEVERITIES, SECOND_LOOK_LABEL, noSeverities, problemGroup, scanName, shortOf } from "@contracts";
+import { FREE_CHECK_LABEL, SEVERITIES, SEVERITY_LABEL, SECOND_LOOK_LABEL, noSeverities, problemGroup, scanName, shortOf } from "@contracts";
 import { rpc, useEngine } from "../engine";
 import { toast } from "@liner/components/toast/toast";
 import { I, ModelMark, StateMark, StepMark } from "../icons";
@@ -286,7 +286,7 @@ function Hero({ o, open, loaded, scans, projects, picked, running }: { o: Securi
   const tone = loaded ? orbTone(worstSev) : "none";
   return (
     <section className="ls-card lo-hero" aria-label="How it stands">
-      <Orb tone={tone} live={running} label={!loaded ? undefined : !worstSev ? "Nothing open" : `Worst open problem: ${worstSev}`} />
+      <Orb tone={tone} live={running} label={!loaded ? undefined : !worstSev ? "Nothing open" : `Worst open problem: ${SEVERITY_LABEL[worstSev].toLowerCase()}`} />
       <div className="lo-hero-tx">
         {by && <span className="lo-hero-by">{`${whose} · ${by}`}</span>}
         <h2 className="lo-hero-h">{loaded ? say : " "}</h2>
@@ -512,6 +512,9 @@ function CheckState({ r, name }: { r?: FreeCheckResult; name?: string }) {
   return <span className="lo-stt">{r.note || (r.state === "skipped" ? "Not checked" : "Didn't run")}</span>;
 }
 
+/** A scan by its name inside a sentence: one of Liner's own starts small, one named for a pull request or an issue as it is. */
+const ownScan = (s: ScanRecord) => (s.depth === "pr" || s.depth === "issue" ? scanName(s) : scanName(s).replace(/^./, (c) => c.toLowerCase()));
+
 /** The Quick checks card: the three checks and what each found last, when they ran (and with what), and Run again. */
 function QuickChecks({ checks, projects, scans, open }: { checks: FreeCheckResult[]; projects: SecurityProject[]; scans: ScanRecord[]; open: SecurityFinding[] }) {
   const [busy, setBusy] = useState(false);
@@ -519,7 +522,7 @@ function QuickChecks({ checks, projects, scans, open }: { checks: FreeCheckResul
   const run = projects.map((p) => p.checks).filter((c): c is NonNullable<SecurityProject["checks"]> => Boolean(c)).sort((a, b) => b.at - a.at)[0];
   const with_ = run?.scan ? scans.find((s) => s.id === run.scan) : undefined;
   // Run with a scan, it is said at that scan's time, as the answer's card and the sidebar say the scan's: one time, one rounding.
-  const ran = !run ? "Not run yet" : with_ && with_.depth !== "checks" ? `Ran with the ${scanName(with_).replace(/^(Full|Branch) scan/, (m) => m.toLowerCase())}, ${when(with_.finishedAt ?? with_.startedAt)}` : `Ran ${when(with_ ? (with_.finishedAt ?? with_.startedAt) : run.at)}`;
+  const ran = !run ? "Not run yet" : with_ && with_.depth !== "checks" ? `Ran with the ${ownScan(with_)}, ${when(with_.finishedAt ?? with_.startedAt)}` : `Ran ${when(with_ ? (with_.finishedAt ?? with_.startedAt) : run.at)}`;
   // One package with a known problem says its name ("1, lodash"): a package problem's short name is the package's (shortOf), never words parsed from its title.
   const pkg = open.filter((f) => f.source === "checks" && isPackage(f));
   const again = async () => {

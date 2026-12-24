@@ -7,6 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Bot, BotAsk, BotPlan, BotTask, Thread } from "../../contracts/src/index.ts";
+import { modelAsk } from "../../ui/src/app/bots/words.ts";
 import { canLand, canStart, chainOf, chainOthers, goingPlan, handOns, handOnWords, landButton, landSums, landWhat, NOTHING_IN, pairSaid, planHead, planNeeds, planNoteWords, planRows, rowTask, sentState, talking, toLand, waitingFor, waitOrder } from "../../ui/src/app/bots/plan-words.ts";
 
 const bot = (id: string, name: string, o: Partial<Bot> = {}) => ({ id, name, face: { shape: "round", tint: "teal" }, job: "", version: 1, agent: "@claude:x", limit: "shows", projectId: `p_${id}`, threadId: `t_${id}`, createdAt: 1, updatedAt: 1, ...o }) as Bot;
@@ -71,6 +72,26 @@ test("After Start each row says how its part stands: working, waiting for whom, 
   assert.deepEqual(see([task("pilot", { ...done, landed: { at: 9, files: 3 } })], [session("pilot", { status: "done", toReview: 0 })])[0], ["Landed", "done", ""]);
 });
 
+test("A part that asks which model it may use says it waits for your OK and has the answer on its row, and it is the lead that asks, whose chat has the card", () => {
+  const p = plan({ state: "started", started: 5 });
+  const asks = task("pilot", { state: "line", threadId: undefined, ask: { why: "gone", want: { agent: "@claude:x" }, usual: { agent: "@codex:y" } } });
+  const see = (t: BotTask, talk?: { botId: string; between: number; heldBy?: "you" }) => planRows(p, { bots, tasks: [t], threads: [], talk })[0];
+  assert.deepEqual([see(asks).state, see(asks).mark, see(asks).tone, see(asks).acts], ["Waits for your OK", "needs", "warn", ["model", "drop"]]);
+  assert.deepEqual([see(asks, { botId: "cove", between: 1, heldBy: "you" }).state, see(asks, { botId: "cove", between: 1, heldBy: "you" }).acts], ["Stopped", []], "nothing to answer while you stopped it");
+  assert.equal(modelAsk(bots[0], [asks])?.id, asks.id);
+  assert.equal(modelAsk(bots[1], [asks]), undefined, "Pilot's own chat has nothing to answer");
+  assert.equal(modelAsk(bots[1], [{ ...asks, planIn: undefined, planId: undefined }])?.id, asks.id, "its own work is its own to ask about");
+  const card = readFileSync(new URL("../../ui/src/app/bots/PlanCard.tsx", import.meta.url), "utf8");
+  assert.match(card, /rpc\("bots\.answerModel", \{ taskId: id, pick: ask!\.want \}\)/, "the press allows the model the button names");
+});
+
+test("What waits for a part whose bot you deleted says so, with no session starting for it", () => {
+  const p = plan({ state: "started", started: 5 });
+  const line = task("keel", { state: "line", threadId: undefined, after: "Waits for “Add a week view”, whose bot was deleted" });
+  const rows = planRows(p, { bots: bots.filter((b) => b.id !== "pilot"), tasks: [line], threads: [] });
+  assert.deepEqual(rows.slice(0, 2).map((r) => [r.state, r.acts]), [["Gone", []], ["Waits for a bot you deleted", ["drop"]]]);
+});
+
 test("A row's part is its newest piece: Try again's, or the helper's that took it over, which the card says", () => {
   const p = plan({ state: "started", started: 5 });
   const list = [task("pilot", { state: "stopped", stoppedBy: "helper" }), task("pilot", { id: "h", botId: "cove", helper: true, key: "g-plan1-pilot-helper", createdAt: 2, threadId: "s_h" })];
@@ -89,6 +110,7 @@ test("The amber for the lists: while a plan waits for Start and while a finished
   const ready = session("pilot", { status: "done", toReview: 2 });
   assert.equal(need(over, [task("pilot", done)], [ready]), "land");
   assert.equal(need({ ...over, ended: undefined }, [task("pilot", done)], [ready]), undefined, "not while the plan still goes");
+  assert.equal(need({ ...over, ended: undefined, stood: 8 }, [task("pilot", done), task("keel", { state: "line", threadId: undefined })], [ready]), "land", "but once what is left of it waits for you");
   assert.equal(need(over, [task("pilot", { ...done, landed: { at: 1, files: 2 } })], [ready]), undefined);
   assert.equal(need(over, [task("pilot", { ...done, inFolder: true })], [ready]), undefined);
   assert.equal(need(over, [task("keel", done)], [session("keel", { status: "done", toReview: 2, work: { botId: "keel", taskId: "task_keel", reads: true } })]), undefined);

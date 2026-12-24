@@ -13,6 +13,7 @@ import { toast } from "@liner/components/toast/toast";
 import { bridge, ghInstall } from "./bridge";
 import { rpc, useEngine } from "./engine";
 import { I } from "./icons";
+import { tr } from "./lang.ts";
 import { listedProjects, since } from "./model";
 import { BackRow, FindField, rove } from "./Models";
 import { MenuFoot, Row, Sep } from "./ui";
@@ -206,7 +207,7 @@ export function ProjectChooser({ value, onPick, need, extra, initialTab = "here"
             <p className="l-shimmer lc-mp-none">Looking through your code folders</p>
           ) : (
             <>
-              {mac.detail && <p className="lc-pc-warn">{mac.detail}</p>}
+              {mac.detail && <p className="lc-pc-warn">{tr(mac.detail)}</p>}
               {mac.repos
                 .filter((r) => match(r.name, r.path, r.remote))
                 .map((r) => {
@@ -271,7 +272,7 @@ export function ProjectChooser({ value, onPick, need, extra, initialTab = "here"
             </PaneNote>
           ) : (
             <>
-              {gh.detail && <p className="lc-pc-warn">{gh.detail}</p>}
+              {gh.detail && <p className="lc-pc-warn">{tr(gh.detail)}</p>}
               {gh.repos
                 .filter((r) => match(r.fullName, r.description))
                 .map((r) => {

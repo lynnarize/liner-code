@@ -11,10 +11,11 @@ import type { Bot, BotPick, BotTask, Item, Thread } from "@contracts";
 import { BOT_LIMITS, isOwnProject, pickWords, strongerThan } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "../bridge";
-import { getState, loadItems, rpc, threadOf, useEngine, useItemsWhere } from "../engine";
+import { EngineAway, getState, loadItems, rpc, RpcError, threadOf, useEngine, useItemsWhere } from "../engine";
 import { NO_WORD } from "../ask-words";
 import { isAskItem, type CardCall } from "../card-live-logic";
 import { rowAskOf } from "../inbox-list";
+import { tw } from "../lang.ts";
 import { ColourMark } from "../colour-logos";
 import { I, StateMark } from "../icons";
 import { NotSent } from "../key-gate";
@@ -29,10 +30,10 @@ import { LoginAskCard } from "../VaultLogin";
 import { PushedLine } from "./BotWork";
 import { BotFace } from "./Face";
 import { FoldsAway } from "./leaving";
-import { answersFrom, askButtons, firstAnswers, firstPage, foldersAfter, foldersWith, goneNote, hasPick, leavePage, letterOf, partialOf, pickedOf, pressOn, questionRows, SKIP_PAGE, strongerNote, workAskWords, workHead, workLine, writeOn, type Picked } from "./page-words";
+import { answerFailed, answersFrom, askButtons, firstAnswers, firstPage, foldersAfter, foldersWith, goneNote, hasPick, leavePage, letterOf, madeNames, partialOf, pickedOf, pressOn, questionRows, SKIP_PAGE, strongerNote, workAskWords, workHead, workLine, writeOn, type Picked } from "./page-words";
 import { PickChip } from "./PickChip";
 import { serverName } from "./server-words";
-import { botById, copyNote, taskMark, workAsks } from "./words";
+import { copyNote, taskMark, workAsks } from "./words";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const open = (id: string) => window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id } }));
@@ -201,7 +202,7 @@ function FirstPick({ task, ask, bot }: { task: BotTask; ask: NonNullable<BotTask
           </div>
         )}
       </Unfold>
-      <p className="lc-bk-n">{answers.some((a) => a.label.includes("stronger")) ? `${strongerNote(ask.usual)} ` : ""}You can change it later in my profile.</p>
+      <p className="lc-bk-n">{answers.some((a) => a.pick && strongerThan(a.pick, ask.usual, providers)) ? `${strongerNote(ask.usual)} ` : ""}You can change it later in my profile.</p>
       <div className="lc-bk-foot">
         <span className="lc-grow" />
         <button type="button" className="lc-btn l-focus" data-kind="ghost" disabled={busy} title={`“${task.title}” doesn't start`} onClick={() => (setBusy(true), void rpc("bots.stopTask", { taskId: task.id }).catch(fail).finally(() => setBusy(false)))}>
@@ -304,9 +305,14 @@ export function QuestionCard({ it, threadId, away }: { it: Of<"question">; threa
     setFailed("");
     const answers = answersFrom(it.questions, now.current);
     void rpc("question.answer", { threadId, itemId: it.id, ...(answers ? { answers } : {}) })
-      // Its foot says so, and its button sends the same again; words held back for a key in them say that instead (key-gate.ts).
-      .catch((e: unknown) => (setSending(false), setFailed(e instanceof NotSent ? e.message : "Your answer didn’t go through"), keep()));
+      // Its foot says why, and its button sends the same again: turned down by the engine (its bot is paused), or held back for a key in your words (key-gate.ts).
+      .catch((e: unknown) => (setSending(false), setFailed(answerFailed(e, e instanceof NotSent || (e instanceof RpcError && !(e instanceof EngineAway)))), keep()));
   };
+  // Turned on again, the bot takes answers: what a press said while it was paused is over.
+  const paused = useEngine((s) => Boolean(s.bots.find((b) => b.threadId === threadId)?.paused));
+  useEffect(() => {
+    if (!paused) setFailed("");
+  }, [paused]);
   // What it was on is off while it sends: the keyboard goes to the button that tries again.
   useEffect(() => {
     if (failed && sentHere.current) card.current?.querySelector<HTMLElement>('[data-foot="next"]')?.focus({ preventScroll: true });
@@ -457,7 +463,7 @@ function QuestionPage({ q, row, at, pick, asking, going, away, busy, onPress, on
               </Answer>
             );
           })
-        : row.options.map((o) => <Kept key={o.label} {...o} none={row.none} />)}
+        : row.options.map((o) => <Kept key={o.label} {...o} label={tw(o.label)} none={row.none} />)}
       {row.own ? (
         <Kept {...row.own} />
       ) : (
@@ -637,17 +643,16 @@ export function ProposalCard({ it, threadId, bot }: { it: Of<"botproposal">; thr
   const [asked] = useState(it.state !== "declined" && it.state !== "made");
   if (it.state === "declined") return <p className="lc-bk-line" data-came={asked || undefined}>Not now to {it.drafts.map((d) => d.name).join(", ")}</p>;
   if (it.state === "made") {
-    const made = (it.made ?? []).map((id) => botById(bots, id)).filter((b): b is Bot => Boolean(b));
     return (
       <p className="lc-bk-line" data-came={asked || undefined}>
         <span>Made</span>
-        {made.map((b) =>
-          b.retired ? (
-            <span key={b.id}>{b.name}</span>
+        {madeNames(it, bots).map(({ id, name, bot: b }) =>
+          !b || b.retired ? (
+            <span key={id}>{name}</span>
           ) : (
-            <button key={b.id} type="button" className="lc-bk-who l-focus" aria-label={`Open ${b.name}'s chat`} onClick={() => open(b.threadId)}>
-              <BotFace face={b.face} who={b.id} size={16} />
-              {b.name}
+            <button key={id} type="button" className="lc-bk-who l-focus" aria-label={`Open ${name}'s chat`} onClick={() => open(b.threadId)}>
+              <BotFace face={b.face} who={id} size={16} />
+              {name}
             </button>
           ),
         )}

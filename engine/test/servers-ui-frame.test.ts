@@ -13,7 +13,7 @@ import { build } from "esbuild";
 import type { Bot, BotServer, ServerBot } from "../../contracts/src/index.ts";
 import { countNeedsYou, inboxRows } from "../../ui/src/app/inbox-list.ts";
 import { NO_BROWSER, onThisComputer, placeOf, startsIn } from "../../ui/src/app/place.ts";
-import { botRows, heardFrom, newlyAsking, ofRow, readShow, readToPage, readToWindow, thereOnly, thereWaits, whereLives, windowsKey } from "../../ui/src/app/bots/server-page.ts";
+import { botRows, heardFrom, newlyAsking, ofRow, readShow, readToPage, readToWindow, serverShows, thereOnly, thereWaits, whereLives, windowsKey } from "../../ui/src/app/bots/server-page.ts";
 
 const at = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const ui = (f: string) => readFileSync(at(`../../ui/src/app/${f}`), "utf8");
@@ -126,7 +126,8 @@ test("From a server's page only servers.*, Land here and whether there is intern
   // `method` is MoveCard's own choice of retryMove, keepHere and takeBack.
   assert.deepEqual([...mac].filter((m) => m !== "method" && !/^"(servers\.\w+|net\.online)"$/.test(m)), []);
   assert.match(ui("bots/MoveCard.tsx"), /const act = \(method: "servers\.retryMove" \| "servers\.keepHere" \| "servers\.takeBack"\)/);
-  assert.deepEqual(named.sort(), ["NewBot.tsx", "ServerTools.tsx"]);
+  // language.ts tells each server the language its bots write to you in.
+  assert.deepEqual(named.sort(), ["NewBot.tsx", "ServerTools.tsx", "language.ts"]);
 });
 
 test("The two pages hear only each other, on the app's own origin, and only the few messages there are", () => {
@@ -268,4 +269,15 @@ test("A server's engine that asks for the Browser or for a picture of a page hea
   for (const u of ["http://localhost:7317/", "javascript:alert(1)", "file:///etc/passwd", "https://example.com/", "mailto:a@b.c"]) a.bridge.openExternal(u);
   assert.deepEqual(opened, ["https://example.com/", "mailto:a@b.c"]);
   assert.deepEqual(shell, [], "no picture, no address, nothing asked of the shell");
+});
+
+test("Read that chat shows the chat from before the move, also for a bot its server answered it doesn't have any more", () => {
+  assert.equal(serverShows({ shown: true, gone: true, reading: true }), "before", "deleted there: the page answered, and has nothing of it to show");
+  assert.equal(serverShows({ shown: false, gone: false, reading: true }), "before", "while the server can't be reached");
+  assert.equal(serverShows({ shown: true, gone: false, reading: true }), "frame", "the bot's own page is never covered by an old copy");
+  assert.equal(serverShows({ shown: true, gone: true, reading: false }), "gone");
+  assert.equal(serverShows({ shown: true, gone: false, reading: false }), "frame");
+  assert.equal(serverShows({ shown: false, gone: false, reading: false }), "waits");
+  const page = ui("bots/ServerPage.tsx");
+  assert.match(page, /const what = serverShows\(\{ shown, gone: at\.gone, reading \}\);\n  if \(what === "before"\) return before;/);
 });

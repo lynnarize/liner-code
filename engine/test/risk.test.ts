@@ -7,7 +7,7 @@ import { onlyReads } from "../src/reads.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseStep } from "../src/review.ts";
-import { commandRisk, isDestructive, namesSecret, plainGit, routine, ruleFor, shellWords, unwrapped } from "../src/risk.ts";
+import { commandRisk, isDestructive, namesSecret, plainGit, routine, ruleFor, shellWords, unwrapped, writesDown } from "../src/risk.ts";
 
 test("reads: what only reads still does, piped, chained or quoted", () => {
   for (const c of ["ls -la", "git status && git diff", "rg foo src | head", "cat a.txt", "sed -n '1,20p' file", "rg -o 'foo.*' src", "git log --oneline -n 5", "find . -name '*.ts'", "bash -lc 'ls src'"]) assert.equal(onlyReads(c), true, c);
@@ -194,9 +194,23 @@ test("routine: what Auto runs unasked on a tool with no safety check of its own 
   assert.equal(routine(String.raw`copy a.txt C:\Users\X\Shop\public\a.txt`, String.raw`C:\Users\x\shop`, "win32"), false);
 });
 
+test("What can't be undone is known over a line that goes on and with its words in quotes, as the shell reads them", () => {
+  for (const c of ["git push \\\n  --force origin main", "git 'push' \"--force\" origin main", `git "reset" --hard`, "rm \\\r\n -rf build", "npm 'publish'"]) assert.equal(commandRisk(c), "high", c);
+  for (const c of ["git 'push' origin main", "echo 'it' 's'", "git commit \\\n -m 'x'"]) assert.notEqual(commandRisk(c), "high", c);
+});
+
+test("A command that only writes text into files by heredoc is told from one that runs it, or hands it to a shell", () => {
+  const sudo = "Run sudo x, then rm -rf y";
+  for (const c of [`cat > a.md <<'EOF'\n${sudo}\nEOF`, `mkdir -p d && cat > d/a.md <<"EOF"\nIt's \`${sudo}\`\nEOF\nls d`, `cat > a.md <<EOF\n${sudo} $HOME\nEOF`, `tee -a a.md <<'EOF' > /dev/null\n${sudo}\nEOF`, `cat > a <<'E'\n${sudo}\nE\ncat > b <<'E'\n${sudo}\nE`, `cat > a <<'EOF'\n  EOF\n${sudo}\nEOF`]) assert.equal(writesDown(c), true, c);
+  for (const c of [`cat > a.sh <<'EOF'\n${sudo}\nEOF\nsh a.sh`, `cat <<'EOF' | sh\n${sudo}\nEOF`, `bash <<'EOF'\n${sudo}\nEOF`, `cat > a <<EOF\n$(sudo x)\nEOF`, "cat > a <<EOF\n`sudo x`\nEOF", `cat > a <<'EOF'\nEOF\nsudo x\nEOF`, `cat > a <<'E'OF\nx\nEOF\nsudo x\nE`, `cat > a <<-'EOF'\nx\n\tEOF\nsudo x\nEOF`, `cat > a <<'EOF'\nx\nEOF\nsudo x`, `# x; cat > a <<'EOF'\nsudo x\nEOF`, `cat " <<'EOF' "\nsudo x\nEOF`, `cat > /dev/disk2 <<'EOF'\nx\nEOF`, `cat() { sh; }; cat <<'EOF'\nsudo x\nEOF`, "echo sudo > a", "sudo x"]) assert.equal(writesDown(c), false, c);
+});
+
 test("secrets: a command that names a .env file is told from one that names its example, a folder, or code's own process.env", () => {
   for (const c of ["cat .env", "cat ./.env", "head -3 .ENV.local", `grep KEY "apps/web/.env.production"`, "cat prod.env", "sed -n '1,5p' config/.env", "source .env && npm start", "node --env-file=.env server.js", `echo "$(cat .env)"`, "cat .env;ls", String.raw`type C:\proj\.env`, "cat .envrc"]) assert.equal(namesSecret(c), true, c);
   for (const c of ["cat .env.example", "cat .ENV.EXAMPLE", "ls .env.d/", "cat .env.d/config", `grep -rn "process.env" src`, "rg 'process\\.env\\.API_URL' src", "rg import.meta.env.VITE_URL", "ls environment", "cat envy.ts", "npm run build"]) assert.equal(namesSecret(c), false, c);
+  // How a command ended, how many words there are and a process's number are numbers, never a file's name; a word made of one still is.
+  for (const c of ["npm test; echo $?", `npm test; echo "exit ${"$"}{?}"`, "sleep 5 & kill $!", "echo $# $$"]) assert.equal(namesSecret(c), false, c);
+  for (const c of ["cat .env$?", "cat .$?*", "cat .en$1", "cat $x"]) assert.equal(namesSecret(c), true, c);
   // So it's neither a plain read for Auto nor routine.
   assert.equal(routine("cp .env .env.backup", "/Users/x/shop"), false);
   assert.equal(routine("cp .env.example config.txt", "/Users/x/shop"), true);

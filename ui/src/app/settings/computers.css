@@ -95,14 +95,15 @@
 .lc-cmp-key path[data-state="off"] {
   stroke-dasharray: 4 4;
 }
-.lc-cmp-col {
+/* Under the map alone: Compare's columns go by the same class (surfaces.css), and this sheet stays loaded once Settings was open. */
+.lc-cmp-canvas > .lc-cmp-col {
   position: relative;
   display: grid;
   justify-items: start;
   align-content: center;
   gap: 10px;
 }
-.lc-cmp-col[data-right] {
+.lc-cmp-canvas > .lc-cmp-col[data-right] {
   justify-items: stretch;
 }
 /* Compare's columns go by the same class and rule each other off at the left (surfaces.css): the map's don't. */

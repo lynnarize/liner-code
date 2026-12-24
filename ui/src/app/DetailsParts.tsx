@@ -15,7 +15,8 @@ import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "./engine";
 import { I } from "./icons";
 import { compactsOn } from "./composer-rules";
-import { compact } from "./model";
+import { point } from "./lang.ts";
+import { compact, levelWord } from "./model";
 import { MOTION } from "./motion";
 import { setContextOpen, useContextOpen } from "./pinned";
 import { addFive } from "./session-pop";
@@ -138,7 +139,7 @@ export function CardContext({ thread, info }: { thread: Thread; info: SessionInf
                 // Each source with its round dot and its count; pointing at one lights its part of the bar.
                 <div className="lc-dc-src" onMouseLeave={() => setHl(null)}>
                   {sources.map((s, i) => (
-                    <div key={`${i}:${s.group}:${s.name}`} className="lc-dc-k" title={`${s.detail ?? GROUP_WORD[s.group]} · ${s.tokens / ctx.max < 0.001 ? "under 0.1%" : `${((s.tokens / ctx.max) * 100).toFixed(1)}%`}`} onMouseEnter={() => setHl(i)}>
+                    <div key={`${i}:${s.group}:${s.name}`} className="lc-dc-k" title={`${s.detail ?? GROUP_WORD[s.group]} · ${s.tokens / ctx.max < 0.001 ? "under 0.1%" : `${point(((s.tokens / ctx.max) * 100).toFixed(1))}%`}`} onMouseEnter={() => setHl(i)}>
                       <i style={{ background: GROUP_COLOUR[s.group] }} aria-hidden />
                       <span className="lc-dc-kt">{s.name}</span>
                       <span className="lc-dc-kn l-num">{compact(s.tokens)}</span>
@@ -197,7 +198,7 @@ export function CardSetup({ thread }: { thread: Thread }) {
               <NamedSwitch name={`Keep ${os.here} awake`} size="sm" checked={keepAwake} onCheckedChange={(on) => void rpc("settings.save", { keepAwake: on }).catch(fail)} />
             </span>
           </div>
-          {moved && <MenuFoot>Running at effort {thread.effortNow}, asked {thread.effort}</MenuFoot>}
+          {moved && <MenuFoot>Running at effort {levelWord(thread.effortNow!)}, asked {levelWord(thread.effort!)}</MenuFoot>}
         </div>
       </CardFold>
     </div>

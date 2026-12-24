@@ -50,13 +50,14 @@ export function toolLacking(agent: string, tools: readonly { id: string; label: 
   return t?.available ? undefined : (t?.label ?? id);
 }
 
-/** What to know of a bot before it moves, each a sentence: who goes with it, the waits that end, and a server too old to say more. */
-export function moveNotes(plan: MovePlan, botId: string, server: string): string[] {
-  const l = moveLines(plan, botId, server, "from");
+/** What to know of a bot before it moves, each a sentence: who goes with it, the waits that end, what of it stays there, and a server too old to say more. `kept`: this computer still has the Telegram connection it left with. */
+export function moveNotes(plan: MovePlan, botId: string, server: string, kept = false): string[] {
+  const l = moveLines(plan, botId, server, "from", kept);
   const others = plan.bots.filter((b) => b.id !== botId).map((b) => b.name);
   return [
     ...(others.length ? [`Comes with ${joinNames(others)}: a group lives on one computer.`] : []),
     ...(l.waits ? [l.waits] : []),
+    ...l.stays,
     ...(plan.parts ? [] : [`Liner Code on ${server} is too old to show what it brings. It comes whole all the same.`]),
   ];
 }

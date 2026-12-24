@@ -17,12 +17,14 @@ import { notYet } from "./fresh-press";
 import { answerLedger, isAskItem, type CardCall } from "./card-live-logic";
 import { goPlace, getState, loadItems, rpc, threadOf, useEngine, useItemsWhere } from "./engine";
 import { I } from "./icons";
+import { tr } from "./lang.ts";
 import { clock, plural } from "./model";
 import { computerOf, useEvery } from "./mirror";
 import { SideSign } from "./SideList";
 import * as os from "./os";
 import { Unfold, UnfoldRows } from "./ui";
 import { endWords, markStateOf, type MarkState } from "./session-state";
+import { READ_IT } from "./same-words";
 import { age } from "./worklists-logic";
 import { listKeys } from "./worklists-parts";
 import { askTitle, awayWords, cardTitle, finishedWords, heldRows, lastWords, pressCounts, rowAskOf, type HeldRow, type RowAsk, type RowChoice, type WaitRow } from "./inbox-list.ts";
@@ -42,7 +44,7 @@ const HOLD_MS = 8000;
 /* ---------- While you were away ---------- */
 
 /** The last time away with what the bots did in it, for its row: nothing while there was none, it was closed, or nothing happened. */
-export function useAwayRow(): { view: AwayView; seen: boolean } | undefined {
+export function useAwayRow(): { view: AwayView; seen: boolean; chat?: string } | undefined {
   const here = useSyncExternalStore(subscribeHere, hereNow, hereNow);
   const away = here?.away && !here.away.closed ? here.away : undefined;
   const any = useEngine((s) => s.bots.some((b) => !b.retired));
@@ -57,7 +59,7 @@ export function useAwayRow(): { view: AwayView; seen: boolean } | undefined {
     );
     return () => void (live = false);
   }, [away?.since, any]);
-  return useMemo(() => (away && got?.since === away.since && (got.view.rows.length > 0 || got.view.lanes.some((l) => l.runs.length > 0)) ? { view: got.view, seen: Boolean(away.chat) } : undefined), [away?.since, away?.chat, got]);
+  return useMemo(() => (away && got?.since === away.since && (got.view.rows.length > 0 || got.view.lanes.some((l) => l.runs.length > 0)) ? { view: got.view, seen: Boolean(away.chat), chat: away.chat } : undefined), [away?.since, away?.chat, got]);
 }
 
 /** Marks what is new as read, as opening each would: a finished session and a bot's chat, and the time away, whose card then waits in the bot's chat. What asks you still asks. */
@@ -175,7 +177,7 @@ function Far({ row, now }: RowProps) {
     <RowFrame row={row} said={{ mark: <BotFace face={b.face} who={b.id} state={b.asks && !row.gone ? "needs" : "awake"} size={20} />, title: b.asks ? `${b.name} asks you` : `${b.name} wrote to you`, sub: `On ${b.server}` }} now={now} over={row.gone ? "Done" : undefined} onOpen={open}>
       <div className="lc-iw-acts">
         <button type="button" className="lc-btn l-focus" data-kind="plain" aria-label={`Open ${b.name}`} onClick={open}>
-          {b.asks ? "Open" : "Read"}
+          {b.asks ? "Open" : READ_IT}
         </button>
       </div>
     </RowFrame>
@@ -246,7 +248,7 @@ function Session({ row, now, stood }: RowProps) {
           {said.ask && said.ask.choices.length > 0 && <Choices ask={said.ask} tint={bot && chat ? tintColour(bot.face.tint) : undefined} off={Boolean(over)} stood={stood} title={said.title} onSent={setDone} />}
           {said.landing && t && <Land t={t} off={Boolean(row.gone)} stood={stood} onLanded={setDone} />}
           <button type="button" className="lc-btn l-focus" data-kind="plain" aria-label={`Open ${t?.title ?? said.title}`} onClick={open}>
-            {said.landing ? "Look" : row.tab === "bots" ? "Read" : said.ask?.kind === "plan" ? "Read the plan" : "Open"}
+            {said.landing ? "Look" : row.tab === "bots" ? READ_IT : said.ask?.kind === "plan" ? "Read the plan" : "Open"}
           </button>
         </div>
       )}
@@ -301,7 +303,7 @@ function AskBody({ ask }: { ask: RowAsk }) {
         <dl className="lc-iw-facts">
           {ask.facts.map((f, i) => (
             <div key={i}>
-              <dt>{f.label}</dt>
+              <dt>{tr(f.label)}</dt>
               <dd>{os.tilde(f.value)}</dd>
             </div>
           ))}
@@ -408,7 +410,7 @@ function Away({ row, view, now }: RowProps) {
       {!row.seen && (
         <div className="lc-iw-acts">
           <button type="button" className="lc-btn l-focus" data-kind="plain" onClick={open}>
-            Read
+            {READ_IT}
           </button>
         </div>
       )}

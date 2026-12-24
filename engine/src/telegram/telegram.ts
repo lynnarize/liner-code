@@ -23,14 +23,16 @@
 import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import type { Bot, BotTelegram, Customer, CustomerChat, CustomerDone, CustomerTry, CustomerWhy, Item, TelegramAlways, TelegramRpc, TelegramSetup, TelegramWay } from "../../../contracts/src/index.ts";
-import { CUSTOMER_DAY_MAX, DONE_SHOWN, TELEGRAM_DAY_MAX, TELEGRAM_MORE_LEN, TELEGRAM_MORE_MAX, TELEGRAM_TEXT_MAX, TELEGRAM_WELCOME, TELEGRAM_WELCOME_MAX, WAKE_BOT_WEEK, weekFrom } from "../../../contracts/src/index.ts";
+import type { Bot, BotTelegram, Customer, CustomerAsk, CustomerChat, CustomerDone, CustomerTry, CustomerWhy, Item, Language, TelegramAlways, TelegramRpc, TelegramSetup, TelegramWay } from "../../../contracts/src/index.ts";
+import { ABOUT_MAX, CUSTOMER_DAY_MAX, DONE_SHOWN, languageOf, TELEGRAM_DAY_MAX, TELEGRAM_MORE_LEN, TELEGRAM_MORE_MAX, TELEGRAM_TEXT_MAX, TELEGRAM_WELCOME, TELEGRAM_WELCOME_MAX, WAKE_BOT_WEEK, sameWeek, weekFrom } from "../../../contracts/src/index.ts";
 import { hiddenAs, HIDDEN_DOTS } from "../../../contracts/src/vault.ts";
 import type { Bots, BotsRuntime } from "../bots.ts";
+import { say } from "../say.ts";
 import { uid, type Store } from "../store.ts";
-import { cleanName, cleanText, covers, customerId, Customers, forEveryone, type KeptAsk, type KeptChat, type KeptLine, left, passedOf, saysNow, shownAsk, stale, standsFor, standsNow, telegramDir, waits, WAS_KEPT, without } from "./customers.ts";
+import { onlyTheirs } from "./checks.ts";
+import { aboutWithout, cleanName, cleanText, covers, customerId, Customers, forEveryone, type KeptAsk, type KeptChat, type KeptLine, left, passedOf, saysNow, shownAsk, stale, standsFor, standsNow, telegramDir, waits, WAS_KEPT, without } from "./customers.ts";
 import { connectionOf, diskTrouble, type KeptLink, needsOf, PACE, type Pace, type PhoneNote, Poll, QUIET_MS, readLink, removeLink, StartCode, TROUBLE, type Trouble, UPDATES, writeLink } from "./link.ts";
-import { buttonData, isBrief, outcome, PHONE, phoneOff, phoneView, placeholder, printOf, readButton } from "./phone.ts";
+import { buttonData, forgetButton, forgotten, isBrief, outcome, PHONE, phoneOff, phoneView, placeholder, printOf, readButton } from "./phone.ts";
 import { isDisk, plainError } from "./private-file.ts";
 import { asInt, asRecord, asText, botOfToken, telegramApi, TgApi, TgError, tokenOk } from "./tg-api.ts";
 import { Tokens, type TokenVault } from "./token.ts";
@@ -55,8 +57,16 @@ const LOOK_MS = 30_000;
 const BURST_MS = 60_000;
 /** "Typing" shows for five seconds: said again a little before. */
 const TYPING_MS = 4500;
-/** A send told to wait this many seconds or fewer waits and goes; longer, it goes back to the person. */
+/** A send of the person's told to wait this many seconds or fewer waits and goes; longer, it goes back to them. One that goes by itself has nobody to press again, so it waits as long as Telegram asks, up to SELF_WAIT_MS in all. */
 const WAIT_MOST = 10;
+const SELF_WAIT_MS = 5 * 60_000;
+/** Between tries of a send that never left this computer. */
+const AWAY_MS = [1000, 2000, 5000, 15_000];
+/** When a reply that couldn't be written for a reason that passes is tried again: after the first try, the second, the third. A plan that is still out is asked at most as seldom as the last. */
+const AGAIN_MS = [60_000, 5 * 60_000, 15 * 60_000];
+/** How often it is saved that Telegram still answers, and how long Start is one Start. */
+const WORKED_MS = 10 * 60_000;
+const START_MS = 60_000;
 /** A computer's clock within this of Telegram's is right enough, and one that went on by this much more or less than the time gone by was set. */
 const CLOCK_MS = 5000;
 /** The most Telegram gives in one answer, and the most of a customer's that is held here for the owner's Start. */
@@ -71,11 +81,15 @@ const PASS_MOST = 10;
 /** Accounts of Telegram's own, which send sign-in codes and notices: never a customer. */
 const TELEGRAMS_OWN = new Set([777000, 42777]);
 const WROTE_AGAIN = "They wrote again. Look at the new reply.";
+/** Why an answer isn't kept for the next customer, behind "The answer wasn't kept: ". */
+const THEIRS_ONLY = "it is about their own order, number or address. You can add it without that under Knowledge.";
+const THAT_DAY = "it speaks of a day like tomorrow, which is another one next week. You can add it with the date under Knowledge.";
+const THAT_DATE = "it names a date without its month, and that date comes again next month. You can add it with the month under Knowledge.";
 const TOOK_BACK = "They took back what they wrote, so there is nothing to answer.";
 const NO_LINE = "Telegram isn't connected for this bot now.";
 
 /** What a message can carry that isn't words, in the word the card says. Its first found is the one named. */
-const MEDIA: [string, string][] = [["photo", "photo"], ["live_photo", "photo"], ["animation", "GIF"], ["video", "video"], ["video_note", "video message"], ["voice", "voice message"], ["audio", "audio file"], ["document", "file"], ["sticker", "sticker"], ["contact", "contact"], ["venue", "location"], ["location", "location"], ["poll", "poll"], ["story", "story"], ["dice", "sticker"], ["game", "game"], ["checklist", "checklist"], ["paid_media", "photo"], ["gift", "gift"], ["unique_gift", "gift"], ["invoice", "invoice"], ["rich_message", "message it can't read"]];
+export const MEDIA: [string, string][] = [["photo", "photo"], ["live_photo", "photo"], ["animation", "GIF"], ["video", "video"], ["video_note", "video message"], ["voice", "voice message"], ["audio", "audio file"], ["document", "file"], ["sticker", "sticker"], ["contact", "contact"], ["venue", "location"], ["location", "location"], ["poll", "poll"], ["story", "story"], ["dice", "sticker"], ["game", "game"], ["checklist", "checklist"], ["paid_media", "photo"], ["gift", "gift"], ["unique_gift", "gift"], ["invoice", "invoice"], ["rich_message", "message it can't read"]];
 
 /** How a send ended. `held`: a try that was told to wait may not go any more, so it never went. `mid`: its number there, which counts only for the Telegram bot (`tg`) and the owner (`of`) it went out through. */
 type End = { end: "sent" | "refused" | "lost" | "held"; mid?: number; tg?: number; of?: number; error?: TgError };
@@ -103,15 +117,15 @@ type Line = {
   want: Map<string, KeptAsk>;
   phoning: boolean;
   /** Messages on the phone by ask, for one that changed while its message was on its way. */
-  mids: Map<string, { mid: number; shown: string; v: number }>;
+  mids: Map<string, NonNullable<KeptAsk["phone"]>>;
   /** Asks answered with words written on the phone: said there again below them. */
   typed: Set<string>;
   /** The owner has blocked the bot: nothing is sent there until they write. */
   deaf?: true;
   /** How often a message there was refused, by ask: past PHONE_TRIES it is left. */
   refused: Map<string, number>;
-  /** What was forwarded there (or refused) and couldn't be saved as that yet. */
-  passed: Map<string, boolean>;
+  /** What was forwarded there, by its number there (or refused), and couldn't be saved as that yet. */
+  passed: Map<string, number | boolean>;
   /** Accounts that Telegram said aren't the owner's, by their connection. */
   strangers: Set<string>;
   /** The account is taken on what was known before: Telegram is still to say whether that holds. */
@@ -127,6 +141,8 @@ type Line = {
   /** Cards that couldn't be put, newest state of each: put as soon as they can be. */
   owed: Map<string, { threadId: string; item: Item }>;
   quiet: "paused" | "off" | undefined;
+  /** When a poll last worked, by Telegram's clock. */
+  worked?: number;
   /** When the app was last told, and the person notified, by the clock that only counts. */
   said: number;
   tellLater?: NodeJS.Timeout;
@@ -147,6 +163,8 @@ export class Telegram {
   private hearing = new Set<string>();
   private looking?: NodeJS.Timeout;
   private resuming?: NodeJS.Timeout;
+  /** The language the phones were last told in. */
+  private spoken: Language;
   /** Sends on their way, by ask; and how one ended that couldn't be saved yet. */
   private sends = new Map<string, Promise<void>>();
   private ends = new Map<string, End>();
@@ -160,6 +178,9 @@ export class Telegram {
   pauseMostMs = PAUSE_MOST_MS;
   sendMs = 20_000;
   phoneMs = 15_000;
+  selfWaitMs = SELF_WAIT_MS;
+  awayMs = AWAY_MS;
+  againMs = AGAIN_MS;
 
   constructor(bots: Bots, store: Store, runtime: BotsRuntime, env: NodeJS.ProcessEnv, writer: Telegram["writer"]) {
     this.bots = bots;
@@ -167,11 +188,16 @@ export class Telegram {
     this.runtime = runtime;
     this.env = env;
     this.writer = writer;
+    this.spoken = languageOf(store.settings.language);
     this.tokens = new Tokens(store.home, { vault: () => (this.runtime.vault?.tokenOf ? (this.runtime.vault as TokenVault) : undefined), server: () => Boolean(this.bots.server) });
     store.on((e) => {
       if (e.type === "bot") this.heard(e.bot);
       if (e.type === "bot.removed") this.halt(e.id);
       if (e.type === "bots.pause") for (const b of [...this.store.bots]) if (this.lines.has(b.id)) this.heard(b);
+      if (e.type === "settings" && this.spoken !== languageOf(e.settings.language)) {
+        this.spoken = languageOf(e.settings.language);
+        for (const l of this.lines.values()) this.reworded(l);
+      }
     });
   }
 
@@ -270,7 +296,7 @@ export class Telegram {
     }
     if (!owner) return;
     const asks = l.chats.ids().flatMap((id) => ((a) => (waits(a) && (a.phone || l.mids.has(a.ask)) ? [a] : []))(l.chats.get(id)?.ask));
-    const p = Promise.allSettled(asks.slice(0, 50).map((a) => api.call("editMessageText", { chat_id: owner.id, message_id: (l.mids.get(a.ask) ?? a.phone)!.mid, ...phoneView({ ...a, state: "mine" }), link_preview_options: { is_disabled: true } }, { ms: 5000 }))).finally(() => this.parting.delete(p));
+    const p = Promise.allSettled(asks.slice(0, 50).map((a) => api.call("editMessageText", { chat_id: owner.id, message_id: (l.mids.get(a.ask) ?? a.phone)!.mid, ...phoneView({ ...a, state: "mine" }, this.language), link_preview_options: { is_disabled: true } }, { ms: 5000 }))).finally(() => this.parting.delete(p));
     this.parting.add(p);
   }
 
@@ -351,11 +377,33 @@ export class Telegram {
           });
         },
         works: () => {
+          this.quietly(l, () => this.back(l));
           if (l.want.size) this.phoneGo(l);
         },
       },
       this.pace,
     );
+  }
+  /**
+    A poll worked, with all it brought taken. Telegram keeps what is written for a day and no longer, so after more than that without one
+    (the computer was off or asleep, the token had stopped) some of it is gone, and nothing else would ever say so: it is told once.
+  */
+  private back(l: Line) {
+    const now = this.time(l);
+    const was = l.worked ?? l.link.worked;
+    l.worked = now;
+    if (was !== undefined && now - was > DAY_MS && l.link.owner) this.missed(l, was, now);
+    const saved = l.link.worked;
+    if (saved === undefined || now - saved >= WORKED_MS || now < saved) this.noteLink(l, { worked: now });
+  }
+  private missed(l: Line, from: number, to: number) {
+    const b = this.bot(l.botId);
+    const t = b?.telegram;
+    if (!b || !t) return;
+    const day = (at: number) => `${new Date(at).toLocaleDateString("en-GB", to - from < 6 * DAY_MS ? { weekday: "short" } : { day: "numeric", month: "short" })} ${this.clockOf(at)}`;
+    const text = `Liner Code didn’t hear from Telegram from ${day(from)} to ${day(to)}. Telegram keeps messages for one day, so some customers may have to write again.${t.way === "account" ? " Look in your own Telegram for who wrote." : ""}`;
+    this.put(l, b.threadId, { kind: "notice", id: uid("it"), turn: this.store.threads.find((x) => x.id === b.threadId)?.turns ?? 0, at: this.now(), text });
+    if (t.phone) void this.say(l, this.said(text));
   }
 
   /** What an engine that stopped left: cards that say less than the chats do, and all that mend looks for. */
@@ -371,6 +419,7 @@ export class Telegram {
       else this.put(l, chat, { ...x, state: "replaced" });
     }
     this.mend(l);
+    this.reworded(l);
     this.tell(l);
   }
 
@@ -400,11 +449,21 @@ export class Telegram {
     if (a?.unlisted) this.list(l, c);
     if (a?.item) this.putCard(l, a);
     if (!c.open.length || l.timers.has(id) || l.jobs.has(id) || l.queue.some((x) => x.id === id)) return;
-    const no = this.noWriting(l, c)?.held;
+    const none = this.noWriting(l, c);
+    const no = none?.held;
     if (no === "off" && c.way === "account") return;
     if (!waits(a) || !standsNow(c, a)) return this.begin(l, id);
+    if (a.state !== "waiting") return;
     // It says why no reply was written, and that is so no more: one is, or the card says what keeps it now.
-    if (a.state === "waiting" && a.held && a.held !== no) this.line(l, id);
+    if (a.held ? a.held !== no : a.quiet && !a.draft && !none && this.due(l, a)) this.line(l, id);
+  }
+  /** Whether a reply that couldn't be written may be tried again now: a service that was busy a few times, further and further apart; a plan that was used up once it has reset, as with one still out no model can be asked. */
+  private due(l: Line, a: KeptAsk) {
+    const { n = 0, at = 0 } = a.again ?? {};
+    if (a.why === "failed" && (!n || n > this.againMs.length)) return false;
+    // A clock that was set back meanwhile puts it off no longer than the longest wait.
+    if (this.now() < at && at - this.now() <= this.againMs.at(-1)!) return false;
+    return a.why !== "limit" || Boolean(this.bots.backup.forReply(l.botId));
   }
 
   /** A save that isn't the thing itself (a note of what the phone shows, a step of mend): one that fails is told and taken up again, and stops nothing. */
@@ -731,6 +790,25 @@ export class Telegram {
     if (!text && !media) return raw ? { text: "", media: "message with no words in it" } : undefined;
     return { text, ...(media ? { media } : {}) };
   }
+  /**
+    What a customer's message replies to: the part they marked, else all of the message's words, else in a word what it holds. "Ini ready
+    kak?" under a post says nothing without it, and at the bot itself the person has no chat to look in.
+  */
+  private about(l: Line, c: KeptChat, m: Record<string, unknown>): KeptLine["about"] {
+    const r = asRecord(m.reply_to_message);
+    const raw = asText(asRecord(m.quote)?.text, TELEGRAM_TEXT_MAX) || asText(r?.text, TELEGRAM_TEXT_MAX) || asText(r?.caption, TELEGRAM_TEXT_MAX);
+    const all = cleanText(raw).replace(/\s+/g, " ").trim();
+    const text = all.length > ABOUT_MAX ? `${all.slice(0, ABOUT_MAX - 1).trimEnd()}…` : all;
+    const media = [r, asRecord(m.external_reply)].flatMap((x) => (x ? (MEDIA.find(([k]) => x[k] !== undefined && x[k] !== null)?.[1] ?? []) : []))[0];
+    // Telegram tells of a post in another chat, and at times nothing that is in it: that there is one has to be known all the same.
+    if (!text && !media) return asRecord(m.external_reply) ? { media: "message" } : undefined;
+    const to = asInt(r?.message_id);
+    const line = to === undefined ? undefined : c.lines.find((x) => x.mid === to);
+    const by = asInt(asRecord(r?.from)?.id);
+    // The shop's own words: a line of ours here, or an older one that the owner or the bot wrote before this chat was kept.
+    const ours = line ? line.by !== "customer" : by !== undefined && (by === l.link.owner?.id || by === l.link.tg);
+    return { ...(text ? { text } : {}), ...(media ? { media } : {}), ...(ours ? { ours: true as const } : {}), ...(line ? { to: line.mid! } : {}) };
+  }
   private at(l: Line, m: Record<string, unknown>) {
     const s = asInt(m.date);
     // Telegram's own time, which this computer's clock only bounds as far as it is known to be right.
@@ -761,21 +839,22 @@ export class Telegram {
     const asCustomer = customerId("bot", who.id);
     if (l.chats.has(asCustomer)) this.forget(l, asCustomer);
     this.stand(l);
-    void this.say(l, PHONE.hello);
+    void this.say(l, this.said(PHONE.hello));
     if (mine) void this.confirm(l);
   }
 
   private welcome(l: Line, who: NonNullable<ReturnType<Telegram["from"]>>, m: Record<string, unknown>) {
     const id = customerId("bot", who.id);
     const c = l.chats.get(id) ?? this.newChat(l, "bot", who);
-    if (c.welcomed) return;
+    const at = this.at(l, m);
+    // Seen twice, or pressed twice in a moment, one Start greets once; who comes back is greeted again.
+    if (typeof c.welcomed === "number" && at - c.welcomed < START_MS) return;
     const b = this.bot(l.botId);
-    const text = b?.telegram?.welcome || TELEGRAM_WELCOME;
-    // Marked before it goes: a start seen twice greets once.
-    l.chats.put({ ...c, welcomed: true });
+    const text = b?.telegram?.welcome || this.said(TELEGRAM_WELCOME);
+    // Marked before it goes: a start seen twice greets once. One pressed while the bot is quiet isn't, so the next is.
+    l.chats.put(l.quiet ? c : { ...c, welcomed: at });
     this.trim(l, id);
     if (l.quiet) return;
-    const at = this.at(l, m);
     const before = c.lines.length;
     void l.api
       ?.call("sendMessage", { chat_id: who.id, text, link_preview_options: { is_disabled: true } }, { ms: this.sendMs })
@@ -787,7 +866,11 @@ export class Telegram {
         l.chats.put({ ...now, lines: now.lines.toSpliced(before, 0, { id: mid ? `m${mid}` : uid("cl"), at, by: "self", text, ...(mid ? { mid } : {}) }) });
         this.tell(l);
       })
-      .catch(() => {});
+      .catch((e) => {
+        // It surely never went, so whoever presses again is still to be greeted.
+        const now = l.over ? undefined : l.chats.get(id);
+        if (now?.welcomed === at && e instanceof TgError && (e.end === "away" || e.end === "refused")) this.quietly(l, () => void l.chats.put({ ...now, welcomed: undefined }));
+      });
   }
 
   /** A message on an account: the owner's own is told from a customer's by its sender, and one of ours that came back by Telegram's mark. */
@@ -861,7 +944,8 @@ export class Telegram {
     const c = l.chats.get(id) ?? this.newChat(l, way, who);
     // Seen before: it was kept, and only what was to follow may be missing.
     if (c.lines.some((x) => x.mid === mid)) return this.mendOne(l, id);
-    const line: KeptLine = { id: `m${mid}`, mid, at: this.at(l, m), by: "customer", ...said };
+    const about = this.about(l, c, m);
+    const line: KeptLine = { id: `m${mid}`, mid, at: this.at(l, m), by: "customer", ...said, ...(about ? { about } : {}) };
     const { username: _u, ...rest } = c;
     l.chats.put({ ...rest, name: who.name, ...(who.username ? { username: who.username } : {}), lines: [...c.lines, line], open: [...c.open, line.id] });
     this.quietly(l, () => this.trim(l, id));
@@ -890,9 +974,11 @@ export class Telegram {
     const at = asInt(m.edit_date) ?? 0;
     // Telegram tells of changes that aren't in the words too, and of an older one again after an engine that stopped.
     if (line.gone || !said || (said.text === line.text && said.media === line.media) || at < (line.changed ?? 0)) return;
-    const { media: was, passed, ...rest } = line;
+    const { media: was, passed, there, ...rest } = line;
+    // What it said before stays known until the line goes: cards and messages on the phone may show it still.
+    const words = line.by === "customer" && line.text && line.text !== said.text ? [...(line.was ?? []), line.text].slice(-10) : line.was;
     const again = line.by === "customer" && !c.open.includes(line.id);
-    const now: KeptLine = { ...rest, ...said, edited: true, ...(at ? { changed: at } : {}), ...(passed !== undefined && was === said.media ? { passed } : {}), ...(again ? { again: true as const } : {}) };
+    const now: KeptLine = { ...rest, ...said, ...(words ? { was: words } : {}), edited: true, ...(at ? { changed: at } : {}), ...(passed !== undefined && was === said.media ? { passed, ...(there ? { there } : {}) } : {}), ...(again ? { again: true as const } : {}) };
     const lines = c.lines.map((x) => (x === line ? now : x));
     l.chats.put({ ...c, lines, ...(again ? { open: lines.filter((x) => x === now || c.open.includes(x.id)).map((x) => x.id) } : {}) });
     if (line.by === "customer") this.begin(l, id);
@@ -912,17 +998,22 @@ export class Telegram {
     const c = l.chats.get(id);
     const gone = c?.lines.filter((y) => y.mid && mids.includes(y.mid) && !y.gone) ?? [];
     if (!c || !gone.length) return;
-    const theirs = gone.filter((y) => y.by === "customer").map((y) => y.text).filter(Boolean);
-    const clean = (a: KeptAsk): KeptAsk => this.unsaid(theirs.length ? { ...a, ...(a.brief ? { brief: { ...a.brief, said: theirs.reduce(without, a.brief.said) } } : {}) } : a, theirs);
+    const theirs = gone.filter((y) => y.by === "customer").flatMap((y) => [...(y.was ?? []), y.text]).filter(Boolean);
+    // Also where another message of theirs quotes one of these, and what these themselves replied to.
+    const quoted = [...theirs, ...gone.flatMap((y) => (y.by === "customer" ? (y.about?.text ?? []) : y.text))];
+    // The shop's post stays with another message under it, and where it only has a word of theirs in it.
+    const lines = c.lines.map((y): KeptLine => (gone.includes(y) ? { id: y.id, mid: y.mid!, at: y.at, by: y.by, text: "", gone: true } : y.about && (gone.some((g) => g.mid === y.about!.to) || (!y.about.ours && !aboutWithout([y.about], theirs))) ? { ...y, about: undefined } : y));
+    const still = lines.flatMap((y) => y.about?.text ?? []);
+    const clean = (a: KeptAsk): KeptAsk => this.unsaid(theirs.length || quoted.length ? { ...a, ...(a.brief ? { brief: { ...a.brief, said: theirs.reduce(without, a.brief.said), about: aboutWithout(a.brief.about, quoted, still) } } : {}) } : a, theirs, quoted, still);
     const open = c.open.filter((y) => !gone.some((g) => g.id === y));
     const stood = waits(c.ask) && c.ask.state === "waiting" && (c.ask.open ?? c.open).some((y) => gone.some((g) => g.id === y));
     let ask = c.ask && clean(c.ask);
     if (stood && !open.length) {
-      const { draft: _d, from: _f, odd: _o, question: _q, media: _m, note: _n, brief: _b, cut: _c, passedOn: _p, trouble: _t, topic: _i, more: _r, quiet: _u, ...rest } = ask!;
+      const { draft: _d, from: _f, odd: _o, question: _q, about: _w, media: _m, again: _a, note: _n, brief: _b, cut: _c, passedOn: _p, trouble: _t, topic: _i, more: _r, quiet: _u, ...rest } = ask!;
       ask = { ...rest, said: "", tookBack: true, v: rest.v + 1, open: [], lines: [], prints: {} };
     } else if (waits(ask) && ask.said !== c.ask!.said) ask = { ...ask, v: ask.v + 1 };
-    const next = l.chats.put({ ...c, open, ...(ask ? { ask } : {}), ...(c.was ? { was: c.was.map(clean) } : {}), lines: c.lines.map((y): KeptLine => (gone.includes(y) ? { id: y.id, mid: y.mid!, at: y.at, by: y.by, text: "", gone: true } : y)) });
-    if (theirs.length) this.quietly(l, () => this.forgetWords(l, id, theirs));
+    const next = l.chats.put({ ...c, open, ...(ask ? { ask } : {}), ...(c.was ? { was: c.was.map(clean) } : {}), lines });
+    if (theirs.length || quoted.length) this.quietly(l, () => this.forgetWords(l, id, theirs, quoted, still));
     for (const a of next.was ?? []) if (stale(a)) this.phoneWant(l, a);
     if (next.ask?.item) this.showAsk(l, next.ask);
     const writing = l.timers.has(id) || l.jobs.has(id) || l.queue.some((y) => y.id === id);
@@ -932,22 +1023,26 @@ export class Telegram {
     }
     this.tell(l);
   }
-  /** An ask, or its card, without words that were taken back. A reply that never went and was written from them may repeat them, so it goes too. */
-  private unsaid<A extends { said: string; draft?: string; sent?: unknown; state: string }>(a: A, words: readonly string[]): A {
+  /** An ask, or its card, without words that were taken back (`quoted`: also where they stand as what a message replies to, but for what one that is there yet does, `still`). A reply that never went and was written from them may repeat them, so it goes too. */
+  private unsaid<A extends { said: string; about?: CustomerAsk["about"]; draft?: string; sent?: unknown; state: string }>(whole: A, words: readonly string[], quoted: readonly string[], still: readonly string[]): A {
+    const about = aboutWithout(whole.about, quoted, still);
+    const { about: _a, ...bare } = whole;
+    const a = (about?.length ?? 0) === (whole.about?.length ?? 0) ? whole : ({ ...bare, ...(about ? { about } : {}) } as A);
     const said = words.reduce(without, a.said);
     if (said === a.said) return a;
     const { draft, ...rest } = a;
     return { ...rest, ...(a.sent && draft !== undefined ? { draft } : {}), said } as A;
   }
   /** Takes words a customer took back off every card of theirs, and out of that chat's log, which keeps each card as it ever was: it is written anew. */
-  private forgetWords(l: Line, customer: string, theirs: readonly string[]) {
+  private forgetWords(l: Line, customer: string, theirs: readonly string[], quoted: readonly string[], still: readonly string[]) {
     const b = this.bot(l.botId);
     if (!b) return;
     // What Vault keeps stands on a card by its name.
-    const words = [...new Set([...theirs, ...theirs.map((x) => this.hide(x))])];
+    const all = (list: readonly string[]) => [...new Set([...list, ...list.map((x) => this.hide(x))])];
+    const [words, about, stays] = [all(theirs), all(quoted), all(still)];
     const had = this.store.timeline(b.threadId);
     const items = had.map((x): Item => {
-      if (x.kind === "customerask" && x.customer === customer) return this.unsaid(x, words);
+      if (x.kind === "customerask" && x.customer === customer) return this.unsaid(x, words, about, stays);
       if (x.kind !== "customersdone" || !x.list.some((d) => d.customer === customer && words.reduce(without, d.said) !== d.said)) return x;
       return { ...x, list: x.list.map((d) => (d.customer === customer ? { ...d, said: words.reduce(without, d.said) } : d)) };
     });
@@ -993,7 +1088,7 @@ export class Telegram {
       this.showAsk(l, next.ask!);
     } else if (waits(c.ask) && !saysNow(c, c.ask)) {
       // A card with no reply stays the one card. What it says of them changed: at once, so that a press on the words before is refused.
-      const { media: _m, passedOn: _p, cut: _c, brief: _b, ...rest } = c.ask;
+      const { about: _a, media: _m, passedOn: _p, cut: _c, brief: _b, ...rest } = c.ask;
       this.showAsk(l, l.chats.put({ ...c, ask: { ...rest, ...standsFor(c, []), v: rest.v + 1 } }).ask!);
     }
     l.first.set(id, first);
@@ -1039,8 +1134,8 @@ export class Telegram {
     const today = this.today();
     if (c.day?.on === today && c.day.n >= CUSTOMER_DAY_MAX) return { why: "many", quiet: true };
     const week = weekFrom(this.now());
-    const spent = b.wakeWeek?.from === week ? b.wakeWeek.tokens : 0;
-    if ((l.link.day?.on === today && l.link.day.n >= TELEGRAM_DAY_MAX) || (b.capGo !== week && spent >= (b.wakeCap ?? WAKE_BOT_WEEK))) return { why: "limit", quiet: true };
+    const spent = b.wakeWeek && sameWeek(b.wakeWeek.from, week) ? b.wakeWeek.tokens : 0;
+    if ((l.link.day?.on === today && l.link.day.n >= TELEGRAM_DAY_MAX) || (!sameWeek(b.capGo, week) && spent >= (b.wakeCap ?? WAKE_BOT_WEEK))) return { why: "limit", quiet: true };
     return undefined;
   }
   private today() {
@@ -1111,6 +1206,7 @@ export class Telegram {
       }
       if (got.tokens > 0) this.bots.wakes.charge(l.botId, got.tokens);
       if (job.signal.aborted || l.over || l.jobs.get(id) !== job) return;
+      if (got instanceof NoDraft && got.why === "limit" && !got.tokens) this.uncount(l, id, on);
       if (got instanceof NoDraft || round > 0 || print === this.printFor(l)) {
         // How many of the oldest lines the writing didn't read: those that weren't given, or fell out of its room.
         given = given.slice(got instanceof NoDraft ? given.length : (got.unread ?? said.alsoOpen?.length ?? 0));
@@ -1119,7 +1215,14 @@ export class Telegram {
     }
     const c = l.chats.get(id);
     if (!c?.open.length || c.ask?.state === "sending") return;
-    if (got instanceof NoDraft) return this.ask(l, id, { why: got.why, note: got.message.slice(0, 300), ...(got.why === "limit" ? { quiet: true as const } : {}) });
+    /** The card that only says that nothing was written: it is the engine's own, so what may go by itself still goes from it. */
+    const own = waits(c.ask) && c.ask.state === "waiting" && c.ask.quiet && !c.ask.held && !c.ask.draft ? c.ask : undefined;
+    if (got instanceof NoDraft) {
+      // Words that came or changed since have tries of their own.
+      const n = (own && standsNow(c, own) ? (own.again?.n ?? 0) : 0) + 1;
+      // The person is told at once; what passes by itself is tried again too (mendOne).
+      return this.ask(l, id, { why: got.why, note: got.message.slice(0, 300), ...(got.why === "limit" || got.busy ? { quiet: true as const, again: { n, at: this.now() + this.againMs[Math.min(n, this.againMs.length) - 1] } } : {}) });
+    }
     const { tokens: _t, unread: _u, why, ...rest } = got;
     const self = this.tg(l)?.mode === "self";
     const whole = given.length === c.open.length && !c.buried;
@@ -1129,8 +1232,17 @@ export class Telegram {
     const names = this.inVault(got.draft ?? "");
     if (names.length) rest.odd = [...new Set([...(got.odd ?? []), ...names])];
     const clean = !why && !again && !twice && got.draft && !rest.odd?.length && ["plain", "hello", "off", "trick"].includes(got.topic) && got.draft.length <= TELEGRAM_TEXT_MAX;
-    if (clean && whole && !waits(c.ask) && this.alonable(l, c, print)) return this.alone(l, c, rest, print);
+    if (clean && whole && (own || !waits(c.ask)) && this.alonable(l, c, print)) return this.alone(l, c, rest, print, own);
     this.ask(l, id, { ...rest, why: why ?? (!whole || twice || names.length ? "unsure" : self && this.yours(l, c) ? "yours" : "first") }, got.draft ? given : []);
+  }
+  /** With the plan out no model wrote anything, and everybody who waits is tried again until that is over: it takes none of the day's replies. */
+  private uncount(l: Line, id: string, on: string) {
+    const less = (d: { on: string; n: number } | undefined) => (d?.on === on ? { day: { on, n: Math.max(0, d.n - 1) } } : {});
+    this.quietly(l, () => {
+      const c = l.chats.get(id);
+      if (c) l.chats.put({ ...c, ...less(c.day) });
+    });
+    this.noteLink(l, less(l.link.day));
   }
   /** Whether a reply could go to this chat by itself now, whatever it says. */
   private mayGo(l: Line, c: KeptChat) {
@@ -1155,17 +1267,18 @@ export class Telegram {
   }
   /** This one customer's chat as the writing is given it: the words that wait last, and nothing of anybody else's. Lines that wait and don't fit go beside it, for the checks alone. */
   private saidFor(c: KeptChat): Pick<DraftAsk, "said" | "open" | "alsoOpen"> {
-    const line = (x: KeptLine) => ({ by: x.by === "customer" ? ("customer" as const) : ("us" as const), text: x.text, ...(x.media ? { media: x.media } : {}) });
+    const line = (x: KeptLine) => ({ by: x.by === "customer" ? ("customer" as const) : ("us" as const), ...words(x) });
+    const words = (x: KeptLine) => ({ text: x.text, ...(x.media ? { media: x.media } : {}), ...(x.about ? { about: { ...(x.about.text ? { text: x.about.text } : {}), ...(x.about.media ? { media: x.about.media } : {}), ...(x.about.ours ? { ours: true as const } : {}) } } : {}) });
     const all = c.lines.filter((x) => !x.gone);
     const waiting = all.filter((x) => c.open.includes(x.id));
     const open = waiting.slice(-SAID_LINES / 2);
     const rest = waiting.slice(0, waiting.length - open.length);
     const before = all.filter((x) => !c.open.includes(x.id)).slice(-(SAID_LINES - open.length));
-    return { said: [...before, ...open].map(line), open: open.length, ...(rest.length ? { alsoOpen: rest.map((x) => ({ text: x.text, ...(x.media ? { media: x.media } : {}) })) } : {}) };
+    return { said: [...before, ...open].map(line), open: open.length, ...(rest.length ? { alsoOpen: rest.map(words) } : {}) };
   }
 
   /** An ask for the lines that wait in a chat, new or over the one before it. */
-  private askFor(c: KeptChat, b: Bot, o: Partial<Drafted> & { why: CustomerWhy; held?: "paused" | "off"; note?: string; quiet?: true }, read: readonly string[], same?: KeptAsk): KeptAsk {
+  private askFor(c: KeptChat, b: Bot, o: Partial<Drafted> & { why: CustomerWhy; held?: "paused" | "off"; note?: string; quiet?: true; again?: KeptAsk["again"] }, read: readonly string[], same?: KeptAsk): KeptAsk {
     const { tokens: _t, unread: _u, ...words } = o as Partial<Drafted> & typeof o;
     return {
       ask: same?.ask ?? uid("ask"),
@@ -1188,7 +1301,7 @@ export class Telegram {
     };
   }
   /** Puts the ask for what waits in a chat: a new card, or the same one with new words where it stands for the same. `read`: the lines its reply was written from. */
-  private ask(l: Line, id: string, o: Partial<Drafted> & { why: CustomerWhy; held?: "paused" | "off"; note?: string; quiet?: true }, read: readonly string[] = []) {
+  private ask(l: Line, id: string, o: Partial<Drafted> & { why: CustomerWhy; held?: "paused" | "off"; note?: string; quiet?: true; again?: KeptAsk["again"] }, read: readonly string[] = []) {
     const c = l.chats.get(id);
     const b = this.bot(l.botId);
     if (!c || !b || l.over) return;
@@ -1241,13 +1354,14 @@ export class Telegram {
     return { chat_id: c.tg, ...(c.way === "account" ? { business_connection_id: l.link.connection!.id } : {}) };
   }
 
-  /** It answers by itself: saved as on its way, with no card, and sent. */
-  private alone(l: Line, c: KeptChat, d: Omit<Drafted, "tokens" | "why" | "unread">, print: string) {
+  /** It answers by itself: saved as on its way, with no card, and sent. `own`: the card that said none was written goes along, and says how it ends. */
+  private alone(l: Line, c: KeptChat, d: Omit<Drafted, "tokens" | "why" | "unread">, print: string, own?: KeptAsk) {
     const b = this.bot(l.botId)!;
-    const { item: _i, ...ask } = this.askFor(c, b, { ...d, why: "first" }, c.open);
-    const next: KeptAsk = { ...ask, state: "sending", sent: { text: d.draft!, at: this.now(), by: "you" }, self: true, print };
+    const { item, ...ask } = this.askFor(c, b, { ...d, why: "first" }, c.open, own);
+    const next: KeptAsk = { ...ask, ...(own ? { item, stood: own.why } : {}), state: "sending", sent: { text: d.draft!, at: this.now(), by: "you" }, self: true, print };
     l.chats.put({ ...c, ask: next, ...this.past(c, next) }, true);
     this.deliver(l, c.id, next.ask);
+    if (own) this.showAsk(l, l.chats.get(c.id)?.ask ?? next);
   }
 
   /**
@@ -1289,16 +1403,19 @@ export class Telegram {
   }
 
   /**
-    The one place a customer is written to. It goes once: only a no that says it wasn't done, and asks for a short wait, is tried again,
-    and only if it still may go then: the person may have answered themselves, paused the bot or changed what it says meanwhile.
+    The one place a customer is written to. It goes once: only a sure no that passes, a wait that Telegram asks for or a call that never
+    left this computer, is tried again, and only if it still may go then: the person may have answered themselves, paused the bot or changed
+    what it says meanwhile. One with no end known never is.
   */
   private deliver(l: Line, id: string, ask: string) {
     const go = async () => {
+      const from = this.count();
       for (let tries = 0; ; tries++) {
         const c = l.chats.get(id);
         const a = c?.ask;
         if (!c || a?.ask !== ask || a.state !== "sending") return;
-        if (!this.mayStill(l, c, a)) return this.settle(l, id, ask, { end: "held" });
+        // One of its own that waited while they wrote on is written anew, for all of it.
+        if (!this.mayStill(l, c, a) || (tries && a.self && !standsNow(c, a))) return this.settle(l, id, ask, { end: "held" });
         // Only the call itself is tried here: a save of its outcome that fails says nothing about whether it arrived.
         let end: End;
         try {
@@ -1307,10 +1424,13 @@ export class Telegram {
         } catch (e) {
           const t = e instanceof TgError ? e : new TgError("lost", "");
           end = { end: t.end === "refused" || t.end === "away" ? "refused" : "lost", error: t };
-          if (t.end === "refused" && t.status === 429 && t.after <= WAIT_MOST && !tries && !l.over) {
-            await new Promise((r) => setTimeout(r, Math.max(1, t.after) * 1000));
+          const wait = t.end === "away" ? this.awayMs[Math.min(tries, this.awayMs.length - 1)] : t.end === "refused" && t.status === 429 ? Math.max(1, t.after, Math.min(2 * tries, 30)) * 1000 : undefined;
+          if (wait !== undefined && !l.over && (a.self ? this.count() - from + wait <= this.selfWaitMs : t.end === "away" ? tries < 2 : !tries && t.after <= WAIT_MOST)) {
+            await this.waitOut(l, wait);
             if (!l.over) continue;
           }
+          // The engine is going down, before this no or while it was waited out: it never went, so the next one writes it anew.
+          if (wait !== undefined && a.self && l.over && !this.started) end = { end: "held" };
         }
         return this.settle(l, id, ask, end);
       }
@@ -1319,6 +1439,10 @@ export class Telegram {
       .catch((e) => console.error("[telegram] after a send:", plainError(e, "unknown")))
       .finally(() => this.sends.delete(ask));
     this.sends.set(ask, p);
+  }
+  /** Waits, by the clock that only counts, for as long as the line runs: an engine that goes down waits for its sends. */
+  private async waitOut(l: Line, ms: number) {
+    for (const till = this.count() + ms; !l.over && this.count() < till; ) await new Promise((r) => setTimeout(r, Math.min(250, Math.max(1, till - this.count()))));
   }
   /** Whether a claimed send may go in this moment. The person's goes on their press, unless they have written there themselves since; one that goes by itself, only while all it answers still says what it answers. */
   private mayStill(l: Line, c: KeptChat, a: KeptAsk) {
@@ -1363,11 +1487,16 @@ export class Telegram {
     // customer's message that has the same one would be taken for seen.
     const mid = r.tg === c.bot && r.of === (c.of ?? r.of) ? r.mid : undefined;
     if (r.end === "sent" || a.came) return this.arrived(l, c, mid ?? a.came);
-    const { self, came: _m, sent, trouble: _t, print: _p, yours, ...rest } = a;
+    const { self, came: _m, sent, trouble: _t, print: _p, yours, stood, ...rest } = a;
     if (r.end === "held") {
       // It never went. Where the person answered themselves it is over; one that was to go by itself is looked at afresh.
       if (yours) {
         const next = l.chats.put({ ...c, ask: { ...rest, state: "answered" } });
+        this.showAsk(l, next.ask!);
+      } else if (self && a.item) {
+        // It went from a card that said no reply was written: that is so again, until another is (mendOne).
+        const { draft: _d, from: _f, odd: _o, question: _q, topic: _i, more: _r, ...bare } = rest;
+        const next = l.chats.put({ ...c, ask: { ...bare, state: "waiting", why: stood ?? "failed", quiet: true, v: a.v + 1, again: { n: 1, at: this.now() } } });
         this.showAsk(l, next.ask!);
       } else if (self) l.chats.put({ ...c, ask: undefined });
       else {
@@ -1386,9 +1515,12 @@ export class Telegram {
       this.notify(l);
     } else {
       const late = r.error?.said.includes("PEER_USAGE_MISSING") ?? false;
-      const next = l.chats.put({ ...c, ...(late ? { open: [] } : {}), ask: { ...rest, item, state: late ? "late" : "waiting", ...(late ? {} : { trouble: this.refusal(c, r.error) }) } });
+      // Disconnected while it waited to go: nothing can be sent from here any more, so it is the person's, as all that waited then is (release).
+      const b = this.store.bots.find((x) => x.id === l.botId);
+      const off = !late && b !== undefined && !b.lives && !b.telegram;
+      const next = l.chats.put({ ...c, ...(late || off ? { open: [] } : {}), ask: { ...rest, item, state: late ? "late" : off ? "mine" : "waiting", ...(late || off ? {} : { trouble: this.refusal(c, r.error) }) } });
       this.showAsk(l, next.ask!);
-      if (self && !late) this.notify(l);
+      if (self && !late && !off) this.notify(l);
     }
     this.tell(l);
     // They wrote while it was on its way.
@@ -1408,7 +1540,7 @@ export class Telegram {
   private arrived(l: Line, c: KeptChat, mid: number | undefined) {
     const a = c.ask!;
     const sent = a.sent!;
-    const { trouble: _t, came: _m, remember, print: _p, yours: _y, ...rest } = a;
+    const { trouble: _t, came: _m, remember, print: _p, yours: _y, stood: _s, ...rest } = a;
     const alone = Boolean(a.self) && !a.item;
     const open = left(c, a);
     // Changed while it was on its way: it was seen to in other words, as one that is changed after.
@@ -1422,9 +1554,11 @@ export class Telegram {
       this.quietly(l, () => {
         let more: Pick<KeptAsk, "kept" | "trouble">;
         try {
-          // Every customer may be given it: this one's name stays out.
+          // Every customer may be given it, on any day: this one's name stays out, and so does what is theirs or holds for today alone.
           const all = forEveryone(sent.text, c);
           if (!all) throw new Error("it has their name in it. You can add it without the name under Knowledge.");
+          const only = onlyTheirs(all, c.lines.filter((x) => x.by === "customer").map((x) => x.text), a.question);
+          if (only) throw new Error({ day: THAT_DAY, date: THAT_DATE, theirs: THEIRS_ONLY }[only]);
           const { id, before } = this.writer.saveAnswer(l.botId, { q: a.question!, a: all });
           if (id) note = { key: randomBytes(9).toString("base64url"), customer: c.id, ask: a.ask, name: a.name, kept: { id, q: a.question!, a: all, ...(before ? { before } : {}) } };
           more = id ? { kept: id } : {};
@@ -1441,9 +1575,9 @@ export class Telegram {
   }
   /** Under what the owner wrote on the phone: what became of it, and, where it is kept for every customer, a button that takes it out again. */
   private sayKept(l: Line, a: KeptAsk, note?: PhoneNote) {
-    const text = `✓ ${outcome(a)}`;
+    const text = `✓ ${outcome(a, this.language)}`;
     if (!note) return void this.say(l, text);
-    void this.say(l, text, { reply_markup: { inline_keyboard: [[{ text: PHONE.forget, callback_data: buttonData(note.key, 1, "forget") }]] } }).then((mid) => this.noteLink(l, { notes: [...(l.link.notes ?? []), { ...note, ...(mid ? { mid } : {}) }].slice(-20) }));
+    void this.say(l, text, { reply_markup: { inline_keyboard: [[{ text: forgetButton(this.language), callback_data: buttonData(note.key, 1, "forget") }]] } }).then((mid) => this.noteLink(l, { notes: [...(l.link.notes ?? []), { ...note, ...(mid ? { mid } : {}) }].slice(-20) }));
   }
   /** "Don't remember", on the phone: the answer is taken out again as the app's Undo does, and the message says so. */
   private forgetKept(l: Line, note: PhoneNote) {
@@ -1463,7 +1597,7 @@ export class Telegram {
       }
     }
     const owner = l.link.owner;
-    if (note.mid && owner) void l.api?.call("editMessageText", { chat_id: owner.id, message_id: note.mid, text: `✓ Sent to ${note.name}. I won’t remember it.`, link_preview_options: { is_disabled: true } }, { ms: this.phoneMs }).catch(() => {});
+    if (note.mid && owner) void l.api?.call("editMessageText", { chat_id: owner.id, message_id: note.mid, text: forgotten(note.name, this.language), link_preview_options: { is_disabled: true } }, { ms: this.phoneMs }).catch(() => {});
   }
 
   /** One that went by itself goes on the card of those, and is marked only then: an engine that stopped in between puts it there as it starts. */
@@ -1485,7 +1619,25 @@ export class Telegram {
 
   /* The person's phone. */
 
-  /** A line of ours in the owner's chat. */
+  /** The language the owner reads on their phone: the app's, and on a server the one the window told it. */
+  private get language() {
+    return this.store.settings.language;
+  }
+  /** What the engine says in English, a refusal too, as the phone says it. */
+  private said(text: string) {
+    return say(text, this.language);
+  }
+  /**
+    Another language was chosen: each ask that waits is said anew where it stands on the phone, and nothing new is sent there. Also as a line
+    opens, as the choice may have been made while none ran here. One that reads the same is left alone (printOf).
+  */
+  private reworded(l: Line) {
+    for (const id of l.chats.ids()) {
+      const a = l.chats.get(id)?.ask;
+      if (a?.state === "waiting" && (a.phone || l.mids.has(a.ask))) this.phoneWant(l, a);
+    }
+  }
+  /** A line of ours in the owner's chat, in their language already. */
   private say(l: Line, text: string, more: Record<string, unknown> = {}): Promise<number | undefined> {
     const owner = l.link.owner;
     if (!owner || !l.api || l.over) return Promise.resolve(undefined);
@@ -1537,14 +1689,15 @@ export class Telegram {
           if (a.state === "sending") continue;
         }
         if (l.over) return;
-        const view = phoneView(a);
+        const lang = this.language;
+        const view = phoneView(a, lang);
         const shown = printOf(view);
         if (had?.shown === shown) continue;
         const r = await l.api.call(had ? "editMessageText" : "sendMessage", { chat_id: owner.id, ...view, link_preview_options: { is_disabled: true }, ...(had ? { message_id: had.mid } : {}) }, { ms: this.phoneMs });
         const mid = had?.mid ?? asInt(asRecord(r)?.message_id);
         l.refused.delete(askId);
         this.reached(l, true);
-        if (mid) this.phoneSaid(l, a, { mid, shown, v: a.v });
+        if (mid) this.phoneSaid(l, a, { mid, shown, v: a.v, ...(lang === "id" ? { lang } : {}) });
       } catch (e) {
         const t = e instanceof TgError ? e : new TgError("lost", "");
         if (l.over) return;
@@ -1557,7 +1710,7 @@ export class Telegram {
           if (n) l.refused.set(askId, n);
           if (t.status === 403) l.deaf = true;
           if (t.status === 403 || n >= PHONE_TRIES) this.reached(l, false, t.status === 403);
-          if (had) this.phoneSaid(l, a, { mid: had.mid, shown: printOf(phoneView(a)), v: a.v });
+          if (had) this.phoneSaid(l, a, { mid: had.mid, shown: printOf(phoneView(a, this.language)), v: a.v, ...(this.language === "id" ? { lang: this.language } : {}) });
         } else {
           if (!l.want.has(askId)) l.want.set(askId, a);
           return;
@@ -1580,7 +1733,8 @@ export class Telegram {
       if (passed === undefined) {
         passed = true;
         try {
-          await l.api!.call("forwardMessage", { chat_id: owner, from_chat_id: chat!.tg, message_id: x.mid, disable_notification: true }, { ms: this.phoneMs });
+          const r = await l.api!.call("forwardMessage", { chat_id: owner, from_chat_id: chat!.tg, message_id: x.mid, disable_notification: true }, { ms: this.phoneMs });
+          passed = asInt(asRecord(r)?.message_id) || true;
         } catch (e) {
           if (!(e instanceof TgError) || e.end !== "refused" || e.status === 429) throw e;
           passed = false;
@@ -1591,7 +1745,7 @@ export class Telegram {
       const c = l.over ? undefined : l.chats.get(a.customer);
       if (!c) return true;
       this.quietly(l, () => {
-        l.chats.put({ ...c, lines: c.lines.map((y) => (y.id === x.id ? { ...y, passed } : y)) });
+        l.chats.put({ ...c, lines: c.lines.map((y) => (y.id === x.id ? { ...y, passed: Boolean(passed), ...(typeof passed === "number" ? { there: passed } : {}) } : y)) });
         l.passed.delete(name);
       });
     }
@@ -1600,7 +1754,7 @@ export class Telegram {
     if (c && now && now.passedOn !== c.ask!.passedOn) this.quietly(l, () => this.putCard(l, l.chats.put({ ...c, ask: { ...c.ask!, passedOn: now.passedOn } }).ask!));
     return list.length > 0;
   }
-  private phoneSaid(l: Line, a: KeptAsk, p: { mid: number; shown: string; v: number }) {
+  private phoneSaid(l: Line, a: KeptAsk, p: NonNullable<KeptAsk["phone"]>) {
     if (l.over) return;
     l.mids.set(a.ask, p);
     if (l.mids.size > 200) l.mids.delete(l.mids.keys().next().value!);
@@ -1620,38 +1774,39 @@ export class Telegram {
     const at = asInt(asRecord(asRecord(q?.message)?.chat)?.id);
     if (!q || !qid || !l.link.owner || from !== l.link.owner.id || at !== l.link.owner.id) return;
     const answer = (text?: string) => void l.api?.call("answerCallbackQuery", { callback_query_id: qid, ...(text ? { text: text.slice(0, 200), show_alert: true } : {}) }, { ms: 10_000 }).catch(() => {});
+    const over = this.said(PHONE.over);
     const b = readButton(q.data);
     if (b?.act === "forget") {
       const note = l.link.notes?.find((n) => n.key === b.key);
-      if (!note) return answer(PHONE.over);
+      if (!note) return answer(over);
       try {
         this.forgetKept(l, note);
         return answer();
       } catch (e) {
-        return answer(plainError(e, PHONE.over));
+        return answer(this.said(plainError(e, PHONE.over)));
       }
     }
     const id = b && l.chats.byKey(b.key);
     const c = id ? l.chats.get(id) : undefined;
     const a = c?.ask;
-    if (!b || !c || !a) return answer(PHONE.over);
-    if (a.key !== b.key) return answer(c.was?.find((w) => w.key === b.key)?.state === "replaced" ? PHONE.again : PHONE.over);
-    if (a.state !== "waiting") return answer(a.state === "sending" ? "It’s on its way." : (outcome(a) ?? PHONE.over));
-    if (a.v !== b.v) return answer(PHONE.again);
+    if (!b || !c || !a) return answer(over);
+    if (a.key !== b.key) return answer(c.was?.find((w) => w.key === b.key)?.state === "replaced" ? this.said(PHONE.again) : over);
+    if (a.state !== "waiting") return answer(a.state === "sending" ? this.said("It’s on its way.") : (outcome(a, this.language) ?? over));
+    if (a.v !== b.v) return answer(this.said(PHONE.again));
     try {
       if (b.act === "mine") {
         this.unwrite(l, c.id);
         this.end(l, c, "mine", "phone");
       } else if (b.act === "send") {
-        if (!a.draft) return answer(PHONE.over);
+        if (!a.draft) return answer(over);
         this.send(l, c.id, { v: b.v, text: a.draft, by: "phone" });
       } else
-        void this.say(l, PHONE.edit, { reply_markup: { force_reply: true, input_field_placeholder: placeholder(a.name) } }).then((mid) => {
+        void this.say(l, this.said(PHONE.edit), { reply_markup: { force_reply: true, input_field_placeholder: placeholder(a.name, this.language) } }).then((mid) => {
           if (mid) this.noteLink(l, { prompts: [...(l.link.prompts ?? []), { mid, key: b.key, v: b.v }].slice(-50) });
         });
       answer();
     } catch (e) {
-      answer(plainError(e, PHONE.over));
+      answer(this.said(plainError(e, PHONE.over)));
     }
   }
 
@@ -1662,23 +1817,26 @@ export class Telegram {
     l.refused.clear();
     for (const x of l.chats.due()) ((a) => a && this.phoneWant(l, a))(l.chats.get(x)?.ask);
     const to = asInt(asRecord(m.reply_to_message)?.message_id);
-    if (start || !to) return void this.say(l, start ? PHONE.hello : PHONE.howTo);
+    if (start || !to) return void this.say(l, this.said(start ? PHONE.hello : PHONE.howTo));
     const prompt = l.link.prompts?.find((p) => p.mid === to);
-    const id = prompt ? l.chats.byKey(prompt.key) : l.chats.byPhone(to);
+    // To the voice message itself, which was passed on above the question about it: that is an answer as well, while it waits for one.
+    const passed = prompt ? undefined : l.chats.byPassed(to);
+    const id = prompt ? l.chats.byKey(prompt.key) : (l.chats.byPhone(to) ?? passed?.id);
     const a = id ? l.chats.get(id)?.ask : undefined;
-    if (!id || !a) return void this.say(l, prompt ? PHONE.again : PHONE.howTo);
-    if (prompt && a.key !== prompt.key) return void this.say(l, PHONE.again);
-    if (!prompt && a.state === "waiting" && a.draft) return void this.say(l, PHONE.pressEdit);
+    if (!id || !a) return void this.say(l, this.said(prompt ? PHONE.again : PHONE.howTo));
+    if (passed && (a.state !== "waiting" || !(a.open ?? []).includes(passed.line))) return void this.say(l, this.said(PHONE.over));
+    if (prompt && a.key !== prompt.key) return void this.say(l, this.said(PHONE.again));
+    if (!prompt && a.state === "waiting" && a.draft) return void this.say(l, this.said(PHONE.pressEdit));
     // Its message there still showed what they wrote before.
-    if (!prompt && a.state === "waiting" && a.phone?.v !== a.v) return void this.say(l, PHONE.again);
+    if (!prompt && a.state === "waiting" && a.phone?.v !== a.v) return void this.say(l, this.said(PHONE.again));
     const text = asText(m.text, TELEGRAM_TEXT_MAX * 2);
-    if (!text.trim()) return void this.say(l, PHONE.wordsOnly);
+    if (!text.trim()) return void this.say(l, this.said(PHONE.wordsOnly));
     try {
       l.typed.add(a.ask);
       this.send(l, id, { v: prompt?.v ?? a.v, text, by: "phone", remember: !a.draft && Boolean(a.question) && !isBrief(a) });
     } catch (e) {
       l.typed.delete(a.ask);
-      void this.say(l, plainError(e, PHONE.over));
+      void this.say(l, this.said(plainError(e, PHONE.over)));
     }
   }
 
@@ -1753,6 +1911,7 @@ export class Telegram {
       if (other) throw new Error(`That Telegram bot answers for ${other.name} already. Make another one in @BotFather for ${b.name}.`);
     };
     taken();
+    await this.tokens.ready();
     // One that was disconnected a moment ago is still telling Telegram what it had taken.
     await Promise.allSettled([...this.parting]);
     try {
@@ -1766,7 +1925,8 @@ export class Telegram {
       const old = readLink(this.store.home, b.id);
       const same = old?.tg === tg;
       const had = now.telegram;
-      const link: KeptLink = same ? { ...old, secretary: me.secretary } : { v: 1, tg, offset: 0, secretary: me.secretary };
+      // How long it wasn't connected is nothing it missed. With a new token for one whose old one stopped, it is.
+      const link: KeptLink = same ? { ...old, secretary: me.secretary, ...(had ? {} : { worked: undefined }) } : { v: 1, tg, offset: 0, secretary: me.secretary };
       const line = this.lines.get(b.id);
       if (line && !same) this.part(line);
       this.halt(b.id);
@@ -1796,7 +1956,7 @@ export class Telegram {
         phone: had?.phone ?? true,
         always: had?.always ?? { refunds: true, complaints: true, discounts: true },
         more: had?.more ?? [],
-        ...(p.way === "bot" ? { welcome: had?.welcome ?? TELEGRAM_WELCOME } : had?.welcome ? { welcome: had.welcome } : {}),
+        ...(p.way === "bot" ? { welcome: had?.welcome ?? this.said(TELEGRAM_WELCOME) } : had?.welcome ? { welcome: had.welcome } : {}),
         since: had?.since ?? this.now(),
       };
       this.store.putBot({ ...this.store.bot(b.id), telegram, version: now.version + 1 });
@@ -1900,7 +2060,7 @@ export class Telegram {
     if (p.welcome !== undefined) {
       const welcome = cleanText(String(p.welcome));
       if (welcome.length > TELEGRAM_WELCOME_MAX) throw new Error(`The welcome is ${TELEGRAM_WELCOME_MAX} characters at most.`);
-      next.welcome = welcome || TELEGRAM_WELCOME;
+      next.welcome = welcome || this.said(TELEGRAM_WELCOME);
     }
     // Switched, it is tried afresh.
     if (next.phone !== undefined && next.phone !== t.phone) {

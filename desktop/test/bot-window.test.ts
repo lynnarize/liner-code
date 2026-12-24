@@ -6,7 +6,7 @@
 */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -78,4 +78,47 @@ test("closing it leaves the app, and closing the app's window beside it hides th
   assert.deepEqual(at("the app stays"), { still: true, hid: process.platform === "darwin" ? 1 : 0, main: true, bot: true });
   assert.deepEqual(at("on its own"), { aside: [26, 26], size: [true, true], main: true, pilot: true, windows: 2 });
   assert.equal(at("again"), true);
+});
+
+test("Keeping this computer awake is one switch, Settings': off there nothing is held, and the menu bar item's tick is that switch", opts, () => {
+  const awake = ["prevent-app-suspension"];
+  assert.deepEqual(at("awake"), { off: [], on: awake, idle: [], ticks: [[true, { keepAwake: false }], [false, { keepAwake: true }]] });
+});
+
+test("the switch the menu bar item used to have, turned off there, is off in Settings from the first launch on, once", async () => {
+  const main = readFileSync(join(here, "../src/main.ts"), "utf8");
+  const from = main.indexOf("function carryKeepAwake() {");
+  const carry = main.slice(from, main.indexOf("\n}\n", from) + 2);
+  const goes = async (keepAwake: boolean | undefined, answers = true) => {
+    const prefs = { port: 1, ...(keepAwake === undefined ? {} : { keepAwake }) };
+    const said: unknown[] = [];
+    let saves = 0;
+    new Function("prefs", "savePrefs", "engineRpc", `${carry}\ncarryKeepAwake();`)(prefs, () => saves++, (m: string, p: unknown) => (said.push([m, p]), answers ? Promise.resolve() : Promise.reject(new Error("no"))));
+    await new Promise((r) => setImmediate(r));
+    return { said, kept: "keepAwake" in prefs, saves };
+  };
+  assert.deepEqual(await goes(false), { said: [["settings.save", { keepAwake: false }]], kept: false, saves: 1 });
+  assert.deepEqual(await goes(false, false), { said: [["settings.save", { keepAwake: false }]], kept: true, saves: 0 }, "an engine that didn't answer loses the choice");
+  assert.deepEqual(await goes(true), { said: [], kept: false, saves: 1 });
+  assert.deepEqual(await goes(undefined), { said: [], kept: false, saves: 0 });
+  assert.match(main, /engine\.onReady = \(port\) => \{\s*tellPower\(\);\s*carryKeepAwake\(\);/, "nothing carries it over");
+});
+
+test("the shell keeps the mode and what the page is painted on, with the side that is on, for its next launch", opts, () => {
+  assert.deepEqual(at("look kept"), { dark: { appearance: "dark", material: "solid", ground: "#000000", groundDark: true }, light: { appearance: "light", material: "solid" }, system: "none" });
+});
+
+test("with two windows of the app open a notice comes once, and still comes when either closes", opts, () => {
+  const { together, after } = at<{ together: number; after: number }>("one notice");
+  assert.deepEqual({ together, after }, { together: 1, after: 1 });
+});
+
+test("a server's page tells its news from whichever window it is open in, a bot's own too, and once where two show it", opts, () => {
+  const { page, shared } = at<{ page: number; shared: number }>("one notice");
+  assert.equal(page, 2, "a bot on your server that finished says nothing when its page is open anywhere but the window last in front");
+  assert.equal(shared, 1);
+  // The page says which news is its own (bots/ServerPage.tsx); what every window hears is told by one of them.
+  const ui = (f: string) => readFileSync(join(here, "../../ui/src/app", f), "utf8");
+  assert.match(ui("bots/ServerPage.tsx"), /m\.liner === "notice" && [^\n]*bridge\.notify\(tr\(m\.title, "EngineEvent\.title"\), askTitle\(tr\(m\.body, "EngineEvent\.body"\)\), undefined, true\);/);
+  assert.match(ui("bridge.ts"), /call\("notify", \{ title, body, threadId, own \}\)/);
 });

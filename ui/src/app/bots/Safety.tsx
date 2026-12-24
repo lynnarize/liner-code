@@ -8,6 +8,7 @@ import { useRef, useState, type ReactNode } from "react";
 import type { Bot, Item } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, threadOf, useEngine } from "../engine";
+import { tr } from "../lang.ts";
 import { I } from "../icons";
 import { modelLabel, toolMarkOn } from "../model";
 import { ColourMark } from "../colour-logos";
@@ -145,7 +146,7 @@ export function FactsLine({ facts, threadId, bot, item, asked }: { facts: readon
   return (
     <p className="lc-sf-facts">
       <I.alert size={14} />
-      <span>Liner saw: {facts.join(" ")}</span>
+      <span>Liner saw: {facts.map((f) => tr(f)).join(" ")}</span>
       {there && threadId && (
         <button type="button" className="lc-sf-link l-focus" onClick={() => openSession(threadId)}>
           See its steps

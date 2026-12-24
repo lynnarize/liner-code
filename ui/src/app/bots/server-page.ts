@@ -153,10 +153,22 @@ export function botRows(s: { bots: readonly Bot[]; servers: readonly BotServer[]
   return rows;
 }
 
+/**
+  What stands in the place of a server's bot: that server's page (`frame`), once it answered; the wait for it; that it has no such bot
+  any more (`gone`, which its page says as it answers); or, asked for in either of those two, the chat as it was before the bot moved.
+*/
+export function serverShows(o: { shown: boolean; gone: boolean; reading: boolean }): "frame" | "waits" | "gone" | "before" {
+  if (o.reading && (!o.shown || o.gone)) return "before";
+  return o.gone ? "gone" : o.shown ? "frame" : "waits";
+}
+
+/** Whether there is any bot for Pause all bots to stop: here, or on a server of yours, as last read. */
+export const anyBots = (s: { bots: readonly Pick<Bot, "retired">[]; servers: readonly Pick<BotServer, "id" | "bots">[]; serverBots: Record<string, readonly unknown[]> }) => s.bots.some((b) => !b.retired) || s.servers.some((x) => Boolean((s.serverBots[x.id] ?? x.bots)?.length));
+
 /** A bot on a server that asks the person or wrote to them, for Inbox and its count: only from a server that answers now, since what an unreachable one said last may be over. */
-export type ThereRow = { id: string; name: string; face: ServerBot["face"]; on: string; server: string; asks: boolean; at: number };
+export type ThereRow = { id: string; name: string; face: ServerBot["face"]; on: string; server: string; asks: boolean; at: number; /** Its chat there, which the menu bar item opens it by (App.tsx go). */ threadId?: string };
 export const thereWaits = (s: { servers: readonly BotServer[]; serverBots: Record<string, ServerBot[]>; serverLinks: Record<string, { state: string }> }): ThereRow[] =>
-  s.servers.flatMap((x) => (s.serverLinks[x.id]?.state !== "connected" ? [] : (s.serverBots[x.id] ?? []).flatMap((b) => (b.now === "needs" || b.unread ? [{ id: b.id, name: b.name, face: b.face, on: x.id, server: x.name, asks: b.now === "needs", at: b.at ?? 0 }] : []))));
+  s.servers.flatMap((x) => (s.serverLinks[x.id]?.state !== "connected" ? [] : (s.serverBots[x.id] ?? []).flatMap((b) => (b.now === "needs" || b.unread ? [{ id: b.id, name: b.name, face: b.face, on: x.id, server: x.name, asks: b.now === "needs", at: b.at ?? 0, ...(b.threadId ? { threadId: b.threadId } : {}) }] : []))));
 
 /** The bots that wait for the person in a server's newest list and didn't in the one before it: none for a list read for the first time, which is no news. */
 export function newlyAsking(was: Record<string, ServerBot[]>, now: Record<string, ServerBot[]>): { server: string; bot: ServerBot }[] {

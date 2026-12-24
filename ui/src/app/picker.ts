@@ -4,6 +4,7 @@
   sources offer is one row. No React and no alias imports here.
 */
 import { lineupOf, nearestEffort } from "../../../contracts/src/index.ts";
+import { LANG } from "./lang.ts";
 
 /**
   The picker as one card, in px (board SModelPick): the rail of tools (its hairline at its right inside it), then the list, the
@@ -73,9 +74,9 @@ export const sourcesAsChip = (offers: number) => offers >= 3;
 export const levelNames = (levels: { label: string }[]) => [...new Set([...levels.map((e) => levelName(e.label)), "Default"])];
 /**
   The grey note on Fusion's How it works: the sidekick's class ("Small sidekick"), and with lines changed for this session
-  the class's first word and the count ("Small · 1 changed"), so the count is never what gets cut.
+  the class alone (`word`, in English the tag's first) and the count ("Small · 1 changed"), so the count is never what gets cut.
 */
-export const howNote = (tag: string, changed: number) => (changed > 0 ? `${tag.split(" ")[0]} · ${changed} changed` : tag);
+export const howNote = (tag: string, changed: number, word = tag.split(" ")[0]) => (changed > 0 ? `${word} · ${changed} changed` : tag);
 
 /** A part of a tool's list: the models you starred (named Starred over them), or a maker's, each in the tool's order. */
 export type Section<T> = { kind: "starred" | "maker"; label: string; items: T[] };
@@ -218,10 +219,17 @@ export function keptLevel(list: { id: string }[], asked: string | undefined, fal
   if (asked && list.some((e) => e.id === asked)) return asked;
   return (mine ? effortIn(list, asked, fallback) : undefined) ?? startLevel(list, fallback);
 }
-/** A level's name as shown:the tool's own word, its first letter made a capital where the tool sent it lower case ("minimal" reads "Minimal"). */
+/** The levels most tools have, by the names shown: a tool may send one of them in small letters ("medium"), which only as this is known in another language. */
+const LEVELS: Record<string, string> = { None: "None", Minimal: "Minimal", Low: "Low", Medium: "Medium", High: "High", "Extra high": "Extra high", Max: "Max" };
 /** What a level does, in plain words, for a tool that names its levels and says no more of them (Claude Code, Codex). A level not here says nothing. */
 export const LEVEL_SAID: Record<string, string> = { low: "Fastest, for small things", medium: "Quick and steady", high: "Slower, checks its work", xhigh: "Thinks longer on the hard parts", max: "Thinks the longest" };
-export const levelName = (label: string) => label.charAt(0).toUpperCase() + label.slice(1);
+/** A level's name as shown: the tool's own word, its first letter made a capital where the tool sent it lower case ("minimal" reads "Minimal"). */
+export const levelName = (label: string) => {
+  const name = label.charAt(0).toUpperCase() + label.slice(1);
+  return LEVELS[name] ?? name;
+};
+/** A level by its id alone, in a sentence or after a dot ("medium"), where no list of a model's levels is at hand. */
+export const levelWord = (id: string) => (LANG === "en" ? id : (id === "xhigh" ? LEVELS["Extra high"] : levelName(id)).toLowerCase());
 
 /** Where a level sits on the Effort slider: its stop among the model's own levels (effortParts' `levels`), -1 for none. */
 export const stopOf = (levels: { id: string }[], id: string | undefined) => (id ? levels.findIndex((e) => e.id === id) : -1);

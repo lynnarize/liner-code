@@ -7,41 +7,35 @@
   Everything here goes, whole, with each reply to every customer, so what holds a key is never among it, a file that isn't text is
   said to be closed rather than read badly, and past KNOWS_MAX whole files are left out, never half of one.
 */
-import { existsSync, readFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { extname, join } from "node:path";
 import type { BotAnswer, BotFile, BotKnowledge, CustomerSource, FileForCustomers, KnownFile } from "../../../contracts/src/index.ts";
 import { ANSWER_A_MAX, ANSWER_Q_MAX, BOT_ANSWERS_MAX, KNOWS_MAX } from "../../../contracts/src/index.ts";
-import { writeAtomic } from "../atomic.ts";
 import { botFiles, checkFileName, readBotFile } from "../bot-files.ts";
-import { botDir, holdsSecret } from "../bot-memory.ts";
+import { botDir, holdsSecret, keptFile, readable } from "../bot-memory.ts";
 import { plainWords, tidyWords } from "../plain-words.ts";
-import { uid } from "../store.ts";
+import { uid, writeAtomic } from "../store.ts";
 
 const listFile = (home: string, botId: string) => join(botDir(home, botId), "files-customers.json");
 const answersFile = (home: string, botId: string) => join(botDir(home, botId), "answers.json");
 
-function parsed(file: string): unknown {
-  try {
-    return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;
-  } catch {
-    // Not readable any more: nothing is for customers, which is the side to fail on.
-    return undefined;
-  }
-}
-
 /* Which files are for customers. */
 
-function forCustomers(home: string, botId: string): Set<string> {
-  const all = parsed(listFile(home, botId));
+/** For whoever changes the list. One that isn't whole is put aside and starts empty, never read from an older copy: that could name a file closed to customers since. */
+function markedToChange(home: string, botId: string): Set<string> {
+  const all = keptFile(home, botId, "files-customers.json", false);
   return new Set(Array.isArray(all) ? all.filter((n): n is string => typeof n === "string") : []);
 }
+/** Not readable any more: nothing is for customers, which is the side to fail on. */
+const forCustomers = (home: string, botId: string): Set<string> => readable(() => markedToChange(home, botId), new Set());
 /** Says of one file whether it is for customers. The names of files gone since fall out with it, so a new file of an old name starts as any new one does. */
 export function setForCustomers(home: string, botId: string, raw: unknown, on: boolean) {
   const name = checkFileName(raw);
   const have = botFiles(home, botId).map((f) => f.name);
   if (on && !have.includes(name)) throw new Error("There is no such file any more.");
-  const list = [...forCustomers(home, botId)].filter((n) => n !== name && have.includes(n));
-  writeAtomic(listFile(home, botId), JSON.stringify(on ? [...list, name] : list), { mkdir: true });
+  const list = [...markedToChange(home, botId)].filter((n) => n !== name && have.includes(n));
+  mkdirSync(botDir(home, botId), { recursive: true });
+  writeAtomic(listFile(home, botId), JSON.stringify(on ? [...list, name] : list));
 }
 
 /* A file's words. */
@@ -107,11 +101,17 @@ function wordsOf(home: string, botId: string, f: BotFile): Read {
 
 /* The answers. */
 
-export function botAnswers(home: string, botId: string): BotAnswer[] {
-  const all = parsed(answersFile(home, botId));
+/** For whoever saves them changed or takes them elsewhere: throws when their file is there and can't be opened. */
+export function answersToChange(home: string, botId: string): BotAnswer[] {
+  const all = keptFile(home, botId, "answers.json");
   return (Array.isArray(all) ? all : []).flatMap((x: Partial<BotAnswer> | null) => (x && typeof x.id === "string" && typeof x.q === "string" && typeof x.a === "string" ? [{ id: x.id, q: x.q, a: x.a, at: typeof x.at === "number" ? x.at : 0 }] : []));
 }
-const save = (home: string, botId: string, list: BotAnswer[]) => writeAtomic(answersFile(home, botId), JSON.stringify(list), { mkdir: true });
+/** To read only: a file that can't be opened is no answers. */
+export const botAnswers = (home: string, botId: string): BotAnswer[] => readable(() => answersToChange(home, botId), []);
+function save(home: string, botId: string, list: BotAnswer[]) {
+  mkdirSync(botDir(home, botId), { recursive: true });
+  writeAtomic(answersFile(home, botId), JSON.stringify(list), { backup: true });
+}
 
 /** Two questions that read alike are one: without capitals, signs and extra spaces. */
 export const questionKey = (q: string) => q.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -131,7 +131,7 @@ export function checkAnswer(raw: { q?: unknown; a?: unknown }): { q: string; a: 
 /** Keeps an answer: new words over the one named, over the one that has the same question, or a new one. */
 export function putAnswer(home: string, botId: string, p: { answer?: string; q: string; a: string }): { id: string; before?: BotAnswer } {
   const { q, a } = checkAnswer(p);
-  const list = botAnswers(home, botId);
+  const list = answersToChange(home, botId);
   const named = p.answer === undefined ? undefined : list.find((x) => x.id === p.answer);
   if (p.answer !== undefined && !named) throw new Error("That answer isn't there any more.");
   const same = list.find((x) => questionKey(x.q) === questionKey(q) && x.id !== named?.id);
@@ -143,7 +143,7 @@ export function putAnswer(home: string, botId: string, p: { answer?: string; q: 
   return { id: next.id, ...(was ? { before: was } : {}) };
 }
 export function dropAnswer(home: string, botId: string, id: unknown): BotAnswer {
-  const list = botAnswers(home, botId);
+  const list = answersToChange(home, botId);
   const was = list.find((x) => x.id === id);
   if (!was) throw new Error("That answer isn't there any more.");
   save(home, botId, list.filter((x) => x.id !== was.id));
@@ -151,7 +151,7 @@ export function dropAnswer(home: string, botId: string, id: unknown): BotAnswer 
 }
 /** Puts back an answer that new words were saved over. */
 export function restoreAnswer(home: string, botId: string, was: BotAnswer) {
-  const list = botAnswers(home, botId);
+  const list = answersToChange(home, botId);
   if (list.some((x) => x.id !== was.id && questionKey(x.q) === questionKey(was.q))) return;
   save(home, botId, list.some((x) => x.id === was.id) ? list.map((x) => (x.id === was.id ? was : x)) : [...list, was].slice(0, BOT_ANSWERS_MAX));
 }

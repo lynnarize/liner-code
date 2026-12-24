@@ -24,9 +24,10 @@ import { createServer, request, type IncomingMessage, type Server } from "node:h
 import { connect } from "node:net";
 import { brotliDecompressSync, gunzipSync, inflateRawSync, inflateSync } from "node:zlib";
 import { extname, join, relative, resolve, sep } from "node:path";
-import { COMPUTED, DESIGN_FRAME_STYLE } from "../../contracts/src/index.ts";
+import { COMPUTED, DESIGN_FRAME_STYLE, languageOf, type Language } from "../../contracts/src/index.ts";
 import { FRAME_AGENT } from "./canvas.ts";
 import { outside } from "./exec.ts";
+import { say } from "./say.ts";
 
 const PROBE_PATH = "/__liner/probe.js";
 /** Where a page's probe fetches what one fill types, by its ticket. */
@@ -262,9 +263,14 @@ const TYPES: Record<string, string> = {
 const escaped = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** A page of the proxy's own. It carries the probe too: without it Back and Forward do nothing from here. */
-const note = (text: string) => `<!doctype html><meta charset="utf-8"><script src="${PROBE_PATH}"></script><body style="font:14px system-ui;color:#666;display:grid;place-items:center;height:90vh"><div>${text}</div>`;
+const note = (text: string, language: Language | undefined) => `<!doctype html><html lang="${languageOf(language)}"><meta charset="utf-8"><script src="${PROBE_PATH}"></script><body style="font:14px system-ui;color:#666;display:grid;place-items:center;height:90vh"><div>${say(text, language)}</div>`;
 
 export class Proxies {
+  /** What its own notes in the panel are written in (Settings › General). */
+  private language: () => Language | undefined;
+  constructor(language: () => Language | undefined = () => undefined) {
+    this.language = language;
+  }
   /** Each with its servers, so a second ask while one opens gets the same one, not a server nothing will close. */
   private open = new Map<number, Served>();
   private folders = new Map<string, Served>();
@@ -323,7 +329,7 @@ export class Proxies {
       const inside = relative(root, abs);
       const parts = inside.split(sep);
       const design = parts[0] === ".liner" && parts[1] === "designs" && parts.length > 2;
-      const refused = () => void res.writeHead(404, { "content-type": "text/html; charset=utf-8" }).end(note("Not a file of this session's folder."));
+      const refused = () => void res.writeHead(404, { "content-type": "text/html; charset=utf-8" }).end(note("Not a file of this session's folder.", this.language()));
       /** Not inside the folder, or hidden in it (.env, .git), but for the session's designs. */
       const out = (rel: string) => {
         const p = rel.split(sep);
@@ -331,7 +337,7 @@ export class Proxies {
         return outside(rel) || p.slice(ok ? 2 : 0).some((x) => x.startsWith("."));
       };
       if (out(inside)) return refused();
-      const missing = () => void res.writeHead(404, { "content-type": "text/html; charset=utf-8" }).end(note(`No ${escaped(inside || "index.html")} in this session's folder yet.`));
+      const missing = () => void res.writeHead(404, { "content-type": "text/html; charset=utf-8" }).end(note(`No ${escaped(inside || "index.html")} in this session's folder yet.`, this.language()));
       // Its links followed: where it really is must be in the folder, and not hidden in it, too.
       let real: string;
       try {
@@ -366,7 +372,7 @@ export class Proxies {
       const type = TYPES[extname(abs).toLowerCase()] ?? "application/octet-stream";
       const headers = { "content-type": type, "cache-control": "no-store" };
       // A file can go, or be out of reach, between the look above and the read.
-      const unread = () => void (res.headersSent ? res.destroy() : res.writeHead(404, { "content-type": "text/html; charset=utf-8" }).end(note(`Couldn't read ${escaped(inside)}.`)));
+      const unread = () => void (res.headersSent ? res.destroy() : res.writeHead(404, { "content-type": "text/html; charset=utf-8" }).end(note(`Couldn't read ${escaped(inside)}.`, this.language())));
       if (type.startsWith("text/html")) {
         let page: string;
         try {
@@ -416,7 +422,7 @@ export class Proxies {
       up.on("error", () => {
         // Partway through an answer, a page of ours would land in the middle of it.
         if (res.headersSent) return void res.destroy();
-        res.writeHead(502, { "content-type": "text/html; charset=utf-8" }).end(note(`Nothing answers on localhost:${target}. Start the dev server, then reload.`));
+        res.writeHead(502, { "content-type": "text/html; charset=utf-8" }).end(note(`Nothing answers on localhost:${target}. Start the dev server, then reload.`, this.language()));
       });
       // The page went (a reload, a tab closed): an event stream to the dev server would stay open for good.
       res.once("close", () => void (res.writableFinished || up.destroy()));

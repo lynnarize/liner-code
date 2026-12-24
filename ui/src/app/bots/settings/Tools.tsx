@@ -1,8 +1,8 @@
 /*
-  Tools and keys, in a bot's settings: which of your connections (Add-ons) its work gets, which of Vault's keys and logins it may
-  use and when each asks you, how far it may go by itself, and whether it may suggest new bots. A connection's switch only takes
-  away: one that is off in Add-ons stays off for it. A key's switch is Vault's own rule for it, the same one its page there sets. The
-  chat itself has none of them: it only talks, and its work is where they are used.
+  Tools and keys, in a bot's settings: the apps it may use in its chat (apps/AppsGroup.tsx), which of your add-ons its work gets,
+  which of Vault's keys and logins it may use and when each asks you, how far it may go by itself, and whether it may suggest new bots.
+  An add-on's switch only takes away: one that is off in Add-ons stays off for it. A key's switch is Vault's own rule for it, the same
+  one its page there sets. The chat itself has the apps alone: add-ons and keys are for its work, and are used there.
 */
 import { useMemo } from "react";
 import type { Bot, BotLimit } from "@contracts";
@@ -13,6 +13,7 @@ import { rpc, useEngine } from "../../engine";
 import { I } from "../../icons";
 import { useVault } from "../../settings/Vault";
 import { NamedSwitch } from "../../ui";
+import { AppsGroup } from "../apps/AppsGroup";
 import { liveBots } from "../words";
 import { botsWith, keyRows, type KeyRow } from "./kit-words";
 
@@ -36,9 +37,11 @@ export function Tools({ bot }: { bot: Bot }) {
   const limit = (l: BotLimit) => l !== bot.limit && void rpc("bots.update", { id: bot.id, limit: l }).then(() => l === "reads" && going && toast("Its work going now only reads from here on", { duration: 4000 }), fail);
   return (
     <>
+      {/* One that lives on another computer uses the apps connected there. */}
+      {!bot.lives && <AppsGroup bot={bot} />}
       <div className="lc-bs-sl">
-        <h3 id="lc-bs-conn">Connections</h3>
-        <button type="button" className="lc-bs-act l-focus" aria-label="All connections, in Add-ons" onClick={() => settings("addons")}>
+        <h3 id="lc-bs-conn">Add-ons</h3>
+        <button type="button" className="lc-bs-act l-focus" aria-label="All of them, in Add-ons" onClick={() => settings("addons")}>
           All
           <I.chevR size={12} />
         </button>

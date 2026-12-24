@@ -5,6 +5,7 @@ import { iconCurrent, iconDefault, iconLimits, iconName, iconPrompt, iconReply, 
 import { iconStart, takeIconStart } from "./icon-start";
 import { onStream, rpc, useEngine } from "../engine";
 import { I } from "../icons";
+import { point } from "../lang.ts";
 import { allModels, threadModel } from "../model";
 import { Fades, Over } from "../Pane";
 import { copyText, saidCopied } from "../ui";
@@ -354,10 +355,10 @@ function Workspace({ loc, host }: { loc: IconLocation; host: HTMLElement }) {
         <div className="is-line is-versions">{master.versions.map((v, i) => <button key={i} aria-label={"Use version " + (i+1)} aria-pressed={i === master.at} disabled={locked} onClick={() => void save({ ...set, icons: set.icons.map((x) => x === master ? { ...x, at: i } : x) })}><Drawing d={v} style={style} size={32} /></button>)}</div>
       </>}
       <strong>Set style</strong>
-      <label>Stroke <input disabled={locked} type="range" min={1} max={2} step={.25} value={style.weight} onChange={(e) => change({ weight: Number(e.target.value) })} /><span>{style.weight} px</span></label>
+      <label>Stroke <input disabled={locked} type="range" min={1} max={2} step={.25} value={style.weight} onChange={(e) => change({ weight: Number(e.target.value) })} /><span>{point(style.weight)} px</span></label>
       <label>Ink <input type="color" disabled={locked} value={style.ink} onChange={(e) => change({ ink: e.target.value })} />{style.ink}</label>
       <div className="is-line">Accent {tones.map((t, i) => <button key={t} disabled={locked} aria-label={["Sky","Mint","Apricot","Coral","Lilac","No fill"][i]} className="is-swatch" aria-pressed={style.color === t} style={{ backgroundColor: t === "none" ? "transparent" : t }} onClick={() => change({ color: t })}>{t === "none" && "/"}</button>)}</div>
-      <div className="is-line">Ends {(["round","square"] as const).map((cap) => <button key={cap} disabled={locked} aria-pressed={style.cap === cap} onClick={() => change({ cap })}>{iconName(cap)}</button>)}</div>
+      <div className="is-line">Ends {(["round","square"] as const).map((cap) => <button key={cap} disabled={locked} aria-pressed={style.cap === cap} onClick={() => change({ cap })}>{cap === "round" ? "Round" : "Square"}</button>)}</div>
       {dirty && <div className="is-line"><button className="is-go" disabled={locked} onClick={() => void save(set)}>Save changes</button><button disabled={locked} onClick={() => edit(source.set)}>Reset</button></div>}
       <strong>References · {refs.length} of 3</strong>
       <div className="is-line">{refs.map((x) => <button key={x.id} title={"Remove " + x.id} aria-label={"Remove reference " + x.id} disabled={locked} onClick={() => void save({ ...set, anchors: set.anchors.filter((a) => a.id !== x.id) })}><Drawing d={x} style={style} /><I.close size={12} /></button>)}

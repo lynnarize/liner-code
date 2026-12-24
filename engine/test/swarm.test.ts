@@ -278,6 +278,22 @@ describe("Liner-native Teamwork and Swarm", () => {
     }
   });
 
+  it("A worker's brief that names one of the person's commands reaches its tool as words, on Antigravity too, which finds a command anywhere.", async () => {
+    const heard = new Map<string, string>();
+    const h = makeHarness({ onWorkerTurn: async ({ name, prompt, sink }) => void (heard.set(name, prompt), sink.session(`sess-${name}`), sink.text("Done.")) });
+    try {
+      await h.swarm.addWorker("th_swarm_1", { name: "alpha", workspace: "inherit", mode: "read", brief: "/review the change", model: "opencode:deepseek-v4.1-flash" });
+      await h.swarm.addWorker("th_swarm_1", { name: "beta", workspace: "inherit", mode: "read", brief: "/review the change", model: "antigravity:gemini-3.8-pro" });
+      await waitFor(() => heard.size === 2);
+      assert.doesNotMatch(heard.get("alpha")!, /^\s*\//, "a command is read only where a prompt begins");
+      assert.match(heard.get("alpha")!, /\n\/review the change/);
+      assert.doesNotMatch(heard.get("beta")!, /(^|\s)\/review/);
+      assert.match(heard.get("beta")!, /\/\u2060review the change/);
+    } finally {
+      h.swarm.dispose();
+    }
+  });
+
   it("Auto-posts a worker summary to @coordinator when a model ends without calling swarm_post.", async () => {
     const h = makeHarness({
       maxActive: 2,
@@ -442,6 +458,39 @@ describe("Liner-native Teamwork and Swarm", () => {
       assert.equal(readFileSync(join(h.project, "feature.txt"), "utf8"), "hello from swarm worktree\n");
       assert.equal(snapshot.members.find((m) => m.name === "writer")?.landed, true);
     } finally {
+      h.swarm.dispose();
+    }
+  });
+
+  it("Lands a worker's changes on a computer whose git has no name and email, its commit and the merge both signed as Liner Code.", async () => {
+    const h = makeHarness({
+      gitRepo: true,
+      maxActive: 2,
+      hibernateSec: 0,
+      onWorkerTurn: async ({ name, cwd, swarm }) => {
+        writeFileSync(join(cwd, `${name}.txt`), `work of ${name}\n`);
+        swarm.post("th_swarm_1", { from: name, text: "@coordinator Done." });
+      },
+    });
+    const kept = { ...process.env };
+    try {
+      for (const name of ["one", "two"]) await h.swarm.addWorker("th_swarm_1", { name, workspace: "share", mode: "write", brief: `Write ${name}.txt` });
+      await waitFor(() => h.swarm.snapshot("th_swarm_1")!.members.filter((m) => m.state === "hibernated").length === 2);
+      // A git as a server has it: no name or email anywhere, and none made up from the computer's own.
+      const nobody = tempDir("liner-swarm-nobody-");
+      writeFileSync(join(nobody, "gitconfig"), "[user]\n\tuseConfigOnly = true\n");
+      git(h.project, ["config", "--unset", "user.name"]);
+      git(h.project, ["config", "--unset", "user.email"]);
+      for (const k of Object.keys(process.env)) if (/^GIT_(AUTHOR|COMMITTER)_/.test(k) || k === "EMAIL") delete process.env[k];
+      Object.assign(process.env, { HOME: nobody, XDG_CONFIG_HOME: nobody, GIT_CONFIG_GLOBAL: join(nobody, "none"), GIT_CONFIG_SYSTEM: join(nobody, "gitconfig") });
+      for (const name of ["one", "two"]) await h.swarm.landWorker("th_swarm_1", name);
+      assert.equal(readFileSync(join(h.project, "one.txt"), "utf8") + readFileSync(join(h.project, "two.txt"), "utf8"), "work of one\nwork of two\n");
+      const who = git(h.project, ["log", "--format=%an <%ae>|%cn <%ce>|%s"]).trim().split("\n").filter((x) => !x.endsWith("Initial commit"));
+      assert.equal(who.length, 3, "two commits, and the merge of the second");
+      for (const x of who) assert.match(x, /^Liner Code <bots@liner\.local>\|Liner Code <bots@liner\.local>\|/);
+    } finally {
+      for (const k of Object.keys(process.env)) if (!(k in kept)) delete process.env[k];
+      Object.assign(process.env, kept);
       h.swarm.dispose();
     }
   });

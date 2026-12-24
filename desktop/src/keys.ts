@@ -61,12 +61,22 @@ export class Keys {
   }
 
   /**
-    Vault's key, for the engine as it starts: the one kept, or a new one the first time. One that is there and doesn't open (another
+    What the engine is told of Vault's key as it starts. The keychain is asked for it only where Vault holds something (`there`): any
+    question to it, even whether it can be used at all, may have macOS ask for the login password, after each update again, since the
+    app is another one to it then. With nothing kept that would be for nothing, before any window shows. So an empty Vault is `fresh`, and
+    the engine asks (keepVault) before it saves the first thing.
+  */
+  vault(there: boolean): { key?: string; why?: string; fresh?: true } {
+    return there || noKeychain() ? this.keepVault() : { fresh: true };
+  }
+
+  /**
+    Vault's key: the one kept, or a new one the first time. One that is there and doesn't open (another
     build's, a keychain that said no) is left as it is and said, never replaced: what it seals would be lost for good.
   */
-  vault(): { key?: string; why?: string } {
+  keepVault(): { key?: string; why?: string } {
     try {
-      if (!safeStorage.isEncryptionAvailable() || (process.platform === "linux" && safeStorage.getSelectedStorageBackend() === "basic_text")) return { why: "This computer has no keychain Liner Code can use, so it keeps no secrets." };
+      if (noKeychain() || !safeStorage.isEncryptionAvailable()) return { why: "This computer has no keychain Liner Code can use, so it keeps no secrets." };
       const all = this.read();
       if (all[VAULT]) {
         try {
@@ -102,6 +112,9 @@ export class Keys {
     this.write(all);
   }
 }
+
+/** A Linux desktop with nowhere to keep a key: known without asking anything of it. */
+const noKeychain = () => process.platform === "linux" && safeStorage.getSelectedStorageBackend() === "basic_text";
 
 const security = (args: string[]) =>
   new Promise<string | null>((resolve) => execFile("/usr/bin/security", args, { timeout: 60_000, encoding: "utf8" }, (err, out) => resolve(err ? null : out.trim())));

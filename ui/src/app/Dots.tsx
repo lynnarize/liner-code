@@ -38,8 +38,11 @@ import "./dots.css";
 
 /** The dots' small card stays, visit after visit, until its × closes it for good. */
 const HELLO_KEY = "liner-code:dots-hello";
-/** How often a moving look draws: Breathes swells slowly, so 15 a second is plenty; 10 while the window isn't the one in use. */
-const FRAME_MS = { here: 1000 / 15, away: 1000 / 10 };
+/**
+  How often a moving look draws: Breathes swells slowly, so 15 a second is plenty. While the window isn't the one in use it draws
+  nothing, as the sea does (Sea.tsx): its last frame stays, still, until the window is used again.
+*/
+const FRAME_MS = 1000 / 15;
 /** The thumbnails' cell, in CSS pixels. */
 const THUMB_CELL = 3;
 const TAU = Math.PI * 2;
@@ -1051,15 +1054,15 @@ function run(canvas: HTMLCanvasElement) {
       kick();
     } else if (move === "stir" && (drawn?.x !== pointer?.x || drawn?.y !== pointer?.y)) restir();
   };
+  const awake = () => !document.hidden && document.hasFocus();
   const kick = () => {
-    if (timer || raf || document.hidden || !d || moveOf(d) === "still") return;
-    const gap = document.hasFocus() ? FRAME_MS.here : FRAME_MS.away;
+    if (timer || raf || !awake() || !d || moveOf(d) === "still") return;
     timer = window.setTimeout(
       () => {
         timer = 0;
         raf = requestAnimationFrame(frame);
       },
-      Math.max(0, gap - (performance.now() - last)),
+      Math.max(0, FRAME_MS - (performance.now() - last)),
     );
   };
   const pause = () => {
@@ -1068,7 +1071,7 @@ function run(canvas: HTMLCanvasElement) {
     raf = 0;
     timer = 0;
   };
-  const onVisible = () => (document.hidden ? pause() : kick());
+  const onVisible = () => (awake() ? kick() : pause());
   const onMove = (e: PointerEvent) => {
     if (!d || d.move !== "stir") return;
     const r = canvas.getBoundingClientRect();
@@ -1099,6 +1102,8 @@ function run(canvas: HTMLCanvasElement) {
   const onMotion = () => (redraw(), kick());
   reduced?.addEventListener("change", onMotion);
   document.addEventListener("visibilitychange", onVisible);
+  window.addEventListener("focus", onVisible);
+  window.addEventListener("blur", onVisible);
   home.addEventListener("pointermove", onMove);
   home.addEventListener("pointerleave", onLeave);
   void document.fonts?.ready.then(() => stopped || ((srcKey = ""), redraw()));
@@ -1109,7 +1114,7 @@ function run(canvas: HTMLCanvasElement) {
     set(next: DotLook, bm: ImageBitmap | null) {
       ({ paper, rgb: paperRgb } = readPaper(canvas));
       font = getComputedStyle(canvas).fontFamily || font;
-      const key = JSON.stringify([next, paper, font, moveOf(next)]);
+      const key = JSON.stringify([next, paper, paperRgb, font, moveOf(next)]);
       if (key === wantKey && bm === img) return;
       wantKey = key;
       d = next;
@@ -1127,6 +1132,8 @@ function run(canvas: HTMLCanvasElement) {
       clearInterval(watch);
       reduced?.removeEventListener("change", onMotion);
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+      window.removeEventListener("blur", onVisible);
       home.removeEventListener("pointermove", onMove);
       home.removeEventListener("pointerleave", onLeave);
     },
@@ -1150,7 +1157,7 @@ export function Dots({ look }: { look: Look }) {
   // Handed over when the dots, the picture or the theme change (a new theme changes the paper, not
   // the dots), not on every render of Home: reading the paper's colour isn't free.
   const key = JSON.stringify(d);
-  useEffect(() => dots.current?.set(JSON.parse(key) as DotLook, img), [key, img, theme, look.custom, look.accent]);
+  useEffect(() => dots.current?.set(JSON.parse(key) as DotLook, img), [key, img, theme, look.canvas, look.custom, look.accent]);
   return <canvas ref={ref} className="lc-sea lc-dots" aria-hidden />;
 }
 
@@ -1268,7 +1275,7 @@ function Thumb({ kind, d, img, label, on, onPick }: { kind: DotSource; d: DotLoo
     const src = sampleScene({ kind, words: d.words, img, focus: d.focus, font: getComputedStyle(cv).fontFamily, paper }, Math.ceil(cv.offsetWidth / THUMB_CELL), Math.ceil(cv.offsetHeight / THUMB_CELL));
     paint(c, src, { cell: THUMB_CELL, style: d.style, tone: d.tone, ink: d.ink, light: d.light, fade: 0, move: "still", paper, paperRgb, from: 1, span: 1, calm: null }, 0, null, [0, 0, src.cols, src.rows], dpr);
     // The theme is read at each render, so a new one draws them again on the new paper.
-  }, [kind, d.style, d.tone, d.ink, d.light, d.focus.x, d.focus.y, img, document.documentElement.dataset.theme]);
+  }, [kind, d.style, d.tone, d.ink, d.light, d.focus.x, d.focus.y, img, document.documentElement.dataset.theme, document.documentElement.dataset.canvas]);
   return (
     <button type="button" className="lc-bh-thumb l-focus" aria-pressed={on} data-on={on || undefined} onClick={onPick}>
       <canvas ref={ref} aria-hidden />

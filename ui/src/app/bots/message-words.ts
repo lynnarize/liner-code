@@ -35,6 +35,17 @@ export const firstWordsOf = (it: Said) => firstWords(it.kind === "question" ? it
 export const TRAY_ROOM = 96;
 export const trayOver = (room: number) => room < TRAY_ROOM;
 
+/**
+  The one message Tab comes to, of those on the page: the one you were at last while it is there, else the newest. A chat of a year has
+  a thousand, and with a stop at each the box under them was out of the keyboard's reach. `ids`: in the chat's order.
+*/
+export const stopOf = (ids: readonly string[], last: string | undefined): string | undefined => (last !== undefined && ids.includes(last) ? last : ids.at(-1));
+/** Where ↑ and ↓ go from a message: to the one before it and after it. None at the first and the last, where the key scrolls the chat as it does everywhere. */
+export const stepMessage = (ids: readonly string[], at: string, key: string): string | undefined => {
+  const i = ids.indexOf(at);
+  return i < 0 ? undefined : key === "ArrowUp" ? ids[i - 1] : key === "ArrowDown" ? ids[i + 1] : undefined;
+};
+
 /** How many stand in a row: the six and the + in the bar, and the ones behind the +. */
 export const BAR = 7;
 export const GRID = 8;

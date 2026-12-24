@@ -18,6 +18,8 @@ export const TELEGRAM_KEYS_FILE = "telegram-keys.json";
 export type TokenVault = {
   /** Why it can't keep one here now, in words. */
   noTokens(): string | undefined;
+  /** Its key kept, before the first thing it ever holds. Fails with why. */
+  ready?(): Promise<void>;
   tokenOf(botId: string): string | undefined;
   tokenBots(): string[];
   keepToken(botId: string, value: string): void;
@@ -65,6 +67,10 @@ export class Tokens {
     if (this.server()) return undefined;
     const v = this.vault();
     return v ? v.noTokens() : "There is no Vault here to keep the token in, so Telegram can't be connected.";
+  }
+  /** Asked before a token is put, while there is still time to say why it can't be. */
+  async ready() {
+    if (!this.server()) await this.vault()?.ready?.();
   }
   get(botId: string): string | undefined {
     const t = this.server() ? this.read()[botId] : this.vault()?.tokenOf(botId);

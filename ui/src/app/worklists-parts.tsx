@@ -11,7 +11,9 @@ import { targetKey } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { getState, onStream, rpc, subscribe, useEngine } from "./engine";
 import { I } from "./icons";
+import { tr } from "./lang.ts";
 import { codeProjects, since } from "./model";
+import { projectSaid } from "./no-project";
 import { copyText, PanelHead, Pop, Row, saidCopied, Sep } from "./ui";
 import { ChipFace, Empty } from "./system";
 import { openSession } from "./Addon";
@@ -215,7 +217,7 @@ export function Unavailable({ list }: { list: { projectId: string; project: stri
         <p key={u.projectId}>
           <I.info size={14} />
           <span>
-            <b>{u.project}</b> {u.why}
+            <b>{projectSaid(u.project)}</b> {tr(u.why)}
           </span>
           <button type="button" className="lc-wl-link l-focus" onClick={() => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "source" }))}>
             Settings › Projects and git

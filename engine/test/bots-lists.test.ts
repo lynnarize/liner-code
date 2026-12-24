@@ -6,10 +6,10 @@
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Snapshot, Thread } from "../../contracts/src/index.ts";
+import type { BotPlan, BotTask, BotWait, Snapshot, Thread } from "../../contracts/src/index.ts";
 import { emptyUsage } from "../../contracts/src/index.ts";
 import { Outside } from "../src/outside-tools.ts";
 import { Security } from "../src/security.ts";
@@ -131,6 +131,33 @@ test("The app's snapshot carries the bots and their work", async () => {
     const s = await e.call<Snapshot>("state.get", {});
     assert.deepEqual(s.bots?.map((b) => b.id), [bot.id]);
     assert.deepEqual(s.botTasks, []);
+  } finally {
+    f.restore();
+  }
+});
+
+test("The snapshot leaves out what finished work was asked, which no screen shows, while the engine keeps it and what is still to go comes whole", async () => {
+  const f = fake();
+  try {
+    const e = boot();
+    const bot = await makeBot(e);
+    const brief = "Check every price against the list. ".repeat(80);
+    const at = { projectId: "p", botId: bot.id, createdAt: 1 };
+    for (const [id, state] of [["t_done", "done"], ["t_failed", "failed"], ["t_stopped", "stopped"], ["t_line", "line"], ["t_working", "working"]] as const) e.store.putTask({ ...at, id, key: id, title: id, brief, state, ...(state === "line" ? {} : { threadId: `th_${id}` }) } as BotTask);
+    const row = { who: "bot" as const, botId: bot.id, title: "Prices", brief };
+    for (const [id, state] of [["p_started", "started"], ["p_replaced", "replaced"], ["p_asking", "asking"], ["p_later", "later"]] as const) e.store.putPlan({ id, botId: bot.id, projectId: "p", rows: [row], state, at: 1, updatedAt: 1 });
+    for (const state of ["waiting", "woken", "expired"] as const) e.store.putWait({ id: `w_${state}`, botId: bot.id, for: "the build", request: brief, command: "sh x", state, until: Date.now() + 1000, createdAt: Date.now() });
+    const kept = structuredClone([e.store.botTasks, e.store.botPlans, e.store.botWaits]);
+    const s = await e.call<Snapshot>("state.get", {});
+    const whole = (list: { id: string }[], of: (x: never) => string) => list.filter((x) => of(x as never) === brief).map((x) => x.id);
+    assert.deepEqual(whole(s.botTasks!, (t: BotTask) => t.brief), ["t_line", "t_working"]);
+    assert.deepEqual(whole(s.botPlans!, (p: BotPlan) => p.rows[0].brief), ["p_asking", "p_later"]);
+    assert.deepEqual(whole(s.botWaits!, (w: BotWait) => w.request), ["w_waiting"]);
+    assert.deepEqual([s.botTasks!.length, s.botPlans!.length, s.botWaits!.length], [5, 4, 3], "each is there, with all the rest of it");
+    assert.deepEqual({ ...s.botTasks!.find((t) => t.id === "t_done")!, brief }, e.store.botTasks.find((t) => t.id === "t_done"));
+    assert.deepEqual([e.store.botTasks, e.store.botPlans, e.store.botWaits], kept, "and the engine's own is as it was: Try again goes by it");
+    // No screen reads one, so nothing has to ask for it: a screen that starts to must ask the engine.
+    for (const f of readdirSync(new URL("../../ui/src/app/bots", import.meta.url), { recursive: true, encoding: "utf8" }).filter((x) => /\.tsx?$/.test(x))) assert.doesNotMatch(readFileSync(new URL(`../../ui/src/app/bots/${f}`, import.meta.url), "utf8"), /\.brief\b|\bwait\??\.request\b/, f);
   } finally {
     f.restore();
   }

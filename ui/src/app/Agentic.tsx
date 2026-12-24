@@ -13,6 +13,7 @@ import { Segmented } from "@liner/components/segmented/segmented";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "./engine";
 import { I, ModelMark } from "./icons";
+import { andList as andWords } from "./list-words";
 import { allModels, effortIn, effortsFor, markOf, modelLabel, plural, type ModelChoice } from "./model";
 import { EffortPick, ModelPop, startModel, StartPick } from "./Models";
 import { levelName, settingLevel } from "./picker";
@@ -300,8 +301,6 @@ const modelKey = (ref: string) => {
 };
 /** A name that is only an id ("claude-opus-5-5"), which a copy with a name of its own ("Opus 5.5") gives way to. */
 const idLike = (name: string) => /^[a-z0-9][a-z0-9.\-[\]]*$/.test(name);
-/** "OpenCode", "OpenCode and Hermes", "OpenCode, OpenCode Go and Hermes". */
-const andWords = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 
 /**
   Each class with your own ready models in it, a chip a model; a chip is a small menu that moves the model to another

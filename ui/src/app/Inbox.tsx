@@ -22,21 +22,24 @@ import { Segmented } from "@liner/components/segmented/segmented";
 import { toast } from "@liner/components/toast/toast";
 import { openSession } from "./Addon";
 import { bridge } from "./bridge";
+import { draftOf, keepDraft } from "./Composer";
 import { rpc, useEngine } from "./engine";
 import { useThere } from "./bots/server-bots";
 import { I, N } from "./icons";
+import { keptRead, keptWrite } from "./kept.ts";
 import { isSampleProject, listedProjects, plural, since } from "./model";
 import { ScmIcon } from "./scm-icons";
 import { TabPill } from "./TabPill";
 import { AskWords, ConfirmRow, Pop, Row, Sep, ShowSidebar, Tag, Unfold, useConfirm } from "./ui";
 import { ScanChip, summaryWords } from "./security/ScanChip";
 import { age, canCheckIssue, checkSaid, checksInOrder, fixBrief, groupInbox, inboxIssue, inboxMatches, inboxPr, inboxPrKey, inboxTags, inboxWhere, INBOX_SORTS, isUnread, issueBrief, issueProject, listEmptyWords, missingPick, parseSearch, postsWhere, prBrief, prWhere, repoOf, splitPath, type InboxItem, type InboxSort } from "./worklists-logic";
-import { keepIssues, keepPrs, knownPrTitle, markInboxSeen, markRead, useReadMarks } from "./worklists-store";
+import { keepIssues, keepPrs, keptOpen, knownPrTitle, markInboxSeen, markRead, useReadMarks } from "./worklists-store";
 import { Body, ChoiceChip, copyLink, FindingRow, GroupHead, Label, ListEmpty, ListNote, listKeys, pageKeys, SecurityLine, sessionOnIssue, sessionOnPr, Toolbar, Unavailable, useFindings, useScanStatus, Who, type Choice } from "./worklists-parts";
 import { ChecksCard, OverCard, OverFacts, OverHead, type OverFact } from "./PrOver";
 import { checksOfInbox, inboxIssueFacts, inboxPrFacts, type FactSaid } from "./pr-over.ts";
-import { emptyWords, inboxRows, inTab, shownTabs, TAB_NAME, tabCounts, worthSaying, type InboxTab } from "./inbox-list.ts";
+import { inboxRows, inTab, noneSays, shownTabs, TAB_NAME, tabCounts, worthSaying, type InboxTab, type WorkRead } from "./inbox-list.ts";
 import { markWaitsRead, useAwayRow, WaitList } from "./InboxWaits";
+import { COMMENT_IT } from "./same-words";
 import "./pr-over.css";
 import "./inbox.css";
 
@@ -57,12 +60,19 @@ const HOST_NAME: Record<PrItem["host"], string> = { github: "GitHub", gitlab: "G
 const sourceOf = (it: InboxItem): Source => (it.kind === "issue" && it.issue.tracker === "linear" ? "linear" : "github");
 /** Files the Files tab lists before "N more files". */
 const FILES_SHOWN = 12;
-/** What you wrote in the answer box, by row, while the window lives: another row picked and back keeps it. */
-const drafts = new Map<string, string>();
+/** What you wrote in the answer box, by row, is kept with the message boxes' drafts: another row picked and back, another language or a restart finds it. */
+const answerKey = (row: string) => `inbox:${row}`;
+
+/** Where the page stands, kept in the window while it is up and gone when you leave it: a page that loads again (another language) comes back to the same tab and row, and one you open yourself starts as it always does. */
+const PLACE_KEY = "lc:inbox-place";
+type Place = { on: InboxTab; open: string | null };
+const isPlace = (v: unknown): v is Place | null => v === null || (typeof v === "object" && Object.hasOwn(TAB_NAME, (v as Place).on) && ((v as Place).open === null || typeof (v as Place).open === "string"));
+let started = false;
 
 /** `pick`: a row to open as the page comes up (an Inbox key, "pr:<project>#131"); `tab`: the kind it opens on. */
 export function Inbox({ sidebar, onSidebar, pick, tab }: { sidebar: boolean; onSidebar: () => void; pick?: string; tab?: "pr" | "issue" }) {
-  const [on, setOn] = useState<InboxTab>(tab ?? (pick ? (pick.startsWith("issue:") ? "issue" : "pr") : "all"));
+  const [back] = useState(() => (started ? null : keptRead<Place | null>(sessionStorage, PLACE_KEY, null, isPlace)));
+  const [on, setOn] = useState<InboxTab>(back?.on ?? tab ?? (pick ? (pick.startsWith("issue:") ? "issue" : "pr") : "all"));
   // Pull requests and Issues are the list with its detail beside it; the other tabs are the one column of what waits.
   const listing = on === "pr" || on === "issue";
   const kind = on === "issue" ? "issue" : "pr";
@@ -77,13 +87,23 @@ export function Inbox({ sidebar, onSidebar, pick, tab }: { sidebar: boolean; onS
   const [looking, setLooking] = useState(false);
   const [again, setAgain] = useState(0);
   const lookFresh = useRef(false);
-  const [open, setOpen] = useState<string | null>(pick ?? null);
+  const [open, setOpen] = useState<string | null>(back ? back.open : (pick ?? null));
   // A row asked for by its key (a pick as the page came up, an issue's Linked line), which may be in another state's list.
-  const [asked, setAsked] = useState<string | undefined>(pick);
+  const [asked, setAsked] = useState<string | undefined>(back ? (back.open ?? undefined) : pick);
+  useEffect(() => {
+    started = true;
+    return () => keptWrite(sessionStorage, PLACE_KEY, null);
+  }, []);
+  useEffect(() => keptWrite(sessionStorage, PLACE_KEY, { on, open } satisfies Place), [on, open]);
   const field = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  // Everything that is open, as last read: what waits for you is found in it, whatever the lists show now.
-  const [work, setWork] = useState<{ pr: InboxItem[]; issue: InboxItem[] }>({ pr: [], issue: [] });
+  // Everything that is open, as last read: what waits for you is found in it, whatever the lists show now. It starts from what the rail's dot
+  // was worked out from, so the page never says that nothing waits under a dot that says something does.
+  const [kept] = useState(keptOpen);
+  const [work, setWork] = useState<{ pr: InboxItem[]; issue: InboxItem[] }>(kept);
+  // How the last read of everything open went; none yet while the first is on its way.
+  const [workRead, setWorkRead] = useState<{ failed?: WorkRead["failed"] } | null>(null);
+  const wholeReads = useRef(0);
   const every = useEngine((s) => scmSettings(s.settings).worklistRefresh);
   const settings = useEngine((s) => s.settings);
   const projects = useEngine((s) => s.projects);
@@ -103,11 +123,17 @@ export function Inbox({ sidebar, onSidebar, pick, tab }: { sidebar: boolean; onS
     const more = fresh ? { fresh } : {};
     // Issues are never merged: under Merged the list holds pull requests alone.
     const wantIssues = shown !== "merged";
+    const whole = shown === "open" && !project;
+    const nth = whole ? ++wholeReads.current : 0;
     Promise.allSettled([rpc("worklists.prs", { ...query, ...more }), wantIssues ? rpc("worklists.issues", { ...query, ...more }) : Promise.resolve({ items: [], unavailable: [], at: Date.now() } as WorklistResult<IssueItem>)])
       .then(([p, i]) => {
+        // Taken even when the lists show something else by now: what waits for you is found in it all the same.
+        if (whole && nth === wholeReads.current) {
+          setWork((w) => ({ pr: p.status === "fulfilled" ? p.value.items.map(inboxPr) : w.pr, issue: i.status === "fulfilled" ? i.value.items.map(inboxIssue) : w.issue }));
+          const bad = p.status === "rejected" ? p : i.status === "rejected" ? i : undefined;
+          setWorkRead(bad ? { failed: { what: p.status === i.status ? "both" : p.status === "rejected" ? "pr" : "issue", why: bad.reason instanceof Error ? bad.reason.message : String(bad.reason) } } : {});
+        }
         if (!live) return;
-        const whole = shown === "open" && !project;
-        if (whole) setWork((w) => ({ pr: p.status === "fulfilled" ? p.value.items.map(inboxPr) : w.pr, issue: i.status === "fulfilled" ? i.value.items.map(inboxIssue) : w.issue }));
         if (p.status === "fulfilled") (setPrs(p.value), keepPrs(p.value.items, query));
         if (i.status === "fulfilled") (setIssues(i.value), wantIssues && keepIssues(i.value.items, query));
         const why = [p, i].find((r) => r.status === "rejected") as PromiseRejectedResult | undefined;
@@ -207,6 +233,9 @@ export function Inbox({ sidebar, onSidebar, pick, tab }: { sidebar: boolean; onS
   const counts = useMemo(() => tabCounts(waits), [waits]);
   const tabs = shownTabs(counts, { pr: work.pr.length > 0 || worthSaying(prs?.unavailable ?? []), issue: work.issue.length > 0 || worthSaying(issues?.unavailable ?? []) }, on);
   const shownWaits = useMemo(() => inTab(waits, on), [waits, on]);
+  const none = noneSays(on, { whole: kept.whole, asking: !workRead || looking, failed: workRead?.failed });
+  // Of everything open again, whatever the two lists were narrowed to.
+  const lookAgain = () => ((lookFresh.current = true), setShown("open"), setProject(""), setAgain((n) => n + 1));
   const go = (t: InboxTab) => t !== on && (setOn(t), setOpen(null), setAsked(undefined));
   const unreadWaits = shownWaits.some((r) => !r.seen && r.tab !== "needs");
   const readWaits = () => (markWaitsRead(shownWaits), markRead(shownWaits.flatMap((r) => (r.item ? [r.item] : []))));
@@ -261,7 +290,22 @@ export function Inbox({ sidebar, onSidebar, pick, tab }: { sidebar: boolean; onS
       {!listing ? (
         <div className="lc-iw" role="tabpanel" aria-label={TAB_NAME[on]}>
           <div className="lc-iw-in">
-            {counts[on] === 0 && <p className="lc-iw-none">{emptyWords(on)}</p>}
+            {counts[on] === 0 &&
+              (none.state === "failed" ? (
+                <div className="lc-iw-none" role="status">
+                  <p>
+                    {none.words} {none.why}
+                  </p>
+                  <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={lookAgain}>
+                    <I.refresh size={14} />
+                    Look again
+                  </button>
+                </div>
+              ) : (
+                <p className={none.state === "asking" ? "lc-iw-none l-shimmer" : "lc-iw-none"} role={none.state === "asking" ? "status" : undefined}>
+                  {none.words}
+                </p>
+              ))}
             {shownWaits.length > 0 && <WaitList key={on} rows={shownWaits} view={away?.view} onItem={(key, tab) => openKey(key, tab)} />}
           </div>
         </div>
@@ -827,11 +871,11 @@ function AnswerBox({ draftKey, pr, host, via, demo, agentWord, agentNote, starti
 }) {
   const reviewable = Boolean(pr && onReview && canReview);
   const [mode, setMode] = useState<"comment" | "review">(reviewable && !mine ? "review" : "comment");
-  const [text, setText] = useState(() => drafts.get(draftKey) ?? "");
+  const [text, setText] = useState(() => draftOf(answerKey(draftKey)));
   const [posting, setPosting] = useState<"" | ReviewEvent>("");
   const where = postsWhere(host, via, demo);
   const box = useRef<HTMLTextAreaElement>(null);
-  const write = (v: string) => (setText(v), v ? drafts.set(draftKey, v) : drafts.delete(draftKey));
+  const write = (v: string) => (setText(v), keepDraft(answerKey(draftKey), v));
   const has = text.trim().length > 0;
   const post = (event: "" | ReviewEvent) => {
     if (posting) return;
@@ -907,7 +951,7 @@ function AnswerBox({ draftKey, pr, host, via, demo, agentWord, agentNote, starti
           </>
         ) : (
           <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={Boolean(posting) || !has} onClick={() => post("")}>
-            {posting ? "Posting" : "Comment"}
+            {posting ? "Posting" : COMMENT_IT}
           </button>
         )}
       </div>

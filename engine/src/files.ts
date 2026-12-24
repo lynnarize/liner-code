@@ -8,7 +8,7 @@ import { join, relative, resolve, sep } from "node:path";
 import type { FileChange, TreeEntry } from "../../contracts/src/index.ts";
 import { outside, run } from "./exec.ts";
 import { lookChanged, numstat } from "./checkpoints.ts";
-import { unsureOf } from "./own-git.ts";
+import { askedAhead, unsureOf } from "./own-git.ts";
 
 /**
   A file inside a folder (`root`, its real path), found the guarded way: links followed first and the real file checked
@@ -161,6 +161,7 @@ async function closedStatus(root: string, why: string) {
 
 /** `note`: why files listed as changed may not be, where the repository's own filters are left out (checkpoints.ts lookChanged). */
 export async function gitStatus(root: string): Promise<{ branch?: string; ahead: number; behind: number; changes: FileChange[]; note?: string }> {
+  await askedAhead(root);
   const unsure = unsureOf(root);
   if (unsure) return closedStatus(root, unsure);
   const [st, num] = await Promise.all([run("git", ["status", "--porcelain=v1", "-b", "-z"], { cwd: root }), run("git", ["diff", "--numstat", "-z", "--no-ext-diff", "--no-textconv", "HEAD"], { cwd: root })]);

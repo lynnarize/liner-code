@@ -14,6 +14,7 @@ import { BOT_LIMITS } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { goPlace, readServerBots, readServers, rpcMac, useEngine } from "../engine";
 import { I, StateMark, StepMark } from "../icons";
+import { tr } from "../lang.ts";
 import { useEvery } from "../mirror";
 import { AddEnvironment } from "../settings/AddEnvironment";
 import { envState, workingOn } from "../settings/environments.ts";
@@ -171,7 +172,7 @@ export function useFromComputer({ on, title, onBack, onClose, onOpen }: { /** Th
                 <span className="lc-bs-tx">
                   <b>{r.name}</b>
                   <span className="lc-bs-ln">{`Stayed on ${server}`}</span>
-                  <p className="lc-bs-warn">{r.why}</p>
+                  <p className="lc-bs-warn">{tr(r.why)}</p>
                 </span>
               </li>
             ))}
@@ -257,8 +258,9 @@ function Computers({ moves, onPick }: { moves: MoveState[]; onPick: (id: string)
 /** The bots that live there, each whole, to pick from; or why they can't be shown. */
 function Bots({ there, failed, server, link, picks, onPicks, onAgain }: { there: There[] | null; failed: string | null; server: string; link: ServerLink["state"] | undefined; picks: string[]; onPicks: (p: string[]) => void; onAgain: () => void }) {
   const tools = useEngine((s) => (s.place ? NONE : s.providers));
+  const mine = useEngine((s) => s.bots);
   if (failed && link !== "connecting") {
-    const w = cantShow(server, link === "connected", failed);
+    const w = cantShow(server, link === "connected", tr(failed));
     return (
       <>
         <div className="lc-bim-lead" role="alert">
@@ -302,10 +304,10 @@ function Bots({ there, failed, server, link, picks, onPicks, onAgain }: { there:
           const along = t.plan?.botIds ?? [t.b.id];
           return (
             <ImportRow key={t.b.id} name={t.b.name} face={t.b.face} limit={p && BOT_LIMITS[p.limit].name} on={picks.includes(t.b.id)} held={Boolean(t.why)} parts={p ? partsIn(p) : []} tick={`Move ${t.b.name} here`} onPick={(on) => onPicks(on ? [...new Set([...picks, ...along])] : picks.filter((x) => !along.includes(x)))}>
-              {t.why && <p className="lc-bs-warn">{t.why}</p>}
+              {t.why && <p className="lc-bs-warn">{tr(t.why)}</p>}
               {lacking && <p className="lc-bs-warn">{`It thinks with ${lacking}, which isn't ready on ${HERE}.`}</p>}
               {t.plan &&
-                moveNotes(t.plan, t.b.id, server).map((w) => (
+                moveNotes(t.plan, t.b.id, server, mine.some((b) => b.id === t.b.id && b.telegram && b.lives)).map((w) => (
                   <p key={w} className="lc-bim-note">
                     {w}
                   </p>

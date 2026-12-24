@@ -66,6 +66,8 @@ export type BotRoutine = {
   /** A check: when it last ran, what it printed that last woke the bot (the same words never wake it twice), and its wait after a check that failed. */
   checkedAt?: number;
   lastSaid?: string;
+  /** While a run is to tell what it printed last (`lastSaid`): what it had printed before (nothing: no `before`). A run that didn't tell it puts this back, so the next look finds the news again. */
+  untold?: { before?: string };
   backoff?: number;
   /** A check whose next look that works only notes what it prints: set as it is added, turned on or given a new command, so a look that fails doesn't count. */
   baseline?: true;
@@ -122,6 +124,13 @@ export type WakeRun = {
   note?: string;
   joined?: number;
   tokens?: number;
+  /** The person's own Run now: it goes though its routine is off or stopped. */
+  asked?: true;
+  /** The waits for a plan's reset it had behind it as it last went: how many, and since when. */
+  waited?: { tries: number; since: number };
+  /** Times it was put off as its model's service was busy or out of reach; and, while it waits for that, when it goes again. */
+  busy?: number;
+  goAt?: number;
   /** The bot's chat and the turn it ran as. */
   threadId?: string;
   turn?: number;
@@ -171,6 +180,11 @@ export const WAKE_WAITS_AN_HOUR = 30;
 export const WAKE_WORK_MAX = 8;
 export const WAKE_STOPPED_KEY_MS = 24 * 3_600_000;
 export const WAKE_RUNS_MAX = 500;
+/** A wake in a chat whose context is at least this many tokens, this long after its last turn, opens it afresh with the conversation so far: the tool's cache has gone cold by then, so all of it would be paid for again each time. */
+export const WAKE_FRESH_CONTEXT = 60_000;
+export const WAKE_FRESH_AFTER_MS = 55 * 60_000;
+/** But never in a talk of the person's: while they wrote there within this long, the chat keeps all of its context, so one that goes on after lunch still knows every word. */
+export const WAKE_FRESH_TALK_MS = 4 * 3_600_000;
 
 /** Tokens as wakes count them: what was read and written, with cached reads at a tenth (they weigh about that much on a plan). */
 export const wakeTokens = (u: { inputTokens: number; outputTokens: number; cacheReadTokens: number }) => Math.round(u.inputTokens + u.outputTokens + u.cacheReadTokens / 10);
@@ -183,10 +197,18 @@ export function weekFrom(at: number) {
   return d.getTime();
 }
 /**
-  A bot reached its week's part of the plan and the person hasn't said whether it may go on: the card in its chat asks. The one
-  test for that card, its row, Inbox and a server's word of its bots. A bot with no routine wakes for nothing, so nothing is asked.
+  Whether two week starts are of one week. The Monday is the clock's of whoever asks, and the app, the engine and a server may be in
+  different time zones (at most 26 hours apart), so the same week's starts are never compared with ===.
 */
-export const capAsks = (b: { id: string; wakeCap?: number; wakeWeek?: { from: number; tokens: number }; capGo?: number; capWait?: number }, routines: readonly { botId: string }[], now: number) => {
+export const sameWeek = (a: number | undefined, b: number) => a !== undefined && Math.abs(a - b) < 36 * 3_600_000;
+/** Whether a bot answers customers on Telegram now: its token given, nothing missing, and its answers on. Their replies count to its week. */
+export const answersCustomers = (b: { telegram?: { answers: boolean; needs: readonly unknown[] } }) => Boolean(b.telegram?.answers && !b.telegram.needs.length);
+/**
+  A bot reached its week's part of the plan and the person hasn't said whether it may go on: the card in its chat asks. The one
+  test for that card, its row, Inbox and a server's word of its bots. A bot with no routine and no customers does nothing by itself,
+  so nothing is asked.
+*/
+export const capAsks = (b: { id: string; wakeCap?: number; wakeWeek?: { from: number; tokens: number }; capGo?: number; capWait?: number; telegram?: { answers: boolean; needs: readonly unknown[] } }, routines: readonly { botId: string }[], now: number) => {
   const week = weekFrom(now);
-  return b.wakeWeek?.from === week && b.wakeWeek.tokens >= (b.wakeCap ?? WAKE_BOT_WEEK) && b.capGo !== week && b.capWait !== week && routines.some((r) => r.botId === b.id);
+  return sameWeek(b.wakeWeek?.from, week) && b.wakeWeek!.tokens >= (b.wakeCap ?? WAKE_BOT_WEEK) && !sameWeek(b.capGo, week) && !sameWeek(b.capWait, week) && (answersCustomers(b) || routines.some((r) => r.botId === b.id));
 };

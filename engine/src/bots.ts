@@ -22,10 +22,14 @@
   starts for it, no wake, check or work, and every change to it is refused with where it lives now (here). On a server's engine
   Land pushes the work's branch to the project's remote instead of merging into a folder, which there isn't the person's.
 */
+import { begun, leftUnheard } from "./again.ts";
+import type { Addons } from "./addons.ts";
 import type { Vault } from "./vault.ts";
 import { Telegram } from "./telegram/telegram.ts";
 import { TelegramWriter, type WriterRuntime } from "./telegram/draft.ts";
 import type { TokenVault } from "./telegram/token.ts";
+import type { AppsVault } from "./apps-composio/account.ts";
+import { Apps } from "./apps-composio/service.ts";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -47,7 +51,7 @@ import { agentNow, BotBackup } from "./bot-backup.ts";
 import { doneFacts, factsWords, landedFacts, lookAgainWords } from "./bot-done.ts";
 import { through } from "./checkpoints.ts";
 import { run } from "./exec.ts";
-import { arriving, branchOk, defaultBranchOf, midway, NO_HOOKS, originOf, replaceWords, submoduleMoved, subWords, takeBack, untrackedIn } from "./land.ts";
+import { arriving, branchOk, defaultBranchOf, midway, NO_HOOKS, originOf, replaceWords, signerOf, submoduleMoved, subWords, takeBack, untrackedIn } from "./land.ts";
 import { filtersOut, unsureOf } from "./own-git.ts";
 import { BotMove } from "./bot-move.ts";
 import { giveFiles } from "./bot-files.ts";
@@ -61,12 +65,17 @@ type Ended = Exclude<BotTaskState, "line" | "working">;
 
 /** What the bots need of the runtime (runtime.ts), named here so a test can stand in for it. */
 export type BotsRuntime = {
-  /** Vault's hiding of known values: a bot's memory and chat are looked through with them out. And the tokens of the person's Telegram bots. */
-  vault?: Pick<Vault, "hider"> & Partial<TokenVault>;
+  /** The person's add-ons, whose names a move says stay here (bot-move.ts). */
+  addons?: Pick<Addons, "list" | "off">;
+  /** Vault's hiding of known values: a bot's memory and chat are looked through with them out. And the tokens of the person's Telegram bots, and what opens their Composio account. */
+  vault?: Pick<Vault, "hider"> & Partial<TokenVault> & Partial<AppsVault>;
   /** A model that is only a model, with nothing it can open or do: what writes a reply to a customer (telegram/draft.ts). */
   apart?: WriterRuntime["apart"];
   isRunning(threadId: string): boolean;
-  stop(threadId: string, by?: "you" | "other"): void;
+  /** Whether the engine is quitting. */
+  readonly quits?: boolean;
+  /** `queue: "goes"`: what the person wrote there meanwhile isn't kept by this stop, which isn't theirs. */
+  stop(threadId: string, by?: "you" | "other", o?: { queue?: "goes" }): void;
   accessChanged(threadId: string, was: Access): Promise<void>;
   /** Ends what a session with no turn open left running. */
   endLeft?(threadId: string): void;
@@ -100,6 +109,8 @@ export type BotsRuntime = {
   betweenBots?: (threadId: string, turn: number) => boolean;
   /** What a bot's own chat is told with its next turn (bot-wakes.ts noteFor). */
   noteFor?: (threadId: string) => string | undefined;
+  /** Whether bots here have apps at all, so a chat is told that it can use them (apps-composio/service.ts). */
+  appsOn?: () => boolean;
   /** Whether group chats are on (Bots.groupsOn): off, no turn starts in a group's chat or a seat. */
   groupsOn?: boolean;
   /** The API keys you added, by maker: one stands in for its tool's sign-in (bot-main.ts signedOut). */
@@ -109,8 +120,12 @@ export type BotsRuntime = {
   botsWatch?: (t: Thread) => boolean;
   botsBackup?: (t: Thread) => boolean;
   quietOf?(threadId: string): { turn: number; heard: number } | undefined;
-  goOn?(threadId: string, why: string): boolean;
+  goOn?(threadId: string, why: string, files?: string[]): boolean;
+  /** Whether a session is a bot's work that ended with nothing of the person's in it: its tool is closed sooner (Runtime.idleFor), and `rest` starts that clock. */
+  botsDone?: (t: Thread) => boolean;
+  rest?(threadId: string): void;
   letGo?(threadId: string): void;
+  carriesAtReset?(threadId: string): boolean;
   /** Ends the agents a session left at work after its turn (bot-pause.ts). */
   endAgents?(threadId: string): Promise<void>;
   /** Told at the runtime's watchdog beat, once time this computer slept is taken off every turn's silence. */
@@ -222,10 +237,16 @@ export class Bots {
   /** Answering the person's customers on Telegram (telegram/telegram.ts), and what writes the replies. */
   readonly telegram: Telegram;
   readonly writer: TelegramWriter;
+  /** The apps bots may use through the person's own Composio account: Gmail, a calendar, documents (apps-composio/service.ts). */
+  readonly apps: Apps;
   /** Set when this engine is a server's (main.ts, LINER_SERVER): Land pushes there. `name` is its hostname. */
   server?: { name: string; zone: string };
   /** The engine is going down or restarting when idle (a server's SIGTERM, server.restartWhenIdle): nothing new starts. */
   draining = false;
+  /** The same, and whether Liner Code is quitting. */
+  get goingDown() {
+    return this.draining || this.runtime.quits === true;
+  }
 
   constructor(store: Store, runtime: BotsRuntime, env: NodeJS.ProcessEnv, groupsOn = GROUPS_ON) {
     this.store = store;
@@ -247,11 +268,15 @@ export class Bots {
     this.backup = new BotBackup(this, store, runtime);
     this.writer = new TelegramWriter(this, store, runtime as WriterRuntime);
     this.telegram = new Telegram(this, store, runtime, env, this.writer);
+    this.apps = new Apps(this, store, runtime, env);
+    runtime.appsOn = () => this.apps.offered;
     runtime.botsHeld = (t) => this.pause.holdsThread(t);
     runtime.botsWatch = (t) => t.seat === undefined && this.pause.botOf(t) !== undefined;
     runtime.botsBackup = (t) => this.backup.covers(t.bot);
-    runtime.noteFor = (id) => [this.wakes.noteFor(id), this.main.noteFor(id), this.kit.noteFor(id), this.backup.noteFor(id), this.factsFor(id), this.planNote(id)].filter(Boolean).join("\n") || undefined;
-    runtime.betweenBots = (id, turn) => this.asks.turnWas(id, turn);
+    runtime.noteFor = (id) => [this.wakes.noteFor(id), this.main.noteFor(id), this.kit.noteFor(id), this.backup.noteFor(id), this.factsFor(id), this.planNote(id), this.apps.noteFor(id)].filter(Boolean).join("\n") || undefined;
+    runtime.betweenBots = (id, turn) => (this.store.threads.find((t) => t.id === id)?.status === "limited" ? this.comesAgain(id, turn) : this.asks.turnWas(id, turn) || this.goesWhole(id, turn));
+    // Once the person writes there it is a session of theirs, open as long as any.
+    runtime.botsDone = (t) => this.store.botTasks.some((x) => x.id === t.work?.taskId && x.threadId === t.id && isEnd(x.state)) && Boolean(this.store.timeline(t.id).findLast((x) => x.kind === "user")?.from);
     runtime.deferCarry = (botId, threadId) => this.deferred.set(botId, [...(this.deferred.get(botId) ?? []).filter((x) => x !== threadId), threadId]);
     const was = runtime.onIdle;
     runtime.onIdle = (id) => {
@@ -361,7 +386,7 @@ export class Bots {
   /** A new bot's first turn: a greeting and one question, so its job is asked for in its first message. The main bot asks for its name. */
   private hello(bot: Bot) {
     const n = this.namer(bot.threadId);
-    const went = this.runtime.wakeBot(bot.threadId, { prompt: bot.main && bot.unnamed ? mainHelloPrompt(n) : helloPrompt(bot, n), from: { kind: "wake", botId: bot.id, why: "hello" } });
+    const went = this.runtime.wakeBot(bot.threadId, { prompt: bot.main && bot.unnamed ? mainHelloPrompt(n) : helloPrompt(bot, n), from: { kind: "wake", botId: bot.id, why: "hello" }, begins: () => void this.store.putBot({ ...this.store.bot(bot.id), helloIn: this.store.thread(bot.threadId).turns + 1 }) });
     // No internet: the same press's yes holds until it is back, for a bot that is still there, still on and still never spoke.
     if (!went && this.runtime.net?.now)
       this.runtime.net.whenBack(() => {
@@ -460,7 +485,7 @@ export class Bots {
     }
     // Paused: bots waiting on its answers in a group hear what else is back.
     if (paused) this.groups.paused(b.id);
-    if (paused) this.asks.paused(b.id);
+    if (paused) (this.asks.late(b.id), this.plans.halted(this.store.botTasks.filter((x) => x.botId === b.id && !x.helper && x.state === "line")));
     // Turned on again: what waits goes on.
     if (unpaused) {
       this.pause.turnedOn(b.id);
@@ -534,6 +559,7 @@ export class Bots {
     this.store.putBot({ ...b, paused: true });
     // Its customers' line ends first, so nothing is read or sent for it while it goes, and its token goes.
     this.telegram.botGone(b.id);
+    this.apps.botGone(b.id);
     this.wakes.botGone(b.id);
     // It leaves its groups as a take-out does, so its group work ends in the group's words and the next bot leads; a group
     // with no bot left ends, and its chat goes with the home.
@@ -547,7 +573,7 @@ export class Bots {
     for (const task of this.store.botTasks.filter((x) => x.botId === b.id)) {
       if (task.state === "line") this.store.putTask({ ...task, state: "stopped", after: undefined, endedAt: Date.now() });
       else if (task.state === "working") {
-        if (task.threadId) this.runtime.stop(task.threadId, "other");
+        if (task.threadId) (this.runtime.stop(task.threadId, "other"), this.endLeft(task.threadId));
         this.store.putTask({ ...task, state: "stopped", endedAt: Date.now() });
       }
     }
@@ -585,13 +611,15 @@ export class Bots {
     }
     this.groups.pumpHelpers();
     this.plans.pumpHelpers();
-    if (this.draining) return;
+    if (this.goingDown) return;
     for (const b of this.store.bots) {
       if (botId && b.id !== botId) continue;
       if (b.paused || b.retired || b.lives || this.pause.holds(b.id)) continue;
       const tasks = this.store.botTasks.filter((x) => x.botId === b.id && !x.helper && (this.groupsOn || !x.groupId));
       // Work a Stop in another bot's chat holds doesn't hold up this bot's line; once that goes on, the held piece is next.
-      const stopped = (x: BotTask) => x.state === "working" && Boolean(x.held) && this.asks.holderOf(x) !== undefined;
+      // One let go while its stopped turn still winds down is at work until that turn has ended, and goes on then (idle).
+      const winds = (x: BotTask) => this.asks.mayStart(x) && x.threadId !== undefined && this.runtime.isRunning(x.threadId);
+      const stopped = (x: BotTask) => x.state === "working" && Boolean(x.held) && this.asks.holderOf(x) !== undefined && !winds(x);
       const now = tasks.find((x) => x.state === "working" && !stopped(x) && !this.outOfPlan(b, x));
       const back = now ? undefined : tasks.find((x) => stopped(x) && this.asks.mayStart(x));
       // Looked at afresh then: the piece may have ended as it was let go, and moved the lines itself.
@@ -623,6 +651,8 @@ export class Bots {
       this.backup.look(b.id);
       // One whose model can't run now asks rather than start on a stronger one, and what comes after it goes on.
       if (this.main.asksInstead(this.store.bot(b.id), next)) {
+        // It may be the last of its plan that went on.
+        this.plans.halted([next]);
         this.pump(b.id);
         continue;
       }
@@ -659,8 +689,17 @@ export class Bots {
     if (!project) return undefined;
     const busy = this.api?.busyIn(project.path);
     if (busy) return { threadId: busy.id, title: busy.title, ...(this.pause.botOf(busy) ? { botId: this.pause.botOf(busy) } : {}) };
-    const other = this.store.botTasks.find((x) => x.id !== task.id && x.state === "working" && x.inFolder && !x.reads && x.projectId === task.projectId && (this.groupsOn || !x.groupId) && (x.helper || this.store.bots.find((b) => b.id === x.botId)?.limit === "shows"));
+    const other = this.store.botTasks.find((x) => x.id !== task.id && x.state === "working" && x.inFolder && !x.reads && x.projectId === task.projectId && !this.leftFolder(x) && (this.groupsOn || !x.groupId) && (x.helper || this.store.bots.find((b) => b.id === x.botId)?.limit === "shows"));
     return other ? { threadId: other.threadId ?? "", title: other.title, botId: other.botId } : undefined;
+  }
+
+  /**
+    Work out of plan whose bot can work again (outOfPlan) no longer keeps others out of the folder: only the person carries it on, and
+    they may never. One that Liner still carries on at its reset does, or two would write there then.
+  */
+  private leftFolder(task: BotTask) {
+    const b = this.store.bots.find((x) => x.id === task.botId);
+    return Boolean(b && this.outOfPlan(b, task)) && !this.runtime.carriesAtReset?.(task.threadId!);
   }
 
   waits(task: BotTask, after: string) {
@@ -697,12 +736,17 @@ export class Bots {
           const at = this.store.botTasks.find((x) => x.id === task.id);
           if (at) this.store.putTask({ ...at, madeFrom: { taskId: from.id, commit: base } });
         }
+        // Stopped, or its bot deleted, meanwhile: nobody asks for this session any more.
+        const wanted = () => this.store.botTasks.find((x) => x.id === task.id && x.state === "working");
+        if (!wanted()) return;
         // The helper is a plain session that shows the person first, whatever the lead's own limit.
         // Another session's work in it: nothing of the project runs there by itself, as that work may have changed what would run.
-        if (base) this.store.putTask({ ...(this.store.botTasks.find((x) => x.id === task.id) ?? started), asIs: true });
+        if (base) this.store.putTask({ ...wanted()!, asIs: true });
         const make = this.making.then(() => this.a.call("thread.create", { id: tid, projectId: task.projectId, agent: pick.agent, ...(pick.effort ? { effort: pick.effort } : {}), title: task.title, worktree: !task.inFolder, ...(base ? { base, asIs: true } : {}), access: task.reads ? "read" : task.helper ? "auto" : accessOfLimit(b.limit) }));
         this.making = make.catch(() => {});
         const t = (await make) as Thread;
+        // Or while the copy was being made: it goes with that copy.
+        if (!wanted()) return void (await this.a.dropThread(tid).catch(() => {}));
         // thread.create works in the folder when no copy can be made: that is never the bot's to choose.
         if (!task.inFolder && !t.worktree) {
           this.end(this.store.botTasks.find((x) => x.id === task.id) ?? started, "failed", "No copy of the project could be made (it has no commits, or isn't a git repository any more), so nothing started.");
@@ -717,7 +761,12 @@ export class Bots {
         await this.brief(task.id);
       } catch (e) {
         const now = this.store.botTasks.find((x) => x.id === task.id);
-        if (now?.state === "working" && !this.store.threads.some((t) => t.id === tid)) this.end(now, "failed", `It didn't start: ${e instanceof Error ? e.message : String(e)}`);
+        const made = this.store.threads.find((t) => t.id === tid);
+        if (now?.state !== "working" || (made && this.briefed(made, task.id))) return;
+        // Its session may be there with no brief (a file it needs couldn't be copied): it would say it works for good, and hold up the line.
+        this.end(now, "failed", `It didn't start: ${e instanceof Error ? e.message : String(e)}`);
+        if (made) await this.a.dropThread(tid).catch(() => {});
+        this.pump();
       }
     })();
   }
@@ -732,8 +781,9 @@ export class Bots {
     const t = task.threadId ? this.store.threads.find((x) => x.id === task.threadId) : undefined;
     const dir = t?.worktree?.path;
     if (!dir || !existsSync(dir)) return undefined;
+    const by = await this.signer(dir);
     const tmp = mkdtempSync(join(tmpdir(), "lc-work-"));
-    const git = (args: string[]) => run("git", [...NO_HOOKS, ...args], { cwd: dir, env: { ...this.env, GIT_INDEX_FILE: join(tmp, "index"), GIT_TERMINAL_PROMPT: "0" }, input: "", timeout: 60_000 });
+    const git = (args: string[]) => run("git", [...NO_HOOKS, ...args], { cwd: dir, env: { ...this.env, ...by, GIT_INDEX_FILE: join(tmp, "index"), GIT_TERMINAL_PROMPT: "0" }, input: "", timeout: 60_000 });
     try {
       const head = (await git(["rev-parse", "--verify", "-q", "HEAD^{commit}"])).stdout.trim();
       if (!head) return undefined;
@@ -748,7 +798,7 @@ export class Bots {
       const had = now?.handed && (await git(["merge-base", "--is-ancestor", head, now.handed])).code === 0 ? now.handed : undefined;
       if (had && (await git(["rev-parse", `${had}^{tree}`])).stdout.trim() === tree) return had;
       const c = await git(["commit-tree", tree, "-p", had ?? head, "-m", task.title]);
-      // With no name for git to sign it with, its commits are still more of the work than the folder.
+      // Where it can't be made after all, its commits are still more of the work than the folder.
       const made = c.code === 0 ? c.stdout.trim() : "";
       if (made && now) this.store.putTask({ ...now, handed: made });
       return made || head;
@@ -802,6 +852,11 @@ export class Bots {
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
+  }
+
+  /** Whose name goes on a commit made here (land.ts signerOf). */
+  private signer(cwd: string) {
+    return signerOf(cwd, this.env);
   }
 
   /**
@@ -899,18 +954,18 @@ export class Bots {
 
   /**
     A bot's own chat out of plan, with something waiting to be heard or asked there, is free again once its reset passed
-    (bot-wakes.ts tick): nothing else would look at it, as only a due routine does. With no reset known it is tried an hour on.
+    (bot-wakes.ts tick): nothing else would look at it, as only a due routine does. With no reset known it is tried an hour on (clearLimit).
   */
   freeLimits(now = Date.now()) {
+    // What waits behind work that ran out of plan goes on once its bot can work again (outOfPlan), and so does another bot's that waited for
+    // the folder it was in: nothing else would look.
+    if (this.store.botTasks.some((x) => x.state === "working" && this.store.bots.some((b) => b.id === x.botId && this.outOfPlan(b, x, now)))) this.pump();
     for (const b of this.store.bots) {
       if (b.retired || b.lives || b.paused || this.holdsBot(b.id)) continue;
-      // What waits behind work that ran out of plan goes on once the bot can work again (outOfPlan): nothing else would look.
-      if (this.store.botTasks.some((x) => x.botId === b.id && x.state === "working" && this.outOfPlan(b, x, now))) this.pump(b.id);
       const chat = this.store.threads.find((t) => t.id === b.threadId);
       if (chat?.status !== "limited" || this.runtime.isRunning(chat.id)) continue;
-      if (!this.asks.waitsFor(b.id) && !this.store.timeline(chat.id).some((x) => x.kind === "result" && !x.heard)) continue;
-      if (!chat.limit?.until && now - limitSaid(chat) > 3_600_000) this.store.patchThread(chat.id, { status: "idle", limit: undefined });
-      else if (!this.runtime.clearLimit?.(chat.id, now)) continue;
+      if (!this.asks.waitsFor(b.id) && !this.apps.waits(b.id) && !this.store.timeline(chat.id).some((x) => x.kind === "result" && !x.heard)) continue;
+      if (!this.runtime.clearLimit?.(chat.id, now)) continue;
       this.deliver(b.id);
     }
   }
@@ -920,16 +975,22 @@ export class Bots {
   /** A thread's hold ended: a work session may have ended, a chat may be free to hear what came back, a line may move on. */
   idle(threadId: string) {
     const t = this.store.threads.find((x) => x.id === threadId);
+    const left = this.endsAfter.get(threadId);
+    if (this.endsAfter.delete(threadId) && left === t?.turns) this.endLeft(threadId);
     // A seat's last words go to its group's chat first, then the bot hears what waits.
     if (t?.seat !== undefined) this.groups.seatIdle(t);
     // A run a restart cut, carried on here, is marked from that turn before anything else is given.
     if (t?.bot !== undefined) this.wakes.idle(threadId);
     // Its chat free, it may move to its backup model, or back.
     if (t?.bot !== undefined) (this.landed(t), this.backup.look(t.bot));
+    // Its chat out of plan, or asking the person: who waits for its answer beside others' hears those now.
+    if (t?.bot !== undefined) this.asks.late(t.bot);
     if (t?.bot !== undefined) this.deliver(t.bot);
     else if (t?.work) {
       const task = this.store.botTasks.find((x) => x.id === t.work!.taskId && x.threadId === t.id);
       if (task?.state === "working" && !task.held) this.endIfOver(task);
+      // Out of plan, it may be the last of its plan that went on: the lead hears what is back.
+      if (task && t.status === "limited") this.plans.halted([task]);
     }
     this.pump();
   }
@@ -941,7 +1002,7 @@ export class Bots {
   private over(task: BotTask): Ended | null {
     const t = this.store.threads.find((x) => x.id === task.threadId);
     if (!t || this.going.has(t.id) || task.held) return null;
-    if (this.runtime.isRunning(t.id) || this.api?.working(t.id) || t.agentsAtWork || t.queue?.length) return null;
+    if (this.runtime.isRunning(t.id) || this.api?.working(t.id)) return null;
     // The internet went as it worked: it goes on by itself when the line is back (offline.ts), so it hasn't ended.
     if (this.runtime.waitsForLine?.(t.id)) return null;
     if (this.stopping.has(task.id)) return "stopped";
@@ -951,7 +1012,9 @@ export class Bots {
     const from = this.fromBrief(task, t);
     if (from === null) return null;
     const last = this.store.timeline(t.id).findLast((x) => x.kind === "turn");
+    // A stop decides before what it left: a message it kept waits for the person, and its agents end with the work (end).
     if (t.stopped || (last?.kind === "turn" && last.status === "stopped")) return "stopped";
+    if (t.agentsAtWork || t.queue?.length) return null;
     if (t.status === "error") return "failed";
     if (t.status === "done" || t.status === "idle") return "done";
     if (t.status === "waiting" && t.held === "review") return "done";
@@ -982,6 +1045,7 @@ export class Bots {
   */
   end(task: BotTask, how: Ended, said?: string) {
     this.stopping.delete(task.id);
+    if (how === "stopped") this.endLeft(task.threadId);
     // What came back is its bot's to hear; a plan's piece, the lead's, whoever did it.
     const b = this.store.bots.find((x) => x.id === (task.planIn ?? task.botId));
     const t = task.threadId ? this.store.threads.find((x) => x.id === task.threadId) : undefined;
@@ -1008,6 +1072,7 @@ export class Bots {
     const now = this.store.botTasks.find((x) => x.id === task.id) ?? task;
     const { after: _a, held: _h, ask: _q, making: _m, ...rest } = now;
     this.store.putTask({ ...rest, state: how, endedAt: now.endedAt ?? Date.now() });
+    if (task.threadId) this.runtime.rest?.(task.threadId);
     // A group's work is heard by the group's lead as it is now, whichever bot did it.
     if (task.groupId) {
       this.groups.planEnded(now);
@@ -1017,6 +1082,17 @@ export class Bots {
       if (b) this.deliver(b.id);
     }
   }
+
+  /** Ends the agents work that was stopped left behind its turn: they would go on using the person's plan and changing the copy, with nobody to hear them. */
+  private endLeft(threadId: string | undefined) {
+    const t = threadId ? this.store.threads.find((x) => x.id === threadId) : undefined;
+    // Its stopped turn still winds down: once that has ended (idle).
+    if (t && this.runtime.isRunning(t.id)) this.endsAfter.set(t.id, t.turns);
+    else if (t?.agentsAtWork) void this.runtime.endAgents?.(t.id).catch((e) => console.error("[bots] agents", e));
+  }
+
+  /** Sessions of work that ended while its stopped turn wound down, by that turn: what it left ends after it (endLeft), and nothing of a later turn, which is the person's. */
+  private endsAfter = new Map<string, number>();
 
   /**
     What came back and wasn't heard yet goes to the bot's model in one turn, when its chat is free (the runtime says when:
@@ -1028,22 +1104,40 @@ export class Bots {
   deliver(botId: string, again = false) {
     const b = this.store.bots.find((x) => x.id === botId);
     // A bot that moved away is the other computer's to give turns to; nothing new starts while the engine goes down.
-    if (!b || b.paused || b.retired || b.lives || this.draining || this.pause.holds(b.id)) return false;
-    if (this.asks.unsettled(b.id)) return false;
+    if (!b || b.paused || b.retired || b.lives || this.goingDown || this.pause.holds(b.id)) return false;
+    if (this.asks.unsettled(b.id) || this.asks.starting) return false;
     // One turn at a time for each bot: what came back waits while the bot speaks in any chat of its own (its own, the groups
     // it leads, its seats), and its own chat goes before its groups'. The person's message never waits for this.
     if ([b.threadId, ...this.groups.chatsOf(b.id)].some((id) => this.runtime.isRunning(id))) return false;
     // A turn a restart cut that waited behind another of the bot's goes first: it was the bot's before anything that came since.
     if (this.carryDeferred(b.id)) return true;
     if (this.deliverIn(b, b.threadId, again)) return true;
+    // Then what came of its cards about apps, which the person pressed and may wait to hear of.
+    if (this.apps.give(b, again)) return true;
     // Then a routine's or a wait's run, in its own chat, before group work.
     if (this.wakes.give(b)) return true;
     // Then what other bots wrote to it, or answered.
-    if (this.asks.wake(b.id, again)) return true;
+    if (this.answersLeft(b) || this.asks.wake(b.id, again)) return true;
     if (!this.groupsOn) return false;
     // In a group it leads: what came back, then answers and asks; in one it doesn't, answers and asks in its seat.
     for (const g of this.groups.ofLead(b.id)) if (g.state !== "held" && (this.deliverIn(b, g.threadId, again, g) || this.groups.wake(b.id, g, again))) return true;
     for (const g of this.groups.memberOf(b.id)) if (this.groups.wake(b.id, g, again)) return true;
+    return false;
+  }
+
+  /** Bots' own chats whose turn the last stop of the engine cut before it said or did anything (start). */
+  private left = new Set<string>();
+  /**
+    What the person said into such a turn goes with what that turn was for, as that is given again (runtime.ts). It has a turn of its
+    own where that never comes (its routine was turned off meanwhile), and before a turn whose words another bot reads.
+  */
+  private answersLeft(b: Bot): boolean {
+    const chat = this.left.has(b.threadId) ? this.store.threads.find((t) => t.id === b.threadId) : undefined;
+    if (!chat) return false;
+    const went = this.wentNowhere(chat.id, chat.turns) && leftUnheard(this.store.timeline(chat.id), chat.turns + 1, chat.freshAfter).length > 0;
+    if (went && this.runtime.goOn?.(chat.id, "(Liner Code restarted while you worked.)")) return this.left.delete(chat.id);
+    // Something else ran there since, with those words or after them.
+    if (!went) this.left.delete(chat.id);
     return false;
   }
 
@@ -1073,6 +1167,7 @@ export class Bots {
     const batch = this.batchIn(this.store.timeline(chatId).filter((x): x is Result => x.kind === "result" && !x.heard), Boolean(group), failed);
     if (!batch) return false;
     const { list: waiting, plan, ask, chain } = batch;
+    if (ask && this.answersLeft(b)) return true;
     const words = { tasks: this.store.botTasks, projectName: (id: string) => this.store.projects.find((p) => p.id === id)?.name };
     const prompt = group
       ? groupResultPrompt(waiting, { ...words, name: this.namer(chatId), holdsLanded: (id) => this.groups.holdsLanded(this.store.botTasks.find((x) => x.id === id)), earlier: this.groups.earlier(group.id, waiting.map((r) => r.taskId)), who: (id) => this.groups.whoDid(id) })
@@ -1083,10 +1178,10 @@ export class Bots {
       // In a group chat, a turn cut by the group's Stop or by a hand-over to a new lead heard nothing: what it carried is given
       // again (after Go on, or to the new lead) whatever it said before it was cut.
       // So did one of a plan's cut by the chat's Stop, or one hearing work started to answer another bot, whichever way it was cut.
-      // The person's own Stop is not such a cut: they saw it come.
+      // The person's own Stop is not such a cut: they saw it come. One that Pause all cut before a word was (givesAgain).
       this.hearing.delete(chatId);
       if (chain) for (const r of waiting) this.marksHearing(r.taskId, undefined);
-      const cut = Boolean(group && end?.status === "stopped") || Boolean((plan || chain) && this.asks.cutShort(chatId, end)) || Boolean(ask && this.asks.workHeardEnd(ask.id, chatId, end));
+      const cut = Boolean(group && end?.status === "stopped") || Boolean((plan || chain) && this.asks.cutShort(chatId, end)) || Boolean(ask && this.asks.workHeardEnd(ask.id, chatId, end)) || this.pause.gaveBack(chatId, end);
       if (end && !cut && end.status !== "error" && end.status !== "limited") return;
       if (!this.store.threads.some((t) => t.id === chatId)) return;
       const items = this.store.timeline(chatId);
@@ -1095,11 +1190,13 @@ export class Bots {
       for (const r of waiting) {
         const now = items.find((x) => x.id === r.id);
         if (now?.kind !== "result" || !now.heard) continue;
+        // The turn it was given in stays on it, for what asks whether that turn's come again (comesAgain).
         const { heard: _h, ...back } = now;
         this.store.putItem(chatId, back);
       }
       // The chat's lead now (a new one after a hand-over) hears them once the chat is free; a held group waits for Go on.
-      const lead = cut ? this.store.threads.find((t) => t.id === chatId)?.bot : undefined;
+      // Out of plan and on its backup by now, the bot hears them there: that move looked for them before they were given back.
+      const lead = cut || end?.status === "limited" ? this.store.threads.find((t) => t.id === chatId)?.bot : undefined;
       if (lead) this.deliver(lead);
     };
     return this.runtime.wakeBot(chatId, {
@@ -1110,7 +1207,7 @@ export class Bots {
         for (const r of waiting) {
           const now = this.store.timeline(chatId).find((x) => x.id === r.id);
           if (now?.kind === "result" && !now.heard) {
-            this.store.putItem(chatId, { ...now, heard: true });
+            this.store.putItem(chatId, { ...now, heard: true, heardIn: this.store.thread(chatId).turns + 1 });
             given++;
           }
         }
@@ -1128,6 +1225,41 @@ export class Bots {
         else ends(end);
       },
     });
+  }
+  /**
+    Whether the last turn of a bot's own chat got nowhere, as the engine went before that turn said or did anything. Its tool may never
+    have had what the turn was given (results, what came of a card about an app, a run's words, the hello), and "Continue" says nothing
+    of that: it is given again as the engine starts (start). Not one the person or Pause all stopped, or Liner as stuck; nor after three
+    such turns in five minutes, so one that brings the engine down can't loop.
+  */
+  wentNowhere(chatId: string, turn: number): boolean {
+    const items = this.store.bots.some((b) => b.threadId === chatId) && this.store.threads.some((t) => t.id === chatId) ? this.store.timeline(chatId) : [];
+    const nowhere = items.filter((x) => x.kind === "turn" && x.status === "stopped" && !begun(items, x.turn));
+    if (nowhere.at(-1)?.turn !== turn || items.findLast((x) => x.kind === "turn")?.turn !== turn) return false;
+    return !this.asks.stopHeard(chatId, turn) && !this.pause.cutTurn(chatId, turn) && nowhere.filter((x) => Date.now() - x.at < 5 * 60_000).length < 3;
+  }
+  /** Whether the engine went in three of a chat's turns in five minutes: what is given again each time it starts would go on so without end. */
+  diesIn(chatId: string): boolean {
+    return this.store.timeline(chatId).filter((x) => x.kind === "turn" && x.status === "stopped" && x.seconds === undefined && Date.now() - x.at < 5 * 60_000).length >= 3;
+  }
+  /** Whether such a turn was for something that is given again whole as the engine starts, so nothing else carries it on. */
+  private goesWhole(chatId: string, turn: number) {
+    return this.wentNowhere(chatId, turn) && (this.unheard(chatId, turn).length > 0 || this.apps.gave(chatId, turn) || this.wakes.goesWhole(chatId, turn) || this.helloCut(chatId, turn) || this.lookCut(chatId, turn) !== undefined);
+  }
+  /** Whether such a turn was the bot's hello, by the turn it was to say it in: a chat nobody ever wrote in may as well have had another bot's message or a card's outcome in it. What the person said into such a turn is told it again with the hello (runtime.ts). */
+  private helloCut(chatId: string, turn: number) {
+    if (!this.store.bots.some((b) => b.threadId === chatId && b.helloIn === turn) || !this.wentNowhere(chatId, turn)) return false;
+    const items = this.store.timeline(chatId);
+    const left = new Set<Item>(leftUnheard(items, turn + 1));
+    return neverSpoke(items.filter((x) => !left.has(x)));
+  }
+  /** What such a turn was to look at again, as the person had pressed (lookAgain). */
+  private lookCut(chatId: string, turn: number) {
+    return this.wentNowhere(chatId, turn) ? this.store.timeline(chatId).find((x) => (x.kind === "botfacts" || x.kind === "result") && x.askedIn === turn) : undefined;
+  }
+  /** The results such a turn was given. */
+  private unheard(chatId: string, turn: number): Result[] {
+    return this.wentNowhere(chatId, turn) ? this.store.timeline(chatId).filter((x): x is Result => x.kind === "result" && x.heard === true && x.heardIn === turn) : [];
   }
   /** Marks the turn that hears how a piece of a chain ended (BotTask.hearing), or that none does. */
   private marksHearing(taskId: string, turn: string | undefined) {
@@ -1152,11 +1284,28 @@ export class Bots {
     return Boolean(task && !this.asks.mayStart(task));
   }
   /**
-    Whether a chat's running turn is one whose words or work are given again when it is cut (a message, an answer, a plan's results):
-    Pause all doesn't carry such a turn on as well, or it would answer twice.
+    Whether a chat's running turn is one whose words or work are given again when it is cut (a message, an answer, a plan's results; what
+    came back, or came of a card about an app, while nothing was said or done with it, as its tool may still be starting): Pause all doesn't
+    carry such a turn on as well, or it would answer twice.
   */
   givesAgain(chatId: string): boolean {
-    return !this.runtime.personSpoke(chatId) && (this.hearing.has(chatId) || this.asks.turnWas(chatId, this.store.threads.find((t) => t.id === chatId)?.turns));
+    const turn = this.store.threads.find((t) => t.id === chatId)?.turns;
+    if (turn === undefined || this.runtime.personSpoke(chatId)) return false;
+    if (this.hearing.has(chatId) || this.asks.turnWas(chatId, turn)) return true;
+    const items = this.store.timeline(chatId);
+    return !begun(items, turn) && (this.apps.gave(chatId, turn) || items.some((x) => x.kind === "result" && x.heard === true && x.heardIn === turn));
+  }
+
+  /**
+    Whether what a turn of a bot's chat that ran out of plan was for needs no "Continue": it is given again (what it carried, where nothing
+    was said or done), or its words were another bot's, which has them or asks again, or it was a run that goes again as that run. Never one with the person's own words in it, which
+    nothing else gives again, nor one cut as it told them of something. Asked before that turn's end is seen to, and long after (bot-backup.ts, resumeLimited).
+  */
+  comesAgain(chatId: string, turn: number): boolean {
+    const items = this.store.timeline(chatId);
+    if (items.some((x) => x.turn === turn && x.kind === "user" && !x.from)) return false;
+    if (this.asks.owed(chatId, turn) || this.wakes.goesAgain(chatId, turn)) return true;
+    return !begun(items, turn) && (this.asks.turnWas(chatId, turn) || items.some((x) => x.kind === "result" && x.heardIn === turn));
   }
 
   /** Whether a bot's own chat now hears what came back from a plan of its (bot-asks.ts stop). */
@@ -1250,8 +1399,9 @@ export class Bots {
   */
   start() {
     const store = this.store;
-    // A home no bot names (a crash while one was made or deleted) goes, with whatever is in it.
-    for (const p of store.projects.filter((x) => x.kind === "bot" && !store.bots.some((b) => b.projectId === x.id && !b.retired))) {
+    // A home no bot names (a crash while one was made or deleted) goes, with whatever is in it. Not one whose bot an older version of
+    // Liner Code left out as it saved: its chat is all there is of it.
+    for (const p of store.projects.filter((x) => x.kind === "bot" && !store.botHomesKept.includes(x.id) && !store.bots.some((b) => b.projectId === x.id && !b.retired))) {
       for (const t of store.threads.filter((x) => x.projectId === p.id)) {
         store.removeThread(t.id);
         store.emit({ type: "thread.removed", id: t.id });
@@ -1259,13 +1409,35 @@ export class Bots {
       store.removeProject(p.id);
     }
     for (const b of store.bots.filter((x) => x.retired && !store.threads.some((t) => t.work?.botId === x.id))) this.forgetBot(b.id);
+    // Before anything below gives a chat a turn: what a turn cut at its very start was given goes again with the rest.
+    const again = new Set<string>();
+    const hello = new Set<string>();
+    const look = new Map<string, string>();
+    for (const b of store.bots.filter((x) => !x.retired && !x.lives)) {
+      const t = store.threads.find((x) => x.id === b.threadId);
+      if (!t || this.runtime.isRunning(t.id)) continue;
+      // Such a turn doesn't carry on, so what the person wrote while it went would wait in the queue for good, and hold up what is given again.
+      if (this.goesWhole(t.id, t.turns)) again.add(t.id);
+      if (store.settings.continueAfterRestart !== false && this.wentNowhere(t.id, t.turns)) this.left.add(t.id);
+      for (const { heard: _h, heardIn: _i, ...back } of this.unheard(t.id, t.turns)) store.putItem(t.id, back);
+      // The press that made it was the yes to its hello, which it never got to say.
+      if (store.settings.continueAfterRestart !== false && this.helloCut(t.id, t.turns)) hello.add(b.id);
+      // So was the press on Look again. Its row is as it was before, so the person can press it where the bot isn't given it by itself.
+      const at = this.lookCut(t.id, t.turns);
+      if (at?.kind === "botfacts" || at?.kind === "result") {
+        store.putItem(t.id, { ...store.item(t.id, at.id), askedIn: undefined, ...(at.kind === "botfacts" ? { asked: undefined } : {}) } as Item);
+        if (store.settings.continueAfterRestart !== false) look.set(b.id, at.id);
+      }
+    }
+    this.apps.cutAtOnce();
+    this.wakes.cutAtOnce();
     // Group chats as they were: a chat whose group never came to be goes, a group whose lead is gone ends, a started plan has its work.
     this.groups.engineStarted();
     // A plan started before the engine stopped has its work, and messages between bots cut mid-turn are asked or heard again.
     this.plans.engineStarted();
     this.asks.engineStarted();
     // Paused as the engine stopped, and so still: work stays held (bot-pause.ts).
-    this.pause.started();
+    this.pause.started(again);
     for (const task of store.botTasks.filter((x) => x.state === "working")) {
       const t = task.threadId ? store.threads.find((x) => x.id === task.threadId) : undefined;
       // Its session was never made: the engine stopped while its copy was being set up. It goes back in line and starts afresh.
@@ -1293,11 +1465,16 @@ export class Bots {
     clearInterval(this.beating);
     this.beating = setInterval(() => this.backup.lookAll(), 60_000);
     this.beating.unref?.();
+    // Cards about apps as they really are now, before any turn hears of them; nothing is asked of Composio.
+    this.apps.start();
     // Runs cut by the restart are marked, missed ones joined or skipped, and the schedule ticks (bot-wakes.ts).
     this.wakes.start();
+    for (const id of again) this.asks.freesQueue(id);
     for (const b of store.bots) {
       if (b.retired || b.lives) continue;
       // One made and stopped before its first turn stays quiet: a hello costs plan usage, so only the person's press starts it (sayHello).
+      if (hello.has(b.id) && !b.paused && !this.pause.holds(b.id)) this.hello(b);
+      if (look.has(b.id) && !b.paused && !this.pause.holds(b.id)) this.looksAgain(b, look.get(b.id)!);
       this.deliver(b.id, true);
     }
     this.pump();
@@ -1335,10 +1512,15 @@ export class Bots {
     const it = this.store.timeline(b.threadId).find((x) => x.id === p.item);
     const facts = it?.kind === "botfacts" || it?.kind === "result" ? it.facts : undefined;
     if (!it || !facts?.length) throw new Error("There's nothing to look at again there.");
-    if (!this.runtime.wakeBot(b.threadId, { prompt: lookAgainWords(facts), from: { kind: "wake", botId: b.id, why: "hello" } })) throw new Error(this.runtime.net?.now ? "There's no internet. Try again when it's back." : `${b.name} is busy, or waits for you. Try again in a moment.`);
-    this.untold.delete(b.threadId);
-    if (it.kind === "botfacts") this.store.putItem(b.threadId, { ...it, asked: true });
+    if (!this.looksAgain(b, p.item)) throw new Error(this.runtime.net?.now ? "There's no internet. Try again when it's back." : `${b.name} is busy, or waits for you. Try again in a moment.`);
     return null;
+  }
+  /** That one turn, and the turn it is on what it looks at: one the engine went in before the bot could look is given again (start). */
+  private looksAgain(b: Bot, id: string) {
+    const it = this.store.timeline(b.threadId).find((x) => x.id === id);
+    if ((it?.kind !== "botfacts" && it?.kind !== "result") || !it.facts?.length) return false;
+    const askedIn = this.store.thread(b.threadId).turns + 1;
+    return this.runtime.wakeBot(b.threadId, { prompt: lookAgainWords(it.facts), from: { kind: "wake", botId: b.id, why: "hello" }, begins: () => (this.untold.delete(b.threadId), void this.store.putItem(b.threadId, it.kind === "botfacts" ? { ...it, asked: true, askedIn } : { ...it, askedIn })) });
   }
 
   /** bots.stopTask: work in line comes out of it; work going is stopped, and ends as stopped. */
@@ -1450,7 +1632,8 @@ export class Bots {
     const root = t.worktree!.root ?? copy;
     this.landingNow.add(task.id);
     try {
-      const git = (cwd: string, args: string[]) => run("git", [...NO_HOOKS, ...args], { cwd, env: { ...this.env, GIT_TERMINAL_PROMPT: "0" }, input: "", timeout: 120_000, git: "land" });
+      const by = await this.signer(root);
+      const git = (cwd: string, args: string[]) => run("git", [...NO_HOOKS, ...args], { cwd, env: { ...this.env, ...by, GIT_TERMINAL_PROMPT: "0" }, input: "", timeout: 120_000, git: "land" });
       // Asked again before the commit, so a copy that left its branch since the check is left as it was too.
       const left = await this.offBranch(root, t.worktree!.branch);
       if (left) throw new Error(left);
@@ -1560,7 +1743,7 @@ export class Bots {
     const branch = t.worktree!.branch;
     this.landingNow.add(task.id);
     try {
-      const env = { ...this.env, GIT_TERMINAL_PROMPT: "0", GIT_SSH_COMMAND: this.env.GIT_SSH_COMMAND || "ssh -o BatchMode=yes" };
+      const env = { ...this.env, ...(await this.signer(root)), GIT_TERMINAL_PROMPT: "0", GIT_SSH_COMMAND: this.env.GIT_SSH_COMMAND || "ssh -o BatchMode=yes" };
       const git = (args: string[]) => run("git", [...NO_HOOKS, ...args], { cwd: root, env, input: "", timeout: 120_000, git: "land" });
       const left = await this.offBranch(root, branch);
       if (left) throw new Error(left);
@@ -1582,7 +1765,8 @@ export class Bots {
 
   /* The bot's tools (bot-tools.ts), from its own chat only (agent-tools.ts). */
 
-  async call(threadId: string, tool: string, args: Record<string, unknown>): Promise<McpResult> {
+  /** `gone`: whoever called let go of the call. */
+  async call(threadId: string, tool: string, args: Record<string, unknown>, gone?: AbortSignal): Promise<McpResult> {
     const text = (t: string): McpResult => ({ content: [{ type: "text", text: t }] });
     const fail = (t: string): McpResult => ({ content: [{ type: "text", text: t }], isError: true });
     try {
@@ -1669,6 +1853,10 @@ export class Bots {
         case "bot_recall":
         case "bot_answer":
           return this.kit.call(chat, b, tool, args);
+        case "app_find":
+        case "app_use":
+        case "app_connect":
+          return await this.apps.call(chat, b, tool, args, gone);
         case "bot_ask": {
           // `also` was the one more question a card could hold before `more`: a chat opened then still asks with it.
           const also = args.also && typeof args.also === "object" && String((args.also as Record<string, unknown>).question ?? "").trim() ? [args.also] : [];
@@ -1706,7 +1894,7 @@ export class Bots {
     // A turn the bot woke for by itself starts only so much, and never again what the person stopped lately.
     const woke = this.wakes.mayWork(b.threadId, had);
     if (woke) return { content: [{ type: "text", text: woke }], isError: true };
-    if (had) return { content: [{ type: "text", text: `That work is already there, so nothing new started: ${this.line(had)}` }] };
+    if (had) return { content: [{ type: "text", text: `That work is already there, so nothing new started: ${this.line(had)}${isEnd(had.state) ? ` To do it again, call bot_work with a new id, such as ${this.nextKey(b, key)}.` : ""}` }] };
     const going = this.asking.get(`${b.id}:${key}`);
     if (going) return going;
     // One message from another bot starts one piece of work at most, whatever it says.
@@ -1718,6 +1906,14 @@ export class Bots {
       return await ask;
     } finally {
       this.asking.delete(`${b.id}:${key}`);
+    }
+  }
+
+  /** A name for the same work done again, which none of the bot's has yet: a routine asks for its work by one name each time. */
+  private nextKey(b: Bot, key: string) {
+    for (let n = 2; ; n++) {
+      const next = `${key.slice(0, 39 - String(n).length)}-${n}`;
+      if (!this.store.botTasks.some((x) => x.botId === b.id && x.key === next)) return next;
     }
   }
 

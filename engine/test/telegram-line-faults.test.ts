@@ -5,7 +5,7 @@
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, readFileSync, statSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { CustomerChat, TelegramSetup } from "../../contracts/src/index.ts";
 import { CUSTOMER_LINES_MAX } from "../../contracts/src/index.ts";
@@ -152,6 +152,10 @@ test("Lines fit a card whole or not at all, the newest always, and what was left
   assert.deepEqual(fitting(c, ids, 200), { said: ["a".repeat(50), "b".repeat(30), "c".repeat(40)].join("\n"), media: ["photo"], lines: ids, cut: false });
   assert.deepEqual(fitting(c, ids, 75), { said: `…\n${"b".repeat(30)}\n${"c".repeat(40)}`, media: ["photo"], lines: ["l1", "l2", "l3"], cut: true });
   assert.deepEqual(fitting(c, ids, 10), { said: `…\n…${"c".repeat(9)}`, media: [], lines: ["l3"], cut: true });
+  // What a message replies to takes room beside it, and no word of the message itself.
+  const on = { lines: c.lines.map((l) => (l.id === "l3" ? { ...l, about: { text: "p".repeat(30), to: 7 } } : l)) };
+  assert.deepEqual(fitting(on, ids, 75), { said: `…\n${"c".repeat(40)}`, media: [], lines: ["l3"], cut: true, about: [{ text: "p".repeat(30) }] });
+  assert.deepEqual(fitting(on, ["l3"], 60), { said: "c".repeat(40), media: [], lines: ["l3"], cut: false, about: [{ text: "p".repeat(30) }] });
   assert.deepEqual(fitting(c, ["l3"], 10), { said: `…${"c".repeat(9)}`, media: [], lines: ["l3"], cut: true });
 });
 
@@ -688,6 +692,44 @@ test("That a message arrived is saved before anything else is made of it: an ans
     const a = await r.card(b.id, (x) => x.state === "sent" && Boolean(x.trouble));
     assert.deepEqual([saved, a.trouble], [["sent"], "The answer wasn't kept: Liner Code isn't allowed to write in its own folder, so this couldn't be saved."]);
     assert.equal(r.sent().length, 1);
+  } finally {
+    await r.end();
+  }
+});
+
+test("A customer's damaged chat is kept aside when they write again, and goes with the chat; one that can't be opened waits at Telegram and comes back whole", { skip: process.getuid?.() === 0 }, async () => {
+  const r = await rig();
+  try {
+    const b = await r.connected();
+    r.tg.say({ from: "Rina", text: "Is there parking?" });
+    await r.card(b.id, (x) => x.state === "waiting" && x.said === "Is there parking?");
+    const id = `a${r.tg.person("Rina").id}`;
+    const file = join(dirOf(r, b.id), `${id}.json`);
+    // Shut as the engine starts: nobody knows what is in it, so nothing is saved over it.
+    r.crash();
+    const whole = readFileSync(file, "utf8");
+    chmodSync(file, 0o000);
+    r.again();
+    r.tg.say({ from: "Rina", text: "Hello again" });
+    await quiet();
+    await quiet();
+    assert.equal(r.t["kept"].get(b.id)!.get(id), undefined);
+    chmodSync(file, 0o600);
+    assert.equal(readFileSync(file, "utf8"), whole);
+    await until(() => (kept(r, b.id, "Rina")?.lines ?? []).some((l) => l.text === "Hello again"), "what waited came in");
+    assert.deepEqual(kept(r, b.id, "Rina").lines.filter((l) => l.by === "customer").map((l) => l.text), ["Is there parking?", "Hello again"]);
+
+    // Damaged: kept beside, and the chat starts again.
+    r.crash();
+    const cut = readFileSync(file, "utf8").slice(0, -3);
+    writeFileSync(file, cut);
+    r.again();
+    r.tg.say({ from: "Rina", text: "Anyone there?" });
+    await until(() => (kept(r, b.id, "Rina")?.lines ?? []).some((l) => l.text === "Anyone there?"), "their new message is kept");
+    assert.equal(readFileSync(`${file}.broken`, "utf8"), cut);
+    assert.equal(statSync(`${file}.broken`).mode & 0o777, 0o600);
+    r.t["kept"].get(b.id)!.remove(id);
+    assert.deepEqual([existsSync(file), existsSync(`${file}.broken`)], [false, false]);
   } finally {
     await r.end();
   }

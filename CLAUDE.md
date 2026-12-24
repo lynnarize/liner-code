@@ -11,13 +11,14 @@ npm run dev                      # the engine on :7317 and the app on http://loc
 npm run app:dev                  # the Electron window against npm run dev (run both)
 npm run typecheck                # engine, ui and desktop
 npm test                         # engine tests, then desktop tests
-npm run test:steady -w engine    # the engine's tests one file at a time (about 11 minutes): use this before a release
+npm run test:steady -w engine    # the engine's tests one file at a time (half an hour or more): use this before a release
 node --test engine/test/NAME.test.ts     # one test file
 npm run build                    # the UI (vite)
+npm run words                    # English of the app that has no Indonesian yet, with file and line; writes what the build and the engine read of the words
 ```
 
-Under parallel load one timing test can fail ("Stop is decisive…" in `engine/test/antigravity.test.ts`). Run that file
-alone before you blame your change.
+Under parallel load a timing test can fail ("Stop is decisive…" in `engine/test/antigravity.test.ts`, "A new lead hears…"
+in `engine/test/bots-groups-members.test.ts`). Run that file alone before you blame your change.
 
 ## Rules
 
@@ -30,14 +31,17 @@ alone before you blame your change.
   properties (`erasableSyntaxOnly`).
 - **Commit messages** are one plain sentence about what is now true for the person using the app, for example
   `A Reviewer block reads as one, without a question's amber`. Commit or push only when asked.
+- **The app's words stay English in the source**, and the build puts Indonesian over them (`ui/lang`). After you add or change any, run
+  `npm run words`, which lists those without a translation (`ui/lang/id`, glossary beside it), and never compare a word that is shown.
 
 ## Where things live
 
 - `contracts/src` — the types that cross between the engine and the app, and small logic both sides share.
 - `engine/src` — the local engine: `runtime.ts` (the turn loop), `api.ts` (the `/rpc` handlers), `providers/` (one driver
   per agent tool), `store.ts` (what is saved), `server.ts` (the HTTP server on 127.0.0.1).
-- `ui/src/app` — the app (React 19): Code, Liner Design (`design/`) and Liner Security (`security/`).
+- `ui/src/app` — the app (React 19): Code, Liner Design (`design/`) and Liner Security (`security/`). Its Indonesian is in `ui/lang`.
 - Bots — `engine/src/bots.ts` and `engine/src/bot-*.ts`, `ui/src/app/bots/`, and `contracts/src/bots.ts` and `wakes.ts`.
+  Their customers on Telegram are in `engine/src/telegram/`, the apps they use in `engine/src/apps-composio/` (`engine/src/apps.ts` is something else).
 - `desktop/src` — the Electron shell; `desktop/native/mac.mm` is a small Mac addon.
 
 ## Do not touch unless asked
@@ -45,6 +49,7 @@ alone before you blame your change.
 - `ui/src/liner` — a copy of the separate Liner UI library. Change it upstream, then `npm run sync-liner`.
 - The old Routines (`engine/src/routines.ts`) — switched off on purpose behind `ROUTINES_ON` (`contracts/src/index.ts`). Do
   not fix or re-enable them. Bots' routines (`engine/src/bot-wakes.ts`) are separate and live; this rule does not cover them.
+- Group chats of bots (`engine/src/bot-groups.ts`) — switched off on purpose behind `GROUPS_ON`, in the same file.
 - `mac/` — an older Swift shell, kept as it is.
 - The Demo provider and its sample project (`engine/src/providers/demo*.ts`).
 - `CHANGELOG.md` — the website is built from it. Notes for the next release go in `docs/CHANGELOG-next.md`.

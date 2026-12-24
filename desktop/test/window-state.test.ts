@@ -203,8 +203,8 @@ test("a notice shows while a bot's own window is in front, unless it is about th
 });
 
 test("a bot's window asks the app's own only for the few things it has no page for, and its address takes an id and nothing else", () => {
-  for (const c of ["open:th_1", "settings:tools", "settings:projects", "usage", "new-bot", "places", "places-add"]) assert.equal(forMain(c), c);
-  for (const c of ["", "open:", "open:a b", "open-path:/etc", "close-design", "settings:../x", "settings:Tools", "updates", "usage\nopen:x"]) assert.equal(forMain(c), undefined, c);
+  for (const c of ["open:th_1", "settings:tools", "settings:projects", "usage", "new-bot", "edit-bot:b_cove", "places", "places-add"]) assert.equal(forMain(c), c);
+  for (const c of ["", "open:", "open:a b", "open-path:/etc", "close-design", "settings:../x", "settings:Tools", "updates", "usage\nopen:x", "edit-bot:", "edit-bot:../x", "edit-bot:a b", `edit-bot:${"x".repeat(81)}`]) assert.equal(forMain(c), undefined, c);
   assert.ok(isId("bot_cove") && isId("th_mxynfnhteinllo"));
   for (const v of ["", "../x", "a&token=1", "a b", "x".repeat(81)]) assert.equal(isId(v), false, v);
 });

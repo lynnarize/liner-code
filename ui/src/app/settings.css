@@ -14,13 +14,10 @@
   padding: clamp(10px, 4vh, 36px) clamp(10px, 6.67vw, 96px);
   /* The one scrim (app.css --lc-scrim), a dark tint in both looks, as under every dialog. */
   background: var(--lc-scrim);
-  /* A dialog's motion (app.css, .lc-sheet): in over 225ms and out over 160 on the even curve, dim and sheet together. */
-  animation: lc-st-dim var(--lc-sheet-in) var(--lc-ease-even) backwards;
-}
-@keyframes lc-st-dim {
-  from {
-    background: transparent;
-  }
+  /* A dialog's motion (app.css, .lc-sheet): in over 225ms and out over 160 on the even curve, dim and sheet together. By transitions,
+     so a change of mind turns it round from what shows: by keyframes one shut while it came in went to full first, and one opened
+     again while it left blinked to nothing. */
+  transition: background-color var(--lc-sheet-in) var(--lc-ease-even);
 }
 .lc-st-sheet {
   display: grid;
@@ -36,11 +33,16 @@
   box-shadow: var(--lc-float-shadow);
   /* The app's bars under it move the window in the Electron shell; nothing in the sheet does. */
   -webkit-app-region: no-drag;
-  animation: lc-st-rise var(--lc-sheet-in) var(--lc-ease-even) backwards;
+  transition:
+    opacity var(--lc-sheet-in) var(--lc-ease-even),
+    transform var(--lc-sheet-in) var(--lc-ease-even);
 }
-/* A fade and 4px, nothing more. */
-@keyframes lc-st-rise {
-  from {
+/* Where it comes in from: a fade and 4px, nothing more. */
+@starting-style {
+  .lc-st-pop {
+    background-color: transparent;
+  }
+  .lc-st-sheet {
     opacity: 0;
     transform: translateY(4px);
   }
@@ -48,15 +50,12 @@
 /* Shut, it fades out with its dim before it goes (App keeps it, usePresence), and takes no presses meanwhile. */
 .lc-st-pop[data-closing] {
   pointer-events: none;
-  animation: lc-st-undim var(--lc-sheet-out) var(--lc-ease-even) forwards;
+  background-color: transparent;
+  transition-duration: var(--lc-sheet-out);
 }
 .lc-st-pop[data-closing] .lc-st-sheet {
-  animation: lc-sheet-out var(--lc-sheet-out) var(--lc-ease-even) forwards;
-}
-@keyframes lc-st-undim {
-  to {
-    background: transparent;
-  }
+  opacity: 0;
+  transition-duration: var(--lc-sheet-out);
 }
 @media (max-width: 760px) {
   .lc-st-sheet {
@@ -548,13 +547,6 @@ b > .lc-st-code {
   content: "";
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .lc-st-pop,
-  .lc-st-sheet {
-    animation: none;
-  }
-}
-
 /* Settings › Add-ons: a connection's version menu, a removed one's line under them, a run without any, and adding one by hand. */
 .lc-pick.lc-st-ver {
   gap: 3px;
@@ -652,6 +644,10 @@ b > .lc-st-code {
 /* A shade off the paper in the light, so the white Find field and the page stand off it. */
 [data-theme="light"] .lc-st-side {
   background: color-mix(in oklab, var(--l-ink) 3%, var(--lc-paper));
+}
+/* On a canvas of your choosing the list is the left tab's own colour, as in the dark: a white tab was a grey list here. */
+html[data-canvas][data-theme="light"] .lc-st-side {
+  background: var(--lc-ground);
 }
 .lc-sb-find.lc-st-find {
   height: 36px;
@@ -1108,6 +1104,10 @@ b > .lc-st-code {
   white-space: nowrap;
   font-size: 12px;
   color: var(--l-ink-3);
+}
+/* The same words are longer in Indonesian, and the names beside them leave room. */
+.lc-st-fold-v:lang(id) {
+  max-width: 70%;
 }
 .lc-st-fold-in {
   padding: 0 16px 0 28px;

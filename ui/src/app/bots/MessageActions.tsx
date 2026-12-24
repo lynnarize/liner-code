@@ -6,8 +6,9 @@
   The chat has one menu for all its messages (MessageActions, round the timeline), and each message its place (Message). Without
   one round it (a group's chat, which has no replies) a message is drawn plain, with Copy beside it as before.
   Where nothing can be written (the bot moved away, or is paused) there are no buttons, and the menu holds Copy alone.
+  With the keyboard the messages are one stop of Tab's, and ↑ and ↓ go from one to the next (makeStops).
 */
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type HTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { cx } from "@liner/lib/hooks";
 import { toast } from "@liner/components/toast/toast";
 import { REACTIONS_FIRST, REACTIONS_MORE, reactionName, type ReplyTo } from "@contracts";
@@ -16,7 +17,7 @@ import { I } from "../icons";
 import type { Box } from "../menu-place";
 import { askSpot } from "../message-spot.ts";
 import { ContextMenu, copyText, CopyIcon, Row, saidCopied, Sep, Unfold, usePresence, useSteady } from "../ui";
-import { firstWords, firstWordsOf, messageName, stepReaction, trayOver, whoSaid, wordsToCopy, type Said } from "./message-words.ts";
+import { firstWords, firstWordsOf, messageName, stepMessage, stepReaction, stopOf, trayOver, whoSaid, wordsToCopy, type Said } from "./message-words.ts";
 import "./message-actions.css";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
@@ -26,11 +27,59 @@ const FADE = 120;
 type Kind = "react" | "more" | "press";
 /** The menu that is up: whose, which of the three, the words Copy gives and where it hangs. */
 type Open = { it: Said; kind: Kind; words: string; at: { x: number; y: number; under?: Box; row?: Box } };
-type Acts = { threadId: string; name: string; /** Whether the chat can be written in. */ writes: boolean; reply: (it: Said) => void; open: (o: Open | null) => void };
+type Acts = { threadId: string; name: string; /** Whether the chat can be written in. */ writes: boolean; reply: (it: Said) => void; open: (o: Open | null) => void; /** Which message Tab comes to. */ stops: Stops };
 const ActsHere = createContext<Acts | null>(null);
 const OpenNow = createContext<{ id: string; kind: Kind } | null>(null);
 /** The chat's own acts, for a message that draws more than its words (the quote over a reply). */
 export const useMessageActs = () => useContext(ActsHere);
+
+/**
+  The messages on the page and which of them is Tab's. Kept beside React: each message hears only whether it is the one, so a visit
+  redraws the two it concerns and not the whole chat.
+*/
+type Stops = ReturnType<typeof makeStops>;
+function makeStops() {
+  const rows = new Map<string, HTMLElement>();
+  const hear = new Set<() => void>();
+  let last: string | undefined;
+  let now: string | undefined;
+  let due = false;
+  // By where they stand and not by when they came: an earlier part of the chat is drawn after the later one.
+  const ids = () => [...rows].sort(([, a], [, b]) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)).map(([id]) => id);
+  const settle = () => {
+    due = false;
+    const next = stopOf(ids(), last);
+    if (next === now) return;
+    now = next;
+    for (const fn of [...hear]) fn();
+  };
+  /** A chat that opens brings its messages all at once: they are put in order once. */
+  const soon = () => {
+    if (due) return;
+    due = true;
+    queueMicrotask(settle);
+  };
+  return {
+    is: (id: string) => now === id,
+    onChange: (fn: () => void) => (hear.add(fn), () => void hear.delete(fn)),
+    /** A message on the page, and its way out. One that comes while you are elsewhere makes the newest the stop again. */
+    put: (id: string, el: HTMLElement) => {
+      rows.set(id, el);
+      if (last !== undefined && !rows.get(last)?.contains(document.activeElement)) last = undefined;
+      soon();
+      return () => {
+        rows.delete(id);
+        soon();
+      };
+    },
+    visit: (id: string) => ((last = id), settle()),
+    /** The message ↑ or ↓ goes to from this one. */
+    step: (id: string, key: string) => {
+      const to = stepMessage(ids(), id, key);
+      return to === undefined ? undefined : rows.get(to);
+    },
+  };
+}
 
 const react = (threadId: string, it: Said, emoji: string) => void rpc("thread.react", { id: threadId, itemId: it.id, emoji, on: !it.reactions?.includes(emoji) }).catch(fail);
 
@@ -38,7 +87,8 @@ const react = (threadId: string, it: Said, emoji: string) => void rpc("thread.re
 export function MessageActions({ threadId, name, writes, onReply, items, children }: { threadId: string; name: string; writes: boolean; onReply: (it: Said) => void; /** The chat as it is now, so the menu shows what changed while it is up. */ items: readonly { id: string }[]; children: ReactNode }) {
   const [open, setOpen] = useState<Open | null>(null);
   const reply = useSteady(onReply);
-  const acts = useMemo<Acts>(() => ({ threadId, name, writes, reply, open: setOpen }), [threadId, name, writes, reply]);
+  const [stops] = useState(makeStops);
+  const acts = useMemo<Acts>(() => ({ threadId, name, writes, reply, open: setOpen, stops }), [threadId, name, writes, reply, stops]);
   const now = useMemo(() => open && { id: open.it.id, kind: open.kind }, [open]);
   const close = useCallback(() => setOpen(null), []);
   useEffect(close, [threadId]);
@@ -130,6 +180,8 @@ function Placed({ acts, it, className, words, children, ...rest }: { acts: Acts;
   const [over, setOver] = useState(false);
   const [keyed, setKeyed] = useState(false);
   const done = !(it.kind === "text" && it.streaming);
+  useLayoutEffect(() => (done && row.current ? acts.stops.put(it.id, row.current) : undefined), [done, it.id, acts.stops]);
+  const stop = useSyncExternalStore(acts.stops.onChange, () => acts.stops.is(it.id));
   // One message at a time has them: while a menu is up, the one it is of.
   const life = usePresence(acts.writes && done && (open ? open.id === it.id : over || keyed), FADE);
   // Its menu shut and gave the keyboard back to what opened it. React hears no focus that moves while it draws, so it is looked at here,
@@ -146,12 +198,12 @@ function Placed({ acts, it, className, words, children, ...rest }: { acts: Acts;
       className={cx(className, "lc-msg")}
       role="group"
       aria-label={messageName(it, acts.name)}
-      tabIndex={done ? 0 : undefined}
+      tabIndex={done ? (stop ? 0 : -1) : undefined}
       data-marked={it.reactions?.length ? "" : undefined}
       onPointerEnter={(e) => e.pointerType !== "touch" && setOver(true)}
       onPointerLeave={() => setOver(false)}
       // By the keyboard only: a press on the words or in a question's own line is not a visit to the message.
-      onFocus={(e) => setKeyed(byKeys() && !(e.target as HTMLElement).matches("input, textarea"))}
+      onFocus={(e) => (acts.stops.visit(it.id), setKeyed(byKeys() && !(e.target as HTMLElement).matches("input, textarea")))}
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setKeyed(false)}
       onContextMenu={(e: MouseEvent<HTMLDivElement>) => {
         // Words you selected and a field you type in keep the menu they have everywhere.
@@ -162,9 +214,12 @@ function Placed({ acts, it, className, words, children, ...rest }: { acts: Acts;
         const r = saidIn(e.currentTarget).getBoundingClientRect();
         menuAt(r.left, r.bottom + 4, r);
       }}
-      // The keyboard's right-click: Enter on the message itself.
+      // The keyboard's right-click: Enter on the message itself. From there ↑ and ↓ go to its neighbours.
       onKeyDown={(e) => {
-        if (e.key !== "Enter" || e.target !== e.currentTarget) return;
+        if (e.target !== e.currentTarget) return;
+        const to = e.metaKey || e.ctrlKey || e.altKey || e.shiftKey ? undefined : acts.stops.step(it.id, e.key);
+        if (to) return e.preventDefault(), to.focus();
+        if (e.key !== "Enter") return;
         e.preventDefault();
         const r = saidIn(e.currentTarget).getBoundingClientRect();
         menuAt(r.left, r.bottom + 4, r);

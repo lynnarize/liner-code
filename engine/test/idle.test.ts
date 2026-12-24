@@ -6,13 +6,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { networkInterfaces, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ProviderInfo, Thread } from "../../contracts/src/index.ts";
 import { emptyUsage } from "../../contracts/src/index.ts";
+import { internetAddress, onNetworkCards } from "../src/net-address.ts";
 import { providers, Runtime } from "../src/runtime.ts";
 import { ResumeFailed, type OpenOptions, type Provider, type ProviderSession, type TurnSink } from "../src/providers/types.ts";
 import { Store } from "../src/store.ts";
+import { addProject, boot, makeBot, repo } from "./bots-stand-in.ts";
 
 const info = (id: ProviderInfo["id"], resume = true): ProviderInfo => ({ id, label: id, available: true, adapter: true, login: "", models: [{ id: "claude-opus-5-5", label: "Opus", description: "" }], supports: { approvals: true, resume, effort: true, plan: true } });
 const tick = (ms = 10) => new Promise((r) => setTimeout(r, ms));
@@ -104,6 +106,79 @@ test("a session idle past the limit is closed, and its next turn resumes it with
   } finally {
     f.restore();
   }
+});
+
+/** Two turns with the network as it is at each: how many sessions were opened. The idle limit is out of the way. */
+async function twoTurns(first: string | undefined, second: string | undefined, x: Opts = {}) {
+  const f = fake(x);
+  try {
+    const { store, runtime } = setup();
+    runtime.idleMs = 60_000;
+    let at = first;
+    runtime.internetAddress = async () => at;
+    await runtime.send("t", "write the parser");
+    at = second;
+    await runtime.send("t", "now the tests");
+    // And once more with nothing changed since.
+    await runtime.send("t", "and the docs");
+    await runtime.closeThread("t");
+    return { made: f.made, notices: store.timeline("t").filter((i) => i.kind === "notice").length };
+  } finally {
+    f.restore();
+  }
+}
+
+test("After the network changed (a VPN went on), the next turn opens the tool again and resumes, as its connection is gone", async () => {
+  const { made, notices } = await twoTurns("10.0.0.2", "10.8.0.2");
+  assert.equal(made.length, 2, "opened again once, not at every turn after");
+  assert.equal(made[0].closed, true);
+  assert.equal(made[1].o.resume, "sid-1", "resuming the conversation it was in");
+  assert.deepEqual(made.map((m) => m.texts), [["write the parser"], ["now the tests", "and the docs"]], "with no hand-over text");
+  assert.equal(notices, 0, "and nothing to say of it");
+});
+
+test("A session is kept across turns on one network, with none known, and while something of its own still runs", async () => {
+  assert.equal((await twoTurns("10.0.0.2", "10.0.0.2")).made.length, 1);
+  assert.equal((await twoTurns("10.0.0.2", undefined)).made.length, 1, "no way out: nothing better to open");
+  assert.equal((await twoTurns(undefined, "10.0.0.2")).made.length, 1);
+  const { made } = await twoTurns("10.0.0.2", "10.8.0.2", { settled: () => false });
+  assert.equal(made.length, 1, "a dev server it started would end with it");
+  assert.equal(made[0].asked, 1, "asked once for one change");
+  assert.equal((await twoTurns("10.0.0.2", "10.8.0.2", { settled: false })).made.length, 1, "a tool that can't tell");
+});
+
+test("A level that went down while the session before was ending holds for the one opened in its place", async () => {
+  let release!: () => void;
+  const f = fake({ close: () => new Promise<void>((r) => (release = r)) });
+  try {
+    const { store, runtime } = setup([{ access: "full" }]);
+    runtime.idleMs = 60_000;
+    let at = "10.0.0.2";
+    runtime.internetAddress = async () => at;
+    await runtime.send("t", "write the parser");
+    at = "10.8.0.2";
+    const second = runtime.send("t", "now the tests");
+    await until(() => f.made[0].closed, "the one whose connection is gone is ending");
+    store.patchThread("t", { access: "read" });
+    await runtime.accessChanged("t", "full");
+    release();
+    await second;
+    assert.deepEqual(f.made.map((m) => m.o.access), ["full", "read"], "it runs at what the session says");
+    const closing = runtime.closeThread("t");
+    release();
+    await closing;
+  } finally {
+    f.restore();
+  }
+});
+
+test("The network is read without a word sent: this computer's own address, and whether one is on a card of its own", async () => {
+  const at = await internetAddress();
+  if (at !== undefined) assert.match(at, /^\d+\.\d+\.\d+\.\d+$/);
+  assert.equal(onNetworkCards("192.0.2.77"), false, "an address that is gone");
+  assert.equal(onNetworkCards("127.0.0.1"), false, "one with no hardware of its own, as a tunnel's");
+  const card = Object.values(networkInterfaces()).flatMap((x) => x ?? []).find((x) => x.mac !== "00:00:00:00:00:00");
+  if (card) assert.equal(onNetworkCards(card.address, card.address), true);
 });
 
 test("not closed while a turn runs, and closed after it ends", async () => {
@@ -325,9 +400,10 @@ test("archive, delete or quit during an idle close leave nothing live, and wait 
   const f = fake({ close: () => (slow ? new Promise<void>((r) => releases.push(r)) : undefined) });
   try {
     const { runtime } = setup([{}, {}]);
+    // Before either is used: on a busy computer the first sits idle long enough while the second still has its turn.
+    slow = true;
     await runtime.send("t", "first");
     await runtime.send("t2", "first");
-    slow = true;
     await until(() => f.made[0].closed && f.made[1].closed, "both closing for idleness");
     slow = false;
     let closed = false;
@@ -377,6 +453,56 @@ test("a sidekick's session idles out by the same rule, resuming its own saved se
     assert.equal(f.made[sid].closed, false, "with no saved session of its own, it stays");
     store.patchThread("t", { sessions: { "@claude:claude-opus-5-5": "claude:side-1" } });
     await until(() => f.made[sid].closed, "with one, it's closed once idle");
+  } finally {
+    f.restore();
+  }
+});
+
+test("A bot's work that has ended closes its tool soon after, not its chat's, and one you write in comes back where it was and then stays open like any session", async () => {
+  const f = fake();
+  try {
+    const e = boot();
+    e.runtime.idleDoneMs = 150;
+    const p = await addProject(e, await repo());
+    const bot = await makeBot(e, { name: "Pilot" });
+    // Its chat had a turn too, so its tool is up.
+    await e.call("thread.send", { id: bot.threadId, text: "Hello" });
+    await until(() => f.made.length === 1 && !e.runtime.isRunning(bot.threadId), "the chat's turn");
+    for (const x of ["a", "b", "c"]) await e.bots.call(bot.threadId, "bot_work", { id: x, title: `Do ${x}`, brief: `Do the thing ${x} now.`, project: p.id });
+    await until(() => e.store.botTasks.length === 3 && e.store.botTasks.every((x) => x.state === "done"), "all three pieces are done", 20_000);
+    const works = () => f.made.filter((m) => m.texts.some((x) => /Do the thing/.test(x)));
+    await until(() => works().length === 3 && works().every((m) => m.closed), "their tools are closed");
+    assert.equal(f.made[0].closed, false, "the bot's chat waits as long as ever");
+    const id = e.store.botTasks[0].threadId!;
+    const n = f.made.length;
+    await e.call("thread.send", { id, text: "And the readme?" });
+    await until(() => f.made.length === n + 1 && !e.runtime.isRunning(id), "the session answers you");
+    assert.equal(f.made[n].o.resume, "sid-1", "resumed where it was");
+    await tick(400);
+    assert.equal(f.made[n].closed, false, "it is yours now, open as any session you come back to");
+    await e.runtime.shutdown();
+  } finally {
+    f.restore();
+  }
+});
+
+test("A bot's piece that ended while something of its own still runs keeps its tool open until that is over", async () => {
+  let busy = true;
+  const f = fake({ settled: () => !busy });
+  try {
+    const e = boot();
+    e.runtime.idleDoneMs = 60;
+    const p = await addProject(e, await repo());
+    const bot = await makeBot(e, { name: "Pilot" });
+    await e.bots.call(bot.threadId, "bot_work", { id: "a", title: "Do a", brief: "Do the thing a now.", project: p.id });
+    await until(() => e.store.botTasks[0]?.state === "done", "it is done", 20_000);
+    const work = f.made.find((m) => m.texts.some((x) => /Do the thing/.test(x)))!;
+    await until(() => work.asked > 0, "its tool was asked");
+    await tick(60);
+    assert.equal(work.closed, false);
+    busy = false;
+    await until(() => work.closed, "closed once it can be, looked at again after the same short time");
+    await e.runtime.shutdown();
   } finally {
     f.restore();
   }

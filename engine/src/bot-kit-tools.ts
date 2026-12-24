@@ -5,6 +5,7 @@
 */
 import type { Bot, BotDefaults } from "../../contracts/src/bots.ts";
 import { maySuggest } from "../../contracts/src/bots.ts";
+import { APP_TOOL_NAMES } from "./bot-app-tools.ts";
 import type { ToolDef } from "./liner-tools.ts";
 
 export const KIT_TOOL_NAMES = ["bot_skill", "bot_suggest", "bot_file", "bot_recall", "bot_answer"];
@@ -15,9 +16,9 @@ export const KIT_TOOL_NAMES = ["bot_skill", "bot_suggest", "bot_file", "bot_reca
   is refused as well, whatever was offered.
 */
 export const LESS_ENV = "LINER_BOT_LESS";
-/** Which those are. A bot that may suggest new ones is offered what the main bot is, but for the two that are the main bot's alone. */
-export function lessFor(b: Pick<Bot, "main" | "suggests" | "looksUp" | "skillOffers" | "telegram" | "telegramAsk">, d: Pick<BotDefaults, "message"> | undefined): string[] {
-  return [...(b.main ? [] : ["bot_name", "bot_projects"]), ...(maySuggest(b) ? [] : ["bot_propose"]), ...(b.looksUp === false ? ["bot_recall"] : []), ...(b.skillOffers === false ? ["bot_suggest"] : []), ...(b.telegram || b.telegramAsk ? [] : ["bot_answer"]), ...(d?.message === "none" ? ["bot_message"] : [])];
+/** Which those are. A bot that may suggest new ones is offered what the main bot is, but for the two that are the main bot's alone. `apps`: bots here have apps to use at all. */
+export function lessFor(b: Pick<Bot, "main" | "suggests" | "looksUp" | "skillOffers" | "telegram" | "telegramAsk">, d: Pick<BotDefaults, "message"> | undefined, apps = false): string[] {
+  return [...(apps ? [] : APP_TOOL_NAMES), ...(b.main ? [] : ["bot_name", "bot_projects"]), ...(maySuggest(b) ? [] : ["bot_propose"]), ...(b.looksUp === false ? ["bot_recall"] : []), ...(b.skillOffers === false ? ["bot_suggest"] : []), ...(b.telegram || b.telegramAsk ? [] : ["bot_answer"]), ...(d?.message === "none" ? ["bot_message"] : [])];
 }
 
 export const KIT_TOOLS: ToolDef[] = [

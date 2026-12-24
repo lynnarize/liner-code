@@ -9,11 +9,11 @@ import { contextBridge, ipcRenderer } from "electron";
 
 type Lights = { x: number; y: number };
 type WindowState = { maximized: boolean; fullScreen: boolean; focused: boolean };
-type Boot = { base: string; token: string; machine: string; user: string; platform: string; lights: Lights; clear: boolean };
+type Boot = { base: string; token: string; machine: string; user: string; first: boolean; language: string; platform: string; lights: Lights; clear: boolean };
 
 const boot = ipcRenderer.sendSync("liner:boot") as Boot;
 
-contextBridge.exposeInMainWorld("__LINER__", { base: boot.base, token: boot.token, machine: boot.machine, user: boot.user });
+contextBridge.exposeInMainWorld("__LINER__", { base: boot.base, token: boot.token, machine: boot.machine, user: boot.user, language: boot.language, first: boot.first });
 const callBy = (channel: "liner" | "liner:page") => async (method: string, params?: Record<string, unknown>) => {
   const r = (await ipcRenderer.invoke(channel, method, params ?? {})) as { ok: boolean; value: unknown };
   if (!r.ok) throw new Error(String(r.value));

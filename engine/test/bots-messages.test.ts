@@ -209,6 +209,88 @@ test("At twenty messages it stops until Go on, counted in the chat it began in: 
   }
 });
 
+test("As the count stops what bots say to each other the person is told once, on the chat it began in, and not again while it stays stopped", async () => {
+  const { f, e, events, cove, keel, gull } = await rig(async ({ who, text, sink, call }) => {
+    if (who === "Cove" && text.startsWith("Ask")) await call("bot_message", { to: "Keel", message: "Which tests are slow?" });
+    if (who === "Keel" && WROTE.test(text)) await call("bot_message", { to: "Gull", message: "Do you know which are slow?" });
+    sink.text("OK.");
+  });
+  const told = () => events.flatMap((x) => (x.type === "notify" && x.kind === "waiting" ? [[x.threadId, x.title, x.body]] : []));
+  try {
+    e.store.setSettings({ botDefaults: { askOnce: false, pauseAfter: 10 } });
+    const was = e.runtime.onPersonSpoke!;
+    e.runtime.onPersonSpoke = (id) => (was(id), id === cove.threadId && void e.store.putTalk({ botId: cove.id, between: 8 }));
+    await write(e, cove, "Ask Keel");
+    await until(() => talk(e, cove).heldBy === "count" && [cove, keel, gull].every((b) => idle(e, b.threadId)), "the tenth message, Keel's to Gull, held it");
+    assert.deepEqual(told(), [[cove.threadId, "Cove needs you", "Stopped after 10 messages between bots. Go on when you're ready."]]);
+    e.runtime.onPersonSpoke = was;
+    await write(e, cove, "Ask Keel for something else, then");
+    await until(() => idle(e, cove.threadId), "Cove answered the person");
+    e.bots.asks.between(cove.id, 1);
+    await tick(60);
+    assert.equal(told().length, 1);
+  } finally {
+    f.restore();
+  }
+});
+
+for (const [when, does] of [
+  ["used a tool and said nothing", { tool: true }],
+  ["said what it would look at, then used a tool", { tool: true, says: true }],
+] as const)
+  test(`A bot whose plan runs out as it answers another, after it ${when}, is asked again once it has usage, and its answer is heard once`, async () => {
+    let out = true;
+    const { f, e, cove, keel } = await rig(async ({ who, text, sink, call }) => {
+      if (who === "Cove" && text.startsWith("Ask")) return void (await call("bot_message", { to: "Keel", message: "Are the tests green?" }), sink.text("Asked."));
+      if (who === "Keel" && WROTE.test(text) && out) {
+        if ("says" in does) sink.text("I'll look at my work first.");
+        sink.tool({ key: "s", tool: "bot_status", toolKind: "other", title: "Read its status", status: "done" } as never);
+        return sink.limited("You've hit your limit", Date.now() + 3_600_000);
+      }
+      sink.text(who === "Keel" ? "All green." : "OK.");
+    });
+    try {
+      await write(e, cove, "Ask Keel");
+      await until(() => e.store.thread(keel.threadId).status === "limited" && idle(e, keel.threadId), "Keel ran out of plan");
+      await tick(60);
+      assert.deepEqual([asks(e)[0].state, asks(e)[0].why, asks(e)[0].answer], ["waiting", undefined, undefined]);
+      out = false;
+      e.store.patchThread(keel.threadId, { limit: { message: "Out", until: Date.now() - 6 * 60_000, provider: "claude" } });
+      e.bots.freeLimits(Date.now());
+      await until(() => Boolean(asks(e)[0].heard) && idle(e, cove.threadId), "answered and heard");
+      assert.equal(asks(e)[0].answer, "All green.");
+      assert.equal(f.texts.filter((x) => ANSWERED.test(x.text)).length, 1);
+    } finally {
+      f.restore();
+    }
+  });
+
+test("A bot whose plan runs out as it hears what its own answer waits for, after a step, hears it again and still answers", async () => {
+  let out = true;
+  const { f, e, cove, keel } = await rig(async ({ who, text, sink, call }) => {
+    if (who === "Cove" && text.startsWith("Ask")) return void (await call("bot_message", { to: "Keel", message: "Are the tests green?" }), sink.text("Asked."));
+    if (who === "Keel" && WROTE.test(text)) return void (await call("bot_message", { to: "Gull", message: "Did you see them pass?" }), sink.text("Asking Gull."));
+    if (who === "Keel" && ANSWERED.test(text) && out) {
+      sink.tool({ key: "s", tool: "bot_status", toolKind: "other", title: "Read its status", status: "done" } as never);
+      return sink.limited("You've hit your limit", Date.now() + 3_600_000);
+    }
+    sink.text(who === "Keel" ? "All green, says Gull." : "OK.");
+  });
+  try {
+    await write(e, cove, "Ask Keel");
+    await until(() => e.store.thread(keel.threadId).status === "limited" && idle(e, keel.threadId), "Keel ran out of plan as it heard Gull");
+    await tick(60);
+    assert.deepEqual([asks(e)[0].state, asks(e)[1].heard], ["relaying", undefined]);
+    out = false;
+    e.store.patchThread(keel.threadId, { limit: { message: "Out", until: Date.now() - 6 * 60_000, provider: "claude" } });
+    e.bots.freeLimits(Date.now());
+    await until(() => Boolean(asks(e)[0].heard) && idle(e, cove.threadId), "answered and heard");
+    assert.equal(asks(e)[0].answer, "All green, says Gull.");
+  } finally {
+    f.restore();
+  }
+});
+
 test("Stop cuts the turn that answers and holds the message, a message of yours waiting there still goes, and Go on asks it once more", async () => {
   const gates = new Gates();
   let answers = 0;
@@ -530,3 +612,63 @@ test("The words of a message say who wrote it, fence it as that bot's, and give 
   assert.match(w, /this chain has no hand-ons left/);
   assert.match(messagePrompt({ text: "x", hop: 1 }, { from: "Cove", again: true }), /ended with no words, so you are asked once more/);
 });
+
+const BOTH = /messages you sent together/;
+for (const [state, why] of [
+  ["waits on the person", "waits for the person's answer to a question of its own"],
+  ["is out of plan", "is out of plan"],
+  ["runs out of plan as it answers", "is out of plan"],
+  ["is out of plan with its own work for the answer still going", "is out of plan"],
+] as const)
+  test(`An answer that is back is heard at once while the other bot asked ${state}, and that one's is heard on its own when it comes`, async () => {
+    const until1 = Date.now() + 5 * 24 * 60 * 60_000;
+    const early = /as it answers/.test(state);
+    const works = /own work/.test(state);
+    let out = false;
+    const gates = new Gates();
+    const { f, e, cove, gull, p } = await rig(async ({ who, text, sink, signal, call }) => {
+      if (who === "Cove" && text.startsWith("Ask")) return void (await call("bot_message", { to: "Keel", message: "Free?" }), await call("bot_message", { to: "Gull", message: "Free?" }), sink.text("Asked."));
+      if (who === "Gull" && /colour/.test(text) && !/Red/.test(text)) return void (await call("bot_ask", { question: "Which colour?", options: ["Red", "Blue"] }));
+      if (who === "Gull" && works && WROTE.test(text)) return void (await call("bot_work", { id: "look", title: "Look", brief: "Look whether it is free.", project: p.id }), sink.text("I look."));
+      if (who === "" && works) await gates.wait(signal);
+      if (who === "Keel" && works) await until(() => out, "Gull to be out of plan");
+      if (who === "Gull" && out) return sink.limited("You've hit your limit", until1);
+      sink.text(who === "Gull" ? "Gull is free." : "Yes.");
+    });
+    try {
+      const ofGull = () => e.store.thread(gull.threadId);
+      if (/waits/.test(state)) await write(e, gull, "Ask me the colour");
+      else if (early) out = true;
+      else if (!works) out = (await write(e, gull, "Hello"), await until(() => ofGull().turns === 1 && idle(e, gull.threadId), "Gull's hello"), true);
+      if (/waits/.test(state)) await until(() => ofGull().status === "waiting", "Gull asks the person");
+      if (!early && out) await write(e, gull, "And now?");
+      if (!early && out) await until(() => ofGull().status === "limited", "Gull is out of plan");
+      await write(e, cove, "Ask both");
+      if (works) {
+        await until(() => asks(e)[1]?.state === "relaying" && idle(e, gull.threadId), "Gull works on its answer");
+        out = true;
+        await write(e, gull, "And now?");
+      }
+      await until(() => f.texts.some((x) => BOTH.test(x.text)) && idle(e, cove.threadId), "Cove to hear Keel's answer");
+      const first = f.texts.find((x) => BOTH.test(x.text))!.text;
+      assert.match(first, /1 of the 2 messages you sent together is back: Keel answered; /);
+      assert.ok(first.includes(`Gull ${why}, so its answer comes later.)`), first.slice(0, 300));
+      assert.deepEqual(asks(e).map((a) => Boolean(a.heard)), [true, false]);
+      // What held Gull passes: its answer comes on its own.
+      out = false;
+      const card = e.store.timeline(gull.threadId).find((x) => x.kind === "question");
+      if (card) e.runtime.answerQuestion(gull.threadId, card.id, { "Which colour?": "Red" });
+      else {
+        e.store.patchThread(gull.threadId, { status: "idle", limit: undefined });
+        for (let i = 0; i < 3; i++) gates.open();
+        e.bots.deliver(gull.id);
+      }
+      await until(() => asks(e).every((a) => a.state === "answered" && a.heard) && idle(e, cove.threadId), "Gull's answer to be heard");
+      const heard = f.texts.filter((x) => ANSWERED.test(x.text)).map((x) => x.text);
+      assert.equal(heard.length, 2);
+      assert.match(heard[1], /Gull answered your message/);
+      assert.doesNotMatch(heard[1], /Keel/);
+    } finally {
+      f.restore();
+    }
+  });

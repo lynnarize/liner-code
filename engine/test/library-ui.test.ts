@@ -9,8 +9,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import type { LibraryItem } from "../../contracts/src/library.ts";
-import { actionsOf, changeAt, changeWords, CHANGE_GRACE, csvRows, extWords, framed, freshCount, goesWords, headWords, ideasShown, MOST_FRAMES, newWords, nothingWords, partTabs, pick, plateWords, projectsWith, rowSub, split, stateOf, toolsShown, wantsShot, whenWords } from "../../ui/src/app/library-ui.ts";
+import type { LibraryContent, LibraryItem } from "../../contracts/src/library.ts";
+import { actionsOf, changeAt, changeWords, CHANGE_GRACE, csvRows, extWords, framed, freshCount, goesWords, headWords, ideasShown, MOST_FRAMES, newWords, nothingWords, partTabs, pick, plateWords, projectsWith, rowSub, split, stageSays, stateOf, toolsShown, wantsShot, whenWords } from "../../ui/src/app/library-ui.ts";
 
 const app = (path: string) => readFileSync(new URL(`../../ui/src/app/${path}`, import.meta.url), "utf8");
 const item = (o: Partial<LibraryItem> & { id: string }): LibraryItem => ({ kind: "document", name: o.id, projectId: "p1", at: 0, ...o });
@@ -216,6 +216,20 @@ test("Escape in the run ask puts the ask away and leaves the focus on Start, and
   assert.ok(ask > 0, "Escape in the ask goes back to the list");
   assert.match(key.slice(ask), /^if \(at\?\.closest\("\.lc-lib-ask"\)\) \{\s*e\.preventDefault\(\);\s*setAsked\(null\);\s*requestAnimationFrame\(\(\) => document\.querySelector<HTMLElement>\('\.lc-lib-act\[data-act="start"\]'\)\?\.focus\(\)\);\s*return;\s*\}/);
   assert.match(page, /className="lc-btn lc-lib-act" data-act=\{a\}/);
+});
+
+test("A picture or a page too big to show says so where it would stand, with Open beside it", () => {
+  const why = "That file is over 10 MB, too big to show.";
+  assert.equal(stageSays("picture", undefined, why), why);
+  assert.equal(stageSays("page", undefined, "That page is over 2 MB, too big to show."), "That page is over 2 MB, too big to show.");
+  assert.equal(stageSays("document", undefined, "That file isn't there any more."), "That file isn't there any more.");
+  assert.equal(stageSays("picture", undefined, undefined), undefined, "nothing is said while it is read");
+  const c: LibraryContent = { kind: "data", mime: "image/png", data: "" };
+  assert.equal(stageSays("picture", c, why), undefined, "the version before it still shows");
+  assert.equal(stageSays("app", undefined, why), undefined, "an app has its own drawing");
+  const page = app("LibraryPage.tsx");
+  assert.match(page, /\(e: unknown\) => live && setBad\(\{ key, why: e instanceof Error \? e\.message : String\(e\) \}\)/, "the engine's words are thrown away");
+  assert.match(page, /const says = stageSays\(t\.kind, c, why\);[\s\S]{0,120}if \(says\)[\s\S]{0,120}<p>\{says\}<\/p>\s*\{actionsOf\(t\)\.includes\("open"\) && \([\s\S]{0,140}onClick=\{\(\) => act\("open"\)\}/);
 });
 
 test("The Library holds what agents made and the add-ons, each with how many, and every old way to Add-ons opens that half", () => {

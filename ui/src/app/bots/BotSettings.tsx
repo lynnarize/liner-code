@@ -15,7 +15,7 @@ import { I } from "../icons";
 import { BotFace } from "./Face";
 import { RoutinesCard, WakeLimits } from "./BotRoutines";
 import { ComputerCard } from "./Places";
-import { homeWords, livesLine, serverName } from "./server-words";
+import { homeWords, lockedLine, serverName } from "./server-words";
 import { botWeek, tokenWords } from "./wake-words";
 import { jobLine } from "./words";
 import { About } from "./settings/About";
@@ -26,6 +26,7 @@ import { ShareCopy } from "./settings/ShareCopy";
 import { Skills } from "./settings/Skills";
 import { Telegram } from "./settings/Telegram";
 import { Tools, useConnections, useKeys } from "./settings/Tools";
+import { appsLine } from "./apps/app-words";
 import { knowledgeLine, plural, skillsLine } from "./settings/kit-words";
 import { Connect } from "./telegram/Connect";
 import { onBotPart, takePart, type BotPart } from "./telegram/open-part";
@@ -133,7 +134,7 @@ export function BotSettings({ bot, onBack, onClose }: { bot: Bot; onBack: () => 
         {bot.lives && (
           <p className="lc-bs-note" role="note">
             <I.server size={14} />
-            <span>{livesLine(bot.name, bot.lives)}. Change its settings there.</span>
+            <span>{lockedLine(bot.name, bot.lives)}</span>
           </p>
         )}
         {part ? (
@@ -184,6 +185,7 @@ function Index({ bot, kit, onOpen, onShare }: { bot: Bot; kit: Kit; onOpen: (p: 
   const routines = useEngine((s) => s.botRoutines);
   const server = useEngine((s) => serverName(s));
   const all = useConnections();
+  const apps = useEngine((s) => s.apps);
   const mine = routines.filter((r) => r.botId === bot.id);
   const on = mine.filter((r) => r.on);
   const off = bot.connectionsOff ?? [];
@@ -204,7 +206,7 @@ function Index({ bot, kit, onOpen, onShare }: { bot: Bot; kit: Kit; onOpen: (p: 
       <nav className="lc-bs-card" aria-label="What it may use">
         {/* One that lives elsewhere is connected, and answers, there. */}
         {!bot.lives && <SettingRow part="telegram" icon={<TelegramMark size={16} />} name="Telegram" line={telegramLine(bot.telegram)} onOpen={() => onOpen("telegram")} dialog={!bot.telegram} />}
-        {row("tools", <I.tool size={16} />, [has.length > 2 ? plural(has.length, "connection") : has.join(", "), keys ? plural(keys, "key") : "", BOT_LIMITS[bot.limit].name].filter(Boolean).join(" · "))}
+        {row("tools", <I.tool size={16} />, [bot.lives ? "" : appsLine(apps, bot.id), has.length > 2 ? plural(has.length, "add-on") : has.join(", "), keys ? plural(keys, "key") : "", BOT_LIMITS[bot.limit].name].filter(Boolean).join(" · "))}
         {row("routines", <I.clock size={16} />, on.length ? (on.length > 2 ? `${on.length} on` : on.map((r) => r.title).join(", ")) : mine.length ? `${mine.length} off` : "None yet")}
         {row("home", bot.lives || server ? <I.server size={16} /> : <I.laptop size={16} />, homeWords(bot.lives, server))}
         {row("limits", <I.speed size={16} />, `${tokenWords(week.used)} of ${tokenWords(week.cap)} this week`)}

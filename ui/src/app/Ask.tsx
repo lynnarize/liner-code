@@ -18,6 +18,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import { PR_TEST_TOOL, type Access, type ApprovalGrant, type ApprovalWhy, type Bot, type GrantKind, type Item, type Thread } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine, useItemsWhere } from "./engine";
+import { tr } from "./lang.ts";
 import { I } from "./icons";
 import { accessOf, agentOf } from "./model";
 import { ACCESS_ICONS } from "./access-icons";
@@ -274,7 +275,7 @@ function whyLine(w: ApprovalWhy, level: string): ReactNode {
   return (
     <>
       {level} asks because{" "}
-      {w.text.split(/(\s+)/).map((x, i) => (/[~/.]\S/.test(x) ? <b key={i}>{os.tilde(x)}</b> : x))}
+      {tr(w.text).split(/(\s+)/).map((x, i) => (/[~/.]\S/.test(x) ? <b key={i}>{os.tilde(x)}</b> : x))}
     </>
   );
 }
@@ -339,7 +340,7 @@ export function Rules({ threadId, back, onBack }: { threadId: string; back: stri
   const [rules, setRules] = useState<{ grants: ApprovalGrant[]; turn: boolean } | null>(null);
   const load = () => void rpc("approval.rules", { threadId }).then(setRules, fail);
   useLayoutEffect(load, [threadId]);
-  const forget = (kind: GrantKind | "turn", label: string) => void rpc("approval.forget", { threadId, kind, label }).then(load, fail);
+  const forget = (kind: GrantKind | "turn", label: string) => void rpc("approval.forget", { threadId, kind, label }).catch(fail).then(load);
   const none = rules && !rules.grants.length && !rules.turn;
   return (
     <>

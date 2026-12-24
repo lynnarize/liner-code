@@ -14,6 +14,7 @@ The app as built also contains the software below, each under its own terms.
 | [Inter](https://github.com/rsms/inter) (via Fontsource) | 5.x | SIL Open Font License 1.1 | Text in the app |
 | [Phosphor Icons](https://github.com/phosphor-icons/react) (@phosphor-icons/react) | 2.1.10 | MIT, © 2023 Phosphor Icons | Every icon in the app, set in `ui/src/app/icons.tsx` and Liner Design's tool row |
 | [Lobe Icons](https://github.com/lobehub/lobe-icons) (@lobehub/icons-static-svg) | 1.101.0 | MIT, © LobeHub | The drawings of the makers' and tools' logos, one colour, in `ui/src/app/brands.ts`, and their colours in `ui/src/app/colour-logos.tsx` |
+| [gilbarbara/logos](https://github.com/gilbarbara/logos), [Simple Icons](https://github.com/simple-icons/simple-icons) | – | CC0 1.0 | The logos of apps a bot may use, in `ui/src/app/bots/apps/AppLogo.tsx`: Gmail, Slack, Figma and Trello from the first, HubSpot, Linear and Stripe from the second. Notion's there is Lobe Icons', and Google Drive's, Outlook's, Excel's, Teams', Discord's, Dropbox's, LinkedIn's, Instagram's and YouTube's are Phosphor's |
 | [OpenCode](https://github.com/anomalyco/opencode) | – | MIT, © 2025 opencode | The OpenCode Zen and OpenCode Go marks in `ui/src/app/brands.ts`, drawn from OpenCode's own. Its licence is below |
 
 DeepSeek Harness plugins run under a loader, a set of design tokens and a host shaped after
@@ -27,8 +28,15 @@ descriptions, follow its `packages/core/tools` and `packages/web` packages.
 Its licence is below.
 
 The source-control and tracker marks in `ui/src/app/scm-icons.tsx` (except Azure DevOps's, from
-[selfhst/icons](https://github.com/selfhst/icons), CC BY 4.0) and the app pictures in `ui/src/app/assets/apps` come from
-[T3 Code](https://github.com/pingdotgg/t3code) (MIT, © 2026 T3 Tools Inc.). Its licence is below.
+[selfhst/icons](https://github.com/selfhst/icons), CC BY 4.0), Jira's mark in `ui/src/app/bots/apps/AppLogo.tsx` and the app pictures in `ui/src/app/assets/apps` come from
+[T3 Code](https://github.com/pingdotgg/t3code) (MIT, © 2026 T3 Tools Inc.). So does the guard in `desktop/src/gpu.ts` that keeps the app
+up when the graphics process keeps falling (its `apps/desktop/src/app/DesktopPreReadyPlatform.ts`). Its licence is below.
+How `engine/src/net-address.ts` reads the address this computer reaches the internet from, and tells a connection that went with
+its network, comes from its `packages/shared/src/HostProcess.ts` and `apps/server/src/orchestration-v2/ProviderSessionManager.ts`.
+How many ticks a long session's prompts share (`ui/src/app/prompt-at.ts`) and how a kept date formatter follows the computer's time
+zone (`ui/src/app/when.ts`) are adapted from its `apps/web/src/components/chat/MessagesTimeline.logic.ts` and `apps/web/src/timestampFormat.ts`.
+The list of characters that show as nothing (`engine/src/plain-words.ts`, `ui/src/app/bots/telegram/customer-words.ts`) follows its
+`packages/shared/src/promptLinks.ts`.
 
 ## Names of other products
 
@@ -36,6 +44,8 @@ Claude, Claude Code, Codex, OpenAI, Gemini, Grok, DeepSeek, Qwen, Kimi, GLM, Min
 OpenCode, Hermes and the other tool and model names and logos in the app are trademarks of their
 owners. Liner Code shows them only to say which tool or model does the work, and it isn't made,
 endorsed or supported by any of them.
+The names and logos of the apps a bot may use (Gmail, Slack, Notion and others) are trademarks of their owners too, shown
+only to say which app is meant.
 
 ## DeepSeek Harness's licence
 

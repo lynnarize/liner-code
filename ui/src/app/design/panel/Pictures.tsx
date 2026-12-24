@@ -14,7 +14,7 @@ import type { PictureChange, PictureInfo } from "@contracts";
 import { bridge } from "../../bridge";
 import * as os from "../../os";
 import { I, ModelMark, StateMark } from "../../icons";
-import { ago, duration } from "../../model";
+import { agoSaid, duration } from "../../model";
 import { PaneButton, PaneNote, PaneRow, PaneRowIn, PaneTool } from "../../Pane";
 import { D, insert } from "../Rail";
 import { useLean } from "../lean";
@@ -34,10 +34,7 @@ const CHANGES: { how: PictureChange; title: string; cant: string; note?: string 
 const HOW: Record<PictureChange, string> = { cutout: "Cut out", extend: "Extended", sharpen: "Sharpened", recolour: "Recoloured", set: "Set" };
 
 /** When, said plainly: "just now", "5m ago", "Mon", "Dec 3". */
-const when = (at: number) => {
-  const a = ago(at);
-  return a === "now" ? "just now" : /^\d+[mh]$/.test(a) ? `${a} ago` : a;
-};
+const when = (at: number) => agoSaid(at);
 
 /** What a tile says in its corner: its kind, what was done to it, or whose it is. */
 function kindOf(p: PictureInfo) {

@@ -9,11 +9,15 @@ import type { Device, Thread } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { onStream, rpc } from "./engine";
 import { I } from "./icons";
+import { tr } from "./lang.ts";
 import { PanelHead, Pop, Row, Sep } from "./ui";
 import { SurfaceNote } from "./Surfaces";
 import { SendBox } from "./Composer";
 import { Over, PANE_PICK, PANE_TOOL, PaneButton, PaneDrawer, PaneHead, PaneTool } from "./Pane";
 import { textRead, wordWrite } from "./kept.ts";
+
+/** How a simulator stands, by the word Apple's tool has for it. */
+const STATE_SAID: Record<string, string> = { Booted: "Booted", Booting: "Booting", Shutdown: "Shutdown", "Shutting Down": "Shutting Down", Creating: "Creating" };
 
 export function DeviceSurface({ thread, agentName, visible }: { thread: Thread; agentName: string; visible: boolean }) {
   const [list, setList] = useState<{ devices: Device[]; ready: boolean; detail?: string } | null>(null);
@@ -164,7 +168,7 @@ export function DeviceSurface({ thread, agentName, visible }: { thread: Thread; 
       <>
         <PaneHead />
         <SurfaceNote icon={<I.device size={20} />} title="The Device surface needs Xcode">
-          {list.detail ?? "Install Xcode from the App Store, then open it once so it finishes setting up."}
+          {tr(list.detail) ?? "Install Xcode from the App Store, then open it once so it finishes setting up."}
         </SurfaceNote>
       </>
     );
@@ -192,7 +196,7 @@ export function DeviceSurface({ thread, agentName, visible }: { thread: Thread; 
             trigger={
               <>
                 {dev?.name ?? "Pick a simulator"}
-                {dev && <span className="lc-dev-state" data-on={booted || undefined}>{booted ? "Booted" : dev.state}</span>}
+                {dev && <span className="lc-dev-state" data-on={booted || undefined}>{STATE_SAID[dev.state] ?? dev.state}</span>}
                 <I.chevD size={12} />
               </>
             }

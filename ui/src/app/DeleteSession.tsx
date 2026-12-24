@@ -38,7 +38,7 @@ export function DeleteSession({ thread, onClose, onGone }: { thread: Thread; onC
       onClose={onClose}
       onConfirm={(done) => {
         void rpc("thread.remove", { id: thread.id })
-          .then((r) => (onGone?.(), toast(`Deleted ${thread.title || "the session"}`, r?.kept ? { description: `Its worktree is kept: ${r.kept}` } : undefined)))
+          .then((r) => (onGone?.(), toast(thread.title ? `Deleted ${thread.title}` : "Deleted the session", r?.kept ? { description: `Its worktree is kept: ${r.kept}` } : undefined)))
           .catch(fail);
         done();
       }}

@@ -2,17 +2,20 @@
   A bot's wait a local command ends (bot-wakes.ts, bot_wait, and server.ts POST /wake/<id>): its key file (0600) and script
   (0700) in a folder only the person's (0700), a row in the chat with the command; the route takes only the wait's own key, at
   most a few kilobytes, wakes it once and refuses past thirty an hour; the script really posts with curl; a wait runs out,
-  is dropped, or goes with its bot. Claude Code is faked. Run with `node --test engine/test/bots-wakes-waits.test.ts`.
+  is dropped, or goes with its bot; one whose command ran while Liner Code was closed wakes the bot as it opens; one turn that failed
+  isn't the end of it. Claude Code is faked. Run with `node --test engine/test/bots-wakes-waits.test.ts`.
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { BotWait } from "../../contracts/src/index.ts";
 import { WAKE_WAITS_AN_HOUR } from "../../contracts/src/index.ts";
 import { startServer } from "../src/server.ts";
-import { until } from "./bots-stand-in.ts";
+import { Vault } from "../src/vault.ts";
+import { boot, tick, until } from "./bots-stand-in.ts";
 import { addRoutine, DAY, MIN, rig, WAIT, wakesSent, type Rig, said } from "./bots-wakes-rig.ts";
 
 const mode = (p: string) => statSync(p).mode & 0o777;
@@ -130,6 +133,99 @@ test("A wait's words that start with @ arrive as those words, never as a file cu
     assert.equal(r.e.store.botWaits.find((x) => x.id === wait.id)!.said, "@/etc/hosts");
   } finally {
     server.close();
+    r.f.restore();
+  }
+});
+
+/** Runs a wait's command as the person would, with words to pass along. */
+const runCommand = (r: Rig, w: BotWait, ...words: string[]) => new Promise<{ code: number; stderr: string }>((done) => execFile("sh", [join(r.e.home, "wakes", `${w.id}.sh`), ...words], { env: { PATH: "/usr/bin:/bin" } }, (err, _o, stderr) => done({ code: err ? 1 : 0, stderr })));
+
+test("A build that ends while Liner Code is closed wakes the bot once it opens, with what the command said, and nothing is left behind", async () => {
+  const r = await rig(async (_t, sink) => sink.text("Seen."));
+  try {
+    const { server } = await serve(r);
+    const { wait } = await setWait(r);
+    const { wait: noPort } = await setWait(r, { for: "the tests" });
+    r.e.bots.wakes.writePort(server.port);
+    server.close();
+    const dir = join(r.e.home, "wakes");
+    const closed = await runCommand(r, wait, `exit 1 ${"é".repeat(3000)}`);
+    assert.deepEqual([closed.code, closed.stderr], [0, "Liner Code isn't running, so the bot wakes when it opens again.\n"]);
+    assert.equal(mode(join(dir, `${wait.id}.said`)), 0o600, "only the person's to read");
+    assert.ok(statSync(join(dir, `${wait.id}.said`)).size <= 4096);
+    rmSync(join(dir, "port"));
+    await runCommand(r, noPort, "all green");
+    // Left by one that has ended since, as when the engine took the words and was slow to say so.
+    writeFileSync(join(dir, "w_gone.said"), "done");
+    r.e.store.flush();
+    const again = boot(r.e.home);
+    again.bots.wakes.now = () => r.clock.now;
+    again.bots.start();
+    await again.bots.wakes.tick(r.clock.now);
+    const runs = () => again.store.wakeRuns.map((x) => x.state);
+    await until(() => runs().join() === "posted,posted", "both waits woke it");
+    await again.bots.wakes.tick(r.clock.now);
+    assert.deepEqual(again.store.botWaits.map((x) => x.state), ["woken", "woken"]);
+    assert.ok(again.store.botWaits[0].said!.startsWith("exit 1 éé"));
+    assert.equal(again.store.botWaits[1].said, "all green");
+    assert.deepEqual([runs().length, readdirSync(dir)], [2, []], "once each, and no key, script or words stay");
+    again.bots.wakes.stop();
+  } finally {
+    r.f.restore();
+  }
+});
+
+test("A wait whose turn met a busy service goes again after five minutes and tells what came", async () => {
+  let down = true;
+  const r = await rig((_t, sink) => (down ? sink.error("API Error: 529 Overloaded.") : sink.text("The build is fine.")));
+  try {
+    const { wait } = await setWait(r);
+    r.e.bots.wakes.woke(wait.id, "exit 0");
+    const run = () => r.e.store.wakeRuns.find((x) => x.waitId === wait.id)!;
+    await until(() => run().state === "waiting" && !r.e.runtime.isRunning(r.bot.threadId), "it waits for the service");
+    assert.equal(run().goAt, r.clock.now + 5 * MIN);
+    down = false;
+    await r.e.bots.wakes.tick((r.clock.now += 4 * MIN));
+    assert.equal(run().state, "waiting", "not before its time");
+    await r.e.bots.wakes.tick((r.clock.now += 2 * MIN));
+    await until(() => run().state === "posted", "it told");
+    assert.equal(wakesSent(r.f).length, 2);
+    assert.match(wakesSent(r.f)[1], /exit 0/);
+    assert.deepEqual(r.notes.map((x) => [x.kind, x.body]), [["done", "The wait for the build ends"]]);
+  } finally {
+    r.f.restore();
+  }
+});
+
+test("A wait whose turn failed for good is told once, as nothing comes after it", async () => {
+  const r = await rig((_t, sink) => sink.error("API Error: 529 Overloaded."));
+  try {
+    const { wait } = await setWait(r);
+    r.e.bots.wakes.woke(wait.id, "exit 1");
+    for (let i = 0; i < 90; i++) (await r.e.bots.wakes.tick((r.clock.now += MIN)), await tick(3));
+    assert.deepEqual([wakesSent(r.f).length, r.e.store.wakeRuns.map((x) => x.state)], [4, ["failed"]], "at once, and after 5, 15 and 30 minutes");
+    assert.deepEqual(r.notes.map((x) => [x.kind, x.title, x.body]), [["error", "Keel couldn't do it", "The wait for the build ends: Its turn failed: API Error: 529 Overloaded."]]);
+  } finally {
+    r.f.restore();
+  }
+});
+
+test("A secret the person keeps in Vault that a wait's command passes along is hidden before the bot is told or anything is kept", async () => {
+  const VALUE = "zq81-Value-that-1s-secret";
+  const r = await rig(async (_t, sink) => sink.text("Seen."));
+  try {
+    const vault = new Vault(r.e.store as never, { handed: { key: randomBytes(32).toString("base64") } });
+    vault.host = r.e.runtime;
+    vault.watch(r.e.runtime.keys);
+    r.e.runtime.vault = vault;
+    vault.add({ name: "ORDERS_TOKEN", value: VALUE, projects: [] });
+    const { wait } = await setWait(r);
+    r.e.bots.wakes.woke(wait.id, `${"x".repeat(1980)} ${VALUE}`);
+    await until(() => r.e.store.wakeRuns[0]?.state === "posted", "it told");
+    r.e.store.flush();
+    assert.match(r.e.store.botWaits[0].said!, /••••/);
+    for (const words of [readFileSync(join(r.e.home, "state.json"), "utf8"), wakesSent(r.f)[0]]) assert.ok(!words.includes(VALUE.slice(0, 10)));
+  } finally {
     r.f.restore();
   }
 });

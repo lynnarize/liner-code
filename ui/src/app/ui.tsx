@@ -8,6 +8,7 @@ import { useDismiss } from "@liner/lib/overlay";
 import { cx } from "@liner/lib/hooks";
 import type { AgentProfile, LimitWindow } from "@contracts";
 import { Glyph, I, ModelMark, StateMark, type MarkKind, type MarkState } from "./icons";
+import { locale, short } from "./lang.ts";
 import { clock } from "./model";
 import { stopIgnored } from "./stop-guard";
 import { clockSaid, clockWords, runFor } from "./stop-clock";
@@ -1191,7 +1192,7 @@ export const Lines = ({ added, removed }: { added: number; removed: number }) =>
 );
 
 /** "2h 14m", "3d 4h", "12m": how long until `ms` from now. */
-const until = (ms: number) => {
+export const until = (ms: number) => {
   const m = Math.max(1, Math.round(ms / 60_000));
   const d = Math.floor(m / 1440);
   const h = Math.floor((m % 1440) / 60);
@@ -1237,19 +1238,20 @@ export const EnvLine = ({ k, v }: { k: string; v: string }) => (
   the rest of Liner Code writes it: 152k, 1.2M, $0.31, 77%.
 */
 export function Num({ value, as = "count" }: { value: number; as?: "count" | "compact" | "money" | "percent" }) {
-  if (as === "money") return <RollingNumber value={value} format={{ style: "currency", currency: "USD", minimumFractionDigits: value >= 100 ? 0 : 2, maximumFractionDigits: value >= 100 ? 0 : 2 }} />;
-  if (as === "percent") return <RollingNumber value={value} format={{ style: "percent", maximumFractionDigits: 0 }} />;
+  const loc = locale("en-US");
+  if (as === "money") return <RollingNumber value={value} locale={loc} format={{ style: "currency", currency: "USD", currencyDisplay: "narrowSymbol", minimumFractionDigits: value >= 100 ? 0 : 2, maximumFractionDigits: value >= 100 ? 0 : 2 }} />;
+  if (as === "percent") return <RollingNumber value={value} locale={loc} format={{ style: "percent", maximumFractionDigits: 0 }} />;
   if (as === "compact" && value >= 1e3) {
     const big = value >= 1e6;
     const n = big ? value / 1e6 : value / 1e3;
     return (
       <span className="lc-num">
-        <RollingNumber value={n} format={{ maximumFractionDigits: big || n < 10 ? 1 : 0 }} />
-        {big ? "M" : "k"}
+        <RollingNumber value={n} locale={loc} format={{ maximumFractionDigits: big || n < 10 ? 1 : 0 }} />
+        {short("", big ? "M" : "k")}
       </span>
     );
   }
-  return <RollingNumber value={value} />;
+  return <RollingNumber value={value} locale={loc} />;
 }
 
 /**

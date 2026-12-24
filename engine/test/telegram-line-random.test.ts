@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import type { TelegramWay } from "../../contracts/src/index.ts";
-import { TgApi } from "../src/telegram/tg-api.ts";
+import { TgApi, TgError } from "../src/telegram/tg-api.ts";
 import type { Telegram } from "../src/telegram/telegram.ts";
 import { NoDraft } from "../src/telegram/types.ts";
 import { type AskItem, plain, rig, type Rig, tick } from "./telegram-line-rig.ts";
@@ -24,8 +24,12 @@ const AT_ONCE = 6;
 const marks = (s: string): string[] => s.match(/\bq\d+x\b/g) ?? [];
 /** Told of each message to a customer in the moment it is asked of Telegram, by the stand-in's address. */
 const watching = new Map<string, (params: Record<string, unknown>) => void>();
+/** How many of the next messages to a customer never leave this computer, by the same. */
+const cutOff = new Map<string, number>();
 const call = TgApi.prototype.call;
 TgApi.prototype.call = function (this: TgApi, method, params = {}, o) {
+  const left = method === "sendMessage" && params.chat_id !== 500_100 ? (cutOff.get(this["base"]!) ?? 0) : 0;
+  if (left > 0) return cutOff.set(this["base"]!, left - 1), Promise.reject(new TgError("away", "Telegram can't be reached now."));
   if (method === "sendMessage") watching.get(this["base"]!)?.(params);
   return call.call(this, method, params, o);
 };
@@ -66,7 +70,7 @@ async function run(seed: number, way: TelegramWay): Promise<{ wrong: string[]; l
       const media = a.said.slice(-a.open).some((x) => x.media);
       const x = random();
       await tick(random() * 70);
-      if (x < 0.06) throw new NoDraft(x < 0.03 ? "failed" : "limit", "No.", 5);
+      if (x < 0.09) throw new NoDraft(x < 0.06 ? "failed" : "limit", "No.", 5, x < 0.03);
       return x < 0.12 ? { topic: "plain", question: "A question?", why: "unknown", tokens: 5 } : plain(text, media ? { why: "media" } : {});
     };
     const b = await r.connected({ way });
@@ -75,6 +79,8 @@ async function run(seed: number, way: TelegramWay): Promise<{ wrong: string[]; l
     const dir = join(r.home, "bots", b.id, "telegram", "chats");
     /** An engine that starts: what its cards show is seen, and what it takes as a press is one. */
     const engine = () => {
+      // What is tried again comes round while the run goes on.
+      Object.assign(r.t, { againMs: [40, 90, 150], awayMs: [15, 30, 60] });
       r.store.on((e) => void (e.type === "item" && e.item.kind === "customerask" && marks(e.item.said).forEach((m) => shown.add(m))));
       const t = r.t as unknown as { send: (l: unknown, id: string, o: { text: string }) => void };
       const send = t.send.bind(r.t);
@@ -109,7 +115,8 @@ async function run(seed: number, way: TelegramWay): Promise<{ wrong: string[]; l
         const who = pick(names)!;
         for (let n = chance(0.3) ? 3 : 1; n > 0; n--) {
           const mark = `q${++q}x`;
-          const m = r.tg.say({ from: who, text: mark, way, ...(chance(0.12) ? { media: "photo" } : {}) });
+          const to = chance(0.15) ? wrote.findLast((x) => x.who === who) : undefined;
+          const m = r.tg.say({ from: who, text: mark, way, ...(chance(0.12) ? { media: "photo" } : {}), ...(to ? { extra: { reply_to_message: { message_id: to.mid, text: to.mark } } } : {}) });
           wrote.push({ who, mark, mid: m.message_id, at: Date.now() });
           say(`${who} writes ${mark}`);
           await tick(random() * 20);
@@ -186,7 +193,8 @@ async function run(seed: number, way: TelegramWay): Promise<{ wrong: string[]; l
         void tick(20 + random() * 200).then(() => chmodSync(dir, 0o700));
         say("the disk refuses for a while");
       }],
-      [2, () => r.t["look30"]()],
+      [6, () => r.t["look30"]()],
+      [4, () => (cutOff.set(r.tg.url, 1 + Math.floor(random() * 4)), say("no internet for a moment"))],
     ];
     const sum = acts.reduce((n, [x]) => n + x, 0);
     for (let steps = 25 + Math.floor(random() * 20); steps > 0; steps--) {
@@ -198,6 +206,7 @@ async function run(seed: number, way: TelegramWay): Promise<{ wrong: string[]; l
     // All is well again, and nothing more comes.
     say("---- all is well again");
     r.tg.faults.length = 0;
+    cutOff.delete(r.tg.url);
     await tick(230);
     if (existsSync(dir)) chmodSync(dir, 0o700);
     await r.call("bots.update", { id: b.id, paused: false });

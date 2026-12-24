@@ -20,8 +20,9 @@ import { projectTint } from "../project-tint";
 import { ConfirmDialog, Dialog, Empty, type Done } from "../system";
 import { MOTION } from "../motion";
 import { NamedSwitch, Pop, Row as MenuRow } from "../ui";
-import { HOW, keeperLine, keyUsed, READS, rowsOf, siteNote, TAB_NAMES, usedBy, valueWarning, whoLine, type VaultTab } from "./vault-words";
+import { HOW, keeperLine, keyNameSaid, keyUsed, READS, rowsOf, siteNote, TAB_NAMES, usedBy, valueWarning, whoLine, type VaultTab } from "./vault-words";
 import { Row, Section } from "./parts";
+import { LOCALE, locale } from "../lang.ts";
 import "../vault.css";
 
 const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -221,7 +222,7 @@ function SecretList({ view, onOpen }: { view: VaultView; onOpen: (id: string) =>
             ) : r.kind === "login" ? (
               <VaultLine key={r.login.id} icon={<I.password size={16} />} name={siteOf(r.login.origin)} line={`Login · ${r.login.user} · ${whoLine(r.login, projectName, botName)} · asks every time`} end={r.login.uses[0] ? `${usedBy(r.login.uses[0], botName)} · ${ago(r.login.uses[0].at)}` : "Never used"} onOpen={() => onOpen(r.login.id)} />
             ) : (
-              <VaultLine key={r.key.id} icon={r.kind === "api" ? <I.key size={16} /> : <I.plug size={16} />} name={r.key.label} line={`${r.kind === "api" ? "API key" : "Service key"} · ${r.key.what}`} end={keyUsed(r.key, botName, ago)} onOpen={() => openPlace(r.key.place)} />
+              <VaultLine key={r.key.id} icon={r.kind === "api" ? <I.key size={16} /> : <I.plug size={16} />} name={keyNameSaid(r.key.label)} line={`${r.kind === "api" ? "API key" : "Service key"} · ${r.key.what}`} end={keyUsed(r.key, botName, ago)} onOpen={() => openPlace(r.key.place)} />
             ),
           )}
         </ul>
@@ -617,8 +618,8 @@ function Uses({ title, uses }: { title: string; uses: VaultUse[] }) {
 /** "Today 10:41", "Yesterday 18:20", "Dec 3, 9:15". */
 function when(at: number) {
   const d = new Date(at);
-  const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const time = d.toLocaleTimeString(LOCALE, { hour: "numeric", minute: "2-digit" });
   const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const ago = Math.round((day(new Date()) - day(d)) / 86_400_000);
-  return ago === 0 ? `Today ${time}` : ago === 1 ? `Yesterday ${time}` : `${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })}, ${time}`;
+  return ago === 0 ? `Today ${time}` : ago === 1 ? `Yesterday ${time}` : `${d.toLocaleDateString(locale("en-US"), { month: "short", day: "numeric" })}, ${time}`;
 }

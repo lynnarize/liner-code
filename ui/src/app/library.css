@@ -437,6 +437,22 @@
   object-fit: contain;
   object-position: center;
 }
+/* Nothing of it to show: why, and the way to see it in another app. */
+.lc-lib-why {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  min-height: 100%;
+  box-sizing: border-box;
+  padding: 24px;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-2);
+  text-align: center;
+}
+.lc-lib-why > p {
+  margin: 0;
+}
 /* Before an app's entry runs for the first time: the Browser's own card, over the stage. */
 .lc-lib-ask {
   position: absolute;

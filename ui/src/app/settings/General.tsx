@@ -2,21 +2,25 @@
   Settings › General: how Liner Code opens and a new session starts, when it tells you something, what most people never change
   (each fold says its value while shut), and at the foot the few shortcuts worth knowing with the way to all of them.
 */
-import { ROUTINES_ON, startOf } from "@contracts";
+import { LANGUAGES, languageOf, ROUTINES_ON, startOf, type Language } from "@contracts";
 import { Segmented } from "@liner/components/segmented/segmented";
 import { feedback } from "@liner/lib/feedback";
 import { useEngine } from "../engine";
 import { I } from "../icons";
-import { wordWrite } from "../kept.ts";
+import { setEnterMode, useEnterMode } from "../enter-mode.ts";
+import { chooseLanguage } from "../language";
+import { orList } from "../list-words";
 import { accessOf, dollars, modelLabel, shortName } from "../model";
 import * as os from "../os";
+import { Select } from "../Select";
 import { NamedSwitch } from "../ui";
 import { FewKeys } from "./Keyboard";
 import { Fold, Row as Field, RowMore, Section as Group, SubRow } from "./parts";
 import { KEYBOARD_PAGE, type SettingsPage } from "./places";
-import { save } from "./shared";
+import { fail, save } from "./shared";
 
-export function General({ go, onSetup, enter, setEnter, sound }: { go: (p: SettingsPage, part?: string) => void; onSetup: () => void; enter: "queue" | "steer"; setEnter: (v: "queue" | "steer") => void; sound: boolean }) {
+export function General({ go, onSetup, sound }: { go: (p: SettingsPage, part?: string) => void; onSetup: () => void; sound: boolean }) {
+  const enter = useEnterMode();
   const s = useEngine((x) => x.settings);
   const providers = useEngine((x) => x.providers);
   // What a new session really starts with (startOf, as Home reads it): Fusion, the one model, or nothing ready yet.
@@ -27,11 +31,17 @@ export function General({ go, onSetup, enter, setEnter, sound }: { go: (p: Setti
   const writing = `${enter === "queue" ? "Enter queues it" : "Enter steers now"} · ${s.precheck !== false ? "checks on" : "checks off"}`;
   const spending = [(s.onLimit ?? "wait") === "carry" ? "Carries on at a limit" : "Waits at a limit", s.budgetUsd ? `$${s.budgetUsd} a month` : "", s.capUsd ? `stops at $${s.capUsd}` : ""].filter(Boolean).join(" · ");
   const idle = ({ 1: "after a day", 3: "after 3 days", 7: "after a week" } as Record<number, string>)[s.settleDays] ?? "";
-  const settles = [s.settleOnMerge ? "when merged" : "", idle].filter(Boolean).join(" or ");
+  const settles = orList([s.settleOnMerge ? "when merged" : "", idle].filter(Boolean));
   const tidying = settles ? `Settles ${settles}` : "Never";
   const itself = s.usagePing !== false ? "Anonymous counts on" : "Anonymous counts off";
   return (
     <>
+      {/* First, and each language in its own words: whoever can't read the one it is on finds it here. Every window loads again in the one picked (language.ts). */}
+      <Group anchor="language">
+        <Field title="Language" note="The app's words, and what your bots write to you in.">
+          <Select name="Language" options={LANGUAGES.map((l) => ({ value: l.id, label: l.name }))} value={languageOf(s.language)} onValueChange={(v) => void chooseLanguage(v as Language, { at: "settings" }).catch(fail)} />
+        </Field>
+      </Group>
       <Group title="Starting">
         <Field title="Opens in" note="Code for sessions, Design for front ends, Security for looking after projects.">
           <Segmented
@@ -107,10 +117,7 @@ export function General({ go, onSetup, enter, setEnter, sound }: { go: (p: Setti
             <Segmented
               size="sm"
               value={enter}
-              onValueChange={(v) => {
-                setEnter(v);
-                wordWrite(localStorage, "lc:enter", v);
-              }}
+              onValueChange={setEnterMode}
               options={[
                 { value: "queue", label: "Queues it" },
                 { value: "steer", label: "Steers now" },

@@ -37,6 +37,7 @@ import { useGlide } from "../glide";
 import { Late } from "../Late";
 import { PaneField } from "../Pane";
 import { PanelHead, Pop, Row, Sep } from "../ui";
+import { isAskTitle, isFixTitle } from "../security-title.ts";
 import { byPress, fixAt, isSideList, problemSay, problemTitles, type SideList } from "./side-rules.ts";
 import { goSecurity, useSecurity, useSecurityPage, useSecurityProjects, type SecurityPage } from "./store";
 import "./security.css";
@@ -49,6 +50,8 @@ import "./side.css";
   can't promise).
 */
 const scanEnd = (s: ScanRecord) => (s.state === "stopped" ? "Stopped" : s.state === "failed" ? "Ran into a problem" : s.counts.fresh ? plural(s.counts.fresh, "new problem") : "Nothing new");
+/** The same where the longer words don't fit: how many were new, none of them too. */
+const scanEndShort = (s: ScanRecord) => (s.state === "stopped" ? "Stopped" : s.state === "failed" ? "Failed" : `${s.counts.fresh} new`);
 /** A question waiting on you, as a row says it, longest first: the row takes the first that fits. */
 const WAITS = ["Waiting for your answer", "Needs your answer", "Needs you"];
 
@@ -305,7 +308,7 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
     // Stopped by you is not a failure: it rests as a finished scan does, its second line says "Stopped"; only a scan that failed is red.
     const state: SideState = s.state === "running" || chat === "running" ? "working" : s.state === "asking" || chat === "waiting" ? "needs" : s.state === "failed" ? "error" : "done";
     // A quick checks run has no session: nothing to say it's doing but the word.
-    const sub = s.state === "running" ? ["Scanning"] : chat === "running" ? ["Answering"] : s.state === "asking" || chat === "waiting" ? WAITS : [scanEnd(s)];
+    const sub = s.state === "running" ? ["Scanning"] : chat === "running" ? ["Answering"] : s.state === "asking" || chat === "waiting" ? WAITS : [scanEnd(s), scanEndShort(s)];
     // Lit while its session is open, or while Problems shows only what it found (its row's own page when it has no session).
     const current = opened(s.threadId) || shownScan === s.id;
     const seen = (s.state === "asking" || chat === "waiting") && Boolean(t && seenAsk(t, looking(t.id)));
@@ -345,7 +348,7 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
     // Named by its problem when it fixes that one alone. A fix of several (a whole pull request's, "Fix: #131's problems",
     // titled by the engine) keeps its own title, and so does an old fix whose problem is gone, made "Fix: <its words>".
     const covers = problems?.filter((x) => x.fix?.threadId === t.id).length ?? 0;
-    const name = f && covers <= 1 ? fixName(f) : /^Fix:/.test(t.title) ? t.title : `Fix: ${shortFrom(t.title.replace(/^Fix\s+/i, ""))}`;
+    const name = f && covers <= 1 ? fixName(f) : isFixTitle(t.title) ? t.title : `Fix: ${shortFrom(t.title.replace(/^Fix\s+/i, ""))}`;
     // Where it stands, as its problem says it (the Overview's To do reads the same): its session at work or waiting on you
     // first, then a problem closed whatever its fix did (Fixed, Not a problem), its pull request, ready to review (amber, as
     // it wants you, and only while its problem is open), still fixing, or stopped. With its problem not found, a session
@@ -360,7 +363,7 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
       (merged ? { say: ["Fixed"] }
       : setAside ? { say: ["Not a problem"] }
       : t.pr ? { say: [prSaid(t.pr).text.replace(/^PR /, "Pull request ")], tone: prSaid(t.pr).tone }
-      : ready ? { say: ["Fix ready, review it", "Fix ready"], tone: "warn" as const }
+      : ready ? { say: ["Fix ready, review it", "Fix ready", "Ready"], tone: "warn" as const }
       : f?.fix?.state === "working" ? { say: ["Fixing"] }
       : { say: ["Stopped"] });
     const seen = t.status === "waiting" && seenAsk(t, looking(t.id));
@@ -396,7 +399,7 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
 
   const askItem = (t: Thread): Item => {
     const f = problemOf(t);
-    const name = t.security?.kind !== "ask" ? t.title : f ? askName(f) : /^Ask:/.test(t.title) ? t.title : `Ask: ${shortFrom(t.title)}`;
+    const name = t.security?.kind !== "ask" ? t.title : f ? askName(f) : isAskTitle(t.title) ? t.title : `Ask: ${shortFrom(t.title)}`;
     const state = standing(t);
     const said = live(t, "Answering") ?? { say: ["Answered"] };
     const seen = state === "needs" && seenAsk(t, looking(t.id));

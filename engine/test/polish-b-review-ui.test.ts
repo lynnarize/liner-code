@@ -108,13 +108,13 @@ test("After âŒ˜K's Delete ask closes, the focus goes back where it was before âŒ
   assert.match(app, /<DeleteSession thread=\{deleting\} onClose=\{deleteAsked\}/, "the Delete ask's close leaves the focus on the page");
 });
 
-test("The rail's dot counts what Inbox's Needs you tab counts, wherever the list is; the Dock keeps its own", () => {
+test("The rail's dot counts what Inbox's Needs you tab counts, wherever the list is, and the Dock's badge is the same number", () => {
   // The dot moved from the hidden sidebar's button and the Sessions heading to the rail's Inbox (2026-12-22).
   const app = code("App.tsx");
   assert.match(app, /const railNeeds = useMemo\(\(\) => countNeedsYou\(/);
   assert.match(app, /needs: railNeeds,/);
-  // The Dock badge and the menu bar item count every session that needs you, Liner Security's included.
-  assert.match(app, /const needs = threads\.filter\(\(t\) => statusKind\(t\) === "needs"\)\.length \+ askingBots\.length;\s+useEffect\(\(\) => bridge\.badge\(badgeOn \? needs : 0\), \[needs, badgeOn\]\);/);
+  // Every session that needs you, Liner Security's included, and every bot, on a server too.
+  assert.match(app, /useEffect\(\(\) => bridge\.badge\(badgeOn \? railNeeds : 0\), \[railNeeds, badgeOn\]\);/);
   // The sessions' list leaves out only Liner Security's sessions and bots' chats.
   assert.match(code("Sidebar.tsx"), /const threads = useMemo\(\(\) => everyThread\.filter\(\(t\) => !t\.security && !t\.bot\), \[everyThread\]\);/);
 });

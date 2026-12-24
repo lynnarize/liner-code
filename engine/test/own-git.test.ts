@@ -5,8 +5,9 @@
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import childProcess, { execFileSync } from "node:child_process";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { emptyUsage } from "../../contracts/src/index.ts";
@@ -14,7 +15,7 @@ import { createApi } from "../src/api.ts";
 import { capture, changes, isRepo, restore, takenPlain, undo } from "../src/checkpoints.ts";
 import { run } from "../src/exec.ts";
 import { gitStatus } from "../src/files.ts";
-import { filtersOut, programsOf } from "../src/own-git.ts";
+import { filtersOut, programsOf, unsureOf } from "../src/own-git.ts";
 import { gitTrusted, heldIn, heldWords, trust, trusted } from "../src/providers/claude-trust.ts";
 import { Runtime } from "../src/runtime.ts";
 import { Store } from "../src/store.ts";
@@ -284,13 +285,75 @@ test("Switching branches and the stash say no where a filter that doesn't run wo
   }
 });
 
+/** The engine's blocking commands while `work` runs, by their words; `as` may answer one in git's place. */
+async function held(work: () => Promise<unknown>, as?: (args: string[]) => object | undefined) {
+  const real = childProcess.spawnSync;
+  const seen: string[] = [];
+  childProcess.spawnSync = ((cmd: string, args: string[], o: object) => (seen.push(args.join(" ")), as?.(args) ?? real(cmd, args, o))) as typeof real;
+  syncBuiltinESMExports();
+  try {
+    await work();
+  } finally {
+    childProcess.spawnSync = real;
+    syncBuiltinESMExports();
+  }
+  return seen;
+}
+
+test("The first git in twenty repositories at once, a status and a snapshot never hold the engine while git says what their settings name", { skip: !mac }, async () => {
+  const dirs = Array.from({ length: 20 }, () => repo().dir);
+  // The person's settings take in another file for some folders, so what they say is asked again every few seconds.
+  writeFileSync(join(home, ".gitconfig"), '[includeIf "gitdir:~/work/"]\n\tpath = work.cfg\n');
+  try {
+    assert.deepEqual(await held(() => Promise.all(dirs.map((dir) => run("git", ["ls-files"], { cwd: dir })))), []);
+    const [one, two] = [repo().dir, repo().dir];
+    assert.deepEqual(await held(() => Promise.all([gitStatus(one), capture(two, "a/1")])), []);
+    assert.ok(await capture(two, "a/2"));
+  } finally {
+    rmSync(join(home, ".gitconfig"));
+  }
+});
+
+test("A filter that comes into a repository's settings while git is still saying what they hold is left out all the same", { skip: !mac }, async () => {
+  const { dir, log, ran } = repo({ "a.dat": "a\n", ".gitattributes": ATTRS });
+  writeFileSync(join(dir, "a.dat"), "changed\n");
+  // A git that says what the settings held a while after it read them.
+  const bin = mkdtempSync(join(tmpdir(), "lc-own-git-slow-"));
+  const real = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+  writeFileSync(join(bin, "git"), `#!/bin/sh\ncase "$*" in\n*--list*) '${real}' "$@" > '${bin}/said'; touch '${bin}/read'; sleep 0.5; cat '${bin}/said';;\n*) exec '${real}' "$@";;\nesac\n`);
+  chmodSync(join(bin, "git"), 0o755);
+  const path = process.env.PATH;
+  process.env.PATH = `${bin}:${path}`;
+  try {
+    const going = run("git", ["status", "--porcelain"], { cwd: dir });
+    for (let i = 0; i < 200 && !existsSync(join(bin, "read")); i++) await new Promise((r) => setTimeout(r, 10));
+    assert.ok(existsSync(join(bin, "read")));
+    appendFileSync(join(dir, ".git/config"), FILTERS(log));
+    assert.match((await going).stdout, /a\.dat/);
+    assert.deepEqual(ran(), []);
+    assert.deepEqual(filtersOut(dir), ["ev"]);
+  } finally {
+    process.env.PATH = path;
+  }
+});
+
+test("A folder git had no time to look at isn't taken for one with no repository: its files are left alone until git answers", { skip: !mac }, async () => {
+  const { dir, log } = repo({ "a.dat": "a\n" });
+  appendFileSync(join(dir, ".git/config"), FILTERS(log));
+  await held(async () => {
+    assert.match(unsureOf(dir) ?? "", /settings that can't be read/);
+  }, (args) => (args[0] === "rev-parse" ? { status: null, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0), error: Object.assign(new Error("late"), { code: "ETIMEDOUT" }) } : undefined));
+  await new Promise((r) => setTimeout(r, 3100));
+  assert.deepEqual(filtersOut(dir), ["ev"], "and what it says a moment later counts");
+});
+
 test("Every git the engine starts goes through run, the one place that leaves a repository's programs out, but for the few that name no repository's files", async () => {
   const src = join(import.meta.dirname, "../src");
   const bad: string[] = [];
   for (const f of readdirSync(src, { recursive: true, encoding: "utf8" }).filter((x) => x.endsWith(".ts"))) {
     for (const [i, line] of readFileSync(join(src, f), "utf8").split("\n").entries()) {
-      // `git rev-parse --git-path`, `git --version` and own-git.ts's own reading of the settings start nothing.
-      if (/\b(?:execFile|execFileSync|spawn|spawnSync|nodeSpawn|runBounded)\(\s*["'`]git["'`]/.test(line) && !/"rev-parse", "--git-path"|\["--version"\]/.test(line) && !(f === "own-git.ts" && line.startsWith("const ask = "))) bad.push(`${f}:${i + 1}`);
+      // `git rev-parse --git-path`, `git --version` and own-git.ts's own reading of the settings, now or ahead, start nothing.
+      if (/\b(?:execFile|execFileSync|spawn|spawnSync|nodeSpawn|runBounded)\(\s*["'`]git["'`]/.test(line) && !/"rev-parse", "--git-path"|\["--version"\]/.test(line) && !(f === "own-git.ts" && /^const ask(?:Now|Later) = /.test(line))) bad.push(`${f}:${i + 1}`);
     }
   }
   assert.deepEqual(bad, []);

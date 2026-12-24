@@ -237,7 +237,7 @@
 .lc-bl-h[aria-expanded="false"] > svg {
   rotate: 0deg;
 }
-.lc-bl-h > .lc-bl-dot {
+.lc-bl-h > :is(.lc-bl-dot, .lc-bl-new) {
   margin-left: auto;
 }
 @media (hover: hover) {

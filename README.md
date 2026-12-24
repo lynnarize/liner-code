@@ -48,7 +48,7 @@ a diff for every turn that you can undo or commit or question line by line, a le
 bounded work to a quicker model beside it, a Reviewer from another model family, surfaces in a
 panel beside the session (Changes, Files, Browser, Terminal, Design, Pull request, Device), models
 compared side by side, and sessions that sort themselves by what they need from you. It's built from [Liner UI](https://linerui.sorafel.com), so it has Liner's look and motion:
-white paper on one solid ground, glass only on the session tray, one accent, text that comes into
+a lit sheet on one soft ground, one accent, text that comes into
 focus, springs that never overshoot.
 
 <table>
@@ -96,6 +96,10 @@ missing: `xcode-select --install`. On Windows, `git` needs to be on your PATH. T
 asks for [ripgrep](https://github.com/BurntSushi/ripgrep) when an agent's search would have nothing
 to run. You can press Start before a tool is ready. A session needs one of those four, signed in,
 or an API key for Claude or Codex under Settings › Agent tools.
+
+Liner Code starts in English and speaks Indonesian too: pick **Bahasa Indonesia** in the corner of the
+first-time setup, or later in Settings › General › Language. Your bots then write to you in it as well,
+until you write to them in another language.
 
 **On a Mac it updates itself**, after you move it to Applications or another folder you can write.
 Opened from the disk image, macOS keeps it in a temporary folder and the app asks you to move it
@@ -195,7 +199,9 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   that prompt. Reviewing, changing style, exporting and placing an icon need no model call.
 - **Sign-ins stay with each tool.** Liner Code runs the tools you installed, unmodified, and asks
   them only whether they're signed in (`claude auth status`, `codex login status`); "Sign in"
-  opens the tool's own login in Terminal. It never sees, stores or forwards a sign-in.
+  opens the tool's own login in Terminal, and "Install" runs its maker's own installer there (from
+  claude.ai, chatgpt.com, cursor.com and the like, or npm). It never sees, stores or forwards a sign-in,
+  but for OpenCode Go's key once you agree to that (below).
 - **API keys** you add (an endpoint's too) are sealed in this Mac's keychain and handed to the
   tool's process in memory. For Claude, Anthropic asks apps built on its Agent SDK to use an API key (see its
   [terms](https://code.claude.com/docs/en/legal-and-compliance)), so Settings › Agent tools lets Claude
@@ -213,7 +219,7 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   calls to the engine on this Mac with a key made for that run, never the voucher, and the engine
   sends them on to linercode.dev with the voucher; its limits are read from there with it too.
 - **Nothing in between.** Model traffic goes from each tool to its own provider and is billed to
-  your account. Apart from a voucher's model, Liner Code has no server in between and never sends your work anywhere, except a project's list of packages to the package registry for Liner Security's free checks (below) and what a bot you connected to Telegram sends there (next). Once a day
+  your account. Apart from a voucher's model, Liner Code has no server in between and never sends your work anywhere by itself, except a project's list of packages to the package registry for Liner Security's free checks (below) and what a bot you connected to Telegram (next) or let use your apps (after it) sends there. What goes out because you pressed or set it up (a push, a comment, a picture, another computer) is below too. Once a day
   it sends an anonymous count to linercode.dev: a random install id, the app's version, your OS and
   chip, the day, and how many tokens your agents read and wrote. Never prompts, files, folders,
   projects, models, tools, sessions or errors. Like any request it reaches the site's host
@@ -226,16 +232,27 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   adding one from it downloads the archive its entry names, or runs `npx -y` or `uvx` on its
   package each time it starts. An add-on from a GitHub address is shallow-cloned from github.com,
   and one from npm is fetched from registry.npmjs.org (with its packages, whose install scripts
-  never run). It reaches GitHub through your `gh` sign-in for pull requests: when you open one, and once a
+  never run). What an add-on reaches once it is here is on its card before you add it: the service a connection is for,
+  the one host a panel asks for, or the whole internet where it runs a program of its own. A page or a design drawn in the app loads what it
+  names from the web, a font or a picture, as in any browser; one shown in a chat or the Library loads nothing. On Windows the check of your spelling, Electron's own, fetches the dictionary of
+  a language from Chromium's servers (Google's), never what you type; a Mac has its own. It reaches GitHub through your `gh` sign-in for pull requests: when you open one, and once a
   minute in the background for a session's open pull request while its checks run (two hours at
   most), while Settings has sessions settle when it merges, or while a snoozed session waits on it.
   It also lists a project's open pull requests through `gh` when you type `#` in the message box
   (at most once every 30 seconds), and runs `git fetch` and `git pull` against your remote when you
-  press Fetch & pull. Hermes's own update check runs a `git fetch`.
+  press Fetch and pull. A session's pull request tab fetches the branch it would go into
+  (`git fetch origin <branch>`) by itself, at most once a minute for a project. Keep the default branch
+  pulled, off until you turn it on in Settings › Projects and git, runs `git pull --ff-only` every 15
+  minutes in each project whose folder is on that branch with nothing changed in it. The GitHub list in
+  Add project asks `gh` whether you're signed in, your name and the repositories you can reach
+  (`gh auth status`, `gh api user`, `gh api user/repos`), and `git clone` brings the one you pick.
+  Push, and opening a pull request, send your branch with `git push`. Hermes's own update check runs a
+  `git fetch`.
 - **Customers on Telegram, once you connect a bot to it.** You make a Telegram bot with @BotFather and give your bot
   here its token, which is sealed in Vault and goes to api.telegram.org and nowhere else, in every call Liner Code makes
   there. While that bot is connected and Liner Code runs, it asks Telegram for new messages all the time (one call held
-  open, nothing listens on your Mac). It reads what is written to the Telegram bot and, if you added that bot to your own
+  open, nothing listens on your Mac). Telegram keeps what customers write for one day: after more than that without
+  Liner Code, your bot's chat says so once. It reads what is written to the Telegram bot and, if you added that bot to your own
   Telegram account, the chats you let it see there: only your account's, and only from people who write to you. What people
   write before you have pressed Start in it stays at Telegram until then (the oldest of very many wait in Liner Code's memory). Each customer's messages are kept in a file of
   their own on this Mac, and those that wait for an answer also on the card in your bot's chat, whose file is then readable
@@ -243,9 +260,22 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   your bot runs on, with your answers and the files you marked for customers, one customer at a time, to write a reply. Telegram gets the replies you send,
   those it sends by itself once you let it, and, with Ask me on my phone too, each reply that waits, in your own chat
   with the Telegram bot. What a customer sends a separate bot that isn't words (a photo, a voice message) is forwarded there
-  too, by Telegram itself: Liner Code never downloads it. A bot you move to your server leaves its token and its customers' chats here. Disconnect takes
+  too, by Telegram itself: Liner Code never downloads it. A bot you move to your server leaves its token and its customers' chats here, and goes on with them when it comes back. Disconnect takes
   the token out, and if you say so the customers' chats too, with every card that shows their words. With the chats kept, the
   number of your Telegram account and of the bot's place in it stay beside them, so that the same bot connected again finds them.
+- **Your apps, once you connect Composio.** A bot can use Gmail, a calendar, documents and other apps through your own
+  account at Composio, a service that holds your sign-ins to them. You sign in there in your browser, or paste its key: what
+  opens the account is sealed in Vault (on your server, in a file only your account reads) and goes to composio.dev and
+  nowhere else. Liner Code registers itself there when you press Sign in, and not before. Then what a bot looks for, what it
+  reads in an app and what it sends there passes through Composio, and what it read goes on to the model your bot runs on.
+  Reading happens at once. What adds or changes something asks you first; you can let a bot do everyday changes in an app by
+  itself, like a label, a task or a row. What sends, shares or deletes always asks, on a card with all it would send. With no app connected, or none your bots may use,
+  no bot asks anything of Composio. A key you paste is tried there once before it is kept, and where
+  apps are connected here already, Composio is asked once more whether it is the same account's: another's takes the first one's apps with it. The same is asked as you sign in where Composio doesn't say whose sign-in it is. As you look for an app to connect the words
+  you type go there. Connecting an app opens Composio's page in your browser and asks for up to five minutes
+  whether you have finished. What waits on a card, and what an app answered it, are kept beside your bot's memory, in a file only
+  your account reads. A bot you move to your server takes the names of its apps along and leaves the account here. Sign out
+  forgets the account on this Mac; your apps stay connected at Composio, where its own page takes them out.
 - **OpenCode runs as a local server.** Liner Code starts `opencode serve` on 127.0.0.1 and talks
   to it over HTTP; the sessions in Liner Code share that one process, which stops a minute after the
   last one closes. Its model traffic goes to its providers as before.
@@ -285,7 +315,7 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   new commits: one at a time, never a draft, at most ten a day.
 - **Liner Security's free checks ask the package registry.** Every scan, and Run the free checks,
   looks at a project's packages with `npm audit --package-lock-only` against registry.npmjs.org
-  (or pnpm, yarn or bun audit, against their registry), run on a copy of package.json and the
+  (or pnpm, yarn or bun audit, against their registry), run on a copy of its package.json files and the
   lockfile alone. That sends the registry the names and versions of the project's dependencies,
   private ones included, and nothing else of the project; offline, the check says it couldn't
   reach the registry. Bring in from GitHub reads the repository's open Dependabot and code-scanning
@@ -327,7 +357,8 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   one you pasted into Liner Code, else, with your OK, the one OpenCode signed in with here): that's
   your plan's key on that computer, and what it runs there counts on your plan. Unless you switch Keep keys on that computer off, it keeps
   those keys on its own disk (readable only by its user, not encrypted), so it works while this Mac
-  is off. Forget takes its key back at once and removes what it sent. Apps you let in through Liner
+  is off. Where it lacks the tool an endpoint of yours runs through, it fetches that by itself:
+  OpenCode from OpenCode's releases on GitHub, checked against a SHA-256 Liner Code pins, or Claude Code from npm. Forget takes its key back at once and removes what it sent. Apps you let in through Liner
   MCP don't see that computer's sessions, except one you let them start there: with Settings ›
   Computers and devices set to run apps' sessions on that computer (or to ask you each time, in the app's own
   chat, and you say that computer), an app's new session is sent there, never
@@ -347,7 +378,8 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   yours by default, for a server you add by hand; change it on its page). Only if you press Fetch
   Node does that server download Node from nodejs.org, checked against a SHA-256 Liner Code pins.
   A session you start there from Home sends its words, the project's repository address (passwords
-  taken out) and its folder's name, never its files. Forgetting that server runs one more `ssh`
+  taken out) and its folder's name, never its files. That computer clones the repository, or fetches it
+  again, with the git sign-in it has there. Forgetting that server runs one more `ssh`
   there, which removes what Liner Code set up to start it and stops it.
 - **Ping an app, if you set it up.** Give an https address under Settings › MCP and add-ons › Ping an
   app when a session needs you, and whenever a session starts waiting on you Liner Code posts one line there: that a session
@@ -371,8 +403,8 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   model of another maker than the ones that wrote it whenever one is ready. So with Claude Code and
   Codex both here, diffs Claude writes also go to OpenAI through Codex, billed to that account. A
   pair's sidekick can be another maker's model too, and then its briefs and what it reads go to
-  that maker. Turn the Reviewer off in Settings › Agents and modes, or for one session from its
-  word in the session's bar.
+  that maker. Turn the Reviewer off in Settings › Agents and modes, or for one session under ···
+  at its top.
 - **Bots run on your own Claude Code, Codex, OpenCode or API endpoint, on your plan or key.** A bot's chat and
   the work it starts are ordinary turns of the tool or endpoint you picked for it, billed as any session is, and
   no new request goes anywhere. A bot starts sessions by itself when you ask it for work: one at a time, each in a copy of
@@ -382,7 +414,7 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   Code, outside the folders it works in, and nothing writes there without your yes (a work session you
   set to Auto can write outside its copy once you allow it); its model is told them on every turn. Its
   chat only talks: it is held at Read only, offered only the bot's own tools, reads only the files you
-  attach, and can't search your disk or the web. With Only reads its sessions are held at Read only
+  attach or gave it, and can't search your disk or the web. With Only reads its sessions are held at Read only
   too. Nothing it does reaches your folder until you press Land, which commits its copy on its own
   branch and merges it into your checkout, with no hooks and never forced. Land refuses rather than
   replace a file of yours that git doesn't track (an ignored `.env`, say), and refuses work that
@@ -414,19 +446,21 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   bot shows a plan in its own chat, who does what, and nothing starts until you press Start. Each part
   is an ordinary session in a copy of its own, and you press Land. In a project with no commits the
   card says the work goes in the folder itself before you press. Stop holds it all; after 20 messages (10 or 40, as you set it)
-  between bots it stops by itself until you press Go on. No new request goes anywhere.
+  between bots it stops by itself until you press Go on. A run of your routine counts from none, once the
+  talk before it is over. No new request goes anywhere.
 - **A bot wakes by itself only for a routine you added, or a wait it set.** A bot can only offer a
   routine, as a card; it runs only once you press Add, as one ordinary turn of its tool in its own chat,
   on your plan. A check is the command the card showed, run by Liner Code every few minutes with no
   shell and no model, so watching costs nothing; it wakes the bot only when the command prints
   something new. Routines have weekly token caps, and leave the last tenth of each plan window for you.
   A wait is woken by a small script in `~/.liner-code/wakes` that posts to the engine on 127.0.0.1
-  with that wait's own key, kept in a file only you can read; it wakes that one wait once. Nothing
+  with that wait's own key, kept in a file only you can read; it wakes that one wait once. If Liner Code
+  is closed then, the script keeps its words in that folder and the bot wakes when you open it. Nothing
   new goes over the network.
 - **A bot's backup model sends its chat to that model's maker while it is in use.** You pick one on the
   bot's page, or for every bot; none is set until you do. When the bot's own plan is at 90%, or its tool
-  says it is used up, its chat and new work go on with the backup, with the conversation so far, and the
-  chat says so. It goes back when the plan resets. It never gets more access than before, and never
+  says it is used up, its chat and new work go on with the backup, with the conversation so far and what
+  you attached to the message it couldn't finish, and the chat says so. It goes back when the plan resets. It never gets more access than before, and never
   switches because a sign-in was lost: that still asks you. Pause all bots (⌥⌘P) stops every bot until you
   resume, also after a restart, and asks your servers' bots to pause too; one it can't reach is named.
 - **Bots can live on your own server, over your own SSH.** Where bots live › Add a server (or
@@ -438,7 +472,7 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   through `ssh -N -L`, socket to socket, and the window sees the server through this Mac's engine. The
   server's token stays in a file only you can read, there and here. Moving a bot there sends all of the
   bot over that ssh: its name, face, job and settings, its chats, its memory with its history, its
-  skills and the files you gave it, its plans, its routines, the last 30 days of its wakes, what it
+  skills, the files you gave it and the answers it keeps for customers, the names of its apps, its plans, its routines, the last 30 days of its wakes, what it
   asked other bots and was asked, its ended work (as history) and its hidden home's record, and nothing else; a check
   routine arrives switched off until you turn it on on the other side; the server clones the projects it works in from their remotes (what's pushed; changes
   not pushed stay here). On the server its tools are the ones installed there, signed in there by you,
@@ -481,15 +515,16 @@ the dev server takes `/rpc` and `/events` calls only from its own page.
 on Electron's own Node, so it needs no Node installed; building it needs Node 24 and Xcode's
 command line tools (for the Mac addon and the icon).
 
-The first launch plays the intro, then one setup page: Agents (it finds the CLIs you have),
-Projects (the Git repositories it finds, brought in only if you tick them) and who works on a new
-session (a pair, the best model alone, or the fast one alone). The **Demo**, a scripted agent with
+The first launch plays the opening, then a setup in three steps: Look (light or dark, the accent and
+the canvas), Agents (it finds the CLIs you have, and you say who works on a new session: a pair, or
+one model alone) and Projects (the Git repositories it finds, brought in only if you tick them). The **Demo**, a scripted agent with
 its own **Sample project**, runs every flow with no account at all, a pair included. It's hidden:
-tap Liner at the foot of the sidebar six times to show it (and six more to hide it again).
+Settings › General › Show the Demo brings it out, and so do six taps on your circle at the foot of the rail
+(six more hide it again).
 
 ## How agents share the work
 
-A session is one model or a pair, and in both one model writes at a time (`engine/src/runtime.ts`,
+A session is one model or a pair (Fusion, in the app), and in both one model writes at a time (`engine/src/runtime.ts`,
 `sidekick.ts`, `review.ts`; who is picked, `contracts/src/cast.ts`). Agents are optional: every
 part is a bare model unless you pick one of your agents, which you make when a model should carry
 instructions of its own (a soul.md, a prompt, skills, context files).
@@ -525,16 +560,15 @@ Code, Codex, OpenCode and Hermes, in any mix. A fix the Reviewer sends back carr
 rather than starting one of its own, so the timeline shows one turn with one footer for all its
 changes, and "done" is said once, when everything your message set off is done.
 
-**Picking who works.** The model picker starts with **Pair**, **Best** (the lead alone) and
-**Fast** (the sidekick alone), filled in from what's ready, then every model by tool, then your
-agents. Picking Pair shows who leads and who works beside it. Settings › Agents and modes has two
-parts: your pair (the lead, the sidekick, and what new sessions start with) and the Reviewer.
+**Picking who works.** The model picker lists every model by tool, then your agents. Its
+**Fusion** switch puts a sidekick beside the model you picked, filled in from what's ready, and with it on the picker
+opens on who leads, who works beside it and how hard. Settings › Agents and modes › Fusion and review
+has your pair (the lead, the sidekick, and what new sessions start with) and the Reviewer.
 
 | | Lead | Sidekick | Reviewer |
 | --- | --- | --- | --- |
 | Does | talks to you, plans, decides, reads the sidekick's work, fixes what the Reviewer sends back | the briefs the lead hands it | reads each change against five fixed criteria |
 | Automatic | the best frontier model ready: Opus, else GPT Astra, Fable, Gemini, Sol, GLM… | the best quicker model that isn't the lead: DeepSeek Flash, else Sol, Sonnet, Terra, Luna… | the best model of another maker than the writers' |
-| Alone | Best | Fast | – |
 
 Each starts on Automatic, which says what it lands on. Models are told apart by who made them,
 from their names, so GPT Astra counts as OpenAI's whether it runs in Codex, Hermes or an API
@@ -550,8 +584,8 @@ hundred models is two short lists.
 criteria before it's yours; blocking findings go back to the lead, up to 2 rounds by default (3 at
 most), then it's yours. It's a model of another maker than the ones that wrote the change whenever
 one is ready, so they don't share blind spots, and it's never one of the writers, the sidekick
-included. It's on by default. Its word in the session's bar (Reviewing, Verified, Blocked, or
-Reviewer off) opens a menu: read each change or not, and who reads. A change whose check was
+included. It's on by default. Its row under ··· at the session's top says how it stands (On, Reading,
+Passed, Blocked or Off) and opens a menu: read each change or not, and who reads. A change whose check was
 skipped because you'd queued a message is read afterwards, from where it started. A fix that
 changed nothing isn't read a second time: it's yours, and it says so. A read is given up after ten
 minutes. A few lines, or docs alone, go through as they are unless you turn on Small changes too.
@@ -652,6 +686,10 @@ engine/                    the local backend (Node, TypeScript run directly, one
   src/checkpoints.ts       a git snapshot before and after every turn (undo, diff, commit)
   src/own-git.ts           what the app's own git leaves out of a repository: its hooks, its pager, and its filters until you trust it
   src/store.ts             state.json plus an append-only log per thread
+  src/bots.ts, bot-*.ts    bots: their chats, their work, memory, skills, routines and plans; servers.ts and server-mode.ts for a server of yours
+  src/telegram/            a bot's customers on Telegram
+  src/apps-composio/       your apps for bots, through your own Composio account
+  src/vault*.ts            your secrets and logins, sealed, and what keeps them out of chats and logs
   src/providers/claude.ts  Claude Code through the Claude Agent SDK (canUseTool, resume, fork)
   src/providers/codex.ts   Codex through `codex app-server` (`codex exec --json` for an older Codex), models from its own catalog
   src/providers/codex-keys.ts  the permission profiles that close Codex's sandbox to your keys and sign-ins on a Mac
@@ -663,7 +701,8 @@ ui/                        the app (React 19 + Vite), built from Liner UI
   src/liner/               the Liner UI library, copied in (npm run sync-liner refreshes it)
   src/app/                 Setup, Sidebar, Home, Session, Timeline cards, Composer, Panel and its surfaces
                            (Review, Files, Terminal, Browser, Design, Pr, Device; Routines and RoutineBuilder, off for now),
-                           Compare, Usage, Settings, Agentic (your pair and the Reviewer)
+                           Compare, Usage, Settings, Agentic (your pair and the Reviewer), and the bots in bots/
+  lang/                    the app's words in Indonesian, laid over the English as it is built (npm run words)
 desktop/                   the Electron shell
   src/main.ts              the window, the bridge the page calls, menus with your keys, notifications, the Dock badge
   src/engine.ts            the engine as a child process on Electron's own Node (ELECTRON_RUN_AS_NODE), restarts, your login PATH
@@ -693,26 +732,47 @@ docs/BACKEND.md            what the backend needs, now and later
 | Routines and their runs (kept while routines are off) | `~/.liner-code/routines.json` |
 | Sessions with no project ("No project") | `~/.liner-code/Scratch` (a Git repo) |
 | Each thread's timeline | `~/.liner-code/threads/<id>.jsonl` |
-| Bots and the work they were asked for (a bot's job is here) | `~/.liner-code/state.json` |
+| Bots and the work they were asked for (a bot's job is here), and a copy of that alone, for when an older version of Liner Code saved without it | `~/.liner-code/state.json`, `~/.liner-code/bots-state.json` |
+| The save before the last of that state, and of a bot's memory, skills and answers, and one of them that was damaged | beside each, with `.bak` and `.broken` at the end of its name |
 | That all bots are paused, and what to go on with when you resume | `~/.liner-code/bots-paused.json` |
 | A bot's memory, and the empty folder its chat runs in | `~/.liner-code/bots/<id>/memory.json`, `~/.liner-code/bots/<id>/home/` |
-| A bot's skills, and the files you gave it | `~/.liner-code/bots/<id>/skills.json`, `~/.liner-code/bots/<id>/files/` |
+| A bot's skills, and the files you gave it, with when each was last read | `~/.liner-code/bots/<id>/skills.json`, `~/.liner-code/bots/<id>/files/`, `~/.liner-code/bots/<id>/files-read.json` |
+| A bot's customers on Telegram: each one's messages, and how the bot is connected | `~/.liner-code/bots/<id>/telegram/`, readable only by you |
+| What a bot may tell its customers: the answers you kept, and which of its files are for them | `~/.liner-code/bots/<id>/answers.json`, `~/.liner-code/bots/<id>/files-customers.json` |
+| What a bot would send in your apps and waits for you, and what came back until the bot heard it | `~/.liner-code/bots/<id>/apps.json`, readable only by you |
+| The keys and scripts a bot's waits are woken with | `~/.liner-code/wakes/`, readable only by you |
+| What agents saved to remember of a project | `~/.liner-code/memory/` |
 | Tokens and cost per turn | `~/.liner-code/usage.jsonl` |
 | The anonymous usage count's install id, last ping day and what was counted since | `~/.liner-code/usage.json` |
 | Which engine holds the folder (one at a time) | `~/.liner-code/engine.lock` |
 | Worktrees, attachments | `~/.liner-code/worktrees/`, `~/.liner-code/attachments/` |
+| A team's board, its plan and its members | `~/.liner-code/swarms/` |
 | Turn snapshots | `refs/liner/<thread>/<turn>-before|after` in each repo |
 | A design's file, and its versions | `.liner/designs/` in the session's folder; `~/.liner-code/designs/<thread>/<design>/v<n>.html` |
+| What you took out of a design, so it can come back, and a design's move to a project while it is under way | `~/.liner-code/canvas-trash/`, `~/.liner-code/attach/` |
+| Which designs may have AI pictures, which pictures were made and how, and which designs you haven't touched yet | `~/.liner-code/design-pictures.json`, `~/.liner-code/design-pictures-made.json`, `~/.liner-code/design-fresh.json` |
+| The Library's list and its pictures | `~/.liner-code/library.json`, `~/.liner-code/library-shots/` |
+| Pictures you set behind the window and Home | `~/.liner-code/backgrounds/` |
+| Add-ons with what they saved, those from npm with a folder of their own, and one being made now | `~/.liner-code/addons/`, `~/.liner-code/dsh/`, `~/.liner-code/making.json` |
+| Agents you added from the registry | `~/.liner-code/agents/` |
+| Folders you trusted, each with a print of what its files said then | `~/.liner-code/claude-trust.json`, readable only by you |
+| Rules of your own for what agents may do, if you write that file | `~/.liner-code/patch.json` |
 | API keys | `~/Library/Application Support/Liner Code/keys.json`, sealed with a key macOS keeps in the login keychain as "Liner Code Safe Storage" (the engine gets them in memory only) |
 | When each of your keys was last used, for Vault: a time and which bot, never a key | `~/.liner-code/key-uses.json` |
-| Secrets you keep in Vault | `~/.liner-code/vault/vault.json`, sealed with a key of its own that sits in `keys.json` beside the API keys (run from source: in a file next to it, readable only by you) |
+| Secrets and logins you keep in Vault, the tokens of your Telegram bots and what opens your Composio account | `~/.liner-code/vault/vault.json`, sealed with a key of its own that sits in `keys.json` beside the API keys (run from source: in a file next to it, readable only by you) |
 | The window's frame and material | `~/Library/Application Support/Liner Code/shell.json` |
 | Engine log | `~/Library/Logs/Liner Code/engine.log`, and `engine.previous.log` from the launch before (a test home's own: `$LINER_HOME/logs`) |
 | A downloaded update, waiting to go in | `~/.liner-code/updates/` |
 | Apps let in through Liner MCP: their levels, last call, and only the hashes of their keys and sign-ins | `~/.liner-code/mcp-apps.json`, readable only by you |
 | Where a terminal agent finds the engine, and its key and level (only while apps are let in) | `~/.liner-code/outside.json`, readable only by you |
-| What Scan new pull requests has seen: each pull request's head commit and the day's count | `~/.liner-code/security/watch.json` |
+| What Liner Security found in each project, and what Scan new pull requests has seen: each pull request's head commit and the day's count | `~/.liner-code/security/`, `~/.liner-code/security/watch.json` |
+| Computers you paired, with only the hashes of their keys, and an empty folder for each | `~/.liner-code/computers.json`, readable only by you; `~/.liner-code/computers/` |
+| Your servers and the moves of bots to them; the servers' tokens, and what is on its way there | `~/.liner-code/servers.json`; `~/.liner-code/servers/`, readable only by you |
+| On a server of yours: what its engine keeps as here, with its token, the socket it is reached by, and the keys you gave it (tools, a Telegram bot, Composio) | `~/.liner-server/token`, `~/.liner-server/run/`, `~/.liner-server/server-keys.json`, `~/.liner-server/telegram-keys.json`, `~/.liner-server/composio-keys.json`, readable only by your account there |
 | A Linear key, a Bitbucket app password, Ping an app's secret | with the API keys, in `keys.json` |
+| What it can make again: the tools, models and agents it last found, this week's failures, the last clean-up, servers it put to sleep, the port of Liner MCP | `~/.liner-code/tools.json`, `~/.liner-code/models.json`, `~/.liner-code/acp-registry.json`, `~/.liner-code/failures.json`, `~/.liner-code/maintenance.json`, `~/.liner-code/servers-asleep.json`, `~/.liner-code/mcp-port.json` |
+| Folders it works in while it runs: helper programs, tools started apart from your settings or only looked at, the shell held at Read only, a running session's own key | `~/.liner-code/bin/`, `~/.liner-code/apart/`, `~/.liner-code/probe/`, `~/.liner-code/check/`, `~/.liner-code/wall/`, `~/.liner-code/surface-keys/` |
+| The sample projects, once you open one | `~/.liner-code/Sample project/`, `~/.liner-code/Demo projects/` |
 
 </details>
 
@@ -723,7 +783,8 @@ Settings › About and upkeep, each set to Automatically, Just tell me, or Off. 
 Automatically. The tools are yours, so they start on Just tell me.
 
 - **Liner Code** looks at the latest release of its GitHub repository (a draft or a release marked
-  pre-release is skipped) a few seconds after it opens and every six hours. It downloads the zip
+  pre-release is skipped) a few seconds after it opens and every six hours, or again after five
+  minutes when nothing answered (no network yet). It downloads the zip
   for this Mac (`Liner-Code-<version>-mac-<arch>.zip`), checks it against the release's SHA-256
   (GitHub's own digest, or the `.sha256` file beside the zip), unpacks it and checks it again
   (bundle id `app.liner.code`, the version, and that the signature still holds), then puts it in

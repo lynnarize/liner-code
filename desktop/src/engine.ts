@@ -6,7 +6,7 @@
 */
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { createWriteStream, existsSync, mkdirSync, renameSync, type WriteStream } from "node:fs";
+import { createWriteStream, mkdirSync, renameSync, type WriteStream } from "node:fs";
 import { homedir, hostname, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { HOME_HELD } from "../../contracts/src/index.ts";
@@ -18,6 +18,12 @@ export const logDir = process.env.LINER_HOME ? join(process.env.LINER_HOME, "log
 export const logFile = join(logDir, "engine.log");
 /** The launch before this one's log, kept so a report made after a crash and a relaunch still has the crash. */
 export const previousLogFile = join(logDir, "engine.previous.log");
+
+/** What the engine says of a folder another one holds (engine/src/store.ts), in the shell's language, as it is all the app shows then. Any other last words stay as they came. */
+function heldWords(said: string) {
+  const m = /^Another Liner Code engine \(pid (\S+)\) is using (.+)\. Quit it, or set LINER_HOME to run a second one on a folder of its own\.$/.exec(said);
+  return m ? `Another Liner Code engine (pid ${m[1]}) is using ${m[2]}. Quit it, or set LINER_HOME to run a second one on a folder of its own.` : said;
+}
 
 export class Engine {
   port = 0;
@@ -33,9 +39,11 @@ export class Engine {
   private log?: WriteStream;
   private keys: Record<string, string> = {};
   private keysRead: Promise<void> = Promise.resolve();
-  /** Vault's key, or why there is none (keys.ts): asked for once the keys are read, when Electron is ready. */
-  private vault: { key?: string; why?: string } = { why: "Vault's key wasn't read." };
-  vaultKey?: () => { key?: string; why?: string };
+  /** Vault's key, that nothing was ever sealed by one here, or why there is none (keys.ts): asked for once the keys are read, when Electron is ready. */
+  private vault: { key?: string; why?: string; fresh?: true } = { why: "Vault's key wasn't read." };
+  vaultKey?: () => { key?: string; why?: string; fresh?: true };
+  /** The key after all: the engine is about to save the first thing in Vault, and saves nothing before it is kept. */
+  keepVaultKey?: () => { key?: string; why?: string };
 
   /**
     `keys` may still be on their way: the shell starts the engine before Electron is ready, and the keys need Electron
@@ -87,6 +95,13 @@ export class Engine {
       for (let nl = buffer.indexOf("\n"); nl >= 0; nl = buffer.indexOf("\n")) {
         const line = buffer.slice(0, nl);
         buffer = buffer.slice(nl + 1);
+        if (line === "LINER_VAULT_KEEP") {
+          const said = this.keepVaultKey?.() ?? { why: "Vault's key can't be kept here." };
+          // An engine that comes back after a crash finds the file, and needs the key it is sealed with.
+          if (said.key) this.vault = said;
+          if (child.stdin.writable) child.stdin.write(`${JSON.stringify({ vault: said })}\n`);
+          continue;
+        }
         if (!line.startsWith("LINER_READY ")) continue;
         try {
           const { port, home } = JSON.parse(line.slice("LINER_READY ".length)) as { port: number; home?: string };
@@ -108,7 +123,7 @@ export class Engine {
     child.on("exit", (code, signal) => {
       if (this.stopping || this.child !== child) return;
       // Another engine (npm run dev, say) holds the folder: starting this one again would only be refused again.
-      if (code === HOME_HELD) return void this.onFail?.(said.trim().split("\n").at(-1)?.replace(/^\[engine\]\s*/, "") || "Another Liner Code engine is using Liner Code's folder.");
+      if (code === HOME_HELD) return void this.onFail?.(heldWords(said.trim().split("\n").at(-1)?.replace(/^\[engine\]\s*/, "") ?? "") || "Another Liner Code engine is using Liner Code's folder.");
       // Back on the same port and token; more than five falls in a minute means something is wrong.
       const now = Date.now();
       this.restarts = [...this.restarts.filter((t) => now - t < 60_000), now];
@@ -215,7 +230,8 @@ const shellEnv = (sh: string, flags: string[], timeout: number) =>
 
 /**
   The user's shell's PATH, CA, SSH-agent and locale variables, which an app opened from the Dock
-  doesn't get, plus where tools often land.
+  doesn't get, plus where tools often land. A folder that isn't there yet is kept too: a tool's installer makes it while the
+  app runs, and the engine has this PATH for as long as it runs, so without it the tool would be found only after a quit.
 */
 export async function loginEnvironment(): Promise<NodeJS.ProcessEnv> {
   const env = { ...process.env };
@@ -233,9 +249,9 @@ export async function loginEnvironment(): Promise<NodeJS.ProcessEnv> {
   const path = shell.PATH || process.env.PATH || "/usr/bin:/bin";
   const parts = path.split(":");
   const home = homedir();
-  const extra = ["/opt/homebrew/bin", "/usr/local/bin", ".local/bin", ".bun/bin", ".volta/bin", "Library/pnpm", ".local/share/mise/shims", ".asdf/shims"]
+  const extra = ["/opt/homebrew/bin", "/usr/local/bin", ".local/bin", ".bun/bin", ".volta/bin", ".opencode/bin", ".grok/bin", "Library/pnpm", ".local/share/mise/shims", ".asdf/shims"]
     .map((p) => (p.startsWith("/") ? p : join(home, p)))
-    .filter((p) => !parts.includes(p) && existsSync(p));
+    .filter((p) => !parts.includes(p));
   env.PATH = [...parts, ...extra].join(":");
   return env;
 }
@@ -255,7 +271,7 @@ function windowsEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const parts = path.split(";").filter(Boolean);
   const has = new Set(parts.map((p) => p.replace(/[\\/]+$/, "").toLowerCase()));
   const { APPDATA: roaming, LOCALAPPDATA: local, USERPROFILE: home = homedir() } = env;
-  const extra = [roaming && join(roaming, "npm"), local && join(local, "Volta", "bin"), local && join(local, "pnpm"), join(home, ".local", "bin"), join(home, ".bun", "bin"), join(home, "scoop", "shims"), local && join(local, "Microsoft", "WinGet", "Links")].filter((p): p is string => Boolean(p) && !has.has(p!.toLowerCase()) && existsSync(p!));
+  const extra = [roaming && join(roaming, "npm"), local && join(local, "Volta", "bin"), local && join(local, "pnpm"), join(home, ".local", "bin"), join(home, ".bun", "bin"), join(home, "scoop", "shims"), local && join(local, "Microsoft", "WinGet", "Links")].filter((p): p is string => Boolean(p) && !has.has(p!.toLowerCase()));
   env.PATH = [...parts, ...extra].join(";");
   return env;
 }

@@ -7,13 +7,13 @@ import assert from "node:assert/strict";
 import type { CustomerAsk } from "../../contracts/src/index.ts";
 import { TELEGRAM_TEXT_MAX } from "../../contracts/src/index.ts";
 import { buttonData, phoneView, placeholder, readButton } from "../src/telegram/phone.ts";
-import { filesIn, rig, type Rig, tick, until } from "./telegram-line-rig.ts";
+import { filesIn, plain, rig, type Rig, tick, until } from "./telegram-line-rig.ts";
 
 const quiet = () => tick(220);
 type Button = { text: string; callback_data: string };
 const buttons = (m: { reply_markup?: any }): Button[] => (m.reply_markup?.inline_keyboard ?? []).flat();
 /** The messages about customers in the owner's chat, by what they show now. */
-const about = (r: Rig, name: string) => r.phone().filter((m) => m.text!.startsWith(`${name}\n`));
+const about = (r: Rig, name: string) => r.phone().filter((m) => m.text?.startsWith(`${name}\n`));
 const shown = async (r: Rig, name: string, ok: (t: string, b: string[]) => boolean, what: string) => {
   const now = () => about(r, name).at(-1);
   await until(() => Boolean(now() && ok(now()!.text!, buttons(now()!).map((b) => b.text))), what);
@@ -144,6 +144,85 @@ test("One it doesn't know is asked for on the phone, and the owner's answer goes
     r.tg.say({ from: "owner", reply: n.message_id, text: "What do you mean?" });
     await word(r, /^✓ Sent to Rina$/);
     assert.equal(r.kept.length, 2);
+  } finally {
+    await r.end();
+  }
+});
+
+test("An answer with what one customer wrote of themselves in it, or about their own order, or that says tomorrow or a date with no month, goes to them and is kept for nobody: the next one is asked about again", async () => {
+  /** What the model is told, and an answer as its rules ask for one: from the owner's answer once there is one, else the question. */
+  let page = "";
+  const answers = (question: string, from: RegExp, reply: string) => (o: { system: string; prompt: string }) => ((page = `${o.system}\n${o.prompt}`), JSON.stringify({ topic: "plain", more: null, reply: from.test(o.system) ? reply : null, sources: from.test(o.system) ? [1] : [], question: from.test(o.system) ? null : question }));
+  const all = (r: Rig) => r.tg.of("sendMessage").filter((c) => c.params.chat_id === r.tg.person("Dewi").id);
+  for (const x of [
+    { q: "Kapan pesanan dikirim?", rina: "Kak kapan dikirim? Alamatku Jl. Mawar No. 5, HP 081234567890", say: "Dikirim lusa ke Jl. Mawar No. 5, kurir telepon ke 081234567890 ya", why: /The answer wasn't kept: it is about their own order, number or address\. You can add it without that under Knowledge\./, dewi: "Kapan pesanan dikirim kak?", never: /081234567890|Mawar/ },
+    { q: "Kapan kopi susu ready lagi?", rina: "Kopi susu kapan ready lagi kak?", say: "Besok ready lagi kak", why: /The answer wasn't kept: it speaks of a day like tomorrow, which is another one next week\. You can add it with the date under Knowledge\./, dewi: "Kopi susu kapan ready lagi?", never: /Besok ready/ },
+    { q: "Kapan nastar ready lagi?", rina: "Nastar kapan ready kak?", say: "tgl 28 ready lagi kak", why: /The answer wasn't kept: it names a date without its month, and that date comes again next month\. You can add it with the month under Knowledge\./, dewi: "Nastar kapan ready?", never: /tgl 28/ },
+  ]) {
+    const r = await rig({ model: answers(x.q, x.never, x.say) });
+    try {
+      const b = await r.connected();
+      await r.call("telegram.update", { botId: b.id, mode: "self" });
+      r.tg.say({ from: "Rina", text: x.rina });
+      const m = await shown(r, "Rina", (_, y) => y.length === 1, "it asks");
+      await quiet();
+      r.tg.say({ from: "owner", reply: m.message_id, text: x.say });
+      await word(r, x.why);
+      assert.equal(r.sent()[0].text, x.say, "it went as it was written");
+      const k = await r.call<{ answers: unknown[] }>("bots.knowledge", { id: b.id });
+      assert.deepEqual([k.answers, r.cards(b.id)[0].kept], [[], undefined]);
+      r.tg.say({ from: "Dewi", text: x.dewi });
+      const d = await r.card(b.id, (y) => y.name === "Dewi" && y.state === "waiting");
+      await quiet();
+      assert.deepEqual([d.draft, all(r)], [undefined, []]);
+      assert.doesNotMatch(page, x.never);
+    } finally {
+      await r.end();
+    }
+  }
+  // Asked about their own order, nothing even offers to remember it.
+  const r = await rig({ model: () => JSON.stringify({ topic: "plain", more: null, reply: null, sources: [], question: "Berapa nomor resinya?" }) });
+  try {
+    const b = await r.connected();
+    r.tg.say({ from: "Rina", text: "Resi aku berapa kak?" });
+    const m = await shown(r, "Rina", (_, y) => y.length === 1, "it asks");
+    assert.doesNotMatch(m.text!, /remember/);
+    assert.equal(r.cards(b.id)[0].question, undefined);
+    await quiet();
+    r.tg.say({ from: "owner", reply: m.message_id, text: "JNE 8812334455667 ya" });
+    await word(r, /^✓ Sent to Rina$/);
+    assert.deepEqual((await r.call<{ answers: unknown[] }>("bots.knowledge", { id: b.id })).answers, []);
+  } finally {
+    await r.end();
+  }
+});
+
+test("An answer to the voice message itself, which was passed on to the owner's chat, goes to who sent it, once and only while it waits for one", async () => {
+  const r = await rig();
+  try {
+    const b = await r.connected({ way: "bot" });
+    r.box.draft = (a) => (a.said.at(-1)!.media ? { topic: "plain", why: "media", tokens: 1 } : plain(`Reply to: ${a.said.at(-1)!.text}`));
+    r.tg.say({ from: "Rina", way: "bot", media: "voice" });
+    r.tg.say({ from: "Dimas", way: "bot", media: "voice" });
+    await shown(r, "Rina", (_, x) => x.length === 1, "it asks");
+    await shown(r, "Dimas", (_, x) => x.length === 1, "it asks");
+    await quiet();
+    const voice = (who: string) => r.phone().find((m) => m.voice && (m.forward_origin as { sender_user: { id: number } }).sender_user.id === r.tg.person(who).id)!.message_id;
+    r.tg.say({ from: "owner", way: "bot", text: "Ready kak", reply: voice("Rina") });
+    await word(r, /^✓ Sent to Rina$/);
+    assert.deepEqual(r.sent(), [{ to: r.tg.person("Rina").id, text: "Ready kak" }]);
+    assert.deepEqual(r.cards(b.id).map((x) => [x.name, x.state]), [["Rina", "sent"], ["Dimas", "waiting"]]);
+    r.tg.say({ from: "owner", way: "bot", text: "Dan satu lagi", reply: voice("Rina") });
+    await word(r, /^That one is over\.$/);
+    // Known by the engine that starts next too; and with a reply that is ready it is Edit that changes it.
+    r.again();
+    r.tg.say({ from: "Dimas", way: "bot", text: "Berapa harganya?" });
+    r.box.draft = () => plain("Rp 85.000 kak");
+    await r.card(b.id, (x) => x.name === "Dimas" && Boolean(x.draft));
+    await quiet();
+    r.tg.say({ from: "owner", way: "bot", text: "70rb aja", reply: voice("Dimas") });
+    await word(r, /press Edit under it/);
+    assert.equal(r.sent().length, 1);
   } finally {
     await r.end();
   }
@@ -297,6 +376,16 @@ test("The phone says why one came, in a line, and never speaks of an AI", () => 
     assert.match(t, re);
     assert.doesNotMatch(t, /\bAI\b|\bmodel\b|assistant/i);
   }
+});
+
+test("Two messages the bot can't read, or with no words in them, are counted by their noun on the phone, and anything else takes its s at the end", () => {
+  const line = (media: string[]) => phoneView(ask({ why: "media", said: "", media })).text;
+  const [unread, empty] = ["message it can't read", "message with no words in it"];
+  assert.equal(line([unread, unread]), "Rina\n(2 messages it can't read)\n\nThey sent 2 messages it can't read, which I can’t see. What should I tell Rina?");
+  assert.equal(line([empty, empty, "photo", "photo"]), "Rina\n(2 messages with no words in them, 2 photos)\n\nThey sent 2 messages with no words in them and 2 photos, which I can’t see. What should I tell Rina?");
+  assert.match(line([unread]), /They sent a message it can't read, which/);
+  // One word for one and for many in Indonesian.
+  assert.match(phoneView(ask({ why: "media", said: "", media: [empty, empty] }), "id").text, /\(2 pesan tanpa kata-kata\)\n\nPelanggan mengirim 2 pesan tanpa kata-kata, dan itu/);
 });
 
 test("A button holds a random name, the number of the words and what it does, and anything else in one is nothing", () => {

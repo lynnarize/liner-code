@@ -9,6 +9,8 @@ import { shownName } from "./modelName";
 export { readable } from "./modelName";
 export { isGoModel, openCodeHasGo } from "@contracts";
 import type { MarkKind } from "./icons";
+import { locale, point, short } from "./lang.ts";
+import { hhmm, whenText } from "./when.ts";
 
 /** A permission level, by the one set of names every place that picks or shows one uses (the message box, a new agent, Settings). */
 export type AccessLevel = { id: Access; label: string; short: string; note: string };
@@ -30,7 +32,7 @@ export const accessOf = (a: Access) => ACCESS_LEVELS.find((x) => x.id === a) ?? 
 export const AGENT_LEVELS: Level[] = (["read", "ask", "edits"] as const).map(accessOf);
 
 /** Claude Code's extras sit after the levels, apart from them (picker.ts). */
-export { effortIn, effortParts, isExtraEffort, levelName } from "./picker";
+export { effortIn, effortParts, isExtraEffort, levelName, levelWord } from "./picker";
 
 /** A model as its tool reported it. */
 export function modelInfo(ref: string, providers: ProviderInfo[]): ModelInfo | undefined {
@@ -263,10 +265,10 @@ export const openWork = (t: Thread, now = Date.now()) => !t.archived && !t.routi
 /** "16:40" today, "Tue 09:00" this week, "Oct 3, 09:00" after. */
 export function clock(at: number, now = Date.now()) {
   const d = new Date(at);
-  const t = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const t = hhmm(at);
   if (new Date(now).toDateString() === d.toDateString()) return t;
-  if (at - now < 6 * 86400000 && at > now) return `${d.toLocaleDateString("en-GB", { weekday: "short" })} ${t}`;
-  return `${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })}, ${t}`;
+  if (at - now < 6 * 86400000 && at > now) return `${whenText(at, locale("en-GB"), { weekday: "short" })} ${t}`;
+  return `${whenText(at, locale("en-US"), { month: "short", day: "numeric" })}, ${t}`;
 }
 
 /** "now", "2m", "11m", "2h", "Tue", "Oct 3". */
@@ -275,10 +277,12 @@ export function ago(at: number, now = Date.now()) {
   if (s < 60) return "now";
   if (s < 3600) return `${Math.floor(s / 60)}m`;
   if (s < 86400) return `${Math.floor(s / 3600)}h`;
-  const d = new Date(at);
-  if (s < 6 * 86400) return d.toLocaleDateString("en-US", { weekday: "short" });
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  if (s < 6 * 86400) return whenText(at, locale("en-US"), { weekday: "short" });
+  return whenText(at, locale("en-US"), { month: "short", day: "numeric" });
 }
+
+/** The same as a sentence says it: "just now", "5m ago", "Tue". */
+export const agoSaid = (at: number, now = Date.now(), soon = "just now") => (now - at < 60_000 ? soon : now - at < 86400_000 ? `${ago(at, now)} ago` : ago(at, now));
 
 /** "2 hours ago", "yesterday", "3 days ago", "2 weeks ago". */
 export function since(at: number, now = Date.now()) {
@@ -295,7 +299,7 @@ export function since(at: number, now = Date.now()) {
 /** "3m 43s", "1m 12s", "18s", "1.4s". */
 export function duration(seconds?: number) {
   if (seconds === undefined) return "";
-  if (seconds < 9.95) return `${seconds.toFixed(1)}s`;
+  if (seconds < 9.95) return `${point(seconds.toFixed(1))}s`;
   // Rounded once, before it's split, so 119.6 seconds reads "2m 0s", not "1m 60s".
   const whole = Math.round(seconds);
   if (whole < 60) return `${whole}s`;
@@ -304,11 +308,11 @@ export function duration(seconds?: number) {
   return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m ${s}s`;
 }
 
-export const money = (n: number) => (n >= 100 ? `$${n.toFixed(0)}` : `$${n.toFixed(2)}`);
+export const money = (n: number) => (n >= 100 ? `$${n.toFixed(0)}` : `$${point(n.toFixed(2))}`);
 /** Dollars as typed, 0 for none: "1,50" is one and a half where a comma is the decimal point, not 150, and "1.234,56" is 1234.56. */
 export const dollars = (typed: string) => Math.max(0, Number(typed.trim().replace(/\.(?=.*,\d{1,2}$)/g, "").replace(/,(?=\d{1,2}$)/, ".").replace(/[^\d.]/g, "")) || 0);
 /** 152k, 7.5k, 1M, 1.2M: one decimal where it says something, none where it would be .0. */
-export const compact = (n: number) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${+(n / 1e3).toFixed(n >= 1e4 ? 0 : 1)}k` : `${n}`);
+export const compact = (n: number) => (n >= 1e6 ? short(+(n / 1e6).toFixed(1), "M") : n >= 1e3 ? short(+(n / 1e3).toFixed(n >= 1e4 ? 0 : 1), "k") : `${n}`);
 
 /**
   A thread's timeline, split into turns, in one pass. A turn that carries on the one before it
@@ -369,7 +373,7 @@ export function checkpointsOf(items: Item[]) {
 }
 
 export const sumLines = (files: { added: number; removed: number }[]) => files.reduce((s, f) => ({ added: s.added + f.added, removed: s.removed + f.removed }), { added: 0, removed: 0 });
-export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+export const plural = (n: number, one: string, many?: string) => (many === undefined ? `${n} ${one}${n === 1 ? "" : "s"}` : `${n} ${n === 1 ? one : many}`);
 /**
   The Code face's projects: every one but a design on its own (Project.kind "design"), which lives in Liner Design only, and a
   bot's hidden home (Project.kind "bot"), which no list shows.

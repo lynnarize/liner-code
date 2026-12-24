@@ -5,6 +5,7 @@
 */
 import type { Bot, BotFace, ProviderInfo } from "../../../../contracts/src/index.ts";
 import { BOT_RUNS_ON, botRuns, familyOf, isEndpoint, MAIN_NAME, runsBots, splitModel } from "../../../../contracts/src/index.ts";
+import { andList } from "../list-words.ts";
 
 /** Your main bot's face before and after it wakes: black and white, a ghost. */
 export const MAIN_FACE: BotFace = { shape: "ghost", tint: "ink" };
@@ -15,7 +16,7 @@ const KEY_OF: Record<string, string> = { claude: "anthropic", codex: "openai" };
 export const needsSignIn = (p: Pick<ProviderInfo, "id" | "signedIn">, keys: readonly string[]) => p.signedIn === false && !(!isEndpoint(p.id) && keys.includes(KEY_OF[familyOf(p.id)] ?? ""));
 
 export type WakeTool = { id: string; label: string; state: "ready" | "signin"; /** The command that signs it in. */ login: string; /** The model it would wake on, as a ref. */ model?: string; /** What the row says under its name: an endpoint's address. */ note?: string };
-export type MissingTool = { id: string; label: string; install?: string };
+export type MissingTool = { id: string; label: string; install?: string; /** What it needs first, where there is nothing to press for it (Windows without Node). */ why?: string };
 
 /**
   The tools a bot can run on (Claude Code, Codex and OpenCode, your other accounts of them, and your API endpoints): those that are
@@ -33,7 +34,7 @@ export function wakeTools(providers: readonly ProviderInfo[], keys: readonly str
       const first = p.models.find((m) => m.isDefault) ?? p.models.find((m) => !m.legacy) ?? p.models[0];
       return { id: p.id, label: p.label, state: needsSignIn(p, keys) ? "signin" : "ready", login: p.login, model: start ?? (first ? `${p.id}:${first.id}` : undefined), ...(p.endpoint ? { note: p.endpoint } : {}) };
     });
-  const missing = mine.filter((p) => !p.available && !p.account && !isEndpoint(p.id)).map((p): MissingTool => ({ id: p.id, label: p.label, install: p.install }));
+  const missing = mine.filter((p) => !p.available && !p.account && !isEndpoint(p.id)).map((p): MissingTool => ({ id: p.id, label: p.label, install: p.install, ...(p.install ? {} : { why: p.detail }) }));
   return { here, missing };
 }
 /** The tool picked as the page opens: the one your own sessions start on, else the first that is ready. */
@@ -51,7 +52,7 @@ export function wakeRows(here: readonly WakeTool[], picked: string | undefined, 
 /** What the page says over its tools. `looking`: the engine hasn't said yet which tools are here. */
 export function wakeWords(t: { here: readonly WakeTool[]; missing: readonly MissingTool[] }, at: string): { title: string; line: string } {
   if (t.here.some((x) => x.state === "ready")) return { title: "Wake your main bot", line: "It thinks with an agent tool or an API endpoint you already have, so pick one first. Then it can start sessions, suggest other bots and keep watch while you’re away." };
-  if (t.here.length) return { title: "Sign in to wake your bot", line: `${t.here.map((x) => x.label).join(" and ")} ${t.here.length === 1 ? "is" : "are"} on ${at} but not signed in, so your bot can’t think yet. Nothing runs until you sign in and wake it.` };
+  if (t.here.length) return { title: "Sign in to wake your bot", line: `${andList(t.here.map((x) => x.label))} ${t.here.length === 1 ? "is" : "are"} on ${at} but not signed in, so your bot can’t think yet. Nothing runs until you sign in and wake it.` };
   return { title: "Add an agent tool to start", line: `A bot works through ${BOT_RUNS_ON}, and none is ready on ${at}. Add one, then come back here.` };
 }
 

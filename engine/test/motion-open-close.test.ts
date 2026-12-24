@@ -221,12 +221,15 @@ test("A sheet closes through its closing state: Escape, the scrim and its button
 
 test("The Settings sheet moves as a dialog does: in over 225ms with 4px, out over 160 with its dim, the keyboard given back as it starts to leave", () => {
   const st = sheet("settings.css");
-  assert.equal(first(st, ".lc-st-pop", "animation"), "lc-st-dim var(--lc-sheet-in) var(--lc-ease-even) backwards");
-  assert.equal(first(st, ".lc-st-sheet", "animation"), "lc-st-rise var(--lc-sheet-in) var(--lc-ease-even) backwards");
-  const rise = keyframes(st, "lc-st-rise");
-  assert.ok(rise.includes("transform: translateY(4px);") && !/scale|blur/.test(rise), "Settings still rises 6px and grows");
-  assert.equal(one(st, ".lc-st-pop[data-closing]", "animation"), "lc-st-undim var(--lc-sheet-out) var(--lc-ease-even) forwards");
-  assert.equal(one(st, ".lc-st-pop[data-closing] .lc-st-sheet", "animation"), "lc-sheet-out var(--lc-sheet-out) var(--lc-ease-even) forwards");
+  assert.equal(first(st, ".lc-st-pop", "transition"), "background-color var(--lc-sheet-in) var(--lc-ease-even)");
+  assert.equal(first(st, ".lc-st-sheet", "transition"), "opacity var(--lc-sheet-in) var(--lc-ease-even), transform var(--lc-sheet-in) var(--lc-ease-even)");
+  const from = st.slice(st.indexOf("@starting-style {"), st.indexOf("\n}\n", st.indexOf("@starting-style {")));
+  assert.match(from, /\.lc-st-pop \{\s*background-color: transparent;\s*\}/, "the dim is there at once");
+  assert.match(from, /\.lc-st-sheet \{\s*opacity: 0;\s*transform: translateY\(4px\);\s*\}/, "Settings comes in from elsewhere than 4px under its place");
+  assert.equal(one(st, ".lc-st-pop[data-closing]", "background-color"), "transparent");
+  assert.equal(one(st, ".lc-st-pop[data-closing]", "transition-duration"), "var(--lc-sheet-out)");
+  assert.equal(one(st, ".lc-st-pop[data-closing] .lc-st-sheet", "opacity"), "0");
+  assert.equal(one(st, ".lc-st-pop[data-closing] .lc-st-sheet", "transition-duration"), "var(--lc-sheet-out)");
   assert.equal(one(st, ".lc-st-pop[data-closing]", "pointer-events"), "none");
   const settings = src("Settings.tsx");
   assert.match(settings, /data-closing=\{leaving \|\| undefined\}\s*inert=\{leaving \|\| undefined\}/);

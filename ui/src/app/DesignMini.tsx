@@ -19,9 +19,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { DesignFile, DesignFrame, Item, Thread } from "@contracts";
 import { DESIGN_UNREADABLE } from "@contracts";
 import { SHIM } from "./Design";
-import { onStream, rpc, useEngine } from "./engine";
+import { onStream, rpc, saidBy, useEngine } from "./engine";
 import { drawingOf, landOn } from "./face";
 import { I, StateMark } from "./icons";
+import { tr } from "./lang.ts";
 import { plural } from "./model";
 import { reviewHeld } from "./session-state";
 import { SurfaceNote } from "./Surfaces";
@@ -171,8 +172,7 @@ function useMiniFile(cwd: string, slug: string, on: boolean) {
         await Promise.all(stale.map((f) => readFrame(f.id)));
       } catch (e) {
         if (!live) return;
-        const msg = e instanceof Error ? e.message : String(e);
-        if (msg.startsWith(DESIGN_UNREADABLE)) return gone(`This design can't be read: ${msg.slice(DESIGN_UNREADABLE.length).trim()}`);
+        if (saidBy(e).startsWith(DESIGN_UNREADABLE)) return gone(`This design can't be read: ${tr(saidBy(e).replace(DESIGN_UNREADABLE, "").trim())}`);
         const files = await rpc("canvas.list", { cwd, peek: true }).catch(() => undefined);
         if (live && files && !files.some((f) => f.id === slug)) gone();
       }

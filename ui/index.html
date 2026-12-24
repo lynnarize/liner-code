@@ -25,6 +25,14 @@
           document.head.appendChild(m);
         }
       } catch (e) {} })();
+      // The words in Indonesian when that is the language chosen (src/app/lang.ts, language.ts): their table is a file of its own, read
+      // before any of the app runs, so the first frame has them. In English nothing is read. Where this window keeps nothing (the engine
+      // came back at another address), the shell says which it was.
+      (function () { try {
+        if ((localStorage.getItem("lc:language") || (window.__LINER__ && window.__LINER__.language)) !== "id") return;
+        window.__LC_LANG__ = document.documentElement.lang = "id";
+        document.write('<script src="./lang/id.js"><\/script>');
+      } catch (e) {} })();
       // Theme and motion before first paint, so nothing flashes or moves that shouldn't.
       (function () {
         try {
@@ -44,7 +52,20 @@
             h.style.setProperty("--lc-see", String(Math.min(0.5, Math.max(0.15, typeof s.bgShow === "number" ? s.bgShow : 0.4)) * 0.5));
             if (s.bgFrost === true) h.setAttribute("data-frost", "");
           }
+          // The canvas of the look showing (look.ts, applyLook; canvas.ts has the names): none for the first one, a word this build
+          // doesn't know, or while one of your own themes is on. That one is drawn for one side alone, whatever Mode says, and its ground, sheet
+          // and ink are here from the first frame (applyLook sets them all, and takes them off again).
+          var c = s.canvas && s.canvas[dark ? "dark" : "light"];
+          var mine = s.custom && JSON.parse(localStorage.getItem("liner-code:themes") || "[]").find(function (t) { return t && t.id === s.custom && t.colors; });
+          if (mine) {
+            h.dataset.theme = mine.base === "dark" ? "dark" : "light";
+            [["--l-bg", "bg"], ["--l-surface", "surface"], ["--l-ink", "ink"]].forEach(function (p) { if (mine.colors[p[1]]) h.style.setProperty(p[0], mine.colors[p[1]]); });
+          } else if ((dark ? ["black", "all", "night"] : ["tab", "all", "warm"]).indexOf(c) >= 0) h.dataset.canvas = c;
         } catch (e) {}
+        // The very first launch ever: none of the app's own keys here yet, and the shell doesn't say otherwise (it has run before, and the
+        // engine's address changed). The cover is painted from the first frame then, as the shell's boot page painted it. Only in the app's own
+        // window, whose address asks for nothing: a bot's window and a server's page have a word in theirs. App.tsx reads it once and takes it off.
+        try { if (window.parent === window && !location.search && !(window.__LINER__ && window.__LINER__.first === false) && !Object.keys(localStorage).some(function (k) { return /^(liner|lc:)/.test(k); })) document.documentElement.setAttribute("data-first", ""); } catch (e) {}
         // The shell: Electron's preload put linerShell here; the Swift shell has a WebKit handler.
         var root = document.documentElement;
         if (window.linerShell) {

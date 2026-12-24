@@ -12,13 +12,14 @@
 */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Computer, Project, RpcResult, SessionMode, SshLink, Thread } from "@contracts";
-import { botsShown, carryOnOn, GROUPS_ON, mainBot, modeName, NO_PROJECT, startOf } from "@contracts";
+import { botsShown, carryOnOn, GROUPS_ON, mainBot, modeName, startOf } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "./bridge";
 import { Composer, Turned, type RunSettings } from "./Composer";
-import { getState, rpc, useEngine } from "./engine";
+import { getState, NO_PROJECT_SAID, rpc, useEngine } from "./engine";
 import { serverName } from "./bots/server-words";
 import { I } from "./icons";
+import { andList } from "./list-words";
 import { listedProjects, pairEffortFor, since, startEffort } from "./model";
 import { ProjectMark, useProjectLook } from "./ProjectMark";
 import { BackRow, PanelHead, Pop, Row, Sep, ShowSidebar, Unfold } from "./ui";
@@ -29,12 +30,12 @@ import { HomeUpdates } from "./Updates";
 import { Sea } from "./Sea";
 import { HomeImport } from "./CarryOn";
 import * as os from "./os";
-import { leaveHome } from "./arrive";
+import { afterStart, leaveHome } from "./arrive";
 import { useEvery } from "./mirror";
 import { useLinks } from "./settings/env-links";
 import { ADD_ENV_KEY, envAgentLabel, envFact, envStart, envWho, homeRefusal, workingOn, oneEach } from "./settings/environments.ts";
 import "./settings/environments.css";
-import { liveBots } from "./bots/words";
+import { canName } from "./at-bots.ts";
 import { StartBots } from "./bots/StartBots";
 import { BotFace } from "./bots/Face";
 import "./home.css";
@@ -63,12 +64,13 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
   const words = useRef("");
   // Code session or With bots: offered only with a bot of yours, and Code session each time Home opens.
   const allBots = useEngine((s) => s.bots);
-  const bots = useMemo(() => liveBots(allBots), [allBots]);
+  // Not one that lives on a server: its chat is there, and nothing written here reaches it.
+  const bots = useMemo(() => canName(allBots), [allBots]);
   const [withBots, setWithBots] = useState(false);
   // The bot Ask picks for you, so With bots opens on it alone.
   const [asked, setAsked] = useState<string | undefined>();
-  // The bot the chip under the box asks: your main one, else the first, of those that live here.
-  const askBot = useMemo(() => mainBot(bots.filter((b) => !b.lives)) ?? bots.find((b) => !b.lives), [bots]);
+  // The bot the chip under the box asks: your main one, else the first.
+  const askBot = useMemo(() => mainBot(bots) ?? bots[0], [bots]);
   // Whether @ in the box can name a bot: none with bots hidden in Settings.
   const botsHere = useEngine((s) => botsShown(s.settings)) && Boolean(askBot);
   // New group chat (the bots' menu) opens here on With bots, on a group; Home still opens on Code session any other way.
@@ -223,6 +225,14 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
   */
   const [sending, setSending] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  // Whether Home is still on screen: what was started here opens only then (arrive.ts afterStart).
+  const here = useRef(true);
+  useEffect(() => ((here.current = true), () => void (here.current = false)), []);
+  /** Started without opening it: a toast says so and offers it. */
+  const offer = (text: string, open: () => void) => {
+    const ask = text.split("\n")[0].trim();
+    toast("Started in the background", { description: ask.length > 72 ? `${ask.slice(0, 71)}…` : ask || "It's in the sidebar.", action: { label: "Open", onClick: open }, duration: 6000 });
+  };
   const start = async (m: { text: string; files: { name: string; data: string }[] }) => {
     if (!project) return;
     const quietly = background.current;
@@ -245,7 +255,7 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
     try {
       if (env) {
         const t = await rpc("environments.start", envStart(env.id, project.id, m.text));
-        if (quietly) toast("Started in the background", { description: `On ${env.name}. It's in the sidebar.`, action: { label: "Open", onClick: () => onStarted(t.id) }, duration: 6000 });
+        if (afterStart({ here: here.current, quietly }) === "toast") toast("Started in the background", { description: `On ${env.name}. It's in the sidebar.`, action: { label: "Open", onClick: () => onStarted(t.id) }, duration: 6000 });
         else {
           const tray = box.current?.querySelector(".lc-tray");
           if (tray) leaveHome(t.id, tray.getBoundingClientRect(), Date.now());
@@ -256,7 +266,10 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
       if (compare.length && asMode === "standard") {
         const made = await rpc("compare.start", { projectId: project.id, text: m.text, files: m.files, models: [settings.agent, ...compare], effort: settings.effort, access: settings.access });
         setCompare([]);
-        if (made[0]?.compare) onCompare(made[0].compare.id);
+        const id = made[0]?.compare?.id;
+        // ⌘Enter opens a comparison as Enter does: only leaving Home keeps it from opening.
+        if (id && afterStart({ here: here.current, quietly: false }) === "open") onCompare(id);
+        else if (id) offer(m.text, () => onCompare(id));
         return;
       }
       const left = made.current;
@@ -277,10 +290,9 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
           throw e;
         }
       }
-      if (quietly) {
+      if (afterStart({ here: here.current, quietly }) === "toast") {
         setInWorktree(undefined);
-        const ask = m.text.split("\n")[0].trim();
-        toast("Started in the background", { description: ask.length > 72 ? `${ask.slice(0, 71)}…` : ask || "It's in the sidebar.", action: { label: "Open", onClick: () => onStarted(t.id) }, duration: 6000 });
+        offer(m.text, () => onStarted(t.id));
       } else {
         const tray = box.current?.querySelector(".lc-tray");
         if (tray) leaveHome(t.id, tray.getBoundingClientRect(), Date.now());
@@ -345,7 +357,11 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
               onText={(t) => void (words.current = t)}
               placeholder={mode_ === "creator" ? "Say what to add to Liner Code: a connection, a panel or an app" : botsHere ? "Ask anything, / for commands, @ for bots or folders…" : "Ask anything, / for commands, @ for folders or files…"}
               // On an environment only the words go, to an agent there: your bots are here, so @ names none of them.
-              mates={mode_ === "creator" || env ? undefined : { onHanded: (to) => window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id: to[0].threadId } })) }}
+              mates={mode_ === "creator" || env ? undefined : { onHanded: (to) => {
+                const open = () => window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id: to[0].threadId } }));
+                if (afterStart({ here: here.current, quietly: false }) === "open") open();
+                else toast(`Sent to ${andList(to.map((b) => b.name))}`, { description: "It answers in its own chat.", action: { label: "Open", onClick: open } });
+              } }}
               // Comparing models starts Standard sessions, so it's offered only in Standard.
               compare={project.git && mode_ === "standard" ? compare : undefined}
               onCompare={project.git && mode_ === "standard" ? setCompare : undefined}
@@ -485,7 +501,7 @@ function ProjectName({ project, projects, onPick, onSample, onScratch, only }: {
           close={close}
           onPick={(p) => (onPick(p.id), close())}
           more={only ? [] : [
-            ...(project.name !== NO_PROJECT ? [{ title: NO_PROJECT, icon: <I.notes size={16} />, onPick: () => (close(), onScratch?.()) }] : []),
+            ...(project.name !== NO_PROJECT_SAID ? [{ title: NO_PROJECT_SAID, icon: <I.notes size={16} />, onPick: () => (close(), onScratch?.()) }] : []),
             ...(showDemo && !projects.some((p) => p.agent === "demo") ? [{ title: "Try the sample project", icon: <I.mark size={16} />, onPick: () => (close(), onSample?.()) }] : []),
           ]}
         />

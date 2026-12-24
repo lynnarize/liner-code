@@ -9,6 +9,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { OverviewDay, ScanRecord } from "@contracts";
 import { scanName } from "@contracts";
 import { plural } from "../model";
+import { locale } from "../lang.ts";
 
 const H = 58;
 const TOP = 8;
@@ -16,7 +17,7 @@ const BASE = 50;
 const AXIS = 52.5;
 const DOTS = 56;
 
-const dateOf = (at: number) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+const dateOf = (at: number) => new Date(at).toLocaleDateString(locale("en-GB"), { day: "numeric", month: "short" });
 
 /**
   A scan in a few words, for the readout: "Full scan: 2 new problems", "Quick checks: Nothing new", "Branch scan · main is

@@ -53,8 +53,8 @@ export type BotSafetyItem =
   | { kind: "botstuck"; threadId: string; taskId?: string; title?: string; tool: string; quietMs: number; doing?: string; command?: string; again?: number }
   /** The bot went on with its backup, or came `back` to its own model. */
   | { kind: "botbackup"; to: string; from: string; why: BackupWhy; percent?: number; label?: string; until?: number; back?: true }
-  /** What Liner saw that doesn't fit what the bot just said. `asked`: the person had it look again. */
-  | { kind: "botfacts"; facts: string[]; threadId?: string; asked?: true };
+  /** What Liner saw that doesn't fit what the bot just said. `asked`: the person had it look again, in the chat's turn `askedIn`. */
+  | { kind: "botfacts"; facts: string[]; threadId?: string; asked?: true; askedIn?: number };
 
 /** How long a turn may say nothing before it counts as stuck, by what it is doing: thinking or answering, a step, a command that
   runs. Claude Code and Codex give up on a silent answer after five minutes and ask again by themselves: the two past that are for

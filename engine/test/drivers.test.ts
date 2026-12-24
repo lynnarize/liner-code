@@ -258,6 +258,8 @@ test("after a restart: a turn cut off mid-way carries on by itself, at most thre
     const before = session({ status: "running", turns: 1, providerSession: "claude:s1" }, home);
     before.store.putItem("t", { kind: "user", id: "u1", turn: 1, at: 1, text: "build it" });
     before.store.putItem("t", { kind: "turn", id: "m1", turn: 1, at: 1, agent: "forge", model: "claude:claude-opus-5-5", status: "running" });
+    // It had begun: one cut before it said or did anything is given its message again (bots-restart-one-turn.test.ts).
+    before.store.putItem("t", { kind: "text", id: "w1", turn: 1, at: 2, text: "I look at the build first.", streaming: false });
     before.store.flush();
     before.runtime.shutdown();
     // The engine starts again: the store reads the turn as stopped, and nobody stopped it.

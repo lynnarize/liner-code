@@ -5,7 +5,7 @@
   engine asks: this page only asks the engine to look again, when you come back from Telegram and while something is awaited.
   Opened once all is connected, it starts at the first step, to change who customers write to with the token it has.
 */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Bot, KnownFile, TelegramSetup, TelegramWay } from "@contracts";
 import { TELEGRAM_WELCOME, TELEGRAM_WELCOME_MAX } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
@@ -20,6 +20,7 @@ import { serverName } from "../server-words";
 import { DropFiles } from "../settings/DropFiles";
 import { addedWords } from "../settings/kit-words";
 import { letterOf } from "./customer-words";
+import { helloSaver, typedHello } from "./hello";
 import { TelegramMark } from "./TelegramMark";
 import { asLink, BOTFATHER, canGoOn, MODES, needsToken, seenBy, stepAt, stepHead, STEPS, stillWords, todos, told, type Step, type Todo } from "./telegram-words";
 import { TokenField } from "./TokenField";
@@ -41,6 +42,11 @@ export function Connect({ bot, onClose }: { bot: Bot; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  // The first message typed in the last step is saved as that step or the pop-up is left. Where it can't be, both wait: it opens again with the words in it.
+  const [shown, setShown] = useState(true);
+  const hello = useRef<(() => Promise<boolean>) | null>(null);
+  const left = () => hello.current?.() ?? Promise.resolve(true);
+  const out = () => (setShown(false), void left().then((ok) => (ok ? onClose() : setShown(true))));
   const take = (r: TelegramSetup) => (setStart(r.start), setError(null));
 
   const secretary = Boolean(t?.needs.includes("secretary"));
@@ -86,7 +92,8 @@ export function Connect({ bot, onClose }: { bot: Bot; onClose: () => void }) {
   const { title, line } = stepHead(step, way);
   return (
     <Dialog
-      onClose={onClose}
+      open={shown}
+      onClose={out}
       title={
         <span className="lc-tg-t">
           <TelegramMark size={20} />
@@ -98,7 +105,7 @@ export function Connect({ bot, onClose }: { bot: Bot; onClose: () => void }) {
       summary={`Step ${step} of ${STEPS}`}
       actions={(done) => (
         <>
-          <button type="button" className="lc-btn" data-kind="ghost" data-size="lg" disabled={busy} onClick={() => (setError(null), step === 1 ? done() : setStep((step - 1) as Step))}>
+          <button type="button" className="lc-btn" data-kind="ghost" data-size="lg" disabled={busy} onClick={() => (setError(null), step === 1 ? done() : void left().then((ok) => ok && setStep((step - 1) as Step)))}>
             {step === 1 ? "Cancel" : "Back"}
           </button>
           <button type="button" className="lc-btn" data-kind="accent" data-size="lg" disabled={busy || !canGoOn(step, way, t)} onClick={() => (step === STEPS ? done() : next())}>
@@ -133,7 +140,7 @@ export function Connect({ bot, onClose }: { bot: Bot; onClose: () => void }) {
             ))}
           </div>
         )}
-        {step === 4 && t && <Starts bot={bot} />}
+        {step === 4 && t && <Starts bot={bot} hello={hello} />}
         {error && (
           <p className="lc-bs-err" role="alert">
             {error}
@@ -235,8 +242,9 @@ function CopyIt({ label, text }: { label: string; text: string }) {
 }
 
 /** Step 4: how it answers, whether your phone is asked too, and the first files it answers from. Each is saved as it is picked. */
-function Starts({ bot }: { bot: Bot }) {
+function Starts({ bot, hello }: { bot: Bot; hello: Leaves }) {
   const t = bot.telegram!;
+  const onServer = useEngine((s) => serverName(s));
   const [added, setAdded] = useState<string[]>([]);
   // How those stand for customers: a price list a reply can't read is said here, where it can still be put right.
   const [known, setKnown] = useState<KnownFile[]>([]);
@@ -251,7 +259,7 @@ function Starts({ bot }: { bot: Bot }) {
         <div role="radiogroup" aria-labelledby="lc-tg-when">
           <Ways name="lc-tg-mode" first value={t.mode} onPick={(mode) => set({ mode })} options={MODES.map((m) => ({ ...m, line: m.id === "self" ? stillWords(t.always) : m.line, icon: m.id === "show" ? <I.hand size={16} /> : <I.bolt size={16} /> }))} />
         </div>
-        {t.way === "bot" && <Hello bot={bot} now={t.welcome ?? TELEGRAM_WELCOME} />}
+        {t.way === "bot" && <Hello bot={bot} now={t.welcome ?? TELEGRAM_WELCOME} leaves={hello} />}
         <div className="lc-nb-row lc-tg-todo">
           <I.device size={16} className="lc-wr-ic" />
           <span className="lc-bp-tw">
@@ -261,6 +269,8 @@ function Starts({ bot }: { bot: Bot }) {
           <NamedSwitch name="Ask me on my phone too" checked={t.phone} onCheckedChange={(phone) => set({ phone })} />
         </div>
       </div>
+      {/* At the bot itself the person has no chat of their own to find a customer in who wrote meanwhile. */}
+      {t.way === "bot" && !onServer && <p className="lc-nb-hint">While {os.here} is off or asleep nobody is answered, and Telegram keeps what customers write for one day.</p>}
       <span className="lc-nb-l">What it answers from</span>
       <DropFiles bot={bot} words="Drop a price list or common questions, or" line={added.length ? addedWords(added, known) : "You can add more any time"} onAdded={(_, name) => add(name)} />
     </>
@@ -270,21 +280,18 @@ function Starts({ bot }: { bot: Bot }) {
 /**
   The one thing that goes out before any Send: what somebody who presses Start in a separate bot is sent, at once. Said where "Nothing is
   sent until you press Send" stands, and changed there. Saved as you leave the field, as everything of this step is once it is picked,
-  and with whatever closes the step, so words typed here are never lost; emptied, the engine puts its own back.
+  and with whatever closes the step, so words typed here are never lost (hello.ts); emptied, the engine puts its own back.
 */
-function Hello({ bot, now }: { bot: Bot; now: string }) {
-  const [text, setText] = useState<string | null>(null);
-  const sent = useRef<string | null>(null);
-  const save = () => {
-    const welcome = text?.trim();
-    if (welcome === undefined || welcome === now) return setText(null);
-    if (sent.current === welcome) return;
-    sent.current = welcome;
-    void rpc("telegram.update", { botId: bot.id, welcome }).then(() => setText(null), (e) => ((sent.current = null), fail(e)));
-  };
-  const last = useRef(save);
-  last.current = save;
-  useEffect(() => () => last.current(), []);
+type Leaves = RefObject<(() => Promise<boolean>) | null>;
+function Hello({ bot, now, leaves }: { bot: Bot; now: string; leaves: Leaves }) {
+  const [text, setText] = useState<string | null>(() => typedHello(bot.id));
+  const [saver] = useState(() => helloSaver(bot.id, { save: (welcome) => rpc("telegram.update", { botId: bot.id, welcome }), saved: () => setText(null), fail }));
+  const last = useRef(() => Promise.resolve(true));
+  last.current = () => saver.leave(text, now);
+  useEffect(() => {
+    leaves.current = () => last.current();
+    return () => ((leaves.current = null), void last.current());
+  }, []);
   return (
     <div className="lc-nb-row lc-tg-todo lc-tg-hello">
       <I.comment size={16} className="lc-wr-ic" />
@@ -298,7 +305,7 @@ function Hello({ bot, now }: { bot: Bot; now: string }) {
             </button>
           </span>
         ) : (
-          <textarea className="lc-nb-in lc-nb-job l-focus" aria-label="First message to a new customer" rows={2} maxLength={TELEGRAM_WELCOME_MAX} value={text} autoFocus onChange={(e) => ((sent.current = null), setText(e.target.value))} onBlur={save} />
+          <textarea className="lc-nb-in lc-nb-job l-focus" aria-label="First message to a new customer" rows={2} maxLength={TELEGRAM_WELCOME_MAX} value={text} autoFocus onChange={(e) => (saver.typing(), setText(e.target.value))} onBlur={() => void saver.save(text, now)} />
         )}
       </span>
     </div>

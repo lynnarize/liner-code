@@ -5,6 +5,7 @@
 import { toast } from "@liner/components/toast/toast";
 import { getState, rpc, useEngine } from "../engine";
 import { pauseRow } from "./safety-words";
+import { anyBots } from "./server-page";
 
 /** All bots paused now, or not. */
 export const useBotsPause = () => useEngine((s) => s.botsPause);
@@ -17,7 +18,7 @@ export const pauseAllBots = (on: boolean) => {
 /** Pauses all bots, or resumes them. With no bot there is nothing to pause, and it says so rather than do nothing. */
 export function togglePauseAll() {
   const s = getState();
-  if (!s.bots.some((b) => !b.retired) && !s.botsPause) return void toast("You have no bots to pause", { duration: 3000 });
+  if (!anyBots(s) && !s.botsPause) return void toast("You have no bots to pause", { duration: 3000 });
   const on = !s.botsPause;
   void pauseAllBots(on).then((r) => {
     // A bot's chat has the strip, which says it already.
@@ -27,6 +28,6 @@ export function togglePauseAll() {
 /** The entry for a menu of all bots; nothing with no bots. */
 export function usePauseMenu() {
   const on = Boolean(useBotsPause());
-  const any = useEngine((s) => s.bots.some((b) => !b.retired));
+  const any = useEngine(anyBots);
   return any || on ? { ...pauseRow(on), on, press: togglePauseAll } : undefined;
 }

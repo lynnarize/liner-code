@@ -93,6 +93,8 @@ export type Bot = {
   tintBefore?: BotTint;
   /** Your main bot before you said what to call it: it asks in its hello, and the first name it gets clears this. */
   unnamed?: true;
+  /** The turn of its chat it was to say hello in: one the engine went in before it could is said again (engine/src/bots.ts helloCut). */
+  helloIn?: number;
   /** The projects it may start work in, by id, as you ticked them; unset: all of yours. */
   folders?: string[];
   /** What the sessions it starts run on, when you picked it for this bot: the usual model, the one for tricky jobs, and when it asks. Unset: Settings › Bots (BotDefaults). */
@@ -165,6 +167,13 @@ export type Bot = {
   skillAsk?: string;
   /** The bots it suggested wait for your answer on their card in its chat (bot_propose): its row and Inbox say so, as a question it asks. */
   teamAsk?: true;
+  /** Apps it could use on the computer it came from, by name: the account that opens them stayed there, so here it is told to ask for them. */
+  appsHad?: { slug: string; name: string }[];
+  /**
+    What its newest open card asks about an app of the person's (contracts/src/apps.ts), so its row and Inbox say so as a question it asks:
+    to `do` something there (`title`, "Send an email"), to have it connected (`connect`), or to be let into one that is (`use`).
+  */
+  appAsk?: { app: string; want: "do" | "connect" | "use"; title?: string };
   /** The customers it answers on Telegram (contracts/src/telegram.ts), once a token was given; and its chat offers to connect, until the person does or says Not now. */
   telegram?: BotTelegram;
   telegramAsk?: true;
@@ -205,7 +214,7 @@ export type BotTask = {
   /** The short name the bot gave it ("fix-login"), one per bot: what makes asking twice the same task. */
   key: string;
   title: string;
-  /** What the session is asked, in the bot's words. */
+  /** What the session is asked, in the bot's words. Empty in a Snapshot once the work has ended, as in a plan that has started and a wait that is over (engine/src/bot-shown.ts): its session has it as its first message. */
   brief: string;
   projectId: string;
   /** Its session, once it has started. */
@@ -500,6 +509,8 @@ export type BotPlan = {
   ended?: number;
   /** The person was told that its work had all ended: once, also across a restart. */
   told?: number;
+  /** When what was left of it stopped going on without the person (it waits for work that failed, or is out of plan): what is done can be landed since. Unset again as a press gives it new work. */
+  stood?: number;
   /** The project had no commits as it was started, so its work goes in the folder itself: the person saw that before Start. */
   inFolder?: true;
   /** The lead was told, with its next turn, that the person started it (or said not now). */
@@ -507,8 +518,8 @@ export type BotPlan = {
   updatedAt: number;
 };
 /**
-  What went between bots in chains that began in one bot's chat, since the person last wrote there. At betweenMax, or when
-  the person presses Stop, it holds: nothing of those chains or of that bot's plans starts until Go on.
+  What went between bots in chains that began in one bot's chat, since the person last wrote there or pressed Start on a plan, or a
+  routine's run began with nothing still going between them. At betweenMax, or when the person presses Stop, it holds: nothing of those chains or of that bot's plans starts until Go on.
 */
 export type BotTalk = { botId: string; between: number; heldBy?: "you" | "count"; /** Held by the count: the most there was then. Several can come back at once, so `between` may be past it. */ most?: number };
 /** The number a chat held by the count says it stopped at. */

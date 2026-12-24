@@ -239,7 +239,9 @@ export class Offers {
       const version = this.h.addons.install(manifest, { by: { agent: this.h.whoIs(t.id), threadId: t.id, title: t.title, at: Date.now() } }, files);
       store.putItem(m.threadId, { ...(store.item(m.threadId, m.itemId) as Offer), state: "installed", version, place: manifest.place, error: undefined });
     } catch (e) {
-      store.putItem(m.threadId, { ...(store.item(m.threadId, m.itemId) as Offer), state: "failed", error: e instanceof Error ? e.message.replace(/^The manifest isn't right:\s*/, "Its manifest isn't right: ") : String(e) });
+      const said = e instanceof Error ? e.message : String(e);
+      const odd = /^The manifest isn't right:\s*([\s\S]*)$/.exec(said)?.[1];
+      store.putItem(m.threadId, { ...(store.item(m.threadId, m.itemId) as Offer), state: "failed", error: odd === undefined ? said : `Its manifest isn't right: ${odd}` });
     }
   }
 }

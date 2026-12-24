@@ -22,7 +22,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import type { Access } from "../../../contracts/src/index.ts";
 import { checkoutOf } from "./acp.ts";
-import { heldIn, heldWords, onlyGit, printOf, saidNotNow, sayNotNow, standsNow, trust, trusted } from "./claude-trust.ts";
+import { heldIn, heldWords, onlyGit, printOf, saidNotNow, sayNotNow, standsNow, TOOL_KEPT, trust, trusted } from "./claude-trust.ts";
 import type { OpenOptions, TurnSink } from "./types.ts";
 
 /** The tools whose project files are held here. Claude Code's are claude-trust.ts's. */
@@ -79,13 +79,13 @@ function ownIn(tool: OwnTool, folder: string): string[] {
   const mine = folder === resolve(homedir());
   const inside = (dir: string, skip: string[]) => (mine ? [] : names(join(folder, dir)).filter((n) => !skip.includes(n)).map((n) => join(dir, n)));
   // Codex loads a project's skills whether or not it is trusted: they are words, and what they have it run goes through its sandbox.
-  if (tool === "codex") return inside(".codex", ["skills", ".gitignore", ".DS_Store"]);
-  if (tool === "hermes") return inside(join(".hermes", "plugins"), [".DS_Store"]);
+  if (tool === "codex") return inside(".codex", TOOL_KEPT[".codex"]);
+  if (tool === "hermes") return inside(join(".hermes", "plugins"), TOOL_KEPT[".hermes/plugins"]);
   // Its skills too, which OpenCode leaves out with the rest: words, and missed all the same.
   return [...["opencode.json", "opencode.jsonc", ...(mine ? [] : [join(".claude", "skills"), join(".agents", "skills")])].filter((n) => existsSync(join(folder, n))), ...inside(".opencode", OPENCODE_KEPT)];
 }
-/** What OpenCode itself keeps in .opencode: the packages it fetches for a project's plugins, which it changes as it updates. */
-const OPENCODE_KEPT = ["node_modules", "package.json", "package-lock.json", "bun.lock", "bun.lockb", ".gitignore", ".DS_Store"];
+/** What OpenCode itself keeps in .opencode: the packages it fetches for a project's plugins, whose list is in the print all the same (claude-trust.ts). */
+const OPENCODE_KEPT = [...TOOL_KEPT[".opencode"], "package.json", "package-lock.json", "bun.lock", "bun.lockb"];
 
 const reach = (tool: OwnTool, cwd: string) => (tool === "hermes" ? [resolve(cwd)] : foldersOf(cwd, tool === "opencode"));
 
@@ -116,13 +116,15 @@ export async function askToTrust(tool: OwnTool, o: Pick<OpenOptions, "cwd" | "ac
   const at = resolve(o.cwd);
   // What its git settings name is asked about whatever the tool: Liner Code's own git leaves it out until then.
   const claude = heldIn(at, false);
-  if (!mine.length && !claude?.git.length) return;
+  if (!mine.length && !claude?.git.length && !claude?.reach.length) return;
   const label = LABEL[tool];
   const aside = o.side || o.chat || o.sidekick || o.swarm || o.scan || o.ephemeral;
   if (!aside && !saidNotNow(at)) {
     const files = broughtBy(at);
     const more = !claude ? "" : onlyGit(claude) ? heldWords(claude).what : `for Claude Code ${heldWords(claude).what}`;
-    const question = `This project brings ${files ? `files of its own for agent tools, ${files}${more ? `, and ${more}` : ""}` : `programs of its own: ${more}`}. ${files ? "Files" : "Settings"} like these can run programs without asking. Below Full access Liner Code leaves them out until you trust this project. Its AGENTS.md is still read.`;
+    // Its git alone, naming nothing to start: what it says is where git would write or sign in.
+    const reach = !files && claude !== null && onlyGit(claude) && !claude.git.length;
+    const question = `${files ? `This project brings files of its own for agent tools, ${files}${more ? `, and ${more}` : ""}` : reach ? `${heldWords(claude).brings}: ${more}` : `This project brings programs of its own: ${more}`}. ${reach ? "Settings like these can have git write over your files or give your sign-in away." : `${files ? "Files" : "Settings"} like these can run programs without asking.`} Below Full access Liner Code leaves them out until you trust this project. Its AGENTS.md is still read.`;
     const asked = standsNow(at);
     const answers = await sink.ask([{ question, header: "Project files", options: [{ label: TRUST_FOLDER, description: "They run in every session in this folder from now on, in each of these tools, until they change." }, { label: "Not now", description: `${label} works here without them.` }] }], signal, { optional: true }).catch(() => null);
     if (signal.aborted) return;
@@ -131,7 +133,7 @@ export async function askToTrust(tool: OwnTool, o: Pick<OpenOptions, "cwd" | "ac
       if (standsNow(at) === asked) return trust(at);
     } else if (answers?.[question]) sayNotNow(at);
   }
-  if (!mine.length) return void sink.notice(`Left out below Full access: ${heldWords(claude!).what}. At Full access they run.`, "project-files", { once: true });
+  if (!mine.length) return void sink.notice(`Left out below Full access: ${heldWords(claude!).what}. ${heldWords(claude!).full}`, "project-files", { once: true });
   sink.notice(`Left out below Full access: this project's own files for ${label}, ${few(mine)}. Trusting the project in ${label} itself doesn't count here. At Full access they run.`, "project-files", { once: true });
 }
 

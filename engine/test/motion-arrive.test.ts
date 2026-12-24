@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 // By its address: the engine's own check has no page's types, which this file's are.
-const { ARRIVE, ARRIVE_EASE, arrived, arriveMs, arriving, firstOf, leaveHome, shiftOf } = await import(new URL("../../ui/src/app/arrive.ts", import.meta.url).href);
+const { afterStart, ARRIVE, ARRIVE_EASE, arrived, arriveMs, arriving, firstOf, leaveHome, shiftOf } = await import(new URL("../../ui/src/app/arrive.ts", import.meta.url).href);
 const src = (path: string) => readFileSync(new URL(`../../ui/src/app/${path}`, import.meta.url), "utf8");
 /** A sheet with its comments out, so a rule's words can't pass for the rule. */
 const sheet = (path: string) => src(path).replace(/\/\*[\s\S]*?\*\//g, "");
@@ -54,6 +54,28 @@ test("A session opened long after it was started from Home has no box travelling
   assert.match(home, /const opens = !quietly && !\(compare\.length && asMode === "standard"\);\s*if \(opens\) setSending\(true\);/);
   assert.match(home, /\} else \{\s*const tray = box\.current\?\.querySelector\("\.lc-tray"\);\s*if \(tray\) leaveHome\(t\.id, tray\.getBoundingClientRect\(\), Date\.now\(\)\);\s*onStarted\(t\.id\);/);
   assert.match(home, /\} catch \(e\) \{\s*setSending\(false\);/, "a send that was turned down leaves Home without its headline");
+});
+
+test("What you start from New opens while New is still on screen, and is offered by a toast once you have gone elsewhere", () => {
+  assert.equal(afterStart({ here: true, quietly: false }), "open");
+  assert.equal(afterStart({ here: true, quietly: true }), "toast", "⌘Enter starts it without opening it");
+  assert.equal(afterStart({ here: false, quietly: false }), "toast", "the window leaves the chat you went to, and takes your typing with it");
+  // Every way out of New and of its With a bot goes by it: none calls its opener past the check.
+  const here = /const here = useRef\(true\);\s*useEffect\(\(\) => \(\(here\.current = true\), \(\) => void \(here\.current = false\)\), \[\]\);/;
+  const home = src("Home.tsx");
+  assert.match(home, here);
+  const start = home.slice(home.indexOf("  const start = async ("), home.indexOf("  // To the bots or back"));
+  assert.equal([...start.matchAll(/^ *(?:if \([^\n]*\) )?on(?:Started|Compare)\(/gm)].length, 3);
+  assert.equal([...start.matchAll(/afterStart\(\{ here: here\.current, quietly(?:: false)? \}\) === "(?:toast|open)"\)/g)].length, 3);
+  assert.match(home, /onHanded: \(to\) => \{[\s\S]{0,200}if \(afterStart\(\{ here: here\.current, quietly: false \}\) === "open"\) open\(\);\s*else toast\(/);
+  const bots = src("bots/StartBots.tsx");
+  assert.match(bots, here);
+  assert.match(bots, /if \(afterStart\(\{ here: here\.current, quietly: false \}\) === "open"\) onGroup\(g\.id\);\s*else toast\(/);
+  assert.match(bots, /await rpc\("thread\.send"[^\n]*\n\s*if \(afterStart\(\{ here: here\.current, quietly: false \}\) === "open"\) \{[\s\S]*?onBot\(lead\.id\);\s*\} else toast\(/, "the bot's chat opens past the check");
+  // Nor does the prompt check's Start new session, pressed in a session you then left.
+  const check = src("Precheck.tsx");
+  assert.match(check, here);
+  assert.match(check, /if \(afterStart\(\{ here: here\.current, quietly: false \}\) === "open"\) openSession\(t\.id\);\s*else toast\(/);
 });
 
 test("The box starts exactly where Home had it: as tall, as wide, and shifted back to its corner", () => {

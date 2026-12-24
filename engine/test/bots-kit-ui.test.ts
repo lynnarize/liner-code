@@ -144,6 +144,12 @@ test("Quick asks don't show while the bot asks you something, as what you send t
   assert.match(ui("bots/settings/QuickAsks.tsx"), /<Unfold open=\{quick\.length > 0 && !asks && !bot\.paused && !bot\.lives\}>/);
 });
 
+test("A double click on a quick ask, or Enter held down on it, sends it once", () => {
+  // One at a time (busy.ts whileBusy, ui-polish-port.test.ts), and the second click by its count, as the first may be over by then.
+  assert.match(ui("bots/settings/QuickAsks.tsx"), /const going = useRef\(false\);[\s\S]*onClick=\{\(e\) => e\.detail < 2 && void whileBusy\(going, \(\) => \{\}, \(\) => onAsk\(q\)\)\.catch\(\(\) => \{\}\)\}/);
+  assert.match(ui("bots/settings/QuickAsks.tsx"), /onKeyDown=\{\(e\) => e\.repeat && e\.key === "Enter" && e\.preventDefault\(\)\}/);
+});
+
 test("Import bots opens from its own event and from Search, and New bot sends the role it started from", () => {
   const app = ui("App.tsx");
   assert.match(app, /window\.addEventListener\(IMPORT_EVENT, on\)/);
@@ -156,13 +162,18 @@ test("Import bots opens from its own event and from Search, and New bot sends th
 test("A role with several skills shows them all without a scroll, each a row that unfolds its words, one at a time, and one skill is there whole", () => {
   const form = ui("bots/NewBot.tsx");
   const rows = form.slice(form.indexOf("function SkillRows("), form.indexOf("function Roles("));
-  assert.match(form, /const skills = roleSkills\(role\);/, "every skill of the role, not its first");
+  assert.match(form, /const skills = roleSkills\(role, ASKED\);/, "every skill of the role in the app's language, not its first");
   assert.match(form, /const rows = open === "skill" && skills\.length > 1;/);
   assert.match(form, /\{open === "skill" && !rows && \(\s*<>\s*<b>\{role\.skill\.name\}<\/b>\s*<span>For when \{role\.skill\.when\}<\/span>\s*<p>\{role\.skill\.text\}<\/p>/, "one skill has no row to press");
   // One name is kept, so a row that opens shuts the other, and what a row says it opens is drawn by the app's own fold.
   assert.match(rows, /const \[row, setRow\] = useState<string \| null>\(null\);/);
   assert.match(rows, /className="lc-nb-sk l-focus" aria-expanded=\{row === s\.name\} onClick=\{\(\) => setRow\(row === s\.name \? null : s\.name\)\}/);
   assert.match(rows, /<b>\{s\.name\}<\/b>\s*<span>For when \{s\.when\}<\/span>[\s\S]*<Unfold open=\{row === s\.name\}>\s*<p>\{s\.text\}<\/p>/);
+  // The last of five stands at the foot of the list, where its words unfold out of sight.
+  assert.match(rows, /ref=\{row === s\.name \? at : undefined\}/);
+  assert.match(rows, /if \(low > 0\) box\.scrollBy\(\{ top: low, behavior: prefersReducedMotion\(\) \? "auto" : "smooth" \}\);\s*\}, MOTION\.fold\);/, "the list moves to them once they are there");
+  // Among Indonesian words the English ones are said to be meant, and in English nothing is.
+  assert.match(form, /\{ASKED === "id" && \(open === "skill" \|\| open === "routine"\) && <span className="lc-nb-en">/);
   const css = ui("bots/newbot.css");
   assert.match(css, /\.lc-nb-sks \{[^}]*max-height: none;/, "as tall as its rows while no words are open");
   assert.match(css, /\.lc-nb-sks:has\(\.lc-unfold\) \{[^}]*max-height: \d+px;/, "and it scrolls once some are");

@@ -35,7 +35,7 @@ const tick = (ms = 10) => new Promise((r) => setTimeout(r, ms));
   real one says it) or "broken" (another failure), else its list as agy 1.5.6 prints it; FAKE_THOUGHT: the thinking levels
   its sessions offer (comma-separated), none without; FAKE_ASK: permission requests it sends in a prompt, one after another,
   FAKE_ASK_DELAY ms into it; FAKE_PROMPT: session updates it sends as a prompt starts; FAKE_SLOW: ms it takes to answer a prompt
-  (session/cancel answers it at once, cancelled); FAKE_SYS: it takes a system prompt (_meta.antigravity.systemPrompt.append);
+  (session/cancel answers it at once, cancelled), FAKE_SLOW_LATER: the same for each prompt after the first; FAKE_SYS: it takes a system prompt (_meta.antigravity.systemPrompt.append);
   FAKE_RESUME: it resumes (sessionCapabilities.resume); FAKE_MODELS_RAW: what `agy models` lists instead; FAKE_SPAWN: a file
   holding a shell line it starts as each prompt does, out of its tree (read each time, so a test can change it).
 */
@@ -101,6 +101,8 @@ process.stdin.on("data", (d) => {
       prompt = undefined;
     } else if (m.method === "session/prompt") {
       prompt = m.id;
+      // Counted in the log, as a process started anew has a count of its own.
+      const later = env.FAKE_SLOW_LATER && fs.readFileSync(env.FAKE_LOG, "utf8").split('"method":"session/prompt"').length > 2;
       // A command it leaves behind, out of its own tree (a double fork, a session of its own): FAKE_SPAWN, a shell line.
       // Handed on as agy (a Go program) hands on what it was given open: Node itself would keep the markers back. They sit
       // after its three pipes (exec.ts marking), from 3 on: each plain file open there goes on, at the same number (Node's own
@@ -116,7 +118,7 @@ process.stdin.on("data", (d) => {
       for (const update of env.FAKE_PROMPT ? JSON.parse(env.FAKE_PROMPT) : []) send({ method: "session/update", params: { sessionId: "agy-1", update } });
       const id = m.id;
       if (asks.length) setTimeout(() => send({ id: 900, ...asks[0] }), Number(env.FAKE_ASK_DELAY || 0));
-      else setTimeout(() => prompt === id && send({ id, result: { stopReason: env.FAKE_STOP || "end_turn" } }), Number(env.FAKE_SLOW || 0));
+      else setTimeout(() => prompt === id && send({ id, result: { stopReason: env.FAKE_STOP || "end_turn" } }), Number((later && env.FAKE_SLOW_LATER) || env.FAKE_SLOW || 0));
     } else if (m.id >= 900) {
       next++;
       if (next < asks.length) send({ id: 900 + next, ...asks[next] });
@@ -1196,6 +1198,8 @@ test("runtime: Stop at the instant a session starts leaves no agy that isn't the
       runtime.stop("t");
       await sent;
       await tick(100);
+      // One stopped before it had the conversation so far is closed, to open again with it: on its way out, it is nobody's for a moment.
+      for (let i = 0; i < 500 && agys().length && !(await runtime.inspect("t")).live; i++) await tick(10);
       const up = agys();
       const own = (await runtime.inspect("t")).live;
       assert.ok(up.length <= 1, `stop at ${ms}: ${up.length} agy`);
@@ -1212,12 +1216,13 @@ test("runtime: Stop at the instant a session starts leaves no agy that isn't the
 
 test("runtime: Stop is decisive from the moment it's pressed: a prompt not yet sent never goes, one already sent is cancelled at once", async () => {
   const fake = fakeAgy();
-  const { runtime, restore } = agyRuntime(fake, { FAKE_SLOW: "3000" });
+  // Every prompt after the first takes 30 s by itself: a turn that ends within 10 of a Stop ended by it, also on a busy computer, where the second it takes by itself is three.
+  const { runtime, restore } = agyRuntime(fake, { FAKE_SLOW_LATER: "30000" });
   const sentNow = () => fake.read().filter((m) => m.method === "session/prompt").length;
   const cancels = () => fake.read().filter((m) => m.method === "session/cancel").length;
   try {
     await runtime.send("t", "warm");
-    // warm took its 3 s: from here each case is a turn on a running agy.
+    // From here each case is a turn on a running agy.
     const seen = new Set<boolean>();
     // The last is stopped once its prompt has gone, however long that takes on a busy computer: the others may all come before.
     for (const ms of [0, 10, 40, 80, 150, Infinity]) {
@@ -1239,7 +1244,7 @@ test("runtime: Stop is decisive from the moment it's pressed: a prompt not yet s
       }
       await sent;
       if (!out) assert.equal(sentNow(), p0, `stop at ${ms}: the prompt never went`);
-      assert.ok(Date.now() - t0 - gone < 2500, `stop at ${ms}: the turn ended ${Date.now() - t0 - gone} ms after Stop, not after the prompt's 3 s`);
+      assert.ok(Date.now() - t0 - gone < 10_000, `stop at ${ms}: the turn ended ${Date.now() - t0 - gone} ms after Stop, not after the prompt's 30 s`);
     }
     assert.deepEqual([...seen].sort(), [false, true], "both cases met: stopped before the prompt went, and after");
   } finally {

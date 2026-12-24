@@ -429,6 +429,23 @@ test("OpenCode's turn that fails says out of usage only where the person's plan,
   }
 });
 
+test("A turn whose model did its steps and had nothing more to say has ended on OpenCode as on the other tools, though OpenCode calls that silence a failure, and one that did nothing at all still fails", async () => {
+  const x = await open();
+  try {
+    const said: string[] = [];
+    const sink = { ...recorder().sink, error: (m: string) => void said.push(m) } as unknown as TurnSink;
+    const error = { type: "unknown", message: "Response remained empty after two continuations" };
+    const step = (sid: string) => (x.mock.emit("session.tool.input.started", { sessionID: sid, id: "c1", name: "liner_wake_quiet" }), x.mock.emit("session.tool.success", { sessionID: sid, id: "c1", content: [{ type: "text", text: "Noted" }] }));
+    for (const did of [true, false]) {
+      x.mock.hooks.prompt = (sid, _b, res) => (x.mock.json(res, 200, { data: { id: "msg_1" } }), x.mock.emit("session.execution.started", { sessionID: sid }), did && step(sid), x.mock.emit("session.execution.failed", { sessionID: sid, error }), true);
+      assert.equal(await x.turn("go", sink), "ok");
+      assert.deepEqual(said, did ? [] : ["Response remained empty after two continuations"]);
+    }
+  } finally {
+    await x.done();
+  }
+});
+
 test("A turn OpenCode would hold for hours until its provider answers again ends as out of usage at that time, and a short wait only says it retries", async () => {
   const x = await open({ chat: undefined, access: "auto" });
   try {

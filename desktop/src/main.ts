@@ -19,13 +19,16 @@ import { dockIcon, isAppIcon, type AppIcon } from "./app-icon";
 import { claimsScheme, extractLaunchTarget, launchQuestion, parseDeepLink, type LaunchTarget } from "./deeplink";
 import { heldOnYou, openAsk, quitQuestion, QuitWhenDone, type Live } from "./finish";
 import { afterCrash, BOT_WINDOW, botFrame, BotWindows, closeOf, fitsIn, forMain, hideEvery, isId, leavesItsPlace, MenuFaces, PAGE_CALLS, saysItself, senderOf } from "./window-state";
-import { editMenu } from "./edit-menu";
+import { copyItem, editMenu, textActions } from "./edit-menu";
 import { fileIn, folderOf, openAsText, openIn as openInWith, type Opener } from "./editor";
 import { Engine, loginEnvironment, logFile, previousLogFile, whoami, type Paths } from "./engine";
+import { keepAliveAfterLastGpuFallback } from "./gpu";
 import { Keys } from "./keys";
 import { mac, type Rect } from "./mac";
-import { materialOf, seeThrough, type Material } from "./material";
+import { bootGround, groundOf, materialOf, seeThrough, type Material } from "./material";
 import { oldScripts, writeScript } from "./temp";
+import { cmdScript, shellScript } from "./terminal-script";
+import { speak } from "./lang";
 import { StatusItem, type TrayStatus } from "./tray";
 import { bundlePath, install as installUpdate } from "./update";
 
@@ -64,6 +67,7 @@ const devUrl = process.env.LINER_UI_URL;
 // a window and a second engine.
 const firstCopy = app.requestSingleInstanceLock();
 if (!firstCopy) app.quit();
+keepAliveAfterLastGpuFallback(app);
 /**
   Started now, before Electron is ready, since neither needs it: your login shell's environment (its
   rc files can take a second or two, and the engine waits on it) and your name and the computer's.
@@ -88,9 +92,18 @@ let shellEnv: NodeJS.ProcessEnv | undefined;
 const engine = new Engine();
 const keys = new Keys(app.getPath("userData"));
 // Vault's key goes to the engine with the others, on its stdin (engine.ts), and never to the page.
-engine.vaultKey = () => keys.vault();
+engine.vaultKey = () => keys.vault(vaultThere());
+engine.keepVaultKey = () => keys.keepVault();
+/** Whether Vault holds anything (engine/src/vault-box.ts). A place that can't be looked in may, so its key is asked for. */
+function vaultThere() {
+  try {
+    return statSync(join(process.env.LINER_HOME || join(homedir(), ".liner-code"), "vault", "vault.json"), { throwIfNoEntry: false }) !== undefined;
+  } catch {
+    return true;
+  }
+}
 /** What the page reads as window.__LINER__ before its scripts run. */
-const boot = { base: "", token: "", machine: "This Mac", user: "" };
+const boot = { base: "", token: "", machine: "This Mac", user: "", /** The language chosen, for a page whose own storage doesn't have it (ui/index.html): the engine came back at another address. */ language: "en" as string, /** The app has never run here before: the window opens on the first-time setup's cover (bootPage, ui/index.html). */ first: false };
 
 // ---------- What the shell remembers: the window's place, the material and the engine's port ----------
 
@@ -98,16 +111,21 @@ const boot = { base: "", token: "", machine: "This Mac", user: "" };
   `port` is asked for again at the next launch: the page's address includes it, and what the
   page keeps (folds, choices) is kept per address, so a new port each launch would forget it all.
 */
-type Prefs = { material?: string; ground?: string; bounds?: Rectangle; maximized?: boolean; /** Where a bot's own window was last left. */ botBounds?: Rectangle; port?: number; keepAwake?: boolean; /** The app icon's finish, picked in Settings › Appearance (app-icon.ts). */ icon?: AppIcon };
+type Prefs = { /** The language of the app's words, as the page last said it, so the menus have it from the start. */ language?: string; material?: string; /** Settings' Mode, when it isn't the system's. */ appearance?: "light" | "dark"; /** What the page was last painted on, and whether the window was dark then: for the next launch's boot screen (material.ts bootGround). */ ground?: string; groundDark?: boolean; bounds?: Rectangle; maximized?: boolean; /** Where a bot's own window was last left. */ botBounds?: Rectangle; port?: number; /** From before it was Settings' switch alone (carryKeepAwake). */ keepAwake?: boolean; /** The app icon's finish, picked in Settings › Appearance (app-icon.ts). */ icon?: AppIcon };
 const prefsFile = () => join(app.getPath("userData"), "shell.json");
 let prefs: Prefs = {};
 let saveTimer: NodeJS.Timeout | undefined;
+/** Whether it has run before: it has a shell.json from its first launch on, and one that came from the older shell has only the engine's data. */
+const ranBefore = () => existsSync(prefsFile()) || existsSync(join(process.env.LINER_HOME || join(homedir(), ".liner-code"), "state.json"));
 const loadPrefs = () => {
+  // Asked before anything here writes one. True until the app's page has loaded once (createWindow).
+  boot.first = !ranBefore();
   try {
     prefs = JSON.parse(readFileSync(prefsFile(), "utf8")) as Prefs;
   } catch {
     prefs = {};
   }
+  speak((boot.language = prefs.language === "id" ? "id" : "en"));
 };
 const savePrefs = () => {
   clearTimeout(saveTimer);
@@ -136,20 +154,27 @@ function visibleBounds(b?: Rectangle) {
 // window's four buttons and the page's title share, with the list beside the rail shown or hidden. (The
 // older Swift shell, mac/, still puts them at 28.)
 const LIGHTS = { x: 20, y: 24 };
-// The app's mark, where the page's own boot screen keeps it (App.tsx, Boot), under the name, so it doesn't jump when that loads.
-// It comes in here, the L rising and its blue stroke dropping in beside it, and the stroke breathes until the page takes over,
-// which only goes on breathing. Over the desktop (a see-through window) it's on a tint of the window's colour, as the page will be, not on nothing.
+// The app's mark, Bend, where the page's own boot screen keeps it (App.tsx, Boot), under the name, so it doesn't jump when that loads.
+// It comes in here, once, with a short fade and rise, and its far arm breathes softly until the page takes over, which only goes on
+// breathing. Over the desktop (a see-through window) it's on a tint of the window's colour, as the page will be, not on nothing.
+// The very first launch ever shows the first-time setup's cover instead, alone: the setup's opening brings the mark in on it. One that
+// takes long (a slow shell, a slow disk) says it is starting, after a moment, so a usual one shows nothing but the cover.
+const COVER = "radial-gradient(130% 150% at 100% 0%, #cfe3ff 0%, #81b4ff 20%, #2b82ff 42%, #0067ff 58%, #0050d8 78%, #002f9c 100%)";
+const coverPage = () => `<html><head><style>
+body{margin:0;height:100vh;background:${COVER}}
+p{position:fixed;inset:calc(50% + 24px) 0 auto;margin:0;text-align:center;font:500 13px/20px system-ui;color:#fff;opacity:0;animation:say 400ms ease 2500ms forwards}
+@media (prefers-reduced-motion:reduce){p{animation-duration:1ms}}
+@keyframes say{to{opacity:.9}}
+</style></head><body role="status" aria-label="Liner Code is opening"><p>${starting()}</p></body></html>`;
+const starting = () => "Starting…";
 const bootPage = (ground: string) => `<html><head><style>
 body{margin:0;height:100vh;background:${ground}}
-svg{position:fixed;top:calc(50% + 24px);left:50%;width:30px;height:30px;translate:-50% 0;overflow:visible}
-path{fill:#0a0b0d;animation:rise 640ms cubic-bezier(.16,1,.3,1) backwards}
-rect{fill:#0055ff;fill-opacity:.84;animation:drop 640ms cubic-bezier(.16,1,.3,1) 140ms backwards,breathe 1.8s ease-in-out 800ms infinite alternate}
-@media (prefers-color-scheme:dark){path{fill:rgb(240 245 255/.92)}rect{fill:#2e77ff}}
-@media (prefers-reduced-motion:reduce){path,rect{animation:none}}
-@keyframes rise{from{opacity:0;transform:translateY(10px)}}
-@keyframes drop{from{opacity:0;transform:translateY(-12px)}}
-@keyframes breathe{to{fill-opacity:.4}}
-</style></head><body role="status" aria-label="Starting the engine"><svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><g transform="translate(32 32) skewX(-22) translate(-32 -32)"><path d="M17.6 12H22.9A2.6 2.6 0 0 1 25.5 14.6V40A1.5 1.5 0 0 0 27 41.5H46.4A2.6 2.6 0 0 1 49 44.1V49.4A2.6 2.6 0 0 1 46.4 52H18A3 3 0 0 1 15 49V14.6A2.6 2.6 0 0 1 17.6 12Z"/><rect x="30.5" y="12" width="10.5" height="40" rx="2.6"/></g></svg></body></html>`;
+svg{position:fixed;top:calc(50% + 24px);left:50%;width:30px;height:30px;translate:-50% 0;overflow:visible;animation:rise 420ms cubic-bezier(.2,0,0,1) backwards}
+.far{animation:breathe 1.8s ease-in-out 420ms infinite alternate}
+@media (prefers-reduced-motion:reduce){svg,.far{animation:none}}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+@keyframes breathe{to{fill-opacity:.45}}
+</style></head><body role="status" aria-label="Starting the engine"><svg viewBox="0 0 128 128" aria-hidden="true"><path class="far" d="M52 18H88L124 54V110L75 61L70 56Z" fill="#81b4ff"/><path d="M4 66L52 18H88L103 33L26 110H4Z" fill="#0067ff"/><path d="M52 18H88L70 36Z" fill="#4391ff"/></svg></body></html>`;
 
 let material: Material = "solid";
 
@@ -276,6 +301,9 @@ function createWindow(secondary = false, bot?: { bot: string; thread: string }) 
     app.focus({ steal: true });
   });
   wc.on("did-finish-load", () => {
+    // The app's page has been here, so whatever loads next isn't the first launch: the page again, another window, or the page of an
+    // engine that came back at another address, where nothing the page kept is found.
+    if (ours(wc.getURL())) boot.first = false;
     syncLights(w);
     emitWindowState();
     if (pendingTarget && !bot) {
@@ -436,8 +464,8 @@ function createWindow(secondary = false, bot?: { bot: string; thread: string }) 
       for (const s of p.dictionarySuggestions.slice(0, 5)) items.push({ label: s, click: () => wc.replaceMisspelling(s) });
       if (items.length) items.push({ type: "separator" });
     }
-    if (p.isEditable) items.push({ role: "cut", enabled: p.editFlags.canCut }, { role: "copy", enabled: p.editFlags.canCopy }, { role: "paste", enabled: p.editFlags.canPaste }, { type: "separator" }, { role: "selectAll" });
-    else if (text) items.push({ role: "copy" });
+    if (p.isEditable) items.push(...textActions(p.editFlags));
+    else if (text) items.push(copyItem());
     if (isMac && text) items.push({ type: "separator" }, { label: `Look Up “${text.length > 24 ? `${text.slice(0, 24)}…` : text}”`, click: () => wc.showDefinitionForSelection() });
     if (inspect) items.push({ type: "separator" }, { label: "Inspect Element", click: () => wc.inspectElement(p.x, p.y) });
     if (items.length && !w.isDestroyed()) Menu.buildFromTemplate(items).popup({ window: w });
@@ -545,9 +573,9 @@ function watchPower() {
 }
 
 let blockerId: number | null = null;
-/** Prevents app suspension (display may still sleep/lock) while agent turns are active and keep-awake is enabled. */
+/** Prevents app suspension (display may still sleep/lock) while agent turns are active and keep-awake is enabled: Settings' switch, as the page last said it. */
 function syncKeepAwake() {
-  const want = prefs.keepAwake !== false && statusItem.running() > 0 && !quitting;
+  const want = statusItem.keepsAwake() && statusItem.running() > 0 && !quitting;
   if (want && blockerId === null) {
     blockerId = powerSaveBlocker.start("prevent-app-suspension");
   } else if (!want && blockerId !== null) {
@@ -564,14 +592,17 @@ const statusItem = new StatusItem({
     syncKeepAwake();
     app.quit();
   },
-  keepAwake: () => prefs.keepAwake !== false,
-  toggleKeepAwake: () => {
-    prefs.keepAwake = prefs.keepAwake === false;
-    savePrefs();
-    syncKeepAwake();
-  },
   rpc: engineRpc,
 });
+
+/** The menu bar item had a switch of its own for it, kept here, until it became Settings' one: off there is off in Settings, carried over once. */
+function carryKeepAwake() {
+  if (prefs.keepAwake === undefined) return;
+  const done = () => (delete prefs.keepAwake, savePrefs());
+  if (prefs.keepAwake) return done();
+  // An engine that doesn't answer is told at the next launch.
+  void engineRpc("settings.save", { keepAwake: false }).then(done, () => {});
+}
 
 async function fail(message: string) {
   const r = dialog.showMessageBoxSync({ type: "error", message: "Liner Code can't start", detail: message, buttons: ["Quit", "Show the log"], defaultId: 0 });
@@ -705,6 +736,9 @@ async function handle(method: string, p: Record<string, unknown>, from: BrowserW
       return r.canceled ? null : (r.filePaths[0] ?? null);
     }
     case "notify":
+      // Every window's page hears the same news, so one alone is listened to, or each notice comes once for every window open. A server's
+      // page tells its own (`own`) only where it is open, a bot's window or one behind another too: that is heard from any of them.
+      if (p.own === true ? toldJustNow(str(p.title), str(p.body)) : from !== win) return;
       // While the app waits to quit, the page's notice and the shell's own "needs you" would say the same thing twice.
       if (waiting && str(p.threadId)) {
         if (waiting.toldLately(str(p.threadId), Date.now())) return;
@@ -777,16 +811,16 @@ async function handle(method: string, p: Record<string, unknown>, from: BrowserW
     case "setMaterial": {
       material = materialOf(p.material);
       prefs.material = material;
-      // The see-through page's ground, for the next launch's boot screen: a CSS colour, kept to
-      // the characters one needs, since it goes into that page as it is.
-      const g = str(p.ground);
-      prefs.ground = seeThrough(material) && g.length <= 160 && /^[\w\s.,%()#-]+$/.test(g) ? g : undefined;
+      prefs.ground = groundOf(p.ground);
+      prefs.groundDark = prefs.ground ? nativeTheme.shouldUseDarkColors : undefined;
       savePrefs();
       return applyMaterialEverywhere();
     }
     case "setAppearance": {
       const t = str(p.theme);
-      nativeTheme.themeSource = t === "dark" || t === "light" ? t : "system";
+      prefs.appearance = t === "dark" || t === "light" ? t : undefined;
+      nativeTheme.themeSource = prefs.appearance ?? "system";
+      savePrefs();
       return;
     }
     // The Dock icon's finish: what it is now, or a new one.
@@ -797,6 +831,16 @@ async function handle(method: string, p: Record<string, unknown>, from: BrowserW
         setDockIcon();
       }
       return isAppIcon(prefs.icon) ? prefs.icon : "white";
+    }
+    // The language of the words (ui/src/app/language.ts): the menus are drawn again in it, and the next launch starts in it.
+    case "language": {
+      const to = p.language === "id" ? "id" : "en";
+      if (prefs.language === to || (to === "en" && !prefs.language)) return;
+      prefs.language = to;
+      savePrefs();
+      speak((boot.language = to));
+      statusItem.again();
+      return buildMenu();
     }
     case "haptic":
       return mac?.haptic();
@@ -880,6 +924,17 @@ function redDot() {
 
 // Kept until clicked or closed, or a collected notification loses its click.
 const notes = new Set<Notification>();
+
+/** Whether a server's page said these words a moment ago: two windows that show the same one both tell its news. */
+const pageTold = new Map<string, number>();
+function toldJustNow(title: string, body: string) {
+  const [words, now] = [JSON.stringify([title, body]), Date.now()];
+  for (const [k, at] of pageTold) if (now - at > 3000) pageTold.delete(k);
+  const again = pageTold.has(words);
+  if (!again) pageTold.set(words, now);
+  return again;
+}
+
 function notify(title: string, body: string, thread?: string) {
   // Only while you're in another app, or in a bot's own window with news of something else: in Liner Code the lists already say it.
   const at = BrowserWindow.getFocusedWindow();
@@ -960,18 +1015,13 @@ const started = (cmd: string, args: string[], hide = false, cwd?: string) =>
 const runDir = () => join(app.getPath("userData"), "run");
 async function runInTerminal(command: string) {
   if (!command) return;
-  // On Windows a .cmd file opens in a console window the same way, and waits for a key at the end.
   if (isWin) {
-    const said = command.replace(/"/g, "").replace(/%/g, "%%").replace(/[\^&|<>()]/g, "^$&");
-    // In a cmd of its own: an npm shim (npm.cmd, codex.cmd) run bare from a batch file never hands
-    // control back, and the window would close before Done and the pause.
-    const file = writeScript(runDir(), `liner-${randomBytes(4).toString("hex")}.cmd`, `@echo off\r\ntitle Liner Code\r\necho Liner Code runs: ${said}\r\necho.\r\ncmd /d /s /c "${command}"\r\necho.\r\necho Done. You can close this window and go back to Liner Code.\r\npause >nul\r\n`);
+    const file = writeScript(runDir(), `liner-${randomBytes(4).toString("hex")}.cmd`, cmdScript(command));
     const err = await shell.openPath(file);
     if (err) throw new Error(err);
     return;
   }
-  const said = command.replace(/'/g, "");
-  const file = writeScript(runDir(), `liner-${randomBytes(4).toString("hex")}.command`, `#!/bin/zsh -l\nclear\necho '\\033[1mLiner Code\\033[0m runs: ${said}'\necho\n${command}\necho\necho 'Done. You can close this window and go back to Liner Code.'\n`);
+  const file = writeScript(runDir(), `liner-${randomBytes(4).toString("hex")}.command`, shellScript(command));
   const err = await shell.openPath(file);
   if (err) throw new Error(err);
 }
@@ -1015,9 +1065,10 @@ function buildMenu() {
     click: () => send(command),
   });
   const settings = item("Settings…", "settings", "mod+,");
+  // Electron names what its roles do in English alone, so each is named here as it names it.
   const template: MenuItemConstructorOptions[] = [
     ...(isMac
-      ? [{ label: "Liner Code", submenu: [{ role: "about", label: "About Liner Code" }, { label: "Check for Updates…", click: () => send("updates") }, { type: "separator" }, settings, { type: "separator" }, { role: "hide", label: "Hide Liner Code" }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, { role: "quit", label: "Quit Liner Code" }] } satisfies MenuItemConstructorOptions]
+      ? [{ label: "Liner Code", submenu: [{ role: "about", label: "About Liner Code" }, { label: "Check for Updates…", click: () => send("updates") }, { type: "separator" }, settings, { type: "separator" }, { role: "hide", label: "Hide Liner Code" }, { role: "hideOthers", label: "Hide Others" }, { role: "unhide", label: "Show All" }, { type: "separator" }, { role: "quit", label: "Quit Liner Code" }] } satisfies MenuItemConstructorOptions]
       : []),
     { label: "File", submenu: [item(menuFace === "design" ? "New Design" : menuFace === "security" ? "New Scan" : "New Session", "new", "mod+n"), { label: "New Window", accelerator: "CommandOrControl+Shift+N", click: () => openNewWindow() }, item("Add a Project…", "open-project", "mod+o"), { type: "separator" }, ...(menuDesign ? [item("Close Design", "close-design", "mod+w")] : []), ...(isMac ? [] : [settings, { type: "separator" } as const]), { role: isMac ? "close" : "quit", label: isMac ? "Close Window" : isWin ? "Exit" : "Quit", ...(isMac && menuDesign ? { accelerator: "CommandOrControl+Shift+W" } : {}) }] },
     editMenu(isMac),
@@ -1033,13 +1084,14 @@ function buildMenu() {
         item("Move to Next Area", "focus.next", "f6"),
         item("Move to Previous Area", "focus.prev", "shift+f6"),
         { type: "separator" },
-        { role: "togglefullscreen" },
-        ...(inspect ? [{ type: "separator" } as const, { role: "reload" } as const, { role: "toggleDevTools" } as const] : []),
+        { role: "togglefullscreen", label: "Toggle Full Screen" },
+        ...(inspect ? [{ type: "separator" } as const, { role: "reload", label: "Reload" } as const, { role: "toggleDevTools", label: "Toggle Developer Tools" } as const] : []),
       ],
     },
-    { role: "windowMenu" },
+    { role: "windowMenu", label: "Window", submenu: [{ role: "minimize", label: "Minimize" }, { role: "zoom", label: "Zoom" }, ...(isMac ? [{ type: "separator" } as const, { role: "front", label: "Bring All to Front" } as const] : [{ role: "close", label: "Close" } as const])] },
     {
       role: "help",
+      label: "Help",
       submenu: [
         ...(!isMac ? [{ label: "Check for Updates…", click: () => send("updates") }, { role: "about", label: "About Liner Code" } as MenuItemConstructorOptions, { type: "separator" as const }] : []),
         { label: "Report a Problem…", click: () => void reportProblem().catch((e: unknown) => dialog.showErrorBox("Liner Code couldn't make the report", e instanceof Error ? e.message : String(e))) },
@@ -1359,6 +1411,7 @@ if (firstCopy) loadPrefs();
 if (enginePaths && envAtLaunch && whoAtLaunch) {
   engine.onReady = (port) => {
     tellPower();
+    carryKeepAwake();
     // A restarted engine keeps its port and token, and the page reconnects by itself; one that
     // couldn't have its port back (something took it) is somewhere else, where the page must go too.
     const origin = `http://127.0.0.1:${port}`;
@@ -1392,6 +1445,8 @@ void app.whenReady().then(async () => {
   if (enginePaths) void keys.all().catch(() => ({})).then(keysFor);
   // A shell.json from before Glass and Vibrancy went may still name one of them: those are solid now.
   material = materialOf(prefs.material);
+  // Before any window is made, so it opens on the side the app was left on and not the system's.
+  nativeTheme.themeSource = prefs.appearance === "dark" || prefs.appearance === "light" ? prefs.appearance : "system";
   setDockIcon();
   // It follows the system, not the page: a theme picked in the app doesn't move the system's, so its own notice does.
   if (isMac) systemPreferences.subscribeNotification("AppleInterfaceThemeChangedNotification", setDockIcon);
@@ -1416,7 +1471,7 @@ void app.whenReady().then(async () => {
     void win?.loadURL(devUrl);
     return;
   }
-  // Over the desktop, the ground the page last painted (its tint and blur), so the page takes over without a jump.
-  void win?.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(bootPage(mac && seeThrough(material) ? (prefs.ground ?? `${windowColor()}99`) : "transparent"))}`);
+  // On the ground the page last painted (over the desktop, its tint and blur), so the page takes over without a jump.
+  void win?.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(boot.first ? coverPage() : bootPage(bootGround({ ...prefs, ground: groundOf(prefs.ground) }, { dark: nativeTheme.shouldUseDarkColors, through: Boolean(mac) && seeThrough(material), color: windowColor() })))}`);
   if (!enginePaths) return fail("Liner Code can't find its engine. Reinstall the app.");
 });

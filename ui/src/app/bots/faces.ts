@@ -161,3 +161,8 @@ export const shapeOf = (s: string | undefined): BotShape => ((BOT_SHAPES as read
 export const tintOf = (t: string | undefined): BotTint => ((BOT_TINTS as readonly string[]).includes(t ?? "") ? (t as BotTint) : "ink");
 /** The tint's colour, for a bubble or a send button in the bot's colour. */
 export const tintColour = (t: string | undefined) => TINT_COLOUR[tintOf(t)];
+/**
+  The tint as a mark on the page itself: a bar, a name written in it. Ink's paint is made to have white words on it and is near black in
+  both looks, so in the dark one a main bot's bars and name were not to be seen; there it is the page's own ink, light on dark.
+*/
+export const markColour = (t: string | undefined) => (tintOf(t) === "ink" ? "var(--l-ink)" : tintColour(t));

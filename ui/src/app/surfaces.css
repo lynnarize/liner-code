@@ -487,10 +487,6 @@
   margin: 10px 8px;
   font-size: 13px;
 }
-/* What is being read, in Files and in Changes: said only once it has taken a moment, so a read that is over before then never flashes the words. */
-.lc-late {
-  animation: lc-chunk-in 120ms var(--lc-ease-out) 150ms backwards;
-}
 /* A find that matched nothing: the panel's empty note, in the tree's column, with less room round it than a whole surface's. */
 .lc-files-tree > .lc-empty {
   padding: 20px 16px 24px;

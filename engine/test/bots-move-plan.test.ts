@@ -136,6 +136,37 @@ test("A move is refused while a bot of it lives elsewhere, and for a project wit
   }
 });
 
+test("A bot that thinks with a second account of yours doesn't move to a server, which has no such account, and the plan says which one", async () => {
+  const f = fake();
+  try {
+    const e = boot();
+    e.store.setSettings({ accounts: [{ id: "work", provider: "claude", label: "Work" }] });
+    const keel = await makeBot(e, { name: "Keel" });
+    e.store.putBot({ ...e.store.bot(keel.id), agent: "@claude.work:claude-opus-5-5" });
+    const there = await e.call<MovePlan>("move.plan", { botId: keel.id, server: true });
+    assert.equal(there.can, false);
+    assert.equal(there.why, "Keel thinks with your Work account, which is only on this Mac. Give it a model of Claude Code or Codex without an account's name first, then move it.");
+    assert.equal((await plan(e, keel.id)).can, true, "asked with no server in it, it can go");
+  } finally {
+    f.restore();
+  }
+});
+
+test("A move's plan names what stays on the computer a bot leaves: its Telegram, its apps and the add-ons its work gets", async () => {
+  const f = fake();
+  try {
+    const e = boot();
+    const tide = await makeBot(e, { name: "Tide" });
+    assert.equal((await plan(e, tide.id)).stays, undefined, "nothing to say of a bot that has none");
+    e.store.putBot({ ...e.store.bot(tide.id), telegram: { way: "bot", username: "tide_bot", name: "Tide", needs: [], answers: true, mode: "show", phone: false, always: { refunds: true, complaints: true, discounts: true }, more: [], since: 1 } as unknown as Bot["telegram"], connectionsOff: ["sentry"], appsHad: [{ slug: "notion", name: "Notion" }] });
+    const addon = (id: string, name: string, o: object = {}) => ({ id, name, kind: "connection", enabled: true, by: { at: 1 }, ...o });
+    (e.runtime as unknown as { addons: unknown }).addons = { off: false, list: () => [addon("linear", "Linear"), addon("sentry", "Sentry"), addon("old", "Old", { enabled: false }), addon("page", "Page", { kind: "panel" })] };
+    assert.deepEqual((await plan(e, tide.id)).stays, { telegram: ["Tide"], connections: ["Linear"] }, "not one switched off for it, nor an app that is only a name here");
+  } finally {
+    f.restore();
+  }
+});
+
 test("A move is refused past the most bots a group has, counted across the groups that go together", async () => {
   const f = fake();
   try {

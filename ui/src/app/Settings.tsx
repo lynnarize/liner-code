@@ -18,6 +18,7 @@ import { APP_ICON_EVENT } from "./app-icon";
 import { BendMark } from "./Bend";
 import { bridge } from "./bridge";
 import { useEngine } from "./engine";
+import { setEnterMode } from "./enter-mode.ts";
 import { serverName } from "./bots/server-words";
 import { I } from "./icons";
 import { keptWrite, wordRead, wordWrite } from "./kept.ts";
@@ -104,8 +105,6 @@ export const Settings = memo(function Settings({ initial = "general", onClose, o
   const [query, setQuery] = useState("");
   const [look, setLook] = useState<Look>(readLook);
   const [sound, setSound] = useState(feedback.enabled);
-  // Held here, not in General, so Restore defaults shows the Enter it puts back.
-  const [enter, setEnter] = useState<"queue" | "steer">(() => wordRead(localStorage, "lc:enter", ["queue", "steer"], "queue") as "queue" | "steer");
   const scroller = useRef<HTMLDivElement>(null);
   const find = useRef<HTMLInputElement>(null);
   const nav = useRef<HTMLElement>(null);
@@ -296,22 +295,22 @@ export const Settings = memo(function Settings({ initial = "general", onClose, o
 
   // The app icon is the shell's to keep, so Appearance's defaults put it back there.
   const iconBack = () => void (bridge.dressesDock() && bridge.appIcon("white").then(() => window.dispatchEvent(new Event(APP_ICON_EVENT))).catch(() => {}));
-  // What "Restore defaults" puts back on each place, if anything. General's takes Notifications' with it, as they share a page now.
+  // What "Restore defaults" puts back on each place, if anything. General's leaves the rest of its page as you set it: a budget, or the
+  // usage counts you turned off, is never undone by it.
   const restore: Partial<Record<SettingsPage, () => void>> = {
     general: () => {
-      save({ worktrees: false, notify: true, badge: true, menuBar: true });
+      save({ notify: true, badge: true, menuBar: true });
       feedback.setEnabled(false);
-      setEnter("queue");
-      wordWrite(localStorage, "lc:enter", "queue");
+      setEnterMode("queue");
     },
     // The parts LOOK_DEFAULT has no word for (your own theme, colours and picture) go too, or they'd stay on.
-    appearance: () => (setLookPart({ ...LOOK_DEFAULT, custom: undefined, accentColor: undefined, actionColor: undefined, background: undefined, bgBlur: undefined, bgShow: undefined, bgFrost: undefined, contrast: undefined, sea: undefined, home: "none", homeIn: undefined, dots: undefined, underFacts: undefined }), iconBack()),
+    appearance: () => (setLookPart({ ...LOOK_DEFAULT, custom: undefined, accentColor: undefined, actionColor: undefined, background: undefined, bgBlur: undefined, bgShow: undefined, bgFrost: undefined, contrast: undefined, sea: undefined, home: "none", homeIn: undefined, canvas: undefined, dots: undefined, underFacts: undefined }), iconBack()),
     agents: () => save({ review: true, reviewRounds: 2, reviewSmall: false, maxActiveSubagents: 4 }),
     permissions: () => save({ defaultAccess: "auto", guardDestructive: true }),
   };
-  // A page inside a place has none of its own, and Agents and modes' covers only its last part, so it says which.
+  // A page inside a place has none of its own, and General's and Agents and modes' cover only some parts, so they say which.
   const reset = tool ? undefined : restore[page];
-  const resetWords = page === "agents" ? "Restore the defaults for helpers and review" : "Restore defaults";
+  const resetWords = page === "general" ? "Restore the defaults for notifications, sounds and Enter" : page === "agents" ? "Restore the defaults for helpers and review" : "Restore defaults";
   // In a server's page these are that server's own settings, and it says so.
   const onServer = useEngine((x) => serverName(x));
   const whose = onServer ? `Settings on ${onServer}` : "Settings";
@@ -402,7 +401,7 @@ export const Settings = memo(function Settings({ initial = "general", onClose, o
                 </header>
               )}
               {!tool && <Jumps parts={partsNow(place, { computers })} scroller={scroller} onJump={jump} />}
-              {page === "general" && (tool === KEYBOARD_PAGE ? <Keyboard /> : <General go={go} onSetup={onClose} enter={enter} setEnter={setEnter} sound={sound} />)}
+              {page === "general" && (tool === KEYBOARD_PAGE ? <Keyboard /> : <General go={go} onSetup={onClose} sound={sound} />)}
               {page === "appearance" && <Appearance look={look} set={setLookPart} />}
               {page === "tools" && <AgentToolsPlace open={tool} onOpen={openTool} heading={heading} />}
               {page === "agents" && <AgentsAndModes onAgent={onAgent} onClose={onClose} onOpen={onOpen} />}

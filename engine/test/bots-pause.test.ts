@@ -6,10 +6,13 @@
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Bot, BotsPause } from "../../contracts/src/index.ts";
+import { anyBots } from "../../ui/src/app/bots/server-page.ts";
+import { createApi } from "../src/api.ts";
 import { BotPause, PAUSED_AFTER } from "../src/bot-pause.ts";
+import { ServerMode } from "../src/server-mode.ts";
 import { addProject, boot, fake, Gates, makeBot, repo, resultsIn, tick, until, within, type Engine } from "./bots-stand-in.ts";
 import { addRoutine, HOUR, rig, routineOf, runsOf, WEDNESDAY } from "./bots-wakes-rig.ts";
 
@@ -261,6 +264,45 @@ test("Quitting between Resume and the last bot's turn to go loses nothing: the n
   }
 });
 
+test("A bot whose turn to go again comes as Liner Code quits, or as its server waits to restart, keeps its part for the next start", async () => {
+  for (const down of ["quits", "drains"]) {
+    const gates = new Gates();
+    let f = fake(async (_t, _sink, signal) => void (await held(gates)(signal)));
+    const e = boot();
+    const p = await addProject(e, await repo());
+    const a = await makeBot(e, { name: "Keel" });
+    const b = await makeBot(e, { name: "Pilot" });
+    await work(e, a.id, p.id, "one");
+    await work(e, b.id, p.id, "two");
+    await until(() => f.texts.length === 2, "both at work");
+    await pause(e);
+    await until(() => e.store.botTasks.every((t) => !e.runtime.isRunning(t.threadId!)), "both to stop");
+    e.bots.pause.gapMs = 40;
+    await resume(e);
+    // Its tools take a while to end, and the second bot's turn comes meanwhile.
+    if (down === "drains") (e.bots.draining = true), (e.runtime.draining = "Restarting.");
+    else void e.runtime.shutdown();
+    await tick(120);
+    const second = () => e.store.botTasks.find((t) => t.botId === b.id)!;
+    assert.deepEqual([second().state, second().held], ["working", true], down);
+    e.store.flush();
+    await within(e.runtime.shutdown(), "the engine to stop");
+    f.restore();
+    f = fake((_t, sink) => sink.text("Done now."));
+    const e2 = boot(e.home);
+    e2.bots.pause.gapMs = 5;
+    try {
+      e2.runtime.continueAfterRestart();
+      e2.bots.start();
+      await until(() => e2.store.botTasks.every((t) => t.state === "done" && !t.held), `both end where it ${down}`);
+      await until(() => !existsSync(join(e.home, "bots-paused.json")), "the file to go");
+    } finally {
+      e2.bots.wakes.stop();
+      f.restore();
+    }
+  }
+});
+
 test("Paused again before every bot had gone on, the last pause's work is this one's too, also after a quit", async () => {
   const gates = new Gates();
   let f = fake(async (_t, sink, signal) => (await held(gates)(signal), sink.text("Done.")));
@@ -373,6 +415,180 @@ test("A server that misses Pause all or Resume is named, kept, and told again un
   }
 });
 
+test("Pause all reaches bots that were made on a server, which this Mac has no record of, and Resume lets every server go that heard it", async () => {
+  const f = fake();
+  const e = boot();
+  try {
+    const link: Record<string, string> = { s_1: "connected", s_2: "offline", s_3: "connected" };
+    const has: Record<string, unknown[]> = { s_1: [{ id: "b_there", name: "Gull", now: "working", groupIds: [] }], s_2: [], s_3: [] };
+    const heard: string[] = [];
+    const servers = {
+      has: () => true,
+      list: () => ({ servers: [["s_1", "harbor"], ["s_2", "attic"], ["s_3", "loft"]].map(([id, name]) => ({ id, name, bots: has[id] })), links: Object.fromEntries(Object.entries(link).map(([id, state]) => [id, { state }])) }),
+      rpcVia: async (id: string, method: string, p: { on: boolean }) => {
+        if (link[id] !== "connected") throw new Error("can't be reached");
+        heard.push(`${id} ${method} ${p.on}`);
+        return null;
+      },
+    };
+    const api = createApi(e.store, e.runtime, e.env, { routines: { routines: [], recent: [] }, terms: {}, logs: {}, proxies: {}, bots: e.bots, servers } as never);
+    const press = (on: boolean) => api.call("bots.pauseAll", { on }) as Promise<BotsPause | null>;
+    const paused = await press(true);
+    assert.deepEqual(heard.sort(), ["s_1 bots.pauseAll true", "s_3 bots.pauseAll true"], "the one with a bot, and the one that may have one by now");
+    assert.equal(paused?.elsewhere, undefined, "one out of reach that never had a bot isn't named");
+    // Its bot was deleted there meanwhile, and the empty one went out of reach: both were told to pause, so both hear Resume.
+    heard.length = 0;
+    has.s_1 = [];
+    link.s_3 = "offline";
+    await assert.rejects(press(false), /loft didn't answer, so bots there are still paused/);
+    assert.deepEqual(heard, ["s_1 bots.pauseAll false"]);
+    link.s_3 = "connected";
+    await e.bots.pause.retell();
+    assert.deepEqual(heard, ["s_1 bots.pauseAll false", "s_3 bots.pauseAll false"]);
+    // Out of reach with a bot made there, it is named.
+    has.s_2 = [{ id: "b_other", name: "Tern", now: "idle", groupIds: [] }];
+    assert.deepEqual((await press(true))?.elsewhere, ["attic"]);
+  } finally {
+    f.restore();
+  }
+});
+
+test("A server that hadn't answered Resume yet as Liner Code quit is told it by the next one", async () => {
+  const f = fake();
+  const e = boot();
+  try {
+    let hangs = false;
+    const heard: boolean[] = [];
+    const servers = {
+      has: () => true,
+      list: () => ({ servers: [{ id: "s_1", name: "harbor", bots: [{ id: "b_there", name: "Gull", now: "idle", groupIds: [] }] }], links: { s_1: { state: "connected" } } }),
+      rpcVia: (_id: string, _method: string, p: { on: boolean }) => (hangs ? new Promise(() => {}) : (heard.push(p.on), Promise.resolve(null))),
+    };
+    const api = createApi(e.store, e.runtime, e.env, { routines: { routines: [], recent: [] }, terms: {}, logs: {}, proxies: {}, bots: e.bots, servers } as never);
+    await api.call("bots.pauseAll", { on: true });
+    hangs = true;
+    void Promise.resolve(api.call("bots.pauseAll", { on: false })).catch(() => {});
+    await tick(60);
+    assert.equal(e.bots.pause.on, false);
+    // What the next engine finds on disk.
+    const next = new BotPause(e.bots, e.store, e.runtime);
+    next.tellServer = async (_id, on) => void heard.push(on);
+    assert.equal(next.state, undefined, "nothing here is paused");
+    await next.retell();
+    assert.deepEqual(heard, [true, false]);
+    assert.ok(!existsSync(join(e.home, "bots-paused.json")), "and nothing of the pause is left");
+  } finally {
+    f.restore();
+  }
+});
+
+test("A server that hadn't answered Pause all as Liner Code quit is told it once more by the next one, and named only when it doesn't answer that either", async () => {
+  for (const answers of [true, false]) {
+    const f = fake();
+    const e = boot();
+    try {
+      let hangs = true;
+      const heard: string[] = [];
+      const servers = {
+        has: () => true,
+        list: () => ({ servers: [["s_1", "harbor"], ["s_2", "attic"]].map(([id, name]) => ({ id, name, bots: [{ id: `b_${id}`, name: "Gull", now: "idle", groupIds: [] }] })), links: { s_1: { state: "connected" }, s_2: { state: "connected" } } }),
+        rpcVia: (id: string, _method: string, p: { on: boolean }) => (hangs && id === "s_1" ? new Promise(() => {}) : (heard.push(`${id} ${p.on}`), Promise.resolve(null))),
+      };
+      const api = createApi(e.store, e.runtime, e.env, { routines: { routines: [], recent: [] }, terms: {}, logs: {}, proxies: {}, bots: e.bots, servers } as never);
+      void Promise.resolve(api.call("bots.pauseAll", { on: true })).catch(() => {});
+      await tick(60);
+      assert.deepEqual(heard, ["s_2 true"]);
+      assert.equal(e.bots.pause.state?.elsewhere, undefined, "one still being asked isn't named");
+      // What each engine after it finds on disk.
+      const next = async (there: boolean) => {
+        heard.length = 0;
+        const p = new BotPause(e.bots, e.store, e.runtime);
+        p.askedMs = 5;
+        p.tellServer = async (id, on) => {
+          heard.push(`${id} ${on}`);
+          if (!there) throw new Error("not connected");
+        };
+        p.started();
+        const named = p.state?.elsewhere;
+        await tick(40);
+        return { heard: [...heard], named, after: p.state?.elsewhere };
+      };
+      hangs = false;
+      assert.deepEqual(await next(answers), { heard: ["s_1 true"], named: undefined, after: answers ? undefined : ["harbor"] }, "only the one that never answered is told");
+      // It answered: no start after this one says anything to it. It didn't: it is owed like any other, and told again every while.
+      assert.deepEqual((await next(true)).heard, []);
+      if (answers) continue;
+      const p = new BotPause(e.bots, e.store, e.runtime);
+      p.tellServer = async (id, on) => void heard.push(`${id} ${on}`);
+      await p.retell();
+      assert.deepEqual([heard, p.state?.elsewhere], [["s_1 true"], undefined]);
+    } finally {
+      f.restore();
+    }
+  }
+});
+
+test("A server out of reach that never heard Resume still hears it when all bots were paused and resumed once more meanwhile", async () => {
+  const f = fake();
+  const e = boot();
+  try {
+    let state = "connected";
+    let paused = false;
+    const servers = {
+      has: () => true,
+      list: () => ({ servers: [{ id: "s_1", name: "loft", bots: [] }], links: { s_1: { state } } }),
+      rpcVia: async (_id: string, _method: string, p: { on: boolean }) => {
+        if (state !== "connected") throw new Error("can't be reached");
+        paused = p.on;
+      },
+    };
+    const api = createApi(e.store, e.runtime, e.env, { routines: { routines: [], recent: [] }, terms: {}, logs: {}, proxies: {}, bots: e.bots, servers } as never);
+    const press = async (on: boolean) => void (await api.call("bots.pauseAll", { on }));
+    await press(true);
+    assert.equal(paused, true);
+    state = "offline";
+    await assert.rejects(press(false), /loft didn't answer/);
+    await press(true);
+    await assert.rejects(press(false), /loft didn't answer/, "it is still paused there, so it is said again");
+    state = "connected";
+    await e.bots.pause.retell();
+    assert.equal(paused, false);
+    assert.ok(!existsSync(join(e.home, "bots-paused.json")));
+  } finally {
+    f.restore();
+  }
+});
+
+test("On a server where all bots are paused, a bot at rest is listed as paused", async () => {
+  const f = fake();
+  const e = boot();
+  try {
+    await makeBot(e, { name: "Pilot" });
+    const s = new ServerMode({ store: e.store, runtime: e.runtime, bots: e.bots, env: e.env, version: "1.0.0", quit: () => {} });
+    assert.equal(s.botsNow()[0].now, "idle");
+    await pause(e);
+    assert.equal(s.botsNow()[0].now, "paused");
+    await resume(e);
+    assert.equal(s.botsNow()[0].now, "idle");
+  } finally {
+    f.restore();
+  }
+});
+
+test("Pause all bots is offered and pressed with every bot on a server", () => {
+  const none = { bots: [], servers: [], serverBots: {} };
+  assert.equal(anyBots(none), false);
+  assert.equal(anyBots({ ...none, bots: [{ retired: 1 }] }), false);
+  assert.equal(anyBots({ ...none, bots: [{}] }), true);
+  const servers = [{ id: "s_1", bots: [{ id: "b" }] as never }];
+  assert.equal(anyBots({ ...none, servers }), true, "as last kept, while the server hasn't answered yet");
+  assert.equal(anyBots({ ...none, servers, serverBots: { s_1: [] } }), false, "its newest list says there is none");
+  assert.equal(anyBots({ ...none, servers: [{ id: "s_1" }], serverBots: { s_1: [{}] } }), true);
+  const src = readFileSync(join(import.meta.dirname, "..", "..", "ui", "src", "app", "bots", "pause-all.ts"), "utf8");
+  assert.match(src, /if \(!anyBots\(s\) && !s\.botsPause\) return/, "the shortcut and Search");
+  assert.match(src, /const any = useEngine\(anyBots\);/, "the menu's entry");
+});
+
 test("A bot made with no job while all are paused doesn't speak by itself after Resume, and waits for Wake it up", async () => {
   const f = fake((_t, sink) => sink.text("What should I look after?"));
   const e = boot();
@@ -410,5 +626,246 @@ test("Checks whose time passed while paused look one after another after Resume,
     assert.equal(checks, 3);
   } finally {
     r.f.restore();
+  }
+});
+
+test("What you wrote during a run that Pause all cut waits while all are paused, and goes with Resume before the run is given again, also after a restart", async () => {
+  for (const restarts of [false, true]) {
+    let n = 0;
+    const r = await rig(async (text, sink, signal) => {
+      if (!/your routine “/.test(text) || n++) return sink.text("Fine.");
+      await new Promise<void>((done) => signal.addEventListener("abort", () => done(), { once: true }));
+    });
+    let e = r.e;
+    try {
+      const rt = await addRoutine(e, r.bot.id);
+      e.store.putRoutine({ ...routineOf(e, rt.id), nextAt: r.clock.now - 1000 });
+      await e.bots.wakes.tick(r.clock.now);
+      await until(() => n === 1, "the run's turn");
+      await e.call("thread.send", { id: r.bot.threadId, text: "And me?" });
+      await pause(e);
+      await until(() => !e.runtime.isRunning(r.bot.threadId), "the run to stop");
+      await tick(60);
+      assert.equal(e.store.thread(r.bot.threadId).queue?.length, 1, "it waits with everything else");
+      if (restarts) {
+        e.store.flush();
+        e = boot(e.home);
+        e.bots.wakes.now = () => r.clock.now;
+        e.runtime.continueAfterRestart();
+        e.bots.start();
+        await tick(60);
+        assert.equal(e.store.thread(r.bot.threadId).queue?.length, 1, "and still does after a restart");
+      }
+      e.bots.pause.gapMs = 5;
+      await resume(e);
+      await until(() => runsOf(e, rt.id).at(-1)!.state === "posted", "the run given again");
+      assert.deepEqual(r.f.texts.map((x) => (/And me/.test(x.text) ? "you" : "run")), ["run", "you", "run"]);
+      assert.ok(!existsSync(join(e.home, "bots-paused.json")), "nothing of the pause is left");
+    } finally {
+      e.bots.wakes.stop();
+      r.f.restore();
+    }
+  }
+});
+
+for (const what of ["a message of yours", "a routine's run"] as const)
+  test(`Your own Stop just before Pause all still holds after Resume: a turn for ${what} stays stopped, and what you wrote meanwhile stays in its box`, async () => {
+    let n = 0;
+    const r = await rig(async (_text, sink, signal) => {
+      if (n++) return sink.text("Fine.");
+      sink.text("On it.");
+      // A tool that takes a moment to wind down, so all bots are paused before the stopped turn has ended.
+      await new Promise<void>((done) => signal.addEventListener("abort", () => setTimeout(done, 150), { once: true }));
+    });
+    const { e, bot } = r;
+    try {
+      if (what === "a routine's run") {
+        const rt = await addRoutine(e, bot.id);
+        e.store.putRoutine({ ...routineOf(e, rt.id), nextAt: r.clock.now - 1000 });
+        await e.bots.wakes.tick(r.clock.now);
+      } else await e.call("thread.send", { id: bot.threadId, text: "Do the big thing" });
+      await until(() => n === 1, "the turn");
+      await e.call("thread.send", { id: bot.threadId, text: "And me?" });
+      await e.call("thread.stop", { id: bot.threadId });
+      await pause(e);
+      await until(() => !e.runtime.isRunning(bot.threadId), "the turn to stop");
+      await tick(30);
+      e.bots.pause.gapMs = 5;
+      await resume(e);
+      await tick(80);
+      assert.equal(n, 1, "nothing went on by itself");
+      assert.deepEqual(e.store.thread(bot.threadId).queue?.map((q) => q.text), ["And me?"]);
+    } finally {
+      e.bots.wakes.stop();
+      r.f.restore();
+    }
+  });
+
+test("After Resume, work in line for a bot paused on its own no longer says that it waits for all bots to be resumed", async () => {
+  const f = fake();
+  const e = boot();
+  try {
+    e.bots.pause.gapMs = 5;
+    const p = await addProject(e, await repo());
+    const bot = await makeBot(e);
+    await e.call("bots.update", { id: bot.id, paused: true });
+    await work(e, bot.id, p.id);
+    await pause(e);
+    assert.equal(e.store.botTasks[0].after, PAUSED_AFTER);
+    await resume(e);
+    await tick(60);
+    assert.deepEqual([e.store.botTasks[0].state, e.store.botTasks[0].after], ["line", undefined]);
+  } finally {
+    f.restore();
+  }
+});
+
+test("A routine's run that Pause all cut after it had begun goes on with Resume, also where Liner Code went before that turn's end was seen to", async () => {
+  const f = fake(async (text, sink, signal) => {
+    sink.session("sess-1");
+    if (/was cut before it ended/.test(text)) return sink.text("The rest.");
+    sink.tool({ key: "k1", tool: "Read", toolKind: "read", title: "Read a.txt", status: "done" });
+    // Its tool takes no notice of the stop.
+    await new Promise<void>((done) => signal.addEventListener("abort", () => setTimeout(done, 2000), { once: true }));
+  });
+  let next: Engine | undefined;
+  try {
+    const e = boot();
+    const bot = await makeBot(e);
+    const r = await addRoutine(e, bot.id, { what: "Count the tomatoes." });
+    e.store.putRoutine({ ...routineOf(e, r.id), nextAt: Date.now() - 1000 });
+    await e.bots.wakes.tick();
+    await until(() => e.store.timeline(bot.threadId).some((x) => x.kind === "tool"), "it began");
+    void pause(e);
+    e.store.flush();
+    next = boot(e.home);
+    next.bots.pause.gapMs = 5;
+    next.runtime.continueAfterRestart();
+    next.bots.start();
+    assert.deepEqual([runsOf(next, r.id)[0].state, runsOf(next, r.id)[0].note], ["due", "Held while all bots are paused."]);
+    await tick(40);
+    assert.equal(f.texts.length, 1, "nothing goes while paused");
+    await resume(next);
+    await until(() => runsOf(next!, r.id)[0].state === "posted", "it goes on");
+    assert.equal(f.texts.length, 2);
+    assert.match(f.texts[1].text, /was cut before it ended/);
+  } finally {
+    next?.bots.wakes.stop();
+    f.restore();
+  }
+});
+
+test("What you wrote to a bot while all are paused is answered with Resume, once, where Liner Code restarted before the answer, and what waited behind it goes after it", async () => {
+  const gates = new Gates();
+  let f = fake(async (_t, _sink, signal) => void (await held(gates)(signal)));
+  const e = boot();
+  const bot = await makeBot(e);
+  await pause(e);
+  void e.call("thread.send", { id: bot.threadId, text: "Is the shop open today?" });
+  await until(() => f.texts.length === 1, "their message goes to the bot all the same");
+  await e.call("thread.send", { id: bot.threadId, text: "And tomorrow?" });
+  await within(e.runtime.shutdown(), "the engine to stop");
+  e.store.flush();
+  f.restore();
+  f = fake((_t, sink) => sink.text("Yes."));
+  const e2 = boot(e.home);
+  try {
+    e2.runtime.continueAfterRestart();
+    e2.bots.start();
+    await tick(60);
+    assert.deepEqual([e2.bots.pause.on, f.texts.length], [true, 0], "nothing of a bot goes by itself while all are paused");
+    await resume(e2);
+    await until(() => f.texts.length === 2 && !e2.runtime.isRunning(bot.threadId), "both are answered");
+    assert.match(f.texts[0].text, /Is the shop open today\?/);
+    assert.doesNotMatch(f.texts[0].text, /Continue where you left off/);
+    assert.match(f.texts[1].text, /And tomorrow\?/);
+    assert.equal(e2.store.thread(bot.threadId).queue?.length ?? 0, 0);
+    assert.equal(existsSync(join(e.home, "bots-paused.json")), false);
+  } finally {
+    e2.bots.wakes.stop();
+    f.restore();
+  }
+});
+
+test("A message that Pause all stopped before the bot's tool had it is given again with Resume, and once more where a second pause came before its answer", async () => {
+  const f = fake((_t, sink) => sink.text("Yes."));
+  const e = boot();
+  try {
+    const bot = await makeBot(e);
+    await e.call("thread.send", { id: bot.threadId, text: "Hello" });
+    await until(() => f.texts.length === 1 && !e.runtime.isRunning(bot.threadId), "a first answer, so its session is there and goes on");
+    // Its tool takes a while to open, as a real one does.
+    const opening = new Gates();
+    e.runtime.internetAddress = async () => (await opening.wait(), undefined);
+    void e.call("thread.send", { id: bot.threadId, text: "Is the shop open today?" });
+    for (const round of [1, 2]) {
+      await until(() => e.store.thread(bot.threadId).turns === round + 1, `turn ${round}`);
+      await pause(e);
+      opening.open();
+      await until(() => !e.runtime.isRunning(bot.threadId), "it to stop");
+      assert.equal(f.texts.length, 1, "its tool never had the message");
+      if (round === 2) e.runtime.internetAddress = async () => undefined;
+      await resume(e);
+    }
+    await until(() => f.texts.length === 2 && !e.runtime.isRunning(bot.threadId), "its answer");
+    assert.equal(f.texts[1].text.split("Is the shop open today?").length, 2, "said once, not also as a message Stop kept from it");
+    assert.doesNotMatch(f.texts[1].text, /Continue where you left off|<earlier>/);
+    assert.equal(e.store.timeline(bot.threadId).filter((x) => x.kind === "user").length, 2, "shown once");
+  } finally {
+    f.restore();
+  }
+});
+
+test("A bot's first message that Pause all stopped, and Liner Code restarted, is given to its tool once, not also as the conversation so far", async () => {
+  const f = fake((_t, sink) => sink.text("Yes."));
+  const e = boot();
+  const bot = await makeBot(e);
+  const opening = new Gates();
+  e.runtime.internetAddress = async () => (await opening.wait(), undefined);
+  void e.call("thread.send", { id: bot.threadId, text: "Is the shop open today?" });
+  await until(() => e.store.thread(bot.threadId).turns === 1, "its turn");
+  await pause(e);
+  opening.open();
+  await until(() => !e.runtime.isRunning(bot.threadId), "it to stop");
+  await within(e.runtime.shutdown(), "the engine to stop");
+  e.store.flush();
+  const e2 = boot(e.home);
+  try {
+    e2.runtime.continueAfterRestart();
+    e2.bots.start();
+    await resume(e2);
+    await until(() => f.texts.length === 1 && !e2.runtime.isRunning(bot.threadId), "its answer");
+    assert.equal(f.texts[0].text.split("Is the shop open today?").length, 2);
+    assert.doesNotMatch(f.texts[0].text, /Continue where you left off|started before this session/);
+  } finally {
+    e2.bots.wakes.stop();
+    f.restore();
+  }
+});
+
+test("What came back from work is told with Resume where Pause all came before the bot's tool had it, and only once", async () => {
+  const f = fake((_t, sink) => sink.text("Done."));
+  const e = boot();
+  try {
+    const p = await addProject(e, await repo());
+    const bot = await makeBot(e);
+    await e.call("thread.send", { id: bot.threadId, text: "Hello" });
+    await until(() => f.texts.length === 1 && !e.runtime.isRunning(bot.threadId), "its session is there");
+    const opening = new Gates();
+    e.runtime.internetAddress = async () => (e.store.botTasks.some((x) => x.state === "done") ? await opening.wait() : undefined, undefined);
+    await work(e, bot.id, p.id);
+    await until(() => resultsIn(e, bot.threadId).length === 1 && e.runtime.isRunning(bot.threadId), "the bot is about to hear of it");
+    await pause(e);
+    opening.open();
+    await until(() => !e.runtime.isRunning(bot.threadId), "it to stop");
+    const told = () => f.texts.filter((x) => /a piece of work you started has come back/.test(x.text)).length;
+    assert.equal(told(), 0, "its tool never had it");
+    e.runtime.internetAddress = async () => undefined;
+    await resume(e);
+    await until(() => told() === 1 && !e.runtime.isRunning(bot.threadId), "it hears of it now");
+    await tick(60);
+    assert.deepEqual([told(), f.texts.filter((x) => /Continue where you left off/.test(x.text)).length], [1, 0]);
+  } finally {
+    f.restore();
   }
 });

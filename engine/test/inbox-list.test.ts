@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { AwayView, Bot, BotGroup, BotPlan, BotRoutine, BotTask, IssueItem, Item, PrItem, Thread } from "../../contracts/src/index.ts";
-import { askTitle, awayWords, cardTitle, COMMAND_MAX, countNeedsYou, EARLIER_MAX, EARLIER_MS, emptyWords, heldRows, inboxRows, inTab, lastWords, PRESS_SETTLE, pressCounts, rowAskOf, shownTabs, tabCounts, worthSaying, type InboxState, type WaitRow } from "../../ui/src/app/inbox-list.ts";
+import { askTitle, awayWords, cardTitle, COMMAND_MAX, countNeedsYou, EARLIER_MAX, EARLIER_MS, emptyWords, heldRows, inboxRows, inTab, lastWords, noneSays, PRESS_SETTLE, pressCounts, rowAskOf, shownTabs, tabCounts, worthSaying, type InboxState, type WaitRow } from "../../ui/src/app/inbox-list.ts";
 import { cardAskOf } from "../../ui/src/app/card-live-logic.ts";
 import { askingChats } from "../../ui/src/app/rail-rules.ts";
 import { botLine, botState } from "../../ui/src/app/bots/words.ts";
@@ -157,6 +157,32 @@ test("From bots holds what a bot wrote that you haven't read and the last time a
   assert.equal(seen?.threadId, "th_cove", "Read opens a bot that is there");
   assert.match(awayWords(view).title, /^While you were away: Morning check: all fine, and 1 more$/);
   assert.equal(inboxRows({ ...s, bots: [] , chats: [] }, { away: { view, seen: false } }, NOW).some((r) => r.key === "away"), false, "with no bot there is no such row");
+});
+
+test("While you were away opens the chat that has its card, once one of them took it", () => {
+  // Keel did the newest thing, and Cove's chat was opened first and took the card.
+  const view: AwayView = { from: NOW - 200 * MIN, to: NOW - 60 * MIN, lanes: [], tokens: 0, rows: [{ at: 1, botId: "cove", kind: "posted", text: "Morning check: all fine." }, { at: 2, botId: "keel", kind: "posted", text: "Tides read." }] };
+  const s = state({ bots: [bot("cove"), bot("keel"), bot("gone", { retired: 1 })], chats: [chat("cove"), chat("keel")] });
+  const opens = (chat?: string) => {
+    const r = inboxRows(s, { away: { view, seen: Boolean(chat), chat } }, NOW).find((x) => x.key === "away");
+    return [r?.botId, r?.threadId];
+  };
+  assert.deepEqual(opens("th_cove"), ["cove", "th_cove"]);
+  assert.deepEqual(opens(), ["keel", "th_keel"], "no chat has it yet: the one that did the newest thing takes it as it opens");
+  assert.deepEqual(opens("th_gone"), ["keel", "th_keel"], "the chat that had it went with its bot");
+  assert.match(src("InboxWaits.tsx"), /seen: Boolean\(away\.chat\), chat: away\.chat \}/, "the row isn't told which chat took the card");
+});
+
+test("All says that nothing waits only once your pull requests and issues were read, and that they couldn't be when that failed", () => {
+  const why = "gh isn't signed in.";
+  assert.deepEqual(noneSays("all", { whole: false, asking: true }), { state: "asking", words: "Asking for your pull requests and issues" });
+  assert.deepEqual(noneSays("all", { whole: true, asking: true }), { state: "none", words: "Nothing waits for you." }, "the lists from before hold nothing of yours");
+  assert.deepEqual(noneSays("all", { whole: false, asking: false }), { state: "none", words: "Nothing waits for you." });
+  assert.deepEqual(noneSays("all", { whole: true, asking: false, failed: { what: "both", why } }), { state: "failed", words: "Your pull requests and issues couldn't be read.", why });
+  assert.equal(noneSays("all", { whole: true, asking: false, failed: { what: "issue", why } }).words, "Your issues couldn't be read.");
+  assert.equal(noneSays("all", { whole: true, asking: true, failed: { what: "both", why } }).state, "asking", "Look again was pressed");
+  // The other tabs hold nothing of the two lists.
+  assert.deepEqual(noneSays("needs", { whole: false, asking: true }), { state: "none", words: emptyWords("needs") });
 });
 
 test("Earlier keeps a week and at most a dozen", () => {

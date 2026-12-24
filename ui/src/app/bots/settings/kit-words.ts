@@ -7,6 +7,9 @@ import { isEndpoint } from "../../../../../contracts/src/index.ts";
 import { siteOf } from "../../../../../contracts/src/vault.ts";
 import { fromWords, whyWords } from "../telegram/customer-words.ts";
 import { whenWords } from "../wake-words.ts";
+import { locale, point } from "../../lang.ts";
+import { projectSaid } from "../../no-project.ts";
+import { inShapes } from "../../shapes.ts";
 
 const DAY = 86_400_000;
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -19,11 +22,11 @@ export function agoWords(at: number, now = Date.now()): string {
   if (d === 1) return "yesterday";
   if (d < 7) return `${d} days ago`;
   if (d < 14) return "last week";
-  return new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "long", ...(new Date(at).getFullYear() !== new Date(now).getFullYear() ? { year: "numeric" } : {}) });
+  return new Date(at).toLocaleDateString(locale("en-GB"), { day: "numeric", month: "long", ...(new Date(at).getFullYear() !== new Date(now).getFullYear() ? { year: "numeric" } : {}) });
 }
 
 /** A file's size as a person says it. */
-export const sizeWords = (n: number) => (n < 1000 ? `${n} B` : n < 1_000_000 ? `${Math.round(n / 1000)} KB` : `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")} MB`);
+export const sizeWords = (n: number) => (n < 1000 ? `${n} B` : n < 1_000_000 ? `${Math.round(n / 1000)} KB` : `${point((n / 1_000_000).toFixed(1).replace(/\.0$/, ""))} MB`);
 
 /** Under one of its files: how big it is, and when the bot last read it or its work was given it, else when you added it. */
 export const fileLine = (f: BotFile, now = Date.now()) => `${sizeWords(f.size)} · ${f.read ? `${f.read.by === "chat" ? "read" : "given to its work"} ${agoWords(f.read.at, now)}` : `added ${agoWords(f.at, now)}`}`;
@@ -33,13 +36,13 @@ export const fileLine = (f: BotFile, now = Date.now()) => `${sizeWords(f.size)} 
 */
 /** Under one of its files there: when you added it, that customers aren't told of it, or why a reply can't use it. */
 export function knownLine(f: KnownFile, now = Date.now()): { text: string; tone?: "warn" } {
-  const added = `dded ${agoWords(f.at, now)}`;
-  if (f.customers === "no") return { text: `Not for customers · a${added}` };
+  const when = agoWords(f.at, now);
+  if (f.customers === "no") return { text: `Not for customers · added ${when}` };
   // Each says the way on: a price list is a PDF as often as not, and nothing else here says what to do with one.
   if (f.customers === "closed") return { text: "Replies can’t read it. Save it as .txt or .csv and add that.", tone: "warn" };
   if (f.customers === "key") return { text: "It holds a password or a key, so it is never used in replies.", tone: "warn" };
   if (f.customers === "over") return { text: "Left out: all of it together is too long to read for each reply", tone: "warn" };
-  return { text: `A${added}` };
+  return { text: `Added ${when}` };
 }
 /** The settings' own line for it: "2 files, 1 answer". */
 export function knowledgeLine(k: Pick<BotKnowledge, "files" | "answers"> | undefined): string {
@@ -76,7 +79,7 @@ export function tryWords(t: CustomerTry): { text: string; none?: true; lines: st
 
 /** Under a skill's name: whose words it is and which version. `project`: the name of the one it was copied from. */
 export function skillFrom(s: Pick<BotSkill, "by" | "v">, bot: string, project?: string): string {
-  const who = s.by === "project" ? `From ${project ?? "a project"}` : s.by === "liner" ? "Comes with Liner" : s.by === "you" ? "Yours" : s.by === "bot" ? `${bot} wrote it, you saved it` : s.by === "role" ? "Came with its role" : "Came with the import";
+  const who = s.by === "project" ? `From ${projectSaid(project) ?? "a project"}` : s.by === "liner" ? "Comes with Liner" : s.by === "you" ? "Yours" : s.by === "bot" ? `${bot} wrote it, you saved it` : s.by === "role" ? "Came with its role" : "Came with the import";
   return s.v > 1 ? `${who} · v${s.v}` : who;
 }
 /** The settings' own line for its skills: "3 on", "2 on, 1 off", "None yet". */
@@ -126,11 +129,18 @@ export function modelThere(ref: string | undefined, name: string, tools: readonl
 export function lineFrom(m: BotMemory, bot: string, now = Date.now()): string {
   return `${m.by === "you" ? "You said so" : m.from ? `From ${m.from}` : `${bot} learned it`} · ${agoWords(m.at, now)}`;
 }
+const recalled = inShapes([
+  [/^you$/, () => "You"],
+  [/^(.*)'s memory$/s, (bot) => `${bot}'s memory`],
+  [/^the work “(.*)”$/s, (title) => `The work “${title}”`],
+]);
+/** Who said a line that it would find, as the engine names them (engine/src/bot-recall.ts): you, a bot, its memory, or a piece of its work. */
+export const recalledWho = (who: string) => recalled(who).replace(/^./, (c) => c.toUpperCase());
 /** The newest change to its memory still standing, of the last week, and the words for it: what Undo at the top takes back. */
 export function lastChange(changes: readonly BotMemoryChange[], bot: string, now = Date.now()): { id: string; words: string; line?: string } | undefined {
   const c = changes.findLast((x) => !x.undone);
   if (!c || now - c.at > 7 * DAY) return undefined;
-  const at = new Date(c.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const at = new Date(c.at).toLocaleTimeString(locale("en-GB"), { hour: "2-digit", minute: "2-digit" });
   const when = agoWords(c.at, now) === "today" ? at : agoWords(c.at, now);
   // A save of the file is one change, whatever it touched: its Undo puts every line back as it was.
   if (c.op === "save") return { id: c.id, words: `You changed the file · ${when}` };

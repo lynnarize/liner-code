@@ -5,10 +5,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { arriving, midway, takeBack } from "../src/land.ts";
+import { arriving, midway, signerOf, takeBack } from "../src/land.ts";
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
 
@@ -49,6 +49,36 @@ test("When git can't say what the work changes, landing stops rather than readin
   const dir = parted();
   try {
     await assert.rejects(arriving(dir, "0".repeat(40), process.env), /^Error: Git couldn't say what this work changes, so it can't land: .*Nothing changed\.$/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("Only what git lacks for a commit is filled in with Liner Code's own: a name git takes from the account on this computer stays, and nobody is left with no address", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "lc-land-who-"));
+  try {
+    // A git on a computer with no full host name: it knows who the account is of, and can make no address of it.
+    writeFileSync(join(dir, "git"), `#!/bin/sh\ncase "$*" in *user.email=*) echo "Ana Putri <bots@liner.local> 1 +0700";; *) echo "fatal: unable to auto-detect email address (got 'ana@mac.(none)')" >&2; exit 128;; esac\n`);
+    chmodSync(join(dir, "git"), 0o755);
+    assert.deepEqual(await signerOf(dir, { PATH: `${dir}:/usr/bin:/bin` }), { GIT_AUTHOR_EMAIL: "bots@liner.local", GIT_COMMITTER_EMAIL: "bots@liner.local" });
+    rmSync(join(dir, "git"));
+    // The real git, told to make nothing up. It answers with an empty address for the one who commits, once the one who writes has one.
+    const env = { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_NOSYSTEM: "1" };
+    const set = (...l: [string, string][]) => writeFileSync(join(dir, ".gitconfig"), `[user]\n\tuseConfigOnly = true\n${l.map(([k, v]) => `[${k.split(".")[0]}]\n\t${k.split(".")[1]} = ${v}\n`).join("")}`);
+    execFileSync("git", ["init", "-q"], { cwd: dir, env });
+    const who = async () => {
+      const signs = { ...env, ...(await signerOf(dir, env)) };
+      return ["AUTHOR", "COMMITTER"].map((w) => execFileSync("git", ["var", `GIT_${w}_IDENT`], { cwd: dir, env: signs, encoding: "utf8" }).replace(/ \d+ \S+\n$/, ""));
+    };
+    const own = "Liner Code <bots@liner.local>";
+    set();
+    assert.deepEqual(await who(), [own, own]);
+    set(["user.name", "Ana"]);
+    assert.deepEqual(await who(), ["Ana <bots@liner.local>", "Ana <bots@liner.local>"]);
+    set(["user.name", "Ana"], ["user.email", "ana@example.com"]);
+    assert.deepEqual(await signerOf(dir, env), {});
+    set(["author.name", "Ana"], ["author.email", "ana@example.com"]);
+    assert.deepEqual(await who(), ["Ana <ana@example.com>", own]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -8,9 +8,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import type { BotRoutine, Item, WakeRun, WakeWhen } from "../../contracts/src/index.ts";
-import { weekFrom, WAKE_BOT_WEEK } from "../../contracts/src/wakes.ts";
-import { awayIcon, awayRange, awayTokens, barOf, botWeek, BUILD_FAILS, commandLine, dailyClock, formOf, hideQuiet, hourTicks, lastWords, newForm, PR_OPENS, splitCommand, titleFrom, tokenWords, waitWords, wakeLabels, whenOf, whenWords, windowWords } from "../../ui/src/app/bots/wake-words.ts";
+import type { Bot, BotRoutine, Item, WakeRun, WakeWhen } from "../../contracts/src/index.ts";
+import { capAsks, sameWeek, weekFrom, WAKE_BOT_WEEK } from "../../contracts/src/wakes.ts";
+import { awayIcon, awayRange, awayTokens, barOf, botWeek, BUILD_FAILS, commandLine, dailyClock, formOf, hideQuiet, hourTicks, lastWords, latest, newForm, PR_OPENS, routineWeek, splitCommand, titleFrom, tokenWords, waitWords, wakeLabels, whenOf, whenWords, windowWords } from "../../ui/src/app/bots/wake-words.ts";
+import { capCard, capLine } from "../../ui/src/app/bots/safety-words.ts";
 import { AWAY_MS, awayFor, cameBack, claim, readHere, seen, wentAway, type HereState } from "../../ui/src/app/bots/away-time.ts";
 
 const ui = (f: string) => readFileSync(new URL(`../../ui/src/app/${f}`, import.meta.url), "utf8");
@@ -68,6 +69,64 @@ test("A routine's row says how its last run went, for every state a run ends in,
   assert.deepEqual(lastWords(check, [], NOW), { text: "Checked 9:12, nothing new" });
   assert.deepEqual(lastWords(routine({ nextAt: at(19, 7) }), [], NOW), { text: "Next: tomorrow, 7:00" });
   assert.deepEqual(lastWords(routine(), [], NOW), { text: "Not run yet" });
+});
+
+test("A routine's row says the day a wait of days ends, not only the hour, and what else than its plan it waits for", () => {
+  const waits = (until: number) => routine({ waiting: { until, tries: 1, since: at(18, 7) } });
+  assert.equal(lastWords(waits(at(21, 10)), [run({ state: "waiting" })], NOW).text, "Waits for your plan until Monday, 10:00");
+  assert.equal(lastWords(waits(at(18, 13, 5)), [run({ state: "waiting" })], NOW).text, "Waits for your plan until 13:05", "today needs no day");
+  assert.equal(windowWords({ label: "Weekly", usedPercent: 80, resetsAt: at(21, 10) }, NOW), "Weekly 80%, resets Monday, 10:00");
+  assert.equal(lastWords(waits(at(18, 10, 5)), [run({ state: "waiting", busy: 1, goAt: at(18, 10, 5) })], NOW).text, "Its model was busy. Tries again at 10:05");
+});
+
+test("A week begun on one clock is the same week on another, so a bot at its cap still asks after you travel, and not a week on", () => {
+  // The Monday as two computers wrote it: seven hours ahead of UTC in Jakarta, nine in Tokyo.
+  const [jakarta, tokyo] = ["2026-12-14T00:00:00+07:00", "2026-12-14T00:00:00+09:00"].map((x) => Date.parse(x));
+  assert.deepEqual([sameWeek(jakarta, tokyo), sameWeek(tokyo, jakarta), sameWeek(undefined, tokyo)], [true, true, false]);
+  assert.deepEqual([sameWeek(jakarta, tokyo + 7 * 86400000), sameWeek(tokyo, jakarta - 7 * 86400000)], [false, false]);
+  const own = [{ botId: "gull" }];
+  for (const away of [-12, -2, 2, 14]) {
+    const from = weekFrom(NOW) + away * 3600000;
+    const bot = { id: "gull", wakeWeek: { from, tokens: 3_000_000 } };
+    assert.equal(capAsks(bot, own, NOW), true, `written ${away} hours off`);
+    assert.deepEqual([capAsks({ ...bot, capGo: from }, own, NOW), capAsks({ ...bot, capWait: from }, own, NOW)], [false, false], "and what the person said of it holds");
+    assert.equal(capAsks(bot, own, NOW + 7 * 86400000), false);
+    assert.equal(botWeek(bot, NOW).used, 3_000_000);
+    assert.equal(routineWeek({ week: { from, tokens: 140_000 }, weekCap: 1_000_000 }, NOW), "This week: 140k of 1M tokens");
+    assert.deepEqual([capLine(bot, NOW).text, capLine({ ...bot, capGo: from }, NOW).text], ["Reached", "Goes on this week"]);
+  }
+});
+
+test("A bot with customers and no routine asks too as its week is used up, and its card says that they wait", () => {
+  const telegram = { answers: true, needs: [] } as unknown as NonNullable<Bot["telegram"]>;
+  const bot = { id: "gull", name: "Gull", wakeWeek: { from: weekFrom(NOW), tokens: 3_000_000 } };
+  assert.equal(capAsks(bot, [], NOW), false, "with neither, it does nothing by itself");
+  assert.equal(capAsks({ ...bot, telegram }, [], NOW), true);
+  assert.equal(capAsks({ ...bot, telegram: { ...telegram, answers: false } }, [], NOW), false, "its replies are off");
+  assert.equal(capAsks({ ...bot, telegram: { ...telegram, needs: ["start"] } }, [], NOW), false, "nor is one that isn't connected yet");
+  assert.equal(capCard({ ...bot, telegram }, [], NOW)?.text, "It used 3M tokens, the most you allowed for a week. It writes customers no replies until Monday; it still answers you.");
+  assert.equal(capCard({ ...bot, telegram }, [{ botId: "gull" }], NOW)?.text, "It used 3M tokens, the most you allowed for a week. It writes customers no replies until Monday, and its routines wait too; it still answers you.");
+  assert.equal(capCard(bot, [{ botId: "gull" }], NOW)?.text, "Its wakes used 3M tokens, the most you allowed for a week. Its routines wait until Monday; it still answers you.");
+  assert.match(ui("bots/BotRoutines.tsx"), /answersCustomers\(bot\) \? "Wakes and replies to customers use at most" : "Wakes use at most"/);
+});
+
+test("What Test now saw is shown only for the command it ran: an answer that comes after the command, its project or the test changed is dropped", () => {
+  const t = latest();
+  const one = t.start();
+  assert.equal(t.is(one), true);
+  t.drop();
+  assert.equal(t.is(one), false, "the form changed while it checked");
+  const two = t.start();
+  const three = t.start();
+  assert.deepEqual([t.is(two), t.is(three)], [false, true], "tested again");
+  const pop = ui("bots/NewRoutine.tsx");
+  assert.match(pop, /const untested = \(\) => \(tests\.drop\(\),/);
+  assert.match(pop, /const put = [^\n]*untested\(\)\);/);
+  assert.match(pop, /setProjectId\(e\.target\.value\), untested\(\)/);
+  assert.match(pop, /\(said\) => tests\.is\(one\) && setTest/);
+  assert.match(pop, /\(e: Error\) => tests\.is\(one\) && /);
+  // Run now says why a run didn't go, by how the engine left it, never that it runs.
+  assert.match(pop, /run\.state === "skipped" \|\| run\.state === "waiting" \? \(setBusy\(false\), setError\(tr\(run\.note/);
 });
 
 test("Token counts read short: under a thousand as they are, then k and M with one decimal while it matters", () => {
@@ -151,8 +210,10 @@ test("A quiet wake leaves nothing of its turn in the chat, and every other wake 
   // The chat hides the quiet turns before it draws or counts its day lines, and draws the label in the words' place.
   const chat = ui("bots/BotChat.tsx");
   assert.match(chat, /const items = useMemo\(\(\) => hideQuiet\(all\), \[all\]\);/);
-  assert.match(chat, /<Timeline threadId=\{chat\.id\} items=\{items\}/);
-  assert.match(chat, /if \(it\.id !== hello && !wakes\.has\(it\.id\) && \(!OWN\.has\(it\.kind\) \|\| \(it\.kind === "user" && it\.from\)\)\) \{/);
+  // The part of the chat that is drawn (use-drawn.ts) is taken from what is left.
+  assert.match(chat, /useDrawn\(\{ chatId: chat\.id, items, /);
+  assert.match(chat, /<Timeline threadId=\{chat\.id\} items=\{drawn\}/);
+  assert.match(chat, /dayLines\(items, \(it\) => it\.id === hello \|\| wakes\.has\(it\.id\) \|\| \(OWN\.has\(it\.kind\) && !\(it\.kind === "user" && it\.from\)\)\)/);
   assert.match(chat, /const node = wake \? <WakeLabel label=\{wake\} \/>/);
   assert.match(chat, /const hello = items\[0\]\?\.kind === "turn" && !wakes\.has\(items\[0\]\.id\)/, "a chat that starts with a wake keeps its label");
   // Its face reads the chat's status, never the shortened list.
@@ -219,6 +280,13 @@ test("While you were away says the time in words, draws each wake as a bar on an
   assert.deepEqual(ticks.map((t) => t.label), ["0:00", "2:00", "4:00", "6:00"]);
   assert.ok(ticks.length <= 7);
   assert.deepEqual(hourTicks(at(18, 9, 10), at(18, 11, 50)).map((t) => t.label), ["10:00", "11:00"]);
+  // Past a few days a mark is a day, by its date: every midnight reads the same.
+  assert.deepEqual(hourTicks(at(14, 9), at(18, 10)).map((t) => t.label), ["15 Dec", "16 Dec", "17 Dec", "18 Dec"]);
+  for (const days of [1, 2, 3, 4, 7, 8, 24, 60, 400]) for (const from of [NOW - days * 86400000, at(18, 0) - days * 86400000]) {
+    const marks = hourTicks(from, from + days * 86400000);
+    assert.ok(marks.length > 0 && marks.length <= 7, `${days} days: ${marks.length} marks`);
+    if (days >= 4) assert.deepEqual([new Set(marks.map((t) => t.label)).size, marks.some((t) => /:/.test(t.label))], [marks.length, false], `${days} days`);
+  }
   assert.deepEqual(barOf({ at: at(18, 2), endedAt: at(18, 3) }, at(18, 0), at(18, 10)), { left: 20, width: 10 });
   assert.deepEqual(barOf({ at: at(17, 22), endedAt: at(18, 1) }, at(18, 0), at(18, 10)), { left: 0, width: 10 }, "a bar from before the scale starts at its edge");
   assert.equal(awayIcon("failed"), "alert");
@@ -245,7 +313,7 @@ test("A bot's page has its Routines with a named switch each, its Waits, and wha
   assert.match(ui("bots/BotSettings.tsx"), /<WakeLimits bot=\{bot\} \/>/);
   const r = ui("bots/BotRoutines.tsx");
   assert.match(r, /<NamedSwitch name=\{`Routine: \$\{r\.title\}`\}/);
-  assert.match(r, /No routines yet\. Ask \{bot\.name\} in the chat, or press New\./);
+  assert.match(r, /No routines yet\. Ask \$\{bot\.name\} in the chat, or press New\./);
   assert.match(r, /rpc\("bots\.update", \{ id: bot\.id, wakeCap: cap \}\)/);
   assert.match(r, /At 90% bots pause, or go on with their backup: the last tenth is yours\. What each bot used is Liner's estimate\./);
   const pop = ui("bots/NewRoutine.tsx");
@@ -258,7 +326,7 @@ test("A bot's page has its Routines with a named switch each, its Waits, and wha
   assert.match(items, /it\.state === "added" \? "Added" : "You said no"/);
   assert.match(items, /rpc\("bots\.dropWait", \{ id: wait\.id \}\)/);
   const chat = ui("bots/BotChat.tsx");
-  assert.match(chat, /const OWN = new Set<Item\["kind"\]>\(\["user", "work", "result", "botchange", "routineoffer", "skilloffer", "botwait", "question", "botproposal", "botfolders", "botstuck", "botbackup", "botfacts", "botplan", "botline", "customerask", "customersdone"\]\);/);
+  assert.match(chat, /const OWN = new Set<Item\["kind"\]>\(\["user", "work", "result", "botchange", "routineoffer", "skilloffer", "botwait", "question", "botproposal", "botfolders", "botstuck", "botbackup", "botfacts", "botplan", "botline", "customerask", "customersdone", "appask", "appoffer", "appuse"\]\);/);
   // Its words carry no word of git's machinery, as the other bot screens don't.
   const shown = (src: string) => [...src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "").matchAll(/"([^"\n]*)"|`([^`]*)`|>\s*([^<>{}=;()]+?)\s*</g)].map((m) => m[1] ?? m[2] ?? m[3]).join("\n");
   for (const f of ["bots/wake-words.ts", "bots/BotRoutines.tsx", "bots/NewRoutine.tsx", "bots/AwayCard.tsx"]) assert.doesNotMatch(shown(ui(f)), /\b(worktree|merge)\b/i, f);

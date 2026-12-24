@@ -11,10 +11,13 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { Bot, BotLimit, BotRole, ProviderInfo, ServerTool, SkillDraft } from "@contracts";
 import { BOT_JOB_MAX, BOT_LIMITS, BOT_NAME_MAX, BOT_NAME_TAKEN, BOT_ROLES, BOT_RUNS_ON, botNamed, botNameOf, findRoles, roleOf, roleSkills, ROLES_FIRST, runsBots, startOf } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
+import { prefersReducedMotion } from "@liner/lib/spring";
 import { getState, goPlace, herePlace, readServerBots, rpc, rpcAt, rpcMac, useEngine } from "../engine";
 import { I } from "../icons";
+import { ASKED } from "../lang.ts";
 import { everyModel } from "../model";
 import { ColourMarks, ModelPop } from "../Models";
+import { MOTION } from "../motion";
 import * as os from "../os";
 import { Dialog } from "../system";
 import { Unfold } from "../ui";
@@ -341,7 +344,7 @@ export function NewBot({ edit, onClose, onMade }: { edit?: Bot; onClose: () => v
 /** What a role brings, by name; each opens what it holds, whole, under the row. The job is the form's own, as you may have changed it. */
 function ComesWith({ role, job }: { role: BotRole; job: string }) {
   const [open, setOpen] = useState<"job" | "skill" | "routine" | null>(null);
-  const skills = roleSkills(role);
+  const skills = roleSkills(role, ASKED);
   const count = skills.length === 1 ? "1 skill" : `${skills.length} skills`;
   const rows = open === "skill" && skills.length > 1;
   const chip = (k: "job" | "skill" | "routine", icon: React.ReactNode, label: string) => (
@@ -361,6 +364,8 @@ function ComesWith({ role, job }: { role: BotRole; job: string }) {
       <Unfold open={open !== null}>
         <div className={rows ? "lc-nb-what lc-nb-sks" : "lc-nb-what"} role="region" aria-label={open === "job" ? "Its job" : rows ? `Its ${count}` : open === "skill" ? role.skill.name : role.routine.title} tabIndex={rows ? undefined : 0}>
           {open === "job" && <p>{job.trim() || "You cleared its job: it asks you for one."}</p>}
+          {/* Said only where English among Indonesian would look like a fault: a role's skills and its routine are saved in it. */}
+          {ASKED === "id" && (open === "skill" || open === "routine") && <span className="lc-nb-en">Saved in English, which every model reads. What it writes is still in your language.</span>}
           {rows && <SkillRows skills={skills} />}
           {open === "skill" && !rows && (
             <>
@@ -382,12 +387,25 @@ function ComesWith({ role, job }: { role: BotRole; job: string }) {
   );
 }
 
+/** How much of a skill's words is in sight once its row is open: six lines. */
+const WORDS_SEEN = 108;
 /** Several skills, a row each so that all of them are seen at once; a row unfolds its words, one at a time. */
 function SkillRows({ skills }: { skills: SkillDraft[] }) {
   const [row, setRow] = useState<string | null>(null);
+  const at = useRef<HTMLButtonElement>(null);
+  // The last of five stands at the list's foot, where its words unfold out of sight and a press seems to do nothing: once they are there, the list moves up to their first lines.
+  useEffect(() => {
+    const [el, box] = [at.current, at.current?.parentElement];
+    if (!row || !el || !box) return;
+    const t = window.setTimeout(() => {
+      const low = el.getBoundingClientRect().bottom + WORDS_SEEN - box.getBoundingClientRect().bottom;
+      if (low > 0) box.scrollBy({ top: low, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    }, MOTION.fold);
+    return () => window.clearTimeout(t);
+  }, [row]);
   return skills.map((s) => (
     <Fragment key={s.name}>
-      <button type="button" className="lc-nb-sk l-focus" aria-expanded={row === s.name} onClick={() => setRow(row === s.name ? null : s.name)}>
+      <button type="button" ref={row === s.name ? at : undefined} className="lc-nb-sk l-focus" aria-expanded={row === s.name} onClick={() => setRow(row === s.name ? null : s.name)}>
         <span>
           <b>{s.name}</b>
           <span>For when {s.when}</span>

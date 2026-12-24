@@ -10,6 +10,8 @@ import { existsSync, mkdirSync, realpathSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { filesIn } from "../ui/lang/collect.ts";
+import { esbuildWords } from "../ui/lang/transform.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dist = join(here, "dist");
@@ -27,6 +29,8 @@ await build({
   format: "cjs",
   target: "node24",
   external: ["electron"],
+  // The shell's words, and those of what it shares with the engine, go through the Indonesian dictionary as the app's do.
+  plugins: [esbuildWords({ plain: join(here, "src/lang.ts"), table: join(here, "src/lang-table.ts"), files: filesIn("desktop/src", "contracts/src") })],
   logLevel: "warning",
 });
 

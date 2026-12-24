@@ -5,20 +5,19 @@
   shows a card, two read what the person gave it, one looks up older words of its own chat, and one keeps an answer for customers
   that the person just told it, with Undo.
 */
-import { existsSync, rmSync } from "node:fs";
 import type { Bot, BotFace, BotFile, BotKitFields, BotSkill, FoundSkills, ImportedBot, ImportFound, ImportFrom, ImportReview, Item, KitRoutine, Recalled, SkillDraft, Thread, WakeWhen } from "../../contracts/src/index.ts";
 import { BOT_FILE_MAX, EVENT_COMMANDS, isOwnProject, QUICK_LEN, QUICK_MAX, roleOf, roleSkills, skillKey, WORK_FILES_MAX, WORK_SKILLS_MAX } from "../../contracts/src/index.ts";
 import type { McpResult } from "./agent-tools.ts";
-import { addBotFile, botFiles, botFilesDir, FILE_TEXT_MAX, fileForChat, markRead, readBotFile, removeBotFile } from "./bot-files.ts";
+import { addBotFile, botFiles, FILE_TEXT_MAX, fileForChat, markRead, readBotFile, removeBotFile, replaceBotFiles } from "./bot-files.ts";
 import { findBots, freeName, readBots, type Read } from "./bot-import.ts";
 import { foundSkills } from "./bot-found-skills.ts";
-import { KEEP_NO, KEEP_YES, keepQuestion, skillAnswered, skillWords } from "./bot-kit-words.ts";
-import { addBotLine, botMemory, checkBotLine, rewriteBotMemory } from "./bot-memory.ts";
+import { asideWords, KEEP_NO, KEEP_SAID, KEEP_YES, keepQuestion, skillAnswered, skillWords } from "./bot-kit-words.ts";
+import { addBotLine, type Aside, botMemory, checkBotLine, onAside, rewriteBotMemory } from "./bot-memory.ts";
 import { LOOK_MAX, lookUp, notesIn, recalledWords, saidIn } from "./bot-recall.ts";
 import { packShare, personNames, shareBot } from "./bot-share.ts";
-import { ANSWERS_NAME, answersWords, botAnswers, customersFiles, putAnswer, setForCustomers, takeAnswers } from "./telegram/knowledge.ts";
+import { ANSWERS_NAME, answersToChange, answersWords, botAnswers, customersFiles, putAnswer, setForCustomers, takeAnswers } from "./telegram/knowledge.ts";
 import { plainWords, tidyWords } from "./plain-words.ts";
-import { botSkills, checkSkill, saveSkills, skillNamed, withChange, withSkill, withUndo } from "./bot-skills.ts";
+import { botSkills, checkSkill, saveSkills, skillNamed, skillsToChange, withChange, withSkill, withUndo } from "./bot-skills.ts";
 import type { Bots, BotsRuntime } from "./bots.ts";
 import { run } from "./exec.ts";
 import { uid, type Store } from "./store.ts";
@@ -42,12 +41,29 @@ export class BotKit {
   private env: NodeJS.ProcessEnv;
   /** Reviews shown, with the bytes of their files, which the app is only told the size of. */
   private reviews = new Map<string, { at: number; read: Read; from: ImportFrom }>();
+  /** By a chat, the fact its card asked to keep and the person answered in words of their own: its bot may keep it in the turn that hears them, with no second card. */
+  private saidOf = new Map<string, string>();
 
   constructor(bots: Bots, store: Store, runtime: BotsRuntime, env: NodeJS.ProcessEnv) {
     this.bots = bots;
     this.store = store;
     this.runtime = runtime;
     this.env = env;
+    onAside(store.home, (a) => this.putAside(a));
+  }
+
+  /**
+    One of a bot's own files was damaged and is put aside (bot-memory.ts keptFile): its chat says so, once, as only the person can say whether something is missing now.
+    Until they have, what it tells customers may be out of date: a price they were told to forget comes back with an older copy. So a bot
+    that answered easy ones by itself shows every reply first from this moment, and only the person turns that on again.
+  */
+  private putAside(a: Aside) {
+    const b = this.store.bots.find((x) => x.id === a.botId && !x.retired);
+    if (!b) return;
+    const alone = a.name === "answers.json" && b.telegram?.mode === "self";
+    if (alone) this.store.putBot({ ...b, telegram: { ...b.telegram!, mode: "show" }, version: b.version + 1, updatedAt: Date.now() });
+    const chat = this.store.threads.find((t) => t.id === b.threadId);
+    if (chat) this.store.putItem(chat.id, { kind: "notice", id: uid("it"), turn: chat.turns, at: Date.now(), text: asideWords(b.name, a, alone) });
   }
 
   /** Something it is told changed: its next turn opens fresh with it, as after a change to its job. */
@@ -120,7 +136,7 @@ export class BotKit {
   }
   saveSkill(p: { id: string; skill?: string; v?: number } & SkillDraft): BotSkill[] {
     const b = this.bots.live(p.id);
-    const list = botSkills(this.store.home, b.id);
+    const list = skillsToChange(this.store.home, b.id);
     const draft = checkSkill(p);
     return this.put(b.id, p.skill ? withChange(list, p.skill, draft, "you", p.v) : withSkill(list, draft, "you"));
   }
@@ -131,7 +147,7 @@ export class BotKit {
   }
   setSkill(p: { id: string; skill: string; on: boolean }): BotSkill[] {
     const b = this.bots.live(p.id);
-    const list = botSkills(this.store.home, b.id);
+    const list = skillsToChange(this.store.home, b.id);
     const s = this.one(list, p.skill);
     // A copy of a project's skill or of Liner Code's, as it came, goes when it is switched off, as long as it is there to switch on
     // again: it is back among those it could have, as it reads now.
@@ -143,11 +159,11 @@ export class BotKit {
   }
   undoSkill(p: { id: string; skill: string }): BotSkill[] {
     const b = this.bots.live(p.id);
-    return this.put(b.id, withUndo(botSkills(this.store.home, b.id), p.skill));
+    return this.put(b.id, withUndo(skillsToChange(this.store.home, b.id), p.skill));
   }
   removeSkill(p: { id: string; skill: string }): BotSkill[] {
     const b = this.bots.live(p.id);
-    const list = botSkills(this.store.home, b.id);
+    const list = skillsToChange(this.store.home, b.id);
     this.one(list, p.skill);
     return this.put(b.id, list.filter((s) => s.id !== p.skill));
   }
@@ -162,7 +178,7 @@ export class BotKit {
   */
   takeSkill(p: { id: string; key: string; print: string }): BotSkill[] {
     const b = this.bots.live(p.id);
-    const list = botSkills(this.store.home, b.id);
+    const list = skillsToChange(this.store.home, b.id);
     const found = foundSkills(this.bots.projects(b), list).list.find((x) => x.key === p.key);
     if (!found) throw new Error("That skill isn't there any more, or its folder isn't trusted now. Nothing was switched on.");
     if (found.print !== p.print) throw new Error("That skill's words changed since you saw them. Read it again, then switch it on.");
@@ -175,7 +191,7 @@ export class BotKit {
   giveSkill(p: { id: string; skill: string; to: string }): null {
     const s = this.one(botSkills(this.store.home, this.known(p.id).id), p.skill);
     const to = this.bots.live(p.to);
-    this.put(to.id, withSkill(botSkills(this.store.home, to.id), { name: s.name, when: s.when, text: s.text }, "you", false));
+    this.put(to.id, withSkill(skillsToChange(this.store.home, to.id), { name: s.name, when: s.when, text: s.text }, "you", false));
     return null;
   }
 
@@ -193,7 +209,7 @@ export class BotKit {
       return null;
     }
     const draft = checkSkill(p.edited ?? item.draft);
-    const list = botSkills(this.store.home, b.id);
+    const list = skillsToChange(this.store.home, b.id);
     // The skill it would change may have been deleted since: its words then come in as a new one.
     const was = item.was ? list.find((s) => s.id === item.was!.id) : undefined;
     const next = was ? withChange(list, was.id, draft, "bot", item.was!.v) : withSkill(list, draft, "bot");
@@ -234,13 +250,19 @@ export class BotKit {
   askFirst(chat: Thread, b: Bot, raw: string): McpResult | undefined {
     if (b.asksAboutYou === false) return undefined;
     const fact = checkBotLine(raw);
+    // They answered that very card in words of their own, and the bot takes them for a yes: it is kept as any fact the person told it.
+    if (this.saidOf.get(chat.id)?.toLowerCase() === fact.toLowerCase()) return undefined;
     if (botMemory(this.store.home, b.id).lines.some((l) => l.text.toLowerCase() === fact.toLowerCase())) return text("You remember that already.");
     this.runtime.leaveQuestion(chat.id, [{ question: keepQuestion(fact), options: [{ label: KEEP_YES }, { label: KEEP_NO }] }]);
     this.store.putBot({ ...this.store.bot(b.id), keepAsk: fact });
     return text("The person is asked first, on a card, as this is about them. It is kept only if they say yes, and you hear that with your next turn. End your turn now: write nothing more.");
   }
-  /** Their answer, seen to as its next turn opens: kept by Liner Code itself, word for word as the card had it, or not. */
+  /**
+    Their answer, seen to as its next turn opens: kept by Liner Code itself, word for word as the card had it, on its button or a plain
+    yes typed instead; not kept on the other button, or with the card gone unanswered. Any other words are the bot's to understand.
+  */
   private kept(threadId: string): string | undefined {
+    this.saidOf.delete(threadId);
     const b = this.store.bots.find((x) => x.threadId === threadId);
     if (b?.keepAsk === undefined) return undefined;
     const q = keepQuestion(b.keepAsk);
@@ -248,7 +270,12 @@ export class BotKit {
     if (item?.state === "asking") return undefined;
     const { keepAsk: fact, ...rest } = b;
     this.store.putBot(rest);
-    if (item?.state !== "answered" || item.answers?.[q] !== KEEP_YES) return `(Liner Code: the person didn't say yes to your remembering “${fact}”, so it isn't kept. Don't ask again unless they bring it up.)`;
+    const said = item?.state === "answered" ? (item.answers?.[q] ?? "").trim() : "";
+    if (!said || said === KEEP_NO) return `(Liner Code: the person didn't say yes to your remembering “${fact}”, so it isn't kept. Don't ask again unless they bring it up.)`;
+    if (said !== KEEP_YES && !KEEP_SAID.test(said)) {
+      this.saidOf.set(threadId, fact);
+      return `(Liner Code: your card asked to remember “${fact}”, and the person wrote “${said.length > 300 ? `${said.slice(0, 300)}…` : said}” instead of picking. It isn't kept yet. If that is a yes, keep it now with bot_remember, in the same words; if it is a no, leave it and don't ask again.)`;
+    }
     try {
       const r = addBotLine(this.store.home, b.id, { text: fact, by: "you" }, "bot");
       if (r.change) this.store.putItem(threadId, { kind: "botchange", id: uid("it"), turn: this.store.thread(threadId).turns, at: Date.now(), what: "memory", op: "add", text: fact, change: r.change.id });
@@ -319,6 +346,7 @@ export class BotKit {
     // What was open before the line goes with it: a question answered later, or a turn that carries on at the plan's reset, would
     // bring back what the chat was just told to forget.
     this.runtime.closeQuestions(chat.id);
+    this.bots.apps.startedFresh(b);
     // And with its question the fact it asked to keep, which its next turn would be told as not kept.
     if (b.keepAsk !== undefined) {
       const { keepAsk: _k, ...rest } = this.store.bot(b.id);
@@ -343,7 +371,7 @@ export class BotKit {
   fromRole(botId: string, id: string) {
     const role = roleOf(id);
     if (!role) throw new Error("There's no such role.");
-    saveSkills(this.store.home, botId, roleSkills(role).reduce<BotSkill[]>((list, s) => withSkill(list, checkSkill(s), "role"), []));
+    saveSkills(this.store.home, botId, roleSkills(role, this.store.settings.language).reduce<BotSkill[]>((list, s) => withSkill(list, checkSkill(s), "role"), []));
     const { chip: _c, ...r } = role.routine;
     this.routine(botId, r);
     // Made to answer customers: its chat offers to connect Telegram until the person does or says Not now.
@@ -553,26 +581,31 @@ export class BotKit {
 
   /** Whether a bot has skills, files or answers for customers at all, for a move's plan. */
   has(botId: string) {
-    return botSkills(this.store.home, botId).length > 0 || botFiles(this.store.home, botId).length > 0 || botAnswers(this.store.home, botId).length > 0;
+    return skillsToChange(this.store.home, botId).length > 0 || botFiles(this.store.home, botId).length > 0 || answersToChange(this.store.home, botId).length > 0;
   }
-  /** A bot's skills, files and answers for customers as they travel with it, and which files are for them, or nothing when it has none. */
+  /** A bot's skills, files and answers for customers as they travel with it, and which files are for them, or nothing when it has none. Throws when one of them can't be read: the bot would arrive without it. */
   packed(botId: string): unknown {
     const home = this.store.home;
-    const skills = botSkills(home, botId);
+    const skills = skillsToChange(home, botId);
     const files = botFiles(home, botId);
-    const answers = botAnswers(home, botId);
+    const answers = answersToChange(home, botId);
     const customers = customersFiles(home, botId);
     return skills.length || files.length || answers.length ? { skills, files: files.map((f) => ({ name: f.name, data: readBotFile(home, botId, f.name).toString("base64") })), ...(answers.length ? { answers } : {}), ...(customers.length ? { customers } : {}) } : undefined;
   }
   /** What they weigh in a move's bundle, without reading them. */
   packedSize(botId: string): number {
     const home = this.store.home;
-    return botFiles(home, botId).reduce((n, f) => n + Math.ceil(f.size / 3) * 4, 0) + Buffer.byteLength(JSON.stringify([botSkills(home, botId), botAnswers(home, botId)]));
+    return botFiles(home, botId).reduce((n, f) => n + Math.ceil(f.size / 3) * 4, 0) + Buffer.byteLength(JSON.stringify([skillsToChange(home, botId), answersToChange(home, botId)]));
   }
-  /** Takes them in on the other side, each only as the person's own press here would be taken; what isn't is left out. They take the place of what a frozen copy here still had. */
+  /**
+    Takes them in on the other side, each only as the person's own press here would be taken; what isn't is left out. They take the
+    place of what a frozen copy here still had. Throws when the disk can't take them, the files first and all at once, with that
+    copy's files as they were: the bot then isn't taken, and stays whole where it is.
+  */
   unpack(botId: string, raw: unknown) {
     const home = this.store.home;
     const k = (raw && typeof raw === "object" ? raw : {}) as { skills?: unknown; files?: unknown; answers?: unknown; customers?: unknown };
+    replaceBotFiles(home, botId, Array.isArray(k.files) ? (k.files as { name?: unknown; data?: unknown }[]) : []);
     let skills: BotSkill[] = [];
     for (const x of Array.isArray(k.skills) ? (k.skills as Partial<BotSkill>[]) : []) {
       try {
@@ -589,23 +622,11 @@ export class BotKit {
       }
     }
     saveSkills(home, botId, skills);
-    if (existsSync(botFilesDir(home, botId))) rmSync(botFilesDir(home, botId), { recursive: true, force: true });
-    for (const f of Array.isArray(k.files) ? (k.files as { name?: unknown; data?: unknown }[]) : []) {
-      try {
-        addBotFile(home, botId, f.name, Buffer.from(String(f.data ?? ""), "base64"));
-      } catch {
-        // not a file this bot could have: left out
-      }
-    }
     takeAnswers(home, botId, k.answers);
     // For customers only where the bundle says so of a file that came: anything else is the person's, as any other file is.
     for (const f of botFiles(home, botId)) setForCustomers(home, botId, f.name, false);
-    for (const n of Array.isArray(k.customers) ? k.customers : [])
-      try {
-        setForCustomers(home, botId, n, true);
-      } catch {
-        // no such file came
-      }
+    const came = new Set(botFiles(home, botId).map((f) => f.name));
+    for (const n of Array.isArray(k.customers) ? k.customers : []) if (typeof n === "string" && came.has(n)) setForCustomers(home, botId, n, true);
   }
 }
 

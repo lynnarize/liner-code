@@ -4,7 +4,7 @@
   limited. The bot only reads them: in its chat through bot_file, as its chat may have no way to open a file at all (Codex has no
   shell there), and in a piece of work as copies beside that session's attachments, so nothing it runs can change the person's.
 */
-import { closeSync, constants, copyFileSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { closeSync, constants, copyFileSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { BotFile } from "../../contracts/src/index.ts";
 import { BOT_FILE_MAX, BOT_FILE_NAME_MAX, BOT_FILES_BYTES, BOT_FILES_MAX } from "../../contracts/src/index.ts";
@@ -91,6 +91,48 @@ export function addBotFile(home: string, botId: string, raw: unknown, data: Buff
   return botFiles(home, botId);
 }
 
+/**
+  All of a bot's files at once, in place of the ones it had (a move, bot-kit.ts unpack). One this bot couldn't have is left out. They
+  are written into a folder beside, which takes the other's place only once every one of them is on disk: an error of the disk's (no
+  room left) is thrown, with the files it had as they were.
+*/
+export function replaceBotFiles(home: string, botId: string, files: readonly { name?: unknown; data?: unknown }[]) {
+  const come = new Map<string, { name: string; size: number; data: Buffer }>();
+  for (const f of files) {
+    try {
+      const name = checkFileName(f?.name);
+      const data = Buffer.from(String(f.data ?? ""), "base64");
+      roomFor([...come.values()], name, data.length);
+      come.set(name.toLowerCase(), { name, size: data.length, data });
+    } catch {
+      // not a file this bot could have: left out
+    }
+  }
+  const dir = botFilesDir(home, botId);
+  const next = `${dir}.new`;
+  const was = `${dir}.old`;
+  // The names it had are forgotten as read before any file changes: a note there of another file's words would be wrong, and one missing isn't.
+  markRead(home, botId, [...botFiles(home, botId).map((f) => f.name), ...[...come.values()].map((f) => f.name)]);
+  try {
+    rmSync(next, { recursive: true, force: true });
+    rmSync(was, { recursive: true, force: true });
+    if (come.size) mkdirSync(next, { recursive: true });
+    for (const f of come.values()) writeAtomic(join(next, f.name), f.data, { sync: true });
+    const had = lstatSync(dir, { throwIfNoEntry: false }) !== undefined;
+    if (had) renameSync(dir, was);
+    try {
+      if (come.size) renameSync(next, dir);
+    } catch (e) {
+      if (had) renameSync(was, dir);
+      throw e;
+    }
+  } catch (e) {
+    rmSync(next, { recursive: true, force: true });
+    throw e;
+  }
+  rmSync(was, { recursive: true, force: true });
+}
+
 export function removeBotFile(home: string, botId: string, raw: unknown): BotFile[] {
   const name = checkFileName(raw);
   const dir = dirOf(home, botId);
@@ -117,14 +159,22 @@ export function readBotFile(home: string, botId: string, name: string): Buffer {
 /** Where a work session finds its copies: its own attachments folder, which its tool may read already (runtime.ts dirs). */
 export const givenDir = (home: string, threadId: string) => join(home, "attachments", threadId);
 
-/** Copies the files a piece of work was given into its session's attachments. One gone since is left out: the brief still goes. */
+/** Copies the files a piece of work was given into its session's attachments. One gone since is left out: the brief still goes. One that is there and can't be copied (a full disk) throws in words. */
 export function giveFiles(home: string, botId: string, threadId: string, names: readonly string[]) {
   const dir = dirOf(home, botId);
   if (!dir || !names.length) return;
   const have = new Set(botFiles(home, botId).map((f) => f.name));
-  mkdirSync(givenDir(home, threadId), { recursive: true });
-  const given = names.filter((n) => have.has(n));
-  for (const n of given) copyFileSync(join(dir, n), join(givenDir(home, threadId), n));
+  const given = names.filter((n) => have.has(n)).filter((n) => {
+    try {
+      mkdirSync(givenDir(home, threadId), { recursive: true });
+      copyFileSync(join(dir, n), join(givenDir(home, threadId), n));
+      return true;
+    } catch (e) {
+      if (!existsSync(join(dir, n))) return false;
+      console.error("[bots] files", e);
+      throw new Error(`“${n}” couldn't be copied for it. Check that this computer's disk has room.`);
+    }
+  });
   if (given.length) markRead(home, botId, given, "work");
 }
 

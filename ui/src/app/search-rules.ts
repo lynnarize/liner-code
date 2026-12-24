@@ -5,8 +5,10 @@
 
 /** The kinds of row, in the order they show once something is typed. A kind not here comes after them, as it was given. */
 export const ORDER = ["Sessions", "Bots", "Messages", "Files", "Do", "This session", "Open beside it", "Projects", "Security sessions", "Team"];
+// A kind goes by its name, which is in the language on screen, so the rules take the names from the list and never write one again.
+const [SESSIONS, , MESSAGES, FILES, DO, , , , SECURITY] = ORDER;
 /** The most of a kind shown while something is typed; every session is looked through, so a common word would list hundreds. */
-const MOST: Record<string, number> = { Sessions: 20, "Security sessions": 10, Messages: 10, Files: 8 };
+const MOST = new Map([[SESSIONS, 20], [SECURITY, 10], [MESSAGES, 10], [FILES, 8]]);
 
 /** What the search reads of a row. `care`: a press changes something (Land, Archive, Pause all bots), so it is last in its group and Enter runs it only once you moved to it. `found`: the engine matched it already (a message, a file), so it is kept as long as its name holds a word. */
 export type Findable = { id: string; label: string; group: string; keywords?: readonly string[]; found?: true; care?: boolean };
@@ -75,9 +77,9 @@ export function shown<T extends Findable>(rows: readonly T[], typed: string): { 
   const groups = new Map<string, typeof hit>();
   for (const h of hit) groups.set(h.row.group, [...(groups.get(h.row.group) ?? []), h]);
   const care = (h: { row: T }) => Number(Boolean(h.row.care));
-  const out = [...groups].map(([group, list]) => ({ group, rows: [...list].sort((a, b) => care(a) - care(b) || (q ? a.rank - b.rank : 0)).slice(0, q ? (MOST[group] ?? Infinity) : Infinity) }));
+  const out = [...groups].map(([group, list]) => ({ group, rows: [...list].sort((a, b) => care(a) - care(b) || (q ? a.rank - b.rank : 0)).slice(0, q ? (MOST.get(group) ?? Infinity) : Infinity) }));
   if (!q) return out;
-  const begins = (g: (typeof out)[number]) => g.group === "Do" && g.rows.some((h) => !h.row.care && fold(h.row.label).startsWith(q.toLowerCase()));
+  const begins = (g: (typeof out)[number]) => g.group === DO && g.rows.some((h) => !h.row.care && fold(h.row.label).startsWith(q.toLowerCase()));
   const place = (g: (typeof out)[number]) => (begins(g) ? -1 : ORDER.includes(g.group) ? ORDER.indexOf(g.group) : ORDER.length);
   return out.sort((a, b) => place(a) - place(b));
 }

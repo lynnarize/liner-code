@@ -41,7 +41,7 @@ const VARS: [string, string][] = [
   ["--font-mono", "--l-font-mono"],
 ];
 /** The attributes on <html> that change the colours: a frame is sent the theme again when one does. */
-export const THEME_ATTRS = ["data-theme", "data-accent", "data-action", "style"];
+export const THEME_ATTRS = ["data-theme", "data-canvas", "data-accent", "data-action", "style"];
 /** The app's colours and fonts as a page's (or a panel's) CSS variables: Liner 2.0's tokens (engine/src/skills/liner-2). */
 export const theme = () => Object.fromEntries(VARS.map(([k, from]) => [k, cssVar(from)]));
 

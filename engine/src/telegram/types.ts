@@ -3,10 +3,10 @@
   the customers' chats and carries the person's presses. The writing (draft.ts, checks.ts, knowledge.ts) makes a reply from what the
   person gave the bot, and says whether it may go by itself. The writing knows nothing of tokens, ids or other customers.
 */
-import type { Bot, BotAnswer, BotKnowledge, CustomerSource, CustomerTopic, CustomerWhy, TelegramAlways } from "../../../contracts/src/index.ts";
+import type { Bot, BotAnswer, BotKnowledge, CustomerSource, CustomerTopic, CustomerWhy, LineAbout, TelegramAlways } from "../../../contracts/src/index.ts";
 
 /** One message as the writing sees it: the customer's, or an answer they were given. No ids, and no name but the one they show in Telegram. */
-export type SaidLine = { by: "customer" | "us"; text: string; /** "photo", "voice message": what they sent that isn't words. */ media?: string };
+export type SaidLine = { by: "customer" | "us"; text: string; /** "photo", "voice message": what they sent that isn't words. */ media?: string; /** What a message of theirs replies to (LineAbout). `ours`: something the shop wrote. */ about?: LineAbout & { ours?: true } };
 export type DraftAsk = {
   bot: Bot;
   /** The name the customer shows in Telegram: a stranger's words too. */
@@ -16,7 +16,7 @@ export type DraftAsk = {
   /** How many of the last lines wait for an answer. */
   open: number;
   /** Those of their messages that wait and aren't in `said`, oldest first, before the ones that are: never given to the model, and looked over all the same. */
-  alsoOpen?: { text: string; media?: string }[];
+  alsoOpen?: Pick<SaidLine, "text" | "media" | "about">[];
   /** What always comes to the person. */
   always: TelegramAlways;
   more: string[];
@@ -37,14 +37,16 @@ export type Drafted = {
   /** What it cost, for the bot's week: as the wakes count (in, out and a tenth of what was read from the cache). */
   tokens: number;
 };
-/** It couldn't be written: the plan or the bot's week is used up (`limit`), or the model gave nothing to use (`failed`). `words` says it in a sentence. */
+/** It couldn't be written: the plan or the bot's week is used up (`limit`), or the model gave nothing to use (`failed`; `busy`: its service only had too much to do, so another try in a while may do it). `words` says it in a sentence. */
 export class NoDraft extends Error {
   readonly why: "limit" | "failed";
   readonly tokens: number;
-  constructor(why: "limit" | "failed", words: string, tokens = 0) {
+  readonly busy: boolean;
+  constructor(why: "limit" | "failed", words: string, tokens = 0, busy = false) {
     super(words);
     this.why = why;
     this.tokens = tokens;
+    this.busy = busy;
   }
 }
 export type Writer = {

@@ -5,6 +5,7 @@
   row. No React and no alias imports here.
 */
 import type { Item, PlanEntry, SwarmMember, UserShown } from "../../../contracts/src/index.ts";
+import { tr } from "./lang.ts";
 
 // The Plan card's own rule is in contracts, where the engine counts the same plan for the sidebar's card (Thread.steps).
 export { planCard } from "../../../contracts/src/plan-steps.ts";
@@ -83,6 +84,17 @@ export function teamTree<M extends Pick<SwarmMember, "name" | "parent" | "state"
     return { kids: nodes.filter((n) => !ended(n)), finished: nodes.filter(ended).map((n) => n.m) };
   };
   return level("coordinator");
+}
+
+/**
+  The short line a message shows for what an agent was sent. One the engine wrote for you ("You can use STRIPE_KEY now") is said in the
+  window's language; your own words, which are in what was sent too, stand as you wrote them.
+*/
+export function shownWords(it: Pick<Extract<Item, { kind: "user" }>, "text" | "shown">): string {
+  const said = it.shown?.text ?? it.text;
+  if (it.text.includes(said.trim())) return said;
+  const posts = it.shown?.reports && /^The team reported: (\d+) posts?$/.exec(said)?.[1];
+  return posts ? `The team reported: ${posts} ${posts === "1" ? "post" : "posts"}` : tr(said);
 }
 
 /** One hand-over or report from one agent to another, as the message that carried it into the chat holds it (UserShown.reports). */

@@ -8,18 +8,20 @@
   While a dialog is open in the frame the rest of the window dims with it, a press anywhere else closes the frame's menus and one
   in the frame closes the window's, and the window's shortcuts work from it. Styles: server-page.css.
 */
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Bot, BotServer } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "../bridge";
 import { GO_PLACE, readServerBots, rpc, rpcMac, useEngine } from "../engine";
+import { tr } from "../lang.ts";
+import { askTitle } from "./apps/tool-title.ts";
 import { awayWords, placeUrl, SERVER_FRAME } from "../place";
 import { BotFace } from "./Face";
 import { tintColour } from "./faces";
 import { askMove } from "./MoveBot";
 import { openBotPlaces } from "./places-nav";
-import { heardFrom, readToWindow, type Bar, type Show, type ToPage } from "./server-page";
+import { heardFrom, readToWindow, serverShows, type Bar, type Show, type ToPage } from "./server-page";
 import { ServerChip } from "./ServerChip";
 import "./bots.css";
 import "./bot-page.css";
@@ -58,7 +60,7 @@ export function ServerPage({ server, show, bot, before, sidebar, onShow, onGo }:
       else if (m.liner === "over") setOver(m.on);
       else if (m.liner === "bar") setBar(m.bar);
       // It is on screen here: told only while the window isn't the one in front.
-      else if (m.liner === "notice" && on.current.notify && !document.hasFocus()) bridge.notify(m.title, m.body);
+      else if (m.liner === "notice" && on.current.notify && !document.hasFocus()) bridge.notify(tr(m.title, "EngineEvent.title"), askTitle(tr(m.body, "EngineEvent.body")), undefined, true);
     };
     window.addEventListener("message", hear);
     // A press in the window's lists closes what is open in the page, which hears no press outside itself.
@@ -97,11 +99,18 @@ export function ServerPage({ server, show, bot, before, sidebar, onShow, onGo }:
     const t = window.setInterval(() => document.visibilityState === "visible" && readServerBots(server.id), ROW_MS);
     return () => clearInterval(t);
   }, [at.ready, server.id]);
+  // While the lists dim, the page stands over the dim (server-page.css). Taken off as the page goes too, with a dialog still open in it.
+  useLayoutEffect(() => {
+    const app = over ? document.querySelector(".lc-app") : null;
+    app?.setAttribute("data-srv-dim", "");
+    return () => app?.removeAttribute("data-srv-dim");
+  }, [over]);
   const name = bot?.name ?? "This bot";
   const app = document.querySelector(".lc-app");
-  if (reading && !shown) return before;
+  const what = serverShows({ shown, gone: at.gone, reading });
+  if (what === "before") return before;
   return (
-    <div className="lc-srvp" data-on={(shown && !at.gone) || undefined}>
+    <div className="lc-srvp" data-on={what === "frame" || undefined}>
       <iframe ref={frame} key={server.id} className={SERVER_FRAME} src={placeUrl(server.id)} title={`${name}, on ${server.name}`} />
       {/* The rest of the window dims with the page's own dialog, which dims the page itself. */}
       {over && app && createPortal(<i className="lc-srvp-dim" aria-hidden />, app)}
@@ -109,12 +118,12 @@ export function ServerPage({ server, show, bot, before, sidebar, onShow, onGo }:
         <i key={i} className="lc-srvp-bar" data-hole={b.hole} style={{ left: b.x, top: b.y, width: b.w, height: b.h }} aria-hidden />
       ))}
       {/* The link's own word: the page's stream can take most of a minute to notice that nothing comes any more. */}
-      {shown && !at.gone && connected && link && link.state !== "connected" && (
+      {what === "frame" && connected && link && link.state !== "connected" && (
         <div className="lc-offline lc-srvp-lost" role="status" title={link.error}>
           <span className="l-shimmer">Reconnecting to {server.name}</span>
         </div>
       )}
-      {(!shown || at.gone) && (
+      {what !== "frame" && (
         <div className="lc-srvp-wait lc-session lc-botchat lc-onebot" style={bot && ({ "--lc-bot-tint": tintColour(bot.face.tint) } as CSSProperties)}>
           <header className="lc-top lc-bc-top" data-drag>
             <span className="lc-bc-side" data-drag />
@@ -126,7 +135,7 @@ export function ServerPage({ server, show, bot, before, sidebar, onShow, onGo }:
             </span>
             <span className="lc-bc-side" data-drag />
           </header>
-          {at.gone ? (
+          {what === "gone" ? (
             <Gone name={name} server={server.name} botId={show.bot} known={Boolean(before)} onRead={before ? () => setReading(show.bot) : undefined} />
           ) : (
             <Waits name={server.name} link={link} mac={connected} onRead={before ? () => setReading(show.bot) : undefined} />

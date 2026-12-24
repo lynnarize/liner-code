@@ -83,7 +83,8 @@ const WANT = {
   edits: { sandbox: "workspace-write", approval: "untrusted", type: "workspaceWrite" },
   auto: { sandbox: "workspace-write", approval: "on-request", type: "workspaceWrite" },
   review: { sandbox: "workspace-write", approval: "untrusted", type: "workspaceWrite" },
-  full: { sandbox: "danger-full-access", approval: "on-request", type: "dangerFullAccess" },
+  // With the guard on: what can't be undone asks (real-tool-faults.test.ts). With it off it is on-request.
+  full: { sandbox: "danger-full-access", approval: "untrusted", type: "dangerFullAccess" },
 } as const;
 
 test("codex app server: each access level is the sandbox and approval policy Codex is told, as the thread opens and with each turn", async () => {

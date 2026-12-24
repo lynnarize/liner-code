@@ -18,6 +18,7 @@ import { bridge } from "./bridge";
 import { browseTo } from "./agentBrowser";
 import { rpc, useEngine, useItemsWhere } from "./engine";
 import { I } from "./icons";
+import { Late } from "./Late";
 import { agentOf, checkpointsOf } from "./model";
 import { baseOf, langOf, linesOf, marksOf, Toks } from "./code";
 import { matchesIn, offsetsOf, OVERSCAN, painter, ROW, rowsInView, rowsInViewOf, widthOf, wrappedRows, type Span } from "./file-lines";
@@ -30,6 +31,7 @@ import { PANE_TOOL, PaneButton, PaneField, PaneFile, PaneFoot, PaneHead, PaneToo
 import { Empty } from "./system";
 import { copyText, Pop, Row, saidCopied, Sep } from "./ui";
 import { takers, takeWaiting, type Reveal } from "./reveal";
+import { point } from "./lang.ts";
 
 const LETTER = { added: "A", modified: "M", deleted: "D", renamed: "R" } as const;
 
@@ -280,7 +282,7 @@ const Code = memo(function Code({ at, scroller, lines, lang, marks, lit, go, wra
 });
 
 /** A size in words: 512 B, 40 KB, 3.1 MB. */
-const sizeOf = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / (1024 * 1024)).toFixed(1)} MB`);
+const sizeOf = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${point((n / (1024 * 1024)).toFixed(1))} MB`);
 /** Past this the engine sends no text (surfaces.ts, readFile), whatever the file holds. */
 const SHOWS_UP_TO = 2_000_000;
 
@@ -320,11 +322,11 @@ function useRendered() {
 type OpenFile = { path: string; text: string; binary: boolean; size: number };
 const sameFile = (a: OpenFile, b: OpenFile) => a.path === b.path && a.text === b.text && a.binary === b.binary && a.size === b.size;
 
-/** What is being read, said only once it has taken a moment (surfaces.css .lc-late): a file on this Mac is here before that, and the words would only flash. */
+/** What is being read, said only once it has taken a moment (Late.tsx): a file on this Mac is here before that, and the words would only flash. */
 const Wait = ({ children }: { children: ReactNode }) => (
-  <div className="lc-late">
+  <Late>
     <span className="l-shimmer lc-files-wait">{children}</span>
-  </div>
+  </Late>
 );
 
 /** What Files reads of the timeline: the checkpoints and the turns' marks, and no reply's words, so a streaming reply doesn't redraw the open file. */

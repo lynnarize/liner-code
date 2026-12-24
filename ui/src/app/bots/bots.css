@@ -86,8 +86,10 @@ html[data-face-box] .lc-sb-bot-f > .lc-gf {
   mask-repeat: no-repeat;
   mask-size: 100% 100%;
 }
-/* Working: three dots run. Needs you: the sparkle breathes. (Awake, it blinks: face-look.ts.) These pictures are only there
-   while faces move (face-draw.ts faceLayers), so with Faces move off, or under reduced motion, there is nothing to animate. */
+/* Working: three dots run, for as long as the turn does. Needs you: the sparkle breathes three times as it comes and then stands, since
+   a bot can wait for hours and one that went on had the window drawn 60 times a second all that while. (Awake, it blinks:
+   face-look.ts.) These pictures are only there while faces move (face-draw.ts faceLayers), so with Faces move off, or under reduced
+   motion, there is nothing to animate. */
 @media (prefers-reduced-motion: no-preference) {
   .lc-face > img:is([data-k="c1"], [data-k="c2"], [data-k="c3"]) {
     animation: lc-face-dot 1.2s ease-in-out infinite;
@@ -99,7 +101,7 @@ html[data-face-box] .lc-sb-bot-f > .lc-gf {
     animation-delay: 0.4s;
   }
   .lc-face > img[data-k="badge"] {
-    animation: lc-face-ping 1.8s ease-in-out infinite;
+    animation: lc-face-ping 1.8s ease-in-out 3;
   }
 }
 @keyframes lc-face-dot {
@@ -330,6 +332,11 @@ html[data-face-box] .lc-sb-bot-f > .lc-gf {
 }
 .lc-botchat .lc-turn {
   display: contents;
+}
+/* Show earlier, over the first turn drawn (use-drawn.ts). */
+.lc-bc-earlier {
+  display: block;
+  margin: 0 auto 14px;
 }
 .lc-botchat .lc-blk:has(> .lc-bc-you) + .lc-blk:not(:has(> .lc-bc-you)),
 .lc-botchat .lc-blk:not(:has(> .lc-bc-you)) + .lc-blk:has(> .lc-bc-you),

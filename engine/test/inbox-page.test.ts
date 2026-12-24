@@ -31,6 +31,18 @@ test("Needs you holds a review asked of you and an issue assigned to you, newest
   assert.equal(inboxPrKey("fs", 131), "pr:fs#131");
 });
 
+test("Inbox opens on the lists its dot was worked out from, and says on All when they couldn't be read", () => {
+  const src = (f: string) => readFileSync(new URL(`../../ui/src/app/${f}`, import.meta.url), "utf8");
+  const store = src("worklists-store.ts");
+  assert.match(store, /export const keptOpen = \(\) => \(\{ pr: \(prs \?\? \[\]\)\.map\(inboxPr\), issue: \(issues \?\? \[\]\)\.map\(inboxIssue\), whole: prs !== null && issues !== null \}\);/);
+  const page = src("Inbox.tsx");
+  assert.match(page, /const \[kept\] = useState\(keptOpen\);\s*const \[work, setWork\] = useState<[^\n]*>\(kept\);/, "it opens with none of what the dot goes by");
+  assert.match(page, /const none = noneSays\(on, \{ whole: kept\.whole, asking: !workRead \|\| looking, failed: workRead\?\.failed \}\);/);
+  assert.match(page, /\{none\.words\} \{none\.why\}[\s\S]{0,200}onClick=\{lookAgain\}/);
+  // A read of everything counts even when a filter was picked while it was on its way: no other read says what waits.
+  assert.ok(page.indexOf("if (whole && nth === wholeReads.current) {") < page.indexOf("        if (!live) return;"));
+});
+
 test("The sorts order pull requests by size and issues by comments, ties by the newest", () => {
   const items = [inboxPr(pr({ number: 1, additions: 5, updatedAt: 1 })), inboxPr(pr({ number: 2, additions: 500, updatedAt: 2 })), inboxIssue(issue({ number: 3, key: "#3", comments: 9, updatedAt: 3 }))];
   assert.deepEqual(groupInbox(items, "size")[0].items.map((i) => i.key), ["pr:fs#2", "pr:fs#1", "issue:fs##3"]);

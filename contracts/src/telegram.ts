@@ -92,6 +92,8 @@ export type CustomerAsk = {
   wroteAt: number;
   /** What they wrote, one message a line, the newest that fit in ASK_SAID_MAX. */
   said: string;
+  /** What those messages reply to, oldest first: "Ini ready kak?" says nothing without the post it was written under. */
+  about?: LineAbout[];
   /** What they sent that isn't words, in a word each: "photo", "voice message". */
   media?: string[];
   /** With `media`, at the bot itself: it was forwarded to the owner's own chat with the bot, above this ask's message there. A number: only so many of them were, the newest. */
@@ -137,8 +139,11 @@ export type CustomerItem =
   | { kind: "customersdone"; list: CustomerDone[]; count: number };
 export const DONE_SHOWN = 20;
 
+/** What a customer's message replies to: its words, cut at ABOUT_MAX, or in a word what it holds that isn't words ("photo"). */
+export type LineAbout = { text?: string; media?: string };
+export const ABOUT_MAX = 300;
 /** One line of a customer's chat. `by`: the customer, the bot with the person's yes to words exactly as it wrote them, the bot by itself, or the person: in Telegram, or in words of their own on a card or by phone. */
-export type CustomerLine = { id: string; at: number; by: "customer" | "bot" | "self" | "you"; text: string; media?: string; /** They changed it, or took it back. */ edited?: true; gone?: true };
+export type CustomerLine = { id: string; at: number; by: "customer" | "bot" | "self" | "you"; text: string; media?: string; about?: LineAbout; /** They changed it, or took it back. */ edited?: true; gone?: true };
 /** A row of the Customers tab. */
 export type Customer = {
   id: string;

@@ -1,7 +1,7 @@
 /*
-  The setup page is one page that never scrolls (the owner, 2026-11-29: "make it one page not scrollable"): the welcome and
-  the foot are always in view, Agents sits beside Projects and Who works, and only a list too long for its column scrolls,
-  inside itself. Read from the source. Run with `node --test engine/test/setup-one-page.test.ts`.
+  No step of the first-time setup scrolls as a page (the owner, 2026-11-29: "make it one page not scrollable"; three steps since
+  2026-12-23): the mark, the title and the main button are always in view, a panel gives way in a low window, and only a list too
+  long for its panel scrolls, inside itself. Read from the source. Run with `node --test engine/test/setup-one-page.test.ts`.
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -16,38 +16,34 @@ const block = (sel: string) => {
   return css.slice(at, css.indexOf("}", at));
 };
 
-test("The setup page's sheet never scrolls: the page is the sheet's height, with the welcome and the foot at their own size and the columns taking the rest", () => {
+test("A step is the sheet's height and never scrolls: its panel gives way, and everything else in it keeps its size", () => {
+  assert.match(block(".lc-wel"), /position: fixed;[^}]*overflow: hidden;/);
   assert.match(block(".lc-wel-sheet"), /overflow: hidden;/);
   assert.doesNotMatch(block(".lc-wel-sheet"), /overflow: hidden auto|overflow-y: auto/, "the sheet scrolls again");
-  const main = block(".lc-wel-main");
-  assert.match(main, /display: flex;/);
-  assert.match(main, /flex: 1;/);
-  assert.match(main, /min-height: 0;/);
-  assert.match(main, /box-sizing: border-box;/);
-  assert.match(css, /\.lc-wel-head,\n\.lc-wel-foot \{\s*flex: none;/);
-  const body = block(".lc-wel-body");
-  assert.match(body, /flex: 1;/);
-  assert.match(body, /min-height: 0;/);
-  assert.match(body, /grid-template-columns: minmax\(0, 1\.1fr\) minmax\(0, 1fr\);/);
+  const step = block(".lc-wel-step");
+  assert.match(step, /position: absolute;\s*inset: 0;/);
+  assert.match(step, /box-sizing: border-box;/);
+  assert.doesNotMatch(step, /overflow/, "a step scrolls as a page");
+  assert.match(block(".lc-wel-step > *"), /flex: none;/);
+  const panel = block(".lc-wel-step > .lc-wel-pn");
+  assert.match(panel, /flex: 0 1 auto;/);
+  assert.match(panel, /min-height: 0;/);
 });
 
-test("Agents is one column and Projects with Who works the other, and a long list scrolls inside its own column while the rest stays put", () => {
-  const body = page.slice(page.indexOf('<div className="lc-wel-body">'), page.indexOf('<div className="lc-wel-foot"'));
-  const cols = body.split('<div className="lc-wel-col">');
-  assert.equal(cols.length, 3, "the page isn't two columns");
-  assert.match(cols[1], /<Part label="Agents"/);
-  assert.match(cols[2], /<Part label="Projects"[\s\S]*<Part label="Who works"/);
-  // The foot comes after the columns, outside them, so it never scrolls away.
-  assert.ok(page.indexOf('<div className="lc-wel-foot"') > page.indexOf('<div className="lc-wel-body">'));
-  assert.match(block(".lc-wel-col .lc-wel-rows"), /overflow: hidden auto;/);
-  // In Projects the repositories scroll and Add a folder and Clone stay under them.
-  assert.match(block(".lc-wel-col .lc-wel-rows:has(> .lc-wel-repos)"), /overflow: hidden;/);
-  assert.match(block(".lc-wel-col .lc-wel-repos"), /overflow: hidden auto;/);
-  // Who works keeps its own height under Projects.
-  assert.match(block(".lc-wel-col > .lc-wel-part + .lc-wel-part"), /flex: none;/);
+test("Only the tools and the repositories scroll, inside their panel, while who works, the key, Add a folder and Clone stay under them", () => {
+  assert.match(block(".lc-wel-pn > *"), /flex: none;/);
+  const list = block(".lc-wel-pn > :is(.lc-wel-list, .lc-wel-repos)");
+  assert.match(list, /flex: 0 1 auto;\s*min-height: 0;\s*overflow: hidden auto;/);
+  assert.equal(css.match(/overflow(?:-y)?: (?:hidden )?auto/g)?.length, 1, "something else in the setup scrolls");
+  const agents = page.slice(page.indexOf("function Tools("), page.indexOf("function startNow("));
+  assert.match(agents, /<div className="lc-wel-list">\s*<SystemRows mac=\{mac\} onRun=\{inTerminal\} \/>[\s\S]*<\/div>\s*\{children\}\s*<div className="lc-wel-last">/, "what the computer lacks isn't first, or who works scrolls away with the tools");
+  const projects = page.slice(page.indexOf("function Projects("));
+  assert.ok(projects.indexOf('className="lc-wel-extras"') > projects.indexOf('className="lc-wel-repos"'));
 });
 
-test("A short window shows an agent as its name alone, and a narrow one stacks the columns between the welcome and the foot", () => {
-  assert.match(css, /@media \(max-height: 719px\) \{\s*\.lc-wel-rh \{\s*min-height: 38px;\s*\}\s*\.lc-wel-rt > \.lc-wel-line \{\s*display: none;/);
-  assert.match(css, /@media \(max-width: 959px\) \{\s*\.lc-wel-body \{\s*display: flex;\s*flex-direction: column;\s*gap: 20px;\s*overflow: hidden auto;/);
+test("A low window brings everything closer, so the main button stays in view at the window's least size", () => {
+  assert.match(css, /@media \(max-height: 719px\) \{\s*\.lc-wel-step \{\s*padding: 14px 24px;/);
+  // At 880 by 580 the sheet is 564 high: what isn't the panel, without its list, leaves the panel room for its own fixed parts and three rows.
+  const fixed = 2 * 14 + 56 + 12 + 29 + 8 + 40 + 16 + 14 + 32;
+  assert.ok(564 - fixed >= 48 + 40 + 3 * 46, "the panel has no room left at the window's least size");
 });

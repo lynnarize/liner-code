@@ -8,8 +8,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import type { Bot, BotGroup, Thread } from "../../contracts/src/index.ts";
-import { askingChats, helpPage, inboxWords, nextNeeding, placeNews, placeOfPage, placeSays, railPlaces } from "../../ui/src/app/rail-rules.ts";
+import type { Bot, BotGroup, BotServer, ServerBot, Thread } from "../../contracts/src/index.ts";
+import { askingChats, helpPage, inboxWords, nextNeeding, placeNews, placeOfPage, placeSays, railPlaces, trayOf } from "../../ui/src/app/rail-rules.ts";
+import { countNeedsYou } from "../../ui/src/app/inbox-list.ts";
+import { thereWaits } from "../../ui/src/app/bots/server-page.ts";
 import { markStateOf, saysNothing } from "../../ui/src/app/session-state.ts";
 import { botDoes, rowLine, ROWS_SHOWN, shownRows } from "../../ui/src/app/side-folders.ts";
 import { OLD_SIDE_KEY, SIDE_KEY, sideRead } from "../../ui/src/app/side-width.ts";
@@ -111,7 +113,15 @@ test("Home and Bots wear a small dot for what finished while you were elsewhere,
   const chats = [news("c1"), news("c2", { status: "waiting" }), news("c3", { status: "running" }), t("c4"), news("c5"), news("c6")];
   const bots = [bot("1", "c1"), bot("2", "c2"), bot("3", "c3"), bot("4", "c4"), bot("5", "c5", { retired: 1 } as unknown as Partial<Bot>), bot("6", "c6")];
   assert.equal(placeNews({ threads: [], chats, bots, asking: new Set(["c6"]) }).bots, 1);
-  assert.equal(placeNews({ threads: [], chats: [], bots: [], there: [{ unread: true }, { unread: true, asks: true }, {}] }).bots, 1, "a bot on your server that answered isn't news");
+  // What a server's list gives, as the page reads it: a bot that wrote, one that asks, and one with nothing to say.
+  const far = (id: string, o: object) => ({ id, name: id, face: {}, ...o }) as unknown as ServerBot;
+  const there = thereWaits({ servers: [{ id: "s", name: "harbor" }] as unknown as BotServer[], serverBots: { s: [far("wrote", { now: "idle", unread: true }), far("asks", { now: "needs", unread: true }), far("still", { now: "idle" })] }, serverLinks: { s: { state: "connected" } } });
+  assert.equal(placeNews({ threads: [], chats: [], bots: [], there }).bots, 1, "a bot on your server that answered isn't news");
+  // One you hid is out of sight on purpose: Inbox has its row, and the dot would say something no row in the list does.
+  assert.equal(placeNews({ threads: [], chats, bots: [bot("6", "c6", { hidden: true })] }).bots, 0);
+  const hid = (on: string) => placeNews({ threads: [], chats: [], bots: [bot("wrote", "t", { hidden: true, lives: { on } } as unknown as Partial<Bot>)], there }).bots;
+  assert.equal(hid("s"), 0);
+  assert.equal(hid("other"), 1, "a second server's bot of the same id has a row of its own");
   assert.equal(placeSays("code", 0), "Home, your sessions");
   assert.equal(placeSays("bots", 2), "Bots, 2 finished");
   assert.match(rail, /dot: \(k === "code" && done\.code\) \|\| \(k === "bots" && done\.bots\) \? "new" : undefined/);
@@ -416,4 +426,42 @@ test("The rail's own names are used nowhere else: its account circle once shared
   assert.deepEqual([...names(railCss)].filter((n) => app.has(n) && !shared.has(n)), []);
   assert.match(read("Timeline.tsx"), /className="lc-you"/, "your messages have another name now: this test looks at the wrong one");
   assert.doesNotMatch(railCss, /\.lc-you\b/);
+});
+
+/* ---------- The menu bar item, the Dock and a quit ---------- */
+
+test("The menu bar item says a bot is working while it answers in its chat, by its name, as the question a quit asks counts it", () => {
+  const chats = [t("th_cove", { title: "Cove", bot: "cove", status: "running" }), t("th_pilot", { title: "Pilot", bot: "pilot", status: "idle", agentsAtWork: 2 }), t("th_quiet", { title: "Keel", bot: "keel", status: "idle" }), t("th_away", { title: "Far", bot: "far", status: "running", remote: { name: "box" } as never }), t("th_room", { title: "Room", bot: "cove", room: "g1", status: "running" })];
+  const threads = [t("s1", { title: "Fix the tide", status: "running" }), t("s2", { status: "running", routine: "r1" as never })];
+  const says = trayOf({ threads, sides: [], chats, asking: [], there: [] }, false);
+  assert.deepEqual(says.working, [{ id: "s1", title: "Fix the tide" }, { id: "th_cove", title: "Cove" }, { id: "th_pilot", title: "Pilot" }], "it says Nothing working, and a quit asks all the same");
+  assert.equal(says.running, 4);
+  assert.deepEqual(trayOf({ threads: [], sides: [], chats: [t("th_quiet", { bot: "keel", status: "idle" })], asking: [], there: [] }), { working: [], needs: [], running: 0, asking: [] });
+});
+
+test("A bot on a server of yours that asks is in the Dock's number and in the menu bar item, which opens it and asks this computer's engine for nothing", () => {
+  const server = { id: "srv", name: "box", bots: [] } as never;
+  const there = thereWaits({ servers: [server], serverBots: { srv: [{ id: "b_far", name: "Harbour", face: { shape: "round", tint: "teal" }, now: "needs", threadId: "th_far" }, { id: "b_read", name: "Buoy", face: { shape: "round", tint: "teal" }, now: "idle", unread: true, threadId: "th_read" }] } as never, serverLinks: { srv: { state: "connected" } } });
+  const threads = [t("s1", { status: "waiting", title: "Fix the tide" })];
+  const says = trayOf({ threads, sides: [], chats: [], asking: [], there });
+  assert.deepEqual(says.needs, [{ id: "s1", title: "Fix the tide", waiting: true }, { id: "th_far", title: "Harbour", waiting: false }]);
+  assert.deepEqual([says.running, says.asking], [0, ["s1"]], "a bot elsewhere holds up a quit here");
+  // The Dock's badge is the rail's own count.
+  assert.equal(countNeedsYou({ threads, chats: [], bots: [], botTasks: [], botPlans: [], botTalks: [], botRoutines: [], botGroups: [], there }), 2);
+  assert.match(app, /bridge\.badge\(badgeOn \? railNeeds : 0\)/);
+  assert.match(app, /const far = !t && !chat && thereOnly\(getState\(\)\)\.find\(\(b\) => b\.threadId === v\.id\);/, "its row opens nothing");
+});
+
+test("The shell hears from the page whether Settings keeps this computer awake, and again as that changes", () => {
+  const says = app.slice(app.indexOf("  const keepAwake = useEngine("), app.indexOf("  useEffect(() => bridge.status("));
+  const told = (keepAwake?: boolean) => new Function("useEngine", "trayOf", "menuBar", "threads", "sides", "chats", "askingBots", "there", `${says}\nreturn JSON.parse(traySay).keepAwake;`)((f: (s: unknown) => unknown) => f({ settings: { keepAwake } }), trayOf, true, [], [], [], [], []) as boolean;
+  assert.deepEqual([told(false), told(true), told()], [false, true, true], "off in Settings, the shell goes on holding this computer awake");
+  assert.match(app, /useEffect\(\(\) => bridge\.status\(JSON\.parse\(traySay\)\), \[traySay\]\);/);
+});
+
+test("Restart without add-ons waits for a bot that answers in its chat as it waits for a session", () => {
+  const line = read("settings/Addons.tsx").split("\n").find((l) => l.includes("const working = useEngine("))!;
+  const counts = (state: unknown) => new Function("useEngine", `${line}\nreturn working;`)((f: (s: unknown) => number) => f(state)) as number;
+  assert.equal(counts({ threads: [t("s1")], chats: [t("th_cove", { status: "running" })] }), 1, "the restart cuts the bot off");
+  assert.equal(counts({ threads: [t("s1", { status: "running" })], chats: [t("th_cove")] }), 1);
 });

@@ -9,7 +9,7 @@ const { writeSync } = require("node:fs");
 const http = require("node:http");
 const { app, BrowserWindow } = electron;
 
-const asked = { opened: [], notes: [], shown: [] };
+const asked = { opened: [], notes: [], shown: [], blocks: [], rpc: [] };
 let front = null;
 class Note {
   static isSupported() {
@@ -33,7 +33,23 @@ BrowserWindow.prototype.focus = function () {
 };
 BrowserWindow.getFocusedWindow = () => front;
 app.focus = () => {};
-const own = { Notification: Note, shell: new Proxy(electron.shell, { get: (t, k) => (k === "openExternal" ? async (u) => void asked.opened.push(u) : t[k]) }) };
+// The menu bar item, which would show in this computer's own, and the computer kept awake, are written down too.
+let menu = null;
+let pressTray = () => {};
+class Tray {
+  on(k, f) {
+    if (k === "click") pressTray = f;
+  }
+  setToolTip() {}
+  setImage() {}
+  setTitle() {}
+  destroy() {}
+  popUpContextMenu(m) {
+    menu = m;
+  }
+}
+const powerSaveBlocker = { start: (kind) => asked.blocks.push(kind) - 1, isStarted: () => true, stop: (id) => (asked.blocks[id] = "over") };
+const own = { Tray, powerSaveBlocker, Notification: Note, shell: new Proxy(electron.shell, { get: (t, k) => (k === "openExternal" ? async (u) => void asked.opened.push(u) : t[k]) }) };
 const load = Module._load;
 const stand = new Proxy(electron, { get: (t, k) => own[k] ?? t[k] });
 Module._load = function (id, ...rest) {
@@ -66,7 +82,11 @@ const at = (w) => new URL(w.webContents.getURL() || "about:blank");
 const loaded = (w, bot) => until(() => !w.isDestroyed() && at(w).protocol === "http:" && at(w).searchParams.get("bot") === bot && !w.webContents.isLoading(), `the page of ${bot}`);
 const prefs = (w) => (({ contextIsolation, sandbox, nodeIntegration, webviewTag, webSecurity }) => ({ contextIsolation, sandbox, nodeIntegration, webviewTag: Boolean(webviewTag), webSecurity }))(w.webContents.getLastWebPreferences());
 
-const server = http.createServer((req, res) => (req.url.startsWith("/rpc") ? res.setHeader("content-type", "application/json").end('{"ok":true,"result":null}') : res.setHeader("content-type", "text/html").end(page)));
+const server = http.createServer((req, res) => {
+  if (!req.url.startsWith("/rpc")) return res.setHeader("content-type", "text/html").end(page);
+  let body = "";
+  req.on("data", (d) => (body += d)).on("end", () => (asked.rpc.push(JSON.parse(body)), res.setHeader("content-type", "application/json").end('{"ok":true,"result":null}')));
+});
 server.listen(0, "127.0.0.1", async () => {
   // The shell talks to an engine by this port alone, so to no engine on this computer.
   process.env.LINER_PORT = String(server.address().port);
@@ -129,6 +149,67 @@ server.listen(0, "127.0.0.1", async () => {
     const forward = front === cove;
     await wait(50);
     say("notices", { notes, forward, main: (await js(main, "said")).length });
+
+    // Kept awake while agents work by the one switch, Settings': the page says it, and the menu bar item's tick is the same one.
+    const status = { show: true, working: [], needs: [], running: 1, asking: [] };
+    const held = () => asked.blocks.filter((b) => b !== "over");
+    await call(main, "status", { ...status, keepAwake: false });
+    const off = held();
+    await call(main, "status", { ...status, keepAwake: true });
+    const on = held();
+    await call(main, "status", { ...status, running: 0, keepAwake: true });
+    const idle = held();
+    const tick = async (keepAwake) => {
+      await call(main, "status", { ...status, keepAwake });
+      menu = null;
+      pressTray();
+      const item = await until(() => menu?.items.find((i) => i.type === "checkbox"), "the tick");
+      const was = item.checked;
+      item.click();
+      return [was, (await until(() => asked.rpc.find((r) => r.method === "settings.save"), "the switch saved")).params];
+    };
+    const ticks = [await tick(true)];
+    asked.rpc.length = 0;
+    ticks.push(await tick(false));
+    await call(main, "status", { ...status, running: 0, show: false, keepAwake: true });
+    say("awake", { off, on, idle, ticks });
+
+    // The look, for the next launch: the side it is on is known as soon as it is set.
+    const fs = require("node:fs");
+    const kept = async () => (await wait(500), (({ appearance, material, ground, groundDark }) => ({ appearance, material, ground, groundDark }))(JSON.parse(fs.readFileSync(`${process.env.LINER_HOME}/shell/shell.json`, "utf8"))));
+    await call(main, "setAppearance", { theme: "dark" });
+    await call(main, "setMaterial", { material: "solid", ground: "#000000" });
+    const dark = await kept();
+    await call(main, "setAppearance", { theme: "light" });
+    await call(main, "setMaterial", { material: "solid", ground: "red}</style>" });
+    const light = await kept();
+    await call(main, "setAppearance", { theme: "system" });
+    await call(main, "setMaterial", { material: "solid", ground: "#f3f3f4" });
+    say("look kept", { dark, light, system: (await kept()).appearance ?? "none" });
+
+    // A second window of the app hears the same news: one notice all the same, from whichever is left when the other closes.
+    const at0 = asked.notes.length;
+    electron.Menu.getApplicationMenu().items.find((i) => i.label === "File").submenu.items.find((i) => i.label === "New Window").click();
+    const second = await until(() => BrowserWindow.getAllWindows().find((w) => w !== main && w !== cove), "New Window");
+    await loaded(second, null);
+    second.focus();
+    front = null;
+    const news = { title: "Sonnet needs you", body: "Run npm test", threadId: "th_other" };
+    for (const w of [main, second]) await call(w, "notify", news);
+    const together = asked.notes.length - at0;
+    // News of a server's page is told by the windows it is open in alone: a bot's own, or one that isn't the last in front. Two that show it are one notice.
+    const at1 = asked.notes.length;
+    const far = (body) => ({ title: "Harbour finished", body, own: true });
+    await call(cove, "notify", far("in its own window"));
+    await call(main, "notify", far("in the window behind"));
+    const page = asked.notes.length - at1;
+    for (const w of [main, second, cove]) await call(w, "notify", far("in all of them"));
+    const shared = asked.notes.length - at1 - page;
+    const at2 = asked.notes.length;
+    second.destroy();
+    await wait(50);
+    await call(main, "notify", news);
+    say("one notice", { together, after: asked.notes.length - at2, page, shared });
 
     // The app's window can't be closed by a page's word; closed by hand beside a bot's window, a Mac hides it and goes on.
     await call(main, "closeWindow");

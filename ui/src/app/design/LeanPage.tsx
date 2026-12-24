@@ -7,7 +7,7 @@
   offers, and what in this design file is off the lean, each with one press to bring it back.
 */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { Lean, Project, Thread } from "@contracts";
+import type { Lean, Project, Thread, UserShown } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { pairOf } from "../Crew";
 import { rpc, useEngine } from "../engine";
@@ -76,7 +76,8 @@ function LeanPage({ thread, project, sidebar, onSidebar }: { thread?: Thread; pr
       // A design with no session yet gets it now, begun from this design.
       const id = thread?.id ?? (await design.session());
       if (!id) return;
-      await rpc("thread.send", { id, text, files: [], ...(file ? { design: { file: file.id } } : {}), ...(shown ? { shown: { text: shown } } : {}) });
+      const line: UserShown | undefined = shown ? { text: shown } : undefined;
+      await rpc("thread.send", { id, text, files: [], ...(file ? { design: { file: file.id } } : {}), ...(line ? { shown: line } : {}) });
       toast(`Asked ${who} ${said}. The turn is in the dock.`, { duration: 3000 });
       closeLean();
     } catch (e) {
@@ -349,7 +350,7 @@ function Sources({ lean, onAsk, onSeed }: { lean: Lean | null; onAsk: (text: str
           {(close) => <Row title="Liner 2.0" note="Liner Code's own look: flat surfaces, hairlines, one accent" on={builtin} disabled={!file} onPick={() => (close(), file && void switchTo({ skills: file.lean.skills, builtin: "liner-2" }))} />}
         </Pop>
         {/* Not a second box: the ask goes into the dock's own, the caret after "https://" for the address, and its Send sends it. */}
-        <button type="button" className="ld-lp-chip l-focus" title="Puts the ask in the box under the canvas: add the site's address, then Send" onClick={() => void onSeed(`Read this site and write the project's DESIGN.md from its look: its colours, type, spacing and corners. ${SECTIONS}\n\nThe site: https://`)}>
+        <button type="button" className="ld-lp-chip l-focus" title="Puts the ask in the box under the canvas: add the site's address, then Send" onClick={() => void onSeed("Read this site and write the project's DESIGN.md from its look: its colours, type, spacing and corners. Give it a section for each: colour (each colour's name and hex value), type (the styles with their sizes, as “Body 15”), space (the steps as one list, as “4, 8, 12, 16”), shape (the corners) and “## Never” (the rules it never breaks). Keep it short and plain.\n\nThe site: https://")}>
           From a site
         </button>
         <button type="button" className="ld-lp-chip l-focus" onClick={() => void onAsk(`Read this project's code for its look (its CSS, theme, tokens and components) and write DESIGN.md from it. ${SECTIONS}`, "to write DESIGN.md from your code", "Write DESIGN.md from this project's code")}>

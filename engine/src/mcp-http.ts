@@ -312,7 +312,7 @@ export class LinerMcp {
     this.o = o;
     const { store, outside } = o;
     this.apps = new McpApps(store.home);
-    this.oauth = new McpOAuth(this.apps);
+    this.oauth = new McpOAuth(this.apps, undefined, () => store.settings.language);
     this.gate = new McpGate({
       apps: this.apps,
       runner: outside,

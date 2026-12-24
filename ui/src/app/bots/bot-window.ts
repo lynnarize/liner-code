@@ -17,13 +17,15 @@ export const botInWindow = () => {
 
 /**
   What the chat asks of the window round it that this one has no page for, as the word the app's own window takes (App.tsx run):
-  a session opened, a page of Settings, New bot, Where bots live. Undefined for its own chat, which is here already.
+  a session opened, a page of Settings, New bot or this bot's own name and face, Where bots live. Undefined for its own chat, which is
+  here already.
 */
 export function askMain(event: string, detail: unknown, own: string | undefined): string | undefined {
-  const d = (detail && typeof detail === "object" ? detail : {}) as { id?: unknown; add?: unknown };
+  const d = (detail && typeof detail === "object" ? detail : {}) as { id?: unknown; add?: unknown; edit?: unknown };
   if (event === "lc:open-session" || event === "lc:show-surface") return typeof d.id === "string" && d.id !== own ? `open:${d.id}` : undefined;
   if (event === "lc:open-settings") return `settings:${typeof detail === "string" ? detail : "general"}`;
   if (event === "lc:bot-places") return d.add ? "places-add" : "places";
+  if (event === "lc:new-bot" && typeof d.edit === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(d.edit)) return `edit-bot:${d.edit}`;
   return event === "lc:new-bot" ? "new-bot" : event === "lc:usage" ? "usage" : undefined;
 }
 export const MAIN_EVENTS = ["lc:open-session", "lc:show-surface", "lc:open-settings", "lc:bot-places", "lc:new-bot", "lc:usage"] as const;

@@ -103,7 +103,7 @@ test("A code session looks as it did: the bot's parts show only for a bot's own 
   // Ready to land is a card of its own over the box since the redesign (LandCard.tsx).
   assert.match(s, /: thread\.work \? <LandCard thread=\{thread\} [^\n]* \/> : undefined\}/);
   assert.match(ui("Env.tsx"), /const lands = Boolean\(thread\.work && thread\.worktree\)/);
-  assert.match(ui("Home.tsx"), /liveBots\(/);
+  assert.match(ui("Home.tsx"), /canName\(allBots\)/);
 });
 
 test("New opens on a code session each time, and offers bots only once you have one", () => {
@@ -134,7 +134,7 @@ test("A bot's chat reads as a chat: no time line or Copy row under a turn, its o
   assert.match(tl, /if \(words && marker && !chat\)/, "a Copy row still ends each turn in a chat");
   // None of a turn's time line at all since 2026-12-23 (bots-thinking.test.ts).
   assert.match(tl, /if \(!running && marker && !chat && /, "a turn still draws its time line in a chat");
-  assert.match(ui("bots/BotChat.tsx"), /const ownTool = \(it: Item\) => it\.kind === "tool" && \/\(\^\|\[_\.:\]\)bot_\[a-z\]\+\$\/\.test\(it\.tool\);/);
+  assert.match(ui("bots/BotChat.tsx"), /const ownTool = \(it: Item\) => it\.kind === "tool" && \/\(\^\|\[_\.:\]\)\(bot_\[a-z\]\+\|app_\(find\|use\|connect\)\)\$\/\.test\(it\.tool\);/);
   const css = readFileSync(new URL("../../ui/src/app/bots/bots.css", import.meta.url), "utf8");
   assert.match(css, /\.lc-botchat \.lc-turn \{\s*display: contents;/);
   assert.match(css, /\.lc-botchat \.lc-tl \{\s*gap: 6px;/);

@@ -15,17 +15,17 @@
 */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import type { AgentStep, EngineEvent, FileChange, Item, ProviderId, Settings, SwarmConfig, SwarmMember, SwarmMode, SwarmPause, SwarmPlan, SwarmPost, SwarmPreset, SwarmSnapshot, SwarmWorkspace, Thread, Usage, UserShown } from "../../contracts/src/index.ts";
+import type { AgentStep, EngineEvent, FileChange, Item, ProviderId, RpcResult, Settings, SwarmConfig, SwarmMember, SwarmMode, SwarmPause, SwarmPlan, SwarmPost, SwarmPreset, SwarmSnapshot, SwarmWorkspace, Thread, Usage, UserShown } from "../../contracts/src/index.ts";
 import { REPORT_SHOWN_MAX, SWARM_FRESH_ABOVE_CONTEXT, SWARM_FRESH_AFTER_MS, SWARM_ROSTER_MAX, SWARM_SELF_TURNS_MAX, clampSwarmHibernate, clampSwarmMax, emptyUsage, familyOf, nearestEffort, parseMentions, parseScreenshots, validWorkerName } from "../../contracts/src/index.ts";
 import { writeAtomic } from "./atomic.ts";
 import { capture, changes, forget, isRepo } from "./checkpoints.ts";
 import { run } from "./exec.ts";
-import { arriving, midway, NO_HOOKS, replaceWords, submoduleMoved, subWords, takeBack, untrackedIn } from "./land.ts";
+import { arriving, midway, NO_HOOKS, replaceWords, signerOf, submoduleMoved, subWords, takeBack, untrackedIn } from "./land.ts";
 import { unsureOf, type Whose } from "./own-git.ts";
 import { SWARM_ENV } from "./liner-tools.ts";
 import { NOBODY } from "./sidekick.ts";
 import { portOffsetFor, removeWorktree, resolveWorktreePath, submodules, worktreeRootOf } from "./worktrees.ts";
-import { ResumeFailed, type ApprovalRequest, type ProviderSession, type TurnSink } from "./providers/types.ts";
+import { inertSlashes, ResumeFailed, type ApprovalRequest, type ProviderSession, type TurnSink } from "./providers/types.ts";
 
 /** Suffix put on a worker's Liner MCP key (`<threadId>#swarm:<name>`) so the engine knows which worker called. */
 export const AS_SWARM = "#swarm:";
@@ -431,7 +431,7 @@ const pausedNow = (p: SwarmPause) => (p.reason === "limit" ? "Paused at the turn
 const spanOf = (ms: number) => (ms >= 60_000 ? `${Math.round(ms / 60_000)} min` : `${Number((ms / 1000).toFixed(2))} s`);
 
 const gitEnv = () => ({ ...process.env, GIT_TERMINAL_PROMPT: "0" });
-const git = (cwd: string, args: string[], timeout = 60_000, whose?: Whose) => run("git", args, { cwd, timeout, input: "", env: gitEnv(), git: whose });
+const git = (cwd: string, args: string[], timeout = 60_000, whose?: Whose, by?: NodeJS.ProcessEnv) => run("git", args, { cwd, timeout, input: "", env: { ...gitEnv(), ...by }, git: whose });
 const clip = (s: string, max = POST_MAX) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 
 export class SwarmManager {
@@ -1436,7 +1436,7 @@ export class SwarmManager {
   /** Appends a message to the board, persists it, and wakes mentioned members. */
   post(
     threadId: string,
-    args: { from: string; text: string; to?: string[]; channel?: string; kind?: SwarmPost["kind"]; autoPosted?: boolean; files?: FileChange[]; hold?: boolean },
+    args: Pick<SwarmPost, "from" | "text"> & { to?: string[]; channel?: string; kind?: SwarmPost["kind"]; autoPosted?: boolean; files?: FileChange[]; hold?: boolean },
   ): { post: SwarmPost; snapshot: SwarmSnapshot } {
     const r = this.ensure(threadId);
     const text = clip(args.text.trim());
@@ -1724,7 +1724,7 @@ export class SwarmManager {
   }
 
   /** Commits any uncommitted worktree changes onto the worker's branch, merges into the session checkout, and prunes the worktree. */
-  async landWorker(threadId: string, name: string): Promise<{ snapshot: SwarmSnapshot; summary: string }> {
+  async landWorker(threadId: string, name: string): Promise<RpcResult<"swarm.land">> {
     const r = this.ensure(threadId);
     const m = r.data.members.find((x) => x.name === name);
     if (!m) throw new Error(`Worker @${name} was not found.`);
@@ -1755,10 +1755,11 @@ export class SwarmManager {
       // Stage and commit any remaining uncommitted edits inside the worker's own branch so nothing is lost on merge.
       // With no hooks: a repository's hooks folder can be one in its tree (husky's core.hooksPath), which the worker could edit in
       // its worktree, and landing would then run what it wrote, outside its tool's sandbox and level, as the person pressed Land.
+      const by = await signerOf(wt, gitEnv());
       const st = await git(wt, [...NO_HOOKS, "status", "--porcelain"], undefined, "land");
       if (st.code === 0 && st.stdout.trim()) {
         await git(wt, [...NO_HOOKS, "add", "-A"], undefined, "land");
-        const commit = await git(wt, [...NO_HOOKS, "commit", "--no-verify", "-m", `Swarm @${name}: ${m.role}`], undefined, "land");
+        const commit = await git(wt, [...NO_HOOKS, "commit", "--no-verify", "-m", `Swarm @${name}: ${m.role}`], undefined, "land", by);
         if (commit.code !== 0) throw new Error(`Could not commit @${name}'s worktree changes: ${(commit.stderr || commit.stdout).trim()}`);
       }
 
@@ -1768,7 +1769,7 @@ export class SwarmManager {
       const still = await this.wontLand(repo, wt, tip);
       if (still) throw new Error(still);
 
-      const merged = await git(repo, [...NO_HOOKS, "merge", "--no-edit", "--no-verify", m.branch], undefined, "land");
+      const merged = await git(repo, [...NO_HOOKS, "merge", "--no-edit", "--no-verify", m.branch], undefined, "land", by);
       if (merged.code !== 0) {
         await takeBack(repo, tip, gitEnv());
         throw new Error(`Merge conflict landing ${m.branch} into the session checkout. Resolve or inspect ${wt} directly: ${(merged.stderr || merged.stdout).trim()}`);
@@ -2280,7 +2281,9 @@ export class SwarmManager {
         if (st.code === 0 && st.stdout.trim()) gitShort = st.stdout.trim().slice(0, 1000);
       }
       const ownRecent = stateless ? r.posts.filter((p) => p.from === m.name).slice(-3) : undefined;
-      return buildWakePrompt(m, unread, { stateless, fresh: stateless && freshStart, ownRecent, gitShort, swappedReason: m.swapped ? m.swapReason : undefined, place });
+      // It always begins with Liner Code's own words, so no tool takes a brief for a command; Antigravity finds one anywhere in it.
+      const words = buildWakePrompt(m, unread, { stateless, fresh: stateless && freshStart, ownRecent, gitShort, swappedReason: m.swapped ? m.swapReason : undefined, place });
+      return familyOf(resolved.provider) === "antigravity" ? inertSlashes(words) : words;
     };
 
     // Stop, Kill, a swap or Hibernate may have closed this worker's session while the turn was set up (its snapshot, its

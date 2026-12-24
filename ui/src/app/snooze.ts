@@ -5,6 +5,8 @@
   and no alias imports, so plain Node can test it (engine/test/snooze-forever.test.ts).
 */
 import { SNOOZE_FOREVER, type Thread } from "../../../contracts/src/index.ts";
+import { locale } from "./lang.ts";
+import { inShapes } from "./shapes.ts";
 
 export type SnoozeTime = { label: string; at: number; note: string; forever?: boolean };
 
@@ -20,7 +22,7 @@ export function snoozeTimes(now = new Date()): SnoozeTime[] {
   const monday = new Date(now);
   monday.setDate(now.getDate() + ((8 - now.getDay()) % 7 || 7));
   monday.setHours(9, 0, 0, 0);
-  const t = (d: Date) => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const t = (d: Date) => d.toLocaleTimeString(locale("en-GB"), { hour: "2-digit", minute: "2-digit" });
   return [
     { label: "In an hour", at: hour.getTime(), note: t(hour) },
     { label: "Tomorrow morning", at: tomorrow.getTime(), note: t(tomorrow) },
@@ -35,5 +37,10 @@ export const snoozedNow = (t: Pick<Thread, "snoozedUntil">, now = Date.now()) =>
 /** What a snoozed row says of its snooze's end: "Until 09:00", or "Snoozed" alone for one with no end. */
 export const snoozeWords = (until: number, clock: (at: number) => string) => (snoozedForever(until) ? "Snoozed" : `Until ${clock(until)}`);
 
+/** Why a rule settled a session, as the engine says it (watch.ts), in the window's language. */
+export const settledWords = inShapes([
+  [/^Nothing happened for (\d+) days$/, (n) => `Nothing happened for ${n} days`],
+  [/^#(\d+) merged$/, (n) => `#${n} merged`],
+]);
 /** Where a snooze puts a session, for its toast: "to Snoozed, until Tue 09:00", or "to Snoozed, until you bring it back". */
-export const snoozeWhere = (until: number) => `to Snoozed, until ${snoozedForever(until) ? "you bring it back" : new Date(until).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" })}`;
+export const snoozeWhere = (until: number) => `to Snoozed, until ${snoozedForever(until) ? "you bring it back" : new Date(until).toLocaleString(locale("en-GB"), { weekday: "short", hour: "2-digit", minute: "2-digit" })}`;

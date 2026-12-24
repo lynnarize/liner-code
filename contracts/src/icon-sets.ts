@@ -76,15 +76,16 @@ export function checkDrawing(x: IconDrawing): IconDrawing {
 // A free-form starter lets the model choose the subjects. Explicit names in the editor still have to match exactly.
 export function ideaCount(text: string) {
   check(typeof text === "string" && text.trim() && text.length <= 600, "Describe an icon set in up to 600 characters.");
-  const n = /\b(\d+)\s+(?!(?:px|pt|pixel[s]?|unit[s]?)\b)(?:[a-z-]+\s+){0,5}icons?\b/i.exec(text);
+  // Asked in Indonesian the word comes right after its number: "12 ikon cuaca".
+  const n = /\b(\d+)\s+(?!(?:px|pt|pixel[s]?|unit[s]?)\b)(?:[a-z-]+\s+){0,5}icons?\b/i.exec(text) ?? /\b(\d+)\s+(?:buah\s+)?ikon\b/i.exec(text);
   if (!n) return undefined;
   check(+n[1] >= 1 && +n[1] <= iconLimits.batch, "Ask for 1 to 12 icons at a time. You can add more later.");
   return +n[1];
 }
 
 export function ideaStyle(text: string): IconStyle {
-  const weight = Number(/(?<![\d.])(1(?:\.25|\.5|\.75)?|2)\s*(?:px|pt|pixel[s]?|unit[s]?)\b/i.exec(text)?.[1]);
-  return { ...iconDefault, weight: weight || iconDefault.weight, cap: /\bsquare\b/i.test(text) ? "square" : "round", color: /\b(?:monochrome|no fill|no accent|outline only)\b/i.test(text) ? "none" : iconDefault.color };
+  const weight = Number(/(?<![\d.])(1(?:\.25|\.5|\.75)?|2)\s*(?:px|pt|pixel[s]?|piksel|unit[s]?)\b/i.exec(text.replace(/(\d),(\d)/g, "$1.$2"))?.[1]);
+  return { ...iconDefault, weight: weight || iconDefault.weight, cap: /\b(?:square|siku|persegi)\b/i.test(text) ? "square" : "round", color: /\b(?:monochrome|no fill|no accent|outline only|monokrom|satu warna|tanpa (?:isian|isi|aksen)|hanya garis|garis saja)\b/i.test(text) ? "none" : iconDefault.color };
 }
 
 export function iconPrompt(b: IconBrief) {

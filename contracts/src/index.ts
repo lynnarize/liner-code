@@ -26,6 +26,7 @@ import type { BotPlan, BotTalk, Bot, BotAsk, BotAsks, BotDefaults, BotDraft, Bot
 import type { BackupChoice, BotHold, BotSafetyItem, BotsPause, CheckTest, PlanShares } from "./bot-safety.ts";
 import type { BotKitFields, BotKitRpc, SkillDraft } from "./bot-kit.ts";
 import type { Reacted, ReplyTo } from "./reactions.ts";
+import type { AppItem, AppsEvent, AppsRpc, AppsStatus } from "./apps.ts";
 import type { CustomerItem, TelegramRpc } from "./telegram.ts";
 import type { AwayView, BotRoutine, BotWait, RoutineDraft, WakeRun, WakeWhen } from "./wakes.ts";
 import type { BotLives, BotServer, MoveBundle, MovePlan, MoveProject, MoveState, ServerBot, ServerFacts, ServerLink, ServerRun, ServerTool } from "./servers.ts";
@@ -593,6 +594,8 @@ export type Thread = {
   work?: { botId: string; taskId: string; reads?: true; helper?: true; groupId?: string; /** Work of a plan in a bot's own chat (BotPlan): the bot that leads it. */ planIn?: string };
   /** Which of the bot's `version`s its context was opened with; another one opens a fresh context on the next turn. */
   botVersion?: number;
+  /** A print of what its tool was last told, for a tool that keeps a conversation's first instructions (Codex): where it differs, it is told again (OpenOptions.retold). */
+  told?: string;
   /** A bot's chat you started fresh: a new context is told nothing said up to this turn. The messages stay to read. */
   freshAfter?: number;
   /** An app outside Liner Code started it through Liner MCP (contracts/src/mcp.ts): the sidebar shows whose it is. */
@@ -941,7 +944,7 @@ export const BUILTIN_MODES: ModeGuide[] = [
     examples: [
       { h: "Add a page", ask: "Make a notes app with a left sidebar entry that opens a full-page editor. Keep my notes between sessions. Add it, and check that the page opens.", expect: "An app under Add-ons in the left sidebar, its page working, and what it checked." },
       { h: "Add a panel", ask: "Make a panel beside my sessions that lists the TODOs in this project, so I can send one to you. Check it, then ask me to add it.", expect: "A panel in the right dock, tried live as a preview before you add it." },
-      { h: "Make my own mode", ask: "Make a “Code review” mode: prioritise likely bugs and missing tests, cite files and lines, and ask before changing anything. Save it as a mode I can pick.", expect: "A mode you pick when you start a session. Its instructions guide the model; Safety still decides what it may do." },
+      { h: "Make my own mode", ask: "Make a “Code review” mode: prioritise likely bugs and missing tests, cite files and lines, and ask before changing anything. Save it as a mode I can pick.", expect: "A mode you pick when you start a session. Its instructions guide the model; Permissions still decide what it may do." },
     ],
   },
 ];
@@ -1089,6 +1092,8 @@ export type Item =
         `quiet`: it found nothing worth telling, so nothing of the turn shows in the chat (the routine's row says when it checked).
       */
       wake?: { runId: string; routineId?: string; waitId?: string; quiet?: true };
+      /** In a bot's chat, until the turn has ended: what Liner Code told the bot beside its words. One that got nowhere keeps it, and the next turn tells it again. */
+      notes?: string;
       /** A planner's turn from before pairs, which ended in a plan rather than in edits: old timelines still draw it. */
       planning?: boolean;
       status: "running" | "done" | "stopped" | "error";
@@ -1131,7 +1136,7 @@ export type Item =
     In a bot's chat: what came back from work it started, put once (its id is the task's) and marked as not from the person.
     `heard`: the bot's model was given it, in the turn that began then, so it is never given it twice.
   */
-  | (Base & { kind: "result"; taskId: string; title: string; state: "done" | "failed" | "stopped" | "gone"; text: string; files?: { count: number; added: number; removed: number }; heard?: boolean; /** From a group's helper: the card shows its tool's logo, not the lead's face. */ helper?: true; /** What Liner itself saw of the work that doesn't fit "done" (bot-done.ts), said beside its words. */ facts?: string[]; /** It ended as its turn got stuck: the chat shows that as its own card (botstuck). */ stuck?: true })
+  | (Base & { kind: "result"; taskId: string; title: string; state: "done" | "failed" | "stopped" | "gone"; text: string; files?: { count: number; added: number; removed: number }; heard?: boolean; /** The chat's turn it was given in: one cut before it said anything gives it again (bots.ts unheard). */ heardIn?: number; /** From a group's helper: the card shows its tool's logo, not the lead's face. */ helper?: true; /** What Liner itself saw of the work that doesn't fit "done" (bot-done.ts), said beside its words. */ facts?: string[]; /** The chat's turn in which the bot was to look again at those, as the person pressed. */ askedIn?: number; /** It ended as its turn got stuck: the chat shows that as its own card (botstuck). */ stuck?: true })
   /**
     In a group chat: where a plan card of the lead's sits (`kind: "plan"` is taken by an agent's step list). The card reads the plan
     and its tasks live from the group record; only the newest plan's card is drawn in full, an older one as one quiet line.
@@ -1159,6 +1164,8 @@ export type Item =
   | (Base & BotSafetyItem)
   /** In a bot's chat, put by Liner: a customer on Telegram who waits for an answer, and those it answered by itself (telegram.ts). */
   | (Base & CustomerItem)
+  /** In a bot's chat, put by Liner: what it asks to do in an app of the person's, an app it asks for, and what it read in one (apps.ts). */
+  | (Base & AppItem)
   /** In a bot's own chat: where a plan of its sits (BotPlan). The card reads the plan and its work live; one it replaced is a quiet line. */
   | (Base & { kind: "botplan"; planId: string })
   /**
@@ -1177,9 +1184,9 @@ export type Item =
   | (Base & { kind: "botchange"; what: "name"; before: string; after: string; undone?: boolean })
   /**
     In the main bot's chat: bots it suggests (bot_propose), as a card with Make and Not now. `made`: the bots your press made, by
-    id. `heard`: the bot was told the answer, with its next turn.
+    id, and `madeNames` what each was called then, for one deleted since. `heard`: the bot was told the answer, with its next turn.
   */
-  | (Base & { kind: "botproposal"; drafts: BotDraft[]; state: "asking" | "made" | "declined"; made?: string[]; heard?: true })
+  | (Base & { kind: "botproposal"; drafts: BotDraft[]; state: "asking" | "made" | "declined"; made?: string[]; madeNames?: string[]; heard?: true })
   /** In the main bot's chat: your projects as a card, each one yours to tick (bot_projects, Bot.folders). It reads the bot's record live. */
   | (Base & { kind: "botfolders" })
   | (Base & {
@@ -1357,7 +1364,13 @@ export const SUBAGENT_MAX_MIN = 1;
 export const SUBAGENT_MAX_LIMIT = 8;
 export const clampSubagentMax = (n?: number) => (typeof n === "number" && Number.isFinite(n) ? Math.max(SUBAGENT_MAX_MIN, Math.min(SUBAGENT_MAX_LIMIT, Math.round(n))) : SUBAGENT_MAX_DEFAULT);
 
+/** The languages of the app: what its own words are in, on screen, in system notifications and on the phone. English unless the person chose, also on a computer set to another one. */
+export type Language = "en" | "id";
+export const LANGUAGES: { id: Language; name: string }[] = [{ id: "en", name: "English" }, { id: "id", name: "Bahasa Indonesia" }];
+export const languageOf = (x: unknown): Language => (x === "id" ? "id" : "en");
 export type Settings = {
+  /** The language of the app's words; unset is English. A bot is told it too, and writes to the person in it. */
+  language?: Language;
   /** Maintenance's clean-up rules for every project that doesn't have its own (Project.cleanup). */
   cleanup?: CleanupRules;
   /** When background checks run (BackgroundPolicy); unset is "balanced". */
@@ -1945,6 +1958,8 @@ export type Snapshot = {
   /** All bots paused (bot-safety.ts), and what a bot waits for that another has. */
   botsPause?: BotsPause;
   botHolds?: BotHold[];
+  /** The apps bots may use, through the person's own Composio account (apps.ts). */
+  apps?: AppsStatus;
 };
 
 /** Engine → app, over the event stream. */
@@ -2034,7 +2049,8 @@ export type EngineEvent =
   | { type: "bots.pause"; pause: BotsPause | null }
   | { type: "bots.holds"; holds: BotHold[] }
   /** Liner MCP: an app asks first, or signs in, and waits for you (AppAsk.tsx); or that ended. */
-  | McpEvent;
+  | McpEvent
+  | AppsEvent;
 
 /**
   `shot` isn't the Browser's: the app draws a page of this Mac out of sight and answers with its picture (a design's, for its agent).
@@ -2931,7 +2947,7 @@ export type Rpc = {
   "server.restartWhenIdle": [Record<string, never>, { busy: number }];
   /** An API key the person typed for this server alone, for one tool there (null takes it away). It is never told again. */
   "server.setKey": [{ tool: ServerTool["id"]; key: string | null }, null];
-} & BotKitRpc & TelegramRpc;
+} & BotKitRpc & TelegramRpc & AppsRpc;
 export type RpcMethod = keyof Rpc;
 export type RpcParams<M extends RpcMethod> = Rpc[M][0];
 export type RpcResult<M extends RpcMethod> = Rpc[M][1];
@@ -2998,6 +3014,7 @@ export * from "./bot-safety.ts";
 export * from "./bot-kit.ts";
 export * from "./reactions.ts";
 export * from "./telegram.ts";
+export * from "./apps.ts";
 export * from "./bot-roles.ts";
 export * from "./servers.ts";
 export * from "./vault.ts";

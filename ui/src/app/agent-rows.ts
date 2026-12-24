@@ -8,6 +8,13 @@
 import type { SwarmMember } from "../../../contracts/src/swarm.ts";
 import { teamTree, type TeamNode } from "./chat-cards.ts";
 
+/** The parts Liner Code gives a team's members itself: the engine keeps them in English, as the agents are told them (swarm.ts). Any other is the team's own word. */
+const PARTS: Record<string, string> = { Coordinator: "Coordinator", Writer: "Writer", Explorer: "Explorer", "Project Orchestrator": "Project Orchestrator", "Victory Auditor": "Victory Auditor", "Task Interviewer": "Task Interviewer" };
+/** What a worker you add is when you say nothing else, as it is shown. */
+export const WRITER_SAID = PARTS.Writer;
+/** A member's part as it is shown. */
+export const partSaid = (role: string) => PARTS[role] ?? role;
+
 /** How an agent stands, as its row's mark: working (the moving 3x3), done (a green tick), waits on you (amber), failed (red), idle (a quiet ring). */
 export type RowState = "working" | "done" | "waits" | "failed" | "idle";
 /**
@@ -83,7 +90,7 @@ export function memberRow(m: SwarmMember, paused: boolean): RowState {
   still on it, on each level). Peers go by @name with their part in grey; a team's agents by their part, as the surface says them.
 */
 export function swarmRows(members: SwarmMember[], swarmMode: boolean, paused: boolean): AgentRow[] {
-  const row = (m: SwarmMember, kids: AgentRow[] = []): AgentRow => ({ key: `swarm:${m.name}`, name: m.name === "coordinator" ? "Coordinator" : swarmMode ? `@${m.name}` : m.role || `@${m.name}`, role: m.name === "coordinator" ? (swarmMode ? "Swarm" : "Teamwork") : swarmMode ? m.role || undefined : undefined, state: memberRow(m, paused), now: m.state === "working" ? m.now : undefined, item: m.itemId, kids });
+  const row = (m: SwarmMember, kids: AgentRow[] = []): AgentRow => ({ key: `swarm:${m.name}`, name: m.name === "coordinator" ? "Coordinator" : swarmMode ? `@${m.name}` : partSaid(m.role) || `@${m.name}`, role: m.name === "coordinator" ? (swarmMode ? "Swarm" : "Teamwork") : swarmMode ? partSaid(m.role) || undefined : undefined, state: memberRow(m, paused), now: m.state === "working" ? m.now : undefined, item: m.itemId, kids });
   const level = (l: { kids: TeamNode<SwarmMember>[]; finished: SwarmMember[] }): AgentRow[] => [...l.kids.map((n) => row(n.m, level(n))), ...l.finished.map((m) => row(m))];
   const team = level(teamTree(members));
   const coordinator = members.find((m) => m.name === "coordinator" && m.state !== "killed");

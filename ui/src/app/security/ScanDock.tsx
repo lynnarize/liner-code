@@ -13,7 +13,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Item, ScanRecord, SecurityFinding } from "@contracts";
 import { SEVERITY_LABEL, targetName } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
+import { shownWords } from "../chat-cards.ts";
 import { loadItems, rpc, useEngine, useItems } from "../engine";
+import { tw } from "../lang.ts";
 import { setFace, useFace } from "../face";
 import { I, ModelMark, StateMark, StepMark, type StepState } from "../icons";
 import { duration, plural, toolMarkOf } from "../model";
@@ -153,7 +155,7 @@ function useNow(on: boolean) {
 function liveOf(items: Item[]): { file?: string; words?: string } {
   const last = items.findLast((x): x is Extract<Item, { kind: "tool" }> => x.kind === "tool");
   if (!last) return {};
-  return { ...(last.path ? { file: last.path } : {}), words: last.title.replace(/^mcp__liner__/, "") };
+  return { ...(last.path ? { file: last.path } : {}), words: tw(last.title.replace(/^mcp__liner__/, ""), 'Item.title<"tool">') };
 }
 const showIn = (r: ScanRecord) => {
   if (!r.threadId) return;
@@ -299,7 +301,7 @@ function Steps({ r, found, lookBy }: { r: ScanRecord; found: number; lookBy?: st
       ]
     : [
         { state: "done", words: "Read what it changes", ...(r.targetFiles !== undefined ? { num: plural(r.targetFiles, "file") } : {}) },
-        { state: r.changedChecks ? "done" : "working", words: "Quick checks: passwords and keys in what it adds", ...(r.changedChecks ? { num: r.changedChecks.state === "found" ? `${r.changedChecks.count} found` : r.changedChecks.state === "clean" ? "none" : r.changedChecks.state } : {}) },
+        { state: r.changedChecks ? "done" : "working", words: "Quick checks: passwords and keys in what it adds", ...(r.changedChecks ? { num: r.changedChecks.state === "found" ? `${r.changedChecks.count} found` : r.changedChecks.state === "clean" ? "none" : "skipped" } : {}) },
         { state: r.changedChecks ? reading : "waiting", words: "Look for injection, access and escaping", ...(r.changedChecks ? { num: `${found} so far` } : {}) },
       ];
   if (lookBy) rows.push({ state: r.looking ? "working" : "waiting", words: `Double-check, by ${lookBy}` });
@@ -354,7 +356,7 @@ function Done({ r, open, items }: { r: ScanRecord; open: SecurityFinding[]; item
       ))}
       {last && (
         <div className="lst-chat">
-          <div className="lst-bubble">{last.shown?.text ?? last.text}</div>
+          <div className="lst-bubble">{shownWords(last)}</div>
           {answer ? <p className="lst-ans">{answer}</p> : <p className="lst-ans lst-q">Reading…</p>}
         </div>
       )}

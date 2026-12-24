@@ -21,6 +21,8 @@ import { useEffect, useSyncExternalStore } from "react";
 import type { CheckFinding, DesignFrame, FrameOp, LeanTokens, Rect, UserShown } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { getState, rpc } from "../engine";
+import { tr } from "../lang.ts";
+import { andList as list } from "../list-words.ts";
 import { agentOf } from "../model";
 import { pairOf } from "../Crew";
 import { attach, detach, frames, onReady, reloading } from "./bridge";
@@ -33,7 +35,7 @@ export type Kind = CheckFinding["kind"];
 export const KIND_NAME: Record<Kind, string> = { fit: "Fit", contrast: "Contrast", touch: "Touch", name: "Name" };
 
 /** A finding as the tab shows it: its frame, its sentence, its own fix and what the button says, and for fit the width and the box to show. */
-export type Finding = CheckFinding & { frame: string; key: string; fixLabel?: string; at?: number; box?: Rect };
+export type Finding = CheckFinding & { frame: string; key: string; /** The sentence for an agent, where the one on screen is made here, in the language on screen. */ told?: string; fixLabel?: string; at?: number; box?: Rect };
 export type FrameChecks = { frame: string; findings: Finding[]; passed: string[]; ran: number; ms: number; skipped?: string; failed?: string };
 type State = { byFrame: Record<string, FrameChecks>; running: number; file?: string; ms?: number };
 
@@ -122,15 +124,15 @@ function withContrast(f: Finding, html: string, t?: LeanTokens): Finding {
   const [fg, bg] = (f.text.match(hexRe) ?? []).map((h) => h.toUpperCase());
   if (!fg || !bg) return { ...f, fix: undefined, fixLabel: undefined };
   const need = /needs 3\b/.test(f.text) ? 3 : 4.5;
-  const text = f.text.replace(fg, named(fg, t)).replace(` on ${bg}`, ` on ${named(bg, t)}`);
+  // Still the engine's own English, for the agent and for the look-up, which knows the sentence whole where it is shown: so the build leaves what is called `told` (ui/lang/dictionary.ts, LEFT).
+  const told = f.text.replace(fg, named(fg, t)).replace(` on ${bg}`, ` on ${named(bg, t)}`);
   // The lean's own colours, not the variants it names for another light ("Deep (night)").
   const pass = leanHex(t).filter((c) => !/\(/.test(c.name) && ratioOf(c.hex, bg) >= need).sort((a, b) => dist(a.hex, fg) - dist(b.hex, fg))[0];
-  if (!pass || !f.id) return { ...f, text, fix: undefined, fixLabel: undefined };
+  if (!pass || !f.id) return { ...f, text: told, fix: undefined, fixLabel: undefined };
   const fix: FrameOp[] = [{ id: f.id, style: { color: varFor(html, pass.hex) } }];
-  return { ...f, text, fix, fixLabel: `Use ${pass.name.replace(/\s*\(.*\)$/, "")}` };
+  return { ...f, text: told, fix, fixLabel: `Use ${pass.name.replace(/\s*\(.*\)$/, "")}` };
 }
 
-const list = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
 /** Fit: one sentence for the frame from the runs at each width. */
 function fitFinding(frame: DesignFrame, runs: { w: number; found: CheckFinding[] }[]): Finding | undefined {
@@ -140,6 +142,7 @@ function fitFinding(frame: DesignFrame, runs: { w: number; found: CheckFinding[]
   const first = bad[0];
   const names = [...first.found].sort((a, b) => (a.rect?.y ?? 0) - (b.rect?.y ?? 0)).map((x) => x.text);
   const said = names.length > 3 ? `${names.slice(0, 2).join(", ")} and ${names.length - 2} more` : list(names);
+  const told = `${names.join(", ")} ${names.length === 1 ? "runs" : "run"} off the edge at ${bad.map((r) => r.w).join(", ")} wide.${fine.length ? ` Fine at ${fine.join(", ")}.` : ""}`;
   // The one to show: the topmost thing that runs off at the narrowest width, as you'd meet it.
   const worst = [...first.found].sort((a, b) => (a.rect?.y ?? 0) - (b.rect?.y ?? 0))[0];
   return {
@@ -150,6 +153,7 @@ function fitFinding(frame: DesignFrame, runs: { w: number; found: CheckFinding[]
     frame: frame.id,
     key: `${frame.id}:fit`,
     text: `At ${list(bad.map((r) => String(r.w)))} wide ${said} ${names.length === 1 ? "runs" : "run"} off the edge.${fine.length ? ` Fine at ${list(fine)}.` : ""}`,
+    told,
     at: first.w,
     box: worst.rect,
   };
@@ -599,13 +603,13 @@ export async function ask(text: string, frameIds: string[], shown?: UserShown) {
   }
 }
 
-const askLine = (f: Finding) => `- ${frameName(f.frame)} (${KIND_NAME[f.kind].toLowerCase()}${f.id ? `, data-l ${f.id}` : ""}): ${f.text}`;
+const askLine = (f: Finding) => `- ${frameName(f.frame)} (${f.kind}${f.id ? `, data-l ${f.id}` : ""}): ${f.told ?? f.text}`;
 const RULE = "Change only what this needs, keep to the lean (DESIGN.md), and keep every data-l id you keep an element for.";
 
 /** Fix: the finding's own changes when it has them, else an ask. */
 export async function fixOne(f: Finding) {
   if (f.fix?.length) return design.apply(f.frame, f.fix);
-  await ask(`Fix this check in ${frameName(f.frame)}:\n${askLine(f)}\n\n${RULE}`, [f.frame], { text: f.text, chips: [{ kind: "check", label: "Fix 1 check" }, { kind: "frame", label: frameName(f.frame) }] });
+  await ask(`Fix this check in ${frameName(f.frame)}:\n${askLine(f)}\n\n${RULE}`, [f.frame], { text: tr(f.text), chips: [{ kind: "check", label: "Fix 1 check" }, { kind: "frame", label: frameName(f.frame) }] });
 }
 
 /** Fix all: the ones with their own changes here, the rest in one ask. */
@@ -618,7 +622,7 @@ export async function fixAll() {
   const ids = [...new Set(rest.map((f) => f.frame))];
   // You read how many, and the one sentence when there is one; the agent gets each line.
   const shown: UserShown = {
-    text: rest.length === 1 ? rest[0].text : `${rest.length} checks on the canvas`,
+    text: rest.length === 1 ? tr(rest[0].text) : `${rest.length} checks on the canvas`,
     chips: [{ kind: "check", label: rest.length === 1 ? "Fix 1 check" : `Fix ${rest.length} checks` }, ...(ids.length === 1 ? [{ kind: "frame" as const, label: frameName(ids[0]) }] : [])],
   };
   await ask(`Fix these ${rest.length === 1 ? "check" : `${rest.length} checks`} on the canvas:\n${rest.map(askLine).join("\n")}\n\n${RULE}`, ids, shown);

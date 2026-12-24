@@ -74,10 +74,12 @@ test("A server that doesn't answer is said in words: the Mac's engine first, the
   assert.deepEqual(awayWords("harbor", { state: "offline", error: "Host key changed." }, true, 0), { title: "harbor can't be reached", line: "Host key changed.", working: false });
   assert.deepEqual(awayWords("harbor", { state: "connecting" }, true, 1000), { title: "Connecting to harbor", working: true });
   assert.deepEqual(awayWords("harbor", { state: "connecting", error: "Liner Code isn't running there." }, true, 1000), { title: "harbor isn't answering yet", line: "Liner Code isn't running there.", working: true });
+  assert.equal(awayWords("harbor", { state: "connecting", error: "Liner Code isn't running there." }, true, AWAY_SAY_MS).line, "Liner Code isn't running there. Start it from Where bots live, or restart it on harbor.", "said with what helps, once it lasts");
   assert.equal(awayWords("harbor", undefined, undefined, AWAY_SAY_MS).title, "harbor isn't answering yet");
   assert.deepEqual(awayWords("harbor", { state: "connected" }, true, 1000), { title: "Opening harbor", working: true });
   const stuck = awayWords("harbor", { state: "connected" }, true, AWAY_SAY_MS + 1);
   assert.equal(stuck.title, "Liner Code on harbor isn't answering");
+  assert.match(stuck.line ?? "", /Start it from Where bots live/, "a press that is there, also when it runs the newest version");
   assert.equal(stuck.working, false);
   // The bot's page shows that in the chat's place, with the lists beside it, and the way to Where bots live.
   const pg = ui("bots/ServerPage.tsx");

@@ -40,8 +40,7 @@ test("What a bot writes is set close together, a list with blank lines between i
 
 test("A bot's chat says when over the first message of a day and again after a quiet hour, the bot's own words keeping the talk going", () => {
   const chat = read("bots/BotChat.tsx");
-  assert.match(chat, /const QUIET_MS = 3_600_000;/);
-  assert.match(chat, /if \(it\.kind === "text"\) at = it\.at;\s*continue;/, "an answer a minute ago doesn't count, so a time stands in the middle of a talk");
-  assert.match(chat, /if \(day !== last \|\| it\.at - at >= QUIET_MS\) out\.set\(/);
+  // Which of them have one is worked out in chat-lines.ts (bots-drawn-turns.test.ts runs it).
+  assert.match(chat, /dayLines\(items, \(it\) => it\.id === hello \|\| wakes\.has\(it\.id\) \|\| \(OWN\.has\(it\.kind\) && !\(it\.kind === "user" && it\.from\)\)\)/);
   assert.match(chat, /<button type="button" className="lc-jump l-glass l-focus" data-closing=\{jumpLife\.closing \|\| undefined\} inert=\{jumpLife\.closing \|\| undefined\} aria-label="To the newest message" title="Newest" onClick=\{jump\}>\s*<I\.down size=\{16\} \/>/);
 });

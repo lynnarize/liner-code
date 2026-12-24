@@ -329,9 +329,9 @@ function TermPane({ thread, pane, visible, onRestart, slot }: { thread: Thread; 
       }, 100);
     });
     ro.observe(el);
-    // The theme follows light and dark, and your own theme and accent, which go on the root's style (look.ts).
+    // The theme follows light and dark, the canvas, and your own theme and accent, which go on the root's style (look.ts).
     const mo = new MutationObserver(() => (t.options.theme = themeNow()));
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-accent", "style"] });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-canvas", "data-accent", "style"] });
     // Letting go of the view leaves the shell running; closing its tab is what ends it.
     return () => {
       live = false;

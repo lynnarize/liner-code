@@ -13,20 +13,21 @@ import { fakeServerSsh, Owner, standInPackage, until, type FakeServer } from "./
 
 function rig(f: FakeServer, o: { pkg?: ServerPackage | (() => ServerPackage); livesOn?: (id: string) => number } = {}) {
   const events: EngineEvent[] = [];
+  let hear: ((e: EngineEvent) => void) | undefined;
   const mac = new Owner(join(f.root, "mac-owner.json"), "this Mac");
   let pkg = o.pkg ?? standInPackage(f.root, "0.0.1");
   const s = new Servers({
     home: f.macLiner,
     env: f.env,
     move: mac,
-    emit: (e) => events.push(e),
+    emit: (e) => (events.push(e), hear?.(e)),
     zone: "Europe/Berlin",
     package: async () => (typeof pkg === "function" ? pkg() : pkg),
     retryMs: { first: 100, max: 400 },
     waits: { rpcMs: 3000, upMs: 8000, idleMs: 20_000, pollMs: 100, pingMs: 60_000 },
     ...(o.livesOn ? { livesOn: o.livesOn } : {}),
   });
-  return { s, mac, events, setPkg: (p: ServerPackage) => (pkg = p) };
+  return { s, mac, events, setPkg: (p: ServerPackage) => (pkg = p), /** Told each event as it is sent. */ onEvent: (h: (e: EngineEvent) => void) => (hear = h) };
 }
 
 const ended = (s: Servers, runId: string) => until(() => ((r: ServerRun) => (r.serverId || r.problem ? r : undefined))(s.run({ runId })), 30_000, "the run to end");
@@ -176,6 +177,79 @@ test("Update sends the new package beside the old one and switches over only onc
   const folders = readdirSync(join(f.liner, "app")).filter((d) => d !== "current");
   assert.equal(folders.length, 2);
   assert.ok(folders.some((d) => d.startsWith("0.0.1-")) && folders.some((d) => d.startsWith("0.0.2-")));
+});
+
+for (const systemd of [false, true])
+  test(`An update cut off right after Install is finished by the next Update, ${systemd ? "with systemd" : "with no systemd"}, and one with nothing to change asks no engine to restart`, async (t) => {
+    const f = fakeServerSsh();
+    if (systemd) f.set({ systemd: true, linger: "yes" });
+    const r = rig(f);
+    t.after(() => (r.s.stop(), f.cleanup()));
+    const id = (await ended(r.s, r.s.add({ target: "harbor" }).runId)).serverId!;
+    r.setPkg(standInPackage(f.root, "0.0.2"));
+    // The line goes as the new package has just been put in place.
+    r.onEvent((e) => void (e.type === "server.run" && e.run.steps[3].state === "done" && f.set({ fail: "unreachable" })));
+    assert.ok((await ended(r.s, r.s.update({ id }).runId)).problem, "that update didn't end well");
+    r.onEvent(() => {});
+    f.set({ fail: undefined });
+    await until(() => r.s.connected(id), 10_000, "the link back");
+    assert.equal((await r.s.facts({ id })).facts?.version, "0.0.1", "the old engine still runs");
+    const again = await ended(r.s, r.s.update({ id }).runId);
+    assert.equal(again.problem, undefined, again.problem?.message);
+    assert.equal(again.steps.find((x) => x.key === "install")?.fact, "0.0.2 · already there");
+    assert.match(again.steps.find((x) => x.key === "start")?.fact ?? "", /^Switched over/);
+    assert.equal((await r.s.facts({ id })).facts?.version, "0.0.2");
+    const asked = () => readFileSync(join(f.liner, "calls.jsonl"), "utf8").split("\n").filter((l) => l.includes("server.restartWhenIdle")).length;
+    const before = asked();
+    assert.equal((await ended(r.s, r.s.update({ id }).runId)).problem, undefined);
+    assert.equal(asked(), before, "an engine on the package's own version is left alone");
+  });
+
+test("An update stopped while the server was still installing is finished by the next Update", async (t) => {
+  const f = fakeServerSsh();
+  const r = rig(f);
+  t.after(() => (r.s.stop(), f.cleanup()));
+  const id = (await ended(r.s, r.s.add({ target: "harbor" }).runId)).serverId!;
+  // npm there takes two seconds, and goes on when the ssh from here has ended.
+  const npm = join(f.remoteBin, "npm");
+  writeFileSync(npm, readFileSync(npm, "utf8").replace("const nm =", "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);\nconst nm ="), { mode: 0o755 });
+  const next = standInPackage(f.root, "0.0.2");
+  r.setPkg(next);
+  const { runId } = r.s.update({ id });
+  await until(() => f.npmCalls().filter((c) => c[0] === "install").length === 2, 20_000, "npm at work there");
+  r.s.cancel({ runId });
+  await until(() => readFileSync(join(f.liner, "app", "current", ".liner-sha256"), "utf8").trim() === next.sha256, 15_000, "the server to finish installing by itself");
+  const again = await ended(r.s, r.s.update({ id }).runId);
+  assert.equal(again.problem, undefined, again.problem?.message);
+  assert.equal((await r.s.facts({ id })).facts?.version, "0.0.2");
+});
+
+test("An update after which the old Liner Code still runs says so, with a way to try again, and never that it went through", async (t) => {
+  const f = fakeServerSsh();
+  const r = rig(f);
+  t.after(() => (r.s.stop(), f.cleanup()));
+  const id = (await ended(r.s, r.s.add({ target: "harbor" }).runId)).serverId!;
+  // What is sent calls itself newer than what it holds, so the engine that starts from it is still the old version.
+  r.setPkg({ ...standInPackage(f.root, "0.0.1"), version: "0.0.2" });
+  const run = await ended(r.s, r.s.update({ id }).runId);
+  assert.equal(run.serverId, undefined);
+  assert.equal(run.problem?.message, "harbor still runs 0.0.1. Try again.");
+  assert.equal(r.s.list().links[id].state, "connected", "its tunnel is kept");
+});
+
+test("A server with no systemd whose engine stopped is running again after Start, with no new version to send", async (t) => {
+  const f = fakeServerSsh();
+  const r = rig(f);
+  t.after(() => (r.s.stop(), f.cleanup()));
+  const id = (await ended(r.s, r.s.add({ target: "harbor" }).runId)).serverId!;
+  f.killEngine();
+  writeFileSync(join(f.liner, "slow"), "3000");
+  assert.equal((await r.s.facts({ id })).stale, true);
+  assert.deepEqual(r.s.list().links[id], { state: "connecting", error: "Liner Code on harbor isn't answering." });
+  const run = await ended(r.s, r.s.update({ id }).runId);
+  assert.equal(run.serverId, id, run.problem?.message);
+  assert.match(run.steps.find((x) => x.key === "start")?.fact ?? "", /^Started with nohup/, "none ran, so none was asked to switch");
+  assert.equal(r.s.list().links[id].state, "connected", "before the tunnel's next call, a minute off");
 });
 
 test("Forget is refused while a bot lives on the server, and then lets go of its tunnel and key without touching the server", async (t) => {

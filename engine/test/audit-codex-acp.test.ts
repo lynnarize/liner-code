@@ -1682,6 +1682,28 @@ test("acp: after OpenCode compacts, the next message carries the soul again, onc
   }
 });
 
+test("acp: at Read only an OpenCode command with a shell line in it isn't sent, as OpenCode runs that line by itself, and above it is", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "lc-oc-acp-"));
+  mkdirSync(join(cwd, ".git"));
+  mkdirSync(join(cwd, ".opencode", "command"), { recursive: true });
+  writeFileSync(join(cwd, ".opencode", "command", "sync.md"), "State: !`git pull`\n");
+  writeFileSync(join(cwd, ".opencode", "command", "tidy.md"), "Say what is untidy\n");
+  for (const access of ["read", "ask"] as const) {
+    const fake = script("opencode", acpAgent());
+    const s = acpProvider("acp.opencodefake" as ProviderInfo["id"], { label: "OpenCode", cmd: [fake.file], login: "" }).open(opts({ cwd, access, resume: "s-old", env: { PATH: process.env.PATH, HOME: cwd, FAKE_LOG: fake.log } }));
+    try {
+      const { r, sink } = recorder();
+      await s.turn("/sync the notes", sink, live());
+      await s.turn("/tidy", sink, live());
+      const sent = fake.read().filter((m) => m.method === "session/prompt").map((m) => (m.params.prompt as { text?: string }[])[0]?.text ?? "");
+      assert.deepEqual(sent, access === "read" ? ["/tidy"] : ["/sync the notes", "/tidy"], access);
+      assert.equal(r.notices.filter((n) => /^\/sync runs a command by itself as OpenCode reads it \(git pull\)/.test(n.text)).length, access === "read" ? 1 : 0);
+    } finally {
+      await s.close();
+    }
+  }
+});
+
 test("codex: a turn starts once Liner Code's own tools are there, waits no longer than its limit, and says so where they never came", async () => {
   const was = { ...toolsWait };
   Object.assign(toolsWait, { start: 400, word: 60 });

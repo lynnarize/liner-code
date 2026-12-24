@@ -14,6 +14,7 @@ import { GROUP_TOOL_NAMES, GROUP_TOOLS, SEAT_TOOL_NAMES, TOOLS as BOT_TOOLS } fr
 import { OWN_CHAT_TOOL_NAMES, WAKE_TOOLS } from "./bot-wake-tools.ts";
 import { MAIN_TOOL_NAMES, MAIN_TOOLS } from "./bot-main-tools.ts";
 import { KIT_TOOLS } from "./bot-kit-tools.ts";
+import { APP_TOOLS } from "./bot-app-tools.ts";
 import { TEAM_TOOLS } from "./bot-team-tools.ts";
 
 /**
@@ -232,6 +233,7 @@ export const TOOLS: ToolDef[] = [
   ...MAIN_TOOLS,
   // And its skills and the files the person gave it.
   ...KIT_TOOLS,
+  ...APP_TOOLS,
   ...TEAM_TOOLS,
   // A group chat a bot leads: its plan and where its work stands (bot_ask is above).
   ...GROUP_TOOLS,

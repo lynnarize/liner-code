@@ -5,7 +5,7 @@
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Bot, BotTask, Thread } from "../../contracts/src/index.ts";
@@ -279,6 +279,36 @@ test("The bot remembers in its own memory, and a line the person forgets leaves 
     assert.equal(undone.lines.length, 0, "taking back the add leaves nothing to take back twice");
     const marked = e.store.item(bot.threadId, row.id);
     assert.ok(marked.kind === "botchange" && marked.undone);
+  } finally {
+    f.restore();
+  }
+});
+
+test("A line the person makes a bot forget is in neither its instructions nor the conversation it is handed next", async () => {
+  const f = fake();
+  try {
+    const e = boot();
+    for (const how of ["forget", "saveMemory"]) {
+      const bot = await makeBot(e, { name: how });
+      const fact = `The staging server is harbor-7 (${how}).`;
+      f.work = async (_t, sink) => {
+        await tool(e, bot, "bot_remember", { fact });
+        sink.text("Looked.");
+      };
+      await e.call("thread.send", { id: bot.threadId, text: "Look at the staging setup" });
+      await until(() => e.store.thread(bot.threadId).turns === 1 && idle(e, bot.threadId), "it looked");
+      f.work = (_t, sink) => sink.text("OK.");
+      const { lines } = await e.call<{ lines: { id: string }[] }>("bots.memory", { id: bot.id });
+      assert.equal(lines.length, 1);
+      if (how === "forget") await e.call("bots.forget", { id: bot.id, line: lines[0].id });
+      else await e.call("bots.saveMemory", { id: bot.id, had: [lines[0].id], lines: ["The staging server is quay-2."] });
+      await e.call("thread.send", { id: bot.threadId, text: "Go on" });
+      await until(() => e.store.thread(bot.threadId).turns === 2 && idle(e, bot.threadId), "it answered");
+      assert.match(f.texts.at(-1)!.text, /Look at the staging setup/, "it is handed the conversation");
+      assert.doesNotMatch(f.texts.at(-1)!.text, /harbor-7/);
+      assert.doesNotMatch(f.opened.at(-1)!.soul ?? "", /harbor-7/);
+      if (how === "saveMemory") assert.match(f.opened.at(-1)!.soul ?? "", /quay-2/);
+    }
   } finally {
     f.restore();
   }
@@ -925,6 +955,140 @@ test("The engine refuses a second bot of one name, whatever its capitals and spa
     await within(e.call("bots.remove", { id: gull.id }), "the delete");
     const again = await within(makeBot(e, { name: "Gull" }), "the name used again");
     assert.equal(again.name, "Gull");
+  } finally {
+    f.restore();
+  }
+});
+
+for (const [how, press] of [
+  ["a bot deleted", (e: Engine, bot: Bot) => e.call("bots.remove", { id: bot.id })],
+  ["work stopped from its card", (e: Engine) => e.call("bots.stopTask", { taskId: e.store.botTasks[0].id })],
+] as const)
+  test(`No session and no copy is left of ${how} while the work's copy is being made`, async () => {
+    const f = fake();
+    try {
+      const e = boot();
+      const p = await addProject(e, await repo());
+      const bot = await makeBot(e);
+      let made: string | undefined;
+      let gone = false;
+      e.store.on((x) => {
+        if (x.type === "thread" && x.thread.projectId === p.id) made = x.thread.worktree?.path;
+        if (x.type === "thread.removed" && made) gone = true;
+      });
+      // Pressed in the moment the copy is being made.
+      const api = e.bots.a;
+      let pressed: Promise<unknown> | undefined;
+      e.bots.bind({ ...api, call: (method, params) => {
+        const r = api.call(method, params);
+        if (method === "thread.create") pressed = press(e, bot);
+        return r;
+      } });
+      await tool(e, bot, "bot_work", { id: "links", project: p.id, title: "Check links", brief: "Check every link there is." });
+      await until(() => pressed !== undefined, "the copy to be on its way");
+      await pressed;
+      await until(() => gone, "the session made for it to go again");
+      assert.ok(made && !existsSync(made), "its copy is gone too");
+      assert.equal(e.store.threads.filter((t) => t.projectId === p.id).length, 0);
+      assert.ok(e.store.botTasks.every((t) => t.state === "stopped" && !t.threadId));
+      assert.ok(!f.texts.some((x) => x.cwd === made), "and no turn ran there");
+    } finally {
+      f.restore();
+    }
+  });
+
+test("Work whose file can't be copied to its session says so and leaves no session behind, and the next piece starts", { skip: process.getuid?.() === 0 && "root writes anywhere" }, async () => {
+  const f = fake();
+  const e = boot();
+  const at = join(e.home, "attachments");
+  try {
+    const p = await addProject(e, await repo());
+    const bot = await makeBot(e);
+    await e.call("bots.addFile", { id: bot.id, name: "prices.csv", data: Buffer.from("tea,3\n").toString("base64") });
+    mkdirSync(at, { recursive: true });
+    chmodSync(at, 0o500);
+    await tool(e, bot, "bot_work", { id: "a", project: p.id, title: "Do A", brief: "Do the thing A now.", files: ["prices.csv"] });
+    await tool(e, bot, "bot_work", { id: "b", project: p.id, title: "Do B", brief: "Do the thing B now." });
+    await until(() => taskOf(e, "b").state === "done", "the second piece to be done");
+    assert.equal(taskOf(e, "a").state, "failed");
+    const res = resultsIn(e, bot.threadId)[0];
+    assert.equal(res.kind === "result" && res.text, "It didn't start: “prices.csv” couldn't be copied for it. Check that this computer's disk has room.");
+    await until(() => e.store.threads.filter((t) => t.projectId === p.id).length === 1, "only the second piece's session to be left");
+  } finally {
+    chmodSync(at, 0o700);
+    f.restore();
+  }
+});
+
+for (const [how, press] of [
+  ["Stop on its card", (e: Engine) => e.call("bots.stopTask", { taskId: e.store.botTasks[0].id })],
+  ["deleting its bot", (e: Engine, bot: Bot) => e.call("bots.remove", { id: bot.id })],
+] as const)
+  test(`The agent that work left running after its turn ends with ${how}`, async () => {
+    const f = fake((_t, sink) => {
+      sink.tool({ key: "a", tool: "Task", toolKind: "task", title: "Look around", status: "done", agent: { name: "Explore", state: "running", background: true } } as never);
+      sink.text("Sent an agent to look.");
+    });
+    try {
+      const e = boot();
+      const p = await addProject(e, await repo());
+      const bot = await makeBot(e);
+      await tool(e, bot, "bot_work", { id: "a", project: p.id, title: "Do A", brief: "Do the thing A now." });
+      const id = () => taskOf(e, "a").threadId!;
+      await until(() => f.texts.length === 1 && idle(e, id()) && e.store.thread(id()).agentsAtWork === 1, "its turn over and its agent at work");
+      const session = id();
+      await press(e, bot);
+      await until(() => !e.store.thread(session).agentsAtWork, "the agent to end");
+      const row = e.store.timeline(session).find((x) => x.kind === "tool" && x.agent);
+      assert.equal(row?.kind === "tool" && row.agent?.state, "stopped");
+    } finally {
+      f.restore();
+    }
+  });
+
+test("A bot deleted while its work's turn goes stops the agent that turn had sent off too, once the turn has ended", async () => {
+  const f = fake(async (_t, sink, signal) => {
+    sink.tool({ key: "a", tool: "Task", toolKind: "task", title: "Look around", status: "done", agent: { name: "Explore", state: "running", background: true } } as never);
+    await new Promise<void>((done) => signal.addEventListener("abort", () => setTimeout(done, 50), { once: true }));
+  });
+  try {
+    const e = boot();
+    const p = await addProject(e, await repo());
+    const bot = await makeBot(e);
+    await tool(e, bot, "bot_work", { id: "a", project: p.id, title: "Do A", brief: "Do the thing A now." });
+    await until(() => Boolean(taskOf(e, "a").threadId) && e.store.threads.find((t) => t.id === taskOf(e, "a").threadId)?.agentsAtWork === 1, "its agent at work");
+    const session = taskOf(e, "a").threadId!;
+    await e.call("bots.remove", { id: bot.id });
+    await until(() => idle(e, session) && !e.store.thread(session).agentsAtWork, "the turn and the agent to end");
+    const row = e.store.timeline(session).find((x) => x.kind === "tool" && x.agent);
+    assert.equal(row?.kind === "tool" && row.agent?.state, "stopped");
+  } finally {
+    f.restore();
+  }
+});
+
+test("Work asked for again by the name of work that ended starts nothing, and the bot is told a free name to use; while the first still works it isn't", async () => {
+  const gates = new Gates();
+  const f = fake(async (_t, sink, signal) => (await gates.wait(signal), sink.text("Done.")));
+  try {
+    const e = boot();
+    const p = await addProject(e, await repo());
+    const bot = await makeBot(e);
+    const ask = async (id: string) => said(await tool(e, bot, "bot_work", { id, project: p.id, title: "Check links", brief: "Check every link there is." }));
+    await ask("check-links");
+    await until(() => f.texts.length === 1, "its turn");
+    assert.doesNotMatch(await ask("check-links"), /new id/);
+    for (let i = 0; i < 6; i++) gates.open();
+    await until(() => taskOf(e, "check-links").state === "done", "it to be done");
+    assert.match(await ask("check-links"), /nothing new started: .* To do it again, call bot_work with a new id, such as check-links-2\.$/);
+    assert.equal(e.store.botTasks.length, 1);
+    await ask("check-links-2");
+    await until(() => taskOf(e, "check-links-2").state === "done", "the second to be done");
+    assert.match(await ask("check-links"), /such as check-links-3\.$/, "a name that is taken isn't offered");
+    const long = "a".repeat(40);
+    await ask(long);
+    await until(() => taskOf(e, long).state === "done", "the third to be done");
+    assert.match(await ask(long), new RegExp(`such as ${"a".repeat(38)}-2\\.$`), "never longer than an id may be");
   } finally {
     f.restore();
   }

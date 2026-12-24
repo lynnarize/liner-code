@@ -14,13 +14,15 @@
   (bot_routine), as a card the person answers.
 */
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AwayView, Bot, BotRoutine, BotWait, CheckTest, Item, ProviderInfo, RoutineDraft, Thread, ToolLimits, WakeRun, WakeWhen } from "../../contracts/src/index.ts";
+import type { AwayView, Bot, BotRoutine, BotWait, CheckTest, Item, ProblemKind, ProviderInfo, RoutineDraft, Thread, ToolLimits, WakeRun, WakeWhen } from "../../contracts/src/index.ts";
 import {
+  LIMIT_AGAIN_MS,
   limitKey,
   limitPassed,
   planWord,
+  sameWeek,
   toolWord,
   windowsOf,
   UNREAD_POSTS_MAX,
@@ -47,9 +49,11 @@ import {
   weekFrom,
 } from "../../contracts/src/index.ts";
 import type { McpResult } from "./agent-tools.ts";
+import { begun } from "./again.ts";
 import { botHome } from "./bot-memory.ts";
 import { watchTurn, type Edges } from "./bot-edges.ts";
 import { OFFER_SHOWN, offerAnswered, ONLY_IN_A_WAKE, routinePrompt, waitPrompt } from "./bot-wake-words.ts";
+import { Apps } from "./apps-composio/service.ts";
 import type { Bots, BotsRuntime } from "./bots.ts";
 import { agentNow } from "./bot-backup.ts";
 import { longWindow } from "./bot-plan-share.ts";
@@ -58,6 +62,14 @@ import { uid, type Store } from "./store.ts";
 
 /** How often the schedule is looked at. */
 export const WAKE_TICK_MS = 30_000;
+/** A time looked at this much too late was missed: with a look every WAKE_TICK_MS, only a computer that slept is that late. */
+export const WAKE_LATE_MS = 5 * 60_000;
+/** The most bots that take a turn of a wake at once: each has its agent program, and many routines are due at the same hour. */
+export const WAKES_AT_ONCE = 4;
+/** When a run goes again whose model's service was busy or out of reach before it did anything. */
+const BUSY_AGAIN_MS = [5 * 60_000, 15 * 60_000, 30 * 60_000];
+/** The ways a turn fails that say nothing of what it was to do. */
+const BUSY = new Set<ProblemKind>(["rate-limit", "network", "timeout"]);
 /** A plan reading is good for this long; a read that failed waits this long, doubling to READ_FAIL_MAX. */
 export const READ_GOOD_MS = 4 * 60_000;
 export const READ_FAIL_MS = 5 * 60_000;
@@ -80,6 +92,10 @@ const SIZES_KEPT = 5;
 
 /** The states of a run that hasn't ended: while a routine has one, a newly due time of it joins that run. */
 const OPEN = new Set<WakeRun["state"]>(["due", "waiting", "running"]);
+/** The ways a run ends without the person hearing what it was for. */
+const UNTOLD = new Set<WakeRun["state"]>(["skipped", "failed", "stopped"]);
+/** What a turn that isn't shown holds: its mark, and the bot's own words and steps (the app leaves the same out, wake-words.ts hideQuiet). */
+const QUIET_OWN = new Set<Item["kind"]>(["turn", "text", "reasoning", "plan", "tool"]);
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const DAY_MS = 24 * 3_600_000;
@@ -246,7 +262,7 @@ export function checkWhen(raw: unknown, now: number): WakeWhen {
 }
 
 /** A run's tool calls in its turn, as the tools hear them: whether it said quiet or failed, and the work it started. */
-type Live = { runId: string; botId: string; chat: string; before: number; quiet?: boolean; failed?: string; work: number; edges?: Edges; sizeCut?: string; off?: () => void; limit?: number };
+type Live = { runId: string; botId: string; chat: string; before: number; quiet?: boolean; failed?: string; work: number; edges?: Edges; sizeCut?: string; off?: () => void; limit?: number; /** Nothing in its chat was unread as it began, or the person looked at it since. */ read: boolean; /** It goes on with a turn that was cut. */ resumed: boolean };
 /** What a plan stands at for a run: full (at or past the line, or out of usage) with its window and when it resets. */
 type Full = { label: string; percent?: number; resetsAt?: number };
 /** A run's words at a limit: of the plan, or, for a model with no plan (an API endpoint's, one OpenCode runs on a key), of its service's limit. */
@@ -258,6 +274,10 @@ const notesOf = (b: Bot | undefined) => LIMIT_NOTES[!b || planWord(agentNow(b)) 
 /** The same where what holds it back has a name of its own ("Claude Code's 5-hour window"). */
 const skipNote = (b: Bot, full: Full) => (full.percent !== undefined ? `Skipped: ${full.label} was at ${Math.round(full.percent)}%.` : planWord(agentNow(b)) ? `Skipped: ${full.label} was out.` : `Skipped: ${full.label} was reached.`);
 const waitNote = (b: Bot, full: Full) => `Waits for ${full.label} to ${full.percent !== undefined || planWord(agentNow(b)) ? "reset" : "pass"}.`;
+/** Whether a run has waited for as many resets of a plan, or for as long, as one may. */
+const waitedOut = (w: WakeRun["waited"], now: number) => w !== undefined && (w.tries >= WAKE_LIMIT_TRIES || now - w.since >= WAKE_LIMIT_DAYS * DAY_MS);
+/** The wait a run begins now, counted on from those it has behind it: one that meets its limit each time it goes gives up too. */
+const nextWait = (run: WakeRun, now: number) => ({ tries: (run.waited?.tries ?? 0) + 1, since: run.waited?.since ?? now });
 type Reading = { at: number; r?: ToolLimits; next?: number; wait?: number };
 
 /** What the wakes need of the runtime beyond the bots' own (runtime.ts limitedTill, clearLimit). */
@@ -275,11 +295,15 @@ export class BotWakes {
   /** Reads a tool's plan windows (api.ts askLimits); unset or undefined: the tool says none (an API key), so no 90% line. */
   readPlan?: (provider: string) => Promise<ToolLimits | undefined>;
   private timer?: NodeJS.Timeout;
+  /** When the schedule was last looked at: much longer ago than WAKE_TICK_MS, this computer slept. */
+  private looked?: number;
   /** Each run's turn while it goes, by run; and the run a bot chat's running turn is, by chat. */
   private live = new Map<string, Live>();
   private liveChat = new Map<string, string>();
   /** Routines with a check or a plan read going now: one at a time each. */
   private busy = new Set<string>();
+  /** The skipped row of a check's news its bot couldn't be woken for, by routine: found again at the next look, it goes on that row. */
+  private untoldRow = new Map<string, string>();
   /** Plan readings by provider, paced: one at a time, good for READ_GOOD_MS, a failed one waits longer each time. */
   private readings = new Map<string, Reading>();
   private reading = new Map<string, Promise<ToolLimits | undefined>>();
@@ -297,6 +321,8 @@ export class BotWakes {
     // The person looked at a bot's chat: every post there is opened, whichever routine wrote it.
     store.on((e) => {
       if (e.type !== "thread" || e.thread.bot === undefined || e.thread.unread) return;
+      const live = this.liveFor(e.thread.id);
+      if (live) live.read = true;
       for (const r of store.botRoutines.filter((x) => x.botId === e.thread.bot && x.unread)) {
         const { unread: _u, ...rest } = r;
         store.putRoutine(rest);
@@ -332,8 +358,12 @@ export class BotWakes {
       if (b?.lives) continue;
       const chat = b && !b.retired ? this.store.threads.find((t) => t.id === b.threadId) : undefined;
       if (chat && (this.runtime.isRunning(chat.id) || this.bots.carriesLater(chat.id) || this.runtime.waitsForLine?.(chat.id))) this.adopt(chat, run);
+      // Cut by Pause all, and the engine went before that turn's end was seen to: it goes on with Resume, as it would have.
+      else if (chat && run.turn !== undefined && this.bots.pause.gives(chat.id, run.turn)) this.putRun({ ...run, state: "due", note: "Held while all bots are paused." });
       else this.putRun({ ...run, state: "stopped", note: "Cut by a restart.", endedAt: now });
     }
+    this.overslept(now, "while Liner Code wasn't running");
+    this.tidySaid();
     this.catchUp(this.store.botRoutines, now, "while Liner Code wasn't running");
     clearInterval(this.timer);
     this.timer = setInterval(() => void this.tick(), WAKE_TICK_MS);
@@ -341,8 +371,45 @@ export class BotWakes {
   }
 
   /**
-    Routines whose time passed while nothing here could run them (Liner Code wasn't running, or the bot was on its way from
-    another computer, bot-move.ts): joined into one run or skipped, as each says. `why` ends the skipped run's note.
+    Whether a chat's cut turn was a run that said and did nothing yet (bots.ts wentNowhere): its tool may never have had the run's words,
+    so the run is due again (cutAtOnce) in place of a "Continue", which says nothing of them.
+  */
+  goesWhole(chatId: string, turn: number) {
+    return this.store.wakeRuns.some((x) => x.state === "running" && x.threadId === chatId && x.turn === turn);
+  }
+  /** As the engine starts, before any chat is given a turn (bots.ts start): such runs are due again, by their routine's own rules, unless Settings says cut work stays where it stopped. */
+  cutAtOnce() {
+    if (this.store.settings.continueAfterRestart === false) return;
+    for (const run of this.store.wakeRuns.filter((x) => x.state === "running" && x.turn !== undefined)) {
+      const b = this.store.bots.find((x) => x.id === run.botId);
+      if (!b || b.retired || b.lives || run.threadId !== b.threadId || this.runtime.isRunning(b.threadId) || !this.bots.wentNowhere(b.threadId, run.turn!)) continue;
+      // Cut before that as well, after it had begun (it ran out of plan, say): it goes on with that, not from the start.
+      const items = this.store.timeline(b.threadId);
+      const had = items.some((x) => x.kind === "turn" && x.turn < run.turn! && x.wake?.runId === run.id && begun(items, x.turn));
+      const { at: _a, turn: _t, ...rest } = run;
+      this.dueAgain(had ? run : rest);
+    }
+  }
+
+  /**
+    A run that was still to go as Liner Code quit or this computer slept (for its bot, or for its model's busy service) is as late now
+    as a time that came since, and its routine says the same of it. One that had begun its work goes on, a check's news is news whenever
+    it is told, and a week that started is still that week.
+  */
+  private overslept(now: number, why: string) {
+    for (const run of this.store.wakeRuns.filter((x) => (x.state === "due" && x.at === undefined && now - x.dueAt > WAKE_LATE_MS) || (x.state === "waiting" && x.goAt !== undefined && now - x.goAt > WAKE_LATE_MS))) {
+      const r = this.store.botRoutines.find((x) => x.id === run.routineId);
+      if (!r || r.when.kind === "check") continue;
+      if (!(r.missed === "skip" && !run.asked) && (r.when.kind === "reset" || now - run.dueAt < WAKE_CATCH_UP_MS)) continue;
+      const { waiting: _w, ...rest } = r;
+      if (r.waiting) this.store.putRoutine({ ...rest, updatedAt: now });
+      this.putRun({ ...run, state: "skipped", note: `Missed ${why}.`, endedAt: now });
+    }
+  }
+
+  /**
+    Routines whose time passed while nothing here could run them (Liner Code wasn't running, this computer slept, or the bot was on
+    its way from another computer, bot-move.ts): joined into one run or skipped, as each says. `why` ends the skipped run's note.
   */
   catchUp(routines: readonly BotRoutine[], now = this.now(), why = "while Liner Code wasn't running") {
     for (const r of [...routines]) {
@@ -356,6 +423,7 @@ export class BotWakes {
       }
       const { count, latest } = dueBetween(r.when, r.nextAt, now);
       const was = this.advance(r, now);
+      if (!was) continue;
       if (r.missed === "once" && now - latest < WAKE_CATCH_UP_MS) void this.fire(was, latest, { joined: count });
       else this.skip(was, latest, `Missed ${count} run${count === 1 ? "" : "s"} ${why}.`, { joined: count });
     }
@@ -373,8 +441,11 @@ export class BotWakes {
   /** The schedule, looked at every WAKE_TICK_MS: weeks that turned, due runs and checks, waits on a limit, waits that ran out. */
   async tick(now = this.now()) {
     this.weeks(now);
+    const slept = now - (this.looked ?? now) > WAKE_LATE_MS;
+    this.looked = now;
     // All bots paused: every time that comes waits for Resume, which joins what was missed (bot-pause.ts).
     if (this.bots.pause.on) return;
+    if (slept) this.overslept(now, "while this computer was asleep");
     const going: Promise<unknown>[] = [];
     for (const r of [...this.store.botRoutines]) {
       const b = this.botOf(r);
@@ -384,8 +455,7 @@ export class BotWakes {
         // Its times meanwhile are what the waiting run stands for.
         if (r.nextAt !== undefined && r.nextAt <= now) {
           const { count } = dueBetween(r.when, r.nextAt, now);
-          this.advance(r, now);
-          const open = this.openRun(r.id);
+          const open = this.advance(r, now) && this.openRun(r.id);
           if (open) this.store.putRun({ ...open, joined: (open.joined ?? 1) + count });
         }
         continue;
@@ -405,16 +475,26 @@ export class BotWakes {
         if (!this.busy.has(r.id)) going.push(this.reset(r, now));
         continue;
       }
+      // Long past, though the schedule is looked at every WAKE_TICK_MS: this computer slept, which is as good as off.
+      if (now - r.nextAt > WAKE_LATE_MS) {
+        this.catchUp([r], now, "while this computer was asleep");
+        continue;
+      }
       const due = r.nextAt;
-      going.push(this.fire(this.advance(r, now), due, { joined: dueBetween(r.when, due, now).count }));
+      const was = this.advance(r, now);
+      if (was) going.push(this.fire(was, due, { joined: dueBetween(r.when, due, now).count }));
     }
+    this.saidMeanwhile();
     for (const w of this.store.botWaits.filter((x) => x.state === "waiting" && x.until <= now)) this.closeWait(w, "expired");
     // A wait's run cut by a plan limit goes once its chat's limit has passed; one waiting longer than the days a limit is waited gives up.
+    // One whose model's service was busy goes at its own time.
     for (const run of this.store.wakeRuns.filter((x) => x.state === "waiting" && x.waitId)) {
       const b = this.store.bots.find((x) => x.id === run.botId);
       if (!b || b.retired || b.lives) continue;
-      if (now - (run.at ?? run.dueAt) > WAKE_LIMIT_DAYS * DAY_MS) this.putRun({ ...run, state: "skipped", note: notesOf(b).gaveUp, endedAt: now });
-      else if (this.runtime.clearLimit?.(b.threadId, now) ?? true) this.store.putRun({ ...run, state: "due" });
+      if (run.goAt !== undefined) {
+        if (now >= run.goAt) this.dueAgain(run);
+      } else if (now - run.dueAt > WAKE_LIMIT_DAYS * DAY_MS) this.putRun({ ...run, state: "skipped", note: notesOf(b).gaveUp, endedAt: now });
+      else if (!this.allUsed(b, now) && (this.runtime.clearLimit?.(b.threadId, now) ?? true)) this.dueAgain(run);
     }
     this.settleAdopted(now);
     await Promise.all(going);
@@ -429,13 +509,28 @@ export class BotWakes {
   /**
     The routine's next time from `now`, saved before any run starts; returns it as it was. A `once` has none after it is due, but
     stays on while its one run is due, waits or goes, so the schedule still retries it and gives up on it (onceOver turns it off).
+    Nothing when it can't be saved: the routine stays due, and runs once it can be.
   */
-  private advance(r: BotRoutine, now: number): BotRoutine {
+  private advance(r: BotRoutine, now: number): BotRoutine | undefined {
     const next = r.when.kind === "once" ? undefined : nextAt(r.when, now, r.nextAt, r.backoff);
-    const put = this.store.putRoutine({ ...r, nextAt: next, updatedAt: now });
+    // A reset that passed unused is gone: its next time is only when to ask the tool again.
+    const { armed: _a, ...rest } = r;
+    const put = this.store.putRoutine({ ...rest, nextAt: next, updatedAt: now });
     // Written at once: a crash right after must not run it again.
-    this.store.flush();
+    if (!this.saved()) {
+      this.store.putRoutine(r);
+      return undefined;
+    }
     return { ...put, nextAt: r.nextAt };
+  }
+  /** Writes the state to disk now; false when it can't be (a full disk, a folder that can't be written), which the store tells the person. */
+  private saved(): boolean {
+    try {
+      this.store.flush();
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /** A run of a routine that hasn't ended (due, waiting or running), if it has one: there is never more than one. */
@@ -443,20 +538,65 @@ export class BotWakes {
     return this.store.wakeRuns.find((x) => x.routineId === routineId && OPEN.has(x.state));
   }
 
-  /** A run written; one that has ended may end its `once` routine (onceOver). */
+  /** A run written; one that has ended may end its `once` routine, or leave what its check found to be told again (over). */
   private putRun(run: WakeRun) {
     const put = this.store.putRun(run);
-    if (run.routineId && !OPEN.has(run.state)) this.onceOver(run.routineId);
+    if (run.routineId && !OPEN.has(run.state)) this.over(run);
     return put;
+  }
+  /** A run that waited, due again: it says no more what it waited for. `waited`: the waits for a plan's reset it has behind it now. */
+  private dueAgain(run: WakeRun, waited?: WakeRun["waited"]) {
+    const { note: _n, goAt: _g, ...rest } = run;
+    this.store.putRun({ ...rest, state: "due", ...(waited ? { waited } : {}) });
+  }
+
+  /**
+    A routine's run has ended. What its check found counts as told only once a run told it, or the person stopped the run
+    themselves (`byThem`): else what it printed before stands again, so the next look finds the same news. After WAKE_FAILS_MAX runs
+    in a row that got nowhere it is let go, so news no turn can deal with doesn't take one turn after another.
+  */
+  private over(run: WakeRun, byThem = false) {
+    const r = this.store.botRoutines.find((x) => x.id === run.routineId);
+    // Another run of it is still to go (a check that failed meanwhile has its own row): the news is that one's.
+    if (!r || this.openRun(r.id)) return;
+    const told = byThem || !UNTOLD.has(run.state) || this.nowhere(r.id) >= WAKE_FAILS_MAX;
+    if (r.untold) {
+      const { untold, lastSaid, ...rest } = r;
+      const said = told ? lastSaid : untold.before;
+      this.store.putRoutine({ ...rest, ...(said === undefined ? {} : { lastSaid: said }) });
+      if (run.state === "skipped") this.untoldRow.set(r.id, run.id);
+    }
+    this.onceOver(r.id, told);
+  }
+  /** How many of a routine's runs in a row, up to its last, began and got nowhere. Not one whose model's service couldn't be reached: it did nothing, and cost nothing. */
+  private nowhere(routineId: string) {
+    let n = 0;
+    for (const x of this.store.wakeRuns.filter((x) => x.routineId === routineId).reverse()) {
+      if (x.state === "skipped" || (x.busy ?? 0) >= BUSY_AGAIN_MS.length) continue;
+      if (!UNTOLD.has(x.state)) break;
+      n++;
+    }
+    return n;
+  }
+
+  /** When the first of a routine's failed runs in a row, up to its last, began. */
+  private failedSince(routineId: string, now: number) {
+    let since = now;
+    for (const x of this.store.wakeRuns.filter((x) => x.routineId === routineId).reverse()) {
+      if (x.state === "skipped") continue;
+      if (x.state !== "failed") break;
+      since = x.at ?? x.dueAt;
+    }
+    return since;
   }
 
   /** A `once` routine turns itself off once its one run has ended (posted, quiet, failed, stopped, skipped or given up), or never came to be. */
-  private onceOver(routineId: string) {
+  private onceOver(routineId: string, told = true) {
     const r = this.store.botRoutines.find((x) => x.id === routineId);
     const watch = r?.when.kind === "check" && r.when.once === true;
     if (!r || (r.when.kind !== "once" && !watch) || !r.on || r.nextAt !== undefined || this.openRun(r.id)) return;
-    // A watch whose report didn't get to run (a cap, a limit it skips) hasn't reported: it looks again later.
-    if (watch && this.store.wakeRuns.findLast((x) => x.routineId === r.id)?.state === "skipped") {
+    // A watch whose report didn't get to the person (a cap, a limit it skips, a run that failed) hasn't reported: it looks again later.
+    if (watch && !told) {
       const { lastSaid: _s, ...again } = r;
       this.store.putRoutine({ ...again, nextAt: this.now() + 4 * 3_600_000, updatedAt: this.now() });
       return;
@@ -469,12 +609,12 @@ export class BotWakes {
   private weeks(now: number) {
     const from = weekFrom(now);
     for (const r of this.store.botRoutines) {
-      if (r.week.from === from) continue;
+      if (sameWeek(r.week.from, from)) continue;
       const turned = { ...r, week: { from, tokens: 0 }, updatedAt: now };
       if (r.stopped?.by === "cap") delete turned.stopped;
       this.store.putRoutine(turned);
     }
-    for (const b of this.store.bots) if (b.wakeWeek && b.wakeWeek.from !== from) this.store.putBot({ ...b, wakeWeek: { from, tokens: 0 } });
+    for (const b of this.store.bots) if (b.wakeWeek && !sameWeek(b.wakeWeek.from, from)) this.store.putBot({ ...b, wakeWeek: { from, tokens: 0 } });
   }
 
   /** The routine's bot if it lives here: one deleted, or one that moved to another computer (Bot.lives), runs none of its routines. */
@@ -488,14 +628,28 @@ export class BotWakes {
     return this.putRun({ id: uid("wr"), botId: r?.botId ?? o.botId ?? "", ...(r ? { routineId: r.id } : {}), dueAt, state: "skipped", note, ...(o.joined && o.joined > 1 ? { joined: o.joined } : {}), endedAt: this.now() });
   }
 
+  /** Whether a routine reached its own weekly cap. */
+  private usedUp(r: BotRoutine) {
+    return (sameWeek(r.week.from, weekFrom(this.now())) ? r.week.tokens : 0) >= r.weekCap;
+  }
+  /** The tokens a bot's wakes used this week. */
+  private spent(b: Bot) {
+    return b.wakeWeek && sameWeek(b.wakeWeek.from, weekFrom(this.now())) ? b.wakeWeek.tokens : 0;
+  }
+  /** Stops a routine at a cap until Monday; one that is off, or stopped for more than a week's cap, stays as it is. Its own cap is told once, as nothing else says it; the bot's has a card that asks (capAsks). */
+  private stopAtCap(r: BotRoutine, b: Bot, why: string, asked?: boolean) {
+    if (r.stopped || !r.on) return;
+    this.store.putRoutine({ ...r, stopped: { by: "cap", why, at: this.now() }, updatedAt: this.now() });
+    if (this.usedUp(r) && !asked) this.store.emit({ type: "notify", threadId: b.threadId, kind: "error", title: `${b.name}'s routine waits until Monday`, body: `${r.title}: ${why}` });
+  }
   /** Why a routine can't run this week, or nothing: its own cap, or its bot's for all its wakes. */
   private capped(r: BotRoutine, b: Bot): string | undefined {
     const from = weekFrom(this.now());
-    if ((r.week.from === from ? r.week.tokens : 0) >= r.weekCap) return `It used its ${tokensWords(r.weekCap)} tokens for this week, so it starts again Monday.`;
+    if (this.usedUp(r)) return `It used its ${tokensWords(r.weekCap)} tokens for this week, so it starts again Monday.`;
     const cap = b.wakeCap ?? WAKE_BOT_WEEK;
     // The person let it go on this week (capAnswer).
-    if (b.capGo === from) return undefined;
-    if ((b.wakeWeek?.from === from ? b.wakeWeek.tokens : 0) >= cap) return `${b.name}'s wakes used their ${tokensWords(cap)} tokens for this week, so its routines start again Monday.`;
+    if (sameWeek(b.capGo, from)) return undefined;
+    if (this.spent(b) >= cap) return `${b.name}'s wakes used their ${tokensWords(cap)} tokens for this week, so its routines start again Monday.`;
     return undefined;
   }
 
@@ -503,9 +657,9 @@ export class BotWakes {
     A routine's run comes due: its caps, then its plan, then a run waits for the bot's turn at the gate. At a cap the routine stops
     until Monday; at the plan's line or limit it waits for the reset or is skipped. One at a time per routine; returns the run.
     While a run of the routine hasn't ended (the bot is busy, or it waits out a limit), the time joins that run instead, as runs
-    missed while Liner Code wasn't running do: they don't pile up to run back to back.
+    missed while Liner Code wasn't running do: they don't pile up to run back to back. `asked`: the person's own Run now.
   */
-  async fire(r: BotRoutine, dueAt: number, o: { joined?: number }): Promise<WakeRun | undefined> {
+  async fire(r: BotRoutine, dueAt: number, o: { joined?: number; asked?: boolean }): Promise<WakeRun | undefined> {
     if (this.busy.has(r.id)) return undefined;
     this.busy.add(r.id);
     try {
@@ -516,25 +670,30 @@ export class BotWakes {
       const now = this.now();
       const cap = this.capped(r, b);
       if (cap) {
-        const cur = this.store.botRoutines.find((x) => x.id === r.id) ?? r;
-        if (cur.stopped?.by !== "cap") this.store.putRoutine({ ...cur, stopped: { by: "cap", why: cap, at: now }, updatedAt: now });
+        this.stopAtCap(this.store.botRoutines.find((x) => x.id === r.id) ?? r, b, cap, o.asked);
         return this.skip(r, dueAt, cap, o);
       }
       // Its last posts weren't opened, up to now: it pauses itself here, as it would run again, rather than go on spending the plan.
       const quiet = this.unopened(r.id, b);
       if (quiet) return this.skip(r, dueAt, quiet, o);
+      // Written before the plan is read, which can take half a minute: a quit meanwhile leaves the run due, not lost.
+      const last = this.store.wakeRuns.findLast((x) => x.routineId === r.id);
+      const id = last?.state === "skipped" && last.id === this.untoldRow.get(r.id) ? last.id : uid("wr");
+      this.store.putRun({ id, botId: b.id, routineId: r.id, dueAt, state: "due", ...(o.joined && o.joined > 1 ? { joined: o.joined } : {}), ...(o.asked ? { asked: true as const } : {}) });
+      this.saved();
       const full = await this.full(b);
       const cur = this.store.botRoutines.find((x) => x.id === r.id);
-      if (!cur) return undefined;
+      const run = this.store.wakeRuns.find((x) => x.id === id);
+      // The gate may have taken it up meanwhile, by the same reading (give).
+      if (!cur || run?.state !== "due") return run;
       if (full) {
-        if (cur.atLimit === "skip") return this.skip(cur, dueAt, skipNote(b, full), o);
-        const run = this.store.putRun({ id: uid("wr"), botId: b.id, routineId: cur.id, dueAt, state: "waiting", note: waitNote(b, full), ...(o.joined && o.joined > 1 ? { joined: o.joined } : {}) });
+        // The schedule looks at no routine that is off, so nothing would end its wait.
+        if (cur.atLimit === "skip" || !cur.on) return this.putRun({ ...run, state: "skipped", note: skipNote(b, full), endedAt: this.now() });
         this.store.putRoutine({ ...cur, waiting: { until: this.after(full.resetsAt, b.id, now), tries: 1, since: now }, updatedAt: now });
-        return run;
+        return this.store.putRun({ ...run, state: "waiting", note: waitNote(b, full) });
       }
-      const run = this.store.putRun({ id: uid("wr"), botId: b.id, routineId: cur.id, dueAt, state: "due", ...(o.joined && o.joined > 1 ? { joined: o.joined } : {}) });
       this.bots.deliver(b.id);
-      return this.store.wakeRuns.find((x) => x.id === run.id) ?? run;
+      return this.store.wakeRuns.find((x) => x.id === id) ?? run;
     } finally {
       this.busy.delete(r.id);
     }
@@ -565,7 +724,8 @@ export class BotWakes {
 
   /**
     A routine's run waiting out a limit, its time come: it goes only on proof (a fresh reading under the line, or a reset passed);
-    else it waits again, giving up after WAKE_LIMIT_TRIES waits or WAKE_LIMIT_DAYS days.
+    else it waits again, giving up after WAKE_LIMIT_TRIES waits or WAKE_LIMIT_DAYS days. One that waited for its model's service to
+    answer again is simply due, and meets the plan at the gate as any due run does.
   */
   private async retry(r: BotRoutine, now: number) {
     if (!r.waiting) return;
@@ -573,23 +733,24 @@ export class BotWakes {
     try {
       const b = this.botOf(r);
       if (!b) return;
-      const full = await this.full(b, true);
+      const its = () => this.store.wakeRuns.findLast((x) => x.routineId === r.id && x.state === "waiting");
+      const full = await (its()?.goAt === undefined ? this.full(b, true) : undefined);
       const cur = this.store.botRoutines.find((x) => x.id === r.id);
       if (!cur?.waiting) return;
-      const run = this.store.wakeRuns.findLast((x) => x.routineId === r.id && x.state === "waiting");
-      const { waiting: _w, ...rest } = cur;
+      const run = its();
+      const { waiting, ...rest } = cur;
       if (!full) {
         this.store.putRoutine({ ...rest, updatedAt: now });
-        if (run) this.store.putRun({ ...run, state: "due", note: undefined });
+        if (run) this.dueAgain(run, run.goAt === undefined ? { tries: waiting.tries, since: waiting.since } : undefined);
         this.bots.deliver(b.id);
         return;
       }
-      if (cur.waiting.tries >= WAKE_LIMIT_TRIES || now - cur.waiting.since >= WAKE_LIMIT_DAYS * DAY_MS) {
+      if (waitedOut(waiting, now)) {
         this.store.putRoutine({ ...rest, updatedAt: now });
         if (run) this.putRun({ ...run, state: "skipped", note: notesOf(b).gaveUp, endedAt: now });
         return;
       }
-      this.store.putRoutine({ ...cur, waiting: { ...cur.waiting, until: this.after(full.resetsAt, b.id, now), tries: cur.waiting.tries + 1 }, updatedAt: now });
+      this.store.putRoutine({ ...cur, waiting: { ...waiting, until: this.after(full.resetsAt, b.id, now), tries: waiting.tries + 1 }, updatedAt: now });
     } finally {
       this.busy.delete(r.id);
     }
@@ -627,6 +788,21 @@ export class BotWakes {
   }
 
   /**
+    Whether the plan a bot runs on has nothing left, as last read: a window all used whose reset hasn't come. What waits for such a
+    plan doesn't try it every hour (limitPassed). It is read when it never was, and once an hour while it is full, as it may be topped up.
+  */
+  private allUsed(b: Bot, now: number) {
+    const agent = agentNow(b);
+    const provider = providerOf(agent);
+    if (!this.readPlan || !provider) return false;
+    const had = this.readings.get(provider);
+    // Never read (Liner Code was just opened): the next look knows.
+    const out = !had || windowsOf(had.r, agent).some((w) => w.usedPercent >= 100 && w.resetsAt !== undefined && w.resetsAt > now);
+    if (!had || (out && now - had.at >= LIMIT_AGAIN_MS)) void this.read(provider);
+    return out;
+  }
+
+  /**
     Whether a tool's plan reading is old enough to read again, as the pacing allows (or one is being read): a run due a while
     looks at a fresh one as its turn would begin (give), and never makes a read the pacing doesn't.
   */
@@ -642,12 +818,14 @@ export class BotWakes {
   /** A plan reading, paced: one at a time a tool, good for READ_GOOD_MS (`fresh` asks again past a minute), a failed read waits 5 to 60 minutes. */
   private async read(provider: string, fresh = false): Promise<ToolLimits | undefined> {
     if (!this.readPlan || !provider) return undefined;
+    // One that is going is the one to wait for, also where the last is still good: to the gate (stale) it isn't while this one goes, so
+    // given the last at once it would ask again and again, and nothing else of the engine would ever run.
+    const going = this.reading.get(provider);
+    if (going) return going;
     const now = this.now();
     const had = this.readings.get(provider);
     if (had?.next !== undefined && now < had.next) return had.r;
     if (had && had.next === undefined && now - had.at < (fresh ? 60_000 : READ_GOOD_MS)) return had.r;
-    const going = this.reading.get(provider);
-    if (going) return going;
     const p = (async () => {
       try {
         const r = await this.readPlan!(provider);
@@ -685,7 +863,7 @@ export class BotWakes {
       const cwd = project && existsSync(project.path) ? project.path : botHome(this.store.home, r.botId);
       mkdirSync(cwd, { recursive: true });
       const [cmd, ...args] = r.when.command;
-      const res = await this.run(cmd, args, { cwd, env: this.env, timeout: this.checkMs, maxBuffer: 4 * 1024 * 1024, keep: this.keep(project?.path), own: botHome(this.store.home, r.botId) });
+      const res = await this.ran(cmd, args, { cwd, env: this.env, timeout: this.checkMs, maxBuffer: 4 * 1024 * 1024, keep: this.keep(project?.path), own: botHome(this.store.home, r.botId) });
       const cur = this.store.botRoutines.find((x) => x.id === r.id);
       if (!cur || cur.when.kind !== "check") return;
       const at = this.now();
@@ -713,8 +891,9 @@ export class BotWakes {
         return;
       }
       if (saysNothing(out)) {
-        const { lastSaid: _l, ...none } = next;
-        this.store.putRoutine(none);
+        // Nothing is what stands for a run still to go, too.
+        const { lastSaid: _l, untold, ...none } = next;
+        this.store.putRoutine({ ...none, ...(untold ? { untold: {} } : {}) });
         return;
       }
       // A watch for one thing reports it whenever it is there, also at its first look.
@@ -722,21 +901,32 @@ export class BotWakes {
         this.store.putRoutine({ ...next, lastSaid: out });
         return;
       }
-      const put = this.store.putRoutine({ ...next, lastSaid: out, ...(watch ? { nextAt: undefined } : {}) });
       const today = new Date(at);
       today.setHours(0, 0, 0, 0);
       const woke = this.store.wakeRuns.filter((x) => x.routineId === r.id && x.dueAt >= today.getTime() && x.state !== "skipped").length;
-      if (woke >= WAKE_CHECKS_A_DAY) {
-        this.skip(put, at, `It woke ${WAKE_CHECKS_A_DAY} times today already, so it waits for tomorrow.`);
+      // What joins a run still to go is no wake more.
+      if (woke >= WAKE_CHECKS_A_DAY && !this.openRun(r.id)) {
+        // Not noted, so tomorrow's first look finds it and wakes the bot.
+        const tomorrow = new Date(today);
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        this.skip(this.store.putRoutine({ ...next, nextAt: tomorrow.getTime() }), at, `It woke ${WAKE_CHECKS_A_DAY} times today already, so it waits for tomorrow.`);
         return;
       }
-      fire = put;
+      // Noted, so the same words don't start a second run while this one is to go; what it printed before stands by, should it not be told (over).
+      fire = this.store.putRoutine({ ...next, lastSaid: out, untold: cur.untold ?? (cur.lastSaid === undefined ? {} : { before: cur.lastSaid }), ...(watch ? { nextAt: undefined } : {}) });
     } finally {
       this.busy.delete(r.id);
     }
     if (fire) await this.fire(fire, now, {});
   }
 
+  /** A secret the person keeps in Vault or Settings, out of what a command printed or passed along: Liner Code hands it to the bot itself, and keeps it. Whole values, before anything is cut (vault-hide.ts text). */
+  private hide = (s: string) => this.runtime.vault?.hider.text(s, true) ?? s;
+  /** A check's command, run, with what it printed cleaned. */
+  private ran: CheckRun = async (...a) => {
+    const r = await this.run(...a);
+    return { ...r, stdout: this.hide(r.stdout), stderr: this.hide(r.stderr) };
+  };
   /** The folders a check may read and not write: the project's own, which work changes only through a copy, and Liner's (bot-watch.ts). */
   private keep(project: string | undefined) {
     return [...(project ? [project] : []), this.store.home];
@@ -757,13 +947,14 @@ export class BotWakes {
     mkdirSync(cwd, { recursive: true });
     const [cmd, ...args] = w.command;
     const from = Date.now();
-    const res = await this.run(cmd, args, { cwd, env: this.env, timeout: this.checkMs, maxBuffer: 4 * 1024 * 1024, keep: this.keep(project?.path), own: botHome(this.store.home, b.id) });
+    const res = await this.ran(cmd, args, { cwd, env: this.env, timeout: this.checkMs, maxBuffer: 4 * 1024 * 1024, keep: this.keep(project?.path), own: botHome(this.store.home, b.id) });
     return testOf(res, (Date.now() - from) / 1000, saysNothing);
   }
 
   /**
     A routine for when the plan starts afresh: its time is the reset its tool names for the longest window. A reset it waited for
-    that has come is a run; a tool that names none is asked again later, and nothing runs until it does.
+    that has come is a run; a tool that names none is asked again later, and nothing runs until it does. One that came while this
+    computer was off is run when it is on again, however late, unless its routine skips what it missed.
   */
   private async reset(r: BotRoutine, now: number) {
     const came = r.armed === true;
@@ -778,16 +969,29 @@ export class BotWakes {
       const { armed: _a, ...rest } = cur;
       const next = at !== undefined && at > now ? { ...rest, armed: true as const, nextAt: this.after(at, b.id, now) } : { ...rest, nextAt: now + UNKNOWN_RESET_MS };
       this.store.putRoutine({ ...next, updatedAt: now });
-      this.store.flush();
+      // Still to come, then, as every time that can't be saved (advance).
+      if (!this.saved()) return void this.store.putRoutine(cur);
     } finally {
       this.busy.delete(r.id);
     }
-    if (came) await this.fire(this.store.botRoutines.find((x) => x.id === r.id) ?? r, r.nextAt ?? now, {});
+    if (!came) return;
+    const due = r.nextAt ?? now;
+    if (r.missed === "skip" && now - due > WAKE_LATE_MS) this.skip(r, due, "Missed 1 run while this computer was off or asleep.");
+    else await this.fire(this.store.botRoutines.find((x) => x.id === r.id) ?? r, due, {});
   }
 
   /** Whether a run in the bot's own chat waits out a plan's limit: its cut turn goes on as that run. */
   waitsIn(botId: string) {
     return this.store.wakeRuns.some((x) => x.botId === botId && x.state === "waiting" && x.turn !== undefined);
+  }
+  /** Whether a run whose turn ran out of plan goes again as that run (settle), so nothing else carries that turn on: asked before its end is seen to as well as after. */
+  goesAgain(chatId: string, turn: number) {
+    // The turn that carries a run on after a restart is that run's too, before it has ended (adopt).
+    const a = this.adopted.get(chatId);
+    const run = this.store.wakeRuns.find((x) => x.threadId === chatId && (x.turn === turn || (a?.turn === turn && a.runId === x.id)));
+    if (run?.state !== "running") return run?.state === "waiting" || run?.state === "due";
+    const r = run.routineId ? this.store.botRoutines.find((x) => x.id === run.routineId) : undefined;
+    return !(r && (r.atLimit === "skip" || !r.on)) && !waitedOut(run.waited, this.now());
   }
   /** The bot changed the plan it runs on (bot-backup.ts): runs that waited for the other one's reset are due now. */
   goNow(botId: string) {
@@ -796,7 +1000,7 @@ export class BotWakes {
       const { waiting: _w, ...rest } = r;
       this.store.putRoutine({ ...rest, updatedAt: now });
     }
-    for (const run of this.store.wakeRuns.filter((x) => x.botId === botId && x.state === "waiting")) this.store.putRun({ ...run, state: "due", note: undefined });
+    for (const run of this.store.wakeRuns.filter((x) => x.botId === botId && x.state === "waiting")) this.dueAgain(run);
   }
 
   /* The gate: a due run's turn. */
@@ -811,7 +1015,8 @@ export class BotWakes {
     The bot's oldest due run, given one turn in its own chat (bots.ts deliver, after what came back there and before group work).
     False when there is none or the chat can't take a turn now (the runtime says: the person's turn, a question, a queue).
     A routine's run may have waited long for the bot, so what held when it came due is looked at again as its turn would begin:
-    its routine still on and not stopped, its caps, and the plan's line (from a reading as fresh as the pacing allows).
+    its routine still on and not stopped (unless the person asked for this run), its caps, and the plan's line (from a reading as
+    fresh as the pacing allows). WAKES_AT_ONCE bots at a time: the rest stay due, and go as those end (ended).
   */
   give(b: Bot): boolean {
     const runs = this.store.wakeRuns.filter((x) => x.botId === b.id && x.state === "due").sort((x, y) => x.dueAt - y.dueAt);
@@ -823,11 +1028,11 @@ export class BotWakes {
         this.putRun({ ...run, state: "skipped", note: "Its routine was removed.", endedAt: now });
         continue;
       }
-      if (r?.stopped) {
+      if (r?.stopped && !run.asked) {
         this.putRun({ ...run, state: "skipped", note: r.stopped.by === "cap" ? r.stopped.why : "Its routine was stopped.", endedAt: now });
         continue;
       }
-      if (r && !r.on) {
+      if (r && !r.on && !run.asked) {
         this.putRun({ ...run, state: "skipped", note: "Its routine was turned off.", endedAt: now });
         continue;
       }
@@ -837,7 +1042,7 @@ export class BotWakes {
       }
       const cap = r && this.capped(r, b);
       if (r && cap) {
-        this.store.putRoutine({ ...r, stopped: { by: "cap", why: cap, at: now }, updatedAt: now });
+        this.stopAtCap(r, b, cap, run.asked);
         this.putRun({ ...run, state: "skipped", note: cap, endedAt: now });
         continue;
       }
@@ -853,10 +1058,11 @@ export class BotWakes {
         // Its backup takes it from here: the gate is asked again on that plan.
         if (full && this.bots.backup.look(b.id)) return true;
         if (full) {
-          if (r.atLimit === "skip") this.putRun({ ...run, state: "skipped", note: skipNote(b, full), endedAt: now });
+          if (r.atLimit === "skip" || !r.on) this.putRun({ ...run, state: "skipped", note: skipNote(b, full), endedAt: now });
+          else if (waitedOut(run.waited, now)) this.putRun({ ...run, state: "skipped", note: notesOf(b).gaveUp, endedAt: now });
           else {
             this.store.putRun({ ...run, state: "waiting", note: waitNote(b, full) });
-            this.store.putRoutine({ ...r, waiting: { until: this.after(full.resetsAt, b.id, now), tries: 1, since: now }, updatedAt: now });
+            this.store.putRoutine({ ...r, waiting: { until: this.after(full.resetsAt, b.id, now), ...nextWait(run, now) }, updatedAt: now });
           }
           continue;
         }
@@ -865,24 +1071,29 @@ export class BotWakes {
       if (!chat) return false;
       // Its chat ran out of plan meanwhile: free again once the reset passed, else the run waits for it as its routine says.
       if (chat.status === "limited" && !this.runtime.clearLimit?.(chat.id, now)) {
-        if (r?.atLimit === "skip") this.putRun({ ...run, state: "skipped", note: notesOf(b).out, endedAt: now });
+        if (r && (r.atLimit === "skip" || !r.on)) this.putRun({ ...run, state: "skipped", note: notesOf(b).out, endedAt: now });
+        else if (r && waitedOut(run.waited, now)) this.putRun({ ...run, state: "skipped", note: notesOf(b).gaveUp, endedAt: now });
         else {
           this.store.putRun({ ...run, state: "waiting", note: notesOf(b).waits });
-          if (r) this.store.putRoutine({ ...r, waiting: { until: this.after(chat.limit?.until, b.id, now), tries: 1, since: now }, updatedAt: now });
+          if (r) this.store.putRoutine({ ...r, waiting: { until: this.after(chat.limit?.until, b.id, now), ...nextWait(run, now) }, updatedAt: now });
         }
         return false;
       }
+      if (this.live.size >= WAKES_AT_ONCE) return false;
       const resumed = run.turn !== undefined;
       const prompt = r ? routinePrompt(r, { said: r.when.kind === "check" ? r.lastSaid : undefined, joined: run.joined, resumed }) : waitPrompt(w!, { resumed });
       const why = r ? ("routine" as const) : ("wait" as const);
       const mark = { runId: run.id, ...(r ? { routineId: r.id } : {}), ...(w ? { waitId: w.id } : {}) };
-      return this.runtime.wakeBot(b.threadId, {
+      const went = this.runtime.wakeBot(b.threadId, {
         prompt,
         from: { kind: "wake", botId: b.id, why, ...mark },
         woke: mark,
         begins: () => this.began(b, run.id),
         ended: (end) => this.ended(run.id, end),
       });
+      // One that never began after all keeps no place.
+      if (!went) this.unlive(run.id);
+      return went;
     }
     return false;
   }
@@ -892,11 +1103,12 @@ export class BotWakes {
     const chat = this.store.thread(b.threadId);
     const run = this.store.wakeRuns.find((x) => x.id === runId)!;
     const r = run.routineId ? this.store.botRoutines.find((x) => x.id === run.routineId) : undefined;
-    const live: Live = { runId, botId: b.id, chat: chat.id, before: wakeTokens(chat.usage), work: 0, limit: r ? this.sizeLimit(r) : undefined };
+    const live: Live = { runId, botId: b.id, chat: chat.id, before: wakeTokens(chat.usage), work: 0, limit: r ? this.sizeLimit(r) : undefined, read: !chat.unread, resumed: run.turn !== undefined };
     this.live.set(runId, live);
+    if (r) this.bots.asks.runBegins(b.id);
     this.liveChat.set(chat.id, runId);
     this.store.putRun({ ...run, state: "running", at: this.now(), threadId: chat.id, turn: chat.turns + 1, note: undefined });
-    live.edges = watchTurn({ on: (fn) => this.store.on(fn), stop: (id) => this.runtime.stop(id, "other"), threadId: chat.id, maxMs: WAKE_TURN_MS, quietMs: WAKE_QUIET_MS });
+    live.edges = watchTurn({ on: (fn) => this.store.on(fn), stop: (id) => this.runtime.stop(id, "other", { queue: "goes" }), threadId: chat.id, maxMs: WAKE_TURN_MS, quietMs: WAKE_QUIET_MS });
     // The size stop, as usage comes in during the turn (a tool that only reports at the end is judged at the end instead).
     if (live.limit !== undefined) {
       const limit = live.limit;
@@ -904,9 +1116,19 @@ export class BotWakes {
         if (e.type !== "thread" || e.thread.id !== chat.id || live.sizeCut || this.liveChat.get(chat.id) !== runId) return;
         if (wakeTokens(e.thread.usage) - live.before <= limit) return;
         live.sizeCut = `It passed ${WAKE_SIZE_TIMES} times its usual size and was stopped.`;
-        this.runtime.stop(chat.id, "other");
+        this.runtime.stop(chat.id, "other", { queue: "goes" });
       });
     }
+  }
+
+  /** A run's turn is over: nothing watches it any more. */
+  private unlive(runId: string): Live | undefined {
+    const live = this.live.get(runId);
+    this.live.delete(runId);
+    if (live && this.liveChat.get(live.chat) === runId) this.liveChat.delete(live.chat);
+    live?.edges?.done();
+    live?.off?.();
+    return live;
   }
 
   /** The most a routine's run may use before it is stopped: WAKE_SIZE_TIMES its middle size once it has three runs, never under the floor. */
@@ -922,22 +1144,25 @@ export class BotWakes {
     routine and its bot, its routine's failures and size, and one notification for a post.
   */
   private ended(runId: string, end: { turn: number; status: string } | null) {
-    const live = this.live.get(runId);
-    this.live.delete(runId);
-    if (live && this.liveChat.get(live.chat) === runId) this.liveChat.delete(live.chat);
-    live?.edges?.done();
-    live?.off?.();
+    const live = this.unlive(runId);
     const run = this.store.wakeRuns.find((x) => x.id === runId);
     if (!run) return;
     const chat = this.store.threads.find((t) => t.id === run.threadId);
     const tokens = chat && live ? Math.max(0, wakeTokens(chat.usage) - live.before) : 0;
-    this.settle(run, end, { tokens, quiet: live?.quiet, failed: live?.failed, cut: live?.sizeCut ?? live?.edges?.cut, sized: Boolean(live?.sizeCut) });
+    this.settle(run, end, { tokens, quiet: live?.quiet, failed: live?.failed, cut: live?.sizeCut ?? live?.edges?.cut, sized: Boolean(live?.sizeCut), read: live?.read, resumed: live?.resumed });
     const b = this.store.bots.find((x) => x.id === run.botId);
+    // The bot moved to its backup as this turn ran out, before its end was seen to: the run goes on there now, not at the reset.
+    if (b && end?.status === "limited" && chat && this.store.threads.find((t) => t.id === chat.id)?.status !== "limited") this.goNow(b.id);
     if (b) this.bots.deliver(b.id);
+    // Its place is free: the next bots whose wakes waited for one, the oldest first.
+    for (const x of this.store.wakeRuns.filter((x) => x.state === "due" && x.botId !== run.botId).sort((x, y) => x.dueAt - y.dueAt)) if (this.live.size < WAKES_AT_ONCE) this.bots.deliver(x.botId);
   }
 
-  /** How a run's turn went, written on the run, its routine and its bot. Shared by a turn that ended and a restart's carry-on. */
-  private settle(run: WakeRun, end: { turn: number; status: string } | null, o: { tokens: number; quiet?: boolean; failed?: string; cut?: string; sized?: boolean }) {
+  /**
+    How a run's turn went, written on the run, its routine and its bot. Shared by a turn that ended and a restart's carry-on. `read`:
+    the person had read the chat as it began. `resumed`: it went on with a turn that was cut.
+  */
+  private settle(run: WakeRun, end: { turn: number; status: string } | null, o: { tokens: number; quiet?: boolean; failed?: string; cut?: string; sized?: boolean; read?: boolean; resumed?: boolean }) {
     const now = this.now();
     const r = run.routineId ? this.store.botRoutines.find((x) => x.id === run.routineId) : undefined;
     const w = run.waitId ? this.store.botWaits.find((x) => x.id === run.waitId) : undefined;
@@ -947,6 +1172,9 @@ export class BotWakes {
     // The internet went in the middle of it: due again, and given as the line is back (offline.ts) with its own words, mark and
     // caps, unless Settings says cut work stays where it stopped. Neither is a failure of its routine.
     const line = Boolean(chat && end?.status === "error" && !o.failed && !o.cut && this.runtime.waitsForLine?.(chat.id));
+    // Its model's service was busy or out of reach: no fault of what the run was to do. Before it did anything it goes again soon, a few times.
+    const away = Boolean(!line && end?.status === "error" && !o.failed && !o.cut && chat?.problem && BUSY.has(chat.problem.kind));
+    const again = away && (!r || r.on) && !items.some((x) => x.kind === "tool" || (x.kind === "text" && x.text.trim())) ? BUSY_AGAIN_MS[run.busy ?? 0] : undefined;
     let state: WakeRun["state"];
     let note: string | undefined;
     // Cut by Pause all: due again, and it goes on with Resume.
@@ -955,34 +1183,48 @@ export class BotWakes {
     else if (!end) [state, note] = ["stopped", "It didn't start."];
     else if (o.cut) [state, note] = ["stopped", Cap(o.cut)];
     else if (end.status === "limited") {
-      if (r?.atLimit === "skip") [state, note] = ["skipped", notesOf(b).skipped];
+      // Nothing would end the wait of a routine that is off: the person turned it off meanwhile, or asked for this one run.
+      if (r && (r.atLimit === "skip" || !r.on)) [state, note] = ["skipped", notesOf(b).skipped];
+      else if (waitedOut(run.waited, now)) [state, note] = ["skipped", notesOf(b).gaveUp];
       else [state, note] = ["waiting", notesOf(b).goesOn];
-    } else if (o.failed || end.status === "error") [state, note] = ["failed", o.failed ?? `Its turn failed${chat?.problem?.message ? `: ${clip(chat.problem.message, 200)}` : "."}`];
-    else if (end.status === "stopped") [state, note] = ["stopped", "It was stopped."];
-    else if (o.quiet || !items.some((x) => (x.kind === "text" && x.text.trim()) || x.kind === "tool")) state = "quiet";
+    } else if (again !== undefined) [state, note] = ["waiting", `Its model's service was busy, so it tries again in ${again / 60_000} minutes.`];
+    else if (o.failed || end.status === "error") {
+      state = "failed";
+      // Set by itself, not in a pair: so the words of it are found for the window's language (ui/lang/collect.ts).
+      note = o.failed ?? (chat?.problem?.message ? `Its turn failed: ${clip(chat.problem.message, 200)}` : "Its turn failed.");
+    } else if (end.status === "stopped") [state, note] = ["stopped", "It was stopped."];
+    // A card about an app that waits for the person shows, whatever the bot said of the turn: hidden, nobody would ever answer it.
+    else if (!Apps.waitsIn(items) && (o.quiet || !items.some((x) => (x.kind === "text" && x.text.trim()) || x.kind === "tool"))) state = "quiet";
     else state = "posted";
     // A quiet run's turn is kept, but not shown: its mark says so.
     if (state === "quiet" && chat) {
       const mark = items.find((x): x is Extract<Item, { kind: "turn" }> => x.kind === "turn");
       if (mark) this.store.putItem(chat.id, { ...mark, wake: { ...(mark.wake ?? { runId: run.id, ...(r ? { routineId: r.id } : {}), ...(w ? { waitId: w.id } : {}) }), quiet: true } });
+      // Nor is it news: a chat the person had read stays read, unless the turn left something there all the same (work, a question, a card).
+      if (o.read && end?.status !== "waiting" && items.every((x) => QUIET_OWN.has(x.kind) || (x.kind === "user" && x.from?.kind === "wake")) && this.store.thread(chat.id).unread) this.store.patchThread(chat.id, { unread: undefined });
     }
     // Tokens: the run's, its routine's week and sizes, its bot's week.
     const from = weekFrom(now);
-    if (b && o.tokens) this.store.putBot({ ...this.store.bot(b.id), wakeWeek: { from, tokens: (b.wakeWeek?.from === from ? b.wakeWeek.tokens : 0) + o.tokens } });
-    const ran = this.store.putRun({ ...run, state, ...(note ? { note } : { note: undefined }), tokens: (run.tokens ?? 0) + o.tokens, ...(state === "waiting" || state === "due" ? {} : { endedAt: now }) });
+    if (b && o.tokens) this.store.putBot({ ...this.store.bot(b.id), wakeWeek: { from, tokens: this.spent(b) + o.tokens } });
+    // One that did nothing yet is given whole the next time, not told to pick up where it left off.
+    const off = again === undefined ? {} : { busy: (run.busy ?? 0) + 1, goAt: now + again, turn: o.resumed ? run.turn : undefined };
+    const ran = this.store.putRun({ ...run, state, ...(note ? { note } : { note: undefined }), ...off, tokens: (run.tokens ?? 0) + o.tokens, ...(state === "waiting" || state === "due" ? {} : { endedAt: now }) });
     if (r) {
-      let next: BotRoutine = { ...r, week: { from, tokens: (r.week.from === from ? r.week.tokens : 0) + o.tokens }, updatedAt: now };
+      let next: BotRoutine = { ...r, week: { from, tokens: (sameWeek(r.week.from, from) ? r.week.tokens : 0) + o.tokens }, updatedAt: now };
       // Sized at the end too, for a tool that only says what a turn used once it has ended.
       const limit = this.sizeLimit(r);
       if (o.sized || (limit !== undefined && o.tokens > limit)) {
         next = { ...next, on: false, stopped: { by: "size", why: `A run used ${tokensWords(o.tokens)} tokens, ${WAKE_SIZE_TIMES} times its usual size, so it stopped. Turn it on again to start it afresh.`, at: now } };
         if (!o.sized) this.store.putRun({ ...ran, note: `It was ${WAKE_SIZE_TIMES} times its usual size, so its routine stopped.` });
       }
-      if (o.tokens && state !== "stopped" && state !== "due") next.sizes = [...r.sizes, o.tokens].slice(-SIZES_KEPT);
+      // A try its model's service cut short says nothing of the usual size: a few of those, and a usual run would look too big.
+      if (o.tokens && state !== "stopped" && state !== "due" && !away) next.sizes = [...r.sizes, o.tokens].slice(-SIZES_KEPT);
       if (state === "failed") {
         const failures = [...r.failures, note!].slice(-WAKE_FAILS_MAX);
         next.failures = failures;
-        if (!b?.keepFailing && failures.length >= WAKE_FAILS_MAX && failures.every((f) => f === failures[0])) {
+        // A service that is down for some hours doesn't turn off what rests on it. One out of reach for a day may be set up wrong, and says so.
+        // One that is off has nothing to stop: the person tries it with Run now.
+        if (r.on && !b?.keepFailing && failures.length >= WAKE_FAILS_MAX && failures.every((f) => f === failures[0]) && (!away || now - this.failedSince(r.id, now) >= DAY_MS)) {
           next = { ...next, on: false, stopped: { by: "failures", why: note!, at: now } };
           if (chat) this.store.putItem(chat.id, { kind: "notice", id: uid("it"), turn: chat.turns, at: now, text: `“${r.title}” stopped after ${WAKE_FAILS_MAX} runs failed the same way: ${note}. Turning it on again starts it afresh.` });
           if (b && chat) this.store.emit({ type: "notify", threadId: chat.id, kind: "error", title: `${b.name}'s routine stopped`, body: `${r.title}: ${note}` });
@@ -990,10 +1232,15 @@ export class BotWakes {
       } else if (state === "posted" || state === "quiet") next.failures = [];
       // One more post of its own the person hasn't opened yet; whether that is too many is asked as it would run next (unopened).
       if (state === "posted") next.unread = (r.unread ?? 0) + 1;
-      if (state === "waiting") next.waiting = { until: this.after(chat?.limit?.until ?? this.runtime.limitedTill?.(limitKey(b?.agent ?? "")), run.botId, now), tries: 1, since: now };
+      if (again !== undefined) next.waiting = { until: now + again, tries: 1, since: now };
+      else if (state === "waiting") next.waiting = { until: this.after(chat?.limit?.until ?? this.runtime.limitedTill?.(limitKey(b ? agentNow(b) : "")), run.botId, now), ...nextWait(run, now) };
       this.store.putRoutine(next);
-      this.onceOver(r.id);
+      if (!OPEN.has(state)) this.over(ran, state === "stopped" && end?.status === "stopped" && !o.cut);
     }
+    // What has no next time (a wait, a `once`) and got nowhere is told once: nothing comes after it. A routine that stopped has said so.
+    const after = r && this.store.botRoutines.find((x) => x.id === r.id);
+    const last = r ? r.on && after?.on === false && !after.stopped : Boolean(w);
+    if (last && b && chat && (state === "failed" || (state === "stopped" && o.cut))) this.store.emit({ type: "notify", threadId: chat.id, kind: "error", title: `${b.name} couldn't do it`, body: `${r?.title ?? `The wait for ${w!.for}`}: ${note}` });
     // A post is told once; a question it left the person is told by the runtime already.
     if (state === "posted" && b && chat && end?.status !== "waiting") this.store.emit({ type: "notify", threadId: chat.id, kind: "done", title: b.name, body: r?.title ?? (w ? `The wait for ${w.for}` : "Woke by itself") });
   }
@@ -1031,11 +1278,15 @@ export class BotWakes {
       const mark = of.find((x): x is Extract<Item, { kind: "turn" }> => x.kind === "turn");
       if (chat && mark) {
         if (mark.status === "running" && of[0] === mark) continue;
+        // Out of plan, its mark says no more than that it ended: seen to once the chat says so too, with when its plan is back.
+        const out = of.some((x) => x.kind === "limit");
+        if (out && this.runtime.isRunning(chatId)) continue;
         done();
         // Liner's carry-on shows no message in a bot's chat, so its mark comes first; a turn the person's message started has
         // their message first, and is theirs: the run was cut by the restart, and none of that turn goes on its routine.
         if (of[0] !== mark) this.putRun({ ...run, state: "stopped", note: a.why, endedAt: now });
-        else this.settle(run, { turn: a.turn, status: mark.status }, { tokens: Math.max(0, wakeTokens(chat.usage) - a.before) });
+        // It is that turn's now, so one that waits out a limit goes again as this run and isn't carried on beside it (goesAgain).
+        else this.settle({ ...run, turn: a.turn }, { turn: a.turn, status: out ? "limited" : mark.status }, { tokens: Math.max(0, wakeTokens(chat.usage) - a.before), resumed: true });
         continue;
       }
       if (chat && (this.runtime.isRunning(chatId) || this.bots.carriesLater(chatId) || this.runtime.waitsForLine?.(chatId))) continue;
@@ -1050,7 +1301,7 @@ export class BotWakes {
   /** Ends a wait: its key and script go, so its command wakes nothing; one that ran out says so quietly in the chat. */
   private closeWait(w: BotWait, state: "woken" | "expired" | "dropped", said?: string) {
     const now = this.now();
-    for (const f of [`${w.id}.key`, `${w.id}.sh`]) rmSync(join(this.dir, f), { force: true });
+    for (const f of [`${w.id}.key`, `${w.id}.sh`, `${w.id}.said`]) rmSync(join(this.dir, f), { force: true });
     const put = this.store.putWait({ ...w, state, ...(state === "woken" ? { wokenAt: now, ...(said ? { said } : {}) } : {}) });
     if (state === "expired") {
       const b = this.store.bots.find((x) => x.id === w.botId);
@@ -1090,11 +1341,37 @@ export class BotWakes {
   woke(id: string, said: string): number {
     const w = this.store.botWaits.find((x) => x.id === id);
     if (!w || w.state !== "waiting" || this.store.bots.find((b) => b.id === w.botId)?.lives) return 404;
-    const text = clip(said.trim(), WAIT_SAID_MAX);
+    const text = clip(this.hide(said).trim(), WAIT_SAID_MAX);
     this.closeWait(w, "woken", text || undefined);
     this.store.putRun({ id: uid("wr"), botId: w.botId, waitId: w.id, dueAt: this.now(), state: "due" });
     this.bots.deliver(w.botId);
     return 200;
+  }
+  /** Waits whose command ran while nothing here listened (waitScript): what it was given was kept beside its key, and wakes the bot now. */
+  private saidMeanwhile() {
+    for (const w of this.store.botWaits.filter((x) => x.state === "waiting" && existsSync(join(this.dir, `${x.id}.said`)))) {
+      if (this.tooMany(w)) continue;
+      let said = "";
+      try {
+        said = readFileSync(join(this.dir, `${w.id}.said`), "utf8");
+      } catch {
+        // Its words can't be read, but its command ran, which is what the bot waits for.
+      }
+      this.woke(w.id, said);
+    }
+  }
+  /** What a wait's command left here for a wait that has ended since goes: nothing would read it. */
+  private tidySaid() {
+    let there: string[] = [];
+    try {
+      there = readdirSync(this.dir);
+    } catch {
+      // No wait was ever made here.
+    }
+    for (const f of there) {
+      const id = /^(.+)\.(?:said|new)$/.exec(f)?.[1];
+      if (id !== undefined && !this.store.botWaits.some((w) => w.id === id && w.state === "waiting")) rmSync(join(this.dir, f), { force: true });
+    }
   }
 
   /** bot_wait: a wait, its key (0600) and its script (0700) in the wakes folder, and a row in the chat with the command. */
@@ -1133,9 +1410,10 @@ export class BotWakes {
       if (!live) return fail(ONLY_IN_A_WAKE);
       if (tool === "wake_quiet") {
         live.quiet = true;
-        return text("Noted: nothing of this turn shows in your chat. End your turn now, and write nothing more.");
+        // One word, not none: OpenCode asks a model that ends on silence twice more for its answer, and Claude Code once.
+        return text("Noted: nothing of this turn shows in your chat. End your turn now, with the one word ok.");
       }
-      const reason = String(args.reason ?? "").replace(/\s+/g, " ").trim();
+      const reason = this.hide(String(args.reason ?? "")).replace(/\s+/g, " ").trim();
       if (!reason || reason.length > 300) return fail("reason says why, in a few words (300 characters at most).");
       live.failed = reason;
       return text("Noted: the routine's row says why. End your turn now.");
@@ -1206,9 +1484,9 @@ export class BotWakes {
   }
   /** Whether a turn such a chain asks of this bot may go now: the bot's own week of wakes, and its plan's line, from a reading as fresh as the pacing allows (deliver is asked again once it is in). */
   mayTake(b: Bot): boolean {
-    const from = weekFrom(this.now());
-    if ((b.wakeWeek?.from === from ? b.wakeWeek.tokens : 0) >= (b.wakeCap ?? WAKE_BOT_WEEK)) return false;
-    const provider = providerOf(b.agent);
+    // The person let it go on this week (capAnswer), and its backup's plan is the one that counts while it runs on it: as for its own wakes.
+    if (!sameWeek(b.capGo, weekFrom(this.now())) && this.spent(b) >= (b.wakeCap ?? WAKE_BOT_WEEK)) return false;
+    const provider = providerOf(agentNow(b));
     if (this.stale(provider)) {
       void this.read(provider).then(() => this.bots.deliver(b.id));
       return false;
@@ -1224,8 +1502,7 @@ export class BotWakes {
   charge(botId: string, tokens: number) {
     const b = this.store.bots.find((x) => x.id === botId);
     if (!b || !(tokens > 0)) return;
-    const from = weekFrom(this.now());
-    this.store.putBot({ ...b, wakeWeek: { from, tokens: (b.wakeWeek?.from === from ? b.wakeWeek.tokens : 0) + tokens } });
+    this.store.putBot({ ...b, wakeWeek: { from: weekFrom(this.now()), tokens: this.spent(b) + tokens } });
   }
 
   /* The person's presses (api.ts). */
@@ -1274,7 +1551,10 @@ export class BotWakes {
     return when;
   }
 
-  /** Its switch, words, time or policies. Turning it on starts it afresh: what stopped it, its failures and its wait go, and a check looks again first. */
+  /**
+    Its switch, words, time or policies. Turning it on starts it afresh: what stopped it, its failures and its wait go, and a check
+    looks again first. Only another time than the one it has moves its next run: the app sends the time with every Save.
+  */
   updateRoutine(p: { id: string; on?: boolean; title?: string; what?: string; when?: WakeWhen; projectId?: string | null; atLimit?: "wait" | "skip"; missed?: "skip" | "once"; weekCap?: number }) {
     const r = this.routine(p.id);
     this.bots.here(r.botId);
@@ -1292,14 +1572,22 @@ export class BotWakes {
       next.weekCap = this.checkCap(p.weekCap);
       if (next.stopped?.by === "cap" && !this.capped(next, this.bots.live(r.botId))) delete next.stopped;
     }
-    const retimed = p.when !== undefined;
-    if (retimed) next.when = this.resets(this.bots.live(r.botId), checkWhen(p.when, now));
+    // The same as it is, before it is checked: a `once` that has run may get other words.
+    const same = (w: unknown) => JSON.stringify(w) === JSON.stringify(r.when);
+    const when = p.when === undefined || same(p.when) ? r.when : checkWhen(p.when, now);
+    const retimed = !same(when);
+    if (retimed) {
+      next.when = this.resets(this.bots.live(r.botId), when);
+      delete next.armed;
+    }
     const starts = p.on === true && (!r.on || r.stopped !== undefined);
     // A role's or an import's comes with no project: GitHub's lists are of one repository, so it would only fail there.
     if (starts && next.when.kind === "check" && eventOf(next.when.command) && !next.projectId) throw new Error("Pick the project it looks at first: press the routine's name.");
+    if (starts && next.when.kind === "once" && next.when.at <= now) throw new Error("Its time has passed. Pick a new one first: press the routine's name.");
     if (starts) {
-      next = { ...next, on: true, failures: [] };
-      for (const k of ["stopped", "waiting", "checkedAt", "lastSaid", "backoff", "unread", "looks", "armed"] as const) delete next[k];
+      // Stopped for the size of a run, it is judged by its next three: the work has grown, and by the old size each run would be stopped again.
+      next = { ...next, on: true, failures: [], ...(r.stopped?.by === "size" ? { sizes: [] } : {}) };
+      for (const k of ["stopped", "waiting", "checkedAt", "lastSaid", "untold", "backoff", "unread", "looks", "armed"] as const) delete next[k];
       if (next.when.kind === "check" && next.when.once) next.watchFrom = now;
     }
     if (p.on === false) {
@@ -1310,7 +1598,7 @@ export class BotWakes {
     if (next.on && (starts || retimed)) next.nextAt = next.when.kind === "check" ? now : nextAt(next.when, now);
     // A check whose command changed notes what the new one prints before it wakes anyone.
     if (retimed && next.when.kind === "check" && JSON.stringify(next.when.command) !== JSON.stringify(r.when.kind === "check" ? r.when.command : null)) {
-      for (const k of ["checkedAt", "lastSaid", "backoff"] as const) delete next[k];
+      for (const k of ["checkedAt", "lastSaid", "untold", "backoff"] as const) delete next[k];
       next.baseline = true;
     }
     if (starts && next.when.kind === "check") next.baseline = true;
@@ -1328,7 +1616,7 @@ export class BotWakes {
     return null;
   }
 
-  /** Run now: one run through the same gate as any wake, its caps and its plan line still holding. */
+  /** Run now: one run through the same gate as any wake, its caps and its plan line still holding. Also of a routine that is off, which stays off. */
   async runRoutine(p: { id: string }): Promise<WakeRun> {
     const r = this.routine(p.id);
     this.bots.live(r.botId);
@@ -1336,7 +1624,7 @@ export class BotWakes {
     // Asked for by hand, its posts are wanted.
     if (r.unread) this.store.putRoutine({ ...r, unread: undefined });
     if (this.store.wakeRuns.some((x) => x.routineId === r.id && (x.state === "due" || x.state === "running" || x.state === "waiting"))) throw new Error("It has a run waiting or going already.");
-    const run = await this.fire(r, this.now(), {});
+    const run = await this.fire(r, this.now(), { asked: true });
     if (!run) throw new Error("It is being looked at now. Try again in a moment.");
     return run;
   }
@@ -1431,6 +1719,10 @@ export class BotWakes {
       if (!this.store.threads.some((t) => t.id === b.threadId)) continue;
       for (const x of this.store.timeline(b.threadId)) {
         if (x.kind === "result" && x.at >= since) rows.push({ at: x.at, botId: b.id, kind: "result", text: `${x.title}: ${x.state === "done" ? "done" : x.state}`, title: `${x.title} came back`, detail: x.state === "done" ? (x.files ? "Ready for you to look at" : "Done") : x.state === "gone" ? "Its session was deleted" : Cap(x.state), threadId: b.threadId, itemId: x.id });
+        if ((x.kind === "appask" || x.kind === "appoffer") && x.state === "asking" && x.at >= since) {
+          const asks = x.kind === "appask" ? `${x.title} with ${x.app.name}?` : x.connected ? `Let it use ${x.app.name}?` : `Connect ${x.app.name}?`;
+          rows.push({ at: x.at, botId: b.id, kind: "asks", text: `${name(b.id)} asks: ${asks}`, title: "Waits for you", detail: asks, threadId: b.threadId, itemId: x.id });
+        }
         if (x.kind === "question" && x.state === "asking" && x.at >= since) rows.push({ at: x.at, botId: b.id, kind: "asks", text: `${name(b.id)} asks: ${x.questions[0]?.question ?? "a question"}`, title: "Waits for you", detail: x.questions[0]?.question ?? "A question", threadId: b.threadId, itemId: x.id });
       }
     }
@@ -1475,7 +1767,11 @@ export class BotWakes {
   }
 }
 
-/** The small script a wait's command runs: it posts what it was given to the engine on the computer it runs on, with the wait's key from its 0600 file. */
+/**
+  The small script a wait's command runs: it posts what it was given to the engine on the computer it runs on, with the wait's key
+  from its 0600 file. When nothing answers there (Liner Code is closed, or starts again), it keeps the words beside the key, only
+  the person's to read, and the bot wakes when Liner Code opens (saidMeanwhile).
+*/
 function waitScript(id: string, bot: string, what: string) {
   const safe = (s: string) => s.replace(/[^\w .,:;()'-]/g, " ").slice(0, 120);
   return [
@@ -1483,10 +1779,18 @@ function waitScript(id: string, bot: string, what: string) {
     `# Wakes ${safe(bot)} once, for: ${safe(what)}. Made by Liner Code. It reaches only the engine on this computer (127.0.0.1).`,
     'dir="$(cd "$(dirname "$0")" && pwd)"',
     'port="$(cat "$dir/port" 2>/dev/null)"',
-    'if [ -z "$port" ]; then echo "Liner Code isn\'t running, so nothing was woken." >&2; exit 0; fi',
     `if [ ! -f "$dir/${id}.key" ]; then echo "This wait has ended, so nothing was woken." >&2; exit 0; fi`,
     // The words go on stdin: given as --data-binary's own value, words starting with @ would make curl send a file of this Mac.
-    `code="$(printf '%s' "$*" | curl -s -o /dev/null -w '%{http_code}' -m 10 -X POST -H @"$dir/${id}.key" -H 'content-type: text/plain' --data-binary @- "http://127.0.0.1:$port/wake/${id}")"`,
+    'code=""',
+    `if [ -n "$port" ]; then code="$(printf '%s' "$*" | curl -s -o /dev/null -w '%{http_code}' -m 10 -X POST -H @"$dir/${id}.key" -H 'content-type: text/plain' --data-binary @- "http://127.0.0.1:$port/wake/${id}")"; fi`,
+    'if [ "${code:-000}" = "000" ]; then',
+    // Its key gone, the engine took it and was only slow to say so.
+    `  if [ ! -f "$dir/${id}.key" ]; then exit 0; fi`,
+    // Whole or not at all: the engine may look while it is written.
+    `  (umask 077; printf '%s' "$*" | head -c ${WAIT_BODY_MAX} > "$dir/${id}.new" && mv "$dir/${id}.new" "$dir/${id}.said") || exit 0`,
+    '  echo "Liner Code isn\'t running, so the bot wakes when it opens again." >&2',
+    "  exit 0",
+    "fi",
     'if [ "$code" != "200" ]; then echo "Liner Code didn\'t take it (HTTP $code)." >&2; fi',
     "exit 0",
     "",

@@ -26,10 +26,15 @@ export function scrub(text: string, env: NodeJS.ProcessEnv = process.env) {
     .replace(/\b(?:sk-[A-Za-z0-9][A-Za-z0-9_-]{7,}|ghp_[A-Za-z0-9]+|xox[a-zA-Z]-[A-Za-z0-9-]+)\b/g, "[redacted]");
 }
 
+/** Text no person typed, as a prompt: one that starts with "/" would run a command of its tool's or the person's, so a zero-width space ahead of it keeps it just words. */
+export const asWords = (text: string) => (/^\s*\//.test(text) ? `\u200b${text}` : text);
+
 /** Folders at the top of a disk: a word naming one is a path, never an agent's command. */
 const ROOT_FOLDERS = new Set(["tmp", "etc", "usr", "var", "opt", "bin", "sbin", "lib", "dev", "home", "root", "srv", "mnt", "proc", "sys", "private", "Users", "Applications", "Library", "System", "Volumes"]);
 /** A shell command whose next word is a path ("ls /tmp", "cd /build"), so that word is one too. */
 const PATH_BEFORE = /(?:^|[\s`$(])(?:sudo\s+)?(?:ls|cd|pushd|cat|less|head|tail|rm|rmdir|mkdir|cp|mv|ln|touch|chmod|chown|stat|du|df|find|tree|file|open|grep|rg)(?:\s+-[\w-]+)*\s+$/;
+/** What a search is for, as its step's title says it. The very word its title has when nothing names the search ("Search files") goes in quotes, since the window says that one in the language of the app, and never what an agent looked for. */
+export const lookedFor = (query: string, nothing: string) => (!query ? nothing : query === nothing ? `“${query}”` : query);
 /**
   Text Liner Code writes for Antigravity, made safe to send: agy runs a command it knows found anywhere in a prompt, not only at
   its start, so a "/review" quoted in an earlier answer would run. A word joiner after the slash keeps it a word to the model.
@@ -207,6 +212,10 @@ export type OpenOptions = {
   effort: Effort;
   access: Access;
   soul: string;
+  /** `resume` was last told other words than `soul`, or nobody knows which: a tool that keeps a conversation's first instructions (Codex) has to be told. */
+  retold?: true;
+  /** Such a tool has `soul` now: as its conversation began, or told since. */
+  onTold?: () => void;
   /** The provider session to continue, when this thread already has one. */
   resume?: string;
   /** Continue from `resume` in a new session of its own, leaving the original as it was. */

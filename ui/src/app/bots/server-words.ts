@@ -4,13 +4,15 @@
   six steps of adding a server and what stops them, the Move pop-up's lines and steps, and a pushed piece of work. No React
   and no alias imports, so plain Node can test it (engine/test/servers-ui-words.test.ts).
 */
-import type { Bot, BotLives, BotServer, MovePlan, MoveState, MoveStep, ServerBotNow, ServerFacts, ServerProblem, ServerStepKey, ServerTool } from "../../../../contracts/src/index.ts";
+import type { Bot, BotLives, BotServer, MovePlan, MoveState, MoveStep, ServerBotNow, ServerFacts, ServerLink, ServerProblem, ServerStepKey, ServerTool } from "../../../../contracts/src/index.ts";
 import { problemWords, type ProblemWords, type StepAt } from "../settings/environments.ts";
 import type { FaceState } from "./faces.ts";
+import { point, tr } from "../lang.ts";
+import { andList } from "../list-words.ts";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** "Pilot", "Pilot and Keel", "Pilot, Keel and Gull". */
-export const joinNames = (names: readonly string[]) => (names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
+export const joinNames = andList;
 
 /** What a bot on a server is doing, as its row says after the server's name; idle says nothing more. */
 export function nowWords(now: ServerBotNow | undefined): string {
@@ -40,9 +42,11 @@ export function nowFace(now: ServerBotNow | undefined): FaceState {
   The line under a bot that lives on the other computer (Bot.lives), in the Bots list: "Moving to harbor…" while it moves,
   "On this Mac" for one a server's window shows that went back to the Mac, else the server's name and what the bot is doing
   there now ("On harbor · Working"), "harbor can't be reached" while its link is down. One that asks you there carries the
-  Asks tag, as any bot's row does.
+  Asks tag, as any bot's row does, and so does one whose move stopped (`stopped`): its chat has the card that settles it, and
+  until then it runs nowhere.
 */
-export function frozenLine(lives: BotLives, now: ServerBotNow | undefined, linked: boolean | undefined): { text: string; asks?: true } {
+export function frozenLine(lives: BotLives, now: ServerBotNow | undefined, linked: boolean | undefined, stopped?: boolean): { text: string; asks?: true } {
+  if (stopped) return { text: "Move stopped", asks: true };
   if (lives.state === "leaving") return { text: `Moving to ${lives.name}…` };
   if (lives.state === "arriving") return { text: arrivingWords(lives) };
   if (lives.on === "mac") return { text: `On ${lives.name}` };
@@ -70,6 +74,9 @@ export function livesLine(name: string, lives: BotLives, listed = true): string 
   return `${name} lives on ${lives.name} now`;
 }
 
+/** Over the settings of a bot that isn't run here, which are off: where they are changed, or that they come back once its move is over. */
+export const lockedLine = (name: string, lives: BotLives): string => (lives.state === "gone" ? `${name} lives on ${lives.name} now. Change its settings there.` : `${name} is moving. Its settings can be changed again in a moment.`);
+
 /**
   A bot a move brings in, frozen until the move's last step (BotLives.state "arriving"; `on` and `name` are where it comes from):
   "Arriving from harbor…" on this Mac, "On its way here from this Mac" in a server's window.
@@ -87,10 +94,14 @@ export function toolWords(t: ServerTool): { text: string; act?: "sign-in" | "ins
   if (t.signedIn === false) return { text: "Not signed in", act: "sign-in", tone: "warn" };
   return { text: "Can't tell whether it's signed in", act: "sign-in" };
 }
-/** What each tool is signed in and installed with on a computer with no screen of its own. */
+/**
+  What each tool is signed in and installed with on a computer with no screen of its own. Installed under the person's own folder:
+  with the system's Node npm's own place is /usr, which only root may write. ~/.local/bin is first where the line below and the
+  server's engine (servers.ts serverStartScript) look for programs.
+*/
 const THERE: Record<ServerTool["id"], { login: string; install: string }> = {
-  claude: { login: "claude auth login", install: "npm install -g @anthropic-ai/claude-code" },
-  codex: { login: "codex login --device-auth", install: "npm install -g @openai/codex" },
+  claude: { login: "claude auth login", install: "npm install -g --prefix $HOME/.local @anthropic-ai/claude-code" },
+  codex: { login: "codex login --device-auth", install: "npm install -g --prefix $HOME/.local @openai/codex" },
 };
 /**
   The line for this computer's Terminal that does it on the server: the person's own ssh, to a target Liner Code already uses, with a
@@ -107,7 +118,7 @@ export function serverLine(target: string, tool: ServerTool["id"], what: "sign-i
 /** How many bots a server's memory holds at work, in its own count; or that it doesn't say. */
 export function roomWords(f: ServerFacts, server: string): string {
   if (f.room === undefined) return `${server} doesn't say how many bots it has room for.`;
-  if (f.room === 0) return `No room for a bot at work on ${server} right now: ${(f.memFree / GB).toFixed(1)} GB of its memory is free.`;
+  if (f.room === 0) return `No room for a bot at work on ${server} right now: ${point((f.memFree / GB).toFixed(1))} GB of its memory is free.`;
   return `Room for about ${plural(f.room, "bot")} at work at once on ${server}, from the memory free there now.`;
 }
 
@@ -123,7 +134,7 @@ export function uptimeWords(seconds: number): string {
 export function memWords(total: number, free: number): string {
   const used = Math.max(0, total - free) / GB;
   const all = total / GB;
-  return `${used.toFixed(1)} of ${all >= 4 ? Math.round(all) : all.toFixed(1)} GB in use`;
+  return `${point(used.toFixed(1))} of ${all >= 4 ? Math.round(all) : point(all.toFixed(1))} GB in use`;
 }
 /** "a moment ago", "5 minutes ago", "3 hours ago", "2 days ago". */
 export function agoWords(at: number, now: number): string {
@@ -142,6 +153,15 @@ export function factsLine(facts: ServerFacts | undefined, stale: boolean, at: nu
   if (!facts) return "Your server. Nothing heard from it yet.";
   if (stale) return at ? `Your server. Last seen ${agoWords(at, now)}.` : "Your server. Not heard from lately.";
   return `Your server. ${uptimeWords(facts.uptime)}, ${memWords(facts.memTotal, facts.memFree)}.`;
+}
+
+/**
+  What a server's menu offers to get Liner Code running there: an update when it runs an older one than this Mac, else a start
+  while it doesn't answer (with no systemd there nothing else brings it back once it stopped), else nothing. Both are the same run.
+*/
+export function bringUp(link: ServerLink["state"] | undefined, behind: boolean): "update" | "start" | undefined {
+  if (behind) return "update";
+  return link === "offline" || link === "connecting" ? "start" : undefined;
 }
 
 /** Each step of adding a server, in the pop-up's words: what it will do, what it does now, and what it did. */
@@ -276,6 +296,8 @@ export function forgetWords(server: string, facts: ServerFacts | undefined, bots
 }
 /** Whether a move still goes, or waits for the person to settle it. */
 export const moveGoes = (m: Pick<MoveState, "step">) => m.step !== "done" && m.step !== "failed" && m.step !== "forced";
+/** Whether a move of this bot stopped and hasn't been settled. */
+export const moveStopped = (moves: readonly Pick<MoveState, "step" | "botIds">[], botId: string) => moves.some((m) => m.step === "stuck" && m.botIds.includes(botId));
 /** How long a move that stopped, or that was taken back by hand, stays told in the bot's chat. */
 export const MOVE_TOLD_MS = 60 * 60_000;
 /** The move a bot's chat shows: the one going, else the newest that ended other than well a while ago. One that went through needs no card: the bot is there. */
@@ -331,9 +353,16 @@ export type MoveLines = {
   sessions?: string;
   /** The other side's engine can't take its skills and files. */
   kit?: string;
+  /** What it uses that stays on the computer it leaves: how its customers are answered, its apps, its add-ons. One sentence each. */
+  stays: string[];
+  /** Its tool isn't signed in on the server yet. */
+  signIn?: string;
   why?: string;
 };
-export function moveLines(plan: MovePlan, botId: string, server: string, dir: "to" | "from"): MoveLines {
+/** "Gmail", "Gmail and Linear", "Gmail, Linear, Notion and 4 more". */
+const few = (names: readonly string[]) => (names.length <= 4 ? joinNames(names) : joinNames([...names.slice(0, 3), `${names.length - 3} more`]));
+/** `kept`: coming back, it was connected to Telegram on this Mac before it left, and goes on with that connection (bot-move.ts adopt). */
+export function moveLines(plan: MovePlan, botId: string, server: string, dir: "to" | "from", kept = false): MoveLines {
   const there = dir === "to" ? server : "this Mac";
   const here = dir === "to" ? "this Mac" : server;
   const first = plan.bots.find((b) => b.id === botId) ?? plan.bots[0];
@@ -342,8 +371,18 @@ export function moveLines(plan: MovePlan, botId: string, server: string, dir: "t
   const groups = plan.groups.map((g) => g.name);
   // All that goes over (bot-move.ts out). Skills and files only where there are some and the other side can take them (`kit` says when it can't).
   const goes = joinNames(["chats", "memory", "plans", "routines", ...(plan.kit && !plan.kitStays ? ["skills", "files"] : [])]);
+  const { telegram = [], apps = [], connections = [] } = plan.stays ?? {};
+  const stays = [
+    kept && dir === "from"
+      ? `Customers on Telegram are answered from this Mac again, through the connection it had here.`
+      : telegram.length
+        ? `The Telegram ${telegram.length === 1 ? "connection" : "connections"} of ${joinNames(telegram)} ${telegram.length === 1 ? "stays" : "stay"} on ${here}: customers get no answer until it is connected on ${there}.`
+        : "",
+    apps.length ? `${few(apps)} ${apps.length === 1 ? "stays" : "stay"} connected on ${here}. On ${there} ${name} uses the apps connected ${dir === "to" ? "there" : "here"}.` : "",
+    connections.length ? `The ${connections.length === 1 ? "add-on" : "add-ons"} ${few(connections)} ${connections.length === 1 ? "stays" : "stay"} on ${here}${dir === "to" ? `: its work on ${there} goes without` : ""}.` : "",
+  ].filter(Boolean);
   // One the person only ticked for the bot is looked for there and needs nothing of them: it isn't news.
-  const projects = plan.projects.filter((p) => !p.ticked).map((p) => ({ name: p.name, line: p.origin ?? "No remote", ...(p.problem ? { problem: p.problem } : {}) }));
+  const projects = plan.projects.filter((p) => !p.ticked).map((p) => ({ name: p.name, line: p.origin ?? "No remote", ...(p.problem ? { problem: tr(p.problem) } : {}) }));
   return {
     title: `Move ${name} to ${there}`,
     who: others.length ? `${name} goes, with ${joinNames(others)}: a group lives on one computer. Each brings its ${goes}.` : `${name} goes, with its ${goes}.`,
@@ -354,6 +393,8 @@ export function moveLines(plan: MovePlan, botId: string, server: string, dir: "t
     ...(plan.routines ? { routines: `${plural(plan.routines, "routine")} ${plan.routines === 1 ? "goes" : "go"} along, at your own clock.` } : {}),
     ...(plan.kitStays ? { kit: `Skills and files stay on ${here}: Liner Code on ${there} is too old to take them. Update it there first to bring them along.` } : {}),
     ...(plan.sessions ? { sessions: `${plural(plan.sessions, "work session")} ${plan.sessions === 1 ? "stays" : "stay"} on ${here}.` } : {}),
+    stays,
+    ...(plan.signIn?.length ? { signIn: plan.signIn.map((x) => `${x.tool} isn't signed in on ${server}. ${x.bot} moves, and starts once you sign in there.`).join(" ") } : {}),
     ...(!plan.can ? { why: plan.why ?? `It can't move now.` } : {}),
   };
 }

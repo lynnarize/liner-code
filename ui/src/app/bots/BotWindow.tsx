@@ -6,13 +6,14 @@
   the window closes. A bot that lives on your server shows that server's page here as it does in the app's window (ServerPage.tsx).
   Styles: bot-window.css.
 */
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Toaster } from "@liner/components/toast/toast";
 import { Backdrop } from "../Backdrop";
 import { Boundary } from "../Boundary";
 import { bridge } from "../bridge";
 import { useEngine } from "../engine";
 import { is } from "../keymap";
+import { entering } from "../look";
 import { lazyAgain } from "../early";
 import { Tips } from "../Tips";
 import { useKeyBindings, useWindowStart } from "../window-start";
@@ -64,10 +65,13 @@ export function BotWindow({ id }: { id: string }) {
     return () => window.removeEventListener("keydown", on);
   }, []);
   const backdrop = useMemo(() => <Backdrop />, []);
+  // The chat is there in its first frame at Quick, as in the app's window (App.tsx, look.ts).
+  const paper = useRef<HTMLElement>(null);
+  useLayoutEffect(() => entering(paper.current), [ready, Boolean(chat)]);
   const chatHere = bot && chat && <BotChat key={bot.id} bot={bot} chat={chat} sidebar onSidebar={none} />;
   return (
     <div className="lc-app lc-solo">
-      <main className="lc-paper">
+      <main ref={paper} className="lc-paper">
         {backdrop}
         <Boundary label="This chat" place="page">
           {bot && on ? (

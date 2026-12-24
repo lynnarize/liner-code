@@ -3,7 +3,7 @@
   bot or the plain helper, and nothing starts until the person presses Start. Each row then becomes an ordinary bot task (bots.ts)
   of that row's bot, in its one-at-a-time line behind work of its own job; the helper's is a plain session of its own, with no
   bot's name, job or memory. What comes back goes into the lead's chat, never the doer's, and the lead hears it once: when all of
-  the plan has ended, or as soon as a piece didn't end well.
+  the plan has ended or what is left of it waits for the person, or as soon as a piece didn't end well.
 
   A row may wait for another row (PlanRow.after), as a review waits for the change it reads: read from the plan and the tasks each
   time (waitOf, bot-rules.ts), so a restart, Stop and Go on keep it. A plan is tied to its lead by BotTask.planIn, never by a
@@ -172,6 +172,8 @@ export class BotPlans {
     if (now.state === "started") return now;
     if (!this.store.projects.some((x) => x.id === now.projectId)) throw new Error("Its project is gone.");
     const next = this.put(now, { state: "started", started: Date.now(), ...(noCommits ? { inFolder: true as const } : {}), heard: undefined });
+    // Start is the person's word in this chat: what went between bots before it, the plan before this one too, doesn't stop this one midway.
+    this.bots.asks.startsAfresh(next.botId);
     this.makeTasks(next);
     this.bots.pump();
     return this.find(next.id)!;
@@ -235,7 +237,7 @@ export class BotPlans {
     if (this.tasksOf(plan.id).some((x) => x.key === key)) return;
     const helper = who === "helper";
     this.store.putTask({ id: uid("task"), botId: helper ? plan.botId : who, key, title: from.title, brief: from.brief, projectId: plan.projectId, state: "line", planIn: plan.botId, planId: plan.id, ...(helper ? { helper: true as const } : {}), ...(from.inFolder ? { inFolder: true } : {}), createdAt: Date.now() });
-    if (plan.ended) this.put(plan, { ended: undefined });
+    if (plan.ended || plan.stood) this.put(plan, { ended: undefined, stood: undefined });
   }
 
   /** A piece ends now, stopped for good, with its words; its session's turn stops. `by`: why, so Try again isn't offered for it. */
@@ -247,10 +249,12 @@ export class BotPlans {
   /* What bots.ts asks of the plans. */
 
   /** What a piece in line waits for, if its row waits for another row of its plan: that row's newest work, until it ended done; one that failed or was stopped is waited for still, and says so. */
-  private waitOf(task: BotTask): { on: BotTask; why: string } | undefined {
+  private waitOf(task: BotTask): { on?: BotTask; why: string } | undefined {
     const plan = task.state === "line" ? this.planOf(task) : undefined;
     const { on, row } = (plan && awaitedRow(plan.rows, this.tasksOf(plan.id), task)) ?? {};
-    if (!on || !row || on.state === "done") return undefined;
+    if (!row || on?.state === "done") return undefined;
+    // A started plan has all its work at once, so a row with none lost it with its bot (bots.ts forgetBot): a check of that change has nothing to read.
+    if (!on) return { why: `Waits for “${row.title}”, whose bot was deleted` };
     return { on, why: waitWhy(on, on.helper ? undefined : this.nameOf(row.botId), "whose bot was deleted") };
   }
 
@@ -269,8 +273,8 @@ export class BotPlans {
 
   /** The helpers' pieces: in no bot's line, so each starts at once, unless its row waits or its lead is paused. In a project's own folder, one writer at a time. */
   pumpHelpers() {
-    // A helper's piece a Stop held goes on once that chat does: no bot's line has it.
-    for (const task of this.store.botTasks.filter((x) => x.planIn !== undefined && x.helper && x.state === "working" && x.held && this.bots.asks.mayStart(x) && !this.bots.holdsBot(x.planIn) && !this.store.bots.find((b) => b.id === x.planIn)?.paused)) this.bots.carryOnHeld([task]);
+    // A helper's piece a Stop held goes on once that chat does: no bot's line has it. While its stopped turn still winds down, once that has ended.
+    for (const task of this.store.botTasks.filter((x) => x.planIn !== undefined && x.helper && x.state === "working" && x.held && !(x.threadId && this.runtime.isRunning(x.threadId)) && this.bots.asks.mayStart(x) && !this.bots.holdsBot(x.planIn) && !this.store.bots.find((b) => b.id === x.planIn)?.paused)) this.bots.carryOnHeld([task]);
     for (const task of this.store.botTasks.filter((x) => x.planIn !== undefined && x.state === "line").sort((x, y) => x.createdAt - y.createdAt)) {
       const w = this.waitOf(task);
       // Nothing in the bots' lines writes what such a piece waits for, as they skip it.
@@ -289,6 +293,24 @@ export class BotPlans {
   }
 
   /**
+    Whether a piece goes on without the person. One out of plan doesn't, nor one whose bot they paused, nor one that waits for work that
+    didn't end well, went with its bot or doesn't go on itself, nor one that asks which model it may use. `later`: one Liner carries on at its plan's reset counts as going on.
+  */
+  private moves(task: BotTask, later = false): boolean {
+    if (task.state === "working") {
+      const t = this.store.threads.find((x) => x.id === task.threadId);
+      return t?.status !== "limited" || (later && Boolean(this.store.settings.resumeAtReset && t.limit?.until));
+    }
+    const w = this.waitOf(task);
+    if (w) return Boolean(w.on && !ended(w.on.state) && this.moves(w.on, later));
+    return task.helper === true || (!task.ask && !this.store.bots.find((b) => b.id === task.botId)?.paused);
+  }
+  /** Whether nothing that is left of a plan goes on without the person: also when nothing is left. */
+  private stands(plan: BotPlan) {
+    return !this.going(plan).some((x) => this.moves(x));
+  }
+
+  /**
     A piece ended: work of its plan that waited for it moves, or says why it still waits, and when it was the last the person is
     told once that the plan's work is done, as turns between bots tell nothing (runtime.ts). Kept on the plan, so a restart or a
     Try again doesn't tell it twice.
@@ -298,15 +320,39 @@ export class BotPlans {
     if (!plan || plan.state !== "started") return;
     if (this.going(plan).some((x) => x.state === "line")) this.bots.pump();
     const all = this.tasksOf(plan.id);
-    if (!all.length || this.going(plan).length) return;
+    // One that asked for its model just now, as this one let it go, has told the person itself.
+    const fresh = this.find(plan.id) ?? plan;
+    if (this.going(plan).length) return this.stood(fresh, this.store.botTasks.find((x) => x.id === task.id)?.state === "done" && (plan.stood !== undefined || fresh.stood === undefined));
+    if (!all.length) return;
     const now = this.put(plan, { ended: Date.now(), ...(plan.told ? {} : { told: Date.now() }) });
     const chat = this.store.bots.find((b) => b.id === plan.botId && !b.retired)?.threadId;
     if (!plan.told && chat && this.store.threads.some((t) => t.id === chat)) this.store.emit({ type: "notify", threadId: chat, kind: "done", title: `${this.nameOf(now.botId)}: the plan's work is done`, body: all.length === 1 ? "Its one piece of work has ended." : `All ${all.length} pieces of its work have ended.` });
   }
 
   /**
-    Which of a plan's results in the lead's chat may be heard now, all in one turn: once all of the plan has ended, or as soon as
-    one didn't end well. One heard alone would cost a turn of the lead's to say that the rest still works.
+    What is left of a plan doesn't go on without the person: kept on the plan, so what is done can be landed, until a press gives it new
+    work. `tell`: a piece ended well just now, the last that went on, so the person is told. One that failed or ran out of plan has said
+    so itself.
+  */
+  stood(plan: BotPlan | undefined, tell = false) {
+    if (!plan || plan.state !== "started" || plan.ended || !this.stands(plan)) return;
+    if (!plan.stood) this.put(plan, { stood: Date.now() });
+    const left = this.going(plan).filter((x) => !this.moves(x, true));
+    const chat = this.store.bots.find((b) => b.id === plan.botId && !b.retired)?.threadId;
+    if (tell && left.length && chat && this.store.threads.some((t) => t.id === chat)) this.store.emit({ type: "notify", threadId: chat, kind: "waiting", title: `${this.nameOf(plan.botId)}: the plan waits for you`, body: `${left.map((x) => `“${x.title}”`).join(", ")} can't go on by ${left.length === 1 ? "itself" : "themselves"}. The rest has ended.` });
+  }
+  /** Pieces that went on without the person don't any more (out of plan, their bot just paused, asking for their model): the leads of their plans hear what is back if nothing else goes on. */
+  halted(tasks: BotTask[]) {
+    for (const id of new Set(tasks.flatMap((x) => (x.planIn !== undefined ? (x.planId ?? []) : [])))) {
+      const plan = this.find(id);
+      if (plan) (this.stood(plan), this.bots.deliver(plan.botId));
+    }
+  }
+
+  /**
+    Which of a plan's results in the lead's chat may be heard now, all in one turn: once nothing of the plan goes on without the person
+    (all of it has ended, or what is left waits for them), or as soon as one didn't end well. One heard alone would cost a turn of the
+    lead's to say that the rest still works.
   */
   ready(results: Result[]): { plan: BotPlan; list: Result[] } | undefined {
     const seen = new Set<string>();
@@ -318,7 +364,7 @@ export class BotPlans {
       const list = results.filter((x) => this.store.botTasks.find((y) => y.id === x.taskId)?.planId === plan.id);
       // A piece a helper took over says so by itself, and isn't one that went wrong.
       const bad = list.some((x) => x.state !== "done" && this.store.botTasks.find((y) => y.id === x.taskId)?.stoppedBy !== "helper");
-      if (bad || !this.going(plan).length) return { plan, list };
+      if (bad || this.stands(plan)) return { plan, list };
     }
     return undefined;
   }
@@ -440,6 +486,7 @@ export class BotPlans {
       this.makeTasks(plan);
       const last = this.tasksOf(plan.id).at(-1);
       if (last && !this.going(plan).length) this.pieceEnded(last);
+      else if (last) this.stood(this.find(plan.id));
     }
   }
 }

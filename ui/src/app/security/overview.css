@@ -268,6 +268,13 @@
   color: var(--l-ink);
   cursor: pointer;
 }
+/* A scan's name is longer in Indonesian, and the project's has room to give. Where that isn't enough it takes a second line, which the row's height holds. */
+.lo-tr:lang(id) > .lo-ell {
+  white-space: normal;
+}
+.lo-tr:lang(id) {
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1.8fr) minmax(0, 1.2fr) minmax(0, 0.8fr) 92px;
+}
 .lo-th {
   min-height: 34px;
   font-size: 12px;
@@ -380,6 +387,9 @@
 @container lo-col (max-width: 720px) {
   .lo-tr {
     grid-template-columns: minmax(0, 2fr) minmax(0, 1.1fr) minmax(0, 1.3fr) 92px;
+  }
+  .lo-tr:lang(id) {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.1fr) minmax(0, 1.8fr) 92px;
   }
   .lo-td-tm,
   .lo-td-fc {

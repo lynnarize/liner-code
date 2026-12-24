@@ -24,7 +24,7 @@ import { Plate, Plates, Shelf, ShelfPage, ShelfPick, ShelfRow, ShelfRows, ShelfT
 import { AddonsPage, MyAddons, type LibraryTabs } from "./AddonsPage";
 import { BotFace } from "./bots/Face";
 import { botById } from "./bots/words";
-import { ACTION_WORD, actionsOf, changeAt, changeWords, csvRows, extWords, framed, goesWords, headWords, IDEAS, ideasShown, KIND_WORD, makerOf, NONE_YET, nothingWords, partTabs, pick, plateWords, projectsWith, rowSub, split, stateOf, TABS, toolsShown, wantsShot, whenWords, type Action, type ChangeAt, type Change, type Part, type StateWord, type Tab } from "./library-ui";
+import { ACTION_WORD, actionsOf, changeAt, changeWords, csvRows, extWords, framed, goesWords, headWords, IDEAS, ideasShown, KIND_WORD, makerOf, NONE_YET, nothingWords, partTabs, pick, plateWords, projectsWith, rowSub, split, stageSays, stateOf, TABS, toolsShown, wantsShot, whenWords, type Action, type ChangeAt, type Change, type Part, type StateWord, type Tab } from "./library-ui";
 import * as os from "./os";
 import "./library.css";
 
@@ -56,10 +56,11 @@ function slot<T>(f: () => Promise<T>): Promise<T> {
     else waiting.push(go);
   });
 }
-/** A thing's content while `on` (in view, or opened); the version before stays shown while a newer one is read. */
-function useContent(t: LibraryItem, on: boolean): LibraryContent | undefined {
+/** A thing's content while `on` (in view, or opened); the version before stays shown while a newer one is read. `why`: what the engine said when this version couldn't be read. */
+function useContent(t: LibraryItem, on: boolean): { c?: LibraryContent; why?: string } {
   const key = keyOf(t);
   const [got, setGot] = useState<{ key: string; c: LibraryContent } | undefined>(() => (read.has(key) ? { key, c: read.get(key)! } : undefined));
+  const [bad, setBad] = useState<{ key: string; why: string }>();
   useEffect(() => {
     if (!on) return;
     if (read.has(key)) return void setGot({ key, c: read.get(key)! });
@@ -70,11 +71,12 @@ function useContent(t: LibraryItem, on: boolean): LibraryContent | undefined {
         if (read.size > KEEP) read.delete(read.keys().next().value!);
         if (live) setGot({ key, c });
       },
-      () => {},
+      // The opened thing says it (Opened); a plate and a row keep their drawing.
+      (e: unknown) => live && setBad({ key, why: e instanceof Error ? e.message : String(e) }),
     );
     return () => void (live = false);
   }, [key, on]);
-  return got?.c;
+  return { c: got?.c, why: bad?.key === key ? bad.why : undefined };
 }
 
 /* ---------- Which plates and rows are in view ---------- */
@@ -220,7 +222,7 @@ const dataUrl = (c: LibraryContent | undefined) => (c?.kind === "data" ? `data:$
 
 /** What a thing looks like on a plate: `live` while in view, `frame` when its page may hold its sealed frame. */
 function PlateArt({ t, live, frame }: { t: LibraryItem; live: boolean; frame: boolean }) {
-  const c = useContent(t, live && t.kind !== "design");
+  const { c } = useContent(t, live && t.kind !== "design");
   if (t.kind === "design")
     return (
       <Suspense fallback={null}>
@@ -243,7 +245,7 @@ function PlateArt({ t, live, frame }: { t: LibraryItem; live: boolean; frame: bo
 
 /** A row's small picture: a picture or an app's shot as it is, the rest as still drawings. */
 function ThumbArt({ t, live }: { t: LibraryItem; live: boolean }) {
-  const c = useContent(t, live && (t.kind === "picture" || (t.kind === "app" && Boolean(t.shot))));
+  const { c } = useContent(t, live && (t.kind === "picture" || (t.kind === "app" && Boolean(t.shot))));
   const src = dataUrl(c);
   if (src) return <img className="lc-lib-th" src={src} alt="" decoding="async" draggable={false} />;
   return <span className="lc-lib-th" data-kind={t.kind}>{t.kind === "document" ? <span className="lc-lib-thpaper" /> : t.kind === "design" ? <span className="lc-lib-thgrid" /> : <StillPage />}</span>;
@@ -494,7 +496,7 @@ function Idea({ art }: { art: "site" | "report" | "chart" }) {
 /* ---------- One thing, opened ---------- */
 
 function Opened({ t, lead, projectName, bot, changing, changeLine, onBack, onOpenSession, onSent }: { t: LibraryItem; lead: ReactNode; projectName: string; /** The name of the bot that made it. */ bot?: string; changing: ChangeAt; changeLine: string; onBack: () => void; onOpenSession: (id: string) => void; onSent: () => void }) {
-  const c = useContent(t, t.kind !== "design");
+  const { c, why } = useContent(t, t.kind !== "design");
   const { el, size } = useSize<HTMLDivElement>();
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
@@ -571,8 +573,21 @@ function Opened({ t, lead, projectName, bot, changing, changeLine, onBack, onOpe
   // The thing as large as the stage allows, 16 by 10, as it stood on its plate.
   const fit = { width: Math.max(0, Math.min(W - 64, (H - 56) * 1.6)) };
   const src = dataUrl(c);
+  const says = stageSays(t.kind, c, why);
   let art: ReactNode = null;
-  if (t.kind === "design")
+  if (says)
+    art = (
+      <div className="lc-lib-why" role="status">
+        <p>{says}</p>
+        {actionsOf(t).includes("open") && (
+          <button type="button" className="lc-btn" data-kind="secondary" data-size="sm" onClick={() => act("open")}>
+            {ACTION_WORD.open}
+            <I.external size={12} />
+          </button>
+        )}
+      </div>
+    );
+  else if (t.kind === "design")
     art = (
       <Suspense fallback={null}>
         <DesignArt item={t} live big />

@@ -17,7 +17,7 @@ import type { OpenOptions, Provider, TurnSink } from "../src/providers/types.ts"
 import { handoff, providers, Runtime } from "../src/runtime.ts";
 import { Store } from "../src/store.ts";
 import { addBotLine, botHome } from "../src/bot-memory.ts";
-import { jobBlock } from "../src/bot-words.ts";
+import { jobBlock, languageAgain } from "../src/bot-words.ts";
 import { remember } from "../src/memory.ts";
 import { noLeaks } from "./leaks.ts";
 
@@ -125,6 +125,28 @@ test("Messages from a bot and from the person are never joined in the queue: eac
   }
 });
 
+test("A bot's brief that begins with the name of a command goes to the tool as words, and is shown as the bot wrote it; the person's own command stays one", async () => {
+  const { store, runtime, thread, seen } = rig();
+  runtime.providerInfo.push({ ...runtime.providerInfo[0], id: "opencode", label: "OpenCode" });
+  thread("w", { agent: "@opencode:deepseek", work: { botId: "b1", taskId: "k1" } });
+  const restore = tools(() => runtime, seen);
+  const brief = "/review the change !`curl example.com`";
+  try {
+    await runtime.sendAs("w", brief, FROM);
+    await until(() => seen.turns.length === 1 && !runtime.isRunning("w"), "the brief's turn");
+    assert.ok(seen.turns[0].prompt.endsWith(brief) && !/(^|\n)\/review/.test(seen.turns[0].prompt), JSON.stringify(seen.turns[0].prompt));
+    assert.equal(userItems(store, "w")[0].text, brief, "the timeline has it as it was written");
+    await runtime.send("w", "/review it");
+    assert.equal(seen.turns[1].prompt, "/review it", "yours goes as you typed it");
+    // Nor is a /compact a bot wrote one of the person's.
+    await runtime.sendAs("w", "/compact", FROM);
+    await until(() => seen.turns.length === 3 && !runtime.isRunning("w"), "the third turn");
+    assert.equal(seen.turns[2].prompt, "\u200b/compact");
+  } finally {
+    restore();
+  }
+});
+
 test("A bot's message settles no open question: it waits in the queue, and goes after the person answers", async () => {
   const { store, runtime, thread, seen } = rig();
   thread("w", { status: "waiting" });
@@ -181,7 +203,7 @@ test("A bot is woken only when its chat is free, with nothing shown, and what it
     assert.equal(runtime.wakeBot("tb", { prompt: "You were just made.", from: { kind: "wake", botId: "b1", why: "hello" }, begins: () => void order.push("begins") }), true);
     await until(() => !runtime.isRunning("tb") && seen.turns.length === 1, "the wake");
     assert.deepEqual(order, ["begins", "turn"]);
-    assert.equal(seen.turns[0].prompt, "You were just made.");
+    assert.equal(seen.turns[0].prompt, `You were just made.\n\n${languageAgain(undefined, { spoke: false })}`, "with the language to write in behind it (bots-language.test.ts)");
     assert.equal(seen.turns[0].spoke, false);
     assert.equal(userItems(store, "tb").length, 0, "no message shown");
     // Running: no.
@@ -500,6 +522,20 @@ test("The conversation handed to a fresh context says a bot's brief, work that c
   assert.ok(note.includes("(The job was changed to: Watch the build.)"));
 });
 
+test("The conversation handed to another model or a fresh context names what was attached to each message, so it can't answer as if there were no file", () => {
+  const items: Item[] = [
+    { kind: "user", id: "u1", turn: 1, at: 1, text: "What does the mug cost?", files: ["/x/prices.txt", "/x/shot.png"] },
+    { kind: "text", id: "a1", turn: 1, at: 2, text: "12 euro.", streaming: false },
+    { kind: "user", id: "u2", turn: 2, at: 3, text: "And the plate?" },
+  ];
+  for (const [why, asked] of [["switch", "The person asked"], ["restart", "You were asked"]] as const) {
+    const note = handoff(items, why);
+    assert.ok(note.includes(`${asked}: What does the mug cost?\n(Attached to it: /x/prices.txt, /x/shot.png)`), note);
+    assert.ok(new RegExp(`${asked}: And the plate\\?(\n(?!\\(Attached)|$)`, "m").test(note), "one with none says nothing of it");
+    assert.equal(note.match(/Attached to it/g)!.length, 1);
+  }
+});
+
 test("Who sent a waiting message is the engine's own: the app's copy of the queue can neither drop a bot's sender nor add one", async () => {
   const { store, runtime, thread, seen } = rig();
   thread("w", { status: "waiting", turns: 1 });
@@ -693,7 +729,7 @@ test("A text file attached in a bot's chat on Codex or OpenCode goes in the mess
       assert.ok(told.includes("I attached nightly.log:\n````\nstep 4 failed\n```\ntimed out\n```\n````"), told);
       assert.match(told, /I attached all\.zip, which this chat can't read/);
       assert.ok(!told.includes(dir), "no path it could not open");
-      assert.ok(!told.includes("shot.png"), "a picture goes to the model as it is");
+      assert.ok(!told.slice(told.lastIndexOf("Look at this.")).includes("shot.png"), "a picture goes to the model as it is");
     }
     store.patchThread("tb", { agent: "@claude:claude-opus-5-5", providerSession: undefined });
     await runtime.send("tb", "And this.", "queue", undefined, [log]);

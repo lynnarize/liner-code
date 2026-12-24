@@ -24,6 +24,7 @@ import { DISMISS_LABEL, SEVERITY_LABEL, eventText, familyOf, fixingNow, lookText
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "../bridge";
 import { useEngine } from "../engine";
+import { tw } from "../lang.ts";
 import { I, ModelMark, StateMark } from "../icons";
 import { agentOf, modelLabel, toolMarkOf } from "../model";
 import { ModelPicker } from "../Models";
@@ -224,10 +225,13 @@ function Fold({ of, title, note, open, onToggle, children }: { /** The problem i
   );
 }
 
-/** How a fixed problem closed, from its last "fixed" event: "Fixed 2 days ago: the quick checks no longer find it." */
+/** The word a "fixed" event starts with, in the engine's English and in the window's language. */
+const FIXED_LEAD = "Fixed:";
+/** How a fixed problem closed, from its last "fixed" event: "Fixed 2 days ago: the quick checks no longer find it." The event is said whole in the window's language first, as what follows its first word is no sentence of its own. */
 function fixedWords(f: SecurityFinding) {
   const ev = [...f.activity].reverse().find((e) => e.kind === "fixed");
-  const how = ev ? eventText(ev).replace(/^Fixed:?\s*/i, "").replace(/\.$/, "") : f.fix?.state === "merged" ? "its fix was merged" : "";
+  const said = ev ? tw(eventText(ev)) : "";
+  const how = ev ? (said.startsWith(FIXED_LEAD) ? said.slice(FIXED_LEAD.length).trimStart() : said.replace(/^Fixed:?\s*/i, "")).replace(/\.$/, "") : f.fix?.state === "merged" ? "its fix was merged" : "";
   return `Fixed ${when(fixedAt(f))}${how ? `: ${how}` : ""}.`;
 }
 
@@ -653,7 +657,7 @@ export function FindingPanel({ finding: f, onClose, onPrev, onNext, place, proje
               <div className="lf-x-hist">
                 {[...f.activity].reverse().map((a, i) => {
                   const Icon = ACT_ICON[a.kind] ?? I.info;
-                  const text = eventText(a);
+                  const text = tw(eventText(a));
                   return (
                     <div key={i} className="lf-x-hrow" title={text}>
                       <Icon size={14} />

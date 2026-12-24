@@ -18,13 +18,13 @@ import { capWords } from "./bots/safety-words.ts";
 import { botLine, botWaits, liveBots, taskWords, type Stops } from "./bots/words.ts";
 import { groupLine, liveGroups } from "./bots/groups.ts";
 import type { ThereRow } from "./bots/server-page.ts";
-import { awayRange } from "./bots/wake-words.ts";
+import { awayRange, awaySaid } from "./bots/wake-words.ts";
 import { isUnread, needsYou as workNeedsYou, type InboxItem } from "./worklists-logic.ts";
 
 /** What of the engine's state the list is read from. */
 export type InboxState = { threads: readonly Thread[]; chats: readonly Thread[]; bots: readonly Bot[]; botTasks: readonly BotTask[]; botPlans: readonly BotPlan[]; botTalks: readonly BotTalk[]; botRoutines: readonly BotRoutine[]; botGroups: readonly BotGroup[]; /** The bots on your servers that ask you or wrote to you (bots/server-page.ts thereWaits): this Mac holds no chat of theirs to read it from. */ there?: readonly ThereRow[] };
 /** What else can wait: the open pull requests and issues as last read, their read marks, and the last time away with what the bots did in it. */
-export type InboxMore = { work?: readonly InboxItem[]; read?: Record<string, number>; away?: { view: AwayView; seen: boolean } };
+export type InboxMore = { work?: readonly InboxItem[]; read?: Record<string, number>; away?: { view: AwayView; seen: boolean; /** The chat that shows its card (bots/away-time.ts claim): the row opens that one, since no other has the card. */ chat?: string } };
 
 export type InboxTab = "all" | "needs" | "ready" | "bots" | "pr" | "issue";
 export type WaitRow = {
@@ -108,8 +108,8 @@ export function inboxRows(s: InboxState, more: InboxMore = {}, now = Date.now(),
     else if (chat.status !== "running" && chat.unread) rows.push(row);
   }
   if (more.away) {
-    const { view, seen } = more.away;
-    const botId = awayBot(view, s.bots);
+    const { view, seen, chat } = more.away;
+    const botId = (chat && s.bots.find((b) => b.threadId === chat && !b.retired)?.id) || awayBot(view, s.bots);
     if (botId) rows.push({ key: "away", kind: "away", tab: "bots", botId, threadId: s.bots.find((b) => b.id === botId)?.threadId, at: view.to, ...(seen ? { seen: true as const } : {}) });
   }
   for (const it of more.work ?? []) {
@@ -285,7 +285,7 @@ export function awayWords(v: AwayView): { title: string; when: string } {
   const last = v.rows.at(-1);
   const wakes = v.lanes.reduce((n, l) => n + l.runs.length, 0);
   const more = v.rows.length - 1;
-  const said = last ? `${last.text.replace(/[.\s]+$/, "")}${more > 0 ? `, and ${more} more` : ""}` : `your bots woke ${wakes} ${wakes === 1 ? "time" : "times"}`;
+  const said = last ? `${awaySaid(last).replace(/[.\s]+$/, "")}${more > 0 ? `, and ${more} more` : ""}` : `your bots woke ${wakes} ${wakes === 1 ? "time" : "times"}`;
   return { title: `While you were away: ${said}`, when: awayRange(v.from, v.to) };
 }
 
@@ -300,3 +300,11 @@ export const finishedWords = (t: Thread) => (t.stopped ? "stopped" : t.pr ? prLi
 
 /** Nothing waits, in one plain line. `tab`: the open one, empty since its last row was answered. */
 export const emptyWords = (tab: InboxTab) => (tab === "needs" ? "Nothing needs you." : tab === "ready" ? "Nothing is ready to land." : tab === "bots" ? "Nothing new from your bots." : "Nothing waits for you.");
+/** How the open pull requests and issues stand: `whole`, both lists are there from before; `asking`, they are being read, for the first time or because you pressed Look again; `failed`, the last read of one or both didn't go through, and why. */
+export type WorkRead = { whole: boolean; asking: boolean; failed?: { what: "both" | "pr" | "issue"; why: string } };
+/** What a tab with no row says. All holds the pull requests and issues too, so it says that nothing waits only once they were read, that they couldn't be if so, and meanwhile that they are asked for. */
+export function noneSays(tab: InboxTab, work: WorkRead): { state: "asking" | "failed" | "none"; words: string; why?: string } {
+  if (tab === "all" && work.asking && (!work.whole || work.failed)) return { state: "asking", words: "Asking for your pull requests and issues" };
+  if (tab === "all" && work.failed) return { state: "failed", words: work.failed.what === "both" ? "Your pull requests and issues couldn't be read." : work.failed.what === "pr" ? "Your pull requests couldn't be read." : "Your issues couldn't be read.", why: work.failed.why };
+  return { state: "none", words: emptyWords(tab) };
+}

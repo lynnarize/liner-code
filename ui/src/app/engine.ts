@@ -5,16 +5,19 @@
 */
 import { useEffect, useSyncExternalStore } from "react";
 import { isAwake, whenAsleep } from "./session-state";
-import { WAKE_RUNS_MAX } from "@contracts";
-import type { AddonInfo, AgentProfile, Bot, BotAsk, BotFolder, BotGroup, BotHold, BotPlan, BotRoutine, BotServer, BotsPause, BotTalk, BotTask, BotWait, Computer, EngineEvent, Item, LibraryItem, MoveState, Project, ProviderInfo, Routine, RoutineRun, RpcErrorCode, RpcMethod, RpcParams, RpcResult, ServerBot, ServerLink, ServerRun, Settings, SidebarGroup, SwarmSnapshot, Thread, ToolLimits, Updates, WakeRun } from "@contracts";
+import { NO_APPS, WAKE_RUNS_MAX } from "@contracts";
+import type { AddonInfo, AgentProfile, AppsStatus, Bot, BotAsk, BotFolder, BotGroup, BotHold, BotPlan, BotRoutine, BotServer, BotsPause, BotTalk, BotTask, BotWait, Computer, EngineEvent, Item, LibraryItem, MoveState, Project, ProviderInfo, Routine, RoutineRun, RpcErrorCode, RpcMethod, RpcParams, RpcResult, ServerBot, ServerLink, ServerRun, Settings, SidebarGroup, SwarmSnapshot, Thread, ToolLimits, Updates, WakeRun } from "@contracts";
 import { PLACE, placeBase } from "./place.ts";
 import { WAYS } from "./key-gate.ts";
+import { projectSaid } from "./no-project.ts";
+import { titled } from "./security-title.ts";
+import { tr } from "./lang.ts";
 import { setEngineUp } from "./bots/away-time.ts";
 
 declare global {
   interface Window {
     /** Set by the macOS shell: where the engine is and the token it expects. */
-    __LINER__?: { base?: string; token?: string; machine?: string; user?: string };
+    __LINER__?: { base?: string; token?: string; machine?: string; user?: string; language?: string };
   }
 }
 
@@ -55,6 +58,8 @@ export type EngineState = {
   botsPause?: BotsPause;
   botHolds: BotHold[];
   wakeRuns: WakeRun[];
+  /** The apps bots may use, through the person's own Composio account, and how that account stands (contracts/src/apps.ts). */
+  apps: AppsStatus;
   agents: AgentProfile[];
   providers: ProviderInfo[];
   settings: Settings;
@@ -135,6 +140,7 @@ let state: EngineState = {
   botWaits: [],
   botHolds: [],
   wakeRuns: [],
+  apps: NO_APPS,
   agents: [],
   providers: [],
   settings: { onboarded: true, claudeBilling: "plan", settleDays: 0, notify: true, guardDestructive: true, defaultAccess: "ask", worktrees: false, branchPrefix: "liner/", badge: true },
@@ -344,7 +350,7 @@ function apply(e: Numbered) {
       // Until then one has none, so opening it fetches it (loadItems). The teams held go too: useSwarm asks for one it holds
       // nothing for, and a team kept from before the gap would show as it was then.
       cursor.clear();
-      set({ items: kept, swarms: {}, connected: true, ready: true, version: s.version, home: s.home, projects: s.projects, threads: s.threads.filter((t) => !t.sideOf && !t.bot && !t.room && !t.seat), sides: s.threads.filter((t) => t.sideOf), chats: s.threads.filter((t) => (t.bot || t.room || t.seat) && !t.sideOf), bots: s.bots ?? [], botTasks: s.botTasks ?? [], botGroups: s.botGroups ?? [], botFolders: s.botFolders ?? [], botAsks: s.botAsks ?? [], botPlans: s.botPlans ?? [], botTalks: s.botTalks ?? [], botRoutines: s.botRoutines ?? [], botWaits: s.botWaits ?? [], wakeRuns: s.wakeRuns ?? [], botsPause: s.botsPause, botHolds: s.botHolds ?? [], agents: s.agents, providers: s.providers, settings: s.settings, keys: s.keys, groups: s.groups ?? [], routines: s.routines ?? [], runs: [...(s.runs ?? [])].sort((a, b) => b.at - a.at), ...(s.updates ? { updates: s.updates } : {}), limits: s.limits ?? [], addons: s.addons ?? [], addonsOff: s.addonsOff ?? false, server: s.server });
+      set({ items: kept, swarms: {}, connected: true, ready: true, version: s.version, home: s.home, projects: s.projects.map(named), threads: s.threads.filter((t) => !t.sideOf && !t.bot && !t.room && !t.seat).map(titled), sides: s.threads.filter((t) => t.sideOf), chats: s.threads.filter((t) => (t.bot || t.room || t.seat) && !t.sideOf), bots: s.bots ?? [], botTasks: s.botTasks ?? [], botGroups: s.botGroups ?? [], botFolders: s.botFolders ?? [], botAsks: s.botAsks ?? [], botPlans: s.botPlans ?? [], botTalks: s.botTalks ?? [], botRoutines: s.botRoutines ?? [], botWaits: s.botWaits ?? [], wakeRuns: s.wakeRuns ?? [], botsPause: s.botsPause, botHolds: s.botHolds ?? [], apps: s.apps ?? NO_APPS, agents: s.agents, providers: s.providers, settings: s.settings, keys: s.keys, groups: s.groups ?? [], routines: s.routines ?? [], runs: [...(s.runs ?? [])].sort((a, b) => b.at - a.at), ...(s.updates ? { updates: s.updates } : {}), limits: s.limits ?? [], addons: s.addons ?? [], addonsOff: s.addonsOff ?? false, server: s.server });
       // What's on screen at once; the rest after it, one at a time, newest first. One asked for that never came and that nobody shows waits until something shows it (`dropped`).
       for (const id of open) if (held.has(id)) void loadItems(id, true).catch(() => {});
       // A fetch still out from before the gap would land a read from then as current, with its old cursor, and the cursor
@@ -364,7 +370,7 @@ function apply(e: Numbered) {
       return;
     }
     case "project":
-      return set({ projects: upsert(state.projects, e.project) });
+      return set({ projects: upsert(state.projects, named(e.project)) });
     case "project.removed":
       return set({ projects: state.projects.filter((p) => p.id !== e.id), threads: state.threads.filter((t) => t.projectId !== e.id), sides: state.sides.filter((t) => t.projectId !== e.id), chats: state.chats.filter((t) => t.projectId !== e.id) });
     case "thread":
@@ -376,7 +382,7 @@ function apply(e: Numbered) {
       }
       // A bot's chat, a group's (it has `bot` too, its lead) and a member's seat in a group are never in the session list.
       if (e.thread.bot || e.thread.room || e.thread.seat) return set({ chats: upsert(state.chats, e.thread) });
-      return set({ threads: upsert(state.threads, e.thread) });
+      return set({ threads: upsert(state.threads, titled(e.thread)) });
     case "thread.removed": {
       gone.add(e.id);
       // A session deleted for good (or a side chat let go) goes, with its timeline; an archived one comes as "thread".
@@ -480,6 +486,9 @@ function apply(e: Numbered) {
       return set({ botsPause: e.pause ?? undefined });
     case "bots.holds":
       return set({ botHolds: e.holds });
+    // Who may use which app, and how connecting goes, whole each time.
+    case "apps":
+      return set({ apps: e.status });
     case "wake.run":
       // The engine keeps the newest WAKE_RUNS_MAX; so does the app, over a long run of a window.
       return set({ wakeRuns: upsert(state.wakeRuns, e.run).slice(-WAKE_RUNS_MAX) });
@@ -515,6 +524,17 @@ const MADE: { [M in RpcMethod]?: (r: RpcResult<M>) => (Thread | undefined)[] } =
   "security.targetFix": (r) => [r],
   "security.scan.start": (r) => [r.thread],
 };
+export { NO_PROJECT_SAID } from "./no-project.ts";
+/** A project, a security one too, by the name it has on screen. */
+export const named = <P extends { name: string }>(p: P): P => (projectSaid(p.name) === p.name ? p : { ...p, name: projectSaid(p.name) });
+/** The calls that answer with projects, whose names are shown. An older engine on a server may leave the list out, and a name never fails a call. */
+const NAMED: { [M in RpcMethod]?: (r: RpcResult<M>) => RpcResult<M> } = {
+  "project.add": named,
+  "project.scratch": named,
+  "design.all": (r) => (Array.isArray(r) ? r.map((x) => (x.project ? { ...x, project: named(x.project) } : x)) : r),
+  "security.projects": (r) => (Array.isArray(r) ? r.map(named) : r),
+  "security.overview": (r) => (Array.isArray(r.byProject) ? { ...r, byProject: r.byProject.map(named) } : r),
+};
 /**
   A session just made is here from the moment the call that made it answers. The engine says it by an event too, but sends its
   events in small batches, so the answer mostly comes first, and whoever opened the session from it opened one the window didn't
@@ -522,7 +542,7 @@ const MADE: { [M in RpcMethod]?: (r: RpcResult<M>) => (Thread | undefined)[] } =
 */
 function takeMade<M extends RpcMethod>(method: M, r: RpcResult<M>): RpcResult<M> {
   for (const t of MADE[method]?.(r) ?? []) if (t?.id && !gone.has(t.id) && !threadOf(state, t.id)) apply({ type: "thread", thread: t });
-  return r;
+  return (r && NAMED[method]?.(r)) ?? r;
 }
 
 /** Count `servers` and `server.move` events, so a list read that answers after one is known to be older. */
@@ -643,17 +663,22 @@ export function startEngine() {
 
 export class RpcError extends Error {
   readonly code?: RpcErrorCode;
-  constructor(message: string, code?: RpcErrorCode) {
+  /** The engine's own English, for code that goes by what it said; `message` is in the language on screen. */
+  readonly said: string;
+  constructor(message: string, code?: RpcErrorCode, said = message) {
     super(message);
     this.code = code;
+    this.said = said;
   }
 }
 /** The call never got an answer: the app's own Reconnecting pill says so already. */
 export class EngineAway extends RpcError {}
+/** What a failed call was told, in the engine's own English: code that goes by the words of a refusal reads this, never `message`, which is in the language on screen. */
+export const saidBy = (e: unknown): string => (e instanceof RpcError ? e.said : e instanceof Error ? e.message : String(e));
 
 export const rpc = <M extends RpcMethod>(method: M, params: RpcParams<M>): Promise<RpcResult<M>> => (guard && carriesWords(method) ? guard(method, params).then((p) => call(base(), method, p)) : call(base(), method, params)).then((r) => takeMade(method, r));
-/** The check for keys in front of every call that carries a person's words (key-gate.ts), set once as the app loads (VaultGate.tsx). */
-let guard: (<M extends RpcMethod>(method: M, params: RpcParams<M>) => Promise<RpcParams<M>>) | undefined;
+/** The check for keys in front of every call that carries a person's words (key-gate.ts), set once as the app loads (VaultGate.tsx). `away`: they go to another computer's engine. */
+let guard: (<M extends RpcMethod>(method: M, params: RpcParams<M>, away?: boolean) => Promise<RpcParams<M>>) | undefined;
 export const guardCalls = (fn: typeof guard) => void (guard = fn);
 /** The words of a message as they may go, asked about now rather than as they are sent: for one whose sending first takes something back. */
 export const wordsMayGo = async (id: string, text: string): Promise<string> => (guard ? (await guard("thread.send", { id, text })).text : text);
@@ -664,7 +689,7 @@ export const rpcMac = <M extends RpcMethod>(method: M, params: RpcParams<M>): Pr
 /** The place this page is for: "" for this Mac, or a server's id. */
 export const herePlace = PLACE;
 /** A call to the engine of one place, named at the call (New bot, on another computer), with the same look for keys in its words. */
-export const rpcAt = async <M extends RpcMethod>(place: string, method: M, params: RpcParams<M>): Promise<RpcResult<M>> => call(placeBase(macBase(), place), method, guard && carriesWords(method) ? await guard(method, params) : params);
+export const rpcAt = async <M extends RpcMethod>(place: string, method: M, params: RpcParams<M>): Promise<RpcResult<M>> => call(placeBase(macBase(), place), method, guard && carriesWords(method) ? await guard(method, params, place !== PLACE) : params);
 
 async function call<M extends RpcMethod>(at: string, method: M, params: RpcParams<M>): Promise<RpcResult<M>> {
   // The engine away, or an answer that isn't its own (401 is plain text): said in words, not "Failed to fetch".
@@ -682,7 +707,7 @@ async function call<M extends RpcMethod>(at: string, method: M, params: RpcParam
   } catch {
     throw new EngineAway("The engine isn't answering. Try again in a moment.");
   }
-  if (!body.ok) throw new RpcError(body.error ?? "Something went wrong.", body.code);
+  if (!body.ok) throw new RpcError(tr(body.error, "Error") ?? "Something went wrong.", body.code, body.error);
   return body.result as RpcResult<M>;
 }
 

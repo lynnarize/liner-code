@@ -6,16 +6,18 @@
   the sessions; the requests are asked of the engine when the menu opens, so they're current.
 */
 import { Menu, nativeImage, nativeTheme, Tray, type MenuItemConstructorOptions, type NativeImage } from "electron";
+import { askedFor, type Request } from "./asked";
 import { waitLine, type Left } from "./finish";
 
 type Session = { id: string; title: string };
 /**
   `running`: every session with a turn going, routines' included, which quitting would stop. `asking`: every session waiting on
-  you (routines', snoozed and settled ones too), whose turn a quit would stop if its request is still open.
+  you (routines', snoozed and settled ones too), whose turn a quit would stop if its request is still open. `keepAwake`: the one switch
+  for it, in Settings (settings.keepAwake), on unless it was turned off.
 */
-export type TrayStatus = { show: boolean; working: Session[]; needs: (Session & { waiting: boolean })[]; running?: number; asking?: string[] };
+export type TrayStatus = { keepAwake?: boolean; show: boolean; working: Session[]; needs: (Session & { waiting: boolean })[]; running?: number; asking?: string[] };
 type Ask = { kind: string; id: string; title?: string; state?: string; questions?: { question: string }[] };
-type Hooks = { open: (threadId?: string) => void; quit: () => void; quitNow: () => void; keepAwake?: () => boolean; toggleKeepAwake?: () => void; rpc: (method: string, params: Record<string, unknown>, ms?: number) => Promise<unknown> };
+type Hooks = { open: (threadId?: string) => void; quit: () => void; quitNow: () => void; rpc: (method: string, params: Record<string, unknown>, ms?: number) => Promise<unknown> };
 
 /**
   A 16-point template image, drawn at 2x: a ring, with a gap or a dot in it. Windows has no
@@ -67,6 +69,11 @@ export class StatusItem {
     this.set(this.status);
   }
 
+  /** The language changed: what stands beside the icon is said again. Its menu is made each time it opens. */
+  again() {
+    this.set(this.status);
+  }
+
   /** What the item shows: the sessions the quit waits for while it waits, the page's word otherwise. */
   private view() {
     if (!this.held) return this.status;
@@ -109,6 +116,11 @@ export class StatusItem {
     return this.status.running ?? this.status.working.length;
   }
 
+  /** Whether this computer is kept awake while agents work, as Settings has it. */
+  keepsAwake() {
+    return this.status.keepAwake !== false;
+  }
+
   /** The sessions waiting on you, as the page last said: quitting asks first for those whose request is still open (main.ts). */
   asking() {
     const a = this.status.asking;
@@ -141,11 +153,11 @@ export class StatusItem {
           if (a.kind === "approval") {
             items.push(
               {
-                label: `    Allow: ${short(a.title ?? "the request")}`,
+                label: `    Allow: ${short(askedFor(a as Request))}`,
                 click: () => void this.hooks.rpc("approval.answer", { threadId: n.id, itemId: a.id, allow: true }).catch(() => this.hooks.open(n.id)),
               },
               {
-                label: `    Deny: ${short(a.title ?? "the request")}`,
+                label: `    Deny: ${short(askedFor(a as Request))}`,
                 click: () => void this.hooks.rpc("approval.answer", { threadId: n.id, itemId: a.id, allow: false }).catch(() => this.hooks.open(n.id)),
               },
             );
@@ -173,9 +185,8 @@ export class StatusItem {
     // While it waits to quit, Open Liner Code calls that off (main.ts, show), and Quit now doesn't ask again.
     items.push(
       { type: "separator" },
-      ...(this.hooks.toggleKeepAwake
-        ? [{ label: "Keep awake while working", type: "checkbox" as const, checked: this.hooks.keepAwake?.() ?? true, click: () => this.hooks.toggleKeepAwake?.() }]
-        : []),
+      // Settings' own switch: the page hears of it and says so again (set), which holds the computer awake or lets it go (main.ts).
+      { label: "Keep awake while working", type: "checkbox", checked: this.keepsAwake(), click: () => void this.hooks.rpc("settings.save", { keepAwake: !this.keepsAwake() }).catch(() => {}) },
       { label: "Open Liner Code", click: () => this.hooks.open() },
       held ? { label: "Quit Now", click: () => this.hooks.quitNow() } : { label: "Quit Liner Code", click: () => this.hooks.quit() },
     );

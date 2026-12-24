@@ -116,6 +116,63 @@ test("Run now goes through the gate, behind the person's turn, and its caps stil
   }
 });
 
+test("Run now runs a routine that is off, which stays off, and says when a full plan holds that run back", async () => {
+  const r = await rig(async (_t, sink) => sink.text("Morning."));
+  try {
+    // As a role or an import brings one: off until the person turns it on.
+    const rt = await r.e.call<BotRoutine>("bots.addRoutine", { botId: r.bot.id, title: "Morning note", what: "Write me a note.", when: { kind: "daily", at: "07:00" }, on: false });
+    assert.notEqual((await r.e.call<WakeRun>("bots.runRoutine", { id: rt.id })).state, "skipped");
+    await ended(r.e, rt.id);
+    assert.deepEqual([runsOf(r.e, rt.id).map((x) => x.state), wakesSent(r.f).length], [["posted"], 1]);
+    assert.deepEqual([routineOf(r.e, rt.id).on, routineOf(r.e, rt.id).nextAt], [false, undefined]);
+    // Nothing looks at a routine that is off, so its run never waits for a reset: it says why it didn't go.
+    r.e.bots.wakes.readPlan = async () => ({ provider: "claude", label: "Claude Code", at: r.clock.now, windows: [{ label: "5-hour window", usedPercent: 95, resetsAt: r.clock.now + HOUR }] });
+    r.clock.now += 10 * MIN;
+    const held = await r.e.call<WakeRun>("bots.runRoutine", { id: rt.id });
+    assert.deepEqual([held.state, held.note], ["skipped", "Skipped: Claude Code's 5-hour window was at 95%."]);
+    // One Liner paused for its failures may be tried by hand too, and stays paused.
+    r.e.bots.wakes.readPlan = async () => undefined;
+    r.clock.now += 10 * MIN;
+    r.e.store.putRoutine({ ...routineOf(r.e, rt.id), stopped: { by: "failures", why: "No remote", at: r.clock.now } });
+    await r.e.call("bots.runRoutine", { id: rt.id });
+    await ended(r.e, rt.id);
+    assert.deepEqual([runsOf(r.e, rt.id).at(-1)!.state, routineOf(r.e, rt.id).stopped?.by], ["posted", "failures"]);
+  } finally {
+    r.f.restore();
+  }
+});
+
+test("Run now that fails three times on a routine that is off says why each time, and nothing says the routine stopped", async () => {
+  const r = await rig(async (_t, sink) => sink.error("The tool broke."));
+  try {
+    const rt = await r.e.call<BotRoutine>("bots.addRoutine", { botId: r.bot.id, title: "Morning note", what: "Write me a note.", when: { kind: "daily", at: "07:00" }, on: false });
+    for (let i = 0; i < 3; i++) (await r.e.call("bots.runRoutine", { id: rt.id }), await ended(r.e, rt.id));
+    assert.deepEqual(runsOf(r.e, rt.id).map((x) => [x.state, x.note]), Array(3).fill(["failed", "Its turn failed: The tool broke."]));
+    assert.deepEqual([routineOf(r.e, rt.id).on, routineOf(r.e, rt.id).stopped, r.notes], [false, undefined, []]);
+  } finally {
+    r.f.restore();
+  }
+});
+
+test("A once routine whose time has passed isn't turned on again without a new time", async () => {
+  const r = await rig(async (_t, sink) => sink.text("Done."));
+  try {
+    const rt = await addRoutine(r.e, r.bot.id, { when: { kind: "once", at: r.clock.now + MIN } });
+    await r.e.bots.wakes.tick((r.clock.now += 2 * MIN));
+    await ended(r.e, rt.id);
+    assert.equal(routineOf(r.e, rt.id).on, false);
+    await assert.rejects(r.e.call("bots.updateRoutine", { id: rt.id, on: true }), /Its time has passed\. Pick a new one first/);
+    assert.equal(routineOf(r.e, rt.id).on, false);
+    // Its words can still be changed, with the time it has.
+    assert.equal((await r.e.call<BotRoutine>("bots.updateRoutine", { id: rt.id, title: "Another name", when: routineOf(r.e, rt.id).when })).title, "Another name");
+    const at = r.clock.now + HOUR;
+    const on = await r.e.call<BotRoutine>("bots.updateRoutine", { id: rt.id, on: true, when: { kind: "once", at } });
+    assert.deepEqual([on.on, on.nextAt], [true, at]);
+  } finally {
+    r.f.restore();
+  }
+});
+
 test("Add on a bot's offer makes the routine as the card showed it, No declines it, and the bot hears each once with its next turn", async () => {
   const r = await rig(async (_t, sink) => sink.text("OK."));
   try {

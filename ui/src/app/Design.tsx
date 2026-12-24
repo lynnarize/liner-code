@@ -30,6 +30,7 @@ import { MOTION } from "./motion.ts";
 import { Over, PANE_PICK, PANE_TOOL, PaneButton, PaneFoot, PaneHead, PaneTool } from "./Pane";
 import * as os from "./os";
 import { SendBox } from "./Composer";
+import { LOCALE } from "./lang.ts";
 import "./design.css";
 
 type DesignItem = Extract<Item, { kind: "design" }>;
@@ -106,6 +107,7 @@ const SIZES: { id: DesignSize; label: string }[] = [
   { id: "tablet", label: "Tablet" },
   { id: "phone", label: "Phone" },
 ];
+const sizeWord = (id: DesignSize) => SIZES.find((x) => x.id === id)!.label.toLowerCase();
 /** Zoom steps on the canvas; Fit leaves them for the panel's width. */
 const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2];
 
@@ -164,7 +166,7 @@ const ago = (at: number) => {
   if (s < 60) return "just now";
   if (s < 3600) return `${Math.round(s / 60)} min ago`;
   if (s < 86400) return `${Math.round(s / 3600)} h ago`;
-  return new Date(at).toLocaleDateString();
+  return new Date(at).toLocaleDateString(LOCALE);
 };
 
 /* ---------- Opening a design, from the timeline or when an agent shows one ---------- */
@@ -549,7 +551,7 @@ function OlderDesigns({ thread, items, agentName, visible, canvas }: { thread: T
                     <Row
                       key={x.item.design}
                       title={x.item.title}
-                      note={`${x.versions.length === 1 ? "1 version" : `${x.versions.length} versions`} · ${x.item.size} · ${ago(x.item.at)}`}
+                      note={`${x.versions.length === 1 ? "1 version" : `${x.versions.length} versions`} · ${sizeWord(x.item.size)} · ${ago(x.item.at)}`}
                       end={ago(x.item.at)}
                       on={x.item.design === latest.design}
                       onPick={() => (setSel(x.item.design), setVersion("live"), close())}

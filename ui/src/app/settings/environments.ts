@@ -6,12 +6,14 @@
 */
 import type { Computer, ComputerFacts, EnvAgent, McpReach, SshHost, SshLink, SshProblem, SshRun, SshStepKey, Thread } from "../../../../contracts/src/index.ts";
 import { isAwake, type MarkState } from "../session-state.ts";
+import { point } from "../lang.ts";
+import { andList } from "../list-words.ts";
 
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 export const RUNNERS: Record<string, string> = { opencode: "OpenCode", claude: "Claude Code" };
 
 const GB = 2 ** 30;
-const gb = (n: number) => `${(n / GB).toFixed(n < 10 * GB ? 1 : 0)} GB`;
+const gb = (n: number) => `${point((n / GB).toFixed(n < 10 * GB ? 1 : 0))} GB`;
 /** "Debian GNU/Linux 13 (trixie)" as "Debian 13"; the platform where the computer said no more. */
 export const osName = (f: ComputerFacts) => (f.os || [f.platform, f.arch].filter(Boolean).join(" ")).replace(/ GNU\/Linux/, "").replace(/\s*\([^)]*\)\s*$/, "");
 /** What the computer is, in one line: its system, cores, free memory, how many agents it takes and the tools it fetched. */
@@ -19,7 +21,7 @@ export function factsLine(f: ComputerFacts | undefined) {
   if (!f) return "Nothing heard about it yet";
   // A computer on an older Liner Code may leave a fact out: its phrase is left out with it, never "undefined".
   const num = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
-  const tools = Array.isArray(f.runners) ? (f.runners.length ? f.runners.map((r) => RUNNERS[r] ?? r).join(" and ") : "no agent tools fetched yet") : "";
+  const tools = Array.isArray(f.runners) ? (f.runners.length ? andList(f.runners.map((r) => RUNNERS[r] ?? r)) : "no agent tools fetched yet") : "";
   return [f.os || f.platform ? osName(f) : "", num(f.cores) ? plural(f.cores, "core") : "", num(f.memoryFree) ? `${gb(f.memoryFree)} free` : "", num(f.maxAgents) ? `up to ${plural(f.maxAgents, "agent")} at once` : "", tools].filter(Boolean).join(" · ");
 }
 
@@ -62,7 +64,7 @@ export function serverState(link: SshLink["state"] | undefined): EnvState {
 */
 export function thisMacLine(bots: readonly string[], threads: readonly Pick<Thread, "remote" | "archived" | "bot" | "sideOf">[]) {
   const n = threads.filter((t) => !t.archived && !t.remote && !t.bot && !t.sideOf).length;
-  const who = bots.length > 3 ? `${bots.length} bots` : bots.length > 1 ? `${bots.slice(0, -1).join(", ")} and ${bots[bots.length - 1]}` : (bots[0] ?? "");
+  const who = bots.length > 3 ? `${bots.length} bots` : andList(bots);
   return ["Runs while it's open", who, n ? plural(n, "session") : ""].filter(Boolean).join(" · ");
 }
 

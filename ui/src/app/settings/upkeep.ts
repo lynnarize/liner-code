@@ -5,6 +5,8 @@
 */
 import type { CleanupItem, CleanupReport, CleanupRules, MachineLoad, Project, ToolUpdate } from "../../../../contracts/src/index.ts";
 import { sizeWords } from "../load-notice.ts";
+import { point, tr } from "../lang.ts";
+import { andList as and, orList } from "../list-words.ts";
 
 /** The rules that count days: what each starts at when you turn it on. */
 export const DAY_RULES = { idleDays: 14, settledDays: 7, picturesDays: 30, logsDays: 14 } as const;
@@ -66,7 +68,7 @@ export function stepDays(r: CleanupRules | undefined, k: DayRule, by: number): C
 
 /** "1.4 GB", "812 MB", "96 KB", "0 KB" for nothing. */
 export function bytesOf(n = 0) {
-  if (n >= 1e9) return `${(n / 1e9).toFixed(1)} GB`;
+  if (n >= 1e9) return `${point((n / 1e9).toFixed(1))} GB`;
   if (n >= 1e6) return `${Math.round(n / 1e6)} MB`;
   return `${Math.round(n / 1e3)} KB`;
 }
@@ -94,7 +96,7 @@ export function lastRunWords(last: CleanupReport | null | undefined, when: (at: 
 /** One line of What it freed: its dot's tone (removed green, kept grey, failed red), its name, why, and the size it freed. */
 export function freedLine(it: CleanupItem): { tone: "ok" | "off" | "bad"; name: string; why: string; size: string } {
   const tone = it.outcome === "removed" ? "ok" : it.outcome === "failed" ? "bad" : "off";
-  return { tone, name: it.name, why: it.why, size: it.outcome === "removed" && it.bytes > 0 ? bytesOf(it.bytes) : "—" };
+  return { tone, name: it.name, why: tr(it.why, "CleanupItem.why"), size: it.outcome === "removed" && it.bytes > 0 ? bytesOf(it.bytes) : "—" };
 }
 
 /** What a project's own choice means, in a line under it. `everywhere` says what the global rules do now. */
@@ -103,8 +105,7 @@ export function projectCleanNote(mode: Project["cleanup"], everywhere: CleanupRu
   if (mode === "own") return "Rules for this project alone, below.";
   const said = [ruleOn(everywhere, "merged") ? "merged" : "", ruleOn(everywhere, "deleted") ? "its session deleted" : "", ruleOn(everywhere, "idleDays") ? `not used for ${everywhere?.idleDays} days` : "", ruleOn(everywhere, "settledDays") ? `settled for ${everywhere?.settledDays} days` : "", ruleOn(everywhere, "unchanged") ? "no commits of its own" : ""].filter(Boolean);
   if (!said.length) return "Follows the rules in About and upkeep, where every worktree rule is off.";
-  const list = said.length > 1 ? `${said.slice(0, -1).join(", ")} or ${said[said.length - 1]}` : said[0];
-  return `Follows the rules in About and upkeep: ${list}.`;
+  return `Follows the rules in About and upkeep: ${orList(said)}.`;
 }
 
 /** The tools' row in About and upkeep: how many have an update, what it says under that, and whether Update all has anything to do. */
@@ -112,7 +113,6 @@ export function toolsRow(tools: ToolUpdate[]): { title: string; note: string; du
   const due = tools.filter((t) => t.state === "available" || t.state === "failed");
   const busy = tools.filter((t) => t.state === "updating" || t.state === "waiting");
   const named = (ts: ToolUpdate[]) => ts.map((t) => `${t.label} ${t.latest ?? t.current ?? ""}`.trim());
-  const and = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}` : (xs[0] ?? ""));
   if (!tools.length) return { title: "No agent tools to keep up to date", note: "They show here once the first look finds them.", due, marks: [] };
   if (busy.length && !due.length) return { title: `Updating ${and(busy.map((t) => t.label))}`, note: "A working session updates when it ends.", due, marks: busy };
   if (due.length) return { title: `${due.length} ${due.length === 1 ? "update" : "updates"} ready`, note: `${and(named(due))}. A working session updates when it ends.`, due, marks: due };
@@ -125,11 +125,11 @@ export function loadWords(load: MachineLoad | null | undefined, machine = "Mac")
   // Memory in the units a Mac is sold and its notice says it by (load-notice.ts): a 16 GB Mac read in thousands would show 17.2 GB.
   if (load.warn === "memory") return `Memory is short: ${sizeWords(load.memFreeBytes)} free of ${sizeWords(load.memTotalBytes)}. Agents and builds run slower until some frees up.`;
   if (load.warn === "disk") return `The disk is nearly full: ${bytesOf(load.diskFreeBytes)} free. Clean up now can free some.`;
-  return `This ${machine} is busy: a load of ${load.load1.toFixed(1)} on ${load.cpus} cores.`;
+  return `This ${machine} is busy: a load of ${point(load.load1.toFixed(1))} on ${load.cpus} cores.`;
 }
 
 /** A process's share of the processor and its memory, as What's running shows them. */
-export const cpuWords = (cpu: number) => `${cpu >= 10 ? Math.round(cpu) : cpu.toFixed(1)}%`;
+export const cpuWords = (cpu: number) => `${cpu >= 10 ? Math.round(cpu) : point(cpu.toFixed(1))}%`;
 
 /**
   The projects, newest work first: by the last time one of its sessions changed, else its last commit, else when it was

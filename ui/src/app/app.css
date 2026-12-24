@@ -190,6 +190,8 @@ html[data-action="ink"] {
      #2a2a2d and #2f2f32 beside #232326 in the dark. Mixed from the pill's white, the first was the ground's own grey. */
   --lc-pill-hover-on-ground: 4%;
   --lc-pill-current-on-ground: 8%;
+  /* The open row again where a list opens over the page, on a menu's colour. */
+  --lc-plate-on-float: var(--lc-plate-on-ground);
   /* Your message's bubble: a grey of its own (#f0f0f0 in the light look), apart from the white cards. */
   --lc-bubble: color-mix(in oklab, var(--l-ink) 6%, var(--lc-paper));
   /* The agent's answers, at 90% of the ink, so a long answer reads lighter than the chrome round it. */
@@ -297,6 +299,149 @@ html[data-action="ink"] {
   --lc-menu-hl: color-mix(in oklab, var(--l-ink) 6.5%, transparent);
   --lc-icon: color-mix(in oklab, var(--l-ink) 50%, var(--lc-float));
   --lc-icon-faint: color-mix(in oklab, var(--l-ink) 48%, var(--lc-float));
+}
+/*
+  The canvases (canvas.ts, Settings › Appearance; the owner, 2026-12-23): other colours for the left tab, the sheet and the boxes
+  on it. The look's first canvas is everything above and sets nothing here. On the page's root alone, since parts inside it name a
+  look of their own (a theme's chip), and with the look beside it, since both have an "all". One of your own themes takes the
+  attribute off (look.ts), and the see-through window's firmer inks, further down, stand over these.
+  In the dark each step over the sheet is written out: a share of the ink over pure black is nearly black, so a card, a menu and
+  the picked row went under. Each stands as far over a card as it does in Dark grey (by contrast: your bubble 1.1, a menu 1.11, a
+  picked thing 1.13, a control in a menu 1.25), and the washes and lines, which are white at a share, are raised to show on black
+  as they do there. The words are softer on black, bluer on Midnight and browner on Warm, 11 to 12.6:1 on the sheet; every grey
+  that carries words is 4.5:1 or more on the tab, the sheet, a card and a menu (engine/test/canvas-colours.test.ts).
+*/
+html[data-canvas="black"][data-theme="dark"] {
+  --l-bg: #151517;
+  --l-surface: #000000;
+  --l-raised: #2b2b2f;
+  --l-ink: #c2c2c6;
+  --l-ink-2: #9e9ea3;
+  --l-ink-3: #8f8f94;
+  --l-ink-4: var(--l-ink-3);
+  --l-ink-5: #5c5c61;
+  --l-line: rgba(255, 255, 255, 0.095);
+  --l-line-2: rgba(255, 255, 255, 0.15);
+  --l-line-strong: rgba(255, 255, 255, 0.23);
+  --l-wash: rgba(255, 255, 255, 0.075);
+  --l-wash-2: rgba(255, 255, 255, 0.115);
+  --l-wash-3: rgba(255, 255, 255, 0.155);
+  --lc-well: #1f1f22;
+  --lc-card: #1f1f22;
+  --lc-bubble: #27272a;
+  --lc-float: #28282b;
+  --lc-plate: #29292c;
+  --lc-g4: #303033;
+  --lc-ctl: oklch(0.29 0.004 265);
+  --lc-ctl-hover: oklch(0.34 0.004 265);
+}
+/* Here alone the tab is a step up from the sheet, so in it the washes keep Dark grey's shares, or a row under the pointer looked like the open one. */
+html[data-canvas="black"][data-theme="dark"] .lc-side {
+  --l-wash: rgba(255, 255, 255, 0.05);
+  --l-wash-2: rgba(255, 255, 255, 0.085);
+  --l-wash-3: rgba(255, 255, 255, 0.13);
+}
+html[data-canvas="all"][data-theme="dark"] {
+  --l-bg: #000000;
+  --l-surface: #000000;
+  --l-raised: #232326;
+  --l-ink: #c2c2c6;
+  --l-ink-2: #9e9ea3;
+  --l-ink-3: #88888d;
+  --l-ink-4: var(--l-ink-3);
+  --l-ink-5: #56565b;
+  --l-line: rgba(255, 255, 255, 0.1);
+  --l-line-2: rgba(255, 255, 255, 0.15);
+  --l-line-strong: rgba(255, 255, 255, 0.23);
+  --l-wash: rgba(255, 255, 255, 0.085);
+  --l-wash-2: rgba(255, 255, 255, 0.125);
+  --l-wash-3: rgba(255, 255, 255, 0.165);
+  --lc-well: #141416;
+  --lc-card: #141416;
+  --lc-bubble: #1e1e20;
+  --lc-float: #1f1f21;
+  --lc-plate: #202022;
+  --lc-g4: #28282a;
+  --lc-plate-on-ground: 29%;
+  --lc-pill-hover-on-ground: 31%;
+  --lc-pill-current-on-ground: 33.5%;
+  --lc-plate-on-float: 14%;
+  --lc-pill-ring: rgba(255, 255, 255, 0.16);
+  --lc-ctl: oklch(0.27 0.004 265);
+  --lc-ctl-hover: oklch(0.32 0.004 265);
+}
+html[data-canvas="night"][data-theme="dark"] {
+  --l-bg: #090d18;
+  --l-surface: #0e1422;
+  --l-raised: #232c40;
+  --l-ink: #c6cbd6;
+  --l-ink-2: #a2a8b5;
+  --l-ink-3: #8d94a3;
+  --l-ink-4: var(--l-ink-3);
+  --l-ink-5: #586073;
+  --l-line: rgba(255, 255, 255, 0.075);
+  --l-line-2: rgba(255, 255, 255, 0.125);
+  --l-line-strong: rgba(255, 255, 255, 0.21);
+  --l-wash: rgba(255, 255, 255, 0.062);
+  --l-wash-2: rgba(255, 255, 255, 0.098);
+  --l-wash-3: rgba(255, 255, 255, 0.14);
+  --lc-well: #182033;
+  --lc-card: #182033;
+  --lc-bubble: #1f283b;
+  --lc-float: #20293c;
+  --lc-plate: #212a3d;
+  --lc-g4: #283145;
+  --lc-plate-on-ground: 15%;
+  --lc-pill-hover-on-ground: 17%;
+  --lc-pill-current-on-ground: 20.5%;
+  --lc-icon-faint: color-mix(in oklab, var(--l-ink) 49%, var(--lc-float));
+  --lc-ctl: oklch(0.31 0.035 265);
+  --lc-ctl-hover: oklch(0.36 0.035 265);
+}
+/* What is a share of a colour over the sheet itself, raised for black as the washes are: a diff's lines, and a bot's bubbles, white at a share set on its chat. */
+html:is([data-canvas="black"], [data-canvas="all"])[data-theme="dark"] {
+  --lc-add: color-mix(in oklab, var(--l-ok) 16%, transparent);
+  --lc-del: color-mix(in oklab, var(--l-danger) 14%, transparent);
+  /* The ink is softer here, so an icon in a menu takes a little more of it to stay at 3:1. */
+  --lc-icon: color-mix(in oklab, var(--l-ink) 53%, var(--lc-float));
+  --lc-icon-faint: color-mix(in oklab, var(--l-ink) 51%, var(--lc-float));
+}
+html:is([data-canvas="black"], [data-canvas="all"])[data-theme="dark"] .lc-botchat {
+  --lc-bot-b1: rgba(255, 255, 255, 0.13);
+}
+html:is([data-canvas="black"], [data-canvas="all"])[data-theme="dark"] .lc-onebot {
+  --lc-bot-b1: rgba(255, 255, 255, 0.11);
+}
+/* In the light a card and a menu are still white, or cream on Warm. White on white is parted by the 0.5px rings alone. */
+html[data-canvas="tab"][data-theme="light"] {
+  --l-bg: #ffffff;
+  --l-surface: #f5f5f6;
+}
+html[data-canvas="all"][data-theme="light"] {
+  --l-bg: #ffffff;
+  --l-surface: #ffffff;
+}
+html[data-canvas="warm"][data-theme="light"] {
+  --l-bg: #f3eee4;
+  --l-surface: #fcf9f2;
+  --l-raised: #fffdf8;
+  --l-ink: #36342f;
+  --l-ink-2: #59554c;
+  --l-ink-3: #716c61;
+  --l-ink-4: var(--l-ink-3);
+  --l-ink-5: #a39c8d;
+  --l-line: rgba(58, 48, 24, 0.1);
+  --l-line-2: rgba(58, 48, 24, 0.155);
+  --l-line-strong: rgba(58, 48, 24, 0.22);
+  --l-wash: rgba(58, 48, 24, 0.04);
+  --l-wash-2: rgba(58, 48, 24, 0.08);
+  --l-wash-3: rgba(58, 48, 24, 0.115);
+  /* A shade deeper than on the grey, since the tab is: they read as they do there. */
+  --l-ok: oklch(0.505 0.15 152);
+  --l-warn: oklch(0.565 0.14 66);
+  --l-danger: oklch(0.54 0.2 24);
+  --lc-pill: #fffdf8;
+  --lc-pill-ring: rgba(58, 48, 24, 0.155);
 }
 /*
   Everything Liner floats (popovers, menus, ⌘K, toasts, tooltips' panels) is a solid float
@@ -599,6 +744,10 @@ html[data-native="mac"] .lc-app {
   border-radius: inherit;
   pointer-events: none;
   animation: lc-bg-in 700ms var(--l-ease-out) backwards;
+}
+/* The one that was there as the page before this one showed doesn't come in again (motion.ts samePicture). */
+.lc-bg[data-still] {
+  animation: none;
 }
 @keyframes lc-bg-in {
   from {
@@ -3314,9 +3463,10 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
     transform: translateY(2px);
   }
 }
-/* Streamed words: Liner UI's chunk comes into focus over 620ms from a blur (ai-kit.css); in the app's chats it only fades, quickly. */
+/* Streamed words: Liner UI's chunk comes into focus over 620ms from a blur (ai-kit.css); in the app's chats it only fades, quickly.
+   Not held once it has ended ("both"): a word whose fade is held keeps a layer of its own, hundreds of them by the end of a long reply. */
 .l-scope .l-chunk {
-  animation: lc-chunk-in 180ms ease-out both;
+  animation: lc-chunk-in 180ms ease-out backwards;
 }
 @keyframes lc-chunk-in {
   from {
@@ -7523,7 +7673,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
 }
 
 /* ---------- Boot and offline ---------- */
-/* The name on the window's exact centre, where Setup's intro picks it up. */
+/* The name on the window's exact centre. */
 .lc-boot {
   position: relative;
   display: grid;
@@ -7545,15 +7695,11 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
   animation: none;
 }
 /*
-  The mark under the name, where the shell's own boot page (desktop/src/main.ts, bootPage) draws it
-  too, so it doesn't jump when this page takes over. It comes in once: the L rises into place, then
-  its blue stroke drops in beside it. Then the stroke breathes until the app opens. The colours are
-  the app icon's (desktop/AppIcon.icon/icon.json). In the Electron shell the boot page already
-  brought it in, so here it only breathes.
+  The mark under the name, Bend in its own blue in both looks, where the shell's own boot page (desktop/src/main.ts, bootPage)
+  draws it too, so it doesn't jump when this page takes over. It comes in once, with a short fade and rise, and then its far
+  arm breathes softly until the app opens. In the Electron shell the boot page already brought it in, so here it only breathes.
 */
 .lc-boot-mark {
-  --lc-mark-ink: #0a0b0d;
-  --lc-mark-blue: #0055ff;
   position: absolute;
   top: calc(50% + 24px);
   left: 50%;
@@ -7561,46 +7707,44 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
   height: 30px;
   translate: -50% 0;
   overflow: visible;
+  animation: lc-mark-rise 420ms var(--lc-ease-settle) backwards;
 }
-html[data-theme="dark"] .lc-boot-mark {
-  --lc-mark-ink: rgb(240 245 255 / 0.92);
-  --lc-mark-blue: #2e77ff;
+.lc-boot-far {
+  animation: lc-mark-breathe 1.8s ease-in-out 420ms infinite alternate;
 }
-.lc-boot-l {
-  fill: var(--lc-mark-ink);
-  animation: lc-mark-rise 640ms var(--l-ease-enter) backwards;
-}
-.lc-boot-bar {
-  fill: var(--lc-mark-blue);
-  fill-opacity: 0.84;
-  animation:
-    lc-mark-drop 640ms var(--l-ease-enter) 140ms backwards,
-    lc-mark-breathe 1.8s ease-in-out 800ms infinite alternate;
-}
-html[data-shell="electron"] .lc-boot-l,
-.lc-boot-mark[data-still] .lc-boot-l {
+html[data-shell="electron"] .lc-boot-mark,
+.lc-boot-mark[data-still] {
   animation: none;
 }
-html[data-shell="electron"] .lc-boot-bar,
-.lc-boot-mark[data-still] .lc-boot-bar {
-  animation: lc-mark-breathe 1.8s ease-in-out infinite alternate;
+html[data-shell="electron"] .lc-boot-far,
+.lc-boot-mark[data-still] .lc-boot-far {
+  animation-delay: 0s;
 }
 @keyframes lc-mark-rise {
   from {
     opacity: 0;
-    transform: translateY(10px);
-  }
-}
-@keyframes lc-mark-drop {
-  from {
-    opacity: 0;
-    transform: translateY(-12px);
+    transform: translateY(8px);
   }
 }
 @keyframes lc-mark-breathe {
   to {
-    fill-opacity: 0.4;
+    fill-opacity: 0.45;
   }
+}
+/*
+  The first-time setup's cover (Setup.tsx), before its mark is there: the gradient alone, the same one the shell's boot page and the
+  page's first frame (html[data-first], ui/index.html) show on the very first launch, so the window is the cover from the start.
+*/
+:root {
+  --lc-cover: radial-gradient(130% 150% at 100% 0%, #cfe3ff 0%, #81b4ff 20%, #2b82ff 42%, #0067ff 58%, #0050d8 78%, #002f9c 100%);
+}
+html[data-first] body,
+:root .lc-boot[data-cover] {
+  /* Over a see-through window's ground too (html[data-bg="desktop"], above): the cover is a cover. */
+  background: var(--lc-cover);
+}
+html[data-first] body {
+  height: 100vh;
 }
 .lc-offline {
   position: fixed;
@@ -7658,8 +7802,8 @@ html[data-shell="electron"] .lc-boot-bar,
   .lc-st-side,
   .lc-st-col,
   .lc-boot-wm,
-  .lc-boot-l,
-  .lc-boot-bar {
+  .lc-boot-mark,
+  .lc-boot-far {
     animation: none !important;
   }
 }
@@ -9772,7 +9916,7 @@ html[data-bg] .lc-session .lc-body > .lc-panel {
 }
 /* Over the page a list stands on a menu's colour instead. */
 .lc-list[data-as="pop"] > .lc-sb {
-  --lc-plate: color-mix(in oklab, var(--l-ink) var(--lc-plate-on-ground), var(--lc-float));
+  --lc-plate: color-mix(in oklab, var(--l-ink) var(--lc-plate-on-float), var(--lc-float));
 }
 /* On a lit row, the open one or the one under the pointer, the small grey is 3.9:1 and 4.3:1 in the light look: its second line
    steps up to the second ink. Bots' rows too: their measures are in bots/bot-list.css, their inks here. */
@@ -10580,19 +10724,12 @@ body.l-root.l-scope :is(.lc-pane-btn, .lc-notice-stop, .lc-crs-stop, .lc-jump):a
     animation-timing-function: linear !important;
     animation-delay: 0ms !important;
   }
-  .l-root.l-scope .lc-st-pop:not([data-closing]) .lc-st-sheet {
-    animation-name: lc-fade !important;
-    animation-duration: var(--lc-reduced) !important;
-    animation-timing-function: linear !important;
+  .l-root.l-scope .lc-st-pop {
+    transition-property: background-color !important;
+    transition-duration: var(--lc-reduced) !important;
+    transition-timing-function: linear !important;
   }
-  .l-root.l-scope .lc-st-pop:not([data-closing]) {
-    animation-name: lc-st-dim !important;
-    animation-duration: var(--lc-reduced) !important;
-    animation-timing-function: linear !important;
-  }
-  .l-root.l-scope .lc-sheet[open][data-closing] .lc-sheet-frame,
-  .l-root.l-scope .lc-st-pop[data-closing],
-  .l-root.l-scope .lc-st-pop[data-closing] .lc-st-sheet {
+  .l-root.l-scope .lc-sheet[open][data-closing] .lc-sheet-frame {
     animation-duration: var(--lc-reduced) !important;
     animation-timing-function: linear !important;
   }
@@ -10608,6 +10745,7 @@ body.l-root.l-scope :is(.lc-pane-btn, .lc-notice-stop, .lc-crs-stop, .lc-jump):a
   .l-root.l-scope .lc-mention,
   .l-root.l-scope .lc-jump,
   .l-root.l-scope .lc-find,
+  .l-root.l-scope .lc-st-sheet,
   .l-root.l-scope .lc-pin > .lc-dcard {
     transform: none !important;
     transition-property: opacity !important;

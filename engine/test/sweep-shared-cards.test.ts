@@ -128,3 +128,12 @@ test("Compare's columns are the pane frame, flush, with Keep this one in ink", (
   assert.ok(!c.includes("<dl"), "Compare's stats are still a table");
   assert.equal(value(blocks(sheet("surfaces.css"), ".lc-cmp-col")[0], "box-shadow"), undefined, "a column is still a card");
 });
+
+test("The map of computers in Settings lays out its own columns only, so Compare's keep their shape once Settings was open", () => {
+  for (const [, rule] of sheet("settings/computers.css").matchAll(/^([^\n{}]*\.lc-cmp-col\b[^\n{}]*)\{/gm)) assert.match(rule, /^\.lc-cmp-canvas > /, `${rule.trim()} reaches Compare's columns too`);
+});
+
+test("The limit card says how long until the reset in days and hours, not in hundreds of minutes", () => {
+  assert.match(src("Timeline.tsx"), /It resets \$\{clock\(it\.until\)\} \(in \$\{until\(it\.until - now\)\}\)/);
+  assert.match(src("ui.tsx"), /export const until = [\s\S]{0,260}return d \? `\$\{d\}d \$\{h\}h` : h \? `\$\{h\}h \$\{m % 60\}m` : `\$\{m\}m`;/);
+});

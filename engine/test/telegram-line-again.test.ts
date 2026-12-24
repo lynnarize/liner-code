@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CustomerTry, Item, TelegramSetup } from "../../contracts/src/index.ts";
 import { Store } from "../src/store.ts";
-import type { KeptChat } from "../src/telegram/customers.ts";
+import { Customers, type KeptChat } from "../src/telegram/customers.ts";
 import { QUIET_MS } from "../src/telegram/link.ts";
 import { MAY_HAVE } from "../src/telegram/phone.ts";
 import { codeOf, fakeToken, filesIn, plain, rig, type Rig, tick, until } from "./telegram-line-rig.ts";
@@ -551,6 +551,67 @@ test("Words that are taken back leave the older messages on the phone too, and D
     r.tg.remove({ from: "Rina", message: first.message_id });
     await until(() => !r.phone().some((m) => m.text!.includes("SECRET-ONE")), "gone from the phone, seven asks later");
   }));
+
+test("Words a customer changed and then took back leave every file and the phone in each form they had, also where a later message of theirs quotes them", () =>
+  run(async (r) => {
+    const b = await r.connected();
+    const nik = ["3273011234560001", "3273011234560002"];
+    r.tg.say({ from: "Dimas", text: "Halo, 3273011234560009" });
+    await onPhone(r, b.id, "Dimas");
+    r.tg.say({ from: "Rina", text: `NIK saya ${nik[0]}` });
+    await onPhone(r, b.id, "Rina");
+    const first = kept(r, b.id, "Rina").lines[0].mid!;
+    for (const text of [`NIK saya ${nik[1]}`, "NIK-nya nanti ya"]) {
+      r.tg.edit({ from: "Rina", text, message: first });
+      await r.card(b.id, (x) => x.name === "Rina" && x.said === text && x.state === "waiting", text);
+      await quiet();
+    }
+    r.tg.say({ from: "Rina", text: "yang ini salah", extra: { reply_to_message: { message_id: first, date: 1, chat: { id: r.tg.person("Rina").id, type: "private" }, from: r.tg.person("Rina"), text: `NIK saya ${nik[0]}` } } });
+    await r.card(b.id, (x) => x.name === "Rina" && Boolean(x.about) && x.state === "waiting");
+    await quiet();
+    const holds = () => [...filesIn(r.home).filter((f) => nik.some((n) => f.text.includes(n))).map((f) => f.path), ...r.phone().filter((m) => nik.some((n) => m.text?.includes(n))).map((m) => m.text)];
+    assert.ok(holds().length > 2);
+    r.tg.remove({ from: "Rina", message: first });
+    await until(() => (r.store.flush(), r.store.flush(), holds().length === 0), "none of it is left");
+    const last = r.cards(b.id).filter((x) => x.name === "Rina").at(-1)!;
+    assert.deepEqual([last.said, last.about], ["yang ini salah", undefined]);
+    assert.ok(r.cards(b.id).find((x) => x.name === "Dimas")!.said.includes("3273011234560009"), "another customer's stay");
+  }));
+
+test("When a customer takes one message back, another of theirs under the same post still says what it replies to, on the card, on the phone and to the writing", () =>
+  run(async (r) => {
+    const b = await r.connected();
+    const post = { message_id: 900, date: 1, chat: { id: r.tg.owner.id, type: "private" }, from: r.tg.owner, caption: "Tas kanvas coklat", photo: [{}] };
+    const first = r.tg.say({ from: "Rina", text: "Tas kanvas coklat ini ready kak?", extra: { reply_to_message: post } }).message_id;
+    await r.card(b.id);
+    r.tg.say({ from: "Rina", text: "berapa ongkirnya?", extra: { reply_to_message: post } });
+    await r.card(b.id, (x) => x.said.includes("ongkir") && x.state === "waiting");
+    r.tg.remove({ from: "Rina", message: first });
+    const a = await r.card(b.id, (x) => x.said === "berapa ongkirnya?" && x.state === "waiting", "without the first");
+    const about = [{ text: "Tas kanvas coklat", media: "photo" }];
+    assert.deepEqual(a.about, about);
+    await until(() => r.phone().some((m) => m.text!.startsWith("Rina\nReplying to: Tas kanvas coklat\nberapa ongkirnya?\n")), "the phone says so");
+    r.asked.length = 0;
+    await r.press(b.id, a, { do: "again" });
+    await until(() => r.asked.length === 1, "written again");
+    assert.deepEqual(r.asked[0].said.map((x) => [x.text, x.about]), [["berapa ongkirnya?", { ...about[0], ours: true }]]);
+  }));
+
+test("What was passed on to an owner's chat is known by its number there only to that owner and that bot, and a change made once more keeps it", () => {
+  const home = mkdtempSync(join(tmpdir(), "lc-telegram-there-"));
+  const all = new Customers(home, "bot_1");
+  const chat = (tg: number): KeptChat => ({ id: `b${tg}`, way: "bot", tg, bot: 1, of: 7, name: "Rina", open: ["m5"], lines: [{ id: "m5", mid: 5, at: 1, by: "customer", text: "", media: "voice message", passed: true, there: 40 + tg }, { id: "m6", mid: 6, at: 2, by: "customer", text: "ini?", about: { media: "voice message", to: 5 } }] });
+  all.put(chat(1));
+  all.put(chat(2));
+  assert.deepEqual([all.byPassed(41), all.byPassed(42), all.byPassed(43)], [{ id: "b1", line: "m5" }, { id: "b2", line: "m5" }, undefined]);
+  assert.deepEqual(all.chat("b1").lines[1].about, { media: "voice message" }, "the app isn't told where it is kept");
+  all.renumber(1, 8);
+  assert.equal(all.byPassed(41), undefined, "another owner's chat counts anew");
+  all.put(chat(1));
+  all.renumber(2);
+  const [voice, next] = all.get("b1")!.lines;
+  assert.deepEqual([all.byPassed(41), voice.there, voice.mid, next.about?.to, next.about?.media], [undefined, undefined, undefined, undefined, "voice message"], "and so does another bot");
+});
 
 test("When Telegram takes no message to the owner's chat it is tried a few times and the bot's page says so, until one gets there or they press Start", () =>
   run(async (r) => {

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Bot, BotTask, Item, ProviderInfo, Settings, Thread } from "../../contracts/src/index.ts";
 import { firstRunRow, firstTool, wakeTools, wakeWords } from "../../ui/src/app/bots/first-run.ts";
-import { answersFrom, answersOf, askButtons, firstAnswers, firstPage, foldersAfter, foldersWith, goneNote, leavePage, letterOf, partialOf, pickedOf, pressOn, profileTasks, questionRows, SKIP_PAGE, SKIPPED, whoLine, workGroups, workHead, workLine, writeOn } from "../../ui/src/app/bots/page-words.ts";
+import { answerFailed, answersFrom, answersOf, askButtons, columnAfter, firstAnswers, firstPage, foldersAfter, foldersWith, goneNote, leavePage, letterOf, madeNames, partialOf, pickedOf, pressOn, profileTasks, questionRows, SKIP_PAGE, SKIPPED, whoLine, workGroups, workHead, workLine, writeOn } from "../../ui/src/app/bots/page-words.ts";
 import { botLine, botState } from "../../ui/src/app/bots/words.ts";
 
 const ui = (f: string) => readFileSync(new URL(`../../ui/src/app/${f}`, import.meta.url), "utf8");
@@ -187,9 +187,9 @@ test("Only a press starts a hello: the page has one call for it, and New bot and
   assert.equal(ui("bots/MainSetup.tsx").match(/rpc\("bots\.create"/g)?.length, 1);
 });
 
-test("One × closes the profile, and the button that opens it is there only while it is closed", () => {
+test("One × closes the profile, and the button that opens it is there only while the profile isn't to be seen", () => {
   const chat = ui("bots/BotChat.tsx");
-  assert.match(chat, /\{!pageOpen && \(\s*<button type="button" className="lc-ib l-focus" aria-label=\{`Show \$\{bot\.name\}'s profile`\}/);
+  assert.match(chat, /\{\(!pageOpen \|\| talk\) && \(\s*<button type="button" className="lc-ib l-focus" aria-label=\{`Show \$\{bot\.name\}'s profile`\}/);
   assert.equal(ui("bots/BotPage.tsx").match(/<I\.close /g)?.length, 1);
   // The settings draw a × only for a panel that has none of its own, which this one has.
   assert.match(ui("bots/BotPage.tsx"), /<BotSettings bot=\{bot\} onBack=\{\(\) => onSettings\(false\)\} \/>/);
@@ -212,6 +212,45 @@ test("Work whose model can't run says which one it was and that the other may be
   assert.deepEqual(workLine(task({ state: "line", ask }), undefined), { text: "Waits for your OK: its model can’t run now", tone: "warn" });
 });
 
+test("With what two bots said open beside a chat, its name, Show its profile and Settings each show what they are for", () => {
+  const talk = { talk: true, page: true };
+  assert.deepEqual(columnAfter("settings", talk), { page: true, settings: true });
+  assert.deepEqual(columnAfter("profile", talk), { page: true, settings: false });
+  assert.deepEqual(columnAfter("name", talk), { page: true, settings: false }, "the profile under the talk was shut without being seen");
+  assert.deepEqual(columnAfter("name", { talk: true, page: false }), { page: true, settings: false });
+  // With no talk the name shows the profile and shuts it again.
+  assert.deepEqual([columnAfter("name", { talk: false, page: true }).page, columnAfter("name", { talk: false, page: false }).page], [false, true]);
+  const chat = ui("bots/BotChat.tsx");
+  for (const press of ['onClick={() => beside("name")}', 'onClick={() => beside("profile")}', 'onSettings={() => beside("settings")}']) assert.ok(chat.includes(press), press);
+  assert.match(chat, /\{\(!pageOpen \|\| talk\) && \(\s*<button [^\n]*title="Show its profile"/);
+  // The talk goes, and the focus with it to what takes its place, not back to the line in the chat.
+  const beside = chat.slice(chat.indexOf("const beside = "), chat.indexOf("const seeCustomer"));
+  assert.match(beside, /openTalk\(null, false\);\s*setSettings\(to\.settings\);\s*setPageOpen\(to\.page\);/);
+  assert.match(chat, /const seeCustomer = useSteady\(\(id: string\) => \(openTalk\(null, false\), /);
+  assert.match(chat, /onBotPart\(bot\.id, \(\) => \(openTalk\(null, false\), /);
+  assert.match(ui("bots/Chain.tsx"), /if \(!next && back && was\?\.from\?\.isConnected\)/);
+});
+
+test("An answer that didn't go says why when the engine turned it down or a key held it, and only that it didn't go when nobody answered", () => {
+  assert.equal(answerFailed(new Error("Keel is paused. Turn it on on its page to write to it."), true), "Keel is paused. Turn it on on its page to write to it.");
+  assert.equal(answerFailed(new Error("The engine isn't answering. Try again in a moment."), false), "Your answer didn’t go through");
+  assert.equal(answerFailed("odd", true), "Your answer didn’t go through");
+  const cards = ui("bots/BotCards.tsx");
+  assert.match(cards, /answerFailed\(e, e instanceof NotSent \|\| \(e instanceof RpcError && !\(e instanceof EngineAway\)\)\)/);
+  assert.match(cards, /useEffect\(\(\) => \{\s*if \(!paused\) setFailed\(""\);\s*\}, \[paused\]\);/, "turned on again, the card still says it is paused");
+});
+
+test("A bot your main bot suggested keeps its name in the chat after you delete it", () => {
+  const drafts = ["Quill", "Pilot"].map((name) => ({ name })) as Extract<Item, { kind: "botproposal" }>["drafts"];
+  const names = (it: { made: string[]; madeNames?: string[] }, bots: Bot[]) => madeNames({ drafts, ...it }, bots).map((x) => [x.name, x.bot?.id]);
+  assert.deepEqual(names({ made: ["b2"], madeNames: ["Pilot"] }, [bot({ id: "b2", name: "Pilot the second" })]), [["Pilot the second", "b2"]], "there, it goes by the name it has now");
+  assert.deepEqual(names({ made: ["b2"], madeNames: ["Pilot"] }, []), [["Pilot", undefined]]);
+  // A card from before the names were kept.
+  assert.deepEqual(names({ made: ["b1", "b2"] }, [bot({ id: "b2" })]), [["Quill", undefined], ["Pilot", "b2"]]);
+  assert.deepEqual(names({ made: ["b2"] }, []), [["a bot you deleted", undefined]], "with one left out there is no telling which");
+  assert.match(ui("bots/BotCards.tsx"), /\{madeNames\(it, bots\)\.map\(/);
+});
+
 test("A hello that failed has Wake it up under it, and none shows while all bots are paused", () => {
   const chat = ui("bots/BotChat.tsx");
   assert.match(chat, /const unsaid = loaded && !empty && !busy && !bot\.paused && !bot\.lives && !pause && neverSpoke\(items\);/);
@@ -229,4 +268,19 @@ test("A long name in the profile gives way and leaves its job room, a card's mai
   for (const [file, who] of [["bots/bots.css", "\\.lc-newroutine,\\s*\\.lc-movebot "], ["bots/newbot.css", "\\.lc-newbot "], ["bots/settings/settings.css", "\\.lc-bs "]]) assert.match(ui(file), new RegExp(who + ink), file);
   assert.match(ui("bots/BotSettings.tsx"), /<div className="lc-bs-own">\s*<RoutinesCard bot=\{bot\} \/>/);
   assert.match(ui("bots/settings/settings.css"), /\.lc-bs-own \.lc-sf-sh > h3 \{[^}]*clip-path: inset\(50%\)/);
+});
+
+test("The profile of a bot that lives on a server has its routines and models off, with a line on where to change them, and no New routine; its sessions and where it lives still open", () => {
+  const page = ui("bots/BotPage.tsx");
+  const work = page.slice(page.indexOf("function WorkTab("), page.indexOf("function SessionRow("));
+  const at = work.indexOf('<fieldset className="lc-pf-locked" disabled={Boolean(bot.lives)}');
+  const end = work.indexOf("</fieldset>");
+  assert.ok(at > 0 && end > at);
+  const locked = work.slice(at, end);
+  assert.match(locked, /\{bot\.lives && \(\s*<p className="lc-bs-note" role="note">[\s\S]*?\{lockedLine\(bot\.name, bot\.lives\)\}/);
+  for (const part of ["<RoutinesCard bot={bot} />", "<SessionModels bot={bot} />", "<ThinksWith bot={bot} />"]) assert.ok(locked.includes(part), part);
+  for (const part of ['<Part name="Sessions">', "<ComputerCard bot={bot} />"]) assert.ok(work.includes(part) && !locked.includes(part), part);
+  const card = ui("bots/BotRoutines.tsx");
+  assert.match(card, /\{!bot\.lives && \(\s*<button [^\n]*aria-label="Add a routine"/);
+  assert.match(ui("bots/bot-page.css"), /\.lc-pf-locked \{\s*min-width: 0;\s*margin: 0;\s*padding: 0;\s*border: 0;\s*\}/);
 });

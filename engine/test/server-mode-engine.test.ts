@@ -7,13 +7,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer, request } from "node:http";
-import { mkdtempSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ServerBot, ServerFacts, Snapshot } from "../../contracts/src/index.ts";
 import { AgentTools } from "../src/agent-tools.ts";
 import { DRAINING, NO_BROWSER, ServerMode } from "../src/server-mode.ts";
+import { Runtime } from "../src/runtime.ts";
 import { Store } from "../src/store.ts";
 import { VERSION } from "../src/version.ts";
 import { boot, fake, Gates, makeBot, tick, until } from "./bots-stand-in.ts";
@@ -78,6 +79,104 @@ test("A server's engine keeps its token in a 0600 file, answers on its socket, o
   }
 });
 
+test("A tool installed or signed in on a server after its engine started is found as the server is next asked how it is, with nothing else pressed", { timeout: 90_000 }, async () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "lc-late-")));
+  const bin = join(home, ".local", "bin");
+  mkdirSync(bin, { recursive: true });
+  mkdirSync(join(home, ".claude"));
+  mkdirSync(join(home, ".codex"));
+  const stub = (name: string, lines: string) => writeFileSync(join(bin, name), `#!/bin/sh\ncase "$1" in\n${lines}\n*) exit 1;;\nesac\n`, { mode: 0o755 });
+  // Claude Code is there and signed out; Codex isn't there yet.
+  stub("claude", `--version) echo "2.9.0 (Claude Code)";;\nauth) if [ -f "$HOME/.claude/.credentials.json" ]; then echo '{"loggedIn":true}'; else echo '{"loggedIn":false}'; fi;;`);
+  const child = spawn(process.execPath, [join(root, "engine/src/main.ts")], { cwd: root, env: { PATH: `${bin}:/usr/bin:/bin`, HOME: home, LINER_SERVER: "1", TZ: "UTC" }, stdio: ["ignore", "pipe", "pipe"] });
+  let out = "";
+  let err = "";
+  child.stdout.on("data", (c) => (out += c));
+  child.stderr.on("data", (c) => (err += c));
+  try {
+    await until(() => out.includes("LINER_READY") || child.exitCode !== null, `the engine said it is ready (stderr: ${err.slice(-400)})`, 3000);
+    const token = readFileSync(join(home, ".liner-server", "token"), "utf8").trim();
+    const ask = async <T>(method: string) => (await rpc(join(home, ".liner-server", "run", "engine.sock"), token, method)).json!.result as T;
+    const claude = async () => (await ask<Snapshot>("state.get")).providers.find((p) => p.id === "claude");
+    const codex = async () => (await ask<ServerFacts>("server.facts")).tools.find((x) => x.id === "codex");
+    // The engine's first look at its tools.
+    for (let i = 0; i < 100 && (await claude())?.signedIn !== false; i++) await tick(100);
+    assert.equal((await claude())?.signedIn, false);
+    assert.equal((await codex())?.installed, false);
+    // What Sign in leaves there, and what Install does.
+    writeFileSync(join(home, ".claude", ".credentials.json"), "{}");
+    await ask("server.facts");
+    assert.equal((await claude())?.signedIn, true, "the engine itself knows it is signed in, so its bots wake");
+    stub("codex", `--version) echo "codex-cli 0.150.0";;\nlogin) echo "Logged in using ChatGPT";;`);
+    writeFileSync(join(home, ".codex", "auth.json"), "{}");
+    let found = await codex();
+    for (let i = 0; i < 20 && !found?.installed; i++) (await tick(500), (found = await codex()));
+    assert.equal(found?.installed, true, "its card says it is installed");
+  } finally {
+    child.kill("SIGKILL");
+  }
+});
+
+test("A sign-in on a server that ends while its engine is looking at the tools is found all the same", { timeout: 90_000 }, async () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "lc-look-")));
+  const bin = join(home, ".local", "bin");
+  mkdirSync(bin, { recursive: true });
+  mkdirSync(join(home, ".claude"));
+  // It reads its sign-in at once and takes a while to say it, as on a small server; `looks` counts how often it was asked.
+  const stub = (v: number) => writeFileSync(join(bin, "claude"), `#!/bin/sh\ncase "$1" in\n--version) echo "2.9.${v} (Claude Code)";;\nauth) if [ -f "$HOME/.claude/.credentials.json" ]; then s=true; else s=false; fi; echo x >> "$HOME/looks"; sleep 3; echo "{\\"loggedIn\\":$s}";;\n*) exit 1;;\nesac\n`, { mode: 0o755 });
+  stub(0);
+  const looks = () => (existsSync(join(home, "looks")) ? readFileSync(join(home, "looks"), "utf8").length : 0);
+  const child = spawn(process.execPath, [join(root, "engine/src/main.ts")], { cwd: root, env: { PATH: `${bin}:/usr/bin:/bin`, HOME: home, LINER_SERVER: "1", TZ: "UTC" }, stdio: ["ignore", "pipe", "pipe"] });
+  let out = "";
+  child.stdout.on("data", (c) => (out += c));
+  child.stderr.on("data", () => {});
+  try {
+    await until(() => out.includes("LINER_READY") || child.exitCode !== null, "the engine said it is ready", 3000);
+    const token = readFileSync(join(home, ".liner-server", "token"), "utf8").trim();
+    const ask = async <T>(method: string) => (await rpc(join(home, ".liner-server", "run", "engine.sock"), token, method)).json!.result as T;
+    const signedIn = async () => (await ask<Snapshot>("state.get")).providers.find((p) => p.id === "claude")?.signedIn;
+    for (let i = 0; i < 200 && (await signedIn()) !== false; i++) await tick(100);
+    assert.equal(await signedIn(), false);
+    // Its program was updated, so the card's next question starts a look; the person's sign-in ends in the middle of that one.
+    const before = looks();
+    stub(1);
+    const asked = ask("server.facts");
+    await until(() => looks() > before, "the look under way");
+    writeFileSync(join(home, ".claude", ".credentials.json"), "{}");
+    await ask("server.facts");
+    await asked;
+    for (let i = 0; i < 20 && !(await signedIn()); i++) (await tick(500), await ask("server.facts"));
+    assert.equal(await signedIn(), true, "the engine knows it is signed in, so its bots wake");
+  } finally {
+    child.kill("SIGKILL");
+  }
+});
+
+test("A server looks at its tools again only when a program or a sign-in there changed", () => {
+  const f = fake();
+  try {
+    const e = boot();
+    const home = realpathSync(mkdtempSync(join(tmpdir(), "lc-stands-")));
+    const bin = join(home, "bin");
+    mkdirSync(bin);
+    mkdirSync(join(home, ".claude"));
+    const s = new ServerMode({ store: e.store, runtime: e.runtime, bots: e.bots, env: { PATH: bin, HOME: home }, version: "1.0.0", quit: () => {} });
+    const once = (what: string) => (assert.equal(s.changed(), true, what), assert.equal(s.changed(), false, `${what}, told once`));
+    assert.equal(s.changed(), false, "nothing changed since it started");
+    writeFileSync(join(bin, "claude"), "#!/bin/sh\n", { mode: 0o755 });
+    once("a tool was installed");
+    const signIn = join(home, ".claude", ".credentials.json");
+    writeFileSync(signIn, "{}");
+    once("it was signed in");
+    utimesSync(signIn, new Date(), new Date(Date.now() + 5000));
+    once("it was signed in again");
+    utimesSync(join(bin, "claude"), new Date(), new Date(Date.now() + 5000));
+    once("its install went on after its program was there");
+  } finally {
+    f.restore();
+  }
+});
+
 test("Going down, a server's engine starts no new turn or wake, waits for a bot's turn going, then quits", async () => {
   const gates = new Gates();
   const f = fake(async (_t, sink, signal) => {
@@ -107,6 +206,44 @@ test("Going down, a server's engine starts no new turn or wake, waits for a bot'
   } finally {
     f.restore();
   }
+});
+
+test("A message queued behind a bot's turn is still there after the server restarts, and the next engine sends it by itself", async () => {
+  const gates = new Gates();
+  const f = fake(async (_t, sink, signal) => {
+    await gates.wait(signal);
+    sink.text("OK.");
+  });
+  let next: Runtime | undefined;
+  try {
+    const e = boot();
+    const pilot = await makeBot(e, { name: "Pilot" });
+    let quit = 0;
+    const s = new ServerMode({ store: e.store, runtime: e.runtime, bots: e.bots, env: e.env, version: "1.0.0", quit: () => quit++ });
+    await e.call("thread.send", { id: pilot.threadId, text: "Hello" });
+    await until(() => e.runtime.isRunning(pilot.threadId), "Pilot's turn runs");
+    await e.call("thread.send", { id: pilot.threadId, text: "And send the invoice too" });
+    await until(() => e.store.thread(pilot.threadId).queue?.length === 1, "the second message waits in the queue");
+    s.restartWhenIdle();
+    gates.open();
+    await until(() => quit === 1, "it quit once the turn had ended");
+    e.store.flush();
+    const store = new Store(e.home);
+    assert.deepEqual(store.thread(pilot.threadId).queue?.map((q) => q.text), ["And send the invoice too"], "nothing of the queue was lost");
+    assert.equal(f.texts.length, 1, "and nothing new started on the way down");
+    // The engine the update started, told there is a line as main.ts tells a server's.
+    next = new Runtime(store, e.env);
+    next.providerInfo = e.runtime.providerInfo;
+    next.net.tell(true);
+    gates.open();
+    await until(() => f.texts.length === 2, "the next engine sends it");
+    assert.match(f.texts[1].text, /And send the invoice too/);
+    await until(() => !store.thread(pilot.threadId).queue?.length, "the queue is empty again");
+  } finally {
+    await next?.shutdown().catch(() => {});
+    f.restore();
+  }
+  assert.match(readFileSync(join(root, "engine/src/main.ts"), "utf8"), /bots\.start\(\);\n(?:  \/\/[^\n]*\n)+  if \(serving\) runtime\.net\.tell\(true\);/);
 });
 
 test("Going down gives up waiting after its longest wait, and restart when idle answers how many bots are working", async () => {

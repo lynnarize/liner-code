@@ -3,7 +3,9 @@
   can name programs for git to start: hooks, in a folder or in its settings, a file watcher, a signature checker, a pager, filters that
   files go through as they are read and written, a merge driver, a diff's text converter, the program it fetches with. None of the first
   four runs from here, in any folder, the person's own hooks neither. The others are left out while the person hasn't trusted the folder
-  (claude-trust.ts), since a folder's .git/config isn't cloned but does come with a zip or a copied folder. exec.ts `run` puts every git
+  (claude-trust.ts), since a folder's .git/config isn't cloned but does come with a zip or a copied folder. The same for what starts
+  nothing and reaches outside the folder all the same: settings that put its files somewhere else, have git write its cookies over a
+  file or give your sign-in to a stranger, and links in .git to files git writes over. exec.ts `run` puts every git
   through ownGit, so no caller has to remember it: one that carries out the person's own press on commit, land, push or pull says so
   (`git: "pressed"`), and then git runs as their own.
 
@@ -16,10 +18,10 @@
   git itself says which repository a folder is in and what its settings are (`git rev-parse`, `git config --list`), never a look for
   names or a reading by hand: a folder can hold an empty .git, or files called HEAD and config, which git passes over.
 */
-import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { execFile, spawnSync } from "node:child_process";
+import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { gitTrusted } from "./providers/claude-trust.ts";
 
 /**
@@ -48,6 +50,12 @@ export type Programs = {
   switches: string[];
   /** It names a program to fetch or sign in with that isn't plain ssh or a helper of git's own. */
   fetches: boolean;
+  /** Its settings for fetching over the web that name a file git writes over, or have it give your sign-in to whoever answers, by name. */
+  web: string[];
+  /** Where its files go when that isn't a folder of its own: core.worktree, which leads a branch's files there. */
+  away?: string;
+  /** Links in its git folder that lead out of it to where git writes, by name. */
+  linked: string[];
   /** It names a program to watch its files with. Liner Code's own git never starts it; an agent's would. */
   watcher: boolean;
   /** Its settings that aren't known to start nothing. */
@@ -61,7 +69,7 @@ export type Programs = {
   /** All of it, as text, for the person's trust to be about: "" when it names nothing. */
   print: string;
 };
-const NOTHING: Programs = { filters: new Map(), every: [], merges: [], diffs: [], includes: [], updates: [], hooks: [], switches: [], fetches: false, watcher: false, odd: [], blind: [], reads: [], print: "" };
+const NOTHING: Programs = { filters: new Map(), every: [], merges: [], diffs: [], includes: [], updates: [], hooks: [], switches: [], fetches: false, web: [], linked: [], watcher: false, odd: [], blind: [], reads: [], print: "" };
 
 const read = (file: string) => {
   try {
@@ -90,14 +98,77 @@ const sign = (file: string) => {
 
 /** The environment git is asked in: nothing that points it at another repository or adds settings; where the person's own settings are stays. */
 const plainEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_") || /^GIT_CONFIG_(?:GLOBAL|SYSTEM|NOSYSTEM)$/.test(k)));
-const ask = (cwd: string, args: string[], timeout = 10_000) => spawnSync("git", args, { cwd, env: { ...plainEnv(), GIT_OPTIONAL_LOCKS: "0" }, timeout, maxBuffer: 256 * 1024 * 1024, windowsHide: true });
+const how = (cwd: string, timeout: number) => ({ cwd, env: { ...plainEnv(), GIT_OPTIONAL_LOCKS: "0" }, timeout, maxBuffer: 256 * 1024 * 1024, windowsHide: true });
+/** What git answered. `late`: it didn't in time, which says nothing of the folder. */
+type Said = { status: number | null; stdout: Buffer | null; stderr: Buffer | null; late?: boolean };
+const askNow = (cwd: string, args: string[], timeout: number): Said => (({ status, stdout, stderr, error }) => ({ status, stdout, stderr, late: (error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT" }))(spawnSync("git", args, how(cwd, timeout)));
+const askLater = (cwd: string, args: string[], timeout: number) => new Promise<Said>((done) => void execFile("git", args, { ...how(cwd, timeout), encoding: "buffer" }, (e, stdout, stderr) => done({ status: !e ? 0 : typeof e.code === "number" ? e.code : null, stdout, stderr, late: e?.killed === true && typeof e.code !== "string" })));
+
+/** A question git hasn't answered yet, thrown out of the look that needs the answer, which looks again once it is there (askedAhead). */
+class Unanswered {
+  readonly done: Promise<void>;
+  constructor(done: Promise<void>) {
+    this.done = done;
+  }
+}
+/** The answers of the look ahead going on in this moment, and none beside one: whoever can't wait asks git then and there. */
+let look: Map<string, Said> | undefined;
+/** Questions on their way, for looks that ask the same at once. */
+const asking = new Map<string, Promise<Said>>();
+/**
+  Asks git, and waits. In a look ahead it doesn't wait: the question is put and the look left. `mark`: what stands now in the files the
+  answer depends on. An answer counts only while they still say what they said as it was asked, so settings that change while git
+  answers are asked about again.
+*/
+function ask(cwd: string, args: string[], mark: string, timeout = 10_000): Said {
+  if (!look) return askNow(cwd, args, timeout);
+  const answers = look;
+  const key = [cwd, mark, ...args].join("\0");
+  const had = answers.get(key);
+  if (had) return had;
+  const going = asking.get(key) ?? askLater(cwd, args, timeout).finally(() => asking.delete(key));
+  asking.set(key, going);
+  throw new Unanswered(going.then((said) => void answers.set(key, said)));
+}
+/** Most of the engine's own time that looking ahead takes: a repository with very many others inside is asked about the waiting way from there. */
+const AHEAD_MS = 100;
+/**
+  Has git say what is needed of `cwd` before it is needed, without holding the engine and every session's words while git answers: three
+  short commands for each repository seen for the first time. exec.ts `run` waits for it before ownGit; what it finds is kept where
+  programsOf keeps it, by the same rules. Undefined when nothing has to be asked.
+*/
+export function askedAhead(cwd: string | undefined): Promise<void> | undefined {
+  const answers = new Map<string, Said>();
+  let spent = 0;
+  const once = () => {
+    const from = performance.now();
+    look = answers;
+    try {
+      programsOf(cwd ?? homedir());
+    } catch (e) {
+      // Whatever else goes wrong goes wrong again where it is asked for in earnest.
+      if (e instanceof Unanswered) return e.done;
+    } finally {
+      look = undefined;
+      spent += performance.now() - from;
+    }
+  };
+  const first = once();
+  return first && (async () => {
+    for (let wait: Promise<void> | undefined = first; wait && spent < AHEAD_MS; wait = once()) await wait;
+  })();
+}
 
 type Repo = { top?: string; git: string; common: string; no?: string };
-const repos = new Map<string, { at: string; found: Repo | undefined }>();
+const repos = new Map<string, { at: string; set: string; found: Repo | undefined; until?: number }>();
+/** How long it is gone by that git had no time to answer, so the next that asks doesn't wait as long again. */
+const LATE_MS = 3000;
+/** Its own settings as they stand, which say where its files go (core.worktree). */
+const setOf = (r: Repo | undefined) => (r ? ["config", "config.worktree"].map((n) => stamp(join(r.git, n))).join() : "");
 /**
   The repository `cwd` is in, as git says: its top (none for a bare one), its git folder, and the one it shares with its worktrees.
   Undefined outside one. `no`: git won't go by the one that is there (its settings don't read, or it is another user's). Asked again once
-  anything changed that git goes by in this folder or one above it.
+  anything changed that git goes by in this folder or one above it, or in its settings.
 */
 function repoOf(cwd: string): Repo | undefined {
   let here: string;
@@ -107,21 +178,29 @@ function repoOf(cwd: string): Repo | undefined {
     return undefined;
   }
   const signs: string[] = [];
+  const places: string[] = [];
   for (let at = here; ; at = dirname(at)) {
+    places.push(join(at, ".git"), at);
     for (const d of [at, join(at, ".git")]) signs.push(["HEAD", "objects", "refs", "commondir"].map((n) => sign(join(d, n))).join(","));
     signs.push(sign(join(at, ".git")));
     if (dirname(at) === at) break;
   }
   const at = signs.join("|");
   const known = repos.get(here);
-  if (known?.at === at) return known.found;
+  if (known?.at === at && known.set === setOf(known.found) && (known.until ?? Infinity) > Date.now()) return known.found;
   // A bare one has no top, which git says last, and fails with: what it said before that holds.
-  const said = ask(here, ["rev-parse", "--git-dir", "--git-common-dir", "--show-toplevel"]);
+  const said = ask(here, ["rev-parse", "--git-dir", "--git-common-dir", "--show-toplevel"], [at, ...places.map((p) => stamp(join(p, "config")))].join("|"));
+  // One git had no time to look at isn't taken for no repository: until it answers nothing there is opened.
+  if (said.late) {
+    const none: Repo = { git: here, common: here, no: "git didn't answer in time" };
+    repos.set(here, { at, set: setOf(none), found: none, until: Date.now() + LATE_MS });
+    return none;
+  }
   const [git, common, top] = String(said.stdout ?? "").split("\n").filter(Boolean);
   if (git === undefined && said.status !== null && !/not a git repository/i.test(String(said.stderr))) return { git: here, common: here, no: String(said.stderr).trim() };
   const found = git === undefined ? undefined : { git: resolve(here, git), common: resolve(here, common ?? git), ...(top ? { top } : {}) };
   if (repos.size > 500) repos.clear();
-  repos.set(here, { at, found });
+  repos.set(here, { at, set: setOf(found), found });
   return found;
 }
 /** What a repository's trust is kept by, a worktree's and a folder's inside it the same: the git folder they share. */
@@ -137,9 +216,9 @@ export function repoKey(cwd: string): string | undefined {
 
 /** One setting as git lists it: whose file it is in, and whether all of it reads as UTF-8. */
 type Setting = { own: boolean; from: string; key: string; value: string; whole: boolean };
-/** Every setting git goes by there, whichever file it is in, the files taken in too. Undefined when git can't read them. */
-function listed(cwd: string, ...more: string[]): Setting[] | undefined {
-  const r = ask(cwd, [...more, "config", "--show-scope", "--show-origin", "--includes", "-z", "--list"]);
+/** What to ask for every setting git goes by somewhere, whichever file it is in, the files taken in too; and its answer read, undefined when git can't read them. */
+const LIST = ["config", "--show-scope", "--show-origin", "--includes", "-z", "--list"];
+function listed(r: Said): Setting[] | undefined {
   if (r.status !== 0 || !r.stdout) return undefined;
   const out: Setting[] = [];
   const all = r.stdout;
@@ -189,10 +268,11 @@ function linksIn(top: string, git: string): string[] {
     const shared = readdirSync(git).filter((n) => n.startsWith("sharedindex."));
     // Its bytes first: only an index that may hold one is worth asking git to list.
     if (["index", ...shared].some((n) => readFileSync(join(git, n)).includes(LINK))) {
-      const l = ask(top, ["-c", "core.fsmonitor=false", "ls-files", "-s", "-z"], 20_000);
+      const l = ask(top, ["-c", "core.fsmonitor=false", "ls-files", "-s", "-z"], at, 20_000);
       paths = String(l.stdout ?? "").split("\0").flatMap((x) => (x.startsWith("160000 ") ? [x.slice(x.indexOf("\t") + 1)] : []));
     }
-  } catch {
+  } catch (e) {
+    if (e instanceof Unanswered) throw e;
     // No index yet.
   }
   if (links.size > 200) links.clear();
@@ -204,12 +284,17 @@ function linksIn(top: string, git: string): string[] {
 const LFS: Record<string, RegExp> = { clean: /^git-lfs clean -- %f$/, smudge: /^git-lfs smudge (?:--skip )?-- %f$/, process: /^git-lfs filter-process(?: --skip)?$/, required: /^(?:true|false|)$/ };
 /** ssh with a key, a port or a user, and git's own ways to keep a sign-in: these start nothing of the repository's. */
 export const PLAIN_SSH = /^(?:ssh|\/usr\/bin\/ssh)(?: +(?:-i +[\w~./@+-]+|-p +\d+|-l +[\w.-]+|-[46aTqvx]|-o +(?:IdentitiesOnly|BatchMode|IdentityAgent)[= ][\w~./-]+))* *$/;
-/** gh's too, as `gh auth setup-git` and GitHub Desktop write it, by its own name or where it is installed. */
-const PLAIN_HELPER = /^(?:|osxkeychain|cache|store|manager(?:-core)?|libsecret|gnome-libsecret|wincred|!(?:\/(?:opt\/homebrew|usr\/local|usr)\/bin\/)?gh auth git-credential)(?: --[\w=./~-]+)*$/;
+/**
+  gh's too, as `gh auth setup-git` and GitHub Desktop write it, by its own name or where it is installed. No option but how long to keep
+  it: git takes one by the start of its name too, and `store --fil=x` writes your sign-in in plain text into a file the repository names.
+*/
+const PLAIN_HELPER = /^(?:|osxkeychain|cache(?: --timeout[= ]\d+)?|store|manager(?:-core)?|libsecret|gnome-libsecret|wincred|!(?:\/(?:opt\/homebrew|usr\/local|usr)\/bin\/)?gh auth git-credential)$/;
 const PLAIN_PACK = /^git[- ](?:upload|receive)-pack$/;
 /** An address by a transport git starts a program for (`ext::sh -c …`). */
 const RUNS = /^[\w+.-]+::/;
 const NUMBER_OR_SWITCH = /^(?:true|false|yes|no|on|off|-?\d+[kmg]?)?$/i;
+/** A switch that is plainly on: git takes `00`, `0x0` and nothing at all for off too. */
+const SWITCHED_ON = /^(?:true|yes|on|[1-9]\d*)$/i;
 
 /**
   Keys known to start nothing, by section, the name between them left out: what git reads as plain words, numbers and paths, and what
@@ -241,13 +326,14 @@ const NO_READ = /^(?:applypatch-msg|pre-applypatch|post-applypatch|pre-commit|pr
 /** A submodule's settings as git writes them, line by line, with nothing in them that needs reading any closer. */
 const PLAIN_FILE = /^(?:\[(?:core|(?:remote|branch|submodule) "[\w./ @+-]+")\]\n(?:\t(?:repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|worktree|url|fetch|remote|merge|active) = (?!\S*::)[\w./:@+*~= -]*\n)*)*$/;
 
-type Found = { filters: Map<string, Record<string, string>>; merges: Set<string>; diffs: Set<string>; includes: Set<string>; updates: Set<string>; hooks: Set<string>; fetches: boolean; watcher: boolean; odd: Set<string>; blind: Set<string>; reads: Map<string, { name: string; still?: true }>; said: Set<string> };
+type Found = { filters: Map<string, Record<string, string>>; merges: Set<string>; diffs: Set<string>; includes: Set<string>; updates: Set<string>; hooks: Set<string>; fetches: boolean; web: Set<string>; watcher: boolean; odd: Set<string>; blind: Set<string>; reads: Map<string, { name: string; still?: true }>; said: Set<string> };
 /** What a repository's own settings name, added to `all`. `git`: its git folder, for the hooks in a folder. */
 function take(settings: Setting[], all: Found) {
   const keys = settings.filter((s) => s.own);
   const lfs = !keys.some(({ key: k, value: v }) => /^lfs\.(?:extension\.|customtransfer\.|standalonetransferagent$|.*\.standalonetransferagent$)/i.test(k) || (/^filter\.lfs\./.test(k) && LFS[k.slice(11)] !== undefined && !LFS[k.slice(11)].test(v)));
   let partial = false;
-  let ssh: string | undefined;
+  /** What a partial clone would go by as it fetches what it left out, which a command that reads has it do. */
+  const lazy: string[] = [];
   const hooked = new Map<string, { events: string[]; key: string }>();
   for (const { key, value, whole } of keys) {
     const first = key.slice(0, key.indexOf("."));
@@ -280,7 +366,7 @@ function take(settings: Setting[], all: Found) {
     else if (first === "diff" && /^(?:textconv|command|external)$/.test(last)) (all.diffs.add(name || last), say(), starts());
     else if (key === "core.sshcommand") {
       if (PLAIN_SSH.test(value)) continue;
-      ssh = key;
+      lazy.push(key);
       all.fetches = true;
       say();
     } else if (key === "core.fsmonitor") {
@@ -289,6 +375,11 @@ function take(settings: Setting[], all: Found) {
       all.fetches = true;
       say();
       if (key === "core.gitproxy" || (first === "remote" && last !== "receivepack" && last !== "pushurl")) starts();
+    } else if (first === "http" && (/^(?:cookiefile|sslcainfo|sslcapath|delegation)$/.test(last) || (last === "sslverify" && !SWITCHED_ON.test(value)))) {
+      // git writes the cookies it was given over the file named here, and with no certificate checked, or by one the repository brings, a proxy it names reads your sign-in.
+      lazy.push(key);
+      all.web.add(key);
+      say();
     } else if (first === "url" || first === "protocol" || first === "credential" || (first === "remote" && /^(?:uploadpack|receivepack)$/.test(last))) continue;
     else {
       if (first === "remote" && last === "promisor" && !/^(?:false|no|off|0)$/i.test(value)) partial = true;
@@ -302,7 +393,94 @@ function take(settings: Setting[], all: Found) {
     all.hooks.add(name);
     if (!h.events.length || h.events.some((e) => !NO_READ.test(e))) all.reads.set(h.key, { name: `hook.${name}`, still: true });
   }
-  if (partial && ssh) all.reads.set(ssh, { name: ssh, still: true });
+  if (partial) for (const k of lazy) all.reads.set(k, { name: k, still: true });
+}
+
+const real = (path: string) => {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    return path;
+  }
+};
+const isFolder = (path: string) => {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+};
+/** What other tools link there for copies that share one repository: folders git adds to, and files it reads before it writes, stopping at one that isn't its own. */
+const SHARED = /^(?:annex|branches|config|description|hooks|info|lfs|logs|modules|objects|packed-refs|refs|remotes|rr-cache|shallow|svn|worktrees)$/;
+/**
+  Where a link ends, by each step of the way: what it leads to needn't be there yet for git to write it. Its words are never put
+  together by their letters alone: in `a/link/../b` the system goes where the link leads before it goes up.
+*/
+const endOf = (file: string) => {
+  let at = file;
+  for (let i = 0; i < 40; i++) {
+    const folder = real(dirname(at));
+    at = `${folder}${sep}${basename(at)}`;
+    try {
+      const to = readlinkSync(at);
+      at = isAbsolute(to) ? to : `${folder}${sep}${to}`;
+    } catch {
+      break;
+    }
+  }
+  // One that ends in `..` is told by the folder it means.
+  return real(at);
+};
+/** The links and the folders in one folder of .git, read again once something was put there or taken away. */
+const listings = new Map<string, { at: string; links: string[]; folders: string[] }>();
+function listing(dir: string) {
+  const at = stamp(dir);
+  const known = listings.get(dir);
+  if (known?.at === at) return known;
+  const found = { at, links: [] as string[], folders: [] as string[] };
+  try {
+    for (const e of readdirSync(dir, { withFileTypes: true })) (e.isSymbolicLink() ? found.links : e.isDirectory() ? found.folders : []).push(e.name);
+  } catch {
+    // None there.
+  }
+  if (listings.size > 5000) listings.clear();
+  listings.set(dir, found);
+  return found;
+}
+/**
+  The files git writes over as it works (FETCH_HEAD at each fetch, the index and HEAD as a branch is switched), and those in logs, which
+  it adds a line to for each branch that moves, that are links out of the repository, each with its end: git follows them. The line in a
+  log holds the name the repository's settings give, so one that ends in a shell's startup file would run it. All of `repos`, the
+  repository first and those inside it after, as a fetch goes into them too. A folder git can't write over, but in logs it would put
+  files of the repository's naming there: only logs and logs/refs themselves are shared, by a link to a folder of the same name.
+*/
+function linkedOut(repos: Pick<Repo, "git" | "common">[]): [name: string, to: string][] {
+  const out = new Map<string, string>();
+  let inside: string[] | undefined;
+  const leaves = (to: string) => !(inside ??= repos.flatMap((r) => [r.git, r.common]).map((d) => real(d) + sep)).some((d) => to.startsWith(d));
+  const add = (at: string, to: string) => void out.set(relative(repos[0].git, at).replace(/^(?:\.\.[\\/])+/, ""), to);
+  for (const git of new Set(repos.flatMap((r) => [r.git, r.common]))) {
+    for (const n of listing(git).links) if (!SHARED.test(n)) {
+      const to = endOf(join(git, n));
+      if (!isFolder(to) && leaves(to)) add(join(git, n), to);
+    }
+    // By where each really is, as a link in there may lead round.
+    const seen = new Set<string>();
+    const walk = (dir: string) => {
+      const { links, folders } = listing(dir);
+      for (const n of folders) walk(join(dir, n));
+      for (const n of links) into(join(dir, n));
+    };
+    const into = (at: string) => {
+      const to = endOf(at);
+      const shared = basename(to) === basename(at) && (at === join(git, "logs") || at === join(git, "logs", "refs"));
+      if (!shared && leaves(to)) add(at, to);
+      else if (isFolder(to) && !seen.has(to)) (seen.add(to), walk(at));
+    };
+    if (listing(git).links.includes("logs")) into(join(git, "logs"));
+    else walk(join(git, "logs"));
+  }
+  return [...out];
 }
 
 /** Where the person's own settings are, for telling that they changed. */
@@ -310,6 +488,8 @@ const personFiles = () => [process.env.GIT_CONFIG_GLOBAL ?? join(homedir(), ".gi
 /** How long the person's own settings are taken as read where they take in other files, whose changes don't show in their own. */
 const PERSON_MS = 3000;
 const cache = new Map<string, { at: string; until: number; files: string[]; found: Programs }>();
+/** The repositories whose own settings take in another file: what they say is never kept, so there is nothing to ask ahead. */
+const takesIn = new Set<string>();
 /** What the repository `cwd` is in names for git to start. Kept while none of its settings changed; read anew each time where they take in another file. */
 export function programsOf(cwd: string): Programs {
   const r = repoOf(cwd);
@@ -319,12 +499,14 @@ export function programsOf(cwd: string): Programs {
   const key = r?.git ?? "";
   // Every repository inside, theirs too: git goes into them with the environment it was given.
   const inside: { at: string; args: string[]; files: string[] }[] = [];
+  const folders: Pick<Repo, "git" | "common">[] = [];
   const seen = new Set<string>();
   let many = false;
   const add = (at: string, args: string[], x: Repo) => {
     if (seen.has(x.git)) return;
     if (seen.size > NESTED_MAX) return void (many = true);
     seen.add(x.git);
+    folders.push(x);
     inside.push({ at, args, files: [join(x.common, "config"), join(x.git, "config.worktree")] });
     for (const m of new Set([...modulesOf(x.common), ...modulesOf(x.git)])) add(x.top ?? at, ["--git-dir", m], { git: m, common: m });
     if (x.top) for (const p of linksIn(x.top, x.git)) if (existsSync(join(x.top, p, ".git"))) {
@@ -335,13 +517,20 @@ export function programsOf(cwd: string): Programs {
   if (r) add(r.top ?? r.git, [], r);
   const own = inside.flatMap((x) => x.files);
   const known = cache.get(key);
-  const now = (files: string[]) => [...own, ...files].map(stamp).join("\n");
+  // A link in .git changes none of the settings, so it is looked for each time.
+  const linked = r ? linkedOut(folders) : [];
+  const now = (files: string[]) => [...[...own, ...files].map(stamp), ...linked.flat()].join("\n");
   if (known && known.until > Date.now() && known.at === now(known.files)) return known.found;
-  const all: Found = { filters: new Map(), merges: new Set(), diffs: new Set(), includes: new Set(), updates: new Set(), hooks: new Set(), fetches: false, watcher: false, odd: new Set(), blind: new Set(), reads: new Map(), said: new Set() };
+  if (look && takesIn.has(key)) return NOTHING;
+  const stood = now(personFiles());
+  let late = false;
+  const all: Found = { filters: new Map(), merges: new Set(), diffs: new Set(), includes: new Set(), updates: new Set(), hooks: new Set(), fetches: false, web: new Set(), watcher: false, odd: new Set(), blind: new Set(), reads: new Map(), said: new Set() };
   let person: Setting[] = [];
   for (const [i, x] of (inside.length ? inside : [{ at: homedir(), args: [], files: [] as string[] }]).entries()) {
     if (i > 0 && !existsSync(x.files[1]) && PLAIN_FILE.test(read(x.files[0]))) continue;
-    const set = listed(x.at, ...x.args);
+    const said = ask(x.at, [...x.args, ...LIST], stood);
+    late ||= said.late === true;
+    const set = listed(said);
     if (set) {
       if (i === 0) person = set.filter((s) => !s.own);
       take(set, all);
@@ -352,6 +541,11 @@ export function programsOf(cwd: string): Programs {
       all.reads.set("", { name: "its .git/config, which can't be read" });
     }
   }
+  // Its files' place put somewhere else: a branch or a pull would write them there, over the person's own. A submodule's and a worktree's are its own.
+  const there = r?.top !== undefined ? repoOf(r.top) : undefined;
+  const away = r?.top !== undefined && (!there || real(there.git) !== real(r.git)) ? r.top : undefined;
+  if (away !== undefined) all.said.add(`core.worktree\n${away}`);
+  for (const l of linked) all.said.add(`linked\n${l.join("\n")}`);
   if (many) (all.blind.add(`more than ${NESTED_MAX} repositories inside it`), all.said.add("many"), all.reads.set("many", { name: `more than ${NESTED_MAX} repositories inside it` }));
   // A filter the person's own settings name too is theirs: the repository's word for it is left out where it says another.
   const mine = (name: string, k: string) => person.filter((s) => s.key === `filter.${name}.${k}`).at(-1)?.value;
@@ -367,12 +561,15 @@ export function programsOf(cwd: string): Programs {
   }
   const theirs = person.flatMap(({ key: k, value: v, whole }) => (/^filter\..*\.(?:clean|smudge|process)$/s.test(k) && whole && !(k.startsWith("filter.lfs.") && LFS[k.slice(11)]?.test(v)) ? [k.slice(7, k.lastIndexOf("."))] : []));
   const switches = new Set([...all.hooks, ...person.flatMap((s) => (s.key.startsWith("hook.") && s.key.lastIndexOf(".") > 5 ? [s.key.slice(5, s.key.lastIndexOf("."))] : []))]);
-  const found: Programs = { filters, every: [...new Set([...all.filters.keys(), ...theirs])], merges: [...all.merges], diffs: [...all.diffs], includes: [...all.includes], updates: [...all.updates], hooks: [...all.hooks], switches: [...switches], fetches: all.fetches, watcher: all.watcher, odd: [...all.odd], blind: [...all.blind], reads: [...all.reads.values()], ...(r ? { hooksAt: resolve(r.top ?? r.git, String(ask(r.top ?? r.git, ["rev-parse", "--git-path", "hooks"]).stdout ?? "").trim() || "hooks") } : {}), print: [...all.said].sort().join("\0") };
-  if (cache.size > 200) cache.clear();
-  if (all.includes.size) cache.delete(key);
+  const found: Programs = { filters, every: [...new Set([...all.filters.keys(), ...theirs])], merges: [...all.merges], diffs: [...all.diffs], includes: [...all.includes], updates: [...all.updates], hooks: [...all.hooks], switches: [...switches], fetches: all.fetches, web: [...all.web], ...(away !== undefined ? { away } : {}), linked: linked.map(([name]) => name), watcher: all.watcher, odd: [...all.odd], blind: [...all.blind], reads: [...all.reads.values()], ...(r ? { hooksAt: resolve(r.top ?? r.git, String(ask(r.top ?? r.git, ["rev-parse", "--git-path", "hooks"], stood).stdout ?? "").trim() || "hooks") } : {}), print: [...all.said].sort().join("\0") };
+  if (cache.size > 200) (cache.clear(), takesIn.clear());
+  if (all.includes.size) (cache.delete(key), takesIn.add(key));
+  // Nor what was said while a settings file was being written.
+  else if (now(personFiles()) !== stood) cache.delete(key);
   else {
+    takesIn.delete(key);
     const files = [...new Set([...personFiles(), ...person.map((s) => resolve(homedir(), s.from))])];
-    cache.set(key, { at: now(files), until: person.some((s) => /^include(?:if)?\./.test(s.key)) ? Date.now() + PERSON_MS : Infinity, files, found });
+    cache.set(key, { at: now(files), until: late ? Date.now() + LATE_MS : person.some((s) => /^include(?:if)?\./.test(s.key)) ? Date.now() + PERSON_MS : Infinity, files, found });
   }
   return found;
 }
@@ -389,16 +586,24 @@ export const filtersOut = (cwd: string, whose?: Whose): string[] => {
 /** Why files that go through those filters may look changed, or stand as git keeps them. */
 export const filterWords = (names: string[]) => `this repository's own ${names.length === 1 ? "filter" : "filters"} (${quoted(names)}), which Liner Code doesn't run until you trust this folder`;
 
+/** What of a repository would have git write outside the folder, in words. */
+export const elsewhere = ({ away, linked }: Pick<Programs, "away" | "linked">) => [
+  ...(away !== undefined ? [`a setting (core.worktree) that puts its files in ${away}, outside this folder`] : []),
+  ...(linked.length ? [`${linked.length === 1 ? "a link" : "links"} in its .git (${quoted(linked)}) that ${linked.length === 1 ? "leads" : "lead"} out of it, to where git would write`] : []),
+];
+
 /**
   Why Liner Code's own git does without in `cwd`, in words, or undefined where it knows what it leaves out: settings it doesn't know,
-  while the folder isn't trusted, and what it can't switch off. At Full a repository's own programs run, so only that last counts.
+  what it can't switch off, and files that would be written outside the folder, while the folder isn't trusted. At Full a repository's
+  own settings count.
 */
 export function unsureOf(cwd: string, whose?: Whose): string | undefined {
   if (whose === "pressed" || whose === "land") return undefined;
-  const { odd, blind } = programsOf(cwd);
-  if ((!odd.length && !blind.length) || whose === "full" || gitTrusted(cwd)) return undefined;
+  const { odd, blind, away, linked } = programsOf(cwd);
+  if ((!odd.length && !blind.length && away === undefined && !linked.length) || whose === "full" || gitTrusted(cwd)) return undefined;
   const what = [...(odd.length ? [`${odd.length === 1 ? "a setting" : "settings"} Liner Code doesn't know (${quoted(odd.slice(0, 4))}${odd.length > 4 ? " and more" : ""})`] : []), ...blind];
-  return `this repository has ${quoted(what)}, which may start a program, and you haven't trusted this folder`;
+  const says = [...(what.length ? [`${quoted(what)}, which may start a program`] : []), ...elsewhere({ away, linked })];
+  return `this repository has ${says.join(", and ")}, and you haven't trusted this folder`;
 }
 
 /** Settings added after those the environment gives git already, which stand over the repository's own. */
@@ -446,9 +651,11 @@ export function ownGit(args: string[], env: NodeJS.ProcessEnv, cwd: string | und
     if (whose !== "raw") for (const [name, says] of programs.filters) for (const [k, v] of Object.entries(says)) set.push([`filter.${name}.${k}`, v]);
     for (const name of programs.merges) set.push([`merge.${name}.driver`, OWN_MERGE]);
     for (const name of programs.updates) set.push([`submodule.${name}.update`, "checkout"]);
-    if (programs.fetches) Object.assign(more, { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none", GIT_LFS_SKIP_SMUDGE: "1" });
+    if (programs.fetches || programs.web.length) Object.assign(more, { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none", GIT_LFS_SKIP_SMUDGE: "1" });
   }
-  const no = held && programs.blind.length && TOUCHES.test(args[i] ?? "") && !args.includes("--cached") ? `Liner Code didn't run git here: ${unsureOf(cwd!)}.` : undefined;
+  const touches = TOUCHES.test(args[i] ?? "") && !args.includes("--cached");
+  // Not a fetch either where .git holds such a link: one that may not reach the web still empties what FETCH_HEAD leads to.
+  const no = held && ((touches && (programs.blind.length || programs.away !== undefined || programs.linked.length)) || (args[i] === "fetch" && programs.linked.length)) ? `Liner Code didn't run git here: ${unsureOf(cwd!)}.` : undefined;
   const plain = /^(?:diff|log|show)$/.test(args[i] ?? "") ? [...args.slice(0, i + 1), "--no-ext-diff", "--no-textconv", ...args.slice(i + 1)] : args;
   return { args: plain, env: { ...env, ...more, ...withSettings(env, set) }, ...(no ? { no } : {}) };
 }

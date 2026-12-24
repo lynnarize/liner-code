@@ -31,6 +31,7 @@ import { againOn, atBot, atChoices, betweenWords, canStart, freeBots, groupFaceL
 import { AskBubble, ChatAsk, DayLine, plainAsk, ResultCard, WorkRow, YouBubble } from "./ChatItems";
 import { AwayCard } from "./AwayCard";
 import { LivesBar } from "./Places";
+import { locale } from "../lang.ts";
 import "./bots.css";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
@@ -39,7 +40,7 @@ const NONE = new Set<string>();
 const OWN = new Set<Item["kind"]>(["user", "work", "result", "groupplan", "groupnote", "groupsay"]);
 /** The lead's own tools here (group_plan, group_status, bot_ask), whose cards and rows the chat already shows: never steps as well. */
 const ownTool = (it: Item) => it.kind === "tool" && /(^|[_.:])(bot|group)_[a-z]+$/.test(it.tool);
-const hhmm = (at: number) => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+const hhmm = (at: number) => new Date(at).toLocaleTimeString(locale("en-GB"), { hour: "2-digit", minute: "2-digit" });
 
 /** Waits until the group is in this window's state and not ended (Undo's answer can come before its event), then opens it. */
 const whenBack = (id: string, open: (id: string) => void) => {

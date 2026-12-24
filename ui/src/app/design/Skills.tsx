@@ -17,8 +17,9 @@ import type { DesignSkill, Lean } from "@contracts";
 import { FRAME_CHANGED } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { seedComposer, type SlashRow } from "../Composer";
-import { getState, rpc, subscribe as subscribeEngine } from "../engine";
+import { getState, rpc, saidBy, subscribe as subscribeEngine } from "../engine";
 import { I } from "../icons";
+import { andList } from "../list-words";
 import { plural } from "../model";
 import { MenuFoot, NamedSwitch, Pop, Row, Sep } from "../ui";
 import { offLeanMore, type OffAbout } from "./inspect/controls";
@@ -148,7 +149,7 @@ export function fits(text: string, skills: DesignSkill[], loaded: string[]): { s
   if (!best) return undefined;
   // The typed words from the first that fits to the last, when that's short, with its article.
   const at = tokens.map((t, i) => (best!.hits.has(stem(t)) ? i : -1)).filter((i) => i >= 0);
-  let why = [...best.hits].join(" and ");
+  let why = andList([...best.hits]);
   if (at.length && at[at.length - 1] - at[0] < 4) {
     const from = at[0] > 0 && /^(a|an|the)$/i.test(tokens[at[0] - 1]) ? at[0] - 1 : at[0];
     why = tokens.slice(from, at[at.length - 1] + 1).join(" ");
@@ -332,7 +333,7 @@ export async function refreshLean() {
 /** The lean file's version as last read ("" when there was none): lean.write's `base`. */
 export const revOf = (l: Lean | null | undefined) => l?.rev;
 /** A refusal of lean.write because DESIGN.md changed since `base` was read (contracts' FRAME_CHANGED). */
-export const isChanged = (e: unknown) => e instanceof Error && e.message.startsWith(FRAME_CHANGED);
+export const isChanged = (e: unknown) => saidBy(e).startsWith(FRAME_CHANGED);
 /**
   lean.write for the open design file, so the engine writes the lean that file reads (its own
   lean.path, such as docs/brand.md, else DESIGN.md); refused when that file moved on since `base`.

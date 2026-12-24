@@ -114,9 +114,17 @@ tools.addons = addons;
 tools.host = runtime;
 // Keys the shell read from the keychain, handed over once at launch and kept in memory only.
 for (const [k, v] of Object.entries(secrets.keys)) if (v) runtime.keys.set(k, v);
+// Vault's key, while nothing here was ever sealed: the shell keeps one when asked, and answers on the next line of stdin (desktop engine.ts).
+const keepVaultKey = async () => {
+  const said = firstLine(process.stdin);
+  process.stdout.write("LINER_VAULT_KEEP\n");
+  const line = await said;
+  process.stdin.resume();
+  return secretsFrom(line).vault ?? { why: "Liner Code couldn't keep Vault's key, so nothing was saved." };
+};
 // Vault (vault.ts): the person's secrets for their sessions' commands, and every known value out of what is shown, saved and logged.
 // A server keeps none: they stay on the person's own computer.
-const vault = new Vault(store, { handed: secrets.vault, ...(serving ? { off: "Secrets stay on your own computer: this server keeps none." } : {}) });
+const vault = new Vault(store, { handed: secrets.vault, keep: keepVaultKey, ...(serving ? { off: "Secrets stay on your own computer: this server keeps none." } : {}) });
 vault.host = runtime;
 vault.watch(runtime.keys);
 vault.addonOf = (id) => {
@@ -133,7 +141,7 @@ const logs = new DeviceLogs(store, env);
 const routines = new Routines(store, runtime, env);
 // Keeping the default branch pulled waits while a session works in that checkout (one in its own worktree doesn't count).
 const watch = new Watch(store, env, (path) => routines.busy || store.threads.some((t) => !t.worktree && (runtime.isRunning(t.id) || t.status === "running" || t.status === "waiting") && store.projects.some((p) => p.id === t.projectId && p.path === path)));
-const proxies = new Proxies();
+const proxies = new Proxies(() => store.settings.language);
 // A login the person said yes to waits there for its page, for one fetch.
 vault.logins.holds = proxies;
 // Designs live in each session's folder and the engine's; the runtime knows both the folder and the turn.
@@ -280,6 +288,8 @@ const server = await startServer({
   promo: (rest, req, res) => runtime.promo.serve(rest, req, res),
   // A bot's wait ended by its command on this Mac, with the wait's own key (bot-wakes.ts).
   wake: { knows: (id, key) => bots.wakes.knows(id, key), woke: (id, said) => bots.wakes.woke(id, said) },
+  // The person's browser, back from signing in to Composio (apps-composio/account.ts).
+  signedIn: (q) => bots.apps.back(q),
   // No window left: every canvas and design watch goes, and the windows that come back watch again as they open their designs.
   alone: () => (resetWatches(design), designs.unwatchAll()),
   // A server's engine answers the Mac's tunnel on a socket in a 0700 folder of its home (server-mode.ts).
@@ -288,6 +298,7 @@ const server = await startServer({
   ...(servers ? { remote: (req, res, id, rest) => servers.proxy(req, res, id, rest) } : {}),
 });
 tools.url = `http://127.0.0.1:${server.port}`;
+bots.apps.account.door = tools.url;
 // Where a bot's wait scripts read the port as they run, so their command still works after it changes (bot-wakes.ts).
 try {
   bots.wakes.writePort(server.port);
@@ -321,6 +332,9 @@ void Promise.all([api.ready, swept]).then(() => {
   offers.resume(runtime.continueAfterRestart());
   // Then the bots: work cut off is briefed or ended, what came back is given, the lines move (bots.ts start).
   bots.start();
+  // No window tells a server's engine that there is internet (net.online goes to the Mac's own), so what waited in a queue as the
+  // last engine went down would wait out the silence first: said here, now that the tools are known and the bots have started.
+  if (serving) runtime.net.tell(true);
   // Switched off, no schedule ticks and no GitHub watch polls; what's saved stays as it is.
   if (ROUTINES_ON) routines.start();
   watch.start();
@@ -350,7 +364,7 @@ const quit = () => {
   // Each on its own, so one that fails (the last save, on a full disk) doesn't leave the rest undone
   // and the engine running with nothing to stop it: its signal has been sent, and its stdin has closed.
   const waits: Promise<void>[] = [];
-  const steps = [() => waits.push(dsh.stopAll(QUIT_WAIT)), () => waits.push(mcp.stop()), () => computers.stop(), () => environments.stop(), () => servers?.stop(), () => awake.stop(), () => routines.stop(), () => bots.wakes.stop(), () => waits.push(bots.telegram.stop()), () => vault.stop(), () => watch.stop(), () => api.updates.stop(), () => api.maintenance.stop(), () => terms.closeAll(), () => waits.push(launch.quit(QUIT_WAIT)), () => design.close(), () => proxies.closeAll(), () => logs.stopAll(), () => waits.push(runtime.shutdown()), () => api.library?.close(), () => store.keepStreaming(), () => store.flush(), () => server.close()];
+  const steps = [() => waits.push(dsh.stopAll(QUIT_WAIT)), () => waits.push(mcp.stop()), () => computers.stop(), () => environments.stop(), () => servers?.stop(), () => awake.stop(), () => routines.stop(), () => bots.wakes.stop(), () => waits.push(bots.telegram.stop()), () => waits.push(bots.apps.stop()), () => vault.stop(), () => watch.stop(), () => api.updates.stop(), () => api.maintenance.stop(), () => terms.closeAll(), () => waits.push(launch.quit(QUIT_WAIT)), () => design.close(), () => proxies.closeAll(), () => logs.stopAll(), () => waits.push(runtime.shutdown()), () => api.library?.close(), () => store.keepStreaming(), () => store.flush(), () => server.close()];
   for (const step of steps) {
     try {
       step();

@@ -2,6 +2,7 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
+import { linerWords } from "./lang/transform.ts";
 import { isWeightTable, keepWeights } from "./phosphor-weights.ts";
 
 // In dev the engine runs on 7317 with the "liner-dev" token (npm run dev:engine); the proxy adds
@@ -62,7 +63,8 @@ const phosphorWeights = (): Plugin => ({
 });
 
 export default defineConfig({
-  plugins: [react(), dshPlatform(), ownCallers(), phosphorWeights()],
+  // The app's words go through the Indonesian dictionary first (lang/transform.ts), while the files are as they were written.
+  plugins: [linerWords(), react(), dshPlatform(), ownCallers(), phosphorWeights()],
   base: "./",
   resolve: {
     alias: {
@@ -72,5 +74,6 @@ export default defineConfig({
   },
   // cors: false, so a ported plugin's frame (an opaque origin) has its preflights for /dsh answered by the engine, not refused here first.
   server: { port: 5179, strictPort: true, cors: false, proxy: { "/rpc": proxy, "/events": proxy, "/panel-frame": proxy, "/dsh": proxy, "/remote": proxy } },
-  build: { outDir: "dist", chunkSizeWarningLimit: 900 },
+  // Looking a word up changes nothing, so a constant nobody uses still goes from the bundle with its words.
+  build: { outDir: "dist", chunkSizeWarningLimit: 900, rollupOptions: { treeshake: { manualPureFunctions: ["__t", "__tt", "__tn", "__tj", "__tjn"] } } },
 });

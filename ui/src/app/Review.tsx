@@ -23,6 +23,8 @@ import { is, shortcutOf } from "./keymap";
 import { settingsOver } from "./menu-keys";
 import { isCheckpoint, rpc, useEngine, useItemsWhere } from "./engine";
 import { I, ModelMark } from "./icons";
+import { tr } from "./lang.ts";
+import { Late } from "./Late";
 import { agentTask, isSidekick, whoIs } from "./Crew";
 import { agentOf, ago, markOf, modelLabel, plural } from "./model";
 import { baseOf, dirOf, langOf, linesOf, tokensOf, Toks } from "./code";
@@ -65,6 +67,9 @@ function useStable<A extends unknown[]>(f: (...a: A) => void) {
 
 /** What happened to a file, as its letter (patch.ts fileLetter, by git's word for it); PaneStatus says it in words for a screen reader. */
 const statusOf = (p: Prepared) => fileLetter(p.file);
+
+/** How a call of an agent's ended, for one that says nothing else. */
+const ENDED_WORD = { done: "done", failed: "failed", stopped: "stopped" };
 
 /** The width of a line's own indent, in characters (a tab to the next stop of 8, as the code draws it), for a wrapped line to hang under. */
 function indentOf(line: Token[] | undefined) {
@@ -517,8 +522,10 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
               where a press takes it instead, and goes there (Files, on that file). */}
           <div ref={box} className="lc-rv-files" data-wrap={wrap || undefined}>
             {diff === null ? (
-              <div className="lc-diff-wait lc-late">
-                <span className="l-shimmer">Reading the changes</span>
+              <div className="lc-diff-wait">
+                <Late>
+                  <span className="l-shimmer">Reading the changes</span>
+                </Late>
               </div>
             ) : shown.length > 0 ? (
               shown.map((p) => {
@@ -540,7 +547,7 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
             )}
           </div>
           {/* Files the project's own filter would change back can be here without having changed: said, as nothing marks them apart. */}
-          {wtStatus?.note && <p className="lc-rv-why">{wtStatus.note}</p>}
+          {wtStatus?.note && <p className="lc-rv-why">{tr(wtStatus.note)}</p>}
           {/* The message box's commit tab steps aside while Changes shows, so the white Commit is here, in this view too. */}
           <PaneFoot say={plural(wtFiles.length, "file") + " in the working tree"}>
             <CommitButton thread={thread} files={wtFiles.length} disabled={thread.status === "running"} />
@@ -673,7 +680,7 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
                     <span className="lc-tile">{isSidekick(s) && s.agent?.model ? <ModelMark kind={markOf(s.agent.model)} size={12} /> : <I.agents size={12} />}</span>
                     <span>
                       {/* A pair's sidekick by its model, with its brief. */}
-                      <b>{isSidekick(s) ? whoIs(s, providers) : s.title.split(":")[0]}</b> <small className="lc-quiet">{s.status === "running" ? "working" : isSidekick(s) ? `Sidekick · ${agentTask(s) || s.status}` : (s.title.split(":").slice(1).join(":").trim() || s.status)}</small>
+                      <b>{isSidekick(s) ? whoIs(s, providers) : s.title.split(":")[0]}</b> <small className="lc-quiet">{s.status === "running" ? "working" : isSidekick(s) ? `Sidekick · ${agentTask(s) || ENDED_WORD[s.status]}` : (s.title.split(":").slice(1).join(":").trim() || ENDED_WORD[s.status])}</small>
                     </span>
                   </div>
                 ))}
@@ -710,8 +717,10 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
           {why && <p className="lc-rv-why">{why}</p>}
           <div ref={box} className="lc-rv-files" data-wrap={wrap || undefined}>
             {diff === null ? (
-              <div className="lc-diff-wait lc-late">
-                <span className="l-shimmer">Reading the changes</span>
+              <div className="lc-diff-wait">
+                <Late>
+                  <span className="l-shimmer">Reading the changes</span>
+                </Late>
               </div>
             ) : diffErr ? (
               <SurfaceNote icon={<I.alert size={20} />} title="The changes didn't open">

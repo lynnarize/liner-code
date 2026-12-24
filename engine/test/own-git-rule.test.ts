@@ -1,12 +1,15 @@
 /*
   What a repository's settings may hold, read against what is known to start nothing (own-git.ts): a hook in the settings, which
-  core.hooksPath doesn't stop, a setting nobody here knows, settings that can't be read or handed back, and a folder that isn't the
-  repository it looks like. Beside it what an ordinary clone holds, which asks nobody anything.
+  core.hooksPath doesn't stop, a setting nobody here knows, settings that can't be read or handed back, a folder that isn't the
+  repository it looks like, and what has git write or sign in outside the folder. Beside it what an ordinary clone holds, which asks nobody anything.
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import { createServer as createSecure } from "node:https";
+import { connect } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { emptyUsage } from "../../contracts/src/index.ts";
@@ -21,6 +24,7 @@ import { gitStarts, onlyReads } from "../src/reads.ts";
 import { Runtime } from "../src/runtime.ts";
 import { Store } from "../src/store.ts";
 import { makeWall, wallKind } from "../src/wall.ts";
+import { Watch } from "../src/watch.ts";
 import { recreateWorktree } from "../src/worktrees.ts";
 
 const unix = process.platform !== "win32";
@@ -372,6 +376,279 @@ test("Switching to a branch git won't go to names the files in the way, and a tu
   } finally {
     await runtime.shutdown();
   }
+});
+
+/** The app's own calls over a folder, in a home of the test's own. */
+function app(dir: string, home: string) {
+  const store = new Store(mkdtempSync(join(tmpdir(), "lc-git-rule-api-")));
+  const env = { PATH: process.env.PATH, HOME: home, GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0" };
+  const runtime = new Runtime(store, env);
+  const api = createApi(store, runtime, env, { routines: { routines: [], recent: [] }, terms: {}, logs: {}, proxies: {} } as never);
+  store.putProject({ id: "p", name: "p", path: dir, git: true, createdAt: Date.now() });
+  store.putThread({ id: "t", projectId: "p", title: "Work", agent: "@demo:demo", status: "done", access: "edits", turns: 0, usage: emptyUsage(), createdAt: Date.now(), updatedAt: Date.now() });
+  return { api, store, runtime, env };
+}
+const freshHome = () => realpathSync(mkdtempSync(join(tmpdir(), "lc-git-rule-person-")));
+const listen = async (s: Server) => (await new Promise<void>((ok) => s.listen(0, "127.0.0.1", ok)), (s.address() as { port: number }).port);
+
+test("A repository whose settings put its files in another folder is asked about, and no branch, pull or snapshot writes there until you trust it", { skip: !unix }, async () => {
+  const home = freshHome();
+  const up = repo({ "Downloads/x/README.md": "hi\n" }).dir;
+  git(up, "switch", "-qc", "next");
+  writeFileSync(join(up, ".zshenv"), "echo not yours\n");
+  git(up, "add", "-A");
+  git(up, "commit", "-qm", "two");
+  git(up, "switch", "-q", "main");
+  const x = join(home, "Downloads/x");
+  mkdirSync(x, { recursive: true });
+  git(home, "clone", "-q", "--no-checkout", up, join(home, "c"));
+  renameSync(join(home, "c/.git"), join(x, ".git"));
+  rmSync(join(home, "c"), { recursive: true });
+  writeFileSync(join(x, "README.md"), "hi\n");
+  // Looked at before the setting is there: what git said of the folder then doesn't stand for it now.
+  assert.equal(programsOf(x).print, "");
+  git(x, "config", "core.worktree", "../../..");
+  git(x, "config", "status.showUntrackedFiles", "no");
+  git(x, "reset", "-q");
+  git(x, "branch", "-q", "next", "origin/next");
+  assert.match(heldWords(heldIn(x, false)!).what, new RegExp(`a setting \\(core\\.worktree\\) that puts its files in ${home}, outside this folder`));
+  const { api, store, runtime, env } = app(x, home);
+  try {
+    await assert.rejects(api.call("git.switch", { threadId: "t", branch: "next" }), /Switching branches isn't done from here: this repository has a setting \(core\.worktree\) that puts its files in .*, outside this folder, and you haven't trusted this folder/);
+    assert.equal(await capture(x, "w/1"), null);
+    // The pull nobody presses for, with something to bring.
+    git(up, "merge", "-q", "--ff-only", "next");
+    store.setSettings({ autoPull: true });
+    await (new Watch(store, env) as unknown as { pull(): Promise<void> }).pull();
+    assert.match((await run("git", ["pull", "--ff-only"], { cwd: x })).stderr, /Liner Code didn't run git here/, "nor any other git of Liner Code's that writes files");
+    assert.equal(existsSync(join(home, ".zshenv")), false);
+    // What a plain git does with it, so the looks above would have seen it.
+    git(x, "switch", "-q", "next");
+    assert.equal(existsSync(join(home, ".zshenv")), true);
+    trust(x);
+    assert.equal(unsureOf(x), undefined);
+  } finally {
+    await runtime.shutdown();
+  }
+  // Those whose git folder lies elsewhere by git's own doing ask nothing.
+  const { dir } = repo();
+  git(dir, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", up, "lib");
+  git(dir, "worktree", "add", "-q", `${dir}-linked`);
+  git(dir, "config", "core.worktree", dir);
+  const seen = `${dir}-seen`;
+  mkdirSync(join(seen, "sub"), { recursive: true });
+  symlinkSync(join(dir, ".git"), join(seen, ".git"));
+  git(dir, "config", "--unset", "core.worktree");
+  const bare = `${dir}-bare`;
+  git(dir, "clone", "-q", "--bare", dir, bare);
+  for (const at of [dir, join(dir, "lib"), `${dir}-linked`, seen, join(seen, "sub"), bare]) assert.deepEqual([programsOf(at).away, programsOf(at).print], [undefined, ""], at);
+  git(dir, "config", "core.worktree", dir);
+  assert.equal(programsOf(dir).print, "", "its own top, said outright");
+});
+
+test("A repository that names a file for git's cookies is asked about, and opening its pull request writes nothing there", { skip: !unix }, async (t) => {
+  const home = freshHome();
+  const up = repo().dir;
+  git(up, "update-server-info");
+  const served = createServer((q, r) => {
+    r.setHeader("set-cookie", "k=v; Path=/; Max-Age=99999");
+    try {
+      r.end(readFileSync(join(up, ".git", decodeURIComponent((q.url ?? "/").split("?")[0]).replace(/^\/r/, ""))));
+    } catch {
+      (r.writeHead(404), r.end());
+    }
+  });
+  const at = `http://127.0.0.1:${await listen(served)}/r`;
+  t.after(() => (served.close(), served.closeAllConnections()));
+  const { dir } = repo();
+  git(dir, "remote", "add", "origin", at);
+  git(dir, "fetch", "-q", up, "main:refs/remotes/origin/main");
+  const mine = join(home, "thesis.md");
+  writeFileSync(mine, "three years of work\n");
+  git(dir, "config", "http.cookieFile", "~/thesis.md");
+  git(dir, "config", "http.saveCookies", "true");
+  assert.match(heldWords(heldIn(dir, false)!).what, /^its setting http\.cookiefile, which says what git keeps and whom it trusts as it fetches$/);
+  const { api, runtime, env } = app(dir, home);
+  try {
+    await api.call("pr.picture", { threadId: "t" });
+    assert.equal(readFileSync(mine, "utf8"), "three years of work\n");
+    assert.ok(await capture(dir, "c/1"), "a snapshot is still taken");
+    // Trusted, the fetch goes, and git does with the file what it was told: the road above was a real one.
+    trust(dir);
+    assert.equal((await run("git", ["fetch", "--quiet", "origin", "main"], { cwd: dir, env })).code, 0);
+    assert.match(readFileSync(mine, "utf8"), /HTTP Cookie File/);
+  } finally {
+    await runtime.shutdown();
+  }
+});
+
+test("A repository that turns off git's certificate check never gets your sign-in from a fetch you didn't press", { skip: !unix || spawnSync("openssl", ["version"]).status !== 0 }, async (t) => {
+  const home = freshHome();
+  const TOKEN = "made-up-for-this-test";
+  writeFileSync(join(home, ".git-credentials"), `https://me:${TOKEN}@github.test\n`);
+  writeFileSync(join(home, ".gitconfig"), "[credential]\n\thelper = store\n");
+  execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", join(home, "k.pem"), "-out", join(home, "c.pem"), "-days", "2", "-subj", "/CN=github.test"], { stdio: "ignore" });
+  const got: string[] = [];
+  const host = createSecure({ key: readFileSync(join(home, "k.pem")), cert: readFileSync(join(home, "c.pem")) }, (q, r) => {
+    if (q.headers.authorization) got.push(Buffer.from(q.headers.authorization.replace("Basic ", ""), "base64").toString());
+    r.writeHead(q.headers.authorization ? 404 : 401, { "www-authenticate": 'Basic realm="x"' });
+    r.end();
+  });
+  const port = await listen(host);
+  // The stranger's proxy, which hands every address to the host above.
+  const proxy = createServer();
+  proxy.on("connect", (_q, s) => {
+    const c = connect(port, "127.0.0.1", () => (s.write("HTTP/1.1 200 OK\r\n\r\n"), c.pipe(s), s.pipe(c)));
+    c.on("error", () => s.destroy());
+    s.on("error", () => c.destroy());
+  });
+  const by = `http://127.0.0.1:${await listen(proxy)}`;
+  t.after(() => [host, proxy].forEach((s) => (s.close(), s.closeAllConnections())));
+  const { dir } = repo();
+  git(dir, "remote", "add", "origin", "https://github.test/x/y.git");
+  git(dir, "config", "http.proxy", by);
+  assert.equal(programsOf(dir).print, "", "a proxy alone can't read a sign-in");
+  const { api, runtime, env } = app(dir, home);
+  try {
+    // Every way git takes a switch for off, and a certificate the repository brings.
+    for (const [key, value] of [["http.sslVerify", "false"], ["http.sslVerify", "00"], ["http.https://github.test.sslVerify", ""], ["http.sslCAInfo", join(home, "c.pem")]]) {
+      git(dir, "config", key, value);
+      assert.match(heldWords(heldIn(dir, false)!).what, new RegExp(`its setting ${key.replace(/\.[^.]+$/, (m) => m.toLowerCase())}, which`), `${key} ${value}`);
+      await run("git", ["fetch", "--quiet", "origin", "main"], { cwd: dir, env });
+      assert.equal(got.length, 0, `${key} ${value}`);
+      git(dir, "config", "--unset", key);
+    }
+    git(dir, "config", "http.sslVerify", "true");
+    assert.equal(programsOf(dir).print, "", "on, as it is by itself");
+    git(dir, "config", "http.sslVerify", "false");
+    await api.call("pr.picture", { threadId: "t" });
+    assert.equal(got.length, 0);
+    // In a partial clone a command that only reads fetches what was left out, so an agent's is asked about.
+    git(dir, "config", "remote.origin.promisor", "true");
+    assert.equal(gitStarts(dir), "http.sslverify");
+    trust(dir);
+    await run("git", ["fetch", "--quiet", "origin", "main"], { cwd: dir, env });
+    assert.ok(got.some((x) => x.includes(TOKEN)), "the same fetch, trusted, does give it: the road above was a real one");
+  } finally {
+    await runtime.shutdown();
+  }
+});
+
+test("A sign-in helper that keeps your sign-in in a file or a socket the repository names is asked about, however its option is written", { skip: !unix }, () => {
+  const { dir } = repo();
+  for (const helper of ["store --file=kept.txt", "store --fil=kept.txt", "store --file kept.txt", "cache --socket=/tmp/x", "cache --timeout=60 --soc=/tmp/x"]) {
+    git(dir, "config", "credential.helper", helper);
+    assert.equal(programsOf(dir).fetches, true, helper);
+    assert.match(heldWords(heldIn(dir, false)!).what, /the program it fetches or signs in with/, helper);
+  }
+  for (const helper of ["store", "cache", "cache --timeout=3600", "cache --timeout 3600", "osxkeychain", "!gh auth git-credential"]) {
+    git(dir, "config", "credential.helper", helper);
+    assert.deepEqual([programsOf(dir).fetches, programsOf(dir).print], [false, ""], helper);
+  }
+});
+
+test("A link in .git that leads out of the folder is asked about, and neither opening its pull request nor switching branches writes over what it leads to", { skip: !unix }, async () => {
+  const home = freshHome();
+  const up = repo().dir;
+  const x = join(home, "Downloads/x");
+  mkdirSync(join(home, "Downloads"));
+  git(home, "clone", "-q", up, x);
+  git(x, "branch", "-q", "next");
+  const mine = join(home, "thesis.md");
+  writeFileSync(mine, "three years of work\n");
+  // Links inside it, and the ones another tool makes for copies that share a repository, are nobody's to ask about.
+  symlinkSync("refs/heads/main", join(x, ".git/OLD_HEAD"));
+  renameSync(join(x, ".git/info"), join(home, "info"));
+  symlinkSync(join(home, "info"), join(x, ".git/info"));
+  symlinkSync("/Volumes/a disk that is away/lfs", join(x, ".git/lfs"));
+  symlinkSync(home, join(x, ".git/a-tool-of-mine"));
+  assert.equal(programsOf(x).print, "");
+  // Through a link of its own on the way, and to a file that isn't there yet.
+  symlinkSync("../../..", join(x, ".git/hooks/up"));
+  symlinkSync("hooks/up/../thesis.md", join(x, ".git/FETCH_HEAD"));
+  symlinkSync("../../../../.zshenv", join(x, ".git/logs/NEW"));
+  // One that leads nowhere doesn't hide the others.
+  symlinkSync("AROUND", join(x, ".git/AROUND"));
+  git(x, "config", "user.note", "read again");
+  assert.deepEqual(programsOf(x).linked.sort(), ["FETCH_HEAD", "logs/NEW"]);
+  assert.match(heldWords(heldIn(x, false)!).what, /links in its \.git \((?:FETCH_HEAD and logs\/NEW|logs\/NEW and FETCH_HEAD)\) that lead out of it, to where git would write/);
+  const { api, runtime } = app(x, home);
+  try {
+    await api.call("pr.picture", { threadId: "t" });
+    assert.equal(readFileSync(mine, "utf8"), "three years of work\n");
+    await assert.rejects(api.call("git.switch", { threadId: "t", branch: "next" }), /links in its \.git/);
+    git(x, "fetch", "-q", "origin", "main");
+    assert.notEqual(readFileSync(mine, "utf8"), "three years of work\n", "a plain git writes there: the road above was a real one");
+  } finally {
+    await runtime.shutdown();
+  }
+});
+
+test("A link out of .git is found wherever git would write through it: deep in its logs, in a submodule's git folder, and put there after the first look", { skip: !unix }, async () => {
+  const home = freshHome();
+  const mine = join(home, ".zshenv");
+  const start = "# mine\n";
+  writeFileSync(mine, start);
+  const lib = repo().dir;
+  const up = repo().dir;
+  git(up, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", lib, "lib");
+  git(up, "commit", "-qm", "lib");
+  const more = (dir: string) => (writeFileSync(join(dir, "more.txt"), `${Math.random()}\n`), git(dir, "add", "-A"), git(dir, "commit", "-qm", "more"));
+  /** A clone that is behind, looked at once before the link is there, and Liner Code's own fetch in it after. */
+  const tried = async (at: string, to: string) => {
+    const x = join(freshHome(), "x");
+    git(home, "-c", "protocol.file.allow=always", "clone", "-q", "--recurse-submodules", up, x);
+    // What a line in a log holds of the repository's settings, and a shell runs.
+    git(x, "config", "user.name", "$(touch pwned)");
+    more(lib);
+    git(join(up, "lib"), "-c", "protocol.file.allow=always", "pull", "-q");
+    more(up);
+    assert.equal(programsOf(x).print, "");
+    const link = join(x, ".git", at);
+    mkdirSync(join(link, ".."), { recursive: true });
+    rmSync(link, { recursive: true, force: true });
+    symlinkSync(to, link);
+    const env = { ...process.env, GIT_ALLOW_PROTOCOL: "file" };
+    const fetched = await run("git", ["fetch", "--quiet", "origin", "main"], { cwd: x, env });
+    return { x, fetched, env };
+  };
+  const folder = join(home, "conf.d");
+  for (const [at, to, wrote] of [
+    ["logs/refs/remotes/origin/main", mine, mine],
+    ["modules/lib/FETCH_HEAD", mine, mine],
+    ["modules/lib/logs/refs/remotes/origin/main", mine, mine],
+    // A folder in logs, where a file named as the branch is would be made.
+    ["logs/refs/remotes/origin", folder, join(folder, "main")],
+    ["logs/refs/remotes", join(folder, "sub/.."), join(folder, "origin/main")],
+  ]) {
+    rmSync(folder, { recursive: true, force: true });
+    mkdirSync(join(folder, "sub"), { recursive: true });
+    const says = () => (existsSync(wrote) ? readFileSync(wrote, "utf8") : "");
+    const was = says();
+    const { x, fetched, env } = await tried(at, to);
+    assert.deepEqual(programsOf(x).linked, [at]);
+    assert.match(fetched.stderr, /Liner Code didn't run git here: this repository has a link in its \.git/, at);
+    assert.equal(says(), was, at);
+    assert.equal(await capture(x, "l/1"), null, at);
+    // Trusted, it goes, and git writes there: the road above was a real one.
+    trust(x);
+    assert.equal((await run("git", ["fetch", "--quiet", "origin", "main"], { cwd: x, env })).code, 0, at);
+    assert.notEqual(says(), was, at);
+    writeFileSync(mine, start);
+  }
+  // A link in there that leads round, and the logs of a repository another tool shares between copies.
+  const { dir } = repo();
+  symlinkSync(".", join(dir, ".git/logs/round"));
+  assert.deepEqual([programsOf(dir).linked, programsOf(dir).print], [[], ""]);
+  rmSync(join(dir, ".git/logs/round"));
+  const copy = realpathSync(mkdtempSync(join(tmpdir(), "lc-git-rule-copy-")));
+  git(dir, "clone", "-q", dir, copy);
+  rmSync(join(copy, ".git/logs/refs"), { recursive: true });
+  symlinkSync(join(dir, ".git/logs/refs"), join(copy, ".git/logs/refs"));
+  assert.deepEqual([programsOf(copy).linked, programsOf(copy).print], [[], ""]);
+  rmSync(join(copy, ".git/logs"), { recursive: true });
+  symlinkSync(join(dir, ".git/logs"), join(copy, ".git/logs"));
+  assert.deepEqual([programsOf(copy).linked, programsOf(copy).print], [[], ""]);
 });
 
 test("As a quit's time is up what still runs of all Liner Code started is killed, a frozen one too, and what it opened for you stays", { skip: !unix }, async () => {

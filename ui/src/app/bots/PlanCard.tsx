@@ -3,7 +3,8 @@
   Not now sit in it, and an x on a row leaves that bot out (Bring back puts it in again); writing in the box asks for another plan,
   which takes its place, and the old card is one quiet line. After Start each row says how its part stands and opens its session,
   with Stop in the card, then Go on. Under the chat, by the box, Ready to land gathers what a finished plan changed (LandCard):
-  each piece lands through the same Land as in its own session, and only what the button names.
+  each piece lands through the same Land as in its own session, and only what the button names. A plan whose rest waits for you
+  counts as finished there.
 */
 import { useEffect, useMemo, useState } from "react";
 import type { Bot, BotPlan, BotTask, Item, RpcResult } from "@contracts";
@@ -12,18 +13,20 @@ import { toast } from "@liner/components/toast/toast";
 import { pressTooSoon } from "../ask-text";
 import { notYet } from "../fresh-press";
 import { rpc, useEngine } from "../engine";
+import { tr } from "../lang.ts";
 import { I, StateMark } from "../icons";
 import { ColourMark } from "../colour-logos";
 import { Lines } from "../ui";
 import { BotFace, helperMark } from "./Face";
 import { canLand, canStart, landButton, landSums, landWhat, NOTHING_IN, planHead, planNoteWords, planRows, toLand, type PlanRowView } from "./plan-words";
+import { askButtons, goneNote } from "./page-words";
 import { serverName } from "./server-words";
 import { botById } from "./words";
+import { hhmm } from "../when.ts";
 import "./team.css";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const open = (id: string) => window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id } }));
-const hhmm = (at: number) => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
 type Facts = { left: number; noCommits: boolean };
 /** What Start would leave out of the copies, asked while the card waits, and again as the window comes back: you may have committed meanwhile. */
@@ -115,6 +118,24 @@ export function PlanCard({ planId }: { planId: string }) {
 
 const ACT = { back: "Bring back", again: "Try again", helper: "Use a helper" } as const;
 
+/** Under a part whose model can't run now: which one would take its place and why it asks, with your yes to exactly that one, or the part out of the line. */
+function ModelAsk({ r, busy, run }: { r: PlanRowView; busy: boolean; run: (call: Promise<unknown>) => void }) {
+  const providers = useEngine((s) => s.providers);
+  const settings = useEngine((s) => s.settings);
+  const { id, ask } = r.task!;
+  return (
+    <div className="lc-tm-ask">
+      {ask!.why === "gone" && <p>{goneNote(ask!, providers)}</p>}
+      <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" disabled={busy} onClick={() => run(rpc("bots.answerModel", { taskId: id, pick: ask!.want }))}>
+        {askButtons(ask!, ask!.want, { name: r.bot?.name ?? "", settings, providers }).yes}
+      </button>
+      <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} aria-label={`Take ${r.title} out`} title="It doesn’t start" onClick={() => run(rpc("bots.stopTask", { taskId: id }))}>
+        Take it out
+      </button>
+    </div>
+  );
+}
+
 /** One row: its bot's face, the work and whose it is, how it stands with its mark; the row opens its session once it has one. */
 function Row({ plan, r, lead, busy, run }: { plan: BotPlan; r: PlanRowView; lead: Bot | undefined; busy: boolean; run: (call: Promise<unknown>) => void }) {
   const working = r.mark === "working";
@@ -141,9 +162,11 @@ function Row({ plan, r, lead, busy, run }: { plan: BotPlan; r: PlanRowView; lead
   );
   const name = r.bot?.name ?? "the helper";
   const press = (act: "again" | "helper" | "back") => run(act === "back" ? rpc("bots.plan.row", { id: plan.id, row: r.key, out: false }) : act === "again" ? rpc("bots.plan.again", { id: plan.id, taskId: r.task!.id }) : rpc("bots.plan.toHelper", { id: plan.id, taskId: r.task!.id }));
-  const x = r.acts.includes("out") ? { label: `Leave ${name} out`, go: () => run(rpc("bots.plan.row", { id: plan.id, row: r.key, out: true })) } : r.acts.includes("drop") ? { label: `Take “${r.title}” out of the line`, go: () => run(rpc("bots.stopTask", { taskId: r.task!.id })) } : undefined;
-  return (
-    <li className="lc-tm-row" data-out={r.row.out || undefined} data-drop={r.acts.includes("drop") || undefined}>
+  // One that asks has its way out beside the yes, in words, so no x hides on its row.
+  const drops = r.acts.includes("drop") && !r.acts.includes("model");
+  const x = r.acts.includes("out") ? { label: `Leave ${name} out`, go: () => run(rpc("bots.plan.row", { id: plan.id, row: r.key, out: true })) } : drops ? { label: `Take “${r.title}” out of the line`, go: () => run(rpc("bots.stopTask", { taskId: r.task!.id })) } : undefined;
+  const row = (
+    <div className="lc-tm-row" data-out={r.row.out || undefined} data-drop={drops || undefined}>
       {r.thread ? (
         <button type="button" className="lc-tm-open l-focus" aria-label={`${r.title}, ${r.who}: ${r.state}. Open its session`} onClick={() => open(r.thread!)}>
           {body}
@@ -161,6 +184,12 @@ function Row({ plan, r, lead, busy, run }: { plan: BotPlan; r: PlanRowView; lead
           <I.close size={16} />
         </button>
       )}
+    </div>
+  );
+  return (
+    <li>
+      {row}
+      {r.acts.includes("model") && <ModelAsk r={r} busy={busy} run={run} />}
     </li>
   );
 }
@@ -198,7 +227,7 @@ export function LandCard({ botId, items }: { botId: string; /** The chat's items
   const verb = onServer ? ("Push" as const) : ("Land" as const);
   if (!first)
     return done ? (
-      <section className="lc-tm-card lc-tm-land" aria-label={`${verb}ed`}>
+      <section className="lc-tm-card lc-tm-land" aria-label={onServer ? "Pushed" : "Landed"}>
         <div className="lc-tm-head" role="status">
           <StateMark state="done" size={14} />
           <h3>{onServer ? "Pushed" : "Landed"} {hhmm(done.at)}</h3>
@@ -219,7 +248,7 @@ export function LandCard({ botId, items }: { botId: string; /** The chat's items
   );
   const blocked = known ? list.filter((t) => !can.includes(t)) : [];
   // What the person should know before the press: work read by a check that changed after.
-  const notes = [...new Set(list.flatMap((t) => (facts[t.id]?.note ? [`“${t.title}”: ${facts[t.id].note}`] : [])))];
+  const notes = [...new Set(list.flatMap((t) => (facts[t.id]?.note ? [`“${t.title}”: ${tr(facts[t.id].note)}`] : [])))];
   const land = async () => {
     setBusy(true);
     setWhy(null);

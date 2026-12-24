@@ -13,6 +13,8 @@ import { bridge, isNative } from "./bridge";
 import { rpc, useEngine } from "./engine";
 import { plural } from "./model";
 import { toolShown } from "./update-notices";
+import { point } from "./lang.ts";
+import { andList } from "./list-words";
 import "./updates.css";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
@@ -29,7 +31,7 @@ export const updates = {
 };
 
 /** "296 MB", "6 KB". */
-export const sizeOf = (bytes = 0) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : bytes >= 1e6 ? `${Math.round(bytes / 1e6)} MB` : `${Math.max(1, Math.round(bytes / 1e3))} KB`);
+export const sizeOf = (bytes = 0) => (bytes >= 1e9 ? `${point((bytes / 1e9).toFixed(1))} GB` : bytes >= 1e6 ? `${Math.round(bytes / 1e6)} MB` : `${Math.max(1, Math.round(bytes / 1e3))} KB`);
 
 /** The first thing a release's notes say, without Markdown: a heading's words don't count. */
 export function firstNote(md?: string) {
@@ -87,10 +89,7 @@ export function toolNotice(t: ToolUpdate): Notice | null {
 const ORDER: Record<ToolUpdate["state"], number> = { failed: 0, updating: 1, waiting: 2, available: 3, updated: 4, current: 5 };
 
 /** "Claude Code, Codex CLI and Hermes". */
-const names = (ts: ToolUpdate[]) => {
-  const n = ts.map((t) => t.label);
-  return n.length < 2 ? (n[0] ?? "") : `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}`;
-};
+const names = (ts: ToolUpdate[]) => andList(ts.map((t) => t.label));
 
 /**
   Everything worth a notice, most pressing first, minus what you put away. Several tools with a

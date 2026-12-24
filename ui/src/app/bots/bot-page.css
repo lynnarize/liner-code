@@ -875,6 +875,16 @@ label.lc-bk-own:is(:hover, :focus-within) {
   font-weight: 400;
   color: var(--l-ink-3);
 }
+/* What can't be changed here of a bot that lives on another computer (BotPage.tsx): a fieldset, so its presses are off, with no look of its own. */
+.lc-pf-locked {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.lc-pf-locked > [role="note"] {
+  margin: 12px 0 0;
+}
 .lc-pf-hide {
   padding: 0 4px;
   border: 0;
@@ -915,6 +925,28 @@ label.lc-bk-own:is(:hover, :focus-within) {
 }
 .lc-pf-set {
   padding-right: 10px;
+}
+/* The profile is one width at any window's, too narrow for both the row's name and the model with its grey "Default": the name stays whole,
+   Default is left to the tip, and a model's long name gives way to it. */
+.lc-pf-set > .lc-pf-t {
+  flex: none;
+}
+.lc-pf-set > .lc-pop {
+  min-width: 0;
+}
+.lc-pf-set .lc-pick.lc-pc {
+  min-width: 0;
+  max-width: 100%;
+}
+/* With no model the chip holds words alone, which are longer in some languages than in English: they give way as a name does. */
+.lc-pf-set .lc-pc > .lc-pc-e:first-child {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lc-pf-set .lc-pc [data-tail] {
+  display: none;
 }
 .lc-pf-card > :is(.lc-pf-row, .lc-pf-set) + :is(.lc-pf-row, .lc-pf-set),
 .lc-pf-rest .lc-pf-row {

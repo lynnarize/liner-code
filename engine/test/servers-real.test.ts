@@ -6,12 +6,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, realpathSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Bot, EngineEvent, MoveBundle, MovePlan, MoveProject, MoveState, ServerRun } from "../../contracts/src/index.ts";
-import { Servers, type MoveSide } from "../src/servers.ts";
+import { fileSha256, Servers, stageServer, tarFolder, type MoveSide } from "../src/servers.ts";
+import { VERSION } from "../src/version.ts";
 import { boot, fake, face, git, repo } from "./bots-stand-in.ts";
 import { fakeServerSsh, until } from "./servers-fake.ts";
 
@@ -29,6 +30,14 @@ const macSide = (call: <T>(method: string, params: unknown) => Promise<T>): Move
   letGo: (p) => call("move.letGo", p),
 });
 
+/** The package packed now from this repo, never one an earlier release left in dist (servers.ts serverPackage would take that first). */
+async function packed() {
+  const tmp = realpathSync(mkdtempSync(join(tmpdir(), "lc-srv-pack-")));
+  const file = join(tmp, "server.tgz");
+  await tarFolder(stageServer(join(tmp, "server")), file);
+  return { file, version: VERSION, sha256: fileSha256(file) };
+}
+
 test("The real engine in server mode is installed, started and reached through the tunnel, its events stream through the proxy, and a bot moves there and back", { timeout: 240_000 }, async (t) => {
   const f = fakeServerSsh();
   // Claude Code faked on this Mac only: the bot is made here; the server's engine finds its own tools, as a real one does.
@@ -36,9 +45,9 @@ test("The real engine in server mode is installed, started and reached through t
   t.after(() => fk.restore());
   const e = boot(realpathSync(mkdtempSync(join(tmpdir(), "lc-srv-mac-"))));
   const events: EngineEvent[] = [];
-  const s = new Servers({ home: e.home, env: f.env, move: { ...macSide(e.call), reclaim: (p) => e.bots.move.reclaim(p), freeze: (p) => e.bots.move.freeze(p), own: (p) => e.bots.move.own(p), remove: (p) => e.bots.move.remove(p) }, emit: (x) => events.push(x), zone: "UTC", retryMs: { first: 200, max: 1000 }, waits: { upMs: 60_000, pollMs: 500 } });
+  const s = new Servers({ home: e.home, env: f.env, move: { ...macSide(e.call), reclaim: (p) => e.bots.move.reclaim(p), freeze: (p) => e.bots.move.freeze(p), own: (p) => e.bots.move.own(p), remove: (p) => e.bots.move.remove(p) }, emit: (x) => events.push(x), zone: "UTC", package: packed, retryMs: { first: 200, max: 1000 }, waits: { upMs: 60_000, pollMs: 500 } });
   t.after(() => (s.stop(), f.cleanup()));
-  // The package packed now from this repo (servers.ts serverPackage), installed with the repo's node_modules linked in.
+  // Installed with the repo's node_modules linked in.
   const { runId } = s.add({ target: "harbor" });
   const run = await until(() => ((r: ServerRun) => (r.serverId || r.problem ? r : undefined))(s.run({ runId })), 180_000, "the run");
   assert.ok(run.serverId, run.problem?.message);
@@ -75,8 +84,15 @@ test("The real engine in server mode is installed, started and reached through t
   await git(dir, "remote", "add", "origin", bare);
   await e.call("project.add", { path: dir });
   const bot = await e.call<Bot>("bots.create", { name: "Keel", face, agent: "@claude:claude-opus-5-5", job: "Look after the tests." });
+  // A new server has no Claude Code, so the bot stays; installed and signed in there (a stand-in), it can go at once, with nothing else pressed.
+  assert.equal((await s.planMove({ botId: bot.id, serverId: id, dir: "to" })).why, "Claude Code isn't on harbor yet. Install it in Where bots live first, then move Keel.");
+  mkdirSync(join(f.remoteHome, ".local", "bin"), { recursive: true });
+  mkdirSync(join(f.remoteHome, ".claude"));
+  writeFileSync(join(f.remoteHome, ".claude", ".credentials.json"), "{}");
+  writeFileSync(join(f.remoteHome, ".local", "bin", "claude"), '#!/bin/sh\ncase "$1" in\n--version) echo "2.9.0 (Claude Code)";;\nauth) echo \'{"loggedIn":true}\';;\n*) exit 1;;\nesac\n', { mode: 0o755 });
   const plan = await s.planMove({ botId: bot.id, serverId: id, dir: "to" });
   assert.ok(plan.can, plan.why);
+  assert.equal(plan.signIn, undefined);
   const m = await s.move({ botId: bot.id, serverId: id, dir: "to" });
   const done = await until(() => s.moves().find((x: MoveState) => x.id === m.id && (x.step === "done" || x.step === "failed" || x.step === "stuck")), 60_000, "the move");
   assert.equal(done.step, "done", done.error);

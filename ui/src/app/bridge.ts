@@ -10,6 +10,7 @@
 */
 import { toast } from "@liner/components/toast/toast";
 import { getState } from "./engine";
+import { goesOutside } from "./goes-outside.ts";
 import { keyRefusal, macOnlyWords, noPagesWords, onThisComputer, PLACE } from "./place.ts";
 type Handler = { postMessage(m: unknown): void };
 export type WindowState = { maximized: boolean; fullScreen: boolean; focused: boolean };
@@ -82,8 +83,9 @@ export const bridge = {
     const p = window.prompt("The folder's full path");
     return p?.trim() || null;
   },
-  notify(title: string, body: string, threadId?: string) {
-    if (isNative()) return void call("notify", { title, body, threadId }).catch(() => {});
+  /** `own`: news this window alone heard, a server's page in it, and not what every window of the app hears (the shell listens to one of them for that). */
+  notify(title: string, body: string, threadId?: string, own?: boolean) {
+    if (isNative()) return void call("notify", { title, body, threadId, own }).catch(() => {});
     if ("Notification" in window && Notification.permission === "granted" && document.hidden) new Notification(title, { body });
   },
   /** Another window of the app can be opened: the desktop app alone, from a page of this Mac's, which a new window is too. */
@@ -98,11 +100,15 @@ export const bridge = {
   closeWindow() {
     if (isNative()) void call("closeWindow").catch(() => {});
   },
+  /** The language of the words, for the shell's own: its menus, its dialogs and what the menu bar item says (desktop/src/lang.ts). */
+  language(language: string) {
+    if (isNative()) void call("language", { language }).catch(() => {});
+  },
   badge(count: number) {
     if (isNative()) void call("badge", { count }).catch(() => {});
   },
-  /** The menu bar item: the sessions that work and the ones that need you; `running` also tells ⌘Q whether to ask first. */
-  status(s: { show: boolean; working: { id: string; title: string }[]; needs: { id: string; title: string; waiting: boolean }[]; running: number; asking: string[] }) {
+  /** The menu bar item: the sessions that work and the ones that need you; `running` also tells ⌘Q whether to ask first, and `keepAwake` whether the shell holds this computer awake meanwhile. */
+  status(s: { show: boolean; keepAwake: boolean; working: { id: string; title: string }[]; needs: { id: string; title: string; waiting: boolean }[]; running: number; asking: string[] }) {
     if (isNative()) void call("status", s).catch(() => {});
   },
   reveal(path: string) {
@@ -191,7 +197,7 @@ export const bridge = {
   },
   /**
     The window's material: solid, or the whole window see-through to the desktop, crisp (clear)
-    or blurred (frost). `ground`: see-through, the page's ground as a CSS colour, which the
+    or blurred (frost). `ground`: the page's ground as a CSS colour, which the
     shell's boot screen paints at the next launch.
   */
   setMaterial(material: "solid" | "clear" | "frost", ground?: string) {
@@ -299,7 +305,7 @@ export function quietMenus() {
 if (typeof document !== "undefined")
   document.addEventListener("click", (e) => {
     const a = (e.target as Element | null)?.closest?.("a[target=_blank]") as HTMLAnchorElement | null;
-    if (!a || e.defaultPrevented || !isNative() || !/^https?:/i.test(a.href)) return;
+    if (!a || e.defaultPrevented || !isNative() || !goesOutside(a.href)) return;
     e.preventDefault();
     bridge.openExternal(a.href);
   });

@@ -4,7 +4,7 @@
   sandbox instead: read only, write inside the project, or full access. What's meant to ask first
   only reads here, and says so: nothing can ask, so nothing goes ahead unasked.
 */
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Access, ModelInfo, PlanEntry, ProviderInfo } from "../../../contracts/src/index.ts";
@@ -13,7 +13,8 @@ import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { closesOnExit, jsonLines, killTree, marking, run, spawn, tailLines, THREAD_ENV, threadMark, versionOf, which, withCodexPath } from "../exec.ts";
 import { codexAsk, codexConfigKey, codexEffort, codexMcp, codexModel, codexNoSnapshot, codexUnstarted, codexWhy, codexWindows, codexWords, CodexServerSession, editTitle, isLimit, mcpTitle, reasoning, toml, webTitle, type CodexLimits } from "./codex-server.ts";
 import { imageType } from "./attachments.ts";
-import { CODEX_CANT } from "./codex-bare.ts";
+import { CHAT_CONFIG, CODEX_CANT, serversOff } from "./codex-bare.ts";
+import { installOf, notInstalled } from "./install.ts";
 import { effortOf, skillsIn } from "./models.ts";
 import { askToTrust, codexProjects, heldFor } from "./project-files.ts";
 import { ResumeFailed, scrub, type OpenOptions, type Provider, type ProviderSession, type TurnSink } from "./types.ts";
@@ -82,6 +83,16 @@ function readable(message: string) {
   }
 }
 
+/** The person's MCP servers by the names their config.toml has them under, for `codex exec`, which has nothing to ask them of. */
+function ownServers(env: NodeJS.ProcessEnv): Record<string, unknown> {
+  try {
+    const text = readFileSync(join(env.CODEX_HOME || join(env.HOME || homedir(), ".codex"), "config.toml"), "utf8");
+    return Object.fromEntries([...text.matchAll(/^\s*\[\s*mcp_servers\s*\.\s*(?:"([^"\n]+)"|'([^'\n]+)'|([\w-]+))\s*[\].]/gm)].map((m) => [m[1] ?? m[2] ?? m[3], {}]).filter(([n]) => n !== "liner"));
+  } catch {
+    return {};
+  }
+}
+
 /** The model config.toml sets for Codex itself: its top-level `model`, never a profile's or an agent's (codexConfigKey). */
 export const configuredModel = (env: NodeJS.ProcessEnv) => codexConfigKey(env, "model") || undefined;
 
@@ -127,12 +138,16 @@ class CodexSession implements ProviderSession {
     // Liner Code's own tools (the Browser, designs) and an API endpoint's model provider, as the
     // app server gets them.
     // Your connections don't come this way: settings go on `codex exec`'s command line, where their keys could be read. The app server takes them.
+    // None of the person's own servers, apps, plugins or Codex's memory in a bot's chat, as on the app server. Ahead of Liner Code's:
+    // a table given after them would take their place.
+    if (o.chat) for (const [k, v] of Object.entries({ ...CHAT_CONFIG, ...serversOff({ mcp_servers: ownServers(o.env) }) })) common.push("-c", `${k}=${toml(v)}`);
     common.push(...execMcp(o));
     // A sidekick sends no agents of its own, as on the app server; a Liner Security scan reads the project and nothing else: no
     // agents of its own, no web search either (OpenOptions.scan).
     // A bot's chat only talks (OpenOptions.chat): no agents of its own either, and no shell, as on Claude Code.
     if (o.sidekick || o.scan || o.chat) common.push("-c", "agents.enabled=false", "-c", "features.multi_agent=false");
     if (o.chat) common.push("-c", "features.shell_tool=false", "-c", "features.unified_exec=false", "-c", "features.view_image=false", "-c", "features.sleep_tool=false");
+
     // Codex's own goals off, as on the app server: an active goal would keep exec working past the turn's end, where nothing shows it.
     common.push("-c", "features.goals=false");
     // Nor in a bot's chat, which only talks.
@@ -300,7 +315,11 @@ export const codex: Provider = {
     const path = which("codex", env);
     const configured = configuredModel(env);
     const base = { id: "codex" as const, label: "Codex CLI", adapter: true, login: "codex login", supports: { approvals: false, resume: true, effort: true, plan: true, compact: false } };
-    if (!path) return { ...base, models: [], available: false, detail: "Codex isn't installed.", install: "npm install -g @openai/codex && codex login" };
+    if (!path) {
+      // Told not to ask, or its script stops at "Start Codex now?".
+      const install = installOf({ npm: "@openai/codex", script: "curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh", dir: ".local/bin", then: "codex login" }, env);
+      return { ...base, models: [], available: false, detail: notInstalled("Codex", install), install };
+    }
     const [version, listed, server, status] = await Promise.all([versionOf(path, env), catalog(path, env), run(path, ["app-server", "--help"], { env, timeout: 15000 }), run(path, ["login", "status"], { env, timeout: 15000 })]);
     // "Logged in using ChatGPT" / "Not logged in"; an OpenAI key in the environment works too.
     const answer = `${status.stdout}${status.stderr}`;

@@ -161,11 +161,99 @@ test("A routine's run that two quits in a row cut is marked by the turn that fin
       e.bots.start();
       if (!last) await until(() => r.f.texts.length === 2, "it goes on");
     }
-    await until(() => e.store.wakeRuns.at(-1)?.state !== "running" && !e.runtime.isRunning(r.keel.threadId), "the run ended");
+    // Cut before it said anything, it is due again in between, and goes whole: the same run, three times, never "Continue".
+    await until(() => !["due", "running"].includes(e.store.wakeRuns.at(-1)!.state) && !e.runtime.isRunning(r.keel.threadId), "the run ended");
     assert.deepEqual([e.store.wakeRuns.at(-1)?.state, e.store.wakeRuns.at(-1)?.note], ["posted", undefined]);
+    assert.equal(e.store.wakeRuns.length, 1);
+    assert.deepEqual(r.f.texts.map((x) => /Say what broke/.test(x.text)), [true, true, true]);
   } finally {
     r.e.bots.wakes.stop();
     e.bots.wakes.stop();
     r.f.restore();
+  }
+});
+
+/** An engine on `home` with one session "s" in a folder of its own, whose tool answers by `turn`. */
+function one(home: string, turn: (text: string, sink: { text: (s: string) => void }, signal: AbortSignal) => Promise<void> | void, settings: object = {}) {
+  providers.claude = { ...providers.claude, open: () => ({ close() {}, turn: async (text: string, sink: { text: (s: string) => void; session: (id: string) => void }, signal: AbortSignal) => (sink.session("sid"), await turn(text, sink, signal)) }) } as unknown as Provider;
+  const store = new Store(home);
+  store.setSettings(settings);
+  const runtime = new Runtime(store, { PATH: "/usr/bin:/bin" });
+  runtime.providerInfo = [{ id: "claude", label: "Claude Code", available: true, signedIn: true, models: [{ id: "claude-opus-5-5", label: "Opus", description: "" }] } as never];
+  if (!store.threads.length) {
+    store.putProject({ id: "p", name: "p", path: mkdtempSync(join(tmpdir(), "lc-quit-p-")), git: false, createdAt: 1 });
+    store.putThread({ id: "s", projectId: "p", title: "s", agent: "@claude:claude-opus-5-5", status: "idle", access: "full", turns: 0, usage: emptyUsage(), createdAt: 1, updatedAt: 1 });
+  }
+  return { store, runtime };
+}
+
+test("A message that waits as Liner Code quits in the last moment of a turn starts no tool then, and goes by itself once Liner Code is open again", async () => {
+  const saved = providers.claude;
+  const home = mkdtempSync(join(tmpdir(), "lc-quit-"));
+  const sent: string[] = [];
+  const gates = new Gates();
+  const turn = async (text: string, sink: { text: (s: string) => void }, signal: AbortSignal) => {
+    sent.push(text);
+    if (sent.length === 1) await gates.wait(signal);
+    sink.text("Done.");
+  };
+  try {
+    const { store, runtime } = one(home, turn);
+    void runtime.send("s", "the first");
+    await until(() => sent.length === 1, "it works");
+    void runtime.send("s", "the second");
+    await until(() => store.thread("s").queue?.length === 1, "the second waits");
+    // The turn has ended and its session is still held: its change is read, or its goal looked at.
+    let quitNow!: Promise<void>;
+    (runtime as unknown as { afterGoal: () => Promise<boolean> }).afterGoal = async () => ((quitNow = runtime.shutdown()), await tick(20), false);
+    gates.open();
+    await until(() => quitNow !== undefined && !runtime.isRunning("s"), "the turn's end");
+    await quitNow;
+    await tick(40);
+    assert.deepEqual(sent, ["the first"]);
+    assert.deepEqual(store.thread("s").queue?.map((q) => q.text), ["the second"]);
+    store.flush();
+    const next = one(home, turn);
+    next.runtime.continueAfterRestart();
+    // The window says there is internet as the engine comes up.
+    (next.runtime.net as unknown as { wait: { settle: number } }).wait.settle = 5;
+    next.runtime.net.tell(true);
+    await until(() => sent.length === 2, "it goes");
+    assert.equal(sent[1], "the second");
+    await next.runtime.shutdown();
+  } finally {
+    providers.claude = saved;
+  }
+});
+
+test("A message that a quit cut before it was answered goes in front of your next one where Settings says cut work stays, and only then", async () => {
+  const saved = providers.claude;
+  const home = mkdtempSync(join(tmpdir(), "lc-quit-"));
+  const sent: string[] = [];
+  let long = false;
+  const turn = async (text: string, sink: { text: (s: string) => void }, signal: AbortSignal) => {
+    sent.push(text);
+    if (long) return void (await waits(signal));
+    sink.text("Done.");
+  };
+  try {
+    const first = one(home, turn, { continueAfterRestart: false });
+    await first.runtime.send("s", "hello");
+    long = true;
+    void first.runtime.send("s", "rename the shop");
+    await until(() => sent.length === 2, "it works on it");
+    await first.runtime.shutdown();
+    await tick(30);
+    first.store.flush();
+    long = false;
+    const { runtime } = one(home, turn, { continueAfterRestart: false });
+    assert.deepEqual(runtime.continueAfterRestart(), []);
+    await runtime.send("s", "and add opening hours");
+    await runtime.send("s", "thanks");
+    assert.match(sent[2], /<earlier>\nrename the shop\n<\/earlier>\n\nand add opening hours$/);
+    assert.equal(sent[3], "thanks", "once");
+    await runtime.shutdown();
+  } finally {
+    providers.claude = saved;
   }
 });

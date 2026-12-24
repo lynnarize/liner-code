@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import type { Bot, BotTelegram, Customer, CustomerLine, Item, Thread } from "../../contracts/src/index.ts";
 import { TELEGRAM_TEXT_MAX } from "../../contracts/src/index.ts";
-import { agoWords, anyWaits, askWords, byWords, calmWords, canUndo, cardNow, customerDays, customerLine, doneWords, fromWords, headWords, holdsWords, hueOf, leaveWords, letterOf, mediaWords, nameOf, oddWords, olderWords, marks, mediaLine, pressOf, seen, settledWords, shortName, typedFor, typedStore, unsentWords, unsureWords, untilWords, viaWords, waitWords, whyWords, wordsOver, type Ask, type Typed } from "../../ui/src/app/bots/telegram/customer-words.ts";
+import { aboutLine, agoWords, anyWaits, askWords, byWords, calmWords, canUndo, cardNow, customerDays, customerLine, doneWords, fromWords, headWords, holdsWords, hueOf, leaveWords, letterOf, mediaWords, nameOf, oddWords, olderWords, marks, mediaLine, pressOf, seen, settledWords, shortName, typedFor, typedStore, unsentWords, unsureWords, untilWords, viaWords, waitWords, whyWords, wordsOver, type Ask, type Typed } from "../../ui/src/app/bots/telegram/customer-words.ts";
 import { MOVED_MS, places, type Place } from "../../ui/src/app/bots/telegram/card-place.ts";
 import { cardTitle, countNeedsYou, inboxRows, inTab, type InboxState } from "../../ui/src/app/inbox-list.ts";
 import { botList } from "../../ui/src/app/bots/list-rules.ts";
@@ -78,6 +78,10 @@ test("A card says who wrote and when, what the reply rests on, and why it came t
   for (const why of ["media", "yours", "many", "limit", "failed"] as const) assert.ok(whyWords(ask({ why })), why);
   assert.equal(askWords(ask({ name: "Dimas", why: "unknown" })), "I don’t know this one. What should I tell Dimas?");
   assert.equal(mediaWords(["photo", "voice message", "voice message"]), "a photo and 2 voice messages");
+  // Two of what has more words behind its noun: the noun is what there are two of.
+  const [unread, empty] = ["message it can't read", "message with no words in it"];
+  assert.deepEqual([mediaWords([unread]), mediaWords([unread, unread]), mediaWords([empty, empty, "photo", "photo"])], ["a message it can't read", "2 messages it can't read", "2 messages with no words in them and 2 photos"]);
+  assert.equal(mediaWords([empty, empty], true), "The 2 messages with no words in them");
 });
 
 test("What isn't in its knowledge is named for as long as it is in the words that would go", () => {
@@ -152,7 +156,11 @@ test("Where customers write to the bot itself nobody can answer in Telegram: the
   assert.equal(mediaLine(bot({ media: ["photo"] }), { ...on, phone: false }), "Sent a photo. It can’t be shown here. Turn on Ask me on my phone too to get them there.");
   assert.equal(mediaLine(bot({ media: ["photo"] }), on), "Sent a photo. It can’t be shown here.", "it is on already, and Telegram refused it");
   assert.equal(mediaLine(ask({ media: ["photo"] }), on), "Sent a photo");
-  assert.equal(whyWords(bot({ why: "media" })), undefined);
+  assert.equal(whyWords(bot({ why: "media", media: ["photo"] })), undefined);
+  // What isn't words may be what they reply to, which nothing beside it says.
+  assert.equal(whyWords(ask({ why: "media", about: [{ media: "photo" }] })), "It can’t see what Rina replied to. Look at it in Telegram first");
+  assert.equal(whyWords(bot({ why: "media", about: [{ media: "photo" }] })), "It can’t see what Rina replied to");
+  assert.deepEqual([aboutLine({ text: "Tas kanvas\ncoklat\u202e" }), aboutLine({ media: "photo" }), aboutLine({ media: "audio file" })], ["Replying to: Tas kanvas coklat", "Replying to a photo", "Replying to an audio file"]);
   assert.equal(unsureWords(bot()), "Telegram didn’t say whether this arrived. If you send it again they may get it twice.");
   assert.match(unsureWords(ask()), /Look in your chat with Rina/);
   assert.deepEqual(customerLine(customer("a", { yours: true }), "bot"), { text: "Not answered" });
@@ -556,7 +564,8 @@ test("No card of a customer's has an orange edge", () => {
 
 test("From the chat of a customer who waits one press leads to their card, with the keyboard on it", () => {
   assert.match(src("bots/telegram/CustomerChat.tsx"), /\{c!\.waits && \([\s\S]*?onClick=\{\(\) => onShow\(id\)\}>\s*\{WAITS\[c!\.waits\]\.show\}/);
-  assert.match(src("bots/BotChat.tsx"), /askSpot\(chat\.id, item\);\s*requestAnimationFrame[^\n]*querySelector<HTMLElement>\("textarea"\) \?\? card\(\)\)\?\.focus/);
+  // By the ask, which may be further back than the page shows yet; the keyboard goes there once it is drawn.
+  assert.match(src("bots/BotChat.tsx"), /askSpot\(chat\.id, it\.id\);[\s\S]{0,600}querySelector<HTMLElement>\("textarea"\) \?\? card\)\.focus/);
 });
 
 test("While connecting isn't finished the Customers tab says what is left, with Go on only when the chat's own card hasn't got it, and offers no link to share", () => {

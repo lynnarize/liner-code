@@ -151,6 +151,8 @@ export type MoveState = {
   unanswered?: true;
   /** Keep it here was pressed and the source is told so, but its answer hasn't come: from here on Try again and a restart finish that, never the move. */
   keeping?: true;
+  /** Keep it here was pressed while the other computer couldn't be asked whether it took the bots: the move waits for the person, and never goes on by itself as that computer answers again. */
+  keepAsked?: true;
   error?: string;
   /** Source project id → target project id, once prepared. */
   projects?: Record<string, string>;
@@ -183,6 +185,13 @@ export type MovePlan = {
   /** One of the bots has skills or files; `kitStays`: the other side's engine is too old to take them, so they stay on this one. */
   kit?: true;
   kitStays?: true;
+  /**
+    What the bots use that stays on the computer they leave, all by name: `telegram`, the bots that answer customers there through a
+    Telegram bot; `apps`, the apps they may use through the person's account; `connections`, the add-ons their work gets.
+  */
+  stays?: { telegram?: string[]; apps?: string[]; connections?: string[] };
+  /** Bots whose tool is on the server and not signed in there: they move, and start once the person signs in there. */
+  signIn?: { bot: string; tool: string }[];
   /** Each bot whole, when it was asked for (`parts`) and the engine it lives on can say it. */
   parts?: MoveParts[];
   can: boolean;

@@ -21,6 +21,7 @@ import { checksOn, fixAll, fixerName, fixOne, KIND_NAME, notAScreen, setChecksOn
 import { design, getDesign, useDesign } from "./store";
 import { FOOT } from "./inspect/slots";
 import { useTabShown } from "./panel/Panel";
+import { point, tr } from "../lang.ts";
 import "./checks.css";
 
 watchChecks();
@@ -78,7 +79,7 @@ function Card({ f, n }: { f: Finding; n: number }) {
         <span className="lc-grow" />
         <small>{KIND_NAME[f.kind]}</small>
       </button>
-      <p className="ld-ck-t">{f.text}</p>
+      <p className="ld-ck-t">{tr(f.text)}</p>
       {f.kind === "fit" && <Evidence f={f} />}
       <div className="ld-ck-acts">
         <PaneButton disabled={busy} onClick={() => void run(() => fixOne(f))}>
@@ -119,7 +120,7 @@ export function ChecksTab() {
     </span>
   ) : (
     <span className="ld-ck-q" aria-live="polite">
-      {plural(checked, "screen")} checked{ms !== undefined ? ` · ${(ms / 1000).toFixed(1)} s` : ""}
+      {plural(checked, "screen")} checked{ms !== undefined ? ` · ${point((ms / 1000).toFixed(1))} s` : ""}
     </span>
   );
   return (
@@ -271,17 +272,17 @@ export function CheckMarks({ frames, boxOf }: { frames: DesignFrame[]; boxOf: (f
     <>
       {spots.map((p) => {
         const [first, ...rest] = p.items;
-        const say = p.items.map((x) => `${x.n}: ${x.f.text}`).join("\n");
+        const say = p.items.map((x) => `${x.n}: ${tr(x.f.text)}`).join("\n");
         return (
           <div key={p.key} className="ld-ck-spot" data-ld-ui style={{ left: p.x, top: p.y }} onPointerEnter={() => rest.length && setOpen(p.key)} onPointerLeave={() => setOpen((k) => (k === p.key ? null : k))} onPointerDown={(e) => e.stopPropagation()}>
-            <button type="button" className="ld-ck-mark l-focus" data-more={rest.length || undefined} style={{ width: widthOf(p) }} aria-label={rest.length ? `${p.items.length} findings here. ${say}` : say} aria-expanded={rest.length ? open === p.key : undefined} title={rest.length ? undefined : first.f.text} onClick={() => (show(first.f), rest.length && setOpen(p.key))}>
+            <button type="button" className="ld-ck-mark l-focus" data-more={rest.length || undefined} style={{ width: widthOf(p) }} aria-label={rest.length ? `${p.items.length} findings here. ${say}` : say} aria-expanded={rest.length ? open === p.key : undefined} title={rest.length ? undefined : tr(first.f.text)} onClick={() => (show(first.f), rest.length && setOpen(p.key))}>
               {first.n}
               {rest.length > 0 && <small>+{rest.length}</small>}
             </button>
             <Over open={open === p.key && rest.length > 0} className="ld-ck-spot-list">
               <MenuList label="The findings here">
                 {p.items.map((x) => (
-                  <Row key={x.f.key} title={x.f.text} icon={<span className="ld-ck-n">{x.n}</span>} onPick={() => (show(x.f), setOpen(null))} />
+                  <Row key={x.f.key} title={tr(x.f.text)} icon={<span className="ld-ck-n">{x.n}</span>} onPick={() => (show(x.f), setOpen(null))} />
                 ))}
               </MenuList>
             </Over>

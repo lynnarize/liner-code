@@ -521,6 +521,9 @@
   font-size: var(--lc-t-ui);
   color: var(--l-ink-3);
 }
+.lc-iw-none > p {
+  margin: 0 0 10px;
+}
 .lc-iw-list:focus-visible {
   outline: none;
 }

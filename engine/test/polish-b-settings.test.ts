@@ -149,7 +149,7 @@ test("A pick is ink everywhere in Settings and its dialogs: picture cards, backg
   for (const file of ["Settings.tsx", "settings/General.tsx", "settings/Appearance.tsx", "settings/Agents.tsx", "settings/Permissions.tsx", "settings/Addons.tsx", "settings/Worktrees.tsx", "settings/About.tsx", "settings/AppUpdates.tsx", "settings/Keyboard.tsx", "settings/AgentTools.tsx", "settings/SourceControl.tsx", "settings/LinerMcp.tsx", "Projects.tsx", "Setup.tsx", "AgentDialog.tsx", "CarryOn.tsx", "AppModel.tsx", "Modes.tsx"]) {
     assert.doesNotMatch(src(file), /data-kind="(?:ink|primary|outline)"|"data-kind": "(?:ink|primary)"/, `${file} still has an inverted ink or outline button`);
   }
-  assert.match(src("Setup.tsx"), /data-kind="accent" disabled=\{busy\} onClick=\{\(\) => void go\(\)\}>\s*\{starting \?\? \(adds\.count/, "Start is not Setup's one main button");
+  assert.match(src("Setup.tsx"), /className="lc-btn" data-kind="accent" data-size="lg" disabled=\{busy\} [^\n]*onClick=\{next\}>\s*\{words\}/, "the way on is not Setup's one main button");
 });
 
 /* ---------- 4. One tag ---------- */
@@ -275,5 +275,5 @@ test("Agent tools and Setup have one button per job: a wash 28 button for a row'
   assert.equal(one(setup, ".lc-wel-tb", "height"), "28px", "Setup's row action is still 24");
   assert.equal(one(setup, ".lc-wel-tb", "background"), "var(--l-wash-2)");
   assert.equal(one(setup, ".lc-wel-pill", "border-radius"), "var(--lc-r-row)", "Setup still has pill buttons");
-  assert.equal(one(setup, ".lc-wel-clone input", "background"), "var(--l-wash)", "the clone field isn't the one field");
+  assert.equal(one(setup, ".lc-wel-extras input", "background"), "var(--l-wash)", "the clone field isn't the one field");
 });

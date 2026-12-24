@@ -29,6 +29,8 @@ import { LookAgain, Pop, Row, Sep, Unfold } from "../ui";
 import { OnOff, PageTop, toolName } from "./parts";
 import { mockChoices, mockMode } from "./scan-mock";
 import { addSecurityFolder, goSecurity, getSecurityScope, useSecurity, useSecurityProjects } from "./store";
+import { locale, tr } from "../lang.ts";
+import { andList } from "../list-words";
 import "./scan.css";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
@@ -37,7 +39,7 @@ const STOPS = [5, 10, 15, 30, 60];
 /** Effort levels a scan can't run: Ultracode brings workflows, which a scan denies (claude.ts SCAN_DENIED). */
 const SCAN_LEAVES = ["ultracode"];
 /** "12 Nov". */
-const dayOf = (at: number) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+const dayOf = (at: number) => new Date(at).toLocaleDateString(locale("en-GB"), { day: "numeric", month: "short" });
 /** The boxes in the board's order: the everyday one first, the free one last. */
 const ORDER: ScanDepth[] = ["branch", "project", "checks"];
 
@@ -410,14 +412,14 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
                     mark={<ModelMark kind={markOf(src.ref)} size={14} />}
                     name={src.label}
                     tag="Specialist scan"
-                    note={`${src.via.replace(/\s+CLI\b/g, "")}, ${srcPlan.words}. Runs alone, read only`}
+                    note={`${tr(src.via, "SpecialistSource.via").replace(/\s+CLI\b/g, "")}, ${srcPlan.words}. Runs alone, read only`}
                     end={
                       // One panel of rows, as every model is picked, however many security models your tools list.
                       <Pop label={`The security model: ${src.label}. Change it`} menu align="end" width={340} triggerClass="lsc-change l-focus" trigger={<>Change<I.chevD size={12} /></>}>
                         {(close) => (
                           <>
                             {specialist.map((s) => (
-                              <Row key={s.id} title={s.label} icon={<ModelMark kind={markOf(s.ref)} size={14} />} which={s.via.replace(/\s+CLI\b/g, "")} on={special && src.id === s.id} onPick={() => (use(s), close())} />
+                              <Row key={s.id} title={s.label} icon={<ModelMark kind={markOf(s.ref)} size={14} />} which={tr(s.via, "SpecialistSource.via").replace(/\s+CLI\b/g, "")} on={special && src.id === s.id} onPick={() => (use(s), close())} />
                             ))}
                             <Sep />
                             <Row title="Add an API endpoint" note="Settings › Agent tools: add an endpoint, then mark it as a security model" icon={<I.plus size={14} />} onPick={() => (close(), addEndpoint())} />
@@ -431,7 +433,7 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
               {choices && !specialist.length && (
                 <p className="lsc-quiet-line">
                   <I.shield size={14} />
-                  <span>{signedOut.length ? `Specialist scan: ${signedOut.map(toolName).join(" and ")} ${signedOut.length === 1 ? "lists" : "list"} a security model only once you sign in.` : "Specialist scan: none of your tools lists a security model yet."}</span>
+                  <span>{signedOut.length ? `Specialist scan: ${andList(signedOut.map(toolName))} ${signedOut.length === 1 ? "lists" : "list"} a security model only once you sign in.` : "Specialist scan: none of your tools lists a security model yet."}</span>
                   {signingIn && <span>Finish in Terminal; it looks again when you're back.</span>}
                   {!signingIn && lookedAt && !looking && <span>Looked just now.</span>}
                   {/* The app's own small buttons: its one Look again (ui.tsx), and Sign in and Add as its ghost buttons. */}

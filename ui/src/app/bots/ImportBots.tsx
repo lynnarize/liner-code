@@ -28,6 +28,8 @@ import { serverName } from "./server-words";
 import { fileData } from "./settings/file-data";
 import { kitWhenWords, linesIn, partsOf, plural, sizeWords, warnsOf, type PartKey } from "./settings/kit-words";
 import { appZone } from "./zone";
+import { locale, tr } from "../lang.ts";
+import { inShapes } from "../shapes.ts";
 import "./bots.css";
 import "./settings/settings.css";
 import "./newbot.css";
@@ -168,7 +170,7 @@ export function ImportBots({ onClose, onOpen }: { onClose: () => void; /** Opens
             <div className="lc-bim-left">
               <b>Won't come</b>
               {step.r.left.map((x) => (
-                <span key={x}>{x}</span>
+                <span key={x}>{tr(x)}</span>
               ))}
             </div>
           )}
@@ -204,7 +206,7 @@ function Where({ found, busy, onRead, onChoose, onGrok, onComputer }: { found: I
         <p>Liner copies them here. You see every part before anything is made.</p>
       </div>
       <div className="lc-bim-srcs">
-        {card(<ModelMark kind="hermes" size={18} />, "Hermes", hermes ? `Reads the Hermes folder on ${here}.` : `There is no Hermes folder on ${here}. Choose a .zip of one.`, () => (hermes ? onRead("hermes") : onChoose("hermes")), hermes ? `${plural(hermes, "bot")} found` : undefined)}
+        {card(<ModelMark kind="hermes" size={18} />, "Hermes", hermes ? `Reads the Hermes folder on ${here}.` : `There is no Hermes folder on ${here}. Choose a .zip with its SOUL.md, memories, skills and cron.`, () => (hermes ? onRead("hermes") : onChoose("hermes")), hermes ? `${plural(hermes, "bot")} found` : undefined)}
         {card(<ModelMark kind="grok" size={18} />, "Grok Bot", "In the cloud. A helper there packs your bots into one file.", onGrok)}
         {card(<ColourMark kind="claude" size={18} />, "Claude Code agents", claude || !found ? "Agents in ~/.claude/agents and in your projects." : "None in ~/.claude/agents or in your projects.", () => onRead("claude"), claude ? `${claude} found` : undefined)}
         {card(<I.file size={18} />, "A bot file", "A copy someone shared with you, or one you saved.", () => onChoose("file"))}
@@ -286,12 +288,18 @@ function Grok({ busy, onChoose }: { busy: boolean; onChoose: () => void }) {
   );
 }
 
+/** Where the engine says it found them: a file by its name, a folder on this computer in the language on screen. */
+const foundIn = inShapes([
+  [/^(~\/\.hermes) on (.+)$/, (folder, here) => `${folder} on ${tr(here)}`],
+  [/^((?:its folder|Claude Code's agents) on .+)$/, (where) => tr(where, "ImportReview.where")],
+]);
+
 function Review({ r, picks, onPicks, busy, onZip }: { r: ImportReview; picks: number[]; onPicks: (p: number[]) => void; busy: boolean; onZip: () => void }) {
   return (
     <>
       <div className="lc-bim-lead">
         <p>
-          Found in {r.where}. {r.from === "file" ? "Someone else may have written it: read it before you say yes." : "Pick what comes along."}
+          Found in {foundIn(r.where)}. {r.from === "file" ? "Someone else may have written it: read it before you say yes." : "Pick what comes along."}
           {r.from === "hermes" && !/\.zip$/i.test(r.where) && (
             <>
               {" "}
@@ -355,7 +363,7 @@ function One({ id, b, on, whole, onPick }: { /** The review it is in. */ id: str
       ))}
       {b.left.map((w, i) => (
         <p key={i} className="lc-bim-note">
-          {w}
+          {tr(w)}
         </p>
       ))}
       <Said said={b.said} />
@@ -391,7 +399,7 @@ function InFile({ id, bot, f }: { id: string; bot: number; f: ImportBot["files"]
       </span>
       <Unfold open={read !== null}>
         {read && <p>{read.text}</p>}
-        {read && read.more > 0 && <span>{`And ${read.more.toLocaleString("en-US")} more characters that don't show here.`}</span>}
+        {read && read.more > 0 && <span>{`And ${read.more.toLocaleString(locale("en-US"))} more characters that don't show here.`}</span>}
       </Unfold>
     </div>
   );
@@ -410,7 +418,7 @@ function Done({ made, onOpen }: { made: ImportedBot[]; onOpen: (id: string) => v
             <BotFace face={b.face} who={b.id} size={26} />
             <span className="lc-bs-tx">
               <b>{b.name}</b>
-              {(b.check.length ? b.check : ["Nothing to check."]).map((c, i) => (
+              {(b.check.length ? b.check.map((c) => tr(c)) : ["Nothing to check."]).map((c, i) => (
                 <span key={i} className="lc-bs-ln">
                   {c}
                 </span>

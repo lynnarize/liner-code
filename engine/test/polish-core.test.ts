@@ -24,6 +24,8 @@ import { capture, forget } from "../src/checkpoints.ts";
 import { searchSessions } from "../src/memory.ts";
 import { BEHIND_BYTES, startServer } from "../src/server.ts";
 
+/** Nothing of the person's: with their own PATH and home, the engine looks up the agent tools installed here and starts them. */
+const ENV: NodeJS.ProcessEnv = { PATH: "/usr/bin:/bin", HOME: mkdtempSync(join(tmpdir(), "lc-pc-person-")) };
 const tick = (ms = 10) => new Promise((r) => setTimeout(r, ms));
 async function until(ok: () => boolean, what: string, ms = 3000) {
   for (const end = Date.now() + ms; !ok() && Date.now() < end; ) await tick();
@@ -63,9 +65,9 @@ function session(extra: Partial<Thread> = {}, o: { git?: boolean } = {}) {
   const store = new Store(home);
   store.putProject({ id: "p", name: "p", path: dir, git: Boolean(o.git), createdAt: Date.now() });
   store.putThread({ id: "t", projectId: "p", title: "Work", agent: "@claude:claude-opus-5-5", status: "idle", access: "full", turns: 0, usage: emptyUsage(), createdAt: Date.now(), updatedAt: Date.now(), ...extra });
-  const tools = new AgentTools(store, process.env);
+  const tools = new AgentTools(store, ENV);
   tools.url = "http://127.0.0.1:9";
-  const runtime = new Runtime(store, process.env, tools);
+  const runtime = new Runtime(store, ENV, tools);
   tools.host = runtime;
   runtime.providerInfo = [info("claude", ["claude-opus-5-5"]), info("codex", ["gpt-6-luna"])];
   runtime.doingMs = 0;
@@ -171,10 +173,10 @@ test("pull requests: the test run ends when its script exits, though something i
   assert.ok(Date.now() - started < 3000);
 });
 
-/** A server on a store of its own, with an empty snapshot at the store's number. */
-async function stream() {
+/** A server on a store of its own, with a snapshot at the store's number: empty, or padded to a size. */
+async function stream(pad = 0) {
   const store = new Store(mkdtempSync(join(tmpdir(), "lc-pc-events-")));
-  const server = await startServer({ store, api: { call: async () => null, ready: Promise.resolve() }, snapshot: async () => ({ seq: store.seq }) as never, token: "t", port: 0 });
+  const server = await startServer({ store, api: { call: async () => null, ready: Promise.resolve() }, snapshot: async () => ({ seq: store.seq, ...(pad ? { pad: "x".repeat(pad) } : {}) }) as never, token: "t", port: 0 });
   const notice = (body: string) => store.emit({ type: "notify", threadId: "t", kind: "done", title: "x", body });
   return { store, server, notice };
 }
@@ -215,26 +217,60 @@ test("events: what happens in one moment goes to an app in one write, every line
   }
 });
 
-test("events: an app that stops reading is let go once too much waits for it, so it comes back to a fresh snapshot", async () => {
-  const { server, notice } = await stream();
-  const sock = connect(server.port, "127.0.0.1");
+/** An app's stream over a socket of its own, so it can stop reading: `text` is what it has read, `ended` whether the server let it go. */
+async function app(port: number) {
+  const sock = connect(port, "127.0.0.1");
   await new Promise((r) => sock.once("connect", r));
-  let ended = false;
-  sock.on("close", () => (ended = true));
+  const seen = { text: "", ended: false };
+  sock.on("close", () => (seen.ended = true));
   sock.on("error", () => {});
-  sock.write("GET /events HTTP/1.1\r\nHost: x\r\nx-liner-token: t\r\n\r\n");
-  await tick(50);
-  // It reads nothing from here on.
-  sock.pause();
-  const big = "x".repeat(256 * 1024);
-  try {
-    for (let i = 0; i < Math.ceil((BEHIND_BYTES * 3) / big.length) && !ended; i++) {
-      notice(big);
-      await tick(20);
+  sock.on("data", (d) => (seen.text += d));
+  sock.write(`GET /events HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nx-liner-token: t\r\n\r\n`);
+  return { sock, seen };
+}
+
+// The second starts with a snapshot bigger than the limit itself, which it never reads either.
+for (const [pad, what] of [[0, ""], [BEHIND_BYTES * 2, ", its big first snapshot unread too"]] as const)
+  test(`events: an app that stops reading${what} is let go once too much waits for it, so it comes back to a fresh snapshot`, async () => {
+    const { server, notice } = await stream(pad);
+    const { sock, seen } = await app(server.port);
+    await until(() => (pad ? server.windows() === 1 : seen.text.includes('"hello"')), "its stream begins");
+    // It reads nothing from here on.
+    sock.pause();
+    const big = "x".repeat(256 * 1024);
+    let sent = 0;
+    try {
+      while (sent < BEHIND_BYTES * 4 && server.windows() > 0) {
+        notice(big);
+        sent += big.length;
+        await tick(20);
+      }
+      assert.equal(server.windows(), 0, "the server let it go");
+      assert.ok(sent > BEHIND_BYTES, `only once more than the limit waited: ${sent} bytes were sent`);
+    } finally {
+      sock.destroy();
+      server.close();
     }
-    sock.resume();
-    await until(() => ended, "the server let it go", 5000);
+  });
+
+test("events: an app whose first snapshot is bigger than what it may be behind by gets it on its first connect, while an agent streams", async () => {
+  const { server, notice } = await stream(BEHIND_BYTES * 2);
+  // An agent at work: an event every few milliseconds, from before the app connects.
+  const beat = setInterval(() => notice("word"), 5);
+  const { sock, seen } = await app(server.port);
+  try {
+    // Busy for a moment after its first bytes, as a window is while it draws.
+    sock.once("data", () => {
+      sock.pause();
+      setTimeout(() => sock.resume(), 150);
+    });
+    await until(() => seen.ended || seen.text.length > BEHIND_BYTES * 2, "the snapshot came, or the server let the app go", 8000);
+    await tick(300);
+    assert.equal(seen.ended, false, "it isn't cut off");
+    assert.equal(seen.text.split('"type":"hello"').length - 1, 1, "one snapshot, whole");
+    assert.match(seen.text, /"word"/, "and what the agent did since");
   } finally {
+    clearInterval(beat);
     sock.destroy();
     server.close();
   }
@@ -523,7 +559,7 @@ test("usage: a count that comes after its turn ended is that turn's, not word fr
     const folded = foldLate(rows);
     assert.deepEqual(folded.map((r) => [r.turn, r.inputTokens, r.outputTokens, r.costUsd]), [[1, 50, 5, 0.5], [2, 0, 0, 0]], "one turn with the summed tokens");
     assert.equal(rows[0].inputTokens, 0, "the records usage() shares aren't written into");
-    const api = createApi(store, runtime, process.env, { routines: { routines: [], recent: [] }, terms: {}, logs: {}, proxies: {} } as never);
+    const api = createApi(store, runtime, ENV, { routines: { routines: [], recent: [] }, terms: {}, logs: {}, proxies: {} } as never);
     const sum = (await api.call("usage.summary", { days: 1 })) as { totals: { turns: number; tokens: number; perTurn: number }; byAgent: { turns: number }[]; days: { turns: number }[] };
     assert.equal(sum.totals.turns, 2, "two turns, not three");
     assert.equal(sum.totals.tokens, 55);

@@ -13,6 +13,26 @@ type Env = NodeJS.ProcessEnv;
 /** Git's options for a command that must run no hook and no fsmonitor command the work may have put in its worktree. Hooks that settings name (git 2.54) are switched off by whose git it is (own-git.ts, "land"), as they are by name. */
 export const NO_HOOKS = ["-c", `core.hooksPath=${process.platform === "win32" ? "NUL" : "/dev/null"}`, "-c", "core.fsmonitor=false"];
 
+/**
+  Whose name goes on a commit or a merge made here: the person's, wherever git knows it. A server as it comes, or a new computer, has
+  no name or email set, and git then refuses every commit: what is missing is filled in with Liner Code's own, or a press on Commit
+  or Land would end in git's own words, and a server's work could never leave it. Only what is missing: git keeps a name for the one who
+  wrote a change and one for who commits it, and either may be set alone.
+*/
+export async function signerOf(cwd: string, env: Env): Promise<Env> {
+  // Git may also answer with an empty one, where only the one who writes has an address: that is lacking too.
+  const lacks = async (who: string, ...filled: string[]) => ((r) => r.code !== 0 || !/^\S.* <[^<>\s]+> /.test(r.stdout))(await run("git", [...filled.flatMap((x) => ["-c", x]), "var", `GIT_${who}_IDENT`], { cwd, env, timeout: 30_000 }));
+  const [name, email] = ["Liner Code", "bots@liner.local"];
+  const of = await Promise.all((["AUTHOR", "COMMITTER"] as const).map(async (who) => {
+    if (!(await lacks(who))) return {};
+    // Asked again with one of them filled in, git says itself which it lacks: a name it takes from the account on this computer is the person's too.
+    if (!(await lacks(who, `user.email=${email}`))) return { [`GIT_${who}_EMAIL`]: email };
+    if (!(await lacks(who, `user.name=${name}`))) return { [`GIT_${who}_NAME`]: name };
+    return { [`GIT_${who}_NAME`]: name, [`GIT_${who}_EMAIL`]: email };
+  }));
+  return Object.assign({}, ...of);
+}
+
 /** Why work that would write over a file or folder of the person's git doesn't track can't land. `folder` opens the sentence. */
 export const replaceWords = (folder: string, path: string) => `${folder} has its own ${path}, which git doesn't track, and this work would replace it. Move it or rename it, then land. Nothing changed.`;
 /** Why work that moved a submodule can't land: the commit it points to may be only in its worktree. */

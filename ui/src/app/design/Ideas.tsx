@@ -1,4 +1,22 @@
+import { useEffect, useState } from "react";
+import { prefersReducedMotion } from "@liner/lib/spring";
 import { I } from "../icons";
+
+/** How long an example stands before the next one comes. */
+const NEXT_MS = 4000;
+/**
+  The examples, one at a time while the window is the one in use. By a timer and not an endless animation, which had the window drawn
+  60 times a second for as long as this page was open, for a move of a quarter of a second in every four. With less motion the first stays.
+*/
+function Examples({ lines }: { lines: readonly string[] }) {
+  const [at, setAt] = useState(0);
+  useEffect(() => {
+    if (prefersReducedMotion()) return;
+    const t = window.setInterval(() => !document.hidden && document.hasFocus() && setAt((n) => (n + 1) % lines.length), NEXT_MS);
+    return () => window.clearInterval(t);
+  }, [lines.length]);
+  return <div className="ld-idea-examples" aria-hidden>{lines.map((line, i) => <span key={line} data-now={i === at || undefined} data-was={(i + 1) % lines.length === at || undefined}>{line}</span>)}</div>;
+}
 
 /** Hints sit beside the real field. None of these words are part of its draft or its markdown mirror. */
 export function IdeaPrompt({ icons, clear }: { icons: boolean; clear: () => void }) {
@@ -7,7 +25,7 @@ export function IdeaPrompt({ icons, clear }: { icons: boolean; clear: () => void
     : ["What do you want to create?", "A booking page for a seaside hotel", "A music player for a long drive"];
   return <div className="ld-idea-prompt" key={icons ? "icons" : "home"}>
     {icons && <button type="button" className="ld-idea-mode l-focus" aria-label="Remove Icon set" title="Return to a design prompt" onClick={clear}>Icon set <I.close size={11} /></button>}
-    <div className="ld-idea-examples" aria-hidden>{lines.map((line) => <span key={line}>{line}</span>)}</div>
+    <Examples lines={lines} />
   </div>;
 }
 

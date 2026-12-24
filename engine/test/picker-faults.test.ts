@@ -380,7 +380,7 @@ test("Fusion turned off or on closes a list it had open in the list's place and 
   assert.match(panel, /const closeLists = \(\) => setOpen\(""\);/);
   assert.match(panel, /const fusionOn = \(\) => \{\s*if \(solo \|\| own \|\| !freshSide\) return;\s*closeLists\(\);/, "turning Fusion on brings back the list left open");
   assert.match(panel, /const fusionOff = \(\) => \{\s*closeLists\(\);/, "turning Fusion off leaves the list open");
-  assert.match(panel, /howNote\(CLASS_TAG\[ways\.cls\], changed\)/, "How it works cuts its count");
+  assert.match(panel, /howNote\(CLASS_TAG\[ways\.cls\], changed, CLASS_WORD\[ways\.cls\]\)/, "How it works cuts its count");
   assert.match(panel, /runs=\{way === "demo" \? undefined : runs\}/, "the foot isn't the model the session runs");
 });
 

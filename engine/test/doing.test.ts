@@ -11,7 +11,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ProviderInfo, Thread } from "../../contracts/src/index.ts";
-import { callCommand, canvasFrame, canvasWords, CARD_TOOLS, cutDoing, DESIGN_TOOLS, DOING_MAX, doingCommand, doingOf, emptyUsage, isStepCall, KIND_WORDS, PR_TEST_TOOL, readableFrame, SIDEKICK_WORDS, toolNameOf, type DoingCall } from "../../contracts/src/index.ts";
+import { callCommand, callInput, canvasFrame, canvasWords, CARD_TOOLS, cutDoing, DESIGN_TOOLS, DOING_MAX, doingCommand, doingOf, emptyUsage, isStepCall, KIND_WORDS, PR_TEST_TOOL, readableFrame, SIDEKICK_WORDS, toolNameOf, type DoingCall } from "../../contracts/src/index.ts";
 import { providers, Runtime } from "../src/runtime.ts";
 import type { OpenOptions, Provider, TurnSink } from "../src/providers/types.ts";
 import { Store } from "../src/store.ts";
@@ -103,6 +103,25 @@ test("words: where the trail and the line said different things, they say one no
   // Codex's command array is said as the shell reads it, in the trail too: its quoted part stays one word.
   assert.equal(callCommand(call("shell", "exec", "shell", { input: JSON.stringify({ command: ["bash", "-lc", "npm test"] }) })), "bash -lc 'npm test'");
   assert.equal(callCommand(call("Bash", "exec", "Run ls -la")), "ls -la");
+});
+
+test("A plain command is never tried as JSON, and every other shape of a call's input reads as it always did", () => {
+  const parse = JSON.parse;
+  let tried = 0;
+  JSON.parse = ((...a: Parameters<typeof parse>) => (tried++, parse(...a))) as typeof parse;
+  try {
+    for (const input of ["rg -n x src", "  npm test", '"ls"', "123", ""]) (callCommand(call("shell", "exec", "Run rg", { input })), callInput({ input }));
+    assert.equal(tried, 0, "a long turn of plain commands fails as JSON for each of them, at every step");
+  } finally {
+    JSON.parse = parse;
+  }
+  const said = (input: string | undefined, title = "shell") => callCommand(call("shell", "exec", title, { input }));
+  const inputs = ['{"command":"ls"}', '{"cmd":"ls"}', ' {"command":["bash","-lc","npm test"]}', '["a","b"]', "{}", "[ -f x ] && ls", "{ ls; }", '"ls"', "123", "null"];
+  assert.deepEqual(inputs.map((x) => said(x)), ["ls", "ls", "bash -lc 'npm test'", "", "", "[ -f x ] && ls", "{ ls; }", '"ls"', "123", "null"]);
+  assert.equal(said("", "Run ls -la"), "ls -la");
+  assert.equal(said(undefined, "Run ls -la"), "ls -la");
+  assert.deepEqual(callInput({ input: ' {"path":"a.ts"}' }), { path: "a.ts" });
+  for (const input of ['["a"]', "{ ls; }", '"ls"', "123", "null", "", undefined]) assert.deepEqual(callInput({ input }), {});
 });
 
 test("steps: one list of cards, the same for the trail and the line", () => {

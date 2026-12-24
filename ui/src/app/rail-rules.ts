@@ -4,14 +4,18 @@
   icon says, and the order "next that needs you" goes round in.
 */
 import type { Bot, BotGroup, BotPlan, BotTask, Thread } from "../../../contracts/src/index.ts";
+import { GROUPS_ON } from "../../../contracts/src/index.ts";
+import type { ThereRow } from "./bots/server-page.ts";
 import { botAsks, botWaits, type Stops } from "./bots/words.ts";
-import { markStateOf } from "./session-state.ts";
+import { markStateOf, reviewHeld, statusKind } from "./session-state.ts";
 
 /** The rail's places, top to bottom: your sessions, your bots, your designs, and security's checks. Each has its own list. */
 export type RailPlace = "code" | "bots" | "design" | "security";
 export const RAIL_PLACES: readonly RailPlace[] = ["code", "bots", "design", "security"];
+/** By itself: under a key called code it would be taken for code, and stay English in another language (ui/lang/pieces.ts). */
+const HOME = "Home";
 /** What each is called: on its icon, for a screen reader, and over its list. */
-export const PLACE_NAME: Record<RailPlace, string> = { code: "Home", bots: "Bots", design: "Design", security: "Security" };
+export const PLACE_NAME: Record<RailPlace, string> = { code: HOME, bots: "Bots", design: "Design", security: "Security" };
 /** The card on top of each list, which makes that place's own new thing. */
 export const NEW_NAME: Record<RailPlace, string> = { code: "New session", bots: "New bot", design: "New design", security: "New check" };
 export const isRailPlace = (v: unknown): v is RailPlace => (RAIL_PLACES as readonly unknown[]).includes(v);
@@ -37,17 +41,20 @@ export function placeOfPage(face: "code" | "design" | "security", kind: string, 
   What finished and you haven't opened, by place, for the blue dot on Home's and Bots' icons (the owner's ask, 2026-12-23): sessions with an
   answer you haven't read, and bots that answered or brought their work back. What asks you something is Inbox's amber dot, never
   this one; what you are looking at is read as it comes (Thread.unread), so it is no news. Home counts the
-  rows that wear a blue dot in its list, a session a bot works in among them, so the icon and the list never disagree. `there`: the bots that live on a server of yours, as it last said.
+  rows that wear a blue dot in its list, a session a bot works in among them, so the icon and the list never disagree. A bot you hid is
+  no news either: you put it out of sight, and Inbox has its row. `there`: the bots on your servers that ask you or wrote to you (bots/server-page.ts thereWaits).
 */
-export function placeNews(o: { threads: readonly Thread[]; chats: readonly Thread[]; bots: readonly Bot[]; there?: readonly { unread?: boolean; asks?: boolean }[]; asking?: ReadonlySet<string>; now?: number }): { code: number; bots: number } {
+export function placeNews(o: { threads: readonly Thread[]; chats: readonly Thread[]; bots: readonly Bot[]; there?: readonly Pick<ThereRow, "id" | "on" | "asks">[]; asking?: ReadonlySet<string>; now?: number }): { code: number; bots: number } {
   const now = o.now ?? Date.now();
   const code = o.threads.filter((t) => !t.archived && !t.done && !(t.snoozedUntil && t.snoozedUntil > now) && markStateOf(t) === "fresh").length;
   const own = o.bots.filter((b) => {
-    if (b.retired || b.lives || o.asking?.has(b.threadId)) return false;
+    if (b.retired || b.lives || b.hidden || o.asking?.has(b.threadId)) return false;
     const chat = o.chats.find((c) => c.id === b.threadId);
     return Boolean(chat?.unread) && chat!.status !== "running" && !botAsks(chat);
   }).length;
-  return { code, bots: own + (o.there ?? []).filter((b) => b.unread && !b.asks).length };
+  // One of those that doesn't ask is there because it wrote.
+  const far = (o.there ?? []).filter((b) => !b.asks && !o.bots.some((x) => x.hidden && !x.retired && x.id === b.id && x.lives?.on === b.on)).length;
+  return { code, bots: own + far };
 }
 
 /** A place's name for a screen reader, with what finished there. */
@@ -67,6 +74,32 @@ export const helpPage = (repo: string | undefined) => (repo ? `https://github.co
 */
 export const askingChats = (chats: readonly Thread[], bots: readonly Bot[], groups: readonly BotGroup[], tasks: readonly BotTask[], plans: readonly BotPlan[], stops: Stops) =>
   chats.filter((c) => bots.some((b) => b.threadId === c.id && !b.retired && !b.lives && botWaits(b, c, tasks, plans, stops)) || (botAsks(c) && groups.some((g) => g.threadId === c.id && !g.ended)));
+
+/**
+  What the menu bar item lists while the window is out of sight, and what ⌘Q asks about. `asking`: the chats that ask you (askingChats);
+  `there`: the bots on your servers, one of which that asks is listed without its request, since this Mac's engine doesn't have it.
+*/
+export function trayOf(s: { threads: readonly Thread[]; sides: readonly Thread[]; chats: readonly Thread[]; asking: readonly Thread[]; there: readonly ThereRow[] }, groupsOn = GROUPS_ON) {
+  const live = s.threads.filter((t) => !t.archived && !t.routine);
+  // A saved group's chat that asked something as groups went off waits for nobody: it holds up no quit.
+  const talks = groupsOn ? s.chats : s.chats.filter((t) => !t.room && !t.seat);
+  const going = (t: Thread) => t.status === "running" || Boolean(t.agentsAtWork);
+  // Another computer's sessions (mirrors) aren't counted for a quit: quitting here ends nothing of theirs.
+  const ours = [...s.threads, ...s.sides, ...talks].filter((t) => !t.archived && !t.remote);
+  return {
+    // A bot that answers in its chat works as a session does: its chat has the bot's name.
+    working: [...live, ...talks.filter((t) => !t.archived && !t.remote)].filter(going).map((t) => ({ id: t.id, title: t.title })),
+    needs: [
+      ...[...live.filter((t) => statusKind(t) === "needs"), ...s.asking].map((t) => ({ id: t.id, title: t.title, waiting: (t.status === "waiting" && !reviewHeld(t)) || s.asking.includes(t) })),
+      ...s.there.flatMap((b) => (b.asks && b.threadId ? [{ id: b.threadId, title: b.name, waiting: false }] : [])),
+    ],
+    // Every turn going, routines' and side chats' too: ⌘Q asks first while there are any.
+    // Agents in the background count: quitting ends them.
+    running: ours.filter(going).length,
+    // Every session waiting on you, the same ones: ⌘Q asks first for those whose request still holds a turn open (the shell looks).
+    asking: ours.filter((t) => t.status === "waiting" && !reviewHeld(t) && !t.agentsAtWork).map((t) => t.id),
+  };
+}
 
 /** Inbox's name for a screen reader and its tip: how many need you, else that a review or an issue there does. */
 export const inboxWords = (needs: number, news: boolean) => (needs > 0 ? `Inbox, ${needs} ${needs === 1 ? "needs" : "need"} you` : news ? "Inbox, something there needs you" : "Inbox");

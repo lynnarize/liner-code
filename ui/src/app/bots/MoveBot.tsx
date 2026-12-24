@@ -1,7 +1,8 @@
 /*
   The Move pop-up, from a bot's Computer card (Places.tsx ComputerCard): what moving it to a server (or back to this Mac) takes, from
   servers.planMove: who goes (a group lives on one computer, so its other bots go too), the projects the other side works from
-  and each one's remote, the waits that end, the routines that go and the work sessions that stay, and why it can't go now.
+  and each one's remote, the waits that end, the routines that go, the work sessions, apps and Telegram connection that stay, and why it
+  can't go now.
   Move starts it (servers.move) and the pop-up gives way to the bot's chat, where a card shows its steps (MoveCard.tsx). For a move
   under way already it shows those steps itself. Every call goes to the Mac's own engine.
 
@@ -45,6 +46,8 @@ function MoveBot({ bot, serverId, dir, onClose }: MoveAsk & { onClose: () => voi
   const [plan, setPlan] = useState<MovePlan | null>(null);
   const [planFailed, setPlanFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // On its way back: the record this Mac kept of it still has the Telegram connection it left with.
+  const kept = useEngine((s) => s.bots.some((b) => b.id === bot.id && b.telegram && b.lives));
   const going = Boolean(under);
   useEffect(() => {
     if (going) return;
@@ -62,7 +65,7 @@ function MoveBot({ bot, serverId, dir, onClose }: MoveAsk & { onClose: () => voi
   // Its own press started it: the pop-up is on its way out, and the chat has the steps.
   if (under && !busy) return <Going move={under} bot={bot} onClose={onClose} />;
   const there = dir === "to" ? server : "this Mac";
-  const lines = plan ? moveLines(plan, bot.id, server, dir) : null;
+  const lines = plan ? moveLines(plan, bot.id, server, dir, kept) : null;
   return (
     <Dialog onClose={onClose} title={lines?.title ?? `Move ${bot.name} to ${there}`} width={460} className="lc-movebot" primary={{ label: "Move", onClick: start, disabled: busy || !plan?.can }}>
       <div className="lc-mv">
@@ -103,6 +106,12 @@ function MoveBot({ bot, serverId, dir, onClose }: MoveAsk & { onClose: () => voi
             {lines.routines && <p className="lc-mv-l">{lines.routines}</p>}
             {lines.waits && <p className="lc-mv-l">{lines.waits}</p>}
             {lines.kit && <p className="lc-mv-l">{lines.kit}</p>}
+            {lines.stays.map((l) => (
+              <p key={l} className="lc-mv-l">
+                {l}
+              </p>
+            ))}
+            {lines.signIn && <p className="lc-mv-l">{lines.signIn}</p>}
             {lines.sessions && <p className="lc-mv-l">{lines.sessions}</p>}
             {dir === "to" && <SecretsStay bots={plan.bots} server={server} />}
             {lines.why && (

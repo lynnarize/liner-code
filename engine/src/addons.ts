@@ -210,7 +210,7 @@ export function checkManifest(raw: unknown, o: { dsh?: boolean } = {}): AddonMan
   return { apiVersion: 1, id: id!, kind: "connection", name: name!, ...(description ? { description } : {}), ...(summary ? { summary } : {}), server: server!, ...(secrets.length ? { secrets } : {}) };
 }
 
-const said = (bad: string[]) => (bad.length === 1 ? `The manifest isn't right: ${bad[0]}` : `The manifest isn't right:\n${bad.map((b) => `- ${b}`).join("\n")}`);
+const said = (bad: string[]) => (bad.length === 1 ? `The manifest isn't right: ${bad[0]}` : ["The manifest isn't right:", ...bad.map((b) => `- ${b}`)].join("\n"));
 
 type Checks = {
   obj: (v: unknown, at: string) => Record<string, unknown> | null;
@@ -429,7 +429,7 @@ export function readPanelFiles(dir: string, entry: string, loose = false, limits
   walk(dir, 0);
   if (total > limits.total) bad.push(`Its files come to over ${limits.total / 1_000_000} MB.`);
   if (files[entry] === undefined) bad.push(`There's no ${entry} beside the manifest: that's the page it opens on (entry).`);
-  if (bad.length) throw new Error(bad.length === 1 ? `The panel's files aren't right: ${bad[0]}` : `The panel's files aren't right:\n${bad.map((b) => `- ${b}`).join("\n")}`);
+  if (bad.length) throw new Error(bad.length === 1 ? `The panel's files aren't right: ${bad[0]}` : ["The panel's files aren't right:", ...bad.map((b) => `- ${b}`)].join("\n"));
   return files;
 }
 

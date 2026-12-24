@@ -6,12 +6,16 @@
 */
 import type { Bot, BotRoutine, BotWait, Item, LimitWindow, ToolLimits, WakeRun, WakeWhen } from "../../../../contracts/src/index.ts";
 import { UNREAD_POSTS_MAX } from "../../../../contracts/src/bot-safety.ts";
-import { WAKE_BOT_WEEK, WAKE_FAILS_MAX, WAKE_SIZE_TIMES, weekFrom } from "../../../../contracts/src/wakes.ts";
+import type { AwayView } from "../../../../contracts/src/wakes.ts";
+import { sameWeek, WAKE_BOT_WEEK, WAKE_FAILS_MAX, WAKE_SIZE_TIMES, weekFrom } from "../../../../contracts/src/wakes.ts";
 import { limitsFor } from "../worklists-logic.ts";
 import { otherZone, zoneShort } from "./zone.ts";
+import { LANG, locale, short, tr } from "../lang.ts";
+import { andList } from "../list-words.ts";
+import { askTitle } from "./apps/tool-title.ts";
 
 /** "7:00", "13:05": one way to write a time in everything about wakes. */
-export const clockOf = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit", hourCycle: "h23" });
+export const clockOf = (ms: number) => new Date(ms).toLocaleTimeString(locale("en-GB"), { hour: "numeric", minute: "2-digit", hourCycle: "h23" });
 
 const DAY_NAME = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const startOfDay = (ms: number) => {
@@ -29,23 +33,20 @@ export function dayOf(at: number, now = Date.now()): string {
   if (n === 1) return "tomorrow";
   if (n > -7 && n < 7) return DAY_NAME[new Date(at).getDay()];
   const d = new Date(at);
-  return d.toLocaleDateString("en-GB", { day: "numeric", month: "long", ...(d.getFullYear() !== new Date(now).getFullYear() ? { year: "numeric" } : {}) });
+  return d.toLocaleDateString(locale("en-GB"), { day: "numeric", month: "long", ...(d.getFullYear() !== new Date(now).getFullYear() ? { year: "numeric" } : {}) });
 }
 /** "today, 7:00", "Friday, 9:00". */
 export const whenAt = (at: number, now = Date.now()) => `${dayOf(at, now)}, ${clockOf(at)}`;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** "07:00" as a routine keeps it, written "7:00". */
+/** "07:00" as a routine keeps it, written "7:00", or with the point other times have in Indonesian. */
 export const dailyClock = (hhmm: string) => {
   const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
-  return m ? `${Number(m[1])}:${m[2]}` : hhmm;
+  return m ? `${Number(m[1])}${LANG === "id" ? "." : ":"}${m[2]}` : hhmm;
 };
 
 /** "Mondays", "Mondays and Thursdays", "Mondays, Wednesdays and Fridays". */
-const daysWords = (days: number[]) => {
-  const names = [...new Set(days)].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => `${DAY_NAME[d]}s`);
-  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-};
+const daysWords = (days: number[]) => andList([...new Set(days)].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => `${DAY_NAME[d]}s`));
 
 /** "every hour", "every 3 hours", "every 90 minutes", "every 15 minutes". */
 const everyWords = (minutes: number) => {
@@ -90,9 +91,11 @@ export const lastRun = (routineId: string, runs: readonly WakeRun[]) => runs.fil
 export function lastWords(r: BotRoutine, runs: readonly WakeRun[], now = Date.now()): { text: string; tone?: "warn" } {
   if (r.stopped) return { text: stoppedWords(r.stopped), tone: "warn" };
   const run = lastRun(r.id, runs);
+  // Its model's service was busy or out of reach as it ran, which is no limit of a plan's.
+  if (r.waiting && run?.state === "waiting" && run.goAt !== undefined) return { text: `Its model was busy. Tries again at ${clockOf(run.goAt)}` };
   // Waiting out a limit, by the engine's own word for it: a model with no plan (an API endpoint's) waits for its limit to pass.
   const plan = !/\blimit to pass\b/.test(run?.note ?? "");
-  if (r.waiting) return { text: `Waits ${plan ? "for your plan until" : "for its model until"} ${clockOf(r.waiting.until)}` };
+  if (r.waiting) return { text: `Waits ${plan ? "for your plan until" : "for its model until"} ${whenShort(r.waiting.until, now)}` };
   // A routine that ran once turned itself off after its run: how that run went says more than "Off".
   if (!r.on && !(r.when.kind === "once" && run && run.state !== "due" && run.state !== "running" && run.state !== "waiting")) return { text: "Off" };
   const ran = run ? (run.endedAt ?? run.at ?? run.dueAt) : 0;
@@ -109,11 +112,11 @@ export function lastWords(r: BotRoutine, runs: readonly WakeRun[], now = Date.no
       case "quiet":
         return { text: `Checked ${whenShort(run.endedAt ?? run.at ?? run.dueAt, now)}, nothing new` };
       case "failed":
-        return { text: noted("Failed", run.note), tone: "warn" };
+        return { text: noted("Failed", run.state, run.note, (first) => tr(run.note, "WakeRun.note") !== run.note && !run.note!.includes(first)), tone: "warn" };
       case "stopped":
-        return { text: noted("Stopped", run.note), tone: "warn" };
+        return { text: noted("Stopped", run.state, run.note, (first) => tr(run.note, "WakeRun.note") !== run.note && !run.note!.includes(first)), tone: "warn" };
       case "skipped":
-        return { text: noted("Skipped", run.note) };
+        return { text: noted("Skipped", run.state, run.note, (first) => tr(run.note, "WakeRun.note") !== run.note && !run.note!.includes(first)) };
       case "waiting":
         return { text: plan ? "Waits for your plan" : "Waits for its model" };
     }
@@ -125,16 +128,21 @@ export function lastWords(r: BotRoutine, runs: readonly WakeRun[], now = Date.no
 /** Whether Liner paused a routine for how its runs went, which Turn on again starts afresh: not a week's cap, which Monday ends by itself. */
 export const pausedItself = (by: NonNullable<BotRoutine["stopped"]>["by"]) => by === "failures" || by === "unread" || by === "size";
 /** Why a routine paused, short for its row; its whole reason is under See why (BotRoutines.tsx). */
-const stoppedWords = (s: NonNullable<BotRoutine["stopped"]>) => (s.by === "failures" ? `Paused: failed ${WAKE_FAILS_MAX} times` : s.by === "unread" ? `Paused: ${UNREAD_POSTS_MAX} posts unread` : s.by === "size" ? `Paused: a run was ${WAKE_SIZE_TIMES} times its usual size` : s.by === "cap" ? "Waits until Monday: this week's part is used" : noted("Stopped", s.why));
+const stoppedWords = (s: NonNullable<BotRoutine["stopped"]>) => (s.by === "failures" ? `Paused: failed ${WAKE_FAILS_MAX} times` : s.by === "unread" ? `Paused: ${UNREAD_POSTS_MAX} posts unread` : s.by === "size" ? `Paused: a run was ${WAKE_SIZE_TIMES} times its usual size` : s.by === "cap" ? "Waits until Monday: this week's part is used" : noted("Stopped", "stopped", s.why, (first) => tr(s.why) !== s.why && !s.why.includes(first)));
 
 /**
   "Failed: the repository has no remote": the run's own note after the word for how it ended, once, even when the note already
-  starts with it ("Skipped: its plan was out."), its first word in small letters when it is an ordinary one.
+  starts with it ("Skipped: its plan was out."), its first word in small letters when it is an ordinary one. `state` is that word as
+  the engine writes it: a note that was not known whole is English still, so what follows its word is looked up by itself. `own`: the
+  window's language has a sentence for it, so it is Liner's own, and its first word is an ordinary one unless the English has that word
+  too: then it is a name ("Pilot sudah menghabiskan …"), as a bot's own reason may start with. It is asked where the note is read, as the
+  build looks up a note that is handed on but never one that is compared.
 */
-function noted(word: string, note: string | undefined): string {
-  let n = (note ?? "").trim().replace(new RegExp(`^${word}:\\s*`, "i"), "").replace(/\.$/, "");
-  if (!n) return word;
-  if (/^(It|Its|The|A|An|Your|This|That|There|No|Nothing)\b/.test(n)) n = n.charAt(0).toLowerCase() + n.slice(1);
+function noted(word: string, state: string, note: string | undefined, own: (first: string) => boolean): string {
+  let n = tr((note ?? "").trim().replace(new RegExp(`^(?:${word}|${state}):\\s*`, "i"), "")).replace(/\.$/, "");
+  // "Stopped: it was stopped" is the same word twice where a language has one for both, and says it once.
+  if (!n || n.toLowerCase() === word.toLowerCase()) return word;
+  if (own(/^\S+/.exec(n)![0]) || /^(It|Its|The|A|An|Your|This|That|There|No|Nothing)\b/.test(n)) n = n.charAt(0).toLowerCase() + n.slice(1);
   return `${word}: ${n}`;
 }
 /** "9:12" today, else "yesterday, 9:12". */
@@ -145,21 +153,21 @@ export function tokenWords(n: number): string {
   const v = Math.max(0, Math.round(n));
   const one = (x: number) => (Math.round(x * 10) / 10).toString();
   if (v < 1000) return String(v);
-  if (v < 10_000) return `${one(v / 1000)}k`;
-  if (v < 999_500) return `${Math.round(v / 1000)}k`;
-  if (v < 9_950_000) return `${one(v / 1_000_000)}M`;
-  return `${Math.round(v / 1_000_000)}M`;
+  if (v < 10_000) return short(one(v / 1000), "k");
+  if (v < 999_500) return short(Math.round(v / 1000), "k");
+  if (v < 9_950_000) return short(one(v / 1_000_000), "M");
+  return short(Math.round(v / 1_000_000), "M");
 }
 
 /** What a bot's wakes used this week and what they may: its count only while it is for this week (Bot.wakeWeek). */
 export function botWeek(bot: Pick<Bot, "wakeCap" | "wakeWeek">, now = Date.now()) {
-  const used = bot.wakeWeek && bot.wakeWeek.from === weekFrom(now) ? bot.wakeWeek.tokens : 0;
+  const used = bot.wakeWeek && sameWeek(bot.wakeWeek.from, weekFrom(now)) ? bot.wakeWeek.tokens : 0;
   const cap = bot.wakeCap ?? WAKE_BOT_WEEK;
   return { used, cap, words: `Wakes this week: ${tokenWords(used)} of ${tokenWords(cap)} tokens`, pct: cap > 0 ? Math.min(100, (used / cap) * 100) : 0 };
 }
 /** The same for one routine (BotRoutine.week), said in its pop-up. */
 export function routineWeek(r: Pick<BotRoutine, "week" | "weekCap">, now = Date.now()) {
-  const used = r.week.from === weekFrom(now) ? r.week.tokens : 0;
+  const used = sameWeek(r.week.from, weekFrom(now)) ? r.week.tokens : 0;
   return `This week: ${tokenWords(used)} of ${tokenWords(r.weekCap)} tokens`;
 }
 /** The caps the page offers for all of a bot's wakes, and for one routine in its pop-up. */
@@ -168,10 +176,10 @@ export const ROUTINE_CAPS = [250_000, 1_000_000, 3_000_000];
 
 /** The plan windows of a bot's tool, as its Limits card lists them, when the tool reported any. */
 export const botWindows = (limits: ToolLimits[], agent: string): LimitWindow[] => limitsFor(limits, agent.replace(/^@/, ""))?.windows ?? [];
-/** "5-hour window 34%, resets 13:05", "Weekly 12%". */
+/** "5-hour window 34%, resets 13:05", "Weekly 80%, resets Monday, 10:00", "Weekly 12%". */
 export function windowWords(w: LimitWindow, now = Date.now()): string {
   const used = w.resetsAt !== undefined && w.resetsAt <= now ? 0 : Math.round(Math.max(0, Math.min(100, w.usedPercent)));
-  return w.resetsAt !== undefined && w.resetsAt > now ? `${w.label} ${used}%, resets ${clockOf(w.resetsAt)}` : `${w.label} ${used}%`;
+  return w.resetsAt !== undefined && w.resetsAt > now ? `${w.label} ${used}%, resets ${whenShort(w.resetsAt, now)}` : `${tr(w.label)} ${used}%`;
 }
 
 /** The commands behind "When a build fails" and "When a pull request opens": GitHub's own CLI, newest one only, as JSON. */
@@ -182,6 +190,14 @@ const MERGED_JQ = 'if .state == "OPEN" then {wakeAgent: false, number, title, st
 export const prMerges = (n: number) => ["gh", "pr", "view", String(n), "--json", "number,title,state,url", "--jq", MERGED_JQ];
 /** The pull request a "merges" watch looks at, or nothing for any other command. */
 export const mergesOf = (command: readonly string[]) => (/^\d+$/.test(command[3] ?? "") && sameArgs(command, prMerges(Number(command[3]))) ? command[3] : undefined);
+/**
+  Which of several asks an answer is for: one asked again since, or dropped as what it was asked of changed, is no longer the latest,
+  and what comes back for it isn't shown.
+*/
+export function latest() {
+  let n = 0;
+  return { start: () => ++n, drop: () => void n++, is: (one: number) => one === n };
+}
 /** How often a check may run, in minutes, as the pop-up offers. */
 export const CHECK_MINUTES = [5, 15, 30, 60, 240];
 export const EVERY_HOURS = [2, 3, 4, 6, 8, 12];
@@ -386,21 +402,34 @@ export function awayRange(from: number, to: number): string {
   if (to - from <= 86400000) return `${clockOf(from)} to ${clockOf(to)}`;
   return `${cap(dayOf(from, to))} ${clockOf(from)} to today ${clockOf(to)}`;
 }
+/** A row of the card in one line, for a screen reader and the Inbox. What a bot posted is in its own words; of the rest the engine writes a line in English, and the row's two parts say the same in the window's language, but for who asks, which only the line says. */
+export function awaySaid(r: AwayView["rows"][number]): string {
+  if (LANG === "en" || r.kind === "posted" || !r.title) return r.text;
+  const who = r.kind === "asks" && r.detail ? /^(.+?) asks: /.exec(r.text)?.[1] : undefined;
+  if (who) return `${who} asks: ${askTitle(r.detail!)}`;
+  // "Morning check was stopped" and "It was stopped." can end in the same word there: then the first says it all.
+  const [title, detail] = [tr(r.title, "AwayView.rows.title"), tr(r.detail ?? "", "AwayView.rows.detail")];
+  return detail && !title.toLowerCase().endsWith(` ${detail.replace(/\.$/, "").toLowerCase()}`) ? `${title}: ${detail}` : title;
+}
 /** "Wakes used 140k tokens · Liner's count"; nothing when the wakes used none. */
 export const awayTokens = (tokens: number) => (tokens > 0 ? `Wakes used ${tokenWords(tokens)} tokens · Liner's count` : undefined);
 
-/** The hour scale under the lanes: whole hours between `from` and `to`, every 1, 2, 3, 6 or 12 hours so at most seven show. */
+/**
+  The scale under the lanes, at most seven marks: whole hours between `from` and `to`, every 1, 2, 3, 6 or 12 hours, and past a few
+  days the days themselves by their date, as every midnight reads the same.
+*/
 export function hourTicks(from: number, to: number): { at: number; left: number; label: string }[] {
   const span = to - from;
   if (span <= 0) return [];
-  const step = [1, 2, 3, 6, 12, 24].find((h) => span / (h * 3600000) <= 7) ?? 24;
+  const step = [1, 2, 3, 6, 12, 24, 48, 72, 168, 336, 720].find((h) => span / (h * 3600000) < 7) ?? 24 * (Math.floor(span / (7 * 86400000)) + 1);
+  const days = step >= 24;
   const first = new Date(from);
   first.setMinutes(0, 0, 0);
   if (first.getTime() < from) first.setHours(first.getHours() + 1);
-  while (first.getHours() % step !== 0) first.setHours(first.getHours() + 1);
+  while (first.getHours() % (days ? 24 : step) !== 0) first.setHours(first.getHours() + 1);
   const out: { at: number; left: number; label: string }[] = [];
   for (let t = first.getTime(); t <= to; ) {
-    out.push({ at: t, left: ((t - from) / span) * 100, label: clockOf(t) });
+    out.push({ at: t, left: ((t - from) / span) * 100, label: days ? new Date(t).toLocaleDateString(locale("en-GB"), { day: "numeric", month: "short" }) : clockOf(t) });
     const d = new Date(t);
     d.setHours(d.getHours() + step);
     t = d.getTime();

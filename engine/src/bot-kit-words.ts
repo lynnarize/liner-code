@@ -9,8 +9,20 @@ import { existsSync } from "node:fs";
 import type { BotSkill, BotTask, SkillDraft } from "../../contracts/src/index.ts";
 import { WORK_FILES_MAX, WORK_SKILLS_MAX } from "../../contracts/src/index.ts";
 import { botFiles, givenDir } from "./bot-files.ts";
+import type { Aside } from "./bot-memory.ts";
 import { botSkills } from "./bot-skills.ts";
 import { nestedWords } from "./plain-words.ts";
+
+/** What a bot's chat says to the person when one of its own files was damaged and is put aside. `back`: it goes on with the copy from before the last change to it. `shows`: it answered customers by itself until now, and shows each reply first again. */
+export function asideWords(bot: string, a: Pick<Aside, "name" | "back">, shows = false) {
+  if (a.name === "files-customers.json") return `The list of which files of ${bot} are for customers was damaged, so none is until you say so again under Knowledge in its settings. The old list is kept beside it as ${a.name}.broken.`;
+  const what = { "memory.json": "memory", "skills.json": "skills", "answers.json": "answers for customers" }[a.name];
+  return [
+    `The file with ${bot}'s ${what} was damaged and is kept aside as ${a.name}.broken.`,
+    a.back ? `${bot} goes on with the copy from before the last change: look whether something is missing.` : "There was no older copy, so it starts empty.",
+    ...(shows ? [`${bot} now shows you every reply to a customer first, until you have looked and turned on Answer easy ones by itself again, under Telegram in its settings.`] : []),
+  ].join(" ");
+}
 
 /** What the chat is told it has: the skills switched on and the files' names. */
 export type KitTold = { skills: Pick<SkillDraft, "name" | "when">[]; files: string[] };
@@ -69,4 +81,6 @@ export const proposeLine = (n: string) => `- ${n} suggests other bots, as a card
 export const keepQuestion = (fact: string) => `Remember this about you? “${fact}”`;
 export const KEEP_YES = "Remember it";
 export const KEEP_NO = "Don't keep it";
+/** A plain yes typed in the box instead of a press, and nothing more, in English or Indonesian: “yes, but only the month” isn't one, and is the bot's to read. */
+export const KEEP_SAID = /^(?:yes|yep|yeah|yup|sure|ok|okay|okey|please do|do it|go ahead|remember (?:it|that|this)|keep it|ya|iya|oke|boleh|silakan|silahkan|ingat|simpan)(?:[\s,.!]+(?:yes|please|pls|sure|do|go ahead|remember (?:it|that|this)|keep it|thanks|thank you|ya|dong|deh|aja|saja|tolong|boleh|silakan|ingat|simpan|makasih|terima kasih))*[\s.!]*$/i;
 export const suggestLine = (n: string) => `- When you and the person have done the same kind of work the same way more than once, you may offer it as a skill with ${n}: its name, when it is for, and all of its text. It is saved only if the person presses Save, so end your turn after it.`;

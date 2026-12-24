@@ -68,7 +68,11 @@ export function fake(work: Work = (_t, sink) => sink.text("Done.")) {
     // it, on this Mac's own account, and keep the test running. The engines booted meanwhile stop, and any later open fails.
     restore: () => {
       providers.claude = putAway;
-      for (const e of booted.splice(0)) void e.shutdown().catch(() => {});
+      for (const e of booted.splice(0)) {
+        // Nor the next test's fake: work still being set up here would run there, and take the gate that test opens for its own.
+        e["openForTurn"] = () => Promise.reject(new Error("This engine's test has ended."));
+        void e.shutdown().catch(() => {});
+      }
     },
   };
   providers.claude = p;

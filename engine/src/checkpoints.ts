@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { FileChange, FileDiff } from "../../contracts/src/index.ts";
 import { run } from "./exec.ts";
-import { filtersOut, filterWords, unsureOf, type Whose } from "./own-git.ts";
+import { askedAhead, filtersOut, filterWords, unsureOf, type Whose } from "./own-git.ts";
 
 let n = 0;
 // log.showSignature would print a signed commit's check among what's read back as paths and hashes.
@@ -195,6 +195,7 @@ const sizeOf = (cwd: string, files: Set<string>) => [...files].reduce((n, f) => 
   person's by their own press, "full" at Full access. `why` hears the reason where there is no snapshot for one that isn't git's.
 */
 export async function capture(cwd: string, name: string, o: { like?: string; whose?: "pressed" | "full"; why?: (words: string) => void } = {}): Promise<string | null> {
+  await askedAhead(cwd);
   const unsure = unsureOf(cwd, o.whose);
   if (unsure) {
     o.why?.(unsure);

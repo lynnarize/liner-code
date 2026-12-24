@@ -30,6 +30,7 @@ import { ConfirmRow, PanelHead, Pop, Row, Sep, ShowSidebar, Unfold } from "./ui"
 import { PANE_TOOL, PaneButton, PaneFoot, PaneHead, PaneNote, usePaneFrame } from "./Pane";
 import { pin, usePins } from "./TopBar";
 import * as os from "./os";
+import { LOCALE } from "./lang.ts";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const ICONS: Record<PanelIcon, (p: { size?: number }) => ReactNode> = { app: I.app, blocks: I.blocks, list: I.list, notes: I.notes, chart: I.usage, check: I.settle, clock: I.clock, globe: I.globe, flask: I.flask, star: I.star, bolt: I.bolt, inbox: I.inbox };
@@ -40,7 +41,7 @@ export const isPanelAsk = (it: Item) => it.kind === "approval" && it.addon?.kind
 
 /** The panels a session in this project may open: on, not removed, for it or for every project. */
 export const appsFor = (addons: AddonInfo[], projectId?: string) => addons.filter((a) => a.panel && a.enabled && !a.removed && (!a.project || !projectId || a.project === projectId));
-export const dayOf = (at: number) => new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+export const dayOf = (at: number) => new Date(at).toLocaleDateString(LOCALE, { month: "short", day: "numeric" });
 
 /**
   What a panel's strip says it is: "Add-on by Opus 5.5 · v2 · reads this project's files · no

@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { openSync, readFileSync, writeFileSync } from "node:fs";
+import { openSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { MoveState, ServerRun } from "../../contracts/src/index.ts";
 import { Servers } from "../src/servers.ts";
@@ -19,10 +19,12 @@ const BOTS = [
   { id: "b3", name: "Cy" },
 ];
 
-async function rig(f: FakeServer, o: { serverBots?: boolean } = {}) {
+/** `carryOn`: how often a move goes on by itself once its server answers again. Never unless a test says, so what the person presses is what settles it. */
+async function rig(f: FakeServer, o: { serverBots?: boolean; carryOn?: number } = {}) {
   const mac = new Owner(join(f.root, "mac-owner.json"), "this Mac", o.serverBots ? [] : BOTS);
   const violations: string[] = [];
   const steps: string[] = [];
+  const at: { step?: (step: string) => void } = {};
   let srv: Owner | undefined;
   const check = (when: string) => {
     if (!srv) return;
@@ -42,19 +44,20 @@ async function rig(f: FakeServer, o: { serverBots?: boolean } = {}) {
       emit: (e) => {
         if (e.type !== "server.move") return;
         steps.push(e.move.step);
+        at.step?.(e.move.step);
         check(`after ${e.move.step}${e.move.at ? ` at ${e.move.at}` : ""}`);
       },
       zone: "UTC",
       package: async () => pkg,
       retryMs: { first: 100, max: 400 },
-      waits: { rpcMs: 2000, upMs: 6000, idleMs: 20_000, pollMs: 100, pingMs: 300 },
+      waits: { rpcMs: 2000, upMs: 6000, idleMs: 20_000, pollMs: 100, pingMs: 300, carryOn: o.carryOn ?? 0 },
     });
   const s = make();
   const { runId } = s.add({ target: "harbor" });
   const run = await until(() => ((r: ServerRun) => (r.serverId || r.problem ? r : undefined))(s.run({ runId })), 30_000, "the run");
   assert.ok(run.serverId, run.problem?.message);
   srv = new Owner(join(f.liner, "owner.json"), "harbor", o.serverBots ? BOTS : []);
-  return { s, mac, srv, id: run.serverId, violations, steps, make, check };
+  return { s, mac, srv, id: run.serverId, violations, steps, /** Told each step as it is saved, before it is taken. */ at, make, check };
 }
 
 const settled = (s: Servers, id: string, ms = 15_000) => until(() => s.moves().find((m) => m.id === id && m.step !== "prepare" && m.step !== "freeze" && m.step !== "adopt" && m.step !== "confirm" && m.step !== "live"), ms, "the move to settle") as Promise<MoveState>;
@@ -126,6 +129,149 @@ test("A move stuck at adopt after the server took the bots can't be kept here, a
   assert.deepEqual(r.srv.awake(), ["b3"]);
   assert.deepEqual(r.mac.awake(), ["b1", "b2"]);
   assert.deepEqual(r.violations, []);
+});
+
+for (const [step, when] of [["adopt", "before"], ["adopt", "after"], ["live", "after"]] as const)
+  test(`A move that lost one answer goes on by itself once the server answers again, with nothing pressed (${step}, lost ${when} it was done)`, async (t) => {
+    const f = fakeServerSsh();
+    const r = await rig(f, { carryOn: 5 });
+    t.after(() => (r.s.stop(), f.cleanup()));
+    dropAnswer(f.liner, `move.${step}`, when);
+    const m = await r.s.move({ botId: "b3", serverId: r.id, dir: "to" });
+    await until(() => r.steps.includes("stuck"), 10_000, "the lost answer");
+    await until(() => r.s.moves().find((x) => x.id === m.id)?.step === "done", 10_000, "the move to go on by itself");
+    assert.deepEqual(r.srv.awake(), ["b3"]);
+    assert.deepEqual(r.mac.awake(), ["b1", "b2"], "awake on the server alone");
+    assert.deepEqual(r.violations, []);
+  });
+
+test("A bot doesn't move to a server that hasn't its tool, asked of the server at that moment, and moves to one where the tool only waits for a sign-in, which the plan says", async (t) => {
+  const f = fakeServerSsh();
+  const r = await rig(f);
+  t.after(() => (r.s.stop(), f.cleanup()));
+  const st = r.mac.read();
+  st.bots.b3.agent = "@codex:gpt-5.6";
+  r.mac.write(st);
+  const plan = () => r.s.planMove({ botId: "b3", serverId: r.id, dir: "to" });
+  const tools = (codex: object) => writeFileSync(join(f.liner, "tools.json"), JSON.stringify([{ id: "claude", label: "Claude Code", installed: true, signedIn: true }, { id: "codex", label: "Codex", ...codex }]));
+  tools({ installed: false });
+  const none = await plan();
+  assert.deepEqual([none.can, none.why], [false, "Codex isn't on harbor yet. Install it in Where bots live first, then move Cy."]);
+  await assert.rejects(r.s.move({ botId: "b3", serverId: r.id, dir: "to" }), /Codex isn't on harbor yet/);
+  assert.ok(r.mac.awake().includes("b3"));
+  tools({ installed: true, signedIn: false });
+  const out = await plan();
+  assert.deepEqual([out.can, out.signIn], [true, [{ bot: "Cy", tool: "Codex" }]]);
+  assert.equal(out.parts, undefined, "what each bot is whole stays out of the plan");
+  for (const ready of [{ installed: true, signedIn: false, key: true }, { installed: true, signedIn: true }, { installed: true }]) {
+    tools(ready);
+    const p = await plan();
+    assert.deepEqual([p.can, p.signIn], [true, undefined], JSON.stringify(ready));
+  }
+});
+
+/** Waits until the server was asked how it is `n` times more. */
+async function pings(f: FakeServer, n: number) {
+  const heard = () => calls(f).filter((c) => c === "server.facts").length;
+  const from = heard();
+  await until(() => heard() >= from + n, 15_000, "a few pings");
+}
+
+test("A move the server refused in words waits for the person however often the server answers", async (t) => {
+  const f = fakeServerSsh();
+  const r = await rig(f, { carryOn: 5 });
+  t.after(() => (r.s.stop(), f.cleanup()));
+  r.srv.failNext("adopt");
+  const m = await r.s.move({ botId: "b3", serverId: r.id, dir: "to" });
+  assert.equal((await settled(r.s, m.id)).at, "adopt");
+  await pings(f, 4);
+  assert.equal(r.s.moves().find((x) => x.id === m.id)?.step, "stuck");
+  assert.equal(calls(f).filter((c) => c === "move.adopt").length, 1, "it wasn't tried again");
+});
+
+test("A move the person asked to keep here while the server was away doesn't go on by itself when it is back", async (t) => {
+  const f = fakeServerSsh();
+  const r = await rig(f, { carryOn: 5 });
+  t.after(() => (r.s.stop(), f.cleanup()));
+  // The server goes as the bot is about to be handed over.
+  r.at.step = (step) => step === "adopt" && f.killEngine();
+  const m = await r.s.move({ botId: "b3", serverId: r.id, dir: "to" });
+  assert.equal((await settled(r.s, m.id)).unanswered, true);
+  await assert.rejects(r.s.keepHere({ id: m.id }), /can't be reached/);
+  startEngine(f);
+  await pings(f, 3);
+  assert.equal(r.s.moves().find((x) => x.id === m.id)?.step, "stuck", "it waits for them");
+  assert.equal((await r.s.keepHere({ id: m.id })).step, "failed");
+  assert.deepEqual([r.mac.awake(), r.srv.awake()], [["b1", "b2", "b3"], []]);
+  assert.deepEqual(r.violations, []);
+});
+
+test("A move the person asked to keep here while the server was away still waits for them after Liner Code was started again, until they press Try again", async (t) => {
+  const f = fakeServerSsh();
+  const r = await rig(f, { carryOn: 5 });
+  t.after(() => (r.s.stop(), f.cleanup()));
+  r.at.step = (step) => step === "adopt" && f.killEngine();
+  const m = await r.s.move({ botId: "b3", serverId: r.id, dir: "to" });
+  assert.equal((await settled(r.s, m.id)).unanswered, true);
+  await assert.rejects(r.s.keepHere({ id: m.id }), /can't be reached/);
+  r.s.stop();
+  r.at.step = undefined;
+  const next = r.make();
+  t.after(() => next.stop());
+  next.start();
+  startEngine(f);
+  await pings(f, 3);
+  assert.equal(next.moves().find((x) => x.id === m.id)?.step, "stuck", "it waits for them");
+  assert.deepEqual(r.srv.awake(), [], "and the server was given nothing");
+  // Pressed after all, it goes, and by itself from there on should another answer be lost.
+  dropAnswer(f.liner, "move.adopt", "before");
+  assert.equal((await next.retryMove({ id: m.id })).step, "stuck");
+  await until(() => next.moves().find((x) => x.id === m.id)?.step === "done", 10_000, "the move to go on by itself");
+  assert.deepEqual([r.mac.awake(), r.srv.awake()], [["b1", "b2"], ["b3"]]);
+  assert.deepEqual(r.violations, []);
+});
+
+test("A move whose answer is lost each time is tried a few times by itself, then waits for the person", async (t) => {
+  const f = fakeServerSsh();
+  const r = await rig(f, { carryOn: 2 });
+  t.after(() => (r.s.stop(), f.cleanup()));
+  const rpc = r.s.rpcVia.bind(r.s);
+  let sent = 0;
+  // The line drops each time the bundle goes.
+  r.s.rpcVia = (id, method, params, ms) => (method === "move.adopt" ? (sent++, dropAnswer(f.liner, "move.adopt", "before"), rpc(id, method, params, ms)) : rpc(id, method, params, ms));
+  const m = await r.s.move({ botId: "b3", serverId: r.id, dir: "to" });
+  await until(() => sent === 3, 10_000, "its own try and two more");
+  await pings(f, 4);
+  assert.equal(sent, 3);
+  assert.equal(r.s.moves().find((x) => x.id === m.id)?.step, "stuck");
+});
+
+test("A move taken back leaves no file with the bot's chats and memory here, and one left by an earlier Liner Code goes as the engine starts", async (t) => {
+  const f = fakeServerSsh();
+  const r = await rig(f);
+  t.after(() => (r.s.stop(), f.cleanup()));
+  const left = () => readdirSync(join(f.macLiner, "servers", "moves"));
+  dropAnswer(f.liner, "move.adopt", "after");
+  const m = await r.s.move({ botId: "b3", serverId: r.id, dir: "to" });
+  assert.equal((await settled(r.s, m.id)).at, "adopt");
+  assert.deepEqual(left(), [`${m.id}.json`], "kept while the move can still go on");
+  assert.equal((await r.s.takeBack({ id: m.id })).step, "forced");
+  assert.deepEqual(left(), []);
+  await until(() => r.srv.bot("b3").lives?.state === "gone", 10_000, "the server told to hold its copy");
+  // Another that stuck, whose file is needed, beside what is over.
+  dropAnswer(f.liner, "move.adopt", "before");
+  const going = await r.s.move({ botId: "b1", serverId: r.id, dir: "to" });
+  assert.equal((await settled(r.s, going.id)).at, "adopt");
+  r.s.stop();
+  for (const name of [`${m.id}.json`, "mv_aaaaaaaaaaaa.json", `mv_bbbbbbbbbbbb.json.1.abcd.tmp`]) writeFileSync(join(f.macLiner, "servers", "moves", name), "{}");
+  const next = r.make();
+  t.after(() => next.stop());
+  next.start();
+  assert.deepEqual(left(), [`${going.id}.json`]);
+  await until(() => next.list().links[r.id].state === "connected", 10_000, "the link");
+  const done = await next.retryMove({ id: going.id });
+  assert.equal(done.step, "done", done.error);
+  assert.deepEqual(left(), []);
 });
 
 test("A move stuck at adopt before the server took the bots is kept here only after the server says it doesn't hold them", async (t) => {

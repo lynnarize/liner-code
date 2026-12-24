@@ -1,0 +1,1813 @@
+{
+ "reads": {
+  "ui/src/app/Addon.tsx": [
+   "37e4e25 info.reaches 1\tAddonInfo.reaches",
+   "9ed9270 it.error 1"
+  ],
+  "ui/src/app/AddonsPage.tsx": [
+   "6445b10 c.server 1",
+   "80c133f d.saves.why 1",
+   "b525fa8 c.moved 2"
+  ],
+  "ui/src/app/Agentic.tsx": [
+   "198cf0e level.label 1"
+  ],
+  "ui/src/app/AppAsk.tsx": [
+   "325f3cd a.access 1",
+   "6372925 a.access 1",
+   "885dc3e a.summary 1",
+   "97c896e a.runsOn 1",
+   "af5eac2 a.runsOn 1"
+  ],
+  "ui/src/app/Ask.tsx": [
+   "2276339 w.text 1",
+   "27cd2ec w.text 1",
+   "4cccd9c w.text 1",
+   "c5133db f.label 1"
+  ],
+  "ui/src/app/Browser.tsx": [
+   "02b5901 s.problem 1"
+  ],
+  "ui/src/app/Composer.tsx": [
+   "335e070 efforts.list.find((e) => e.id === effortNow)?.label 1",
+   "54e2079 efforts.list.find((e) => e.id === effortAuto)?.label 1",
+   "b42b25f effortsFor(q.once.model, providers).list.find((e) => e.id === q.once!.effort)?.label 1",
+   "c3b141d effortRow.label 1"
+  ],
+  "ui/src/app/Crew.tsx": [
+   "addf26f r.summary 1"
+  ],
+  "ui/src/app/DeleteSession.tsx": [
+   "e7004d8 r.kept 1"
+  ],
+  "ui/src/app/DetailsParts.tsx": [
+   "122e44d s.detail 1",
+   "fffe173 s.name 1\tContextSource.name"
+  ],
+  "ui/src/app/InboxWaits.tsx": [
+   "65539f3 landing.why 2"
+  ],
+  "ui/src/app/Models.tsx": [
+   "09c7c6f e.label 1",
+   "2647854 level.label 1",
+   "419f4f0 level.label 1",
+   "4ed2a53 extra.label 1",
+   "58aefe4 level.label 1",
+   "835a757 level.label 1",
+   "8e238b6 e.description 1",
+   "8e238b6 extra.description 1",
+   "befad22 extra.description 1"
+  ],
+  "ui/src/app/Modes.tsx": [
+   "0b82e5f m.blurb 1",
+   "0b82e5f m.name 1",
+   "8671983 m.name 1"
+  ],
+  "ui/src/app/Pr.tsx": [
+   "14de52a r.summary 1\tPrTestResult.summary",
+   "4d949c9 r.summary 1\tPrTestResult.summary",
+   "6d15e47 r.summary 1\tPrTestResult.summary",
+   "8832d1e r.summary 1\tPrTestResult.summary"
+  ],
+  "ui/src/app/Precheck.tsx": [
+   "3feea07 found.caption 1",
+   "f2bd5ad found.action 1\tPrecheck.action"
+  ],
+  "ui/src/app/Review.tsx": [
+   "8f5f8cc st.note 1",
+   "d65e4a7 d.note 1"
+  ],
+  "ui/src/app/Setup.tsx": [
+   "b2f695f r.p?.detail 1\tProviderInfo.detail"
+  ],
+  "ui/src/app/SideList.tsx": [
+   "453c204 t.doing?.text 1\tThread.doing.text"
+  ],
+  "ui/src/app/Timeline.tsx": [
+   "10e40e1 effortsFor(h.to, providers).list.find((e) => e.id === h.effort)?.label 1",
+   "3b33c00 it.text 2\tItem.text<\"notice\">",
+   "3ddb16d f.label 1",
+   "3f3ea42 it.message 1",
+   "3f3ea42 it.text 1\tItem.text<\"notice\">",
+   "482c9cb it.message 1",
+   "614575f it.message 1",
+   "74b643c a.checked 1\tPanelAsk.checked<\"panel\">",
+   "991a6f4 a.server 1",
+   "9d7275d it.text 1\tItem.text<\"notice\">",
+   "a155cbf it.message 1",
+   "abefa2a quiet?.text 1\tItem.text<\"notice\">",
+   "b0cb862 quiet!.text 1\tItem.text<\"notice\">",
+   "b29ea75 quiet.text 1\tItem.text<\"notice\">",
+   "db29c19 m.why 2",
+   "e944fca opusModel?.label 1\tModelInfo.label",
+   "f1bd3d8 a.moved 2"
+  ],
+  "ui/src/app/Updates.tsx": [
+   "18f31d5 t.error 1\tToolUpdate.error",
+   "bfb8a94 a.error 1",
+   "e16a028 a.error 1"
+  ],
+  "ui/src/app/Usage.tsx": [
+   "0add2c4 t.detail 1",
+   "af372bf t.label 1",
+   "c846789 t.label 1"
+  ],
+  "ui/src/app/UsageRing.tsx": [
+   "395f01a tool.label 1",
+   "395f01a tool.label 2",
+   "3f51950 w.label 1",
+   "6e9f44b tool.label 1",
+   "6e9f44b w.label 1",
+   "acde343 tool.label 1"
+  ],
+  "ui/src/app/bots/AwayCard.tsx": [
+   "7f8c9fd r.title 1\tAwayView.rows.title"
+  ],
+  "ui/src/app/bots/BotPlaces.tsx": [
+   "7857ead links[s.id]?.error 1",
+   "890bb7b s.fact 1"
+  ],
+  "ui/src/app/bots/BotRoutines.tsx": [
+   "53a55dd paused.why 1\tBotRoutine.stopped.why",
+   "53a55dd paused.why 2\tBotRoutine.stopped.why"
+  ],
+  "ui/src/app/bots/BotWork.tsx": [
+   "9ab6fa3 landing.why 1"
+  ],
+  "ui/src/app/bots/Chain.tsx": [
+   "8a8da1d ask.why 1\tBotAsk.why"
+  ],
+  "ui/src/app/bots/DirectLines.tsx": [
+   "9cccaae it.text 1\tItem.text<\"botline\">"
+  ],
+  "ui/src/app/bots/GroupChat.tsx": [
+   "d0e7ad6 row.part 1",
+   "dc56872 it.text 1\tItem.text<\"groupnote\">"
+  ],
+  "ui/src/app/bots/MoveCard.tsx": [
+   "aa02dfe m.error 1"
+  ],
+  "ui/src/app/bots/NewRoutine.tsx": [
+   "1e47c78 run.note 1\tWakeRun.note"
+  ],
+  "ui/src/app/bots/PickChip.tsx": [
+   "48cf9a7 level.label 1"
+  ],
+  "ui/src/app/bots/PlanCard.tsx": [
+   "6e3b2aa facts[t.id].note 1",
+   "bd13967 facts[t.id].why 1"
+  ],
+  "ui/src/app/bots/Safety.tsx": [
+   "fbcefc6 it.title 1"
+  ],
+  "ui/src/app/bots/ServerPage.tsx": [
+   "e92a887 link.error 1"
+  ],
+  "ui/src/app/bots/ThinksWith.tsx": [
+   "0ba24b4 r.label 1\tBackupChoice.label",
+   "0ba24b4 r.note 1\tBackupChoice.note",
+   "10cd06e r.label 1\tBackupChoice.label",
+   "10cd06e r.note 1\tBackupChoice.note"
+  ],
+  "ui/src/app/bots/apps/AppCards.tsx": [
+   "8c3d1c2 f.label 1",
+   "e9d94e9 f.label 1"
+  ],
+  "ui/src/app/bots/apps/ComposioRow.tsx": [
+   "f9891bd s.trouble 1"
+  ],
+  "ui/src/app/bots/apps/Connect.tsx": [
+   "8596b28 s.trouble 1"
+  ],
+  "ui/src/app/bots/apps/app-words.ts": [
+   "003ef67 it.note 2",
+   "cb5f902 it.note 1",
+   "e407c6f it.note 1"
+  ],
+  "ui/src/app/bots/first-run.ts": [
+   "aa4debc p.detail 1\tProviderInfo.detail"
+  ],
+  "ui/src/app/bots/groups.ts": [
+   "57b6ef4 chat.doing?.text 1\tThread.doing.text"
+  ],
+  "ui/src/app/bots/import-words.ts": [
+   "7edd43b m.error 2",
+   "da23f33 m.error 2",
+   "e8a53a5 m.error 2"
+  ],
+  "ui/src/app/bots/plan-words.ts": [
+   "ad88db6 ask.why 1\tBotAsk.why"
+  ],
+  "ui/src/app/bots/safety-words.ts": [
+   "29bd85a w.label 3",
+   "29bd85a w.label 4",
+   "5e5da91 s.label 3",
+   "770dbb4 t.said 1\tCheckTest.said",
+   "c7aa6de it.doing 2"
+  ],
+  "ui/src/app/bots/server-words.ts": [
+   "02b75db plan.why 1",
+   "41a5447 m.error 1",
+   "41e89e5 p.message 1",
+   "69db1ea p.message 1",
+   "a6b3d2a p.message 1",
+   "b9c1339 p.problem 2",
+   "d2d7f2d m.error 1"
+  ],
+  "ui/src/app/bots/settings/Skills.tsx": [
+   "61f8d42 skill.no 1",
+   "7380c48 skill.no 1",
+   "fc5282e f.no 1"
+  ],
+  "ui/src/app/bots/settings/Telegram.tsx": [
+   "c2fe353 t.phoneTrouble 1"
+  ],
+  "ui/src/app/bots/settings/Tools.tsx": [
+   "1c4246a view!.why 1"
+  ],
+  "ui/src/app/bots/telegram/CustomerCard.tsx": [
+   "946c1af it.trouble 1",
+   "d7e8bca it.trouble 2"
+  ],
+  "ui/src/app/bots/telegram/customer-words.ts": [
+   "25b961d it.note 1",
+   "51808d3 it.note 1",
+   "90fcfa0 it.note 1"
+  ],
+  "ui/src/app/bots/telegram/telegram-words.ts": [
+   "2fc5acb t.trouble!.text 1",
+   "7280911 t.trouble.text 1",
+   "7486bee t.trouble.text 1",
+   "9925719 t.trouble.text 1"
+  ],
+  "ui/src/app/bots/wake-words.ts": [
+   "44df127 run.note 1\tWakeRun.note",
+   "44df127 run.note 2\tWakeRun.note",
+   "66c0d51 run.note 1\tWakeRun.note",
+   "66c0d51 run.note 2\tWakeRun.note",
+   "716db0d run.note 1\tWakeRun.note",
+   "716db0d run.note 2\tWakeRun.note",
+   "9383dcc w.label 1",
+   "9383dcc w.label 2",
+   "a2a8523 r.title 1\tAwayView.rows.title",
+   "f912ca9 s.why 1\tBotRoutine.stopped.why",
+   "f912ca9 s.why 2\tBotRoutine.stopped.why"
+  ],
+  "ui/src/app/bots/words.ts": [
+   "89a4356 chat.doing?.text 1\tThread.doing.text"
+  ],
+  "ui/src/app/design/BuildTab.tsx": [
+   "016b34f b?.changed 1\tFrameBuild.changed"
+  ],
+  "ui/src/app/design/IconSets.tsx": [
+   "a40a84b x.error 2"
+  ],
+  "ui/src/app/design/Live.tsx": [
+   "d5a0be9 c.launch!.problem 1"
+  ],
+  "ui/src/app/design/Pictures.tsx": [
+   "018e351 p.maker.name 1",
+   "402146a codex.name 1",
+   "402146a codex.paid 1",
+   "62a4854 on.paid 1",
+   "62a4854 on.via 1",
+   "96dab56 m.paid 1",
+   "96dab56 m.via 1",
+   "997282c maker.paid 1",
+   "ebf88b6 m.label 1",
+   "ebf88b6 m.name 1"
+  ],
+  "ui/src/app/design/Tabs.tsx": [
+   "e313b75 r.left 1"
+  ],
+  "ui/src/app/design/Ways.tsx": [
+   "5ee277e said.message 1",
+   "5ee277e t?.limit?.message 1"
+  ],
+  "ui/src/app/design/panel/Pictures.tsx": [
+   "490ddc2 p.maker.name 1",
+   "7e56289 maker?.via 1",
+   "9e6e17c p.maker.name 1"
+  ],
+  "ui/src/app/design/store.ts": [
+   "b5fa8cc e.label 1"
+  ],
+  "ui/src/app/inbox-list.ts": [
+   "aaa20b1 w.text 1",
+   "aaa20b1 w.text 2",
+   "aaa20b1 w.text 3"
+  ],
+  "ui/src/app/launch.ts": [
+   "4abd128 s.problem 2"
+  ],
+  "ui/src/app/library-ui.ts": [
+   "c4cc697 t.app.ended 1"
+  ],
+  "ui/src/app/model.ts": [
+   "1a01e05 m.label 1\tModelInfo.label",
+   "a5daa1f m.label 1\tModelInfo.label"
+  ],
+  "ui/src/app/place.ts": [
+   "666350d link.error 1",
+   "bc8f19d link.error 1",
+   "fbefdd4 link?.error 1"
+  ],
+  "ui/src/app/security/Findings.tsx": [
+   "7790dfc scanRec?.title 1\tScanRecord.title"
+  ],
+  "ui/src/app/security/FoundPanel.tsx": [
+   "3313ef4 scan.error 1"
+  ],
+  "ui/src/app/security/Overview.tsx": [
+   "00e72eb full?.cost 1",
+   "2ab4d48 r.note 1\tFreeCheckResult.note",
+   "af1a7c5 ok?.depths.find((d) => d.depth === \"branch\")?.costNote 1"
+  ],
+  "ui/src/app/security/ScanChip.tsx": [
+   "c741d59 r.note 1\tScanReaderChoice.note",
+   "c741d59 r.note 2\tScanReaderChoice.note",
+   "e75dd70 look?.note 1\tScanReaderChoice.note"
+  ],
+  "ui/src/app/security/ScanDock.tsx": [
+   "439a261 r.error 1",
+   "69285dd tool?.models.find((m) => m.id === rest.join(\":\"))?.label 1\tModelInfo.label",
+   "b7eb2a7 r.title 1\tScanRecord.title",
+   "cd74f6a r.error 1",
+   "dc3da3d r.title 1\tScanRecord.title"
+  ],
+  "ui/src/app/security/ScanSession.tsx": [
+   "0a4807b scan.error 1",
+   "b5ae8d8 ev.error 2",
+   "c040aa0 scan.error 1"
+  ],
+  "ui/src/app/security/StartScan.tsx": [
+   "294d72b cost(\"branch\")?.cost 1",
+   "294d72b whole?.cost 1",
+   "52857b5 levelRow.label 1",
+   "57d1e10 whole?.cost 1",
+   "7693b94 s.via 1\tSpecialistSource.via",
+   "7d91263 cost(\"branch\")?.cost 1",
+   "85183b4 src.via 1\tSpecialistSource.via",
+   "9cc90cd whole.costNote 3",
+   "9cc90cd whole?.costNote 1"
+  ],
+  "ui/src/app/security/who-checks.ts": [
+   "aef65d0 specials.find((s) => s.id === picked)?.label 1\tScanReaderChoice.label"
+  ],
+  "ui/src/app/settings/AddEnvironment.tsx": [
+   "197d01d s.fact 1",
+   "db1e79f p.message 1"
+  ],
+  "ui/src/app/settings/Addons.tsx": [
+   "131c87f a.reaches 1\tAddonInfo.reaches"
+  ],
+  "ui/src/app/settings/AgentTools.tsx": [
+   "03f3b5c p.detail 1\tProviderInfo.detail",
+   "049ece9 m.label 1\tModelInfo.label",
+   "06d9118 bad.detail 1\tToolCheck.detail",
+   "06d9118 bad.label 1",
+   "3751b81 c.detail 1\tToolCheck.detail",
+   "3751b81 c.label 1",
+   "45da16e m.label 1\tModelInfo.label",
+   "5272ff3 row?.checks.find((c) => c.id === \"found\" && c.state === \"passed\")?.detail 1\tToolCheck.detail",
+   "9c59834 p.detail 1\tProviderInfo.detail",
+   "aac3368 m.label 1\tModelInfo.label",
+   "cda6dbc p.detail 1\tProviderInfo.detail",
+   "e348fb6 m.label 1\tModelInfo.label",
+   "e6d8813 p.detail 1\tProviderInfo.detail",
+   "f4e4ac0 m.label 1\tModelInfo.label"
+  ],
+  "ui/src/app/settings/Agents.tsx": [
+   "08fe982 level.label 1"
+  ],
+  "ui/src/app/settings/AppUpdates.tsx": [
+   "0e47209 t.error 1\tToolUpdate.error",
+   "3aa015c t.error 1\tToolUpdate.error",
+   "9fc8aed a.error 1"
+  ],
+  "ui/src/app/settings/Archive.tsx": [
+   "9b2a144 d.value.kept 1"
+  ],
+  "ui/src/app/settings/Computers.tsx": [
+   "17cd7f5 serverLinks[s.id]?.error 1",
+   "beadde6 link.error 1"
+  ],
+  "ui/src/app/settings/LinerMcp.tsx": [
+   "00bb2d4 s.tunnel.note 2",
+   "0527b5b c.fix 1",
+   "23b24e5 c.label 1",
+   "23b24e5 c.value 2\tTunnelCheck.value",
+   "2ffbf43 c.label 1",
+   "51e4d35 c.why 1",
+   "8661d82 c.fix 1",
+   "885f2f0 c.fix 1",
+   "916a395 c.value 1\tTunnelCheck.value",
+   "9b10398 c.why 1",
+   "ac5f1de c.why 2",
+   "b3b9cc7 t.note 1",
+   "bd38f8d c.why 1",
+   "e4e1bc3 t.note 1",
+   "ed59dd3 c.why 1",
+   "f70780c c.fix 2"
+  ],
+  "ui/src/app/settings/Maintenance.tsx": [
+   "6066fb0 p.tool 2",
+   "83e4c33 f.words 1",
+   "84abb1b p.label 1\tRunningProcess.label"
+  ],
+  "ui/src/app/settings/SourceControl.tsx": [
+   "a01338c t.how 1",
+   "b8da95e bb.how 1",
+   "eb2218c t?.how 1"
+  ],
+  "ui/src/app/settings/Vault.tsx": [
+   "080a989 e.unusable 1",
+   "080a989 e.unusable 2",
+   "a1c1e14 view.why 1",
+   "e9ecf9a r.key.what 1"
+  ],
+  "ui/src/app/settings/archive-list.ts": [
+   "6740698 all.findLast((x): x is Extract<Item, { kind: \"notice\" }> => x.kind === \"notice\" && Boolean(x.stop))?.text 1\tItem.text<\"notice\">",
+   "70c87fe limit?.message 1",
+   "f4f569b error?.message 1",
+   "f4f569b t.problem?.message 1\tTurnProblem.message"
+  ],
+  "ui/src/app/settings/environments.ts": [
+   "2f83616 p.message 1",
+   "7ddcf3a p.message 1",
+   "833dbbf a.label 1",
+   "833dbbf a.label 2",
+   "898dba8 p.message 1",
+   "bb0d1fe link.error 1",
+   "f2e0d48 p.message 1"
+  ],
+  "ui/src/app/settings/upkeep.ts": [
+   "99e64b4 it.name 1",
+   "99e64b4 it.why 1\tCleanupItem.why"
+  ],
+  "ui/src/app/ui.tsx": [
+   "17618e4 w.label 1",
+   "76c4758 w.label 1"
+  ],
+  "ui/src/app/vault-catch.ts": [
+   "df15faa found[0]?.what 1"
+  ],
+  "ui/src/app/worklists-logic.ts": [
+   "5a408ce best.tool.label 1",
+   "93ba5ea tool.label 1",
+   "ed4a175 w.label 1"
+  ]
+ },
+ "either": {
+  "ui/src/app/Addon.tsx": [
+   "7d29d82 loaded.dsh?.error 1",
+   "d1bd395 loaded.dsh?.notice 1\tDshFrame.notice"
+  ],
+  "ui/src/app/AppAsk.tsx": [
+   "3512c40 a.message 1",
+   "3512c40 a.message 2"
+  ],
+  "ui/src/app/Ask.tsx": [
+   "60f6b61 it.title 1\tItem.title<\"approval\">",
+   "94e4345 it.title 1\tItem.title<\"approval\">",
+   "b4d0332 it.title 1\tItem.title<\"approval\">"
+  ],
+  "ui/src/app/CardLines.tsx": [
+   "55f46fb t.agent?.now 1\tAgentRun.now"
+  ],
+  "ui/src/app/Composer.tsx": [
+   "aa16989 c.description 2"
+  ],
+  "ui/src/app/Crew.tsx": [
+   "1dcaaa1 m.role 1\tSwarmMember.role",
+   "2da8854 m.role 1\tSwarmMember.role",
+   "2da8854 m.role 2\tSwarmMember.role",
+   "2f07250 m.now 1\tSwarmMember.now",
+   "2f07250 m.now 2\tSwarmMember.now",
+   "56445c4 t.agent?.now 1\tAgentRun.now",
+   "84fd5ef m.now 1\tSwarmMember.now",
+   "95daf3c m.role 1\tSwarmMember.role",
+   "9a8caa4 p.text 1\tSwarmPost.text",
+   "9e355ae m.role 1\tSwarmMember.role",
+   "ba82144 m.now 1\tSwarmMember.now",
+   "ba82144 m.role 1\tSwarmMember.role",
+   "d93794c t.agent?.now 1\tAgentRun.now",
+   "ef7c253 m.role 2\tSwarmMember.role"
+  ],
+  "ui/src/app/Inbox.tsx": [
+   "6d77c10 scan.lead 1",
+   "6d77c10 scan.lead 2"
+  ],
+  "ui/src/app/PrOver.tsx": [
+   "d108906 review.summary 1"
+  ],
+  "ui/src/app/Session.tsx": [
+   "5ac49c7 v.note 1\tThread.verdict.note"
+  ],
+  "ui/src/app/Timeline.tsx": [
+   "306debb o.label 1\tQuestion.options.label",
+   "387531c it.title 1\tItem.title<\"approval\">",
+   "445ae64 review.summary 1",
+   "445ae64 review?.summary 1",
+   "4964456 it.description 1\tItem.description<\"approval\">",
+   "49fa7bc it.questions[0].question 1\tQuestion.question",
+   "584192c it.title 1\tItem.title<\"approval\">",
+   "77fc5ba o.description 1\tQuestion.options.description",
+   "77fc5ba o.description 2\tQuestion.options.description",
+   "811d7fb it.description 1\tItem.description<\"approval\">",
+   "95a2bb1 q.header 1",
+   "95a2bb1 q.header 2",
+   "979cce2 it.reason 1",
+   "979cce2 it.reason 2",
+   "a6edef5 it.reason 1",
+   "a6edef5 it.reason 2",
+   "ab8e5b3 q.question 1\tQuestion.question",
+   "b3c3a2c it.description 1\tItem.description<\"approval\">",
+   "bacf13f it.reason 1",
+   "bacf13f it.reason 2",
+   "bb78c7b q.question 1\tQuestion.question",
+   "ccff65f it.title 1\tItem.title<\"approval\">",
+   "dd3e6a4 agent.agent.now 2\tAgentRun.now",
+   "e176270 it.reason 1",
+   "e176270 it.reason 2",
+   "e59582d t.title 2\tItem.title<\"tool\">",
+   "ecd4195 q.question 1\tQuestion.question",
+   "f8e06c2 a.reason 1",
+   "f8e06c2 said.find((a) => a.reason)?.reason 1"
+  ],
+  "ui/src/app/Updates.tsx": [
+   "fdac5ef t.step 1"
+  ],
+  "ui/src/app/VaultAsk.tsx": [
+   "51c5610 it.reason 1",
+   "51c5610 it.reason 2"
+  ],
+  "ui/src/app/VaultLogin.tsx": [
+   "51c5610 it.reason 1",
+   "51c5610 it.reason 2"
+  ],
+  "ui/src/app/agent-rows.ts": [
+   "38fb2a8 m.now 1\tSwarmMember.now",
+   "38fb2a8 m.role 1\tSwarmMember.role",
+   "38fb2a8 m.role 2\tSwarmMember.role"
+  ],
+  "ui/src/app/bots/AwayCard.tsx": [
+   "99d0c9e r.detail 1\tAwayView.rows.detail",
+   "99d0c9e r.detail 2\tAwayView.rows.detail",
+   "99d0c9e r.detail 3\tAwayView.rows.detail"
+  ],
+  "ui/src/app/bots/BotCards.tsx": [
+   "244fc6e o.description 1\tQuestion.options.description",
+   "4193b96 q.question 1\tQuestion.question",
+   "5b6d531 thread.asking?.text 1\tThread.asking.text",
+   "787de7c q.question 1\tQuestion.question",
+   "955c507 o.label 1\tQuestion.options.label",
+   "d5e9e8c q.question 1\tQuestion.question",
+   "db4ea83 it.questions[page].question 1\tQuestion.question"
+  ],
+  "ui/src/app/bots/ChatItems.tsx": [
+   "1d9fec7 o.label 1\tQuestion.options.label",
+   "32b49dc o.description 1\tQuestion.options.description",
+   "89ea01d q.question 1\tQuestion.question",
+   "8e45621 q.question 1\tQuestion.question",
+   "c4e50d0 q.question 1\tQuestion.question"
+  ],
+  "ui/src/app/bots/apps/AppCards.tsx": [
+   "1034eeb it.title 1",
+   "6478686 it.title 1",
+   "c6cafaf it.why 1\tAppAskItem.why<\"appask\">",
+   "c6cafaf it.why 2\tAppAskItem.why<\"appask\">",
+   "e05ba19 it.title 1",
+   "e76f940 it.why 1\tAppOfferItem.why<\"appoffer\">",
+   "e76f940 it.why 2\tAppOfferItem.why<\"appoffer\">"
+  ],
+  "ui/src/app/bots/apps/app-words.ts": [
+   "2451d87 it.title 1",
+   "2451d87 it.title 2",
+   "2451d87 it.title 3",
+   "3b49b91 it.title 1\tAppUseItem.title<\"appuse\">",
+   "3b49b91 it.title 2\tAppUseItem.title<\"appuse\">",
+   "7bf7ec4 it.title 1",
+   "9c85728 it.title 1",
+   "d511c35 it.title 1",
+   "fe6596b it.title 1\tAppUseItem.title<\"appuse\">"
+  ],
+  "ui/src/app/bots/message-words.ts": [
+   "6c1bc36 q.question 1\tQuestion.question",
+   "99ef5cf o.label 1\tQuestion.options.label",
+   "99ef5cf q.question 1\tQuestion.question"
+  ],
+  "ui/src/app/bots/wake-words.ts": [
+   "5051d04 r.detail 1\tAwayView.rows.detail",
+   "a2a8523 r.detail 1\tAwayView.rows.detail"
+  ],
+  "ui/src/app/bots/words.ts": [
+   "0581d06 chat.asking?.text 1\tThread.asking.text",
+   "40dea3e chat.asking?.text 1\tThread.asking.text",
+   "884cbfb asks.thread.asking?.text 1\tThread.asking.text"
+  ],
+  "ui/src/app/card-live-logic.ts": [
+   "64033a7 o.label 1\tQuestion.options.label"
+  ],
+  "ui/src/app/chat-cards.ts": [
+   "3cfcd3b x.now 1\tSwarmMember.now",
+   "3cfcd3b x.now 2\tSwarmMember.now",
+   "da16b23 m.now 1\tSwarmMember.now"
+  ],
+  "ui/src/app/inbox-list.ts": [
+   "38d3150 q?.question 1\tQuestion.question",
+   "c88b408 o.description 2\tQuestion.options.description",
+   "c88b408 o.label 1\tQuestion.options.label"
+  ],
+  "ui/src/app/model.ts": [
+   "a5daa1f m.description 1\tModelInfo.description"
+  ],
+  "ui/src/app/security/FindingPanel.tsx": [
+   "10a33b0 ex.who 1",
+   "1b97a71 ex?.gets 1",
+   "1b97a71 ex?.who 1",
+   "1ce1b2c ex?.who 1",
+   "35111bb ex?.wrong 1\tFindingExplain.wrong",
+   "3555d28 f.title 1\tSecurityFinding.title",
+   "3c03a10 ex.gets 1",
+   "4f4de2d ex?.gets 1",
+   "8ac0101 ex.lead 1\tFindingExplain.lead",
+   "8ac0101 f.title 1\tSecurityFinding.title",
+   "9a6db62 ex.wrong 1\tFindingExplain.wrong",
+   "9a6db62 ex?.wrong 1\tFindingExplain.wrong",
+   "c43c4c4 f.title 1\tSecurityFinding.title",
+   "d3c4d5d how.how 1\tFindingFixHow.how"
+  ],
+  "ui/src/app/security/Findings.tsx": [
+   "1bdf74a f.title 1\tSecurityFinding.title",
+   "7f2433e f.title 1\tSecurityFinding.title",
+   "c252a33 f.explain.fix.how 1\tFindingFixHow.how"
+  ],
+  "ui/src/app/security/FoundPanel.tsx": [
+   "3b9c6d5 f.title 1\tSecurityFinding.title",
+   "6d0f96e f.explain?.lead 1\tFindingExplain.lead",
+   "70f243c f.explain.lead 1\tFindingExplain.lead",
+   "70f243c f.explain?.lead 1\tFindingExplain.lead",
+   "781dd2a f.title 1\tSecurityFinding.title"
+  ],
+  "ui/src/app/security/Overview.tsx": [
+   "3af7af4 f.title 1\tSecurityFinding.title",
+   "50793e6 f.title 1\tSecurityFinding.title",
+   "9175726 f.title 1\tSecurityFinding.title",
+   "f489f6d f.title 1\tSecurityFinding.title",
+   "f9691fd f.explain?.lead 1\tFindingExplain.lead",
+   "f9691fd f.title 1\tSecurityFinding.title"
+  ],
+  "ui/src/app/security/Questions.tsx": [
+   "147a4e7 q.question 1\tQuestion.question",
+   "18b27fa q.question 1\tQuestion.question",
+   "279329b q.question 1\tQuestion.question",
+   "5dce42c o.label 1\tQuestion.options.label",
+   "88dcbdb o.description 1\tQuestion.options.description",
+   "88dcbdb o.description 2\tQuestion.options.description"
+  ],
+  "ui/src/app/security/ScanChip.tsx": [
+   "204de52 s.lead 1"
+  ],
+  "ui/src/app/security/ScanDock.tsx": [
+   "939d533 f.title 1\tSecurityFinding.title"
+  ],
+  "ui/src/app/security/ScanSession.tsx": [
+   "0fed5af ev.why 1",
+   "6bec2e5 f?.title 1\tSecurityFinding.title",
+   "a93e48a f?.title 1\tSecurityFinding.title",
+   "b5db207 ended?.summary 1",
+   "d670d98 f.title 1\tSecurityFinding.title",
+   "e9e2926 ev.words 1\tSecurityItem.words",
+   "e9e2926 r.words 1\tSecurityItem.results.words"
+  ],
+  "ui/src/app/security/Side.tsx": [
+   "11f9ce8 f.title 1\tSecurityFinding.title"
+  ],
+  "ui/src/app/security/side-rules.ts": [
+   "b3f2ce4 f.title 1\tSecurityFinding.title"
+  ],
+  "ui/src/app/session-state.ts": [
+   "3101a77 t.asking?.text 1\tThread.asking.text"
+  ],
+  "ui/src/app/settings/AppUpdates.tsx": [
+   "d694009 t.step 2"
+  ],
+  "ui/src/app/settings/archive-list.ts": [
+   "c7d6f8f t.asking?.text 1\tThread.asking.text"
+  ],
+  "ui/src/app/worklists-parts.tsx": [
+   "e72593b f.explain?.lead 1\tFindingExplain.lead",
+   "f3952a4 f.title 1\tSecurityFinding.title"
+  ]
+ },
+ "lone": {
+  "contracts/src/icon-sets.ts": [
+   "55291c5 bevel 1",
+   "55291c5 round 2"
+  ],
+  "contracts/src/panel.ts": [
+   "2ef7449 initial 1"
+  ],
+  "contracts/src/vault.ts": [
+   "5c7c73e localhost 1"
+  ],
+  "ui/src/app/Addon.tsx": [
+   "8200ace {0} KB 1",
+   "8200ace {0} MB 1",
+   "9055fc7 v{0} 1"
+  ],
+  "ui/src/app/AddonsPage.tsx": [
+   "3ef0dfb v{0} 1",
+   "757f751 {0} KB 1",
+   "757f751 {0} MB 1",
+   "b6a15f3 {0} KB 1",
+   "b6a15f3 {0} MB 1",
+   "c924999 v{0} 1"
+  ],
+  "ui/src/app/AgentDialog.tsx": [
+   "0ecbe48 Research 1",
+   "0ecbe48 hermes 1",
+   "0ecbe48 medium 1",
+   "0ecbe48 opus 1",
+   "178d0b7 Design 1",
+   "178d0b7 medium 1",
+   "178d0b7 opus 1",
+   "178d0b7 sonnet 1",
+   "5eaae10 Agent 1",
+   "5eaae10 medium 1",
+   "a752337 Code 1",
+   "a752337 medium 1",
+   "a752337 sonnet 1",
+   "bda971b Writing 1",
+   "bda971b medium 1",
+   "bda971b sonnet 1",
+   "e593f10 Debugger 2",
+   "e593f10 high 1",
+   "e593f10 opus 1"
+  ],
+  "ui/src/app/App.tsx": [
+   "39f4f57 Home 1",
+   "d8b4877 files 1",
+   "df454d3 creator 1"
+  ],
+  "ui/src/app/AppAsk.tsx": [
+   "7693ade now 1"
+  ],
+  "ui/src/app/Ask.tsx": [
+   "b7cd7d9 edits 1"
+  ],
+  "ui/src/app/Browser.tsx": [
+   "5c8b253 {0}px 1",
+   "69718a9 shown 2",
+   "7af96dd shown 1",
+   "88d509f read 1",
+   "a97b7fe read 1",
+   "aba9edd null 1",
+   "b0c787c fill 1",
+   "b54fe00 null 1",
+   "e88c41b form 1"
+  ],
+  "ui/src/app/CardLines.tsx": [
+   "682a2a3 paused 1"
+  ],
+  "ui/src/app/Composer.tsx": [
+   "0daf562 access 1",
+   "0daf562 context 1",
+   "0daf562 pr 1",
+   "0daf562 speed 1",
+   "1b00bed demo 2",
+   "6214c12 context 1",
+   "6214c12 pr 1",
+   "6214c12 speed 1",
+   "6234661 rules 1",
+   "fd7f7e3 {0}px 2",
+   "fd7f7e3 {0}px 3"
+  ],
+  "ui/src/app/Crew.tsx": [
+   "2a0abaf editing 1",
+   "2a0abaf fetching 1",
+   "2a0abaf finding 1",
+   "2a0abaf listing 1",
+   "2a0abaf reading 1",
+   "2a0abaf running 1",
+   "2a0abaf searching 1",
+   "2a0abaf starting 1",
+   "2a0abaf updating 1",
+   "2a0abaf writing 1",
+   "2e32779 planning 1",
+   "2e32779 working 1",
+   "333fd0d agents 1",
+   "33a44be waits 1",
+   "435b701 agents 1",
+   "54a5715 finished 1",
+   "54a5715 landed 1",
+   "610a56e all 1",
+   "648f1ac Reviewer 1",
+   "6c86fdc agents 1",
+   "7b8e451 changed 1",
+   "7b8e451 drew 1",
+   "7c5984f verified 1",
+   "800b283 done 1",
+   "85df50b all 1",
+   "910fa0b paused 1",
+   "ac62c6e pending 1",
+   "ac62c6e ready 1",
+   "ac62c6e working 1",
+   "be56783 working 2",
+   "ca7f39a parked 1",
+   "d0514bf skipped 2",
+   "d286e8f Lead 1",
+   "d8ed33b Sidekick 1",
+   "f605f26 Sidekick 1"
+  ],
+  "ui/src/app/Dots.tsx": [
+   "14c1074 {0}px 1"
+  ],
+  "ui/src/app/FileTree.tsx": [
+   "169abe1 more 1"
+  ],
+  "ui/src/app/Files.tsx": [
+   "517a8ca {0} B 1",
+   "517a8ca {0} KB 1",
+   "517a8ca {0} MB 1"
+  ],
+  "ui/src/app/Home.tsx": [
+   "3dcffe9 standard 1",
+   "9a69a2f branches 1",
+   "b8699eb standard 1",
+   "b8699eb standard 2"
+  ],
+  "ui/src/app/Inbox.tsx": [
+   "83f7638 issue 1",
+   "9edcbd2 issues 1",
+   "dd7f568 inbox 1"
+  ],
+  "ui/src/app/Models.tsx": [
+   "309eeac pair 2",
+   "6e618a5 older 2",
+   "a670490 sources 3",
+   "b3b4310 runs 2"
+  ],
+  "ui/src/app/PrCard.tsx": [
+   "4c2534a main 1"
+  ],
+  "ui/src/app/Projects.tsx": [
+   "860c53b mac 1",
+   "ec1b24b github 1",
+   "f9fb311 add 1"
+  ],
+  "ui/src/app/Review.tsx": [
+   "5f4602d all 1",
+   "e7a6df9 done 1",
+   "e7a6df9 failed 1",
+   "e7a6df9 stopped 1"
+  ],
+  "ui/src/app/Setup.tsx": [
+   "823bd94 install 1",
+   "823bd94 looking 1",
+   "823bd94 ready 1",
+   "823bd94 signin 1",
+   "823bd94 soon 1",
+   "e99835c pair 2"
+  ],
+  "ui/src/app/Ship.tsx": [
+   "2d9014b origin 1"
+  ],
+  "ui/src/app/SideCards.tsx": [
+   "8eb00bd sessions 1"
+  ],
+  "ui/src/app/Sidebar.tsx": [
+   "07f9d2e carry 1",
+   "4915eae l 1",
+   "4915eae n 1",
+   "5572075 name 1",
+   "ac89d8b open 1",
+   "b161efc S  {0} 1",
+   "b9ff4e5 band 1",
+   "b9ff4e5 fd 1",
+   "b9ff4e5 hint 1",
+   "b9ff4e5 more 1",
+   "b9ff4e5 name 1",
+   "b9ff4e5 none 1",
+   "c4a033d back 1",
+   "c713293 none 1"
+  ],
+  "ui/src/app/Surfaces.tsx": [
+   "6f69202 branch 2",
+   "8a1af5f null 1",
+   "d747870 all 2"
+  ],
+  "ui/src/app/Timeline.tsx": [
+   "1824be7 building 1",
+   "3cd259e all 1",
+   "4a92c63 all 1",
+   "6274401 {0} KB 1",
+   "6274401 {0} MB 1",
+   "629e405 planned 1",
+   "796a3f2 passed 2",
+   "796a3f2 reading 1",
+   "92805b3 run 1",
+   "d2a3fcb all 1",
+   "d9c5f7a clicked 1",
+   "d9c5f7a opened 1",
+   "d9c5f7a typed 1",
+   "dae2d6e stopped 1",
+   "dd02b37 reaches 1",
+   "dd02b37 starts 1",
+   "e33e53c all 1",
+   "f9c6dbd {0}s 1"
+  ],
+  "ui/src/app/Updates.tsx": [
+   "bfcb737 {0} GB 1",
+   "bfcb737 {0} KB 2",
+   "bfcb737 {0} MB 1"
+  ],
+  "ui/src/app/Usage.tsx": [
+   "324b13c USD 1",
+   "e3eee5a b 1"
+  ],
+  "ui/src/app/agent-rows.ts": [
+   "38fb2a8 Swarm 1",
+   "38fb2a8 Teamwork 1"
+  ],
+  "ui/src/app/bots/BotList.tsx": [
+   "cdf369f paused 1",
+   "cdf369f pin 1",
+   "cdf369f row 1"
+  ],
+  "ui/src/app/bots/DirectLines.tsx": [
+   "a4fcf2c failed 2"
+  ],
+  "ui/src/app/bots/GroupChat.tsx": [
+   "016ed53 helper 1",
+   "3edc68c helper 1"
+  ],
+  "ui/src/app/bots/NewRoutine.tsx": [
+   "07afc41 once 1",
+   "6099618 keep 2",
+   "751dd20 skip 1",
+   "977af3a skip 1",
+   "b66a90b wait 1"
+  ],
+  "ui/src/app/bots/apps/app-words.ts": [
+   "5d82ecb Delete 1",
+   "8496ede {0}s 1"
+  ],
+  "ui/src/app/bots/bot-window.ts": [
+   "25438b2 general 1",
+   "354a844 places 1",
+   "a5573b0 usage 1"
+  ],
+  "ui/src/app/bots/export-skill.ts": [
+   "3a8b2fd shows 1",
+   "87851c4 bots 1",
+   "f7c9afb round 1"
+  ],
+  "ui/src/app/bots/face-draw.ts": [
+   "61a5090 e 1",
+   "9754210 e{0} 1",
+   "9c45002 k 1",
+   "b6f56cd kf 1",
+   "ce5c971 b 1",
+   "fdea883 ke 1"
+  ],
+  "ui/src/app/bots/faces.ts": [
+   "27ce16b Black 1"
+  ],
+  "ui/src/app/bots/import-words.ts": [
+   "869941b live 1",
+   "869941b lives 1",
+   "f3fb75b live 1",
+   "f3fb75b lives 1"
+  ],
+  "ui/src/app/bots/leaving.tsx": [
+   "820943f {0}px 1",
+   "a527765 {0}px 1"
+  ],
+  "ui/src/app/bots/message-words.ts": [
+   "24e1ecf yourself 1"
+  ],
+  "ui/src/app/bots/safety-words.ts": [
+   "15e65f7 go 1",
+   "15e65f7 goes 1",
+   "f88e034 on  1"
+  ],
+  "ui/src/app/bots/server-words.ts": [
+   "084e19e file 1",
+   "084e19e files 1",
+   "29a89ab chats 1",
+   "29a89ab files 1",
+   "29a89ab memory 1",
+   "29a89ab plans 1",
+   "29a89ab routines 1",
+   "29a89ab skills 1",
+   "425ccf6 {0}s 1"
+  ],
+  "ui/src/app/bots/settings/Knowledge.tsx": [
+   "89d77ae new 2"
+  ],
+  "ui/src/app/bots/settings/Skills.tsx": [
+   "e47b279 new 1"
+  ],
+  "ui/src/app/bots/settings/kit-words.ts": [
+   "11deb05 read 1",
+   "3988c1c yesterday 1",
+   "423bb1f {0} B 1",
+   "423bb1f {0} KB 1",
+   "423bb1f {0} MB 1",
+   "6b930db today 1",
+   "b45aba0 {0}s 1"
+  ],
+  "ui/src/app/bots/telegram/customer-words.ts": [
+   "0e6ed0b message 1",
+   "499104e {0} {1}s 1",
+   "7833a78 GIF 1",
+   "7833a78 checklist 1",
+   "7833a78 contact 1",
+   "7833a78 game 1",
+   "7833a78 gift 1",
+   "7833a78 invoice 1",
+   "7833a78 location 1",
+   "7833a78 photo 1",
+   "7833a78 poll 1",
+   "7833a78 sticker 1",
+   "7833a78 story 1",
+   "7833a78 video 1"
+  ],
+  "ui/src/app/bots/telegram/still.ts": [
+   "10d67f1 solid 1",
+   "10d67f1 solid 2",
+   "10d67f1 transparent 1",
+   "10d67f1 transparent 2",
+   "10d67f1 {0}px 1",
+   "10d67f1 {0}px 2"
+  ],
+  "ui/src/app/bots/telegram/telegram-words.ts": [
+   "00e2034 doubts 1",
+   "031d6aa off 1",
+   "11d931b complaints 1",
+   "11d931b discounts 1",
+   "11d931b refunds 1"
+  ],
+  "ui/src/app/bots/wake-words.ts": [
+   "13f2242 today 1",
+   "49b02d0 yesterday 1",
+   "5caccd6 tomorrow 1",
+   "c29ae9d {0}s 1"
+  ],
+  "ui/src/app/bots/zone.ts": [
+   "70bb0c8 UTC 1",
+   "d58e56b UTC 1"
+  ],
+  "ui/src/app/brands.ts": [
+   "22b1daf GLM 1",
+   "8ad578d CC 1",
+   "aa6d1fa OR 1"
+  ],
+  "ui/src/app/bridge.ts": [
+   "005df17 haptic 1",
+   "0e9a7aa status 1",
+   "19a9051 language 1",
+   "41ebe18 noopener 1",
+   "5e47a40 notify 1",
+   "7174cc7 quit 1",
+   "b129752 badge 1",
+   "b2c4fa3 reveal 1",
+   "d968d07 noopener 1",
+   "e1e8981 snapshot 1",
+   "ed149c6 relaunch 1"
+  ],
+  "ui/src/app/colour-logos.tsx": [
+   "2131571 evenodd 2"
+  ],
+  "ui/src/app/design/BuildTab.tsx": [
+   "a16ea37 {0}s 1"
+  ],
+  "ui/src/app/design/Canvas.tsx": [
+   "0be6431 crosshair 1",
+   "0be6431 default 1",
+   "0be6431 grab 1",
+   "0be6431 grabbing 1"
+  ],
+  "ui/src/app/design/CodeTab.tsx": [
+   "23a901d off 1"
+  ],
+  "ui/src/app/design/DesignFace.tsx": [
+   "10f034f canvas 1",
+   "288f37e panel 1",
+   "36dee19 x{0} 1",
+   "4a68690 tools 1",
+   "6d26490 canvas 1",
+   "6d26490 dock 1",
+   "6d26490 pages 1",
+   "6d26490 panel 1",
+   "6d26490 tools 1",
+   "7c30745 dock 1",
+   "b308b5a pages 1"
+  ],
+  "ui/src/app/design/Drawer.tsx": [
+   "6029099 all 1"
+  ],
+  "ui/src/app/design/Drop.ts": [
+   "4d0a6b9 x{0} 1"
+  ],
+  "ui/src/app/design/Frame.tsx": [
+   "44a1bad head 1",
+   "44a1bad html 1"
+  ],
+  "ui/src/app/design/IconSets.tsx": [
+   "6c1c7cb icons 1"
+  ],
+  "ui/src/app/design/Inspector.tsx": [
+   "f8658b2 box 1",
+   "f8658b2 picture 1",
+   "f8658b2 stack 1"
+  ],
+  "ui/src/app/design/LeanPage.tsx": [
+   "36f3409 LD {0} 1",
+   "81b1648 default 1"
+  ],
+  "ui/src/app/design/Live.tsx": [
+   "35ece53 nothing 1",
+   "eade3f8 Height 1",
+   "eade3f8 Spacing 1",
+   "eade3f8 Width 1"
+  ],
+  "ui/src/app/design/Pictures.tsx": [
+   "4fe073b list 1",
+   "8df8c39 you 2",
+   "9bea995 you 1",
+   "defc34d you 1"
+  ],
+  "ui/src/app/design/Rail.tsx": [
+   "992b20e x{0} 1"
+  ],
+  "ui/src/app/design/Skills.tsx": [
+   "4e4c660 awwwards 1",
+   "6abced5 pdf 1",
+   "86960de brandkit 1",
+   "cf0eb9a stageshow 1"
+  ],
+  "ui/src/app/design/Tabs.tsx": [
+   "5b59182 null 1",
+   "d1bffa5 Home 1"
+  ],
+  "ui/src/app/design/Versions.tsx": [
+   "f5f839e frame 1",
+   "f5f839e frames 1"
+  ],
+  "ui/src/app/design/Ways.tsx": [
+   "5c14f56 value 1",
+   "b34a84f ask 1",
+   "b34a84f read 2",
+   "da30874 agent 1"
+  ],
+  "ui/src/app/design/chat-words.ts": [
+   "480ba29 made 1",
+   "572c876 eight 1",
+   "572c876 eleven 1",
+   "572c876 five 1",
+   "572c876 four 1",
+   "572c876 nine 1",
+   "572c876 no 1",
+   "572c876 one 1",
+   "572c876 seven 1",
+   "572c876 six 1",
+   "572c876 ten 1",
+   "572c876 three 1",
+   "572c876 twelve 1",
+   "572c876 two 1",
+   "f0bcc9b {0}s 1"
+  ],
+  "ui/src/app/design/inspect/Corners.tsx": [
+   "18f1942 corners 1"
+  ],
+  "ui/src/app/design/inspect/Effects.tsx": [
+   "07484ef none 1",
+   "1fecd44 px 1",
+   "1fecd44 solid 1",
+   "1fecd44 {0}px 1",
+   "47f3e4e opacity 1",
+   "6982752 normal 2",
+   "72a6aa3 filter 1",
+   "748eafb blend 1",
+   "7b5324a opacity 1",
+   "9002b01 shadow 2",
+   "9bae524 none 1",
+   "ab9cbf6 stroke 1",
+   "acbf290 bottom 1",
+   "acbf290 left 1",
+   "acbf290 right 1",
+   "acbf290 top 1",
+   "dc13927 {0}{1}px {2}px {3}px {4}px {5} 1"
+  ],
+  "ui/src/app/design/inspect/Fill.tsx": [
+   "4cc3a2e none 1",
+   "7dfff08 center 1",
+   "7dfff08 cover 1",
+   "ade3461 fill 1"
+  ],
+  "ui/src/app/design/inspect/Layout.tsx": [
+   "07fb413 align 1",
+   "119cbcf padding 1",
+   "47a9a6b display 1",
+   "4945fad display 1",
+   "4a4d5e5 gap 1",
+   "5e95e93 column 1",
+   "842e102 centre 1",
+   "842e102 left 1",
+   "842e102 right 1",
+   "919b61b gap 1",
+   "a49ca55 column 1",
+   "a49ca55 flow 1",
+   "a49ca55 row 1",
+   "a49ca55 wrap 2",
+   "b22eff2 column 1",
+   "b22eff2 gap 1",
+   "bb26468 padding 1",
+   "bbafe28 gap 1",
+   "ddbddd5 clip 1"
+  ],
+  "ui/src/app/design/inspect/Picture.tsx": [
+   "01a9292 fit 1",
+   "0466b5b fill 1",
+   "07d580f contain 1",
+   "43d2125 none 1"
+  ],
+  "ui/src/app/design/inspect/Size.tsx": [
+   "2aa3622 {0}px 1",
+   "753c3e7 {0}px 1",
+   "8107ba8 auto 1",
+   "827435f auto 1",
+   "f84d699 auto 1",
+   "f84d699 stretch 1",
+   "fff19db {0}px 1"
+  ],
+  "ui/src/app/design/inspect/Text.tsx": [
+   "096c33f family 1",
+   "0bac33c right 1",
+   "0e6882a {0}px 1",
+   "3f1d3bf left 1",
+   "4a87f82 type 1",
+   "5c761b4 color 1",
+   "6637cd2 color 1",
+   "73f0065 weight 1",
+   "89c42e7 center 1",
+   "8cd8d27 color 1",
+   "c569be1 italic 1",
+   "c569be1 normal 1",
+   "c569be1 {0}px 1",
+   "df1d925 {0}px 1"
+  ],
+  "ui/src/app/design/inspect/convert.ts": [
+   "142bcfd mb 1",
+   "142bcfd ml 1",
+   "142bcfd mr 1",
+   "142bcfd mt 1",
+   "142bcfd pb 1",
+   "142bcfd pl 1",
+   "142bcfd pr 1",
+   "142bcfd pt 1",
+   "14fd7c2 absolute 1",
+   "14fd7c2 fixed 1",
+   "14fd7c2 relative 1",
+   "14fd7c2 static 1",
+   "14fd7c2 sticky 1",
+   "151c82b block 1",
+   "151c82b contents 1",
+   "151c82b hidden 1",
+   "151c82b inline 1",
+   "1847686 italic 1",
+   "2589874 rounded 1",
+   "2f58cf5 color 1",
+   "2f58cf5 darken 1",
+   "2f58cf5 difference 1",
+   "2f58cf5 exclusion 1",
+   "2f58cf5 hue 1",
+   "2f58cf5 lighten 1",
+   "2f58cf5 luminosity 1",
+   "2f58cf5 multiply 1",
+   "2f58cf5 normal 1",
+   "2f58cf5 overlay 1",
+   "2f58cf5 saturation 1",
+   "2f58cf5 screen 1"
+  ],
+  "ui/src/app/design/leanwalk.ts": [
+   "0352efa color 1",
+   "1f90ec0 shadow 1",
+   "311cd9e gap 1",
+   "3a2ec9c bottom 1",
+   "3a2ec9c left 1",
+   "3a2ec9c right 1",
+   "3a2ec9c top 1",
+   "40f4c36 are 1",
+   "40f4c36 is 1",
+   "6b075ac bottom 1",
+   "6b075ac left 1",
+   "6b075ac right 1",
+   "6b075ac top 1",
+   "76bf410 padded 1",
+   "76bf410 spaced 1",
+   "81b37c4 soft 1",
+   "c09ffe8 has 1",
+   "c09ffe8 have 1"
+  ],
+  "ui/src/app/design/panel/Lean.tsx": [
+   "2c347fa voice 1",
+   "2c347fa voices 1"
+  ],
+  "ui/src/app/design/store.ts": [
+   "22ccc9e f{0} 1",
+   "339b630 lead 1",
+   "339b630 sidekick 1",
+   "4ddd8f3 awwwards 1",
+   "4ddd8f3 brandkit 1",
+   "5b05ecc screens 1",
+   "849bc4a desktop 1",
+   "ad062e2 default 1",
+   "b16e7ee night 1",
+   "c56509d brand 1"
+  ],
+  "ui/src/app/draftFiles.ts": [
+   "7091960 files 1"
+  ],
+  "ui/src/app/face.ts": [
+   "57175d7 Code 1"
+  ],
+  "ui/src/app/file-lines.ts": [
+   "1568db9 comment 1",
+   "174f1fd number 1",
+   "1b3b2a9 keyword 1",
+   "2e8a27c keyword 1",
+   "3982cbe fn 1",
+   "4ee9ae7 string 1",
+   "50e08f6 attr 1",
+   "5723c6b tag 1",
+   "576a9f7 string 1",
+   "5cc5cbf attr 1",
+   "602378d type 1",
+   "69b5d2e keyword 1",
+   "7b689ce attr 1",
+   "7d96646 string 1",
+   "84bab33 comment 1",
+   "853cbbb string 1",
+   "92c628c attr 1",
+   "940caa6 string 1",
+   "9861065 comment 1",
+   "999dca7 string 1",
+   "a1d0aef string 1",
+   "afa610a tag 1",
+   "b0e5f66 tag 1",
+   "bd1ed7d tag 1",
+   "e20eccc number 1",
+   "fb9e366 fn 1",
+   "fde7679 comment 1"
+  ],
+  "ui/src/app/glide.ts": [
+   "c3bc66f autofocus 1",
+   "c3bc66f for 1",
+   "c3bc66f id 1",
+   "c3bc66f name 1",
+   "c3bc66f role 1",
+   "c3bc66f tabindex 1",
+   "c3bc66f title 1"
+  ],
+  "ui/src/app/inbox-list.ts": [
+   "090c885 answered 1",
+   "090c885 stopped 1",
+   "c88b408 ABCD 1"
+  ],
+  "ui/src/app/kept.ts": [
+   "f1a1f72 null 1"
+  ],
+  "ui/src/app/keymap.ts": [
+   "0927c56 design 1",
+   "0927c56 e 1",
+   "16eebd6 l 1",
+   "16eebd6 linked 1",
+   "172af44 changes 1",
+   "172af44 d 1",
+   "2bd8cbb Esc 1",
+   "3327f5e Space 1",
+   "49d5c04 r 1",
+   "49d5c04 routines 1",
+   "71052ab f 1",
+   "71052ab files 1",
+   "7ae4123 c 1",
+   "7ae4123 side 1",
+   "80b4c55 Alt 1",
+   "83e47a2 i 1",
+   "83e47a2 session 1",
+   "8825358 Esc 1",
+   "9348ce7 device 1",
+   "9348ce7 m 1",
+   "a4ba047 a 1",
+   "a4ba047 agents 1",
+   "adfcd5b p 1",
+   "adfcd5b pr 1",
+   "b0931f9 Esc 1",
+   "bcacb30 b 1",
+   "bcacb30 browser 1",
+   "cda568b library 1",
+   "f0c4112 t 1",
+   "f0c4112 terminal 1"
+  ],
+  "ui/src/app/language.ts": [
+   "032a3dc null 1"
+  ],
+  "ui/src/app/library-ui.ts": [
+   "35bb003 Page 1",
+   "3a3ed43 Document 1",
+   "4117d37 PDF 1",
+   "77688e8 results 1",
+   "88c9118 App 1"
+  ],
+  "ui/src/app/list-move.ts": [
+   "392b439 opacity 1",
+   "392b439 transform 1",
+   "392b439 transition 1"
+  ],
+  "ui/src/app/load-notice.ts": [
+   "1cad294 {0} MB 1",
+   "615bcd0 {0} GB 1",
+   "73950bd {0} GB 1"
+  ],
+  "ui/src/app/look-choices.ts": [
+   "0aeaa94 blue 2",
+   "a415e45 orange 2",
+   "f51c2a8 rose 2",
+   "f7c99c1 teal 2",
+   "fb32781 violet 2"
+  ],
+  "ui/src/app/look.ts": [
+   "4d1c47d keydown 1",
+   "4d1c47d pointerdown 1"
+  ],
+  "ui/src/app/model.ts": [
+   "0676b6c {0}h 1",
+   "34d6c03 {0}s 1",
+   "57728f7 {0}s 1",
+   "618f6f5 {0}h {1}m 1",
+   "618f6f5 {0}m {1}s 1",
+   "a6a2938 {0}m 1",
+   "aff8bc0 now 1",
+   "b1f9302 yesterday 1"
+  ],
+  "ui/src/app/modelName.ts": [
+   "0f9294f V{0} 1",
+   "992ae30 AI 1",
+   "992ae30 ERNIE 1",
+   "992ae30 GLM 1",
+   "992ae30 GPT 1",
+   "992ae30 OSS 1",
+   "992ae30 VL 1"
+  ],
+  "ui/src/app/os.ts": [
+   "38a8de5 PC 1"
+  ],
+  "ui/src/app/pr-over.ts": [
+   "2a42e8f reading 1",
+   "8cc455a {0}s 1",
+   "a349b4a L{0} 2"
+  ],
+  "ui/src/app/rail-rules.ts": [
+   "1f98cc7 Home 1"
+  ],
+  "ui/src/app/review-words.ts": [
+   "8cc455a {0}s 1"
+  ],
+  "ui/src/app/scm-icons.tsx": [
+   "144657c a 1",
+   "144657c b 1",
+   "144657c c 1",
+   "144657c d 1",
+   "144657c e 1",
+   "144657c f 1",
+   "144657c g 1",
+   "144657c h 1",
+   "144657c i 1"
+  ],
+  "ui/src/app/security/FindingPanel.tsx": [
+   "c47279f you 2",
+   "dec2d61 Cursor 1"
+  ],
+  "ui/src/app/security/Findings.tsx": [
+   "0967977 fixed 1",
+   "9696f61 scans 1"
+  ],
+  "ui/src/app/security/FoundPanel.tsx": [
+   "c3ea728 scanning 1"
+  ],
+  "ui/src/app/security/OpenChart.tsx": [
+   "03bebd7 H{0} 1",
+   "c43a06d H{0} 1",
+   "f4bd794 V{0} 1"
+  ],
+  "ui/src/app/security/Projects.tsx": [
+   "ccf1782 fixed 2"
+  ],
+  "ui/src/app/security/ScanDock.tsx": [
+   "249f2ea stopped 1",
+   "a3e5af5 checked 1",
+   "a3e5af5 scanned 1",
+   "a8a968a clean 1",
+   "a8a968a real 2",
+   "c948f8c none 1",
+   "c948f8c skipped 1"
+  ],
+  "ui/src/app/security/ScanSession.tsx": [
+   "14d0dad it 1",
+   "14d0dad them 1",
+   "a508de5 {0} min{1} 1",
+   "bfcb2c6 {0} s 1",
+   "c3bb2cf {0} h{1} 1"
+  ],
+  "ui/src/app/security/Side.tsx": [
+   "218b407 problems 1",
+   "3a2a9d8 Folder 1",
+   "3a2a9d8 Kind 1",
+   "6fff337 Project 1",
+   "fa7372d checks 1"
+  ],
+  "ui/src/app/security/StartScan.tsx": [
+   "ab6bb33 go 1",
+   "ab6bb33 head 1"
+  ],
+  "ui/src/app/security/store.ts": [
+   "b11207a null 1"
+  ],
+  "ui/src/app/security/when.ts": [
+   "6516061 yesterday 1",
+   "a60884b now 1",
+   "a60884b {0}h 2",
+   "a60884b {0}m 1",
+   "ffd4e53 yesterday 1"
+  ],
+  "ui/src/app/settings/About.tsx": [
+   "dd9f4b6 logs 1"
+  ],
+  "ui/src/app/settings/AgentTools.tsx": [
+   "2a1a13b own 1",
+   "4df45cb other 1",
+   "8308791 work 1",
+   "cc6e898 claude 1"
+  ],
+  "ui/src/app/settings/Backgrounds.tsx": [
+   "1eb0bbd own 1",
+   "5e3ad97 own 3",
+   "83c9f6f desktop 3",
+   "8d23cc5 none 3",
+   "a5d7907 none 1"
+  ],
+  "ui/src/app/settings/Computers.tsx": [
+   "4901d3c ask 1",
+   "4901d3c mac 1",
+   "ecac0b9 now 1"
+  ],
+  "ui/src/app/settings/General.tsx": [
+   "0517b24 fusion 1",
+   "9a3ec8e worktrees 1"
+  ],
+  "ui/src/app/settings/LinerMcp.tsx": [
+   "916a395 {0} s 1",
+   "ae65cde down 1",
+   "ae65cde off 1",
+   "ae65cde starting 1",
+   "ae65cde up 1"
+  ],
+  "ui/src/app/settings/Plan.tsx": [
+   "5255b4d today 1"
+  ],
+  "ui/src/app/settings/SourceControl.tsx": [
+   "0c0aec5 glab 1",
+   "25748bf gh 1",
+   "26dfda8 az 1",
+   "d02b630 git 3",
+   "e47e9a4 origin 2"
+  ],
+  "ui/src/app/settings/Themes.tsx": [
+   "8f094b1 Ink 1",
+   "a1b8709 blue 1"
+  ],
+  "ui/src/app/settings/archive-list.ts": [
+   "800cbdc session 1",
+   "91b90bc file 1",
+   "c4ef6a1 turn 1",
+   "c7cbbbb {0}s 1"
+  ],
+  "ui/src/app/settings/asks.ts": [
+   "b946e01 session 1",
+   "be3c83f session 1",
+   "c86fa35 session 1",
+   "e72af15 worktree 1"
+  ],
+  "ui/src/app/settings/environments.ts": [
+   "8496ede {0}s 1",
+   "c24fcad {0} GB 1"
+  ],
+  "ui/src/app/settings/upkeep.ts": [
+   "521f0d4 {0} KB 1",
+   "6925b44 session 1",
+   "6925b44 sessions 1",
+   "a1148d8 merged 2",
+   "ac9b9ae {0} MB 1",
+   "ecbf2bc {0} GB 1"
+  ],
+  "ui/src/app/settings/vault-words.ts": [
+   "0f38a70 once 2",
+   "11452be once 1"
+  ],
+  "ui/src/app/shelf.tsx": [
+   "6899eee older 1"
+  ],
+  "ui/src/app/ship-words.ts": [
+   "f9d5d0c commit 1",
+   "f9d5d0c commits 1"
+  ],
+  "ui/src/app/surface-row.ts": [
+   "b7de345 worked 1",
+   "b7de345 working 1",
+   "cdc5f2d file 1",
+   "cdc5f2d files 1"
+  ],
+  "ui/src/app/themes.ts": [
+   "1bc97e7 transparent 1",
+   "4fd936b transparent 1",
+   "54e6daf transparent 1",
+   "7acda51 transparent 1",
+   "7e1f509 transparent 1",
+   "7f7c9d0 transparent 1"
+  ],
+  "ui/src/app/trail-words.ts": [
+   "43361d3 {0}s 1",
+   "8132711 file 1",
+   "9a763f6 note 1"
+  ],
+  "ui/src/app/ui.tsx": [
+   "44b1ecf USD 1",
+   "c59fd75 {0}d {1}h 1",
+   "c59fd75 {0}h {1}m 1",
+   "c59fd75 {0}m 1"
+  ],
+  "ui/src/app/usage-words.ts": [
+   "ef274a5 bots 1"
+  ],
+  "ui/src/app/vault-catch.ts": [
+   "06f991f it 1",
+   "06f991f them 1"
+  ],
+  "ui/src/app/worklists-logic.ts": [
+   "05cddcb {0}h {1}m 1",
+   "119352e {0}h 1",
+   "2697a3a now 1",
+   "3e97dac {0}d 1",
+   "415ab72 {0}m 1",
+   "5f9cc61 {0}y 1",
+   "70e9b67 match 1",
+   "70e9b67 matches 1",
+   "7401dc9 {0}s 1",
+   "7d6018e {0}-hour 1",
+   "828872b {0}m {1}s 1",
+   "83d8507 monthly 2",
+   "8940bfa {0}mo 1",
+   "b460d01 weekly 2",
+   "c1b7c39 {0}s 1",
+   "dcc58ed closed 1",
+   "dcc58ed merged 1",
+   "dcc58ed open 1",
+   "e058600 {0}w 1"
+  ],
+  "ui/src/app/worklists-parts.tsx": [
+   "1290763 h 1",
+   "1290763 l 1",
+   "1290763 m 1"
+  ],
+  "ui/src/liner/components/chart/chart.tsx": [
+   "2b6fe72 row 1",
+   "3ed8a28 col 1"
+  ],
+  "ui/src/liner/components/code-block/tokenize.ts": [
+   "1568db9 comment 1",
+   "174f1fd number 1",
+   "1b3b2a9 keyword 1",
+   "2e8a27c keyword 1",
+   "3982cbe fn 1",
+   "4ee9ae7 string 1",
+   "50e08f6 attr 1",
+   "5723c6b tag 1",
+   "576a9f7 string 1",
+   "5cc5cbf attr 1",
+   "602378d type 1",
+   "69b5d2e keyword 1",
+   "7b689ce attr 1",
+   "7d96646 string 1",
+   "84bab33 comment 1",
+   "853cbbb string 1",
+   "92c628c attr 1",
+   "940caa6 string 1",
+   "9861065 comment 1",
+   "999dca7 string 1",
+   "a1d0aef string 1",
+   "afa610a tag 1",
+   "b0e5f66 tag 1",
+   "bd1ed7d tag 1",
+   "e20eccc number 1",
+   "fb9e366 fn 1",
+   "fde7679 comment 1"
+  ],
+  "ui/src/liner/components/text-field/text-field.tsx": [
+   "df27c2f value 1"
+  ],
+  "ui/src/liner/pro/ai-kit/cite.tsx": [
+   "185bfa4 a 1",
+   "185bfa4 div 1"
+  ],
+  "ui/src/liner/pro/ai-kit/markdown.tsx": [
+   "fe90e5b ol 1",
+   "fe90e5b ul 1"
+  ],
+  "ui/src/liner/pro/pr-flow/pr-flow.tsx": [
+   "05e5545 conflict 1",
+   "05e5545 file 1",
+   "2c8834d main 1",
+   "6798158 conflict 1",
+   "6f0bf5e commit 1",
+   "c47e8e8 {0}s 1",
+   "c99b4d3 conflict 1",
+   "d3c7450 conflict 1",
+   "d9f7325 commit 1"
+  ],
+  "ui/src/liner/pro/workflow-builder/layout.ts": [
+   "68247fb end 1",
+   "c3c29f5 end 1"
+  ]
+ },
+ "left": {
+  "ui/src/app/Browser.tsx": [
+   "6ba799a 5eb0512 1",
+   "8af1d7a 20fcc53 1",
+   "91b6fbc 5167c58 1"
+  ],
+  "ui/src/app/Design.tsx": [
+   "aeeac78 8268a10 1",
+   "ffd4480 52dc153 1"
+  ],
+  "ui/src/app/Device.tsx": [
+   "e9b8020 cd9652f 1"
+  ],
+  "ui/src/app/Env.tsx": [
+   "a899f51 823d2af 1"
+  ],
+  "ui/src/app/design/LeanPage.tsx": [
+   "09060c6 5a3ab3d 1"
+  ],
+  "ui/src/app/design/Live.tsx": [
+   "152cd9f 8f3852d 1",
+   "152cd9f dbda52e 1",
+   "82cc243 51d837a 1",
+   "bbdf8a9 6c489e5 1",
+   "bbdf8a9 74b1703 1",
+   "bbdf8a9 a4ddd6d 1",
+   "bbdf8a9 b35e861 1",
+   "bbdf8a9 c1497ab 1",
+   "bbdf8a9 dc775ab 1",
+   "bbdf8a9 ddd59b8 1"
+  ],
+  "ui/src/app/design/Ways.tsx": [
+   "6045a43 489ba8c 1",
+   "6045a43 ab0df44 1",
+   "60ac993 67b3935 1",
+   "9e04492 485f4cb 1"
+  ],
+  "ui/src/app/design/checks.ts": [
+   "6e25604 bb22c4c 1",
+   "83e524e 0b0e42d 1",
+   "83e524e dcf6031 1",
+   "83e524e f4d151c 1"
+  ],
+  "ui/src/app/place.ts": [
+   "5768dff 31d82e1 1"
+  ],
+  "ui/src/app/worklists-logic.ts": [
+   "0abdb39 5cb6001 1",
+   "0e2b471 563cba5 1",
+   "10be3d3 23968f0 1",
+   "2c45b0f eb44d40 1",
+   "41bc5fa 205b3b9 1",
+   "41bc5fa bcd0dbb 1",
+   "533d1a0 e2d94fa 1",
+   "604bb15 bd73dcf 1",
+   "73c34ab 131d273 1",
+   "8534773 610a6fe 1",
+   "8ddac90 f0ef14e 1",
+   "9be33e5 66518e7 1",
+   "a68764c d51831c 1",
+   "b3d51db 10e8826 1",
+   "d8a1708 0d44f8f 1"
+  ],
+  "ui/src/app/worklists-parts.tsx": [
+   "ae46d78 13017cd 1"
+  ]
+ }
+}

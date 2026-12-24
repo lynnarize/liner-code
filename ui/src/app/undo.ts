@@ -5,7 +5,7 @@
 */
 import type { Item } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
-import { rpc } from "./engine";
+import { rpc, saidBy } from "./engine";
 import { plural } from "./model";
 
 type Checkpoint = Extract<Item, { kind: "checkpoint" }>;
@@ -16,7 +16,7 @@ export async function undoTurn(threadId: string, cp: Checkpoint, force = false):
     toast(`Undid turn ${cp.turn}`, { description: `${plural(cp.files.length, "file")} back as they were` });
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
-    if (!force && /^Changed after that turn:/.test(message))
+    if (!force && /^Changed after that turn:/.test(saidBy(e)))
       toast.error(`Turn ${cp.turn} wasn't undone`, { description: message, action: { label: "Undo anyway", onClick: () => void undoTurn(threadId, cp, true) }, duration: 10000 });
     else toast.error(message);
   }

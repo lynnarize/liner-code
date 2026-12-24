@@ -271,7 +271,8 @@ test("A source control host that isn't on this Mac shows a quiet Not found where
   assert.doesNotMatch(sc, /<NamedSwitch name="Use GitHub" disabled/);
   assert.match(sc, /\{gh && !ghUsable \? <Tag>\{gh\.found \? "Needs sign-in" : "Needs gh"\}<\/Tag>/, "GitHub Issues still shows a switch that can't move");
   // The tag already says Not found, so the line doesn't say it again.
-  assert.match(sc, /const said = \(t\?: ScmTool\) => \(t && !t\.found \? t\.how\?\.replace\(\/\^Not found\\\.\\s\*\/, ""\) : t\?\.how\);/);
+  assert.match(sc, /const NOT_FOUND = "Not found\.";/);
+  assert.match(sc, /return t && !t\.found && how\?\.startsWith\(NOT_FOUND\) \? how\.slice\(NOT_FOUND\.length\)\.trimStart\(\) : how;/);
 });
 
 /* ---------- words ---------- */

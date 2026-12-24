@@ -20,8 +20,8 @@ import type { Access, TurnProblem, AgentRun, AgentStep, ApprovalGrant, ApprovalW
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { ACCESS_NAMES, agentState, GROUPS_ON, isRemote, keptAnswers, membersOf, sameSender, castOf, clampSubagentMax, clampSwarmMax, doingOf, type DoingCall, nearestEffort, rank, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, isGoModel, isEndpoint, isPair, isSwarm, limitKey, limitPassed, picturesOf, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf, WRITING_GAP_MS, WRITING_MIN_S, CHARS_PER_TOKEN, speedOf, wakeTokens } from "../../contracts/src/index.ts";
+import { basename, join, resolve } from "node:path";
+import { ACCESS_NAMES, agentState, GROUPS_ON, isRemote, keptAnswers, membersOf, sameSender, castOf, clampSubagentMax, clampSwarmMax, doingOf, type DoingCall, nearestEffort, rank, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, isGoModel, isEndpoint, isPair, isSwarm, limitKey, limitPassed, picturesOf, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf, WRITING_GAP_MS, WRITING_MIN_S, CHARS_PER_TOKEN, speedOf, WAKE_FRESH_AFTER_MS, WAKE_FRESH_CONTEXT, WAKE_FRESH_TALK_MS, wakeTokens } from "../../contracts/src/index.ts";
 import { capture, changedPaths, changes, isRepo, PATCH } from "./checkpoints.ts";
 import { closesOnExit, holders, killTree, markFile, run, shellOf, spawn, THREAD_ENV } from "./exec.ts";
 import { testCommand, testSummary } from "./prflow.ts";
@@ -35,8 +35,9 @@ import { codex } from "./providers/codex.ts";
 import { demo } from "./providers/demo.ts";
 import { endpointProvider } from "./providers/endpoint.ts";
 import { askEndpoint, PLAIN_SOUL, PlainRefused } from "./providers/plain.ts";
-import { inertSlashes, LINER_WAIT_SEC, ResumeFailed, RunnerExited, scrub, type ApprovalRequest, type OpenOptions, type Provider,type ProviderSession, type TurnSink, type TurnText, type ToolUpdate, type WakeTurn } from "./providers/types.ts";
+import { asWords, inertSlashes, LINER_WAIT_SEC, ResumeFailed, RunnerExited, scrub, type ApprovalRequest, type OpenOptions, type Provider,type ProviderSession, type TurnSink, type TurnText, type ToolUpdate, type WakeTurn } from "./providers/types.ts";
 import { attachedText, attachNote } from "./providers/attachments.ts";
+import { besides, moreUnsent, withUnsent } from "./providers/unsent.ts";
 import type { AgentTools } from "./agent-tools.ts";
 import { fingerprint, type Addons, type Connection } from "./addons.ts";
 import { briefOf } from "./agents.ts";
@@ -51,7 +52,7 @@ import { heldRead, uid, type Store } from "./store.ts";
 import { botMemory } from "./bot-memory.ts";
 import { GROUPS_OFF, offHolds } from "./groups-off.ts";
 import { kitGiven, kitTold } from "./bot-kit-words.ts";
-import { botMemoryNote, chatOnly, chatSoul, codexChatNote, groupLines, groupSoul, helperSoul, planHelperSoul, livesWords, seatSoul, workSoul } from "./bot-words.ts";
+import { botMemoryNote, chatOnly, chatSoul, codexChatNote, groupLines, groupSoul, helperSoul, languageAgain, planHelperSoul, livesWords, seatSoul, workSoul } from "./bot-words.ts";
 import { EDITS_MS, editsNote, editsSince, type Beside } from "./edits.ts";
 import { draftCheck, sendCheck, SEND_LIMIT_MS, type DraftFacts } from "./precheck.ts";
 import { BRIEF_MIN_MS, BRIEF_WIND_MS, briefCap, briefPrompt, isSidekickTool, knownWays, leadRules, NOBODY, SIDEKICK_MS, sidekickResult, sidekickRules, sidekickTitle, taskOf, tookBackOf, UNSTARTED, type BriefMark, type BriefOutcome } from "./sidekick.ts";
@@ -60,10 +61,11 @@ import { SwarmManager, pickSwarmWorkerModel, swarmCoordinatorDirective, swarmCoo
 import { PromoRelay } from "./promo.ts";
 import { noteFailure } from "./maintenance.ts";
 import { KIND_WORDS, outOfCredit, problemOf } from "./problems.ts";
-import { begun, sendAgain, steersOf } from "./again.ts";
+import { begun, leftCut, leftNotes, leftUnheard, sendAgain, steersOf } from "./again.ts";
 import { aheadNote, heardAfter, isSaid, ownChat, pairs, reactionsNote, replyAside, replyNote, told as toldOf, untold, type Untold } from "./bot-reply.ts";
 import { Offline, onThisComputer } from "./offline.ts";
 import { toolHere } from "./tool-address.ts";
+import { internetAddress, onNetworkCards } from "./net-address.ts";
 
 export const providers: Record<ProviderId, Provider> = { claude, codex, hermes, opencode, cursor, grok, antigravity, demo };
 
@@ -93,8 +95,9 @@ export function syncProviders(s: Settings, keys?: Map<string, string>, promo?: P
   another tool, as its opening said, for the first turn to hear (session), and the timer that closes it if none does.
   idle: when something last happened in its thread, and the timer that closes it once it has sat idle (idleCheck); only a
   session whose tool can say it's settled has one.
+  from: this computer's address on the internet as its tool was last opened or taken for a turn, for a change of network (cutOff).
 */
-type Live = { session: ProviderSession; provider: ProviderId; key: string; links: string; kit: string; unused?: { fresh: boolean; switched: boolean; at: number; timer: NodeJS.Timeout }; idle?: { at: number; timer: NodeJS.Timeout } };
+type Live = { session: ProviderSession; provider: ProviderId; key: string; links: string; kit: string; from?: string; unused?: { fresh: boolean; switched: boolean; at: number; timer: NodeJS.Timeout }; idle?: { at: number; timer: NodeJS.Timeout } };
 /** A live session going by any way: its warm and idle timers (Live.unused, Live.idle) go with it. Its session, to close. */
 const unwarmed = (l: Live) => {
   if (l.unused) clearTimeout(l.unused.timer);
@@ -103,6 +106,11 @@ const unwarmed = (l: Live) => {
   l.idle = undefined;
   return l.session;
 };
+/**
+  Whether an idle session's connection to its model went with the network (a VPN on or off, another Wi-Fi): its tool would send the
+  next message on it all the same, and wait for minutes to give it up with nothing said. Only a session whose tool can say it's settled.
+*/
+const cutOff = (l: Live, now: string | undefined) => Boolean(now && l.from && l.from !== now && l.session.settled) && !onNetworkCards(l.from!, now!);
 /** The part of a session's kit that says which of the person's secrets it was opened with (Runtime.shapeOf). */
 const secretsPrint = (kit: string) => /^secrets:\w+/.exec(kit)?.[0] ?? "";
 /** Who a live session is in a thread. */
@@ -144,7 +152,7 @@ const aboutLines = (a: NonNullable<QueuedMessage["anchor"]>, text: string) => `A
   review: false when nothing it changes goes to the Reviewer (a side chat, a goal's turns, a fix, which its round reads).
   from: who the message is from when it isn't the person (contracts/src/bots.ts Sender): a bot's brief, or Liner Code waking a bot.
 */
-type TurnOptions = { from?: Sender; design?: DesignMark; show?: boolean; /** What the person reads of the message (UserShown), kept on its item only. */ shown?: UserShown; anchor?: { file: string; line: number; endLine?: number }; review?: boolean; prompt?: string; note?: string; files?: string[]; wake?: { session: ProviderSession; w: WakeTurn }; part?: TurnPart; why?: string; /** A bot's turn it woke for by itself (bot-wakes.ts): put on the turn's mark, and it notifies only as its run says. */ woke?: { runId: string; routineId?: string; waitId?: string }; /** A turn of the person's goal (goalTurn). */ goal?: true; /** The person's message given again after a turn that got nowhere (turnAgain): shown already, and theirs all the same. */ again?: boolean; /** What started this turn gives it again itself when it got nowhere (wakeBot's `ended`). */ owned?: true; /** In a bot's own chat: the message this one answers (bot-reply.ts), quoted ahead of its words. */ reply?: ReplyTo; /** In a bot's own chat: what was picked on the card this message settled, told ahead of its words too. */ answered?: Record<string, string> };
+type TurnOptions = { from?: Sender; /** Liner Code's own word for the tool with a message given again: why it wasn't answered. */ beside?: string; design?: DesignMark; show?: boolean; /** What the person reads of the message (UserShown), kept on its item only. */ shown?: UserShown; anchor?: { file: string; line: number; endLine?: number }; review?: boolean; prompt?: string; note?: string; files?: string[]; wake?: { session: ProviderSession; w: WakeTurn }; part?: TurnPart; why?: string; /** A bot's turn it woke for by itself (bot-wakes.ts): put on the turn's mark, and it notifies only as its run says. */ woke?: { runId: string; routineId?: string; waitId?: string }; /** A turn of the person's goal (goalTurn). */ goal?: true; /** The person's message given again after a turn that got nowhere (turnAgain): shown already, and theirs all the same. */ again?: boolean; /** What started this turn gives it again itself when it got nowhere (wakeBot's `ended`). */ owned?: true; /** In a bot's own chat: the message this one answers (bot-reply.ts), quoted ahead of its words. */ reply?: ReplyTo; /** In a bot's own chat: what was picked on the card this message settled, told ahead of its words too. */ answered?: Record<string, string> };
 /**
   How a turn ended, from runTurn: done, stopped (by you, or by the spending cap), error, waiting
   (something asks you), limited (out of usage); and whether it left a checkpoint.
@@ -154,6 +162,10 @@ export type TurnEnd = { turn: number; status: "done" | "stopped" | "error" | "wa
 const goalAsk = (text: string) => `${text}\n\n(This is a goal: work toward it now and keep going across turns. Check it's really met, by running what proves it. When it is, end your reply with the line GOAL MET. If you can't get there, say why and end with GOAL BLOCKED.)`;
 /** What's sent on your behalf to carry a turn on (after a restart, or when a usage window reopens). */
 const CONTINUE = "Continue where you left off.";
+/** What stands before the person's words that a turn which got nowhere had been told (again.ts leftUnheard). */
+const LEFT_WORDS = "(From Liner Code: the person also wrote this, while the turn before this one ran. That turn ended before you answered, so answer it now too.)";
+/** Words said into a running turn, as its tool is told them: with the message they answer, or the lines they are about. */
+const wordsOf = (said: Extract<Item, { kind: "user" }>[]) => said.map((x) => (x.reply ? `${replyNote(x.reply)}\n\n${x.text}` : x.anchor ? aboutLines(x.anchor, x.text) : x.text)).join("\n\n");
 /** What a call that would run something for another computer's mirror is told (Runtime.mirror). */
 export const MIRROR = "This session runs on another computer. Liner Code here only shows it, and sends that computer your messages, stops and answers.";
 /** The notice a turn that carries on after a restart starts with; counted, so a turn that brings the engine down can't loop. */
@@ -228,6 +240,11 @@ type Waiter<T> = { resolve: (v: T) => void; reject: (e: Error) => void };
 /** A compaction: a command to the session the tool has, so nothing can go in front of it. */
 const COMPACT = /^\/compact\s*$/;
 /**
+  What a model wrote for an agent (a bot's brief, a sidekick's, a subagent's), as its tool gets it: words, never one of the person's
+  commands, which may run lines of a shell as it is read, with nobody asked. Antigravity finds a command anywhere in a prompt.
+*/
+const onlyWords = (provider: ProviderId, text: string) => (familyOf(provider) === "antigravity" ? inertSlashes(text) : asWords(text));
+/**
   A /goal or /reviewer that waited in the queue: Liner Code's own commands, which go as they would
   have, not as words to the agent.
 */
@@ -275,6 +292,11 @@ const WARM_MAX = 2;
   keeps its process, and over a working day nearly as much memory comes back as with a shorter wait.
 */
 export const IDLE_MS = 30 * 60_000;
+/**
+  The same for a bot's work that has ended with no message of yours in it: you read what it did, and land it. A few bots working
+  through their lines would otherwise leave a tool open for each piece, more than two gigabytes for eighteen of them.
+*/
+export const IDLE_DONE_MS = 2 * 60_000;
 /** "10 minutes", "1 minute", "30 seconds". */
 export const spanOf = (ms: number) => (ms >= 60_000 ? `${Math.round(ms / 60_000)} minute${Math.round(ms / 60_000) === 1 ? "" : "s"}` : `${Math.max(1, Math.round(ms / 1000))} second${Math.max(1, Math.round(ms / 1000)) === 1 ? "" : "s"}`);
 /** A quiet read that ran out of time: its model never answered. */
@@ -460,6 +482,9 @@ export class Runtime {
   warmMs = WARM_MS;
   /** How long a session sits idle before its tool is closed (IDLE_MS), here so a test can shorten it. */
   idleMs = IDLE_MS;
+  idleDoneMs = IDLE_DONE_MS;
+  /** Whether a session is a bot's work that has ended, with no message of the person's in it (bots.ts). */
+  botsDone?: (t: Thread) => boolean;
   /** Whether a thread's worktree is being set up or put back: the API's, which does that. Nothing of it is closed for idleness meanwhile. */
   settingUp?: (threadId: string) => boolean;
   /**
@@ -525,7 +550,7 @@ export class Runtime {
           // Resolved by the swarm against the worker's own model's levels, never the session's word passed to a model without it.
           effort: effort ?? "",
           access,
-          soul: [soul, memoryNote(this.store.home, t.projectId, cwd)].filter(Boolean).join("\n\n"),
+          soul: [soul, memoryNote(this.store.home, t.projectId, cwd, this.store.projects.find((p) => p.id === t.projectId)?.path)].filter(Boolean).join("\n\n"),
           resume,
           sidekick: true,
           swarm: true,
@@ -612,6 +637,10 @@ export class Runtime {
       };
   }
 
+  /** Whether the engine is quitting: no turn starts any more (bots.ts goingDown). */
+  get quits() {
+    return this.quitting;
+  }
   isRunning(threadId: string) {
     return this.turns.has(threadId) || this.busy.has(threadId);
   }
@@ -711,6 +740,8 @@ export class Runtime {
   betweenBots?: (threadId: string, turn: number) => boolean;
   /** What a bot's own chat is told with its next turn and not before (bot-wakes.ts), taken as that turn begins; unset or "" for nothing. */
   noteFor?: (threadId: string) => string | undefined;
+  /** Whether bots here have apps to use (bots.ts): their chats are told of them, as they are offered the tools. */
+  appsOn?: () => boolean;
   /** Whether nothing of a bot's thread may start by itself now, as all bots are paused (bot-pause.ts): only the person's own message starts a turn there. */
   botsHeld?: (t: Thread) => boolean;
   /** Whether a bot's chat has a backup model of its own to go on with (bot-backup.ts), which Carry on at a limit then leaves to it. */
@@ -724,14 +755,19 @@ export class Runtime {
   }
   /**
     A bot's session goes on from where Liner stopped it (Resume after Pause all, Try again after a stuck turn), with no message shown,
-    as after a restart: nothing of the person's settles and no cap is lifted. False, and nothing done, when it may not start now.
+    as after a restart: nothing of the person's settles and no cap is lifted. A turn stopped before it said or did anything is given its
+    message again: its tool may never have had it (it was still starting), and "Continue" says nothing of it. `files`: what they attached
+    to the message it goes on with, for a model that takes over from another and is told the whole conversation (bot-backup.ts). False,
+    and nothing done, when it may not start now.
   */
-  goOn(threadId: string, why: string): boolean {
+  goOn(threadId: string, why: string, files?: string[]): boolean {
     const t = this.store.threads.find((x) => x.id === threadId);
     if (!t || this.quitting || this.draining || this.mirror(threadId) || this.frozenWords(t) || this.isRunning(threadId) || t.archived || t.status === "limited" || this.asking(threadId) || this.pastCap(t) || this.botOf(t)?.paused) return false;
+    const again = files ? null : this.givenAgain(threadId, t.turns);
     void this.hold(threadId, async () => {
       await this.worktreeBack?.(threadId).catch(() => {});
-      await this.turn(threadId, CONTINUE, t.agent, { prompt: `${CONTINUE}\n\n${why}`, show: false, review: Boolean(t.work) && t.bot === undefined });
+      if (again) return this.turnAgain(threadId, { ...again, o: { ...again.o, beside: why } });
+      await this.turn(threadId, CONTINUE, t.agent, { prompt: `${CONTINUE}\n\n${why}`, show: false, review: Boolean(t.work) && t.bot === undefined, ...(files?.length ? { files } : {}) });
     }).catch(() => {});
     return true;
   }
@@ -810,6 +846,8 @@ export class Runtime {
 
   /** What you wrote while it worked goes next, as one message, unless something waits on you. */
   private drain(threadId: string) {
+    // Quitting, its tools are being ended: what waits stays, marked to go once the next engine is up.
+    if (this.quitting) return this.waitQueued(threadId);
     // No internet: what waits stays in the queue, where you can edit it, and goes when the line is back (offline.ts).
     if (this.offlineFor(threadId)) return this.waitQueued(threadId);
     // Nothing goes in a chat of a bot that moved away, or is still on its way here: it runs on the other computer.
@@ -827,6 +865,8 @@ export class Runtime {
       void this.hold(threadId, () => this.wakeNow(threadId, waking)).catch(() => {});
       return;
     }
+    // This engine is going down (server-mode.ts) and starts no turn: what you wrote stays, marked to go once the next one is up.
+    if (this.draining) return this.waitQueued(threadId);
     const t = this.store.threads.find((x) => x.id === threadId);
     const queued = t?.queue ?? [];
     if (!t || !queued.length || t.status === "limited" || t.archived) return;
@@ -885,6 +925,8 @@ export class Runtime {
   private sendWaited(threadId: string) {
     const t = this.store.threads.find((x) => x.id === threadId);
     if (!t) return;
+    // Going down, it keeps its mark for the next engine.
+    if (this.draining) return;
     const all = t.queue ?? [];
     const start = all.findIndex((q) => q.offline);
     if (start < 0) {
@@ -1103,13 +1145,30 @@ export class Runtime {
     A bot's session whose context was opened with another of the bot's versions (Thread.botVersion: its job, or its memory as the
     person changed it) lets that context go: its live sessions end and what it would resume is cleared, so the next opening is
     fresh and is given the conversation so far (handoff, "restart"), with the job as it is now. The first turn only notes the version.
+    So does a turn the bot woke for by itself (`woke`) in a long chat that went cold (wentCold). Never one the person's words start.
   */
-  private botFresh(t: Thread): Thread {
+  private botFresh(t: Thread, woke = false): Thread {
     const bot = this.botOf(t);
-    if (!bot || t.botVersion === bot.version) return t;
+    const cold = woke && this.wentCold(t);
+    if (!bot || (t.botVersion === bot.version && !cold)) return t;
     if (t.botVersion === undefined) return this.store.patchThread(t.id, { botVersion: bot.version });
     for (const key of [...this.live.keys()]) if (key.startsWith(`${t.id}:`)) this.drop(key);
-    return this.store.patchThread(t.id, { botVersion: bot.version, providerSession: undefined, sessions: undefined, forkSession: undefined });
+    return this.store.patchThread(t.id, { botVersion: bot.version, providerSession: undefined, sessions: undefined, forkSession: undefined, ...(cold ? { usage: { ...t.usage, contextTokens: undefined } } : {}) });
+  }
+  /**
+    Whether a chat is long and its tool's cache of it is gone (contracts WAKE_FRESH_CONTEXT): a bot's chat never ends, so each wake would
+    pay for all of it again. Not while its last turn was cut or ran out of plan: the next one goes on with that work. Nor while agents
+    it left at work still run: they end with the session. Nor in a talk of the person's (WAKE_FRESH_TALK_MS), which they go on with
+    later the same day: they wrote there, or answered a card, and a summary would lose what they said.
+  */
+  private wentCold(t: Thread) {
+    if ((t.usage.contextTokens ?? 0) < WAKE_FRESH_CONTEXT || t.agentsAtWork) return false;
+    const items = this.store.timeline(t.id);
+    const last = items.findLast((x) => x.kind === "turn");
+    if (last?.kind !== "turn" || last.status !== "done" || items.some((x) => x.kind === "limit" && x.turn === last.turn)) return false;
+    const now = Date.now();
+    if (items.some((x) => (x.kind === "user" && !x.from && now - x.at < WAKE_FRESH_TALK_MS) || (x.kind === "question" && x.state === "answered" && now - (x.answeredAt ?? x.at) < WAKE_FRESH_TALK_MS))) return false;
+    return now - (last.at + (last.seconds ?? 0) * 1000 + (last.waited ?? 0)) >= WAKE_FRESH_AFTER_MS;
   }
 
   /**
@@ -1126,10 +1185,22 @@ export class Runtime {
       return b ? [{ name: b.name, job: b.job, limit: b.limit }] : [];
     });
     const helper = g?.helper ?? true;
-    if (t.room !== undefined || !g) return groupSoul(bot, { group: g ?? { name: t.title }, project, name: n, memory, members, helper });
+    if (t.room !== undefined || !g) return groupSoul(bot, { group: g ?? { name: t.title }, project, name: n, memory, members, helper, language: this.store.settings?.language });
     const lead = named(g.leadId)?.name ?? "the lead";
     const recent = this.store.threads.some((x) => x.id === g.threadId) ? groupLines(this.store.timeline(g.threadId), { name: (id) => named(id)?.name ?? "A bot", lead }) : [];
-    return seatSoul(bot, { group: g, lead, project, name: n, memory, members, helper, recent });
+    return seatSoul(bot, { group: g, lead, project, name: n, memory, members, helper, recent, language: this.store.settings?.language });
+  }
+  /** Which language the person reads a bot in, said again (languageAgain) where a turn of it starts with other words than theirs. "" for a session that was told none: any but a bot's chat, its work and a helper's. */
+  private languageFor(t: Thread): string {
+    if (!this.botOf(t) && !t.work?.helper) return "";
+    const theirs = t.bot === undefined ? [] : this.store.timeline(t.id).filter((x) => x.kind === "user" && !x.from);
+    const spoke = t.bot === undefined || theirs.some((x) => x.turn > (t.freshAfter ?? -1));
+    return languageAgain(this.store.settings?.language, { spoke, work: t.bot === undefined, ...(spoke ? {} : { before: theirs.slice(-8).map((x) => (x.kind === "user" ? x.text : "")).join("\n") }) });
+  }
+
+  /** What a bot is told of itself, with every value Vault knows by its name: one it was told, or was written in its job, before the value was saved there. */
+  private unsaid(words: string) {
+    return this.vault?.hider.text(words, true) ?? words;
   }
 
   /** What an agent runs on in a thread: the thread's own model if set, else the agent's. */
@@ -1260,7 +1331,8 @@ export class Runtime {
     // The person's secrets it may have: their print is in the kit, so a change to them (one allowed, replaced or taken away) opens
     // the session again, resuming, by its next turn, unless its tool took them as it ran (giveSecrets).
     const secrets = this.vault?.varsFor(t, r.provider);
-    const kit = `${secrets?.print ? `secrets:${secrets.print}|` : ""}${sidekick ? `sidekick${ways ? `:${ways.explore}` : ""}` : pair ? `pair:${t.sidekick}${how}` : ""}${subagent ? `|subagent:${this.subagentMax(t.id)}` : ""}${swarmOn ? `|swarm:${swarmMode}:${t.swarm?.preset ?? "squad"}:${swarmCap}` : ""}${picturesOf(r.provider, r.model, this.store.settings) ? "" : "|text"}`;
+    // A bot is told the app's language as it opens (bot-words.ts languageLine), so another one opens it again too.
+    const kit = `${secrets?.print ? `secrets:${secrets.print}|` : ""}${sidekick ? `sidekick${ways ? `:${ways.explore}` : ""}` : pair ? `pair:${t.sidekick}${how}` : ""}${subagent ? `|subagent:${this.subagentMax(t.id)}` : ""}${swarmOn ? `|swarm:${swarmMode}:${t.swarm?.preset ?? "squad"}:${swarmCap}` : ""}${picturesOf(r.provider, r.model, this.store.settings) ? "" : "|text"}${(bot || t.work?.helper) && !sidekick && this.store.settings.language === "id" ? "|lang:id" : ""}`;
     const forking = !sidekick && this.realFork(t) && agentId === t.agent;
     // A provider session id is kept as "<provider>:<id>" per part (the lead, the sidekick), so it only resumes into the one that made it.
     const saved = (sidekick ? t.sessions?.[agentId] : savedSession(t, agentId)) ?? "";
@@ -1280,15 +1352,15 @@ export class Runtime {
       soul: chat
         ? bot
           ? t.room !== undefined || t.seat !== undefined
-            ? this.groupSoulOf(t, bot, n)
-            : [chatSoul(bot, { name: n, memory: botMemory(this.store.home, bot.id).lines, message: this.store.settings?.botDefaults?.message, ...kitTold(this.store.home, bot.id) }), ...(family === "codex" ? [codexChatNote(n)] : [])].join("\n\n")
+            ? this.unsaid(this.groupSoulOf(t, bot, n))
+            : [this.unsaid(chatSoul(bot, { name: n, memory: botMemory(this.store.home, bot.id).lines, message: this.store.settings?.botDefaults?.message, apps: this.appsOn?.(), language: this.store.settings?.language, ...kitTold(this.store.home, bot.id) })), ...(family === "codex" ? [codexChatNote(n)] : [])].join("\n\n")
           : ""
         : [
         // Who a bot's work is for comes first, before its tool's words (and none for a bot that was deleted: its work is an ordinary session's).
-        bot && t.work && !sidekick ? workSoul(bot, { task: this.store.botTasks.find((x) => x.id === t.work!.taskId), group: t.work.groupId ? this.store.botGroups?.find((g) => g.id === t.work!.groupId) : undefined, ...(t.work.planIn && t.work.planIn !== bot.id ? { lead: this.store.bots?.find((b) => b.id === t.work!.planIn)?.name ?? "another bot" } : {}), ...kitGiven(this.store.home, bot.id, t.id, this.store.botTasks.find((x) => x.id === t.work!.taskId)) }) : "",
+        bot && t.work && !sidekick ? this.unsaid(workSoul(bot, { task: this.store.botTasks.find((x) => x.id === t.work!.taskId), group: t.work.groupId ? this.store.botGroups?.find((g) => g.id === t.work!.groupId) : undefined, ...(t.work.planIn && t.work.planIn !== bot.id ? { lead: this.store.bots?.find((b) => b.id === t.work!.planIn)?.name ?? "another bot" } : {}), language: this.store.settings?.language, ...kitGiven(this.store.home, bot.id, t.id, this.store.botTasks.find((x) => x.id === t.work!.taskId)) })) : "",
         // A group's helper is told only whose helper it is, and nothing of the lead's job or memory.
-        t.work?.helper && t.work.planIn && !sidekick ? planHelperSoul({ lead: this.store.bots?.find((b) => b.id === t.work!.planIn)?.name ?? "a bot", task: this.store.botTasks.find((x) => x.id === t.work!.taskId) }) : "",
-        t.work?.helper && !t.work.planIn && !sidekick ? helperSoul({ lead: this.store.bots?.find((b) => b.id === t.work!.botId)?.name ?? "the lead", group: this.store.botGroups?.find((g) => g.id === t.work!.groupId) ?? { name: t.title }, task: this.store.botTasks.find((x) => x.id === t.work!.taskId) }) : "",
+        t.work?.helper && t.work.planIn && !sidekick ? this.unsaid(planHelperSoul({ lead: this.store.bots?.find((b) => b.id === t.work!.planIn)?.name ?? "a bot", task: this.store.botTasks.find((x) => x.id === t.work!.taskId), language: this.store.settings?.language })) : "",
+        t.work?.helper && !t.work.planIn && !sidekick ? helperSoul({ lead: this.store.bots?.find((b) => b.id === t.work!.botId)?.name ?? "the lead", group: this.store.botGroups?.find((g) => g.id === t.work!.groupId) ?? { name: t.title }, task: this.store.botTasks.find((x) => x.id === t.work!.taskId), language: this.store.settings?.language }) : "",
         t.sideOf
           ? [briefOf(r.agent, cwd), SIDE_RULES].filter(Boolean).join("\n\n")
           : sidekick
@@ -1300,9 +1372,9 @@ export class Runtime {
         swarmOn ? swarmCoordinatorRules(n, t.swarm?.preset ?? "squad", swarmCap, swarmMode) : "",
         // A session's mode (Workshop, a custom one) is the lead's way of working, not the sidekick's.
         sidekick || sealed ? "" : modeNote(t, this.store.agents, cwd, n, Boolean(this.tools)),
-        memoryNote(this.store.home, t.projectId, cwd),
+        memoryNote(this.store.home, t.projectId, cwd, this.store.projects.find((p) => p.id === t.projectId)?.path),
         this.vault?.soul(t, r.provider, n) ?? "",
-        bot && t.work ? botMemoryNote(bot, botMemory(this.store.home, bot.id).lines) : "",
+        bot && t.work ? this.unsaid(botMemoryNote(bot, botMemory(this.store.home, bot.id).lines)) : "",
       ]
         .filter(Boolean)
         .join("\n\n"),
@@ -1334,6 +1406,7 @@ export class Runtime {
 
   private async openSession(t: Thread, agentId: string, cwd: string, sidekick = false, ahead?: (l: Live) => void): Promise<{ session: ProviderSession; fresh: boolean; switched: boolean }> {
     const { r, team, access, liveKey, key, connections, links, kit, forking, saved, resume, open } = this.shapeOf(t, agentId, cwd, sidekick);
+    const from = await this.internetAddress();
     // A session of this thread's still being ended (another tool took over, it broke): nothing of it opens beside that.
     await this.closing.get(t.id);
     let cur = this.live.get(liveKey);
@@ -1343,6 +1416,14 @@ export class Runtime {
       await this.ending(t.id, [unwarmed(cur)]);
       cur = undefined;
     }
+    // The network changed since it was last used, and its connection went with it (cutOff): opened again, resuming, unless that would
+    // end work of its own, which waits it out this once.
+    if (cur && cutOff(cur, from) && (await this.inTime(Promise.resolve(cur.session.settled!()))) === true) {
+      this.live.delete(liveKey);
+      await this.ending(t.id, [unwarmed(cur)]);
+      cur = undefined;
+    }
+    if (cur && from) cur.from = from;
     // Connections changed since it opened: taken in place where the tool can, else it reopens below and resumes.
     if (cur && cur.links !== links) {
       if (await cur.session.connect?.(connections).catch(() => false)) cur.links = links;
@@ -1352,11 +1433,13 @@ export class Runtime {
         cur = undefined;
       }
     }
-    if (cur && cur.key === key) return this.taken(cur);
+    // One that owes something (an effort it couldn't take yet, Liner Code's tools that didn't start in it) is asked again below, though nothing you set changed.
+    if (cur && cur.key === key && !cur.session.owes?.()) return this.taken(cur);
     if (cur && cur.provider === r.provider && cur.session.update) {
       // Same provider, new settings: change them in place where the provider can.
       // One the tool refuses (auto mode isn't on this account) reopens below with the new settings, instead of failing your turn.
-      if (await cur.session.update({ model: team.model, effort: r.effort, access }).catch(() => false)) {
+      // So does one that doesn't answer in time: it froze between turns, and Stop has nothing to stop until the turn has begun.
+      if (await this.inTime(cur.session.update({ model: team.model, effort: r.effort, access }))) {
         // What it couldn't apply yet stays out of the key, so the next turn asks again.
         if (!cur.session.owes?.()) cur.key = key;
         return this.taken(cur);
@@ -1369,9 +1452,18 @@ export class Runtime {
     // A model whose tool is gone (an account or an endpoint you removed) doesn't quietly become the Demo.
     const p = providers[r.provider];
     if (!p) throw new Error(toolGone(this.labelOf(`${r.provider}:${r.model}`), "Pick another model for this session."));
+    // The level may have gone down while the session before this one was ending (its network changed, say): accessChanged asks only
+    // what is live, so what opens now opens at the lower one. The next turn's update finds the key at the level it was asked for.
+    const level = this.store.threads.find((x) => x.id === t.id)?.access;
+    const asked = open();
+    const told = createHash("sha256").update(asked.soul).digest("hex").slice(0, 16);
     const session = p.open({
       home: this.store.home,
-      ...open(),
+      ...asked,
+      // Kept once the tool has the words, not as it opens: one opened ahead, or stopped as it started, never got them. A thread from
+      // before the print was kept is told once, as nobody knows what it was told.
+      ...(sidekick ? {} : { ...(asked.resume && t.told !== told ? { retold: true as const } : {}), onTold: () => void (this.store.threads.some((x) => x.id === t.id && x.told !== told) && this.store.patchThread(t.id, { told })) }),
+      ...(level && rank(level) < rank(access) ? { access: level } : {}),
       // A turn it begins by itself (a background task finished) shows as a turn of its own. A sidekick's has no one to go to, and
       // nor has one opened ahead of a thread not made yet (warmNew), which isn't in `live`.
       wake: (w) => (!sidekick && this.live.get(liveKey)?.session === session ? this.wake(t.id, agentId, w) : w.cancel()),
@@ -1382,7 +1474,7 @@ export class Runtime {
       // once a later turn of yours has begun, which it would only be wrong for.
       onSuggest: (text) => void (!sidekick && this.live.get(liveKey)?.session === session && !this.turns.has(t.id) && this.store.threads.find((x) => x.id === t.id)?.agent === agentId && this.suggested(t.id, text)),
     });
-    const live: Live = { session, provider: r.provider, key, links, kit };
+    const live: Live = { session, provider: r.provider, key, links, kit, ...(from ? { from } : {}) };
     // Opened ahead of a thread not made yet: handed to the caller, kept apart from `live` (warmNew), with no idle timer until a thread takes it (adopt).
     if (ahead) ahead(live);
     else {
@@ -1608,6 +1700,19 @@ export class Runtime {
     for (const [key, l] of this.live) if (l.idle && key.startsWith(`${threadId}:`)) l.idle.at = Date.now();
   }
 
+  /** How long a thread's sessions may sit idle before they are closed. */
+  private idleFor(threadId: string) {
+    const t = this.store.threads.find((x) => x.id === threadId);
+    return t?.work && this.botsDone?.(t) ? Math.min(this.idleMs, this.idleDoneMs) : this.idleMs;
+  }
+  /** A bot's work ended: its session's clock goes by the shorter wait from here (bots.ts end). */
+  rest(threadId: string) {
+    for (const [key, l] of this.live) if (l.idle && key.startsWith(`${threadId}:`)) (clearTimeout(l.idle.timer), (l.idle.timer = this.idleTimer(l, l.idle.at + this.idleFor(threadId) - Date.now())));
+  }
+
+  /** This computer's address on the internet now (net-address.ts), here so a test can change it. */
+  internetAddress = internetAddress;
+
   /** The timer that looks at a live session once it may have sat idle long enough (idleCheck). Unref'd: it never keeps the engine up. */
   private idleTimer(l: Live, ms = this.idleMs): NodeJS.Timeout {
     const timer = setTimeout(() => void this.idleCheck(l).catch(() => {}), Math.max(0, ms));
@@ -1616,17 +1721,17 @@ export class Runtime {
   }
 
   /**
-    A session that has sat idle for idleMs is closed by the one close (drop, ending), so its next turn or warm opens it again,
+    A session that has sat idle for its time (idleFor) is closed by the one close (drop, ending), so its next turn or warm opens it again,
     resuming where it was, and waits for this close first. Nothing else about the thread changes: its timeline, its unread mark,
     its saved sessions; the page sees only that nothing is live for it, as after a restart. Only when it's idle now (idleNow) and
     its tool says nothing would end or be lost with it (ProviderSession.settled), looked at again after that answer. One that
-    isn't is looked at again after another idleMs: what runs keeps it open for as long as it runs.
+    isn't is looked at again after as long again: what runs keeps it open for as long as it runs.
   */
   private async idleCheck(l: Live) {
     const keyOf = () => [...this.live].find(([, x]) => x === l)?.[0];
     let key = keyOf();
     if (!key || !l.idle) return;
-    const left = l.idle.at + this.idleMs - Date.now();
+    const left = l.idle.at + this.idleFor(key.slice(0, key.indexOf(":"))) - Date.now();
     if (left > 0) return void (l.idle.timer = this.idleTimer(l, left));
     if (this.idleNow(key, l) && (await Promise.resolve(l.session.settled?.()).catch(() => false)) === true) {
       // It may have moved (retool), gone, or been used while its tool answered.
@@ -1634,7 +1739,7 @@ export class Runtime {
       if (key && this.idleNow(key, l)) return this.drop(key);
     }
     key = keyOf();
-    if (key && l.idle) l.idle.timer = this.idleTimer(l);
+    if (key && l.idle) l.idle.timer = this.idleTimer(l, this.idleFor(key.slice(0, key.indexOf(":"))));
   }
 
   /**
@@ -1649,7 +1754,7 @@ export class Runtime {
     const sidekick = key.endsWith("#sidekick");
     const agentId = key.slice(threadId.length + 1, sidekick ? -"#sidekick".length : undefined);
     const t = this.store.threads.find((x) => x.id === threadId);
-    if (!t || this.quitting || this.live.get(key) !== l || !l.idle || l.unused || Date.now() - l.idle.at < this.idleMs || l.provider === "demo") return false;
+    if (!t || this.quitting || this.live.get(key) !== l || !l.idle || l.unused || Date.now() - l.idle.at < this.idleFor(threadId) || l.provider === "demo") return false;
     if (this.isRunning(threadId) || this.opening.has(key) || this.closing.has(threadId) || this.wakes.has(threadId) || this.briefs.has(threadId) || this.briefLine.has(threadId) || Boolean(this.subagents.get(threadId)?.size) || this.prTests.has(threadId) || this.settingUp?.(threadId)) return false;
     if (t.archived || t.queue?.length || t.status === "running" || t.status === "waiting" || t.goal?.status === "active" || t.forkSession !== undefined) return false;
     if (this.store.threads.some((x) => x.sideOf === threadId && this.isRunning(x.id))) return false;
@@ -1982,11 +2087,13 @@ export class Runtime {
     // From Liner Design: the message carries its mark to the turn it becomes (a steer, at once), and only there.
     if (!design?.file) design = undefined;
     if (running || this.busy.has(threadId)) {
+      // Whether you had pressed Stop as you sent this: a Stop that comes while the tool is asked to take a steer was meant for the steer too.
+      const after = this.halted.has(threadId);
       // A steer the tool couldn't take (its request failed, or the turn ended first) isn't lost: it goes
       // next, from the queue.
       // After Stop nothing is left of that turn to read a steer: it goes next, like any message. So does a command, which is no word to the agent.
       // Nor can one sent for another model go into a turn that runs on this one.
-      const steering = mode === "steer" && !once && !this.halted.has(threadId) && !commandOf({ text, files, anchor });
+      const steering = mode === "steer" && !once && !after && !commandOf({ text, files, anchor });
       // In a bot's own chat it carries what your next message does there: which message it answers, and your reactions.
       const reacted = steering && running?.session?.steer ? this.reactedIn(threadId) : [];
       if (reply) reply = this.dated(threadId, reply);
@@ -2001,9 +2108,9 @@ export class Runtime {
       // once the turn has ended as it was tried: that turn's end has settled the queue's rows (unsteer).
       this.enqueue(threadId, text, files, anchor, design, shown, steering && Boolean(running?.session) && this.turns.get(threadId) === running, undefined, false, once, reply);
       // Sent after Stop: it isn't one more for Stop to keep, it's your next message.
-      if (this.halted.has(threadId)) this.released.add(threadId);
-      // The turn ended while the steer was tried: nothing in flight will send the queue now.
-      if (!this.isRunning(threadId)) this.drain(threadId);
+      if (after) this.released.add(threadId);
+      // The turn ended while the steer was tried: nothing in flight will send the queue now, unless Stop kept it for you.
+      if (!this.isRunning(threadId) && !this.kept.has(threadId)) this.drain(threadId);
       return;
     }
     return this.hold(threadId, () => this.dispatch(threadId, text, anchor, files, design, shown, once, undefined, reply));
@@ -2045,6 +2152,11 @@ export class Runtime {
     return t.bot !== undefined && familyOf(this.resolve(t, agentId ?? t.agent).provider) !== "claude" ? attachedText(files) : attachNote(files);
   }
 
+  /** The conversation as a note of it is made for the tool that runs now (handoff): where nothing opens a file, as in attached, one attached earlier goes by its name alone, never by a path. */
+  private toTell(t: Thread, provider: ProviderId, items: Item[]): Item[] {
+    return t.bot === undefined || familyOf(provider) === "claude" ? items : items.map((x) => (x.kind === "user" && x.files?.length ? { ...x, files: x.files.map((f) => basename(f)) } : x));
+  }
+
   /** A message from a bot or from Liner Code (contracts/src/bots.ts Sender), not the person: the same way in as send, never a steer. */
   sendAs(threadId: string, text: string, from: Sender, shown?: UserShown) {
     return this.send(threadId, text, "queue", undefined, undefined, undefined, shown, undefined, from);
@@ -2074,7 +2186,7 @@ export class Runtime {
       console.error("[runtime] wakeBot", e);
       return false;
     }
-    void this.turn(threadId, "", t.agent, { show: false, prompt: o.prompt, from: o.from, review: false, ...(o.woke ? { woke: o.woke } : {}), ...(o.ended ? { owned: true as const } : {}) })
+    void this.turn(threadId, "", t.agent, { show: false, prompt: `${o.prompt}\n\n${this.languageFor(t)}`.trimEnd(), from: o.from, review: false, ...(o.woke ? { woke: o.woke } : {}), ...(o.ended ? { owned: true as const } : {}) })
       .catch(() => null)
       .then((end) => (this.quitCut.has(threadId) ? undefined : o.ended?.(end)))
       .catch((e) => console.error("[runtime] wakeBot", e));
@@ -2396,7 +2508,7 @@ export class Runtime {
   */
   private turn(threadId: string, text: string, agentId: string, o: TurnOptions = {}): Promise<TurnEnd | null> {
     if (this.mirror(threadId)) return Promise.resolve(null);
-    return this.hold(threadId, () => (this.halted.has(threadId) ? Promise.resolve(null) : this.turnNow(threadId, text, agentId, o)));
+    return this.hold(threadId, () => (this.halted.has(threadId) || this.quitting ? Promise.resolve(null) : this.turnNow(threadId, text, agentId, o)));
   }
   private async turnNow(threadId: string, text: string, agentId: string, o: TurnOptions = {}): Promise<TurnEnd | null> {
     try {
@@ -2428,7 +2540,7 @@ export class Runtime {
     const yours = show || o.again === true;
     const store = this.store;
     // A bot whose job or memory changed since its context opened: that context goes, and this turn opens fresh with the conversation so far.
-    let t = this.botFresh(store.thread(threadId));
+    let t = this.botFresh(store.thread(threadId), Boolean(o.woke));
     const project = store.project(t.projectId);
     const cwd = t.worktree?.path ?? project.path;
     const turn = t.turns + 1;
@@ -2459,7 +2571,9 @@ export class Runtime {
     const eta = agentId === t.agent && !o.part ? this.expectedMs(threadId, r.provider, r.model) : undefined;
     t = store.patchThread(threadId, { eta: eta ? { from: Date.now(), ms: eta } : undefined });
 
-    let prompt = o.prompt ? o.prompt : o.anchor ? aboutLines(o.anchor, text) : text;
+    // A bot's words are only words: no command of the person's is read in them (onlyWords), a /compact neither.
+    let prompt = o.prompt ? o.prompt : o.anchor ? aboutLines(o.anchor, text) : o.from ? onlyWords(r.provider, text) : text;
+    const compact = !o.from && COMPACT.test(text);
     // The person's own words in a bot's chat: what they picked on its card and the message they answer, quoted, go ahead of them, and
     // their reactions since the last time after them. A /compact goes to the tool as it is.
     const byHand = yours && !o.from && !o.wake && !o.prompt && !o.part && !COMPACT.test(text);
@@ -2469,13 +2583,23 @@ export class Runtime {
     if (reacted.length) prompt = `${prompt}\n\n${ours(reactionsNote(reacted))}`;
     // In a bot's own chat, what happened there with no turn since (the person's answer on its offer card) goes with its next turn,
     // whichever starts it, as information: the bot hears it once, and nothing starts a turn only to tell it.
-    const told = t.bot !== undefined && t.room === undefined && t.seat === undefined && agentId === t.agent ? this.noteFor?.(threadId) : undefined;
+    const told = t.bot !== undefined && t.room === undefined && t.seat === undefined && agentId === t.agent ? [leftNotes(store.timeline(threadId), turn, t.freshAfter), this.noteFor?.(threadId)].filter(Boolean).join("\n") : "";
     if (told) prompt = `${prompt}\n\n${told}`;
+    if (o.beside) prompt = `${prompt}\n\n${ours(o.beside)}`;
+    // Kept on the turn's mark until it ends, for the next one to tell it where this one gets nowhere.
+    if (told) store.putItem(threadId, { ...marker, notes: told });
     // Sent from Liner Design: where the design is, its frames, the lean and what's selected, before the words. A side chat and a fix round don't take it.
     const designed = o.design && yours && !o.wake && !o.prompt && !t.sideOf && !COMPACT.test(text) ? this.designOf(threadId, o.design, cwd, agentId) : "";
     if (designed) prompt = `${designed}\n\n${prompt}`;
+    // What the person said into a turn that got nowhere and that no message of theirs began: they are answered with this one. Not behind a command, which is one only by itself, nor in a turn whose words another bot reads (bots.ts answersLeft).
+    const left = agentId === t.agent && !o.wake && !o.part && !(o.from?.kind === "wake" && (o.from.why === "ask" || o.from.why === "answer")) && !(byHand && /^\s*\//.test(text)) && !compact ? leftUnheard(store.timeline(threadId), turn, t.freshAfter, o.again) : [];
+    if (left.length) {
+      this.spokeNow(threadId);
+      prompt = `${prompt}\n\n${ours(LEFT_WORDS)}\n\n${wordsOf(left)}`;
+    }
+    const files = [...(o.files ?? []), ...left.flatMap((x) => x.files ?? [])];
     // Your attachments are named only in what the agent is sent; the timeline shows them as files.
-    if (o.files?.length) prompt = [prompt, this.attached(t, agentId, o.files)].filter(Boolean).join("\n\n");
+    if (files.length) prompt = [prompt, this.attached(t, agentId, files)].filter(Boolean).join("\n\n");
 
     // The tool opens while the snapshot is taken, both waited on before the prompt goes: opening doesn't prompt the agent, so
     // the folder is still as it was. A turn the tool began by itself runs on the session that began it, and a folder that's gone opens nothing.
@@ -2485,6 +2609,8 @@ export class Runtime {
     opening?.catch(() => {});
     // Said, not hidden: a turn with no snapshot can't be shown as a diff or taken back.
     const unsnapped = "Couldn't snapshot this turn, so its changes can't be shown or undone.";
+    // Stop, for what the turn waits on before it goes.
+    const halt = new Promise<null>((r) => (abort.signal.aborted ? r(null) : abort.signal.addEventListener("abort", () => r(null), { once: true })));
     // Whatever throws before the turn's own try (the snapshot, a save of its notice, its sink) lets go of a session opened fresh for it.
     const { git, from, sink } = await (async () => {
       // A side chat shares its session's folder and changes nothing, so it takes no snapshot: what
@@ -2493,9 +2619,10 @@ export class Runtime {
       // Nor does a bot's chat, which only talks.
       const git = !t.sideOf && !readsOnlyTag(t) && t.bot === undefined && (await isRepo(cwd));
       let none = "";
-      const from = git ? await this.snap(threadId, cwd, `${threadId}/${turn}-before`, { why: (w) => (none = `${unsnapped.replace(/\.$/, "")}: ${w}.`) }) : null;
+      // Not past a Stop: a large new file takes seconds to read. Git finishes it by itself, and the next snapshot waits for it (snap).
+      const from = git ? await Promise.race([this.snap(threadId, cwd, `${threadId}/${turn}-before`, { why: (w) => (none = `${unsnapped.replace(/\.$/, "")}: ${w}.`) }), halt]) : null;
       // The same reason is said once a session: it holds until the person trusts the folder.
-      if (git && !from && !(none && store.timeline(threadId).some((x) => x.kind === "notice" && x.text === none))) store.putItem(threadId, { kind: "notice", id: uid("it"), turn, at: Date.now(), text: none || unsnapped });
+      if (git && !from && !abort.signal.aborted && !(none && store.timeline(threadId).some((x) => x.kind === "notice" && x.text === none))) store.putItem(threadId, { kind: "notice", id: uid("it"), turn, at: Date.now(), text: none || unsnapped });
       return { git, from, sink: this.sink(threadId, turn, abort.signal, agentId) };
     })().catch((e) => {
       this.unheard(liveKeyOf(threadId, agentId), opening);
@@ -2510,6 +2637,10 @@ export class Runtime {
     /** What the turn threw, for why it failed (Thread.problem): a tool that exited says how (RunnerExited). */
     let failure: unknown;
     let ran = false;
+    /** The tool is given the conversation so far with this turn, in a session that knows nothing of it. */
+    let telling = false;
+    /** The session it had saved as this turn began: a new one is named only as something goes to it. */
+    const was = savedSession(t, agentId);
     try {
       // The tool would fail to start with its own words, naming neither the folder nor what's wrong with it.
       if (!there) throw new Error(`This session's folder isn't there any more: ${cwd}`);
@@ -2548,20 +2679,37 @@ export class Runtime {
           editsStop.abort();
         }
       }
+      // Your own words in this turn, and those an earlier Stop kept from a session that goes on (unheardWords).
+      const mine = yours && !o.wake && !o.prompt && !o.part && !compact;
+      // A "/word" may be a command of the tool's or yours, which is one only with nothing in front of it: they wait for the message after it, as in the drivers.
+      const slash = !fresh && /^\s*\//.test(text);
+      // As kept where a Stop comes now; the message given again after one is that very one, and isn't carried beside itself.
+      const now = mine ? [ahead, ours(o.anchor ? aboutLines(o.anchor, text) : text), o.files?.length ? this.attached(t, agentId, o.files) : ""].filter(Boolean).join("\n\n") : "";
+      const kept = mine ? besides(this.unheardWords.get(liveKeyOf(threadId, agentId)), now) : undefined;
+      const had = !fresh && !slash ? kept : undefined;
+      // So do those of a turn an earlier engine ended and nothing carried on: nobody here knows whether the tool had them.
+      const cut = mine && !o.from && !fresh && !slash && agentId === t.agent ? leftCut(store.timeline(threadId), turn, this.since, t.freshAfter, o.again) : [];
+      const cutFiles = cut.flatMap((x) => x.files ?? []);
+      const carried = cut.length ? moreUnsent(had, [ours(wordsOf(cut)), cutFiles.length ? this.attached(t, agentId, cutFiles) : ""].filter(Boolean).join("\n\n")) : had;
       // Stopped while the snapshot was taken or the tool was opening: the turn never starts.
       if (abort.signal.aborted) {
         // The tool's own turn stops too, or it goes on by itself with nobody running it.
         o.wake?.w.cancel();
         // It heard nothing, so it isn't told next turn unless it's opened again.
         if (fresh) this.drop(liveKeyOf(threadId, agentId));
+        // One that goes on from its own session is told: the chat shows your words, so they go in front of your next message (as words alone: a command in them was stopped).
+        else if (mine) this.unheardWords.set(liveKeyOf(threadId, agentId), moreUnsent(kept, now));
         throw new Error("stopped");
       }
       // A session that starts knowing nothing (another tool took over, a fork that can't branch in
       // place, a rewind) gets the conversation so far, so the work carries on where it was.
       // A bot's chat the person started fresh is told nothing said before that (Thread.freshAfter).
-      const earlier = store.timeline(threadId).filter((x) => x.turn < turn && x.turn > (store.thread(threadId).freshAfter ?? -1));
-      // A compaction goes to the tool as it is: put after anything, it's only words to the model.
-      const compact = COMPACT.test(text);
+      // Nor is a message given again told as said before: it follows, and its own turns got nowhere.
+      const again = o.again ? sendAgain(store.timeline(threadId), turn - 1)?.turn : undefined;
+      const earlier = store.timeline(threadId).filter((x) => x.turn < turn && x.turn > (store.thread(threadId).freshAfter ?? -1) && !(again !== undefined && x.turn >= again && x.kind === "user"));
+      // That note is Liner Code's English, so a bot is told behind it which language the person reads, unless what follows says so (wakeBot).
+      const retell = () => ((again) => (again && !prompt.includes(again) ? `${again}\n\n` : ""))(agentId === t.agent ? this.languageFor(t) : "");
+      // A compaction goes to the tool as it is (compact): put after anything, it's only words to the model.
       let blank = false;
       // The files you changed since its last turn, said just before your words. Kept on your message for the grey line under
       // it. The Demo reads its prompt for words, so it's shown the line but not told. An Undo is left to the conversation when
@@ -2584,8 +2732,8 @@ export class Runtime {
           // A switch names who said what, so the tool taking over doesn't read another model's answers as its own. Who it takes
           // over from is the model on the tool it moves off, not the newest turn, which may be its own that failed (switchedFrom).
           const from = switched ? switchedFrom(earlier, r.provider, t.providerSession) : undefined;
-          const note = handoff(earlier, switched ? "switch" : t.forkSession !== undefined ? "fork" : "restart", undefined, switched ? (ref) => this.labelOf(ref) : undefined, from);
-          prompt = `${ours(note)}\n\n${prompt}`;
+          const note = handoff(this.toTell(t, r.provider, earlier), switched ? "switch" : t.forkSession !== undefined ? "fork" : "restart", undefined, switched ? (ref) => this.labelOf(ref) : undefined, from);
+          prompt = `${ours(note)}\n\n${retell()}${prompt}`;
           // Said when you moved the session to another tool: from which model to which, and the note it was sent, to read. A switch
           // whose first turn on the new tool kept no session is still the same switch, made again: its row takes the newer note
           // instead of a second row, unless a turn ran on another tool since.
@@ -2642,19 +2790,23 @@ export class Runtime {
       // A tool that hasn't ended its turn stopGraceMs after Stop is given up (untilStopped): its live session closes, and the turn ends as stopped.
       // The driver is told which words are yours: a message Stop kept from the tool is carried, never what Liner Code wrote around it,
       // but for what it answers in a bot's chat, without which "that one" says nothing: still a quote, as it went.
-      const said: TurnText = { ...(yours && !o.wake && !o.prompt && !o.part && !compact ? { own: ahead ? `${ahead}\n\n${text}` : text } : {}) };
-      const go = (p: string) => this.untilStopped(threadId, turn, session, o.wake ? o.wake.w.run(sink.api, abort.signal) : session.turn(p, sink.api, abort.signal, o.files, said), abort.signal);
+      const said: TurnText = { ...(mine ? { own: moreUnsent(carried, ahead ? `${ahead}\n\n${text}` : text) } : {}) };
+      // Once: from here on they are the tool's, or its driver's to keep. A session opened fresh was told the whole conversation instead.
+      if (mine && !slash) this.unheardWords.delete(liveKeyOf(threadId, agentId));
+      const go = (p: string) => this.untilStopped(threadId, turn, session, o.wake ? o.wake.w.run(sink.api, abort.signal) : session.turn(p, sink.api, abort.signal, files.length ? files : undefined, said), abort.signal);
       ran = !blank;
+      telling = ran && fresh && talked && r.provider !== "demo";
       if (ran && reacted.length) (live.told ??= []).push({ list: reacted, after: marker.id });
       try {
-        if (ran) await go(prompt);
+        if (ran) await go(withUnsent(carried, prompt));
       } catch (e) {
         // The session it was to resume is gone: the tool opened a new one, which gets the conversation so far.
         if (!(e instanceof ResumeFailed) || abort.signal.aborted) throw e;
         const tool = this.providerInfo.find((p) => p.id === r.provider)?.label ?? r.provider;
         store.putItem(threadId, { kind: "notice", id: uid("it"), turn, at: Date.now(), text: `${tool} couldn't pick up its own session any more, so it starts a new one with the conversation so far.` });
         const talk = earlier.some((x) => x.kind === "user" || x.kind === "text");
-        await go(talk ? `${ours(handoff(earlier, t.forkSession !== undefined ? "fork" : "restart"))}\n\n${prompt}` : prompt);
+        telling = talk;
+        await go(talk ? `${ours(handoff(this.toTell(t, r.provider, earlier), t.forkSession !== undefined ? "fork" : "restart"))}\n\n${retell()}${prompt}` : withUnsent(carried, prompt));
       }
     } catch (e) {
       if (!abort.signal.aborted) {
@@ -2675,6 +2827,9 @@ export class Runtime {
         store.patchThread(threadId, { status: "error" });
         store.emit({ type: "notify", threadId, kind: "error", title: "This turn couldn't be saved", body: e instanceof Error ? e.message : String(e) });
       }
+      // Stopped before the tool had a new session to its name, so it heard nothing: kept, the next turn would find it live and not tell it
+      // the conversation, which it would never know of. Opened again, it is told it with that message.
+      if (telling && abort.signal.aborted && store.threads.some((x) => x.id === threadId) && savedSession(store.thread(threadId), agentId) === was) this.drop(liveKeyOf(threadId, agentId));
       // An install card its agent stopped waiting on (the turn ended) expires like the tool's own requests.
       for (const id of live.liner ?? []) this.approvals.get(id)?.reject(new Error("The turn ended."));
       // What waits on the turn (a sidekick's brief the lead called) ends with it, and the turn waits for it to have
@@ -2732,10 +2887,10 @@ export class Runtime {
     const kept = store.timeline(threadId).find((x) => x.id === marker.id);
     const m = kept?.kind === "turn" ? kept : marker;
     const waited = (m.waited ?? 0) + (m.waitingSince ? Math.max(0, Date.now() - m.waitingSince) : 0);
-    const { waitingSince: _open, ...settled } = m;
+    const { waitingSince: _open, notes, ...settled } = m;
     // Its cost on its mark is its usage record's own number (logUsage below): none when the tool reported none.
     const spent = sink.account();
-    store.putItem(threadId, { ...settled, status: stopped ? "stopped" : errored ? "error" : "done", seconds: Math.max(0, seconds - waited / 1000), ...(waited ? { waited } : {}), ...(spent.costUsd > 0 ? { costUsd: spent.costUsd } : {}) });
+    store.putItem(threadId, { ...settled, status: stopped ? "stopped" : errored ? "error" : "done", seconds: Math.max(0, seconds - waited / 1000), ...(waited ? { waited } : {}), ...(spent.costUsd > 0 ? { costUsd: spent.costUsd } : {}), ...(notes && (errored || notYours || liners) && !begun(store.timeline(threadId), turn) ? { notes } : {}) });
 
     t = store.thread(threadId);
     // A finished turn of your own counts toward later ETAs (expectedMs): not a side chat's, a routine's or a fix round's.
@@ -2839,7 +2994,7 @@ export class Runtime {
   */
   review(threadId: string, turn: number, round: number, since?: string): Promise<void> {
     if (this.mirror(threadId)) return Promise.resolve();
-    return this.hold(threadId, () => (this.halted.has(threadId) ? Promise.resolve() : this.reviewNow(threadId, turn, round, since)));
+    return this.hold(threadId, () => (this.halted.has(threadId) || this.quitting ? Promise.resolve() : this.reviewNow(threadId, turn, round, since)));
   }
   private async reviewNow(threadId: string, turn: number, round: number, since?: string): Promise<void> {
     const store = this.store;
@@ -3004,7 +3159,10 @@ export class Runtime {
     // return, hence the getter) and only their checkpoints and turns, with nothing kept in memory (Store.peek): every message
     // once parsed each one's whole log and held it there. A turn a log still says is running, in a session that isn't, was
     // left so by an engine that stopped, as the timeline settles it, else it would claim what changed since its old snapshot.
-    const others = () => store.threads.filter((x) => x.id !== threadId && !x.sideOf && cwdOf(x) === cwd).map((x): Beside => ({ id: x.id, title: x.title, items: this.isRunning(x.id) ? store.peek(x.id, ["checkpoint", "turn"]) : store.peek(x.id, ["checkpoint", "turn"]).map((it) => (it.kind === "turn" && it.status === "running" ? { ...it, status: "stopped" as const } : it)) }));
+    // Only those that did something since this session's last turn began (a turn's end and an undo both move updatedAt): the rest
+    // changed nothing asked about here, and a project may hold hundreds, each log read whole with every other session waiting.
+    const since = store.timeline(threadId).findLast((x) => x.kind === "turn" && x.turn < turn)?.at ?? 0;
+    const others = () => store.threads.filter((x) => x.id !== threadId && !x.sideOf && cwdOf(x) === cwd && (this.isRunning(x.id) || x.updatedAt >= since)).map((x): Beside => ({ id: x.id, title: x.title, items: this.isRunning(x.id) ? store.peek(x.id, ["checkpoint", "turn"]) : store.peek(x.id, ["checkpoint", "turn"]).map((it) => (it.kind === "turn" && it.status === "running" ? { ...it, status: "stopped" as const } : it)) }));
     return editsSince(cwd, threadId, turn, store.timeline(threadId).filter((x) => x.turn < turn), now, {
       keeps,
       signal,
@@ -3202,8 +3360,8 @@ export class Runtime {
     };
     try {
       // A prompt that starts with "/" would run one of Claude Code's commands (/context answers
-      // with what it knows of this Mac): a zero-width space ahead of it keeps it just words.
-      await session.turn(/^\s*\//.test(o.prompt) ? `\u200b${o.prompt}` : o.prompt, sink, o.signal);
+      // with what it knows of this Mac): it stays just words.
+      await session.turn(asWords(o.prompt), sink, o.signal);
     } finally {
       session.close();
       log();
@@ -3355,8 +3513,13 @@ export class Runtime {
     const t = this.store.threads.find((x) => x.id === threadId);
     if (!t) return;
     const n = this.store.timeline(threadId).filter((x) => x.kind === "tool" && x.agent && agentState(x) === "running").length;
-    if ((t.agentsAtWork ?? 0) !== n) this.store.patchThread(threadId, { agentsAtWork: n || undefined });
+    if ((t.agentsAtWork ?? 0) === n) return;
+    this.store.patchThread(threadId, { agentsAtWork: n || undefined });
+    // The last one ended with no turn open. Its tool mostly begins one to say so; where none comes (it was stopped, or its process went), whoever waits on the session is told that it is free.
+    if (!n && !this.isRunning(threadId)) setTimeout(() => this.store.threads.some((x) => x.id === threadId) && this.idleNowFor(threadId), this.agentsOverMs).unref?.();
   }
+  /** How long a tool has to begin its own turn after its last agent ended, before the session counts as free (countAgents). Lowered by tests. */
+  agentsOverMs = 15_000;
 
   /**
     A session's access level changed: what runs for it goes on at the new one from now. A turn under way whose tool can't be held to a
@@ -3411,14 +3574,17 @@ export class Runtime {
     }
     await helpers;
   }
-  /** How long a session or a helper gets to take a lower level. Lowered by tests. */
+  /** How long a session or a helper gets to take a lower level, or a session any change between turns (inTime). Lowered by tests. */
   levelMs = 12_000;
   /** Whether a session took a lower level, in time: what isn't answered isn't held. */
   private async levelTaken(session: ProviderSession | undefined, access: Access): Promise<boolean | string> {
-    if (!session?.setAccess) return false;
+    return session?.setAccess ? this.inTime(session.setAccess(access)) : false;
+  }
+  /** What a tool answers to a change made in place; false once it failed, or had levelMs: one that froze between turns never answers. */
+  private inTime<T>(answer: Promise<T>): Promise<T | false> {
     let timer: NodeJS.Timeout | undefined;
     const late = new Promise<false>((r) => (timer = setTimeout(() => r(false), this.levelMs)));
-    return Promise.race([session.setAccess(access).catch(() => false), late]).finally(() => clearTimeout(timer));
+    return Promise.race([answer.catch(() => false as const), late]).finally(() => clearTimeout(timer));
   }
 
   /** Ends what a session with no turn open left running: its tool's process goes, and opens again, resuming, at the next turn. */
@@ -3429,8 +3595,16 @@ export class Runtime {
 
   /** A snapshot for a session (checkpoints.ts capture), by what its level lets git run. */
   private snap(threadId: string, cwd: string, name: string, o: { like?: string; why?: (words: string) => void } = {}) {
-    return capture(cwd, name, { ...o, ...(this.store.thread(threadId).access === "full" ? { whose: "full" as const } : {}) });
+    const take = () => capture(cwd, name, { ...o, ...(this.store.thread(threadId).access === "full" ? { whose: "full" as const } : {}) });
+    // One a Stop left behind may still read a large file: the next waits for it and finds the file read, rather than read it beside it.
+    const left = this.snapping.get(threadId);
+    const taken = left ? left.then(take) : take();
+    const over = taken.then(() => {}, () => {});
+    this.snapping.set(threadId, over);
+    void over.then(() => this.snapping.get(threadId) === over && this.snapping.delete(threadId));
+    return taken;
   }
+  private snapping = new Map<string, Promise<void>>();
 
   /** Holds the helpers that run in sessions of their own to a lower level: Liner Code's subagents and a team's workers. One that can't be held is stopped, and its row says so. */
   private async holdHelpers(threadId: string, access: Access) {
@@ -3515,11 +3689,13 @@ export class Runtime {
   /**
     Stops a thread's work. `by`: "other" when it wasn't you who stopped it but the spending cap, an app through Liner MCP or
     Liner Security (notYours). Marked only for a turn still going, so that turn's end reads it and no later one does, and a
-    turn already stopped stays stopped by whoever stopped it first.
+    turn already stopped stays stopped by whoever stopped it first. `queue: "goes"`: a stop of Liner's own of a bot's turn (stuck, or a
+    run past its edges), which isn't meant for what you wrote there meanwhile, so that goes once the turn has wound down.
   */
-  stop(threadId: string, by: "you" | "other" | "quit" = "you") {
+  stop(threadId: string, by: "you" | "other" | "quit" = "you", o: { queue?: "goes" } = {}) {
     if (this.mirror(threadId)) return;
     const going = this.turns.get(threadId);
+    if (o.queue && this.busy.has(threadId) && !this.halted.has(threadId)) this.released.add(threadId);
     if (by === "other" && going && !going.abort.signal.aborted) this.notYours.add(threadId);
     // What it was doing ends with Stop, not when the turn has wound down.
     this.doneDoing(threadId);
@@ -3908,7 +4084,7 @@ export class Runtime {
       brief.session = session;
       run.steerable = Boolean(session.steer);
       if (abort.signal.aborted) throw new Error("stopped");
-      const basePrompt = briefPrompt(b.brief, b.doneWhen);
+      const basePrompt = onlyWords(provider, briefPrompt(b.brief, b.doneWhen));
       const patch = loadLayeredPatch(store.home, store.projects.find((p) => p.id === t.projectId)?.path);
       const ctxMode = t.sidekickContext ?? patch.sidekickContext ?? "isolated";
       const parentItems = ctxMode === "fork" ? store.timeline(threadId) : [];
@@ -4280,7 +4456,7 @@ export class Runtime {
       if (run.steerable) show(false);
       if (abort.signal.aborted) throw new Error("stopped");
       began = true;
-      await this.untilStopped(threadId, turn, session, session.turn(subagentPrompt(b.prompt, b.doneWhen), sink, abort.signal), abort.signal, false);
+      await this.untilStopped(threadId, turn, session, session.turn(onlyWords(r.provider, subagentPrompt(b.prompt, b.doneWhen)), sink, abort.signal), abort.signal, false);
       if (b.mode === "write" && git && from) {
         const to = await this.snap(threadId, cwd, `${tag}-after`, { like: from });
         files = to ? await changes(cwd, from, to, { turn: true }) : null;
@@ -4497,7 +4673,10 @@ export class Runtime {
   /** Takes a grant back (approval.forget); `turn` ends the turn's. */
   forget(threadId: string, kind: GrantKind | "turn", label: string) {
     if (kind === "turn") return void this.turnGrants.delete(threadId);
-    const next = (this.grants.get(threadId) ?? []).filter((g) => !(g.kind === kind && g.label === label));
+    const had = this.grants.get(threadId) ?? [];
+    const next = had.filter((g) => !(g.kind === kind && g.label === label));
+    // Said out loud: a yes the person thinks they took back would go on letting steps by.
+    if (next.length === had.length) throw new Error(`“${label}” isn't among what this session no longer asks about.`);
     if (next.length) this.grants.set(threadId, next);
     else this.grants.delete(threadId);
     if (this.store.threads.some((x) => x.id === threadId)) this.store.patchThread(threadId, { grants: next.length ? next : undefined });
@@ -4758,6 +4937,7 @@ export class Runtime {
     this.linerWrites.delete(threadId);
     this.leftQueue.delete(threadId);
     this.given.delete(threadId);
+    for (const key of [...this.unheardWords.keys()]) if (key.startsWith(`${threadId}:`)) this.unheardWords.delete(key);
     this.dropWake(threadId);
     this.finished.delete(threadId);
     for (const s of [this.kept, this.released, this.levelStops, this.notYours]) s.delete(threadId);
@@ -4880,7 +5060,7 @@ export class Runtime {
   }
 
   /**
-    Who carries on when `provider` runs out of usage (Hermes Agent's fallbacks): another account of
+    Who carries on when `provider` runs out of usage: another account of
     the same tool first, on the same model when it has it, since it's the same work on another
     quota; else the sidekick a pair would get from the other families' ready tools. A session out
     of OpenCode Go's allowance never goes on with one of Go's models through another tool (Hermes
@@ -4968,6 +5148,10 @@ export class Runtime {
   /** Sessions whose Try again was pressed with no internet, each tried once when it is back. */
   private retries = new Set<string>();
 
+  /** When this engine started: what an earlier one knew of a session's tool is gone. */
+  private readonly since = Date.now();
+  /** Your words that a Stop kept from a session already open, by its live key: they go in front of your next message there, once (unsent.ts). */
+  private unheardWords = new Map<string, string>();
   /** What each session's newest turn of its lead was started with, kept when it failed: given again, it is the same turn. */
   private given = new Map<string, { turn: number; text: string; o: TurnOptions }>();
   /**
@@ -4989,9 +5173,10 @@ export class Runtime {
       const goal = t.goal && said.text === `/goal ${t.goal.text}`;
       of = { text: said.text, o: { again: true, review: !goal && !said.anchor && t.bot === undefined && !t.sideOf, ...(goal ? { goal: true as const, prompt: goalAsk(t.goal!.text) } : {}), ...(said.anchor ? { anchor: said.anchor } : {}), ...(said.files?.length ? { files: said.files } : {}), ...(said.from ? { from: said.from } : {}), ...(said.reply ? { reply: said.reply } : {}), ...(said.answered ? { answered: said.answered } : {}) } };
     } else return null;
-    const more = steersOf(items, turn);
+    // Those of the turns before it too, where this one was already the message sent again.
+    const more = steersOf(items, turn, had?.turn === turn ? turn : said?.turn);
     if (!more.length) return of;
-    const words = more.map((x) => (x.reply ? `${replyNote(x.reply)}\n\n${x.text}` : x.anchor ? aboutLines(x.anchor, x.text) : x.text)).join("\n\n");
+    const words = wordsOf(more);
     const files = [...(of.o.files ?? []), ...more.flatMap((x) => x.files ?? [])];
     return { text: `${of.text}\n\n${words}`, o: { ...of.o, ...(of.o.prompt ? { prompt: `${of.o.prompt}\n\n${words}` } : {}), ...(files.length ? { files } : {}) } };
   }
@@ -5123,7 +5308,17 @@ export class Runtime {
     // A service's limit with no time said has none to wait for: an hour on it is tried again (contracts limitPassed).
     if (t.limit?.until ? now < t.limit.until : !limitPassed(t, now)) return false;
     this.store.patchThread(threadId, { status: "idle", limit: undefined });
+    // What the person wrote while the turn that ran out worked goes first, also what a restart kept: nothing else would send it, and no wake starts while it waits.
+    this.releaseQueue(threadId);
+    this.letGo(threadId);
     return true;
+  }
+
+  /** Whether a session out of usage still goes on by itself (resumeLimited): its reset may have passed as this computer slept, or before Liner Code was opened. */
+  carriesAtReset(threadId: string, now = Date.now()) {
+    const t = this.store.threads.find((x) => x.id === threadId);
+    const until = t?.status === "limited" ? t.limit?.until : undefined;
+    return Boolean(this.store.settings.resumeAtReset && until && now - until <= LIMIT_STALE_MS && !this.reopened.has(`${threadId}:${until}`));
   }
 
   resumeLimited(now = Date.now()) {
@@ -5153,6 +5348,9 @@ export class Runtime {
       // A turn between bots is asked or heard again, in its chain, not carried on as one of its own: the chat is only free again.
       if (t.bot !== undefined && this.betweenBots?.(t.id, t.turns)) {
         this.store.patchThread(t.id, { status: "idle", limit: undefined });
+        // What the person wrote meanwhile goes first, also what a restart kept: nothing is given to a chat with a message waiting.
+        this.releaseQueue(t.id);
+        this.letGo(t.id);
         this.idleNowFor(t.id);
         continue;
       }
@@ -5286,6 +5484,8 @@ export class Runtime {
       return false;
     }
     note(CARRIED);
+    // It said and did nothing before the cut: its tool may never have had the message, so that is given again, as after the internet went (afterOffline).
+    const again = this.givenAgain(threadId, turn);
     const cut = this.cuts.get(threadId);
     this.cuts.delete(threadId);
     // What it had running didn't survive the restart, and won't report back.
@@ -5294,6 +5494,7 @@ export class Runtime {
       await cut;
       // One that can't come back fails its turn, which names the folder.
       await this.worktreeBack?.(threadId).catch(() => {});
+      if (again) return this.turnAgain(threadId, again);
       // In a bot's chat no message is shown for it: it would read as the person's.
       const work = async () => void (await this.turn(threadId, CONTINUE, t.agent, { prompt, ...(t.bot !== undefined ? { show: false } : {}) }));
       const once = this.triedOnce(t);
@@ -5322,8 +5523,8 @@ export class Runtime {
   }
 
   /**
-    Turns that have gone quiet: nothing from their tool for a while, and nothing waiting on you
-    (Hermes Agent's stream watchdog). A hung tool otherwise looks busy forever. Said once on the
+    Turns that have gone quiet: nothing from their tool for a while, and nothing waiting on you.
+    A hung tool otherwise looks busy forever. Said once on the
     timeline and as a notification; any word from the tool clears it, so it can be said again.
   */
   /**
@@ -5767,7 +5968,8 @@ export class Runtime {
             else if (access === "ask" && EDIT_TOOLS.has(req.tool)) level(`${ACCESS_NAMES.ask} asks before every edit`);
           } else if (access === "auto" && req.risk !== "high") {
             if (command === undefined) {
-              if (!EDIT_TOOLS.has(req.tool)) level(`${ACCESS_NAMES.auto} asks before tools other than reading and editing`);
+              if (secret) level(`${ACCESS_NAMES.auto} leaves reading a .env file or a key to you`);
+              else if (!EDIT_TOOLS.has(req.tool)) level(`${ACCESS_NAMES.auto} asks before tools other than reading and editing`);
             } else if (secret) level(`${ACCESS_NAMES.auto} leaves a command that names ${envFile ? "a .env file" : "a key or a folder of them"} to you`);
             else if (req.unjudged) {
               const j = judge(command, cwd, { inside: reach.skills, temp: scratch });
@@ -6163,6 +6365,9 @@ export function endsInCode(text: string) {
 /** Words that aren't the person's, inside the note below: cut, and every line after the first marked, so none of them can pass for a line of the note's own ("You were asked: …"). */
 const theirWords = (text: string) => (text.length > 1200 ? `${text.slice(0, 1200)}…` : text).replace(/\r\n?|[\u2028\u2029\v\f\u0085]/g, "\n").replace(/\n/g, "\n  > ");
 
+/** How a bot's card about an app stands, in the note below. */
+const APP_CARD: Record<Extract<Item, { kind: "appask" }>["state"], string> = { asking: "not answered yet", running: "they said yes, and it is on its way", done: "they said yes, and it was done", failed: "they said yes, and it didn't work", declined: "they said no", unknown: "it isn't known whether it ran", closed: "it was closed and didn't run" };
+
 /**
   The conversation so far, for a session that starts fresh: a handoff note. What you asked stays whole and the newest work
   comes first in the budget: older answers shrink, then drop, before your requests do. The first ask, the plan as it stands
@@ -6180,7 +6385,7 @@ export function handoff(items: Item[], why: "switch" | "fork" | "restart" = "swi
   const askedWord = switching ? "The person asked" : "You were asked";
   // A message from a bot (the brief of its work) isn't the person's, and is said so.
   // What was picked on a card as something else was written stands with that message, as the bot was told it.
-  const askLine = (it: Extract<Item, { kind: "user" }>) => `${it.answered ? `The person's answers to the card that asked them:\n${pairs(it.answered).join("\n")}\n` : ""}${it.from?.kind === "bot" ? "The brief" : askedWord}${it.reply ? ` ${replyAside(it.reply)}` : ""}: ${it.text}`;
+  const askLine = (it: Extract<Item, { kind: "user" }>) => `${it.answered ? `The person's answers to the card that asked them:\n${pairs(it.answered).join("\n")}\n` : ""}${it.from?.kind === "bot" ? "The brief" : askedWord}${it.reply ? ` ${replyAside(it.reply)}` : ""}: ${it.text}${it.files?.length ? `\n(Attached to it: ${it.files.join(", ")})` : ""}`;
   const turns = new Map<number, string[]>();
   const add = (turn: number, line: string) => turns.set(turn, [...(turns.get(turn) ?? []), line]);
   /** What each turn asked, whole, however many lines it runs to. */
@@ -6203,7 +6408,11 @@ export function handoff(items: Item[], why: "switch" | "fork" | "restart" = "swi
     else if (it.kind === "botchange" && it.what === "answer" && !it.undone) add(it.turn, "(Kept an answer for customers.)");
     else if (it.kind === "botchange" && it.what === "name") add(it.turn, `(You were named ${it.after}.)`);
     else if (it.kind === "botproposal") add(it.turn, `(Suggested these bots to the person: ${it.drafts.map((d) => d.name).join(", ")}, ${it.state === "made" ? "and they pressed Make" : it.state === "declined" ? "and they said not now" : "not answered yet"}.)`);
-    else if (it.kind === "botchange" && it.what === "memory" && !it.undone) add(it.turn, `(${it.op === "add" ? "Remembered" : "Forgot"}: ${it.text})`);
+    // Its cards about the person's apps, so a chat that opens afresh neither asks for the same again nor takes it for done.
+    else if (it.kind === "appask") add(it.turn, `(Asked the person on a card for “${it.title}” with ${it.app.name}: ${APP_CARD[it.state]}.)`);
+    else if (it.kind === "appoffer") add(it.turn, `(Asked the person on a card for ${it.app.name}: ${it.state === "added" ? "they let you use it" : it.state === "declined" ? "they said not now" : "not answered yet"}.)`);
+    // Without its words too: what it still remembers is in its instructions, and a line taken out since must not come back here.
+    else if (it.kind === "botchange" && it.what === "memory" && !it.undone) add(it.turn, it.op === "add" ? "(Kept a line in your memory.)" : "(Took a line out of your memory.)");
     else if (it.kind === "text" && it.text.trim()) add(it.turn, `${answerer(it.turn)} answered: ${it.text.length > 2400 ? `${it.text.slice(0, 2400)}…` : it.text}`);
     else if (it.kind === "proposal" && it.state === "approved") add(it.turn, `The plan that was approved: ${it.title}\n${it.plan}`);
     else if (it.kind === "checkpoint" && it.files.length) add(it.turn, `Files changed${it.reverted ? " (since undone)" : it.committed ? ` (committed ${it.committed})` : ""}: ${it.files.map((f) => f.path).join(", ")}`);

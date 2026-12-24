@@ -4,6 +4,7 @@
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -466,4 +467,84 @@ test("the engine's log prints a known value by its name, in an error too", () =>
 test("the shell hands Vault's key over on the engine's stdin, apart from the API keys", () => {
   assert.deepEqual(secretsFrom(JSON.stringify({ token: "t", keys: { anthropic: "k" }, vault: { key: "abc", extra: 1 } })), { token: "t", keys: { anthropic: "k" }, vault: { key: "abc" } });
   assert.equal(secretsFrom('{"token":"t","keys":{}}').vault, undefined);
+  // Nothing was ever sealed, so the keychain wasn't asked: said as a yes alone.
+  assert.deepEqual(secretsFrom('{"token":"t","keys":{},"vault":{"fresh":true}}').vault, { fresh: true });
+  assert.deepEqual(secretsFrom('{"token":"t","keys":{},"vault":{"fresh":"yes"}}').vault, {});
+});
+
+test("Vault's first save waits until the shell has kept its key: nothing is written before, a no saves nothing and says why, and the next try asks again", async () => {
+  const home = mkdtempSync(join(tmpdir(), "lc-vault-"));
+  const file = join(home, "vault", "vault.json");
+  const store = new Store(home);
+  store.putProject({ id: "p", name: "foreshore", path: home, git: false, createdAt: 1 });
+  const answers: { key?: string; why?: string }[] = [{ why: "The keychain said no." }, KEY];
+  const there: boolean[] = [];
+  let release = () => {};
+  const vault = new Vault(store, { handed: { fresh: true }, keep: async () => (there.push(existsSync(file)), await new Promise<void>((r) => (release = r)), answers.shift()!) });
+  const turn = () => new Promise((r) => setImmediate(r));
+  assert.deepEqual([vault.view().keeper, vault.view().why, vault.noTokens(), vault.noApps()], ["keychain", undefined, undefined, undefined], "an empty Vault says it can't be used");
+  const add = () => vault.saving(() => vault.add({ name: "STRIPE_TEST_KEY", value: VALUE, projects: ["p"] }));
+  // What was typed is looked at first: a mistake never has the keychain ask.
+  await assert.rejects(() => vault.saving(() => vault.add({ name: "not a name", value: VALUE })));
+  assert.equal(there.length, 0);
+  // Said no: nothing is there, in the file or in the list.
+  const no = add();
+  await turn();
+  assert.equal(existsSync(file), false);
+  release();
+  await assert.rejects(() => no, /The keychain said no\./);
+  assert.deepEqual([existsSync(file), vault.view().entries.length], [false, 0]);
+  // Two at once ask once, and both are kept.
+  const both = [add(), vault.saving(() => vault.logins.add({ site: "localhost:5173", user: "a@b.co", password: "pass-word-1" }))];
+  await turn();
+  assert.equal(existsSync(file), false, "it is written before its key is kept, so the next launch couldn't open it");
+  release();
+  await Promise.all(both);
+  assert.deepEqual(there, [false, false]);
+  const again = new Vault(new Store(home), { handed: KEY }).view();
+  assert.deepEqual([again.entries.map((x) => x.name), again.logins.length, again.locked], [["STRIPE_TEST_KEY"], 1, undefined]);
+  // Kept now: a later one asks nothing.
+  await vault.saving(() => vault.add({ name: "OTHER_KEY", value: `${VALUE}-2`, projects: ["p"] }));
+  assert.equal(there.length, 2);
+});
+
+test("With no key kept yet, forgetting an account that was never there saves nothing, and a Vault file nobody asked the key of is never written over", async () => {
+  const home = mkdtempSync(join(tmpdir(), "lc-vault-"));
+  let asked = 0;
+  const keep = async () => (asked++, KEY);
+  new Vault(new Store(home), { handed: { fresh: true }, keep }).keepApps(undefined, [], false);
+  assert.equal(existsSync(join(home, "vault", "vault.json")), false);
+  new Vault(new Store(home), { handed: KEY }).add({ name: "STRIPE_TEST_KEY", value: VALUE });
+  const was = readFileSync(join(home, "vault", "vault.json"), "utf8");
+  const vault = new Vault(new Store(home), { handed: { fresh: true }, keep });
+  assert.equal(vault.view().locked, true);
+  await assert.rejects(() => vault.saving(() => vault.add({ name: "OTHER_KEY", value: VALUE })), /Quit and open Liner Code again/);
+  assert.deepEqual([asked, readFileSync(join(home, "vault", "vault.json"), "utf8")], [0, was]);
+});
+
+test("The engine asks the shell for Vault's key on its own output as the first secret is saved, and hears the answer on its stdin", async () => {
+  const home = mkdtempSync(join(tmpdir(), "lc-vault-main-"));
+  const token = "vault-token-0123456789abcdef";
+  const engine = spawn(process.execPath, [join(import.meta.dirname, "../src/main.ts"), "--port", "0"], { env: { PATH: "/usr/bin:/bin", HOME: home, LINER_HOME: home, LINER_SECRETS: "stdin", LINER_UPDATE_REPO: "" }, stdio: ["pipe", "pipe", "ignore"] });
+  let out = "";
+  engine.stdout.on("data", (d: Buffer) => (out += d.toString()));
+  const ended = new Promise<void>((r) => engine.once("exit", () => r()));
+  const said = async (re: RegExp) => { for (let i = 0; i < 400 && !re.test(out); i++) await new Promise((r) => setTimeout(r, 25)); return re.exec(out) ?? assert.fail(`never said ${re}`); };
+  try {
+    engine.stdin.write(`${JSON.stringify({ token, keys: {}, vault: { fresh: true } })}\n`);
+    const port = Number((await said(/LINER_READY \{"port":(\d+)/))[1]);
+    const rpc = async (method: string, params: unknown) => (await (await fetch(`http://127.0.0.1:${port}/rpc`, { method: "POST", headers: { "content-type": "application/json", "x-liner-token": token }, body: JSON.stringify({ method, params }) })).json()) as { ok: boolean; error?: string };
+    const save = rpc("vault.add", { name: "STRIPE_TEST_KEY", value: VALUE });
+    await said(/^LINER_VAULT_KEEP$/m);
+    assert.equal(existsSync(join(home, "vault", "vault.json")), false);
+    engine.stdin.write(`${JSON.stringify({ vault: KEY })}\n`);
+    assert.equal((await save).ok, true);
+    assert.equal((new Box(home, KEY).read() as { entries: unknown[] }).entries.length, 1);
+    assert.equal(out.match(/LINER_VAULT_KEEP/g)!.length, 1);
+    // Its stdin is still what it lives by: the shell gone, it goes.
+    engine.stdin.end();
+    await Promise.race([ended, new Promise((_, no) => setTimeout(() => no(new Error("it lives on without the shell")), 10_000).unref())]);
+  } finally {
+    engine.kill("SIGKILL");
+  }
 });

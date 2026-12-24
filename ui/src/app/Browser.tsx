@@ -19,7 +19,7 @@ import { ApprovalCard } from "@liner/pro/approval-card/approval-card";
 import { useFreshPress } from "./fresh-press";
 import { toast } from "@liner/components/toast/toast";
 import { bridge, isNative } from "./bridge";
-import { onAgentBrowser, useHiddenBrowsers } from "./agentBrowser";
+import { onAgentBrowser, Refused, useHiddenBrowsers } from "./agentBrowser";
 import { DESKTOP, frameBox, panelBox, scaleWord, widthUnseen } from "./browserFrame";
 import { rpc, useEngine } from "./engine";
 import { serverName } from "./bots/server-words";
@@ -34,6 +34,7 @@ import { elsewhere, runningNote, serverValue, sessionPorts } from "./browser-lis
 import { canBack, canForward, landed, landing, NO_TRAIL } from "./browser-trail.ts";
 import { ChoiceChip, SendBox } from "./Composer";
 import * as os from "./os";
+import { locale, tr } from "./lang.ts";
 
 /** A console line; `n` names it for good, so the list keys stay put as old lines drop off its top. */
 type Log = { level: string; text: string; at: number; n: number };
@@ -353,7 +354,7 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
         const reqId = Math.random().toString(36).slice(2);
         const timer = setTimeout(() => {
           answers.current.delete(reqId);
-          reject(new Error("The page didn't answer. Is its dev server running?"));
+          reject(new Refused("The page didn't answer. Is its dev server running?", "The page didn't answer. Is its dev server running?"));
         }, 8000);
         answers.current.set(reqId, (r) => (clearTimeout(timer), r.ok ? resolve(r.value) : reject(new Error(r.error))));
         frame.current?.contentWindow?.postMessage({ ...extra, __linerCmd: "agent", op, reqId }, to);
@@ -376,7 +377,7 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
       if (!args.yours) setDriving(Date.now());
       if (op === "open") {
         const a = parseAddress(String(args.url ?? ""));
-        if (!a || "external" in a) throw new Error(`Only pages on ${os.here}: localhost:<port>/<path>, a port, or an HTML file in this session's folder.`);
+        if (!a || "external" in a) throw new Refused(`Only pages on this ${os.machine}: localhost:<port>/<path>, a port, or an HTML file in this session's folder.`, `Only pages on ${os.here}: localhost:<port>/<path>, a port, or an HTML file in this session's folder.`);
         // Asked afresh: the engine may have restarted since, with a new proxy for the port.
         const { url, path } = "file" in a ? await rpc("browser.files", { threadId: thread.id, path: a.file }) : { ...(await rpc("browser.proxy", { port: a.port })), path: a.path };
         const wait = loaded(15000);
@@ -703,7 +704,7 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
                 pages={pages}
                 own={sessionPorts(ports, servers)}
                 others={elsewhere(ports)}
-                error={launch?.error}
+                error={tr(launch?.error)}
                 // Run closes the list: a run that needs a yes shows its card under where the list was.
                 onRun={(n, again) => (close(), void runServer(n, again))}
                 onStop={(n) => void stopServer(n)}
@@ -789,7 +790,7 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
           title={ports === null ? "Looking for a dev server" : "No dev server running in this session yet"}
           action={ports === null ? undefined : <PaneButton onClick={() => setListOpen(true)}>{servers.length ? "Run a dev server" : "Open a page"}</PaneButton>}
         >
-          {ports === null ? null : launch?.error ? launch.error : servers.length ? <>Run one of the dev servers in its .claude/launch.json, open a page, or type an address.</> : <>Start the dev server in the Terminal or ask {agentName} to build a page; plain HTML opens without one.</>}
+          {ports === null ? null : launch?.error ? tr(launch.error) : servers.length ? <>Run one of the dev servers in its .claude/launch.json, open a page, or type an address.</> : <>Start the dev server in the Terminal or ask {agentName} to build a page; plain HTML opens without one.</>}
         </SurfaceNote>
       </>
     );
@@ -887,7 +888,7 @@ const SCHEME_WORD: Record<Scheme, string> = { system: "As the app", light: "Ligh
 const LogLine = memo(function LogLine({ l }: { l: Log }) {
   return (
     <div className="lc-br-log lc-mono" data-level={l.level}>
-      <time>{new Date(l.at).toLocaleTimeString("en-GB")}</time>
+      <time>{new Date(l.at).toLocaleTimeString(locale("en-GB"))}</time>
       <span>{l.text}</span>
     </div>
   );
@@ -1054,7 +1055,7 @@ function ServerDown({ server: s, pressing, onRun }: { server: LaunchServer; pres
         <span className="l-shimmer">Starting {s.name}</span>
       </div>
     );
-  const why = s.asleep ? "It stopped while no session in this folder was on screen. It starts again in a moment." : (s.ended?.reason.split("\n")[0] ?? "It isn't running.");
+  const why = s.asleep ? "It stopped while no session in this folder was on screen. It starts again in a moment." : (tr(s.ended?.reason.split("\n")[0]) ?? "It isn't running.");
   return (
     <div className="lc-br-down">
       <I.server size={20} />

@@ -8,17 +8,18 @@ import { outWords } from "../../../../contracts/src/index.ts";
 import { capAsks } from "../../../../contracts/src/wakes.ts";
 import { asksYou, endWords, markStateOf, reviewHeld, type MarkState } from "../session-state.ts";
 import type { FaceState } from "./faces.ts";
+import { afterWords } from "./after-words.ts";
+import { appAskLine } from "./apps/app-words.ts";
 import { heldLine, planNeeds, planNeedsWords } from "./plan-words.ts";
 import { capWords, safetyLine } from "./safety-words.ts";
 import { calmWords, waitWords } from "./telegram/customer-words.ts";
+import { locale } from "../lang.ts";
+import { hhmm, whenText } from "../when.ts";
 
 /** The bots the lists show and the pickers offer: not the deleted ones, whose names stay only on the work they did. */
 export const liveBots = (bots: readonly Bot[]) => bots.filter((b) => !b.retired);
 /** A bot by id, a deleted one included, for the face and name on its old work. */
 export const botById = (bots: readonly Bot[], id: string | undefined) => (id ? bots.find((b) => b.id === id) : undefined);
-
-/** "13:05", as the rows write a time. */
-const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
 /** Its chat asks you something: a question it left open there. A problem or its plan's limit isn't a question, and says so in its own words. */
 export const botAsks = (chat: Thread | undefined) => Boolean(chat && chat.status === "waiting" && !reviewHeld(chat));
@@ -47,12 +48,12 @@ export const workAsks = (bot: Bot, tasks: readonly BotTask[], threads: readonly 
     const thread = threads.find((t) => t.id === task.threadId);
     return thread?.status === "waiting" && !reviewHeld(thread) ? [{ task, thread }] : [];
   });
-/** A piece of its work that waits for your answer about its model (BotTask.ask): its row and its face say so, as they do for a question. */
-export const modelAsk = (bot: Bot, tasks: readonly BotTask[]) => tasksOf(bot, tasks).find((t) => t.state === "line" && t.ask);
+/** A piece of work that waits for your answer about its model (BotTask.ask): its bot's row and face say so, as they do for a question; for a plan's piece the lead's, whose chat has the card you answer on. */
+export const modelAsk = (bot: Bot, tasks: readonly BotTask[]) => tasks.find((t) => (t.planIn ?? t.botId) === bot.id && !t.helper && t.state === "line" && t.ask);
 /** Its customers on Telegram who wait for you, and its offer to connect: both stand on a card in its chat, on the computer it lives on. */
 const customersAsk = (bot: Bot) => !bot.lives && Boolean(waitWords(bot.customersWait) || bot.telegramAsk);
-/** A question of the bot's own: in its chat, or on a card there (which model a piece of its work should use, a skill it offers, the bots it suggested, a customer who waits). */
-const itsQuestion = (bot: Bot, chat: Thread | undefined, tasks: readonly BotTask[]) => Boolean(botAsks(chat) || modelAsk(bot, tasks) || bot.skillAsk || bot.teamAsk || customersAsk(bot));
+/** A question of the bot's own: in its chat, or on a card there (which model a piece of its work should use, a skill it offers, the bots it suggested, something in an app of yours, a customer who waits). */
+const itsQuestion = (bot: Bot, chat: Thread | undefined, tasks: readonly BotTask[]) => Boolean(botAsks(chat) || modelAsk(bot, tasks) || bot.skillAsk || bot.teamAsk || (bot.appAsk && !bot.lives) || customersAsk(bot));
 /** What else can hold a bot until you press: the messages between bots it began, and its routines with its week's part of the plan. */
 export type Stops = { talks: readonly BotTalk[]; routines: readonly BotRoutine[]; now?: number };
 const NO_STOPS: Stops = { talks: [], routines: [] };
@@ -117,6 +118,7 @@ export function botLine(bot: Bot, chat: Thread | undefined, tasks: readonly BotT
   if (waits?.ask) return { text: waits.ask.why === "stronger" ? "A stronger model?" : waits.ask.why === "every" || waits.ask.why === "gone" ? `Start “${waits.title}”?` : "Which model should I use?", asks: true };
   if (bot.skillAsk) return { text: `Make “${bot.skillAsk}” a skill?`, asks: true };
   if (bot.teamAsk) return { text: "Make the bots I suggest?", asks: true };
+  if (bot.appAsk && !bot.lives) return { text: appAskLine(bot.appAsk), asks: true };
   if (bot.telegramAsk && !bot.lives) return { text: "Connect Telegram?", asks: true };
   const plan = planDot(bot, chat, tasks, o.plans ?? [], o.threads ?? []);
   if (plan) return { text: planNeedsWords(plan)!, plan, ...(plan === "start" ? { asks: true as const } : { tone: "warn" as const }) };
@@ -124,7 +126,7 @@ export function botLine(bot: Bot, chat: Thread | undefined, tasks: readonly BotT
   const stops: Stops = { talks: o.talks ?? [], routines: o.routines ?? [], now };
   const limit = bot.lives ? undefined : atLimit(bot, stops);
   if (limit) return { text: heldLine(limit), asks: true, stop: "limit" };
-  if (!bot.lives && atCap(bot, stops)) return { text: capWords(bot.agent).replace(/^r/, "R"), asks: true, stop: "cap" };
+  if (!bot.lives && atCap(bot, stops)) return { text: capWords(bot.agent).replace(/^./, (c) => c.toUpperCase()), asks: true, stop: "cap" };
   if (bot.paused) return { text: "Paused" };
   // Paused with all bots, stopped as stuck, or waiting for what another one has (safety-words.ts); its answer to the person now goes first.
   const held = chat?.status === "running" ? undefined : safetyLine(bot, { ...o, tasks });
@@ -158,8 +160,12 @@ export function botLine(bot: Bot, chat: Thread | undefined, tasks: readonly BotT
 export function taskWords(task: BotTask, thread: Thread | undefined, at: (ms: number) => string = hhmm): string {
   if (task.state === "line") {
     if (task.ask) return "Waits for your OK";
-    const after = task.after?.trim();
-    return after ? `Waiting ${/^after\b/i.test(after) ? `after${after.slice(5)}` : `for ${after}`}` : "Waiting";
+    const after = afterWords(task.after);
+    if (!after) return "Waiting";
+    // One that waits for work that failed says so itself, and "Waiting for" before it would say it twice.
+    if (task.after!.startsWith("Waits for")) return after;
+    const low = after.charAt(0).toLowerCase() + after.slice(1);
+    return /^\s*after\b/i.test(task.after!) ? `Waiting ${low}` : `Waiting for ${after}`;
   }
   if (task.state === "working") {
     if (thread?.status === "waiting" && !reviewHeld(thread)) return "Asks you";
@@ -192,7 +198,7 @@ export function copyNote(task: Pick<BotTask, "left" | "inFolder">): string | und
 /** "You said so, 2 December" or "Learned from Fix the login crash", for a line of its memory. */
 export function memoryFrom(m: { by: "you" | "work"; from?: string; at: number }): string {
   if (m.by === "work") return m.from ? `Learned from ${m.from}` : "Learned from its work";
-  return `You said so, ${new Date(m.at).toLocaleDateString("en-GB", { day: "numeric", month: "long" })}`;
+  return `You said so, ${new Date(m.at).toLocaleDateString(locale("en-GB"), { day: "numeric", month: "long" })}`;
 }
 
 /** Whether the person may still send to a bot's chat, and why not. */
@@ -206,7 +212,7 @@ export function dayWords(at: number, now = Date.now()): string {
   const diff = Math.round((day(n) - day(d)) / 86400000);
   if (diff === 0) return "Today";
   if (diff === 1) return "Yesterday";
-  return d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", ...(d.getFullYear() !== n.getFullYear() ? { year: "numeric" } : {}) });
+  return whenText(at, locale("en-GB"), { weekday: "long", day: "numeric", month: "long", ...(d.getFullYear() !== n.getFullYear() ? { year: "numeric" } : {}) });
 }
 
 /**

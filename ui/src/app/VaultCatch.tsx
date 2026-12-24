@@ -94,7 +94,7 @@ export function useKeyCatch({ text, setText, projectId, threadId, who, where }: 
               Send anyway
             </button>
             {words.save && (
-              <button type="button" className="lc-btn l-focus" data-kind="accent" disabled={busy} onClick={() => void save()}>
+              <button type="button" className="lc-btn l-focus" data-kind="ink" disabled={busy} onClick={() => void save()}>
                 {words.save}
               </button>
             )}

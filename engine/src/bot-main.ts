@@ -206,7 +206,7 @@ export class BotMain {
     if (new Set(make.map((m) => m.at)).size !== make.length) throw new Error("That card names a bot twice.");
     // No turn starts for them: each says hello when the person wakes it, or answers the first thing they write.
     const made = rows.map((d) => this.bots.create({ name: d.name, job: d.job, face: d.face, agent: d.agent, ...(d.effort ? { effort: d.effort } : {}), limit: d.limit, hello: false }));
-    this.store.putItem(chat.id, { ...item, state: "made", made: made.map((b) => b.id) });
+    this.store.putItem(chat.id, { ...item, state: "made", made: made.map((b) => b.id), madeNames: made.map((b) => b.name) });
     this.asks(chat.bot, false);
     return made;
   }
@@ -218,10 +218,14 @@ export class BotMain {
     const answered = this.store.timeline(threadId).filter((x): x is Proposal => x.kind === "botproposal" && x.state !== "asking" && !x.heard);
     for (const x of answered) this.store.putItem(threadId, { ...x, heard: true });
     const said = answered.map((x) => {
-      const names = (x.made ?? []).map((id) => this.store.bots.find((b) => b.id === id)?.name).filter(Boolean);
-      const left = x.drafts.filter((d) => !names.includes(d.name)).map((d) => d.name);
+      // Deleted since, a bot is neither there nor one they left out. A card made before the names were kept can't always say which it was.
+      const ids = x.made ?? [];
+      const made = ids.map((id, i) => ({ now: this.store.bots.find((b) => b.id === id && !b.retired)?.name, was: x.madeNames?.[i] ?? (ids.length === x.drafts.length ? x.drafts[i].name : this.store.bots.find((b) => b.id === id)?.name) }));
+      const names = made.flatMap((m) => m.now ?? []);
+      const gone = made.filter((m) => !m.now);
+      const left = made.every((m) => m.was) ? x.drafts.filter((d) => !made.some((m) => m.was === d.name)).map((d) => d.name) : [];
       return x.state === "made"
-        ? `(From Liner Code, ${INFO_ONLY}: the person pressed Make, so ${names.join(", ")} ${names.length === 1 ? "is" : "are"} there now, each with a chat of its own.${left.length ? ` They left out ${left.join(", ")}.` : ""})`
+        ? `(From Liner Code, ${INFO_ONLY}: the person pressed Make${names.length ? `, so ${names.join(", ")} ${names.length === 1 ? "is" : "are"} there now, each with a chat of its own` : ""}.${gone.length ? ` They deleted ${gone.map((m) => m.was ?? "one of the bots").join(", ")} since.` : ""}${left.length ? ` They left out ${left.join(", ")}.` : ""})`
         : `(From Liner Code, ${INFO_ONLY}: the person said not now to the bots you suggested (${x.drafts.map((d) => d.name).join(", ")}). Don't suggest them again unless they ask.)`;
     });
     return said.length ? said.join("\n") : undefined;
@@ -261,7 +265,9 @@ export class BotMain {
     if (!want) return false;
     const { after: _a, ...rest } = task;
     this.store.putTask({ ...rest, ask: { why: "gone", want, usual: task.pick ?? b.work ?? want } });
-    this.store.emit({ type: "notify", threadId: b.threadId, kind: "waiting", title: `${b.name} needs you`, body: `“${task.title}” waits for your answer about its model.` });
+    // A plan's piece is answered on the plan's card, in its lead's chat.
+    const lead = task.planIn === undefined ? undefined : this.store.bots.find((x) => x.id === task.planIn);
+    this.store.emit({ type: "notify", threadId: (lead ?? b).threadId, kind: "waiting", title: `${(lead ?? b).name} needs you`, body: `“${task.title}”${lead && lead.id !== b.id ? `, ${b.name}'s part,` : ""} waits for your answer about its model.` });
     return true;
   }
 

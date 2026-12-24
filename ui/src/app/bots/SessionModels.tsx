@@ -4,11 +4,12 @@
   names in grey. A bot can change none of them (engine/src/bot-main.ts).
 */
 import type { Bot, BotAsks } from "@contracts";
-import { asksOf, pickWords, strongPick, usualPick } from "@contracts";
+import { asksOf, strongPick, usualPick } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "../engine";
 import { I } from "../icons";
 import { Pop, Row, Sep } from "../ui";
+import { pickSaid } from "./page-words";
 import { PickChip } from "./PickChip";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
@@ -30,7 +31,7 @@ export function SessionModels({ bot }: { bot: Bot }) {
   // The way back to what Settings says, pinned over the models, with what that is now.
   const back = (key: "work" | "strong", close: () => void) => {
     const now = key === "work" ? usualPick({ ...bot, work: undefined }, settings, providers) : strongPick({ ...bot, strong: undefined }, settings, providers);
-    return <Row title="As in Settings › Bots" note={now ? pickWords(now, providers) : "Nothing stronger is listed"} keepNote rove on={!bot[key]} icon={<I.settings size={14} />} onPick={() => (bot[key] && save({ [key]: null }), close())} />;
+    return <Row title="As in Settings › Bots" note={now ? pickSaid(now, providers) : "Nothing stronger is listed"} keepNote rove on={!bot[key]} icon={<I.settings size={14} />} onPick={() => (bot[key] && save({ [key]: null }), close())} />;
   };
   return (
     <div className="lc-pf-card">

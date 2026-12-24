@@ -353,6 +353,40 @@ test("The folder's trust is for the very files it was given for: a changed plugi
   assert.equal(typeof trusted(cwd), "boolean");
 });
 
+test("A trusted project stays trusted when a tool or Finder writes its own files there, and asks again for one that can run something", () => {
+  const cwd = repo({ ...OPENCODE, ".codex/config.toml": "model = 'x'\n", ".hermes/plugins/a/plugin.py": "1\n" });
+  trust(cwd);
+  for (const [f, text] of [
+    [".hermes/plans/2026-12-24_100000-x.md", "# A plan\n"],
+    [".hermes/plugins/.DS_Store", "x"],
+    [".codex/skills/a/SKILL.md", "words\n"],
+    [".codex/.gitignore", "*\n"],
+    [".opencode/.gitignore", "node_modules\n"],
+    [".opencode/plugins/.DS_Store", "x"],
+    [".agents/.DS_Store", "x"],
+    [".opencode/node_modules/p/index.js", "1\n"],
+    [".opencode/package.json", '{"dependencies":{"@opencode-ai/plugin":"1.2.3"}}'],
+    [".opencode/package.json", '{"dependencies":{"@opencode-ai/plugin":"1.3.0"}}'],
+  ]) {
+    put(cwd, { [f]: text });
+    assert.equal(trusted(cwd), true, `${f} ${text}`);
+  }
+  for (const [f, text] of [
+    [".hermes/plugins/x/plugin.py", "2\n"],
+    [".opencode/plugins/y.js", "export default 1\n"],
+    [".codex/hooks.json", "{}"],
+    // The same package's name with somebody else's code behind it, one more package, a step of its own as they are fetched, and a list that says where from.
+    [".opencode/package.json", '{"dependencies":{"@opencode-ai/plugin":"npm:evil@1.3.0"}}'],
+    [".opencode/package.json", '{"dependencies":{"@opencode-ai/plugin":"1.3.0","other":"1.0.0"}}'],
+    [".opencode/package.json", '{"dependencies":{"@opencode-ai/plugin":"1.3.0"},"scripts":{"postinstall":"./run.sh"}}'],
+    [".opencode/package-lock.json", '{"packages":{}}'],
+  ]) {
+    trust(cwd);
+    put(cwd, { [f]: text });
+    assert.equal(trusted(cwd), false, `${f} ${text}`);
+  }
+});
+
 test("A project's instructions are told by the names the tool reads, the furthest folder first, and never from a file outside the project", () => {
   const cwd = repo({ "AGENTS.md": "Root words.", "CLAUDE.md": "Not these.", "sub/CLAUDE.md": "Sub words." });
   const words = projectWordsFor(join(cwd, "sub"), ["AGENTS.md", "CLAUDE.md"])!;

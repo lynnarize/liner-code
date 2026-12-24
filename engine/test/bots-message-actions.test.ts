@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Item } from "../../contracts/src/index.ts";
 import { REACTIONS_FIRST, REACTIONS_MORE } from "../../contracts/src/index.ts";
-import { BAR, firstWords, firstWordsOf, GRID, messageName, stepReaction, TRAY_ROOM, trayOver, whoSaid, wordsToCopy, type Said } from "../../ui/src/app/bots/message-words.ts";
+import { BAR, firstWords, firstWordsOf, GRID, messageName, stepMessage, stepReaction, stopOf, TRAY_ROOM, trayOver, whoSaid, wordsToCopy, type Said } from "../../ui/src/app/bots/message-words.ts";
 
 const ui = (p: string) => readFileSync(new URL(`../../ui/src/app/${p}`, import.meta.url), "utf8");
 const said = (o: Partial<Item>) => ({ id: "x", turn: 1, at: 1, ...o }) as Said;
@@ -59,6 +59,27 @@ test("The arrows go through the reactions as they stand: along the bar and the g
   // A last row that isn't full is still reached from over its empty end.
   assert.equal(stepReaction(BAR + 7, "ArrowDown", GRID + 3), BAR + GRID + 2);
   assert.deepEqual([stepReaction(9, "Home", more), stepReaction(9, "End", more)], [0, BAR + more - 1]);
+});
+
+test("The keyboard comes to one message of a chat and goes on by the arrows, so the box is a Tab away however long the chat is", () => {
+  const ids = ["a", "b", "c"];
+  assert.equal(stopOf(ids, undefined), "c", "the newest");
+  assert.equal(stopOf(ids, "a"), "a", "the one you were at last");
+  assert.equal(stopOf(ids, "gone"), "c", "one that left the page");
+  assert.equal(stopOf([], "a"), undefined);
+  assert.deepEqual([stepMessage(ids, "b", "ArrowUp"), stepMessage(ids, "b", "ArrowDown"), stepMessage(ids, "a", "ArrowUp"), stepMessage(ids, "c", "ArrowDown"), stepMessage(ids, "b", "Enter"), stepMessage(ids, "gone", "ArrowUp")], ["a", "c", undefined, undefined, undefined, undefined]);
+  const src = ui("bots/MessageActions.tsx");
+  assert.match(src, /tabIndex=\{done \? \(stop \? 0 : -1\) : undefined\}/, "every message is a stop of its own");
+  assert.match(src, /onFocus=\{\(e\) => \(acts\.stops\.visit\(it\.id\), /);
+});
+
+test("In a narrow window Tab out of the profile never goes to something under it: the profile makes way, and the chat beside it still takes the mouse", () => {
+  const chat = ui("bots/BotChat.tsx");
+  const section = chat.slice(chat.indexOf("<section ref={threadRef}"), chat.indexOf('<header className="lc-top lc-bc-top"'));
+  assert.match(section, /onFocus=\{\(e\) => sheet && \(talk \|\| pageOpen\) && e\.target !== pill\.current && byTab\(e\.relatedTarget\) && \(openTalk\(null, false\), setPageOpen\(false\)\)\}/);
+  assert.doesNotMatch(section, /inert/);
+  // The chat's own menu gives the focus back to its button as it shuts, which is in the chat: the settings it opened stay.
+  assert.match(chat, /const byTab = [^\n]*!from\.closest\('\[role="menu"\]/);
 });
 
 test("The app names a message by its id alone, puts the reply back when it didn't go, and lets go of it on Esc in an empty box before anything stops", () => {

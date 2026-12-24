@@ -3,7 +3,8 @@ import { useRef, useState } from "react";
 import { Segmented } from "@liner/components/segmented/segmented";
 import { toast } from "@liner/components/toast/toast";
 import { I } from "../icons";
-import type { Look } from "../look";
+import { canvasOf, type Canvas } from "../canvas";
+import { sideOf, type Look } from "../look";
 import { current, fromVSCode, readThemes, saveThemes, type Theme } from "../themes";
 import { Badge, takeFocus, Unfold, UnfoldRows } from "../ui";
 import { Row as Field, Section as Group } from "./parts";
@@ -16,9 +17,11 @@ export function Themes({ look, set }: { look: Look; set: (p: Partial<Look>) => v
   const file = useRef<HTMLInputElement>(null);
   const keep = (next: Theme[]) => (saveThemes(next), setList(next));
   // While one of your themes is on, the page's colours are its: Liner's chip names its own axes so it shows what Use gives.
-  // Your own accent is already on the page, over the theme's, so the chip takes it from there.
-  const dark = look.theme === "dark" || (look.theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
-  const liner = look.custom ? { theme: dark ? "dark" : "light", accent: look.accent === "own" ? (look.accentColor ? undefined : "blue") : look.accent } : undefined;
+  // Your own accent is already on the page, over the theme's, so the chip takes it from there. The canvas is the page's alone, so
+  // one that isn't the first is handed over as colours.
+  const side = sideOf(look);
+  const canvas = canvasOf(look, side);
+  const liner = look.custom ? { theme: side, canvas: canvas.id === "grey" ? undefined : canvas, accent: look.accent === "own" ? (look.accentColor ? undefined : "blue") : look.accent } : undefined;
   const take = (text: string, name?: string) => {
     const r = fromVSCode(text, name);
     if (!r.theme) return void toast.error(r.error ?? "That theme didn't read.");
@@ -26,7 +29,7 @@ export function Themes({ look, set }: { look: Look; set: (p: Partial<Look>) => v
     set({ custom: r.theme.id });
     setPasting(false);
     setPasted("");
-    toast.success(`Using ${r.theme.name}`, { description: `A ${r.theme.base} theme from VS Code` });
+    toast.success(`Using ${r.theme.name}`, { description: r.theme.base === "dark" ? "A dark theme from VS Code" : "A light theme from VS Code" });
   };
   const make = () => {
     const base = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
@@ -139,12 +142,12 @@ export function Themes({ look, set }: { look: Look; set: (p: Partial<Look>) => v
   );
 }
 
-function ThemeRow({ name, note, colors, liner, on, onUse, onEdit, onRemove }: { name: string; note: string; colors: Theme["colors"] | null; liner?: { theme: string; accent?: string }; on: boolean; onUse: () => void; onEdit?: () => void; onRemove?: () => void }) {
+function ThemeRow({ name, note, colors, liner, on, onUse, onEdit, onRemove }: { name: string; note: string; colors: Theme["colors"] | null; liner?: { theme: string; canvas?: Canvas; accent?: string }; on: boolean; onUse: () => void; onEdit?: () => void; onRemove?: () => void }) {
   return (
     <Field
       lead={
-        <span className="lc-th-chip" aria-hidden data-theme={liner?.theme} data-accent={liner?.accent} style={colors ? { background: colors.bg } : undefined}>
-          <span style={colors ? { background: colors.surface, color: colors.ink } : undefined}>Aa</span>
+        <span className="lc-th-chip" aria-hidden data-theme={liner?.theme} data-accent={liner?.accent} style={colors ? { background: colors.bg } : liner?.canvas && { background: liner.canvas.tab }}>
+          <span style={colors ? { background: colors.surface, color: colors.ink } : liner?.canvas && { background: liner.canvas.card }}>Aa</span>
           <i style={colors ? { background: colors.accent } : undefined} />
         </span>
       }

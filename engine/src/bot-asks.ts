@@ -7,7 +7,8 @@
 
   Every message carries the chat it began in (`origin`): the bot the person was writing to, or that woke by itself. The hand-ons
   (GROUP_HOPS_MAX) and the messages between bots (BotTalk, betweenMax) are counted there, so a chain can't start its count
-  again by going through a third bot's chat; only the person's own words in that chat, or their Go on, do. Stop there holds all of it.
+  again by going through a third bot's chat; only the person's own words in that chat do, their Start on a plan there, their Go on, and a
+  run of a routine they set up once the talk before it is over. Stop there holds all of it.
 
   Work a bot starts in a turn of a chain carries the chain too (BotTask.chain), so hearing how it ended starts no count anew. A turn
   the person wrote in is theirs: nothing of it goes to another bot, and the message is asked again.
@@ -40,14 +41,24 @@ const OFF = "the person doesn't let you two write to each other any more";
 const heldWords = (n: number) => `Stopped after ${n} messages between bots. Go on when you're ready.`;
 /** The notice a turn the person stopped leaves (runtime.ts): theirs, not a restart's or a hold's. */
 const YOU_STOPPED = "You stopped this turn.";
+/** Why a message is dropped whose turns the engine went in each time. */
+const CUT_TWICE = "it was cut off twice as Liner Code restarted";
 const stoppedByYou = (items: Item[]) => items.some((x) => x.kind === "notice" && x.text === YOU_STOPPED);
+/** Liner stopped the turn as stuck (bot-stuck.ts), and its card in the chat offers Try again. A card about a piece of work has that session's id. */
+const stuckIn = (items: Item[], chatId: string) => items.some((x) => x.kind === "botstuck" && x.threadId === chatId);
+/** Why a bot waiting further up hears nothing from a turn that got stuck. */
+const STUCK = "made no progress and was stopped";
 /** The person's own words are in the turn: they steered it, or answered in it. */
 const theirs = (items: Item[]) => items.some((x) => x.kind === "user" && x.from === undefined);
 const wrote = (items: Item[]) => items.some((x) => (x.kind === "text" && x.text.trim()) || x.kind === "tool");
+/** Out of plan before it came to its words: nothing is written after its last step. "I'll look at the tests first" isn't the answer of a turn that was cut as it looked. */
+const cutMidway = (end: End, items: Item[]) => end?.status === "limited" && !items.slice(items.findLastIndex((x) => x.kind === "tool") + 1).some((x) => x.kind === "text" && x.text.trim());
 
 /** The longest message one bot writes another. */
 export const MESSAGE_MAX = 2000;
 type End = { turn: number; status: string } | null;
+/** A message its bot isn't answering in this moment: not given yet, or its answer waits for what that bot asked or started. */
+const WAITS = new Set<BotAsk["state"]>(["waiting", "relaying"]);
 /** What a turn of a bot's own chat is part of: how many hand-ons its chain has gone, whose chat it began in, and the ask whose answer waits for what this turn asks. */
 export type Chain = { hop: number; origin: string; parent?: string; woke?: true };
 
@@ -137,7 +148,26 @@ export class BotAsks {
     const between = talk.between + n;
     const holds = between >= this.most && talk.heldBy === undefined;
     this.store.putTalk({ ...talk, between, ...(holds ? { heldBy: "count" as const, most: this.most } : {}) });
-    if (holds) this.line(botId, { id: uid("it"), what: "note", text: heldWords(this.most) });
+    if (holds) this.saysHeld(botId);
+  }
+  /** The count stopped what began in this chat: a line there and one notification, as nothing of it goes on before the person says so. */
+  private saysHeld(botId: string) {
+    this.line(botId, { id: uid("it"), what: "note", text: heldWords(this.most) });
+    const chat = this.chatOf(botId);
+    if (chat) this.store.emit({ type: "notify", threadId: chat.id, kind: "waiting", title: `${this.nameOf(botId)} needs you`, body: heldWords(this.most) });
+  }
+  /** The person pressed Start on a plan here: their word in this chat, so the count starts again as it does with a message of theirs. A hold stays until Go on. */
+  startsAfresh(botId: string) {
+    const talk = this.talkOf(botId);
+    if (talk.heldBy === undefined && talk.between !== 0) this.store.putTalk({ ...talk, between: 0 });
+  }
+  /**
+    A run of a routine the person set up begins in this chat: the count starts again too, or a calm morning's two messages would add up to
+    the most over ten of them. Not while something that began here still goes between bots: a talk that won't end keeps its count.
+  */
+  runBegins(botId: string) {
+    const going = this.direct().some((a) => a.origin === botId && (a.state === "waiting" ? this.lateWhy(a.to) === undefined : askOpen(a) || a.hearing || !a.heard));
+    if (!going) this.startsAfresh(botId);
   }
 
   /** How many messages go between bots before they stop and ask, as the person set it. */
@@ -210,8 +240,8 @@ export class BotAsks {
     const b = this.store.bots.find((x) => x.id === botId);
     if (!chat || !b) return false;
     const goes = (a: BotAsk) => !this.held(a.origin) && (!a.woke || this.bots.wakes.mayTake(b));
-    // Messages sent in one turn are heard together, once all are over; not for one to a bot the person paused, which comes later.
-    const later = (a: BotAsk) => a.state === "waiting" && this.away(a.to);
+    // Messages sent in one turn are heard together, once all are over; not for one to a bot that can't answer now (lateWhy), which comes later.
+    const later = (a: BotAsk) => WAITS.has(a.state) && this.lateWhy(a.to) !== undefined;
     const ready = asks.find((a) => a.from === botId && askOver(a) && !a.heard && madeWith(a, asks).every((x) => askOver(x) || later(x)) && goes(a));
     // An answer whose own hearing failed isn't given again by itself while the chat stands failed, so a failing turn can't loop. One
     // another bot's answer waits on is given once more, and then that one is dropped (heardEnd): a chain never waits on a failure.
@@ -228,14 +258,19 @@ export class BotAsks {
     return asked ? this.answer(botId, chat.id, asked) : false;
   }
 
-  /** Whether a bot can't answer now and won't by itself: the person paused it, or it is gone. */
-  private away(botId: string) {
+  /** Why a bot answers nothing until something else happens, in the words its asker hears: the person paused it (or it is gone), it is out of plan, or it waits for the person's answer. None when it can. */
+  private lateWhy(botId: string): string | undefined {
     const b = this.store.bots.find((x) => x.id === botId);
-    return !b || b.paused === true || b.retired !== undefined;
+    if (!b || b.paused || b.retired !== undefined) return "is paused";
+    const chat = this.chatOf(botId);
+    if (!chat || this.runtime.isRunning(chat.id)) return undefined;
+    if (chat.status === "limited") return `is ${outWords(chat.agent)}`;
+    return chat.status === "waiting" ? "waits for the person's answer to a question of its own" : undefined;
   }
-  /** A bot was paused: those waiting on its answers beside others hear the answers already back (wake). */
-  paused(botId: string) {
-    for (const from of new Set(this.direct().filter((a) => a.to === botId && a.state === "waiting").map((a) => a.from))) this.bots.deliver(from);
+  /** A bot was paused, or its turn ended: if it can answer nothing now, those waiting on it beside others hear the answers already back (wake). */
+  late(botId: string) {
+    if (this.lateWhy(botId) === undefined) return;
+    for (const from of new Set(this.direct().filter((a) => a.to === botId && WAITS.has(a.state)).map((a) => a.from))) this.bots.deliver(from);
   }
 
   /** A turn between bots began for a bot: until `settled`, deliver gives it nothing more. */
@@ -260,13 +295,26 @@ export class BotAsks {
     const key = `${chatId}:${turn}`;
     return this.direct().some((a) => a.turns?.includes(key)) || this.store.botTasks.some((t) => t.hearing === key);
   }
+  /** Whether the words of a turn of a chat were another bot's to read, not the person's: it answered a message, or heard what its own answer to one waited for. */
+  owed(chatId: string, turn: number) {
+    const key = `${chatId}:${turn}`;
+    return this.direct().some((a) => a.turns?.includes(key) && (a.parent !== undefined || this.chatOf(a.to)?.id === chatId));
+  }
   /** Whether something of another bot's waits for a turn of this one. */
   waitsFor(botId: string) {
     return this.direct().some((a) => (a.to === botId && a.state === "waiting") || (a.from === botId && askOver(a) && !a.heard));
   }
-  /** Whether a turn that heard something was cut before it could: stopped, but not by the person, who saw it come. */
+  /** Whether a turn that heard something was cut before it could: stopped, but not in a way that counts as heard (stopHeard). */
   cutShort(chatId: string, end: End) {
-    return end?.status === "stopped" && !stoppedByYou(this.turnOf(chatId, end));
+    return end?.status === "stopped" && !this.stopHeard(chatId, end.turn);
+  }
+  /**
+    Whether a stopped turn counts as having heard what it was given: the person stopped it, who saw it come, or Liner did as it got
+    stuck, whose card has Try again. Given again by itself, a turn that hangs would go on so all night.
+  */
+  stopHeard(chatId: string, turn: number) {
+    const items = this.turnOf(chatId, { turn, status: "stopped" });
+    return stoppedByYou(items) || stuckIn(items, chatId);
   }
 
   private nextTurn(chatId: string) {
@@ -330,7 +378,7 @@ export class BotAsks {
   }
 
   /**
-    The asked bot's turn ended. With words, it is answered. Cut off (a restart, a hold) or out of plan with nothing said, it waits
+    The asked bot's turn ended. With words, it is answered. Cut off (a restart, a hold) or out of plan before it came to them, it waits
     to be asked again; stopped by the person, or failed with nothing said, it is dropped. A turn that wrote to other bots first,
     or started work to answer, only said so: the message is relaying, and its answer is the words of the turn that hears theirs.
   */
@@ -338,11 +386,16 @@ export class BotAsks {
     const a = this.find(askId);
     // Dropped meanwhile (a bot of it was deleted, its edges): its end says nothing more.
     if (!a || a.state !== "asking") return;
-    const back = () => this.store.putBotAsk({ ...a, state: "waiting", tries: Math.max(0, a.tries - 1) });
+    const back = () => {
+      this.store.putBotAsk({ ...a, state: "waiting", tries: Math.max(0, a.tries - 1) });
+      // Out of plan, or with a question open, it answers only later: the asker hears meanwhile what else is back.
+      this.late(a.to);
+    };
     if (!end) return void back();
     const items = this.turnOf(chatId, end);
     const words = lastWords(items);
     if (end.status === "stopped") {
+      if (stuckIn(items, chatId)) return void this.drop(a, `${this.nameOf(a.to)} ${STUCK}`);
       if (stoppedByYou(items)) return void this.drop(a, `the person stopped ${this.nameOf(a.to)}'s turn`);
       return void back();
     }
@@ -350,11 +403,14 @@ export class BotAsks {
     // The person wrote in this turn: its words may be for them, so they go to nobody else, and it is asked again by itself.
     if (theirs(items)) return void back();
     if (this.openFor(a.id)) return void this.store.putBotAsk({ ...a, state: "relaying" });
+    // Out of plan after a step but before its answer (bots often look at their status or memory first): nothing it wrote was meant for the asker.
+    if (cutMidway(end, items)) return void back();
     if (end.status === "error" && !words) return void this.drop(a, `${this.nameOf(a.to)} couldn't answer: its turn failed`);
     // A turn that ended with no words at all is asked once more (not counted as a cut), and a second one drops it.
-    if (!words && end.status !== "limited") {
+    if (!words) {
       if (a.turns?.includes(ASKED_AGAIN)) return void this.drop(a, `${this.nameOf(a.to)} gave no answer`);
       this.store.putBotAsk({ ...a, state: "waiting", tries: Math.max(0, a.tries - 1), turns: [...(a.turns ?? []), ASKED_AGAIN] });
+      this.late(a.to);
       return void this.bots.deliver(a.to);
     }
     this.settle(a.id, words);
@@ -388,7 +444,7 @@ export class BotAsks {
     const owes = this.owes(a.parent, list.length);
     const o = { lead: true, ...(owes ? { owes } : {}) };
     return this.runtime.wakeBot(chatId, {
-      prompt: list.length === 1 && !later.length ? answerPrompt(a, { ...o, to: this.nameOf(a.to) }) : answersPrompt(list.map((x) => ({ ask: x, to: this.nameOf(x.to) })), { ...o, later: later.map((x) => ({ ask: x, to: this.nameOf(x.to) })) }),
+      prompt: list.length === 1 && !later.length ? answerPrompt(a, { ...o, to: this.nameOf(a.to) }) : answersPrompt(list.map((x) => ({ ask: x, to: this.nameOf(x.to) })), { ...o, later: later.map((x) => ({ ask: x, to: this.nameOf(x.to), why: this.lateWhy(x.to) })) }),
       from: { kind: "wake", botId, why: "answer", askId: a.id },
       begins: () => {
         for (const x of list) {
@@ -410,7 +466,7 @@ export class BotAsks {
 
   /**
     The asker's turn that heard an answer ended. Cut off, failed or out of plan with nothing said, it heard nothing and is given
-    it again; stopped by the person, it isn't: they saw it come. When it was asked for another bot's message whose answer waits,
+    it again; stopped by the person or as stuck, it isn't (stopHeard). When it was asked for another bot's message whose answer waits,
     these words are that answer once nothing else for it is out.
   */
   private heardEnd(askIds: string[], chatId: string, end: End) {
@@ -418,8 +474,8 @@ export class BotAsks {
     if (!list.length) return;
     const a = list[0];
     const items = this.turnOf(chatId, end);
-    const yours = end?.status === "stopped" && stoppedByYou(items);
-    if (!yours && this.nothingOf(end, items, a.parent)) {
+    const stopped = end?.status === "stopped" && this.stopHeard(chatId, end.turn);
+    if (!stopped && this.nothingOf(end, items, a.parent)) {
       const fails = (a.fails ?? 0) + (end?.status === "error" ? 1 : 0);
       if (fails >= 2 && a.parent) {
         for (const x of list) this.store.putBotAsk({ ...x, heard: true, fails });
@@ -432,13 +488,13 @@ export class BotAsks {
       return;
     }
     for (const x of list) this.store.putBotAsk({ ...x, heard: true });
-    this.passOn(a.parent, yours ? undefined : lastWords(items));
+    this.passOn(a.parent, stopped ? undefined : lastWords(items), stopped && stuckIn(items, chatId) ? STUCK : undefined);
   }
 
-  /** Whether nothing came of a turn that heard something: cut, failed or out of plan with nothing said, or the person's words are in it while its own were owed to another bot. */
+  /** Whether nothing came of a turn that heard something: cut, failed or out of plan with nothing said; or, while its words were owed to another bot, out of plan before it came to them, or with the person's own in it. */
   private nothingOf(end: End, items: Item[], parent: string | undefined) {
     if (!end || end.status === "stopped" || ((end.status === "error" || end.status === "limited") && !wrote(items))) return true;
-    return theirs(items) && this.store.botAsks.some((x) => x.id === parent && x.state === "relaying");
+    return (theirs(items) || cutMidway(end, items)) && this.store.botAsks.some((x) => x.id === parent && x.state === "relaying");
   }
 
   /** A turn that heard what an answer waited for ended with `words` (none: the person stopped it): they are the answer once nothing else for it is out. */
@@ -474,8 +530,8 @@ export class BotAsks {
     const { working: _w, ...rest } = a;
     this.store.putBotAsk(rest);
     const items = this.turnOf(chatId, end);
-    const yours = end?.status === "stopped" && stoppedByYou(items);
-    if (!yours && this.nothingOf(end, items, askId)) {
+    const stopped = end?.status === "stopped" && this.stopHeard(chatId, end.turn);
+    if (!stopped && this.nothingOf(end, items, askId)) {
       const fails = (a.fails ?? 0) + (end?.status === "error" ? 1 : 0);
       if (fails < 2) {
         if (fails) this.store.putBotAsk({ ...this.find(askId)!, fails });
@@ -484,7 +540,7 @@ export class BotAsks {
       this.passOn(askId, undefined, "couldn't answer: its turns failed");
       return false;
     }
-    this.passOn(askId, yours ? undefined : lastWords(items));
+    this.passOn(askId, stopped ? undefined : lastWords(items), stopped && stuckIn(items, chatId) ? STUCK : undefined);
     return false;
   }
 
@@ -575,7 +631,7 @@ export class BotAsks {
     // Past the most with nothing on its way, as when the person set it lower meanwhile: it holds now, so Go on is there to press.
     if (!out && talk.heldBy === undefined && talk.between >= this.most) {
       this.store.putTalk({ ...talk, heldBy: "count", most: this.most });
-      this.line(chain.origin, { id: uid("it"), what: "note", text: heldWords(this.most) });
+      this.saysHeld(chain.origin);
     }
     if ((talk.heldBy === "count" ? 0 : talk.between) + out >= this.most) return fail(`${this.most} messages at most go between bots before the person says go on, and that many are sent or waiting, so this wasn't sent. End your turn.`);
     const a: BotAsk = { id: uid("ask"), origin: chain.origin, ...(chain.woke ? { woke: true as const } : {}), from, to: b.id, text: words, hop, state: "waiting", tries: 0, ...(chain.parent ? { parent: chain.parent } : {}), turns: [`${ASKED_IN}${chat.id}:${this.store.thread(chat.id).turns}`], createdAt: Date.now() };
@@ -631,26 +687,58 @@ export class BotAsks {
       if (this.runtime.isRunning(at)) continue;
       const { hearing: _h, ...rest } = task;
       this.store.putTask(rest);
+      // Stopped as stuck (or by the person) just before the engine went: heard, as it would have been.
+      if (this.stopHeard(at, Number(task.hearing!.slice(at.length + 1)))) continue;
+      // Nor again where the engine went each time it was: that would go on without end.
+      if (this.store.threads.some((t) => t.id === at) && this.bots.diesIn(at)) continue;
       const r = this.store.threads.some((t) => t.id === at) ? this.store.timeline(at).find((x) => x.kind === "result" && x.taskId === task.id) : undefined;
       if (r?.kind !== "result" || !r.heard) continue;
-      const { heard: _r, ...back } = r;
+      const { heard: _r, heardIn: _i, ...back } = r;
       this.store.putItem(at, back);
     }
   }
 
   /** As the engine starts, before what waits is given: a message whose turn the stop cut is asked once more, or dropped at its second cut, and what was being heard is given again. */
   engineStarted() {
+    // Nothing is given before every mark is read (bots.ts start gives it all after): a turn begun meanwhile would count as the one
+    // that was cut in that chat, and what that one was for would wait for good.
+    this.starting = true;
     const going = (a: BotAsk) => {
       const key = a.turns?.at(-1);
       return key !== undefined && this.runtime.isRunning(key.slice(0, key.lastIndexOf(":")));
     };
     // A bot that lives on another computer is that computer's to carry on.
     const away = (a: BotAsk) => this.store.bots.some((b) => b.lives && (b.id === a.from || b.id === a.to));
+    // The chats whose cut turn is given again here, read before its marks go.
+    const cut = new Set(this.store.botTasks.flatMap((t) => (t.hearing ? [t.hearing.slice(0, t.hearing.lastIndexOf(":"))] : [])));
     this.hearAgain();
     for (const a of this.direct()) {
       if (away(a) || going(a)) continue;
+      if (a.state === "asking" || a.hearing || a.working) {
+        const key = a.turns?.at(-1) ?? "";
+        const chatId = key.slice(0, key.lastIndexOf(":"));
+        const turn = Number(key.slice(chatId.length + 1));
+        cut.add(chatId);
+        // Stopped in a way that counts as heard, and the engine went before that turn's end was seen: it ends as it would have.
+        if (this.stopHeard(chatId, turn)) {
+          const end = { turn, status: "stopped" };
+          if (a.state === "asking") this.answered(a.id, chatId, end);
+          else if (a.hearing) this.heardEnd([a.id], chatId, end);
+          else this.workHeardEnd(a.id, chatId, end);
+          continue;
+        }
+      }
+      // Heard again and again, each time as the engine went: it counts as heard now, and a bot that waits for these words hears why they don't come.
+      const heardIn = a.turns?.at(-1)?.replace(/:\d+$/, "");
+      if ((a.hearing || a.working) && this.store.threads.some((t) => t.id === heardIn) && this.bots.diesIn(heardIn!)) {
+        const { hearing: _w, working: _k, ...rest } = a;
+        this.store.putBotAsk(a.hearing ? { ...rest, heard: true } : rest);
+        const owed = a.working ? this.find(a.id) : a.parent ? this.find(a.parent) : undefined;
+        if (owed?.state === "relaying") this.drop(owed, CUT_TWICE);
+        continue;
+      }
       if (a.state === "asking") {
-        if (a.tries >= 2) this.drop(a, "it was cut off twice as Liner Code restarted");
+        if (a.tries >= 2) this.drop(a, CUT_TWICE);
         else this.store.putBotAsk({ ...a, state: "waiting" });
       } else if (a.hearing) {
         const { hearing: _w, heard: _h, ...rest } = a;
@@ -663,11 +751,26 @@ export class BotAsks {
         for (const task of this.store.botTasks.filter((t) => t.askId === a.id && ended(t.state))) {
           const r = chat && this.store.timeline(chat.id).find((x) => x.kind === "result" && x.taskId === task.id);
           if (r?.kind === "result" && r.heard) {
-            const { heard: _h, ...back } = r;
+            const { heard: _h, heardIn: _i, ...back } = r;
             this.store.putItem(chat!.id, back);
           }
         }
       } else if (a.state === "relaying" && !this.openFor(a.id)) this.store.putBotAsk({ ...a, state: "waiting" });
     }
+    this.starting = false;
+    // Last, as a chat at work counts as going on above.
+    for (const id of cut) this.freesQueue(id);
+  }
+  /** While engineStarted reads what the stop cut (bots.ts deliver). */
+  starting = false;
+  /**
+    What the person wrote in a bot's chat while a turn there went, which the restart cut and which is given again, goes first: that
+    turn doesn't carry on, so nothing else would let the message go, and nothing reaches a chat with one waiting. Not where cut work
+    stays where it stopped (Settings), nor for a bot that is paused or lives elsewhere.
+  */
+  freesQueue(chatId: string) {
+    const b = this.store.bots.find((x) => x.threadId === chatId);
+    if (this.store.settings.continueAfterRestart === false || !b || b.retired || b.paused || b.lives || this.bots.holdsBot(b.id)) return;
+    this.runtime.releaseQueue?.(chatId);
   }
 }

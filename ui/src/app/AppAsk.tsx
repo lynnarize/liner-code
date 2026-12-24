@@ -14,6 +14,7 @@ import { rpc } from "./engine";
 import { useMcpCards } from "./mcp-cards";
 import { ModelMark } from "./icons";
 import { ago, markOf } from "./model";
+import { projectSaid } from "./no-project";
 import { NamedSwitch } from "./ui";
 import { AppLogo } from "./settings/LinerMcp";
 import { useFreshPress } from "./fresh-press";
@@ -103,7 +104,7 @@ function AskCard({ a }: { a: McpAsk }) {
           {a.project && (
             <>
               <dt>Project</dt>
-              <dd>{a.project}</dd>
+              <dd>{projectSaid(a.project)}</dd>
             </>
           )}
           {a.runsOn && (

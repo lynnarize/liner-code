@@ -8,6 +8,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { ScmTool, ScmTokenId, Settings } from "@contracts";
 import { hostOn, scmKey, scmSettings, trackerOn } from "@contracts";
+import { tr } from "../lang.ts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge, keyRefused } from "../bridge";
 import { rpc, useEngine } from "../engine";
@@ -33,8 +34,13 @@ function Hint({ text }: { text?: string }) {
   );
 }
 
-/** What a host's line says: how to get it, without the "Not found." its tag at the row's end already says. */
-const said = (t?: ScmTool) => (t && !t.found ? t.how?.replace(/^Not found\.\s*/, "") : t?.how);
+/** What a line about a tool that isn't here starts with, which its tag at the row's end says too. */
+const NOT_FOUND = "Not found.";
+/** What a host's line says: how to get it, without that. */
+const said = (t?: ScmTool) => {
+  const how = tr(t?.how);
+  return t && !t.found && how?.startsWith(NOT_FOUND) ? how.slice(NOT_FOUND.length).trimStart() : how;
+};
 
 /**
   A host's switch, or, once the look finds it isn't on this Mac, a quiet "Not found" where the switch was: a switch that

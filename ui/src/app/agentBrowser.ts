@@ -9,10 +9,18 @@
 import { useSyncExternalStore } from "react";
 import type { AgentBrowserOp } from "@contracts";
 import { bridge, isNative } from "./bridge";
-import { getState, onStream, rpc } from "./engine";
+import { getState, onStream, rpc, saidBy } from "./engine";
 import { letGo } from "./hidden-browsers";
 import { NO_BROWSER, noPagesWords, PLACE } from "./place.ts";
 
+/** What a Browser says no with to an agent and to you alike (an address either of you opens): `told` is what the agent hears, in English whatever the window speaks. */
+export class Refused extends Error {
+  readonly told: string;
+  constructor(told: string, shown: string) {
+    super(shown);
+    this.told = told;
+  }
+}
 type Handler = (op: AgentBrowserOp, args: Record<string, unknown>) => Promise<unknown>;
 /** Each session's Browsers that can answer, the newest last: the one on screen over the hidden one. */
 const handlers = new Map<string, Handler[]>();
@@ -120,8 +128,8 @@ export function startAgentBrowser() {
     // so the app's own answer wins when both are open.
     if (e.op === "shot") {
       const { url, width, height } = e.args as { url: string; width: number; height: number };
-      const said = isNative() ? bridge.shotPage(url, width, height) : Promise.reject(new Error("Pictures of designs need the Liner Code app; this window isn't open in Liner Code."));
-      void said.then(
+      if (!isNative()) return void rpc("agent.browser.reply", { id: e.id, ok: false, error: "Pictures of designs need the Liner Code app; this window isn't open in Liner Code." }).catch(() => {});
+      void bridge.shotPage(url, width, height).then(
         (value) => rpc("agent.browser.reply", { id: e.id, ok: true, value }),
         (err) => rpc("agent.browser.reply", { id: e.id, ok: false, error: err instanceof Error ? err.message : String(err) }),
       ).catch(() => {});
@@ -136,7 +144,7 @@ export function startAgentBrowser() {
         const value = await h(e.op, args);
         await rpc("agent.browser.reply", { id: e.id, ok: true, value: value && typeof value === "object" ? { ...value, by: WINDOW } : value });
       } catch (err) {
-        await rpc("agent.browser.reply", { id: e.id, ok: false, error: err instanceof Error ? err.message : String(err) }).catch(() => {});
+        await rpc("agent.browser.reply", { id: e.id, ok: false, error: err instanceof Refused ? err.told : saidBy(err) }).catch(() => {});
       }
     })();
   });

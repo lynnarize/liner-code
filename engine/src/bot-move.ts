@@ -28,9 +28,10 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Bot, BotAsk, BotGroup, BotPlan, BotRoutine, BotTask, Item, MoveBundle, MoveParts, MovePlan, MoveProject, Project, ProviderInfo, Thread, WakeRun } from "../../contracts/src/index.ts";
 import { emptyUsage, ENDPOINT_TOOL, GROUP_BOTS_MAX, isEndpoint, isOwnProject, membersOf, MOVE_BUNDLE_MAX, MOVE_RUNS_DAYS, planWord, rowKey, SERVER_PROJECTS, splitModel, toolWord } from "../../contracts/src/index.ts";
-import { botHome, putRawBotMemory, rawBotMemory } from "./bot-memory.ts";
+import { botDir, botHome, putRawBotMemory, rawBotMemory } from "./bot-memory.ts";
 import { checkWhen, engineZone, nextAt } from "./bot-wakes.ts";
 import { livesWords } from "./bot-words.ts";
+import { Apps } from "./apps-composio/service.ts";
 import type { Bots, BotsRuntime } from "./bots.ts";
 import { run } from "./exec.ts";
 import { cloneUrlProblem, defaultBranchOf, originOf, repoKey } from "./land.ts";
@@ -171,12 +172,35 @@ export class BotMove {
     // Each check's command, for the Move pop-up: it comes in switched off on the other side, and the person sees what it would run.
     const checks = this.store.botRoutines.filter((r) => botIds.includes(r.botId) && r.when.kind === "check").map((r) => ({ id: r.id, title: r.title, command: r.when.kind === "check" ? r.when.command : [] }));
     const why = (p.server === true ? this.noTool(bots) : undefined) ?? this.refusal(bots, groups, projects);
-    return { botIds, groupIds, bots: bots.map((b) => ({ id: b.id, name: b.name, face: b.face })), groups: groups.map((g) => ({ id: g.id, name: g.name })), projects, waits, routines, checks, sessions, ...(botIds.some((id) => this.bots.kit.has(id)) ? { kit: true as const } : {}), ...(p.parts === true ? { parts: bots.map((b) => this.parts(b)) } : {}), can: !why, ...(why ? { why } : {}) };
+    const stays = this.stays(bots);
+    return { botIds, groupIds, bots: bots.map((b) => ({ id: b.id, name: b.name, face: b.face })), groups: groups.map((g) => ({ id: g.id, name: g.name })), projects, waits, routines, checks, sessions, ...(botIds.some((id) => this.bots.kit.has(id)) ? { kit: true as const } : {}), ...(stays ? { stays } : {}), ...(p.parts === true ? { parts: bots.map((b) => this.parts(b)) } : {}), can: !why, ...(why ? { why } : {}) };
   }
 
-  /** A server has Claude Code and Codex, signed in there by the person; OpenCode and API endpoints are set up on this computer alone, so a bot that thinks with one could say nothing there. */
+  /** What these bots use that a move leaves on this computer, by name (bundle says why): the Telegram bots they answer customers through, their apps, and the add-ons their work gets. */
+  private stays(bots: Bot[]): MovePlan["stays"] {
+    const telegram = bots.filter((b) => b.telegram).map((b) => b.name);
+    // Not one that is only a name here, from another computer it lived on before.
+    const apps = [...new Set(bots.flatMap((b) => (this.bots.apps.packed(b.id) ?? []).filter((a) => !b.appsHad?.some((h) => h.slug === a.slug)).map((a) => a.name)))];
+    const addons = this.runtime.addons;
+    // The ones with tools to give, as the bot's own settings list them, but for those switched off for it.
+    const on = (addons && !addons.off ? addons.list() : []).filter((a) => a.enabled && !a.removed && (a.kind === "connection" ? !a.dsh || Boolean(a.dsh.tools?.length) : Boolean(a.panel?.dsh?.host && a.panel.dsh.tools?.length)));
+    const connections = on.filter((a) => bots.some((b) => !b.connectionsOff?.includes(a.id))).map((a) => a.name);
+    return telegram.length || apps.length || connections.length ? { ...(telegram.length ? { telegram } : {}), ...(apps.length ? { apps } : {}), ...(connections.length ? { connections } : {}) } : undefined;
+  }
+
+  /**
+    A server has Claude Code and Codex, signed in there by the person; OpenCode, API endpoints and any second account of a tool are set
+    up on this computer alone, so a bot that thinks with one could say nothing there. Whether the server has its tool is asked of the
+    server (servers.ts planMove).
+  */
   private noTool(bots: Bot[]): string | undefined {
-    const b = bots.find((x) => /^@opencode\b/.test(x.agent) || isEndpoint(splitModel(x.agent.replace(/^@/, "")).provider));
+    const on = (x: Bot) => splitModel(x.agent.replace(/^@/, "")).provider;
+    const second = bots.find((x) => x.agent.startsWith("@") && on(x).includes(".") && !isEndpoint(on(x)) && !/^@opencode\b/.test(x.agent));
+    if (second) {
+      const account = this.store.settings.accounts?.find((a) => `${a.provider}.${a.id}` === on(second))?.label;
+      return `${second.name} thinks with ${account ? `your ${account} account` : "a second account of yours"}, which is only on this Mac. Give it a model of Claude Code or Codex without an account's name first, then move it.`;
+    }
+    const b = bots.find((x) => /^@opencode\b/.test(x.agent) || isEndpoint(on(x)));
     return b && `${b.name} thinks with ${toolWord(b, this.store.settings.endpoints?.map((e) => ({ id: `${ENDPOINT_TOOL[e.protocol]}.${e.id}`, label: e.label })) as ProviderInfo[] | undefined)}, and a server has only Claude Code and Codex. Give it a model of one of those first, then move it.`;
   }
 
@@ -200,6 +224,8 @@ export class BotMove {
       if (out) return `${b.name}'s chat waits for its ${planWord(out.agent) ? "plan to reset" : "model's limit to pass"}. Move it once that has passed.`;
       if (threads.some((t) => t.queue?.length)) return `${b.name}'s chat has messages waiting to go. Let them go or take them out, then move it.`;
     }
+    const sending = bots.find((b) => this.bots.apps.busy(b.id));
+    if (sending) return `Something ${sending.name} does in one of your apps is on its way. Wait a moment, then move it.`;
     // The bundle goes in one call, whose body the other engine takes up to its limit.
     let size = 0;
     for (const t of this.store.threads.filter((x) => x.bot !== undefined && botIds.includes(x.bot) && (x.room === undefined || groupIds.includes(x.room)) && (x.seat === undefined || groupIds.includes(x.seat)))) size += Buffer.byteLength(JSON.stringify(this.store.timeline(t.id)));
@@ -324,8 +350,10 @@ export class BotMove {
   private async bundle(moveId: string, botIds: string[]): Promise<MoveBundle> {
     const self = this.self();
     // Hidden and pinned are this computer's own list's (bot-folders.ts): neither goes along.
-    // Its customers on Telegram stay with this computer: the token, who the owner is and their chats. It offers to connect again there.
-    const bots = botIds.map((id) => this.store.bot(id)).map(({ lives: _l, hidden: _h, telegram, customersWait: _w, customersWriting: _g, customersOpen: _o, customersLate: _t, customersAt: _c, ...b }) => ({ ...b, ...(telegram ? { telegramAsk: true as const } : {}) }) as Bot);
+    // Its customers on Telegram stay with this computer: the token, who the owner is and their chats. It offers to connect again there,
+    // and goes on with them when it comes back (adopt).
+    // So does the account that opens its apps: which ones it may use goes along by name.
+    const bots = botIds.map((id) => this.store.bot(id)).map(({ lives: _l, hidden: _h, telegram, customersWait: _w, customersWriting: _g, customersOpen: _o, customersLate: _t, customersAt: _c, appAsk: _p, appsHad: _i, ...b }) => ({ ...b, ...(telegram ? { telegramAsk: true as const } : {}), ...((apps) => (apps ? { appsHad: apps } : {}))(this.bots.apps.packed(b.id)) }) as Bot);
     const { groupIds } = this.closure(botIds[0]);
     const groups = this.store.botGroups.filter((g) => groupIds.includes(g.id));
     const homes = this.store.projects.filter((x) => bots.some((b) => b.projectId === x.id));
@@ -333,7 +361,7 @@ export class BotMove {
     for (const t of this.store.threads) if (t.seat !== undefined && groupIds.includes(t.seat) && t.bot !== undefined && botIds.includes(t.bot)) threadIds.add(t.id);
     const threads = this.store.threads.filter((t) => threadIds.has(t.id)).map(({ pinned: _p, ...t }) => t as Thread);
     const items: Record<string, Item[]> = {};
-    for (const t of threads) items[t.id] = this.store.timeline(t.id).filter((x) => !CUSTOMERS.has(x.kind));
+    for (const t of threads) items[t.id] = this.store.timeline(t.id).filter((x) => !CUSTOMERS.has(x.kind)).map(Apps.movable);
     const memory: Record<string, unknown> = {};
     for (const b of bots) {
       const m = rawBotMemory(this.store.home, b.id);
@@ -400,6 +428,20 @@ export class BotMove {
     for (const r of b.routines) if (r.projectId && !this.store.projects.some((x) => x.id === mapped(r.projectId))) throw new Error(`The project of “${r.title}” isn't ready on ${self.name} yet.`);
     const botIds = b.bots.map((x) => x.id);
     const groupIds = b.groups.map((x) => x.id);
+    // What they bring goes on this disk before anything here says they came: with no room for it the move ends here, and they stay whole
+    // where they are. Its skills and files are each checked as its page would check them here. A bundle that says nothing of them comes
+    // from an engine too old to have taken them: the ones its frozen copy still holds here stay. What did fit goes again when the rest
+    // doesn't: nobody would know it is here, in the room there is so little of.
+    const fresh = botIds.map((id) => botDir(this.store.home, id)).filter((dir) => !existsSync(dir));
+    try {
+      if (b.kit !== undefined) for (const bot of b.bots) this.bots.kit.unpack(bot.id, b.kit[bot.id]);
+      for (const bot of b.bots) if (b.memory?.[bot.id] !== undefined) putRawBotMemory(this.store.home, bot.id, b.memory[bot.id]);
+    } catch (e) {
+      for (const dir of fresh) rmSync(dir, { recursive: true, force: true });
+      const { code } = e as NodeJS.ErrnoException;
+      const one = b.bots.length === 1;
+      throw code === "ENOSPC" || code === "EDQUOT" ? new Error(`There isn't enough room on ${self.name} for the files of ${b.bots.map((x) => x.name).join(", ")}, so ${one ? "it stays" : "they stay"} on ${from.name}.`) : e;
+    }
     // Their homes, in this engine's own folder.
     for (const home of b.homes) {
       const bot = b.bots.find((x) => x.projectId === home.id);
@@ -408,16 +450,12 @@ export class BotMove {
       mkdirSync(path, { recursive: true });
       this.store.putProject({ ...home, path, kind: "bot", git: false });
     }
-    for (const bot of b.bots) if (b.memory?.[bot.id] !== undefined) putRawBotMemory(this.store.home, bot.id, b.memory[bot.id]);
-    // Its skills and files, each checked as its page would check them here. A bundle that says nothing of them comes from an engine
-    // too old to have taken them: the ones its frozen copy still holds here stay.
-    if (b.kit !== undefined) for (const bot of b.bots) this.bots.kit.unpack(bot.id, b.kit[bot.id]);
     // Their chats, group chats and seats, as timelines. Nothing of the other computer's tool is resumed: the next turn opens fresh
     // with the conversation so far.
     // Only what a bot's chat is made with goes on (bots.ts, bot-groups.ts): no worktree, grant, queue, limit, remote or access of
     // the other side's, so a chat here reads its own home and nothing more, and no turn of it waits to carry on.
     for (const t of b.threads) {
-      const list = (Array.isArray(b.items[t.id]) ? b.items[t.id] : []).filter((x) => !CUSTOMERS.has(x?.kind));
+      const list = (Array.isArray(b.items[t.id]) ? b.items[t.id] : []).filter((x) => !CUSTOMERS.has(x?.kind)).map((x) => (x ? Apps.movable(x) : x));
       this.store.putTimeline(t.id, list);
       const asking = list.some((x) => x.kind === "question" && x.state === "asking");
       const keep = (k: keyof Thread) => (t[k] !== undefined ? { [k]: t[k] } : {});
@@ -469,14 +507,20 @@ export class BotMove {
     const was = Object.fromEntries(botIds.flatMap((id) => ((h) => (h ? [[id, h.lives?.state === "arriving" ? 0 : (h.epoch ?? 0)]] : []))(this.store.bots.find((x) => x.id === id && !x.retired))));
     // The bots last, arriving, each a version on (its chats' next turns open fresh, runtime.ts botFresh) and a number on.
     for (const bot of b.bots) {
-      const { lives: _l, hidden: _h, telegram: _t, customersWait: _w, customersWriting: _g, customersOpen: _o, customersLate: _e, customersAt: _c, ...rest } = bot;
+      const { lives: _l, hidden: _h, telegram: _t, customersWait: _w, customersWriting: _g, customersOpen: _o, customersLate: _e, customersAt: _c, appAsk: _p, appsHad, ...rest } = bot;
       const was = this.store.bots.find((x) => x.id === bot.id);
       const hidden = was?.hidden;
       const folders = this.foldersHere(bot.folders, was, map);
-      this.store.putBot({ ...rest, folders, ...(hidden ? { hidden } : {}), lives: { on: from.id, name: from.name, state: "arriving", moveId, at: now }, version: (bot.version ?? 1) + 1, epoch: (bot.epoch ?? 0) + 1, updatedAt: now } as Bot);
+      // The apps it could use there are only names here: who may use one on this computer is what the person said on it.
+      const had = this.bots.apps.arrived(bot.id, appsHad);
+      // It answered customers on Telegram from this computer before it left: that connection goes on, by this computer's own record and
+      // never the bundle's word. In this same save: a record without it, even for a moment, lets the token go (telegram.ts follow).
+      const telegram = was && !was.retired ? was.telegram : undefined;
+      if (telegram) delete rest.telegramAsk;
+      this.store.putBot({ ...rest, folders, ...(telegram ? { telegram } : {}), ...(had ? { appsHad: had } : {}), ...(hidden ? { hidden } : {}), lives: { on: from.id, name: from.name, state: "arriving", moveId, at: now }, version: (bot.version ?? 1) + 1, epoch: (bot.epoch ?? 0) + 1, updatedAt: now } as Bot);
     }
-    // One main bot here: the one that comes is main only while there is none.
-    for (const id of botIds) this.bots.main.arrived(id);
+    // One main bot here: the one that comes is main only while there is none. What was kept here of its cards about apps is over.
+    for (const id of botIds) (this.bots.main.arrived(id), this.bots.apps.forget(id));
     this.store.putMove({ id: moveId, side: "in", botIds, groupIds, other: from, at: now, ...(Object.keys(was).length ? { was } : {}) });
     return { adopted: botIds };
   }
@@ -640,6 +684,7 @@ export class BotMove {
     for (const b of held) {
       if (b.lives!.state !== "gone") this.store.putBot({ ...b, lives: { ...b.lives!, state: "gone" } });
       for (const w of this.store.botWaits.filter((x) => x.botId === b.id && x.state === "waiting")) this.bots.wakes.dropWaitOf(w.id);
+      this.bots.apps.forget(b.id);
     }
     this.store.flush();
     return null;

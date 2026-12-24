@@ -109,7 +109,8 @@
 }
 
 /* ---------- Your prompts, at the thread's left edge ----------
-   One tick a prompt, spread 9px apart and squeezed to fit when there are many, centred on what
+   One tick a prompt, spread 9px apart and squeezed to fit when there are many, neighbours sharing one
+   once they would run together (prompt-at.ts), centred on what
    you can see of the conversation like the Rail on the right. The one you're reading under is
    darker; the one you point at grows, its neighbours a little. */
 .lc-pmap {
@@ -165,7 +166,7 @@
 .lc-pmap-tip {
   position: absolute;
   z-index: 1;
-  top: calc((var(--i) + 0.5) / var(--n) * 100%);
+  top: calc((var(--i) + 0.5) / var(--ticks) * 100%);
   left: 30px;
   display: grid;
   gap: 2px;

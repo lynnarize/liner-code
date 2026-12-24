@@ -5,6 +5,7 @@
 */
 import type { SecurityFinding } from "@contracts";
 import { tilde } from "../os";
+import { locale } from "../lang.ts";
 
 const DAY = 86400000;
 const midnight = (at: number) => new Date(new Date(at).toDateString()).getTime();
@@ -12,7 +13,7 @@ const midnight = (at: number) => new Date(new Date(at).toDateString()).getTime()
 const daysBack = (at: number, now: number) => Math.round((midnight(now) - midnight(at)) / DAY);
 
 /** "25 Oct". */
-export const dateOf = (at: number) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+export const dateOf = (at: number) => new Date(at).toLocaleDateString(locale("en-GB"), { day: "numeric", month: "short" });
 
 /** "just now", "a minute ago", "5 minutes ago", "2 hours ago", "yesterday", "3 days ago", then "25 Oct". */
 export function when(at: number, now = Date.now()) {

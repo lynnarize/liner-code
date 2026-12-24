@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { WRITER_CANCELLED, type Thread } from "@contracts";
 import { changeKey, HELD_KEY } from "./commit-held.ts";
 import { toast } from "@liner/components/toast/toast";
-import { isCheckpoint, rpc, useEngine, useItemsWhere } from "./engine";
+import { isCheckpoint, rpc, saidBy, useEngine, useItemsWhere } from "./engine";
 import { checkpointsOf, modelLabel, plural } from "./model";
 import { StateMark } from "./icons";
 import { ship } from "./Ship";
@@ -108,7 +108,7 @@ export function CommitForm({ thread, files, onDone, then = "commit" }: { thread:
         out.current = null;
         setWriting(false);
         // Stopped (the card closed, or a newer ask took its place): nothing went wrong.
-        if (e instanceof Error && e.message === WRITER_CANCELLED) return;
+        if (saidBy(e) === WRITER_CANCELLED) return;
         toast.error(e instanceof Error ? e.message : String(e));
       });
   };

@@ -26,6 +26,7 @@ import { agentOf, bucketOf, designWhere, markOf, modelLabel, money, plural, sinc
 import { ContextMenu, Held, Num, PanelHead, Pop, Row, Sep, SubMenu, usePresence } from "./ui";
 import { Empty } from "./system";
 import { groupValue, markUnread, stopShows, unreadRow } from "./row-menu";
+import { ARCHIVE_LIST } from "./same-words";
 import { snoozeTimes, snoozeWhere } from "./snooze.ts";
 import { MoveToProject } from "./MoveProject";
 import { EDGE as MENU_EDGE, type Box } from "./menu-place";
@@ -58,6 +59,8 @@ import { BotList, GroupList } from "./bots/BotList";
 import { BotFace } from "./bots/Face";
 import { botById } from "./bots/words";
 import { fromGroupSaid, fromWords, groupById } from "./bots/groups";
+import { locale } from "./lang.ts";
+import { andList } from "./list-words";
 
 type SessionsProps = {
   current: string | null;
@@ -640,8 +643,8 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
     return () => window.removeEventListener("keydown", onKey);
   }, [picked.size]);
 
-  /** One change for every picked session, with one Undo that puts each back as it was. */
-  const bulk = async (what: string, patch: Omit<Parameters<typeof rpc<"thread.update">>[1], "id">, note?: string) => {
+  /** One change for every picked session, with one Undo that puts each back as it was. `said` is what is said of them, a whole line: the count stands elsewhere in another language. */
+  const bulk = async (said: (n: string) => string, patch: Omit<Parameters<typeof rpc<"thread.update">>[1], "id">, note?: string) => {
     const ts = pickedThreads;
     if (!ts.length) return;
     acted();
@@ -654,7 +657,7 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
       return;
     }
     if (patch.archived) for (const t of ts) onPutAway?.(t.id);
-    toast(`${what} ${plural(ts.length, "session")}`, { description: note, action: { label: "Undo", onClick: () => void Promise.all(before.map((b) => rpc("thread.update", b))) }, duration: 5000 });
+    toast(said(plural(ts.length, "session")), { description: note, action: { label: "Undo", onClick: () => void Promise.all(before.map((b) => rpc("thread.update", b))) }, duration: 5000 });
   };
 
   const archive = async (t: Thread) => {
@@ -682,7 +685,7 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
     const go = mine.filter((t) => place(t) === "open");
     const busy = mine.filter((t) => place(t) === "working").length;
     const waiting = mine.length - go.length - busy;
-    const stay = [busy ? `${plural(busy, "session")} still working` : "", waiting ? `${busy ? waiting : plural(waiting, "session")} waiting on you` : ""].filter(Boolean).join(" and ");
+    const stay = andList([busy ? `${plural(busy, "session")} still working` : "", waiting ? `${busy ? waiting : plural(waiting, "session")} waiting on you` : ""].filter(Boolean));
     const still = stay ? `${stay} ${busy + waiting === 1 ? "stays" : "stay"} in the list.` : undefined;
     if (!go.length) return void toast(`Nothing to settle in ${name}`, { description: still });
     acted();
@@ -1289,7 +1292,7 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
           )}
           {view === "snoozed" && block("Snoozed", byBucket.snoozed, "snoozed")}
           {view === "settled" && block("Settled", byBucket.settled, "settled")}
-          {view === "archive" && block("Archive", archivedList)}
+          {view === "archive" && block(ARCHIVE_LIST, archivedList)}
           {empty && drawn.push("none") > 0 && empty}
         </div>
       </div>
@@ -1300,7 +1303,7 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
           {/* Let go of or acted on, it fades as it was, with the count it had. */}
           <Held hold={bulkBar.closing}>
           <span className="lc-sb-bulk-n">{pickedThreads.length} picked</span>
-          <button type="button" className="lc-sb-a l-focus" aria-label="Settle them" title="Settle them" onClick={() => void bulk("Settled", { done: true, unread: false, pinned: false })}>
+          <button type="button" className="lc-sb-a l-focus" aria-label="Settle them" title="Settle them" onClick={() => void bulk((n) => `Settled ${n}`, { done: true, unread: false, pinned: false })}>
             <I.settle size={16} />
           </button>
           <button
@@ -1310,12 +1313,12 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
             title="Snooze them for an hour"
             onClick={() => {
               const at = snoozeTimes()[0];
-              void bulk("Snoozed", { snoozedUntil: at.at, wake: null }, `Back at ${at.note}`);
+              void bulk((n) => `Snoozed ${n}`, { snoozedUntil: at.at, wake: null }, `Back at ${at.note}`);
             }}
           >
             <I.snooze size={16} />
           </button>
-          <button type="button" className="lc-sb-a l-focus" aria-label="Archive them" title="Archive them" onClick={() => void bulk("Archived", { archived: true })}>
+          <button type="button" className="lc-sb-a l-focus" aria-label="Archive them" title="Archive them" onClick={() => void bulk((n) => `Archived ${n}`, { archived: true })}>
             <I.box size={16} />
           </button>
           <Pop label="Move them to a group" side="top" align="center" width={230} triggerClass="lc-sb-a" trigger={<I.label size={16} />}>
@@ -1323,13 +1326,13 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
               <div className="lc-sb-menu">
                 <PanelHead>Group</PanelHead>
                 {groups.map((g) => (
-                  <Row key={g.id} title={g.name} onPick={() => (close(), void bulk("Moved", { group: g.id }, `To ${g.name}`))} />
+                  <Row key={g.id} title={g.name} onPick={() => (close(), void bulk((n) => `Moved ${n}`, { group: g.id }, `To ${g.name}`))} />
                 ))}
                 {groups.length === 0 && <p className="lc-quiet lc-pop-note">No groups yet. Make one from a session's right-click menu.</p>}
                 {pickedThreads.some((t) => t.group) && (
                   <>
                     <Sep />
-                    <Row title="Take them out of their group" icon={<I.minus size={16} />} onPick={() => (close(), void bulk("Moved", { group: null }, "Out of their groups"))} />
+                    <Row title="Take them out of their group" icon={<I.minus size={16} />} onPick={() => (close(), void bulk((n) => `Moved ${n}`, { group: null }, "Out of their groups"))} />
                   </>
                 )}
               </div>
@@ -1557,7 +1560,7 @@ function SessionMenu({ t, now, groups, close, beside, act, wake, moveTo, newGrou
 }) {
   const settled = bucketOf(t, now) === "settled";
   const snoozed = Boolean(t.snoozedUntil && t.snoozedUntil > now);
-  const day = (d: Date) => d.toLocaleDateString("en-GB", { weekday: "short" });
+  const day = (d: Date) => d.toLocaleDateString(locale("en-GB"), { weekday: "short" });
   return (
     <div className="lc-sb-menu">
       {!t.archived && (

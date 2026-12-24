@@ -604,6 +604,8 @@ test("While all bots are paused no message, answer or plan's work goes by itself
     const pause = Object.create(was ?? null, { on: { value: true, writable: true }, holds: { value: () => pause.on } }) as { on: boolean };
     Object.defineProperty(e.bots, "pause", { value: pause, configurable: true, writable: true });
     await write(e, cove, "Ask Keel");
+    // Cove's turn is over before anything is let go below, or its message would go in that moment.
+    await until(() => asks(e).length === 1 && idle(e, cove.threadId), "Cove wrote to Keel");
     await make(r, [{ bot: "Keel", title: "A", brief: "Make the change now." }, { bot: "helper", title: "H", brief: "Tidy the readme now." }]);
     await assert.rejects(start(r), /All bots are paused\. Resume them first/);
     pause.on = false;
@@ -645,6 +647,109 @@ test("A turn between bots says it is given again when it is cut, and the person'
     await until(() => Boolean(asks(r.e)[0].heard), "answered");
     assert.deepEqual(words(r.e.store.timeline(r.keel.threadId)).filter((x) => x === "Yes.").length, 1);
   } finally {
+    r.f.restore();
+  }
+});
+
+for (const by of ["Keel", "helper"])
+  test(`Go on pressed right after Stop carries a plan's work on once its stopped turn has ended, for ${by === "helper" ? "the helper's" : "a bot's"} piece`, async () => {
+    let n = 0;
+    const r = await rig(async ({ who, text, sink, signal }) => {
+      // A tool that takes a moment to wind down.
+      if (who === "" && /broken/.test(text) && !n++) return new Promise<void>((done) => signal.addEventListener("abort", () => setTimeout(done, 300), { once: true }));
+      sink.text("Done.");
+    });
+    try {
+      await make(r, [{ bot: by, title: "Fix it", brief: "Fix the thing that is broken." }]);
+      await start(r);
+      await until(() => n === 1, "the piece at work");
+      await r.e.call("bots.talk.stop", { id: r.cove.id });
+      await r.e.call("bots.talk.goOn", { id: r.cove.id });
+      await over(r);
+      assert.equal(piece(r.e, "Fix it").state, "done");
+      assert.equal(piece(r.e, "Fix it").held, undefined);
+      const its = r.f.texts.filter((x) => x.cwd !== r.dir && !/come back/.test(x.text));
+      assert.equal(its.length, 2, "its brief, then one word to go on");
+    } finally {
+      r.f.restore();
+    }
+  });
+
+test("After a restart that cut a bot answering another, the message you had waiting there goes, and the other bot still gets its answer", async () => {
+  let first = true;
+  const r = await rig(async ({ who, text, sink, signal, call }) => {
+    if (who === "Cove" && text.startsWith("Ask")) return void (await call("bot_message", { to: "Keel", message: "Free?" }), sink.text("Asked."));
+    if (WROTE.test(text) && first) return (first = false, new Promise<void>((done) => signal.addEventListener("abort", () => done(), { once: true })));
+    sink.text("OK.");
+  });
+  let e: Engine | undefined;
+  try {
+    await write(r.e, r.cove, "Ask Keel");
+    await until(() => !first, "Keel answers");
+    await r.e.call("thread.send", { id: r.keel.threadId, text: "And me?" });
+    const n = r.f.texts.length;
+    e = again(r);
+    e.runtime.continueAfterRestart();
+    e.bots.start();
+    const now = e;
+    await until(() => Boolean(asks(now)[0].heard) && idle(now, r.cove.threadId), "answered and heard");
+    assert.equal(asks(e)[0].state, "answered");
+    assert.deepEqual(r.f.texts.slice(n).map((x) => (/And me/.test(x.text) ? "you" : WROTE.test(x.text) ? "Cove's" : ANSWERED.test(x.text) ? "heard" : "other")), ["you", "Cove's", "heard"]);
+  } finally {
+    e?.bots.wakes.stop();
+    r.f.restore();
+  }
+});
+
+test("A message dropped as the engine starts gives its sender no turn before the message that sender was answering is read too, so both are over after it", async () => {
+  let first = true;
+  const r = await rig(async ({ who, text, sink, signal, call }) => {
+    if (who === "Cove" && text.startsWith("Ask")) return void (await call("bot_message", { to: "Keel", message: "Free?" }), sink.text("Asked."));
+    if (who === "Gull" && text.startsWith("Ask")) return void (await call("bot_message", { to: "Cove", message: "What is next?" }), sink.text("Asked."));
+    if (first && WROTE.test(text)) return new Promise<void>((done) => signal.addEventListener("abort", () => done(), { once: true }));
+    sink.text(`${who} is fine.`);
+  });
+  let e: Engine | undefined;
+  try {
+    await write(r.e, r.cove, "Ask Keel");
+    await until(() => asks(r.e)[0]?.state === "asking" && idle(r.e, r.cove.threadId), "Keel answers");
+    await write(r.e, r.gull, "Ask Cove");
+    await until(() => asks(r.e)[1]?.state === "asking", "Cove answers");
+    await tick(20);
+    // Keel's turn was stopped as stuck, and the engine goes before that turn has wound down.
+    const chat = r.e.store.thread(r.keel.threadId);
+    r.e.store.putItem(chat.id, { kind: "botstuck", id: "it_stuck", turn: chat.turns, at: Date.now(), threadId: chat.id, tool: "Claude Code", quietMs: 8 * 60_000 });
+    first = false;
+    e = again(r);
+    e.runtime.continueAfterRestart();
+    e.bots.start();
+    const now = e;
+    await until(() => asks(now).every((a) => a.heard), "both are heard");
+    assert.deepEqual(asks(e).map((a) => [a.state, a.why ?? a.answer]), [["dropped", "Keel made no progress and was stopped"], ["answered", "Cove is fine."]]);
+  } finally {
+    e?.bots.wakes.stop();
+    r.f.restore();
+  }
+});
+
+test("With Carry on after a restart switched off, your waiting message stays in its box after such a restart", async () => {
+  const r = await rig(async ({ who, text, sink, signal, call }) => {
+    if (who === "Cove" && text.startsWith("Ask")) return void (await call("bot_message", { to: "Keel", message: "Free?" }), sink.text("Asked."));
+    await new Promise<void>((done) => signal.addEventListener("abort", () => done(), { once: true }));
+  });
+  let e: Engine | undefined;
+  try {
+    r.e.store.setSettings({ continueAfterRestart: false });
+    await write(r.e, r.cove, "Ask Keel");
+    await until(() => asks(r.e)[0]?.state === "asking", "Keel answers");
+    await r.e.call("thread.send", { id: r.keel.threadId, text: "And me?" });
+    e = again(r);
+    e.runtime.continueAfterRestart();
+    e.bots.start();
+    await tick(80);
+    assert.equal(e.store.thread(r.keel.threadId).queue?.length, 1);
+  } finally {
+    e?.bots.wakes.stop();
     r.f.restore();
   }
 });

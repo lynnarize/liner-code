@@ -88,6 +88,15 @@ test("A name is whole in any script, and may stand in a bracket or a quote", () 
   assert.equal(mentionAt("($a"), null);
 });
 
+test("New offers With a bot only for bots that live here, since a message to one on a server is refused every time", () => {
+  const home = ui("Home.tsx");
+  assert.match(home, /const bots = useMemo\(\(\) => canName\(allBots\), \[allBots\]\);/, "the same bots @ can name");
+  assert.match(home, /<StartBots\s[^<]*\sbots=\{bots\}\s/);
+  assert.match(home, /const botsOn = withBots && bots\.length > 0 && Boolean\(onBot\);/);
+  assert.match(home, /onBots=\{bots\.length > 0 && onBot \?/);
+  assert.doesNotMatch(home, /liveBots|\.lives/, "nothing in it counts the others");
+});
+
 test("When the second of two bots doesn't get a message, the same words sent again go only to it", async () => {
   const sent: string[] = [];
   let away = true;

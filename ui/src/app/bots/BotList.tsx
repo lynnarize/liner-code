@@ -39,7 +39,7 @@ import { botList, botMenu, chatOf, folderMoves, HIDDEN, letterRow, newFolderName
 import { pauseAllBots } from "./pause-all";
 import { pauseWords } from "./safety-words";
 import { botRows, ofRow, rowOf } from "./server-page";
-import { frozenLine, groupLives, nowFace, twiceWords } from "./server-words";
+import { frozenLine, groupLives, moveStopped, nowFace, twiceWords } from "./server-words";
 import "./bot-list.css";
 
 const fail = (e: unknown) => void toast.error(e instanceof Error ? e.message : String(e));
@@ -125,10 +125,12 @@ export function BotList({ current, onBot, onFirst, firstOn, now }: { current?: s
   const pause = useEngine((s) => s.botsPause);
   const holds = useEngine((s) => s.botHolds);
   const needs = useMemo(() => new Set(bots.filter((b) => b.lives && serverBots[b.lives.on]?.some((x) => x.id === ofRow(b.id).id && x.now === "needs")).map((b) => b.id)), [bots, serverBots]);
+  const wrote = useMemo(() => new Set(bots.filter((b) => b.lives && serverBots[b.lives.on]?.some((x) => x.id === ofRow(b.id).id && x.unread)).map((b) => b.id)), [bots, serverBots]);
   const links = useEngine((s) => s.serverLinks);
+  const moving = useEngine((s) => s.moves);
   const [noneShut, foldNone] = useFold("lc:sb-bots-none", false);
   const [hiddenShut, foldHidden] = useFold("lc:sb-bots-hidden", true);
-  const list = useMemo(() => botList({ bots, chats, folders, tasks, plans, threads, talks, routines, needs }, { none: noneShut, hidden: hiddenShut }), [bots, chats, folders, tasks, plans, threads, talks, routines, needs, noneShut, hiddenShut]);
+  const list = useMemo(() => botList({ bots, chats, folders, tasks, plans, threads, talks, routines, needs, wrote }, { none: noneShut, hidden: hiddenShut }), [bots, chats, folders, tasks, plans, threads, talks, routines, needs, wrote, noneShut, hiddenShut]);
   const root = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
   const [asked, setDeleting] = useState<string | null>(null);
@@ -191,7 +193,7 @@ export function BotList({ current, onBot, onFirst, firstOn, now }: { current?: s
       const far = serverBots[b.lives.on]?.find((x) => x.id === ofRow(b.id).id);
       const at = far?.now;
       const link = links[b.lives.on]?.state;
-      const line = frozenLine(b.lives, at, link === undefined ? undefined : link === "connected");
+      const line = frozenLine(b.lives, at, link === undefined ? undefined : link === "connected", moveStopped(moving, ofRow(b.id).id));
       return { ...base, text: rowSays(line), asks: Boolean(line.asks), plan: false, unread: Boolean(far?.unread) && !line.asks, state: nowFace(at), there: b.lives.state === "gone" ? b.lives.name : undefined };
     }
     const line = botLine(b, chat, tasks, { now, pause, holds, bots, plans, threads, talks, routines });
@@ -360,14 +362,14 @@ function PartName({ part, naming, onNamed, held, ctl }: { part: ListPart; naming
       data-folder={part.id}
       data-held={held || undefined}
       aria-expanded={!part.folded}
-      aria-label={`${part.name}, ${part.bots.length} ${part.bots.length === 1 ? "bot" : "bots"}${part.asks ? ", one of them asks you" : ""}`}
+      aria-label={`${part.name}, ${part.bots.length} ${part.bots.length === 1 ? "bot" : "bots"}${part.asks ? ", one of them asks you" : part.wrote ? ", one of them wrote" : ""}`}
       aria-haspopup={part.own ? "menu" : undefined}
       {...(part.own ? m.on : { onKeyDown: listArrows })}
       onClick={() => !m.spent() && ctl.current.fold(part.id)}
     >
       <span>{part.name}</span>
       <I.chevR size={12} />
-      {part.asks && <i className="lc-bl-dot" aria-hidden />}
+      {part.asks ? <i className="lc-bl-dot" aria-hidden /> : part.wrote && <i className="lc-bl-new" aria-hidden />}
     </button>
   );
 }

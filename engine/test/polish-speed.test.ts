@@ -83,6 +83,15 @@ test("The whale draws nothing while the window isn't the one in use, and moves a
   assert.match(sea, /new MutationObserver\(\(\) => \{\s*if \(raf \|\| timer\) return;\s*readInks\(\);\s*paint\(\);/);
 });
 
+test("Dots that breathe draw nothing while the window isn't the one in use, and breathe again when it is", () => {
+  const dots = src("app/Dots.tsx");
+  assert.match(dots, /const FRAME_MS = 1000 \/ 15;/, "a window not in use has a rate of its own again");
+  assert.match(dots, /const awake = \(\) => !document\.hidden && document\.hasFocus\(\);/);
+  assert.match(dots, /if \(timer \|\| raf \|\| !awake\(\) \|\| !d \|\| moveOf\(d\) === "still"\) return;/, "the next frame is asked for while nobody uses the window");
+  assert.match(dots, /const onVisible = \(\) => \(awake\(\) \? kick\(\) : pause\(\)\);/);
+  for (const [on, name] of [["window", "focus"], ["window", "blur"], ["document", "visibilitychange"]]) for (const how of ["add", "remove"]) assert.ok(dots.includes(`${on}.${how}EventListener("${name}", onVisible)`), `${how} ${name} is missing`);
+});
+
 test("The details card asks nothing of the thread with :has(), looked at again for every line an answer adds: the thread says it by an attribute", () => {
   const css = src("app/app.css").replace(/\/\*[\s\S]*?\*\//g, "");
   // A :has() on the thread was matched again on every element added anywhere in it, and now and then restyled the whole chat.

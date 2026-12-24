@@ -144,7 +144,9 @@ const cfg = JSON.parse(fs.readFileSync(path.join(dir, "cfg.json"), "utf8"));
 const args = process.argv.slice(2);
 fs.appendFileSync(path.join(dir, "systemctl.jsonl"), JSON.stringify(args) + "\\n");
 if (!cfg.systemd || args[0] !== "--user") process.exit(1);
-if (args[1] === "enable" && args.includes("--now")) {
+// As the real one: a unit that runs already is left as it is, whatever was installed since.
+const alive = () => { try { process.kill(Number(fs.readFileSync(path.join(process.env.HOME, ".liner-server", "run", "engine.pid"), "utf8")), 0); return true; } catch { return false; } };
+if (args[1] === "enable" && args.includes("--now") && !alive()) {
   const h = process.env.HOME;
   const unit = fs.readFileSync(path.join(h, ".config", "systemd", "user", "liner-server.service"), "utf8");
   const words = (s) => [...s.matchAll(/"([^"]*)"|(\\S+)/g)].map((m) => m[1] ?? m[2]);
@@ -229,7 +231,7 @@ export function standInPackage(root: string, version: string) {
 
 /* ---------------------------------------------------------------- an engine's bots, for moves */
 
-type OwnedBot = { id: string; name: string; group?: string; epoch?: number; lives?: { on: string; name: string; state: "leaving" | "arriving" | "gone"; moveId: string } };
+type OwnedBot = { id: string; name: string; agent?: string; group?: string; epoch?: number; lives?: { on: string; name: string; state: "leaving" | "arriving" | "gone"; moveId: string } };
 type OwnerState = { bots: Record<string, OwnedBot>; adopted: Record<string, string[]>; fail?: Record<string, number>; sneak?: OwnedBot };
 
 /**
@@ -281,7 +283,7 @@ export class Owner {
     const all = b.group ? Object.values(s.bots).filter((x) => x.group === b.group) : [b];
     const projects: MoveProject[] = [{ projectId: "p_app", name: "app", origin: "git@example.com:me/app.git", branch: "main" }];
     const why = all.find((x) => x.lives) ? "It lives somewhere else now." : undefined;
-    return { botIds: all.map((x) => x.id), groupIds: b.group ? [b.group] : [], bots: all.map((x) => ({ id: x.id, name: x.name, face: { kind: "mark" } as never })), groups: b.group ? [{ id: b.group, name: b.group }] : [], projects, waits: [], routines: 0, sessions: 0, ...(p.parts ? { parts: all.map((x) => ({ id: x.id, agent: "@claude:sonnet", job: `The job of ${x.name}`, limit: "shows" as const, skills: [], memory: ["It likes short notes."], routines: [], files: [] })) } : {}), can: !why, ...(why ? { why } : {}) };
+    return { botIds: all.map((x) => x.id), groupIds: b.group ? [b.group] : [], bots: all.map((x) => ({ id: x.id, name: x.name, face: { kind: "mark" } as never })), groups: b.group ? [{ id: b.group, name: b.group }] : [], projects, waits: [], routines: 0, sessions: 0, ...(p.parts ? { parts: all.map((x) => ({ id: x.id, agent: x.agent ?? "@claude:sonnet", job: `The job of ${x.name}`, limit: "shows" as const, skills: [], memory: ["It likes short notes."], routines: [], files: [] })) } : {}), can: !why, ...(why ? { why } : {}) };
   }
   prepare(p: { projects: MoveProject[] }) {
     this.failing("prepare");
@@ -464,6 +466,8 @@ export async function runStandIn(dir: string) {
   };
   let restarting = false;
   const sock = join(run, "engine.sock");
+  // A real engine takes a moment before it listens, with the socket of the one before it still there (`slow`: how long, in ms).
+  if (existsSync(join(home, "slow"))) await new Promise((r) => setTimeout(r, Number(readFileSync(join(home, "slow"), "utf8")) || 0));
   rmSync(sock, { force: true });
   const server = createServer((req, res) => {
     void (async () => {
@@ -501,7 +505,7 @@ export async function runStandIn(dir: string) {
       if (fail?.method === method && fail.when === "before") return void req.socket.destroy();
       let result: unknown;
       try {
-        if (method === "server.facts") result = { host: hostname(), os: "Linux", arch: "x86_64", uptime: 1000, memTotal: 8e9, memFree: 4e9, version, zone: process.env.TZ ?? "", tools: [], bots: owner.awake().length, busy: busy(), ...(restarting ? { restarting: true } : {}) } satisfies ServerFacts;
+        if (method === "server.facts") result = { host: hostname(), os: "Linux", arch: "x86_64", uptime: 1000, memTotal: 8e9, memFree: 4e9, version, zone: process.env.TZ ?? "", tools: existsSync(join(home, "tools.json")) ? (JSON.parse(readFileSync(join(home, "tools.json"), "utf8")) as ServerFacts["tools"]) : [], bots: owner.awake().length, busy: busy(), ...(restarting ? { restarting: true } : {}) } satisfies ServerFacts;
         else if (method === "server.bots") result = owner.serverBots();
         else if (method === "server.restartWhenIdle") {
           restarting = true;

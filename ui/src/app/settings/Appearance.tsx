@@ -9,10 +9,12 @@ import { Segmented } from "@liner/components/segmented/segmented";
 import { Slider } from "@liner/components/slider/slider";
 import { BotFace } from "../bots/Face";
 import type { FaceStyle } from "../bots/faces";
+import { CanvasPick, canvasFor, setCanvas } from "../CanvasPick";
 import { openBehindHome } from "../Dots";
 import { useEngine } from "../engine";
 import { I } from "../icons";
-import { CONTRAST_MAX, CONTRAST_MIN, contrastOf, DESK_MAX, deskShow, homeInOf, homeOf, lessGlass, seeThrough, type ActionColour, type BehindHome, type DesignsWhere, type Glass, type Look, type Motion } from "../look";
+import { CONTRAST_MAX, CONTRAST_MIN, contrastOf, DESK_MAX, deskShow, homeInOf, homeOf, lessGlass, seeThrough, sideOf, useLook, type BehindHome, type DesignsWhere, type Glass, type Look, type Motion } from "../look";
+import { ACCENTS, ACTIONS } from "../look-choices";
 import * as os from "../os";
 import { readThemes } from "../themes";
 import { NamedSwitch, Unfold } from "../ui";
@@ -21,20 +23,6 @@ import { Backgrounds } from "./Backgrounds";
 import { Row as Field, Section as Group } from "./parts";
 import { New, save } from "./shared";
 import { Themes } from "./Themes";
-
-const ACCENTS = [
-  { id: "blue", color: "oklch(0.6 0.19 258)" },
-  { id: "violet", color: "oklch(0.58 0.2 292)" },
-  { id: "teal", color: "oklch(0.62 0.12 195)" },
-  { id: "orange", color: "oklch(0.68 0.17 50)" },
-  { id: "rose", color: "oklch(0.62 0.2 12)" },
-];
-/** The main buttons' colours (look.ts): red, the accent you picked, or ink. */
-const ACTIONS: { id: ActionColour; label: string; color: string }[] = [
-  { id: "red", label: "Red", color: "oklch(0.6 0.215 27)" },
-  { id: "accent", label: "The accent", color: "var(--l-accent)" },
-  { id: "ink", label: "Ink", color: "var(--lc-ctl)" },
-];
 
 /** Choices as cards: a small picture, the name, a line; the picked one ringed and ticked. */
 function PictureCards<T extends string>({ label, value, options, onPick }: { label: string; value: T | ""; options: { value: T; title: string; note: string; picture: ReactNode }[]; onPick: (v: T) => void }) {
@@ -144,6 +132,9 @@ export function Appearance({ look, set }: { look: Look; set: (p: Partial<Look>) 
   // One of your themes holds the mode and the accent; choosing either goes back to Liner's own.
   const own = look.custom ? readThemes().find((t) => t.id === look.custom) : undefined;
   const held = own ? `${own.name} sets this while it's in use. Choosing one here goes back to Liner's own.` : undefined;
+  // The canvases are the shown look's, so this page is drawn again when the system turns light or dark under Mode's System.
+  useLook();
+  const side = sideOf(look);
   return (
     <>
       <AppIconPicker />
@@ -174,6 +165,9 @@ export function Appearance({ look, set }: { look: Look; set: (p: Partial<Look>) 
             aria-label="Mode"
           />
         </Field>
+        <Field title="Canvas" note={held ?? canvasFor(side)} below>
+          <CanvasPick look={look} side={side} onPick={(id) => set({ canvas: setCanvas(look, side, id), custom: undefined })} />
+        </Field>
         <Field title="Text contrast" note="How strongly words stand out from the page, in both looks. 100% is Liner's own; less is softer on the eyes.">
           <span className="lc-st-contrast">
             <Slider label="Text contrast" min={CONTRAST_MIN} max={CONTRAST_MAX} step={5} unit="%" marks={false} value={contrastOf(look)} onValueChange={(contrast) => set({ contrast: contrast === 100 ? undefined : contrast })} />
@@ -187,7 +181,7 @@ export function Appearance({ look, set }: { look: Look; set: (p: Partial<Look>) 
         <Field title="Accent" note={held ?? "One colour, spent on selection and focus."}>
           <span className="lc-swatches" role="radiogroup" aria-label="Accent">
             {ACCENTS.map((a) => (
-              <button key={a.id} type="button" role="radio" aria-checked={!own && look.accent === a.id} aria-label={a.id} title={a.id} className="lc-swatch l-focus" data-on={(!own && look.accent === a.id) || undefined} style={{ background: a.color }} onClick={() => set({ accent: a.id, custom: undefined })} />
+              <button key={a.id} type="button" role="radio" aria-checked={!own && look.accent === a.id} aria-label={a.name} title={a.name} className="lc-swatch l-focus" data-on={(!own && look.accent === a.id) || undefined} style={{ background: a.color }} onClick={() => set({ accent: a.id, custom: undefined })} />
             ))}
             {look.accentColor && (
               <button type="button" role="radio" aria-checked={!own && look.accent === "own"} aria-label="Your own colour" title="Your own colour" className="lc-swatch l-focus" data-on={(!own && look.accent === "own") || undefined} style={{ background: look.accentColor }} onClick={() => set({ accent: "own", custom: undefined })} />

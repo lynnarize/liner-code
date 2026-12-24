@@ -6,13 +6,14 @@
 */
 import type { Bot, BotHold, BotsPause, BotTask, CheckTest, Item, LimitWindow, OnBackup, PlanShares, ProviderInfo } from "../../../../contracts/src/index.ts";
 import { planWord, toolWord } from "../../../../contracts/src/index.ts";
-import { capAsks, WAKE_BOT_WEEK, weekFrom } from "../../../../contracts/src/wakes.ts";
+import { answersCustomers, capAsks, sameWeek, WAKE_BOT_WEEK, weekFrom } from "../../../../contracts/src/wakes.ts";
+import { andList as names } from "../list-words.ts";
+import { projectSaid } from "../no-project.ts";
 import { clockOf, dayOf, tokenWords } from "./wake-words.ts";
 
 type Stuck = Extract<Item, { kind: "botstuck" }>;
 type Moved = Extract<Item, { kind: "botbackup" }>;
 
-const names = (list: string[]) => (list.length <= 1 ? (list[0] ?? "") : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`);
 /** "14:02" today, "yesterday at 14:02", "Tuesday at 14:02" before that. */
 const whenAt = (at: number, now: number) => (dayOf(at, now) === "today" ? `at ${clockOf(at)}` : `${/^\d/.test(dayOf(at, now)) ? "on " : ""}${dayOf(at, now)} at ${clockOf(at)}`);
 
@@ -45,8 +46,9 @@ export const pausedBox = (name: string) => `Bots are paused. Writing to ${name} 
 export function longWords(ms: number): string {
   const m = Math.max(1, Math.round(ms / 60_000));
   const h = Math.floor(m / 60);
-  const one = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
-  return h ? [one(h, "hour"), m % 60 ? one(m % 60, "minute") : ""].filter(Boolean).join(" ") : one(m, "minute");
+  // Called `unit`, as the build knows it: the words it is given are then said in the window's language too (ui/lang/pieces.ts).
+  const unit = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  return h ? [unit(h, "hour"), m % 60 ? unit(m % 60, "minute") : ""].filter(Boolean).join(" ") : unit(m, "minute");
 }
 /** A stuck turn's card: its head, how long, and what it was at, with what is still there. */
 export function stuckCard(it: Pick<Stuck, "tool" | "quietMs" | "doing" | "command" | "title" | "again">, name: string) {
@@ -62,12 +64,12 @@ export function holdCard(h: BotHold, bots: readonly Pick<Bot, "id" | "name">[], 
   const since = Math.max(0, now - h.by.since);
   const ago = since < 60_000 ? "just now" : longWords(since);
   if (h.what === "browser") return { head: `${me} waits for the Browser`, side: `${by ?? "Another bot"} has it, ${ago}`, text: `${by ?? "Another bot"} is on “${h.by.title}” in it. Its pages share their sign-ins and saved data, so ${me} goes next, by itself.`, first: `Let ${me} go first` };
-  return { head: `${me} waits for ${h.project ?? "the project"}`, side: by ? `${by} is in it` : "You are in it", text: `“${h.by.title}” works in the folder itself, and there are no commits to make a copy from. ${me} goes next, by itself.`, first: undefined };
+  return { head: `${me} waits for ${projectSaid(h.project) ?? "the project"}`, side: by ? `${by} is in it` : "You are in it", text: `“${h.by.title}” works in the folder itself, and there are no commits to make a copy from. ${me} goes next, by itself.`, first: undefined };
 }
 /** The same in a bot's row: "Waits: Pilot has the Browser". */
 export const holdLine = (h: BotHold, bots: readonly Pick<Bot, "id" | "name">[]) => {
   const by = bots.find((b) => b.id === h.by.botId)?.name;
-  return h.what === "browser" ? `Waits: ${by ?? "another bot"} has the Browser` : `Waits: ${by ? `${by} is` : "you are"} in ${h.project ?? "the folder"}`;
+  return h.what === "browser" ? `Waits: ${by ?? "another bot"} has the Browser` : `Waits: ${by ? `${by} is` : "you are"} in ${projectSaid(h.project) ?? "the folder"}`;
 };
 
 /** The line over a move to the backup, or back, by the plan's name ("Claude plan"), or the tool's where its model has none; the model's mark and name follow it. */
@@ -97,17 +99,20 @@ export function usageRow(windows: readonly LimitWindow[], now = Date.now()): { p
 /** What a bot at its week's cap has done, in its row, Inbox and its card: on a model with no plan it is tokens, not a part of one. */
 export const capWords = (agent: string | undefined) => (!agent || planWord(agent) ? "reached its part of your plan" : "reached its tokens for the week");
 /** The card's words while a bot is at its week's cap and the person hasn't said what then (contracts capAsks). */
-export function capCard(bot: Pick<Bot, "id" | "name" | "wakeCap" | "wakeWeek" | "capGo" | "capWait"> & Partial<Pick<Bot, "agent">>, routines: readonly { botId: string }[], now = Date.now()) {
+export function capCard(bot: Pick<Bot, "id" | "name" | "wakeCap" | "wakeWeek" | "capGo" | "capWait"> & Partial<Pick<Bot, "agent" | "telegram">>, routines: readonly { botId: string }[], now = Date.now()) {
   if (!capAsks(bot, routines, now)) return undefined;
   const cap = bot.wakeCap ?? WAKE_BOT_WEEK;
-  return { head: `${bot.name} ${capWords(bot.agent)}`, side: "This week", text: `Its wakes used ${tokenWords(cap)} tokens, the most you allowed for a week. Its routines wait until Monday; it still answers you.` };
+  const used = `${tokenWords(cap)} tokens, the most you allowed for a week.`;
+  // Replies to customers count to the same week, and stop with it: that is what the person has to know first.
+  const text = !answersCustomers(bot) ? `Its wakes used ${used} Its routines wait until Monday; it still answers you.` : routines.some((r) => r.botId === bot.id) ? `It used ${used} It writes customers no replies until Monday, and its routines wait too; it still answers you.` : `It used ${used} It writes customers no replies until Monday; it still answers you.`;
+  return { head: `${bot.name} ${capWords(bot.agent)}`, side: "This week", text };
 }
 /** The week's cap on the page: how it stands. */
 export function capLine(bot: Pick<Bot, "wakeCap" | "wakeWeek" | "capGo">, now = Date.now()): { text: string; tone?: "warn" } {
   const week = weekFrom(now);
-  const used = bot.wakeWeek?.from === week ? bot.wakeWeek.tokens : 0;
+  const used = bot.wakeWeek && sameWeek(bot.wakeWeek.from, week) ? bot.wakeWeek.tokens : 0;
   const cap = bot.wakeCap ?? WAKE_BOT_WEEK;
-  if (bot.capGo === week) return { text: "Goes on this week" };
+  if (sameWeek(bot.capGo, week)) return { text: "Goes on this week" };
   return used >= cap ? { text: "Reached", tone: "warn" } : { text: `${tokenWords(used)} used` };
 }
 /** The plan card's head: "Your Claude plan, this week". */

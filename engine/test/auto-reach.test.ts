@@ -443,15 +443,17 @@ async function claudeAsks(access: Access, reqs: Record<string, ApprovalRequest>)
     let over = false;
     const sent = runtime.send("t", "go").then(() => void (over = true));
     const cards: string[] = [];
+    const why: Record<string, string[]> = {};
     while (!over) {
       await tick(5);
       for (const card of store.timeline("t").filter((x): x is Extract<Item, { kind: "approval" }> => x.kind === "approval" && x.state === "asking")) {
         cards.push(card.title);
+        why[card.title] = (card.why ?? []).map((w) => w.text);
         runtime.answer("t", card.id, false);
       }
     }
     await sent;
-    return { ran, cards };
+    return { ran, cards, why };
   } finally {
     providers.claude = saved;
   }
@@ -479,6 +481,7 @@ test("claude: at Auto a read with no secret and an edit in the temporary folder 
   // The tool's own Edit went ahead at Auto before this change wherever it pointed (Claude Code and Codex judge their own edits);
   // Auto was asked to ask less (the owner, 2026-11-29), so nothing may start asking that did not.
   assert.equal(auto.cards.length, 4, "each that didn't go ahead came to you");
+  assert.deepEqual(auto.why[reqs.readKey.title], ["Auto leaves reading a .env file or a key to you"], "its card says why it asks, not that Auto doesn't read");
   // Manual and Edits ask about all of them as they did.
   for (const access of ["ask", "edits"] as Access[]) {
     const out = await claudeAsks(access, { readHosts: reqs.readHosts, writeTemp: reqs.writeTemp, readKey: reqs.readKey, editHome: reqs.editHome });

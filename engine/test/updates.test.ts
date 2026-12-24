@@ -4,11 +4,11 @@
   out (at launch, or refused by the shell), and the tool queue that waits for sessions to finish. Run
   with `npm test -w engine`.
 */
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -410,5 +410,170 @@ test("an update kept from the last look isn't offered once the engine's look at 
     assert.equal(sent.length, 1);
   } finally {
     up.stop();
+  }
+});
+
+/** GitHub as the updater reaches it with no network (each call cut off), with a release out, or answering a status alone. */
+async function gitHubOf(first: "off" | "out" | number) {
+  const now = { is: first };
+  const server = createServer((req, res) => {
+    if (now.is === "off") return void req.socket.destroy();
+    if (typeof now.is === "number") return void res.writeHead(now.is).end();
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ tag_name: "v0.9.0", html_url: "http://127.0.0.1/release", body: "Notes", assets: [] }));
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+  const env = { PATH: "/var/empty", LINER_UPDATE_REPO: "o/n", LINER_UPDATE_API: `http://127.0.0.1:${(server.address() as { port: number }).port}`, LINER_APP_VERSION: "0.3.0" };
+  return { now, env, close: () => (server.closeAllConnections(), server.close()) };
+}
+const keptAt = (home: string) => JSON.parse(readFileSync(join(home, "updates/state.json"), "utf8")) as { checkedAt?: number; found?: { app?: { latest: string } } };
+
+test("A look that nothing answered isn't a look: it isn't kept as one, and one that GitHub answered, if only with a no, is", async () => {
+  const gh = await gitHubOf("off");
+  try {
+    const home = mkdtempSync(join(tmpdir(), "liner-up-"));
+    const up = new Updater(new Store(home), gh.env, idle, () => {});
+    assert.match((await up.check()).app.error ?? "", /^Couldn't reach GitHub/);
+    assert.equal(up.state.checkedAt, undefined, "Settings says it looked a moment ago");
+    assert.equal(keptAt(home).checkedAt, undefined, "a restart waits six hours");
+    gh.now.is = 404;
+    assert.ok((await up.check()).checkedAt, "an answer doesn't count as a look");
+  } finally {
+    gh.close();
+  }
+});
+
+test("After a look by itself that nothing answered the next comes in five minutes, after one that was answered in six hours, and a restart in between looks at once", async () => {
+  const gh = await gitHubOf("off");
+  mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  const looks: Promise<unknown>[] = [];
+  const home = mkdtempSync(join(tmpdir(), "liner-up-"));
+  const made = () => {
+    const up = new Updater(new Store(home), gh.env, idle, () => {});
+    const check = up.check.bind(up);
+    up.check = (parts) => { const p = check(parts); looks.push(p); return p; };
+    up.start();
+    return up;
+  };
+  // The look, and what start does once it is over.
+  const settled = async () => { await looks.at(-1); for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
+  let up = made();
+  try {
+    mock.timers.tick(8000);
+    assert.equal(looks.length, 1);
+    await settled();
+    mock.timers.tick(5 * 60_000 - 1);
+    assert.equal(looks.length, 1);
+    mock.timers.tick(1);
+    assert.equal(looks.length, 2, "with the network back it is six hours to the next look");
+    await settled();
+    // Quit and opened again before any look was answered.
+    up.stop();
+    up = made();
+    gh.now.is = "out";
+    mock.timers.tick(8000);
+    assert.equal(looks.length, 3, "a restart doesn't look");
+    await settled();
+    assert.equal(up.state.app.latest, "0.9.0");
+    mock.timers.tick(6 * 3600_000 - 1);
+    assert.equal(looks.length, 3);
+    mock.timers.tick(1);
+    assert.equal(looks.length, 4);
+    await settled();
+    up.stop();
+    mock.timers.tick(24 * 3600_000);
+    assert.equal(looks.length, 4, "it looks on after it was stopped");
+  } finally {
+    up.stop();
+    mock.timers.reset();
+    gh.close();
+  }
+});
+
+test("An update already found stays offered when a later look finds no network, a restart included, and only a download that was asked for says it couldn't reach GitHub", async () => {
+  const gh = await gitHubOf("out");
+  const dir = mkdtempSync(join(tmpdir(), "liner-rel-"));
+  mkdirSync(join(dir, "Liner Code.app"));
+  try {
+    const home = mkdtempSync(join(tmpdir(), "liner-up-"));
+    const env = { ...gh.env, LINER_APP_BUNDLE: join(dir, "Liner Code.app") };
+    const up = new Updater(new Store(home), env, idle, () => {});
+    assert.equal((await up.check()).app.state, "available");
+    for (const no of ["off", 403] as const) {
+      gh.now.is = no;
+      const a = (await up.check()).app;
+      assert.deepEqual([a.state, a.latest], ["available", "0.9.0"], "the app says the update didn't download");
+    }
+    assert.equal(keptAt(home).found?.app?.latest, "0.9.0");
+    gh.now.is = "off";
+    const again = new Updater(new Store(home), env, idle, () => {});
+    assert.deepEqual([again.state.app.state, again.state.app.latest], ["available", "0.9.0"]);
+    // Pressed Download with no network: it says so, never nothing.
+    if (process.platform === "darwin") await assert.rejects(() => again.download(), /Couldn't reach GitHub/);
+  } finally {
+    gh.close();
+  }
+});
+
+test("Liner Code set to update itself, as it is at first, says nothing of a failed download when it is only the network that is away: the update stays offered, at launch and after a look, and over a restart", async () => {
+  const gh = await gitHubOf("out");
+  const dir = mkdtempSync(join(tmpdir(), "liner-rel-"));
+  mkdirSync(join(dir, "Liner Code.app"));
+  try {
+    const home = mkdtempSync(join(tmpdir(), "liner-up-"));
+    const env = { ...gh.env, LINER_APP_BUNDLE: join(dir, "Liner Code.app") };
+    const made = () => new Updater(new Store(home), env, idle, () => {});
+    await made().check();
+    gh.now.is = "off";
+    const up = made();
+    // What goes on behind it is over once the network has said no.
+    const settled = () => new Promise((r) => setTimeout(r, 300));
+    const says = () => [up.state.app.state, up.state.app.latest, up.state.app.error];
+    // A little after launch, for the update found before it; then a look of its own.
+    for (const look of [false, true]) {
+      await up.auto(look);
+      await settled();
+      assert.deepEqual(says(), ["available", "0.9.0", undefined], "it says the update didn't download, and nobody asked for it");
+    }
+    assert.equal(keptAt(home).found?.app?.latest, "0.9.0", "the next look forgets the update");
+    assert.equal(made().state.app.state, "available");
+    // With the network back it goes for it by itself: this release has nothing to download, so that is all it does.
+    gh.now.is = "out";
+    await up.auto(false);
+    await settled();
+    assert.equal(up.state.app.state, "available");
+  } finally {
+    gh.close();
+  }
+});
+
+test("A tool set to update by itself isn't updated after a look that nothing answered, or its updater would run every few minutes with no network", { skip: process.platform === "win32" }, async () => {
+  const bin = mkdtempSync(join(tmpdir(), "liner-tool-"));
+  const ran = join(bin, "ran");
+  writeFileSync(join(bin, "claude"), `#!/bin/sh\nif [ "$1" = update ]; then echo x >> "${ran}"; exit 1; fi\necho "1.0.0 (Claude Code)"\n`);
+  chmodSync(join(bin, "claude"), 0o755);
+  const store = new Store(mkdtempSync(join(tmpdir(), "liner-up-")));
+  Object.assign(store.settings, { updateApp: "off", updateTools: "auto" });
+  const up = new Updater(store, { PATH: `${bin}:/usr/bin:/bin`, LINER_APP_VERSION: "0.3.0" }, idle, () => {});
+  const real = globalThis.fetch;
+  let net = true;
+  // Where the tools are published, with a newer one out, or nothing at all.
+  globalThis.fetch = async () => {
+    if (!net) throw new TypeError("fetch failed");
+    return new Response('{"latest":"2.0.0"}', { headers: { "content-type": "application/json" } });
+  };
+  const over = async () => { for (let i = 0; i < 100 && up.state.tools.some((t) => t.state === "updating"); i++) await new Promise((r) => setTimeout(r, 20)); };
+  const times = () => (existsSync(ran) ? readFileSync(ran, "utf8").trim().split("\n").length : 0);
+  try {
+    await up.check({ app: false, tools: true });
+    net = false;
+    for (let i = 0; i < 3; i++) (await up.auto(), await over());
+    assert.equal(times(), 0, "its updater runs with no network, at every look");
+    assert.deepEqual(up.state.tools.map((t) => [t.state, t.latest]), [["available", "2.0.0"]]);
+    net = true;
+    await up.auto();
+    await over();
+    assert.equal(times(), 1, "it isn't updated with the network back");
+  } finally {
+    globalThis.fetch = real;
   }
 });

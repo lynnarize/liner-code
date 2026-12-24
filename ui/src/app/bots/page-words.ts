@@ -6,6 +6,9 @@
 import type { Bot, BotPick, BotPlan, BotTalk, BotTask, Item, ProviderInfo, Settings, Thread } from "../../../../contracts/src/index.ts";
 import { alwaysOffered, hasOrder, isEndpoint, pickWords, runsBots, SKIPPED, strongerThan, strongPick, toolWord, yourPick } from "../../../../contracts/src/index.ts";
 import type { RowAsk } from "../inbox-list.ts";
+import { andList } from "../list-words.ts";
+import { LANG } from "../lang.ts";
+import { levelName } from "../picker.ts";
 import { OTHER, seedOf } from "../question-seed.ts";
 import type { MarkState } from "../session-state.ts";
 import { planRows, planTasks } from "./plan-words.ts";
@@ -14,8 +17,31 @@ import { goingTasks, tasksOf, taskMark, taskWords } from "./words.ts";
 type Work = Extract<Item, { kind: "work" }>;
 type Question = Extract<Item, { kind: "question" }>;
 
+/**
+  What stands beside the chat after a press on the bot's name, on Show its profile or on Settings in its menu. Each shows what it is for,
+  also over a talk between bots that stands there; only the name shuts the profile again, and only when the profile is what you see.
+*/
+export const columnAfter = (press: "name" | "profile" | "settings", now: { talk: boolean; page: boolean }): { page: boolean; settings: boolean } => ({ page: press === "name" ? now.talk || !now.page : true, settings: press === "settings" });
+
+/** What a question's card says when your answer didn't go. `told`: somebody said why (the engine turned it down, or a key in your words holds it here), and then in those words. */
+export const answerFailed = (e: unknown, told: boolean): string => (told && e instanceof Error && e.message ? e.message : "Your answer didn’t go through");
+
+/** A pick in words with its level in the window's language: "Opus 5.5 High". */
+export const pickSaid = (p: BotPick, providers: readonly ProviderInfo[]) => pickWords(p, providers, (x) => (LANG === "en" ? x : levelName(x)));
+
 /** "A", "B", "C": the letter of an answer, by its place. */
 export const letterOf = (i: number) => String.fromCharCode(65 + i);
+
+/** The bots a card of your main bot's made, in its order, each by its name now. One deleted before it did any work is gone whole (no `bot`), and keeps the name it was made with. */
+export function madeNames(it: Pick<Extract<Item, { kind: "botproposal" }>, "drafts" | "made" | "madeNames">, bots: readonly Bot[]): { id: string; name: string; bot?: Bot }[] {
+  const ids = it.made ?? [];
+  return ids.map((id, i) => {
+    const bot = bots.find((b) => b.id === id);
+    if (bot) return { id, name: bot.name, bot };
+    // Before the names were kept: with every bot of the card made, its place says which it was.
+    return { id, name: it.madeNames?.[i] ?? (ids.length === it.drafts.length ? it.drafts[i].name : "a bot you deleted") };
+  });
+}
 
 /**
   The work a bot started together, by the first row's item: rows of one turn in one project with nothing of the chat between
@@ -68,7 +94,7 @@ export function workLine(task: BotTask, thread: Thread | undefined): { text: str
   every session is asked about.
 */
 export function askButtons(ask: NonNullable<BotTask["ask"]>, pick: BotPick, o: { name: string; settings: Settings; providers: readonly ProviderInfo[] }): { yes: string; no?: string; always?: { label: string; note: string } } {
-  const words = pickWords(pick, o.providers);
+  const words = pickSaid(pick, o.providers);
   if (ask.why !== "stronger") return { yes: `Start with ${words}` };
   const same = pick.agent === ask.usual.agent && (pick.effort ?? "") === (ask.usual.effort ?? "");
   if (same) return { yes: `Use ${words}` };
@@ -80,15 +106,16 @@ export const strongerNote = (pick: BotPick) => (hasOrder(pick) ? `Stronger goes 
 export function strongerWords(providers: readonly ProviderInfo[]): { note: string; none: string } {
   const here = providers.filter((p) => p.available && runsBots(p));
   const ranked = [...new Set(here.filter((p) => hasOrder({ agent: `${p.id}:` })).map((p) => toolWord({ agent: `${p.id}:` }, [])))];
-  const rest = [here.some((p) => p.id.split(".")[0] === "opencode" && !isEndpoint(p.id)) ? "OpenCode" : "", here.some((p) => isEndpoint(p.id)) ? "your API endpoints" : ""].filter(Boolean).join(" and ");
-  const says = ranked.length ? `Stronger goes by ${ranked.join("’s and ")}’s own list of models.` : rest ? "" : "Stronger goes by the tool’s own list of models.";
+  const rest = andList([here.some((p) => p.id.split(".")[0] === "opencode" && !isEndpoint(p.id)) ? "OpenCode" : "", here.some((p) => isEndpoint(p.id)) ? "your API endpoints" : ""].filter(Boolean));
+  // Claude Code and Codex are the two that say it.
+  const says = ranked.length > 1 ? `Stronger goes by ${ranked[0]}’s and ${ranked[1]}’s own list of models.` : ranked.length ? `Stronger goes by ${ranked[0]}’s own list of models.` : rest ? "" : "Stronger goes by the tool’s own list of models.";
   return { note: [says, rest ? `${rest.charAt(0).toUpperCase()}${rest.slice(1)} ${rest === "OpenCode" ? "doesn’t" : "don’t"} say which model is stronger, so a bot there asks only for one you pick.` : ""].filter(Boolean).join(" "), none: ranked.length || !rest ? "The top of its tool’s list" : "None picked" };
 }
 
 /** Why work whose model can't run now asks: which one it was, and that the other may be a stronger one, as far as the tool's list says. */
 export function goneNote(ask: NonNullable<BotTask["ask"]>, providers: readonly ProviderInfo[]): string {
   const up = strongerThan(ask.want, ask.usual, providers);
-  return `It was to run on ${pickWords(ask.usual, providers)}, which can’t run now. ${pickWords(ask.want, providers)} ${up ? "is a stronger one" : "may be a stronger one"}.`;
+  return `It was to run on ${pickSaid(ask.usual, providers)}, which can’t run now. ${pickSaid(ask.want, providers)} ${up ? "is a stronger one" : "may be a stronger one"}.`;
 }
 
 /** The answers of the card a new bot asks once, before its first session: your own model, the stronger one, or let you pick. */
@@ -96,10 +123,10 @@ export function firstAnswers(bot: Bot, ask: NonNullable<BotTask["ask"]>, setting
   const yours = yourPick(settings, providers);
   const usual = ask.usual;
   const same = (a: BotPick, b: BotPick) => a.agent === b.agent && (a.effort ?? "") === (b.effort ?? "");
-  const out: { label: string; pick?: BotPick; best?: true }[] = [{ label: yours && same(yours, usual) ? `Same as yours: ${pickWords(usual, providers)}` : `The one I think with: ${pickWords(usual, providers)}`, pick: usual, best: true }];
-  if (yours && !same(yours, usual)) out.push({ label: `Same as yours: ${pickWords(yours, providers)}${strongerThan(yours, usual, providers) ? ", stronger" : ""}`, pick: yours });
+  const out: { label: string; pick?: BotPick; best?: true }[] = [{ label: yours && same(yours, usual) ? `Same as yours: ${pickSaid(usual, providers)}` : `The one I think with: ${pickSaid(usual, providers)}`, pick: usual, best: true }];
+  if (yours && !same(yours, usual)) out.push({ label: `Same as yours: ${pickSaid(yours, providers)}${strongerThan(yours, usual, providers) ? ", stronger" : ""}`, pick: yours });
   const strong = strongPick(bot, settings, providers);
-  if (strong && !out.some((o) => o.pick && same(o.pick, strong))) out.push({ label: `${pickWords(strong, providers)}${strongerThan(strong, usual, providers) ? ": stronger" : ""}`, pick: strong });
+  if (strong && !out.some((o) => o.pick && same(o.pick, strong))) out.push({ label: `${pickSaid(strong, providers)}${strongerThan(strong, usual, providers) ? ": stronger" : ""}`, pick: strong });
   return [...out, { label: "Let me pick" }];
 }
 

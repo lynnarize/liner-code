@@ -12,15 +12,15 @@ export const chatOf = (b: Pick<Bot, "id" | "threadId">, chats: readonly Thread[]
 /** The ids of the two parts that are no folder of yours. */
 export const NO_FOLDER = "@none";
 export const HIDDEN = "@hidden";
-export type ListPart = { id: string; name: string; /** One of your folders: it can be renamed and deleted. */ own?: true; /** Drawn with its name over it. */ headed: boolean; folded: boolean; /** Folded, with a bot in it that asks you something, or whose plan waits for you. */ asks: boolean; bots: Bot[] };
+export type ListPart = { id: string; name: string; /** One of your folders: it can be renamed and deleted. */ own?: true; /** Drawn with its name over it. */ headed: boolean; folded: boolean; /** Folded, with a bot in it that asks you something, or whose plan waits for you. */ asks: boolean; /** Folded, with none that asks and one that wrote and you haven't looked. */ wrote: boolean; bots: Bot[] };
 
 /**
   The list's parts. `shut`: which of No folder and Hidden are folded (a folder of yours keeps its own). A hidden bot is under
   Hidden whatever its pin and its folder, which wait for it. The main bot leads the pinned ones. No folder is named only beside
   folders of yours, and alone it can't be folded, so no bot is ever behind a name that isn't there. Hidden never says that a bot
-  in it asks: you put it out of sight, and Inbox still has its row.
+  in it asks or wrote: you put it out of sight, and Inbox still has its row.
 */
-export function botList(s: { bots: readonly Bot[]; chats: readonly Thread[]; folders: readonly BotFolder[]; tasks: readonly BotTask[]; plans: readonly BotPlan[]; threads: readonly Thread[]; talks: readonly BotTalk[]; routines: readonly BotRoutine[]; /** The bots on your servers that wait for you, by id: their records here say nothing of it. */ needs?: ReadonlySet<string> }, shut: { none: boolean; hidden: boolean }): { pins: Bot[]; parts: ListPart[] } {
+export function botList(s: { bots: readonly Bot[]; chats: readonly Thread[]; folders: readonly BotFolder[]; tasks: readonly BotTask[]; plans: readonly BotPlan[]; threads: readonly Thread[]; talks: readonly BotTalk[]; routines: readonly BotRoutine[]; /** The bots on your servers that wait for you, by id, and those that wrote to you: their records here say nothing of it. */ needs?: ReadonlySet<string>; wrote?: ReadonlySet<string> }, shut: { none: boolean; hidden: boolean }): { pins: Bot[]; parts: ListPart[] } {
   const live = liveBots(s.bots);
   const left = new Map(live.map((b) => [b.id, b]));
   const take = (b: Bot | undefined) => (b && left.delete(b.id) ? [b] : []);
@@ -28,14 +28,24 @@ export function botList(s: { bots: readonly Bot[]; chats: readonly Thread[]; fol
   const pins = live.filter((b) => !b.hidden && chatOf(b, s.chats)?.pinned).flatMap(take);
   pins.sort((a, b) => Number(Boolean(b.main)) - Number(Boolean(a.main)));
   const asks = (bots: Bot[]) => bots.some((b) => (b.lives ? Boolean(s.needs?.has(b.id)) : botWaits(b, chatOf(b, s.chats), s.tasks, s.plans, s) || planDot(b, chatOf(b, s.chats), s.tasks, s.plans, s.threads) !== undefined));
+  const unread = (b: Bot) => {
+    if (b.lives) return Boolean(s.wrote?.has(b.id));
+    const chat = chatOf(b, s.chats);
+    return Boolean(chat?.unread) && chat!.status !== "running";
+  };
+  /** What a folded part says of the bots behind its name: that one asks, else that one wrote, as their rows would. */
+  const says = (folded: boolean, bots: Bot[]) => {
+    const ask = folded && asks(bots);
+    return { folded, asks: ask, wrote: folded && !ask && bots.some(unread) };
+  };
   const parts: ListPart[] = s.folders.map((f) => {
     const bots = f.bots.flatMap((id) => take(left.get(id)));
-    return { id: f.id, name: f.name, own: true as const, headed: true, folded: Boolean(f.folded), asks: Boolean(f.folded) && asks(bots), bots };
+    return { id: f.id, name: f.name, own: true as const, headed: true, ...says(Boolean(f.folded), bots), bots };
   });
   const none = [...left.values()];
   const headed = s.folders.length > 0;
-  if (none.length) parts.push({ id: NO_FOLDER, name: "No folder", headed, folded: headed && shut.none, asks: headed && shut.none && asks(none), bots: none });
-  if (hidden.length) parts.push({ id: HIDDEN, name: "Hidden", headed: true, folded: shut.hidden, asks: false, bots: hidden });
+  if (none.length) parts.push({ id: NO_FOLDER, name: "No folder", headed, ...says(headed && shut.none, none), bots: none });
+  if (hidden.length) parts.push({ id: HIDDEN, name: "Hidden", headed: true, folded: shut.hidden, asks: false, wrote: false, bots: hidden });
   return { pins, parts };
 }
 

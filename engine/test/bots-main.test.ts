@@ -361,6 +361,17 @@ test("The main bot can only suggest a bot: Make makes what the card shows, all o
     await e.runtime.send(main.threadId, "And now?");
     await idle(e, main);
     assert.doesNotMatch(f.texts.at(-1)!.text, /pressed Make/, "it hears that once");
+    assert.deepEqual(cards(e, main)[0].madeNames, ["Pilot", "Keel"], "the card can't say who it made once one is deleted");
+    // One deleted before its next turn is neither there nor one they left out.
+    const put = (o: Partial<Extract<Item, { kind: "botproposal" }>>) => e.store.putItem(main.threadId, { ...cards(e, main)[0], heard: undefined, ...o });
+    await e.call("bots.remove", { id: made[0].id });
+    put({});
+    assert.match(e.bots.main.noteFor(main.threadId)!, /pressed Make, so Keel is there now, each with a chat of its own\. They deleted Pilot since\. They left out Quill\.\)$/);
+    await e.call("bots.remove", { id: made[1].id });
+    put({});
+    assert.match(e.bots.main.noteFor(main.threadId)!, /pressed Make\. They deleted Pilot, Keel since\. They left out Quill\.\)$/);
+    put({ madeNames: undefined });
+    assert.match(e.bots.main.noteFor(main.threadId)!, /pressed Make\. They deleted one of the bots, one of the bots since\.\)$/, "a card from before the names were kept doesn't guess");
   } finally {
     f.restore();
   }

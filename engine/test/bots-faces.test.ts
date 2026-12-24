@@ -10,7 +10,8 @@ import { stripTypeScriptTypes } from "node:module";
 import { BOT_SHAPES, BOT_TINTS } from "../../contracts/src/bots.ts";
 import { BLINK_EVERY, BLINK_MS, blinkAt, blinkIn } from "../../ui/src/app/bots/blink.ts";
 import { dataUri, faceLayers, facePictures, ringPicture, type FaceDraw } from "../../ui/src/app/bots/face-draw.ts";
-import { FACE_STYLES, freshFace, NEW_SHAPES, NEW_TINTS, SHAPE_META, SHAPE_NAME, SHAPE_PATH, shapeOf, swatchOf, TINT_COLOUR, TINT_GLOW, TINT_NAME, tintOf, withOwn, type FaceState } from "../../ui/src/app/bots/faces.ts";
+import { FACE_STYLES, freshFace, NEW_SHAPES, NEW_TINTS, SHAPE_META, SHAPE_NAME, SHAPE_PATH, markColour, shapeOf, swatchOf, TINT_COLOUR, TINT_GLOW, TINT_NAME, tintColour, tintOf, withOwn, type FaceState } from "../../ui/src/app/bots/faces.ts";
+import { keptCanvas } from "../../ui/src/app/canvas.ts";
 import { findPlaces } from "../../ui/src/app/settings/places.ts";
 
 const ui = (f: string) => readFileSync(new URL(`../../ui/src/app/${f}`, import.meta.url), "utf8");
@@ -160,6 +161,29 @@ test("With Faces move off, or under the system's reduced motion, a face is one s
   for (const name of ["lc-face-dot", "lc-face-ping"]) assert.doesNotMatch(/\{([\s\S]*?)\n\}/.exec(css.slice(css.indexOf(`@keyframes ${name}`)))![1], /filter|fill|width|height|background/);
 });
 
+test("A bot that waits for you pulses three times and then stands still, at Quick too: only a face at work moves without end", () => {
+  const css = ui("bots/bots.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  const at = css.indexOf("@media (prefers-reduced-motion: no-preference) {\n  .lc-face");
+  const block = css.slice(at, css.indexOf("\n}\n", at));
+  // A bot can wait for hours, and one endless animation has the window drawn 60 times a second for all of them.
+  assert.deepEqual([...block.matchAll(/([^{}]+)\{([^{}]*infinite[^{}]*)\}/g)].map((m) => m[1].trim()), ['.lc-face > img:is([data-k="c1"], [data-k="c2"], [data-k="c3"])']);
+  assert.match(block, /\.lc-face > img\[data-k="badge"\] \{\s*animation: lc-face-ping 1\.8s ease-in-out 3;/);
+  // One that ends is ended at once in a view that has just opened (look.ts), which would leave no pulse as the app starts.
+  assert.ok(/const HINTS = "([^"]*)"/.exec(ui("look.ts"))![1].split(", ").includes(".lc-face > img[data-k=badge]"));
+});
+
+test("A bot's colour as a mark on the page shows in both looks: the black and white bot's is the page's ink, and a bubble keeps its paint", () => {
+  // Its paint has white words on it and is near black in the dark look too: a bar or a name in it was not to be seen there.
+  assert.equal(markColour("ink"), "var(--l-ink)");
+  assert.equal(markColour(undefined), "var(--l-ink)");
+  for (const tint of BOT_TINTS) if (tint !== "ink") assert.equal(markColour(tint), tintColour(tint));
+  assert.equal(tintColour("ink"), TINT_COLOUR.ink);
+  for (const file of ["bots/AwayCard.tsx", "bots/Chain.tsx", "bots/BotRoutines.tsx"]) {
+    assert.match(ui(file), /markColour\(/, `${file} draws no mark by it`);
+    assert.doesNotMatch(ui(file), /tintColour/, `${file} draws a mark in a bubble's paint`);
+  }
+});
+
 test("Six bots in a list never blink together, each blinks once in 5.2 seconds, and a bot's moment stays its own", () => {
   const list = Array.from({ length: 6 }, (_, i) => `bot-${i}`);
   const at = list.map(blinkAt);
@@ -207,7 +231,7 @@ test("A look saved before the faces, or with a word this build doesn't know, sho
   const look = ui("look.ts");
   const cut = (from: string, to: string) => look.slice(look.indexOf(from), look.indexOf(to, look.indexOf(from)) + to.length).replace(/^export /gm, "");
   const code = [cut("const MOTIONS", ";\n"), cut("const HOMES", ";\n"), cut("const oneOf", ";\n"), cut("export const LOOK_DEFAULT", ";\n"), cut("export const readLook", "\n};\n")].join("\n");
-  const read = (saved: unknown) => new Function("localStorage", "FACE_STYLES", "LOOK_KEY", "DESK_MAX", `${stripTypeScriptTypes(code)}\nreturn readLook();`)({ getItem: () => (saved === undefined ? null : JSON.stringify(saved)) }, FACE_STYLES, "k", 0.5) as { faces: string; facesMove: boolean };
+  const read = (saved: unknown) => new Function("localStorage", "FACE_STYLES", "LOOK_KEY", "DESK_MAX", "keptCanvas", `${stripTypeScriptTypes(code)}\nreturn readLook();`)({ getItem: () => (saved === undefined ? null : JSON.stringify(saved)) }, FACE_STYLES, "k", 0.5, keptCanvas) as { faces: string; facesMove: boolean };
   for (const saved of [undefined, {}, { faces: "hologram", facesMove: "yes" }, { faces: null, facesMove: 0 }]) {
     const { faces, facesMove } = read(saved);
     assert.deepEqual({ faces, facesMove }, { faces: "matrix", facesMove: true }, JSON.stringify(saved));

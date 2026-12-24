@@ -7,9 +7,9 @@
   On a server a check's row says it runs there, and a wait's says its command runs there, with End it now in place of a
   command you could run yourself.
 */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import type { Bot, BotRoutine, BotWait, PlanShares } from "@contracts";
-import { UNREAD_POSTS_MAX, WAKE_FAILS_MAX } from "@contracts";
+import { answersCustomers, UNREAD_POSTS_MAX, WAKE_FAILS_MAX } from "@contracts";
 import { Segmented } from "@liner/components/segmented/segmented";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "../engine";
@@ -17,7 +17,7 @@ import { I } from "../icons";
 import { copyText, NamedSwitch, saidCopied, Unfold } from "../ui";
 import { FoldsAway } from "./leaving";
 import { BotFace } from "./Face";
-import { tintColour } from "./faces";
+import { markColour } from "./faces";
 import { botById } from "./words";
 import { capLine, sharesHead } from "./safety-words";
 import { NewRoutine } from "./NewRoutine";
@@ -45,14 +45,17 @@ export function RoutinesCard({ bot }: { bot: Bot }) {
       <section className="lc-sf-sec" aria-labelledby="lc-bp-rt">
         <div className="lc-sf-sh">
           <h3 id="lc-bp-rt">Routines</h3>
-          <button type="button" className="lc-sf-new l-focus" aria-label="Add a routine" onClick={() => setEditing(null)}>
-            <I.plus size={12} />
-            New
-          </button>
+          {/* On another computer it gets its routines there, from its own page of that one. */}
+          {!bot.lives && (
+            <button type="button" className="lc-sf-new l-focus" aria-label="Add a routine" onClick={() => setEditing(null)}>
+              <I.plus size={12} />
+              New
+            </button>
+          )}
         </div>
         <div className="lc-sf-box" data-rows>
           {routines.length === 0 ? (
-            <p className="lc-bp-text lc-bp-none lc-sf-none">No routines yet. Ask {bot.name} in the chat, or press New.</p>
+            <p className="lc-bp-text lc-bp-none lc-sf-none">{bot.lives ? "No routines yet." : `No routines yet. Ask ${bot.name} in the chat, or press New.`}</p>
           ) : (
             <ul className="lc-sf-rows">
               {routines.map((r) => (
@@ -227,7 +230,7 @@ export function WakeLimits({ bot }: { bot: Bot }) {
             </span>
             <span className="lc-sf-shares" role="img" aria-label={[...shares.bots.map((x) => `${botById(bots, x.botId)?.name ?? "A bot"} ${x.percent}%`), `You ${shares.you}%`, "bots pause at 90%"].join(", ")}>
               {shares.bots.map((x) => (
-                <i key={x.botId} style={{ width: `${x.percent}%`, background: tintColour(botById(bots, x.botId)?.face.tint) }} />
+                <i key={x.botId} style={{ width: `${x.percent}%`, background: markColour(botById(bots, x.botId)?.face.tint) }} />
               ))}
               <i data-you style={{ width: `${shares.you}%` }} />
               <b aria-hidden title="Bots pause here" />
@@ -256,13 +259,13 @@ export function WakeLimits({ bot }: { bot: Bot }) {
           <div className="lc-wr-cap">
             <I.effort size={16} className="lc-wr-ic" />
             <span className="lc-bp-tw">
-              <span className="lc-bp-rk">Wakes use at most</span>
+              <span className="lc-bp-rk">{answersCustomers(bot) ? "Wakes and replies to customers use at most" : "Wakes use at most"}</span>
               <span className="lc-bp-rn">{tokenWords(week.cap)} tokens a week</span>
             </span>
             <span className="lc-sf-pct" data-tone={line.tone}>{line.text}</span>
           </div>
           <span className="lc-wr-bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(week.pct)} aria-label={week.words} data-high={week.pct >= 100 || undefined}>
-            <i style={{ width: `${week.pct}%` }} />
+            <i style={{ "--lc-bot-tint": markColour(bot.face.tint), width: `${week.pct}%` } as CSSProperties} />
           </span>
           <Segmented<string> size="sm" full aria-label="Most its wakes may use in a week" value={String(week.cap)} onValueChange={pick} options={BOT_CAPS.map((c) => ({ value: String(c), label: tokenWords(c) }))} />
         </div>

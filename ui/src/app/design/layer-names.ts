@@ -12,9 +12,18 @@ import type { TreeNode } from "../../../../contracts/src/index.ts";
 /** A name the agent only guessed: the tag itself ("Div", "Span") or a class too short to say anything ("Wm"). Words in a text are never a guess. */
 const guessed = (n: TreeNode) => n.kind !== "text" && (!n.name.trim() || n.name.trim().toLowerCase() === n.tag.toLowerCase() || n.name.trim().length <= 2);
 
+/**
+  What the frame's agent calls an element that has no name of its own (nameOf in contracts/src/frame-agent.js). It runs in the frame and
+  speaks English, so the outline says these itself. A text is named by its words, which are the design's and stay as they are.
+*/
+const KIND: Record<string, { label: string }> = {
+  Picture: { label: "Picture" }, List: { label: "List" }, Item: { label: "Item" }, Navigation: { label: "Navigation" }, Header: { label: "Header" }, Footer: { label: "Footer" }, Button: { label: "Button" }, Link: { label: "Link" },
+  Section: { label: "Section" }, Main: { label: "Main" }, Aside: { label: "Aside" }, Form: { label: "Form" }, Field: { label: "Field" },
+};
+
 /** One layer's name by what it is, when the agent's was only a guess. */
 export function layerName(n: TreeNode) {
-  if (!guessed(n)) return n.name;
+  if (!guessed(n)) return (n.kind !== "text" && Object.hasOwn(KIND, n.name) && KIND[n.name].label) || n.name;
   if (n.kind === "image") return "Picture";
   if (n.kind === "stack") return n.children.length === 1 ? "Group of 1" : `Group of ${n.children.length}`;
   return "Box";

@@ -5,17 +5,32 @@
 */
 import type { LoginAsk, SecretAsk, VaultEntry, VaultKeyRow, VaultKeeper, VaultLogin, VaultUse } from "../../../../contracts/src/index.ts";
 import { siteHere, siteOf } from "../../../../contracts/src/vault.ts";
+import { projectSaid } from "../no-project.ts";
+import { inShapes } from "../shapes.ts";
 
 /** A row of the list: one of Vault's own, or a key that lives in another place of Settings. */
 export type VaultRow = { kind: "env"; entry: VaultEntry } | { kind: "login"; login: VaultLogin } | { kind: "api" | "service"; key: VaultKeyRow };
 export type VaultTab = "all" | "env" | "api" | "service" | "login";
 export const TAB_NAMES: Record<VaultTab, string> = { all: "All", env: "Env secrets", api: "API keys", service: "Service keys", login: "Logins" };
 
+/** A key that lives in another place of Settings, by the name the engine has for it in English (engine/src/vault.ts labelOf, tokenLabel), in the window's language: what is yours or a maker's in it stays. */
+export const keyNameSaid = inShapes([
+  [/^Anthropic API key$/, () => "Anthropic API key"],
+  [/^OpenAI API key$/, () => "OpenAI API key"],
+  [/^Bitbucket app password$/, () => "Bitbucket app password"],
+  [/^Ping an app's secret$/, () => "Ping an app's secret"],
+  [/^Composio account$/, () => "Composio account"],
+  [/^A key$/, () => "A key"],
+  [/^Telegram token of a bot$/, () => "Telegram token of a bot"],
+  [/^Telegram token of (.+)$/s, (bot) => `Telegram token of ${bot}`],
+  [/^(.+) key$/s, (name) => `${name} key`],
+]);
+
 /** The list, the keys kept elsewhere first as they are the oldest, narrowed to a kind and to what was typed. */
 export function rowsOf(entries: readonly VaultEntry[], keys: readonly VaultKeyRow[], tab: VaultTab = "all", query = "", logins: readonly VaultLogin[] = []): VaultRow[] {
   const all: VaultRow[] = [...keys.filter((k) => k.kind === "api").map((key): VaultRow => ({ kind: "api", key })), ...entries.map((entry): VaultRow => ({ kind: "env", entry })), ...keys.filter((k) => k.kind === "service").map((key): VaultRow => ({ kind: "service", key })), ...logins.map((login): VaultRow => ({ kind: "login", login }))];
   const q = query.trim().toLowerCase();
-  return all.filter((r) => (tab === "all" || r.kind === tab) && (!q || (r.kind === "env" ? `${r.entry.name} ${r.entry.note ?? ""}` : r.kind === "login" ? `${siteOf(r.login.origin)} ${r.login.user}` : `${r.key.label} ${r.key.what}`).toLowerCase().includes(q)));
+  return all.filter((r) => (tab === "all" || r.kind === tab) && (!q || (r.kind === "env" ? `${r.entry.name} ${r.entry.note ?? ""}` : r.kind === "login" ? `${siteOf(r.login.origin)} ${r.login.user}` : `${r.key.label} ${r.key.what} ${keyNameSaid(r.key.label)}`).toLowerCase().includes(q)));
 }
 
 const list = (names: string[], most = 3) => (names.length <= most ? names.join(", ") : `${names.slice(0, most - 1).join(", ")} and ${names.length - most + 1} more`);
@@ -59,7 +74,7 @@ export function valueWarning(value: string): string | undefined {
 
 /** The ask card's words. `who`: the agent or bot that asks. */
 export function askWords(s: SecretAsk, who: string): { title: string; stands: string; line: string } {
-  const stands = !s.have ? "Not in your Vault" : s.onceOnly ? "In your Vault, asks every time" : `In your Vault, not allowed for ${s.project} yet`;
+  const stands = !s.have ? "Not in your Vault" : s.onceOnly ? "In your Vault, asks every time" : `In your Vault, not allowed for ${projectSaid(s.project)} yet`;
   return {
     title: `${who} needs`,
     stands,
@@ -72,7 +87,7 @@ export function answeredWords(state: "asking" | "approved" | "denied" | "expired
   if (state === "asking") return { before: "Asks for", after: "" };
   if (state === "denied") return { before: "You said no to", after: "" };
   if (state === "expired") return { before: "Asked for", after: "and the turn ended first" };
-  return s.how === "once" ? { before: "You allowed", after: "once" } : { before: "You allowed", after: `for ${s.project}` };
+  return s.how === "once" ? { before: "You allowed", after: "once" } : { before: "You allowed", after: `for ${projectSaid(s.project)}` };
 }
 
 /* ---------------------------------------------------------------- logins */
@@ -89,7 +104,7 @@ export function loginWords(l: LoginAsk, who: string, user?: string): { title: st
     stands: l.logins.length ? "Login from your Vault" : "Not in your Vault",
     line: l.logins.length
       ? `Liner Code types your ${user ?? l.logins[0].user} login into the page itself, this once.${only} ${who} isn't told the password, and ${siteHere(l.origin) ? `it goes only into a page of ${site}` : `Liner Code won't fill it on a page that only looks like ${site}`}.`
-      : `Add your login and Liner Code types it into the page itself.${only} It is kept in your Vault for ${l.project}, asks you each time, and ${who} isn't told the password.`,
+      : `Add your login and Liner Code types it into the page itself.${only} It is kept in your Vault for ${projectSaid(l.project)}, asks you each time, and ${who} isn't told the password.`,
     ...(siteHere(l.origin) ? { here: HERE(who) } : {}),
   };
 }

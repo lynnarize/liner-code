@@ -23,6 +23,7 @@ import { profileParts, SESSIONS_SHOWN, whoLine, type ProfilePart } from "./page-
 import { RoutinesCard } from "./BotRoutines";
 import { BotSettings } from "./BotSettings";
 import { ComputerCard } from "./Places";
+import { lockedLine } from "./server-words";
 import { SessionModels } from "./SessionModels";
 import { ThinksWith } from "./ThinksWith";
 import { useStops } from "./stops";
@@ -230,14 +231,23 @@ function WorkTab({ bot }: { bot: Bot }) {
           </div>
         </Part>
       )}
-      {/* Its own card and its own words (BotRoutines.tsx), in the profile's look (bot-page.css). Left out while Suggested offers the first one. */}
-      {(routines || !suggests) && <RoutinesCard bot={bot} />}
-      <Part name="Sessions it starts">
-        <SessionModels bot={bot} />
-      </Part>
-      <Part name="Thinks with">
-        <ThinksWith bot={bot} />
-      </Part>
+      {/* One that lives on another computer is changed there: here its routines and models are only read, as its settings are (BotSettings.tsx). */}
+      <fieldset className="lc-pf-locked" disabled={Boolean(bot.lives)} aria-label="Routines and models">
+        {bot.lives && (
+          <p className="lc-bs-note" role="note">
+            <I.server size={14} />
+            <span>{lockedLine(bot.name, bot.lives)}</span>
+          </p>
+        )}
+        {/* Its own card and its own words (BotRoutines.tsx), in the profile's look (bot-page.css). Left out while Suggested offers the first one. */}
+        {(routines || !suggests) && <RoutinesCard bot={bot} />}
+        <Part name="Sessions it starts">
+          <SessionModels bot={bot} />
+        </Part>
+        <Part name="Thinks with">
+          <ThinksWith bot={bot} />
+        </Part>
+      </fieldset>
       <Part name="Computer">
         <ComputerCard bot={bot} />
       </Part>

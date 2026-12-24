@@ -6,8 +6,11 @@
   A customer's name and words are a stranger's. They are only ever drawn as plain text, with what hides or turns a line taken out
   (seen), and every sentence of Liner Code's own that holds a name is made here, where the name is short and kept to its own direction.
 */
-import type { Bot, BotTelegram, Customer, CustomerDone, CustomerLine, CustomerSource, Item, RpcParams, TelegramWay } from "../../../../../contracts/src/index.ts";
+import type { Bot, BotTelegram, Customer, CustomerDone, CustomerLine, CustomerSource, Item, LineAbout, RpcParams, TelegramWay } from "../../../../../contracts/src/index.ts";
 import { TELEGRAM_TEXT_MAX, withoutKeys } from "../../../../../contracts/src/index.ts";
+import { locale } from "../../lang.ts";
+import { andList as and } from "../../list-words.ts";
+import { hhmm } from "../../when.ts";
 
 export type Ask = Extract<Item, { kind: "customerask" }>;
 export type Done = Extract<Item, { kind: "customersdone" }>;
@@ -46,18 +49,29 @@ export function hueOf(id: string): number {
   return (n % 6) + 1;
 }
 
-/** "a photo and 2 voice messages", from what they sent that isn't words. */
-export function mediaWords(media: readonly string[]): string {
+/** What they sent that isn't words, by the engine's name for it (engine/src/telegram/telegram.ts MEDIA), which is what is kept. */
+const MEDIA: Record<string, string> = { photo: "photo", GIF: "GIF", video: "video", "video message": "video message", "voice message": "voice message", "audio file": "audio file", file: "file", sticker: "sticker", contact: "contact", location: "location", poll: "poll", story: "story", game: "game", checklist: "checklist", gift: "gift", invoice: "invoice", message: "message", "message it can't read": "message it can't read", "message with no words in it": "message with no words in it" };
+/** More than one of those whose plural isn't made with an "s" at the end. */
+const MANY: Record<string, string> = { "message it can't read": "messages it can't read", "message with no words in it": "messages with no words in them" };
+/** "a photo and 2 voice messages", from what they sent that isn't words. `the`: at the start of a sentence about it, "The photo and 2 voice messages". */
+export function mediaWords(media: readonly string[], the = false): string {
   const many = new Map<string, number>();
   for (const m of media) many.set(m, (many.get(m) ?? 0) + 1);
-  return and([...many].map(([m, n]) => (n > 1 ? `${n} ${m}s` : `${/^[aeiou]/i.test(m) ? "an" : "a"} ${m}`)));
+  const all = and([...many].map(([m, n], i) => {
+    const one = MEDIA[m] ?? m;
+    const some = n > 1 ? MANY[m] : undefined;
+    if (some) return the && !i ? `The ${n} ${some}` : `${n} ${some}`;
+    if (the && !i) return n > 1 ? `The ${n} ${one}s` : `The ${one}`;
+    return n > 1 ? `${n} ${one}s` : /^[aeiou]/i.test(one) ? `an ${one}` : `a ${one}`;
+  }));
+  return the ? all.charAt(0).toUpperCase() + all.slice(1) : all;
 }
-const and = (list: readonly string[]) => (list.length < 2 ? (list[0] ?? "") : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`);
+/** What a message of theirs replies to, in the line over it: "Ini ready kak?" says nothing without it. */
+export const aboutLine = (a: LineAbout) => (a.text ? `Replying to: ${oneLine(a.text)}` : `Replying to ${mediaWords([a.media ?? "message"])}`);
 
 /* ---------- When ---------- */
 
 const MIN = 60_000;
-const hhmm = (at: number) => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 const midnight = (at: number) => new Date(at).setHours(0, 0, 0, 0);
 /** "Just now", "2 min ago", then the time, with its day once that isn't today. */
 export function agoWords(at: number, now: number): string {
@@ -66,7 +80,7 @@ export function agoWords(at: number, now: number): string {
   if (min < 60) return `${min} min ago`;
   if (midnight(at) === midnight(now)) return hhmm(at);
   const days = Math.round((midnight(now) - midnight(at)) / 86_400_000);
-  return `${days === 1 ? "Yesterday" : new Date(at).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })} ${hhmm(at)}`;
+  return `${days === 1 ? "Yesterday" : new Date(at).toLocaleDateString(locale("en-GB"), { weekday: "short", day: "numeric", month: "short" })} ${hhmm(at)}`;
 }
 
 /* ---------- The card ---------- */
@@ -98,7 +112,7 @@ export function mediaLine(it: Pick<Ask, "media" | "passedOn"> & { way?: Telegram
   if (wayOf(it) === "account") return sent;
   // Only the newest of many go there.
   if (typeof it.passedOn === "number" && t) return `${sent}. The newest ${it.passedOn > 1 ? `${it.passedOn} are` : "one is"} in your chat with @${t.username}`;
-  if (it.passedOn && t) return `${mediaWords(it.media).replace(/^an? /, "The ").replace(/^(?=\d)/, "The ")} ${it.media.length > 1 ? "are" : "is"} in your chat with @${t.username}`;
+  if (it.passedOn && t) return `${mediaWords(it.media, true)} ${it.media.length > 1 ? "are" : "is"} in your chat with @${t.username}`;
   return `${sent}. It can’t be shown here.${t && !t.phone ? " Turn on Ask me on my phone too to get them there." : ""}`;
 }
 /** After a send whose end nobody knows. */
@@ -107,7 +121,7 @@ export const unsureWords = (it: Pick<Ask, "name"> & { way?: TelegramWay }) => (w
 export const leaveWords = (it: { way?: TelegramWay }) => (wayOf(it) === "bot" ? { name: "Don’t answer", tip: "They get no reply to this" } : { name: "I’ll answer myself", tip: "In Telegram. It leaves this one to you" });
 /** What always comes to the person, in the words of its switch. */
 const ALWAYS: Partial<Record<NonNullable<Ask["topic"]>, string>> = { refund: "Refunds always come to you", complaint: "Complaints always come to you", discount: "Discounts always come to you", person: "“Are you a bot?” always comes to you" };
-type Why = Pick<Ask, "name" | "topic" | "more" | "draft" | "held" | "note"> & { why?: Ask["why"]; way?: TelegramWay };
+type Why = Pick<Ask, "name" | "topic" | "more" | "draft" | "held" | "note" | "about" | "media"> & { why?: Ask["why"]; way?: TelegramWay };
 /** Why it came to the person, when that is more than that everything does, and more than the card's own field says; and, beside it, what they should know before they send. */
 export function whyWords(it: Why): string | undefined {
   // Where no reply could be written the note is the reason itself.
@@ -122,6 +136,7 @@ function reasonWords(it: Why): string | undefined {
     case "topic":
       return it.topic === "more" ? `Always comes to you: ${oneLine(it.more ?? "") || "you asked for it"}` : it.topic && ALWAYS[it.topic];
     case "media":
+      if (!it.media?.length && it.about?.some((a) => !a.text)) return `It can’t see what ${who} replied to${wayOf(it) === "bot" ? "" : ". Look at it in Telegram first"}`;
       // At the bot itself there is no chat to look in: where the photo is, is said beside it (mediaLine).
       return wayOf(it) === "bot" ? undefined : `It can’t see what ${who} sent. Look at it in Telegram first`;
     case "yours":

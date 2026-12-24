@@ -100,8 +100,12 @@ test("The open file stays drawn while it is read again, and its new text comes i
 });
 
 test("What is being read is said only once it has taken a moment, so a quick read never flashes the words", () => {
-  assert.match(blocks(sheet("surfaces.css"), ".lc-late")[0] ?? "", /animation: lc-chunk-in 120ms var\(--lc-ease-out\) 150ms backwards;/);
-  assert.equal(src("Review.tsx").match(/lc-diff-wait lc-late/g)?.length, 2);
+  // By Late's timer: a CSS delay is ended with everything else a surface starts as it opens at Quick (look.ts), and the words flashed.
+  assert.doesNotMatch(sheet("surfaces.css"), /\.lc-late\b/);
+  const review = src("Review.tsx");
+  assert.equal(review.match(/Reading the changes/g)?.length, 2);
+  assert.equal(review.match(/<div className="lc-diff-wait">\s*<Late>\s*<span className="l-shimmer">Reading the changes<\/span>\s*<\/Late>/g)?.length, 2, "Changes says it at once");
+  assert.match(src("Files.tsx"), /const Wait = [^\n]*\n  <Late>\n    <span className="l-shimmer lc-files-wait">/);
   assert.doesNotMatch(src("Files.tsx").replace(/const Wait = [\s\S]*?\n\);/, ""), /l-shimmer/, "a wait in Files shows at once");
 });
 
@@ -175,6 +179,19 @@ test("Design's panel opens and shuts its column rather than cutting the canvas, 
   assert.match(column, /pictureOf\(col\)/);
   assert.match(column, /if \(prefersReducedMotion\(\)/);
   assert.match(src("design/DesignFace.tsx"), /<div ref=\{useColumn\(\)\} className="ld-insp-col">/);
+  // In Code's time at both settings: quicker, it parted from the dock and the corner, which move aside for it.
+  assert.match(column, /duration: MOTION\.sideShut, easing: SETTLE/);
+  assert.match(column, /window\.setTimeout\(gone, MOTION\.sideShut \+ EXIT_SLACK\)/);
+  assert.doesNotMatch(column, /dataset\.motion/);
+});
+
+test("The examples in Design's box change by a timer while the window is in use, and by no endless animation", () => {
+  assert.doesNotMatch(sheet("design/library.css"), /infinite/, "the window is drawn for as long as Design's first page is open");
+  const ideas = src("design/Ideas.tsx");
+  assert.match(ideas, /if \(prefersReducedMotion\(\)\) return;\s*const t = window\.setInterval\(\(\) => !document\.hidden && document\.hasFocus\(\) && setAt\(/);
+  const css = sheet("design/library.css");
+  assert.match(blocks(css, ".ld-idea-examples > span")[0], /opacity: 0;/);
+  assert.match(blocks(css, ".ld-idea-examples > span[data-now]")[0], /opacity: 1;/);
 });
 
 /* ---------- Security ---------- */

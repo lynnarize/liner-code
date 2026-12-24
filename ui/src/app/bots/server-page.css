@@ -56,7 +56,9 @@ html[data-shell="electron"] .lc-srvp-bar[data-hole] {
   background: var(--lc-scrim);
   animation: lc-fade var(--lc-sheet-in) var(--lc-ease-even);
 }
-.lc-app:has(> .lc-srvp-dim) > .lc-paper {
+/* The mark is the page's own (ServerPage.tsx). Asking the window by :has() whether the dim is in it made the browser look at every
+   part of the page again whenever anything was added to it, each word of any reply, with no server in sight. */
+.lc-app[data-srv-dim] > .lc-paper {
   z-index: 6;
 }
 /* The server's name in the pill, beside the bot's: a quiet word after it, never pressed. */

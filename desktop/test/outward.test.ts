@@ -3,7 +3,9 @@
   what a page drawn out of sight shows, as the browser itself tells it (src/page-look.ts).
 */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { goesOutside } from "../../ui/src/app/goes-outside.ts";
 import { PRESS_MS, type Pressed, Presses, presses, samePage } from "../src/outward.ts";
 import { lookOf, type Snapshot } from "../src/page-look.ts";
 
@@ -38,6 +40,13 @@ test("a page that doesn't say who asks is let out only when it is the one page s
   assert.equal(samePage(page, { origin: page.origin, shown: [page, { ...page, frame: 8 }] }), false, "two pages at one address");
   assert.equal(samePage(app, { origin: app.origin, shown: [page] }), true, "the app's own link");
   assert.equal(samePage(app, { origin: app.origin, shown: [{ frame: 5, origin: app.origin }] }), false, "a server's page on the app's origin could be the one asking");
+});
+
+test("a mail address in a bot's chat or an opened document opens your mail app, as a web address opens your browser, and nothing else is passed on", () => {
+  assert.deepEqual(["https://linercode.dev", "http://localhost:3000/", "mailto:mara@example.com", "MAILTO:mara@example.com"].map(goesOutside), [true, true, true, true]);
+  assert.deepEqual(["file:///etc/passwd", "javascript:alert(1)", "liner-code://open", "data:text/html,x", "#top", ""].map(goesOutside), [false, false, false, false, false, false]);
+  // A chat with no handler of its own for links goes by the page's one: the window's own way out turns away a link that names no page.
+  assert.match(readFileSync(new URL("../../ui/src/app/bridge.ts", import.meta.url), "utf8"), /if \(!a \|\| e\.defaultPrevented \|\| !isNative\(\) \|\| !goesOutside\(a\.href\)\) return;\s*e\.preventDefault\(\);\s*bridge\.openExternal\(a\.href\);/);
 });
 
 test("the keys that press what has the keyboard count as a press, typing and a held key don't", () => {

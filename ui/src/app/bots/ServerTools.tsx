@@ -11,6 +11,7 @@ import { bridge, isNative } from "../bridge";
 import { rpcAt, rpcMac } from "../engine";
 import { ColourMark } from "../colour-logos";
 import { I } from "../icons";
+import { andList } from "../list-words";
 import * as os from "../os";
 import { roomWords, serverLine, toolWords } from "./server-words";
 
@@ -75,7 +76,7 @@ export function ServerTools({ server, said, again, watch }: { server: Pick<BotSe
         <li>
           <I.key size={16} />
           <span className="lc-pl-tn">An API key</span>
-          <span className="lc-pl-tw">{has.length ? `For ${has.map((t) => t.label).join(" and ")}` : facts.takesKeys ? "Instead of a sign-in" : `Update Liner Code on ${server.name} to give it one`}</span>
+          <span className="lc-pl-tw">{has.length ? `For ${andList(has.map((t) => t.label))}` : facts.takesKeys ? "Instead of a sign-in" : `Update Liner Code on ${server.name} to give it one`}</span>
           <span className="lc-grow" />
           {has.map((t) => (
             <button key={t.id} type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" disabled={said.stale} onClick={() => drop(t)}>

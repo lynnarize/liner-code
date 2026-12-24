@@ -96,9 +96,10 @@ test("A list's held order never outlives it: opening another place takes the lis
 
 test("The Dock badge and the menu bar item count what the sidebar's pill counts: a finished session you haven't read is news, not a need", () => {
   const app = code("App.tsx");
-  assert.match(app, /const needs = threads\.filter\(\(t\) => statusKind\(t\) === "needs"\)\.length \+ askingBots\.length;/);
-  assert.match(app, /needs: \[\.\.\.live\.filter\(\(t\) => statusKind\(t\) === "needs"\), \.\.\.askingBots\]\.map\(/);
-  assert.doesNotMatch(between(app, "const needs = threads", "useEffect(() => bridge.status("), /needsYou\(/, "the Dock or the tray still counts news as a need");
+  assert.match(app, /useEffect\(\(\) => bridge\.badge\(badgeOn \? railNeeds : 0\), \[railNeeds, badgeOn\]\);/);
+  // What the tray lists is rail-rules.ts trayOf's, which rail.test.ts runs.
+  assert.match(app, /\.\.\.trayOf\(\{ threads, sides, chats, asking: askingBots, there \}\)/);
+  assert.match(src("rail-rules.ts"), /live\.filter\(\(t\) => statusKind\(t\) === "needs"\), \.\.\.s\.asking\]\.map\(/, "the tray still counts news as a need");
   // What the two tests say of one finished session not yet read: the Dock now follows the pill's.
   const news = thread({ status: "done", unread: true });
   assert.equal(needsYou(news), true);

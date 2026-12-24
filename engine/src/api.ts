@@ -2,7 +2,7 @@
   The commands the app can send, one handler each. Anything slow (a turn) runs in the
   background and reports through events; handlers answer as soon as the command is accepted.
 */
-import { NO_HOOKS } from "./land.ts";
+import { NO_HOOKS, signerOf } from "./land.ts";
 import { fileURLToPath } from "node:url";
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, type Dirent } from "node:fs";
 import { readdir as readdirAsync, stat as statAsync } from "node:fs/promises";
@@ -12,7 +12,7 @@ import { isOwnProject, keptAnswer, ownRun, castOf, checkBotDefaults, CodedError,
 import type { Vault } from "./vault.ts";
 import type { AddedAgent, CommandInfo, FileChange, Item, FoundRepo, GitCommit, ModelInfo, OnceRun, PairTuning, Project, SkillInfo, ProviderId, ProviderInfo, QueuedMessage, Rpc, RpcMethod, RpcParams, RpcResult, ServerBot, ServerFacts, Snapshot, SystemCheck, Thread, ToolLimits, UsageRecord, UsageSummary } from "../../contracts/src/index.ts";
 import { CLASSES, pairShare, TUNING } from "./sidekick.ts";
-import { emptyUsage, keptSince, prChecksOf, sameChecks, speedOf, speedOver, USUAL_MIN_TURNS, type SpeedInsight } from "../../contracts/src/index.ts";
+import { emptyUsage, keptSince, languageOf, prChecksOf, sameChecks, speedOf, speedOver, USUAL_MIN_TURNS, type SpeedInsight } from "../../contracts/src/index.ts";
 import { branchOf, capture, changes, diffFiles, forget, isRepo, keep, literal, local, lookChanged, PATCH, prefixOf, through, undo } from "./checkpoints.ts";
 import { filtersOut, filterWords, unsureOf, type Whose } from "./own-git.ts";
 import { portOffsetFor, recreateWorktree, removeWorktree, resolveWorktreePath, submodules, worktreeHookPath, worktreeRootOf, wouldKeep } from "./worktrees.ts";
@@ -74,6 +74,7 @@ import { isSaid, ownChat, react, replyTo } from "./bot-reply.ts";
 import { GROUPS_OFF } from "./groups-off.ts";
 import { agentNow } from "./bot-backup.ts";
 import { planShares } from "./bot-plan-share.ts";
+import { plansShown, tasksShown, waitsShown } from "./bot-shown.ts";
 
 type Handlers = { [M in RpcMethod]: (p: Rpc[M][0]) => Promise<Rpc[M][1]> | Rpc[M][1] };
 
@@ -339,8 +340,10 @@ const MIRROR_MAKES = new Set(["thread.create", "thread.warmNew", "compare.start"
 
 /** The Mac's servers (servers.ts), by what the api asks of them: a method for each servers.* call but Land here, named after it. */
 export type ServersApi = { [M in RpcMethod as M extends `servers.${infer N}` ? (N extends "landHere" ? never : N) : never]: (p: RpcParams<M>) => RpcResult<M> | Promise<RpcResult<M>> };
+/** How long server.facts waits for a look at the server's tools before it answers with what is known: under any caller's own wait. */
+const LOOK_WAIT_MS = 5_000;
 /** A server's own engine (server-mode.ts), by what the api asks of it. */
-export type ServerModeApi = { name: string; zone: string; facts(): ServerFacts; botsNow(): ServerBot[]; restartWhenIdle(): { busy: number }; setKey(p: RpcParams<"server.setKey">): null };
+export type ServerModeApi = { name: string; zone: string; facts(): ServerFacts; /** A tool was installed or signed in there since this was last asked. */ changed(): boolean; botsNow(): ServerBot[]; restartWhenIdle(): { busy: number }; setKey(p: RpcParams<"server.setKey">): null };
 
 type Extras = { routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; /** Bots (bots.ts): none headless, where the bots.* calls say so. */ bots?: Bots; /** Vault (vault.ts): none headless. */ vault?: Vault; computers?: Computers; environments?: SshEnv; /** false: no Library (headless, where nothing can reach it). */ library?: false; /** The Mac's servers (servers.ts): none on a server's engine or headless. */ servers?: ServersApi & { /** A call to a server's own engine through its tunnel (servers.ts). */ rpcVia?(serverId: string, method: string, params?: unknown, ms?: number): Promise<unknown>; /** Whether a server is in the list. */ has?(id: string): boolean }; /** Set on a server's engine (LINER_SERVER, server-mode.ts). */ server?: ServerModeApi };
 
@@ -794,7 +797,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       store.putProject(gone ? { ...rest, missing: true } : rest);
     }
   };
-  const snapshot = (): Snapshot => (lookFolders(), { version: updates.state.app.current, seq: store.seq, keys: keyList(), home: store.home, projects: store.projects, threads: store.threads, agents: store.agents, providers: shown(), settings: store.settings, groups: store.groups, ...(x.server ? { server: { name: x.server.name, zone: x.server.zone } } : {}), routines: x.routines.routines, runs: x.routines.recent, updates: updates.state, limits: [...limits.values()], addons: runtime.addons?.list() ?? [], addonsOff: runtime.addons?.off ?? false, bots: store.bots, botTasks: store.botTasks, botFolders: store.botFolders, botGroups: store.botGroups, botAsks: store.botAsks, botRoutines: store.botRoutines, botWaits: store.botWaits, wakeRuns: store.wakeRuns, botPlans: store.botPlans, botTalks: store.botTalks, ...(x.bots?.pause.state ? { botsPause: x.bots.pause.state } : {}), botHolds: x.bots?.holds.list() ?? [] });
+  const snapshot = (): Snapshot => (lookFolders(), { version: updates.state.app.current, seq: store.seq, keys: keyList(), home: store.home, projects: store.projects, threads: store.threads, agents: store.agents, providers: shown(), settings: store.settings, groups: store.groups, ...(x.server ? { server: { name: x.server.name, zone: x.server.zone } } : {}), routines: x.routines.routines, runs: x.routines.recent, updates: updates.state, limits: [...limits.values()], addons: runtime.addons?.list() ?? [], addonsOff: runtime.addons?.off ?? false, bots: store.bots, botTasks: tasksShown(store.botTasks), botFolders: store.botFolders, botGroups: store.botGroups, botAsks: store.botAsks, botRoutines: store.botRoutines, botWaits: waitsShown(store.botWaits), wakeRuns: store.wakeRuns, botPlans: plansShown(store.botPlans), botTalks: store.botTalks, ...(x.bots?.pause.state ? { botsPause: x.bots.pause.state } : {}), botHolds: x.bots?.holds.list() ?? [], ...(x.bots?.apps ? { apps: x.bots.apps.status() } : {}) });
 
   // Each change to your add-ons reaches the app; the sessions get theirs from the runtime (relink), and a
   // ported DeepSeek Harness plugin whose add-on went off, or to another version, has its program stopped.
@@ -1110,6 +1113,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     if (!x.server) throw new Error("This engine isn't a server's.");
     return x.server;
   };
+  /** The look at a server's tools that server.facts started, while it goes. */
+  let looking: Promise<void> | undefined;
   const envsOf = () => {
     if (!x.environments) throw new Error("Environments over SSH aren't set up in this Liner Code.");
     return x.environments;
@@ -2308,7 +2313,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       const line = (plan?.kind === "proposal" ? plan.title : asked?.kind === "user" ? (asked.shown?.text || asked.text).split("\n")[0] : t.title).trim();
       const subject = message ?? (line.length > 72 ? `${line.slice(0, 71).trimEnd()}…` : line);
       // Hooks and signing can take minutes, and nothing here can answer a prompt. What they say, all of it, is why it failed.
-      const c = await run("git", ["commit", "-m", subject, "--", ...literal(going)], { cwd, env: { ...env, GIT_TERMINAL_PROMPT: "0" }, input: "", timeout: 10 * 60_000, git: "pressed" });
+      // A name or email git doesn't know here (a server as it comes, a new computer) is filled in, as Land does.
+      const c = await run("git", ["commit", "-m", subject, "--", ...literal(going)], { cwd, env: { ...env, ...(await signerOf(cwd, env)), GIT_TERMINAL_PROMPT: "0" }, input: "", timeout: 10 * 60_000, git: "pressed" });
       if (c.code !== 0) throw new Error(c.stderr.trim() || c.stdout.trim() || "The commit failed.");
       const sha = (await git(cwd, ["rev-parse", "--short", "HEAD"])).stdout.trim();
       // A turn is committed once all its files are; until then the committed ones wait in `done`,
@@ -2338,12 +2344,13 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     },
     // Vault (vault.ts): only the person's presses, here; no agent tool and no other computer reaches these.
     "vault.list": () => vaultOf().view(),
-    "vault.add": (p) => vaultOf().add(p),
+    // The three that may be the first thing Vault ever holds (vault.ts saving).
+    "vault.add": (p) => vaultOf().saving(() => vaultOf().add(p)),
     "vault.replace": (p) => vaultOf().replace(p),
     "vault.update": (p) => vaultOf().update(p),
     "vault.remove": (p) => vaultOf().remove(p),
-    "vault.answer": (p) => vaultOf().answer(p, store.item(store.thread(p.threadId).id, p.itemId)),
-    "vault.login.add": (p) => (vaultOf().logins.add(p), vaultOf().view()),
+    "vault.answer": (p) => vaultOf().saving(() => vaultOf().answer(p, store.item(store.thread(p.threadId).id, p.itemId))),
+    "vault.login.add": (p) => vaultOf().saving(() => (vaultOf().logins.add(p), vaultOf().view())),
     "vault.login.update": (p) => (vaultOf().logins.update(p), vaultOf().view()),
     "vault.login.remove": (p) => (vaultOf().logins.remove(p), vaultOf().view()),
     "vault.spot": (p) => vaultOf().spot(p),
@@ -2392,6 +2399,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       // Home's picker and a session started without an agent read it (startOf): only its forms are kept, and null clears it.
       if (patch.start !== undefined && patch.start !== null && !startIn(patch.start)) throw new Error('A new session starts as "pair", "best", "fast" or "@" and a model.');
       if (patch.start === null) patch.start = undefined;
+      // One the app speaks; anything else is English.
+      if (patch.language !== undefined) patch.language = languageOf(patch.language);
       // Home and the sidebar read it as on unless it is false, so only a yes or a no is kept.
       if (patch.carryOn !== undefined && typeof patch.carryOn !== "boolean") throw new Error("Carry on is on or off.");
       // Bots are shown unless it is false, so only a yes or a no is kept.
@@ -2481,7 +2490,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       let pulled = false;
       if (before.behind > 0) {
         const pullArgs = rebase ? ["pull", "--rebase"] : ["pull", "--ff-only"];
-        const r = await run("git", pullArgs, { cwd, env, timeout: 60000, git: "pressed" });
+        // A rebase writes your commits again, which git refuses with no name and email, as it does a commit.
+        const r = await run("git", pullArgs, { cwd, env: rebase ? { ...env, ...(await signerOf(cwd, env)) } : env, timeout: 60000, git: "pressed" });
         if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().split("\n").pop() || "git pull failed.");
         pulled = true;
       }
@@ -2924,10 +2934,16 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "bots.pauseAll": async ({ on }) => {
       const bots = botsOf();
       if (typeof on !== "boolean") throw new Error("Pause all bots is on or off.");
+      // Bots on your servers are paused there too, those that moved and those made there, which this engine has no record of: every
+      // server that listed a bot, and any that answers, as one may have been made there since. A server that doesn't answer is named,
+      // never passed over; one out of reach that never had a bot isn't.
+      const list = x.servers?.list({}) as RpcResult<"servers.list"> | undefined;
+      const there = new Map(store.bots.flatMap((b) => (!b.retired && b.lives?.state === "gone" && b.lives.on !== "mac" ? [[b.lives.on, b.lives.name] as const] : [])));
+      for (const s of list?.servers ?? []) if (s.bots?.length || list!.links[s.id]?.state === "connected") there.set(s.id, s.name);
+      // Whoever heard the pause hears the end of it, whatever its bots are by now.
+      if (!on) for (const s of bots.pause.told) if (list?.servers.some((y) => y.id === s.id)) there.set(s.id, s.name);
       if (on) bots.pause.pause();
       else bots.pause.resume();
-      // Bots that moved to your servers are paused there too; a server that doesn't answer is named, never passed over.
-      const there = new Map(store.bots.flatMap((b) => (!b.retired && b.lives?.state === "gone" && b.lives.on !== "mac" ? [[b.lives.on, b.lives.name] as const] : [])));
       const missed = await bots.pause.tellServers(on, [...there].map(([id, name]) => ({ id, name })));
       if (!on && missed.length) throw new Error(`The bots here go on. ${missed.join(" and ")} didn't answer, so bots there are still paused: Liner tells ${missed.length === 1 ? "it" : "them"} to resume as soon as ${missed.length === 1 ? "it" : "they"} can be reached.`);
       return bots.pause.state ?? null;
@@ -2958,6 +2974,18 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "telegram.mine": (p) => botsOf().telegram.mine(p),
     "telegram.answer": (p) => botsOf().telegram.answer(p),
     "telegram.try": (p) => botsOf().telegram.try(p),
+    // The apps bots may use, through the person's own Composio account (apps-composio/service.ts): only the person's presses in this
+    // window, here. No answer has a key or a token in it; a page to open in their browser is given to the press that asked for it alone.
+    "apps.status": () => botsOf().apps.status(),
+    "apps.signIn": () => botsOf().apps.signIn(),
+    "apps.key": (p) => botsOf().apps.key(p),
+    "apps.cancel": () => botsOf().apps.cancel(),
+    "apps.signOut": () => botsOf().apps.signOut(),
+    "apps.look": (p) => botsOf().apps.look(p),
+    "apps.connect": (p) => botsOf().apps.connect(p),
+    "apps.set": (p) => botsOf().apps.set(p),
+    "apps.disconnect": (p) => botsOf().apps.disconnect(p),
+    "apps.answer": (p) => botsOf().apps.answer(p),
     "bots.knowledge": (p) => botsOf().writer.knowledge(botsOf().live(p.id).id),
     "bots.fileFor": (p) => botsOf().writer.fileFor({ id: botsOf().live(p.id).id, name: String(p.name ?? ""), customers: p.customers === true }),
     "bots.saveAnswer": (p) => botsOf().writer.saveAnswer(botsOf().live(p.id).id, { ...(p.answer !== undefined ? { answer: String(p.answer) } : {}), q: String(p.q ?? ""), a: String(p.a ?? "") }).knowledge,
@@ -2998,7 +3026,22 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "move.freeze": (p) => botsOf().move.freeze(p),
     "move.letGo": (p) => botsOf().move.letGo(p),
     "move.taken": (p) => botsOf().move.taken(p),
-    "server.facts": () => serverOf().facts(),
+    // A tool the person installed or signed in there since the last look is looked at again now, by whoever asks: its card, or the
+    // minute's ping with no window open. Nothing else on a server would, and the bots would go on being told it isn't there. Answered
+    // in a few seconds whatever the tools do, as the caller stops waiting after ten.
+    "server.facts": async () => {
+      const server = serverOf();
+      if (server.changed()) {
+        // After the look that may be under way: it is shared by whoever asks meanwhile (detectOnce), and it may have asked the tool before this change.
+        const look: Promise<void> = (detecting ?? Promise.resolve([])).then(() => detect(), () => detect()).then(() => {}, () => {}).then(() => void (looking === look && (looking = undefined)));
+        looking = look;
+      }
+      if (looking) {
+        let late: NodeJS.Timeout | undefined;
+        await Promise.race([looking, new Promise<void>((r) => (late = setTimeout(r, LOOK_WAIT_MS)))]).finally(() => clearTimeout(late));
+      }
+      return server.facts();
+    },
     "server.bots": () => serverOf().botsNow(),
     "server.restartWhenIdle": () => serverOf().restartWhenIdle(),
     "server.setKey": async (p) => {
@@ -3426,6 +3469,18 @@ export function foldLate(rows: UsageRecord[]): UsageRecord[] {
   return out;
 }
 
+/** The records by a key, in their order. Each list is added to as it stands: copied for every record, a month of a busy person's held the engine for seconds. */
+function groupOf<K extends string>(rows: UsageRecord[], key: (r: UsageRecord) => K): Map<K, UsageRecord[]> {
+  const m = new Map<K, UsageRecord[]>();
+  for (const r of rows) {
+    const k = key(r);
+    const had = m.get(k);
+    if (had) had.push(r);
+    else m.set(k, [r]);
+  }
+  return m;
+}
+
 /**
   What the speed's pop-up under the message box says (SpeedInsight), from the usage records. Only a session's own turns count (a record
   with its turn, not a late count): the Reviewer's, a sidekick's and a subagent's lines have none. The session's last turn is looked for
@@ -3448,9 +3503,7 @@ export function speedInsight(store: Store, threadId: string, now = Date.now()): 
     usual = u?.tps;
   }
   const s = speedOver(mine);
-  const groups = new Map<string, typeof week>();
-  for (const r of week) groups.set(`${r.provider}:${r.model}`, [...(groups.get(`${r.provider}:${r.model}`) ?? []), r]);
-  const models = [...groups.values()]
+  const models = [...groupOf(week, (r) => `${r.provider}:${r.model}`).values()]
     .map((rs) => ({ rs, o: speedOver(rs) }))
     .filter((x) => x.o)
     .map(({ rs, o }) => ({ provider: rs[0].provider, model: rs[0].model, tps: o!.tps, ...(o!.whole ? { whole: true as const } : {}), turns: o!.turns }))
@@ -3481,13 +3534,8 @@ function summarize(store: Store, days: number, projectId?: string, appName?: (id
     d.turns += r.late ? 0 : 1;
     dayMap.set(dayOf(r.at), d);
   }
-  const group = <K extends string>(key: (r: (typeof rows)[number]) => K) => {
-    const m = new Map<K, (typeof rows)[number][]>();
-    for (const r of rows) m.set(key(r), [...(m.get(key(r)) ?? []), r]);
-    return m;
-  };
-  const byAgent = [...group((r) => r.agent)].map(([agent, rs]) => ({ agent, costUsd: rs.reduce((s, r) => s + r.costUsd, 0), tokens: rs.reduce((s, r) => s + tokens(r), 0), turns: turns(rs) })).sort((a, b) => b.costUsd - a.costUsd || b.tokens - a.tokens);
-  const byModel = [...group((r) => `${r.provider}:${r.model}`)]
+  const byAgent = [...groupOf(rows, (r) => r.agent)].map(([agent, rs]) => ({ agent, costUsd: rs.reduce((s, r) => s + r.costUsd, 0), tokens: rs.reduce((s, r) => s + tokens(r), 0), turns: turns(rs) })).sort((a, b) => b.costUsd - a.costUsd || b.tokens - a.tokens);
+  const byModel = [...groupOf(rows, (r) => `${r.provider}:${r.model}`)]
     .map(([key, rs]) => {
       const input = rs.reduce((s, r) => s + r.inputTokens + r.cacheReadTokens, 0);
       return { model: key.slice(key.indexOf(":") + 1), provider: rs[0].provider, tokens: rs.reduce((s, r) => s + tokens(r), 0), cacheShare: input ? rs.reduce((s, r) => s + r.cacheReadTokens, 0) / input : 0, costUsd: rs.reduce((s, r) => s + r.costUsd, 0) };

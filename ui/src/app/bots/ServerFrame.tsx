@@ -9,7 +9,7 @@
   the window took is no longer this page's. The person's shortcuts are this Mac's settings, so the window hands them over; this
   server's own are never read for it.
 */
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AgentProfile, KeyBinding } from "@contracts";
 import { Toaster, toast } from "@liner/components/toast/toast";
 import { startAgentBrowser } from "../agentBrowser";
@@ -19,6 +19,7 @@ import { openTab } from "../dock";
 import { getState, GO_PLACE, onNotify, useEngine } from "../engine";
 import { wordWrite } from "../kept.ts";
 import { setBindings } from "../keymap";
+import { entering } from "../look";
 import { anyModal, MODAL } from "../menu-keys";
 import { noPagesWords, onThisComputer } from "../place.ts";
 import { keepDock, keptDock, type Tab } from "../Surfaces";
@@ -144,10 +145,14 @@ export function ServerFrame() {
   useEdges();
   // Once its own dialog closes, or the page changes, the chat has the room again.
   useEffect(() => setSettings(false), [show?.bot, JSON.stringify(show?.page)]);
+  // What is opened here is there in its first frame at Quick, as in the window (App.tsx, look.ts), and so is a chat or a session that
+  // comes in a moment after it was asked for.
+  const paper = useRef<HTMLElement>(null);
+  useLayoutEffect(() => entering(paper.current), [ready, show?.bot, show?.page?.kind, thread?.id, Boolean(bot && chat)]);
 
   return (
     <div className="lc-app lc-framed" data-sidebar={sidebar || undefined}>
-      <main className="lc-paper" inert={settings || undefined}>
+      <main ref={paper} className="lc-paper" inert={settings || undefined}>
         <Boundary label={show?.page?.kind === "session" ? "This session" : show?.page ? "This page" : "This chat"} quiet place="page" resetKey={JSON.stringify(show)}>
           <Suspense fallback={<div className="lc-diff-wait"><span className="l-shimmer">Opening</span></div>}>
             {!ready || !show ? null : show.page?.kind === "usage" ? (

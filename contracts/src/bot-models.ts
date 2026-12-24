@@ -106,12 +106,12 @@ export const asksOf = (b: Pick<Bot, "asks">, settings: Reads): BotAsks => b.asks
 /** Whether a stronger-model card may offer Always: not while Settings says every session is asked about. */
 export const alwaysOffered = (settings: Reads) => (settings.botDefaults?.asks ?? "stronger") !== "every";
 
-/** A pick in words, by the names its tool gives: "Opus 5.5 High". */
-export function pickWords(p: BotPick, providers: Providers): string {
+/** A pick in words, by the names its tool gives: "Opus 5.5 High". `level`: how the window says a level, which the tool sends in English. */
+export function pickWords(p: BotPick, providers: Providers, level: (label: string) => string = (x) => x): string {
   const { tool, at } = listed(p, providers);
   const m = tool?.models[at];
   const effort = p.effort ? (m?.efforts?.find((e) => e.id === p.effort)?.label ?? p.effort) : "";
-  return [m?.label ?? refOf(p).model, effort].filter(Boolean).join(" ");
+  return [m?.label ?? refOf(p).model, effort && level(effort)].filter(Boolean).join(" ");
 }
 
 /** The name of the tool a model runs on, as the person knows it: their own name for an endpoint or an account of theirs, where the list of tools has it. */
@@ -136,12 +136,15 @@ export function planWord(agent: string, plan?: string): string | undefined {
 }
 /** What is said of a bot whose model can't answer for now: it is out of plan, or, with no plan to speak of, at its service's limit. */
 export const outWords = (agent?: string) => (!agent || planWord(agent) ? "out of plan" : "at its model's limit");
-/** With no plan to read, nothing says when a service's limit has passed: what it stopped is tried again this long on. */
+/** A limit whose end nobody said (a service's, or a plan's from a tool that named no reset) is tried again this long after it was said. */
 export const LIMIT_AGAIN_MS = 3_600_000;
 /** When a session's limit was said. One saved before that was kept has only its last change, which reading it moves too. */
 export const limitSaid = (t: { updatedAt: number; limit?: { at?: number } }) => t.limit?.at ?? t.updatedAt;
-/** Whether a chat stopped at its service's limit, with no time said for its end and no plan to ask, may be tried again (LIMIT_AGAIN_MS). */
-export const limitPassed = (t: { agent: string; updatedAt: number; limit?: { until?: number; at?: number } }, now: number) => !t.limit?.until && planWord(t.agent) === undefined && now - limitSaid(t) >= LIMIT_AGAIN_MS;
+/**
+  Whether a chat stopped at a limit with no time said for its end may be tried again (LIMIT_AGAIN_MS). On a plan too: nothing else
+  would ever free it. A plan that is still full holds a bot's wake back by its own windows (bot-wakes.ts fullOf).
+*/
+export const limitPassed = (t: { updatedAt: number; limit?: { until?: number; at?: number } }, now: number) => !t.limit?.until && now - limitSaid(t) >= LIMIT_AGAIN_MS;
 /** The windows of a tool's plan that hold a model back: OpenCode Go's count for Go's own models alone (ToolLimits.models), not for what OpenCode runs on another key. */
 export const windowsOf = (l: ToolLimits | undefined, agent: string): LimitWindow[] => (l && (!l.models || splitModel(agent.replace(/^@/, "")).model.startsWith(`${l.models}/`)) ? l.windows : []);
 

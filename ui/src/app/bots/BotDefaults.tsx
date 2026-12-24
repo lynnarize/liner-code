@@ -5,14 +5,14 @@
   all yours alone: no agent has a tool that reaches them.
 */
 import type { BotDefaults as Defaults } from "@contracts";
-import { BETWEEN_CHOICES, betweenMax, mainBot, pickWords, yourPick } from "@contracts";
+import { BETWEEN_CHOICES, betweenMax, mainBot, yourPick } from "@contracts";
 import { Segmented } from "@liner/components/segmented/segmented";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "../engine";
 import { I } from "../icons";
 import { Row, Section } from "../settings/parts";
 import { NamedSwitch, Row as MenuRow } from "../ui";
-import { strongerWords } from "./page-words";
+import { pickSaid, strongerWords } from "./page-words";
 import { PickChip } from "./PickChip";
 import { ASKS } from "./SessionModels";
 import "./bot-page.css";
@@ -30,7 +30,7 @@ export function BotDefaults() {
   return (
     <div className="lc-botdefs">
       <Section title="Sessions bots start">
-        <Row title="Model" note={now.model === "yours" ? (yours ? `${pickWords(yours, providers)} now. A bot's own pick, if it has one, is in its profile.` : "Your sessions start on a model bots can't use, so each bot uses its own.") : "The one each bot thinks with, unless its profile says another."}>
+        <Row title="Model" note={now.model === "yours" ? (yours ? `${pickSaid(yours, providers)} now. A bot's own pick, if it has one, is in its profile.` : "Your sessions start on a model bots can't use, so each bot uses its own.") : "The one each bot thinks with, unless its profile says another."}>
           <Segmented<"yours" | "own"> size="sm" aria-label="The model bots' sessions run on" value={now.model ?? "own"} onValueChange={(model) => save({ model })} options={[{ value: "yours", label: "Same as yours" }, { value: "own", label: "Each bot’s own" }]} />
         </Row>
         <Row title="For tricky jobs" note={`What a bot asks for when a job needs more. ${strong.note}`}>

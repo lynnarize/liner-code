@@ -11,13 +11,14 @@
     beside its token, as those tools keep their own sign-ins on a computer with no keychain. No key of the Mac's comes here.
 */
 import { randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { arch, freemem, homedir, hostname, release, totalmem, type, uptime } from "node:os";
 import { join } from "node:path";
 import type { Bot, ProviderInfo, ServerBot, ServerBotNow, ServerFacts, ServerTool } from "../../contracts/src/index.ts";
 import { capAsks, membersOf, SERVER_DRAIN_MS, SERVER_KEY_MAX, SERVER_KEYS } from "../../contracts/src/index.ts";
 import { engineZone } from "./bot-wakes.ts";
 import type { Bots } from "./bots.ts";
+import { which } from "./exec.ts";
 import type { Store } from "./store.ts";
 
 /** What an agent on a server hears when it asks for the Browser or a picture of a page: the person's window can't show that computer's pages yet (ui/src/app/place.ts). */
@@ -126,6 +127,8 @@ export class ServerMode {
   private going?: Promise<void>;
   /** How long it waits for turns going before it quits anyway: tests stand in for it. */
   drainMs = SERVER_DRAIN_MS;
+  /** Its tools' programs and sign-in files as they stood when last looked at (changed). */
+  private seen: string;
 
   constructor(o: { store: Store; runtime: ServerRuntime; bots: Bots; env: NodeJS.ProcessEnv; version: string; quit: () => void }) {
     this.store = o.store;
@@ -135,6 +138,36 @@ export class ServerMode {
     this.version = o.version;
     this.quit = o.quit;
     for (const [k, v] of Object.entries(readServerKeys(o.store.home))) this.runtime.keys?.set(k, v);
+    // Before the engine's first look at its tools (api.ts detect), so whatever comes after it counts as changed.
+    this.seen = this.stands();
+  }
+
+  /** Where each tool keeps its sign-in here. */
+  private signIns() {
+    const home = this.env.HOME || homedir();
+    return { claude: join(this.env.CLAUDE_CONFIG_DIR || join(home, ".claude"), ".credentials.json"), codex: join(this.env.CODEX_HOME || join(home, ".codex"), "auth.json") };
+  }
+  /** Each tool's program and sign-in file by when it was last written: an install that finishes, and signing in again, both tell. */
+  private stands() {
+    const at = (file: string | null) => {
+      try {
+        return file ? statSync(file).mtimeMs : 0;
+      } catch {
+        return 0;
+      }
+    };
+    const files = this.signIns();
+    return (["claude", "codex"] as const).map((id) => ((program) => [program ?? "", at(program), at(files[id])].join(" "))(which(id, this.env))).join("\n");
+  }
+  /**
+    Whether a tool was installed, updated or signed in here since this was last asked: the person does that in a Terminal of their
+    own, and nothing else tells the engine. Told by the files alone, so an unchanged computer never starts a tool to find out.
+  */
+  changed() {
+    const now = this.stands();
+    const was = this.seen;
+    this.seen = now;
+    return now !== was;
   }
 
   /**
@@ -185,7 +218,7 @@ export class ServerMode {
 
   /** server.facts: what this server is, and how it stands, for its card in Where bots live. */
   facts(): ServerFacts {
-    const home = this.env.HOME || homedir();
+    const files = this.signIns();
     // Whether a tool is signed in here is told by its sign-in file being there, never by reading it. Off Linux (a stand-in on a
     // Mac), a sign-in may be in the keychain instead, so a missing file says nothing.
     const has = (file: string) => (existsSync(file) ? true : process.platform === "linux" ? false : undefined);
@@ -208,7 +241,7 @@ export class ServerMode {
       takesKeys: true,
       version: this.version,
       zone: this.zone,
-      tools: [tool("claude", "Claude Code", join(this.env.CLAUDE_CONFIG_DIR || join(home, ".claude"), ".credentials.json")), tool("codex", "Codex", join(this.env.CODEX_HOME || join(home, ".codex"), "auth.json"))],
+      tools: [tool("claude", "Claude Code", files.claude), tool("codex", "Codex", files.codex)],
       bots: this.live().length,
       busy: this.busy(),
       ...(this.restarting ? { restarting: true } : {}),
@@ -223,13 +256,16 @@ export class ServerMode {
       const chats = [b.threadId, ...this.bots.groups.chatsOf(b.id)].map((id) => this.store.threads.find((t) => t.id === id)).filter((t) => t !== undefined);
       const now: ServerBotNow = b.paused
         ? stopped(b) ? "needs" : "paused"
-        : chats.some((t) => t.status === "waiting") || b.skillAsk || b.teamAsk || b.telegramAsk || b.customersWait || this.store.botTasks.some((x) => x.botId === b.id && !x.helper && x.state === "line" && x.ask) || this.store.threads.some((t) => t.work?.botId === b.id && !t.archived && t.status === "waiting") || this.store.botPlans.some((p) => p.botId === b.id && p.state === "asking") || stopped(b)
+        : chats.some((t) => t.status === "waiting") || b.skillAsk || b.teamAsk || b.telegramAsk || b.customersWait || b.appAsk || this.store.botTasks.some((x) => x.botId === b.id && !x.helper && x.state === "line" && x.ask) || this.store.threads.some((t) => t.work?.botId === b.id && !t.archived && t.status === "waiting") || this.store.botPlans.some((p) => p.botId === b.id && p.state === "asking") || stopped(b)
           ? "needs"
           : this.store.wakeRuns.some((r) => r.botId === b.id && r.state === "running")
             ? "waking"
             : this.speaking(b.id) || this.store.botTasks.some((x) => x.botId === b.id && x.state === "working" && (this.bots.groupsOn || !x.groupId))
               ? "working"
-              : "idle";
+              // All paused at once (bots.pauseAll), a bot at rest is paused as well as one paused on its own.
+              : this.bots.pause.on
+                ? "paused"
+                : "idle";
       return { id: b.id, name: b.name, face: b.face, now, groupIds: this.store.botGroups.filter((g) => this.bots.groupsOn && !g.ended && membersOf(g).includes(b.id)).map((g) => g.id), epoch: b.epoch ?? 0, threadId: b.threadId, at: Math.max(0, ...chats.map((t) => t.updatedAt)), ...(chats[0]?.unread ? { unread: true as const } : {}) };
     });
   }

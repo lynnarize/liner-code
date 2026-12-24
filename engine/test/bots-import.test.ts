@@ -232,11 +232,50 @@ test("Hermes' folder is read by name: its bots, their own skills, memories and t
     assert.match(scout.left.join(" "), /“On mail” can't move/);
     assert.deepEqual([ledger.keys, ledger.memory], [["MARKET_API_KEY"], []]);
     assert.ok(!JSON.stringify(r).includes(secret) && !JSON.stringify(r).includes("theirs"));
-    // The same folder packed without its .env comes in the same; with it, it is refused.
+    // The same folder packed comes in the same, and its .env is passed over there too, and said.
     const files = Object.entries(HERMES).map(([p, data]) => ({ path: `.hermes/${p}`, data }));
-    await assert.rejects(read(e, "hermes", zip(files)), /\.env file/);
-    const z = await read(e, "hermes", zip(files.filter((x) => !x.path.endsWith(".env"))));
-    assert.deepEqual(z.bots.map((b) => [b.job, b.skills.length, b.memory.length]), r.bots.map((b) => [b.job, b.skills.length, b.memory.length]));
+    const z = await read(e, "hermes", zip(files));
+    assert.deepEqual(z.bots.map((b) => [b.job, b.skills, b.memory, b.routines]), [r.bots[0], { ...r.bots[1], memory: [] }].map((b) => [b.job, b.skills, b.memory, b.routines]));
+    assert.match(z.left.join(" "), /Its \.env was passed over: keys stay in Hermes\./);
+    assert.ok(!JSON.stringify(z).includes(secret));
+    assert.doesNotMatch((await read(e, "hermes", zip(files.filter((x) => !x.path.endsWith(".env"))))).left.join(" "), /\.env/);
+  } finally {
+    f.restore();
+  }
+});
+
+test("A .zip of a whole Hermes folder brings its bot in with its own skill and without the ones Hermes ships, and a link or a bad path anywhere in it still refuses it", async () => {
+  const f = fake();
+  try {
+    const e = boot();
+    const shipped = Array.from({ length: 300 }, (_, i) => `built-in-${i}`);
+    const files: Entry[] = [
+      { path: ".hermes/SOUL.md", data: "You are Scout." },
+      { path: ".hermes/.env", data: `KEY=${secret}` },
+      { path: ".hermes/config.yaml", data: `key: ${secret}` },
+      { path: ".hermes/state.db", data: "SQLite" },
+      { path: ".hermes/logs/old.tar.gz", data: "x" },
+      { path: ".hermes/skills/.bundled_manifest", data: shipped.map((n) => `${n}:abc`).join("\n") },
+      ...shipped.map((n, i) => ({ path: `.hermes/skills/part-${i % 9}/${n}/SKILL.md`, data: `---\nname: ${n}\ndescription: x\n---\nBuilt in.` })),
+      { path: ".hermes/skills/mine/digest/SKILL.md", data: "---\nname: digest\ndescription: news\n---\nRead it." },
+      { path: ".hermes/skills/mine/digest/scripts/run.sh", data: "echo" },
+      { path: ".hermes/profiles/ledger/SOUL.md", data: "You keep the books." },
+      { path: ".hermes/profiles/ledger/skills/.bundled_manifest", data: "arxiv:abc" },
+      { path: ".hermes/profiles/ledger/skills/arxiv/SKILL.md", data: "---\nname: arxiv\n---\nBuilt in." },
+      { path: ".hermes/profiles/ledger/skills/built-in-1/SKILL.md", data: "---\nname: built-in-1\ndescription: mine\n---\nIts own, though it has that name." },
+    ];
+    const r = await read(e, "hermes", zip(files));
+    assert.deepEqual(r.bots.map((b) => [b.name, b.job, b.skills.map((s) => s.name)]), [["Hermes", "You are Scout.", ["digest"]], ["ledger", "You keep the books.", ["built-in-1"]]]);
+    assert.match(r.bots[0].left.join(" "), /“digest” comes as its instructions only/);
+    assert.ok(!JSON.stringify(r).includes(secret));
+    for (const [extra, why] of [
+      [{ path: ".hermes/logs/link", data: "/etc/passwd", mode: 0o120777 }, /link/],
+      [{ path: ".hermes/logs/../../x", data: "x" }, /goes out of its own folder/],
+      [{ path: ".hermes/soul.md", data: "x" }, /two files of one name/],
+    ] as [Entry, RegExp][]) await assert.rejects(read(e, "hermes", zip([...files, extra])), why);
+    // What is wanted of it is limited as before.
+    await assert.rejects(read(e, "hermes", zip([files[0], ...Array.from({ length: 201 }, (_, i) => ({ path: `.hermes/skills/own-${i}/SKILL.md`, data: "x" }))])), /more than 200 files/);
+    await assert.rejects(read(e, "hermes", zip([{ path: "notes/a.txt", data: "x" }])), /no Hermes bot in that file/);
   } finally {
     f.restore();
   }

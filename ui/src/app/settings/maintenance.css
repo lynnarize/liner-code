@@ -152,12 +152,14 @@
 }
 .lc-mt-more {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 4px;
   padding: 2px 4px 2px 0;
   border: 0;
   border-radius: var(--lc-r-tag);
   background: none;
+  white-space: nowrap;
   font: inherit;
   color: var(--l-ink-2);
   cursor: pointer;

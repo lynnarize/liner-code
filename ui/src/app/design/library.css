@@ -93,21 +93,16 @@
   overflow: hidden;
   min-width: 0;
 }
-.ld-idea-examples > span { grid-area: 1 / 1; min-width: 0; }
-.ld-idea-examples > span:not(:first-child) { opacity: 0; }
+/* One shows at a time (Ideas.tsx): the next comes up from under it as the last goes on up. */
+.ld-idea-examples > span { grid-area: 1 / 1; min-width: 0; opacity: 0; transform: translateY(7px); }
+.ld-idea-examples > span[data-was] { transform: translateY(-7px); }
+.ld-idea-examples > span[data-now] { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: no-preference) {
   .ld-idea-mode { animation: ld-idea-in 200ms var(--l-ease-enter); }
-  .ld-idea-examples > span { animation: ld-idea-cycle 12s ease-in-out infinite; }
-  .ld-idea-examples > span:nth-child(2) { animation-delay: 4s; }
-  .ld-idea-examples > span:nth-child(3) { animation-delay: 8s; }
+  .ld-idea-examples > span { transition: opacity 240ms ease-in-out, transform 240ms ease-in-out; }
 }
 @keyframes ld-idea-in {
   from { opacity: 0; transform: translateY(3px); }
-}
-@keyframes ld-idea-cycle {
-  0% { opacity: 0; transform: translateY(7px); }
-  2%, 31% { opacity: 1; transform: translateY(0); }
-  33.33%, 100% { opacity: 0; transform: translateY(-7px); }
 }
 
 /* The six starting points share a row, or two rows on a narrow sheet. */

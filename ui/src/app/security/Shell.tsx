@@ -4,8 +4,9 @@
   whose session went away (a scan or fix deleted) goes back to the Overview; one that is only on its way (a fix session
   just made, the engine still connecting) is waited for a moment first.
 */
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useState } from "react";
 import { useEngine } from "../engine";
+import { entering } from "../look";
 import { Findings } from "./Findings";
 import { Overview } from "./Overview";
 import { Projects } from "./Projects";
@@ -34,6 +35,10 @@ export const SecurityShell = memo(function SecurityShell({ sidebar, onSidebar }:
   useEffect(() => {
     if (gone) goSecurity({ kind: "overview" });
   }, [gone]);
+  // Each of its pages is there in its first frame at Quick, as a session is (look.ts): App.tsx knows only that this face shows, not which
+  // page of it. A problem picked, or the list narrowed, is the same page and moves as you press.
+  const shown = page.kind === "scan" ? `scan:${page.threadId}:${there}` : `${page.kind}:${"projectId" in page ? (page.projectId ?? "") : ""}`;
+  useLayoutEffect(() => entering(document.querySelector(".lc-paper")), [shown]);
   switch (page.kind) {
     case "findings":
       // Narrowed to one scan ("Open the findings" on a scan): Findings reads that from the page itself.

@@ -6,12 +6,14 @@
 */
 import type { Bot, ProviderInfo, ToolLimits } from "../../../contracts/src/index.ts";
 import { runsBots, samePlan, WAKE_PLAN_KEEP, windowsOf } from "../../../contracts/src/index.ts";
+import { andList } from "./list-words.ts";
 import { usedNow } from "./worklists-logic.ts";
 
 const toolOf = (ref: string) => /^@?([\w.-]+):/.exec(ref)?.[1] ?? "";
 /** "Pilot", "Pilot and Keel", "3 bots". */
-const some = (list: readonly string[]) => (list.length > 2 ? `${list.length} bots` : list.join(" and "));
-const owns = (name: string) => `${name}${name.endsWith("bots") ? "’" : "’s"}`;
+const some = (list: readonly string[]) => (list.length > 2 ? `${list.length} bots` : andList(list));
+/** Whose routines stop: a name takes ’s, and "3 bots" the mark alone. */
+const stopping = (who: string) => (who.endsWith("bots") ? `${who}’ routines stop until the plan resets` : `${who}’s routines stop until the plan resets`);
 
 /**
   The line, or nothing where no bot has a plan that says how full it is (an API key says none). Left out: a bot you paused, which
@@ -37,7 +39,7 @@ export function botsAtLine(s: { bots: readonly Bot[]; limits: readonly ToolLimit
   const all = !on.length && bots.length > 1;
   const says = [
     go.length ? `${all && !wait.length ? "bots" : some(go)} ${go.length > 1 ? "switch to their" : "switches to its"} backup` : "",
-    wait.length ? `${owns(all && !go.length ? "bots" : some(wait))} routines stop until the plan resets` : "",
+    wait.length ? stopping(all && !go.length ? "bots" : some(wait)) : "",
   ].filter(Boolean);
   return [says.length ? `At ${WAKE_PLAN_KEEP}% ${says.join("; ")}.` : "", on.length ? `${some(on)} ${on.length > 1 ? "are on their" : "is on its"} backup now.` : ""].filter(Boolean).join(" ");
 }

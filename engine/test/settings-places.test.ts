@@ -152,6 +152,17 @@ test("Carry on after a restart and Keep the Mac awake are with the upkeep, with 
   assert.match(m, /checked=\{s\.keepAwake !== false\} onCheckedChange=\{\(keepAwake\) => save\(\{ keepAwake \}\)\}/, "Keep the Mac awake keeps its setting and its default");
 });
 
+test("Restore defaults on General says what it puts back, touches no other page's setting, and leaves a budget, a spending limit and the usage counts as you set them.", () => {
+  const st = ui("Settings.tsx");
+  const general = st.slice(st.indexOf("    general: () => {"), st.indexOf("    appearance: () =>"));
+  const saved = [...(general.match(/save\(\{([^}]*)\}\)/)?.[1] ?? "").matchAll(/(\w+):/g)].map((m) => m[1]);
+  assert.deepEqual(saved, ["notify", "badge", "menuBar"]);
+  const page = ui("settings/General.tsx");
+  for (const key of saved) assert.match(page, new RegExp(`save\\(\\{ ${key} \\}\\)`), `${key} is changed on another page`);
+  assert.match(general, /feedback\.setEnabled\(false\);\s*setEnterMode\("queue"\);/);
+  assert.match(st, /page === "general" \? "Restore the defaults for notifications, sounds and Enter"/);
+});
+
 test("The model picker's Add a tool opens Agent tools at its Add more group.", () => {
   assert.deepEqual(placeOf("add-tool"), { page: "tools", at: "add" });
   assert.match(ui("settings/AgentTools.tsx"), /<Section title="Add more" aside="All optional" anchor="add">/);

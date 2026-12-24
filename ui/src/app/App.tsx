@@ -12,11 +12,13 @@ import { Tips } from "./Tips";
 import { Boundary } from "./Boundary";
 import { Backdrop, Scene } from "./Backdrop";
 import { bridge, onCommand } from "./bridge";
+import { ARM, BLUE, CREASE, FAR } from "./bend-fold.ts";
 import { useKeyBindings, useWindowStart } from "./window-start";
 import { getState, GO_PLACE, onNotify, onStream, rpc, useEngine } from "./engine";
 import { useLoadWatch } from "./LoadWatch";
 import { Home } from "./Home";
 import { I } from "./icons";
+import { Late } from "./Late";
 import { ACCESS_LEVELS, agentOf } from "./model";
 import { SideRail } from "./SideRail";
 import { Session, showAppTab, showBelow } from "./Session";
@@ -25,7 +27,6 @@ import { listsMove } from "./list-move";
 import { copyText, saidCopied, usePresence, useSteady } from "./ui";
 import { MOTION } from "./motion";
 import { needsYou, Sidebar } from "./Sidebar";
-import { reviewHeld, statusKind } from "./session-state";
 import { early, lazyAgain } from "./early";
 // The builder brings Liner's workflow canvas; it loads when you first edit a routine.
 const RoutineBuilder = lazyAgain(() => import("./RoutineBuilder").then((m) => m.RoutineBuilder));
@@ -55,11 +56,12 @@ import { askPicker } from "./pr-pick";
 import { AppPage } from "./Addon";
 import { AppModelHost } from "./AppModel";
 import { startAgentBrowser } from "./agentBrowser";
+import { settledWords } from "./snooze";
 import { startDesigns } from "./Design";
 import { HiddenBrowsers } from "./Browser";
 import { is, matches, MENU_COMMANDS, pressed, shortcutOf } from "./keymap";
 import { currentTab, faceKept, getFace, getPlace, HOME_TAB, openTab as openDesignTab, setFace, setPlace, showTab, tabKey, toggleFace, useFace, usePlaceNow, useTabs, type Face } from "./face";
-import { askingChats, nextNeeding, placeNews, placeOfPage, type RailPlace } from "./rail-rules.ts";
+import { askingChats, nextNeeding, placeNews, placeOfPage, trayOf, type RailPlace } from "./rail-rules.ts";
 import { botsMenu } from "./bots-menu";
 import { countNeedsYou } from "./inbox-list.ts";
 import { hintKeys } from "./Rail";
@@ -67,21 +69,24 @@ import { openLibrary } from "./design/library-nav";
 import { designOnScreen, keptOnFaceChange, shownSessions } from "./face-pages";
 import { besideSideOf, besideView } from "./beside";
 import { keptRead, keptWrite, textRead, wordRead, wordWrite } from "./kept.ts";
-// Liner Design's face: its tabs, Design Home and the canvas load the first time the window shows them.
-const DesignShell = lazyAgain(() => import("./design/Shell").then((m) => m.DesignShell));
+// Liner Design's face: its tabs, Design Home and the canvas load the first time its place in the rail is pressed.
+const DesignScreen = early(() => import("./design/Shell").then((m) => m.DesignShell));
+const DesignShell = DesignScreen.View;
 // Its sidebar body, your designs (the design's own lean, pages and layers are on the sheet, in the face), loads with it, never for someone who stays in Code.
 const DesignDrawer = lazyAgain(() => import("./design/Drawer").then((m) => m.DesignDrawer));
 /** Liner Design's session helpers, loaded only when the Design face is (or is about to be) up. */
 const designSession = () => import("./design/session");
 // Its first-open sheet, over whichever of the two shows.
 // Liner Security's face and its sidebar body: loaded the first time the window shows Security, never for someone who doesn't.
-const SecurityShell = lazyAgain(() => import("./security/Shell").then((m) => m.SecurityShell));
+const SecurityScreen = early(() => import("./security/Shell").then((m) => m.SecurityShell));
+const SecurityShell = SecurityScreen.View;
 const SecuritySide = lazyAgain(() => import("./security/Side").then((m) => m.SecuritySide));
 // The scans of pull requests and issues running in the background, bottom right, on every face.
 const ScanDock = lazyAgain(() => import("./security/ScanDock").then((m) => m.ScanDock));
 // An app outside Liner Code asking first, or signing in (Liner MCP), bottom right above the scans, on every face.
 const AppAsk = lazyAgain(() => import("./AppAsk").then((m) => m.AppAsk));
 const DesignIntro = lazyAgain(() => import("./design/Intro").then((m) => m.DesignIntro));
+import { tr } from "./lang.ts";
 import * as os from "./os";
 import { watchJumpHints } from "./jump-hints";
 import { markUnread, stopShows, unreadRow } from "./row-menu";
@@ -93,6 +98,7 @@ import { liveBots } from "./bots/words";
 import { liveGroups } from "./bots/groups";
 import { togglePauseAll, usePauseMenu } from "./bots/pause-all";
 import { watchHere } from "./bots/away-time";
+import { askTitle } from "./bots/apps/tool-title";
 import { PLACES_EVENT } from "./bots/places-nav";
 import { IMPORT_EVENT } from "./bots/import-nav";
 import { botRows, ofRow, readShow, rowOf, thereOnly, whereLives, type Show } from "./bots/server-page";
@@ -206,26 +212,41 @@ function moveFocus(step: 1 | -1, side: ParentNode = document) {
   }
 }
 
+/** The very first launch ever, as the page's head worked it out before anything here wrote a key (ui/index.html): read once, and taken off as soon as this page draws the cover itself. */
+const FIRST = typeof document !== "undefined" && document.documentElement.hasAttribute("data-first");
+
 /**
   The name while the engine starts, with the app's mark under it where a line of words used to say
-  so: the slanted L and its blue stroke (site/public/brand/logo-duotone.svg), the stroke breathing
-  while it waits. The label is still there for a screen reader. `still`: it's already in focus, so
-  it doesn't come in again.
+  so: Bend (bend-fold.ts), its far arm breathing while it waits. The label is still there for a screen
+  reader. `still`: it's already in focus, so it doesn't come in again. `cover`: the first-time setup's
+  gradient alone, which its opening then brings the mark in on, so no other mark shows before it.
 */
-function Boot({ label, still }: { label: string; still?: boolean }) {
+function Boot({ label, still, cover }: { label: string; still?: boolean; cover?: boolean }) {
+  if (cover) return <div className="lc-boot" data-cover data-drag role="status" aria-label={label} />;
   return (
     <div className="lc-boot" data-drag role="status" aria-label={label}>
       <span className="lc-boot-wm" data-still={still || undefined} aria-hidden>
         Liner Code
       </span>
-      <svg className="lc-boot-mark" data-still={still || undefined} viewBox="0 0 64 64" fill="none" aria-hidden>
-        <g transform="translate(32 32) skewX(-22) translate(-32 -32)">
-          <path className="lc-boot-l" d="M17.6 12H22.9A2.6 2.6 0 0 1 25.5 14.6V40A1.5 1.5 0 0 0 27 41.5H46.4A2.6 2.6 0 0 1 49 44.1V49.4A2.6 2.6 0 0 1 46.4 52H18A3 3 0 0 1 15 49V14.6A2.6 2.6 0 0 1 17.6 12Z" />
-          <rect className="lc-boot-bar" x="30.5" y="12" width="10.5" height="40" rx="2.6" />
-        </g>
+      <svg className="lc-boot-mark" data-still={still || undefined} viewBox="0 0 128 128" aria-hidden>
+        <path className="lc-boot-far" d={FAR} fill={BLUE.back} />
+        <path d={ARM} fill={BLUE.main} />
+        <path d={CREASE} fill={BLUE.crease} />
       </svg>
     </div>
   );
+}
+
+/** A run of the first-time setup: which one it is, whether it is on the window, and whether you have been through it, so it is on its way out. */
+type SetupRun = { n: number; up: boolean; over: boolean };
+/**
+  The run there should be, by what the engine says now. Told you haven't been through it while one is on its way out (Start setup in
+  another window, an engine back on an older save), it is a new run from the start: the old one's sheet is half gone and its buttons are off.
+*/
+function setupRun(was: SetupRun, ready: boolean, onboarded: boolean): SetupRun {
+  if (!ready) return was;
+  if (!onboarded) return was.up && !was.over ? was : { n: was.n + 1, up: true, over: false };
+  return was.up && !was.over ? { ...was, over: true } : was;
 }
 
 /** The right edge of the chat column of a session whose panel is open, the rightmost of two beside each other; null when no panel shows. */
@@ -249,6 +270,8 @@ function useToastPlace() {
 
 export function App() {
   useToastPlace();
+  // From its first frame this page draws the cover itself where there is one, so what the head painted comes off here, whatever shows next: the setup, or the app when it was set up all along.
+  useLayoutEffect(() => document.documentElement.removeAttribute("data-first"), []);
   // A word when the Mac runs short of memory, disk or processor, once a day for each.
   useLoadWatch();
   const ready = useEngine((s) => s.ready);
@@ -360,6 +383,22 @@ export function App() {
   const agentEver = useRef(false);
   if (agentDialog.open) agentEver.current = true;
   const [lastProject, setLastProject] = useState<string | undefined>(() => textRead(localStorage, "lc:project", null) ?? undefined);
+  // The first-time setup is up from when the engine says you haven't been through it until it has left the window, a moment after you have.
+  const [setupWas, setSetupRun] = useState<SetupRun>({ n: 0, up: false, over: false });
+  const setupIs = setupRun(setupWas, ready, onboarded);
+  if (setupIs !== setupWas) setSetupRun(setupIs);
+  // It opens on its cover only where the cover, or the app itself, stood before it (Start setup in Settings). Over the boot screen, for a
+  // setup left half way or one that comes back in another language, the cover would be a flash of blue: it is simply there.
+  const seenApp = useRef(false);
+  if (ready && onboarded) seenApp.current = true;
+  const cover = FIRST || seenApp.current;
+  const endSetup = (n: number) => setSetupRun((r) => (r.n === n ? { ...r, up: false } : r));
+  // It takes itself away; one that couldn't (its code never came, and another window finished the setup) must not stay over the app.
+  useEffect(() => {
+    if (!setupIs.up || !setupIs.over) return;
+    const t = window.setTimeout(() => endSetup(setupIs.n), 2500);
+    return () => clearTimeout(t);
+  }, [setupIs.n, setupIs.up, setupIs.over]);
 
   useEffect(() => startAgentBrowser(), []);
   useWindowStart();
@@ -377,6 +416,9 @@ export function App() {
     const t = window.setTimeout(() => void Promise.all([BotChatScreen.fetch(), NewBotScreen.fetch()]).catch(() => {}), 1500);
     return () => clearTimeout(t);
   }, [ready, onboarded, showBots]);
+  // Liner Design and Security as their own list comes up in the rail, a press before any page of theirs: the first one opened went blank
+  // and said Opening for a third of a second. Someone who never goes there loads neither.
+  useEffect(() => void (listAt === "design" ? DesignScreen.fetch() : listAt === "security" ? SecurityScreen.fetch() : undefined)?.catch(() => {}), [listAt]);
   useEffect(() => startDesigns(), []);
   useEffect(() => keptWrite(sessionStorage, "lc:view", view), [view]);
   useEffect(() => wordWrite(localStorage, "lc:sidebar", sidebar ? "1" : "0"), [sidebar]);
@@ -637,45 +679,32 @@ export function App() {
     } else if (!faceKept() && openIn === "security") setFace("security");
   }, [ready]);
 
-  // The Dock says how many sessions need you, as the rail's dot counts them (statusKind: asking you something;
-  // a finished one you haven't read is news, not a need); notifications say which, while you're elsewhere. Pinned ones too,
-  // and Liner Security's, which the rail's dot leaves out.
   // A bot whose chat asks you counts once, as a session that asks does.
   // A group chat whose lead asks you counts too, once.
   const botTalks = useEngine((s) => s.botTalks);
   const botRoutines = useEngine((s) => s.botRoutines);
   const askingBots = askingChats(chats, bots, botGroups, botTasks, botPlans, { talks: botTalks, routines: botRoutines });
-  const needs = threads.filter((t) => statusKind(t) === "needs").length + askingBots.length;
-  useEffect(() => bridge.badge(badgeOn ? needs : 0), [needs, badgeOn]);
   // The rail's amber dot on Inbox, and its words: the count of Inbox's own Needs you tab, so the two never disagree (inbox-list.ts).
   const there = useThere();
   const railNeeds = useMemo(() => countNeedsYou({ threads, chats, bots, botTasks, botPlans, botTalks, botRoutines, botGroups, there }), [threads, chats, bots, botTasks, botPlans, botTalks, botRoutines, botGroups, there]);
+  // The Dock says the same number (statusKind: asking you something; a finished one you haven't read is news, not a need), a bot on a
+  // server of yours that asks among them; notifications say which, while you're elsewhere.
+  useEffect(() => bridge.badge(badgeOn ? railNeeds : 0), [railNeeds, badgeOn]);
   // What finished and you haven't opened, for the blue dots on Home and Bots.
-  const railDone = useMemo(() => placeNews({ threads, chats, bots, there, asking: new Set(askingBots.map((c) => c.id)) }), [threads, chats, bots, there, needs]);
+  const railDone = useMemo(() => placeNews({ threads, chats, bots, there, asking: new Set(askingBots.map((c) => c.id)) }), [threads, chats, bots, there, railNeeds]);
   // The menu bar item says the same, with which sessions, while the window is out of sight.
   const menuBar = useEngine((s) => s.settings.menuBar !== false);
-  const live = threads.filter((t) => !t.archived && !t.routine);
-  // A saved group's chat that asked something as groups went off waits for nobody: it holds up no quit.
-  const talks = GROUPS_ON ? chats : chats.filter((t) => !t.room && !t.seat);
-  const traySay = JSON.stringify({
-    show: menuBar,
-    working: live.filter((t) => t.status === "running" || t.agentsAtWork).map((t) => ({ id: t.id, title: t.title })),
-    needs: [...live.filter((t) => statusKind(t) === "needs"), ...askingBots].map((t) => ({ id: t.id, title: t.title, waiting: (t.status === "waiting" && !reviewHeld(t)) || askingBots.includes(t) })),
-    // Every turn going, routines' and side chats' too: ⌘Q asks first while there are any.
-    // Agents in the background count: quitting ends them.
-    // Another computer's sessions (mirrors) aren't: quitting here ends nothing of theirs.
-    running: [...threads, ...sides, ...talks].filter((t) => !t.archived && !t.remote && (t.status === "running" || t.agentsAtWork)).length,
-    // Every session waiting on you, the same ones: ⌘Q asks first for those whose request still holds a turn open (the shell looks).
-    asking: [...threads, ...sides, ...talks].filter((t) => !t.archived && !t.remote && t.status === "waiting" && !reviewHeld(t) && !t.agentsAtWork).map((t) => t.id),
-  });
+  // And whether this computer is kept awake while they work, which the shell does too.
+  const keepAwake = useEngine((s) => s.settings.keepAwake !== false);
+  const traySay = JSON.stringify({ show: menuBar, keepAwake, ...trayOf({ threads, sides, chats, asking: askingBots, there }) });
   useEffect(() => bridge.status(JSON.parse(traySay)), [traySay]);
   useEffect(() => {
     const off = onNotify((e) => {
       // A session counts as on screen only in the face that draws it: either side of Open beside in Code, the tab's in Design, the scan's in Security (face-pages.ts).
       const open = shownSessions(face, view, { besideId: besideThread?.id, designThreadId: designTab?.threadId, secThreadId, botChatId: shownChat?.id ?? shownGroupChat?.id }).includes(e.threadId) && document.hasFocus();
       if (open) return;
-      if (notifyOn) bridge.notify(e.title, e.body, e.threadId);
-      if (e.kind === "error" && document.hasFocus()) toast.error(e.title, { description: e.body });
+      if (notifyOn) bridge.notify(tr(e.title, "EngineEvent.title"), askTitle(tr(e.body, "EngineEvent.body")), e.threadId);
+      if (e.kind === "error" && document.hasFocus()) toast.error(tr(e.title, "EngineEvent.title"), { description: tr(e.body, "EngineEvent.body") });
     });
     return () => void off();
   }, [view, notifyOn, besideThread?.id, face, designTab?.threadId, secThreadId, shownChat?.id, shownGroupChat?.id]);
@@ -686,7 +715,7 @@ export function App() {
       onStream((e) => {
         if (e.type !== "settled") return;
         const t = getState().threads.find((x) => x.id === e.threadId);
-        toast(`Moved ${t?.title ?? "a session"} to Settled`, { description: e.reason, action: { label: "Undo", onClick: () => void rpc("thread.update", { id: e.threadId, done: false }) }, duration: 5000 });
+        toast(t ? `Moved ${t.title} to Settled` : "Moved a session to Settled", { description: settledWords(e.reason), action: { label: "Undo", onClick: () => void rpc("thread.update", { id: e.threadId, done: false }) }, duration: 5000 });
       }),
     [],
   );
@@ -976,6 +1005,8 @@ export function App() {
     // From a bot's own window, which has no pages (bots/BotWindow.tsx).
     else if (name.startsWith("settings:")) window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: name.slice(9) }));
     else if (name === "new-bot") setBotDialog({});
+    // Its name and face, asked for in its own window. One that was deleted meanwhile is nothing to edit, never a new one.
+    else if (name.startsWith("edit-bot:")) getState().bots.some((b) => b.id === name.slice(9) && !b.retired) && setBotDialog({ edit: name.slice(9) });
     else if (name === "places" || name === "places-add") setPlacesDialog({ add: name === "places-add" });
     else if (name === "open-project") addProject();
     else if (name === "next-needs") nextNeeds();
@@ -1173,22 +1204,27 @@ export function App() {
     [besideOf, threads, projects, agents, providers, current, besideThread, view],
   );
 
-  if (!ready) return <Boot label={connected ? "Opening" : "Starting the engine"} />;
+  if (!ready) return <Boot label={connected ? "Opening" : "Starting the engine"} cover={FIRST} />;
 
+  // The first-time setup, and for the moment it takes to leave the same one over the app, which is mounted under it (Setup.tsx).
+  const setup = setupIs.up && (
+    <Boundary key={`setup-${setupIs.n}`} label="Setup" place="page">
+      <Suspense fallback={<Boot label="Opening" still cover={cover} />}>
+        <Setup cover={cover} leaving={setupIs.over} onDone={() => setView({ kind: "home" })} onGone={() => endSetup(setupIs.n)} />
+      </Suspense>
+    </Boundary>
+  );
   if (!onboarded)
     return (
       <>
-        <Boundary label="Setup" place="page">
-          <Suspense fallback={<Boot label="Opening" still />}>
-            <Setup onDone={() => setView({ kind: "home" })} />
-          </Suspense>
-        </Boundary>
+        {setup}
         <Toaster className="lc-toaster" />
         <Tips />
       </>
     );
 
   return (
+    <>
     <div className="lc-app" data-sidebar={sidebar || undefined} data-pop={pop ?? undefined}>
       {still.hidden}
       {still.scene}
@@ -1271,7 +1307,8 @@ export function App() {
             {still.backdrop}
             {/* A page or session whose code didn't load (or that broke) says so in its place, and the sidebar goes on; another page tries again. */}
             <Boundary label={view.kind === "session" ? "This session" : view.kind === "bot" || view.kind === "group" ? "This chat" : "This page"} quiet place="page" resetKey={`${face}:${view.kind}:${view.kind === "session" || view.kind === "bot" || view.kind === "group" ? view.id : ""}`}>
-            <Suspense fallback={<div className="lc-diff-wait"><span className="l-shimmer">Opening</span></div>}>
+            {/* Said only past the 300ms React keeps a fallback up for once it has shown one (early.ts), or a quick load would flash it. */}
+            <Suspense fallback={<div className="lc-diff-wait"><Late ms={350}><span className="l-shimmer">Opening</span></Late></div>}>
             {face === "security" && (view.kind === "home" || view.kind === "session") ? (
               // Liner Security: its Overview, Findings, Projects, Start a scan, or a scan's session. A fault in it stays in it.
               <Boundary label="Liner Security">
@@ -1459,5 +1496,7 @@ export function App() {
       <Toaster className="lc-toaster" />
       <Tips />
     </div>
+    {setup}
+    </>
   );
 }

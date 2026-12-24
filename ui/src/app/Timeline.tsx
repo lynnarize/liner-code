@@ -8,12 +8,12 @@
   opens Changes on it) and the Reviewer's verdict, and the answer ends with Copy alone.
 */
 import { createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { addonKey, PR_TEST_TOOL, BROWSER_TOOL as BROWSER, BROWSER_WORDS, bareTitle as bare, callCommand, callInput as inputOf, callPath, CANVAS_TOOL as CANVAS_STEP, canvasFrame, canvasWords, CARD_TOOLS, DESIGN_TOOLS, FRAME_FILE, frameFileName, isStepCall, KIND_WORDS, PROBLEM_WORDS, SERVER_TOOL as SERVER, serverOf, SIDEKICK_WORDS, stepFileName, stepKind, toolNameOf, type ConnectionAsk, type Item, type ShownChip, type PanelAsk, type ProviderInfo, type AgentProfile, type StepKind, type TurnPart, type PlanEntry, type Handoff, splitModel, switchedFrom, type TurnProblem } from "@contracts";
 import { appIcon, OfferCard } from "./Addon";
 import { toComposer } from "./Find";
 import { StreamedMarkdown } from "@liner/pro/ai-kit/streamed";
-import { isCheckpoint, rpc, threadOf, useEngine, useItems, useItemsWhere, wordsMayGo } from "./engine";
+import { isCheckpoint, rpc, saidBy, threadOf, useEngine, useItems, useItemsWhere, wordsMayGo } from "./engine";
 import { I, MARK_WORD, ModelMark, StateMark, StepMark, type StepState } from "./icons";
 import { PageCard } from "./Page";
 import { DesignCard } from "./Design";
@@ -27,13 +27,14 @@ import { askedWords } from "./run-by";
 import { ApprovalCard } from "@liner/pro/approval-card/approval-card";
 import { useFreshPress } from "./fresh-press";
 import { Segmented } from "@liner/components/segmented/segmented";
-import { agentOf, clock, designPart, duration, effortsFor, isModelAgent, markOf, mergeFiles, modelLabel, threadModel, money, onClaude, planEnd, planStatus, plural, sumLines, turnsOf, type PlanEnd } from "./model";import { Badge, CopyIcon, Disc, EnvLine, Lines, ModelTag, Pop, Row as PickRow, Tag, Unfold, usePresence, useSteady } from "./ui";
+import { agentOf, clock, designPart, duration, effortsFor, isModelAgent, markOf, mergeFiles, modelLabel, threadModel, money, onClaude, planEnd, planStatus, plural, sumLines, turnsOf, type PlanEnd } from "./model";import { Badge, CopyIcon, Disc, EnvLine, Lines, ModelTag, Pop, Row as PickRow, Tag, Unfold, until, usePresence, useSteady } from "./ui";
+import { editOf, keepEdit } from "./kept-edit.ts";
 import { holdSteps, keptSteps, type StepsKept } from "./turn-steps.ts";
 import { useGrow } from "./bots/leaving";
 import { Late } from "./Late";
 import { MOTION } from "./motion";
 import { agentName, CrewCard, Fanout, isSidekick, LoneStop, useCardFold } from "./Crew";
-import { firstSentence, lineCount, planCount, planLine, reportHead, turnDesigns, type Report } from "./chat-cards";
+import { firstSentence, lineCount, planCount, planLine, reportHead, shownWords, turnDesigns, type Report } from "./chat-cards";
 import { toast } from "@liner/components/toast/toast";
 import { Boundary } from "./Boundary";
 import { EtaLeft } from "./EtaLeft";
@@ -41,7 +42,8 @@ import { SentWith } from "./SentWith";
 import { bridge, isNative } from "./bridge";
 import * as os from "./os";
 import { thoughtLine } from "./live-thought";
-import { liveText, liveThoughts, turnShape } from "./turn-shape";
+import { revealSpeed } from "./reveal-speed";
+import { latestIn, liveText, liveThoughts, turnShape } from "./turn-shape";
 import { didTags, errorRuns, inputShown, stepsEdited, tagsThatFit, wentBack } from "./trail-words";
 import { SecretRow } from "./VaultAsk";
 import { LoginRow } from "./VaultLogin";
@@ -53,6 +55,11 @@ import { Dialog } from "./system";
 import { BotFace } from "./bots/Face";
 import { Message } from "./bots/MessageActions";
 import { botById } from "./bots/words";
+import { point, short, tr } from "./lang.ts";
+import { andList } from "./list-words";
+import { projectSaid } from "./no-project";
+import { CHANGED_FILE } from "./same-words";
+import { widerWords } from "./wider-words";
 
 type Tool = Extract<Item, { kind: "tool" }>;
 type Ask = Extract<Item, { kind: "approval" }>;
@@ -93,7 +100,7 @@ const grantedWords = (a: Ask) => {
 function tagsOf(said: Ask[]) {
   const words = new Map<string, Ask[]>();
   for (const a of said) words.set(askWord(a), [...(words.get(askWord(a)) ?? []), a]);
-  return [...words].map(([word, list]) => `${word.replace(/^You /, "you ").replace(/^Not /, "not ")}${list.length > 1 ? ` ×${list.length}` : ""}`);
+  return [...words].map(([word, list]) => `${list[0].reviewer ? word : word.charAt(0).toLowerCase() + word.slice(1)}${list.length > 1 ? ` ×${list.length}` : ""}`);
 }
 type Checkpoint = Extract<Item, { kind: "checkpoint" }>;
 type Review = Extract<Item, { kind: "review" }>;
@@ -190,6 +197,8 @@ export function Timeline({ threadId, items: given, seen, onReview, reviewIn = "i
   const steady = useSteady(onReview);
   const review = onReview ? steady : undefined;
   const grow = useSteady(onGrow);
+  // Read once here and told only to the turn it is about (turn-shape.ts latestIn).
+  const newest = useEngine((s) => threadOf(s, threadId)?.turns);
   useEffect(() => holdSteps(threadId), [threadId]);
   return (
     <ReviewIn.Provider value={reviewIn}>
@@ -198,7 +207,7 @@ export function Timeline({ threadId, items: given, seen, onReview, reviewIn = "i
       {turns.map(({ turn, n, items: list }) => (
         // One turn that can't show says so in its place; the rest of the thread stays.
         <Boundary key={turn} label="This turn" quiet>
-          <Turn threadId={threadId} n={n} items={list} agents={agents} providers={providers} seen={seen} onReview={review} reviewing={reviewing} onGrow={grow} docked={docked} draw={draw} chat={chat} thinking={thinking} sayHead={sayHead} />
+          <Turn threadId={threadId} n={n} items={list} latest={latestIn(list, newest)} agents={agents} providers={providers} seen={seen} onReview={review} reviewing={reviewing} onGrow={grow} docked={docked} draw={draw} chat={chat} thinking={thinking} sayHead={sayHead} />
         </Boundary>
       ))}
       <Ahead threadId={threadId} items={items} providers={providers} />
@@ -282,10 +291,13 @@ function useWords(it: Extract<Item, { kind: "text" | "reasoning" }>) {
   return useEngine((s) => (it.streaming && threadId ? liveText(s.items[threadId], it) : it.text));
 }
 
+/** How fast a reply's words come up, by how fast they come (reveal-speed.ts). */
+const wordPace = (it: Extract<Item, { kind: "text" }>, text: string, streaming = it.streaming) => revealSpeed({ chars: text.length, seconds: (Date.now() - it.at) / 1000, streaming });
+
 /** A reply, its block on its own: an earlier answer sits still while a later one streams. */
 const Answer = memo(function Answer({ it, planning, animate, onGrow }: { it: Extract<Item, { kind: "text" }>; planning: boolean; animate: boolean; onGrow?: () => void }) {
   const text = useWords(it);
-  return <StreamedMarkdown className="lc-md" text={planning && it.streaming ? untag(text).replace(/<\/?[a-z]*$/i, "") : untag(text)} streaming={it.streaming} animate={animate} onGrow={onGrow} />;
+  return <StreamedMarkdown className="lc-md" text={planning && it.streaming ? untag(text).replace(/<\/?[a-z]*$/i, "") : untag(text)} streaming={it.streaming} speed={wordPace(it, text)} animate={animate} onGrow={onGrow} />;
 });
 
 /** A bot's words in its chat: one bubble, with what you can do with it beside it while you are at it (bots/MessageActions.tsx; Copy in a group's chat). */
@@ -294,19 +306,18 @@ const ChatSay = memo(function ChatSay({ it, animate, onGrow, head }: { it: Extra
   return (
     <Message it={it} className="lc-bc-say" words={text} data-head={head ? "" : undefined}>
       {head}
-      <StreamedMarkdown className="lc-md lc-bc-b1" text={text} streaming={it.streaming} animate={animate} onGrow={onGrow} />
+      <StreamedMarkdown className="lc-md lc-bc-b1" text={text} streaming={it.streaming} speed={wordPace(it, text)} animate={animate} onGrow={onGrow} />
     </Message>
   );
 });
 
-const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, onReview, reviewing, onGrow, docked, draw, chat, thinking, sayHead }: { threadId: string; n: number; items: Item[]; agents: AgentProfile[]; providers: ProviderInfo[] } & Omit<Props, "items" | "threadId">) {
-  const latestTurn = useEngine((s) => threadOf(s, threadId)?.turns);
+const Turn = memo(function Turn({ threadId, n, items, latest, agents, providers, seen, onReview, reviewing, onGrow, docked, draw, chat, thinking, sayHead }: { threadId: string; n: number; items: Item[]; /** The session's newest turn, when it is this one. */ latest?: number; agents: AgentProfile[]; providers: ProviderInfo[] } & Omit<Props, "items" | "threadId">) {
   // Why the session's last turn failed (Thread.problem), for this turn's own error only while the session is in error from it.
   const problem = useEngine((s) => {
     const t = threadOf(s, threadId);
     return t?.status === "error" ? t.problem : undefined;
   });
-  const failed = problem && items.some((x) => x.turn === latestTurn) ? failedAt(items) : undefined;
+  const failed = problem && latest !== undefined ? failedAt(items) : undefined;
   // Signed out or offline is said once, on the card over the message box (StopCard.tsx): here the turn only says it stopped.
   const stopped = useStopCard(useEngine((s) => (problem && docked ? threadOf(s, threadId) : undefined)));
   // Your turn, and any parts that carried it on (a build, a refine, a fix): one turn, one foot, and
@@ -443,9 +454,9 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
           // What the lead says around its plan reads in order around this line, and the card and
           // those words take the same keys when the turn ends (the engine's ids), so they settle
           // in place: nothing moves above the card or comes in twice.
-          if (draft.before.trim()) blocks.push({ key: it.id, node: <StreamedMarkdown className="lc-md" text={draft.before} streaming={false} animate={fresh(it.id)} onGrow={onGrow} /> });
+          if (draft.before.trim()) blocks.push({ key: it.id, node: <StreamedMarkdown className="lc-md" text={draft.before} streaming={false} speed={wordPace(it, draft.before, false)} animate={fresh(it.id)} onGrow={onGrow} /> });
           blocks.push({ key: `${it.id}-plan`, id: it.id, node: <PlanDraft text={draft.plan} title={draft.title} /> });
-          if (draft.after) blocks.push({ key: `${it.id}-after`, node: <StreamedMarkdown className="lc-md" text={draft.after} streaming={it.streaming} animate={fresh(it.id)} onGrow={onGrow} /> });
+          if (draft.after) blocks.push({ key: `${it.id}-after`, node: <StreamedMarkdown className="lc-md" text={draft.after} streaming={it.streaming} speed={wordPace(it, draft.after)} animate={fresh(it.id)} onGrow={onGrow} /> });
         }
       }
       else if (it.kind === "plan") plan = { it, part: partNow() };
@@ -493,7 +504,7 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
                   Stop
                 </button>
               )}
-              {!running && it.text === "You stopped this turn." && it.turn === latestTurn && (
+              {!running && it.text === "You stopped this turn." && it.turn === latest && (
                 <button type="button" className="lc-notice-stop l-focus" onClick={() => void rpc("thread.send", { id: threadId, text: "Continue where you left off." })}>
                   Resume
                 </button>
@@ -568,7 +579,7 @@ const Turn = memo(function Turn({ threadId, n, items, agents, providers, seen, o
   if (running && thinking && !asksNow && !items.some((x) => x.kind === "text" && x.streaming)) {
     // A row of its own after each thing said, so it waits a moment under the last words, which most often end the turn.
     const saidLast = items.findLast((x) => x.kind === "text");
-    blocks.push({ key: `thinking-${saidLast?.id ?? ""}`, still: true, node: thinking({ bot: (at ?? marker)?.bot, after: saidLast !== undefined, quiet: quiet?.text }) });
+    blocks.push({ key: `thinking-${saidLast?.id ?? ""}`, still: true, node: thinking({ bot: (at ?? marker)?.bot, after: saidLast !== undefined, quiet: tr(quiet?.text) }) });
   }
   // Over, a turn one agent answered ends with Copy alone: who answered is the composer's, how long and what it cost the folded line.
   const words = !running && marker && parts.size <= 1 && end && end.status !== "running" ? items.flatMap((x) => (x.kind === "text" ? [untag(x.text)] : [])).join("\n\n") : "";
@@ -611,12 +622,12 @@ function sectionsOf(marks: Mark[]) {
 
 /** What a part that carried the turn on does as it works, and did once it's done. */
 const PART_WORDS: Record<TurnPart, [string, string]> = {
-  build: ["building", "built it in"],
-  refine: ["finishing it", "finished it in"],
-  repair: ["repairing it", "repaired it in"],
-  fix: ["fixing it", "fixed it in"],
-  revise: ["revising it", "revised it in"],
-  takeover: ["taking it on", "took it on in"],
+  build: ["building", "built it"],
+  refine: ["finishing it", "finished it"],
+  repair: ["repairing it", "repaired it"],
+  fix: ["fixing it", "fixed it"],
+  revise: ["revising it", "revised it"],
+  takeover: ["taking it on", "took it on"],
 };
 
 /**
@@ -635,7 +646,7 @@ function TurnHead({ it, marks, n, items, agents, providers, timed }: { it: Mark;
   const why = marks.flatMap((m) => (m.why ? [m.why] : [])).join(" ");
   // A planner that ended in a plan "planned"; one that only answered worked, like any other.
   const planned = it.planning && items.some((x) => x.kind === "proposal");
-  const did = it.part ? PART_WORDS[it.part][1] : it.planning && planned ? "planned in" : "";
+  const did = it.part ? PART_WORDS[it.part][1] : it.planning && planned ? "planned" : "";
   const took = end.seconds === undefined ? undefined : (end.at - it.at) / 1000 + end.seconds;
   const meta =
     status === "running"
@@ -646,14 +657,14 @@ function TurnHead({ it, marks, n, items, agents, providers, timed }: { it: Mark;
           : status === "error"
             ? "ran into a problem"
             : did
-              ? did.replace(/ in$/, "")
+              ? did
               : ""
         : status === "stopped"
           ? `stopped after ${duration(took)}`
           : status === "error"
             ? `ran into a problem after ${duration(took)}`
             : did
-              ? `${did} ${duration(took)}`
+              ? `${did} in ${duration(took)}`
               : timed
                 ? duration(took)
                 : "";
@@ -1020,7 +1031,7 @@ function Live({ threadId, turn, marks, entries, rows, sent, asks, quiet, end, ex
   // The model at work no longer tints the mark (rule 7): it is the working mark, or the needs-you mark while it waits on you.
   const state = waiting ? "needs" : "working";
   // "opencode hasn't said anything new for 1 minute": the notice's first clause; the rest is its title.
-  const hush = !waiting && quiet ? quiet.text.split(/:\s/)[0] : undefined;
+  const hush = !waiting && quiet ? tr(quiet.text).split(/:\s/)[0] : undefined;
   // The time, after the step: the whole turn's work. While it waits on you that clock has stopped, and a number beside
   // "Waiting for you" would read as how long you've been waited on, so the words stand alone and the work time is in the tooltip.
   const clock = (
@@ -1325,7 +1336,8 @@ export function trailSteps(tools: Tool[], cp?: Checkpoint, names?: FrameNamer): 
       const acts = g.filter((x) => x.status !== "failed").map((x) => BROWSER.exec(x.tool)?.[1] ?? "");
       const did = (["open", "click", "type", "press"] as const).flatMap((a) => {
         const n = acts.filter((x) => x === a).length;
-        const word = { open: "opened", click: "clicked", type: "typed", press: "pressed keys" }[a];
+        // Not a table: a key called type says what stands there is code's, so that one word would stay English (ui/lang/pieces.ts).
+        const word = a === "open" ? "opened" : a === "click" ? "clicked" : a === "type" ? "typed" : "pressed keys";
         return n ? [n > 1 ? `${word} ×${n}` : word] : [];
       });
       const page = /^(?:Open|Opened)\s+(.+?)\s+in the Browser$/.exec(first.title)?.[1];
@@ -1562,8 +1574,10 @@ function DidTags({ tags, failed, className }: { tags: string[]; failed: number; 
       const more = widths.pop() ?? 0;
       setFit(tagsThatFit(widths, el.clientWidth, 4, more));
     };
-    measure();
-    const ro = new ResizeObserver(measure);
+    // Never measured here directly: a turn out of sight has no layout (surfaces.css, content-visibility), and reading a width in it laid
+    // it out, so opening a long session did that for each of its turns, one after the other. The observer answers after the page is
+    // laid out and before it is drawn, for a turn out of sight not until you come near it; flushSync puts the tags in that same frame.
+    const ro = new ResizeObserver(() => flushSync(measure));
     ro.observe(el);
     return () => ro.disconnect();
   }, [all.join("\n")]);
@@ -1837,9 +1851,6 @@ function Approval({ threadId, it, who }: { threadId: string; it: Extract<Item, {
   );
 }
 
-/** "Claude Code, Codex, OpenCode and Hermes". */
-const andList = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
-
 /**
   An agent asking to add a connection (add-ons, phase 1): what it reaches, where it goes, a password
   field for each key it needs, and Details for its manifest. A key goes from here to the keychain and
@@ -1879,7 +1890,7 @@ function AddonCard({ threadId, it, who }: { threadId: string; it: Ask; who: stri
   };
   const change = (removed: boolean) => void rpc("addons.update", { id: a.id, removed }).catch(fail);
   if (it.state !== "asking") {
-    const where = (it.addon?.scope ?? scope) === "project" ? `${a.project.name} only` : "every project";
+    const where = (it.addon?.scope ?? scope) === "project" ? `${projectSaid(a.project.name)} only` : "every project";
     const gone = it.state === "approved" && have?.removed;
     return (
       <div className="lc-answered lc-addon-receipt" data-state={gone ? "denied" : it.state} role="status">
@@ -1921,7 +1932,7 @@ function AddonCard({ threadId, it, who }: { threadId: string; it: Ask; who: stri
     { label: "Reaches", value: a.reaches.length ? andList(a.reaches) : "Every agent tool" },
     {
       label: "Where",
-      value: <Segmented size="sm" value={scope} onValueChange={(v) => setScope(v)} options={[{ value: "all" as const, label: "Every project" }, { value: "project" as const, label: a.project.name }]} aria-label="Where it applies" />,
+      value: <Segmented size="sm" value={scope} onValueChange={(v) => setScope(v)} options={[{ value: "all" as const, label: "Every project" }, { value: "project" as const, label: projectSaid(a.project.name) }]} aria-label="Where it applies" />,
     },
     ...a.secrets.map((k) => ({
       label: k.label,
@@ -2013,7 +2024,7 @@ function PanelAddonCard({ threadId, it, who }: { threadId: string; it: Ask; who:
   };
   const set = (p: { removed?: boolean; version?: number }) => void rpc("addons.update", { id: a.id, ...p }).catch(fail);
   if (it.state !== "asking") {
-    const where = a.place === "page" ? "a page" : (a.scope ?? scope) === "project" ? a.project.name : "every project";
+    const where = a.place === "page" ? "a page" : (a.scope ?? scope) === "project" ? projectSaid(a.project.name) : "every project";
     // An update's line stays what it was; the add-on's own line says it was removed, with Restore.
     const gone = it.state === "approved" && have?.removed && !a.same;
     const back = a.same && a.replaces && have && !have.removed ? (have.version === a.version ? { to: a.replaces, label: `Back to v${a.replaces}` } : have.version === a.replaces ? { to: a.version!, label: `Forward to v${a.version}` } : null) : null;
@@ -2076,8 +2087,8 @@ function PanelAddonCard({ threadId, it, who }: { threadId: string; it: Ask; who:
     ...(a.replaces ? [{ label: "Replaces", value: `v${a.replaces}, which stays kept` }] : []),
     ...(a.place === "page"
       ? [{ label: "Where", value: "A page of its own, from its icon at the window's left" }]
-      : [{ label: "Where", value: <Segmented size="sm" value={scope} onValueChange={(v) => setScope(v)} options={[{ value: "project" as const, label: a.project.name }, { value: "all" as const, label: "Every project" }]} aria-label="Where it shows" /> }]),
-    { label: "Checked", value: a.checked ?? <span className="lc-quiet">Not checked yet</span> },
+      : [{ label: "Where", value: <Segmented size="sm" value={scope} onValueChange={(v) => setScope(v)} options={[{ value: "project" as const, label: projectSaid(a.project.name) }, { value: "all" as const, label: "Every project" }]} aria-label="Where it shows" /> }]),
+    { label: "Checked", value: tr(a.checked) ?? <span className="lc-quiet">Not checked yet</span> },
     ...(files
       ? [
           { label: "Files", value: <span className="lc-addon-files">{a.files.map((f) => <span key={f.path}><code>{f.path}</code> <small>{f.size < 1000 ? `${f.size} B` : `${Math.round(f.size / 1000)} KB`}</small></span>)}</span> },
@@ -2086,7 +2097,7 @@ function PanelAddonCard({ threadId, it, who }: { threadId: string; it: Ask; who:
       : []),
   ];
   const wider = a.wider?.length ? a.wider : null;
-  const title = a.place === "page" ? `${a.name}, a page of its own` : a.place === "tab" ? `${a.name}, a tab beside Chat` : `${a.name}, beside ${scope === "project" ? `every session in ${a.project.name}` : "your sessions"}`;
+  const title = a.place === "page" ? `${a.name}, a page of its own` : a.place === "tab" ? `${a.name}, a tab beside Chat` : `${a.name}, beside ${scope === "project" ? `every session in ${projectSaid(a.project.name)}` : "your sessions"}`;
   return (
     <div ref={card} className="lc-addon" data-kind="panel" data-net={net ? true : undefined} {...fresh}>
       <ApprovalCard
@@ -2096,7 +2107,7 @@ function PanelAddonCard({ threadId, it, who }: { threadId: string; it: Ask; who:
         icon={<Icon size={16} />}
         description={
           wider
-            ? `It would ${wider.map((w) => w.charAt(0).toLowerCase() + w.slice(1)).join(", and ")}, so it asks again. v${a.replaces} stays until you say.`
+            ? `It would ${wider.map((w) => widerWords(w).replace(/^./, (c) => c.toLowerCase())).reduce((a, b) => `${a}, and ${b}`)}, so it asks again. v${a.replaces} stays until you say.`
             : net
               ? `Whatever it reads could leave this Mac through ${net}. It can reach that one, and no other.`
               : `It runs in a sealed frame ${a.place === "page" ? "of its own" : "beside the session"}, never in Liner Code's engine, and gets only what it lists below. The preview in ${PLACE.dock} is the real thing.`
@@ -2483,7 +2494,7 @@ export function Proposal({ threadId, it, who, dock }: { threadId: string; it: Ex
       ) : null}
       {est && (
         <span className="l-num" title="From what your turns cost over the last 30 days">
-          · about {est.cost * n >= 0.005 ? `$${(est.cost * n).toFixed(2)}, ` : ""}
+          · about {est.cost * n >= 0.005 ? `$${point((est.cost * n).toFixed(2))}, ` : ""}
           {Math.max(1, Math.round(n * 1.5))} min, ~{compactN(est.tokens * n)} tokens
         </span>
       )}
@@ -2582,7 +2593,7 @@ export function Proposal({ threadId, it, who, dock }: { threadId: string; it: Ex
     </section>
   );
 }
-const compactN = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : `${Math.round(n)}`);
+const compactN = (n: number) => (n >= 1e6 ? short((n / 1e6).toFixed(1), "M") : n >= 1e3 ? short(Math.round(n / 1e3), "k") : `${Math.round(n)}`);
 
 const nameOf = (p: string) => p.slice(Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\")) + 1);
 /** A path with Windows' separators turned to git's. */
@@ -2726,7 +2737,6 @@ function LimitCard({ threadId, it }: { threadId: string; it: Extract<Item, { kin
   }, [it.until]);
   const label = providers.find((p) => p.id === it.provider)?.label ?? it.provider;
   const open = !it.until || it.until <= now;
-  const minsLeft = it.until && !open ? Math.max(1, Math.ceil((it.until - now) / 60_000)) : 0;
   const current = status === "limited";
   const [busy, send] = useOneCall(!current);
   return (
@@ -2736,7 +2746,7 @@ function LimitCard({ threadId, it }: { threadId: string; it: Extract<Item, { kin
         <b>{label} hit its usage limit</b>
         <small>
           {it.message}
-          {it.until ? (open ? " It has reset." : ` It resets ${clock(it.until)} (in ${minsLeft}m).`) : ""}
+          {it.until ? (open ? " It has reset." : ` It resets ${clock(it.until)} (in ${until(it.until - now)}).`) : ""}
         </small>
       </span>
       {current && it.until && !open && (
@@ -2785,7 +2795,9 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
   const asker = useEngine((s) => (it.from?.kind === "bot" ? botById(s.bots, it.from.botId) : undefined));
   // Only the checkpoints: the whole timeline would redraw every message you sent with each streamed word.
   const cps = useItemsWhere(threadId, isCheckpoint) as Checkpoint[];
-  const [edit, setEdit] = useState<string | null>(null);
+  const [edit, setEditNow] = useState<string | null>(() => editOf(sessionStorage, it.id));
+  // Kept as it is typed, so a page that loads again under it (another language) has it still.
+  const setEdit = (text: string | null) => (setEditNow(text), keepEdit(sessionStorage, it.id, text));
   const [rewinding, setRewinding] = useState(false);
   const [busy, setBusy] = useState(false);
   // A message Liner wrote for you (Liner Design's "Fix 1 check"): what the agent was told, folded under it.
@@ -2829,6 +2841,7 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
       text = await wordsMayGo(threadId, text);
       const r = await rpc("thread.rewind", { threadId, itemId: it.id, files: revertFiles, force });
       wound = true;
+      keepEdit(sessionStorage, it.id, null);
       await rpc("thread.send", { id: threadId, text: text + rest });
       toast(`Went back to turn ${r.turn}`, { description: wentBack(r, revertFiles) });
     } catch (e) {
@@ -2836,7 +2849,7 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
       // Gone back but not sent: this message came off with the turns, so your words go to the composer.
       if (wound) toComposer(threadId, text);
       // A file changed after those turns: putting them back would lose that, so it's yours to say.
-      if (revertFiles && !force && /^Changed after that turn:/.test(message))
+      if (revertFiles && !force && /^Changed after that turn:/.test(saidBy(e)))
         toast.error("Nothing was put back", { description: message, action: { label: "Go back anyway", onClick: () => void go(true, true) }, duration: 10000 });
       else fail(e);
       setBusy(false);
@@ -2850,7 +2863,7 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
       toast(`Undid back to turn ${r.turn}`, { description: wentBack(r, revertFiles) });
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
-      if (revertFiles && !force && /^Changed after that turn:/.test(message))
+      if (revertFiles && !force && /^Changed after that turn:/.test(saidBy(e)))
         toast.error("Nothing was put back", { description: message, action: { label: "Go back anyway", onClick: () => void rewindOnly(true, true) }, duration: 10000 });
       else fail(e);
     } finally {
@@ -2944,7 +2957,7 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
                 </span>
               );
             })}
-            {it.shown.text}
+            {shownWords(it)}
           </p>
           {/* Words you typed as they went (a message with a selection) have nothing more to unfold. */}
           {typed.trim() !== it.shown.text.trim() && (
@@ -2993,7 +3006,7 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
           <button type="button" className="lc-ib l-focus" disabled={busy} aria-label="Fork from here" title="Fork from here: a new session from this turn" onClick={() => void forkHere()}>
             <I.branch size={16} />
           </button>
-          <CopyIcon text={it.shown?.text || said} label="Copy the message" title="Copy" />
+          <CopyIcon text={(it.shown?.text && shownWords(it)) || said} label="Copy the message" title="Copy" />
         </span>
       )}
     </div>
@@ -3133,7 +3146,7 @@ function Escalation({ it, providers }: { it: Tool; providers: ProviderInfo[] }) 
 }
 
 /** A changed file's letter, said in words for its title. */
-const FILE_STATUS: Record<"added" | "modified" | "deleted" | "renamed", string> = { added: "Added", modified: "Changed", deleted: "Deleted", renamed: "Renamed" };
+const FILE_STATUS: Record<"added" | "modified" | "deleted" | "renamed", string> = { added: "Added", modified: CHANGED_FILE, deleted: "Deleted", renamed: "Renamed" };
 
 /**
   The turn's last line: what changed (all its parts' changes as one, when `all`; each file's row opens

@@ -116,7 +116,7 @@ export const CHECKS: Check[] = [
       const where = d.whereOf(c);
       if (c.info.available) return pass(where ? tilde(where) : c.info.detail);
       if (c.kind === "endpoint") return failed(`Install ${viaOf(c)} in Agent tools: this endpoint's models run through it.`);
-      return failed(c.info.install ? `Not installed. Install it with ${c.info.install}, then press Check again.` : `${c.info.detail ?? "Not found"}. Install it, then press Check again.`);
+      return failed(c.info.install ? `Not installed. Install it with ${c.info.install}, then press Check again.` : `${sentence(c.info.detail ?? "Not found")} Install it, then press Check again.`);
     },
   },
   {

@@ -54,7 +54,7 @@ test("The answer you press is marked before the call goes, the others step back,
   const card = fn(src("bots/BotCards.tsx"), "QuestionCard");
   const send = card.slice(card.indexOf("const send = () =>"), card.indexOf("// What it was on is off while it sends"));
   assert.ok(send.indexOf("setPicks(now.current)") > 0 && send.indexOf("setSending(true)") < send.indexOf('rpc("question.answer"'), "the mark waits for the engine");
-  assert.match(send, /\.catch\(\(e: unknown\) => \(setSending\(false\), setFailed\(e instanceof NotSent \? e\.message : "Your answer didn’t go through"\), keep\(\)\)\)/);
+  assert.match(send, /\.catch\(\(e: unknown\) => \(setSending\(false\), setFailed\(answerFailed\(e, [^\n]*\)\), keep\(\)\)\)/);
   assert.match(card, /const answered = sending \? picks\.some\(hasPick\) : life\.mounted && it\.state === "answered";/, "the others step back for a skip, or wait for the engine");
   assert.equal(value(blocks(page, '.lc-bk-opt[data-picked]:not([data-picked="kept"])')[0], "background"), "var(--l-wash-2)");
   assert.equal(value(blocks(page, ".lc-bk[data-answered] .lc-bk-opt:not([data-picked])")[0], "opacity"), "0.45");
@@ -111,7 +111,7 @@ test("Writing to a bot from New sends the box to its chat as to a session's, and
   const start = src("bots/StartBots.tsx");
   const sent = start.indexOf('rpc("thread.send"');
   assert.ok(sent > 0 && start.indexOf("leaveHome(lead.threadId") > sent && start.indexOf("onBot(lead.id)") > start.indexOf("leaveHome(lead.threadId"), "the box's place isn't noted before the chat opens");
-  assert.match(start, /if \(tray && !lead\.lives\) leaveHome/, "a bot on a server has its chat in another page");
+  assert.match(start, /if \(tray\) leaveHome/);
   const rule = ".lc-session[data-arrive] .lc-turn:last-of-type > .lc-blk:nth-last-child(1 of :has(> .lc-bc-you)) > .lc-bc-you > p";
   const app = css("app.css");
   assert.match(app, new RegExp(`\\n${rule.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{\\s*animation: lc-arrive-you `));

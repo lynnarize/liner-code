@@ -97,6 +97,22 @@ export class BotBackup {
     return b.onBackup ? this.maybeBack(b) : this.maybeGo(b);
   }
 
+  /**
+    The model a reply to a customer is written by now (telegram/draft.ts), as its chat would run: moved to its backup, or back, where
+    that is due. While a turn goes in its chat nothing moves it, so one reply is then written by the backup without moving. Nothing
+    when neither has usage left. The line kept for the person doesn't stop a customer's reply on a bot with no backup: only being out does.
+    `busy`: one that was just asked and couldn't answer now, so the other of the two is given if there is one.
+  */
+  forReply(botId: string, busy?: string): string | undefined {
+    this.look(botId);
+    const b = this.store.bot(botId);
+    const now = this.now();
+    const on = agentNow(b);
+    if (on !== busy && (this.runtime.limitedTill?.(limitKey(on)) ?? 0) <= now) return on;
+    const to = b.onBackup ? b.agent : this.of(b);
+    return to && this.ready(to) ? to : undefined;
+  }
+
   private maybeGo(b: Bot): boolean {
     const now = this.now();
     const to = this.of(b);

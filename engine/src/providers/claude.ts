@@ -1373,7 +1373,9 @@ class ClaudeSession implements ProviderSession {
     this.boxed = Boolean(wall) && wallKind() !== "none" && ownSandbox(o.env, this.without ? undefined : o.cwd).on;
     // git is told what not to run by the wall's shell, and only while it stands, so your own commits keep their hooks and signature at
     // every other level. With no such shell (Windows) it is told once, here: all of it only where the level never rises.
-    const env = { ...o.env, ...o.secrets, CLAUDE_AGENT_SDK_CLIENT_APP: `liner-code/${VERSION}`, [RUN_ENV]: own.mark.value, ...(botLike ? BOT_ENV_OFF : {}), ...(wall ? { CLAUDE_CODE_SHELL: wall.shell } : this.access === "read" ? stillGit(o.env, !planless(o), o.cwd) : {}) };
+    const env = { ...o.env, ...o.secrets, CLAUDE_AGENT_SDK_CLIENT_APP: `liner-code/${VERSION}`, [RUN_ENV]: own.mark.value, ...(botLike ? BOT_ENV_OFF : {}),
+      // Only a model: Claude Code otherwise asks it twice more with the same words, to name a session nobody opens (2.1.357, seen).
+      ...(o.plain ? { CLAUDE_CODE_DISABLE_TERMINAL_TITLE: "1" } : {}), ...(wall ? { CLAUDE_CODE_SHELL: wall.shell } : this.access === "read" ? stillGit(o.env, !planless(o), o.cwd) : {}) };
     // Left out: none of the project's settings are read, and what they say closer goes in here (claude-trust.ts).
     const closer = this.without ? closerOf(o.cwd) : { deny: [], ask: [], autoOff: false };
     this.heldAsks = closer.ask;

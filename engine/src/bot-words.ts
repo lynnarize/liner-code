@@ -9,6 +9,7 @@
 import type { Bot, BotAsk, BotDefaults, BotGroup, BotMemory, BotPlan, BotTask, Item } from "../../contracts/src/index.ts";
 import { GROUP_HOPS_MAX } from "../../contracts/src/index.ts";
 import { factsWords } from "./bot-done.ts";
+import { ANSWERS_NAME } from "./telegram/knowledge.ts";
 import { nestedWords } from "./plain-words.ts";
 import { givenBlocks, proposeLine, recallLine, rememberLine, suggestLine, talkLine, toldBlocks, type KitGiven, type KitTold } from "./bot-kit-words.ts";
 
@@ -64,10 +65,20 @@ function limitWords(bot: Pick<Bot, "limit">) {
 const askWell = "Put questions that belong together on one card, four at most, and never ask one you could answer yourself.";
 
 /**
+  How its customers on Telegram stand, for a bot that has any: that it answers them apart from this chat, so it says so when it is
+  asked about one, and where a fact for them is kept. None of their words are here, nor how many wait.
+*/
+function customersLine(bot: Partial<Pick<Bot, "telegram" | "telegramAsk">>, n: (tool: string) => string) {
+  const t = bot.telegram;
+  const stands = !t ? "not connected yet: the card in this chat connects it" : t.needs.length ? "not all connected yet" : !t.answers ? "connected, but switched to write no replies" : t.mode === "self" ? "connected: easy replies go by themselves, the rest wait for the person" : "connected: each reply waits for the person's Send";
+  return `- Your customers on Telegram (${stands}) are answered apart from this chat, from your job, your skills and what is marked for customers. You see none of their messages or replies here, so say that when asked about one: they are on your page, under Customers. When the person tells you a fact for customers, keep it with ${n("bot_answer")}, not ${n("bot_remember")}, and add nothing they didn't say; ${n("bot_file")} with the name “${ANSWERS_NAME}” reads them all.`;
+}
+
+/**
   The bot's chat, the whole of what it is told: who it is, its job, what it remembers, how it works and its tools by the names
   its tool gives them (`name`, runtime.ts linerName). Nothing else of Liner Code's.
 */
-export function chatSoul(bot: Pick<Bot, "name" | "job" | "limit"> & Partial<Pick<Bot, "main" | "unnamed" | "talk" | "skillOffers" | "remembers" | "looksUp" | "asksAboutYou" | "suggests">>, o: { name: (tool: string) => string; memory: Pick<BotMemory, "text">[]; /** Settings › Bots: which bots may write to each other. */ message?: BotDefaults["message"] } & Partial<KitTold>) {
+export function chatSoul(bot: Pick<Bot, "name" | "job" | "limit"> & Partial<Pick<Bot, "main" | "unnamed" | "talk" | "skillOffers" | "remembers" | "looksUp" | "asksAboutYou" | "suggests" | "telegram" | "telegramAsk">>, o: { name: (tool: string) => string; memory: Pick<BotMemory, "text">[]; /** Settings › Bots: which bots may write to each other. */ message?: BotDefaults["message"] } & Partial<KitTold>) {
   const n = o.name;
   const kit = toldBlocks(o, n);
   return [
@@ -87,6 +98,7 @@ export function chatSoul(bot: Pick<Bot, "name" | "job" | "limit"> & Partial<Pick
       `- ${limitWords(bot)}`,
       rememberLine(n("bot_remember"), bot.remembers !== false, bot.asksAboutYou !== false),
       ...(bot.looksUp === false ? [] : [recallLine(n("bot_recall"))]),
+      ...(bot.telegram || bot.telegramAsk ? [customersLine(bot, n)] : []),
       ...(!bot.main && bot.suggests ? [proposeLine(n("bot_propose"))] : []),
       ...(bot.skillOffers === false ? [] : [suggestLine(n("bot_suggest"))]),
       `- ${n("bot_ask")} asks the person to choose, with a few short answers. The question goes only in ${n("bot_ask")}, not in your message too: the person sees it as a card. ${askWell} After it, call nothing and write nothing more, not even that you are waiting: end your turn, and the answer comes as their next message.`,

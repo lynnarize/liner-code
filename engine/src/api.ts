@@ -283,7 +283,7 @@ const isInfo = (d: unknown): d is ProviderInfo => {
   to ask; and a tool gone since the list was saved then fails in its own words, as one gone mid-session does.
   defaultStart (thread.create) and limited() (usage.limits) read the look too.
 */
-const LOOK_FIRST = new Set(["thread.create", "thread.send", "thread.carryOn", "thread.tryAgain", "compare.start", "git.message", "pr.draft", "agent.commands", "usage.limits", "bots.create", "bots.hello", "bots.importMake"]);
+const LOOK_FIRST = new Set(["thread.create", "thread.send", "thread.carryOn", "thread.tryAgain", "compare.start", "git.message", "pr.draft", "agent.commands", "usage.limits", "bots.create", "bots.hello", "bots.importMake", "telegram.try"]);
 
 /** An output longer than this is sent cut when a session opens (loadedCopy). */
 export const LOAD_OUTPUT_MAX = 4096;
@@ -2945,6 +2945,24 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       if (!b) throw new Error("There's no such bot.");
       return planShares(store, b, limits.get((/^@([\w.-]+):/.exec(agentNow(b))?.[1] ?? "") as ProviderId));
     },
+    // Customers on Telegram (telegram/telegram.ts), and what a bot knows for them (telegram/knowledge.ts): only the person's presses in
+    // this window, here; no agent tool, outside app, panel or add-on reaches these. Each is refused for a bot that lives on another
+    // computer, which answers its own.
+    "telegram.connect": (p) => botsOf().telegram.connect(p),
+    "telegram.look": (p) => botsOf().telegram.look(p),
+    "telegram.update": (p) => botsOf().telegram.update(p),
+    "telegram.disconnect": (p) => botsOf().telegram.disconnect(p),
+    "telegram.later": (p) => botsOf().telegram.later(p),
+    "telegram.customers": (p) => botsOf().telegram.customers(p),
+    "telegram.chat": (p) => botsOf().telegram.chat(p),
+    "telegram.mine": (p) => botsOf().telegram.mine(p),
+    "telegram.answer": (p) => botsOf().telegram.answer(p),
+    "telegram.try": (p) => botsOf().telegram.try(p),
+    "bots.knowledge": (p) => botsOf().writer.knowledge(botsOf().live(p.id).id),
+    "bots.fileFor": (p) => botsOf().writer.fileFor({ id: botsOf().live(p.id).id, name: String(p.name ?? ""), customers: p.customers === true }),
+    "bots.saveAnswer": (p) => botsOf().writer.saveAnswer(botsOf().live(p.id).id, { ...(p.answer !== undefined ? { answer: String(p.answer) } : {}), q: String(p.q ?? ""), a: String(p.a ?? "") }).knowledge,
+    "bots.removeAnswer": (p) => botsOf().writer.removeAnswer({ id: botsOf().live(p.id).id, answer: String(p.answer ?? "") }),
+    "bots.undoAnswer": (p) => botsOf().writer.undoAnswer({ id: botsOf().live(p.id).id, item: String(p.item ?? "") }),
     // Your server (contracts/src/servers.ts): the Mac's list, the halves of a move every engine answers, and a server's own.
     "servers.hosts": (p) => serversOf().hosts(p),
     "servers.list": (p) => serversOf().list(p),

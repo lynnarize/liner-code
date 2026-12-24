@@ -11,7 +11,10 @@ const dir = new URL("../../ui/src/app/bots/", import.meta.url);
 
 test("No bot screen reads the engine's state with a selector that builds a new list on every read", () => {
   const bad: string[] = [];
-  for (const f of readdirSync(dir).filter((x) => x.endsWith(".tsx"))) {
+  // Its settings and its customers on Telegram are in folders of their own.
+  const files = readdirSync(dir, { recursive: true }).map(String).filter((x) => x.endsWith(".tsx"));
+  assert.ok(files.includes("telegram/CustomerCard.tsx"), "the folders under it are read too");
+  for (const f of files) {
     readFileSync(new URL(f, dir), "utf8").split("\n").forEach((line, i) => {
       const sel = /useEngine\(\(s\) => (.*)\);/.exec(line)?.[1];
       if (sel && /\.filter\(|\.map\(|\.flatMap\(|codeProjects\(|\[\.\.\./.test(sel)) bad.push(`${f}:${i + 1}: ${sel}`);

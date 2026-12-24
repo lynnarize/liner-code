@@ -18,10 +18,10 @@ import type { Vault } from "./vault.ts";
 import type { LoginAsk, SecretAsk } from "../../contracts/src/vault.ts";
 import type { Access, TurnProblem, AgentRun, AgentStep, ApprovalGrant, ApprovalWhy, Bot, Effort, FileChange, Finding, Item, ModelInfo, OnceRun, PlanEntry, PrTestResult, ProviderId, ProviderInfo, Precheck, Question, QueuedMessage, ReplyTo, Risk, Sender, ShownChip, UserShown, Settings, GrantKind, Thread, TurnPart, Usage } from "../../contracts/src/index.ts";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
-import { homedir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { ACCESS_NAMES, agentState, GROUPS_ON, isRemote, keptAnswers, membersOf, sameSender, castOf, clampSubagentMax, clampSwarmMax, doingOf, type DoingCall, nearestEffort, rank, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, isGoModel, isEndpoint, isPair, isSwarm, limitKey, limitPassed, picturesOf, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf, WRITING_GAP_MS, WRITING_MIN_S, CHARS_PER_TOKEN, speedOf } from "../../contracts/src/index.ts";
+import { ACCESS_NAMES, agentState, GROUPS_ON, isRemote, keptAnswers, membersOf, sameSender, castOf, clampSubagentMax, clampSwarmMax, doingOf, type DoingCall, nearestEffort, rank, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, isGoModel, isEndpoint, isPair, isSwarm, limitKey, limitPassed, picturesOf, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf, WRITING_GAP_MS, WRITING_MIN_S, CHARS_PER_TOKEN, speedOf, wakeTokens } from "../../contracts/src/index.ts";
 import { capture, changedPaths, changes, isRepo, PATCH } from "./checkpoints.ts";
 import { closesOnExit, holders, killTree, markFile, run, shellOf, spawn, THREAD_ENV } from "./exec.ts";
 import { testCommand, testSummary } from "./prflow.ts";
@@ -34,7 +34,7 @@ import { claude } from "./providers/claude.ts";
 import { codex } from "./providers/codex.ts";
 import { demo } from "./providers/demo.ts";
 import { endpointProvider } from "./providers/endpoint.ts";
-import { askEndpoint, PLAIN_SOUL } from "./providers/plain.ts";
+import { askEndpoint, PLAIN_SOUL, PlainRefused } from "./providers/plain.ts";
 import { inertSlashes, LINER_WAIT_SEC, ResumeFailed, RunnerExited, scrub, type ApprovalRequest, type OpenOptions, type Provider,type ProviderSession, type TurnSink, type TurnText, type ToolUpdate, type WakeTurn } from "./providers/types.ts";
 import { attachedText, attachNote } from "./providers/attachments.ts";
 import type { AgentTools } from "./agent-tools.ts";
@@ -285,6 +285,37 @@ export class QuietTimeout extends Error {
     this.ms = ms;
   }
 }
+
+/** Why a model asked apart (Runtime.apart) gave nothing: its plan or its service is at its limit (`limit`), it is asked too much just now (`busy`), or anything else, in words. What was used counts all the same. */
+export class ApartFailed extends Error {
+  readonly limit: boolean;
+  readonly busy: boolean;
+  readonly tokens: number;
+  constructor(message: string, o: { limit?: boolean; busy?: boolean; tokens?: number } = {}) {
+    super(message);
+    this.limit = o.limit === true;
+    this.busy = o.busy === true;
+    this.tokens = o.tokens ?? 0;
+  }
+}
+/** How long a reply to a customer may take before it is given up. */
+const APART_MS = 120_000;
+/** Claude Code asks a service that says no ten times over, for minutes: a customer's reply is better given up, for the backup or the person. */
+const APART_ENV = { CLAUDE_CODE_MAX_RETRIES: "2" };
+/**
+  Whether a service's no is about something used up, which lasts: it says so (a plan, a quota, a day's or a week's share), or names a time
+  more than a minute away. Any other is too many at one moment: that is over by itself, so it holds no model back from anybody.
+*/
+export const usedUp = (message: string, until?: number) =>
+  (until !== undefined && until - Date.now() > 60_000) || /(?<![a-z])(?:usage|quota|plan|credits?|balance|billing|budget|spend(?:ing)?|payment|5-?hour|per day|daily|week(?:ly)?|month(?:ly)?)(?![a-z])/i.test(message);
+/** The longest wait a service may ask for before one more try, and the wait where it names none. */
+const APART_WAIT_MAX = 20_000;
+const APART_WAIT = 4_000;
+/**
+  A stranger's words as a tool reads them: Claude Code takes "@/etc/hosts" for a file to open and Codex "$name" for a skill to read in,
+  wherever they stand in a message. A word joiner after the mark keeps each just words, to the tool and the model alike.
+*/
+export const inertWords = (s: string) => s.replace(/[@$](?=[\p{L}\p{N}_./~:"'\\{(-])/gu, (m, at: number, all: string) => (m === "$" && /[\d]/.test(all[at + 1]) ? m : m === "@" && at > 0 && /[\p{L}\p{N}._+-]/u.test(all[at - 1]) ? m : `${m}\u2060`));
 
 export class Runtime {
   private live = new Map<string, Live>();
@@ -3183,6 +3214,109 @@ export class Runtime {
   }
 
   /**
+    Only a model, for words a stranger wrote (telegram/draft.ts): `system` is all it is told, and it is given no tool, no file, nothing
+    of the person's settings, instructions, skills, memory or servers, and no other conversation. An endpoint's model is asked over
+    HTTP, and Claude Code's with everything of its own off, as an app's are (plain). Codex and OpenCode open as a chat that only talks
+    with what is left of theirs taken out as well (OpenOptions.bare), and refuse where they can't be held to it. The folder is an empty
+    one named for nobody, as Claude Code and OpenCode say where they run. No session of it is kept, by the tool or here (OpenCode's is
+    deleted once it answered; its database lets go of the bytes in its own time). A plan or a quota used up is noted
+    as a turn's is, so the bot's backup takes over (bot-backup.ts); a service that is only busy is held against nobody. Throws ApartFailed, or the signal's own reason when it was stopped.
+  */
+  async apart(ref: string, o: { system: string; prompt: string; signal: AbortSignal; as: string; limitMs?: number }): Promise<{ text: string; tokens: number }> {
+    o.signal.throwIfAborted();
+    const { provider, model } = splitModel(ref);
+    const name = this.labelOf(ref);
+    const p = providers[provider];
+    const way = plainWay(provider, this.store.settings);
+    const family = familyOf(provider);
+    if (!p || (!way && family !== "codex" && family !== "opencode")) throw new ApartFailed(`${name} can't write to customers: it can't be kept from tools of its own. Pick another model for this bot.`);
+    const ready = this.providerInfo.find((x) => x.id === provider);
+    if (ready && !ready.available) throw new ApartFailed(`${name} isn't ready on this computer right now.`);
+    const hide = (s: string) => this.vault?.hide(s) ?? s;
+    const system = hide(o.system);
+    const prompt = hide(o.prompt);
+    const own = emptyUsage();
+    const started = Date.now();
+    const used = () => wakeTokens(own);
+    const limited = (message: string, until?: number) => {
+      if (!usedUp(message, until)) return new ApartFailed(`${name} is busy right now, so nothing was written. Write it again in a moment.`, { busy: true, tokens: used() });
+      this.limitedUntil.set(limitKey(ref), until ?? Date.now() + LIMIT_UNKNOWN_MS);
+      return new ApartFailed(message, { limit: true, tokens: used() });
+    };
+    const late = AbortSignal.timeout(o.limitMs ?? APART_MS);
+    const both = AbortSignal.any([o.signal, late]);
+    const stopped = () => {
+      o.signal.throwIfAborted();
+      if (late.aborted) throw new ApartFailed(new QuietTimeout(o.limitMs ?? APART_MS).message, { tokens: used() });
+    };
+    // Never waited on past the stop or the limit, even where a tool doesn't hear them.
+    const gaveUp = new Promise<never>((_, no) => (both.aborted ? no(both.reason) : both.addEventListener("abort", () => no(both.reason), { once: true })));
+    gaveUp.catch(() => {});
+    let text = "";
+    try {
+      if (way?.kind === "http") {
+        const ask = () => {
+          this.vault?.keyUses.given(endpointKey(way.endpoint.id));
+          return askEndpoint(way.endpoint, this.keys.get(endpointKey(way.endpoint.id)), model, { system, prompt, signal: both });
+        };
+        const r = await ask().catch(async (e) => {
+          // Too many at once is over in a moment, as often as not: asked once more before it counts as out.
+          if (!(e instanceof PlainRefused) || e.status !== 429 || both.aborted || (e.wait ?? 0) > APART_WAIT_MAX) throw e;
+          await Promise.race([new Promise((ok) => setTimeout(ok, e.wait ?? APART_WAIT)), gaveUp]);
+          return ask();
+        });
+        own.inputTokens = r.inputTokens;
+        own.outputTokens = r.outputTokens;
+        text = r.text;
+      } else {
+        const cwd = mkdtempSync(join(tmpdir(), "liner-apart-"));
+        const session = p.open({ home: this.store.home, cwd, model, effort: this.effortFor(provider, model, "low"), access: "read", soul: system, guard: true, ephemeral: true, env: { ...this.envFor(provider), ...APART_ENV }, hide: this.hide, ...(way ? { plain: true } : { chat: true, bare: true }) });
+        this.keysGiven(provider);
+        let failed = "";
+        let out: { message: string; until?: number } | undefined;
+        const sink: TurnSink = {
+          text: (d) => void (text += d),
+          withdraw: () => void (text = ""),
+          reasoning: () => {},
+          // A step at all means it has a tool after all: what it says then isn't used.
+          tool: (t) => void (failed ||= `${name} reached for a tool (${t.tool}) while it wrote to a customer, so what it wrote wasn't used.`),
+          plan: () => {},
+          approve: async (r) => ((failed ||= `${name} reached for a tool (${r.tool}) while it wrote to a customer, so what it wrote wasn't used.`), { allow: false, reason: "You have no tools here: answer from what you were given." }),
+          ask: async () => null,
+          propose: async () => ({ approve: false }),
+          usage: (u, total) => {
+            for (const k of ["inputTokens", "outputTokens", "cacheReadTokens", "costUsd"] as const) if (u[k] !== undefined) own[k] = total ? (u[k] as number) : own[k] + (u[k] as number);
+          },
+          session: () => {},
+          notice: () => {},
+          error: (m) => void (failed ||= m),
+          limited: (message, until) => void (out ??= { message, until }),
+        };
+        try {
+          const turn = session.turn(inertWords(prompt), sink, both);
+          turn.catch(() => {});
+          await Promise.race([turn, gaveUp]);
+        } finally {
+          await Promise.race([Promise.resolve(session.close()).catch(() => {}), new Promise((ok) => setTimeout(ok, 3000).unref())]);
+          rmSync(cwd, { recursive: true, force: true });
+        }
+        if (out) throw limited(out.message, out.until);
+        if (failed) throw new ApartFailed(failed, { tokens: used() });
+      }
+    } catch (e) {
+      stopped();
+      if (e instanceof ApartFailed) throw e;
+      if (e instanceof PlainRefused && (e.status === 429 || e.status === 402)) throw limited(e.status === 402 ? `${e.message} (payment)` : e.message, e.wait ? Date.now() + e.wait : undefined);
+      throw new ApartFailed(e instanceof Error ? e.message : String(e), { tokens: used() });
+    } finally {
+      if (own.inputTokens || own.outputTokens) this.store.logUsage({ at: Date.now(), threadId: "", projectId: "", agent: o.as, provider, model, inputTokens: own.inputTokens, outputTokens: own.outputTokens, cacheReadTokens: own.cacheReadTokens, costUsd: own.costUsd, seconds: (Date.now() - started) / 1000 });
+    }
+    stopped();
+    if (!text.trim()) throw new ApartFailed(`${name} gave no answer.`, { tokens: used() });
+    return { text: hide(text), tokens: used() };
+  }
+
+  /**
     A turn's own use, as its sink added it up. Not the thread's totals before and after: a Reviewer
     deciding a step mid-turn adds to those too, and is logged on its own already (quiet).
   */
@@ -6065,6 +6199,8 @@ export function handoff(items: Item[], why: "switch" | "fork" | "restart" = "swi
     else if (it.kind === "botline" && it.what !== "note" && it.text) add(it.turn, `(${it.what === "sent" ? "You wrote to another of the person's bots" : "Another of the person's bots wrote, not the person"}: ${theirWords(it.text)})`);
     else if (it.kind === "botplan") add(it.turn, "(Showed the person a plan for several bots as a card.)");
     else if (it.kind === "botchange" && it.what === "job") add(it.turn, it.undone ? "(A change to the job was undone.)" : `(The job was changed to: ${it.after})`);
+    // Without its words: one kept from a card for a customer has a stranger's question in it (telegram.ts), and what customers are told is no news of this chat.
+    else if (it.kind === "botchange" && it.what === "answer" && !it.undone) add(it.turn, "(Kept an answer for customers.)");
     else if (it.kind === "botchange" && it.what === "name") add(it.turn, `(You were named ${it.after}.)`);
     else if (it.kind === "botproposal") add(it.turn, `(Suggested these bots to the person: ${it.drafts.map((d) => d.name).join(", ")}, ${it.state === "made" ? "and they pressed Make" : it.state === "declined" ? "and they said not now" : "not answered yet"}.)`);
     else if (it.kind === "botchange" && it.what === "memory" && !it.undone) add(it.turn, `(${it.op === "add" ? "Remembered" : "Forgot"}: ${it.text})`);

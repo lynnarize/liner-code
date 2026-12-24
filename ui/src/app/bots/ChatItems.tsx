@@ -1,7 +1,7 @@
 /*
   What a bot's chat draws its own way, in the timeline's place (Timeline's `draw`): your messages as bubbles in the bot's tint,
   a day line between days, the work it started as a row that opens its session, what came back from that work as a card that
-  says it isn't from you, and the changes it made to its own job or memory, each with Undo. The bot's own words are the
+  says it isn't from you, and the changes it made to its own job, its memory or its answers for customers, each with Undo. The bot's own words are the
   timeline's answers, drawn as grey bubbles by bots.css.
   A group chat (GroupChat.tsx) draws its work and what came back with these too: each with the face of the bot that does it,
   the helper's with its tool's logo in its maker's colours (it has no face), and its work's words as groups.ts says them.
@@ -193,13 +193,14 @@ export function ResultCard({ it, who, bot }: { it: Extract<Item, { kind: "result
   );
 }
 
-/** The bot changed its own job, or what it remembers: the new words, and Undo; one undone says so. */
+/** The bot changed its own job, what it remembers or what it tells customers: the new words, and Undo; one undone says so. */
 export function BotChange({ it, botId, newestJob }: { it: Extract<Item, { kind: "botchange" }>; botId: string; /** The chat's newest change to its job, worked out once by the chat, not by each row on every update. */ newestJob?: string }) {
   const bot = useEngine((s) => botById(s.bots, botId));
   const [busy, setBusy] = useState(false);
   // The job's Undo stands while the bot still has what it said before, and this is its newest change.
   const lastJob = newestJob;
   if (it.what === "name") return <p className="lc-bk-line">Renamed to {it.after}</p>;
+  if (it.what === "answer") return <KeptAnswer it={it} bot={bot} />;
   const canUndo = !it.undone && Boolean(bot) && !bot?.retired && (it.what === "memory" || (Boolean(bot?.jobBefore !== undefined) && lastJob === it.id));
   const undo = () => {
     if (!bot) return;
@@ -223,6 +224,30 @@ export function BotChange({ it, botId, newestJob }: { it: Extract<Item, { kind: 
             Undo
           </button>
         )
+      )}
+    </div>
+  );
+}
+
+/** It kept what you told it as an answer for its customers, new or over an older one (`before`), which Undo brings back: the question, the words they will get, and Undo. */
+function KeptAnswer({ it, bot }: { it: Extract<Item, { kind: "botchange"; what: "answer" }>; bot: Bot | undefined }) {
+  const [busy, setBusy] = useState(false);
+  const undo = () => {
+    if (!bot) return;
+    setBusy(true);
+    void rpc("bots.undoAnswer", { id: bot.id, item: it.id }).catch(fail).finally(() => setBusy(false));
+  };
+  return (
+    <div className="lc-sko-done lc-cu-line lc-cu-kept">
+      {it.undone ? <I.undo size={14} /> : <I.check size={14} />}
+      <p>
+        {it.undone ? (it.before ? "Its answer is as it was" : "Taken out of its answers") : it.before ? "Changed its answer" : "Saved to its answers"}: {it.q}
+        {!it.undone && <span className="lc-cu-ka">{it.a}</span>}
+      </p>
+      {!it.undone && bot && !bot.retired && !bot.lives && (
+        <button type="button" className="lc-bs-ul lc-cu-ul l-focus" aria-label={`Undo: ${it.before ? "bring back its older answer to" : "take out its answer to"} “${it.q}”`} disabled={busy} onClick={undo}>
+          Undo
+        </button>
       )}
     </div>
   );

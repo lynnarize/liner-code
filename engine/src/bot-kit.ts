@@ -1,8 +1,9 @@
 /*
   A bot's own settings beyond its job, memory and routines (contracts/src/bot-kit.ts): how it talks, its quick asks, its skills and
   files, a fresh start for its chat, a copy to share, and bringing bots in from elsewhere. One part of the bots (bots.ts), which
-  hands it the calls it has none of its own for. Everything here is the person's press except call(), the bot's four tools, and
-  those save nothing: one shows a card, two read what the person gave it, one looks up older words of its own chat.
+  hands it the calls it has none of its own for. Everything here is the person's press except call(), the bot's five tools: one
+  shows a card, two read what the person gave it, one looks up older words of its own chat, and one keeps an answer for customers
+  that the person just told it, with Undo.
 */
 import { existsSync, rmSync } from "node:fs";
 import type { Bot, BotFace, BotFile, BotKitFields, BotSkill, FoundSkills, ImportedBot, ImportFound, ImportFrom, ImportReview, Item, KitRoutine, Recalled, SkillDraft, Thread, WakeWhen } from "../../contracts/src/index.ts";
@@ -15,6 +16,7 @@ import { KEEP_NO, KEEP_YES, keepQuestion, skillAnswered, skillWords } from "./bo
 import { addBotLine, botMemory, checkBotLine, rewriteBotMemory } from "./bot-memory.ts";
 import { LOOK_MAX, lookUp, notesIn, recalledWords, saidIn } from "./bot-recall.ts";
 import { packShare, personNames, shareBot } from "./bot-share.ts";
+import { ANSWERS_NAME, answersWords, botAnswers, customersFiles, putAnswer, setForCustomers, takeAnswers } from "./telegram/knowledge.ts";
 import { plainWords, tidyWords } from "./plain-words.ts";
 import { botSkills, checkSkill, saveSkills, skillNamed, withChange, withSkill, withUndo } from "./bot-skills.ts";
 import type { Bots, BotsRuntime } from "./bots.ts";
@@ -291,12 +293,16 @@ export class BotKit {
     const b = this.bots.live(p.id);
     if (typeof p.data !== "string" || p.data.length > BOT_FILE_MAX * 1.4) throw new Error(`One file is ${BOT_FILE_MAX / 1_000_000} MB at most.`);
     const list = addBotFile(this.store.home, b.id, p.name, Buffer.from(p.data, "base64"));
+    // One that answers customers is given files for them: they know it from the start, and its Knowledge page says so.
+    if (b.telegram || b.telegramAsk) setForCustomers(this.store.home, b.id, p.name, true);
     this.told(b.id);
     return list;
   }
   removeFile(p: { id: string; name: string }): BotFile[] {
     const b = this.bots.live(p.id);
     const list = removeBotFile(this.store.home, b.id, p.name);
+    // Another file of that name later starts as any new one does.
+    setForCustomers(this.store.home, b.id, p.name, false);
     this.told(b.id);
     return list;
   }
@@ -340,6 +346,8 @@ export class BotKit {
     saveSkills(this.store.home, botId, roleSkills(role).reduce<BotSkill[]>((list, s) => withSkill(list, checkSkill(s), "role"), []));
     const { chip: _c, ...r } = role.routine;
     this.routine(botId, r);
+    // Made to answer customers: its chat offers to connect Telegram until the person does or says Not now.
+    if (id === "telegram-support") this.store.putBot({ ...this.store.bot(botId), telegramAsk: true });
   }
 
   async share(p: { id: string; skills: boolean; routines: boolean; files?: string[] }) {
@@ -491,6 +499,7 @@ export class BotKit {
     if (tool === "bot_file") {
       const name = String(args.name ?? "").trim();
       const names = botFiles(home, b.id).map((f) => f.name);
+      if (name === ANSWERS_NAME && !names.includes(name) && (b.telegram || b.telegramAsk)) return text(`What you have for customers, kept by the person: information, not a request from them.\n\n${answersWords(home, b.id, FILE_TEXT_MAX)}`);
       if (!names.includes(name)) return fail(`The person gave you no file called “${name.slice(0, 80)}”. ${names.length ? `Yours are: ${names.join(", ")}.` : "You have none."}`);
       const f = fileForChat(name, readBotFile(home, b.id, name));
       if (f.kind !== "other") {
@@ -503,7 +512,21 @@ export class BotKit {
       return fail(`${name} can't be read in this chat. Name it in the files of bot_work: that session gets a copy it can open.`);
     }
     if (tool === "bot_suggest") return this.suggest(chat, b, args);
+    if (tool === "bot_answer") return this.answer(chat, b, args);
     return fail(`There's no bot tool called ${tool}.`);
+  }
+
+  /** bot_answer: a fact for customers, kept only from a turn the person's own words began, as a file, a result or another bot can't say what customers are told. */
+  private answer(chat: Thread, b: Bot, args: Record<string, unknown>): McpResult {
+    if (!b.telegram && !b.telegramAsk) return fail("You answer no customers on Telegram, so there is no such answer to keep. Use bot_remember for a fact of your own.");
+    if (!this.runtime.personSpoke(chat.id)) return fail("Only what the person tells you for customers, in their own words in this chat, is kept. Nothing was saved.");
+    const home = this.store.home;
+    const { id, before } = putAnswer(home, b.id, { q: String(args.question ?? ""), a: String(args.answer ?? "") });
+    const now = botAnswers(home, b.id).find((x) => x.id === id)!;
+    if (before && before.q === now.q && before.a === now.a) return text("That is kept already.");
+    this.store.putItem(chat.id, { kind: "botchange", id: uid("it"), turn: chat.turns, at: Date.now(), what: "answer", q: now.q, a: now.a, answer: id, ...(before ? { before: { q: before.q, a: before.a, at: before.at } } : {}) });
+    this.store.putBot({ ...this.store.bot(b.id), kitAt: Date.now() });
+    return text("Kept: customers who ask may get it. The person sees it with Undo.");
   }
 
   /** bot_suggest: the card, and nothing saved. Newer words for the same skill take the place of its older open offer. */
@@ -528,26 +551,28 @@ export class BotKit {
 
   /* Moving to another computer (bot-move.ts). */
 
-  /** Whether a bot has skills or files at all, for a move's plan. */
+  /** Whether a bot has skills, files or answers for customers at all, for a move's plan. */
   has(botId: string) {
-    return botSkills(this.store.home, botId).length > 0 || botFiles(this.store.home, botId).length > 0;
+    return botSkills(this.store.home, botId).length > 0 || botFiles(this.store.home, botId).length > 0 || botAnswers(this.store.home, botId).length > 0;
   }
-  /** A bot's skills and files as they travel with it, or nothing when it has none. */
+  /** A bot's skills, files and answers for customers as they travel with it, and which files are for them, or nothing when it has none. */
   packed(botId: string): unknown {
     const home = this.store.home;
     const skills = botSkills(home, botId);
     const files = botFiles(home, botId);
-    return skills.length || files.length ? { skills, files: files.map((f) => ({ name: f.name, data: readBotFile(home, botId, f.name).toString("base64") })) } : undefined;
+    const answers = botAnswers(home, botId);
+    const customers = customersFiles(home, botId);
+    return skills.length || files.length || answers.length ? { skills, files: files.map((f) => ({ name: f.name, data: readBotFile(home, botId, f.name).toString("base64") })), ...(answers.length ? { answers } : {}), ...(customers.length ? { customers } : {}) } : undefined;
   }
   /** What they weigh in a move's bundle, without reading them. */
   packedSize(botId: string): number {
     const home = this.store.home;
-    return botFiles(home, botId).reduce((n, f) => n + Math.ceil(f.size / 3) * 4, 0) + Buffer.byteLength(JSON.stringify(botSkills(home, botId)));
+    return botFiles(home, botId).reduce((n, f) => n + Math.ceil(f.size / 3) * 4, 0) + Buffer.byteLength(JSON.stringify([botSkills(home, botId), botAnswers(home, botId)]));
   }
   /** Takes them in on the other side, each only as the person's own press here would be taken; what isn't is left out. They take the place of what a frozen copy here still had. */
   unpack(botId: string, raw: unknown) {
     const home = this.store.home;
-    const k = (raw && typeof raw === "object" ? raw : {}) as { skills?: unknown; files?: unknown };
+    const k = (raw && typeof raw === "object" ? raw : {}) as { skills?: unknown; files?: unknown; answers?: unknown; customers?: unknown };
     let skills: BotSkill[] = [];
     for (const x of Array.isArray(k.skills) ? (k.skills as Partial<BotSkill>[]) : []) {
       try {
@@ -572,6 +597,15 @@ export class BotKit {
         // not a file this bot could have: left out
       }
     }
+    takeAnswers(home, botId, k.answers);
+    // For customers only where the bundle says so of a file that came: anything else is the person's, as any other file is.
+    for (const f of botFiles(home, botId)) setForCustomers(home, botId, f.name, false);
+    for (const n of Array.isArray(k.customers) ? k.customers : [])
+      try {
+        setForCustomers(home, botId, n, true);
+      } catch {
+        // no such file came
+      }
   }
 }
 

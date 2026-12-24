@@ -223,7 +223,7 @@ export class ServerMode {
       const chats = [b.threadId, ...this.bots.groups.chatsOf(b.id)].map((id) => this.store.threads.find((t) => t.id === id)).filter((t) => t !== undefined);
       const now: ServerBotNow = b.paused
         ? stopped(b) ? "needs" : "paused"
-        : chats.some((t) => t.status === "waiting") || b.skillAsk || b.teamAsk || this.store.botTasks.some((x) => x.botId === b.id && !x.helper && x.state === "line" && x.ask) || this.store.threads.some((t) => t.work?.botId === b.id && !t.archived && t.status === "waiting") || this.store.botPlans.some((p) => p.botId === b.id && p.state === "asking") || stopped(b)
+        : chats.some((t) => t.status === "waiting") || b.skillAsk || b.teamAsk || b.telegramAsk || b.customersWait || this.store.botTasks.some((x) => x.botId === b.id && !x.helper && x.state === "line" && x.ask) || this.store.threads.some((t) => t.work?.botId === b.id && !t.archived && t.status === "waiting") || this.store.botPlans.some((p) => p.botId === b.id && p.state === "asking") || stopped(b)
           ? "needs"
           : this.store.wakeRuns.some((r) => r.botId === b.id && r.state === "running")
             ? "waking"
@@ -243,6 +243,8 @@ export class ServerMode {
     this.restarting = true;
     this.bots.draining = true;
     this.bots.wakes.stop();
+    // Customers' messages wait at Telegram for the engine that starts next; a send on its way ends in its own time.
+    void this.bots.telegram.stop();
     this.runtime.draining = DRAINING;
     this.going = untilIdle(() => this.turning(), this.drainMs).then(() => this.quit());
     return this.going;

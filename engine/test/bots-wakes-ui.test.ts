@@ -258,7 +258,7 @@ test("A bot's page has its Routines with a named switch each, its Waits, and wha
   assert.match(items, /it\.state === "added" \? "Added" : "You said no"/);
   assert.match(items, /rpc\("bots\.dropWait", \{ id: wait\.id \}\)/);
   const chat = ui("bots/BotChat.tsx");
-  assert.match(chat, /const OWN = new Set<Item\["kind"\]>\(\["user", "work", "result", "botchange", "routineoffer", "skilloffer", "botwait", "question", "botproposal", "botfolders", "botstuck", "botbackup", "botfacts", "botplan", "botline"\]\);/);
+  assert.match(chat, /const OWN = new Set<Item\["kind"\]>\(\["user", "work", "result", "botchange", "routineoffer", "skilloffer", "botwait", "question", "botproposal", "botfolders", "botstuck", "botbackup", "botfacts", "botplan", "botline", "customerask", "customersdone"\]\);/);
   // Its words carry no word of git's machinery, as the other bot screens don't.
   const shown = (src: string) => [...src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "").matchAll(/"([^"\n]*)"|`([^`]*)`|>\s*([^<>{}=;()]+?)\s*</g)].map((m) => m[1] ?? m[2] ?? m[3]).join("\n");
   for (const f of ["bots/wake-words.ts", "bots/BotRoutines.tsx", "bots/NewRoutine.tsx", "bots/AwayCard.tsx"]) assert.doesNotMatch(shown(ui(f)), /\b(worktree|merge)\b/i, f);

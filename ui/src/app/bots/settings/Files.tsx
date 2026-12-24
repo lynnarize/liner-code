@@ -2,62 +2,26 @@
   Files, in a bot's settings: what you gave it to read when a job needs it, as copies kept in Liner Code's own folder, dropped or
   chosen here; and what its work made, from the Library. The bot reads yours and can't change them.
 */
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef } from "react";
 import type { Bot, BotFile } from "@contracts";
-import { BOT_FILE_MAX } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "../../engine";
 import { I } from "../../icons";
 import { MenuList, Pop, Row } from "../../ui";
 import { FoldsAway } from "../leaving";
 import { serverName } from "../server-words";
-import { agoWords, fileLine, sizeWords } from "./kit-words";
-import { fileData } from "./file-data";
+import { agoWords, fileLine } from "./kit-words";
+import { DropFiles } from "./DropFiles";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 
 export function Files({ bot, list, onList }: { bot: Bot; list?: BotFile[]; onList: (l: BotFile[]) => void }) {
-  const pick = useRef<HTMLInputElement>(null);
   // Where the focus goes when a file's row is gone.
   const chooser = useRef<HTMLButtonElement>(null);
-  const [over, setOver] = useState(false);
-  const [busy, setBusy] = useState(false);
   const runsOn = useEngine((s) => serverName(s));
-  const add = async (files: File[]) => {
-    if (!files.length || busy) return;
-    setBusy(true);
-    // One after another, each said on its own: one that is refused doesn't keep the rest out.
-    for (const f of files) {
-      try {
-        if (f.size > BOT_FILE_MAX) throw new Error(`“${f.name}” is too big: one file is ${sizeWords(BOT_FILE_MAX)} at most.`);
-        onList(await rpc("bots.addFile", { id: bot.id, name: f.name, data: await fileData(f) }));
-      } catch (e) {
-        fail(e);
-      }
-    }
-    setBusy(false);
-  };
   return (
     <>
-      <div
-        className="lc-bs-drop"
-        data-over={over || undefined}
-        onDragOver={(e) => (e.preventDefault(), e.stopPropagation(), setOver(true))}
-        onDragLeave={() => setOver(false)}
-        onDrop={(e) => (e.preventDefault(), e.stopPropagation(), setOver(false), void add([...e.dataTransfer.files]))}
-      >
-        <I.push size={20} />
-        <p>
-          Drop files, or{" "}
-          <button ref={chooser} type="button" className="lc-bs-ul l-focus" disabled={busy} onClick={() => pick.current?.click()}>
-            choose
-          </button>
-        </p>
-        <span className="lc-bs-ln" role="status">
-          {busy ? "Adding…" : `Read when a job needs them. Kept on ${runsOn ?? "this Mac"}.`}
-        </span>
-        <input ref={pick} type="file" multiple hidden onChange={(e) => (void add([...(e.target.files ?? [])]), (e.target.value = ""))} />
-      </div>
+      <DropFiles bot={bot} chooser={chooser} line={`Read when a job needs them. Kept on ${runsOn ?? "this Mac"}.`} onAdded={onList} />
       <div className="lc-bs-sl">
         <h3 id="lc-bs-mine">From you</h3>
       </div>

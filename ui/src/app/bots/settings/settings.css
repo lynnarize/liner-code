@@ -625,3 +625,85 @@ nav .lc-bs-ln {
   --lc-act: var(--l-ink);
   --lc-act-ink: var(--lc-paper);
 }
+/* What needs a look, in the list of a bot's own files: amber words, as in the lists, and no coloured edge. */
+.lc-bs-ln[data-tone="warn"] {
+  color: var(--l-warn-text);
+}
+
+/* ---------- Telegram and Knowledge (Telegram.tsx, Knowledge.tsx), and the drop area in the pop-up that connects ---------- */
+
+.lc-tg .lc-bs-drop {
+  margin: 0;
+}
+/* A row of the settings page that picks (Telegram.tsx): its icon and its words stand under those of the rows beside it. */
+.lc-bs-card > [role="radiogroup"] > .lc-sf-way {
+  gap: 14px;
+}
+.lc-bs-card > [role="radiogroup"] + .lc-bs-row {
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+
+.lc-tg-rows .lc-bs-row {
+  min-height: 40px;
+  padding-left: 14px;
+}
+.lc-tg-rows .lc-ib {
+  margin-right: -6px;
+}
+.lc-tg-rows > .lc-unfold .lc-bs-row {
+  flex-wrap: wrap;
+  padding-block: 8px;
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+.lc-tg-rows > .lc-unfold + .lc-bs-row {
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+.lc-tg-again {
+  margin: 0 0 8px;
+}
+.lc-tg-end {
+  margin-top: 16px;
+}
+.lc-kn-a {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.lc-bs-card.lc-kn-try {
+  padding: 8px;
+}
+.lc-kn-ask {
+  position: relative;
+  display: flex;
+  margin: 0;
+}
+.lc-kn-ask > .lc-bs-in {
+  height: 36px;
+  padding-right: 38px;
+}
+.lc-kn-ask > .lc-ib {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+.lc-kn-ans {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 6px 4px;
+}
+.lc-kn-ans:empty {
+  display: none;
+}
+.lc-kn-ans > p {
+  margin: 0;
+  color: var(--l-ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lc-kn-ans > p[data-none] {
+  color: var(--l-ink-2);
+}
+.lc-kn-ans > .lc-bs-ln {
+  overflow-wrap: anywhere;
+}

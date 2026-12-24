@@ -30,7 +30,7 @@ import { PAIR_ENV, SECURITY_ENV, SUBAGENT_ENV, SWARM_ENV, TOOLS } from "../liner
 import { USAGE_STATUS } from "../problems.ts";
 import { commandRisk, isDestructive, namesSecret, ruleFor } from "../risk.ts";
 import { onlyReads } from "../reads.ts";
-import { CANCEL_MS, namesKeys, checkoutOf, commandWords, followsLinks, fromFolder, gitInside, heardCommands, inFolder, jsonc, linerCall, listsNames, OPENCODE_SAVED_OFF, OPENCODE_SAVED_ON, opencodeOwn, opencodeSavedOn, policiesIn, savedApprovalsOn, outsideWord, plainOutput, readableOutside, readsNamed, reachWhy, MISPLACED, RENAMED, runsFrom, runWords, secretFile, tempPlace } from "./acp.ts";
+import { CANCEL_MS, namesKeys, checkoutOf, commandWords, followsLinks, fromFolder, gitInside, heardCommands, inFolder, jsonc, linerCall, listsNames, OPENCODE_SAVED_OFF, OPENCODE_SAVED_ON, opencodeFiles, opencodeOwn, opencodeSavedOn, policiesIn, savedApprovalsOn, outsideWord, plainOutput, readableOutside, readsNamed, reachWhy, MISPLACED, RENAMED, runsFrom, runWords, secretFile, tempPlace } from "./acp.ts";
 import { OPENCODE_LIST, opencodeApiIn, opencodeModelList } from "./models.ts";
 import { LINER_WAIT_SEC, ResumeFailed, RunnerExited, scrub, type OpenOptions, type ProviderSession, type ToolUpdate, type TurnSink, type TurnText } from "./types.ts";
 import { moreUnsent, withUnsent, within } from "./unsent.ts";
@@ -96,6 +96,8 @@ const OPENCODE_SCAN_DENIED = ["webfetch", "websearch", "codesearch"];
 */
 const BOT_AGENT = "liner-bot";
 const WORK_AGENT = "liner-work";
+/** What a stranger's words are answered by (OpenOptions.bare): no tool, and words of its own in place of OpenCode's on being a coding agent. */
+const BARE_AGENT = "liner-apart";
 /** What OpenCode lists a bot's chat as among the person's sessions: with a name given, it doesn't ask the model for one. */
 const BOT_TITLE = "A bot's chat in Liner Code";
 type Refused = { type?: string; message?: string; status?: number; retryAfterMs?: number; response?: { body?: string } };
@@ -124,12 +126,16 @@ const EXECUTION_OVER = new Set(["session.execution.succeeded", "session.executio
   The second is Liner Code's own word for that server (daemonConfigContent), as the person may have set the first themselves.
 */
 const CHAT_ENV = { OPENCODE_DISABLE_CLAUDE_CODE_PROMPT: "1", LINER_OPENCODE_CHAT: "1" };
+/** The same for a model that is only a model (OpenOptions.bare), on a server of its own again: nothing of ~/.claude, its skills too. */
+const BARE_ENV = { OPENCODE_DISABLE_CLAUDE_CODE: "1", OPENCODE_DISABLE_CLAUDE_CODE_PROMPT: "1", LINER_OPENCODE_CHAT: "bare" };
 /**
   Policies that keep the MCP servers of the person's own settings off the server for bots' chats, which can use none of them: OpenCode
   started them all again for each bot's folder. Liner Code's own come in as it runs, by names of its own (mcpServerName). Written in
   the older of the two forms 2.6.6 reads, `mcp:` under integration.use, for the OpenCode 2 before it.
 */
 const CHAT_POLICIES = [{ action: "integration.use", resource: "mcp:*", effect: "deny" }, { action: "integration.use", resource: "mcp:liner_*", effect: "allow" }];
+/** And what keeps the rest of the person's from a model that is only a model, wherever it is named: MCP servers, skills and plugins. */
+const BARE_POLICIES = [{ action: "mcp.use", resource: "*", effect: "deny" }, { action: "skill.use", resource: "*", effect: "deny" }, { action: "plugin.use", resource: "*", effect: "deny" }];
 /** How long a bot's chat waits for its tools to come up, in ms: without them it could do nothing it says. A test shortens it. */
 export const OPENCODE_BOT_TOOLS = { ms: 20_000 };
 
@@ -389,9 +395,35 @@ export function daemonConfigContent(env: NodeJS.ProcessEnv): string {
     ...(base.agent && typeof base.agent === "object" && !Array.isArray(base.agent) ? (base.agent as Json) : {}),
     [BOT_AGENT]: { mode: "primary", hidden: true, description: "A bot's chat in Liner Code, which only talks", permission: { "*": "deny" } },
     [WORK_AGENT]: { mode: "primary", hidden: true, description: "A piece of a bot's work in Liner Code" },
+    [BARE_AGENT]: { mode: "primary", hidden: true, description: "One reply for Liner Code, by a model with no tools", prompt: "You write one answer, from what you are given here alone.", permission: { "*": "deny" } },
   };
-  const chats = env.LINER_OPENCODE_CHAT === "1" ? CHAT_POLICIES : [];
+  const chats = env.LINER_OPENCODE_CHAT === "1" ? CHAT_POLICIES : env.LINER_OPENCODE_CHAT === "bare" ? BARE_POLICIES : [];
   return JSON.stringify({ ...base, agent, permission, policies: [...(Array.isArray(base.policies) ? base.policies : []), ...chats, OPENCODE_SAVED_OFF] });
+}
+
+/**
+  What a server for models that are only models starts with (OpenOptions.bare). OpenCode 2.6.6 has no switch for the person's own
+  AGENTS.md or the files their settings name as instructions, and both are read from its settings folder: this server's is an empty
+  one of Liner Code's, and of the person's settings it is handed only which providers there are and how they are reached. Their
+  sign-ins are in OpenCode's data folder, which stays where it is.
+*/
+export function bareEnv(env: NodeJS.ProcessEnv, home: string): NodeJS.ProcessEnv {
+  const global = join(env.XDG_CONFIG_HOME || join(env.HOME || homedir(), ".config"), "opencode");
+  const folder = join(home, "apart", "opencode");
+  mkdirSync(join(folder, "opencode"), { recursive: true, mode: 0o700 });
+  // Whatever turned up there would be read as the person's own words.
+  for (const f of ["AGENTS.md", "config.json", "opencode.json", "opencode.jsonc"]) rmSync(join(folder, "opencode", f), { force: true });
+  const handed = env.OPENCODE_CONFIG_CONTENT ? jsonc(env.OPENCODE_CONFIG_CONTENT) : null;
+  const all = [...opencodeFiles(folder, env), ...(handed ? [handed] : [])];
+  const of = (k: string) => Object.assign({}, ...all.map((c) => (c[k] && typeof c[k] === "object" && !Array.isArray(c[k]) ? c[k] : {}))) as Json;
+  const provider = of("provider");
+  const providers = of("providers");
+  const last = Object.fromEntries(["model", "enabled_providers", "disabled_providers"].flatMap((k) => all.filter((c) => c[k] !== undefined).slice(-1).map((c) => [k, c[k]])));
+  const content = JSON.stringify({ ...last, ...(Object.keys(provider).length ? { provider } : {}), ...(Object.keys(providers).length ? { providers } : {}) })
+    // A key kept in a file is named from the folder the settings were in.
+    .replace(/\{file:(?![/~])(?:\.\/)?/g, () => `{file:${JSON.stringify(`${global}/`).slice(1, -1)}`);
+  const { OPENCODE_CONFIG: _file, OPENCODE_CONFIG_DIR: _dir, ...rest } = env;
+  return { ...rest, XDG_CONFIG_HOME: folder, OPENCODE_CONFIG_CONTENT: content };
 }
 
 /**
@@ -420,7 +452,7 @@ function poolKeyFor(bin: string, env: NodeJS.ProcessEnv, print = ""): string {
   const h = createHash("sha256");
   h.update(bin);
   h.update(`\0${print}`);
-  for (const k of ["HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "OPENCODE_CONFIG_CONTENT", "OPENCODE_AUTH_CONTENT", "OPENCODE_API_KEY", "LINER_ENDPOINT_KEY", "OPENCODE_DB", ...Object.keys(OPENCODE_HELD), ...Object.keys(CHAT_ENV)]) {
+  for (const k of ["HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "OPENCODE_CONFIG_CONTENT", "OPENCODE_AUTH_CONTENT", "OPENCODE_API_KEY", "LINER_ENDPOINT_KEY", "OPENCODE_DB", ...Object.keys(OPENCODE_HELD), ...Object.keys(BARE_ENV)]) {
     h.update("\0");
     h.update(k);
     h.update("=");
@@ -1474,7 +1506,7 @@ export class OpenCodeServerSession implements ProviderSession {
     bot's work one that isn't in plan mode (OpenCode lists the default first). Any other session has the person's.
   */
   private async agentFor(d: OpenCodeDaemon, locQuery: string): Promise<string | undefined> {
-    if (this.o.chat) return BOT_AGENT;
+    if (this.o.chat) return this.o.bare ? BARE_AGENT : BOT_AGENT;
     if (!this.o.botWork) return undefined;
     const r = await d.request<{ data?: { id?: unknown; mode?: unknown; hidden?: unknown }[] }>("GET", `/api/agent?${locQuery}`, undefined, AbortSignal.timeout(5000)).catch(() => null);
     const list = r?.status === 200 && Array.isArray(r.data?.data) ? r.data.data : [];
@@ -1941,6 +1973,8 @@ export class OpenCodeServerSession implements ProviderSession {
       // Its server goes when no other open session holds the same name (the same session opened again, say).
       if (this.serverName && d.releaseMcp(this.serverName)) void d.request("DELETE", `/api/experimental/mcp/${encodeURIComponent(this.serverName)}?location[directory]=${encodeURIComponent(this.o.cwd)}`, undefined, AbortSignal.timeout(5000)).catch(() => {});
       d.unregister(sid);
+      // A stranger's words aren't left among the person's own OpenCode sessions (OpenOptions.bare).
+      if (this.o.bare) void d.request("DELETE", `/api/session/${encodeURIComponent(sid)}`, undefined, AbortSignal.timeout(5000)).catch(() => {});
       if (this.unanswered) void d.doubt(wait);
     }
     // Its add-ons go with the last session in the folder that holds them, so none stays for a session that has them switched off.
@@ -2917,7 +2951,7 @@ export function openOpenCodeServer(o: OpenOptions, fallbackOpen: (o: OpenOptions
       const bin = which("opencode", o.env);
       if (!bin) throw new NoV2Server("opencode isn't installed.");
       // An API endpoint through OpenCode names itself (`provider`): its server lists that endpoint's models, not OpenCode's.
-      return sharedOpenCodeDaemon(bin, { ...o.env, ...(held ? OPENCODE_HELD : OPENCODE_STILL), ...(o.chat ? CHAT_ENV : {}) }, !o.provider, print);
+      return sharedOpenCodeDaemon(bin, { ...(o.bare ? bareEnv(o.env, o.home ?? o.cwd) : o.env), ...(held ? OPENCODE_HELD : OPENCODE_STILL), ...(o.bare ? BARE_ENV : o.chat ? CHAT_ENV : {}) }, !o.provider, print);
     },
     fallbackOpen,
   );

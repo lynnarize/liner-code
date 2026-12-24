@@ -5,7 +5,7 @@
   loses at most the text that was still streaming.
 */
 import { execFileSync } from "node:child_process";
-import { appendFileSync, closeSync, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, copyFileSync, existsSync, fchmodSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { homedir } from "node:os";
 import { NO_PROJECT, WAKE_RUNS_MAX } from "../../contracts/src/index.ts";
@@ -88,12 +88,14 @@ function renameOver(from: string, to: string) {
 /**
   Writes a file whole or not at all: to a temporary file, flushed to disk, then renamed over it,
   and the folder flushed so the rename lasts too. A rename alone can leave an empty file after a
-  power cut. With `backup`, the file it replaces is kept as .bak first, the last one that was good.
+  power cut. With `backup`, the file it replaces is kept as .bak first, the last one that was good. With `mode`, only those it names may
+  read it, from before anything is in it.
 */
-export function writeAtomic(file: string, text: string, o: { backup?: boolean } = {}) {
+export function writeAtomic(file: string, text: string, o: { backup?: boolean; mode?: number } = {}) {
   const tmp = `${file}.tmp`;
-  const fd = openSync(tmp, "w");
+  const fd = openSync(tmp, "w", o.mode);
   try {
+    if (o.mode !== undefined) fchmodSync(fd, o.mode);
     writeFileSync(fd, text);
     fsyncSync(fd);
   } finally {
@@ -1065,6 +1067,10 @@ export class Store {
       for (const it of list) if ((it.kind === "text" || it.kind === "reasoning") && it.streaming && it.text) appendFileSync(this.logFile(threadId), `${JSON.stringify({ ...it, text: it.text + (this.hiding?.streams.end(it.id) ?? ""), streaming: false })}\n`);
   }
 
+  /** An item as its log and the app get it, for whoever compares one with what is there: known values are in it by their names. */
+  asKept(item: Item): Item {
+    return this.hiding ? this.hiding.hider.deep(item) : item;
+  }
   /** An item as it may be shown and saved: known values out, and with the end of a streamed text let go of what it held back. */
   private cleanItem(item: Item): Item {
     const { hider, streams } = this.hiding!;
@@ -1161,7 +1167,9 @@ export class Store {
   private rewrite(threadId: string) {
     const list = this.items.get(threadId) ?? [];
     const file = this.logFile(threadId);
-    writeAtomic(file, list.map((x) => JSON.stringify(x)).join("\n") + (list.length ? "\n" : ""));
+    // As closed as it was: one that holds customers' words is the person's alone to read (telegram.ts lock).
+    const mode = statSync(file, { throwIfNoEntry: false })?.mode;
+    writeAtomic(file, list.map((x) => JSON.stringify(x)).join("\n") + (list.length ? "\n" : ""), mode === undefined ? {} : { mode: mode & 0o777 });
   }
 
   private save() {

@@ -277,7 +277,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   `bots.land` is the person's: it commits what the worktree has on its branch with the work's title and merges it into the
   project's checkout with no hooks, and takes a conflict back. It counts and lands all the copy changed, also for a project
   in a folder of a bigger repository, and refuses to write over a path git doesn't track in the person's folder, or to land
-  a changed submodule. `bots.*` are refused headless. Nothing of it goes over the network.
+  a changed submodule. `bots.*` are refused headless. Nothing of it goes over the network but what a bot connected to Telegram sends there (below).
 - **A copy made from another session's work** (a plan's row that starts from another row's) is made with `thread.create` `asIs`: no
   setup command, setup hook or changed submodule list runs there, then or as the copy is put back (`Thread.worktree.asIs`), and the
   session is told (`BotTask.asIs`).
@@ -374,6 +374,38 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   A daily time with `zone` (IANA, sent by the app with every daily routine it adds or changes, and with Add on an offer;
   this engine's own otherwise) is read on that zone's clock and days (`nextAt`, Intl offsets, right across a clock change).
   `bots.endWait` (End it now on a wait's row) ends a wait as its command would, through the same `woke` and hourly limit.
+- **Customers on Telegram** (`telegram/`, types in `contracts/src/telegram.ts`, held by `Bots.telegram` and `Bots.writer`). Two
+  halves that meet in `telegram/types.ts`: the line, and the writing, which knows nothing of tokens, ids or other customers.
+  `telegram.connect` checks a token (`getMe`, `getWebhookInfo`; one with a webhook is refused), keeps it (`token.ts`: Vault's sealed
+  piece, or `<home>/telegram-keys.json` on a server) and starts the bot's line; without `token` it changes `way` with the one kept.
+  `link.ts` holds the long poll (its offset saved after what it brought), the backoff, `trouble` (told once it lasts 8 seconds) and
+  the Start code; `<home>/bots/<id>/telegram/link.json` has the offset, the owner's id and the account's connection. After six days with
+  nothing new it asks without the offset, as Telegram counts from a random number after a week. `Bot.telegram.needs`
+  says what is left to do, and `telegram.look` asks Telegram again. The store's own `bot` event starts and ends a line, so a bot that is
+  deleted, frozen for a move, paused or kept again needs no call of its own.
+  A customer's message goes into their file (`customers.ts`, `chats/<a|b><their id>.json`, the newest 300 lines), and 4 seconds after
+  their last one (20 at most) one reply is written for all that waits (`Writer.draft`, two at once a bot, its tokens on `Bot.wakeWeek`).
+  It becomes one ask, `ask` in that file, shown as a `customerask` item: the file is saved first and the card put from it. An ask knows
+  which lines it stands for (`open`), in which words (`prints`), and which an answer to it covers (`lines`: shown on the card, or read by
+  the writing). `covers`, `left` and `standsNow` (`customers.ts`) are the one place that says what an answer covers: a line that was
+  changed since is none of it. The rest is begun again after it. What a chat still needs is said in one place too, `mendOne`, for a
+  failed save, a stopped engine, a bot that goes on after a pause and a send that ended: `mend` asks it as the engine starts and every 30
+  seconds; a disk that can't be written is `trouble` "disk". A reply is written once more when what it rests on changed meanwhile
+  (`Writer.stamp`). More from the customer makes the ask `replaced` and a new one follows; where nothing was written (paused, a flood, the
+  week used up) it joins the same card with a new `v`. `telegram.answer` with `send` saves `sending`, answers, and the outcome comes as
+  the item: `sent`, back to `waiting` with `trouble`, or `unsure`. At a separate bot `mine` leaves a customer unanswered and `undo` brings
+  the ask back; what they sent that isn't words is forwarded to the owner's chat with the bot (`passedOn`, a number when only the newest of them are there). Until the owner pressed
+  Start, updates stay at Telegram (`Telegram.first`; past a hundred the older are held in memory), asked for every second and a half while their link is good and every 30 seconds
+  otherwise. Our own message coming back on the account settles an `unsure` one.
+  With `mode: "self"` a clean one goes with no card and shows in a `customersdone` item. `phone.ts` has the words and buttons of the
+  owner's chat with the Telegram bot; one message an ask, put right whenever the ask changes, and tried again until Telegram takes it; one it refuses three times is left,
+  and `Bot.telegram.phoneTrouble` says so until a message gets there.
+  `Bot.customersWait`, `customersWriting`, `customersOpen`, `customersLate` and `customersAt` are told at most every 300 ms, and never from
+  inside a record's own event, so no window hears an older record after a newer one. `LINER_TELEGRAM_API=http://127.0.0.1:<port>`
+  points the engine at `engine/test/telegram-fake.ts`, a stand-in with the people in it, which runs by hand too. `engine/test/telegram-line-random.test.ts` runs the line in random orders
+  (`RUNS=200 FROM=5000` for more of them). The writing: `draft.ts`
+  (the rules, one JSON object back, `Runtime.apart`), `checks.ts` and `numbers.ts` (what keeps a reply from going by itself),
+  `knowledge.ts` (`bots.knowledge`, `fileFor`, `saveAnswer`, `removeAnswer`, `undoAnswer`), and `telegram.try`.
 - **No internet** (`offline.ts`, `again.ts`, `tool-address.ts`). The app tells the engine whether this computer has a line
   (`net.online`, from `navigator.onLine`): as it changes, each half minute while there is none, and as the engine comes back.
   Nobody is asked, so no request is made to find out; an app silent for 90 seconds counts as back. While there is none a message

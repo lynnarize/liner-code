@@ -16,7 +16,8 @@
   Code begins by itself.
 
   Logins (vault-login.ts) are kept in the same sealed piece and hidden the same way. A password's one way out is into the page of its
-  own site, a yes at a time.
+  own site, a yes at a time. So are the tokens of the person's Telegram bots (telegram/token.ts), by the bot each answers for: one's
+  only way out is the address of the engine's own calls to Telegram, and the page shows a row that it is there.
 */
 import { createHash, randomBytes } from "node:crypto";
 import type { Bot, Item, LoginAsk, Project, Risk, SecretAsk, Settings, Thread, UserShown, VaultAskFirst, VaultEntry, VaultKeyRow, VaultUse, VaultView } from "../../contracts/src/index.ts";
@@ -30,6 +31,8 @@ import { Hider, KEY_HIDE_MIN, type Known, UNCHECKED } from "./vault-hide.ts";
 
 /** What Liner Code keeps of one, sealed. `ok`: the project and bot (or "you") that had the person's yes, for "Ask first: First time". */
 type Kept = Omit<VaultEntry, "bare"> & { value: string; ok: string[] };
+/** The token of a Telegram bot, by the id of the person's bot that answers there. */
+type KeptToken = { botId: string; value: string };
 /** A yes for this once. It ends with the turn it was in, or with the next one where the tool had to start again to get it (`until`). */
 type Once = { name: string; value: string; until: number };
 
@@ -80,6 +83,9 @@ export class Vault {
   private box: Box;
   private kept: Kept[] = [];
   private once = new Map<string, Once[]>();
+  private tokens: KeptToken[] = [];
+  /** Tokens kept outside Vault, on a server that has none: only hidden here. */
+  private tokensElsewhere: KeptToken[] = [];
   /** Values that were removed or replaced while this engine runs: a process may still print one. */
   private past: Known[] = [];
   private keys: Map<string, string> = new Map();
@@ -103,8 +109,9 @@ export class Vault {
     this.box = new Box(store.home, o.handed, o.off);
     this.keyUses = new KeyUses({ home: store.home, keys: () => this.keys, settings: () => store.settings, noted: () => store.emit({ type: "vault" }) });
     this.logins = new Logins({ store, host: () => this.host, never: (t) => this.never(t), off: () => this.box.keeper === "off" || Boolean(this.box.locked), change: (work) => this.change(work), usedSoon: () => this.saveSoon(), hide: (s) => this.hide(s), canHide: (v) => this.canHide(v) });
-    const had = this.box.read() as { entries?: Kept[]; logins?: KeptLogin[] } | undefined;
+    const had = this.box.read() as { entries?: Kept[]; logins?: KeptLogin[]; tokens?: KeptToken[] } | undefined;
     this.logins.load(had?.logins);
+    this.tokens = (Array.isArray(had?.tokens) ? had.tokens : []).filter((t) => t && typeof t.botId === "string" && typeof t.value === "string");
     // One whose name isn't allowed any more stays: no session gets it (usable), but it is hidden as before, and its value isn't lost.
     this.kept = (Array.isArray(had?.entries) ? had.entries : []).filter((e) => e && typeof e.value === "string" && typeof e.name === "string");
     store.hider = this.hider;
@@ -145,6 +152,7 @@ export class Vault {
     return [
       ...this.kept.map((e) => ({ name: e.name, value: e.value })),
       ...this.logins.known(),
+      ...[...this.tokens, ...this.tokensElsewhere].map((t) => ({ name: `[${this.tokenLabel(t.botId)}]`, value: t.value })),
       ...[...this.once.values()].flat().map((o) => ({ name: o.name, value: o.value })),
       ...this.past,
       ...[...this.keys].filter(([, v]) => v.length >= KEY_HIDE_MIN).map(([k, v]) => ({ name: `[${this.labelOf(k)}]`, value: v })),
@@ -189,9 +197,12 @@ export class Vault {
     return "A key";
   }
 
+  private tokenLabel = (botId: string) => `Telegram token of ${this.store.bots?.find((b) => b.id === botId)?.name ?? "a bot"}`.replace(/[\]\n]/g, "");
+
   /** The keys that live in other places of Settings, each a row that opens its place. */
   private keyRows(): VaultKeyRow[] {
-    return [...this.keys.keys()].flatMap((k): VaultKeyRow[] => {
+    const tokens = this.tokens.map((t): VaultKeyRow => ({ id: `telegram.${t.botId}`, label: this.tokenLabel(t.botId), kind: "service", what: "Answers customers on Telegram · goes only to api.telegram.org", place: "bots" }));
+    return [...tokens, ...[...this.keys.keys()].flatMap((k): VaultKeyRow[] => {
       const [kind, id] = k.split(".");
       const row = (r: Omit<VaultKeyRow, "id" | "label">) => [{ id: k, label: this.labelOf(k), ...r, ...(this.keyUses.of(k) ? { used: this.keyUses.of(k) } : {}) }];
       if (k === "anthropic") return row({ kind: "api", what: this.store.settings.claudeBilling === "key" ? "Claude Code" : "Claude Code, when you bill an API key", place: "tools" });
@@ -209,7 +220,7 @@ export class Vault {
         return row({ kind: "service", what: `Sent with each ping${to ? ` · goes only to ${to}` : ""}`, place: "mcp" });
       }
       return [];
-    });
+    })];
   }
 
   private entry(id: unknown): Kept {
@@ -243,20 +254,22 @@ export class Vault {
   private save() {
     clearTimeout(this.saver);
     this.saver = undefined;
-    this.box.write({ entries: this.kept, logins: this.logins.kept });
+    this.box.write({ entries: this.kept, logins: this.logins.kept, ...(this.tokens.length ? { tokens: this.tokens } : {}) });
   }
   /** A change of the person's: saved first, and taken back whole when it can't be, so what the page says is what is on disk. */
   private change(work: () => void) {
     this.canSave();
     const was = structuredClone(this.kept);
     const logins = structuredClone(this.logins.kept);
+    const tokens = structuredClone(this.tokens);
     try {
       work();
-      if ([...this.kept.map((e) => e.value), ...this.logins.kept.map((l) => l.password)].reduce((n, v) => n + Buffer.byteLength(v), 0) > VAULT_ALL_MAX) throw new Error("Vault holds 1 MB in all, and this would be more. Remove one you no longer use.");
+      if ([...this.kept.map((e) => e.value), ...this.logins.kept.map((l) => l.password), ...this.tokens.map((t) => t.value)].reduce((n, v) => n + Buffer.byteLength(v), 0) > VAULT_ALL_MAX) throw new Error("Vault holds 1 MB in all, and this would be more. Remove one you no longer use.");
       this.save();
     } catch (e) {
       this.kept = was;
       this.logins.kept = logins;
+      this.tokens = tokens;
       this.refresh();
       throw e;
     }
@@ -356,6 +369,42 @@ export class Vault {
     this.box.startOver();
     this.store.emit({ type: "vault" });
     return this.view();
+  }
+
+  /* -------------------------------------------------------------- the tokens of Telegram bots (telegram/token.ts) */
+
+  /** Why none can be kept here now, in words; undefined when one can. */
+  noTokens(): string | undefined {
+    if (this.box.locked) return "Vault can't be opened, so there is nowhere safe for the token. Look in Settings › Vault first.";
+    return this.box.keeper === "off" ? `Vault can't keep the token on this computer. ${this.box.why ?? ""}`.trim() : undefined;
+  }
+  tokenOf(botId: string): string | undefined {
+    return this.tokens.find((t) => t.botId === botId)?.value;
+  }
+  tokenBots(): string[] {
+    return this.tokens.map((t) => t.botId);
+  }
+  keepToken(botId: string, value: string) {
+    this.canHide(value);
+    const was = this.tokenOf(botId);
+    if (was === value) return;
+    this.change(() => {
+      if (was) this.over(`[${this.tokenLabel(botId)}]`, was);
+      this.tokens = [...this.tokens.filter((t) => t.botId !== botId), { botId, value }];
+    });
+  }
+  dropToken(botId: string) {
+    const was = this.tokenOf(botId);
+    if (!was) return;
+    this.change(() => {
+      this.over(`[${this.tokenLabel(botId)}]`, was);
+      this.tokens = this.tokens.filter((t) => t.botId !== botId);
+    });
+  }
+  hideTokens(list: KeptToken[]) {
+    for (const t of this.tokensElsewhere) if (!list.some((x) => x.value === t.value)) this.over(`[${this.tokenLabel(t.botId)}]`, t.value);
+    this.tokensElsewhere = list;
+    if (this.refresh()) void this.store.hideSaved?.().catch((e) => console.error("[vault] cleaning saved chats:", e));
   }
 
   /* -------------------------------------------------------------- what a session gets */

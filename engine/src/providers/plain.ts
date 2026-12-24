@@ -20,6 +20,16 @@ export const PLAIN_SOUL =
 const MAX_OUT = 8192;
 
 export type PlainAnswer = { text: string; inputTokens: number; outputTokens: number };
+/** A service's refusal, with the status it answered. `wait`: how long it asked for, in ms, if it said. */
+export class PlainRefused extends Error {
+  readonly status: number;
+  readonly wait: number | undefined;
+  constructor(message: string, status: number, wait?: number) {
+    super(message);
+    this.status = status;
+    this.wait = wait;
+  }
+}
 
 /** Asks an endpoint's model once, the answer's pieces to `onText` as they come. */
 export async function askEndpoint(e: Endpoint, key: string | undefined, model: string, o: { system: string; prompt: string; signal: AbortSignal; onText?: (t: string) => void }): Promise<PlainAnswer> {
@@ -51,8 +61,9 @@ export async function askEndpoint(e: Endpoint, key: string | undefined, model: s
         return said.slice(0, 200);
       }
     })();
-    if (r.status === 401 || r.status === 403) throw new Error(`${host} answered ${r.status}: check its key in Settings.`);
-    throw new Error(`${host} answered ${r.status}${msg ? `: ${clean(msg).slice(0, 200)}` : "."}`);
+    if (r.status === 401 || r.status === 403) throw new PlainRefused(`${host} answered ${r.status}: check its key in Settings.`, r.status);
+    const wait = Number(r.headers.get("retry-after"));
+    throw new PlainRefused(`${host} answered ${r.status}${msg ? `: ${clean(msg).slice(0, 200)}` : "."}`, r.status, wait > 0 ? wait * 1000 : undefined);
   }
   const out: PlainAnswer = { text: "", inputTokens: 0, outputTokens: 0 };
   const put = (t: unknown) => {

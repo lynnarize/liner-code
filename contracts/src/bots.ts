@@ -9,6 +9,7 @@
 import type { Access, Item, Project, ProviderId, ProviderInfo, Thread } from "./index.ts";
 import type { OnBackup } from "./bot-safety.ts";
 import type { BotLives } from "./servers.ts";
+import type { BotTelegram } from "./telegram.ts";
 
 /** The bodies a face can have, on a 32-unit box (ui/src/app/bots/faces.ts has their outlines). New ones go at the end: the first is the one an unknown shape falls back to, and a saved bot keeps any of them. */
 export const BOT_SHAPES = ["round", "block", "arch", "leaf", "hex", "bean", "drop", "pill", "kite", "sail", "gem", "clover", "bloom", "shell", "ghost", "squircle", "triangle", "octopus", "dome", "shield", "octagon", "cloud"] as const;
@@ -164,6 +165,19 @@ export type Bot = {
   skillAsk?: string;
   /** The bots it suggested wait for your answer on their card in its chat (bot_propose): its row and Inbox say so, as a question it asks. */
   teamAsk?: true;
+  /** The customers it answers on Telegram (contracts/src/telegram.ts), once a token was given; and its chat offers to connect, until the person does or says Not now. */
+  telegram?: BotTelegram;
+  telegramAsk?: true;
+  /** The customers who wait for the person now, the one who waits longest first: how many, that one's name, and whether a reply of theirs is ready. */
+  customersWait?: { count: number; name: string; ready: boolean };
+  /** A customer's message has no card yet and gets a reply: it waits for them to stop typing, or writes it now. */
+  customersWriting?: true;
+  /** Of the last day: some customer's newest message has no answer, no card waits for it and nobody put it away. */
+  customersOpen?: true;
+  /** Of the last day: the customer whose time for a reply ran out last, with nothing said since. */
+  customersLate?: string;
+  /** When a customer's chat last changed, so a page showing them reads them again (telegram.customers, telegram.chat). */
+  customersAt?: number;
   createdAt: number;
   updatedAt: number;
 };

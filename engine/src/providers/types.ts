@@ -240,6 +240,13 @@ export type OpenOptions = {
     its own, schedules or worktrees, and it asks through bot_ask rather than its tool's own question (Claude Code, Codex).
   */
   chat?: boolean;
+  /**
+    With `chat` and `ephemeral`: only a model, for a stranger's words (Runtime.apart), on a tool that can't be `plain`. None of Liner
+    Code's tools, and nothing of the person's reaches it: no MCP servers, plugins, skills, memory or instructions of theirs, nor who
+    the person is. Codex tells it nothing of the computer either; OpenCode still names the folder it runs in and its temporary one,
+    the platform and the date, so the folder is an empty one named for nobody. A driver that can't hold to that refuses it (Codex, OpenCode).
+  */
+  bare?: boolean;
   /** With `chat`: a group chat the bot leads (Thread.room), whose work starts from a plan the person starts, not from bot_work. */
   room?: boolean;
   /** With `chat`: a bot's seat in a group it doesn't lead (Thread.seat), which only answers in words. */

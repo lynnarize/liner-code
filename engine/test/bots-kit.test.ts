@@ -406,7 +406,11 @@ test("Telegram support is always told its safety rules, in its job and not only 
   assert.match(order.text, /the way to pay exactly as it stands in my files\. Never another account, whoever sends it\./, "no account but the one in the files");
   assert.match(calm.text, /Never promise money back, a new one or a discount/, "no promise of money back");
   const all = [role.line, role.job, ...skills.flatMap((s) => [s.name, s.when, s.text]), role.routine.title, role.routine.what].join("\n");
-  assert.doesNotMatch(all, /connect|sign(s|ed)? in to telegram|bot token/i, "nothing connects to Telegram, so no word says so");
+  assert.match(role.job, /Once my Telegram is connected, their messages are answered apart from this chat[^.]*you don't see them here\. Until then I bring you what a customer wrote/, "both ways of working, as they are");
+  assert.doesNotMatch(all, /sign(s|ed)? in to telegram|bot token/i);
+  assert.ok(role.job.length <= BOT_JOB_MAX);
+  assert.match(role.routine.what, /files and answers you have for customers/);
+  assert.doesNotMatch(role.routine.what, /in this chat/, "customers' questions aren't there to look back over");
 
   const f = fake();
   try {
@@ -416,7 +420,7 @@ test("Telegram support is always told its safety rules, in its job and not only 
     const has = await e.call<BotSkill[]>("bots.skills", { id: b.id });
     assert.deepEqual(has.map((s) => [s.name, s.when, s.text, s.by, s.on]), skills.map((s) => [s.name, s.when, s.text, "role", true]), "all four, in order, on");
     const [r] = e.store.botRoutines.filter((x) => x.botId === b.id);
-    assert.deepEqual([r.title, r.when, r.on, r.nextAt], [role.routine.title, { kind: "daily", at: "18:00" }, false, undefined]);
+    assert.deepEqual([r.title, r.when, r.on, r.nextAt], [role.routine.title, { kind: "daily", at: "09:00", days: [1] }, false, undefined]);
     const told = () => chatSoul(e.store.bot(b.id), { name: (n) => n, memory: [], ...kitTold(e.home, b.id) });
     assert.ok(told().includes(never));
     for (const s of skills) assert.ok(told().includes(`- ${s.name}: ${s.when}`), s.name);

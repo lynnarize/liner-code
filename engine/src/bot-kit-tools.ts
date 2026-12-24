@@ -1,13 +1,13 @@
 /*
   A bot's tools for its skills and files, as its model is told of them: data only, like bot-tools.ts, since mcp.ts runs on its own
-  and reads this list through liner-tools.ts. bot-kit.ts answers them, in a bot's own chat only (OWN_CHAT_TOOL_NAMES). None of
-  them saves anything: bot_suggest only shows the person a card, and bot_recall only looks.
+  and reads this list through liner-tools.ts. bot-kit.ts answers them, in a bot's own chat only (OWN_CHAT_TOOL_NAMES). Only
+  bot_answer saves anything, and only what the person's own message told it: bot_suggest just shows them a card, bot_recall just looks.
 */
 import type { Bot, BotDefaults } from "../../contracts/src/bots.ts";
 import { maySuggest } from "../../contracts/src/bots.ts";
 import type { ToolDef } from "./liner-tools.ts";
 
-export const KIT_TOOL_NAMES = ["bot_skill", "bot_suggest", "bot_file", "bot_recall"];
+export const KIT_TOOL_NAMES = ["bot_skill", "bot_suggest", "bot_file", "bot_recall", "bot_answer"];
 
 /**
   Set in the server's environment for a bot's own chat (agent-tools.ts serverFor): the tools of its kind this bot isn't offered, by
@@ -16,8 +16,8 @@ export const KIT_TOOL_NAMES = ["bot_skill", "bot_suggest", "bot_file", "bot_reca
 */
 export const LESS_ENV = "LINER_BOT_LESS";
 /** Which those are. A bot that may suggest new ones is offered what the main bot is, but for the two that are the main bot's alone. */
-export function lessFor(b: Pick<Bot, "main" | "suggests" | "looksUp" | "skillOffers">, d: Pick<BotDefaults, "message"> | undefined): string[] {
-  return [...(b.main ? [] : ["bot_name", "bot_projects"]), ...(maySuggest(b) ? [] : ["bot_propose"]), ...(b.looksUp === false ? ["bot_recall"] : []), ...(b.skillOffers === false ? ["bot_suggest"] : []), ...(d?.message === "none" ? ["bot_message"] : [])];
+export function lessFor(b: Pick<Bot, "main" | "suggests" | "looksUp" | "skillOffers" | "telegram" | "telegramAsk">, d: Pick<BotDefaults, "message"> | undefined): string[] {
+  return [...(b.main ? [] : ["bot_name", "bot_projects"]), ...(maySuggest(b) ? [] : ["bot_propose"]), ...(b.looksUp === false ? ["bot_recall"] : []), ...(b.skillOffers === false ? ["bot_suggest"] : []), ...(b.telegram || b.telegramAsk ? [] : ["bot_answer"]), ...(d?.message === "none" ? ["bot_message"] : [])];
 }
 
 export const KIT_TOOLS: ToolDef[] = [
@@ -46,4 +46,9 @@ export const KIT_TOOLS: ToolDef[] = [
     inputSchema: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
   },
   { name: "bot_recall", description: "Looks up older words of this chat and your notes: what was said, by whom and when. For something you no longer see here.", inputSchema: { type: "object", properties: { words: { type: "string", description: "A few words it would hold" } }, required: ["words"] } },
+  {
+    name: "bot_answer",
+    description: "Keeps an answer for your customers on Telegram: every customer who asks may get it. Only a fact the person just told you for them, in their words, with nothing added. The same question again replaces the answer. They see it with Undo.",
+    inputSchema: { type: "object", properties: { question: { type: "string", description: "As any customer would ask it" }, answer: { type: "string" } }, required: ["question", "answer"] },
+  },
 ];

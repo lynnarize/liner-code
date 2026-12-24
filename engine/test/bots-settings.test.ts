@@ -124,8 +124,10 @@ test("With messages between bots switched off none is sent, one still on its way
 
 test("A bot isn't offered what its settings switched off, may suggest new bots only when it is the main one or you said so, and never gets the main bot's other tools", async () => {
   assert.deepEqual([maySuggest({}), maySuggest({ main: true }), maySuggest({ suggests: true }), maySuggest({ main: true, suggests: false })], [false, true, true, false]);
-  assert.deepEqual(lessFor({ main: true }, undefined), []);
-  assert.deepEqual(lessFor({ suggests: true, looksUp: false, skillOffers: false }, { message: "none" }).sort(), ["bot_message", "bot_name", "bot_projects", "bot_recall", "bot_suggest"]);
+  // What keeps an answer for customers is only for a bot that answers some on Telegram, or was made to.
+  assert.deepEqual(lessFor({ main: true }, undefined), ["bot_answer"]);
+  assert.deepEqual(lessFor({ main: true, telegramAsk: true }, undefined), []);
+  assert.deepEqual(lessFor({ suggests: true, looksUp: false, skillOffers: false }, { message: "none" }).sort(), ["bot_answer", "bot_message", "bot_name", "bot_projects", "bot_recall", "bot_suggest"]);
   const f = fake();
   try {
     const e = boot();
@@ -139,7 +141,7 @@ test("A bot isn't offered what its settings switched off, may suggest new bots o
     const v = e.store.bot(b.id).version;
     await e.call("bots.update", { id: b.id, suggests: true, looksUp: false });
     assert.equal(e.store.bot(b.id).version, v + 1, "its next turn opens knowing it");
-    assert.deepEqual([env()[BOT_ENV], env()[LESS_ENV]], ["main", "bot_name,bot_projects,bot_recall"]);
+    assert.deepEqual([env()[BOT_ENV], env()[LESS_ENV]], ["main", "bot_name,bot_projects,bot_recall,bot_answer"]);
     // What its server really lists, asked of it as an agent tool asks.
     const child = spawn(process.execPath, [script("mcp")], { env: { ...process.env, ...env() }, stdio: ["pipe", "pipe", "ignore"] });
     const out = await new Promise<string>((ok) => {

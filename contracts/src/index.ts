@@ -26,6 +26,7 @@ import type { BotPlan, BotTalk, Bot, BotAsk, BotAsks, BotDefaults, BotDraft, Bot
 import type { BackupChoice, BotHold, BotSafetyItem, BotsPause, CheckTest, PlanShares } from "./bot-safety.ts";
 import type { BotKitFields, BotKitRpc, SkillDraft } from "./bot-kit.ts";
 import type { Reacted, ReplyTo } from "./reactions.ts";
+import type { CustomerItem, TelegramRpc } from "./telegram.ts";
 import type { AwayView, BotRoutine, BotWait, RoutineDraft, WakeRun, WakeWhen } from "./wakes.ts";
 import type { BotLives, BotServer, MoveBundle, MovePlan, MoveProject, MoveState, ServerBot, ServerFacts, ServerLink, ServerRun, ServerTool } from "./servers.ts";
 import type { IconBrief, IconDrawing, IconLocation, IconSet, IconSource, IconSummary } from "./icon-sets.ts";
@@ -1156,6 +1157,8 @@ export type Item =
   | (Base & { kind: "botwait"; waitId: string })
   /** In a bot's chat, put by Liner: a stuck turn it stopped, a move to the backup model and back, what it saw beside a "done" (bot-safety.ts). */
   | (Base & BotSafetyItem)
+  /** In a bot's chat, put by Liner: a customer on Telegram who waits for an answer, and those it answered by itself (telegram.ts). */
+  | (Base & CustomerItem)
   /** In a bot's own chat: where a plan of its sits (BotPlan). The card reads the plan and its work live; one it replaced is a quiet line. */
   | (Base & { kind: "botplan"; planId: string })
   /**
@@ -1168,6 +1171,8 @@ export type Item =
   /** In a bot's chat: the bot changed its own job or memory, shown with Undo. `before`: what the job said. `change`: the memory change it undoes. */
   | (Base & { kind: "botchange"; what: "job"; before: string; after: string; undone?: boolean })
   | (Base & { kind: "botchange"; what: "memory"; op: "add" | "forget"; text: string; change: string; undone?: boolean })
+  /** It kept an answer for customers that you gave it in the chat (bot_answer): `answer` is its id (BotAnswer), and Undo takes it out. `before`: the older answer it wrote over, which Undo brings back. */
+  | (Base & { kind: "botchange"; what: "answer"; q: string; a: string; answer: string; before?: { q: string; a: string; at: number }; undone?: boolean })
   /** Your main bot took the name you gave it in the chat (bot_name). */
   | (Base & { kind: "botchange"; what: "name"; before: string; after: string; undone?: boolean })
   /**
@@ -2926,7 +2931,7 @@ export type Rpc = {
   "server.restartWhenIdle": [Record<string, never>, { busy: number }];
   /** An API key the person typed for this server alone, for one tool there (null takes it away). It is never told again. */
   "server.setKey": [{ tool: ServerTool["id"]; key: string | null }, null];
-} & BotKitRpc;
+} & BotKitRpc & TelegramRpc;
 export type RpcMethod = keyof Rpc;
 export type RpcParams<M extends RpcMethod> = Rpc[M][0];
 export type RpcResult<M extends RpcMethod> = Rpc[M][1];
@@ -2992,6 +2997,7 @@ export * from "./wakes.ts";
 export * from "./bot-safety.ts";
 export * from "./bot-kit.ts";
 export * from "./reactions.ts";
+export * from "./telegram.ts";
 export * from "./bot-roles.ts";
 export * from "./servers.ts";
 export * from "./vault.ts";

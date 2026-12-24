@@ -24,6 +24,7 @@ import { VERSION } from "../version.ts";
 import { argvLine, commandRisk, ruleFor } from "../risk.ts";
 import { linerTitle } from "../agent-tools.ts";
 import { checkoutOf, gitInside, inFolder, readableOutside, tempPlace } from "./acp.ts";
+import { BARE_BASE, BARE_CONFIG, codexBare, serversOff } from "./codex-bare.ts";
 import { codexProfile, codexProfiles, keepsKeys } from "./codex-keys.ts";
 import { dataUrl } from "./attachments.ts";
 import { askToTrust, codexProjects, heldFor, ownFiles, projectWordsFor } from "./project-files.ts";
@@ -368,10 +369,17 @@ export class CodexServer {
   private cwd: string;
   /** Settings the server itself starts with (an API endpoint's model provider): a thread can't change the server's provider. */
   private config: Record<string, unknown>;
+  /** What stands before the program on its command line: the system's wall round it (codex-bare.ts). */
+  private wall: string[] = [];
   constructor(env: NodeJS.ProcessEnv, cwd: string, config: Record<string, unknown> = {}) {
     this.env = env;
     this.cwd = cwd;
     this.config = config;
+  }
+  /** Settings and a wall known only once something was asked first; before it starts. */
+  hold(o: { config: Record<string, unknown>; wall: string[] }) {
+    this.config = { ...this.config, ...o.config };
+    this.wall = o.wall;
   }
 
   ready() {
@@ -390,7 +398,8 @@ export class CodexServer {
     const { stdio, done } = marking(["pipe", "pipe", "pipe"], [mark, ...(thread ? [threadMark(thread)] : [])]);
     let child: ChildProcessWithoutNullStreams;
     try {
-      child = spawn(bin, args, { cwd: this.cwd, env: withCodexPath(bin, { ...this.env, [RUN_ENV]: value }), stdio: stdio as ["pipe", "pipe", "pipe"] }) as ChildProcessWithoutNullStreams;
+      const [first, ...rest] = [...this.wall, bin, ...args];
+      child = spawn(first, rest, { cwd: this.cwd, env: withCodexPath(bin, { ...this.env, [RUN_ENV]: value }), stdio: stdio as ["pipe", "pipe", "pipe"] }) as ChildProcessWithoutNullStreams;
     } finally {
       done();
     }
@@ -751,9 +760,12 @@ export class CodexServerSession implements ProviderSession {
   }
 
   private async open() {
+    if (this.o.bare && !this.opened) this.server.hold(await codexBare(this.o));
     await this.server.ready();
     if (this.opened) return;
     const p = POLICY[this.o.access];
+    // Only a model: none of the person's MCP servers either, by the names Codex itself has for them.
+    const bare = this.o.bare ? { ...BARE_CONFIG, ...serversOff((await this.server.request("config/read", { includeLayers: false, cwd: this.o.cwd }, 10_000)).config) } : {};
     // Liner Code's own tools and your connections, as config overrides the way `codex -c` takes them.
     const mcp = codexMcp(this.o, this.o.connections);
     // An API endpoint's model provider, when this Codex runs one.
@@ -773,13 +785,13 @@ export class CodexServerSession implements ProviderSession {
     // writes a folder down as trusted in their config.toml by itself: it's told either way (project-files.ts).
     const held = heldFor(this.o.cwd, this.o.access);
     const words = held ? codexWords(this.o.cwd, this.o.env) : undefined;
-    const config = { ...mcp, "features.goals": false, ...alone, ...inside, ...this.o.config, ...(effort ? { model_reasoning_effort: effort } : {}), ...codexNoSnapshot(this.o.secrets), projects: codexProjects(this.o.cwd, held, this.o.env) };
+    const config = { ...mcp, "features.goals": false, ...alone, ...inside, ...this.o.config, ...bare, ...(effort ? { model_reasoning_effort: effort } : {}), ...codexNoSnapshot(this.o.secrets), projects: codexProjects(this.o.cwd, held, this.o.env) };
     // The profiles that close the places holding keys go with the thread at every level, Full too, so a level lowered later has them;
     // the thread opens under its level's, and at Full under Codex's own full-access profile, so Codex says either way whether it took them.
     const profile = keepsKeys() ? (codexProfile(this.o.access) ?? ":danger-full-access") : null;
     // Liner Code answers every ask itself, at the level you chose: a reviewer set in your Codex config, or kept from a resumed thread,
     // would answer them before Liner Code sees them, and leaving the reviewer out on resume keeps the thread's own.
-    const settings = (keys: boolean) => ({ cwd: this.o.cwd, approvalPolicy: p.approval, approvalsReviewer: "user", ...(keys && profile ? { permissions: profile } : { sandbox: p.sandbox }), model: codexModel(this.o.model), developerInstructions: [this.o.soul, words].filter(Boolean).join("\n\n") || null, config: keys && profile ? { ...codexProfiles({ cwd: this.o.cwd, env: this.o.env }), default_permissions: profile, ...config } : config });
+    const settings = (keys: boolean) => ({ cwd: this.o.cwd, approvalPolicy: p.approval, approvalsReviewer: "user", ...(keys && profile ? { permissions: profile } : { sandbox: p.sandbox }), model: codexModel(this.o.model), ...(this.o.bare ? { baseInstructions: BARE_BASE } : {}), developerInstructions: [this.o.soul, words].filter(Boolean).join("\n\n") || null, config: keys && profile ? { ...codexProfiles({ cwd: this.o.cwd, env: this.o.env }), default_permissions: profile, ...config } : config });
     // The profiles go with a default, the one the thread opens under: Codex takes profiles with none, then ends every turn of the
     // thread with "failed to load workspace requirements" after its retries, whichever profile the turn names.
     // A profile Codex refuses (a managed setting that allows only its own) opens the thread under the old sandbox instead.

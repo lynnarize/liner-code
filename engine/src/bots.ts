@@ -23,6 +23,9 @@
   Land pushes the work's branch to the project's remote instead of merging into a folder, which there isn't the person's.
 */
 import type { Vault } from "./vault.ts";
+import { Telegram } from "./telegram/telegram.ts";
+import { TelegramWriter, type WriterRuntime } from "./telegram/draft.ts";
+import type { TokenVault } from "./telegram/token.ts";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -58,8 +61,10 @@ type Ended = Exclude<BotTaskState, "line" | "working">;
 
 /** What the bots need of the runtime (runtime.ts), named here so a test can stand in for it. */
 export type BotsRuntime = {
-  /** Vault's hiding of known values: a bot's memory and chat are looked through with them out. */
-  vault?: Pick<Vault, "hider">;
+  /** Vault's hiding of known values: a bot's memory and chat are looked through with them out. And the tokens of the person's Telegram bots. */
+  vault?: Pick<Vault, "hider"> & Partial<TokenVault>;
+  /** A model that is only a model, with nothing it can open or do: what writes a reply to a customer (telegram/draft.ts). */
+  apart?: WriterRuntime["apart"];
   isRunning(threadId: string): boolean;
   stop(threadId: string, by?: "you" | "other"): void;
   accessChanged(threadId: string, was: Access): Promise<void>;
@@ -214,6 +219,9 @@ export class Bots {
   readonly move: BotMove;
   /** Its skills, files and the rest of its settings, a copy to share, and bringing bots in (bot-kit.ts). */
   readonly kit: BotKit;
+  /** Answering the person's customers on Telegram (telegram/telegram.ts), and what writes the replies. */
+  readonly telegram: Telegram;
+  readonly writer: TelegramWriter;
   /** Set when this engine is a server's (main.ts, LINER_SERVER): Land pushes there. `name` is its hostname. */
   server?: { name: string; zone: string };
   /** The engine is going down or restarting when idle (a server's SIGTERM, server.restartWhenIdle): nothing new starts. */
@@ -237,6 +245,8 @@ export class Bots {
     this.stuck = new BotStuck(this, store, runtime);
     this.holds = new BotHolds(this, store);
     this.backup = new BotBackup(this, store, runtime);
+    this.writer = new TelegramWriter(this, store, runtime as WriterRuntime);
+    this.telegram = new Telegram(this, store, runtime, env, this.writer);
     runtime.botsHeld = (t) => this.pause.holdsThread(t);
     runtime.botsWatch = (t) => t.seat === undefined && this.pause.botOf(t) !== undefined;
     runtime.botsBackup = (t) => this.backup.covers(t.bot);
@@ -522,6 +532,8 @@ export class Bots {
   private async drop(b: Bot) {
     // Nothing new starts for it from here, nor wakes it: its routines go and its waits drop.
     this.store.putBot({ ...b, paused: true });
+    // Its customers' line ends first, so nothing is read or sent for it while it goes, and its token goes.
+    this.telegram.botGone(b.id);
     this.wakes.botGone(b.id);
     // It leaves its groups as a take-out does, so its group work ends in the group's words and the next bot leads; a group
     // with no bot left ends, and its chat goes with the home.
@@ -547,6 +559,7 @@ export class Bots {
       // Its tasks stay with its record, for its sessions' Land, and go with it.
       this.store.putBot({ id: b.id, name: b.name, face: b.face, job: "", version: b.version, agent: b.agent, limit: b.limit, projectId: b.projectId, threadId: b.threadId, retired: Date.now(), createdAt: b.createdAt, updatedAt: Date.now() });
     } else this.forgetBot(b.id);
+    if (b.telegram) this.telegram.saveOver();
     return null;
   }
 
@@ -1288,6 +1301,8 @@ export class Bots {
       this.deliver(b.id, true);
     }
     this.pump();
+    // Its customers on Telegram are read again, and what waits for a reply gets one.
+    this.telegram.start();
   }
 
   /**
@@ -1652,6 +1667,7 @@ export class Bots {
         case "bot_suggest":
         case "bot_file":
         case "bot_recall":
+        case "bot_answer":
           return this.kit.call(chat, b, tool, args);
         case "bot_ask": {
           // `also` was the one more question a card could hold before `more`: a chat opened then still asks with it.

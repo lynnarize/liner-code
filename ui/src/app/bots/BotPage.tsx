@@ -1,5 +1,6 @@
 /*
-  A bot's profile, beside its chat: its face and name, what it is to you, then Work and Library. Work: your main bot's
+  A bot's profile, beside its chat: its face and name, what it is to you, then Work and Library, and before them Customers while it
+  answers on Telegram (telegram/CustomersTab.tsx). Work: your main bot's
   teammates, the sessions it runs or ran and every bot's part of a plan it leads (each opening its session), what you could set up next, its routines and waits
   (BotRoutines.tsx), what its sessions run on (SessionModels.tsx), what it thinks with (ThinksWith.tsx) and where it lives.
   Library: what its sessions made that you can open. The gear shows the bot's settings in the profile's place
@@ -25,12 +26,17 @@ import { ComputerCard } from "./Places";
 import { SessionModels } from "./SessionModels";
 import { ThinksWith } from "./ThinksWith";
 import { useStops } from "./stops";
+import { CustomersTab } from "./telegram/CustomersTab";
+import { viaWords } from "./telegram/customer-words.ts";
+import { openBotPart } from "./telegram/open-part";
+import { TelegramMark } from "./telegram/TelegramMark";
 
 const open = (id: string) => window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id } }));
 
-type Tab = "work" | "library";
+type Tab = "customers" | "work" | "library";
+const TAB_NAME: Record<Tab, string> = { customers: "Customers", work: "Work", library: "Library" };
 
-export function BotPage({ bot, chat, onClose, sheet, settings, onSettings }: { bot: Bot; chat: Thread; onClose: () => void; /** Drawn over the chat (a narrow window): it takes the focus as it opens, and Esc closes it. */ sheet?: boolean; /** The bot's settings show in the profile's place. */ settings: boolean; onSettings: (on: boolean) => void }) {
+export function BotPage({ bot, chat, onClose, sheet, settings, onSettings, customer, onCustomer, onShow }: { bot: Bot; chat: Thread; onClose: () => void; /** Drawn over the chat (a narrow window): it takes the focus as it opens, and Esc closes it. */ sheet?: boolean; /** The bot's settings show in the profile's place. */ settings: boolean; onSettings: (on: boolean) => void; /** The customer whose chat shows on the Customers tab, asked for there or by a card of the chat. */ customer: string | null; onCustomer: (id: string | null) => void; /** Leads to the card a customer waits on, in the chat. */ onShow: (customer: string) => void }) {
   const shut = useRef<HTMLButtonElement>(null);
   const gear = useRef<HTMLButtonElement>(null);
   const top = useRef<HTMLElement>(null);
@@ -51,7 +57,14 @@ export function BotPage({ bot, chat, onClose, sheet, settings, onSettings }: { b
   const plans = useEngine((s) => s.botPlans);
   const providers = useEngine((s) => s.providers);
   const stops = useStops();
-  const [tab, setTab] = useState<Tab>("work");
+  // Its customers come first while it answers them; without Telegram there is no such tab, whatever was open.
+  const tabs: readonly Tab[] = bot.telegram && !bot.lives ? ["customers", "work", "library"] : ["work", "library"];
+  const [picked, setTab] = useState<Tab | null>(null);
+  const tab = picked && tabs.includes(picked) ? picked : tabs[0];
+  // A card's Open the chat shows it, whichever tab was open.
+  useEffect(() => {
+    if (customer) setTab("customers");
+  }, [customer]);
   return (
     <aside
       ref={top}
@@ -78,14 +91,19 @@ export function BotPage({ bot, chat, onClose, sheet, settings, onSettings }: { b
               <p>{whoLine(bot, jobLine(bot.job) || "Getting to know its job", providers)}</p>
             </div>
             <div className="lc-pf-tabs" role="tablist" aria-label={`${bot.name}'s profile`}>
-              {(["work", "library"] as const).map((t) => (
-                <button key={t} id={`lc-pf-tab-${t}`} type="button" role="tab" className="lc-pf-tab l-focus" aria-selected={tab === t} aria-controls="lc-pf-body" tabIndex={tab === t ? 0 : -1} onClick={() => setTab(t)} onKeyDown={(e) => (e.key === "ArrowLeft" || e.key === "ArrowRight") && (setTab(t === "work" ? "library" : "work"), (e.currentTarget.parentElement?.querySelector(`#lc-pf-tab-${t === "work" ? "library" : "work"}`) as HTMLElement | null)?.focus())}>
-                  {t === "work" ? "Work" : "Library"}
+              {tabs.map((t, i) => (
+                <button key={t} id={`lc-pf-tab-${t}`} type="button" role="tab" className="lc-pf-tab l-focus" aria-selected={tab === t} aria-controls="lc-pf-body" tabIndex={tab === t ? 0 : -1} onClick={() => (setTab(t), t === "customers" && tab === t && onCustomer(null))} onKeyDown={(e) => {
+                  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+                  const to = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+                  setTab(to);
+                  (e.currentTarget.parentElement?.querySelector(`#lc-pf-tab-${to}`) as HTMLElement | null)?.focus();
+                }}>
+                  {TAB_NAME[t]}
                 </button>
               ))}
             </div>
             <div id="lc-pf-body" role="tabpanel" aria-labelledby={`lc-pf-tab-${tab}`}>
-              {tab === "work" ? <WorkTab bot={bot} /> : <LibraryTab bot={bot} />}
+              {tab === "customers" ? <CustomersTab key={bot.id} bot={bot} customer={customer} onCustomer={onCustomer} onShow={onShow} /> : tab === "work" ? <WorkTab bot={bot} /> : <LibraryTab bot={bot} />}
             </div>
           </div>
         </>
@@ -126,6 +144,28 @@ function WorkTab({ bot }: { bot: Bot }) {
   const suggests = Boolean(bot.main) && !hidden && !bot.lives && (!mates.length || !routines);
   return (
     <>
+      {!bot.lives && (bot.telegram || bot.telegramAsk) && (
+        <Part name="Customers">
+          <div className="lc-pf-card">
+            {bot.telegram ? (
+              <button type="button" className="lc-pf-row l-focus" data-two="" aria-label={`Telegram. ${viaWords(bot.telegram)}. Open its Telegram settings`} onClick={() => openBotPart(bot.id, "telegram")}>
+                <span className="lc-pf-k">
+                  <TelegramMark size={16} />
+                </span>
+                <span className="lc-pf-tw">
+                  <span className="lc-pf-t">Telegram</span>
+                  <span className="lc-pf-s">{viaWords(bot.telegram)}</span>
+                </span>
+                <I.chevR size={12} className="lc-pf-ic" />
+              </button>
+            ) : (
+              <p className="lc-pf-row lc-pf-none">
+                <span className="lc-pf-t">Not connected yet</span>
+              </p>
+            )}
+          </div>
+        </Part>
+      )}
       {mates.length > 0 && (
         <Part name="Teammates">
           <div className="lc-pf-card">

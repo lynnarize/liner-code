@@ -13,6 +13,7 @@ import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { closesOnExit, jsonLines, killTree, marking, run, spawn, tailLines, THREAD_ENV, threadMark, versionOf, which, withCodexPath } from "../exec.ts";
 import { codexAsk, codexConfigKey, codexEffort, codexMcp, codexModel, codexNoSnapshot, codexUnstarted, codexWhy, codexWindows, codexWords, CodexServerSession, editTitle, isLimit, mcpTitle, reasoning, toml, webTitle, type CodexLimits } from "./codex-server.ts";
 import { imageType } from "./attachments.ts";
+import { CODEX_CANT } from "./codex-bare.ts";
 import { effortOf, skillsIn } from "./models.ts";
 import { askToTrust, codexProjects, heldFor } from "./project-files.ts";
 import { ResumeFailed, scrub, type OpenOptions, type Provider, type ProviderSession, type TurnSink } from "./types.ts";
@@ -102,6 +103,8 @@ class CodexSession implements ProviderSession {
     const o = this.o;
     const bin = which("codex", o.env);
     if (!bin) throw new Error("Codex isn't installed.");
+    // Through exec it can't be kept from its own tools (codex-bare.ts).
+    if (o.bare) throw new Error(CODEX_CANT);
     // The project's own Codex files wait below Full for the person to trust the folder, as on the app server (project-files.ts).
     await Promise.race([askToTrust("codex", o, sink, signal), new Promise<void>((r) => signal.addEventListener("abort", () => r(), { once: true }))]);
     if (signal.aborted) return;

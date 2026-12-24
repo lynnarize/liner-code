@@ -41,6 +41,8 @@ const DAY_MS = 24 * 3_600_000;
 export const CLONE_MS = 10 * 60_000;
 /** Ids that come in a bundle name files here (a timeline's log, a bot's folder): only these characters. */
 const ID = /^[\w-]{1,80}$/;
+/** Cards that carry customers' words from Telegram (telegram.ts), whose chats stay on the computer they came to: left out of a bundle and never taken from one. */
+const CUSTOMERS = new Set<Item["kind"]>(["customerask", "customersdone"]);
 const askOver = (a: BotAsk) => a.state === "answered" || a.state === "dropped";
 
 /** Why a check routine that moved here is off: its command would run on this computer, which the person hasn't said yes to here. */
@@ -322,7 +324,8 @@ export class BotMove {
   private async bundle(moveId: string, botIds: string[]): Promise<MoveBundle> {
     const self = this.self();
     // Hidden and pinned are this computer's own list's (bot-folders.ts): neither goes along.
-    const bots = botIds.map((id) => this.store.bot(id)).map(({ lives: _l, hidden: _h, ...b }) => b as Bot);
+    // Its customers on Telegram stay with this computer: the token, who the owner is and their chats. It offers to connect again there.
+    const bots = botIds.map((id) => this.store.bot(id)).map(({ lives: _l, hidden: _h, telegram, customersWait: _w, customersWriting: _g, customersOpen: _o, customersLate: _t, customersAt: _c, ...b }) => ({ ...b, ...(telegram ? { telegramAsk: true as const } : {}) }) as Bot);
     const { groupIds } = this.closure(botIds[0]);
     const groups = this.store.botGroups.filter((g) => groupIds.includes(g.id));
     const homes = this.store.projects.filter((x) => bots.some((b) => b.projectId === x.id));
@@ -330,7 +333,7 @@ export class BotMove {
     for (const t of this.store.threads) if (t.seat !== undefined && groupIds.includes(t.seat) && t.bot !== undefined && botIds.includes(t.bot)) threadIds.add(t.id);
     const threads = this.store.threads.filter((t) => threadIds.has(t.id)).map(({ pinned: _p, ...t }) => t as Thread);
     const items: Record<string, Item[]> = {};
-    for (const t of threads) items[t.id] = this.store.timeline(t.id);
+    for (const t of threads) items[t.id] = this.store.timeline(t.id).filter((x) => !CUSTOMERS.has(x.kind));
     const memory: Record<string, unknown> = {};
     for (const b of bots) {
       const m = rawBotMemory(this.store.home, b.id);
@@ -414,7 +417,7 @@ export class BotMove {
     // Only what a bot's chat is made with goes on (bots.ts, bot-groups.ts): no worktree, grant, queue, limit, remote or access of
     // the other side's, so a chat here reads its own home and nothing more, and no turn of it waits to carry on.
     for (const t of b.threads) {
-      const list = Array.isArray(b.items[t.id]) ? b.items[t.id] : [];
+      const list = (Array.isArray(b.items[t.id]) ? b.items[t.id] : []).filter((x) => !CUSTOMERS.has(x?.kind));
       this.store.putTimeline(t.id, list);
       const asking = list.some((x) => x.kind === "question" && x.state === "asking");
       const keep = (k: keyof Thread) => (t[k] !== undefined ? { [k]: t[k] } : {});
@@ -466,7 +469,7 @@ export class BotMove {
     const was = Object.fromEntries(botIds.flatMap((id) => ((h) => (h ? [[id, h.lives?.state === "arriving" ? 0 : (h.epoch ?? 0)]] : []))(this.store.bots.find((x) => x.id === id && !x.retired))));
     // The bots last, arriving, each a version on (its chats' next turns open fresh, runtime.ts botFresh) and a number on.
     for (const bot of b.bots) {
-      const { lives: _l, hidden: _h, ...rest } = bot;
+      const { lives: _l, hidden: _h, telegram: _t, customersWait: _w, customersWriting: _g, customersOpen: _o, customersLate: _e, customersAt: _c, ...rest } = bot;
       const was = this.store.bots.find((x) => x.id === bot.id);
       const hidden = was?.hidden;
       const folders = this.foldersHere(bot.folders, was, map);

@@ -270,6 +270,8 @@ export function cardTitle(b: Bot, chat: Thread | undefined, tasks: readonly BotT
   const line = botLine(b, chat, tasks, { plans, ...stops });
   // Not a question of its own: Liner stopped it, and the card in its chat has Go on, or whether it may go on this week.
   if (line.stop) return `${b.name} ${line.stop === "limit" ? `stopped after ${stoppedAt(stops.talks.find((t) => t.botId === b.id) ?? { between: 0 })} messages between bots` : capWords(b.agent)}`;
+  // A customer waits, not the bot: their name, and never their words, which are read on the card.
+  if (line.customers) return `${b.name}: ${line.text}`;
   return line.plan ? `${b.name} has a plan: who does what` : `${b.name} asks: ${line.text}`;
 }
 

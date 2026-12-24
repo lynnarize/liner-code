@@ -10,6 +10,7 @@ import { asksYou, endWords, markStateOf, reviewHeld, type MarkState } from "../s
 import type { FaceState } from "./faces.ts";
 import { heldLine, planNeeds, planNeedsWords } from "./plan-words.ts";
 import { capWords, safetyLine } from "./safety-words.ts";
+import { calmWords, waitWords } from "./telegram/customer-words.ts";
 
 /** The bots the lists show and the pickers offer: not the deleted ones, whose names stay only on the work they did. */
 export const liveBots = (bots: readonly Bot[]) => bots.filter((b) => !b.retired);
@@ -48,8 +49,10 @@ export const workAsks = (bot: Bot, tasks: readonly BotTask[], threads: readonly 
   });
 /** A piece of its work that waits for your answer about its model (BotTask.ask): its row and its face say so, as they do for a question. */
 export const modelAsk = (bot: Bot, tasks: readonly BotTask[]) => tasksOf(bot, tasks).find((t) => t.state === "line" && t.ask);
-/** A question of the bot's own: in its chat, or on a card there (which model a piece of its work should use, a skill it offers, the bots it suggested). */
-const itsQuestion = (bot: Bot, chat: Thread | undefined, tasks: readonly BotTask[]) => Boolean(botAsks(chat) || modelAsk(bot, tasks) || bot.skillAsk || bot.teamAsk);
+/** Its customers on Telegram who wait for you, and its offer to connect: both stand on a card in its chat, on the computer it lives on. */
+const customersAsk = (bot: Bot) => !bot.lives && Boolean(waitWords(bot.customersWait) || bot.telegramAsk);
+/** A question of the bot's own: in its chat, or on a card there (which model a piece of its work should use, a skill it offers, the bots it suggested, a customer who waits). */
+const itsQuestion = (bot: Bot, chat: Thread | undefined, tasks: readonly BotTask[]) => Boolean(botAsks(chat) || modelAsk(bot, tasks) || bot.skillAsk || bot.teamAsk || customersAsk(bot));
 /** What else can hold a bot until you press: the messages between bots it began, and its routines with its week's part of the plan. */
 export type Stops = { talks: readonly BotTalk[]; routines: readonly BotRoutine[]; now?: number };
 const NO_STOPS: Stops = { talks: [], routines: [] };
@@ -101,16 +104,20 @@ export const jobLine = (job: string) => {
 const ENDED: Record<"done" | "failed" | "stopped" | "gone", string> = { done: "Done", failed: "Failed", stopped: "Stopped", gone: "Deleted" };
 
 /**
-  The row's second line, the first of these that holds: the question it asks (in amber), what its plan needs of you
-  (in amber too: `plan`), Paused, what its chat does now, that what it began is stopped until you go on, the work it is at, the last thing that came back (for a day), its job's first line, else that it is getting to know its job.
+  The row's second line, the first of these that holds: the question it asks or the customers who wait for you (in amber), what its plan needs of you
+  (in amber too: `plan`), Paused, what its chat does now, that what it began is stopped until you go on, the work it is at, the last thing that came back (for a day), how its customers on Telegram stand, its job's first line, else that it is getting to know its job.
 */
-export function botLine(bot: Bot, chat: Thread | undefined, tasks: readonly BotTask[], o: { now?: number; at?: (ms: number) => string; plans?: readonly BotPlan[]; threads?: readonly Thread[]; talks?: readonly BotTalk[]; routines?: readonly BotRoutine[] } & Parameters<typeof safetyLine>[1] = {}): { text: string; asks?: true; /** Liner stopped it, and it asks only whether it may go on. */ stop?: "limit" | "cap"; plan?: "start" | "land"; tone?: "warn" | "danger" } {
+export function botLine(bot: Bot, chat: Thread | undefined, tasks: readonly BotTask[], o: { now?: number; at?: (ms: number) => string; plans?: readonly BotPlan[]; threads?: readonly Thread[]; talks?: readonly BotTalk[]; routines?: readonly BotRoutine[] } & Parameters<typeof safetyLine>[1] = {}): { text: string; asks?: true; /** Liner stopped it, and it asks only whether it may go on. */ stop?: "limit" | "cap"; plan?: "start" | "land"; /** Customers of its wait for you, not the bot itself. */ customers?: true; tone?: "warn" | "danger" } {
   const now = o.now ?? Date.now();
   if (chat && botAsks(chat)) return { text: chat.asking?.text || "Waits for your answer", asks: true };
+  // A customer who waits goes before what the bot asks for itself.
+  const customers = bot.lives ? undefined : waitWords(bot.customersWait);
+  if (customers) return { text: customers, asks: true, customers: true };
   const waits = modelAsk(bot, tasks);
   if (waits?.ask) return { text: waits.ask.why === "stronger" ? "A stronger model?" : waits.ask.why === "every" || waits.ask.why === "gone" ? `Start “${waits.title}”?` : "Which model should I use?", asks: true };
   if (bot.skillAsk) return { text: `Make “${bot.skillAsk}” a skill?`, asks: true };
   if (bot.teamAsk) return { text: "Make the bots I suggest?", asks: true };
+  if (bot.telegramAsk && !bot.lives) return { text: "Connect Telegram?", asks: true };
   const plan = planDot(bot, chat, tasks, o.plans ?? [], o.threads ?? []);
   if (plan) return { text: planNeedsWords(plan)!, plan, ...(plan === "start" ? { asks: true as const } : { tone: "warn" as const }) };
   // Stopped at the message limit, or at its week's part of the plan: it goes on only when you say so.
@@ -137,6 +144,9 @@ export function botLine(bot: Bot, chat: Thread | undefined, tasks: readonly BotT
   if (going) return { text: going.held ? `On hold: ${going.title}` : `Working on ${going.title}` };
   const last = lastEnded(bot, tasks);
   if (last && now - (last.endedAt ?? 0) < CAME_BACK_MS) return { text: `${ENDED[last.state as keyof typeof ENDED]}: ${last.title}` };
+  // One that answers customers: how Telegram stands, while none of them waits.
+  const calm = bot.lives ? undefined : calmWords(bot);
+  if (calm) return calm;
   const job = jobLine(bot.job);
   return { text: job || "Getting to know its job" };
 }

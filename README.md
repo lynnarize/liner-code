@@ -213,7 +213,7 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   calls to the engine on this Mac with a key made for that run, never the voucher, and the engine
   sends them on to linercode.dev with the voucher; its limits are read from there with it too.
 - **Nothing in between.** Model traffic goes from each tool to its own provider and is billed to
-  your account. Apart from a voucher's model, Liner Code has no server in between and never sends your work anywhere, except a project's list of packages to the package registry for Liner Security's free checks (below). Once a day
+  your account. Apart from a voucher's model, Liner Code has no server in between and never sends your work anywhere, except a project's list of packages to the package registry for Liner Security's free checks (below) and what a bot you connected to Telegram sends there (next). Once a day
   it sends an anonymous count to linercode.dev: a random install id, the app's version, your OS and
   chip, the day, and how many tokens your agents read and wrote. Never prompts, files, folders,
   projects, models, tools, sessions or errors. Like any request it reaches the site's host
@@ -232,6 +232,20 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   It also lists a project's open pull requests through `gh` when you type `#` in the message box
   (at most once every 30 seconds), and runs `git fetch` and `git pull` against your remote when you
   press Fetch & pull. Hermes's own update check runs a `git fetch`.
+- **Customers on Telegram, once you connect a bot to it.** You make a Telegram bot with @BotFather and give your bot
+  here its token, which is sealed in Vault and goes to api.telegram.org and nowhere else, in every call Liner Code makes
+  there. While that bot is connected and Liner Code runs, it asks Telegram for new messages all the time (one call held
+  open, nothing listens on your Mac). It reads what is written to the Telegram bot and, if you added that bot to your own
+  Telegram account, the chats you let it see there: only your account's, and only from people who write to you. What people
+  write before you have pressed Start in it stays at Telegram until then (the oldest of very many wait in Liner Code's memory). Each customer's messages are kept in a file of
+  their own on this Mac, and those that wait for an answer also on the card in your bot's chat, whose file is then readable
+  by your account alone too. They go to the model
+  your bot runs on, with your answers and the files you marked for customers, one customer at a time, to write a reply. Telegram gets the replies you send,
+  those it sends by itself once you let it, and, with Ask me on my phone too, each reply that waits, in your own chat
+  with the Telegram bot. What a customer sends a separate bot that isn't words (a photo, a voice message) is forwarded there
+  too, by Telegram itself: Liner Code never downloads it. A bot you move to your server leaves its token and its customers' chats here. Disconnect takes
+  the token out, and if you say so the customers' chats too, with every card that shows their words. With the chats kept, the
+  number of your Telegram account and of the bot's place in it stay beside them, so that the same bot connected again finds them.
 - **OpenCode runs as a local server.** Liner Code starts `opencode serve` on 127.0.0.1 and talks
   to it over HTTP; the sessions in Liner Code share that one process, which stops a minute after the
   last one closes. Its model traffic goes to its providers as before.

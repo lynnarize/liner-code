@@ -2,9 +2,10 @@
   What a bot's settings, New bot's role and Import bots say and work out, from plain data alone: no React and no alias imports, so
   plain Node can test it (engine/test/bots-kit-ui.test.ts).
 */
-import type { Bot, BotFile, BotMemory, BotMemoryChange, BotSkill, ImportBot, KitWhen, ServerTool, SkillDraft, VaultEntry, VaultLogin } from "../../../../../contracts/src/index.ts";
+import type { Bot, BotFile, BotKnowledge, BotMemory, BotMemoryChange, BotSkill, CustomerTry, ImportBot, KitWhen, KnownFile, ServerTool, SkillDraft, VaultEntry, VaultLogin } from "../../../../../contracts/src/index.ts";
 import { isEndpoint } from "../../../../../contracts/src/index.ts";
 import { siteOf } from "../../../../../contracts/src/vault.ts";
+import { fromWords, whyWords } from "../telegram/customer-words.ts";
 import { whenWords } from "../wake-words.ts";
 
 const DAY = 86_400_000;
@@ -26,6 +27,52 @@ export const sizeWords = (n: number) => (n < 1000 ? `${n} B` : n < 1_000_000 ? `
 
 /** Under one of its files: how big it is, and when the bot last read it or its work was given it, else when you added it. */
 export const fileLine = (f: BotFile, now = Date.now()) => `${sizeWords(f.size)} · ${f.read ? `${f.read.by === "chat" ? "read" : "given to its work"} ${agoWords(f.read.at, now)}` : `added ${agoWords(f.at, now)}`}`;
+
+/*
+  Knowledge: what a bot that answers customers on Telegram answers them from (Knowledge.tsx).
+*/
+/** Under one of its files there: when you added it, that customers aren't told of it, or why a reply can't use it. */
+export function knownLine(f: KnownFile, now = Date.now()): { text: string; tone?: "warn" } {
+  const added = `dded ${agoWords(f.at, now)}`;
+  if (f.customers === "no") return { text: `Not for customers · a${added}` };
+  // Each says the way on: a price list is a PDF as often as not, and nothing else here says what to do with one.
+  if (f.customers === "closed") return { text: "Replies can’t read it. Save it as .txt or .csv and add that.", tone: "warn" };
+  if (f.customers === "key") return { text: "It holds a password or a key, so it is never used in replies.", tone: "warn" };
+  if (f.customers === "over") return { text: "Left out: all of it together is too long to read for each reply", tone: "warn" };
+  return { text: `A${added}` };
+}
+/** The settings' own line for it: "2 files, 1 answer". */
+export function knowledgeLine(k: Pick<BotKnowledge, "files" | "answers"> | undefined): string {
+  if (!k) return "";
+  return [k.files.length ? plural(k.files.length, "file") : "", k.answers.length ? plural(k.answers.length, "answer") : ""].filter(Boolean).join(", ") || "Nothing yet";
+}
+/** What the last step of connecting says of the files just added: those a reply can use, then why another can't be. `known`: how each stands for customers, once that is read. */
+export function addedWords(names: readonly string[], known: readonly KnownFile[] = []): string {
+  const as = (how: KnownFile["customers"]) => names.filter((n) => known.some((f) => f.name === n && f.customers === how));
+  const [closed, key] = [as("closed"), as("key")];
+  const good = names.filter((n) => !closed.includes(n) && !key.includes(n));
+  const added = good.length ? (good.length === 1 ? `Added ${good[0]}` : `Added ${good.length} files`) : "";
+  const bad = closed.length
+    ? `Replies can’t read ${closed.length === 1 ? `${closed[0]}. Save it as .txt or .csv and add that.` : `${closed.length} of them. Save those as .txt or .csv and add that.`}`
+    : key.length
+      ? key.length === 1 ? `${key[0]} holds a password or a key, so it is never used in replies.` : `${key.length} of them hold a password or a key, so they are never used in replies.`
+      : "";
+  return [added, bad].filter(Boolean).join(". ");
+}
+/**
+  What Try it as a customer shows: the reply as it would be sent, or that there would be none (`none`), and under it what it rests on
+  and why it would come to you. One that could go by itself has no word about that: whether it does is the choice in Telegram's page.
+*/
+export function tryWords(t: CustomerTry): { text: string; none?: true; lines: string[] } {
+  const why = whyWords({ ...t, name: "" });
+  if (!t.draft) {
+    if (t.why === "unknown") return { none: true, text: "It doesn’t know this one, so it would ask you.", lines: ["Not in its knowledge"] };
+    return { none: true, text: "It would leave this one to you, with no reply written.", lines: why ? [why] : [] };
+  }
+  const from = fromWords(t.from);
+  const held = t.alone ? undefined : t.odd?.length ? `Not in its knowledge: ${t.odd.join(", ")}. It would show you first.` : t.why === "unsure" ? "It isn’t sure of this one, so it would show you first." : why;
+  return { text: t.draft, lines: [from, held].filter((x): x is string => Boolean(x)) };
+}
 
 /** Under a skill's name: whose words it is and which version. `project`: the name of the one it was copied from. */
 export function skillFrom(s: Pick<BotSkill, "by" | "v">, bot: string, project?: string): string {

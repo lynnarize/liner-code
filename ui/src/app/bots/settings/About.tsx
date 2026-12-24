@@ -48,7 +48,7 @@ export function About({ bot }: { bot: Bot }) {
           </span>
           <span className="lc-bs-tx">
             <span className="lc-bs-nm">Reach it from</span>
-            <span className="lc-bs-ln">Telegram or Slack</span>
+            <span className="lc-bs-ln">Slack</span>
           </span>
           <Tag tone="muted">Soon</Tag>
         </div>

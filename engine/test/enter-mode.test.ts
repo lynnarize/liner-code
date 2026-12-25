@@ -68,7 +68,7 @@ test("The message box, Settings and its Restore defaults all go by the one choic
   for (const m of ["queue", "steer"]) assert.match(box, new RegExp(`onClick=\\{\\(\\) => setEnterMode\\("${m}"\\)\\}`));
   const general = app("settings/General.tsx");
   assert.match(general, /const enter = useEnterMode\(\);/);
-  assert.match(general, /value=\{enter\}\s*onValueChange=\{setEnterMode\}/);
-  assert.match(app("Settings.tsx"), /setEnterMode\("queue"\);/);
+  assert.match(general, /value=\{enter\} options=[^\n]*onPick=\{setEnterMode\}/);
+  assert.match(app("Settings.tsx"), /part\(\{ now: enterMode, set: setEnterMode, first: \(\) => "queue" as const \}\)/);
   for (const f of ["Composer.tsx", "Settings.tsx", "settings/General.tsx"]) assert.doesNotMatch(app(f), /"lc:enter"/, `${f} reads or writes the choice past the store`);
 });

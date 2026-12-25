@@ -12,14 +12,14 @@ const tsx = readFileSync(new URL("../../ui/src/app/security/Side.tsx", import.me
 const f = (o: Partial<SecurityFinding> = {}) => ({ title: "The station id goes into the database query as text", short: "station id query", severity: "high", state: "open", source: "agent", file: "src/routes/station.ts", line: 18, ...o }) as SecurityFinding;
 const fix = (state: string) => ({ threadId: "t", state, at: 1 }) as SecurityFinding["fix"];
 
-test("A problem's row says its sentence or its few words, then where it is, each as long as the row has room for", () => {
+test("A problem's row says its sentence or its few words, then how bad it is and where, each as long as the row has room for", () => {
   assert.deepEqual(problemTitles(f()), ["The station id goes into the database query as text", "Station id query"]);
-  assert.deepEqual(problemSay(f()), ["src/routes/station.ts:18", "station.ts:18", "station.ts"]);
-  assert.deepEqual(problemSay(f({ file: "package.json", line: undefined })), ["package.json"]);
-  assert.equal(problemSay(f({ file: undefined })).length, 1, "a problem with no file has an empty line");
+  assert.deepEqual(problemSay(f()), ["High · src/routes/station.ts:18", "High · station.ts:18", "High · station.ts", "High"]);
+  assert.deepEqual(problemSay(f({ file: "package.json", line: undefined })), ["High · package.json", "High"]);
+  assert.match(problemSay(f({ file: undefined }))[0], /^High · ./, "a problem with no file doesn't say what found it");
 });
 
-test("A fix that is ready or at work takes the row's end, so its second line says how bad the problem is", () => {
+test("A fix that is ready or at work is said after how bad the problem is", () => {
   assert.equal(problemSay(f({ fix: fix("ready") }))[0], "High · Fix ready, review it");
   assert.equal(problemSay(f({ fix: fix("working") }))[0], "High · Fixing");
   assert.equal(fixAt(f({ fix: fix("ready"), state: "fixed" })), null);

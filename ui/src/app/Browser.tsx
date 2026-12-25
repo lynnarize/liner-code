@@ -687,8 +687,7 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
             label="Address and servers"
             open={listOpen}
             onOpenChange={setListOpen}
-            width="within"
-            // The list is the field's width: kept within the field's holder, which is the field's own box with no padding.
+            // Hung from the field's own left edge, past the globe before the address.
             within={() => field.current?.parentElement ?? null}
             className="lc-br-addrpop"
             triggerClass="lc-br-addrb"
@@ -734,32 +733,26 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
             }}
           />
           {/* The rest under one ···, in the menu shape: open it in your browser, the page's width, theme and zoom as "Label  Value ›", offline, and stop its server. */}
-          <Pop label="More for the page" menu align="end" width={260} triggerClass={PANE_TOOL} disabled={!target} trigger={<I.more size={16} />}>
+          <Pop label="More for the page" menu align="end" triggerClass={PANE_TOOL} disabled={!target} trigger={<I.more size={16} />}>
             {(close) => (
               <>
                 <Row title="Open in your browser" icon={<I.external size={14} />} disabled={!target || (target.port === null && !proxy)} onPick={() => (close(), target && bridge.openExternal(target.port === null ? `${proxy}${target.path}` : `http://localhost:${target.port}${target.path}`))} />
                 <Sep />
                 {/* Each width with its size; one drawn smaller than its pixels says by how much, here and in Zoom, so no number in the menu is wrong. */}
-                <SubMenu title="Width" icon={<I.device size={14} />} value={fit < 1 ? `${WIDTH_WORD[width]} · ${scaleWord(scale)}` : WIDTH_WORD[width]} label="Page width" width={220}>
-                  {() => (["panel", "desktop", "tablet", "phone"] as const).map((v) => <Row key={v} title={WIDTH_WORD[v]} end={v === "panel" ? (room ? `${room}px` : undefined) : `${WIDTH[v] ?? DESKTOP}px`} on={width === v} onPick={() => (close(), pickWidth(v))} />)}
+                <SubMenu title="Width" icon={<I.device size={14} />} value={fit < 1 ? `${WIDTH_WORD[width]} · ${scaleWord(scale)}` : WIDTH_WORD[width]} label="Page width">
+                  {() => (["panel", "desktop", "tablet", "phone"] as const).map((v) => <Row key={v} title={WIDTH_WORD[v]} end={v === "panel" ? (room ? String(room) : undefined) : String(WIDTH[v] ?? DESKTOP)} on={width === v} onPick={() => (close(), pickWidth(v))} />)}
                 </SubMenu>
-                <SubMenu title="Theme" icon={<I.contrast size={14} />} value={SCHEME_WORD[scheme]} label="Page theme" width={220}>
-                  {() => (
-                    <>
-                      {(["system", "light", "dark"] as const).map((v) => <Row key={v} title={SCHEME_WORD[v]} on={scheme === v} onPick={() => (close(), setScheme(v))} />)}
-                      <Sep />
-                      <MenuFoot>The page's prefers-color-scheme follows this</MenuFoot>
-                    </>
-                  )}
+                <SubMenu title="Theme" icon={<I.contrast size={14} />} value={SCHEME_WORD[scheme]} label="Page theme">
+                  {() => (["system", "light", "dark"] as const).map((v) => <Row key={v} title={SCHEME_WORD[v]} note="The page's prefers-color-scheme follows this" on={scheme === v} onPick={() => (close(), setScheme(v))} />)}
                 </SubMenu>
-                <SubMenu title="Zoom" icon={<I.search size={14} />} value={scaleWord(scale)} label="Page zoom" width={180}>
+                <SubMenu title="Zoom" icon={<I.search size={14} />} value={scaleWord(scale)} label="Page zoom">
                   {() => ZOOMS.map((z) => <Row key={z} title={`${Math.round(z * 100)}%`} on={zoom === z} onPick={() => (close(), setZoom(z))} />)}
                 </SubMenu>
-                <Row title="Offline" icon={<I.offline size={14} />} on={offline} onPick={() => (close(), setOff(!offline))} />
+                <Row title="Offline" icon={<I.offline size={16} />} sw={offline} onPick={() => setOff(!offline)} />
                 {stoppable && (
                   <>
                     <Sep />
-                    <Row title={shownServer && shownServer.status !== "stopped" ? `Stop ${shownServer.name}` : `Stop localhost:${own!.port}`} note={shownServer ? undefined : own?.process} icon={<I.stop size={14} />} red onPick={() => (close(), void stopIt())} />
+                    <Row title={shownServer && shownServer.status !== "stopped" ? `Stop ${shownServer.name}` : `Stop localhost:${own!.port}`} note={shownServer ? undefined : own?.process} icon={<I.stopped size={16} />} red onPick={() => (close(), void stopIt())} />
                   </>
                 )}
               </>
@@ -968,18 +961,20 @@ function AddressList({ address, setAddress, onGo, servers, pressing, pages, own,
   return (
     <>
       <form
-        className="lc-br-addrf"
         onSubmit={(e) => {
           e.preventDefault();
           onGo(address);
         }}
       >
-        <input className="lc-br-addr lc-mono" data-autofocus value={address} onChange={(e) => setAddress(e.target.value)} placeholder="5173, localhost:3000 or index.html" aria-label="Address" spellCheck={false} />
+        <label className="lc-pop-find">
+          <I.globe size={16} />
+          <input type="text" data-autofocus value={address} onChange={(e) => setAddress(e.target.value)} placeholder="A port, an address or a file" aria-label="Address" title="5173, localhost:3000 or index.html" spellCheck={false} />
+        </label>
       </form>
       {(own.length > 0 || none) && (
         <>
           <Sep />
-          <PanelHead>This session</PanelHead>
+          <PanelHead tip="Servers come from .claude/launch.json and what this session starts.">This session</PanelHead>
           {own.map((p) => (
             <Row key={p.port} title={`localhost:${p.port}`} icon={<I.globe size={14} />} end={p.process} onPick={() => onOpenPage({ port: p.port, path: "/" })} />
           ))}
@@ -989,12 +984,14 @@ function AddressList({ address, setAddress, onGo, servers, pressing, pages, own,
       {servers.length > 0 && (
         <>
           <Sep />
-          <PanelHead end={runningNote(servers)}>Dev servers</PanelHead>
+          <PanelHead end={runningNote(servers)} tip="From .claude/launch.json">
+            Dev servers
+          </PanelHead>
           {servers.map((s) => {
             const busy = pressing === s.name || pressing === "*";
             const note = launchNote(s);
             return (
-              <SubMenu key={s.name} title={s.name} icon={s.status === "starting" || busy ? <StateMark state="working" size={14} /> : <I.server size={14} />} value={serverValue(s)} label={s.name} width={240}>
+              <SubMenu key={s.name} title={s.name} icon={s.status === "starting" || busy ? <StateMark state="working" size={14} /> : <I.server size={14} />} value={serverValue(s)} label={s.name}>
                 {() => (
                   <>
                     {s.status === "running" && <Row title="Open its page" icon={<I.globe size={14} />} end={`:${s.at}`} onPick={() => onOpenServer(s)} />}
@@ -1003,12 +1000,12 @@ function AddressList({ address, setAddress, onGo, servers, pressing, pages, own,
                     ) : (
                       <>
                         {s.status === "running" && <Row title="Restart" icon={<I.refresh size={14} />} note={s.ask ? FIRST : s.changed ? "With launch.json as it is now" : undefined} disabled={busy} onPick={() => onRun(s.name, true)} />}
-                        <Row title="Stop" icon={<I.stop size={14} />} red disabled={busy} onPick={() => onStop(s.name)} />
+                        <Sep />
+                        <Row title="Stop" icon={<I.stopped size={16} />} red disabled={busy} onPick={() => onStop(s.name)} />
                       </>
                     )}
                     {note && (
                       <>
-                        <Sep />
                         <MenuFoot>
                           <span title={s.ended?.tail?.slice(-6).join("\n")}>{note}</span>
                         </MenuFoot>
@@ -1019,7 +1016,7 @@ function AddressList({ address, setAddress, onGo, servers, pressing, pages, own,
               </SubMenu>
             );
           })}
-          {running > 1 && <Row title="Stop all" icon={<I.stop size={14} />} red disabled={pressing === "*"} onPick={onStopAll} />}
+          {running > 1 && <Row title="Stop all" icon={<I.stopped size={16} />} red disabled={pressing === "*"} onPick={onStopAll} />}
         </>
       )}
       {pages.length > 0 && (
@@ -1034,15 +1031,14 @@ function AddressList({ address, setAddress, onGo, servers, pressing, pages, own,
       {others.length > 0 && (
         <>
           <Sep />
-          <SubMenu title={`Other ports on ${os.here}`} icon={<I.globe size={14} />} value={others.length} label={`Other ports on ${os.here}`} width={280}>
+          <SubMenu title="Other ports" note={`What else listens on ${os.here}`} icon={<I.globe size={14} />} value={others.length} label={`Other ports on ${os.here}`}>
             {() =>
               others.map((p) => <Row key={p.port} title={`localhost:${p.port}`} icon={<I.globe size={14} />} end={p.process} onPick={() => onOpenPage({ port: p.port, path: "/" })} />)
             }
           </SubMenu>
         </>
       )}
-      <Sep />
-      <MenuFoot>{error ?? "Servers come from .claude/launch.json and what this session starts."}</MenuFoot>
+      {error && <MenuFoot>{error}</MenuFoot>}
     </>
   );
 }

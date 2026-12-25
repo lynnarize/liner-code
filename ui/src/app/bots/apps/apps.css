@@ -1,5 +1,6 @@
 /*
-  The apps a bot may use (Gmail, a calendar, documents): the pop-up that connects one (Connect.tsx), the cards and lines in the chat
+  The apps a bot may use (Gmail, a calendar, documents): the button and its list at the foot of the bots (AppsPill.tsx), the pop-up that
+  connects one (Connect.tsx, with a sign-in page in it: SignInFrame.tsx), the cards and lines in the chat
   (AppCards.tsx), the group in a bot's settings (AppsGroup.tsx) and the account's row in Settings (ComposioRow.tsx). They are made of
   the bots' own parts (bots.css, settings/settings.css, telegram/connect.css); only what those have not is here, prefix lc-app.
 */
@@ -25,30 +26,326 @@
   color: var(--l-ink-2);
 }
 
-/* ---------- The pop-up ---------- */
+/* ---------- At the foot of the bots: the button, and its list in the app's one pop-up ---------- */
 
-.lc-apps-say > .lc-nb-row {
-  gap: 12px;
-  min-height: 46px;
-  padding: 8px 14px;
-  line-height: 20px;
+.lc-apps-foot {
+  display: block;
 }
-.lc-apps-say .lc-wr-ic {
+.lc-pick.lc-apps-pill {
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  height: 38px;
+  box-sizing: border-box;
+  padding: 0 14px;
+  border-radius: var(--lc-r-pill);
+  background: var(--lc-card);
+  font-size: var(--lc-t-read);
+  color: var(--l-ink);
+  transition: background 140ms ease;
+}
+@media (hover: hover) {
+  .lc-pick.lc-apps-pill:hover {
+    background: color-mix(in oklab, var(--l-ink) 4%, var(--lc-card));
+  }
+}
+.lc-pick.lc-apps-pill[aria-expanded="true"] {
+  background: var(--lc-plate);
+}
+/* One that needs you again says so in the colour a bot that asks has, and nothing else of it changes. */
+.lc-apps-pill[data-is="again"] > .lc-apps-pw,
+.lc-apps-again {
+  color: var(--l-warn-text);
+}
+.lc-apps-pw {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-apps-pill > .lc-apps-spin {
+  flex: none;
+}
+.lc-apps-ls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+.lc-apps-n {
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+}
+.lc-apps-m {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+/* A maker's own black mark is as dark as the app's words, not grey as a menu's icons are. */
+.lc-apps-m .lc-row-tick:has(.lc-app-logo) {
+  color: var(--l-ink);
+}
+/* What a press on a new one does, said while it is the one you are at. */
+.lc-apps-do {
+  opacity: 0;
+}
+.lc-row:is(:hover, :focus-visible) .lc-apps-do {
+  opacity: 1;
+}
+.lc-apps-all {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-meta);
+  line-height: 16px;
+  color: var(--l-ink-3);
+  text-align: left;
+  cursor: pointer;
+}
+/* One app's name over its rows, and the way back to the list: its logo makes room for the arrow while you are at it. */
+.lc-apps-h .lc-row-t b {
+  font-weight: 600;
+}
+.lc-apps-h .lc-row-tick > svg:last-child,
+.lc-apps-h .lc-row:is(:hover, :focus-visible) .lc-row-tick > :first-child {
+  display: none;
+}
+.lc-apps-h .lc-row:is(:hover, :focus-visible) .lc-row-tick > svg:last-child {
+  display: block;
+}
+
+/* ---------- The pop-up that connects one ---------- */
+
+/* Its head is one line: the app's logo and name, which sign-in this is, and the ×. What it says stands under it, over the whole width. */
+.lc-dlg.lc-apps .lc-dlg-head {
+  position: relative;
+  padding: 0 20px;
+}
+.lc-apps .lc-dlg-t {
+  height: 52px;
+  padding-right: 32px;
+  font-size: var(--lc-t-title);
+  line-height: 52px;
+}
+.lc-apps-t {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 100%;
+}
+.lc-apps .lc-dlg-d {
+  margin: 0 0 4px;
+  font-size: var(--lc-t-read);
+  line-height: 21px;
+}
+.lc-apps .lc-dlg-x {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  margin: 0;
+}
+.lc-apps-count {
+  margin-left: auto;
+  font-size: var(--lc-t-ui);
+  font-weight: 400;
+  color: var(--l-ink-3);
+}
+.lc-apps .lc-dlg-body {
+  padding-bottom: 0;
+}
+.lc-apps .lc-dlg-foot {
+  padding: 16px;
+  background: none;
+}
+.lc-apps-b > :is(.lc-nb-box, .lc-apps-l, .lc-apps-p) {
+  margin-top: 10px;
+}
+/* What went wrong in one of these dialogs. A class of its own: Settings' rows and the bots' forms are other screens. */
+.lc-apps-err {
+  margin: 12px 0 0;
+  font-size: var(--lc-t-meta);
+  line-height: 17px;
+  color: var(--l-danger-text, var(--l-danger));
+}
+.lc-apps-steps,
+.lc-apps-who {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lc-apps-who {
+  margin-top: 2px;
+}
+.lc-apps-steps {
+  margin-top: 10px;
+  padding: 4px 14px;
+  border-radius: var(--lc-r-card);
+  background: var(--l-wash);
+}
+:is(.lc-apps-steps, .lc-apps-who) > li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  color: var(--l-ink);
+}
+.lc-apps-who > li {
+  gap: 11px;
+  min-height: 48px;
+}
+:is(.lc-apps-steps, .lc-apps-who) > li + li {
+  background: linear-gradient(var(--lc-hair) 0 0) center top / 100% 1px no-repeat;
+}
+.lc-apps-who > li > .l-switch {
+  flex: none;
+}
+.lc-apps-x {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--lc-t-read);
+  line-height: 19px;
+  text-overflow: ellipsis;
+}
+.lc-apps-x > small {
+  display: block;
+  overflow: hidden;
+  font-size: var(--lc-t-meta);
+  line-height: 16px;
+  color: var(--l-ink-3);
+  text-overflow: ellipsis;
+}
+.lc-apps-who small {
+  white-space: nowrap;
+}
+.lc-apps-asks {
+  padding: 0 14px;
+}
+.lc-apps-they {
+  margin: 0;
+  padding-left: 4px;
+  font-size: var(--lc-t-meta);
+  line-height: 17px;
+  color: var(--l-ink-3);
+}
+.lc-apps-wait {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  margin: 10px 0 0;
+  padding: 0 14px;
+  border-radius: var(--lc-r-card);
+  background: var(--l-wash);
+  font-size: var(--lc-t-read);
+  color: var(--l-ink);
+}
+.lc-apps-wait > .lc-apps-spin {
+  flex: none;
+}
+/*
+  A sign-in page of the web, in here. Its address stands over it at any height of the window: the box under it gives way and nothing
+  scrolls, as what the shell draws in that box would lie over whatever moved under it.
+*/
+.lc-apps-in .lc-dlg-body {
+  padding: 0 16px;
+  overflow: hidden;
+}
+.lc-apps-in .lc-apps-b {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.lc-apps-in .lc-dlg-foot {
+  justify-content: center;
+  padding: 10px 20px 14px;
+}
+.lc-apps-in .lc-dlg-foot > .lc-grow {
+  display: none;
+}
+.lc-apps-note {
+  margin: 0;
+  font-size: var(--lc-t-meta);
+  line-height: 17px;
+  color: var(--l-ink-3);
+  text-align: center;
+}
+.lc-apps-addr {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  box-sizing: border-box;
+  padding: 4px 4px 4px 11px;
+  border-radius: var(--lc-r-row);
+  background: var(--l-wash-2);
+  font-size: var(--lc-t-ui);
+  line-height: 18px;
+  color: var(--l-ink-2);
+}
+.lc-apps-addr > svg {
+  flex: none;
+}
+/* Never cut: the end of a long name is the part that says whose it is. */
+.lc-apps-host {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.lc-apps-addr > button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--lc-r-tag);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+  cursor: pointer;
+}
+.lc-apps-addr > button[data-back] {
+  margin-left: -7px;
+  padding: 0 5px;
+}
+@media (hover: hover) {
+  .lc-apps-addr > button:hover {
+    background: var(--l-wash-2);
+    color: var(--l-ink-2);
+  }
+}
+.lc-apps-site {
+  display: grid;
+  flex: 1 1 372px;
+  place-items: center;
+  min-height: 0;
+  margin-top: 10px;
+  border-radius: var(--lc-r-card);
+  background: #fff;
+  box-shadow: 0 0 0 0.5px var(--lc-hair);
+  outline: none;
+}
+/* A window with the room for it gives the page more: most are taller than this. */
+@media (min-height: 821px) {
+  .lc-apps-site {
+    flex-basis: min(560px, calc(100vh - 448px));
+  }
+}
+.lc-apps-site:focus-visible {
+  box-shadow: 0 0 0 2px var(--l-accent);
+}
+.lc-apps-site > .lc-apps-spin {
+  border-color: #8a8a92 #8a8a92 #8a8a92 transparent;
 }
 .lc-apps-p {
   margin: 0;
   font-size: var(--lc-t-ui);
   line-height: 20px;
   color: var(--l-ink-2);
-}
-.lc-apps-wait {
-  gap: 12px;
-  min-height: 46px;
-  margin: 0;
-}
-.lc-apps-wait > span:first-child {
-  flex: none;
 }
 /* The field stays while the list under it scrolls. */
 .lc-apps-l {
@@ -109,6 +406,39 @@
   box-shadow:
     var(--lc-card-ring),
     0 0 0 2px var(--l-accent);
+}
+/* A bot asks for an app: its logo, what it is and how long it takes, and the two answers on the same line. */
+.lc-app-offer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  margin: 0;
+  width: 440px;
+  max-width: 100%;
+  padding: 11px 14px;
+  border-radius: var(--lc-r-box);
+}
+.lc-app-o {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lc-app-o > .lc-app-logo {
+  color: var(--l-ink);
+}
+.lc-app-o h3 {
+  margin: 0;
+  font-size: var(--lc-t-read);
+  font-weight: 500;
+  line-height: 19px;
+  color: var(--l-ink);
+}
+.lc-app-o small {
+  line-height: 17px;
+}
+.lc-app-offer .lc-app-why {
+  margin: 0;
 }
 /* As far from what was said over it as the chat's other cards are. */
 .lc-onebot .lc-blk:has(> :is(.lc-app-card, .lc-app-done)):not(:first-child) {

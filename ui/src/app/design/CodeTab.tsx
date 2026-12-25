@@ -70,7 +70,7 @@ export function CodeTab() {
     <div className="ld-body ld-code-tab">
       {/* The layer as a file's strip, as Files shows a file: its name, then how it is said (Files' Preview / Source place), and what it is in the note's tooltip. */}
       <PaneFile path={node.name}>
-        <Pop label="Say it as" menu align="end" width={200} triggerClass={PANE_PICK} trigger={<>{WAYS.find((w) => w.value === way)!.label}<I.chevD size={12} /></>}>
+        <Pop label="Say it as" menu align="end" triggerClass={PANE_PICK} trigger={<>{WAYS.find((w) => w.value === way)!.label}<I.chevD size={12} /></>}>
           {(close) => (
             <>
               {WAYS.map((w) => (

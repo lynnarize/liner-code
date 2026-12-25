@@ -680,7 +680,7 @@ test("A model list saved from before OpenCode's was asked of a loaded server is 
     for (let i = 0; i < 200 && !kimi()?.efforts; i++) await new Promise((r) => setTimeout(r, 100));
     assert.deepEqual(ids(kimi()), ["max"]);
     assert.equal(runtime.providerInfo.find((p) => p.id === "opencode")?.supports.effort, true);
-    assert.equal((JSON.parse(readFileSync(join(home, "models.json"), "utf8")) as { opencode: { way?: number } }).opencode.way, 2, "kept as asked the new way, so not asked again for its half day");
+    assert.equal((JSON.parse(readFileSync(join(home, "models.json"), "utf8")) as { opencode: { way?: number } }).opencode.way, 3, "kept as asked the new way, so not asked again for its half day");
   } finally {
     api.updates.stop();
     await runtime.shutdown();

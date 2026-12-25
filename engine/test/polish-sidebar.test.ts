@@ -16,7 +16,7 @@ import { markStateOf, statusKind } from "../../ui/src/app/session-state.ts";
 import { heldOrder } from "../../ui/src/app/side-folders.ts";
 import { NO_WORD, PLAN_NO_WORD, YES_WORD } from "../../ui/src/app/ask-words.ts";
 import { cardAskOf } from "../../ui/src/app/card-live-logic.ts";
-import { EDGE, placeMenu } from "../../ui/src/app/menu-place.ts";
+import { placeMenu, POP_W } from "../../ui/src/app/menu-place.ts";
 import { TITLE_MAX, titledBy, titleForAgents, titleFrom } from "../src/memory.ts";
 import { providers, Runtime } from "../src/runtime.ts";
 import type { OpenOptions, Provider, TurnSink } from "../src/providers/types.ts";
@@ -115,10 +115,10 @@ test("While the pointer is on the list, or just after you act on a row, what is 
   // Every order the list draws goes through the hold: a folder's rows, the folders, groups, Pinned and the status list.
   assert.match(side, /const here = hold\(/);
   assert.match(side, /shown: hold\(order, \(f\) => f\.id, "folders"\)/);
-  assert.match(side, /const flat = useMemo\(\(\) => hold\(flatOrder\(list, now\), \(t\) => t\.id, "rows"\)/);
+  assert.match(side, /const flat = useMemo\(\(\) => hold\(groupBy === "none" \? plainOrder\(list, now\) : flatOrder\(list, now\), \(t\) => t\.id, "rows"\)/);
   assert.match(side, /const pinnedList = useMemo\(\(\) => hold\(/);
-  // Sort by's side list says the order it draws: Needs you first, ticked under the time order, and it can be turned off (the menus stay open).
-  assert.match(side, /<Row title="Needs you first" keepIcon on=\{first\} onPick=\{\(\) => setNeedsFirst\(first \? "off" : "on"\)\} \/>/);
+  // Sort by's side list says the order it draws: Needs you first, a switch under the time order (the menus stay open).
+  assert.match(side, /<Row title="Needs you first" sw=\{first\} onPick=\{\(\) => setNeedsFirst\(first \? "off" : "on"\)\} \/>/);
   assert.match(side, /const rank = \(t: Thread\) => \(!first \? 0 : needs\(t\) \? 0 : works\(t\) \? 1 : 2\);/);
 });
 
@@ -144,19 +144,20 @@ test("An ask is answered in the chat's words everywhere: Allow for a command as 
 
 /* ---------- SHELL-06: status headings ---------- */
 
-test("Grouped by status, the list draws its headings over their rows, Needs you, Working and Done, as a project's name is drawn and with no counts", () => {
+test("Grouped by status, the list draws its headings over their rows, Needs you, Working and Done, small and grey as the list's own heading, a step heavier, and with no counts", () => {
   assert.match(side, /\{ kind: "needs", name: "Needs you" \},\s*\{ kind: "working", name: "Working" \},\s*\{ kind: "done", name: "Done" \},/);
   assert.match(side, /const kind = \(t: Thread\) => \(held && shown\.current\.bands\.get\(t\.id\)\) \|\| statusKind\(t, now\);/);
   assert.match(side, /<h3 className="lc-sb-bh">\{b\.name\}<\/h3>/);
-  // One kind of label over rows since the rail (2026-12-22): a status's as a group's or a project's.
+  // A project's name is in its colour; a status is no project, so it is drawn as the heading over them all.
   const head = block(".lc-sb-bh");
-  for (const p of ["font-size", "font-weight"]) assert.equal(value(head, p), value(block(".lc-sb-fd-n"), p), `a heading's ${p} isn't a project's`);
-  assert.equal(value(head, "color"), value(block(".lc-sb-fd-b"), "color"));
+  for (const p of ["font-size", "color"]) assert.equal(value(head, p), value(block(".lc-sb-vw"), p), `a status's ${p} isn't the heading's`);
+  assert.equal(value(head, "font-weight"), "500");
+  assert.equal(value(head, "padding"), "0 8px 0 var(--lc-sb-x)");
 });
 
 /* ---------- SHELL-10: ⌘K ---------- */
 
-test("⌘K opened with nothing typed lists five recent sessions above the actions, each drawn with the sign its row in the list ends with", () => {
+test("⌘K opened with nothing typed lists five recent sessions above the actions, each drawn with the sign its row in the list has", () => {
   // Since 2026-12-23 the rows are Search.tsx's: the newest first, never the one on screen, then what there is to do.
   const search = src("Search.tsx");
   assert.match(search, /const RECENT = 5;/);
@@ -167,26 +168,23 @@ test("⌘K opened with nothing typed lists five recent sessions above the action
   assert.match(search, /icon: \(\) => <SessionMark t=\{t\} \/>/);
   // One part draws both, so one session never reads two ways (SideList.tsx SideSign, since the rail, 2026-12-22).
   assert.match(src("SideList.tsx"), /export function SessionMark[\s\S]*?return <SideSign state=\{mark\} ready=\{\(t\.toReview \?\? 0\) > 0\}/);
-  assert.match(side, /<SideSign state=\{appAsk \? "needs" : mark\} ready=\{\(t\.toReview \?\? 0\) > 0\}/);
+  assert.match(side, /<SideSign state=\{line\.sign\} label=\{line\.sign === mark \? markLabelOf\(t, mark\) : undefined\} size=\{14\} \/>/);
 });
 
 /* ---------- SHELL-11, 18, 26: the menus' rows ---------- */
 
-test("The list's menus say what each row does, a folder's menu holds only what its buttons don't, and every row of a menu with icons keeps the icon column", () => {
-  assert.match(side, /<PanelHead>Project mark<\/PanelHead>/);
-  for (const r of ["Initials", "Folder", "None"]) assert.ok(side.includes(`<Row title="${r}" keepIcon`), `no ${r}`);
+test("The list's menus say what each row does, and a folder's menu starts a session in it or settles it", () => {
   assert.doesNotMatch(side, /<PanelHead>Folder icon<\/PanelHead>|title="No icon"|title="Session line"/);
-  // A folder's ··· has Settle the project; the + and the label itself start a chat and fold it.
+  // As the board has it (2026-12-25): New session here, for a project with a folder to start one in, then Settle the project; the label itself folds.
   const proj = side.slice(side.indexOf("<ContextMenu at={projMenu}"), side.indexOf("</ContextMenu>", side.indexOf("<ContextMenu at={projMenu}")));
   assert.match(proj, /<Row title="Settle the project"/);
-  assert.doesNotMatch(proj, /New chat here|Fold its sessions|Show its sessions/);
-  // The view menu: Active sessions has its list icon, and the words follow one pattern (Active …, Archived).
-  assert.match(side, /<Row title="Active sessions" icon=\{<I\.list size=\{16\} \/>\} keepIcon/);
-  assert.match(side, /<Row title="Archived" icon=\{<I\.box size=\{16\} \/>\}/);
-  // A row with no icon in a menu that has any keeps the empty slot, in the list's menus and the sidebar's other menus alike.
-  assert.equal(value(block(".lc-sl-menu:has(.lc-row-tick:not(:empty)) .lc-row[data-bare]::before"), "width"), "14px");
-  assert.equal(value(block(".lc-sb-menu:not(.lc-sl-menu):has(.lc-row-tick) > .lc-row[data-bare]"), "grid-template-columns"), "14px minmax(0, 1fr) auto");
-  assert.match(side, /label="Snooze until" width=\{250\}>\s*\{\(\) => \(\s*\/\/[^\n]*\n\s*<div className="lc-sb-menu">/);
+  assert.match(proj, /projMenu\.id && projMenu\.id !== DESIGNS && <Row title="New session here"/);
+  assert.doesNotMatch(proj, /Fold its sessions|Show its sessions/);
+  // The view menu's four are words alone, following one pattern (Active …, Archived).
+  for (const r of ["Active sessions", "Settled", "Snoozed", "Archived"]) assert.match(side, new RegExp(`<Row title="${r}" (?:on|end)=`));
+  // The list's menus are the one pop-up: no sheet gives their rows, corner or inset a shape of their own.
+  assert.doesNotMatch(css, /\.lc-sl-menu/);
+  assert.match(side, /label="Snooze until">\s*\{\(\) => \(\s*\/\/[^\n]*\n\s*<div className="lc-sb-menu">/);
 });
 
 /* ---------- SHELL-27, 28, 41: the menus' and buttons' shapes ---------- */
@@ -236,18 +234,18 @@ test("A session's name keeps 120 characters of its first message, and one saved 
 
 /* ---------- SHELL-38, 40; FACES-30, 31 ---------- */
 
-test("A list draws no rule, a row's menu hangs right-aligned under its ··· inside the list, and Security's foot rows are drawn as its pages are", () => {
+test("A list draws no rule, a row's menu hangs right-aligned under its ···, and Security's foot rows are drawn as its pages are", () => {
   // The foot and its hairline went with the rail (2026-12-22): space alone parts what is in a list.
   assert.doesNotMatch(block(".lc-sb-places"), /border-bottom/);
   assert.doesNotMatch(block(".lc-sb"), /border-(?:top|bottom)|box-shadow/);
-  // The ··· at x 218 to 242 in a sidebar from 0: the menu fits between the sidebar's inset and the ···'s right edge.
-  assert.match(side, /const menuWidth = \(most: number, under: Box\) => \{\s*const left = Math\.max\(MENU_EDGE, \(nav\.current\?\.getBoundingClientRect\(\)\.left \?\? 0\) \+ 8\);\s*return Math\.max\(160, Math\.min\(most, Math\.floor\(under\.right - left\)\)\);/);
-  assert.match(side, /menuAt: \(t, x, y, under, row\) => setMenu\(\{ t, x, y, under, row, w: under \? menuWidth\(ROW_MENU_W, under\) : undefined \}\)/);
-  const under = { left: 218, top: 200, right: 242, bottom: 224 };
-  const w = Math.max(160, Math.min(250, Math.floor(under.right - Math.max(EDGE, 0 + 8))));
-  const at = placeMenu({ at: { x: under.right, y: under.bottom }, under, row: { left: 8, top: 190, right: 248, bottom: 230 }, w, h: 300, vw: 1440, vh: 900 });
+  // The ··· at x 268 to 292, in a list 52 from the window's edge: the menu is the one width every pop-up has (2026-12-25), and still fits the list.
+  assert.match(side, /menuAt: \(t, x, y, under, row\) => setMenu\(\{ t, x, y, under, row \}\)/);
+  assert.doesNotMatch(side, /menuWidth|ROW_MENU_W/);
+  const under = { left: 268, top: 200, right: 292, bottom: 224 };
+  const w = POP_W;
+  const at = placeMenu({ at: { x: under.right, y: under.bottom }, under, row: { left: 60, top: 190, right: 296, bottom: 242 }, w, h: 300, vw: 1440, vh: 900 });
   assert.equal(at.left + w, under.right, "the menu isn't right-aligned to its ···");
-  assert.ok(at.left >= EDGE && at.left + w <= 256, "the menu runs past the sidebar");
+  assert.ok(at.left >= 52 && at.left + w <= 304, "the menu runs past the list");
   const frow = block(".lc-sb-frow");
   assert.equal(value(frow, "font-size"), "var(--lc-t-ui)");
   for (const p of ["gap", "padding", "height"]) assert.equal(value(frow, p), value(block(".lc-sb-place"), p), `a foot row's ${p} isn't a page's`);

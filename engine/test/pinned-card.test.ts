@@ -16,7 +16,7 @@ test("The session details card floats from the session's ··· menu, one choice
   // The menu's first row since the redesign (2026-12-22; it was the first of three toggles), ticked while the card is on.
   const menu = read("SessionTop.tsx");
   assert.match(menu, /<Row title="Session details" [^\n]*on=\{details\.on\} onPick=\{\(\) => \(close\(\), details\.onToggle\(\)\)\} \/>\s*<Row title="Terminal"/, "the menu's first row isn't the details card's");
-  assert.match(read("Session.tsx"), /<SessionMore details=\{\{ on: detailsOn, onToggle: toggleDetails \}\}/);
+  assert.match(read("Session.tsx"), /<SessionMore thread=\{thread\} details=\{\{ on: detailsOn, onToggle: toggleDetails \}\}/);
   const session = read("Session.tsx");
   assert.match(session, /const sessionOpen = useSessionPinned\(\);/, "the card's state isn't the shared choice (pinned.ts)");
   assert.match(session, /<aside className="lc-pin"[\s\S]*?\{cardLife\.mounted && project && \([\s\S]*?<DetailsCard[\s\S]*?<\/aside>/, "the card isn't in the column under the top row");
@@ -56,22 +56,22 @@ test("The details card floats as every pop-up does: the float fill, the one floa
   assert.match(rule(css, ".lc-pin"), /overflow: visible;/, "the column clips the card's corner and shadow");
 });
 
-test("The details card is as lean as a menu: 30px rows at 13 regular on the menu row's corner, a card with a 16px corner 4 in, and no money anywhere in it", () => {
-  // The owner, 2026-11-27: make it leaner. It was 34px rows at 13.5/500 on a 16px corner, 6 in.
+test("The details card is drawn as a menu: 32px rows at 14 regular on the menu row's corner, a card with the menu's corner 5 in, and no money anywhere in it", () => {
+  // The owner, 2026-11-27: make it leaner. It was 34px rows at 13.5/500 on a 16px corner, 6 in. Since 2026-12-25 its sizes are every pop-up's.
   const css = read("app.css");
   const box = rule(css, ".lc-dcard");
   assert.match(box, /border-radius: var\(--lc-r-menu\);/);
-  assert.match(box, /padding: 4px;/);
+  assert.match(box, /padding: 5px;/);
   assert.match(box, /--lc-stroke: var\(--lc-menu-stroke\);/, "the card's icons are not drawn lighter, as a menu's");
-  assert.match(rule(css, ".lc-dr"), /height: 30px;/);
+  assert.match(rule(css, ".lc-dr"), /height: 32px;/);
   const main = rule(css, ".lc-dr-main");
-  assert.match(main, /height: 30px;/);
-  // A row is 8 where it stands alone; in the card, 4 in from its 16, it takes a menu row's 12 as a menu's rows do (One card).
+  assert.match(main, /height: 32px;/);
+  // A row is 8 where it stands alone, and a menu row's 8 in the card.
   assert.match(main, /border-radius: var\(--lc-r-row\);/);
   assert.match(rule(css, ".lc-dcard :is(.lc-dr-main, .lc-da-main, .lc-dc-ctx)"), /border-radius: var\(--lc-r-menu-row\);/, "a lit row pokes out of the card's corner");
-  assert.match(main, /font-size: 13px;\s*font-weight: 400;/, "a row's words are heavier than a menu row's");
-  assert.match(rule(css, ".lc-dr-main > svg"), /width: 14px;\s*height: 14px;\s*color: var\(--lc-icon\);/, "a row's icon isn't 14 in the muted grey");
-  assert.match(rule(css, ".lc-dr-sep"), /height: 0\.5px;\s*margin: 4px -4px;/, "a rule doesn't run edge to edge of the card's 4px");
+  assert.match(main, /font-size: 14px;\s*font-weight: 400;/, "a row's words are heavier than a menu row's");
+  assert.match(rule(css, ".lc-dr-main > svg"), /width: 16px;\s*height: 16px;\s*color: var\(--lc-icon\);/, "a row's icon isn't 16 in the muted grey");
+  assert.match(rule(css, ".lc-dr-sep"), /height: 1px;\s*margin: 6px 8px;/, "a rule isn't a menu's");
   const env = read("Env.tsx");
   const card = env.slice(env.indexOf("export function DetailsCard("));
   assert.doesNotMatch(card, /money\(|costUsd|\$\{?\s*[\d.]|"\$/, "the details card says what the session costs");

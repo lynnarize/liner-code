@@ -2091,21 +2091,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.lc-subsel {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 46%;
-  height: 28px;
-  padding: 0 9px 0 11px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--lc-plate);
-  box-shadow: none;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--l-ink);
-}
 
 /* Usage: the month against a budget. */
 .lc-budget {
@@ -2182,11 +2167,6 @@
   width: 100px;
   height: 30px;
 }
-.lc-rules {
-  display: grid;
-  gap: 8px;
-  padding: 6px;
-}
 /* Never taller than a third of a short window, so the editor fits over or under its button and its words scroll inside. */
 .lc-rules-t {
   height: min(260px, 32vh);
@@ -2194,20 +2174,6 @@
   resize: vertical;
   font-size: 13px;
   line-height: 19px;
-}
-.lc-rules-n {
-  margin: 0 2px;
-  font-size: 12px;
-  line-height: 1.45;
-}
-.lc-rules-f {
-  display: flex;
-  justify-content: flex-end;
-}
-.lc-st-setup {
-  width: 220px;
-  height: 30px;
-  font-size: 12px;
 }
 
 /* Long sessions: turns well above the fold skip layout and paint until you scroll near them.
@@ -2427,64 +2393,6 @@ html[data-motion="full"] .lc-blk[data-spot] {
   font-size: 12px;
 }
 
-/* The composer's / and $ menus. */
-.lc-mention {
-  max-height: min(420px, 60vh);
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-.lc-mention[aria-label="Skills"] {
-  width: min(580px, 100%);
-}
-/*
-  The commands: across the whole box, about nine rows before it scrolls, each its icon, its name
-  in ink and what it does in grey on the same line, at the same size, 8 apart.
-*/
-.lc-mention[aria-label="Commands"] {
-  right: 0;
-  width: auto;
-  max-height: min(260px, 50vh);
-}
-.lc-mention-row[data-kind="/"] .lc-mention-n {
-  max-width: 40%;
-  color: var(--l-ink);
-}
-.lc-mention-row[data-kind="/"] .lc-mention-n + .lc-mention-d {
-  margin-left: -2px;
-  font-size: 13px;
-}
-/* A design skill's tag (Load for this design) at the row's end, also when it has no note to fill the room. */
-.lc-mention-row[data-kind="/"] .lc-mp-def {
-  margin-left: auto;
-}
-.lc-mention-row {
-  flex: none;
-  min-width: 0;
-}
-.lc-mention-n {
-  flex: none;
-  max-width: 48%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* A file has no note beside it: its path takes the row, at the menu rows' 13px. */
-.lc-mention-row[data-kind="@"] .lc-mention-n {
-  flex: 1;
-  min-width: 0;
-  max-width: none;
-  font-size: 13px;
-}
-.lc-mention-d {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  font-size: 12px;
-  color: var(--l-ink-3);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* A goal the agent works toward across turns. */
 .lc-goal {
   display: flex;
@@ -2600,12 +2508,6 @@ html[data-motion="full"] .lc-blk[data-spot] {
   line-height: 18px;
 }
 
-/* Settings: a project's scripts. */
-.lc-scripts {
-  display: grid;
-  gap: 6px;
-  width: 100%;
-}
 .lc-script {
   display: grid;
   grid-template-columns: minmax(90px, 0.6fr) minmax(0, 1.4fr) auto auto auto;
@@ -2616,144 +2518,43 @@ html[data-motion="full"] .lc-blk[data-spot] {
   height: 32px;
   font-size: 13px;
 }
-.lc-script-wt {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  color: var(--l-ink-3);
-  white-space: nowrap;
-}
-.lc-script-add {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.lc-st-input.lc-st-wide {
-  min-width: 240px;
-}
-/* The words fill the widened box, and a path longer than it ends in "…" rather than a hard cut. */
-.lc-st-input.lc-st-wide input {
-  flex: 1;
-  width: 100%;
-  min-width: 0;
-  text-overflow: ellipsis;
-}
 
-/* Committing, with a written message. Its button is the frame's ink one, last in Changes' foot (Pane.tsx PaneFoot). */
-/* The commit form, as the session tray opens it: who wrote the message, the files with a tick
-   each, the message in a well, Write it again and Commit and push. */
-.lc-commit {
-  display: grid;
-  gap: 12px;
-  padding: 8px;
-}
-.lc-commit-h {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 12px;
-}
-.lc-commit-h b {
-  font-size: 14px;
-  font-weight: 600;
-}
-.lc-commit-files {
-  display: grid;
-  max-height: 168px;
-  overflow: auto;
-}
-.lc-commit-file {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  min-height: 28px;
-  font-size: 12px;
-  cursor: pointer;
-}
-.lc-commit-file .lc-mono {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--l-ink-2);
-}
-.lc-input.lc-commit-m {
-  box-sizing: border-box;
-  width: 100%;
-  field-sizing: content;
-  min-height: 110px;
-  max-height: 240px;
-  padding: 10px 12px;
-  border-radius: var(--lc-r-field);
-  background: var(--lc-well);
-  box-shadow: none;
-  resize: none;
-  font-family: var(--l-font-mono);
-  font-size: 12px;
-  line-height: 18px;
-}
-/* While the message is written: the well it lands in, with lines drawing in one after another
-   as if typed, then fading to start again. Same size as the field, so nothing jumps. */
-.lc-commit-wait {
-  display: grid;
-  align-content: start;
-  gap: 9px;
-  box-sizing: border-box;
-  min-height: 110px;
-  padding: 14px 12px;
-  border-radius: var(--lc-r-card);
-  background: var(--lc-well);
-}
-/* The message's lines while it's written stand still, faint: the mark beside "Writing the message" is what moves. */
-.lc-commit-wait > i {
+/* The commit form (Commit.tsx), a pop-up like every other: its own part is the message, a field on the wash that grows with its words and then
+   scrolls, and stands there at the same size while the message is written. */
+.lc-commit-m {
   display: block;
-  height: 8px;
-  border-radius: 4px;
-  background: color-mix(in oklab, var(--l-ink) 14%, transparent);
-  transform-origin: left;
+  box-sizing: border-box;
+  width: calc(100% - 8px);
+  field-sizing: content;
+  min-height: 58px;
+  max-height: 180px;
+  margin: 2px 4px 5px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--lc-r-field);
+  outline: none;
+  background: var(--l-wash-2);
+  color: var(--l-ink);
+  font: inherit;
+  resize: none;
 }
-.lc-commit-wait > i:nth-child(1) {
-  width: 62%;
-}
-.lc-commit-wait > i:nth-child(2) {
-  width: 0;
-  margin-bottom: 4px;
-}
-.lc-commit-wait > i:nth-child(3) {
-  width: 88%;
-}
-.lc-commit-wait > i:nth-child(4) {
-  width: 74%;
-}
-.lc-commit-wait > i:nth-child(5) {
-  width: 40%;
-}
-.lc-commit-wait > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  margin-top: 6px;
-  font-size: 12px;
+.lc-commit-m::placeholder {
   color: var(--l-ink-3);
 }
-.lc-commit-f {
+.lc-commit-m:focus-visible {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--l-accent) 70%, transparent);
+}
+.lc-commit-m[data-wait] {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  color: var(--l-ink-3);
+  font-size: 13px;
 }
 
 /* Settings, Models: other accounts, agents you added, model ids you added. The forms fold to one column when the paper is narrow. */
 .lc-st-scroll {
   container-type: inline-size;
-}
-.lc-st-none {
-  margin: 0;
-  padding: 16px 0;
-  font-size: 13px;
 }
 .lc-st-form {
   display: grid;
@@ -2830,95 +2631,6 @@ html[data-motion="full"] .lc-blk[data-spot] {
   }
 }
 
-/* The ACP registry, in a popover. */
-.lc-reg {
-  display: grid;
-  gap: 6px;
-  padding: 4px;
-}
-.lc-reg-find {
-  margin: 0;
-}
-.lc-reg-list {
-  display: grid;
-  align-content: start;
-  max-height: min(340px, 38vh);
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-.lc-reg-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 6px 8px 8px;
-  border-radius: var(--lc-r-row);
-}
-.lc-reg-row + .lc-reg-row {
-  box-shadow: 0 -1px 0 var(--l-line);
-}
-.lc-reg-row[data-off] .lc-reg-t b {
-  color: var(--l-ink-3);
-}
-.lc-reg-t {
-  display: grid;
-  flex: 1;
-  gap: 2px;
-  min-width: 0;
-}
-.lc-reg-t b {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--l-ink);
-}
-.lc-reg-t b .lc-quiet {
-  font-size: 12px;
-  font-weight: 400;
-}
-.lc-reg-t small {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--l-ink-3);
-}
-.lc-reg-tag {
-  flex: none;
-  font-size: 12px;
-}
-.lc-reg-none {
-  margin: 0;
-  padding: 20px 8px;
-  font-size: 13px;
-  text-align: center;
-}
-.lc-reg-h {
-  display: grid;
-  gap: 2px;
-  padding: 4px 4px 6px;
-}
-.lc-reg-h b {
-  font-size: 13px;
-  font-weight: 600;
-}
-.lc-reg-h .lc-quiet {
-  font-size: 12px;
-}
-.lc-reg-own {
-  grid-template-columns: minmax(0, 1fr);
-  padding: 0 4px 4px;
-}
-.lc-reg .lc-st-form-f {
-  padding: 0 4px 2px;
-}
-.lc-reg-f {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding-top: 6px;
-  box-shadow: 0 -1px 0 var(--l-line);
-}
 
 
 /* The Browser while an agent uses it: a quiet pill at the top, led by the working mark. */
@@ -3389,24 +3101,6 @@ html[data-motion="full"] .lc-blk[data-spot] {
   color: var(--l-ink-2);
 }
 /* The head's picker: its find line, then this session's and the others, each "#N" grey before its title. */
-.lc-pr-pick {
-  display: grid;
-}
-.lc-pr-find {
-  height: 28px;
-  margin: 0 4px 2px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--lc-r-tag);
-  outline: none;
-  background: none;
-  font: inherit;
-  font-size: 13px;
-  color: var(--l-ink);
-}
-.lc-pr-find::placeholder {
-  color: var(--l-ink-4);
-}
 .lc-pr-num {
   font-family: var(--l-font-mono);
   font-size: var(--lc-t-meta);
@@ -3919,35 +3613,6 @@ html[data-motion="full"] .lc-blk[data-spot] {
 /* It is the first part of the message box's card (board One card, 2026-12-14): nothing else in the session waits on you
    more. It has no fill, edge or corner of its own: the card round it takes the amber-tinted edge while it waits (red when
    it can't be undone, app.css .lc-tray), and the rule parts it from the field under it. */
-/* A grant in "What this session no longer asks about" (Ask.tsx GrantRow): only its word at the end takes it back, so the row itself is still. */
-.lc-row.lc-dask-rule {
-  cursor: default;
-}
-@media (hover: hover) {
-  .lc-row.lc-dask-rule:hover:not([data-danger]):not(:disabled) {
-    background: none;
-  }
-}
-.lc-dask-forget {
-  height: 22px;
-  margin-right: -4px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: var(--lc-r-tag);
-  background: none;
-  font: inherit;
-  color: var(--l-ink-2);
-  cursor: pointer;
-}
-.lc-dask-forget:focus-visible {
-  background: var(--l-wash-2);
-}
-@media (hover: hover) {
-  .lc-dask-forget:hover {
-    background: var(--l-wash-2);
-    color: var(--l-ink);
-  }
-}
 .lc-dask {
   position: relative;
   display: flex;

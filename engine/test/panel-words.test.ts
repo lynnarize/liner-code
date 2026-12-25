@@ -8,9 +8,9 @@ import { linesSaid, moreFilesSaid, viewedSaid } from "../../ui/src/app/review-wo
 import { elsewhere, runningNote, serverValue } from "../../ui/src/app/browser-list.ts";
 
 test("Changes' foot says how many files are viewed in words, one file as one", () => {
-  assert.equal(viewedSaid(1, 2), "1 of 2 files viewed");
-  assert.equal(viewedSaid(0, 1), "0 of 1 file viewed");
-  assert.equal(viewedSaid(3, 2), "2 of 2 files viewed", "marks kept for files no longer shown count past the total");
+  assert.equal(viewedSaid(1, 2), "1 of 2 viewed");
+  assert.equal(viewedSaid(0, 1), "0 of 1 viewed");
+  assert.equal(viewedSaid(3, 2), "2 of 2 viewed", "marks kept for files no longer shown count past the total");
 });
 
 test("The files menu's foot line says where the files not sent are", () => {

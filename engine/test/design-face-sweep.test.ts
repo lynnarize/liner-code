@@ -58,10 +58,10 @@ test("A design's row menu has Stop it while its session works, Rename with F2, a
 test("The live picker says what the Browser's server list says, with the ink button last", () => {
   const live = app("design/Live.tsx");
   const picker = span(live, "function Picker(", "\n}\n");
-  assert.match(picker, /<PanelHead end=[^>]*>Dev servers<\/PanelHead>/, "the picker does not head its servers as the Browser does");
+  // Where the servers come from is in the group's tooltip, as the Browser's list has it (2026-12-25).
+  assert.match(picker, /<PanelHead end=[^\n]* tip="Servers come from \.claude\/launch\.json">\s*Dev servers\s*<\/PanelHead>/, "the picker does not head its servers as the Browser does");
   assert.match(picker, /"Not running"/, "a stopped server is not said as the Browser says it");
   assert.doesNotMatch(picker, /"stopped"|"starting" :/, "the picker keeps its own words for a server");
-  assert.match(picker, /<MenuFoot>Servers come from \.claude\/launch\.json<\/MenuFoot>/, "the grey foot line saying where servers come from is gone");
   // In every ask before a launch.json command runs, Not now comes first and Run it, the ink one, last.
   for (const ask of live.split("Not now</PaneButton>").slice(1)) assert.match(ask.slice(0, 300), /^\s*<PaneButton ink[\s\S]{0,160}?>\s*Run it\s*<\/PaneButton>/, "Run it is not the last button of its ask");
   assert.doesNotMatch(live, /Running" : "Stopped"/, "the server's menu says Stopped where the Browser says Not running");

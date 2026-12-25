@@ -52,9 +52,11 @@ test("A no-project folder listed as Scratch before takes the new name the next t
   assert.equal(store.projects.find((x) => x.id === first.id)?.name, "No project");
 });
 
-test("Home's project menu offers No project, and not while you are in it, even from a project of yours named Scratch", () => {
+test("Home's project menu offers No project, ticked while you are in it, even from a project of yours named Scratch", () => {
   // The store renames only the old no-project folder (store.ts): a project of yours called Scratch is another project.
   const home = readFileSync(new URL("../../ui/src/app/Home.tsx", import.meta.url), "utf8");
-  assert.match(home, /project\.name !== NO_PROJECT_SAID \? \[\{ title: NO_PROJECT_SAID,/);
+  assert.match(home, /const inOne = project\.name !== NO_PROJECT_SAID;/);
+  // A row of the menu like a project's, so where you are is always ticked in it (2026-12-25); picked again it does nothing.
+  assert.match(home, /none=\{only \|\| !onScratch \? undefined : \{ title: NO_PROJECT_SAID, on: !inOne, onPick: \(\) => \(close\(\), inOne && onScratch\(\)\) \}\}/);
   assert.doesNotMatch(home, /A scratch folder/);
 });

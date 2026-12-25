@@ -47,9 +47,86 @@ test("The card that asks shows what the engine keeps to send, and the bot's own 
 });
 
 test("A card about an app that waits has no edge of its own: its buttons say that it waits", () => {
-  const css = ui("bots/apps/apps.css");
-  assert.doesNotMatch(css, /--l-warn|amber|border(-color|-left)?:/);
+  const css = ui("bots/apps/apps.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  const cards = [...css.matchAll(/([^{}]*\.lc-app-(?:card|offer)[^{}]*)\{([^{}]*)\}/g)].map((m) => m[2]).join("");
+  assert.doesNotMatch(cards, /--l-warn|border(-color|-left)?:/);
   assert.match(css, /\.lc-app-card:focus-visible/);
+  // The one amber there is stands in words, on the button at the foot of the bots and in its list, and edges nothing.
+  assert.deepEqual([...css.matchAll(/([a-z-]+): var\(--l-warn[a-z-]*\)/g)].map((m) => m[1]), ["color"]);
+});
+
+/* ---------- A sign-in page in the pop-up ---------- */
+
+test("A sign-in page shows in the app's own window alone: not in a page of a browser, and never for a server's page", () => {
+  const bridge = ui("bridge.ts");
+  assert.match(bridge, /can: \(\) => Boolean\(shell\(\)\?\.onSignIn\) && !PLACE,/);
+  assert.match(bridge, /comeForward\(\) \{\s*if \(shell\(\) && !PLACE\)/);
+  const pop = ui("bots/apps/Connect.tsx");
+  assert.match(pop, /const inside = bridge\.signIn\.can\(\);/);
+  assert.match(pop, /const here = inside && !viaGoogle\(a\.slug\);/, "Google's never is, wherever it could");
+  assert.match(pop, /if \(!here\) \(setOpened\(true\), bridge\.openExternal\(url\)\);/);
+});
+
+test("Its address stands over the page, whole, outside of what gives way in a low window, and the page is let go the moment the pop-up starts to close", () => {
+  const frame = ui("bots/apps/SignInFrame.tsx");
+  assert.ok(frame.indexOf('className="lc-apps-addr"') < frame.indexOf('className="lc-apps-site"'));
+  assert.match(frame, /dialog\?\.hasAttribute\("data-closing"\) \? null : at\(\)/);
+  assert.match(frame, /return \(\) => \{\s*over = true;[\s\S]*?bridge\.signIn\.close\(\);\s*\};/, "gone from the page, it is closed in the shell");
+  // A page nobody can be named for has neither a name nor a lock.
+  assert.match(frame, /\{nameless \? \(\s*<I\.alert size=\{14\} \/>/);
+  assert.match(frame, /\{host \|\| \(nameless \? "No address" : ends \?/);
+  assert.match(frame, /const host = s\?\.left \? "" : \(s\?\.host \?\? ""\);/, "as the shell says it, with nothing kept from before");
+  const css = ui("bots/apps/apps.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  const rule = (sel: string) => part(css, `${sel} {`, "}");
+  assert.match(rule(".lc-apps-host"), /overflow-wrap: anywhere/);
+  assert.doesNotMatch(rule(".lc-apps-host"), /ellipsis|nowrap|overflow: hidden/, "the end of a long name is the part that says whose it is");
+  assert.match(rule(".lc-apps-addr"), /flex: none/);
+  assert.match(rule(".lc-apps-in .lc-dlg-body"), /overflow: hidden/, "nothing scrolls under what the shell draws");
+  assert.match(rule(".lc-apps-site"), /min-height: 0/);
+});
+
+test("No address is ever in the state of the pop-up or drawn by it, and what the shell tells of the page is its host alone", () => {
+  const pop = ui("bots/apps/Connect.tsx");
+  assert.match(pop, /const page = useRef<\{ of: string; url: string \} \| null>\(null\);/);
+  assert.doesNotMatch(pop, /set[A-Z]\w*\([^)\n]*\burl\b/);
+  assert.doesNotMatch(ui("bots/apps/SignInFrame.tsx"), /set[A-Z]\w*\([^)\n]*\burl\b|\{url|href=/);
+  assert.match(ui("bridge.ts"), /export type SignInState = \{ id: number; host: string; nameless: boolean; loading: boolean; over: boolean; left\?: [^;]+; escape\?: true \};/);
+});
+
+test("Closed while its page shows, nothing is waited for any more; closed while the browser has it, it goes on", () => {
+  const pop = ui("bots/apps/Connect.tsx");
+  assert.match(pop, /mine\.current = at\.here !== undefined \|\| \(why !== null && !opened\);/, "nor for one that got to Google and was never opened there");
+  assert.match(pop, /useEffect\(\(\) => \(\) => void \(mine\.current && rpc\("apps\.cancel", \{\}\)\.catch\(\(\) => \{\}\)\), \[\]\);/);
+  // Every way out of the page takes `here` with it: into the browser, at its end, and when it couldn't be asked for.
+  assert.match(part(pop, "const inBrowser", "const cancel"), /setAt\(\(\{ here: _, \.\.\.a \}\) => a\);/);
+  assert.match(part(pop, "const press", "const fresh"), /setAt\(\(\{ here: _, \.\.\.a \}\) => a\)/);
+});
+
+test("Why something didn't work is taken off the pop-up by what the person does next, never by the step it leads back to", () => {
+  const pop = ui("bots/apps/Connect.tsx");
+  // The order of it all, with the pop-up itself, is tried in desktop/test/signin-page.test.ts.
+  const step = part(pop, "const first = useRef(true);", "}, [step]);");
+  assert.deepEqual(step.match(/.*setError\(null\).*/g)?.map((x) => x.trim()), ['if (step === "who") setError(null);']);
+  assert.match(part(pop, "const press", "const fresh"), /setError\(null\);\s*void what\(\)/, "each press starts clean");
+});
+
+test("An app connected for no bot in particular is used by none until Done says who, with your main bot picked first", () => {
+  const pop = ui("bots/apps/Connect.tsx");
+  assert.match(pop, /if \(!bot && !s\.apps\.find\(\(a\) => a\.slug === was\.slug\)\?\.bots\.length\) setDraft\(main \? \[main\] : \[\]\);/);
+  assert.match(pop, /onCheckedChange=\{\(yes\) => \(draft \? onDraft\(flipBot\(draft, b\.id, yes\)\) : flip\(b\.id, yes\)\)\}/);
+  assert.match(pop, /go\("Done", \(\) => \(draft \? press\(async \(\) => \(await rpc\("apps\.set", \{ slug: at\.app!\.slug, bots: draft \}\), done\(\)\)\) : done\(\)\)\)/);
+});
+
+test("The button stands at the foot of the Bots list, outside of what scrolls, and its list and an app's own rows are the app's one pop-up", () => {
+  const side = part(ui("Sidebar.tsx"), "function BotsPane", "</nav>");
+  assert.ok(side.indexOf("<AppsPill />") > side.indexOf("<BotList "), "under the bots");
+  assert.match(side, /<\/div>\s*<\/div>\s*<div className="lc-bl-foot">\s*<AppsPill \/>/);
+  const pill = ui("bots/apps/AppsPill.tsx");
+  assert.match(pill, /if \(!botsFor\(bots\)\.length\) return null;/, "with no bot there is nobody to use an app");
+  assert.doesNotMatch(pill, /\bwidth=/);
+  assert.match(pill, /<ConfirmRow icon=.* title="Disconnect" sure=/, "taking one out for every bot asks first");
+  // Reading is always done and sending always asks: neither is offered as a choice.
+  assert.match(pill, /\{CHANGES\.map\(\(c\) => \(/);
 });
 
 test("The chat draws what a bot does in apps, and never the calls of its app tools as steps of a turn as well", () => {
@@ -69,10 +146,13 @@ test("Apps are the first group of Tools and keys, and add-ons have another name 
   assert.match(ui("bots/apps/AppsGroup.tsx"), /Mail, calendar, documents and more, with your own accounts\./);
 });
 
-test("Settings has one row for the Composio account, with who uses what and Sign out, and connects and allows nothing itself", () => {
+test("Settings lists the apps for bots with who uses each, opens the same rows and the same pop-up as the list under the bots, and has the account with Sign out", () => {
   const row = ui("bots/apps/ComposioRow.tsx");
   assert.match(row, /rpc\("apps\.signOut", \{\}\)/);
+  // Nothing is asked of the engine here but the sign-out: who uses an app and what it may change are AppsPill's own rows, connecting is Connect's.
   assert.doesNotMatch(row, /apps\.(set|disconnect|connect|key)"|NamedSwitch/);
+  assert.match(row, /<OneApp a=\{a\} close=\{close\} \/>/);
+  assert.match(row, /\{ask && <ConnectApps ask=\{ask\} onClose=\{\(\) => setAsk\(null\)\} \/>\}/);
   assert.match(ui("settings/Connections.tsx"), /anchor="bot-apps"[\s\S]*?<ComposioRow \/>/);
   for (const q of ["composio", "gmail", "google calendar", "slack"]) assert.ok(findHits(q).some((h) => h.parts.some((p) => p.at === "bot-apps")), q);
   assert.deepEqual([placeOf("mcp").at, MOVED.outside.at], ["apps", "apps"], "the part for apps outside keeps its own place");

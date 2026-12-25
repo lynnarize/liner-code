@@ -30,7 +30,7 @@ test("A project's Remove in Settings, which deletes every session in it, can't b
   // same button can delete anything.
   // On the project's own page since Settings › Projects became a list of pages (settings/Projects.tsx).
   const projects = span(app("settings/Projects.tsx"), "function ProjectPage(", "function worktreeRules(");
-  assert.ok(/onClick=\{\(\) => setAsking\(p\)\}>\s*Remove…\s*<\/button>/.test(projects), "the project's Remove doesn't open the ask");
+  assert.ok(/action="Remove…" onAct=\{\(\) => setAsking\(p\)\}/.test(projects), "the project's Remove doesn't open the ask");
   assert.ok(/<ConfirmDialog/.test(projects), "the project's Remove doesn't ask in the small dialog");
   assert.ok(!/if \(sure !== p\.id\) return setSure\(p\.id\)/.test(projects), "the project's Remove still confirms on any second press");
   assert.match(app("system.tsx"), /data-autofocus=\{primary\?\.danger \|\| undefined\}/, "the dialog's safe button doesn't take the keyboard");

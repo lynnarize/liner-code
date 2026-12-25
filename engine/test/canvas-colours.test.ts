@@ -10,6 +10,7 @@ import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import { CANVASES, canvasFor, canvasOf, keptCanvas, setCanvas, type CanvasId, type LookSide } from "../../ui/src/app/canvas.ts";
 import { TINT_C, TINT_HUES, TINT_L } from "../../ui/src/app/project-tint.ts";
+import { findPlaces } from "../../ui/src/app/settings/places.ts";
 
 const src = (file: string) => readFileSync(new URL(`../../ui/src/app/${file}`, import.meta.url), "utf8");
 const bare = (file: string) => src(file).replace(/\/\*[\s\S]*?\*\//g, "");
@@ -135,8 +136,8 @@ test("The words are no harsher than they were on any canvas: the ink is 11 to 12
 
 test("The state words, the blue, the accent's words and a project's name are 4.5:1 or more on every canvas", () => {
   // A project's name takes its tile's hue at a lightness of each look's (app.css, .lc-sb-fd-n).
-  const light = css.match(/\.lc-sb-fd-b\[data-tint\] > \.lc-sb-fd-n \{\s*color: oklch\(from var\(--lc-tile\) ([\d.]+) c h\);/)!;
-  const dark = css.match(/\[data-theme="dark"\] \.lc-sb-fd-b\[data-tint\] > \.lc-sb-fd-n \{\s*color: oklch\(from var\(--lc-tile\) ([\d.]+) ([\d.]+) h\);/)!;
+  const light = css.match(/\n:is\(\.lc-sb-fd-b, [^)]*\)\[data-tint\] > :is\(\.lc-sb-fd-n, [^)]*\) \{\s*color: oklch\(from var\(--lc-tile\) ([\d.]+) c h\);/)!;
+  const dark = css.match(/\[data-theme="dark"\] :is\(\.lc-sb-fd-b, [^)]*\)\[data-tint\] > :is\(\.lc-sb-fd-n, [^)]*\) \{\s*color: oklch\(from var\(--lc-tile\) ([\d.]+) ([\d.]+) h\);/)!;
   assert.ok(TINT_L > 0);
   for (const { side, c, say } of ALL) {
     const { t, of, planes } = read(side, c.id);
@@ -155,6 +156,20 @@ test("A menu's icons are 3:1 or more on it, and the second line of a sidebar row
 });
 
 /* ---------- What stands on what still shows ---------- */
+
+test("A switch that is off is a track and not only a knob: in the dark 3:1 or more on a card and in a menu of every canvas, and its knob on it too", () => {
+  for (const c of CANVASES.dark) {
+    const { of } = read("dark", c.id);
+    for (const plane of ["--lc-card", "--lc-float"]) assert.ok(contrast(of("--lc-sw-off"), of(plane)) >= 3, `${c.name}: the track is ${contrast(of("--lc-sw-off"), of(plane)).toFixed(2)}:1 on ${plane}`);
+    assert.ok(contrast([1, 1, 1, 1], of("--lc-sw-off")) >= 3, `${c.name}: the white knob goes under in its track`);
+  }
+  // Settings, a dialog and a menu draw it with the one colour, at rest and pointed at, and none has a grey of its own.
+  const track = (sel: string) => new RegExp(`${sel.replace(/[.[\]():]/g, "\\$&")} \\{[^}]*?background: ([^;]+);`).exec(css)?.[1];
+  assert.equal(track(".l-scope .l-switch[data-size]"), "var(--lc-sw-off)");
+  assert.equal(track(".lc-row-sw"), "var(--lc-sw-off)");
+  assert.equal(track(".l-scope .l-switch:not([data-on]):not(:disabled):hover"), "color-mix(in oklab, var(--l-ink) 10%, var(--lc-sw-off))");
+  for (const file of ["settings.css", "bots/apps/apps.css", "bots/settings/settings.css"]) for (const [, sel, body] of bare(file).matchAll(/([^{}]*\.l-switch(?!-)[^{}]*)\{([^{}]*)\}/g)) if (!/\[data-on\]/.test(sel.replace(/:not\([^)]*\)/g, ""))) assert.doesNotMatch(body, /background/, `${file}: ${sel.trim()}`);
+});
 
 test("In the dark every step over the sheet is as far from a card as in Dark grey, on pure black too", () => {
   const today = read("dark", "grey");
@@ -302,16 +317,16 @@ test("The canvases are four radios with one stop for Tab, the arrows move the pi
   assert.doesNotMatch(bare("canvas-pick.css"), /#[0-9a-f]{3,6}\b/i);
 });
 
-test("Settings has Canvas under Mode for the look showing, held while a theme of your own is on, found by its words and cleared by Restore defaults", () => {
+test("Settings has Canvas beside Look for the look showing, none of them picked while a theme of your own is on, found by its words and cleared by Restore defaults", () => {
   const page = src("settings/Appearance.tsx");
-  const [mode, canvas, contrastRow] = ['<Field title="Mode"', '<Field title="Canvas"', '<Field title="Text contrast"'].map((x) => page.indexOf(x));
-  assert.ok(mode > 0 && mode < canvas && canvas < contrastRow, "Canvas isn't the row after Mode");
-  assert.match(page, /<Field title="Canvas" note=\{held \?\? canvasFor\(side\)\} below>\s*<CanvasPick look=\{look\} side=\{side\} onPick=\{\(id\) => set\(\{ canvas: setCanvas\(look, side, id\), custom: undefined \}\)\} \/>/);
-  // The side is the one Mode gives, not a theme's base: a pick goes back to Liner's own colours, and has to be the ones it lands in.
+  const [mode, canvas, contrastRow] = ["<PictureName>Look</PictureName>", "<PictureName>Canvas</PictureName>", '<SliderRow title="Text contrast"'].map((x) => page.indexOf(x));
+  assert.ok(mode > 0 && mode < canvas && canvas < contrastRow, "Canvas isn't beside Look");
+  assert.match(page, /\{CANVASES\[side\]\.map\(\(c\) => \(\s*<PictureTile key=\{c\.id\} label=\{c\.name\} on=\{!own && canvasOf\(look, side\)\.id === c\.id\} onPick=\{\(\) => set\(\{ canvas: setCanvas\(look, side, c\.id\), custom: undefined \}\)\}/);
+  // The side is the one Look gives, not a theme's base: a pick goes back to Liner's own colours, and has to be the ones it lands in.
   assert.match(page, /const side = sideOf\(look\);/);
-  assert.match(src("Settings.tsx"), /appearance: \(\) => \(setLookPart\(\{ \.\.\.LOOK_DEFAULT,[^}]*canvas: undefined/);
-  const words = src("settings/places.ts").match(/id: "appearance"[^\n]*words: "([^"]*)"/)![1].split(" ");
-  for (const w of ["canvas", "black", "white", "background", "sidebar", "color", "colour"]) assert.ok(words.includes(w), `Settings' search doesn't find Canvas by "${w}"`);
+  // Each window is drawn in its canvas's own colours, so no colour of one is written twice.
+  assert.match(page, /style=\{\{ background: c\.tab, color: c\.line \}\}/);
+  for (const w of ["canvas", "black", "white", "background", "sidebar", "color", "colour"]) assert.ok(findPlaces(w).some((p) => p.id === "appearance"), `Settings' search doesn't find Canvas by "${w}"`);
   // The setup offers the same colours without loading the Settings page.
   assert.ok(existsSync(new URL("../../ui/src/app/look-choices.ts", import.meta.url)));
   assert.match(page, /import \{ ACCENTS, ACTIONS \} from "\.\.\/look-choices";/);

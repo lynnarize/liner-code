@@ -70,7 +70,7 @@ test("The server's card says its uptime and memory, or when it was last seen, an
   assert.deepEqual(toolWords({ id: "codex", label: "Codex", installed: true, signedIn: false, key: true }), { text: "Uses its API key" });
   const card = ui("bots/BotPlaces.tsx");
   assert.match(card, /\{facts && <ServerTools server=\{server\} \{\.\.\.has\} \/>\}/, "its tools, its key and its room for bots, as it says them");
-  assert.match(card, /\{up === "update" && <Row title=\{`Update to Liner Code \$\{version\}`\}/, "Update only when it runs an older Liner Code than this Mac's");
+  assert.match(card, /\{up === "update" && <Row title="Update Liner there" end=\{version\}[^\n]*update\(\)\)\} \/>\}/, "Update only when it runs an older Liner Code than this Mac's");
   assert.match(card, /<Row title=\{`Forget \$\{server\.name\}`\}/);
   assert.match(card, /<b>This Mac<\/b>\s*<span className="lc-pl-d">Awake while it's open<\/span>/);
 });
@@ -83,7 +83,7 @@ test("A server that doesn't answer has a way to start Liner Code there, and one 
   for (const link of ["offline", "connecting", "connected"] as const) assert.equal(bringUp(link, true), "update");
   const card = ui("bots/BotPlaces.tsx");
   assert.match(card, /const up = bringUp\(link, Boolean\(version\) && isBehind\(/);
-  assert.match(card, /\{up === "start" && <Row title=\{`Start Liner Code on \$\{server\.name\}`\} [^\n]*update\(\)\)\} \/>\}/);
+  assert.match(card, /\{up === "start" && <Row title="Start Liner there" note=\{`Starts Liner Code on \$\{server\.name\}`\} [^\n]*update\(\)\)\} \/>\}/);
   assert.match(card, /\{\(link === "offline" \|\| \(link === "connecting" && error\)\) && <p className="lc-pl-warn">/, "and the card says it isn't answering");
   assert.doesNotMatch(card, /has the new Liner Code<\/b>\n\s*<p>It switches over/, "an update that ended has switched over");
 });

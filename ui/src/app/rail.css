@@ -1,6 +1,6 @@
 /*
   The rail and what belongs to it (Rail.tsx, Sidebar.tsx): the window's four buttons on the page's own line, the places' icons and
-  the rail's foot, the card on top of each list, and the keys that show while ⌘ is held. Everything is placed on the shell
+  the rail's foot, New on top of each list, and the keys that show while ⌘ is held. Everything is placed on the shell
   (.lc-app in app.css, which holds the widths), so the page's edge can move without any of it being laid out again.
 */
 
@@ -204,12 +204,12 @@
   z-index: 9;
   top: 50%;
   left: calc(100% + 8px);
-  height: 26px;
-  padding: 0 9px;
+  height: 28px;
+  padding: 0 10px;
   border-radius: var(--lc-r-row);
-  background: var(--lc-ctl);
-  color: var(--lc-ctl-ink);
-  font: 500 12px/26px var(--l-font-body);
+  background: var(--l-ink);
+  color: var(--lc-paper);
+  font: 400 13px/28px var(--l-font-body);
   white-space: nowrap;
   translate: 0 -50%;
   visibility: hidden;
@@ -257,75 +257,34 @@
   height: 34px;
   font-size: 16px;
 }
-.lc-rail-you-menu {
-  display: contents;
-}
-.lc-rail-you-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  padding: 8px 10px;
-}
-.lc-rail-you-head > .lc-rail-mark {
-  width: 28px;
-  height: 28px;
-  font-size: 13px;
-}
-.lc-rail-you-head > span {
-  display: grid;
-  min-width: 0;
-}
-.lc-rail-you-head > span > :is(b, small) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lc-rail-you-head > span > b {
-  font-size: var(--lc-t-ui);
-  font-weight: 500;
-  line-height: var(--lc-lh-ui);
-  color: var(--l-ink);
-}
-.lc-rail-you-head > span > small {
-  font-size: var(--lc-t-meta);
-  line-height: var(--lc-lh-meta);
-  color: var(--l-ink-3);
-}
-
-/* ---------- The card on top of a list ---------- */
-/* Makes the place's own new thing: a white card the list's width, a round plus in the accent and its name. */
+/* ---------- New, on top of a list ---------- */
+/*
+  Makes the place's own new thing. A row like those under it, with no edge and no fill of its own at rest: its icon 18 with its
+  middle over the folders' icons (16 from the edge), its words over their names (32).
+*/
 .lc-new {
   position: relative;
   display: flex;
   flex: none;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
-  height: 40px;
+  height: 36px;
   box-sizing: border-box;
-  padding: 0 12px;
+  padding: 0 8px;
   border: 0;
-  border-radius: var(--lc-r-card);
-  background: var(--lc-pill);
-  box-shadow:
-    0 0 0 0.5px var(--lc-pill-ring),
-    0 1px 3px rgb(24 24 27 / 0.04);
+  border-radius: var(--lc-r-row);
+  background: none;
   font: inherit;
   font-size: var(--lc-t-read);
-  color: var(--l-ink-2);
+  color: var(--l-ink);
   text-align: left;
   cursor: pointer;
 }
-.lc-new > i {
+.lc-new > svg {
   flex: none;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background:
-    linear-gradient(var(--l-accent-ink, #fff) 0 0) center / 9px 1.6px no-repeat,
-    linear-gradient(var(--l-accent-ink, #fff) 0 0) center / 1.6px 9px no-repeat,
-    var(--l-accent);
+  margin: 0 -1px;
+  color: var(--l-ink-2);
 }
 .lc-new > span {
   min-width: 0;
@@ -335,13 +294,8 @@
 }
 @media (hover: hover) {
   .lc-new:hover {
-    background: color-mix(in oklab, var(--l-ink) 2.5%, var(--lc-pill));
-    color: var(--l-ink);
+    background: var(--l-wash-2);
   }
-}
-/* On a pop-up it is the pop-up's own colour, its edge alone parting it. */
-.lc-list[data-as="pop"] .lc-new {
-  background: var(--lc-float);
 }
 /* Design's and Security's own lists fill the place under it. */
 .lc-sb-face {
@@ -352,7 +306,7 @@
 }
 
 /* ---------- The keys, while ⌘ is held ---------- */
-/* A key cap over the end of what it opens: a row's sign, the card's end, a button's icon. */
+/* A key cap over the end of what it opens: a row's time, New's end, a button's icon. */
 .lc-app [data-jump]::after,
 .lc-pop-panel [data-jump]::after {
   content: attr(data-jump);
@@ -374,9 +328,9 @@
   pointer-events: none;
 }
 .lc-app .lc-sb-ln[data-jump]::after {
-  top: 23px;
+  top: 18px;
 }
-.lc-app .lc-sb-ln[data-jump] > :is(.lc-sb-ln-end, .lc-sb-ln-acts),
+.lc-app .lc-sb-ln[data-jump] :is(.lc-sb-ln-at, .lc-sb-ln-acts),
 .lc-app .lc-sb-bot[data-jump] > .lc-badge,
 .lc-app .ld-dr-row[data-jump] > :is(.ld-dr-end, .ld-dr-more) {
   visibility: hidden;

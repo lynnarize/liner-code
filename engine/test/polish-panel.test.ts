@@ -38,9 +38,9 @@ test("A diff's numbers sit on their line's first line: the new side's number has
 test("The bottom panel's Run menu opens from its button at the row's left end, and says No scripts yet only with none to offer", () => {
   const session = src("Session.tsx");
   const pick = span(session, "function ScriptsPick(", "function ScriptsMenu(");
-  assert.match(pick, /<Pop\s+label="Run a script"\s+align="start"/, "the Run menu is end-aligned to a button at the bar's left end");
+  assert.match(pick, /<Pop\s+label="Run a script"\s+menu\s+align="start"/, "the Run menu is end-aligned to a button at the bar's left end");
   const menu = span(session, "function ScriptsMenu(", "\n}\n");
-  assert.match(menu, /scripts\.length === 0 && npm !== null && fresh\.length === 0 && <p className="lc-quiet lc-pop-note">No scripts yet/, "No scripts yet stands over package.json's scripts");
+  assert.match(menu, /scripts\.length === 0 && npm !== null && fresh\.length === 0 && <MenuNone>No scripts yet/, "No scripts yet stands over package.json's scripts");
 });
 
 test("The bottom panel's row is the right panel's head: 44 high with a hairline under it, tabs at 13 and the 18px × with its 12px cross", () => {
@@ -117,12 +117,12 @@ test("Files' find with no match is the one empty state, with no icon under the s
   assert.doesNotMatch(files, /No file matches that\./, "the bare grey line is back");
 });
 
-test("The Browser's address field is built as Files' find field: its icon, its own 13px words, the list at its width, the arrows as the bar's tools", () => {
+test("The Browser's address field is built as Files' find field: its icon, its own 13px words, its list hung from the field's left edge, the arrows as the bar's tools", () => {
   const browser = src("Browser.tsx");
   const head = span(browser, "const head = (", "if (!target) {");
   assert.match(head, /<PaneField className="lc-br-field" icon=\{<I\.globe size=\{14\} \/>\} boxRef=\{field\}>/, "the address field is not the pane's field with its icon");
   assert.match(head, /<PaneTool label="Back"[\s\S]*?<PaneTool label="Forward"[\s\S]*?<PaneTool label="Reload"/, "Back, Forward and Reload are not the bar's 28px tools");
-  assert.match(head, /width="within"\s+\/\/[^\n]*\n\s+within=\{\(\) => field\.current\?\.parentElement \?\? null\}/, "the address list is not the field's width");
+  assert.match(head, /within=\{\(\) => field\.current\?\.parentElement \?\? null\}/, "the address list doesn't hang from the field");
   const css = sheet("surfaces.css");
   assert.equal(blocks(css, ".lc-br-nav").length, 0, "the 24px arrows of the field's own are still drawn");
   const addr = blocks(css, ".lc-br-addrb")[0];
@@ -244,9 +244,9 @@ test("The Agents picker groups resumed work, follows the latest message and keep
 
 test("A side menu that opens to the left points its row's chevron left", () => {
   const sub = span(src("ui.tsx"), "export function SubMenu(", "\n}\n");
-  assert.match(sub, /\{leftward \? <I\.chevL size=\{14\} \/> : <I\.chevR size=\{14\} \/>\}/, "the row's chevron always points right");
+  assert.match(sub, /\{leftward \? <I\.chevL size=\{12\} \/> : <I\.chevR size=\{12\} \/>\}/, "the row's chevron always points right");
   assert.match(sub, /setLeftward\(side === "left"\);/, "where it was placed doesn't turn its chevron");
-  assert.match(sub, /onPointerEnter=\{guess\}\s+onFocus=\{guess\}/, "the chevron turns only after it opens");
+  assert.match(sub, /onPointerEnter=\{\(e\) => \(guess\(\), saidWhole\(e\)\)\}\s+onFocus=\{guess\}/, "the chevron turns only after it opens");
 });
 
 test("The panel's empty words read as English", () => {

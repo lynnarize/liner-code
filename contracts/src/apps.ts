@@ -77,7 +77,7 @@ export type AppsEvent = { type: "apps"; status: AppsStatus };
 /** What the window may ask; every one is a press of the person's. */
 export type AppsRpc = {
   "apps.status": [Record<string, never>, AppsStatus];
-  /** Opens Composio's sign-in: the address goes to the person's browser. Asked again while it waits, it gives the same one. */
+  /** Opens Composio's sign-in: the page shows inside the window (desktop signin-page.ts), or in the person's browser. Asked again while it waits, it gives the same one. */
   "apps.signIn": [Record<string, never>, { url: string }];
   /** Takes a key the person pasted, once Composio took it. */
   "apps.key": [{ key: string }, AppsStatus];

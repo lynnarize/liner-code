@@ -1,69 +1,95 @@
 /*
-  Connecting an app for a bot, in a pop-up: a list to pick from, the browser, and who may use it. The apps come through the person's
-  own Composio account, so the first time it says what that is and signs in there, or takes a key. Where it stands is the engine's to
-  say (AppsStatus): what is waited for in the browser goes on when this is closed, and opened again it shows that. This page opens
-  addresses the engine gave and answers with presses; no key and no address with one in it is ever in its state.
+  Connecting an app for your bots, in one pop-up from start to end: Composio's sign-in the first time, the app's own, and who may use it.
+  In the app's own window each sign-in page shows right here (SignInFrame.tsx), so nobody has to leave; Google's, which signs nobody in
+  there, and every one in a page of a browser open in the person's browser, and this waits for them. The apps come through the person's
+  own Composio account. Where it stands is the engine's to say (AppsStatus): what is waited for in the browser goes on when this is
+  closed, and opened again it shows that. This page opens addresses the engine gave and answers with presses; no key and no address with
+  one in it is ever in its state.
 */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AppsStatus, Bot } from "@contracts";
+import { mainBot } from "@contracts";
 import { bridge } from "../../bridge";
 import { rpc, useEngine } from "../../engine";
 import { I } from "../../icons";
 import * as os from "../../os";
-import { Dialog } from "../../system";
+import { Dialog, type Done } from "../../system";
 import { NamedSwitch } from "../../ui";
 import { BotFace } from "../Face";
 import { useSheetGrow } from "../leaving";
 import { serverName } from "../server-words";
+import { jobLine } from "../words";
 import { AppLogo } from "./AppLogo";
-import { botsFor, flipBot, headOf, isIn, KEY_PAGE, listFor, newOf, offersLook, stepOf, THEY, whoWords, type App, type At } from "./app-words";
+import { askWords, botsFor, flipBot, headOf, isIn, KEY_PAGE, leftWords, listFor, newOf, offersLook, pageNote, stepOf, THEY, viaGoogle, waitName, whoWords, type App, type At } from "./app-words";
 import type { AppsAsk } from "./open-apps";
+import { SignInFrame } from "./SignInFrame";
+import { useLook, useWho, wordsOf } from "./use-apps";
 import "../bots.css";
 import "../newbot.css";
 import "../settings/settings.css";
 import "../telegram/connect.css";
 import "./apps.css";
 
-const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
 export function ConnectApps({ bot, ask = {}, onClose }: { /** The bot it was opened from, which may use what is connected here. */ bot?: Bot; ask?: AppsAsk; onClose: () => void }) {
   const s = useEngine((x) => x.apps);
+  const main = useEngine((x) => mainBot(x.bots)?.id);
   const [at, setAt] = useState<At>({ app: ask.app });
   const [busy, setBusy] = useState(false);
+  // What went wrong with a press. It stays through whatever step that leads back to, until the person does something else or the thing works after all: a step that
+  // changed used to take it along, and one that failed puts its page away, which is a step, so nothing was said at all.
   const [error, setError] = useState<string | null>(null);
-  // The page in the browser, by what it is for: Open the page again opens this one, and asks the engine for it when this pop-up has none.
+  // Whether a sign-in page can show in here: in the app's own window alone (bridge.ts).
+  const inside = bridge.signIn.can();
+  // The page asked for, by what it is for. Open the page again opens this one, and asks the engine for it when this pop-up has none.
   const page = useRef<{ of: string; url: string } | null>(null);
+  // Whether that page is open in the browser: a sign-in that began in here and went on to Google, or couldn't show here, is only once the person says so.
+  const [opened, setOpened] = useState(true);
+  const [why, setWhy] = useState<"google" | "failed" | null>(null);
+  // Whose page is on screen in here, for the line under it that says so.
+  const [whose, setWhose] = useState({ host: "", nameless: false });
   // An app that isn't waited for any more, with nothing connected and no Cancel of yours: its page was closed, or it took too long.
   const [missed, setMissed] = useState<string | null>(null);
   // The one Cancel was pressed for: the news that it isn't waited for comes after the answer to the press as often as before it.
   const stopped = useRef<string | null>(null);
+  // Connected here and now with no bot it was for: who may use it is picked below and said with Done, so till then nobody may.
+  const [draft, setDraft] = useState<string[] | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const step = stepOf(s, at);
   const app = step === "opening" ? s.pending : at.app;
 
-  const open = (of: string, url: string | undefined) => {
-    if (!url) return;
+  /** Opens the page the engine gave: in here, or in the browser. */
+  const open = (of: string, url: string | undefined, here: boolean) => {
+    if (!url) return setAt(({ here: _, ...a }) => a);
     page.current = { of, url };
-    bridge.openExternal(url);
+    if (!here) (setOpened(true), bridge.openExternal(url));
   };
   /** Runs one press: the buttons are off while it is on its way, and what went wrong is said here. */
   const press = (what: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);
-    void what().then(() => setBusy(false), (e: unknown) => (setBusy(false), setError(words(e))));
+    void what().then(() => setBusy(false), (e: unknown) => (setBusy(false), setError(wordsOf(e)), setAt(({ here: _, ...a }) => a)));
   };
-  const signIn = () => press(async () => open("", (await rpc("apps.signIn", {})).url));
+  const fresh = () => ((page.current = null), setWhy(null));
+  const signIn = () => {
+    fresh();
+    setAt((a) => ({ app: a.app, first: true, ...(inside ? { here: "" } : {}) }));
+    press(async () => open("", (await rpc("apps.signIn", {})).url, inside));
+  };
   const connect = (a: App) => {
-    setAt({ app: a });
+    const here = inside && !viaGoogle(a.slug);
+    fresh();
+    setAt((x) => ({ app: a, ...(x.first ? { first: true as const } : {}), ...(here ? { here: a.slug } : {}) }));
     setMissed(null);
     stopped.current = null;
-    press(async () => open(a.slug, (await rpc("apps.connect", { slug: a.slug, name: a.name, ...(bot ? { botId: bot.id } : {}) })).url));
+    press(async () => open(a.slug, (await rpc("apps.connect", { slug: a.slug, name: a.name, ...(bot ? { botId: bot.id } : {}) })).url, here));
   };
-  const again = () => {
+  /** The same page in the browser: again, or in place of the one that showed here. */
+  const inBrowser = () => {
+    setAt(({ here: _, ...a }) => a);
     const of = s.pending?.slug ?? "";
-    if (page.current?.of === of) return bridge.openExternal(page.current.url);
-    if (s.pending) connect(s.pending);
-    else signIn();
+    if (page.current?.of === of) return (setError(null), setOpened(true), bridge.openExternal(page.current.url));
+    // One that was opened by another window, or before this was closed: the engine gives the page it waits on again.
+    press(async () => open(of, (await (s.pending ? rpc("apps.connect", { slug: s.pending.slug, name: s.pending.name }) : rpc("apps.signIn", {}))).url, false));
   };
   const cancel = (done: () => void) =>
     press(async () => {
@@ -76,20 +102,41 @@ export function ConnectApps({ bot, ask = {}, onClose }: { /** The bot it was ope
       setAt({});
     });
 
-  // The press that opened this was the yes already: with the account there, the browser opens at once.
+  // The press that opened this was the yes already: with the account there, the page opens at once. Google's opens in the browser, which this says first.
   const began = useRef(false);
   useEffect(() => {
     if (began.current) return;
     began.current = true;
-    if (ask.go && ask.app && step === "ready") connect(ask.app);
+    if (ask.go && ask.app && step === "ready" && !(inside && viaGoogle(ask.app.slug))) connect(ask.app);
   }, []);
+  // A page that shows in here goes with this, and so does one that was to go on in the browser and wasn't opened there yet: nothing is waited for that nobody can finish. One that is open in the browser goes on.
+  const mine = useRef(false);
+  mine.current = at.here !== undefined || (why !== null && !opened);
+  useEffect(() => () => void (mine.current && rpc("apps.cancel", {}).catch(() => {})), []);
+  // Signed in to Composio, it goes straight on to the app, where that can show in here; else the next page waits for a press, as two pages opening by themselves are one too many.
+  const account = useRef(s.account);
+  useEffect(() => {
+    const was = account.current;
+    account.current = s.account;
+    if (was === s.account) return;
+    if (s.account === "on") {
+      setError(null);
+      if (was === "waiting" && at.here === undefined && opened) bridge.comeForward();
+      if (at.app && inside && !viaGoogle(at.app.slug) && !isIn(s, at.app.slug)) return connect(at.app);
+    }
+    if (was === "waiting" || s.account === "on") (fresh(), setAt(({ here: _, ...a }) => a));
+  }, [s.account]);
   // What was waited for ended: connected, it goes on to who may use it, wherever it was begun; else it says that it isn't.
   const waited = useRef<App | undefined>(undefined);
   useEffect(() => {
     const was = waited.current;
     waited.current = s.pending;
     if (!was || s.pending) return;
-    if (isIn(s, was.slug)) return setAt({ app: was });
+    if (isIn(s, was.slug)) {
+      if (at.here === undefined && opened) bridge.comeForward();
+      if (!bot && !s.apps.find((a) => a.slug === was.slug)?.bots.length) setDraft(main ? [main] : []);
+      return setAt({ app: was });
+    }
     if (stopped.current !== was.slug) (setAt({ app: was }), setMissed(was.slug));
   }, [s]);
 
@@ -97,83 +144,94 @@ export function ConnectApps({ bot, ask = {}, onClose }: { /** The bot it was ope
   const first = useRef(true);
   useEffect(() => {
     if (first.current) return void (first.current = false);
-    setError(null);
+    // It is connected after all, by whichever try or window.
+    if (step === "who") setError(null);
     box.current?.closest("dialog")?.querySelector<HTMLElement>("[data-autofocus]")?.focus({ preventScroll: true });
   }, [step]);
   const wrong = error ?? s.trouble ?? null;
   // Said by the engine when it knows why, and here when it doesn't.
   const gone = step === "ready" && missed === at.app?.slug;
-  useSheetGrow(box, `${step} ${wrong ?? ""} ${gone}`);
+  const waits = step === "signing" || step === "opening";
+  useSheetGrow(box, `${step} ${wrong ?? ""} ${gone} ${waits && opened} ${why}`);
 
-  const { title, line } = headOf(step, s, app);
-  const foot = (done: () => void): ReactNode => {
+  const { title, count, line } = headOf(step, s, app, { inside, first: at.first });
+  const foot = (done: Done): ReactNode => {
     const quiet = (label: string, act: () => void) => (
       <button type="button" className="lc-btn" data-kind="ghost" data-size="lg" disabled={busy} onClick={() => act()}>
         {label}
       </button>
     );
-    const main = (label: string, act: () => void, icon?: boolean) => (
+    const go = (label: string, act: () => void, out?: boolean) => (
       <button type="button" className="lc-btn" data-kind="accent" data-size="lg" data-autofocus disabled={busy} onClick={() => act()}>
         {label}
-        {icon && <I.external size={14} />}
+        {out && <I.external size={15} />}
       </button>
     );
     switch (step) {
       case "about":
-        return <>{quiet("Cancel", done)}{s.browser ? main("Sign in with Composio", signIn, true) : main("Paste a key", () => setAt({ ...at, key: true }))}</>;
+        return s.browser ? go(s.account === "out" ? "Sign in" : "Continue", signIn, !inside) : <>{quiet("Cancel", done)}{go("Paste a key", () => (setError(null), setAt({ ...at, key: true })))}</>;
       case "key":
         return quiet("Back", () => (setError(null), setAt({ app: at.app })));
+      case "page":
+        return <></>;
       case "signing":
       case "opening":
-        return (
-          <>
-            {quiet("Cancel", () => cancel(done))}
-            <button type="button" className="lc-btn" data-kind="plain" data-size="lg" data-autofocus disabled={busy} onClick={again}>
-              Open the page again
-              <I.external size={14} />
-            </button>
-          </>
-        );
+        return <>{quiet("Cancel", () => cancel(done))}{go(opened ? "Open the page again" : why === "google" ? "Open Google" : "Open in your browser", inBrowser, true)}</>;
       case "ready":
-        return <>{quiet(ask.app ? "Cancel" : "Back", () => (ask.app ? done() : (setMissed(null), setError(null), setAt({}))))}{main(gone ? "Try again" : `Connect ${at.app!.name}`, () => connect(at.app!), true)}</>;
+        return <>{quiet(ask.app ? "Cancel" : "Back", () => (ask.app ? done() : (setMissed(null), setError(null), setAt({}))))}{go(gone ? "Try again" : viaGoogle(at.app!.slug) ? "Open Google" : `Connect ${at.app!.name}`, () => connect(at.app!), !inside || viaGoogle(at.app!.slug))}</>;
       case "who":
-        return <>{!ask.app && quiet("Back", () => setAt({}))}{main("Done", done)}</>;
+        return <>{!ask.app && quiet("Back", () => (setError(null), setDraft(null), setAt({})))}{go("Done", () => (draft ? press(async () => (await rpc("apps.set", { slug: at.app!.slug, bots: draft }), done())) : done()))}</>;
       case "list":
         return quiet("Close", done);
     }
   };
-  const logo = step !== "key" && step !== "signing" && app;
+  /** What stands at the foot's left: another way, or what holds for what is picked. */
+  const aside = (): ReactNode => {
+    if (step === "about" && s.browser) return quietly("Paste a key instead", () => (setError(null), setAt({ ...at, key: true })));
+    if (step === "page") return <p className="lc-apps-note">{pageNote(s, at.app, whose.host, whose.nameless)}</p>;
+    if (step === "who") return <p className="lc-apps-they">{THEY[s.apps.find((a) => a.slug === at.app!.slug)?.changes ?? "asks"]}</p>;
+    return undefined;
+  };
+  const quietly = (label: string, act: () => void) => (
+    <button type="button" className="lc-btn" data-kind="ghost" data-size="lg" disabled={busy} onClick={act}>
+      {label}
+    </button>
+  );
+  const logo = step !== "key" && app;
   return (
     <Dialog
       onClose={onClose}
       title={
-        <span className="lc-tg-t">
+        <span className="lc-apps-t">
           {logo && <AppLogo app={logo} size={20} />}
           {title}
+          {count && <small className="lc-apps-count">{count}</small>}
         </span>
       }
-      description={line}
-      className="lc-tg lc-apps"
+      description={waits && why ? leftWords(why, step === "signing" ? "Composio" : app!.name) : line}
+      width={460}
+      className={step === "page" ? "lc-apps lc-apps-in" : "lc-apps"}
       summary={step === "list" && s.who ? `Signed in as ${s.who}` : undefined}
+      aside={aside()}
       actions={foot}
     >
       <div ref={box} className="lc-nb lc-apps-b">
         <p className="l-sr-only" role="status">
           {title}
         </p>
-        {step === "about" && <About onKey={s.browser ? () => (setError(null), setAt({ ...at, key: true })) : undefined} again={s.account === "out"} />}
+        {step === "about" && <About app={at.app} again={s.account === "out"} />}
         {step === "key" && <Key />}
-        {step === "signing" && <Waits name="Composio" line="You can close this. You’re signed in here as soon as you finish there." />}
-        {step === "opening" && <Waits name={app!.name} line={`You can close this. ${app!.name} is connected as soon as you finish there.`} />}
+        {step === "page" && <SignInFrame key={at.here} name={at.here === "" ? "Composio" : at.app!.name} page={page.current && page.current.of === at.here ? () => page.current!.url : undefined} onHost={(host, nameless) => setWhose({ host, nameless })} onBrowser={inBrowser} onLeft={(x) => (setWhy(x), setOpened(false), setAt(({ here: _, ...a }) => a))} />}
+        {waits && opened && <Waits name={waitName(s)!} />}
         {gone && !wrong && (
           <p className="lc-apps-p" role="status">
             {at.app!.name} isn’t connected yet. Its page was closed, or it took too long.
           </p>
         )}
-        {step === "list" && <List s={s} busy={busy} onConnect={connect} onWho={(a) => setAt({ app: a })} />}
-        {step === "who" && <Who slug={at.app!.slug} first={bot?.id} onError={setError} />}
+        {step === "list" && <List s={s} busy={busy} from={ask.look} onConnect={connect} onWho={(a) => (setError(null), setAt({ app: a }))} />}
+        {step === "who" && <Who slug={at.app!.slug} first={bot?.id ?? main} draft={draft} onDraft={setDraft} onError={setError} />}
         {wrong && (
-          <p className="lc-bs-err" role="alert">
+          <p className="lc-apps-err" role="alert">
             {wrong}
           </p>
         )}
@@ -182,33 +240,31 @@ export function ConnectApps({ bot, ask = {}, onClose }: { /** The bot it was ope
   );
 }
 
-/** The first time: what Composio is, in three plain lines, before anything is signed in to. */
-function About({ onKey, again }: { /** To paste a key in place of signing in; none where a key is the only way, as the button below says it. */ onKey?: () => void; again: boolean }) {
+/** The first time: the two sign-ins in their order, with what each one means for the person, before anything is signed in to. */
+function About({ app, again }: { app?: App; again: boolean }) {
   const onServer = useEngine((s) => serverName(s));
-  const row = (icon: ReactNode, text: string) => (
-    <li className="lc-nb-row">
-      <span className="lc-wr-ic">{icon}</span>
-      <span>{text}</span>
+  const browser = useEngine((s) => s.apps.browser);
+  const row = (n: number, name: string, line: string) => (
+    <li>
+      <span className="lc-tg-n" aria-hidden>
+        {n}
+      </span>
+      <span className="lc-apps-x">
+        {name}
+        <small>{line}</small>
+      </span>
     </li>
   );
   return (
     <>
       {!again && (
-        <ul className="lc-nb-box lc-tg-list lc-apps-say">
-          {row(<I.person size={16} />, "It’s your account. Composio may bill heavy use.")}
-          {row(<I.eye size={16} />, "What bots read and send passes through Composio.")}
-          {row(<I.globe size={16} />, "Apps show the name Composio when you sign in.")}
-        </ul>
+        <ol className="lc-apps-steps">
+          {row(1, "Composio, the service that links apps", "Your own account there. Heavy use may be billed by them.")}
+          {row(2, app?.name ?? "Then the app you pick", "What your bots read and send passes through Composio.")}
+        </ol>
       )}
-      {onKey ? (
-        <p className="lc-nb-hint">
-          <button type="button" className="lc-bs-ul l-focus" onClick={onKey}>
-            Paste a key instead
-          </button>
-        </p>
-      ) : (
-        <p className="lc-nb-hint">{onServer ?? "This computer"} has no browser of yours to sign in with, so it takes a key.</p>
-      )}
+      {!again && <p className="lc-nb-hint lc-apps-asks">{askWords(app)}</p>}
+      {!browser && <p className="lc-nb-hint">{onServer ?? "This computer"} has no browser of yours to sign in with, so it takes a key.</p>}
     </>
   );
 }
@@ -230,7 +286,7 @@ function Key() {
     setBusy(true);
     setError(null);
     // Taken, the step goes on by itself. Refused, the field was off while it was asked, and the next thing is another paste.
-    void rpc("apps.key", { key }).then(() => setBusy(false), (e: unknown) => (setBusy(false), setError(words(e)), requestAnimationFrame(() => field.current?.focus())));
+    void rpc("apps.key", { key }).then(() => setBusy(false), (e: unknown) => (setBusy(false), setError(wordsOf(e)), requestAnimationFrame(() => field.current?.focus())));
   };
   const step = (n: number, name: string, line: string, end?: ReactNode) => (
     <li className="lc-nb-row lc-tg-todo">
@@ -279,34 +335,28 @@ function Key() {
   );
 }
 
-const Waits = ({ name, line }: { name: string; line: string }) => (
-  <>
-    <div className="lc-nb-box">
-      <p className="lc-nb-row lc-apps-wait">
-        <span className="lc-tg-spin" aria-hidden />
-        <span>Waiting for {name}…</span>
-      </p>
-    </div>
-    <p className="lc-nb-hint">{line}</p>
-  </>
+const Waits = ({ name }: { name: string }) => (
+  <p className="lc-apps-wait">
+    <span className="lc-tg-spin lc-apps-spin" aria-hidden />
+    <span>Waiting for {name}…</span>
+  </p>
 );
 
 /** What to pick from: the apps that are there, then the well-known ones by kind, and by name any other Composio has. */
-function List({ s, busy, onConnect, onWho }: { s: AppsStatus; busy: boolean; onConnect: (a: App) => void; onWho: (a: App) => void }) {
+function List({ s, busy, from = "", onConnect, onWho }: { s: AppsStatus; busy: boolean; /** What was typed before this opened (AppsPill.tsx): looked for at once, as that was asked for. */ from?: string; onConnect: (a: App) => void; onWho: (a: App) => void }) {
   const bots = useEngine((x) => x.bots);
-  const [typed, setTyped] = useState("");
-  const [look, setLook] = useState<{ for: string; busy?: true; found?: App[]; error?: string } | null>(null);
+  const [typed, setTyped] = useState(from);
   const list = useRef<HTMLDivElement>(null);
   const shown = listFor(s, typed);
   const q = typed.trim();
-  const looked = look?.for === q ? look : null;
+  const { looked, seek } = useLook(q);
   const found = looked?.found && newOf(looked.found, shown);
-  const seek = () => {
-    if (looked?.busy) return;
-    setLook({ for: q, busy: true });
-    const put = (r: { found: App[] } | { error: string }) => setLook((l) => (l?.for === q ? { for: q, ...r } : l));
-    void rpc("apps.look", { text: q }).then((r) => put({ found: r }), (e: unknown) => put({ error: words(e) }));
-  };
+  const sought = useRef(false);
+  useEffect(() => {
+    if (sought.current) return;
+    sought.current = true;
+    if (offersLook(s, from)) seek();
+  }, []);
   // The arrows walk the rows from the field and back into it, and Enter in the field takes the row when there is only one.
   const field = useRef<HTMLInputElement>(null);
   const rows = () => [...(list.current?.querySelectorAll<HTMLElement>("[data-go]") ?? [])];
@@ -373,37 +423,25 @@ function List({ s, busy, onConnect, onWho }: { s: AppsStatus; busy: boolean; onC
   );
 }
 
-/** Who may use it: each of the person's bots with a switch, the one this was opened from first. */
-function Who({ slug, first, onError }: { slug: string; first?: string; onError: (e: string | null) => void }) {
+/** Who may use it: each of the person's bots with a switch, the one this was opened from first, else their main one. `draft`: picked here and said with Done, for an app that is new and was connected for no bot. */
+function Who({ slug, first, draft, onDraft, onError }: { slug: string; first?: string; draft: string[] | null; onDraft: (bots: string[]) => void; onError: (e: string | null) => void }) {
   const app = useEngine((s) => s.apps.apps.find((a) => a.slug === slug));
   const all = useEngine((s) => s.bots);
-  // What was pressed shows at once, and two quick presses are two bots: the second is counted from the first, not from what the engine said before it.
-  const [mine, setMine] = useState<string[] | null>(null);
-  const going = useRef(0);
+  const { on, flip } = useWho(slug, onError);
   if (!app) return null;
-  const bots = botsFor(all, first);
-  const on = mine ?? app.bots;
-  const flip = (id: string, yes: boolean) => {
-    const next = flipBot(on, id, yes);
-    const n = ++going.current;
-    setMine(next);
-    onError(null);
-    void rpc("apps.set", { slug, bots: next }).then(() => n === going.current && setMine(null), (e: unknown) => (setMine(null), onError(words(e))));
-  };
+  const has = draft ?? on;
   return (
-    <>
-      <ul className="lc-nb-box lc-tg-list" aria-label={`Who may use ${app.name}`}>
-        {bots.map((b) => (
-          <li key={b.id} className="lc-nb-row lc-apps-r">
-            <BotFace face={b.face} who={b.id} size={24} />
-            <span className="lc-bp-tw">
-              <span className="lc-bp-tn">{b.name}</span>
-            </span>
-            <NamedSwitch name={`${b.name} may use ${app.name}`} checked={on.includes(b.id)} onCheckedChange={(yes) => flip(b.id, yes)} />
-          </li>
-        ))}
-      </ul>
-      <p className="lc-nb-hint">{THEY[app.changes]}</p>
-    </>
+    <ul className="lc-apps-who" aria-label={`Who may use ${app.name}`}>
+      {botsFor(all, first).map((b) => (
+        <li key={b.id}>
+          <BotFace face={b.face} who={b.id} size={28} />
+          <span className="lc-apps-x">
+            {b.name}
+            <small>{b.main ? "Your main bot" : jobLine(b.job)}</small>
+          </span>
+          <NamedSwitch name={`${b.name} may use ${app.name}`} checked={has.includes(b.id)} onCheckedChange={(yes) => (draft ? onDraft(flipBot(draft, b.id, yes)) : flip(b.id, yes))} />
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -17,8 +17,8 @@
   line-height: 1.45;
 }
 .ld-is-board { background: var(--lc-plate); }
-.ld-is :is(input, select, button, textarea) { font: inherit; color: inherit; margin: 0; min-width: 0; accent-color: var(--l-accent); }
-.ld-is :is(button, select) {
+.ld-is :is(input, button, textarea) { font: inherit; color: inherit; margin: 0; min-width: 0; accent-color: var(--l-accent); }
+.ld-is button:not(.lc-sel) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -32,8 +32,7 @@
   max-width: 100%;
   font-weight: 500;
 }
-.ld-is select { display: block; text-overflow: ellipsis; max-width: min(100%, 235px); }
-.ld-is button:hover:not(:disabled), .ld-is select:hover { background: color-mix(in oklab, var(--l-ink) 9%, var(--lc-paper)); }
+.ld-is button:not(.lc-sel):hover:not(:disabled) { background: color-mix(in oklab, var(--l-ink) 9%, var(--lc-paper)); }
 .ld-is button:disabled { cursor: default; opacity: .55; }
 .ld-is :focus-visible { outline: 2px solid var(--l-accent); outline-offset: 2px; }
 .ld-is button[aria-pressed=true] { box-shadow: inset 0 0 0 1.5px var(--l-accent); }

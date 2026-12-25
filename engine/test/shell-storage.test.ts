@@ -47,8 +47,8 @@ test("Settings' preference reads validate their values and guard storage", () =>
   const places = app("settings/places.ts");
   const type = span(places, "type SettingsPage = ", ";");
   const pages = [...type.matchAll(/"([a-z]+)"/g)].map((m) => m[1]);
-  assert.ok(pages.length === 12, "the SettingsPage union's values could not be read");
-  const list = span(places, "export const PLACES", "];");
+  assert.ok(pages.length === 13, "the SettingsPage union's values could not be read");
+  const list = span(places, "export const PLACES", "\n];");
   for (const p of pages) assert.ok(list.includes(`id: "${p}"`), `PLACES, which the lc:settings read is checked against, does not have the page "${p}"`);
   assert.ok(/wordRead\(sessionStorage, "lc:settings", \[\.\.\.PAGE_IDS, \.\.\.Object\.keys\(MOVED\)\]/.test(settings), "the lc:settings read does not validate against the places and the old places' names");
   assert.ok(!/localStorage\.getItem\(/.test(settings) && !/sessionStorage\.getItem\(/.test(settings) && !/\.setItem\(/.test(settings), "a bare storage call remains in Settings");

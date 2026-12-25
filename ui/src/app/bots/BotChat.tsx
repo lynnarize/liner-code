@@ -487,9 +487,9 @@ function BotMenu({ bot, at, onClose, onSettings }: { bot: Bot; at: { x: number; 
             {!bot.lives && (
               <>
                 {bot.main ? (
-                  <Row title="Stop being your main bot" note="Its own colour comes back" keepNote icon={<I.star size={14} />} onPick={() => pick(() => void rpc("bots.makeMain", { id: bot.id, on: false }).catch(fail))} />
+                  <Row title="Make it a plain bot again" note="It stops being your main bot, and its own colour comes back" icon={<I.star size={16} />} onPick={() => pick(() => void rpc("bots.makeMain", { id: bot.id, on: false }).catch(fail))} />
                 ) : (
-                  <Row title="Make it your main bot" note={`Its face turns black and white${main ? `, and ${botById(bots, main.id)?.name} is main no more` : ""}`} keepNote icon={<I.star size={14} />} onPick={() => pick(() => void rpc("bots.makeMain", { id: bot.id }).catch(fail))} />
+                  <Row title="Make it your main bot" note={`Its face turns black and white${main ? `, and ${botById(bots, main.id)?.name} is main no more` : ""}`} icon={<I.star size={16} />} onPick={() => pick(() => void rpc("bots.makeMain", { id: bot.id }).catch(fail))} />
                 )}
                 <Row title={bot.paused ? "Turn on" : "Pause"} icon={bot.paused ? <I.play size={14} /> : <I.snooze size={14} />} onPick={() => pick(() => void rpc("bots.update", { id: bot.id, paused: !bot.paused }).catch(fail))} />
                 <Sep />

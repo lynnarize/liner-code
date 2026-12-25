@@ -258,7 +258,7 @@ function OverSsh({ live, target: first, onReady, onOpenEnv, onDone, onCancel }: 
         ) : (
           <p className="lc-env-none">{query.trim() ? "No host in your SSH config by that name. Press Enter to use it as typed." : "No hosts in your SSH config yet. Type user@host."}</p>
         )}
-        <p className="lc-env-hint">Liner Code signs in with the keys your SSH already uses. It never asks for a server's password, and opens no port on the server. The keys of your API endpoints go to it over SSH; change which under May use.</p>
+        <p className="lc-env-hint">Liner Code signs in with the keys your SSH already uses. It never asks for a server's password, and opens no port on the server. The keys of your API endpoints go to it over SSH; change which on its page.</p>
       </div>
     );
   }

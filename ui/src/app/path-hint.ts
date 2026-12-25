@@ -14,3 +14,10 @@ export function parentHint(name: string, path: string): string | undefined {
   if (!parent || !last || last.toLowerCase() === name.trim().toLowerCase()) return undefined;
   return parent;
 }
+
+/** Which of a list share their name with another in it, by id: only those need their folder said beside the name. */
+export function sharedNames(list: readonly { id: string; name: string }[]): Set<string> {
+  const by = new Map<string, string[]>();
+  for (const x of list) by.set(x.name, [...(by.get(x.name) ?? []), x.id]);
+  return new Set([...by.values()].filter((ids) => ids.length > 1).flat());
+}

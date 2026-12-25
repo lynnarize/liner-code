@@ -17,3 +17,53 @@ export const APP_KINDS: AppKind[] = [
   { kind: "Design and social", apps: [app("figma", "Figma", "Designs and comments"), app("canva", "Canva", "Designs"), app("linkedin", "LinkedIn", "Posts and pages"), app("instagram", "Instagram", "Posts and messages"), app("youtube", "YouTube", "Videos and comments")] },
 ];
 export const KNOWN_APPS: KnownApp[] = APP_KINDS.flatMap((k) => k.apps);
+/** The few that the list at the foot of the bots shows before anything is typed (AppsPill.tsx), and the three whose logos say what the button is for. */
+const FIRST = ["gmail", "notion", "slack", "googledrive", "github", "linear", "figma", "stripe"];
+export const FIRST_APPS: KnownApp[] = FIRST.map((slug) => KNOWN_APPS.find((a) => a.slug === slug)!);
+/**
+  Where the person opens an app themselves, for Open Slack in its menu: a page of this list alone, opened in their browser on their press.
+  An app that isn't here has no such row, as nothing Composio says of it is an address to send a person to.
+*/
+export const APP_SITES: Record<string, string> = {
+  gmail: "https://mail.google.com/",
+  googlecalendar: "https://calendar.google.com/",
+  outlook: "https://outlook.office.com/mail/",
+  calendly: "https://calendly.com/",
+  googledrive: "https://drive.google.com/",
+  googledocs: "https://docs.google.com/document/",
+  googlesheets: "https://docs.google.com/spreadsheets/",
+  excel: "https://excel.cloud.microsoft/",
+  notion: "https://www.notion.so/",
+  airtable: "https://airtable.com/",
+  dropbox: "https://www.dropbox.com/home",
+  one_drive: "https://onedrive.live.com/",
+  slack: "https://app.slack.com/",
+  microsoft_teams: "https://teams.microsoft.com/",
+  discordbot: "https://discord.com/app",
+  zoom: "https://zoom.us/",
+  linear: "https://linear.app/",
+  jira: "https://www.atlassian.com/software/jira",
+  asana: "https://app.asana.com/",
+  trello: "https://trello.com/",
+  clickup: "https://app.clickup.com/",
+  todoist: "https://app.todoist.com/",
+  github: "https://github.com/",
+  hubspot: "https://app.hubspot.com/",
+  salesforce: "https://login.salesforce.com/",
+  stripe: "https://dashboard.stripe.com/",
+  zendesk: "https://www.zendesk.com/login/",
+  mailchimp: "https://login.mailchimp.com/",
+  figma: "https://www.figma.com/files/",
+  canva: "https://www.canva.com/",
+  linkedin: "https://www.linkedin.com/",
+  instagram: "https://www.instagram.com/",
+  youtube: "https://www.youtube.com/",
+};
+/** Where an app's own sign-in is on another site of its maker's, beside the one above: what stands under a sign-in page says whose it is by these (app-words.ts pageNote). */
+export const APP_SIGN_INS: Record<string, string[]> = {
+  notion: ["notion.com"],
+  outlook: ["microsoftonline.com", "live.com"],
+  excel: ["microsoftonline.com", "live.com"],
+  one_drive: ["microsoftonline.com"],
+  microsoft_teams: ["microsoftonline.com", "live.com"],
+};

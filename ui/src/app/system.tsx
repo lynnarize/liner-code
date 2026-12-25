@@ -8,6 +8,7 @@
 import { useEffect, useId, useRef, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
 import { I } from "./icons";
 import { closeSheet, openSheet, useSheetParting } from "./sheet";
+import { POP_W } from "./menu-place";
 import { AskWords, useConfirm } from "./ui";
 
 export { Tag, type TagTone } from "./ui";
@@ -201,7 +202,7 @@ export function Dialog({ open = true, onClose, title, description, children, sum
 }
 
 /**
-  The small dialog for a delete that can't be undone (the owner's choice 2): a session's Delete, Archive's Delete, a
+  The small card for a delete that can't be undone, in the pop-ups' one shape and width in the middle of the window, over the scrim (the owner's choice 2): a session's Delete, Archive's Delete, a
   project's Remove, which deletes its sessions. The one dialog with no body: its title asks ("Delete “Fix the tide
   time”?"), its line says what goes and what stays, Cancel is the safe way and has the focus (`keep`, "Keep it" unless
   said), and the danger button does it (`confirm`, "Delete for good"). `instead` is a gentler way at the foot's left
@@ -215,6 +216,7 @@ export function ConfirmDialog({ open = true, title, description, confirm = "Dele
       title={title}
       description={description}
       className="lc-cfm"
+      width={POP_W}
       cancel={keep}
       primary={{ label: confirm, onClick: onConfirm, danger: true }}
       aside={

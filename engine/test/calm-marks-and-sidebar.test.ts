@@ -32,16 +32,17 @@ test("A panel's heading gives way before its buttons: the quiet words shrink fir
 
 // The menu that switched between Code, Design and Security is gone: they are icons of the rail (2026-12-22, rail.test.ts).
 
-test("Every face's sidebar draws sessions and designs as Code's rows, never the wrapped one: Security's scans and fixes on the line Code's folders use, Design's designs as two-line rows with a picture", () => {
+test("Every face's sidebar draws sessions and designs as Code's rows, never the wrapped one: Security's scans and fixes and Design's designs under the same folders", () => {
   // Since 2026-12-04 a scan, a fix and a question are Code's row on the line too (SideCards.tsx LineRow), never the older shared row.
   const security = read("security/Side.tsx");
   for (const key of ["key: `scan:${s.id}`", "key: `fix:${t.id}`", "key: `ask:${t.id}`"]) assert.ok(security.includes(key), `${key} has no row`);
   assert.match(security, /<LineRow\s+key=\{o\.key\}\s+className="lc-sb-row"/, "a scan or a fix in the sidebar isn't Code's row on the line");
   assert.doesNotMatch(security, /<SideRow\b|<SideFolder\b|<SideHead\b|<SideLabel\b/, "Security still draws the older shared rows");
-  // Since the redraw of 2026-12-13 a design is one two-line row with its picture, in Recent and in the Library's list alike (Drawer.tsx DesignRow).
+  // Since 2026-12-25 a design beside the rail is Code's row too (Drawer.tsx SideDesign); its picture is the Library's (DesignRow).
   const drawer = read("design/Drawer.tsx");
-  assert.match(drawer, /<DesignRow key=\{e\.k\} e=\{e\} current=\{e\.k === at\}/, "a design in the sidebar isn't the one two-line row");
-  assert.match(drawer, /<div className="ld-dr-row" ref=\{watch\} data-dr=\{k\} data-row=\{s\?\.id \?\? k\} data-design-tab=\{k\}/, "a design's row has lost what ⌘1 to ⌘9 and the in-view watch find it by");
+  assert.match(drawer, /<LineRow\s+className="lc-sb-row"\s+data-dr=\{k\}/, "a design in the sidebar isn't Code's row");
+  assert.match(drawer, /data-row=\{e\.code \? undefined : \(s\?\.id \?\? k\)\}\s*data-design-tab=\{e\.code \? undefined : k\}/, "a design's row has lost what ⌘1 to ⌘9 find it by");
+  assert.match(drawer, /<div className="ld-dr-row" ref=\{watch\} data-dr=\{k\} data-row=\{s\?\.id \?\? k\} data-design-tab=\{k\}/, "a design in the Library's list has lost what the in-view watch finds it by");
   assert.doesNotMatch(drawer, /<SideRow\b[\s\S]*?\bwrap\b/, "a design's row still wraps");
 });
 
@@ -122,21 +123,25 @@ test("Look again's arrow turns only after its own press, not each time the list 
 
 test("Bars and tags that aren't alerts are grey, not the accent", () => {
   const crew = read("crew.css");
-  // Line and dot: a running lane is the shared halftone in the working yellow (lc-ht-prog), never the accent.
+  // A running lane is in the working yellow, never the accent; plain since the dots went (2026-12-25).
   assert.doesNotMatch(block(crew, ".lc-cr-bar[data-live]"), /--l-accent|--lc-act/);
-  assert.match(read("Crew.tsx"), /<i className="lc-ht lc-ht-fill lc-ht-prog" aria-hidden \/>/, "a running lane takes a colour other than the working yellow");
+  assert.match(block(crew, ".lc-cr-bar[data-live]"), /background: var\(--lc-progress\);/, "a running lane takes a colour other than the working yellow");
   assert.doesNotMatch(block(crew, ".lc-cr-bar[data-wait]"), /--l-accent/);
   // A queued message's note (why a steer waits) is grey words; the Editing tag it once had went in the 2026-12-04 polish.
   assert.match(block(read("app.css"), ".lc-queued-why"), /color: var\(--l-ink-3\);/);
 });
 
 test("A session's row says how it stands with one sign whatever its state, and only what works moves or wants you is in colour", () => {
-  // Every row has its sign at its end since the rail (2026-12-22, boards Main and RailSolo): a finished one a quiet tick in the
-  // small grey, where it had no mark, so the column of signs reads down the list. Colour is kept for what wants you, went wrong or landed.
+  // Every row has its sign right before its last words (2026-12-25): a finished one the computer it is on, in the icons' grey.
+  // Colour is kept for what wants you, works, went wrong or landed.
   const css = read("app.css");
   const list = read("SideList.tsx");
   for (const s of ["needs", "seen", "done", "new", "pr", "checks", "ready", "merged", "problem", "limit", "stopped"]) assert.match(list, new RegExp(`\\n  ${s}: I\\.`), `${s} has no sign`);
-  assert.match(list, /if \(s === "working"\) return <StateMark state="working"/);
+  for (const s of ["here", "there"]) assert.match(list, new RegExp(`\\n  ${s}: I\\.`), `${s} has no sign`);
+  // At work it is three small squares in the progress yellow, and with Reduce motion they stand still.
+  assert.match(list, /if \(s === "working"\)\s*return \(\s*<span className="lc-sb-run" data-still=\{still \|\| undefined\} role="img" aria-label=\{word\}/);
+  assert.match(block(css, ".lc-sb-run > i"), /width: 3px;[^}]*background: var\(--lc-progress\);/);
+  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{\s*\.lc-sb-run:not\(\[data-still\]\) > i \{\s*animation: lc-sb-run /);
   assert.match(css, /\.lc-sign:is\(\[data-s="ready"\], \[data-s="done"\], \[data-s="new"\], \[data-s="seen"\], \[data-s="stopped"\]\) \{\s*color: var\(--l-ink-4\);/);
   assert.match(block(css, '.lc-sign[data-s="needs"]'), /color: var\(--lc-amber\);/);
 });

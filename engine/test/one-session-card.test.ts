@@ -27,7 +27,7 @@ test("The title's menu holds only what acts on the session: rename, pin, move an
   const env = read("Env.tsx");
   const pop = span(env, "export function EnvMenu(", "\n}\n");
   assert.doesNotMatch(pop, /EnvPanel/, "the menu draws the card's lists again");
-  assert.match(pop, /width=\{240\}/, "four short rows in a menu as wide as the old eleven");
+  assert.doesNotMatch(pop, /width=/, "the menu has a width of its own");
   // The lists live once, under the card's rows.
   assert.match(env, /function EnvPanel\(\{ thread, project, close, only, look \}: \{[^\n]*only: More;/, "a list can be drawn outside the card, with no row over it");
 });

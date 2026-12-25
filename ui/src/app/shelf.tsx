@@ -113,7 +113,6 @@ export function ShelfPick<T extends string>({ label, options, value, onPick }: {
       label={label}
       menu
       align="end"
-      width={208}
       triggerClass="lc-shelf-tab lc-shelf-pick l-focus"
       trigger={
         <>
@@ -123,11 +122,11 @@ export function ShelfPick<T extends string>({ label, options, value, onPick }: {
       }
     >
       {(close) => (
-        <div className="lc-sb-menu lc-sl-menu">
+        <>
           {options.map((o) => (
-            <Row key={o.id} title={o.label} keepIcon on={o.id === value} onPick={() => (close(), onPick(o.id))} />
+            <Row key={o.id} title={o.label} on={o.id === value} onPick={() => (close(), onPick(o.id))} />
           ))}
-        </div>
+        </>
       )}
     </Pop>
   );

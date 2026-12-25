@@ -41,6 +41,15 @@ test("A short number says rb and jt in Indonesian everywhere, never a k or an M 
   assert.equal(wake.id.dailyClock("07:00"), "7.00", "a time of day as every other one is written there");
 });
 
+test("A size and a load with a decimal have the comma of the language in the notice of a full disk too, as in Settings.", async () => {
+  const { en, id } = await inBoth<typeof import("../../ui/src/app/load-notice.ts")>("ui/src/app/load-notice.ts", {});
+  assert.deepEqual([6.7, 24].map((gb) => en.sizeWords(gb * 1024 ** 3)), ["6.7 GB", "24 GB"]);
+  assert.deepEqual([6.7, 24].map((gb) => id.sizeWords(gb * 1024 ** 3)), ["6,7 GB", "24 GB"]);
+  const busy = { warn: "cpu", load1: 14.38, cpus: 10 } as Parameters<typeof id.loadNoticeWords>[0];
+  assert.match(en.loadNoticeWords(busy)!.body, /14\.4 /);
+  assert.match(id.loadNoticeWords(busy)!.body, /14,4 /);
+});
+
 test("What a piece of work in line waits for is said whole in Indonesian, in every shape the engine writes it.", async () => {
   const words = {
     "After “{0}”, its own job": "Setelah “{0}”, tugasnya sendiri", "After “{0}”, {1} part": "Setelah “{0}”, bagian {1}", "{0}'s": "{0}", "the helper's": "asisten", "After “{0}” in {1}": "Setelah “{0}” di {1}", "After “{0}”": "Setelah “{0}”",
@@ -112,10 +121,10 @@ test("The folder for work with no project has its name in the language wherever 
 });
 
 test("A level a tool sends in small letters is known by its name, and one with no list beside it says a word and not its id.", async () => {
-  const { en, id } = await inBoth<typeof import("../../ui/src/app/picker.ts")>("ui/src/app/picker.ts", { Medium: "Sedang", "Extra high": "Sangat tinggi", "{0} · {1} changed": "{0} · {1} diubah" });
+  const { en, id } = await inBoth<typeof import("../../ui/src/app/picker.ts")>("ui/src/app/picker.ts", { Medium: "Sedang", "Extra high": "Sangat tinggi", Yours: "Milikmu" });
   assert.deepEqual([en.levelName("medium"), en.levelWord("xhigh"), en.levelName("turbo")], ["Medium", "xhigh", "Turbo"]);
   assert.deepEqual([id.levelName("medium"), id.levelWord("xhigh"), id.levelName("turbo")], ["Sedang", "sangat tinggi", "Turbo"]);
-  assert.equal(id.howNote("Pendamping kecil", 1, "Kecil"), "Kecil · 1 diubah", "the class, not the first word of its tag");
+  assert.deepEqual([id.howWord("Kecil", 0), id.howWord("Kecil", 1)], ["Kecil", "Milikmu"]);
 });
 
 test("A plan's window has its name in the language in the limits pop-up.", async () => {
@@ -200,7 +209,7 @@ test("A word that is two things in one file has an answer for each, and in Engli
   // A script of a project is deleted; the project itself is only taken off the list.
   const projects = readFileSync(join(ROOT, "ui/src/app/settings/Projects.tsx"), "utf8");
   assert.match(projects, /<MenuRow title=\{REMOVE_IT\} [^\n]*list\.filter/);
-  assert.match(projects, /<Group title="Remove">/);
+  assert.match(projects, /<ActionRow title=\{`Remove \$\{p\.name\}`\}/);
 });
 
 test("A key that is kept elsewhere has its name in the language, in Vault's list and where one is caught in a message.", async () => {
@@ -268,4 +277,16 @@ test("The short line of a message is said in the language in every place that sh
     assert.match(source, /shownWords\(/, f);
     assert.doesNotMatch(source, /shown\??\.text (?:\?\?|\|\|)|\{(?:it|last|q)\.shown\.text\}/, f);
   }
+});
+
+test("The card of a session on a server says why it stays, what it does there and what went wrong in the language, and a program's name as it is.", async () => {
+  const words = { "This project has submodules.": "Proyek ini punya submodule.", "Working on its plan": "Mengerjakan rencananya", "Pick whose files stay.": "Pilih file siapa yang dipakai.", "It needs {0}: {1}.": "Butuh {0}: {1}.", "On {0}": "Di {0}" };
+  const { en, id } = await inBoth<typeof import("../../ui/src/app/trip-card.ts")>("ui/src/app/trip-card.ts", words);
+  const at = { server: "harbor", here: "this Mac" };
+  assert.deepEqual([en, id].map((m) => m.stayWords("git", "This project has submodules.", at)), ["This project has submodules.", "Proyek ini punya submodule."]);
+  assert.equal(id.stayWords("mac", "xcodebuild", at), "Butuh this Mac: xcodebuild.");
+  const trip = { id: "t", threadId: "s", serverId: "h", server: "harbor", step: "away", there: { state: "running", at: 1, doing: "Working on its plan" } } as never;
+  const o = { here: "this Mac", connected: true, running: false, seen: () => false };
+  assert.deepEqual([en, id].map((m) => m.tripCardOf(trip, o)!.doing), ["Working on its plan", "Mengerjakan rencananya"]);
+  assert.equal(id.tripCardOf({ ...(trip as object), step: "taking", error: "Pick whose files stay." } as never, o)!.line, "Pilih file siapa yang dipakai.");
 });

@@ -1,14 +1,15 @@
 /*
   The parts the lists beside the rail share (Code's sessions, Liner Design's designs, Liner Security's scans and fixes), so
-  they read as one: the arrows that walk a list, the sign at a session's row's end, and what a session says it is doing. The
-  row itself and a folder's label are SideCards.tsx, and what they decide is side-folders.ts.
+  they read as one: the arrows that walk a list, the sign before a session's last words, the logo that ends them, and what a
+  session says it is doing. The row itself and a folder's label are SideCards.tsx, and what they decide is side-folders.ts.
   Styles: app.css, the blocks "The lists beside the rail" (class prefix lc-sb-).
 */
 import { useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import type { Thread } from "@contracts";
-import { I, MARK_WORD, StateMark, type MarkKind } from "./icons";
-import { clock, plural } from "./model";
+import { I, MARK_WORD, ModelMark, StateMark, type MarkKind } from "./icons";
+import { clock, makerName, markOf, plural } from "./model";
 import { asleepNow, askWords, endWords, markLabelOf, markStateOf, prSaid, reviewHeld, saysNothing, worksNow, type MarkState, type SideState } from "./session-state";
+import type { RowSign } from "./side-folders.ts";
 import { snoozeWords } from "./snooze.ts";
 
 /**
@@ -58,8 +59,8 @@ export function SideMark({ state, tint, brand, label, size, still }: { state: Si
   return <StateMark state={s} size={size} tint={working ? undefined : tint} brand={working ? undefined : brand} label={label ?? MARK_WORD[s]} still={still} />;
 }
 
-/** The glyph each resting state wears at a row's end; working is the moving mark, and unread is the dot a new message has. */
-const SIGN: Partial<Record<MarkState, (p: { size?: number }) => ReactNode>> = {
+/** The glyph each state wears; working is the moving mark, and unread is the dot a new message has. At rest a row wears the computer it is on. */
+const SIGN: Partial<Record<RowSign, (p: { size?: number }) => ReactNode>> = {
   needs: I.hand,
   seen: I.hand,
   done: I.check,
@@ -71,18 +72,32 @@ const SIGN: Partial<Record<MarkState, (p: { size?: number }) => ReactNode>> = {
   problem: I.alert,
   limit: I.clock,
   stopped: I.stopped,
+  here: I.laptop,
+  there: I.server,
+  held: I.hand,
+  asleep: I.snooze,
+  offline: I.offline,
 };
+/** What a sign that is no state of MARK_WORD's says to a screen reader, before the words it stands beside. */
+const SIGN_WORD: Record<Exclude<RowSign, MarkState>, string> = { here: "Runs on", there: "Runs on", held: "Blocked", asleep: "Snoozed", offline: "Offline" };
 /**
-  How a session stands, at its row's end, in every list of sessions: three squares running while it works, a hand in amber while it
+  How a session stands, in every list of sessions, right before what its row says (and at a row's end where there are no words): three squares running while it works, a hand in amber while it
   asks you (in grey once you have seen it), a blue dot for an answer you haven't opened, a ringed tick for work that is ready,
   the merge mark for what landed, a tick for an answer, and a warning, a clock or a square for one that failed, hit its plan's
   limit or was stopped. The shape says it as well as the colour. `ready`: changes are left for you, so a finished one is ready
   rather than answered. `still`: it works, and another mark of the same session is the one that moves.
 */
-export function SideSign({ state, ready, label, size = 16, still }: { state: MarkState; ready?: boolean; label?: string; size?: number; still?: boolean }) {
-  const s: MarkState = ready && state === "done" ? "ready" : state;
-  const word = label ?? (ready && state === "done" ? "Ready for you" : MARK_WORD[s]);
-  if (s === "working") return <StateMark state="working" size={size - 2} label={word} still={still} />;
+export function SideSign({ state, ready, label, size = 16, still }: { state: RowSign; ready?: boolean; label?: string; size?: number; still?: boolean }) {
+  const s: RowSign = ready && state === "done" ? "ready" : state;
+  const word = label ?? (ready && state === "done" ? "Ready for you" : s in SIGN_WORD ? SIGN_WORD[s as keyof typeof SIGN_WORD] : MARK_WORD[s as MarkState]);
+  if (s === "working")
+    return (
+      <span className="lc-sb-run" data-still={still || undefined} role="img" aria-label={word} title={word}>
+        <i />
+        <i />
+        <i />
+      </span>
+    );
   const Icon = SIGN[s];
   return (
     <span className="lc-sign" data-s={s} role="img" aria-label={word} title={word}>
@@ -91,8 +106,18 @@ export function SideSign({ state, ready, label, size = 16, still }: { state: Mar
   );
 }
 
+/** Whose model works on it, ending a row's last line: its maker's logo in its own colour, or in the ink where it has none. */
+export function MakerMark({ model }: { model: string }) {
+  const name = makerName(model);
+  return (
+    <span className="lc-sb-ln-by" role={name ? "img" : undefined} aria-label={name || undefined} aria-hidden={name ? undefined : true} title={name || undefined}>
+      <ModelMark kind={markOf(model)} size={14} />
+    </span>
+  );
+}
+
 /**
-  A session's mark where it is listed outside the lists beside the rail (⌘K's sessions): the sign its row there ends with, so one
+  A session's mark where it is listed outside the lists beside the rail (⌘K's sessions): the sign its row there has, so one
   session never reads two ways.
 */
 export function SessionMark({ t }: { t: Thread }) {
@@ -108,9 +133,8 @@ export function SessionMark({ t }: { t: Thread }) {
   that applies: the Reviewer's block, what it waits on you for in its own words (askWords: amber
   until you open it, then plain grey: `seenQ`), a problem, its plan's limit or a turn that came back empty (endWords), a snooze, not started, its pull request
   (prSaid), changes left to review (a step darker), else Stopped for a turn that was stopped (in grey, as Crew's agents say
-  it) or Finished. The time is the row's own (at
-  the title's end, or the second line's end in Code), so it is never said here. `asks`: the words are its question, which matters
-  more than where it is (a row's `where` steps aside for it).
+  it) or Finished. The time is the row's own (on its first line), so it is never said here. `asks`: the words are its question.
+  In the lists beside the rail a session at rest says which computer it is on instead of its last two (side-folders.ts rowLine).
 */
 export function rowWords(t: Thread, o: { busy: boolean; agents?: number; seenQ?: boolean; snoozed?: boolean; now?: number }): { text: string; tone?: "warn" | "danger" | "strong"; asks?: boolean; pr?: boolean } {
   // A mirror that last said it was working, on a computer asleep now: it isn't working, and it hasn't finished either.

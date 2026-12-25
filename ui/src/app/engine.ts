@@ -6,7 +6,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { isAwake, whenAsleep } from "./session-state";
 import { NO_APPS, WAKE_RUNS_MAX } from "@contracts";
-import type { AddonInfo, AgentProfile, AppsStatus, Bot, BotAsk, BotFolder, BotGroup, BotHold, BotPlan, BotRoutine, BotServer, BotsPause, BotTalk, BotTask, BotWait, Computer, EngineEvent, Item, LibraryItem, MoveState, Project, ProviderInfo, Routine, RoutineRun, RpcErrorCode, RpcMethod, RpcParams, RpcResult, ServerBot, ServerLink, ServerRun, Settings, SidebarGroup, SwarmSnapshot, Thread, ToolLimits, Updates, WakeRun } from "@contracts";
+import type { AddonInfo, AgentProfile, AppsStatus, Bot, BotAsk, BotFolder, BotGroup, BotHold, BotPlan, BotRoutine, BotServer, BotsPause, BotTalk, BotTask, BotWait, Computer, EngineEvent, Item, LibraryItem, MoveState, Project, ProviderInfo, Routine, RoutineRun, RpcErrorCode, RpcMethod, RpcParams, RpcResult, ServerBot, ServerLink, ServerRun, Settings, SidebarGroup, SwarmSnapshot, Thread, Trip, TripStray, ToolLimits, Updates, WakeRun } from "@contracts";
 import { PLACE, placeBase } from "./place.ts";
 import { WAYS } from "./key-gate.ts";
 import { projectSaid } from "./no-project.ts";
@@ -108,6 +108,11 @@ export type EngineState = {
   serverLinks: Record<string, ServerLink>;
   serverRuns: Record<string, ServerRun>;
   moves: MoveState[];
+  /** Sessions on their way to a server, there, or back (contracts/src/trips.ts), and whether they go by themselves as this Mac sleeps. */
+  trips: Trip[];
+  tripsOn: boolean;
+  /** Sessions a server holds that this computer doesn't know, or that live here too. */
+  tripStrays: TripStray[];
   /** Whether the Mac's engine answered its last servers.list, in a server's page (undefined before it first did). */
   macAnswers?: boolean;
   /** The bots living on each server and what each is doing (servers.bots), for the rows of the bots that moved there. */
@@ -162,6 +167,9 @@ let state: EngineState = {
   serverLinks: {},
   serverRuns: {},
   moves: [],
+  trips: [],
+  tripsOn: false,
+  tripStrays: [],
   serverBots: {},
 };
 const listeners = new Set<() => void>();
@@ -350,7 +358,7 @@ function apply(e: Numbered) {
       // Until then one has none, so opening it fetches it (loadItems). The teams held go too: useSwarm asks for one it holds
       // nothing for, and a team kept from before the gap would show as it was then.
       cursor.clear();
-      set({ items: kept, swarms: {}, connected: true, ready: true, version: s.version, home: s.home, projects: s.projects.map(named), threads: s.threads.filter((t) => !t.sideOf && !t.bot && !t.room && !t.seat).map(titled), sides: s.threads.filter((t) => t.sideOf), chats: s.threads.filter((t) => (t.bot || t.room || t.seat) && !t.sideOf), bots: s.bots ?? [], botTasks: s.botTasks ?? [], botGroups: s.botGroups ?? [], botFolders: s.botFolders ?? [], botAsks: s.botAsks ?? [], botPlans: s.botPlans ?? [], botTalks: s.botTalks ?? [], botRoutines: s.botRoutines ?? [], botWaits: s.botWaits ?? [], wakeRuns: s.wakeRuns ?? [], botsPause: s.botsPause, botHolds: s.botHolds ?? [], apps: s.apps ?? NO_APPS, agents: s.agents, providers: s.providers, settings: s.settings, keys: s.keys, groups: s.groups ?? [], routines: s.routines ?? [], runs: [...(s.runs ?? [])].sort((a, b) => b.at - a.at), ...(s.updates ? { updates: s.updates } : {}), limits: s.limits ?? [], addons: s.addons ?? [], addonsOff: s.addonsOff ?? false, server: s.server });
+      set({ items: kept, swarms: {}, connected: true, ready: true, version: s.version, home: s.home, projects: s.projects.map(named), threads: s.threads.filter((t) => !t.sideOf && !t.bot && !t.room && !t.seat).map(titled), sides: s.threads.filter((t) => t.sideOf), chats: s.threads.filter((t) => (t.bot || t.room || t.seat) && !t.sideOf), bots: s.bots ?? [], botTasks: s.botTasks ?? [], botGroups: s.botGroups ?? [], botFolders: s.botFolders ?? [], botAsks: s.botAsks ?? [], botPlans: s.botPlans ?? [], botTalks: s.botTalks ?? [], botRoutines: s.botRoutines ?? [], botWaits: s.botWaits ?? [], wakeRuns: s.wakeRuns ?? [], botsPause: s.botsPause, botHolds: s.botHolds ?? [], apps: s.apps ?? NO_APPS, trips: s.trips ?? [], tripsOn: s.tripsOn ?? false, tripStrays: s.tripStrays ?? [], agents: s.agents, providers: s.providers, settings: s.settings, keys: s.keys, groups: s.groups ?? [], routines: s.routines ?? [], runs: [...(s.runs ?? [])].sort((a, b) => b.at - a.at), ...(s.updates ? { updates: s.updates } : {}), limits: s.limits ?? [], addons: s.addons ?? [], addonsOff: s.addonsOff ?? false, server: s.server });
       // What's on screen at once; the rest after it, one at a time, newest first. One asked for that never came and that nobody shows waits until something shows it (`dropped`).
       for (const id of open) if (held.has(id)) void loadItems(id, true).catch(() => {});
       // A fetch still out from before the gap would land a read from then as current, with its old cursor, and the cursor
@@ -505,6 +513,10 @@ function apply(e: Numbered) {
     case "server.move":
       movesAt++;
       return set({ moves: upsert(state.moves, e.move) });
+    case "trip":
+      return set({ trips: upsert(state.trips, e.trip) });
+    case "trip.strays":
+      return set({ tripStrays: e.strays });
   }
 }
 

@@ -27,7 +27,7 @@ const appRows = (() => {
   const out: Findable[] = [];
   for (const m of list.matchAll(/id: "([\w-]+)",\s*label: ([^\n]*?),?\s*group: "([^"]+)",(\s*care: true)?/g)) {
     // A name worked out as it is drawn stands for the words in it: "Unpin" : "Pin".
-    const said = /"([^"]*)"[^"]*$/.exec(m[2])?.[1] ?? (m[1] === "delete" ? "Delete this session" : m[1] === "unread" ? "Mark unread" : m[1] === "reveal" ? "Show the project in Finder" : m[1]);
+    const said = /"([^"]*)"[^"]*$/.exec(m[2])?.[1] ?? (m[1] === "delete" ? "Delete this session" : m[1] === "unread" ? "Mark as unread" : m[1] === "reveal" ? "Show the project in Finder" : m[1]);
     out.push(row(m[1], said, m[3], m[4] ? { care: true } : {}));
   }
   return out;

@@ -188,7 +188,7 @@ test("The first page lists every tool a bot could think with, endpoints by their
 });
 
 test("Settings and a bot's card say whose list tells which model is stronger, and that OpenCode's and endpoints' don't", () => {
-  assert.deepEqual(strongerWords(ALL.slice(0, 2)), { note: "Stronger goes by Claude Code’s and Codex’s own list of models.", none: "The top of its tool’s list" });
+  assert.deepEqual(strongerWords(ALL.slice(0, 2)), { note: "Stronger goes by Claude Code’s and Codex’s own list of models.", none: "Its strongest" });
   assert.match(strongerWords(ALL).note, /OpenCode and your API endpoints don’t say which model is stronger, so a bot there asks only for one you pick/);
   assert.deepEqual(strongerWords([ALL[2]]), { note: "OpenCode doesn’t say which model is stronger, so a bot there asks only for one you pick.", none: "None picked" });
   assert.match(strongerNote(pick("claude:opus")), /Claude Code’s own list/);

@@ -1,15 +1,14 @@
 /*
-  Settings › Vault (boards SVault, SVaultItem): the person's secrets by name, who may use each, the logins the Browser can be filled
-  with, and beside them the API and service keys kept in their own places, each a row that opens its place. A value goes in and never comes back: the page has only what the
+  Settings › Vault: the person's secrets by name, who may use each, the logins the Browser can be filled
+  with, and beside them the API and service keys kept in their own places, each a row that opens its page or its place. A value goes in and never comes back: the page has only what the
   engine tells it, names and facts (contracts/src/vault.ts), and a typed value leaves its field as it is saved.
   `open` names one secret's or login's page. Without it and `onOpen` the page keeps its own.
 */
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { liveBots } from "../bots/words";
 import { BotFace } from "../bots/Face";
 import type { VaultAskFirst, VaultEntry, VaultLogin, VaultUse, VaultView } from "@contracts";
 import { loginOrigin, madeUpPassword, passwordProblem, siteOf, toVaultName, VAULT_NOTE_MAX, vaultNameProblem } from "@contracts";
-import { Segmented } from "@liner/components/segmented/segmented";
 import { toast } from "@liner/components/toast/toast";
 import { keyRefused } from "../bridge";
 import { onStream, rpc, useEngine } from "../engine";
@@ -19,22 +18,17 @@ import * as os from "../os";
 import { projectTint } from "../project-tint";
 import { ConfirmDialog, Dialog, Empty, type Done } from "../system";
 import { MOTION } from "../motion";
-import { NamedSwitch, Pop, Row as MenuRow } from "../ui";
-import { HOW, keeperLine, keyNameSaid, keyUsed, READS, rowsOf, siteNote, TAB_NAMES, usedBy, valueWarning, whoLine, type VaultTab } from "./vault-words";
-import { Row, Section } from "./parts";
+import { Pop, Row as MenuRow } from "../ui";
+import { HOW, keeperLine, keyNameSaid, keyUsed, READS, rowsOf, siteNote, usedBy, valueWarning, whoLine } from "./vault-words";
+import { ActionRow, ChoiceRow, FactRow, OpenRow, Row, SearchIn, Section, SmallButton, SwitchRow, useInsideName } from "./parts";
 import { LOCALE, locale } from "../lang.ts";
 import "../vault.css";
 
 const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const fail = (e: unknown) => toast.error(said(e));
 
-/** The last view heard, so the page and the crumbs over it have a name to say before the engine answers again. */
+/** The last view heard, so the page is there at once before the engine answers again. */
 let last: VaultView | null = null;
-/** A secret's name or a login's site by its id, for the crumbs of its page. */
-export const vaultName = (id: string) => {
-  const login = last?.logins.find((l) => l.id === id);
-  return login ? siteOf(login.origin) : (last?.entries.find((e) => e.id === id)?.name ?? "");
-};
 
 /** Vault as the engine tells it, asked again as it changes. */
 export function useVault(): { view: VaultView | null; failed?: string } {
@@ -115,7 +109,7 @@ export function MadeUp({ value, onMake }: { value: string; onMake: (v: string) =
   );
 }
 
-export function VaultPlace({ open: openAt, onOpen, heading }: { open?: string | null; onOpen?: (id: string | null) => void; heading?: RefObject<HTMLHeadingElement | null> }) {
+export function VaultPlace({ open: openAt, onOpen }: { open?: string | null; onOpen?: (id: string | null) => void }) {
   const [own, setOwn] = useState<string | null>(null);
   const open = onOpen ? (openAt ?? null) : own;
   const go = onOpen ?? setOwn;
@@ -138,103 +132,73 @@ export function VaultPlace({ open: openAt, onOpen, heading }: { open?: string | 
   if (away) return <Empty title="Vault is on your own computer" line="A server keeps none of your secrets: go back to your computer to see or change them." />;
   if (failed && !view) return <Empty title="Vault can't be read" line={failed} />;
   if (!view) return null;
-  if (kept.entry && kept.entry.id === open) return <SecretPage key={kept.entry.id} e={kept.entry} heading={heading} onBack={() => go(null)} />;
-  if (kept.login && kept.login.id === open) return <LoginPage key={kept.login.id} l={kept.login} heading={heading} onBack={() => go(null)} />;
+  if (kept.entry && kept.entry.id === open) return <SecretPage key={kept.entry.id} e={kept.entry} onBack={() => go(null)} />;
+  if (kept.login && kept.login.id === open) return <LoginPage key={kept.login.id} l={kept.login} onBack={() => go(null)} />;
   return <SecretList view={view} onOpen={go} />;
 }
 
 const openPlace = (place: string) => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: place }));
 
+/** How a secret asks before an agent gets it, in the words of its row. */
+const ASKS: Record<VaultAskFirst, string> = { never: "Never asks.", first: "Asks the first time.", each: "Asks every time." };
+
 function SecretList({ view, onOpen }: { view: VaultView; onOpen: (id: string) => void }) {
-  const [tab, setTab] = useState<VaultTab>("all");
-  const [query, setQuery] = useState<string | null>(null);
   const [adding, setAdding] = useState<"secret" | "login" | null>(null);
   const [starting, setStarting] = useState(false);
+  const searching = Boolean(useContext(SearchIn));
   const projects = useEngine((s) => s.projects);
   const bots = useEngine((s) => s.bots);
   const projectName = (id: string) => projects.find((p) => p.id === id)?.name;
   const botName = (id: string) => bots.find((b) => b.id === id)?.name;
-  const rows = rowsOf(view.entries, view.keys, tab, query ?? "", view.logins);
-  const count = (t: VaultTab) => rowsOf(view.entries, view.keys, t, "", view.logins).length;
-  const tabs = (["all", "env", "api", "service", "login"] as const).filter((t) => t === "all" || count(t) > 0);
+  const rows = rowsOf(view.entries, view.keys, "all", "", view.logins);
   const off = view.keeper === "off" || view.locked;
+  const used = (uses: VaultUse[]) => (uses[0] ? `${usedBy(uses[0], botName)} · ${ago(uses[0].at)}` : undefined);
   return (
-    <div className="lc-vlt">
-      {off && (
+    <>
+      {off && !searching && (
         <div className="lc-vlt-off" role="alert">
           <I.alert size={14} />
           <p>{view.why ?? "Nothing can be saved in Vault now."}</p>
-          {view.locked && (
-            <button type="button" className="lc-btn l-focus" onClick={() => setStarting(true)}>
-              Start over
-            </button>
-          )}
+          {view.locked && <SmallButton onClick={() => setStarting(true)}>Start over</SmallButton>}
         </div>
       )}
-      <div className="lc-vlt-bar">
-        {tabs.length > 2 && (
-          <span className="lc-vlt-tabs" role="group" aria-label="Show">
-            {tabs.map((t) => (
-              <button key={t} type="button" className="l-focus" aria-pressed={tab === t} onClick={() => setTab(t)}>
-                {TAB_NAMES[t]} <span className="l-num">{count(t)}</span>
-              </button>
-            ))}
-          </span>
+      <Section title="Keys and logins" anchor="vault">
+        {rows.map((r) =>
+          r.kind === "env" ? (
+            <OpenRow key={r.entry.id} lead={<I.key size={18} />} title={<code className="lc-vlt-name">{r.entry.name}</code>} note={r.entry.unusable ? "Not used: its name isn’t allowed any more." : r.entry.projects.some(projectName) ? `${whoLine(r.entry, projectName, botName)}. ${ASKS[r.entry.ask]}` : "No project yet, so nothing gets it."} words={`secret env environment variable ${r.entry.note ?? ""}`} value={used(r.entry.uses)} onOpen={() => onOpen(r.entry.id)} />
+          ) : r.kind === "login" ? (
+            <OpenRow key={r.login.id} lead={<I.password size={18} />} title={siteOf(r.login.origin)} note={`${r.login.user}, ${whoLine(r.login, projectName, botName)}. ${ASKS.each}`} words="login password sign-in site" value={used(r.login.uses)} onOpen={() => onOpen(r.login.id)} />
+          ) : (
+            <OpenRow key={r.key.id} lead={r.kind === "api" ? <I.key size={18} /> : <I.plug size={18} />} title={keyNameSaid(r.key.label)} note={r.key.what} words="api key service token" value={keyUsed(r.key, botName, ago)} onOpen={() => openPlace(r.key.place)} />
+          ),
         )}
-        <span className="lc-grow" />
-        {query !== null ? (
-          <input className="lc-input lc-vlt-find" autoFocus value={query} placeholder="Find a secret" aria-label="Find a secret" onChange={(e) => setQuery(e.target.value)} onBlur={() => !query && setQuery(null)} onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), e.stopPropagation(), setQuery(null))} />
-        ) : (
-          view.entries.length + view.keys.length + view.logins.length > 6 && (
-            <button type="button" className="lc-ib l-focus" aria-label="Find a secret" title="Find a secret" onClick={() => setQuery("")}>
-              <I.search size={16} />
-            </button>
-          )
-        )}
-        <Pop
-          label="Add to Vault"
-          menu
-          align="end"
-          width={260}
-          disabled={off}
-          triggerClass="lc-btn"
-          triggerAttrs={{ "data-kind": "accent" }}
-          trigger={
-            <>
-              Add
-              <I.chevD size={12} />
-            </>
-          }
-        >
-          {(close) => (
-            <>
-              <MenuRow title="A secret" note="A key or token for commands, by its variable's name" icon={<I.terminal size={14} />} onPick={() => (close(), setAdding("secret"))} />
-              <MenuRow title="A login" note="A user name and password, filled in the Browser after your yes" icon={<I.password size={14} />} onPick={() => (close(), setAdding("login"))} />
-            </>
-          )}
-        </Pop>
-      </div>
-      {rows.length ? (
-        <ul className="lc-st-card lc-vlt-list" data-flush>
-          {rows.map((r) =>
-            r.kind === "env" ? (
-              <VaultLine key={r.entry.id} icon={<I.terminal size={16} />} name={<code>{r.entry.name}</code>} line={r.entry.unusable ? "Env secret · not used: its name isn't allowed any more" : `Env secret · ${whoLine(r.entry, projectName, botName)}`} end={r.entry.uses[0] ? `${usedBy(r.entry.uses[0], botName)} · ${ago(r.entry.uses[0].at)}` : "Never used"} onOpen={() => onOpen(r.entry.id)} />
-            ) : r.kind === "login" ? (
-              <VaultLine key={r.login.id} icon={<I.password size={16} />} name={siteOf(r.login.origin)} line={`Login · ${r.login.user} · ${whoLine(r.login, projectName, botName)} · asks every time`} end={r.login.uses[0] ? `${usedBy(r.login.uses[0], botName)} · ${ago(r.login.uses[0].at)}` : "Never used"} onOpen={() => onOpen(r.login.id)} />
-            ) : (
-              <VaultLine key={r.key.id} icon={r.kind === "api" ? <I.key size={16} /> : <I.plug size={16} />} name={keyNameSaid(r.key.label)} line={`${r.kind === "api" ? "API key" : "Service key"} · ${r.key.what}`} end={keyUsed(r.key, botName, ago)} onOpen={() => openPlace(r.key.place)} />
-            ),
-          )}
-        </ul>
-      ) : (
-        <p className="lc-vlt-none">{query || tab !== "all" ? "Nothing here by that name." : "Nothing here yet. Add a key your commands need, like a test key for payments, and pick where it may be used."}</p>
-      )}
-      <p className="lc-vlt-foot">
-        <I.lock size={14} />
-        <span>
-          {keeperLine(view.keeper, os.keyStore(`${os.here}'s keychain`))} {READS} Vault is a choice: a project with its own .env or password manager works as before.
-        </span>
-      </p>
+        <Row title="New key or login" note="Agents see its name, never its value." lead={<I.plus size={18} />} words="add secret password token">
+          <Pop
+            label="Add to Vault"
+            menu
+            align="end"
+            disabled={off}
+            triggerClass="lc-btn lc-st-btn"
+            triggerAttrs={{ "data-kind": "box", "data-row": true }}
+            trigger={
+              <>
+                Add
+                <I.chevD size={12} />
+              </>
+            }
+          >
+            {(close) => (
+              <>
+                <MenuRow title="A secret" note="For commands, by its name" keepNote icon={<I.key size={16} />} onPick={() => (close(), setAdding("secret"))} />
+                <MenuRow title="A login" note="Filled in the Browser after a yes" keepNote icon={<I.password size={16} />} onPick={() => (close(), setAdding("login"))} />
+              </>
+            )}
+          </Pop>
+        </Row>
+        {/* What keeps them, and what an agent can still do with one, said whole: it is what a person has to know before giving one out. */}
+        {view.keeper !== "off" && <FactRow title="How they are kept" lead={<I.lock size={18} />} note={<Whole>{keeperLine(view.keeper, os.keyStore(`${os.here}'s keychain`))}</Whole>} />}
+        <FactRow title="What an agent can read" lead={<I.eye size={18} />} note={<Whole>{READS}</Whole>} />
+      </Section>
       {adding === "secret" && <AddSecret onClose={() => setAdding(null)} onAdded={(id) => id && onOpen(id)} />}
       {adding === "login" && <AddLogin onClose={() => setAdding(null)} onAdded={(id) => id && onOpen(id)} />}
       {starting && (
@@ -247,23 +211,7 @@ function SecretList({ view, onOpen }: { view: VaultView; onOpen: (id: string) =>
           onClose={() => setStarting(false)}
         />
       )}
-    </div>
-  );
-}
-
-function VaultLine({ icon, name, line, end, onOpen }: { icon: ReactNode; name: ReactNode; line: string; end?: string; onOpen: () => void }) {
-  return (
-    <li>
-      <button type="button" className="lc-vlt-row l-focus" onClick={onOpen}>
-        <span className="lc-vlt-ic">{icon}</span>
-        <span className="lc-vlt-t">
-          <b>{name}</b>
-          <small>{line}</small>
-        </span>
-        {end && <span className="lc-vlt-used">{end}</span>}
-        <I.chevR size={12} />
-      </button>
-    </li>
+    </>
   );
 }
 
@@ -348,7 +296,7 @@ function AddSecret({ onClose, onAdded }: { onClose: () => void; onAdded: (id?: s
           <span>Projects where it may be used</span>
           <ProjectPicks value={picked} onChange={setPicked} />
         </div>
-        <p className="lc-vlt-hint">Your sessions there ask you the first time. Bots and other rules are on its page.</p>
+        <p className="lc-vlt-hint">Your sessions there ask you the first time. Bots and other rules are on its page. Vault is a choice: a project with its own .env or password manager works as before.</p>
         {wrong && (
           <p className="lc-vlt-wrong" role="alert">
             {wrong}
@@ -364,9 +312,11 @@ const ASK_NAMES: { value: VaultAskFirst; label: string }[] = [
   { value: "first", label: "First time" },
   { value: "each", label: "Every time" },
 ];
+/** A line of a secret's or a login's page that has to be read whole. */
+const Whole = ({ children }: { children: ReactNode }) => <span className="lc-st-whole">{children}</span>;
 
-function SecretPage({ e, heading, onBack }: { e: VaultEntry; heading?: RefObject<HTMLHeadingElement | null>; onBack: () => void }) {
-  const projects = useEngine((s) => s.projects);
+function SecretPage({ e, onBack }: { e: VaultEntry; onBack: () => void }) {
+  useInsideName(e.name);
   const allBots = useEngine((s) => s.bots);
   const servers = useEngine((s) => s.servers.length);
   const bots = liveBots(allBots);
@@ -374,7 +324,6 @@ function SecretPage({ e, heading, onBack }: { e: VaultEntry; heading?: RefObject
   const [value, setValue] = useState("");
   const [removing, setRemoving] = useState(false);
   const replace = useRef<HTMLButtonElement>(null);
-  const botName = (id: string) => allBots.find((b) => b.id === id)?.name;
   const set = (patch: { note?: string; projects?: string[]; bots?: string[] | "all"; mine?: boolean; ask?: VaultAskFirst }) => void rpc("vault.update", { id: e.id, ...patch }).catch(fail);
   const save = () => {
     if (!value.trim()) return;
@@ -384,44 +333,33 @@ function SecretPage({ e, heading, onBack }: { e: VaultEntry; heading?: RefObject
   };
   return (
     <div className="lc-vlt">
-      <header className="lc-vlt-head">
-        <h1 ref={heading} tabIndex={-1}>
-          <button type="button" className="lc-ib l-focus" aria-label="Back to Vault" title="Back to Vault" onClick={onBack}>
-            <I.chevL size={16} />
-          </button>
-          <code>{e.name}</code>
-        </h1>
-        <p>Env secret · {whoLine(e, (id) => projects.find((p) => p.id === id)?.name, botName)}</p>
-      </header>
-      <div className="lc-st-card">
-        <Row title="Value" note={e.bare ? "Saved. Too short to be hidden in chats. You can replace it, not read it." : "Saved, hidden. You can replace it, not read it."} below={replacing}>
+      <Section>
+        <Row title="Value" note={e.bare ? "Saved. Too short to be hidden in chats. Replace it, never read it." : "Saved, hidden. Replace it, never read it."} below={replacing}>
           {replacing ? (
             <span className="lc-vlt-re">
               <SecretField label={`New value for ${e.name}`} value={value} onChange={setValue} onEnter={save} autoFocus />
-              <button type="button" className="lc-btn l-focus" data-kind="ghost" onClick={() => (setReplacing(false), setValue(""))}>
-                Cancel
-              </button>
-              <button type="button" className="lc-btn l-focus" data-kind="accent" disabled={!value.trim()} onClick={save}>
+              <SmallButton onClick={() => (setReplacing(false), setValue(""))}>Cancel</SmallButton>
+              <SmallButton main disabled={!value.trim()} onClick={save}>
                 Replace
-              </button>
+              </SmallButton>
             </span>
           ) : (
             <>
               <span className="lc-vlt-dots" aria-hidden>
                 ••••••••••••
               </span>
-              <button ref={replace} type="button" className="lc-btn l-focus" onClick={() => setReplacing(true)}>
+              <button ref={replace} type="button" className="lc-btn lc-st-btn l-focus" data-kind="box" onClick={() => setReplacing(true)}>
                 Replace
               </button>
             </>
           )}
         </Row>
-        <Row title="How agents get it" note={<>As <code className="lc-vlt-m">${e.name}</code> {HOW} They are told the name, not the value, but a command they run can read it. Claude Code also passes it to the MCP servers it starts from your own Claude settings or the project's .mcp.json, not to Liner Code's add-ons.</>} />
-        {e.unusable && <Row title="Nothing gets it now" note={`${e.unusable} Add it again under the new name, then remove this one. Its value stays hidden meanwhile.`} />}
-        <Row title="What it is for" note="Agents that may use it read this beside the name." below>
+        <Row title="How agents get it" note={<Whole>As <code className="lc-vlt-m">${e.name}</code> {HOW} They are told the name, not the value, but a command they run can read it. Claude Code also passes it to the MCP servers it starts from your own Claude settings or the project's .mcp.json, not to Liner Code's add-ons.</Whole>} />
+        {e.unusable && <Row title="Nothing gets it now" note={<Whole>{`${e.unusable} Add it again under the new name, then remove this one. Its value stays hidden meanwhile.`}</Whole>} />}
+        <Row title="What it is for" note="Agents that may use it read this." below>
           <input className="lc-input lc-vlt-note" key={e.note ?? ""} defaultValue={e.note ?? ""} maxLength={VAULT_NOTE_MAX} placeholder="For the payment tests" aria-label={`What ${e.name} is for`} onBlur={(x) => x.target.value.trim() !== (e.note ?? "") && set({ note: x.target.value })} onKeyDown={(x) => x.key === "Enter" && x.currentTarget.blur()} />
         </Row>
-      </div>
+      </Section>
 
       <Section title="Who may use it">
         <Row title="Projects" note={e.projects.length ? undefined : "None yet, so nothing gets it."} below>
@@ -432,25 +370,17 @@ function SecretPage({ e, heading, onBack }: { e: VaultEntry; heading?: RefObject
             <BotPicks value={e.bots} onChange={(bots) => set({ bots })} />
           </Row>
         )}
-        <Row title="Sessions you start" note="In the projects above.">
-          <NamedSwitch name="Sessions you start" checked={e.mine} onCheckedChange={(mine) => set({ mine })} />
-        </Row>
-        <Row title="Ask first" note="Before an agent gets it.">
-          <Segmented size="sm" value={e.ask} onValueChange={(ask) => set({ ask: ask as VaultAskFirst })} options={ASK_NAMES} aria-label="Ask first" />
-        </Row>
-        {servers > 0 && <Row title="Kept on" note="It stays here: a bot that lives on your server works without it.">{os.Here}</Row>}
+        <SwitchRow title="Sessions you start" note="In the projects above." checked={e.mine} onChange={(mine) => set({ mine })} />
+        <ChoiceRow title="Ask first" note="Before an agent gets it." value={e.ask} options={ASK_NAMES} onPick={(ask) => set({ ask })} />
+        {servers > 0 && <FactRow title="Kept on" note="A bot on your server works without it." fact={os.Here} />}
+        <FactRow title="A change here" note="Reaches a working session when its turn ends." />
       </Section>
-      <p className="lc-vlt-note-line">A change reaches a session that is working now when its turn ends.</p>
 
       {e.uses.length > 0 && <Uses title="Last given to" uses={e.uses} />}
 
-      <div className="lc-st-card">
-        <Row title="Remove it" note="Sessions and bots go without it from their next turn. The key itself still works until you revoke it where it came from.">
-          <button type="button" className="lc-btn l-focus" data-kind="danger" onClick={() => setRemoving(true)}>
-            Remove
-          </button>
-        </Row>
-      </div>
+      <Section>
+        <ActionRow title="Remove it" note={<Whole>Sessions and bots go without it from their next turn. The key itself still works until you revoke it where it came from.</Whole>} action="Remove" danger onAct={() => setRemoving(true)} />
+      </Section>
       {removing && <ConfirmDialog title={`Remove ${e.name}?`} description="Its value is deleted from Vault and can't be brought back." confirm="Remove" onConfirm={(done) => void rpc("vault.remove", { id: e.id }).then(() => done(onBack), fail)} onClose={() => setRemoving(false)} />}
     </div>
   );
@@ -511,8 +441,8 @@ function AddLogin({ onClose, onAdded }: { onClose: () => void; onAdded: (id?: st
   );
 }
 
-function LoginPage({ l, heading, onBack }: { l: VaultLogin; heading?: RefObject<HTMLHeadingElement | null>; onBack: () => void }) {
-  const projects = useEngine((s) => s.projects);
+function LoginPage({ l, onBack }: { l: VaultLogin; onBack: () => void }) {
+  useInsideName(siteOf(l.origin));
   const allBots = useEngine((s) => s.bots);
   const bots = liveBots(allBots);
   const servers = useEngine((s) => s.servers.length);
@@ -531,44 +461,33 @@ function LoginPage({ l, heading, onBack }: { l: VaultLogin; heading?: RefObject<
   };
   return (
     <div className="lc-vlt">
-      <header className="lc-vlt-head">
-        <h1 ref={heading} tabIndex={-1}>
-          <button type="button" className="lc-ib l-focus" aria-label="Back to Vault" title="Back to Vault" onClick={onBack}>
-            <I.chevL size={16} />
-          </button>
-          {site}
-        </h1>
-        <p>Login · {l.user} · {whoLine(l, (id) => projects.find((p) => p.id === id)?.name, (id) => allBots.find((b) => b.id === id)?.name)}</p>
-      </header>
-      <div className="lc-st-card">
-        <Row title="Site" note={`Filled only on ${l.origin}, never on another address. ${siteNote(l.origin, os.here)}`} />
+      <Section>
+        <Row title="Site" note={<Whole>{`Filled only on ${l.origin}, never on another address. ${siteNote(l.origin, os.here)}`}</Whole>} />
         <Row title="User name" note="Shown to you on the card, and typed with the password." below>
           <input className="lc-input lc-vlt-note" key={l.user} defaultValue={l.user} autoComplete="off" autoCapitalize="off" spellCheck={false} aria-label={`User name for ${site}`} onBlur={(x) => x.target.value.trim() !== l.user && set({ user: x.target.value })} onKeyDown={(x) => x.key === "Enter" && x.currentTarget.blur()} />
         </Row>
-        <Row title="Password" note="Saved, hidden. You can replace it, not read it." below={replacing}>
+        <Row title="Password" note="Saved, hidden. Replace it, never read it." below={replacing}>
           {replacing ? (
             <span className="lc-vlt-re">
               <SecretField label={`New password for ${site}`} placeholder="Type or paste the password" value={password} onChange={setPassword} onEnter={save} autoFocus />
-              <button type="button" className="lc-btn l-focus" data-kind="ghost" onClick={() => (setReplacing(false), setPassword(""))}>
-                Cancel
-              </button>
-              <button type="button" className="lc-btn l-focus" data-kind="accent" disabled={!password} onClick={save}>
+              <SmallButton onClick={() => (setReplacing(false), setPassword(""))}>Cancel</SmallButton>
+              <SmallButton main disabled={!password} onClick={save}>
                 Replace
-              </button>
+              </SmallButton>
             </span>
           ) : (
             <>
               <span className="lc-vlt-dots" aria-hidden>
                 ••••••••••••
               </span>
-              <button ref={replace} type="button" className="lc-btn l-focus" onClick={() => setReplacing(true)}>
+              <button ref={replace} type="button" className="lc-btn lc-st-btn l-focus" data-kind="box" onClick={() => setReplacing(true)}>
                 Replace
               </button>
             </>
           )}
         </Row>
-        <Row title="How it is used" note="An agent on the site's sign-in page in the Browser asks, you press Fill, and Liner Code types it into the page itself. The agent isn't told the password, can't read or picture the page until it has moved on from the form, and presses the form's own button. Codes, captchas and passkeys are yours to do." />
-      </div>
+        <Row title="How it is used" note={<Whole>An agent on the site's sign-in page in the Browser asks, you press Fill, and Liner Code types it into the page itself. The agent isn't told the password, can't read or picture the page until it has moved on from the form, and presses the form's own button. Codes, captchas and passkeys are yours to do.</Whole>} />
+      </Section>
 
       <Section title="Who may ask for it">
         <Row title="Projects" note={l.projects.length ? undefined : "None yet, so nothing can ask for it."} below>
@@ -579,24 +498,16 @@ function LoginPage({ l, heading, onBack }: { l: VaultLogin; heading?: RefObject<
             <BotPicks value={l.bots} onChange={(bots) => set({ bots })} />
           </Row>
         )}
-        <Row title="Sessions you start" note="In the projects above. One an outside app started never asks.">
-          <NamedSwitch name="Sessions you start" checked={l.mine} onCheckedChange={(mine) => set({ mine })} />
-        </Row>
-        <Row title="Ask first" note="Each fill needs your own yes, at every access level.">
-          Every time
-        </Row>
-        {servers > 0 && <Row title="Kept on" note="It stays here: a bot that lives on your server works without it.">{os.Here}</Row>}
+        <SwitchRow title="Sessions you start" note="In the projects above, not another app’s." checked={l.mine} onChange={(mine) => set({ mine })} />
+        <FactRow title="Ask first" note="Each fill needs your own yes, at every level." fact="Every time" />
+        {servers > 0 && <FactRow title="Kept on" note="A bot on your server works without it." fact={os.Here} />}
       </Section>
 
       {l.uses.length > 0 && <Uses title="Last filled for" uses={l.uses} />}
 
-      <div className="lc-st-card">
-        <Row title="Remove it" note="Nothing can ask for it any more. The account itself keeps its password until you change it on the site.">
-          <button type="button" className="lc-btn l-focus" data-kind="danger" onClick={() => setRemoving(true)}>
-            Remove
-          </button>
-        </Row>
-      </div>
+      <Section>
+        <ActionRow title="Remove it" note={<Whole>Nothing can ask for it any more. The account itself keeps its password until you change it on the site.</Whole>} action="Remove" danger onAct={() => setRemoving(true)} />
+      </Section>
       {removing && <ConfirmDialog title={`Remove the login for ${site}?`} description="Its password is deleted from Vault and can't be brought back." confirm="Remove" onConfirm={(done) => void rpc("vault.login.remove", { id: l.id }).then(() => done(onBack), fail)} onClose={() => setRemoving(false)} />}
     </div>
   );

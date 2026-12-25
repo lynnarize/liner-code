@@ -105,6 +105,8 @@ export type ServerFacts = {
   room?: number;
   /** It takes an API key of its own (server.setKey). Unset: an older engine. */
   takesKeys?: true;
+  /** It takes sessions that go on there while the Mac sleeps (contracts/src/trips.ts). Unset: an older engine. */
+  trips?: true;
   /** It quits as soon as no bot turn runs (server.restartWhenIdle). */
   restarting?: boolean;
 };

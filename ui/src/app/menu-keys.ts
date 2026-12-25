@@ -19,6 +19,22 @@ export const movesRows = (key: string, typing: boolean) => !typing && ROW_KEYS.i
 /** Whether a side menu goes back to the row it opened from for this key. */
 export const backFromSide = (key: string, typing: boolean) => key === "Escape" || (key === "ArrowLeft" && !typing);
 
+/**
+  Which of `names` typing goes to in a list, or -1: the next one after `from` that starts with what was typed. One letter goes on to the
+  next name that has it (typed again, the one after that); more of them may still be the name it is on.
+*/
+export function typedRow(names: string[], from: number, typed: string): number {
+  const said = typed.toLowerCase();
+  // The same letter again and again is that letter, not a name that starts "sss".
+  const same = said.length > 1 && [...said].every((c) => c === said[0]);
+  const want = same && !names.some((n) => n.toLowerCase().startsWith(said)) ? said[0] : said;
+  for (let n = want.length === 1 ? 1 : 0; n <= names.length; n++) {
+    const i = (Math.max(from, want.length === 1 ? -1 : 0) + n + names.length) % names.length;
+    if (names[i]?.toLowerCase().startsWith(want)) return i;
+  }
+  return -1;
+}
+
 /** What a side menu focuses as it opens: its text field when it has one (the chooser's find field), else its first row. A switch is not a text field. */
 export const FIRST_FOCUS = "input:not([type='checkbox']):not([type='radio']):not([type='range']):not(:disabled), textarea:not(:disabled), [data-autofocus]";
 

@@ -20,9 +20,9 @@ import { getState, rpc, threadOf, useEngine, useItemsWhere, useSwarm } from "./e
 import { I, ModelMark, StepMark, type StepState } from "./icons";
 import { useLaunch } from "./launch";
 import { agentOf, compact, duration, isModelAgent, levelWord, markOf, modelLabel, planEnd, planStatus, plural, sumLines, type PlanEnd } from "./model";
-import { ModelPop } from "./Models";
+import { ModelPicker } from "./Models";
 import { openSurface } from "./TopBar";
-import { ConfirmRow, Lines, MenuFoot, NamedSwitch, Num, PanelHead, Pop, Row, Sep, Unfold } from "./ui";
+import { ConfirmRow, Lines, MenuFoot, NamedSwitch, Num, PanelHead, Pop, Row, Sep, SubMenu, Unfold } from "./ui";
 import { PANE_PICK, PANE_ROW, PANE_TOOL, PaneButton, PaneHead, PaneNote, PaneRow, PaneRowIn, PaneTool, PaneWords } from "./Pane";
 import { agentsReach, crewCounts, teamCounts, teamLine, teamTree, type TeamLevel } from "./chat-cards";
 import { crewMessages } from "./crew-messages.ts";
@@ -327,7 +327,7 @@ function ChipPop({ threadId, label, trigger, children }: { threadId: string; lab
     return () => void (chipsShown.delete(threadId), popOpen.delete(threadId));
   }, [threadId]);
   return (
-    <Pop label={label} width={340} align="start" className="lc-crew-pop" triggerClass="lc-crew l-focus" open={open} onOpenChange={(o) => setPop(threadId, o)} trigger={trigger}>
+    <Pop label={label} align="start" className="lc-crew-pop" triggerClass="lc-crew l-focus" open={open} onOpenChange={(o) => setPop(threadId, o)} trigger={trigger}>
       {children}
     </Pop>
   );
@@ -542,8 +542,7 @@ function CrewPop({ thread, crew, close }: { thread: Thread; crew: Crew; close: (
       ))}
       <Sep />
       <Row title="Every agent, in the panel" icon={<I.panel size={14} />} chevron onPick={() => (close(), showAgent(thread.id, null), openSurface(thread.id, "agents"))} />
-      {atWork(crew).some((t) => t.agent?.taskId) && <Row title={stopWord(atWork(crew), "Stop all agents")} icon={<I.stop size={14} />} red onPick={() => (close(), stopAll(thread.id, atWork(crew)))} />}
-      <Sep />
+      {atWork(crew).some((t) => t.agent?.taskId) && <Row title={stopWord(atWork(crew), "Stop all agents")} icon={<I.stopped size={16} />} red onPick={() => (close(), stopAll(thread.id, atWork(crew)))} />}
       <MenuFoot>{waitWords(atWork(crew).filter(holding), atWork(crew).filter(behind).length) || (working ? `${plural(working, "agent")} working` : "Nobody works now")}</MenuFoot>
     </div>
   );
@@ -1058,7 +1057,7 @@ function AgentsPanel({ thread }: { thread: Thread }) {
         shows={crew ? (
           <>
             {messages.length > 1 ? (
-              <Pop menu triggerClass={PANE_PICK} label="Choose message" width={230} trigger={<><span className="lc-cr-pick">{message}</span><I.chevD size={12} /></>}>
+              <Pop menu triggerClass={PANE_PICK} label="Choose message" trigger={<><span className="lc-cr-pick">{message}</span><I.chevD size={12} /></>}>
                 {(close) => messages.map((m) => (
                   <Row key={m.turn} title={`Message ${m.turn}`} end={<RunStatus state={turnState(m.status)} />} on={m.turn === crew.turn} onPick={() => (close(), select(m.turn === latest ? null : m.turn))} />
                 ))}
@@ -1307,10 +1306,8 @@ function Lanes({ runs, now }: { runs: (Run & { at: number })[]; now: number }) {
         </div>
         {lanes.map((l) => (
           <LaneRow key={l.key} label={l.label}>
-            {/* A finished part is flat; the part still running is the shared halftone fill, solid then breaking into dots (board Panel). */}
-            <span className="lc-cr-bar" data-live={l.live || undefined} style={{ left: pct(l.from), width: width(l.from, l.to) }}>
-              {l.live && <i className="lc-ht lc-ht-fill lc-ht-prog" aria-hidden />}
-            </span>
+            {/* A finished part is grey; the part still running is in the working yellow (app.css .lc-live). */}
+            <span className={l.live ? "lc-cr-bar lc-live" : "lc-cr-bar"} data-live={l.live || undefined} style={{ left: pct(l.from), width: width(l.from, l.to) }} />
             {l.wait && <span className="lc-cr-bar" data-wait style={{ left: pct(Math.max(l.from, l.wait[0])), width: width(Math.max(l.from, l.wait[0]), Math.min(l.to, l.wait[1])) }} title="Waiting on its agents" />}
           </LaneRow>
         ))}
@@ -1696,25 +1693,24 @@ function SwarmSurface({ thread, swarm, view, onView }: { thread: Thread; swarm: 
               <Pop
                 menu
                 align="end"
-                width={230}
                 label={`Actions for ${partSaid(m.role)}`}
                 triggerClass="lc-ib l-focus lc-sw-more"
                 trigger={<I.more size={16} />}
               >
                 {(close) => (
                   <>
-                    <div className="lc-sw-popm">
-                      <ModelPop label={`Model for @${m.name}`} value={m.model} onPick={(ref) => (void rpc("swarm.swapModel", { threadId: thread.id, name: m.name, model: ref }).catch(fail), close())} />
-                    </div>
-                    <Sep />
-                    {m.itemId && <Row title="Open steps and report" onPick={() => (close(), openDetails())} />}
+                    {m.itemId && <Row title="Steps and report" icon={<I.details size={16} />} onPick={() => (close(), openDetails())} />}
+                    <SubMenu title="Model" icon={<I.chip size={16} />} value={shortModel(modelLabel(m.model, providers))} label={`Model for @${m.name}`}>
+                      {() => <ModelPicker value={m.model} autoFocus onClose={close} onPick={(ref) => (void rpc("swarm.swapModel", { threadId: thread.id, name: m.name, model: ref }).catch(fail), close())} />}
+                    </SubMenu>
                     {m.state === "working" || m.state === "waiting" ? (
-                      <Row title="Hibernate (0 MB RAM)" onPick={() => (close(), void rpc("swarm.hibernate", { threadId: thread.id, name: m.name }).catch(fail))} />
+                      <Row title="Put to sleep" note="Out of memory until it is woken" icon={<I.snooze size={16} />} onPick={() => (close(), void rpc("swarm.hibernate", { threadId: thread.id, name: m.name }).catch(fail))} />
                     ) : (
-                      <Row title="Wake worker" onPick={() => (close(), void rpc("swarm.wake", { threadId: thread.id, name: m.name }).catch(fail))} />
+                      <Row title="Wake it" icon={<I.play size={16} />} onPick={() => (close(), void rpc("swarm.wake", { threadId: thread.id, name: m.name }).catch(fail))} />
                     )}
+                    <Sep />
                     {/* It can't be woken again, so it asks once more, as Turn it off does. */}
-                    <ConfirmRow title="End worker" sure={`End @${m.name}: it stops for good`} red onConfirm={() => (close(), void rpc("swarm.killWorker", { threadId: thread.id, name: m.name }).catch(fail))} />
+                    <ConfirmRow title="End it" icon={<I.stopped size={16} />} sure={`End @${m.name}: it stops for good`} red onConfirm={() => (close(), void rpc("swarm.killWorker", { threadId: thread.id, name: m.name }).catch(fail))} />
                   </>
                 )}
               </Pop>
@@ -1765,7 +1761,7 @@ function SwarmSurface({ thread, swarm, view, onView }: { thread: Thread; swarm: 
         name={swarm.title || label}
         shows={
           views.length > 1 ? (
-            <Pop menu triggerClass={PANE_PICK} label={`${label} views`} width={220} trigger={<>{VIEW_WORD[effectiveTab]} <I.chevD size={12} /></>}>
+            <Pop menu triggerClass={PANE_PICK} label={`${label} views`} trigger={<>{VIEW_WORD[effectiveTab]} <I.chevD size={12} /></>}>
               {(close) => views.map((v) => <Row key={v} title={VIEW_WORD[v]} on={effectiveTab === v} onPick={() => (close(), onView(v === "overview" ? "all" : v))} />)}
             </Pop>
           ) : (
@@ -1773,15 +1769,15 @@ function SwarmSurface({ thread, swarm, view, onView }: { thread: Thread; swarm: 
           )
         }
         tools={
-          <Pop menu align="end" triggerClass={PANE_TOOL} label={`${label}: pause, hibernate or turn off`} width={240} trigger={<I.more size={16} />}>
+          <Pop menu align="end" triggerClass={PANE_TOOL} label={`${label}: pause, hibernate or turn off`} trigger={<I.more size={16} />}>
             {(close) => (
               <>
                 {isSwarmMode && <Row title="Add a worker" icon={<I.plus size={14} />} onPick={() => (close(), onView("add"))} />}
-                {workers.some((m) => m.state === "working" || m.state === "waiting") && <Row title="Hibernate all" icon={<I.snooze size={14} />} onPick={() => (close(), void rpc("swarm.hibernate", { threadId: thread.id }).catch(fail))} />}
+                {workers.some((m) => m.state === "working" || m.state === "waiting") && <Row title="Put all to sleep" icon={<I.snooze size={16} />} onPick={() => (close(), void rpc("swarm.hibernate", { threadId: thread.id }).catch(fail))} />}
                 {swarm.paused ? (
                   <Row title="Carry on" icon={<I.play size={14} />} onPick={() => (close(), void rpc("swarm.resume", { threadId: thread.id }).catch(fail))} />
                 ) : (
-                  <Row title={isSwarmMode ? "Pause the swarm" : "Pause Teamwork"} icon={<I.stop size={14} />} disabled={!busy} onPick={() => (close(), void rpc("swarm.stopAll", { threadId: thread.id }).catch(fail))} />
+                  <Row title={isSwarmMode ? "Pause the swarm" : "Pause Teamwork"} icon={<I.pause size={16} />} disabled={!busy} onPick={() => (close(), void rpc("swarm.stopAll", { threadId: thread.id }).catch(fail))} />
                 )}
                 <Sep />
                 <ConfirmRow title={isSwarmMode ? "Turn the swarm off" : "Turn Teamwork off"} sure="Turn it off: every worker stops" icon={<I.close size={14} />} red onConfirm={() => (close(), void rpc("swarm.enable", { threadId: thread.id, enabled: false }).catch(fail))} />
@@ -1931,7 +1927,7 @@ function SwarmSurface({ thread, swarm, view, onView }: { thread: Thread; swarm: 
                 <input type="text" className="lc-sw-in l-focus" placeholder="Role (Writer, Verifier…)" value={wRole ?? WRITER_SAID} onChange={(e) => setWRole(e.target.value)} />
               </div>
               {/* A choice among several is a row with its value and a menu, never a segmented control or a native select. */}
-              <Pop menu triggerClass={PANE_ROW} label="Where the worker works" width={260} trigger={<PaneRowIn icon={<I.branch size={14} />} value={wWs === "share" ? "Its own worktree, writes" : "The shared folder, reads"} quiet opens>Workspace</PaneRowIn>}>
+              <Pop menu triggerClass={PANE_ROW} label="Where the worker works" trigger={<PaneRowIn icon={<I.branch size={14} />} value={wWs === "share" ? "Its own worktree, writes" : "The shared folder, reads"} quiet opens>Workspace</PaneRowIn>}>
                 {(close) => (
                   <>
                     <Row title="Its own worktree" note="Writes on a branch of its own" on={wWs === "share"} onPick={() => (close(), setWWs("share"))} />
@@ -1940,12 +1936,12 @@ function SwarmSurface({ thread, swarm, view, onView }: { thread: Thread; swarm: 
                 )}
               </Pop>
               {live.length > 0 && (
-                <Pop menu triggerClass={PANE_ROW} label="Context to start from" width={260} trigger={<PaneRowIn icon={<I.fork size={14} />} value={wFork ? `From @${wFork}` : "Fresh"} quiet opens>Context</PaneRowIn>}>
+                <Pop menu triggerClass={PANE_ROW} label="Context to start from" trigger={<PaneRowIn icon={<I.fork size={14} />} value={wFork ? `From @${wFork}` : "Fresh"} quiet opens>Context</PaneRowIn>}>
                   {(close) => (
                     <>
                       <Row title="Start fresh" on={!wFork} onPick={() => (close(), setWFork(""))} />
                       {live.map((m) => (
-                        <Row key={m.name} title={`Fork from @${m.name}`} on={wFork === m.name} onPick={() => (close(), setWFork(m.name))} />
+                        <Row key={m.name} title={`Carry on from @${m.name}`} on={wFork === m.name} onPick={() => (close(), setWFork(m.name))} />
                       ))}
                     </>
                   )}
@@ -1965,7 +1961,7 @@ function SwarmSurface({ thread, swarm, view, onView }: { thread: Thread; swarm: 
             RAM pool<span className="lc-cr-rule" />
             <span className="l-num">{swarm.rssMb > 0 ? `~${swarm.rssMb} MB` : "0 MB"}</span>
           </div>
-          <Pop menu triggerClass={PANE_ROW} label="Active worker slots" width={220} trigger={<PaneRowIn icon={<I.chip size={14} />} value={`${swarm.activeSlots} of ${swarm.maxActive} busy`} quiet opens>Active slots</PaneRowIn>}>
+          <Pop menu triggerClass={PANE_ROW} label="Active worker slots" trigger={<PaneRowIn icon={<I.chip size={14} />} value={`${swarm.activeSlots} of ${swarm.maxActive} busy`} quiet opens>Active slots</PaneRowIn>}>
             {(close) => [1, 2, 3, 4].map((v) => <Row key={v} title={plural(v, "slot")} on={swarm.maxActive === v} onPick={() => (close(), void rpc("swarm.config", { threadId: thread.id, maxActive: v }).catch(fail))} />)}
           </Pop>
           <PaneRow icon={<I.snooze size={14} />} value={`${swarm.hibernatedCount}, 0 MB`} quiet>Hibernated</PaneRow>
@@ -1977,7 +1973,7 @@ function SwarmSurface({ thread, swarm, view, onView }: { thread: Thread; swarm: 
       {effectiveTab === "board" && (
         <>
           {channels.length > 1 && (
-            <Pop menu triggerClass={PANE_ROW} label="Board channel" width={220} trigger={<PaneRowIn icon={<I.comment size={14} />} value={channel === "all" ? "All" : `#${channel}`} quiet opens>Channel</PaneRowIn>}>
+            <Pop menu triggerClass={PANE_ROW} label="Board channel" trigger={<PaneRowIn icon={<I.comment size={14} />} value={channel === "all" ? "All" : `#${channel}`} quiet opens>Channel</PaneRowIn>}>
               {(close) => [{ value: "all", label: "All" }, ...channels.map((c) => ({ value: c, label: `#${c}` }))].map((c) => <Row key={c.value} title={c.label} on={channel === c.value} onPick={() => (close(), setChannel(c.value))} />)}
             </Pop>
           )}

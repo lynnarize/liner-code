@@ -62,15 +62,10 @@ test("Delete, Remove, Forget and Save close their dialog with Cancel's fade, and
 test("What a press opens in place on a Settings page unrolls and folds: no block is put in or taken out in one frame", () => {
   // The names each page keeps for "this is open": none may put in what it opens by itself, as a line of its own that starts with it.
   const open: [string, string][] = [
-    ["settings/SourceControl.tsx", 'openGh|keyFor === "\\w+"(?! \\? null)|c\\.commitStyle === "custom"'],
-    ["settings/LinerMcp.tsx", "open|tunnel && showSteps"],
-    ["settings/Computers.tsx", "open|sure|twice > 0 && !sure"],
-    ["settings/Appearance.tsx", 'homeOf\\(look\\) !?== "\\w+"|look\\.background'],
+    ["settings/SourceControl.tsx", 'c\\.commitStyle === "custom"'],
     ["settings/AgentTools.tsx", 'adding(?: === "\\w+")? &&|older &&|\\(of\\(\\d\\)'],
-    ["settings/Maintenance.tsx", "more &&|freed &&"],
     ["settings/Projects.tsx", 'open|memOpen|p\\.git && cleanup === "own"'],
     ["settings/Themes.tsx", "pasting \\?"],
-    ["settings/Addons.tsx", "adding"],
     ["AddonsPage.tsx", "about|showRemoved"],
     ["Addon.tsx", 'seed|place === "custom"'],
     ["Setup.tsx", "keyFor"],
@@ -79,6 +74,11 @@ test("What a press opens in place on a Settings page unrolls and folds: no block
     assert.deepEqual(src(file).match(new RegExp(`^\\s*\\{(?:${bare}) .*[(<].*$`, "gm")) ?? [], [], `${file} puts something in or takes it out in one frame`);
     assert.match(src(file), /<Unfold open=\{/, `${file} unrolls nothing`);
   }
+  // What a pick in Appearance needs set, and the line of a clean-up rule turned on, are rows that come and go one at a time.
+  const looks = src("settings/Appearance.tsx");
+  const under = looks.slice(looks.indexOf('<UnfoldRows className="lc-st-unrows">'), looks.indexOf("</UnfoldRows>"));
+  for (const row of ["Behind Home shows in", "Your dots", "Shows through", "Blur the desktop", "Blur"]) assert.ok(under.includes(`title="${row}"`), `${row} is put in or taken out in one frame`);
+  assert.match(src("settings/Maintenance.tsx"), /<UnfoldRows className="lc-st-unrows">\s*\{status\.active && /);
   assert.match(src("Addon.tsx"), /<Unfold open=\{info\}/, "how an offer is made is put in at once");
 });
 
@@ -94,8 +94,9 @@ test("In a Settings card what unrolls keeps the card's hairlines: none over what
   const css = sheet("settings.css");
   assert.equal(value(blocks(css, ".lc-st-paper .lc-st-card > .lc-st-unfold::before")[0], "content"), "none");
   assert.equal(value(blocks(css, ".lc-st-unrows > .lc-fold > div > * + *::before")[0], "background"), "var(--lc-hair)");
-  // The fold cuts at its own edge, so its room reaches the card's.
-  assert.equal(value(blocks(css, ".lc-st-unrows > .lc-fold > div")[0], "margin"), "0 -16px");
+  // The card has no side room of its own, so a fold's edge is the card's and the line in it runs the whole width.
+  assert.equal(value(blocks(css, ".lc-st-paper .lc-st-card")[0], "padding"), "0");
+  assert.equal(value(blocks(css, ".lc-st-unrows > .lc-fold > div > * + *::before")[0], "left"), "0");
 });
 
 test("A row that goes keeps its place while it folds, one that comes unrolls, and a list that is another list is simply there", () => {
@@ -114,14 +115,14 @@ test("A row that goes keeps its place while it folds, one that comes unrolls, an
 
 test("A permission rule is told apart by what it says, so taking one out folds that one and not the last", () => {
   const code = src("settings/Permissions.tsx");
-  assert.match(code, /<UnfoldRows className="lc-mem-un">\{rules\.map\(/);
+  assert.match(code, /<UnfoldRows className="lc-st-unrows">\s*\{list\.map\(/);
+  assert.match(code, /const key = `\$\{r\.kind\}:\$\{r\.pattern\}:/);
   assert.doesNotMatch(code, /const key = `\$\{i\}:/, "a rule is known by its place again: the one under it takes its key");
 });
 
 test("A row quieted by the setting it needs fades both ways, not only as it goes quiet", () => {
   assert.equal(value(blocks(sheet("settings.css"), ".lc-st-row .lc-st-t")[0], "transition"), "opacity 200ms ease");
   assert.equal(value(blocks(sheet("settings.css"), ".lc-st-row[data-off] .lc-st-t")[0], "transition"), undefined, "the fade is on the quiet state alone, so it snaps back");
-  assert.equal(value(blocks(sheet("settings/liner-mcp.css"), ".lc-mcp-ways .lc-st-box > :not(.lc-st-box-foot)")[0], "transition"), "opacity 200ms ease");
 });
 
 /* ---------- Controls ---------- */
@@ -161,8 +162,8 @@ test("From one of the Library's pages to another nothing plays the page's entran
 test("A Select's list is one of the app's menus, so no page's edge cuts it and it closes with a fade", () => {
   for (const file of [...settingsFiles, "Settings.tsx"]) assert.doesNotMatch(src(file), /@liner\/components\/select/, `${file} opens a list inside its own row again`);
   const select = src("Select.tsx");
-  assert.match(select, /<Pop\s[\s\S]*?width="trigger"/);
-  assert.match(select, /first=\{o\.value === chosen\?\.value\}/, "the keyboard starts on the first choice, not the one picked");
+  assert.match(select, /<Pop\s+label=\{`\$\{name\}: \$\{chosen\?\.label \?\? placeholder\}`\}\s+menu/);
+  assert.match(select, /first=\{o\.value === \(start \?\? chosen\?\.value\)\}/, "the keyboard starts on the first choice, not the one picked");
   assert.match(select, /ArrowDown/, "the arrows no longer open it");
 });
 
@@ -176,7 +177,7 @@ test("A panel that slides over its own button grows from the button, wherever th
 
 test("A copy on these pages says so once: on the button that was pressed, or in the one toast that a repeat replaces", () => {
   for (const file of [...settingsFiles, "Env.tsx", "worklists-parts.tsx", "Inbox.tsx"]) assert.doesNotMatch(src(file), /clipboard/, `${file} copies by hand, and its toasts pile up`);
-  assert.match(src("settings/LinerMcp.tsx"), /<CopyIcon text=\{tunnel\?\.publicUrl \?\? ""\} label="Copy the address" \/>/);
+  assert.match(src("settings/LinerMcp.tsx"), /<CopyIcon text=\{up\.publicUrl\} label="Copy the address" \/>/);
 });
 
 /* ---------- A page as it opens ---------- */

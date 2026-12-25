@@ -9,6 +9,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Segmented } from "@liner/components/segmented/segmented";
 import { I } from "../../icons";
 import { PaneSection } from "../../Pane";
+import { Select as Pick } from "../../Select";
 import { NamedSwitch, Unfold } from "../../ui";
 import { fmt } from "./css";
 
@@ -255,25 +256,10 @@ export function Text({ prefix, name, value, onChange, mono, placeholder, wide }:
   );
 }
 
-/** A native select drawn as a field. */
+/** One choice of several as a field, its box the fields' beside it and its list the app's one pop-up (Select.tsx). Several layers that differ say Mixed. */
 export function Select<T extends string>({ name, value, options, onChange, prefix }: { name: string; value: T | ""; options: { value: T; label: string }[]; onChange: (v: T) => void; prefix?: string }) {
   return (
-    <label className="ld-fld ld-fsel">
-      {prefix && (
-        <span className="ld-pre" aria-hidden>
-          {prefix}
-        </span>
-      )}
-      <select className="ld-in" aria-label={name} value={value} onChange={(e) => onChange(e.target.value as T)}>
-        {value === "" && <option value="">Mixed</option>}
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-      <I.chevD size={12} className="ld-sel-c" />
-    </label>
+    <Pick name={name} plain boxClass="ld-fld ld-fsel" prefix={prefix} placeholder="Mixed" options={options} value={value} onValueChange={(v) => onChange(v as T)} />
   );
 }
 

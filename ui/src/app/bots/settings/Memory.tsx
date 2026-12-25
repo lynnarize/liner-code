@@ -94,7 +94,7 @@ export function Memory({ bot, locked, inner, mem, onMem }: { bot: Bot; /** It li
                 <span className="lc-bs-nm">{l.text}</span>
                 <span className="lc-bs-ln">{lineFrom(l, bot.name)}</span>
               </span>
-              {!locked && <Pop label={`What to do with: ${l.text}`} width={180} triggerClass="lc-ib" trigger={<I.more size={16} />} align="end">
+              {!locked && <Pop label={`What to do with: ${l.text}`} triggerClass="lc-ib" trigger={<I.more size={16} />} align="end">
                 {(close) => (
                   <MenuList label="This line">
                     <Row rove title="Edit" icon={<I.edit size={16} />} onPick={() => (close(), setFile({ had: mem.lines, at: l.text }))} />

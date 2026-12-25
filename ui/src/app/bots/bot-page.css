@@ -1,11 +1,10 @@
 /* A bot's page: its chat's top row and cards (BotChat.tsx, BotCards.tsx), its profile (BotPage.tsx), the first-time page
-   (MainSetup.tsx) and Settings › Bots (BotDefaults.tsx). It comes after bots.css, and holds only for a bot's own chat
+   (MainSetup.tsx). It comes after bots.css, and holds only for a bot's own chat
    (.lc-onebot), so a group chat keeps what it has. Every card is the app's one card: a hair of a ring, corners of 16, rows
    apart by a hairline. */
 
 .lc-onebot,
-.lc-mainsetup,
-.lc-botdefs {
+.lc-mainsetup {
   --lc-bk-hair: linear-gradient(var(--lc-hair) 0 0);
 }
 .lc-onebot[data-page] .lc-bc-body {

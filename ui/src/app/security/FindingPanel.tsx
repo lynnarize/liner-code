@@ -28,10 +28,10 @@ import { tw } from "../lang.ts";
 import { I, ModelMark, StateMark } from "../icons";
 import { agentOf, modelLabel, toolMarkOf } from "../model";
 import { ModelPicker } from "../Models";
-import { PICKER, pickCloses, pickerOut, pickSends } from "../picker";
+import { pickCloses, pickSends } from "../picker";
 import { SendBox } from "../Composer";
 import { PaneBody, PaneButton, PaneFold, PaneFoot, PaneHead, PaneTool, PaneWords, PANE_TOOL } from "../Pane";
-import { MenuFoot, PanelHead, Pop, Row, Sep, Unfold } from "../ui";
+import { MenuFoot, Pop, Row, SubMenu, Unfold } from "../ui";
 import { OverCard, OverFacts, OverHead, type OverFact } from "../PrOver";
 import { act, MOCK } from "./findings-data";
 import { panelActs, type PanelAct } from "./picks";
@@ -252,12 +252,11 @@ export function SevChip({ severity }: { severity: Severity }) {
 }
 
 /**
-  Not a problem, with why: a reason marks it at once; Other asks for a note first, in the same menu, with a way back on top
-  and the note sent by Enter, or no note by the row under it (a menu holds rows, never buttons of its own). It is keyed by
-  the problem, so Next never carries one problem's note to the next. (Stored as "dismissed"; the name stays.)
+  Not a problem, with why: a reason marks it at once; Other asks for a note first, in a menu at its side, the note sent by Enter, or no note
+  by the row under it (a menu holds rows, never buttons of its own). It is keyed by the problem, so Next never carries one problem's
+  note to the next. (Stored as "dismissed"; the name stays.)
 */
 function Dismiss({ onDismiss }: { onDismiss: (r: DismissReason, note?: string) => void }) {
-  const [other, setOther] = useState(false);
   const [note, setNote] = useState("");
   return (
     <Pop
@@ -265,10 +264,9 @@ function Dismiss({ onDismiss }: { onDismiss: (r: DismissReason, note?: string) =
       menu
       side="top"
       align="start"
-      width={280}
       triggerClass="lc-pane-btn lf-x-dismiss"
-      // Shut by a click outside or Escape, it opens next time at its reasons, not on Other with the note left in it.
-      onOpenChange={(open) => !open && (setOther(false), setNote(""))}
+      // Shut by a click outside or Escape, it opens next time with no note left in it.
+      onOpenChange={(open) => !open && setNote("")}
       trigger={
         <>
           Not a problem
@@ -276,48 +274,38 @@ function Dismiss({ onDismiss }: { onDismiss: (r: DismissReason, note?: string) =
         </>
       }
     >
-      {(close) =>
-        other ? (
-          <>
-            <Row title="Back" icon={<I.chevL size={14} />} onPick={() => setOther(false)} />
-            <Sep />
-            <PanelHead>Why it isn't a problem</PanelHead>
-            <div className="lf-x-other">
-              <SendBox
-                value={note}
-                lines={3}
-                autoFocus
-                label="Why it isn't a problem"
-                placeholder="In a few words"
-                onChange={setNote}
-                onEscape={() => setOther(false)}
-                onSend={() => {
-                  close();
-                  setOther(false);
-                  onDismiss("other", note.trim() || undefined);
-                  setNote("");
-                }}
-              />
-            </div>
-            {/* The box sends only words, and the note was always optional: while it is empty, this row marks it without one. */}
-            {!note.trim() && (
+      {(close) => (
+        <>
+          {REASONS.filter((r) => r !== "other").map((r) => (
+            <Row key={r} title={DISMISS_LABEL[r]} onPick={() => (close(), onDismiss(r))} />
+          ))}
+          <SubMenu title={DISMISS_LABEL.other} label="Why it isn't a problem">
+            {(done) => (
               <>
-                <Sep />
-                <Row title="Mark it without a note" icon={<I.close size={14} />} onPick={() => (close(), setOther(false), onDismiss("other"), setNote(""))} />
+                <div className="lf-x-other">
+                  <SendBox
+                    value={note}
+                    lines={3}
+                    autoFocus
+                    label="Why it isn't a problem"
+                    placeholder="Why, in a few words"
+                    onChange={setNote}
+                    onEscape={done}
+                    onSend={() => {
+                      close();
+                      onDismiss("other", note.trim() || undefined);
+                      setNote("");
+                    }}
+                  />
+                </div>
+                {/* The box sends only words, and the note was always optional: while it is empty, this row marks it without one. */}
+                {!note.trim() && <Row title="Mark it without a note" onPick={() => (close(), onDismiss("other"), setNote(""))} />}
               </>
             )}
-          </>
-        ) : (
-          <>
-            <PanelHead>Why it isn't a problem</PanelHead>
-            {REASONS.map((r) => (
-              <Row key={r} title={DISMISS_LABEL[r]} opens={r === "other" ? "Why" : undefined} onPick={() => (r === "other" ? setOther(true) : (close(), onDismiss(r)))} />
-            ))}
-            <Sep />
-            <MenuFoot>The next scan won't raise it again.</MenuFoot>
-          </>
-        )
-      }
+          </SubMenu>
+          <MenuFoot>The next scan won't raise it again</MenuFoot>
+        </>
+      )}
     </Pop>
   );
 }
@@ -355,8 +343,6 @@ function FixAsk({ f, busy, onCancel, onStart }: { f: SecurityFinding; busy: bool
         <span className="lc-grow" />
         <Pop
           label={`Who fixes it: ${w.name}. Pick another`}
-          width={PICKER.width}
-          out={pickerOut("end")}
           align="end"
           side="top"
           bare
@@ -469,7 +455,7 @@ export function FindingPanel({ finding: f, onClose, onPrev, onNext, place, proje
   const startFix = (agent: string) => run(act.fix(f.id, agent || undefined).then((t) => (setAsking(false), t ? goThread(t.id) : MOCK && toast("Mock: the fix session would open here."))));
   // The head's ···: only for a problem that lives on GitHub too.
   const more = f.url && (
-    <Pop label="More for this problem" menu align="end" width={220} triggerClass={PANE_TOOL} trigger={<I.more size={16} />}>
+    <Pop label="More for this problem" menu align="end" triggerClass={PANE_TOOL} trigger={<I.more size={16} />}>
       {(close) => <Row title="Open on GitHub" icon={<I.external size={14} />} onPick={() => (close(), bridge.openExternal(f.url!))} />}
     </Pop>
   );

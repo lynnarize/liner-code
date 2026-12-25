@@ -13,6 +13,7 @@ import { ColourMark } from "../colour-logos";
 import { I } from "../icons";
 import { andList } from "../list-words";
 import * as os from "../os";
+import { Select } from "../Select";
 import { roomWords, serverLine, toolWords } from "./server-words";
 
 const fail = (e: unknown) => void toast.error(e instanceof Error ? e.message : String(e));
@@ -109,13 +110,7 @@ function KeyField({ server, tools, onDone }: { server: Pick<BotServer, "id" | "n
   return (
     <form className="lc-srvt-key" onSubmit={(e) => (e.preventDefault(), save())}>
       {tools.length > 1 && (
-        <select className="lc-srvt-for l-focus" value={tool} aria-label="Which tool it is for" onChange={(e) => setTool(e.target.value as ServerTool["id"])}>
-          {tools.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.label}
-            </option>
-          ))}
-        </select>
+        <Select name="Which tool it is for" width={150} align="start" options={tools.map((t) => ({ value: t.id, label: t.label }))} value={tool} onValueChange={(v) => setTool(v as ServerTool["id"])} />
       )}
       <span className="lc-st-input">
         <I.lock size={14} />

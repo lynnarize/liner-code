@@ -191,7 +191,6 @@ export function DeviceSurface({ thread, agentName, visible }: { thread: Thread; 
         shows={
           <Pop
             label="Pick a simulator"
-            width={300}
             triggerClass={PANE_PICK}
             trigger={
               <>
@@ -206,11 +205,11 @@ export function DeviceSurface({ thread, agentName, visible }: { thread: Thread; 
                 {byRuntime.map((rt, i) => (
                   <div key={rt}>
                     {i > 0 && <Sep />}
-                    <PanelHead>{rt}</PanelHead>
+                    {byRuntime.length > 1 && <PanelHead>{rt}</PanelHead>}
                     {list.devices
                       .filter((d) => d.runtime === rt)
                       .map((d) => (
-                        <Row key={d.udid} title={d.name} end={d.state === "Booted" ? "Booted" : undefined} on={d.udid === udid} onPick={() => (setUdid(d.udid), setShot(null), close())} />
+                        <Row key={d.udid} title={d.name} note={rt} icon={/ipad/i.test(d.name) ? <I.tablet size={16} /> : <I.device size={16} />} end={d.state === "Booted" ? "On" : undefined} on={d.udid === udid} onPick={() => (setUdid(d.udid), setShot(null), close())} />
                       ))}
                   </div>
                 ))}
@@ -221,13 +220,13 @@ export function DeviceSurface({ thread, agentName, visible }: { thread: Thread; 
         tools={
           <>
             {/* Light or Dark, both offered: the simulator doesn't say which it's in, so one button that flipped did nothing the first time on a dark one. */}
-            <Pop label="Appearance" align="end" width={200} menu triggerClass={PANE_TOOL} triggerAttrs={{ title: "Light or dark appearance" }} disabled={!booted} trigger={<I.contrast size={16} />}>
+            <Pop label="Appearance" align="end" menu triggerClass={PANE_TOOL} triggerAttrs={{ title: "Light or dark appearance" }} disabled={!booted} trigger={<I.contrast size={16} />}>
               {(close) => (
                 <>
                   {(["light", "dark"] as const).map((mode) => (
                     <Row
                       key={mode}
-                      title={mode === "light" ? "Light appearance" : "Dark appearance"}
+                      title={mode === "light" ? "Light" : "Dark"}
                       on={look === mode}
                       onPick={() => {
                         close();

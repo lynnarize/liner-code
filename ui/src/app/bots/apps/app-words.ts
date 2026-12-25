@@ -4,8 +4,9 @@
   what may run (engine/src/apps-composio/levels.ts); nothing here does.
 */
 import type { AppAskItem, AppChanges, AppField, AppOfferItem, AppsStatus, AppUseItem, Bot, ConnectedApp, Item } from "../../../../../contracts/src/index.ts";
+import { locale } from "../../lang.ts";
 import { andList as names } from "../../list-words.ts";
-import { APP_KINDS, KNOWN_APPS, type KnownApp } from "./app-list.ts";
+import { APP_KINDS, APP_SIGN_INS, APP_SITES, FIRST_APPS, KNOWN_APPS, type KnownApp } from "./app-list.ts";
 import { toolTitle } from "./tool-title.ts";
 
 export type App = { slug: string; name: string };
@@ -23,43 +24,127 @@ export const letterOf = (name: string) => (name.replace(/^(Google|Microsoft)\s+(
 
 /* ---------- The pop-up "Connect an app" ---------- */
 
-/** Where the person is in it, beside what the engine says: pasting a key, the app picked, or who may use one that is there. */
-export type At = { key?: true; app?: App };
-export type Step = "about" | "key" | "signing" | "list" | "ready" | "opening" | "who";
+/**
+  Google signs nobody in inside another program's window (its own rule), so an app that signs in through it opens in the person's
+  browser, whatever else can be shown in here. By Composio's own short names: gmail, googledrive, youtube.
+*/
+export const viaGoogle = (slug: string) => /^(gmail|google|youtube)/.test(slug);
+
+/**
+  Where the person is in it, beside what the engine says: pasting a key, the app picked, or who may use one that is there. `here`: whose
+  page shows inside the pop-up now, Composio's own sign-in ("") or an app's, by its short name. `first`: they began before there was an
+  account, so what follows are two sign-ins and each says which it is.
+*/
+export type At = { key?: true; app?: App; here?: string; first?: true };
+export type Step = "about" | "key" | "signing" | "list" | "ready" | "opening" | "page" | "who";
 /** An app that is there and works. One whose sign-in ended is connected again as a new one is. */
 export const isIn = (s: AppsStatus, slug: string) => s.apps.some((a) => a.slug === slug && !a.trouble);
 /**
-  The step that shows, from what the engine says first: whatever is waited for in the browser shows whoever opened this, so closed and
-  opened again, here or in another window, it stands where it stood.
+  The step that shows, from what the engine says first: whatever is waited for shows whoever opened this, so closed and opened again,
+  here or in another window, it stands where it stood. The page inside shows from the press that asks for it, for that very sign-in
+  alone: once the engine waits for another, or has the app, it doesn't.
 */
 export function stepOf(s: AppsStatus, at: At): Step {
+  if (s.account !== "on" && at.here === "") return "page";
   if (s.account === "waiting") return "signing";
   if (s.account !== "on") return at.key ? "key" : "about";
-  if (s.pending) return "opening";
+  if (s.pending) return at.here === s.pending.slug ? "page" : "opening";
   if (!at.app) return "list";
-  return isIn(s, at.app.slug) ? "who" : "ready";
+  return isIn(s, at.app.slug) ? "who" : at.here === at.app.slug ? "page" : "ready";
 }
-/** Its title and the line under it. `missed`: the browser page for this app ended without it being connected. */
-export function headOf(step: Step, s: AppsStatus, app: App | undefined): { title: string; line: string } {
+/** Whose page the person is waited for on: Google's for the apps that sign in through it. */
+export const waitName = (s: Pick<AppsStatus, "account" | "pending">): string | undefined => (s.account === "waiting" ? "Composio" : s.pending ? (viaGoogle(s.pending.slug) ? "Google" : s.pending.name) : undefined);
+/**
+  Its title, which of the two sign-ins this is, and the words under it. `inside`: a sign-in page can be shown in the pop-up here (the
+  app's own window); in a page of a browser each opens there, and the words say so.
+*/
+export function headOf(step: Step, s: AppsStatus, app: App | undefined, o: { inside?: boolean; first?: boolean } = {}): { title: string; count?: string; line?: string } {
   const name = app?.name ?? "";
+  const connect = app ? `Connect ${name}` : "Connect an app";
+  const google = app !== undefined && viaGoogle(app.slug);
+  const inTurn = (n: 1 | 2) => (o.first && app ? { count: `${n} of 2` } : {});
   switch (step) {
     case "about":
       if (s.account === "out") return { title: "Sign in to Composio again", line: "Composio signed this computer out, so your bots can’t use your apps now." };
-      return { title: app ? `${name} goes through Composio` : "Apps go through Composio", line: "A service that connects Gmail, Slack, Notion and about 1,500 other apps. You use your own account there." };
+      // Where only a key can be pasted there is no sign-in to count.
+      if (!s.browser) return { title: connect, line: "Your apps go through Composio, a service with an account of your own. Its key is needed only once, for all of them." };
+      if (!app) return { title: connect, line: o.inside ? "One quick sign-in, right here. It is needed only once, for all your apps." : "One quick sign-in, in your browser. It is needed only once, for all your apps." };
+      return { title: connect, line: !o.inside ? "Two quick sign-ins, both in your browser. The first is needed only once, for all your apps." : google ? "Two quick sign-ins: the first right here, then Google’s in your browser. The first is needed only once, for all your apps." : "Two quick sign-ins, both right here. The first is needed only once, for all your apps." };
     case "key":
       return { title: "Paste your Composio key", line: "Your bots use your apps with it, and never see it." };
     case "signing":
-      return { title: "Finish in your browser", line: "Sign in to Composio there, with your own account. Liner Code never sees your password." };
+      return { title: app ? connect : "Sign in to Composio", ...inTurn(1), line: "Sign in to Composio in your browser, with your own account. Liner Code never sees your password." };
+    case "page":
+      return { title: s.account !== "on" && !app ? "Sign in to Composio" : connect, ...inTurn(s.account !== "on" ? 1 : 2) };
     case "list":
-      return { title: "Connect an app", line: "With your own account. A bot uses an app only after you allow it." };
+      return { title: connect, line: "With your own account. A bot uses an app only after you allow it." };
     case "ready":
-      return { title: `Connect ${name}`, line: `You sign in to ${name} in your browser, with your own account. Come back here when you’re done there.` };
     case "opening":
-      return { title: "Finish in your browser", line: `Sign in to ${name} there, with your own account. Liner Code never sees your password.` };
+      if (step === "ready" && o.inside && !google) return { title: connect, ...inTurn(2), line: `You sign in to ${name} right here, with your own account.` };
+      if (google) return { title: connect, ...inTurn(2), line: `Google only signs people in from their own browser, so this one page opens there. ${o.inside ? "Liner waits, and comes back to the front as soon as you’re done." : WAITS}` };
+      return { title: connect, ...inTurn(2), line: `You sign in to ${name} in your browser, with your own account. ${o.inside ? "Liner waits, and comes back to the front as soon as you’re done." : WAITS}` };
     case "who":
-      return { title: `${name} is connected`, line: "Choose who may use it." };
+      return { title: `${name} is connected`, line: "Who may use it?" };
   }
 }
+/** A page of a browser can't come to the front by itself. */
+const WAITS = "Liner waits, and goes on by itself as soon as you’re done.";
+/** Whether an address is the app's own: its site, or a name under it. */
+const isOwn = (slug: string, host: string) => {
+  const site = APP_SITES[slug] && new URL(APP_SITES[slug]).hostname.split(".").slice(-2).join(".");
+  return [...(site ? [site] : []), ...(APP_SIGN_INS[slug] ?? [])].some((h) => host === h || host.endsWith(`.${h}`));
+};
+/**
+  Under a page that shows inside, so nobody takes it for a part of the app: whose it is, and only by whose document the shell says is on
+  screen (`host`). A sign-in goes by Composio's page first and may go by others, and where this can't tell whose one is, it sends the
+  person to its address. `nameless`: there is a page and nobody can be named for it, as one that another page emptied and wrote in.
+*/
+export function pageNote(s: Pick<AppsStatus, "account">, app: App | undefined, host: string, nameless = false): string {
+  if (nameless) return "Nobody can say whose page this is. Don’t type a password in it.";
+  const composio = host === "composio.dev" || host.endsWith(".composio.dev");
+  if (s.account !== "on") return !host || composio ? "You stay signed in. Next time it goes straight to the app." : "Look at the address over the page before you sign in.";
+  const name = app?.name ?? "The app";
+  if (!host) return `${name}’s page opens right here, inside Liner.`;
+  if (app && isOwn(app.slug, host)) return `This is ${name}’s own page, opened inside Liner.`;
+  return composio ? `This is Composio’s page. It takes you to ${name}.` : "Look at the address over the page before you sign in.";
+}
+/** Said before any of it: an app's own page asks for Composio, whose name nobody expects there. */
+export const askWords = (app: App | undefined): string => `${app?.name ?? "Each app"} will ask about Composio, not Liner. That’s right.`;
+/** Why a page isn't shown inside any more, and that it goes on in the browser. */
+export const leftWords = (why: "google" | "failed", name: string): string =>
+  why === "google" ? "This sign-in goes on at Google, which only signs people in from their own browser. Open the page there: Liner waits, and comes back to the front as soon as you’re done." : `${name}’s page can’t be shown here. Open it in your browser: Liner waits, and comes back to the front as soon as you’re done.`;
+
+/* ---------- The foot of the bots (AppsPill.tsx) ---------- */
+
+/** What the button at the foot of the bots says, by how the account and its apps stand, and whose logos follow its words. */
+export type Pill = { state: "none" | "some" | "waits" | "again"; words: string; logos: App[]; more: number };
+/** How many logos stand in it: past them they are counted. */
+const LOGOS = 5;
+export function pillOf(s: AppsStatus): Pill {
+  const waits = waitName(s);
+  if (waits) return { state: "waits", words: `Waiting for ${waits}…`, logos: [], more: 0 };
+  if (s.account === "out") return { state: "again", words: "Sign in to Composio again", logos: [], more: 0 };
+  const lost = s.apps.find((a) => a.trouble);
+  if (lost) return { state: "again", words: `Sign in to ${lost.name} again`, logos: [lost], more: 0 };
+  if (s.apps.length) return { state: "some", words: "Apps", logos: s.apps.slice(0, s.apps.length === LOGOS + 1 ? LOGOS + 1 : LOGOS), more: s.apps.length > LOGOS + 1 ? s.apps.length - LOGOS : 0 };
+  return { state: "none", words: "Connect apps", logos: FIRST_APPS.slice(0, 3), more: 0 };
+}
+/** Its list for what is typed: your apps, those that need you first, then others to add: the few best known until something is typed, and then every one of them that fits. */
+export function popRows(s: AppsStatus, typed: string): { mine: ConnectedApp[]; more: App[] } {
+  const { mine, kinds } = listFor(s, typed);
+  const there = new Set(s.apps.map((a) => a.slug));
+  const more = said(typed) ? kinds.flatMap((k) => k.apps) : FIRST_APPS.filter((a) => !there.has(a.slug));
+  return { mine: [...mine.filter((a) => a.trouble), ...mine.filter((a) => !a.trouble)], more: more.map(({ slug, name }) => ({ slug, name })) };
+}
+/** Who uses an app, short, at its row's end: "Cove", "3 bots". */
+export function useWords(a: ConnectedApp, bots: readonly Bot[]): string {
+  const who = botsFor(bots).filter((b) => a.bots.includes(b.id));
+  return who.length > 1 ? plural(who.length, "bot") : (who[0]?.name ?? "No bot yet");
+}
+/** "Since 2 Dec", and with its year once that is another. */
+export const sinceWords = (at: number, now = Date.now()): string => `Since ${new Date(at).toLocaleDateString(locale("en-GB"), { day: "numeric", month: "short", ...(new Date(at).getFullYear() !== new Date(now).getFullYear() ? { year: "numeric" } : {}) })}`;
+/** What is done with a change, as the value of its row. */
+export const CHANGES_SAID: Record<AppChanges, string> = { asks: "Asks first", does: "Does it", never: "Never" };
 
 const said = (x: string) => x.trim().toLowerCase().replace(/\s+/g, " ");
 /** The rows of the list for what is typed: the apps that are there, then the well-known ones by kind. All of a kind when its own name is typed. */
@@ -140,9 +225,9 @@ export function hadWords(s: AppsStatus, bot: Pick<Bot, "name" | "appsHad">): str
 
 /** How the account stands, for its one row. */
 export function accountWords(s: AppsStatus): string {
-  if (s.account === "waiting") return "Waiting for you to sign in, in your browser";
+  if (s.account === "waiting") return "Waiting for you to sign in";
   if (s.account === "out") return "Composio signed this computer out, so your bots can’t use your apps now";
-  if (s.account === "none") return "Not connected. You connect an app from a bot: its settings, under Tools and keys";
+  if (s.account === "none") return "Not connected. You connect an app under your bots’ list, or in a bot’s settings";
   return s.how === "key" ? "Connected with a key" : s.who ? `Signed in as ${s.who}` : "Signed in";
 }
 /** What Sign out stops, and what it leaves. */

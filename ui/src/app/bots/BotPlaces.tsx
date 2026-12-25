@@ -17,7 +17,7 @@ import { I } from "../icons";
 import * as os from "../os";
 import { closeSheet, openSheet, useSheetParting } from "../sheet";
 import { ConfirmDialog } from "../system";
-import { CopyIcon, Pop, Row } from "../ui";
+import { CopyIcon, Pop, Row, Sep } from "../ui";
 import { hostLine, isBehind, pickerHosts, typedTarget, type ProblemAct } from "../settings/environments";
 import { BotFace } from "./Face";
 import { ForgetServer } from "./ForgetServer";
@@ -182,12 +182,13 @@ function ServerCard({ server, link, error, version, kept, onUpdate }: { server: 
         <b>{server.name}</b>
         <span className="lc-pl-d">{factsLine(facts, stale, at, Date.now())}</span>
         <span className="lc-grow" />
-        <Pop label={`${server.name}'s menu`} menu align="end" width={220} triggerClass="lc-ib" triggerAttrs={{ title: "More" }} trigger={<I.more size={16} />}>
+        <Pop label={`${server.name}'s menu`} menu align="end" triggerClass="lc-ib" triggerAttrs={{ title: "More" }} trigger={<I.more size={16} />}>
           {(close) => (
             <>
-              {up === "update" && <Row title={`Update to Liner Code ${version}`} icon={<I.download size={14} />} onPick={() => (close(), update())} />}
-              {up === "start" && <Row title={`Start Liner Code on ${server.name}`} icon={<I.play size={14} />} onPick={() => (close(), update())} />}
-              <Row title={`Forget ${server.name}`} icon={<I.trash size={14} />} danger onPick={() => (close(), link === "connected" && staying.length ? toast.error(forgetFirst(server.name, staying)) : setForgetting(true))} />
+              {up === "update" && <Row title="Update Liner there" end={version} icon={<I.download size={16} />} onPick={() => (close(), update())} />}
+              {up === "start" && <Row title="Start Liner there" note={`Starts Liner Code on ${server.name}`} icon={<I.play size={16} />} onPick={() => (close(), update())} />}
+              {up && <Sep />}
+              <Row title={`Forget ${server.name}`} icon={<I.trash size={16} />} forGood onPick={() => (close(), link === "connected" && staying.length ? toast.error(forgetFirst(server.name, staying)) : setForgetting(true))} />
             </>
           )}
         </Pop>

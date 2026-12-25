@@ -116,7 +116,7 @@ test("⌃Tab walks the open designs in the order the sidebar lists them", () => 
   const keys = span(tabs, "export function useTabKeys()", "\n}\n");
   assert.match(keys, /const listed = listOrder \? listOrder\.filter\(\(k\) => open\.includes\(k\)\) : \[\];\s*const ring = \[HOME_TAB, \.\.\.listed, \.\.\.open\.filter\(\(k\) => !listed\.includes\(k\)\)\];/);
   // The sidebar says its order, every design in Recent's sort (those past the rows that fit too), as it draws.
-  assert.match(drawer, /const listOrder = active\.map\(\(e\) => e\.k\)\.join\("\\n"\);\s*useEffect\(\(\) => setListOrder\(listOrder \? listOrder\.split\("\\n"\) : \[\]\), \[listOrder\]\);/);
+  assert.match(drawer, /const listOrder = \(byFolder \? inFolders\(active\)\.flatMap\(\(x\) => x\.entries\) : active\)\.map\(\(e\) => e\.k\)\.join\("\\n"\);\s*useEffect\(\(\) => setListOrder\(listOrder \? listOrder\.split\("\\n"\) : \[\]\), \[listOrder\]\);/);
 });
 
 test("A design opened from the sidebar has its project known first, so a project made a moment ago doesn't close its tab", () => {

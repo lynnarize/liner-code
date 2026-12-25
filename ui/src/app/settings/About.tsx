@@ -1,44 +1,39 @@
 /*
-  Settings › About and upkeep: the version you have and what keeps it current, what clears up after sessions (Maintenance.tsx),
-  the sessions you put away (Archive.tsx, a page of its own inside this one), and where your data lives.
+  Settings › About: the version you have and the one thing to do about it (AppUpdates.tsx), where your data lives and what is counted, and the ways to start
+  again: the first-time setup and the Demo.
 */
 import { useEffect, useState } from "react";
 import { bridge, isNative } from "../bridge";
 import { rpc, useEngine } from "../engine";
-import { I } from "../icons";
-import { plural } from "../model";
 import * as os from "../os";
-import { UpdatesPlace } from "./AppUpdates";
-import { MaintenancePlace } from "./Maintenance";
-import { Part, Row as Field, Section as Group } from "./parts";
-import { ARCHIVE_PAGE } from "./places";
+import { VersionSection } from "./AppUpdates";
+import { ActionRow, FactRow, Section, SettingSwitch, SwitchRow } from "./parts";
+import { save } from "./shared";
 
 const isMac = /Mac/.test(navigator.platform);
 
-export function AboutPlace({ onProject, onArchive }: { onProject: (id: string | null) => void; onArchive: () => void }) {
-  const archived = useEngine((x) => x.threads.filter((t) => t.archived).length);
+export function AboutPlace({ onSetup }: { onSetup: () => void }) {
+  const counts = useEngine((x) => x.settings.usagePing !== false);
   return (
     <>
-      <UpdatesPlace />
-      <Part title="Tidy up" anchor="tidy">
-        <MaintenancePlace onProject={onProject} />
-      </Part>
-      <Group title="Archive" anchor={ARCHIVE_PAGE}>
-        <Field title="Archived sessions" note="Put away, not deleted. Bring one back any time.">
-          <button type="button" className="lc-st-link l-focus" aria-label={`Archived sessions, ${archived}. Open Archive`} onClick={onArchive}>
-            {archived}
-            <I.chevR size={14} />
-          </button>
-        </Field>
-      </Group>
-      <Data />
+      <VersionSection />
+      <Section title="Your data" anchor="data">
+        <Places />
+        <FactRow title="Keys" note={os.windows ? "Sealed to your Windows sign-in. Never in that folder." : "In your Mac’s keychain. Never in that folder."} words="api keys keychain login" fact="Safe" />
+        {/* Anonymous usage counts (engine/src/usage-ping.ts): on unless turned off, and off drops what was counted. Restore defaults never turns them on again. */}
+        <SwitchRow title="Anonymous counts" note={counts ? <span className="lc-st-whole">Once a day: an install id, the version, your system and chip, and token counts. Never your code, words, projects or models.</span> : "Never your code or words."} words="share anonymous usage counts analytics telemetry tokens install id" checked={counts} onChange={(usagePing) => save({ usagePing })} />
+      </Section>
+      <Section title="Getting started" anchor="start">
+        <ActionRow title="First-time setup" note="Go through it again." words="run the setup again first run find agent tools" action="Start" onAct={() => (save({ onboarded: false }), onSetup())} />
+        <SettingSwitch title="Demo" note="A scripted agent to try things with." words="show the demo sample project" keys="showDemo" read={(s) => s.showDemo === true} />
+      </Section>
     </>
   );
 }
 
-function Data() {
+/** Where sessions and settings are kept, and the engine's log, each with the way to it in the Finder. */
+function Places() {
   const home = useEngine((x) => x.home);
-  const threads = useEngine((x) => x.threads.length);
   const [userHome, setUserHome] = useState<string | null>(null);
   useEffect(
     () =>
@@ -50,36 +45,12 @@ function Data() {
   // Where the shell writes it (desktop/src/engine.ts): the Mac's Logs folder, else (Windows, or a test home) the data folder's logs.
   const sep = home.includes("\\") ? "\\" : "/";
   const log = !userHome ? null : isMac && home === `${userHome}/.liner-code` ? `${userHome}/Library/Logs/Liner Code/engine.log` : [home, "logs", "engine.log"].join(sep);
+  // The app can show a file; a browser can only say where it is.
+  const at = (path: string) => <span title={path}>In {os.tilde(path)}</span>;
   return (
     <>
-      <Group title="Your data" anchor="data" note={`On ${os.here}.`}>
-        <Field
-          title="Sessions, projects and settings"
-          note={
-            // The count and the folder each on a line of their own: run on, the path wrapped under a "14 sessions ·" left hanging.
-            <>
-              <span>{plural(threads, "session")}</span>
-              <span className="lc-st-path lc-mono" title={home}>
-                {os.tilde(home)}
-              </span>
-            </>
-          }
-        >
-          {isNative() && (
-            <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => bridge.reveal(home)}>
-              Show in {os.fileManager}
-            </button>
-          )}
-        </Field>
-        <Field title="Engine log" note={log ? <span className="lc-mono">{os.tilde(log)}</span> : "What the engine did, for when something goes wrong"}>
-          {isNative() && log && (
-            <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => bridge.reveal(log)}>
-              Show in {os.fileManager}
-            </button>
-          )}
-        </Field>
-        <Field title="API keys" note={os.windows ? "In Windows' encrypted storage, sealed to your Windows sign-in. Never written to the data folder." : "In the login keychain, under “Liner Code”. Never written to the data folder."} />
-      </Group>
+      {isNative() ? <ActionRow title="Sessions and settings" note={at(home)} words="data folder storage projects" action="Show" onAct={() => bridge.reveal(home)} /> : <FactRow title="Sessions and settings" note={at(home)} words="data folder storage projects" />}
+      {isNative() && log ? <ActionRow title="Engine log" note="For a bug report." words="log logs" action="Show" onAct={() => bridge.reveal(log)} /> : <FactRow title="Engine log" note={log ? at(log) : "For a bug report."} words="log logs" />}
     </>
   );
 }

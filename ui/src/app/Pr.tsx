@@ -25,7 +25,7 @@ import { PrOverview, type OverFact } from "./PrOver";
 import { branchFact, branchFactOfPr, checksFact, checksOfCard, checksOfPr, firstParagraph, reviewerFact, type OverCheck, type Tone } from "./pr-over.ts";
 import "./pr-over.css";
 import { SurfaceNote } from "./Surfaces";
-import { Lines, MenuFoot, PanelHead, Pop, Row, Sep } from "./ui";
+import { Lines, MenuFind, MenuNone, MenuScroll, PanelHead, Pop, Row, Sep } from "./ui";
 import { PANE_PICK, PaneBody, PaneButton, PaneCheck, PaneFoot, PaneHead, PaneRow, PaneSection, PaneTool } from "./Pane";
 import { onPicker, pickerLists, prActions, prWord, takePicker } from "./pr-pick";
 import { gitAgo } from "./when.ts";
@@ -510,31 +510,32 @@ export function PrSurface({ thread, agentName, visible, onOpenSession }: { threa
 
   /** The head's "#N ⌄": this session's pull request and the project's others (pr-pick.ts). */
   const picker = (number?: number) => (
-    <Pop label="Pull requests in this project" menu width={340} triggerClass={PANE_PICK} open={picking} onOpenChange={(o) => (setPicking(o), o || setFind(""))} trigger={<>{other !== null ? `#${other}` : number ? `#${number}` : "This branch"}<I.chevD size={12} /></>}>
+    <Pop label="Pull requests in this project" menu triggerClass={PANE_PICK} open={picking} onOpenChange={(o) => (setPicking(o), o || setFind(""))} trigger={<>{other !== null ? `#${other}` : number ? `#${number}` : "This branch"}<I.chevD size={12} /></>}>
       {(close) => (
-        <div className="lc-pr-pick">
-          <PanelHead>Pull requests in {project ?? "this project"}</PanelHead>
-          <input className="lc-pr-find" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a pull request" aria-label="Find a pull request" />
-          <Sep />
-          <PanelHead>This session</PanelHead>
+        <>
+          <MenuFind label="Find a pull request" value={find} onChange={setFind} />
           {(!find || lists.mine || (number && String(number).startsWith(find.replace(/^#/, "")))) && (
             <Row title={number ? <PrRowTitle number={number} title={pr?.title ?? thread.title} /> : "This branch, not opened yet"} on={other === null} onPick={() => (setOther(null), close())} />
           )}
           <Sep />
-          <PanelHead end={list?.gh === "ready" && lists.open ? `${lists.open} open` : undefined}>Others</PanelHead>
+          <PanelHead end={list?.gh === "ready" && lists.open ? `${lists.open} open` : undefined} tip={`Pull requests in ${project ?? "this project"}`}>
+            Others
+          </PanelHead>
           {!list ? (
-            <MenuFoot>Asking GitHub</MenuFoot>
+            <MenuNone busy>Asking GitHub</MenuNone>
           ) : list.gh !== "ready" ? (
-            <MenuFoot>{tr(list.detail) ?? "GitHub didn't answer"}</MenuFoot>
+            <MenuNone>{tr(list.detail) ?? "GitHub didn't answer"}</MenuNone>
           ) : lists.others.length === 0 ? (
-            <MenuFoot>{find ? "None of them match" : "No other pull request in this project"}</MenuFoot>
+            <MenuNone>{find ? "None of them match" : "No other pull request in this project"}</MenuNone>
           ) : (
-            lists.others.map((p) => {
+            <MenuScroll label="Other pull requests">
+            {lists.others.map((p) => {
               const w = prWord(p);
               return <Row key={p.number} title={<PrRowTitle number={p.number} title={p.title} />} end={<span className="lc-pr-word" data-tone={w.tone}>{w.word}</span>} on={other === p.number || undefined} onPick={() => (setOther(p.number), close())} />;
-            })
+            })}
+            </MenuScroll>
           )}
-        </div>
+        </>
       )}
     </Pop>
   );

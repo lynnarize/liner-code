@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import type { Bot, BotPlan, BotTask, Item, Thread } from "../../contracts/src/index.ts";
 import { botsFor, botsNamed, canName, handOut, handWords, wordsFor } from "../../ui/src/app/at-bots.ts";
 import { mentionAt } from "../../ui/src/app/composer-rules.ts";
-import { onceNow, onceSent, ownRuns, pickOnce, shownRuns, takesOnce, turnOnce } from "../../ui/src/app/once.ts";
+import { onceNow, onceOffered, onceSent, ownRuns, pickOnce, shownRuns, takesOnce, turnOnce } from "../../ui/src/app/once.ts";
 import { alsoOut, alsoWords, stopWords, whenWords } from "../../ui/src/app/stop-card.ts";
 import { rowAskOf } from "../../ui/src/app/inbox-list.ts";
 import { profileParts, workAskWords } from "../../ui/src/app/bots/page-words.ts";
@@ -210,4 +210,16 @@ test("A bot that leads a plan lists every bot's part under Sessions, before Star
   assert.deepEqual(done.map((x) => [x.title, x.by, x.line, x.thread]), [["Write the notes", "Quill", { text: "Ready to land", tone: "warn" }, "s_quill"]], "a part tried again is there twice");
   // Its own work beside the plan stays, and another bot's plan isn't its.
   assert.deepEqual(profileParts(quill, { bots, plans: [plan({ state: "started" })], tasks: [task("quill")], threads: [running("quill")] }).map((x) => [x.title, x.by]), [["Write the notes", undefined]]);
+});
+
+test("Just this once stands in the card only when it means something: a model or a level picked since the card opened, or while it is on", () => {
+  const was = { agent: "@claude:opus", effort: "medium", runs: "claude:opus" };
+  assert.equal(onceOffered(was, was, undefined), false, "a card at rest has the row");
+  assert.equal(onceOffered(was, { ...was, effort: "high" }, undefined), true);
+  assert.equal(onceOffered(was, { ...was, effort: "ultracode" }, undefined), true);
+  assert.equal(onceOffered(was, { ...was, agent: "@claude:sonnet", runs: "claude:sonnet" }, undefined), true);
+  assert.equal(onceOffered(was, was, { ref: "claude:opus", effort: "high" }), true, "it can't be turned off again");
+  // Nothing would be given back: another tool has the session now, or a pair does.
+  assert.equal(onceOffered(was, { ...was, agent: "@codex:sol", runs: "codex:sol" }, undefined), false);
+  assert.equal(onceOffered(was, { ...was, sidekick: "codex:sol", effort: "high" }, undefined), false);
 });

@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { EDGE, GAP, panelLeft, panelSide, sideMenuLeft, WHOLE_MIN, placeMenu, TOP_ROW } from "../../ui/src/app/menu-place.ts";
-import { PICKER, pickerOut } from "../../ui/src/app/picker.ts";
+import { PICKER } from "../../ui/src/app/picker.ts";
 
 const vw = 1200;
 const vh = 800;
@@ -119,20 +119,21 @@ test("The model picker hung below Home's chip stays inside the window sideways, 
   assert.ok(left + 636 <= 1200 - EDGE, "the picker runs past the window's right edge");
 });
 
-test("The model picker's list, not its rail, stands over the chip, and the card slides left only as far as the window makes it", () => {
+test("The model card stands on its chip's own edge as every pop-up does, and slides left only as far as the window makes it", () => {
   const chip = { left: 1001, right: 1073, width: 72 };
-  const listLeft = (left: number) => left + PICKER.rail;
-  // Hung by its right (a model's chip): nothing hangs past the chip, the card's right edge on the chip's.
-  assert.equal(pickerOut("end"), 0);
-  assert.equal(panelLeft("end", chip, PICKER.width, EDGE, 1440 - EDGE, pickerOut("end")), chip.right - PICKER.width);
-  // Hung by its left (the message box's who chip, a field in a dialog): the list starts on the chip's left edge, the rail before it.
+  assert.equal(panelLeft("end", chip, PICKER.width, EDGE, 1440 - EDGE), chip.right - PICKER.width);
   const field = { left: 400, right: 640, width: 240 };
-  assert.equal(listLeft(panelLeft("start", field, PICKER.width, EDGE, 1440 - EDGE, pickerOut("start"))), field.left);
-  // A field at the window's left edge keeps the rail inside.
-  assert.equal(panelLeft("start", { left: 20, right: 200, width: 180 }, PICKER.width, EDGE, 1440 - EDGE, pickerOut("start")), EDGE);
+  assert.equal(panelLeft("start", field, PICKER.width, EDGE, 1440 - EDGE), field.left);
   // A window with no room past the chip: the card slides left by what is missing and no more.
-  const tight = panelLeft("start", { left: 1000, right: 1072, width: 72 }, PICKER.width, EDGE, 1100 - EDGE, pickerOut("start"));
+  const tight = panelLeft("start", { left: 1000, right: 1072, width: 72 }, PICKER.width, EDGE, 1100 - EDGE);
   assert.equal(tight + PICKER.width, 1100 - EDGE);
+});
+
+test("The model card is never fitted to the room beside its chip: with less than its 400 on both sides it slides over the chip whole", () => {
+  const h = PICKER.height;
+  assert.deepEqual(panelSide({ h, below: 420, above: 100, prefer: "top", whole: true, least: h }), { side: "bottom" });
+  assert.deepEqual(panelSide({ h, below: 365, above: 420, prefer: "bottom", whole: true, least: h }), { side: "top" }, "it was squeezed under its chip");
+  assert.deepEqual(panelSide({ h, below: 365, above: 360, prefer: "bottom", whole: true, least: h }), { side: "bottom", max: h, slide: true });
 });
 
 test("A side menu opens to the right of its menu while the window has room there, and to the left only when it has not", () => {

@@ -15,7 +15,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, sta
 import { arch, freemem, homedir, hostname, release, totalmem, type, uptime } from "node:os";
 import { join } from "node:path";
 import type { Bot, ProviderInfo, ServerBot, ServerBotNow, ServerFacts, ServerTool } from "../../contracts/src/index.ts";
-import { capAsks, membersOf, SERVER_DRAIN_MS, SERVER_KEY_MAX, SERVER_KEYS } from "../../contracts/src/index.ts";
+import { capAsks, membersOf, SERVER_DRAIN_MS, SERVER_KEY_MAX, SERVER_KEYS, tripsSwitch } from "../../contracts/src/index.ts";
 import { engineZone } from "./bot-wakes.ts";
 import type { Bots } from "./bots.ts";
 import { which } from "./exec.ts";
@@ -239,6 +239,7 @@ export class ServerMode {
       memFree: free ?? freemem(),
       ...(free !== undefined ? { room: roomFor(free, this.busy()) } : {}),
       takesKeys: true,
+      ...(tripsSwitch(this.env) ? { trips: true as const } : {}),
       version: this.version,
       zone: this.zone,
       tools: [tool("claude", "Claude Code", files.claude), tool("codex", "Codex", files.codex)],

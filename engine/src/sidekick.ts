@@ -4,8 +4,8 @@
   (liner-tools.ts), and the runtime runs each brief as one turn of the sidekick's own session in
   the same folder (Runtime.delegate). Data and words only, so the tools and the runtime both read it.
 */
-import type { AgentRun, Exploring, FileChange, Item, PairShare, PairTuning, PairWays, Settings, SidekickClass, UsageRecord } from "../../contracts/src/index.ts";
-import { agentState, costOf } from "../../contracts/src/index.ts";
+import type { AgentRun, ClassWays, Exploring, FileChange, Item, PairShare, PairTuning, PairWays, Settings, SidekickClass, UsageRecord } from "../../contracts/src/index.ts";
+import { agentState, CLASS_WAYS, costOf } from "../../contracts/src/index.ts";
 
 /** How long one brief may run before it's stopped and the lead is told what was done so far. */
 export const SIDEKICK_MS = 10 * 60_000;
@@ -55,14 +55,25 @@ export const TUNING: Record<keyof PairTuning, readonly unknown[]> = { brief: ["e
 export const CLASSES: readonly SidekickClass[] = ["small", "mid", "frontier"];
 
 /**
-  What of a pair's settings the engine can say to a lead, as waysOf reads them: a class, a hand-over or a session's own way
+  What of a pair's settings the engine can say to a lead, as waysOf reads them: a class, a class's way, a hand-over or a session's own way
   outside the known ones (a hand-edited file, another version of the app) is left out, so it falls back to the automatic one.
 */
-export function knownWays(s: Pick<Settings, "classes" | "handOver">, own?: PairTuning) {
+export function knownWays(s: Pick<Settings, "classes" | "classWays" | "handOver">, own?: PairTuning) {
   const classes = Object.fromEntries(Object.entries(s.classes ?? {}).filter(([, c]) => CLASSES.includes(c)));
   const handOver = TUNING.handOver.includes(s.handOver) ? s.handOver : undefined;
-  const mine = Object.fromEntries(Object.entries(own ?? {}).filter(([k, v]) => Object.hasOwn(TUNING, k) && TUNING[k as keyof PairTuning].includes(v))) as PairTuning;
-  return { settings: { classes, handOver }, own: mine };
+  const said = (x: unknown) => Object.fromEntries(Object.entries((x && typeof x === "object" ? x : {}) as object).filter(([k, v]) => Object.hasOwn(TUNING, k) && TUNING[k as keyof PairTuning].includes(v))) as PairTuning;
+  return { settings: { classes, handOver, classWays: classWaysIn(s.classWays) }, own: said(own) };
+}
+/** What was changed of the classes' ways, as it may be kept: only classes there are, each with ways there are that differ from its own; undefined for none. */
+export function classWaysIn(x: unknown): ClassWays | undefined {
+  const from = (x && typeof x === "object" && !Array.isArray(x) ? x : {}) as Partial<Record<SidekickClass, unknown>>;
+  const kept = CLASSES.flatMap((c) => {
+    const w = from[c];
+    if (!w || typeof w !== "object") return [];
+    const ways = (["brief", "explore", "review", "takeBack"] as const).flatMap((k) => ((v) => (TUNING[k].includes(v) && v !== CLASS_WAYS[c][k] ? [[k, v] as const] : []))((w as Record<string, unknown>)[k]));
+    return ways.length ? [[c, Object.fromEntries(ways)] as const] : [];
+  });
+  return kept.length ? (Object.fromEntries(kept) as ClassWays) : undefined;
 }
 
 /** The kinds of work a lead hands over, the same words whether it's told so plainly or firmly. */

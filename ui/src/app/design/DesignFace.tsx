@@ -25,7 +25,7 @@
   ⌘D, ⌘[ and ⌘], ⌘Z and ⇧⌘Z, ⌘0 and ⌘1, ⌘+ and ⌘−, ⌥⌘I for the panel. They're heard first (before the
   app's ⌘1 to ⌘9) and only while nothing that takes typing has the keyboard.
 */
-import { Component, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
+import { Component, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ErrorInfo, type ReactNode } from "react";
 import type { Project, Thread } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc } from "../engine";
@@ -33,9 +33,9 @@ import { I, N } from "../icons";
 import { matches } from "../keymap";
 import { tr } from "../lang.ts";
 import { Over, PaneButton, PaneNote } from "../Pane";
-import { Pop, Row, Sep, SubMenu } from "../ui";
+import { MenuNone, Pop, Row, Sep, SubMenu } from "../ui";
 import { bridge } from "../bridge";
-import { ProjectChooser } from "../Projects";
+import { ProjectQuickPick } from "../Projects";
 import * as os from "../os";
 import { patchTab, setFace, tabKey, type DesignTab } from "../face";
 import { buildIn, close as closeTabHere, ownPlace, TabTitle } from "./Tabs";
@@ -63,7 +63,8 @@ import { LeanLayer } from "./LeanPage";
 import { isLeanOpen } from "./Skills";
 import { useReadWhileShown } from "../unread";
 import { settingsOver } from "../menu-keys";
-import { projectTint } from "../project-tint";
+import { AllowedHere } from "../Allowed";
+import { ProjectMark } from "../ProjectMark";
 
 // The face's big parts each read the store for themselves: the face drawn again (a tab shown, its loading) doesn't draw them again with it.
 const RailPart = memo(Rail);
@@ -216,7 +217,7 @@ function up() {
   project chooser to the menu's side (as a sidebar row's Snooze until does). `floats` are the live server's own windows,
   drawn outside the menu.
 */
-function useMore(tab: DesignTab, project: Project, session: boolean) {
+function useMore(tab: DesignTab, project: Project, thread?: Thread) {
   const live = useLiveServer();
   const checksOn = useChecksOn();
   const builds = useBuilds();
@@ -250,9 +251,10 @@ function useMore(tab: DesignTab, project: Project, session: boolean) {
             <Sep />
           </>
         )}
-        {session && <Row title="Open the conversation in Liner Code" icon={<I.external size={16} />} onPick={() => (close(), design.setFace("code"))} />}
+        {thread && <Row title="Open in Liner Code" note="Its conversation, in Code" icon={<I.external size={16} />} onPick={() => (close(), design.setFace("code"))} />}
+        {thread && <AllowedHere thread={thread} close={close} />}
         <Row title={`Show in ${os.fileManager}`} note={own ? ownPlace(project) : undefined} icon={<I.folder size={16} />} onPick={() => (close(), bridge.reveal(folder))} />
-        {(comparing || cmp) && <Row title={comparing ? "Stop comparing" : "Compare with the running app"} note={comparing ? undefined : cmp!.name} icon={<I.eye size={16} />} onPick={() => (close(), void openCompare(comparing ? undefined : cmp?.id))} />}
+        {(comparing || cmp) && <Row title={comparing ? "Stop comparing" : "Compare with the app"} note={comparing ? undefined : `${cmp!.name}, over the running app`} icon={<I.eye size={16} />} onPick={() => (close(), void openCompare(comparing ? undefined : cmp?.id))} />}
         {targetFrame && (
           <>
             <Row title="Copy frame HTML" icon={<I.code size={16} />} onPick={() => (close(), void exportFrameHtml(targetFrame, "copy"))} />
@@ -262,15 +264,12 @@ function useMore(tab: DesignTab, project: Project, session: boolean) {
         {/* Off, the checks say nothing anywhere: this row (and the panel's +) is the way back to them. */}
         {!checksOn && <Row title="Turn checks on" note="Checked on this Mac, with no agent" icon={<I.alert size={16} />} onPick={() => (close(), setChecksOn(true))} />}
         {own && (
-          <SubMenu title="Build in a project" icon={<I.link size={16} />} label="Build in a project: it moves into the project, conversation and all" width={420}>
+          <SubMenu title="Build in a project" icon={<I.link size={16} />} label="Build in a project: it moves into the project, conversation and all">
             {() =>
               busy ? (
-                <p className="ld-note ld-own-note">Moving the design in</p>
+                <MenuNone busy>Moving the design in</MenuNone>
               ) : (
-                <ProjectChooser
-                  onPick={(p) => void go({ projectId: p.id }, close)}
-                  extra={<Row title="Another folder" note="One that isn't a project yet" icon={<I.plus size={16} />} onPick={() => void bridge.pickFolder().then((path) => (path ? go({ path }, close) : undefined))} />}
-                />
+                <ProjectQuickPick onPick={(p) => void go({ projectId: p.id }, close)} />
               )
             }
           </SubMenu>
@@ -357,12 +356,12 @@ function PlayBar() {
   );
 }
 
-function TopRow({ sidebar, onSidebar, tab, project, session, inspShown, inspOff, onToggleInsp }: { sidebar: boolean; onSidebar: () => void; tab: DesignTab; project: Project; session: boolean; inspShown: boolean; inspOff: boolean; onToggleInsp: () => void }) {
+function TopRow({ sidebar, onSidebar, tab, project, thread, inspShown, inspOff, onToggleInsp }: { sidebar: boolean; onSidebar: () => void; tab: DesignTab; project: Project; thread?: Thread; inspShown: boolean; inspOff: boolean; onToggleInsp: () => void }) {
   const play = useDesign((s) => s.tool === "play");
   const cwd = useDesign((s) => s.cwd);
   const fileId = useDesign((s) => s.file?.id);
   const adopted = adoptedOriginOf(cwd, fileId);
-  const more = useMore(tab, project, session);
+  const more = useMore(tab, project, thread);
   const bar = useRef<HTMLElement>(null);
   useFold(bar);
   return (
@@ -374,11 +373,11 @@ function TopRow({ sidebar, onSidebar, tab, project, session, inspShown, inspOff,
             <N.sidebar size={16} />
           </button>
         )}
-        {/* Where you are, as the Code face's top row says it: the project's tile and its name in grey, then a slash. A design
+        {/* Where you are, as the Code face's top row says it: the project's folder in its colour and its name in grey, then a slash. A design
             on its own has no project round it (its folder is its own), so it has no crumb: the name alone says where you are. */}
         {project.kind !== "design" && (
           <span className="lc-crumb ld-crumb" aria-hidden>
-            <span className="lc-crumb-tile" style={{ "--lc-tile": projectTint(project.id) } as CSSProperties}>{tileOf(project.name)}</span>
+            <ProjectMark id={project.id} name={project.name} className="lc-crumb-tile" open />
             <span className="lc-crumb-pj">{project.name}</span>
             <span className="lc-crumb-sl">/</span>
           </span>
@@ -426,7 +425,7 @@ function ZoomChip({ cv }: { cv: React.RefObject<HTMLDivElement | null> }) {
       <button type="button" className="ld-corner-i l-focus" aria-label="Zoom out" title={`Zoom out (${os.keys("mod+-")})`} onClick={() => zoomBy(cv.current, 0.8)}>
         <I.minus size={16} />
       </button>
-      <Pop label={`Zoom, ${n}%`} width={220} side="top" align="end" triggerClass="ld-corner-b ld-zoom l-focus" trigger={<span className="ld-num">{n}%</span>} menu>
+      <Pop label={`Zoom, ${n}%`} side="top" align="end" triggerClass="ld-corner-b ld-zoom l-focus" trigger={<span className="ld-num">{n}%</span>} menu>
         {(close) => (
           <>
             <Row title="Zoom in" icon={<I.plus size={16} />} end={os.keys("mod+=")} onPick={() => (close(), zoomBy(cv.current, 1.25))} />
@@ -445,12 +444,6 @@ function ZoomChip({ cv }: { cv: React.RefObject<HTMLDivElement | null> }) {
       </button>
     </div>
   );
-}
-
-/** A project's tile in the top row: the first letters of its first two words ("liner-code" is LC), as Session.tsx's tileOf. */
-function tileOf(name: string) {
-  const words = name.replace(/([a-z])([A-Z])/g, "$1 $2").split(/[\s_\-./]+/).filter(Boolean);
-  return (words.length > 1 ? [...words[0]][0] + [...words[1]][0] : [...(words[0] ?? "?")].slice(0, 2).join("")).toUpperCase();
 }
 
 /**
@@ -676,7 +669,7 @@ export function DesignFace({ tab, project, thread, sidebar, onSidebar }: { tab: 
         <DockHosts.Provider value={hosts}>
           {/* Two columns the sheet's full height (layout C): the canvas's, with its own top row, and the panel's. */}
           <div className="ld-col">
-          <TopRow sidebar={sidebar} onSidebar={onSidebar} tab={tab} project={project} session={Boolean(thread)} inspShown={inspShown} inspOff={!inspOpen} onToggleInsp={toggleInsp} />
+          <TopRow sidebar={sidebar} onSidebar={onSidebar} tab={tab} project={project} thread={thread} inspShown={inspShown} inspOff={!inspOpen} onToggleInsp={toggleInsp} />
           <div className="ld-sheet">
             {/* The chat is the panel's Chat tab (panel/Chat.tsx); the split stays, so the canvas is never drawn anew around it. */}
             <div ref={row} className="ldc-split">

@@ -10,172 +10,58 @@
 }
 
 /*
-  Its pop-up (UsagePop), a small pop-up with a title (One card, 2026-12-14): a head row 38 high, its name at 500 and what the
-  times mean in grey at its end; a group for each tool; then the two spend facts and the way to the page, parted by a rule 8 in
-  from the pop-up's sides. A window is one line 28 high in four columns, so the bars, shares and times of every tool stand
-  under one another; a long name gives way with an ellipsis. The pop-up's own 4px is round all of it, so words start 14 in by
-  10 of their own.
+  Its pop-up (UsagePop) is every pop-up's shape: a title, a group for each tool, the two spend facts and the row to the page, a line
+  between them (ui.tsx PopTitle, PopFact, Sep). What is its own is a tool's head and its windows: one line 26 high each, a tool's
+  names, bars, shares and times under one another whatever their length; a long name gives way with an ellipsis.
 */
-.lc-lim {
-  display: grid;
-  /* Its lines never wider than the pop-up: a long name gives way, the bar and share stay. */
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-  font-size: var(--lc-t-ui);
-  color: var(--l-ink);
-}
-.lc-lim-head,
-.lc-lim-foot {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 10px;
-  white-space: nowrap;
-}
-.lc-lim-w {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 66px 34px 72px;
-  align-items: center;
-  column-gap: 10px;
-  height: 28px;
-  padding: 0 10px;
-  white-space: nowrap;
-}
-/* The head row: 38 high. */
-.lc-lim-head {
-  height: 38px;
-  margin-top: -4px;
-}
-.lc-lim-zone {
-  font-size: var(--lc-t-meta);
-  color: var(--l-ink-3);
-}
-/* The way to the page, its words ending where the times do. */
-.lc-lim-foot {
-  padding-right: 2px;
-}
-/* What your bots do near the limit: the way to the page stays on its line, and longer words than the room take more lines. */
-.lc-lim-foot:has(> .lc-lim-bots) {
-  height: auto;
-  min-height: 32px;
-}
-.lc-lim-bots {
-  flex: 1;
-  min-width: 0;
-  padding: 6px 0;
-  font-size: var(--lc-t-meta);
-  line-height: var(--lc-lh-meta);
-  color: var(--l-ink-3);
-  white-space: normal;
-  text-wrap: pretty;
-}
-.lc-lim-title {
-  font-weight: 500;
-}
-/* The rule 8 in from the pop-up's sides (4 past its own 4), painted: a 0.5px border came out a whole pixel. */
-.lc-lim-spend {
-  margin-top: 4px;
-  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 8px) 0.5px no-repeat;
-}
-/* Today and This month as fact rows: a grey name in a fixed column, the figure in ink, under the tools. */
-.lc-lim-spend {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  padding: 2px 0;
-}
-.lc-lim-fact {
-  display: grid;
-  grid-template-columns: 84px minmax(0, 1fr);
-  align-items: center;
-  column-gap: 8px;
-  min-width: 0;
-  height: 28px;
-  padding: 0 10px;
-  white-space: nowrap;
-}
-.lc-lim-fn {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--l-ink-3);
-}
-.lc-lim-fv {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-  color: var(--l-ink);
-}
-.lc-lim-fv b {
-  font-weight: 400;
-}
-.lc-lim-fv small {
-  font-size: var(--lc-t-meta);
-  font-weight: 400;
-  color: var(--l-ink-3);
-}
 .lc-lim-group {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  padding: 2px 0;
+  grid-template-columns: fit-content(84px) minmax(30px, 1fr) auto auto;
+  column-gap: 8px;
+  padding: 0 9px;
 }
 .lc-lim-toolrow {
   display: flex;
+  grid-column: 1 / -1;
   align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 10px;
+  gap: 9px;
+  min-width: 0;
+  height: 30px;
   white-space: nowrap;
 }
 .lc-lim-toolrow > svg {
   flex: none;
-  color: var(--l-ink-2);
 }
 .lc-lim-tool {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-weight: 500;
-  color: var(--l-ink);
 }
-.lc-lim-plan {
+.lc-lim-toolrow > small {
   flex: none;
+  color: var(--l-ink-3);
+  font-size: 12px;
 }
-.lc-lim-more {
-  display: inline-flex;
+.lc-lim-w {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 4px;
-  height: 28px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
-  font: inherit;
-  font-size: var(--lc-t-meta);
-  color: var(--l-ink-2);
-  cursor: pointer;
-}
-.lc-lim-more > svg {
-  color: var(--l-ink-4);
-}
-@media (hover: hover) {
-  .lc-lim-more:hover {
-    background: var(--l-wash);
-  }
+  height: 26px;
+  font-size: 13px;
+  white-space: nowrap;
 }
 .lc-lim-n {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: var(--l-ink-2);
 }
 .lc-lim-r {
-  overflow: hidden;
-  font-size: var(--lc-t-meta);
+  min-width: 34px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   text-align: right;
-  text-overflow: ellipsis;
-  color: var(--l-ink-4);
+  color: var(--l-ink-3);
 }
 /* The bar: a solid thin track and a solid fill, both fully round, in ink while fine. */
 .lc-lim-bar {
@@ -184,33 +70,27 @@
   height: 5px;
   overflow: hidden;
   border-radius: var(--lc-r-pill);
-  background: var(--l-wash-3);
+  background: var(--l-wash-2);
 }
 .lc-lim-bar > * {
   position: absolute;
   inset: 0 auto 0 0;
   border-radius: var(--lc-r-pill);
-  background: var(--l-ink);
+  background: var(--l-ink-2);
 }
 .lc-lim-p {
+  min-width: 32px;
   text-align: right;
-  font-size: var(--lc-t-ui);
   font-variant-numeric: tabular-nums;
-  color: var(--l-ink-2);
 }
 .lc-lim-w[data-level="warn"] .lc-lim-bar > * {
-  background: var(--l-warn);
+  background: var(--lc-amber);
 }
 .lc-lim-w[data-level="limit"] .lc-lim-bar > * {
   background: var(--l-danger);
 }
-.lc-lim-w[data-level="warn"] .lc-lim-p {
-  color: var(--l-warn-text);
-  font-weight: 500;
-}
 .lc-lim-w[data-level="limit"] .lc-lim-p {
   color: var(--l-danger-text);
-  font-weight: 500;
 }
 
 /* The speed on the line under the box (Speed.tsx): a gauge, the figure and "tok/s" in the line's own ink. */
@@ -236,125 +116,4 @@
   .lc-speed:hover {
     background: var(--l-wash);
   }
-}
-
-/* Its pop-up (SpeedPop): the figure big, a plain verdict, the last turn's lines, then your models side by side. A small
-   pop-up (One card): its words 14 in (10 past its own 4), its parts parted by the rule 8 in from its sides, the turn's
-   lines ruled rows 32 high, the rule starting at the words. */
-.lc-spd {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-  font-size: 13px;
-  color: var(--l-ink);
-}
-.lc-pop-panel .lc-spd > .lc-sep {
-  height: 0;
-  margin: 4px 0;
-  padding-top: 0.5px;
-  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 8px) 0.5px no-repeat;
-}
-.lc-spd-row + .lc-spd-row {
-  background: linear-gradient(var(--lc-hair) 0 0) 10px top / calc(100% - 20px) 0.5px no-repeat;
-}
-.lc-spd-top {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  padding: 10px 10px 2px;
-  white-space: nowrap;
-}
-.lc-spd-big {
-  font-size: var(--lc-t-page);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-}
-.lc-spd-unit {
-  color: var(--l-ink-2);
-}
-.lc-spd-of {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 12px;
-  color: var(--l-ink-3);
-}
-.lc-spd-note {
-  margin: 0;
-  padding: 0 10px 4px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 12px;
-  color: var(--l-ink-3);
-  white-space: nowrap;
-}
-.lc-spd-v,
-.lc-spd-row,
-.lc-spd-m {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 28px;
-  padding: 0 10px;
-  white-space: nowrap;
-}
-.lc-spd-row {
-  height: 32px;
-}
-.lc-spd-v {
-  height: 30px;
-  font-size: 12px;
-  color: var(--l-ink-3);
-}
-.lc-spd-v > .lc-badge {
-  height: 20px;
-  font-size: 12px;
-}
-.lc-spd-row > span:first-child {
-  color: var(--l-ink-2);
-}
-.lc-spd-row > small {
-  font-size: 12px;
-  color: var(--l-ink-3);
-}
-.lc-spd-row > b {
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-}
-.lc-spd-h {
-  padding: 4px 10px 2px;
-  font-size: 12px;
-  color: var(--l-ink-3);
-  white-space: nowrap;
-}
-.lc-spd-m {
-  height: 26px;
-  font-size: 12px;
-}
-.lc-spd-m > span:first-child {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--l-ink-2);
-}
-.lc-spd-m[data-this] > span:first-child {
-  font-weight: 500;
-  color: var(--l-ink);
-}
-.lc-dotbar.lc-spd-bar {
-  flex: none;
-  width: 88px;
-  height: 8px;
-}
-.lc-spd-m[data-this] .lc-spd-bar > * {
-  background: var(--lc-blue);
-}
-.lc-spd-m > b {
-  flex: none;
-  width: 52px;
-  text-align: right;
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-  color: var(--l-ink-2);
 }

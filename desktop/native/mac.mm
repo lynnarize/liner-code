@@ -1,10 +1,13 @@
 /*
   The few Mac things Electron has no API for, as a Node-API addon the main process loads:
   the window see-through to the desktop, crisp or blurred (Background: Desktop), where the traffic
-  lights sit, the trackpad's tap, and keeping Apple Intelligence's badge off the page's text fields. Node-API is ABI-stable, so it builds against any Node's headers and loads
+  lights sit, the trackpad's tap, keeping Apple Intelligence's badge off the page's text fields, and holding the Mac's sleep for a moment. Node-API is ABI-stable, so it builds against any Node's headers and loads
   in Electron. desktop/build.ts compiles it; without it the shell falls back to what Electron has.
 */
 #import <AppKit/AppKit.h>
+#import <IOKit/IOMessage.h>
+#import <IOKit/pwr_mgt/IOPMLib.h>
+#include <atomic>
 #include <node_api.h>
 
 static NSString* const kBackdrop = @"liner.backdrop";
@@ -140,9 +143,78 @@ static napi_value QuietWritingBadge(napi_env env, napi_callback_info info) {
   return undefinedValue(env);
 }
 
+/*
+  watchSleep(onSleep, onWake) → whether the system tells: macOS says it is about to sleep and waits for letSleep(), up to 30
+  seconds (desktop/src/sleep.ts asks the engine meanwhile). A sleep nobody lets go of, the main thread being stuck, goes on by
+  itself after HOLD_MAX. An idle sleep is asked about first ("may it?") and is never refused here.
+*/
+static io_connect_t sleepPort = MACH_PORT_NULL;
+static std::atomic<intptr_t> sleepHeld{0};
+static napi_threadsafe_function sleepTold = nullptr;
+static napi_threadsafe_function wakeTold = nullptr;
+static const int64_t HOLD_MAX = 12;
+
+static void letSleepGo(intptr_t id) {
+  // Once for each: whoever comes second finds another sleep's, or none.
+  if (id && sleepHeld.compare_exchange_strong(id, 0)) IOAllowPowerChange(sleepPort, id);
+}
+
+static void powerSaid(void* refcon, io_service_t service, natural_t message, void* argument) {
+  intptr_t id = (intptr_t)argument;
+  if (message == kIOMessageCanSystemSleep) {
+    IOAllowPowerChange(sleepPort, id);
+  } else if (message == kIOMessageSystemWillSleep) {
+    // One before it that was never let go of is over.
+    letSleepGo(sleepHeld.load());
+    sleepHeld.store(id);
+    if (napi_call_threadsafe_function(sleepTold, nullptr, napi_tsfn_nonblocking) != napi_ok) return letSleepGo(id);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, HOLD_MAX * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ letSleepGo(id); });
+  } else if (message == kIOMessageSystemHasPoweredOn) {
+    napi_call_threadsafe_function(wakeTold, nullptr, napi_tsfn_nonblocking);
+  }
+}
+
+static napi_value WatchSleep(napi_env env, napi_callback_info info) {
+  size_t argc = 2;
+  napi_value argv[2];
+  napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+  napi_value out;
+  bool on = sleepPort != MACH_PORT_NULL;
+  if (!on && argc == 2) {
+    napi_value name;
+    napi_create_string_utf8(env, "liner.sleep", NAPI_AUTO_LENGTH, &name);
+    if (napi_create_threadsafe_function(env, argv[0], nullptr, name, 0, 1, nullptr, nullptr, nullptr, nullptr, &sleepTold) == napi_ok &&
+        napi_create_threadsafe_function(env, argv[1], nullptr, name, 0, 1, nullptr, nullptr, nullptr, nullptr, &wakeTold) == napi_ok) {
+      // Listening doesn't keep the app up by itself.
+      napi_unref_threadsafe_function(env, sleepTold);
+      napi_unref_threadsafe_function(env, wakeTold);
+      IONotificationPortRef port = nullptr;
+      io_object_t notifier = IO_OBJECT_NULL;
+      sleepPort = IORegisterForSystemPower(nullptr, &port, powerSaid, &notifier);
+      on = sleepPort != MACH_PORT_NULL;
+      if (on) CFRunLoopAddSource(CFRunLoopGetMain(), IONotificationPortGetRunLoopSource(port), kCFRunLoopCommonModes);
+    }
+  }
+  napi_get_boolean(env, on, &out);
+  return out;
+}
+
+static napi_value LetSleep(napi_env env, napi_callback_info info) {
+  letSleepGo(sleepHeld.load());
+  return undefinedValue(env);
+}
+
+/* displayAsleep() → whether the main display is off: a Mac woken for a moment with its lid shut is not awake for anyone. */
+static napi_value DisplayAsleep(napi_env env, napi_callback_info info) {
+  napi_value out;
+  napi_get_boolean(env, CGDisplayIsAsleep(CGMainDisplayID()), &out);
+  return out;
+}
+
 NAPI_MODULE_INIT() {
   const struct { const char* name; napi_callback fn; } fns[] = {
     {"backdrop", Backdrop}, {"lights", Lights}, {"haptic", Haptic}, {"quietWritingBadge", QuietWritingBadge},
+    {"watchSleep", WatchSleep}, {"letSleep", LetSleep}, {"displayAsleep", DisplayAsleep},
   };
   for (const auto& f : fns) {
     napi_value v;

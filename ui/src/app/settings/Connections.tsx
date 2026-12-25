@@ -1,23 +1,36 @@
 /*
-  Settings › MCP and add-ons: the MCP servers your agents use and the panels and apps added to Liner Code (Addons.tsx), the account
-  your bots use your own apps through (bots/apps/ComposioRow.tsx), then the other direction, apps outside that Liner Code lets in
-  (LinerMcp.tsx). They were two places, Add-ons and Liner MCP.
+  Settings › MCP and add-ons: the MCP servers your agents use and the panels and apps added to Liner Code (Addons.tsx), your own apps that
+  your bots use (bots/apps/ComposioRow.tsx), then the other direction, apps outside that Liner Code lets in (LinerMcp.tsx). An add-on, the way in from the
+  internet, the ping and what each level allows are pages inside.
 */
+import { useEffect } from "react";
 import { ComposioRow } from "../bots/apps/ComposioRow";
-import { AddonsPlace } from "./Addons";
-import { LinerMcpPlace } from "./LinerMcp";
-import { Part } from "./parts";
+import { useEngine } from "../engine";
+import { AddonPage, PanelsGroup, ServersGroup } from "./Addons";
+import { LevelsPage, OtherAppsGroup, PingPage, ReachPage } from "./LinerMcp";
+import { Section, useInsidePage } from "./parts";
+import { isInside, LEVELS_PAGE, PING_PAGE, REACH_PAGE } from "./places";
 
 export function ConnectionsPlace() {
+  const { open, onOpen } = useInsidePage();
+  const addon = useEngine((x) => x.addons.find((a) => a.id === open && !a.removed));
+  // One removed while its page was open (its own Remove, or another window) is no page: back to the list, where it can be brought back.
+  const gone = open !== null && !isInside(open) && !addon;
+  useEffect(() => {
+    if (gone) onOpen(null);
+  }, [gone]);
+  if (open === REACH_PAGE) return <ReachPage />;
+  if (open === LEVELS_PAGE) return <LevelsPage />;
+  if (open === PING_PAGE) return <PingPage onDone={() => onOpen(null)} />;
+  if (addon) return <AddonPage a={addon} />;
   return (
     <>
-      <AddonsPlace />
-      <Part title="Apps your bots use" anchor="bot-apps" note="Mail, calendars, documents and about 1,500 other apps, through your own account at Composio.">
+      <ServersGroup onOpen={onOpen} />
+      <Section title="Apps for bots" anchor="bot-apps">
         <ComposioRow />
-      </Part>
-      <Part title="Let other apps in" anchor="apps" end={<span className="lc-st-aside">Liner MCP</span>} note="Other apps and agents can list and read your sessions, start one, message it and wait for its answer, and read pull requests, issues and scans. What a session asks still comes to you.">
-        <LinerMcpPlace />
-      </Part>
+      </Section>
+      <PanelsGroup onOpen={onOpen} />
+      <OtherAppsGroup onOpen={onOpen} />
     </>
   );
 }

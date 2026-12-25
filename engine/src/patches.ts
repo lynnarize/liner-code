@@ -64,6 +64,12 @@ export function loadLayeredPatch(home: string, projectPath?: string): LayeredPat
   };
 }
 
+/** The rules permissionFor goes by, each side's own, for a session that takes them along to another computer (trips.ts). */
+export function patchRulesOf(settingsRules: readonly PermissionRule[], home: string, projectPath: string | undefined): { person: PermissionRule[]; project: PermissionRule[] } {
+  const proj = projectPath ? readPatchFile(join(projectPath, ".liner", "patch.json")) : {};
+  return { person: [...settingsRules, ...(readPatchFile(join(home, "patch.json")).permissionRules ?? [])], project: (proj.permissionRules ?? []).filter((r) => r.action !== "allow") };
+}
+
 const STRICT: Record<PermissionRule["action"], number> = { allow: 0, ask: 1, deny: 2 };
 
 /**

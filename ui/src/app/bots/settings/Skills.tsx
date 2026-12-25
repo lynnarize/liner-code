@@ -259,7 +259,7 @@ function Editor({ bot, locked, inner, skill, onList, onDone }: { bot: Bot; locke
               Delete
             </TwoPress>
             {to.length > 0 && (
-              <Pop label={`Copy ${skill.name} to another bot`} width={220} triggerClass="lc-btn" triggerAttrs={{ "data-kind": "ghost", "data-size": "sm" }} trigger="Copy to…">
+              <Pop label={`Copy ${skill.name} to another bot`} triggerClass="lc-btn" triggerAttrs={{ "data-kind": "ghost", "data-size": "sm" }} trigger="Copy to…">
                 {(close) => (
                   <MenuList label="Copy to">
                     {to.map((b) => (

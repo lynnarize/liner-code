@@ -35,11 +35,11 @@ test("The contrast mixes the four text inks only, last in applyLook so a theme o
   assert.match(apply, /const colours = \[[^\]]*contrastOf\(l\)\]\.join/, "a new contrast does not hold transitions while every colour changes");
 });
 
-test("Appearance shows Text contrast as a slider under Mode, with Reset once it is off 100%, and resetting Appearance takes it back to 100%", () => {
-  const field = settings.slice(settings.indexOf('<Field title="Text contrast"'), settings.indexOf('<Field title="Accent"'));
-  assert.ok(settings.indexOf('<Field title="Mode"') < settings.indexOf('<Field title="Text contrast"'));
-  assert.match(field, /<Slider label="Text contrast" min=\{CONTRAST_MIN\} max=\{CONTRAST_MAX\} step=\{5\} unit="%"/);
-  assert.match(field, /\{contrastOf\(look\) !== 100 && \(/);
-  assert.match(field, /onClick=\{\(\) => set\(\{ contrast: undefined \}\)\}/);
-  assert.match(src("Settings.tsx"), /appearance: \(\) => \(setLookPart\(\{ \.\.\.LOOK_DEFAULT,[^}]*contrast: undefined/);
+test("Appearance shows Text contrast as a slider under the look, with the way back beside its name once it is off 100%, and resetting Appearance takes it back to 100%", () => {
+  const row = settings.split("\n").find((l) => l.includes('<SliderRow title="Text contrast"'))!;
+  assert.ok(settings.indexOf("<PictureName>Look</PictureName>") < settings.indexOf(row));
+  assert.match(row, /min=\{CONTRAST_MIN\} max=\{CONTRAST_MAX\} step=\{5\} unit="%" value=\{contrastOf\(look\)\}/);
+  assert.match(row, /back=\{contrastOf\(look\) === 100 \? undefined : \(\) => set\(\{ contrast: undefined \}\)\}/);
+  assert.match(src("Settings.tsx"), /part\(\{ now: readLook, set: wear, first: \(was\) => backTo\(was, LOOK_DEFAULT\) \}\)/);
+  assert.doesNotMatch(look.match(/export const LOOK_DEFAULT: Look = \{[^}]*\}/)![0], /contrast/);
 });

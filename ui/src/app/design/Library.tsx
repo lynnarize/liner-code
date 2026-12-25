@@ -256,12 +256,12 @@ export function YourDesigns({ root, head }: { root: RefObject<HTMLDivElement | n
         <button type="button" className="lc-ib l-focus" aria-label="Find a design" title="Find a design by its name" aria-pressed={searching} onMouseDown={(ev) => ev.preventDefault()} onClick={() => (setSearching(!searching), setQ(""))}>
           <N.search size={16} />
         </button>
-        <Pop label="Sort the designs" menu align="end" width={200} triggerClass="lc-ib" triggerAttrs={{ title: "Sort" }} trigger={<I.sort size={16} />}>
+        <Pop label="Sort the designs" menu align="end" triggerClass="lc-ib" triggerAttrs={{ title: "Sort" }} trigger={<I.sort size={16} />}>
           {(close) => (
-            <div className="lc-sb-menu lc-sl-menu">
-              <Row title="Last changed" keepIcon on={sort === "changed"} onPick={() => (close(), setSort("changed"))} />
-              <Row title="Name" keepIcon on={sort === "name"} onPick={() => (close(), setSort("name"))} />
-            </div>
+            <>
+              <Row title="Last changed" on={sort === "changed"} onPick={() => (close(), setSort("changed"))} />
+              <Row title="Name" on={sort === "name"} onPick={() => (close(), setSort("name"))} />
+            </>
           )}
         </Pop>
         <button type="button" className="lc-ib l-focus" aria-label={look === "cards" ? "Show as rows" : "Show as cards"} title={look === "cards" ? "Show as rows" : "Show as cards"} onClick={() => setLook(look === "cards" ? "rows" : "cards")}>

@@ -114,7 +114,7 @@ test("New opens on a code session each time, and offers bots only once you have 
   // The kinds are one picker over the box since 2026-12-22 (they were a switch beside a headline): With bots is in it, and
   // Ask your main bot under the box, only once you have a bot.
   assert.match(h, /onBots=\{bots\.length > 0 && onBot \? \(\) => toBots\(true\) : undefined\}/);
-  assert.match(h, /\{onBots && \(\s*<div className="lc-mode-menu">\s*<Sep \/>\s*<Row title=\{WITH_BOTS\}/);
+  assert.match(h, /\{onBots && \(\s*<>[\s\S]{0,60}<Sep \/>\s*<Row title=\{WITH_BOTS\}/);
   // Your main bot since step 2b, else the first (bots-list.test.ts).
   assert.match(h, /\{askBot && onBot && \(\s*<button [^\n]*onClick=\{\(\) => toBots\(true, askBot\.id\)\}>/);
 });
@@ -165,7 +165,7 @@ test("Its profile says its job once, its menu ends with Delete, its settings cha
   assert.match(ui("bots/BotSettings.tsx"), /new CustomEvent\("lc:new-bot", \{ detail: \{ edit: bot\.id \} \}\)/);
   assert.match(ui("bots/BotChat.tsx"), /<Row title=\{`Delete \$\{bot\.name\}…`\} forGood/);
   assert.match(ui("bots/PickChip.tsx"), /<ColourMark kind=\{toolMarkOn\(ref\)\}/);
-  assert.match(ui("Models.tsx"), /useContext\(ColourMarks\) \? <ColourMark kind=\{kind\} size=\{size\} \/> : <ModelMark kind=\{kind\} size=\{size\} \/>/);
+  assert.match(ui("Models.tsx"), /const colour = useContext\(ColourMarks\);[\s\S]*<ColourMark kind=\{tool\} size=\{14\} \/>/);
 });
 
 test("Where its page would cover the chat, it never opens by itself", () => {

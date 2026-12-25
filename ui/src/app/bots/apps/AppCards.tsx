@@ -7,6 +7,7 @@
 */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AppField } from "@contracts";
+import { bridge } from "../../bridge";
 import { loadItems, rpc, useEngine } from "../../engine";
 import { useFreshPress } from "../../fresh-press";
 import { I } from "../../icons";
@@ -16,14 +17,14 @@ import { linesIn } from "../settings/kit-words";
 import { Whole } from "../settings/Whole";
 import { AppLogo } from "./AppLogo";
 import { onward } from "./AppsPopUp";
-import { askDone, DOES, fieldsOf, offerDone, offerNow, readsWords, readWords, toWords, VERB, waitNote, type Ask, type Offer, type Use } from "./app-words";
+import { askDone, DOES, fieldsOf, offerDone, offerNow, readsWords, readWords, toWords, VERB, viaGoogle, waitName, waitNote, type Ask, type Offer, type Use } from "./app-words";
 import { openApps } from "./open-apps";
 import { toolTitle } from "./tool-title";
+import { wordsOf } from "./use-apps";
 import "../settings/settings.css";
 import "../telegram/customers.css";
 import "./apps.css";
 
-const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** Past this many lines or letters the words stand in a box of their own that scrolls and says how much there is. */
 const LONG = { lines: 14, chars: 1200 };
 
@@ -78,7 +79,7 @@ export function AppAskCard({ it, threadId, who, away }: { it: Ask; threadId: str
     void rpc("apps.answer", { threadId, itemId: it.id, yes, ...(yes && unknown ? { again: true as const } : {}) }).then(
       // Taken, and the card is told what came of it, mostly before this answer is in. Not told, it asks before it can be pressed again.
       () => void (seen.current === stands && (told.current = window.setTimeout(() => void loadItems(threadId, true).then(() => setPressed(false), () => setPressed(false)), TOLD_MS))),
-      (e: unknown) => (setPressed(false), setFailed(words(e))),
+      (e: unknown) => (setPressed(false), setFailed(wordsOf(e))),
     );
   };
   const to = toWords(it.fields);
@@ -203,11 +204,14 @@ export function AppOfferCard({ it, threadId, bot, away }: { it: Offer; threadId:
     mine.current = true;
     setBusy(true);
     setFailed("");
-    void rpc("apps.answer", { threadId, itemId: it.id, yes }).catch((e: unknown) => (setBusy(false), setFailed(words(e))));
+    void rpc("apps.answer", { threadId, itemId: it.id, yes }).catch((e: unknown) => (setBusy(false), setFailed(wordsOf(e))));
   };
   const line = settled ? offerDone({ ...it, state: now.state }, now.use, bot.name) : undefined;
   const changes = status.apps.find((a) => a.slug === it.app.slug)?.changes ?? "asks";
-  const title = now.use ? `Let ${bot.name} use ${it.app.name}?` : `Connect ${it.app.name}?`;
+  const title = now.use ? `Let ${bot.name} use ${it.app.name}?` : `Connect ${it.app.name}`;
+  const wait = waitName(status) ?? it.app.name;
+  // Google's sign-in is in the browser wherever the rest can be shown.
+  const inside = bridge.signIn.can() && !viaGoogle(it.app.slug);
   return (
     <>
       {asked && (
@@ -221,31 +225,30 @@ export function AppOfferCard({ it, threadId, bot, away }: { it: Offer; threadId:
           <span>{line}</span>
         </p>
       ) : (
-        <section ref={card} {...fresh} className="lc-ccard lc-sko lc-app-card" data-asking={!waits || undefined} tabIndex={-1} aria-label={title}>
-          <div className="lc-sko-h">
-            <AppLogo app={it.app} size={18} />
-            <h3>{title}</h3>
+        <section ref={card} {...fresh} className="lc-ccard lc-app-card lc-app-offer" data-asking={!waits || undefined} tabIndex={-1} aria-label={title}>
+          <div className="lc-app-o">
+            <AppLogo app={it.app} size={22} />
+            <div className="lc-apps-x">
+              <h3>{title}</h3>
+              <small>{waits ? `Waiting for ${wait}…` : now.use ? `${DOES[changes]}.` : inside ? "Takes a minute, right here" : "Takes a minute, in your browser"}</small>
+            </div>
+            {!away && !waits && (
+              <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" disabled={busy} onClick={() => answer(false)}>
+                Not now
+              </button>
+            )}
+            {!away && (
+              <button type="button" className="lc-btn l-focus" data-kind={waits ? "plain" : "accent"} disabled={busy} aria-haspopup={now.use ? undefined : "dialog"} onClick={() => (now.use ? answer(true) : openApps(bot.id, { app: it.app, go: true }))}>
+                {now.use ? "Allow" : waits ? "Go on" : "Connect"}
+              </button>
+            )}
           </div>
           {it.why?.trim() && <p className="lc-sko-w lc-app-why" dir="auto">{bot.name} says: {it.why.trim()}</p>}
-          <p className="lc-sko-w">{waits ? "Finish in your browser. This goes on by itself once you are done there." : `${DOES[changes]}.`}</p>
+          {away && <p className="lc-sko-w">{bot.name} lives on another computer now, and is answered there.</p>}
           {failed && (
             <p className="lc-bs-err lc-app-err" role="alert">
               {failed}
             </p>
-          )}
-          {away ? (
-            <p className="lc-sko-w">{bot.name} lives on another computer now, and is answered there.</p>
-          ) : (
-            <div className="lc-sko-a">
-              <button type="button" className="lc-btn l-focus" data-kind={waits ? "plain" : "ink"} data-size="sm" disabled={busy} aria-haspopup={now.use ? undefined : "dialog"} onClick={() => (now.use ? answer(true) : openApps(bot.id, { app: it.app, go: true }))}>
-                {now.use ? "Allow" : waits ? "Go on" : "Connect"}
-              </button>
-              {!waits && (
-                <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} onClick={() => answer(false)}>
-                  Not now
-                </button>
-              )}
-            </div>
           )}
           <FoldsAway of={card} />
         </section>

@@ -127,10 +127,9 @@ test("The start page lists what + lists in its order, with More laid open, and e
   assert.match(start, /\{r\.key && keys\(`surface\.\$\{r\.key\}`\) && \(\s*<span className="lc-start-key" aria-hidden>\s*\{keys\(`surface\.\$\{r\.key\}`\)\}/, "a row doesn't end in its key");
 });
 
-test("+ says Open in the panel over the start page's rows, each surface ending in its key with its tick before it, New side chat is the bubble in both, and + itself is Open a tab", () => {
+test("+ opens on the start page's rows, each surface ending in its key with its tick after it, New side chat is the bubble in both, and + itself is Open a tab", () => {
   const sw = app("Switcher.tsx");
   const list = span(sw, "function SurfaceList(", "function Listens(");
-  assert.match(list, /<PanelHead>Open in the panel<\/PanelHead>/);
   assert.match(list, /end=\{keyEnd\(id\)\}/, "a surface's row doesn't end in its key");
   assert.match(list, /<Row title="New side chat" icon=\{<SIDE_ICON size=\{14\} \/>\}[^\n]*end=\{keyEnd\("side"\)\}/);
   assert.match(list, /<Row title="New terminal" icon=\{<I\.terminal size=\{14\} \/>\} end=\{keyEnd\("terminal"\)\}/);
@@ -138,7 +137,8 @@ test("+ says Open in the panel over the start page's rows, each surface ending i
   assert.match(app("PanelStart.tsx"), /const ICON: Record<string, \(p: \{ size\?: number \}\) => ReactNode> = \{ side: SIDE_ICON, terminal: I\.terminal \};/, "the start page draws New side chat with another icon than +");
   assert.match(sw, /<Pop label="Open a tab" menu[^\n]*triggerAttrs=\{\{ title: "Open a tab" \}\}/);
   assert.match(sw, /export const keyEnd = \(id: string\) => \{\s*const k = keys\(`surface\.\$\{id\}`\);\s*return k \? \(\s*<span className="lc-key-end">\s*<Kbd>\{k\}<\/Kbd>/);
-  assert.match(app("dock.css"), /\n\.lc-row-end:has\(> \.lc-key-end\) > \.lc-row-on \{\s*order: -1;/, "the tick comes after the key");
+  // The tick ends every picked row, a keyed one too: one column to look down (every pop-up in one shape, 2026-12-25).
+  assert.doesNotMatch(app("dock.css"), /\.lc-row-on \{\s*order:/, "the tick comes before the key");
 });
 
 test("The panel has a key of its own, ⌥⌘\\, that nothing else uses, matched by the key's place since ⌥ makes it «, and Show and Hide the panel name it", () => {
@@ -189,14 +189,16 @@ test("Every empty note in the panel starts on one line, 38% down the surface's r
   assert.equal(value(rule(app("pane.css"), ".lc-pane-btn"), "box-shadow"), "var(--lc-pill-shadow)");
 });
 
-test("A surface's one main action is ink, in a panel, on Security's pages and in Settings, since the red is Send's alone", () => {
+test("A surface's one main action is ink in a panel and on Security's pages, and in Settings it takes the action colour, as its switches do", () => {
   // It was the red primary until 2026-12-23.
   const b = rule(app("pane.css"), ".lc-pane-btn[data-ink]");
   assert.equal(value(b, "background"), "var(--l-ink)");
   assert.equal(value(b, "color"), "var(--lc-paper)");
   // Security sets the colour on its buttons, never on a page: a message box there keeps its red Send.
   assert.match(app("security/security.css"), /:is\(\.ls-page, \.lf-x, \.lsc-scan, \.lsc-found\) \.lc-btn:is\([^{]*\) \{\s*--lc-act: var\(--l-ink\);/);
-  assert.match(app("settings.css"), /\.lc-st-sheet \.lc-btn:is\([^{]*\) \{\s*--lc-act: var\(--l-ink\);/);
+  // The approved boards of 2026-12-25 draw Settings' one main button in the action colour.
+  assert.doesNotMatch(app("settings.css"), /--lc-act:/);
+  assert.match(app("settings/parts.tsx"), /data-kind=\{danger \? "danger" : main \? "accent" : "box"\}/);
 });
 
 test("Agents' tasks name who took each in plain grey words, on This session's left edge", () => {
@@ -303,7 +305,7 @@ test("The address list puts this session's servers first, says when none listens
   assert.deepEqual(sessionPorts(ports, [{ status: "stopped", at: 4000 }]).map((p) => p.port), [5173, 4000, 9229]);
   assert.deepEqual(elsewhere(ports).map((p) => p.port), [3000]);
   const list = span(app("Browser.tsx"), "function AddressList(", "function ServerDown(");
-  const order = ["<PanelHead>This session</PanelHead>", 'title="No server listening yet"', "Dev servers</PanelHead>", "<PanelHead>Pages in this folder</PanelHead>", "<SubMenu title={`Other ports on ${os.here}`}", '"Servers come from .claude/launch.json and what this session starts."'];
+  const order = ['tip="Servers come from .claude/launch.json and what this session starts.">This session</PanelHead>', 'title="No server listening yet"', "Dev servers\n", "<PanelHead>Pages in this folder</PanelHead>", '<SubMenu title="Other ports"'];
   order.reduce((was, s) => {
     const i = list.indexOf(s);
     assert.ok(i > was, `${s} is out of place in the address list`);

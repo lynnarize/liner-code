@@ -20,7 +20,7 @@ import { compact, levelWord } from "./model";
 import { MOTION } from "./motion";
 import { setContextOpen, useContextOpen } from "./pinned";
 import { addFive } from "./session-pop";
-import { MenuFoot, NamedSwitch, PanelHead, Row, Sep, SubMenu, usePresence } from "./ui";
+import { MenuFoot, PanelHead, Row, SubMenu, usePresence } from "./ui";
 import * as os from "./os";
 
 const fail = (e: Error) => toast.error(e.message);
@@ -55,8 +55,10 @@ export function useCompact(thread: Thread | undefined) {
 /** What each kind of source is, for its row's tooltip. */
 const GROUP_WORD: Record<ContextSource["group"], string> = { setup: "The tool's own", project: "Your project", talk: "The conversation", files: "Files", runs: "Commands", web: "The web", tools: "Other tools" };
 
-/** Each kind of source's colour in the bar of dots and on its round dot (one colour per source, board Panel). */
-const GROUP_COLOUR: Record<ContextSource["group"], string> = { setup: "var(--l-ink-3)", project: "var(--l-warn)", talk: "var(--lc-blue)", files: "var(--lc-merged)", runs: "var(--l-ok)", web: "var(--lc-progress)", tools: "var(--l-ink-2)" };
+/** What a tool did, which the pop-up counts as one part: the four kinds of it are four strengths of that part's green. */
+const did = (share: number) => `color-mix(in oklab, var(--l-ok) ${share}%, var(--lc-float))`;
+/** Each kind of source's colour in the bar and on its square: the Context pop-up's own (session-page.css .lc-ctxpop-bar), so a part is one colour in both. */
+const GROUP_COLOUR: Record<ContextSource["group"], string> = { setup: "var(--lc-progress)", project: "var(--lc-merged)", talk: "var(--l-accent)", files: "var(--l-ok)", runs: did(72), web: did(50), tools: did(32) };
 
 /** The parts a tool lists, as sources, when it doesn't say more: used parts in the conversation's colour, past the first. */
 const asSources = (parts: ContextPart[]): ContextSource[] => parts.filter((p) => p.kind === "used").map((p, i) => ({ name: p.name, tokens: p.tokens, group: i === 0 ? "setup" : "talk" }));
@@ -65,7 +67,7 @@ const asSources = (parts: ContextPart[]): ContextSource[] => parts.filter((p) =>
 const kept = new Map<string, SessionInfo["context"]>();
 
 /**
-  The card's Context: its row, its bar of dots and, unfolded, its sources. `info` is the card's own thread.info (null until
+  The card's Context: its row, its bar and, unfolded, its sources. `info` is the card's own thread.info (null until
   it answers, or when it couldn't). Folded or not is one choice while the app is open (pinned.ts).
 */
 export function CardContext({ thread, info }: { thread: Thread; info: SessionInfo | null }) {
@@ -123,9 +125,9 @@ export function CardContext({ thread, info }: { thread: Thread; info: SessionInf
       </div>
       {ctx && (
         <div className="lc-dc-bar" role="img" aria-label={`${share}% of the context used${by ? `; it compacts at ${compact(by)}` : ""}`}>
-          <div className="lc-dotbar" data-hl={hl !== null || undefined}>
+          <div className="lc-ctxpop-bar" data-hl={hl !== null || undefined}>
             {sources.map((s, i) => (
-              <span key={`${i}:${s.group}:${s.name}`} data-on={hl === i || undefined} style={{ width: pct(s.tokens), "--lc-dotbar-c": GROUP_COLOUR[s.group] } as CSSProperties} />
+              <i key={`${i}:${s.group}:${s.name}`} data-on={hl === i || undefined} style={{ width: pct(s.tokens), background: GROUP_COLOUR[s.group] }} />
             ))}
           </div>
           {by && <span className="lc-dc-mark" style={{ left: pct(by) }} aria-hidden />}
@@ -136,17 +138,17 @@ export function CardContext({ thread, info }: { thread: Thread; info: SessionInf
           {life.mounted && (
             <>
               {ctx && (
-                // Each source with its round dot and its count; pointing at one lights its part of the bar.
+                // Each source with its square and its count; pointing at one lights its part of the bar.
                 <div className="lc-dc-src" onMouseLeave={() => setHl(null)}>
                   {sources.map((s, i) => (
                     <div key={`${i}:${s.group}:${s.name}`} className="lc-dc-k" title={`${s.detail ?? GROUP_WORD[s.group]} · ${s.tokens / ctx.max < 0.001 ? "under 0.1%" : `${point(((s.tokens / ctx.max) * 100).toFixed(1))}%`}`} onMouseEnter={() => setHl(i)}>
-                      <i style={{ background: GROUP_COLOUR[s.group] }} aria-hidden />
+                      <i className="lc-ctxpop-k" style={{ background: GROUP_COLOUR[s.group] }} aria-hidden />
                       <span className="lc-dc-kt">{s.name}</span>
                       <span className="lc-dc-kn l-num">{compact(s.tokens)}</span>
                     </div>
                   ))}
                   <div className="lc-dc-k" data-free>
-                    <i aria-hidden />
+                    <i className="lc-ctxpop-k" data-k="free" aria-hidden />
                     <span className="lc-dc-kt">Free</span>
                     <span className="lc-dc-kn l-num">{compact(free)}</span>
                   </div>
@@ -187,17 +189,7 @@ export function CardSetup({ thread }: { thread: Thread }) {
         <div className="lc-envp" onKeyDown={(e) => e.key === "Escape" && !e.defaultPrevented && (e.preventDefault(), setOpen(false))}>
           <Setup thread={thread} />
           {/* The switch is the row's one control, as on the surface: it saves at once, for every session. */}
-          <div className="lc-row lc-dc-sw">
-            <span className="lc-row-tick">
-              <I.laptop size={14} />
-            </span>
-            <span className="lc-row-t">
-              <b>Keep {os.here} awake</b>
-            </span>
-            <span className="lc-row-end">
-              <NamedSwitch name={`Keep ${os.here} awake`} size="sm" checked={keepAwake} onCheckedChange={(on) => void rpc("settings.save", { keepAwake: on }).catch(fail)} />
-            </span>
-          </div>
+          <Row title={`Keep ${os.here} awake`} icon={<I.laptop size={16} />} sw={keepAwake} onPick={() => void rpc("settings.save", { keepAwake: !keepAwake }).catch(fail)} />
           {moved && <MenuFoot>Running at effort {levelWord(thread.effortNow!)}, asked {levelWord(thread.effort!)}</MenuFoot>}
         </div>
       </CardFold>
@@ -224,7 +216,7 @@ function Setup({ thread }: { thread: Thread }) {
   const usage = thread.usage;
   return (
     <>
-      <SubMenu title="Tool preset" icon={<I.sliders size={14} />} value={thread.toolPreset === "lean" ? "Lean" : "Standard"} label="Tool preset" width={270}>
+      <SubMenu title="Tool preset" icon={<I.sliders size={14} />} value={thread.toolPreset === "lean" ? "Lean" : "Standard"} label="Tool preset">
         {(done) => (
           <>
             <Row title="Standard" on={thread.toolPreset !== "lean"} onPick={() => (done(), update({ toolPreset: "standard" }))} />
@@ -233,7 +225,7 @@ function Setup({ thread }: { thread: Thread }) {
         )}
       </SubMenu>
       {thread.sidekick && (
-        <SubMenu title="Sidekick context" icon={<I.agents size={14} />} value={thread.sidekickContext === "fork" ? "Fork" : "Isolated"} label="Sidekick context" width={270}>
+        <SubMenu title="Sidekick context" icon={<I.agents size={14} />} value={thread.sidekickContext === "fork" ? "Fork" : "Isolated"} label="Sidekick context">
           {(done) => (
             <>
               <Row title="Isolated" note="The sidekick starts fresh on each brief" on={thread.sidekickContext !== "fork"} onPick={() => (done(), update({ sidekickContext: "isolated" }))} />
@@ -244,17 +236,16 @@ function Setup({ thread }: { thread: Thread }) {
       )}
       <Connections thread={thread} />
       {/* No money in the card: the row says whether a limit is set; the amounts are in its menu. */}
-      <SubMenu title="Spend limit" icon={<I.shield size={14} />} value={thread.spendLimit ? "Set" : "None"} label="Spend limit" width={240}>
+      <SubMenu title="Spend limit" icon={<I.shield size={14} />} value={thread.spendLimit ? "Set" : "None"} label="Spend limit">
         {(done) => (
           <>
             <Row title="Add $5" icon={<I.plus size={14} />} onPick={() => (done(), update({ spendLimit: addFive(thread.spendLimit, usage?.costUsd ?? 0) }))} />
             <Row title="Clear the limit" icon={<I.close size={14} />} disabled={!thread.spendLimit} onPick={() => (done(), update({ spendLimit: null }))} />
-            <Sep />
             <MenuFoot>{thread.spendLimit ? "Its turns stop once it is reached. Usage and cost says what it has spent." : "No limit set"}</MenuFoot>
           </>
         )}
       </SubMenu>
-      <SubMenu title="Workspace memory" icon={<I.file size={14} />} value="Save notes" label="Workspace memory" width={260}>
+      <SubMenu title="Workspace memory" icon={<I.file size={14} />} value="Save notes" label="Workspace memory">
         {(done) => (
           <>
             <Row
@@ -268,7 +259,6 @@ function Setup({ thread }: { thread: Thread }) {
                   .catch(fail);
               }}
             />
-            <Sep />
             <MenuFoot>{thread.status === "running" ? "Once the turn ends" : thread.turns === 0 ? "After the first turn" : "Agents read it in later sessions"}</MenuFoot>
           </>
         )}
@@ -295,13 +285,13 @@ function Connections({ thread }: { thread: Thread }) {
     rpc("thread.update", { id: thread.id, connectionsOff: next.length ? next : null }).catch(fail);
   };
   return (
-    <SubMenu title="Connections" icon={<I.globe size={14} />} value={`${on} of ${all.length} on`} label="Connections" width={250}>
+    <SubMenu title="Connections" icon={<I.globe size={14} />} value={`${on} of ${all.length} on`} label="Connections">
       {() => (
         <>
           {/* The switches are this session's alone: the list says so where it starts, as the board's labels do. */}
           <PanelHead>In this session</PanelHead>
           {all.map((a) => (
-            <Row key={a.id} title={a.name} on={!offHere.includes(a.id)} onPick={() => flip(a.id)} />
+            <Row key={a.id} title={a.name} sw={!offHere.includes(a.id)} onPick={() => flip(a.id)} />
           ))}
         </>
       )}

@@ -1,55 +1,77 @@
 /*
-  The rows every Settings page is made of, so a page written in another file (Source control, Liner MCP) reads as the
-  rest do: a 15px title over each group, the group a bordered card, and in it rows of a name, one line on why, and one
-  control at the right end. A row can open sub-rows under it (RowMore), and a thing found on this Mac (Git, gh, a
-  tunnel) leads its row with a small tile and a dot that says whether it is there (HostTile). The look is in
-  settings.css and app.css (.lc-st-*); Settings.tsx uses these same parts.
-  So a busy page reads plainly, it says how it stands first (Status, a line of Pills under its title), keeps what most
-  people never change in Folds that show their value while shut, and sets things side by side in Boxes.
+  What every page in Settings is made of: a group (its name in bold over a card) and in it rows of a name, one short grey line and one control
+  at the right. A press anywhere on a row works its control. A switch or a choice that differs from its default has an arrow beside its name
+  that puts it back. A picture stands in its group's own card, only where it is the control. The look is in settings.css (.lc-st-*).
+  A line is one line, about eight words. What must be said in more (something that opens a door, something that will be deleted) goes in
+  the row's second state or in the step that asks.
+  While a search is on, Settings draws every page at once inside SearchIn: groups and pictures step aside, and only the rows that fit are drawn, each
+  the live one, usable where it stands, with where it lives as its line. So a row needs nothing done to be found, but the words people would
+  type that it doesn't say (`words`).
 */
-import { Children, createContext, useContext, useId, useState, type ReactNode } from "react";
+import { createContext, isValidElement, useContext, useId, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
+import type { Restored, Settings } from "@contracts";
 import { I } from "../icons";
+import { Select, type SelectOption } from "../Select";
+import { NamedSwitch, takeFocus } from "../ui";
+import { useSetting } from "./defaults";
+import { PLACES, type SettingsPage } from "./places";
+import { named } from "./enter-search.ts";
+import { tieLine } from "./tie-line.ts";
 
-/** Set inside a Part, so the groups in it take the next heading down. */
-const InPart = createContext(false);
+/** A search under way: what was typed, what fits it, the place whose page is being drawn for it, and the way to a group of it. None while no search is on. */
+export type Searching = { typed?: string; fits: (words: string) => boolean; page: SettingsPage; place: string; open: (at: string) => void };
+export const SearchIn = createContext<Searching | null>(null);
+/** The group a row is in, by its name and its `at`, for a search. */
+const GroupIn = createContext<{ title: string; at?: string }>({ title: "" });
 
-/**
-  A part of a page that was a place of its own (Worktrees in Projects and git): its name over its groups, a size up from
-  theirs, one line when it needs it, and the `anchor` a jump or an old link brings up (settings/places.ts).
-*/
-export function Part({ title, anchor, note, end, children }: { title: string; anchor: string; note?: ReactNode; end?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="lc-st-part" data-anchor={anchor} aria-label={title}>
-      <header className="lc-st-part-h">
-        <span>
-          <h2>{title}</h2>
-          {note && <p>{note}</p>}
-        </span>
-        {end}
-      </header>
-      <InPart value={true}>{children}</InPart>
-    </section>
-  );
+/** The words in what a row was given to show, for a search: what is written there, in the language it is written in. */
+export function wordsOf(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(wordsOf).join(" ");
+  if (isValidElement<{ children?: ReactNode }>(node)) return wordsOf(node.props.children);
+  return "";
 }
 
+/** The name a page inside a place gives itself, shown in the bar after the place's own (Settings.tsx). A page places.ts names needs none. */
+export const NameInside = createContext<(name: string) => void>(() => {});
+export function useInsideName(name: string) {
+  const say = useContext(NameInside);
+  useLayoutEffect(() => (say(name), () => say("")), [name]);
+}
+
+/** The page inside this place that is open (its `at` in places.ts, or a tool's or a project's id), the way into one and back, and the heading such a page may draw itself. */
+export const InsidePage = createContext<{ open: string | null; onOpen: (id: string | null) => void; heading?: RefObject<HTMLHeadingElement | null> }>({ open: null, onOpen: () => {} });
+export const useInsidePage = () => useContext(InsidePage);
+
 /**
-  A titled group of rows on a card. `end` sits at the right of the title (a Look again, a count); `aside` is quiet words
-  there ("Most people never change these"), before any `end`; `note` is one quiet line under the title; `anchor` names
-  it, so Settings can open a place at this group (an old place that moved here). `flush` drops the card's side padding,
-  for a list that draws its own; `bare` drops the card, for cards of their own (the modes' grid, Boxes). With no `title` it is
-  the card alone, for a Part's first group, which the part's own name already names.
+  A group: its name in bold, and its rows on a card. `anchor` is its `at` in places.ts, which the list at the left, an old link and a search go
+  to. `end` sits at the right of the name; `aside` is quiet words there; `note` is one quiet line under the name, for what holds for the whole
+  group. `flush` drops the card's side padding, for a list that draws its own; `bare` drops the card, for cards of their own.
 */
 export function Section({ title, tag, note, aside, end, anchor, flush, bare, children }: { title?: string; tag?: ReactNode; note?: ReactNode; aside?: ReactNode; end?: ReactNode; anchor?: string; flush?: boolean; bare?: boolean; children: ReactNode }) {
-  const H = useContext(InPart) ? "h3" : "h2";
+  const search = useContext(SearchIn);
+  const over = useContext(GroupIn);
+  if (search) {
+    const part = anchor && PLACES.find((p) => p.id === search.page)?.parts.find((p) => p.at === anchor);
+    return (
+      <GroupIn value={title || anchor ? { title: title ?? over.title, at: anchor ?? over.at } : over}>
+        <div className="lc-st-hitgroup">
+          {children}
+          {/* Found by the group's own words and by no row in it: the way to the group. The style sheet draws it only when no row beside it fits. */}
+          {part && search.fits(`${part.label} ${part.words}`) && <OpenRow go title={part.label} onOpen={() => search.open(part.at)} />}
+        </div>
+      </GroupIn>
+    );
+  }
   return (
     <section className="lc-st-group" data-anchor={anchor}>
       {title && (
         <header>
           <span>
-            <H data-title={title}>
+            <h2 data-title={title}>
               {title}
               {tag}
-            </H>
+            </h2>
             {note && <p>{note}</p>}
           </span>
           {aside && <span className="lc-st-aside">{aside}</span>}
@@ -67,154 +89,195 @@ export function Section({ title, tag, note, aside, end, anchor, flush, bare, chi
   );
 }
 
-/**
-  One setting: its name, one line on why, and its control at the right end. `lead` goes before the words (a mark, a
-  HostTile); `below` puts the control under the words, for one too wide to sit beside them (pictures, a list); `off`
-  quiets a row that doesn't apply now.
-*/
-export function Row({ title, note, lead, below, off, children }: { title: ReactNode; note?: ReactNode; lead?: ReactNode; below?: boolean; off?: boolean; children?: ReactNode }) {
+/** What a press on a row works: its switch, its boxed choice, or the button that says it stands for the row (`data-row`). Not a small button, which has to be meant. */
+const WORKS = '[role="switch"]:not(:disabled), .lc-sel:not(:disabled), .lc-mpop:not(:disabled), [data-row]:not(:disabled)';
+/** What answers a press by itself wherever it stands. */
+const ITSELF = "a, button, input, textarea, select, label, summary, [role='switch'], [role='radio'], [contenteditable], [role='slider']";
+
+export type RowProps = {
+  title: ReactNode;
+  /** One short line on what it is. */ note?: ReactNode;
+  /** An icon or a mark before the words, 18. */ lead?: ReactNode;
+  /** The control goes under the words: a field or a list too wide to stand beside them. */ below?: boolean;
+  /** It doesn't apply now. */ off?: boolean;
+  /** More words a search finds it by. */ words?: string;
+  /** Puts it back to its default; given only while it differs. */ back?: () => void;
+  children?: ReactNode;
+};
+/** One setting: its name, its one line, and its control at the right. */
+export function Row({ title, note, lead, below, off, words, back, go, children }: RowProps & { /** A search's way to a group, drawn when no row of it fits. */ go?: boolean }) {
+  const search = useContext(SearchIn);
+  const group = useContext(GroupIn);
+  // Whether its list was open as the press came down: that press shuts it, and the click after it mustn't open it again.
+  const [was, setWas] = useState(false);
+  // The line is read out with the control it is about, on every page: a switch says "Dock count, on" and then what it counts.
+  const said = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const line = search ? (go || !group.title ? search.place : `${search.place}, ${group.title}`) : note;
+  useLayoutEffect(() => tieLine(box.current, said, Boolean(line)));
+  if (search && !go && !search.fits([wordsOf(title), wordsOf(note), words ?? "", group.title, search.place].join(" "))) return null;
+  const down = (e: PointerEvent<HTMLDivElement>) => setWas(e.currentTarget.querySelector(WORKS)?.getAttribute("aria-expanded") === "true");
+  const press = (e: MouseEvent<HTMLDivElement>) => {
+    const on = e.target as HTMLElement;
+    if (below || was || e.defaultPrevented || on.closest(ITSELF) || !e.currentTarget.contains(on) || String(getSelection() ?? "")) return;
+    const works = e.currentTarget.querySelector<HTMLElement>(WORKS);
+    if (works) (works.focus({ preventScroll: true }), works.click());
+  };
   return (
-    <div className="lc-st-row" data-below={below || undefined} data-off={off || undefined}>
+    <div ref={box} className="lc-st-row" data-below={below || undefined} data-off={off || undefined} data-go={go || undefined} data-place={search?.page} data-at={search ? group.at : undefined} data-named={search?.typed ? named(wordsOf(title), search.typed) : undefined} onPointerDown={down} onClick={press}>
       {lead && <span className="lc-st-lead">{lead}</span>}
       <span className="lc-st-t">
-        <b>{title}</b>
-        {note && <small>{note}</small>}
+        <b>
+          <span className="lc-st-n">{title}</span>
+          {back && <BackArrow name={wordsOf(title)} onBack={back} />}
+        </b>
+        {line && <small id={said} title={typeof line === "string" ? line : undefined}>{line}</small>}
       </span>
       {children && <span className="lc-st-c">{children}</span>}
     </div>
   );
 }
 
-/** What a row holds when it is opened: quieter sub-rows under it, set in line with its words. Put SubRows (or anything) in it, right after the Row. */
-export function RowMore({ children, lead = true }: { children: ReactNode; lead?: boolean }) {
+/** The arrow beside a name that isn't at its default (a row's, or one in a picture): puts it back. */
+export function BackArrow({ name, onBack }: { name: string; onBack: () => void }) {
   return (
-    <div className="lc-st-more" data-lead={lead || undefined}>
-      {children}
-    </div>
+    <button type="button" className="lc-st-back l-focus" aria-label={`Put ${name} back`} title="Put it back" onClick={onBack}>
+      <I.undo size={13} />
+    </button>
   );
 }
 
-/** One line in a RowMore: a name on the left, its value or a small control on the right. */
-export function SubRow({ title, children }: { title: ReactNode; children?: ReactNode }) {
+/** A switch's row. */
+export function SwitchRow({ checked, onChange, disabled, ...row }: Omit<RowProps, "children" | "below"> & { checked: boolean; onChange: (on: boolean) => void; disabled?: boolean }) {
   return (
-    <div className="lc-st-sub">
-      <span className="lc-st-sub-t">{title}</span>
-      {children && <span className="lc-st-sub-v">{children}</span>}
+    <Row {...row}>
+      <NamedSwitch name={wordsOf(row.title)} checked={checked} disabled={disabled} onCheckedChange={onChange} />
+    </Row>
+  );
+}
+/** How wide a boxed choice is in a row. */
+export const CHOICE_W = 196;
+/** A choice's row: a box with the pick in it, and a list under it. */
+export function ChoiceRow<T extends string>({ value, options, onPick, disabled, placeholder, ...row }: Omit<RowProps, "children" | "below"> & { value: T | undefined; options: (SelectOption & { value: T })[]; onPick: (value: T) => void; disabled?: boolean; placeholder?: string }) {
+  return (
+    <Row {...row}>
+      <Select name={wordsOf(row.title)} width={CHOICE_W} options={options} value={value} onValueChange={(v) => onPick(v as T)} disabled={disabled} placeholder={placeholder} />
+    </Row>
+  );
+}
+/** A row that opens a page: what it holds now, and a caret. `to` is that page's `at` in places.ts, whose words a search finds the row by. */
+export function OpenRow({ value, onOpen, to, ...row }: Omit<RowProps, "children" | "below"> & { value?: ReactNode; onOpen: () => void; to?: string; go?: boolean }) {
+  const inside = to === undefined ? undefined : PLACES.flatMap((p) => p.parts).find((p) => p.at === to);
+  return (
+    <Row {...row} words={inside ? `${row.words ?? ""} ${inside.label} ${inside.words}` : row.words}>
+      <button type="button" className="lc-st-link l-focus" data-row aria-label={[wordsOf(row.title), wordsOf(value)].filter(Boolean).join(", ")} onClick={onOpen}>
+        {value}
+        <I.chevR size={14} />
+      </button>
+    </Row>
+  );
+}
+/** A row with one small button. The button alone answers: it does something, and a press on the words beside it mustn't. */
+export function ActionRow({ action, onAct, disabled, busy, main, danger, asked, onBlur, title: said, ...row }: Omit<RowProps, "children" | "below" | "title"> & { title: ReactNode; action: ReactNode; onAct: () => void; disabled?: boolean; busy?: boolean; /** The page's one main action, in the action colour. */ main?: boolean; danger?: boolean; /** It stands in for what was just pressed, and takes the keyboard from it. */ asked?: boolean; onBlur?: () => void }) {
+  return (
+    <Row title={said} {...row}>
+      <SmallButton label={`${wordsOf(action)}: ${wordsOf(said)}`} onClick={onAct} onBlur={onBlur} disabled={disabled} busy={busy} main={main} danger={danger} asked={asked}>
+        {action}
+      </SmallButton>
+    </Row>
+  );
+}
+/** The small button of a row: 30 high, a hairline edge, or the action colour for a page's one main action. */
+export function SmallButton({ children, onClick, onBlur, disabled, busy, main, danger, asked, label }: { children: ReactNode; onClick: () => void; onBlur?: () => void; disabled?: boolean; busy?: boolean; main?: boolean; danger?: boolean; asked?: boolean; label?: string }) {
+  return (
+    <button ref={asked ? takeFocus : undefined} type="button" onBlur={onBlur} className="lc-btn lc-st-btn l-focus" data-kind={danger ? "danger" : main ? "accent" : "box"} disabled={disabled} aria-busy={busy || undefined} aria-label={label} onClick={onClick}>
+      {children}
+    </button>
+  );
+}
+/** A row that only says something: its fact in grey at the right. */
+export function FactRow({ fact, ...row }: Omit<RowProps, "children" | "below" | "back"> & { fact?: ReactNode }) {
+  return <Row {...row}>{fact !== undefined && <span className="lc-st-fact">{fact}</span>}</Row>;
+}
+
+type OfEngine<T> = Omit<RowProps, "children" | "below" | "back"> & { /** The settings it is kept in, the first being its own. */ keys: Restored | Restored[]; read: (s: Settings) => T; write?: (value: T) => Partial<Settings>; disabled?: boolean };
+/** A switch kept by the engine: read out of its settings, saved to them, and put back to the engine's own default. */
+export function SettingSwitch({ keys, read, write, ...row }: OfEngine<boolean>) {
+  const s = useSetting(keys, read, write);
+  return <SwitchRow {...row} checked={s.value} onChange={s.set} back={s.back} />;
+}
+/** The same for a choice. */
+export function SettingChoice<T extends string>({ keys, read, write, options, ...row }: OfEngine<T> & { options: (SelectOption & { value: T })[] }) {
+  const s = useSetting(keys, read, write);
+  return <ChoiceRow {...row} options={options} value={s.value} onPick={s.set} back={s.back} />;
+}
+
+/** A picture in a group's card, over its rows: the thing itself is the control. A search has a line for it instead (places.ts `finds`). */
+export function Picture({ children, className }: { children: ReactNode; className?: string }) {
+  if (useContext(SearchIn)) return null;
+  return <div className={className ? `lc-st-picture ${className}` : "lc-st-picture"}>{children}</div>;
+}
+/** The grey name over a picture's part, when a card has more than one. */
+export const PictureName = ({ children }: { children: ReactNode }) => <p className="lc-st-picname">{children}</p>;
+/** One picture to pick, its name under it: ringed in ink when it is the pick. `on` false for all when something else holds the choice. */
+export function PictureTile({ label, on, onPick, height, children, style, disabled, title }: { label: ReactNode; on: boolean; onPick: () => void; height: number; children?: ReactNode; style?: React.CSSProperties; disabled?: boolean; title?: string }) {
+  return (
+    <button type="button" role="radio" aria-checked={on} className="lc-st-tileb l-focus" data-on={on || undefined} aria-disabled={disabled || undefined} title={title} onClick={disabled ? undefined : onPick}>
+      <span className="lc-st-tilef" style={{ height, ...style }} aria-hidden>
+        {children}
+      </span>
+      <span className="lc-st-tilen">{label}</span>
+    </button>
+  );
+}
+/** Tiles side by side, one of them picked. The arrows walk them, as in any group of radios. */
+export function PictureTiles({ label, columns, children }: { label: string; columns: number; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  // One stop for Tab: the pick, or the first while something else holds the choice.
+  useLayoutEffect(() => {
+    const all = [...(box.current?.querySelectorAll<HTMLElement>('[role="radio"]') ?? [])];
+    const stop = all.find((el) => el.getAttribute("aria-checked") === "true") ?? all[0];
+    for (const el of all) el.tabIndex = el === stop ? 0 : -1;
+  });
+  return (
+    <div
+      ref={box}
+      className="lc-st-tiles"
+      role="radiogroup"
+      aria-label={label}
+      style={{ "--n": columns } as React.CSSProperties}
+      onKeyDown={(e) => {
+        const by = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+        const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]:not([aria-disabled])')];
+        const at = all.indexOf(e.target as HTMLElement);
+        if (!by || at < 0) return;
+        e.preventDefault();
+        const next = all[(at + by + all.length) % all.length];
+        next.focus();
+        next.click();
+      }}
+    >
+      {children}
     </div>
   );
 }
 
 /**
-  A logo on a small tile, for a row about something found on this Mac or an app outside: a green dot when it is there
-  and working (`on`), a grey one when it isn't, none when `on` is left out. `mono` draws a logo in its own colours in the
-  text's ink instead (board 5: logos in one ink), so in a column of them the green dot is the one colour left.
+  A logo before a row's words, bare, in the text's ink (`mono`) or its own colours. How the thing stands is the row's to say, in its line; `label` says
+  it for a screen reader where the logo alone does.
 */
-export function HostTile({ children, on, label, mono }: { children: ReactNode; on?: boolean; label?: string; mono?: boolean }) {
+export function HostTile({ children, label, mono }: { children: ReactNode; on?: boolean; label?: string; mono?: boolean }) {
   return (
     <span className="lc-st-tile" data-mono={mono || undefined} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
       {children}
-      {on !== undefined && <i className="lc-st-dot" data-on={on || undefined} />}
     </span>
   );
 }
 
-/** A small tag beside a name or a title: the app's one tag (ui.tsx Tag, board 5 topic 4), so Settings' New, In use and Beta read as every other. */
+/** A small tag beside a name or a title: the app's one tag (ui.tsx Tag). */
 export { Tag } from "../ui";
 
 /** A version or a command in a row's name or line, in mono and quiet. */
 export function Mono({ children }: { children: ReactNode }) {
   return <code className="lc-st-code">{children}</code>;
-}
-
-/** How a thing stands, as a Pill's dot shows it: green when it is ready, amber when it needs you, grey when it is off or not there. */
-export type Tone = "ok" | "warn" | "off";
-
-/** A small label with a dot before it when it says how something stands ("Ready", "Needs sign-in"), or plain grey words ("58 models", "Not set"). */
-export function Pill({ tone, children }: { tone?: Tone; children: ReactNode }) {
-  return (
-    <span className="lc-st-pill" data-tone={tone}>
-      {tone && <i className="lc-st-pip" aria-hidden />}
-      {children}
-    </span>
-  );
-}
-
-/**
-  The line under a busy page's title that answers first: how its things stand, as Pills ("4 ready", "1 needs you"), and
-  at its right end one quiet action for the whole page (`end`, a Look again). A pill whose label is empty isn't drawn,
-  so a page can pass its counts as they are.
-*/
-export function Status({ pills, end }: { pills: { tone?: Tone; label: ReactNode }[]; end?: ReactNode }) {
-  return (
-    <div className="lc-st-status">
-      {pills.map((p, i) => (p.label === "" || p.label == null || p.label === false ? null : <Pill key={i} tone={p.tone}>{p.label}</Pill>))}
-      {end && <span className="lc-st-status-end">{end}</span>}
-    </div>
-  );
-}
-
-/**
-  A row that opens and shuts what most people never change, inside a card: a chevron, its name, and at its right end
-  the value it holds now (`value`), so the page reads whole while it is shut. Several sit in one card and each opens
-  on its own. Shut, what it holds stays drawn (it keeps what you typed) but can't take the keyboard or be read out.
-  It keeps its own open state, or a page holds it (`open` with `onOpenChange`), say to open it on an `anchor` Settings
-  was asked for. Put Rows in it; they sit a step in, on a quieter fill.
-*/
-export function Fold({ title, value, open, defaultOpen = false, onOpenChange, anchor, children }: { title: ReactNode; value?: ReactNode; open?: boolean; defaultOpen?: boolean; onOpenChange?: (open: boolean) => void; anchor?: string; children: ReactNode }) {
-  const [own, setOwn] = useState(defaultOpen);
-  const shown = open ?? own;
-  const id = useId();
-  const flip = () => {
-    if (open === undefined) setOwn(!shown);
-    onOpenChange?.(!shown);
-  };
-  return (
-    <div className="lc-st-fold" data-open={shown || undefined} data-anchor={anchor}>
-      <button type="button" className="lc-st-fold-h" aria-expanded={shown} aria-controls={id} onClick={flip}>
-        <I.chevR size={14} className="lc-st-fold-chev" />
-        <span className="lc-st-fold-t">{title}</span>
-        {value != null && value !== "" && <span className="lc-st-fold-v">{value}</span>}
-      </button>
-      <div className="lc-fold">
-        <div id={id} className="lc-st-fold-in" inert={!shown || undefined}>
-          {children}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/**
-  Cards side by side, two or three across, as equal columns; one under another on a narrow sheet. `joined` sets a quiet
-  arrow between each, for things that hand on to the next (a lead, its sidekick, the Reviewer). Put Boxes in it.
-*/
-export function Boxes({ joined, children }: { joined?: boolean; children: ReactNode }) {
-  return (
-    <div className="lc-st-boxes" data-joined={joined || undefined}>
-      {joined ? Children.toArray(children).flatMap((c, i) => (i ? [<I.forward key={`a${i}`} size={14} className="lc-st-boxes-arrow" />, c] : [c])) : children}
-    </div>
-  );
-}
-
-/**
-  One card in Boxes: a small grey heading (`kicker`, "LEAD", which may carry a switch at its right), a tile and a name,
-  one or two lines on what it is, anything else it holds, and its control at its foot (`foot`), level with its
-  neighbours' however long their words run.
-*/
-export function Box({ kicker, lead, title, tag, note, foot, children }: { kicker?: ReactNode; lead?: ReactNode; title?: ReactNode; tag?: ReactNode; note?: ReactNode; foot?: ReactNode; children?: ReactNode }) {
-  return (
-    <div className="lc-st-box">
-      {kicker && <span className="lc-st-box-k">{kicker}</span>}
-      {(lead || title) && (
-        <span className="lc-st-box-h">
-          {lead}
-          {title && <b>{title}</b>}
-          {tag}
-        </span>
-      )}
-      {note && <p>{note}</p>}
-      {children}
-      {foot && <span className="lc-st-box-foot">{foot}</span>}
-    </div>
-  );
 }

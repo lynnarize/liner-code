@@ -122,7 +122,7 @@ test("What Test now saw is shown only for the command it ran: an answer that com
   const pop = ui("bots/NewRoutine.tsx");
   assert.match(pop, /const untested = \(\) => \(tests\.drop\(\),/);
   assert.match(pop, /const put = [^\n]*untested\(\)\);/);
-  assert.match(pop, /setProjectId\(e\.target\.value\), untested\(\)/);
+  assert.match(pop, /setProjectId\(v\), untested\(\)/);
   assert.match(pop, /\(said\) => tests\.is\(one\) && setTest/);
   assert.match(pop, /\(e: Error\) => tests\.is\(one\) && /);
   // Run now says why a run didn't go, by how the engine left it, never that it runs.

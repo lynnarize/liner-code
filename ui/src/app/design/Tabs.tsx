@@ -132,7 +132,7 @@ export function TabTitle({ more }: { more?: (close: () => void) => ReactNode }) 
   const name = here ? nameOf(here) : "Home";
   // The Code face's title pick (app.css .lc-tt, .lc-title): one title style in every face.
   return (
-    <Pop label={`${name}: the open designs`} width={300} className="lc-tt-pop" triggerClass="lc-tt ld-tt" trigger={<><span className="lc-title">{name}</span><I.caret size={16} /></>} menu>
+    <Pop label={`${name}: the open designs`} className="lc-tt-pop" triggerClass="lc-tt ld-tt" trigger={<><span className="lc-title">{name}</span><I.caret size={16} /></>} menu>
       {(done) => (
         <>
           <Row title="Home" icon={<I.home size={16} />} on={!here} keepIcon onPick={() => (done(), showTab(HOME_TAB))} />

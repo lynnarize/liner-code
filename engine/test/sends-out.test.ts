@@ -74,6 +74,7 @@ const SAID: Record<string, string> = {
   "surfaces.ts: gh pr merge": "Merge asks you first",
   "surfaces.ts: gh pr view": "It reaches GitHub through your `gh` sign-in for pull requests: when you open one",
   "surfaces.ts: git push": "Push, and opening a pull request, send your branch with `git push`",
+  "trip-guest.ts: git fetch": "brings it up to date before a session goes there (`git fetch origin`)",
   "updates.ts: gh auth token": "it asks again once with the GitHub CLI's sign-in (`gh auth token`)",
   "watch.ts: gh pr view": "once a minute in the background for a session's open pull request while its checks run",
   "watch.ts: git pull": "runs `git pull --ff-only` every 15 minutes in each project whose folder is on that branch with nothing changed in it",

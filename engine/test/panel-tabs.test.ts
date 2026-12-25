@@ -2,7 +2,7 @@
   The panel's head row as line and dot draws it (board Main and board Panel, 2026-11-27), read as text: the surfaces moved
   from icons in the chat's top row to named tabs in the panel's head, so every one of them must still be reachable by
   pointer and by its key; and the session details card, which took the Session surface's Context and Setup, carries two
-  rulings of the app's owner, no Cost section and a Context bar of dots. Run with `node --test engine/test/panel-tabs.test.ts`.
+  rulings of the app's owner, no Cost section and a Context bar of one colour a source. Run with `node --test engine/test/panel-tabs.test.ts`.
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -27,16 +27,21 @@ test("The details card's Context and Setup (the Session surface's, before it wen
   assert.match(info, /value=\{thread\.spendLimit \? "Set" : "None"\}/, "the Spend limit row's value is an amount again");
 });
 
-test("The details card's Context bar is rows of round dots, one colour per source, with a round dot in its key", () => {
+test("The details card's Context bar is the Context pop-up's solid one, one colour per source, with that part's colour in both, and no dots", () => {
   const info = read("DetailsParts.tsx");
   const card = info.slice(info.indexOf("export function CardContext("), info.indexOf("export function CardSetup("));
-  assert.match(card, /<div className="lc-dotbar"/, "the Context bar is not the bar of dots");
-  assert.match(card, /"--lc-dotbar-c": GROUP_COLOUR\[s\.group\]/, "a source's part of the bar has no colour of its own");
-  assert.match(card, /className="lc-dc-k" title=[^\n]*\n\s*<i style=\{\{ background: GROUP_COLOUR\[s\.group\] \}\} aria-hidden \/>/, "a source's row has no dot in its colour");
-  assert.equal(new Set(Object.values(eval(`(${/const GROUP_COLOUR[^=]*= (\{[^}]*\})/.exec(info)?.[1] ?? "{}"})`) as Record<string, string>)).size, 7, "two sources share a colour");
-  assert.match(rule(read("app.css"), ".lc-dc-k > i"), /border-radius: 999px;/, "the key's dots are not round");
-  const dots = rule(read("halftone.css"), ".lc-dotbar");
-  assert.match(dots, /mask: radial-gradient\(circle,/, "the bar is not cut into round dots");
+  // The person ruled dots out for the whole app on 2026-12-12: the one bar is session-page.css's.
+  assert.match(card, /<div className="lc-ctxpop-bar" data-hl=/, "the Context bar is not the pop-up's");
+  assert.match(read("ContextPop.tsx"), /<div className="lc-ctxpop-bar" /);
+  for (const sheet of ["app.css", "session-page.css"]) assert.doesNotMatch(read(sheet), /lc-dotbar/, `${sheet} still has the bar of dots`);
+  assert.doesNotMatch(rule(read("session-page.css"), ".lc-ctxpop-bar"), /mask|radial-gradient/, "the bar is cut into dots");
+  assert.match(card, /width: pct\(s\.tokens\), background: GROUP_COLOUR\[s\.group\]/, "a source's part of the bar has no colour of its own");
+  assert.match(card, /className="lc-dc-k" title=[^\n]*\n\s*<i className="lc-ctxpop-k" style=\{\{ background: GROUP_COLOUR\[s\.group\] \}\} aria-hidden \/>/, "a source's row has no square in its colour");
+  const did = (n: number) => `did ${n}`;
+  const colours = new Function("did", `return (${/const GROUP_COLOUR[^=]*= (\{[^}]*\})/.exec(info)?.[1] ?? "{}"})`)(did) as Record<string, string>;
+  assert.equal(new Set(Object.values(colours)).size, 7, "two sources share a colour");
+  // The same part is the same colour in the pop-up.
+  for (const [group, key] of [["setup", "setup"], ["project", "project"], ["files", "results"]]) assert.ok(new RegExp(`\\[data-k="${key}"\\] \\{\\s*background: ${colours[group].replace(/[()]/g, "\\$&")};`).test(read("session-page.css")), `${group} is another colour in the pop-up`);
 });
 
 test("The panel's head row names the open surfaces as tabs, then +, Fill the window and Hide the panel, with a hairline under it", () => {
@@ -100,8 +105,8 @@ test("The Agents surface says no money: no Cost or From cache rows, no cost shar
   assert.doesNotMatch(use, />Cost<\/PaneRow>|>From cache<\/PaneRow>|as="money"/, "This session shows what the session cost again");
   assert.doesNotMatch(crew, /Tokens and cost are as each tool reported them|Cost is an estimate from list prices/, "the note under Use by model speaks of cost");
   assert.doesNotMatch(crew, /of \{cost \? "cost" : "tokens"\}/, "Use by model shows a share of cost");
-  // Its lanes are thin bars: a finished part flat, the part still running the shared halftone fill.
-  assert.match(crew, /\{l\.live && <i className="lc-ht lc-ht-fill lc-ht-prog" aria-hidden \/>\}/);
+  // Its lanes are thin bars: a finished part grey, the part still running the one live fill.
+  assert.match(crew, /className=\{l\.live \? "lc-cr-bar lc-live" : "lc-cr-bar"\}/);
   assert.match(rule(read("crew.css"), ".lc-cr-track"), /height: 6px;/);
 });
 

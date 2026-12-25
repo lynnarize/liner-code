@@ -66,13 +66,13 @@ test("The details card's column keeps the message box clear at its end at every 
   assert.equal(value(card, "overscroll-behavior"), "contain");
 });
 
-test("The model picker's star and All sources mark are the picker's 14px, and its icon button the corner of its chips and rows", () => {
+test("The model card's icons are the menus' 16px in the icon column, its star 14 in a 24px button, and its small controls have the row's corner", () => {
   const models = app("Models.tsx");
-  assert.doesNotMatch(models, /<I\.star size=\{16\}/, "a model's star is still 16px in a 24px button");
-  assert.doesNotMatch(models, /<I\.layers size=\{16\}/, "All sources is still a 16px mark beside 14px ones");
+  assert.match(models, /className="lc-pk-star l-focus"[^\n]*>\s*\{starred \? <I\.starOn size=\{14\} \/> : <I\.star size=\{14\} \/>\}/);
+  assert.match(models, /icon=\{<I\.layers size=\{16\} \/>\} title="Runs from"/);
   const css = app("models.css");
-  assert.equal(value(rules(css, ".lc-pk-chip")[0] ?? "", "border-radius"), "var(--lc-pk-r)");
-  assert.equal(value(rules(css, ".lc-pk-ib")[0] ?? "", "border-radius"), "var(--lc-pk-r)", "the star's button keeps another corner than the picker's rows");
+  assert.equal(value(rules(css, ".lc-pk-chip")[0] ?? "", "border-radius"), "var(--lc-r-row)");
+  assert.equal(value(rules(css, ".lc-pk-star")[0] ?? "", "border-radius"), "var(--lc-r-row)", "the star's button keeps another corner than the card's rows");
 });
 
 test("The Session key and ⌘K say they show the session's details, and nothing in the app calls it a popup", () => {

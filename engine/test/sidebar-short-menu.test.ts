@@ -40,33 +40,34 @@ test("The list's ··· menu is Group by, Sort by and Look opening beside them, 
   assert.doesNotMatch(side, /aria-label="Add a project"/);
   // No head and no choice left at the top: every choice is in a side list.
   assert.doesNotMatch(top, /<PanelHead>/);
-  // The menu keeps its own size: 228 wide, in the list menu's wrapper.
-  assert.match(menu, /width=\{228\}/);
+  // It is the app's one pop-up, with no width of its own (2026-12-25), and so are the lists beside it.
+  assert.doesNotMatch(menu, /width=/);
   assert.match(menu, /<div className="lc-sb-menu lc-sl-menu">\s*<SubMenu title="Group by"/);
 });
 
-test("Group by and Sort by say the one in use at their row's end, and Look says nothing there", () => {
-  assert.match(menu, /<SubMenu title="Group by" value=\{groupBy === "folder" \? "Folder" : "Status"\} label="Group by" width=\{180\}>/);
-  assert.match(menu, /<SubMenu title="Sort by" value=\{order === "activity" \? "Last activity" : "Date started"\} label="Sort by" width=\{196\}>/);
-  assert.match(menu, /<SubMenu title="Look" label="Look" width=\{212\}>/);
+test("Group by, Sort by and Look each say the one in use at their row's end", () => {
+  assert.match(menu, /<SubMenu title="Group by" value=\{GROUP_WORD\[groupBy\]\} label="Group by">/);
+  assert.match(menu, /<SubMenu title="Sort by" value=\{order === "activity" \? "Last activity" : "Date started"\} label="Sort by">/);
+  assert.match(menu, /<SubMenu title="Look" value=\{LOOK_WORD\[tiles\]\} label="Look: before a project's name">/);
   // The value is drawn in the row's end, before its caret, as every side menu's row draws it.
-  assert.match(ui, /<span className="lc-row-end">\s*\{value\}\s*\{leftward \? <I\.chevL size=\{14\} \/> : <I\.chevR size=\{14\} \/>\}/);
+  assert.match(ui, /<RowEnd end=\{value\}>\{leftward \? <I\.chevL size=\{12\} \/> : <I\.chevR size=\{12\} \/>\}<\/RowEnd>/);
 });
 
 test("Each side list holds the choices the old menu's group did, ticking the one in use, in the same pop as the menu", () => {
   const group = sub("Group by");
-  assert.match(group, /<Row title="Folder" keepIcon on=\{groupBy === "folder"\} onPick=\{\(\) => setGroupBy\("folder"\)\} \/>\s*<Row title="Status" keepIcon on=\{groupBy === "status"\} onPick=\{\(\) => setGroupBy\("status"\)\} \/>/);
+  assert.match(side, /const GROUP_WORD: Record<GroupBy, string> = \{ folder: "Folder", none: "No folders", status: "Status" \};/);
+  assert.match(group, /\(\["folder", "none", "status"\] as const\)\.map\(\(g\) => \(\s*<Row key=\{g\} title=\{GROUP_WORD\[g\]\} on=\{groupBy === g\} onPick=\{\(\) => setGroupBy\(g\)\} \/>/);
   const sort = sub("Sort by");
   // Needs you first under a rule after the time orders, and only while grouped by folder, as before.
-  assert.match(sort, /<Row title="Last activity" keepIcon on=\{order === "activity"\} onPick=\{\(\) => setOrder\("activity"\)\} \/>\s*<Row title="Date started" keepIcon on=\{order === "started"\} onPick=\{\(\) => setOrder\("started"\)\} \/>/);
-  assert.match(sort, /\{groupBy === "folder" && \(\s*<>\s*<Sep \/>\s*<Row title="Needs you first" keepIcon on=\{first\} onPick=\{\(\) => setNeedsFirst\(first \? "off" : "on"\)\} \/>/);
+  assert.match(sort, /<Row title="Last activity" on=\{order === "activity"\} onPick=\{\(\) => setOrder\("activity"\)\} \/>\s*<Row title="Date started" on=\{order === "started"\} onPick=\{\(\) => setOrder\("started"\)\} \/>/);
+  assert.match(sort, /\{groupBy === "folder" && \(\s*<>\s*<Sep \/>\s*<Row title="Needs you first" sw=\{first\} onPick=\{\(\) => setNeedsFirst\(first \? "off" : "on"\)\} \/>/);
   const look = sub("Look");
-  const order = ["<PanelHead>Project mark</PanelHead>", 'title="Initials"', 'title="Folder"', 'title="None"'];
-  for (let i = 1; i < order.length; i++) assert.ok(look.indexOf(order[i - 1]) >= 0 && look.indexOf(order[i - 1]) < look.indexOf(order[i]), `${order[i - 1]} isn't before ${order[i]}`);
+  // The default first (sidebar-lines-live.test.ts has the words).
+  assert.match(look, /\(\["folder", "letters", "none"\] as const\)\.map\(/);
   // No line runs down a folder since sidebar B, so the line's two choices left Look.
   assert.doesNotMatch(look, /Line down each folder|State mark on the line|<Sep \/>/);
   // Each side list is in the list menu's own wrapper, so its padding, corner and rows are the menu's.
-  for (const s of [group, sort, look]) assert.match(s, /\{\(\) => \(\s*\/\/[^\n]*\n\s*<div className="lc-sb-menu lc-sl-menu">/);
+  for (const s of [group, sort, look]) assert.match(s, /\{\(\) => \(\s*<div className="lc-sb-menu lc-sl-menu">/);
 });
 
 test("A pick in a side list applies and leaves the menus open, while New group and Add a project close them", () => {
@@ -77,7 +78,7 @@ test("A pick in a side list applies and leaves the menus open, while New group a
 
 test("Every choice keeps its stored key and its values, so nobody's setting is lost, and the line's two keys are no longer read", () => {
   assert.match(side, /useStored<Order>\("lc:sb-order", "activity", \["activity", "started"\]\)/);
-  assert.match(side, /useStored<"folder" \| "status">\("lc:sb-group", "folder", \["folder", "status"\]\)/);
+  assert.match(side, /useStored<GroupBy>\("lc:sb-group", "folder", \["folder", "none", "status"\]\)/);
   // The Project mark keeps its key and values; Folder is the default since sidebar B for who never chose, and a kept choice stands.
   assert.match(side, /const tiles = useProjectLook\(\);\s*const setTiles = look\.set;/); // its key, values and default: project-mark.test.ts
   assert.doesNotMatch(side, /"lc:sb-line"|"lc:sb-mark"/);
@@ -98,7 +99,7 @@ test("A side list opens on a press, Enter, Space or the right arrow, goes back t
   assert.ok(sideMenuLeft({ left: 960, right: 1188 }, 212, 1200) + 212 <= 960, "with no room on the right it does not open on the left");
   assert.ok(sideMenuLeft({ left: 4, right: 232 }, 212, 300) >= 0, "it leaves the window");
   // A press on another row of the menu closes the one that is open, so only one is ever open.
-  assert.match(ui, /if \(panel\.current\?\.contains\(t\) \|\| row\.current\?\.contains\(t\)\) return;[\s\S]{0,300}setOpen\(false\);/);
+  assert.match(ui, /if \(panel\.current\?\.contains\(t\) \|\| row\.current\?\.contains\(t\) \|\| inKept\(t\)\) return;[\s\S]{0,300}setOpen\(false\);/);
 });
 
 test("A folder no longer lists its settled sessions: a project whose sessions are all settled has no folder, and one with the open session has one that is not live and holds nothing it does not list", () => {
@@ -119,7 +120,7 @@ test("A folder no longer lists its settled sessions: a project whose sessions ar
 });
 
 test("The Sessions menu still offers Settled with its count, which opens the Settled place listing every settled session", () => {
-  assert.match(side, /\{putAwayAll\.settled > 0 && <Row title="Settled" icon=\{<I\.settle size=\{16\} \/>\} keepIcon end=\{putAwayAll\.settled\} onPick=\{pick\("settled"\)\} \/>\}/);
+  assert.match(side, /\{putAwayAll\.settled > 0 && <Row title="Settled" end=\{putAwayAll\.settled\} onPick=\{pick\("settled"\)\} \/>\}/);
   assert.match(side, /settled: byBucket\.settled\.length/);
   assert.match(side, /\{view === "settled" && block\("Settled", byBucket\.settled, "settled"\)\}/);
   // The rest of that menu is as it was.

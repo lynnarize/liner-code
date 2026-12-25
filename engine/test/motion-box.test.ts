@@ -205,8 +205,9 @@ test("Speed and the context ask for their numbers as they are reached, so what t
   assert.equal(first(app, ".lc-under-pre", "display"), "contents");
 });
 
-test("A list that opens in a menu's place fades in, in the + menu, the access menu, Home's branches and the model picker", () => {
-  assert.equal(composer.match(/<Turned page=/g)?.length, 2);
-  assert.equal(src("Home.tsx").match(/<Turned key="turned" page=/g)?.length, 2);
+test("A list that opens in the model picker's place fades in; the + menu's lists and Home's branches open beside their row, as every menu's do", () => {
+  assert.doesNotMatch(composer + src("Home.tsx"), /<Turned/, "a list takes the menu's place again");
+  assert.match(composer.slice(composer.indexOf("function PlusMenu("), composer.indexOf("export function Composer(")), /<SubMenu /);
+  assert.match(src("Home.tsx"), /<SubMenu title="Another branch"/);
   assert.match(src("Models.tsx"), /pageWas\.current = page;\s*freshen\(/);
 });

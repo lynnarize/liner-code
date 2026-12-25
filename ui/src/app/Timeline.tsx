@@ -28,6 +28,7 @@ import { ApprovalCard } from "@liner/pro/approval-card/approval-card";
 import { useFreshPress } from "./fresh-press";
 import { Segmented } from "@liner/components/segmented/segmented";
 import { agentOf, clock, designPart, duration, effortsFor, isModelAgent, markOf, mergeFiles, modelLabel, threadModel, money, onClaude, planEnd, planStatus, plural, sumLines, turnsOf, type PlanEnd } from "./model";import { Badge, CopyIcon, Disc, EnvLine, Lines, ModelTag, Pop, Row as PickRow, Tag, Unfold, until, usePresence, useSteady } from "./ui";
+import { Select } from "./Select";
 import { editOf, keepEdit } from "./kept-edit.ts";
 import { holdSteps, keptSteps, type StepsKept } from "./turn-steps.ts";
 import { useGrow } from "./bots/leaving";
@@ -41,6 +42,7 @@ import { EtaLeft } from "./EtaLeft";
 import { SentWith } from "./SentWith";
 import { bridge, isNative } from "./bridge";
 import * as os from "./os";
+import { noteLine } from "./trip-card";
 import { thoughtLine } from "./live-thought";
 import { revealSpeed } from "./reveal-speed";
 import { latestIn, liveText, liveThoughts, turnShape } from "./turn-shape";
@@ -480,6 +482,7 @@ const Turn = memo(function Turn({ threadId, n, items, latest, agents, providers,
       // A notice that a tool has gone silent carries Stop beside it while its turn runs; the one that
       // still holds (nothing came after it) is said on the status line instead.
       else if (it.kind === "notice" && it === quiet) continue;
+      else if (it.kind === "notice" && it.trip) blocks.push({ key: it.id, node: <p className="lc-notice">{noteLine(it.trip, os)}</p> });
       else if (it.kind === "notice" && it.handoff) blocks.push({ key: it.id, node: <Switched h={it.handoff} providers={providers} /> });
       // A turn that failed with no error of its tool's own says so in a line (runtime.ts, "This turn failed (…)"), which holds
       // its kind and exit code already: only what the tool wrote last is added, folded.
@@ -2437,13 +2440,7 @@ export function Proposal({ threadId, it, who, dock }: { threadId: string; it: Ex
               {edit ? (
                 <span className="lc-pstep-acts">
                   {team.length > 1 && (
-                    <select className="lc-pstep-who" value={owner.name} aria-label={`Who does step ${i + 1}`} onChange={(e) => setEdit(steps.map((x, k) => (k === i ? { ...x, who: e.target.value } : x)))}>
-                      {team.map((a) => (
-                        <option key={a.id} value={a.name}>
-                          {a.name}
-                        </option>
-                      ))}
-                    </select>
+                    <Select name={`Who does step ${i + 1}`} width={128} options={team.map((a) => ({ value: a.name, label: a.name }))} value={owner.name} onValueChange={(who) => setEdit(steps.map((x, k) => (k === i ? { ...x, who } : x)))} />
                   )}
                   <button type="button" className="lc-ib l-focus" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}>
                     <I.chevU size={16} />
@@ -2480,7 +2477,7 @@ export function Proposal({ threadId, it, who, dock }: { threadId: string; it: Ex
     <>
       <span>{coder.id.startsWith("@") ? "Built by" : alike ? `${coder.name} builds it` : `${coder.name} builds it on`}</span>
       {claude ? (
-        <Pop label={`How ${coder.name} runs`} width={290} triggerClass="lc-btn lc-plan-modeb" trigger={<>{mode.id === "helpers" ? `${modelLabel(thread?.model ?? coder.model, providers)}, with helpers` : `${modelLabel(thread?.model ?? coder.model, providers)} alone`}<I.chevD size={12} /></>}>
+        <Pop label={`How ${coder.name} runs`} menu triggerClass="lc-btn lc-plan-modeb" trigger={<>{mode.id === "helpers" ? `${modelLabel(thread?.model ?? coder.model, providers)}, with helpers` : `${modelLabel(thread?.model ?? coder.model, providers)} alone`}<I.chevD size={12} /></>}>
           {(close) => (
             <>
               {RUN_MODES.map((m) => (
@@ -3171,7 +3168,7 @@ function TurnFoot({ cp, all, review, providers, onReview, reviewing }: { cp?: Ch
         {cp &&
           (cp.reverted ? (
             <span className="lc-foot-chip" data-tone="quiet">
-              {plural(cp.files.length, "file")} · undone
+              {plural(cp.files.length, "file")} · {cp.beside ? "beside yours" : "undone"}
             </span>
           ) : cp.committed ? (
             <span className="lc-foot-chip" data-tone="quiet">

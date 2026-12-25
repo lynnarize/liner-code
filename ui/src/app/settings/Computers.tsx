@@ -1,49 +1,45 @@
 /*
   Settings › Computers and devices (it was Environments; the place keeps its id, "computers"): where your sessions and bots run.
-  One list: This Mac, where sessions run unless you pick another place under the message box; and your other computers, one row for
-  each machine, whether your sessions can run on it (contracts/src/computers.ts), bots live on it (contracts/src/servers.ts,
-  whose own pop-up opens from there) or both; one that has one of the two offers the other. Under it the ways to add one, and where
-  new sessions run and new bots live. Each
-  computer's row: how it is reached (over SSH, which this Mac set up and keeps a
-  tunnel to, or paired with a code, which calls this Mac through Liner MCP's listener) and the Liner Code it runs, what it
-  is or is doing, and how it stands; a press opens its settings under it (which of your API endpoints it may use, whether a
-  bot may answer asks, whether it keeps the keys and where its sessions start). Add a computer opens a pop-up of its own
-  (AddEnvironment.tsx). Under the list the map of where sessions run (Liner Code on this Mac on the left, a card per
-  computer on the right, a line between them that says how it reaches this Mac and whether it is in use, on standby or
-  offline), and where sessions apps start through Liner MCP run. The engine holds the rest (engine/src/computers.ts,
-  ssh-env.ts). Each environment's sessions show in the sidebar as a project of their own.
+  A picture has a card for each computer there is: This Mac, where sessions run unless you pick another place under the message box; and your other
+  computers, one card for each machine, whether your sessions can run on it (contracts/src/computers.ts), bots live on it
+  (contracts/src/servers.ts, whose own pop-up opens from its page) or both. The card new work starts on is ringed, each says how many of its sessions and bots
+  are at work and who lives there, and the way between them moves while one is in use. Under it, picked by hand: where new sessions start, where new
+  bots live, and where sessions that apps start through Liner MCP run. Then the ways to add one: Add a computer opens a pop-up of its own (AddEnvironment.tsx).
+  A card opens its computer's page: how it is reached (over SSH, which this Mac set up and keeps a tunnel to, or paired with a code, which calls this
+  Mac through Liner MCP's listener) and the Liner Code it runs, who lives there, which of your keys it may use, whether a bot may answer asks, and
+  Forget. The engine holds the rest (engine/src/computers.ts, ssh-env.ts, servers.ts).
 */
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { Access, BotServer, Computer, Endpoint, EndpointProtocol, GoKeySource, McpReach, SshLink, Thread } from "@contracts";
-import { endpointKey, GO_KEY } from "@contracts";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { Access, Bot, BotServer, Computer, Endpoint, EndpointProtocol, GoKeySource, McpReach } from "@contracts";
+import { endpointKey, GO_KEY, tripsAsk } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "../bridge";
-import { Segmented } from "@liner/components/segmented/segmented";
+import { BotFace } from "../bots/Face";
+import { confirmPress } from "../confirm";
 import { openBotPlaces } from "../bots/places-nav";
 import { joinNames } from "../bots/server-words";
 import { liveBots } from "../bots/words";
 import { thereOnly } from "../bots/server-page";
 import { rpc, useEngine } from "../engine";
 import { AWAKE_MS, clockAt, useEvery } from "../mirror";
-import { I, StateMark } from "../icons";
-import { accessOf, agoSaid, plural } from "../model";
+import { I } from "../icons";
+import { accessOf, agoSaid } from "../model";
 import { andList as listed } from "../list-words";
 import * as os from "../os";
-import { copyText, NamedSwitch, Pop, Row as MenuRow, saidCopied, Tag, Unfold, UnfoldRows } from "../ui";
-import { Choice } from "./LinerMcp";
-import { Box, Boxes, HostTile, Row, RowMore, Section, SubRow } from "./parts";
+import { copyText, saidCopied, Tag } from "../ui";
+import { useSetting } from "./defaults";
+import { ActionRow, ChoiceRow, FactRow, Mono, OpenRow, Picture, Row, Section, SmallButton, SwitchRow, useInsideName, useInsidePage } from "./parts";
+import { strayWords } from "../trip-card";
 import { AddEnvironment, type Way } from "./AddEnvironment";
 import { useLinks } from "./env-links";
-import { ADD_ENV_KEY, oneEach, envState, factsLine, osName, RUNNERS, isBehind, lineState, reachLine, serverState, sessionsLine, thisMacLine, workingOn, type LineState } from "./environments.ts";
-import "./liner-mcp.css";
+import { ADD_ENV_KEY, cardFoot, oneEach, envState, factsLine, isBehind, lineState, serverState, workingHere, workingOn } from "./environments.ts";
+import { calm, fail, NONE, save } from "./shared";
+import "./pictures.css";
 import "./computers.css";
-import "./environments.css";
 
-const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const copy = (text: string, said?: string) => void copyText(text).then((ok) => ok && saidCopied(said));
 /** Another place in Settings, opened over this one (Liner MCP, Agent tools). */
 const openPlace = (place: string) => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: place }));
-const NONE: never[] = [];
 
 /** The levels a computer's sessions may start at, by the names the rest of the app gives them, lowest first. */
 const LEVELS = (["read", "ask", "edits", "auto", "review", "full"] as const).map(accessOf);
@@ -57,7 +53,6 @@ export function stateLine(seenAt: number | undefined, now: number) {
   if (!seenAt) return "Asleep · not heard from yet";
   return `Asleep · last seen ${agoSaid(seenAt, now, "now")}`;
 }
-
 
 /**
   Where the Go key a computer would get comes from (one pasted into Liner Code, or OpenCode's own sign-in here once you
@@ -75,23 +70,41 @@ function useGoSource(keys: string[]) {
   return go;
 }
 
-export function ComputersPlace() {
+/** A computer to show: a machine your sessions run on, a server bots live on, or both in one (environments.ts oneEach). Its page goes by its id. */
+type Machine = { id: string; name: string; computer?: Computer; server?: BotServer };
+/** Who lives somewhere: this Mac's record of the bots that moved there, and those made there. */
+type Dweller = Pick<Bot, "id" | "name" | "face">;
+
+/** The machines there are beside this one, how each stands now and who lives on each. */
+function useMachines() {
   const list = useEngine((x) => x.computers);
-  const threads = useEngine((x) => x.threads);
-  const endpoints = useEngine((x) => x.settings.endpoints) ?? NONE;
-  const keys = useEngine((x) => x.keys);
-  const version = useEngine((x) => x.version);
-  const go = useGoSource(keys);
-  const links = useLinks(list);
   const servers = useEngine((x) => x.servers);
   const serverBots = useEngine((x) => x.serverBots);
   const serverLinks = useEngine((x) => x.serverLinks);
+  const threads = useEngine((x) => x.threads);
+  const trips = useEngine((x) => x.trips);
   const all = useEngine((x) => x.bots);
-  const usual = useEngine((x) => x.settings.newSessionsOn);
+  const links = useLinks(list);
+  const now = useEvery(15_000);
   const bots = liveBots(all);
+  const machines: Machine[] = oneEach(list, servers).map(({ computer, server }) => ({ id: (computer ?? server)!.id, name: (computer ?? server)!.name, computer, server }));
+  const there = thereOnly({ bots: all, servers, serverBots });
+  const lives = (m: Machine): Dweller[] => (m.server ? [...bots, ...there].filter((b) => b.lives?.on === m.server!.id) : []);
+  const stands = (m: Machine) => {
+    const working = (m.computer ? workingOn(m.id, threads) : 0) + (m.server ? (serverBots[m.server.id] ?? []).filter((b) => b.now === "working").length + trips.filter((t) => t.serverId === m.server!.id && t.step === "away" && !t.there?.ended).length : 0);
+    const state = m.computer ? envState(m.computer, links[m.id], working, now) : serverState(serverLinks[m.server!.id]?.state);
+    // Paired with a code, it says since when it sleeps; over SSH, the link's own sentence while it isn't connected.
+    const tip = m.computer ? (m.computer.ssh ? state.tip : state.mark === "stopped" ? stateLine(m.computer.seenAt, now) : undefined) : serverLinks[m.server!.id]?.error;
+    return { ...state, tip, working, link: links[m.id] };
+  };
+  return { list, servers, machines, lives, stands, bots, now };
+}
+
+export function ComputersPlace() {
+  const { open, onOpen } = useInsidePage();
+  const m = useMachines();
   // The pop-up, by the way it opens on.
   const [adding, setAdding] = useState<{ way: Way; target?: string; use?: "sessions" | "bots" } | null>(null);
-  const now = useEvery(15_000);
   // Home's place chip asks for the dialog as it opens Settings here (environments.ts ADD_ENV_KEY): taken once.
   useEffect(() => {
     const asked = sessionStorage.getItem(ADD_ENV_KEY);
@@ -99,511 +112,374 @@ export function ComputersPlace() {
     sessionStorage.removeItem(ADD_ENV_KEY);
     setAdding({ way: "ssh", ...(asked === "1" ? {} : { target: asked, use: "sessions" as const }) });
   }, []);
-  // The environment whose settings are open under its row; a card on the map, or Change in the dialog, opens one and brings it up.
-  const [open, setOpen] = useState<string | null>(null);
-  const [toward, setToward] = useState<string | null>(null);
+  const dialog = adding && <AddEnvironment start={adding.way} target={adding.target} use={adding.use} onClose={() => setAdding(null)} onOpenEnv={(id) => onOpen(id)} />;
+  // One forgotten while its page was open (here or in another window) is no page: back to the picture.
+  const machine = open ? m.machines.find((x) => x.id === open) : undefined;
+  const gone = Boolean(open) && !machine;
   useEffect(() => {
-    if (!toward) return;
-    document.querySelector(`[data-computer="${CSS.escape(toward)}"]`)?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-    setToward(null);
-  }, [toward]);
-  const openEnv = (id: string) => (setOpen(id), setToward(id));
-  const others = list.length + servers.length > 0;
-  // Who lives on a server: this Mac's record of those that moved there, and those made there.
-  const livesOn = (id: string) => [...bots.filter((b) => b.lives?.on === id).map((b) => b.name), ...thereOnly({ bots: all, servers, serverBots }).filter((b) => b.lives?.on === id).map((b) => b.name)];
-  const rows = oneEach(list, servers);
-  const add = (target: string, use: "sessions" | "bots") => setAdding({ way: "ssh", target, use });
+    if (gone) onOpen(null);
+  }, [gone]);
+  if (machine)
+    return (
+      <>
+        <MachinePage m={machine} stands={m.stands(machine)} lives={m.lives(machine)} hasBots={m.bots.length > 0 || m.servers.length > 0} now={m.now} onAdd={(target, use) => setAdding({ way: "ssh", target, use })} />
+        {dialog}
+      </>
+    );
   return (
     <>
-      <Section
-        title="Your computers"
-        anchor="computers"
-        note={sessionsLine(list.find((c) => c.id === usual)?.name, os.here)}
-        end={
-          others && (
-            <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => setAdding({ way: "ssh" })}>
-              <I.plus size={14} />
-              Add a computer
+      <Section title="Where work runs" anchor="computers">
+        <Map m={m} onOpen={onOpen} />
+        <Automatic servers={m.servers} />
+        <Strays />
+        <ByHand list={m.list} servers={m.servers} hasBots={m.bots.length > 0 || m.servers.length > 0} />
+      </Section>
+      <Section title="Add a computer" anchor="add">
+        <Picture className="lc-ways">
+          <WayCard icon={<I.server size={24} />} name="Your own server">
+            <SmallButton main onClick={() => setAdding({ way: "ssh" })}>
+              Add over SSH
+            </SmallButton>
+            <button type="button" className="lc-ways-l l-focus" title={`For one you can’t reach over SSH, such as the computer a cloud bot runs on: it calls ${os.here} with a one-time code`} onClick={() => setAdding({ way: "code" })}>
+              Or pair with a code
             </button>
-          )
-        }
-      >
-        <Row lead={<span className="lc-st-mark"><I.laptop size={16} /></span>} title={os.Here} note={thisMacLine(bots.filter((b) => !b.lives).map((b) => b.name), threads)}>
-          <span className="lc-quiet">Here</span>
-        </Row>
-        <UnfoldRows className="lc-st-unrows">{rows.map(({ computer: c, server: s }) => c ? (
-          <div key={c.id} className="lc-cmp-one" data-computer={c.id}>
-            <ComputerRow c={c} server={s} lives={s ? livesOn(s.id) : undefined} onBots={c.ssh && (bots.length > 0 || servers.length > 0) ? () => add(c.ssh!.target, "bots") : undefined} now={now} endpoints={endpoints} keys={keys} go={go} link={links[c.id]} working={workingOn(c.id, threads)} here={version} open={open === c.id} onOpen={() => setOpen(open === c.id ? null : c.id)} />
-          </div>
-        ) : s ? (
-          <ServerRow key={s.id} s={s} link={serverLinks[s.id]?.state} error={serverLinks[s.id]?.error} bots={livesOn(s.id)} onSessions={() => add(s.target, "sessions")} />
-        ) : null)}</UnfoldRows>
+          </WayCard>
+          <WayCard icon={<I.bolt size={24} />} name="Make me a server">
+            <Tag tone="muted">Soon</Tag>
+          </WayCard>
+          <WayCard icon={<I.cloud size={24} />} name="Liner Cloud">
+            <Tag tone="muted">Soon</Tag>
+            <button type="button" className="lc-ways-l l-focus" onClick={() => openPlace("plan")}>
+              See plans
+            </button>
+          </WayCard>
+        </Picture>
       </Section>
-      <Section title="Ways to add one" anchor="add" bare>
-        <Boxes>
-          <Box
-            lead={<HostTile><I.terminal size={16} /></HostTile>}
-            title="Your own server"
-            note="Any Linux machine you reach over SSH: a VPS, a box at home. Liner Code sets itself up there and links back privately, with no open port."
-            foot={
-              <span className="lc-cmp-ways">
-                <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => setAdding({ way: "ssh" })}>
-                  Add over SSH
-                </button>
-                <button type="button" className="lc-linkbtn l-focus" title={`For one you can't reach over SSH, such as the computer a cloud bot runs on: it calls ${os.here} with a one-time code`} onClick={() => setAdding({ way: "code" })}>
-                  or pair with a code
-                </button>
-              </span>
-            }
-          />
-          <Box lead={<HostTile><I.bolt size={16} /></HostTile>} title="Make me a server" note="Liner makes one on your own hosting account and sets it up. You pay the host directly." foot={<Tag tone="muted">Soon</Tag>} />
-          <Box
-            lead={<HostTile><I.cloud size={16} /></HostTile>}
-            title="Liner Cloud"
-            note="A computer from us, with models included. Nothing to set up or look after."
-            foot={
-              <span className="lc-cmp-ways">
-                <Tag tone="muted">Soon</Tag>
-                <button type="button" className="lc-linkbtn l-focus" onClick={() => openPlace("plan")}>
-                  See plans
-                </button>
-              </span>
-            }
-          />
-        </Boxes>
-      </Section>
-      <NewOnes list={list} servers={servers} hasBots={bots.length > 0 || servers.length > 0} />
-      {list.length > 0 && (
-        <Section title="Where sessions run" anchor="map" note={`Liner Code on ${os.here}, and the computers that report to it. Each one's sessions show in the sidebar as a project of their own.`} flush>
-          <ComputerMap list={list} links={links} threads={threads} now={now} onOpen={openEnv} onAdd={() => setAdding({ way: "ssh" })} />
-        </Section>
-      )}
-      <AppSessions list={list} />
-      {adding && <AddEnvironment start={adding.way} target={adding.target} use={adding.use} onClose={() => setAdding(null)} onOpenEnv={openEnv} />}
+      {dialog}
     </>
   );
 }
 
-/** Where new ones go: Home starts on the computer named here, and New bot on the server. Each is changed there for one. With one place there is nothing to pick. */
-function NewOnes({ list, servers, hasBots }: { list: Computer[]; servers: BotServer[]; hasBots: boolean }) {
-  const sessions = useEngine((x) => x.settings.newSessionsOn);
-  const botsOn = useEngine((x) => x.settings.newBotsOn);
-  // "" is this Mac: the engine reads it as no choice.
-  const pick = (patch: { newSessionsOn: string } | { newBotsOn: string }) => void rpc("settings.save", patch).catch(fail);
-  const place = (label: string, value: string | undefined, all: { id: string; name: string }[], on: (id: string) => void) => (all.length ? <Choice label={label} value={all.some((x) => x.id === value) ? value! : ""} options={[{ value: "", label: os.Here }, ...all.map((x) => ({ value: x.id, label: x.name }))]} onPick={on} /> : <span className="lc-quiet">{os.Here}</span>);
-  return (
-    <Section title={hasBots ? "New sessions and bots" : "New sessions"} anchor="new-on">
-      <Row title="New sessions run on" note="Pick another for one session under the message box.">
-        {place("Where new sessions run", sessions, list, (id) => pick({ newSessionsOn: id }))}
-      </Row>
-      {hasBots && (
-        <Row title="New bots live on" note={`A server keeps them going with ${os.here} closed. Pick another for one bot in New bot, under Advanced.`}>
-          {place("Where new bots live", botsOn, servers, (id) => pick({ newBotsOn: id }))}
-        </Row>
-      )}
-    </Section>
-  );
-}
-
-/**
-  One of your servers, where bots live: who is on it and how its link stands. A press opens Where bots live, the pop-up that has its
-  facts, its tools' sign-ins, Update and Forget (bots/BotPlaces.tsx), so nothing about a server is set in two places.
-*/
-function ServerRow({ s, link, error, bots, onSessions }: { s: BotServer; link?: SshLink["state"]; error?: string; bots: string[]; /** Sets it up for your sessions too. */ onSessions: () => void }) {
-  const state = serverState(link);
-  return (
-    <div className="lc-st-row lc-env-row">
-      <button type="button" className="lc-env-main l-focus" title="Open where bots live" onClick={() => openBotPlaces()}>
-        <span className="lc-st-mark">
-          <I.server size={16} />
-        </span>
-        <span className="lc-st-t">
-          <b>{s.name}</b>
-          <small>
-            <span>{`Your server · keeps going with ${os.here} closed · ${bots.length ? joinNames(bots) : "no bots on it yet"}`}</span>
-          </small>
-        </span>
-      </button>
-      <span className="lc-st-c">
-        <span className="lc-env-state" title={error}>
-          <StateMark state={state.mark} size={14} />
-          {state.word}
-        </span>
-        <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" title={`Your sessions can't run on ${s.name} yet`} onClick={onSessions}>
-          Let sessions run there
-        </button>
-        <I.chevR size={14} className="lc-env-go" />
-      </span>
-    </div>
-  );
-}
-
-/** How a computer reaches this Mac, as its line's label says it: the way in Liner MCP has from the internet. */
-function reachWord(outside: boolean, reach: McpReach | undefined) {
-  if (!outside) return "Liner MCP off";
-  return reach === "tailscale" ? "Funnel" : reach === "cloudflare" ? "Cloudflare" : reach === "own" ? "own address" : `${os.here} only`;
-}
-/**
-  A line's look, from the one state the list's row says (environments.ts envState): offline (dashed) while it sleeps or its
-  tunnel is down, whatever its sessions last said (a mirror keeps the state it had when the computer went quiet); else in use
-  while one of its sessions runs or waits on you, and on standby while it is idle.
-*/
-const lineOf = (c: Computer, link: SshLink | undefined, threads: Thread[], now: number): LineState => lineState(envState(c, link, workingOn(c.id, threads), now));
-const LINE_SAID: Record<LineState, string> = { use: "In use", standby: "Standby", off: "Offline" };
-/** A computer's card's quiet line: its system, and the ways it works (OpenCode Go, the tools it fetched). */
-const cardLine = (c: Computer) => [c.facts ? osName(c.facts) : "Not heard from yet", ...(c.opencodeGo ? ["OpenCode Go"] : []), ...(c.facts?.runners ?? []).filter((r) => !(c.opencodeGo && r === "opencode")).map((r) => RUNNERS[r] ?? r)].join(" · ");
-
-/**
-  The map: Liner Code on this Mac as a pill on the left, a card per computer on the right, and a line from the pill to each
-  card, drawn where the cards really are (measured, so a long name or a narrow window keeps them joined). On each line a
-  small label says how that computer reaches this Mac; the line's look says whether it is in use, on standby or offline,
-  as the legend at the foot says. A card opens that computer's settings in the list.
-*/
-function ComputerMap({ list, links, threads, now, onOpen, onAdd }: { list: Computer[]; links: Record<string, SshLink>; threads: Thread[]; now: number; onOpen: (id: string) => void; onAdd: () => void }) {
-  const outside = useEngine((x) => x.settings.outside === true);
-  const reach = useEngine((x) => x.settings.mcpReach);
-  const canvas = useRef<HTMLDivElement>(null);
-  const [lines, setLines] = useState<{ id: string; d: string; x: number; y: number }[]>([]);
-  const ids = list.map((c) => c.id).join(",");
-  useLayoutEffect(() => {
-    const box = canvas.current;
-    if (!box) return;
-    const draw = () => {
-      const b = box.getBoundingClientRect();
-      const node = box.querySelector(".lc-cmp-node")?.getBoundingClientRect();
-      if (!node) return;
-      const x1 = node.right - b.left;
-      const y1 = node.top + node.height / 2 - b.top;
-      setLines(
-        [...box.querySelectorAll<HTMLElement>("[data-card]")].map((el) => {
-          const r = el.getBoundingClientRect();
-          const x2 = r.left - b.left;
-          const y2 = r.top + r.height / 2 - b.top;
-          const mid = (x1 + x2) / 2;
-          return { id: el.dataset.card!, d: `M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}`, x: mid, y: (y1 + y2) / 2 };
-        }),
-      );
-    };
-    draw();
-    const ro = new ResizeObserver(draw);
-    ro.observe(box);
-    return () => ro.disconnect();
-  }, [ids]);
-  const word = reachWord(outside, reach);
-  return (
-    <div className="lc-cmp-map">
-      <div ref={canvas} className="lc-cmp-canvas">
-        <svg className="lc-cmp-lines" aria-hidden>
-          {lines.map((l) => {
-            const c = list.find((x) => x.id === l.id);
-            return <path key={l.id} d={l.d} data-state={c ? lineOf(c, links[c.id], threads, now) : "off"} />;
-          })}
-        </svg>
-        <div className="lc-cmp-col">
-          <span className="lc-cmp-colh">This app</span>
-          <span className="lc-cmp-node">
-            <I.laptop size={14} />
-            Liner Code on {os.here}
-          </span>
-        </div>
-        <div className="lc-cmp-col" data-right>
-          <span className="lc-cmp-colh">Computers</span>
-          {list.map((c) => {
-            const state = lineOf(c, links[c.id], threads, now);
-            const said = envState(c, links[c.id], workingOn(c.id, threads), now).word;
-            return (
-              <button key={c.id} type="button" className="lc-cmp-card l-focus" data-card={c.id} title="Open its settings" onClick={() => onOpen(c.id)}>
-                <span className="lc-cmp-card-i">
-                  <I.server size={14} />
-                </span>
-                <span className="lc-cmp-card-t">
-                  <span className="lc-cmp-card-n">
-                    <b>{c.name}</b>
-                    <i className="lc-cmp-dot" data-state={state} aria-label={said} />
-                  </span>
-                  <small>{`${cardLine(c)} · ${said === "Asleep" && c.seenAt ? `Asleep since ${clockAt(c.seenAt, now)}` : said}`}</small>
-                </span>
-              </button>
-            );
-          })}
-          {!list.length && (
-            <button type="button" className="lc-cmp-card l-focus" data-none onClick={onAdd}>
-              <span className="lc-cmp-card-i">
-                <I.plus size={14} />
-              </span>
-              <span className="lc-cmp-card-t">
-                <b>No other computer yet</b>
-                <small>Add one to send its bot a code</small>
-              </span>
-            </button>
-          )}
-        </div>
-        {lines.map((l) => (
-          <span key={l.id} className="lc-cmp-via" style={{ left: l.x, top: l.y }}>
-            {/* One added over SSH reaches this Mac through the tunnel this Mac keeps, not through Liner MCP. */}
-            {list.find((x) => x.id === l.id)?.ssh ? "SSH" : word}
-          </span>
-        ))}
-      </div>
-      <div className="lc-cmp-legend">
-        <span className="lc-cmp-keys">
-          {(["use", "standby", "off"] as const).map((k) => (
-            <span key={k} className="lc-cmp-key">
-              <svg width="22" height="6" aria-hidden>
-                <path d="M 1 3 H 21" data-state={k} />
-              </svg>
-              {LINE_SAID[k]}
-            </span>
-          ))}
-        </span>
-        <span>{plural(list.length, "machine")}</span>
-      </div>
-    </div>
-  );
-}
-
-/**
-  Where a session an app starts through Liner MCP runs (Settings.appSessionsOn): this Mac, a paired computer, or, while one
-  is paired, ask each time (the bot asks in its chat). Once a computer is paired and nothing was picked yet, a one-time word
-  offers the three: any answer picks, so it is not asked again.
-*/
-function AppSessions({ list }: { list: Computer[] }) {
-  const on = useEngine((x) => x.settings.appSessionsOn);
-  const pick = (appSessionsOn: string) => void rpc("settings.save", { appSessionsOn }).catch(fail);
-  const value = on && (list.some((c) => c.id === on) || (on === "ask" && list.length > 0)) ? on : "mac";
-  const options = [{ value: "mac", label: os.Here }, ...list.map((c) => ({ value: c.id, label: c.name })), ...(list.length ? [{ value: "ask", label: "Ask me each time" }] : [])];
-  const first = list[0];
-  return (
-    <Section title="Sessions from apps" anchor="app-sessions">
-      {first && on === undefined && (
-        <div className="lc-mcp-fix lc-cmp-offer" data-tone="warn">
-          <span>
-            {first.name} is paired. Sessions that apps start through Liner MCP can run there instead of on {os.here}.
-          </span>
-          <span className="lc-mcp-acts">
-            <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => pick(first.id)}>
-              Run them on {first.name}
-            </button>
-            <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => pick("ask")}>
-              Ask me each time
-            </button>
-            <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => pick("mac")}>
-              Keep {os.here}
-            </button>
-          </span>
-        </div>
-      )}
-      <Row title="Sessions apps start through Liner MCP run on" note={value === "ask" ? "The bot asks you in its chat where each session should run." : `Pick the bot's computer to keep its work off ${os.here}.`}>
-        {options.length < 2 ? (
-          <span className="lc-quiet">{os.Here}</span>
-        ) : options.length > 3 ? (
-          <Choice label="Sessions apps start run on" value={value} options={options} onPick={pick} />
-        ) : (
-          <Segmented size="sm" value={value} onValueChange={pick} options={options} aria-label="Sessions apps start run on" />
-        )}
-      </Row>
-    </Section>
-  );
-}
-
-/** A name over a quiet line (and a second when `n2` says more), for a sub-row whose switch needs a word on what it does. */
-const Said = ({ t, n, n2 }: { t: ReactNode; n: ReactNode; n2?: ReactNode }) => (
-  <span className="lc-cmp-said">
-    <span>{t}</span>
-    <small>{n}</small>
-    {n2 && <small>{n2}</small>}
-  </span>
+/** One way to add a computer, as a card: its icon in a round, its name, and its button or when it comes. */
+const WayCard = ({ icon, name, children }: { icon: ReactNode; name: string; children: ReactNode }) => (
+  <div className="lc-node">
+    <span className="lc-node-i" aria-hidden>
+      {icon}
+    </span>
+    <b>{name}</b>
+    {children}
+  </div>
 );
+
+const Laptop = () => (
+  <svg viewBox="0 0 116 76" aria-hidden>
+    <rect x="20" y="6" width="76" height="50" rx="6" />
+    <path d="M8 62h100l-5 7H13z" strokeLinejoin="round" />
+  </svg>
+);
+const Server = () => (
+  <svg viewBox="0 0 116 76" aria-hidden>
+    <rect x="26" y="8" width="64" height="26" rx="6" />
+    <rect x="26" y="42" width="64" height="26" rx="6" />
+    <path d="M36 21h16M36 55h16" />
+    <circle cx="79" cy="21" r="2.4" />
+    <circle cx="79" cy="55" r="2.4" />
+  </svg>
+);
+
+/** How many faces a card has room for. */
+const FACES = 4;
+/** What a card says inside: its drawing, its name, that new work starts there (or that something is wrong), who lives there, and what is at work. */
+function Inside({ picture, name, first, wrong, lives, foot, small }: { picture: ReactNode; name: string; first: boolean; wrong?: string; lives: Dweller[]; foot: string; /** One of many: a line under its name, no more. */ small?: boolean }) {
+  return (
+    <>
+      <span className="lc-map-d">{picture}</span>
+      <b>{name}</b>
+      {small ? <small data-tone={wrong && "warn"}>{wrong ?? foot}</small> : wrong ? <small data-tone="warn">{wrong}</small> : first && <small>New work starts here</small>}
+      <span className="lc-map-f">
+        {lives.slice(0, FACES).map((b) => (
+          <BotFace key={b.id} face={b.face} who={b.id} size={small ? 18 : 24} />
+        ))}
+        {lives.length > FACES && <small>+{lives.length - FACES}</small>}
+      </span>
+      {!small && <small>{foot}</small>}
+    </>
+  );
+}
+
+/** From this many cards on they stand in rows, smaller and with no way drawn between them: one after another would read as a chain, and run down the page. */
+export const MANY = 5;
+/** The picture: a card for each computer, the way from this one to each, and Add one. */
+function Map({ m, onOpen }: { m: ReturnType<typeof useMachines>; onOpen: (id: string) => void }) {
+  const usual = useEngine((x) => x.settings.newSessionsOn);
+  const here = useEngine((x) => workingHere(x.threads) + workingHere(x.chats));
+  const start = m.machines.some((x) => x.computer && x.id === usual) ? usual : undefined;
+  const cards = m.machines.length + 1;
+  const many = cards >= MANY;
+  return (
+    <Picture className={many ? "lc-map lc-map-many" : cards === MANY - 1 ? "lc-map lc-map-four" : "lc-map"}>
+      <span className="lc-map-c" data-now={!start || undefined}>
+        <Inside small={many} picture={<Laptop />} name={os.Here} first={!start} lives={m.bots.filter((b) => !b.lives)} foot={cardFoot(undefined, here)} />
+      </span>
+      {m.machines.map((x) => {
+        const s = m.stands(x);
+        const lives = m.lives(x);
+        const line = lineState(s);
+        const twice = Boolean(x.computer?.twoCopiesAt && m.now - x.computer.twoCopiesAt < TWO_COPIES_MS);
+        const foot = cardFoot(s, s.working);
+        return (
+          <span key={x.id} className="lc-map-u">
+            {!many && (
+              <span className="lc-map-w" data-state={line} title={s.tip ?? s.word} aria-hidden>
+                <i />
+              </span>
+            )}
+            <button type="button" className="lc-map-c l-focus" data-now={start === x.id || undefined} data-off={line === "off" || undefined} title={s.tip} aria-label={[x.name, start === x.id ? "New work starts here" : "", lives.length ? joinNames(lives.map((b) => b.name)) : "", foot].filter(Boolean).join(", ")} onClick={() => onOpen(x.id)}>
+              <Inside small={many} picture={<Server />} name={x.name} first={start === x.id} wrong={twice ? "Look at its key" : undefined} lives={lives} foot={foot} />
+            </button>
+          </span>
+        );
+      })}
+      {/* With three on it the picture is full, and the ways to add one are right under it. */}
+      {m.machines.length < 2 && (
+        <button type="button" className="lc-map-c l-focus" data-add onClick={() => document.querySelector('.lc-st-sheet [data-anchor="add"]')?.scrollIntoView({ block: "start", behavior: calm() ? "auto" : "smooth" })}>
+          <span className="lc-map-d">
+            <I.plus size={26} />
+          </span>
+          <b>Add one</b>
+          <small className="lc-map-why">{m.machines.length ? "Or Liner Cloud, soon" : `Work there goes on while ${os.here} sleeps`}</small>
+        </button>
+      )}
+    </Picture>
+  );
+}
+
+/** Where new ones go, picked by hand: Home starts on the computer named here, New bot on the server, and sessions an app starts through Liner MCP where the third says. Each can be changed for one where it is made. With one place there is nothing to pick. */
+function ByHand({ list, servers, hasBots }: { list: Computer[]; servers: BotServer[]; hasBots: boolean }) {
+  // "" is this Mac: the engine reads it as no choice. A computer that is gone reads as this Mac too.
+  const sessions = useSetting("newSessionsOn", (s) => (list.some((c) => c.id === s.newSessionsOn) ? s.newSessionsOn! : ""));
+  const bots = useSetting("newBotsOn", (s) => (servers.some((c) => c.id === s.newBotsOn) ? s.newBotsOn! : ""));
+  const asked = useEngine((x) => x.settings.appSessionsOn);
+  const apps = useSetting("appSessionsOn", (s) => (s.appSessionsOn && (s.appSessionsOn === "ask" || list.some((c) => c.id === s.appSessionsOn)) ? s.appSessionsOn : "mac"));
+  const here = { value: "", label: os.Here };
+  return (
+    <>
+      {list.length > 0 && <ChoiceRow title="New sessions" note="Where they start." words="new sessions run on default" value={sessions.value} options={[here, ...list.map((c) => ({ value: c.id, label: c.name }))]} onPick={sessions.set} back={sessions.back} />}
+      {hasBots && servers.length > 0 && <ChoiceRow title="New bots" note="Where they live." words="new bots live on default" value={bots.value} options={[{ ...here, hint: "While it is open" }, ...servers.map((s) => ({ value: s.id, label: s.name, hint: `Also with ${os.here} closed` }))]} onPick={bots.set} back={bots.back} />}
+      {/* Paired and nothing picked yet, it says so: they run here until you pick, and picking anything answers it. */}
+      {list.length > 0 && <ChoiceRow title="From other apps" note={apps.value === "ask" ? "The bot asks you in its chat." : asked === undefined ? "Not picked yet, so they run here." : "Sessions another app starts."} words="sessions apps start through liner mcp run on ask me each time" value={apps.value} options={[{ value: "mac", label: os.Here }, ...list.map((c) => ({ value: c.id, label: c.name })), { value: "ask", label: "Ask me each time" }]} onPick={apps.set} back={apps.back} />}
+    </>
+  );
+}
+
+/** Sessions a server of yours holds that this computer knows nothing of, its Liner Code having been put back from a backup: kept there until you bring one home. */
+function Strays() {
+  const strays = useEngine((x) => x.tripStrays);
+  return (
+    <>
+      {strays.filter((x) => !x.here).map((x) => {
+        const w = strayWords(x, os.Here);
+        return <ActionRow key={x.id} title={w.title} note={w.line} words="session server backup bring back" action="Bring it back" disabled={!x.project} onAct={() => void rpc("trips.stray", { id: x.id, do: "bring" }).catch(fail)} />;
+      })}
+    </>
+  );
+}
+
+/**
+  Work that goes on on a server while this computer sleeps and comes back as it wakes (contracts/src/trips.ts): there once there is a
+  server for it and this Liner Code has it on (TRIPS_ON), and the two choices under it only while it is.
+*/
+function Automatic({ servers }: { servers: BotServer[] }) {
+  const on = useEngine((x) => x.tripsOn);
+  const trips = useEngine((x) => x.settings.trips);
+  const auto = useSetting("trips", (s) => s.trips?.auto !== false, (v) => ({ trips: { ...trips, auto: v } }));
+  const sleep = useSetting("trips", (s) => s.trips?.sleep ?? "go", (v: "go" | "wait") => ({ trips: { ...trips, sleep: v } }));
+  const ask = useSetting("trips", tripsAsk, (v) => ({ trips: { ...trips, ask: v } }));
+  if (!on || !servers.length) return null;
+  const off = !auto.value;
+  // Of all there are, none with a tool to work on: said where the choice is, with the way to sign in there.
+  const out = servers.every((s) => s.facts !== undefined && !s.facts.tools.some((t) => t.installed && (t.signedIn !== false || t.key)));
+  const names = joinNames(servers.map((s) => s.name));
+  return (
+    <>
+      <SwitchRow title="Automatic" note="Liner picks. You never switch." words="work goes on while this mac sleeps server" checked={auto.value} onChange={auto.set} back={auto.back} />
+      {!off && (
+        <ChoiceRow
+          title={`When ${os.here} sleeps`}
+          note={
+            out ? (
+              <>
+                No tool is signed in on {names} yet.{" "}
+                <button type="button" className="lc-ways-l l-focus" onClick={() => openBotPlaces()}>
+                  Sign in there
+                </button>
+              </>
+            ) : (
+              "And back here when it wakes."
+            )
+          }
+          words="lid closed sleep go on there wait"
+          value={sleep.value}
+          options={[
+            { value: "go", label: "Go on there" },
+            { value: "wait", label: `Wait for ${os.here}` },
+          ]}
+          onPick={sleep.set}
+          back={sleep.back}
+        />
+      )}
+      {!off && <SwitchRow title={`Ask before code leaves ${os.here}`} note="Once for each project." words="privacy project copied server" checked={ask.value} onChange={ask.set} back={ask.back} />}
+    </>
+  );
+}
+
+/** How a computer paired with a code reaches this Mac: the way in Liner MCP has from the internet. */
+function reachSaid(outside: boolean, reach: McpReach | undefined) {
+  if (!outside) return "It can’t call: Liner MCP is off.";
+  return reach === "tailscale" ? `It calls ${os.here} through Tailscale.` : reach === "cloudflare" ? `It calls ${os.here} through Cloudflare.` : reach === "own" ? `It calls ${os.here} at your own address.` : `Only from ${os.here}: no way in from the internet.`;
+}
 
 /** Said with Forget, the first time and once it's done: what a computer could still have a copy of, and that only you can revoke it. */
 const REVOKE = "Forget stops it fetching them again. If you think that computer was misused, revoke these at each provider too.";
-/** A key used from two places within this long is still news on the row. */
+/** A key used from two places within this long is still news. */
 const TWO_COPIES_MS = 24 * 3600_000;
 
-/**
-  One environment: its name (rename), how it is reached and the Liner Code it runs, what it is or is doing, how it stands
-  as a mark and a word, Update when it runs an older Liner Code than this Mac, and its menu (Rename, Forget). A press on it
-  opens under it what it may use and do. One added over SSH says how it is reached there, and has no bot to answer asks.
-*/
-function ComputerRow({ c, server, lives, onBots, now, endpoints, keys, go, link, working, here, open, onOpen }: { c: Computer; /** The same machine as a server bots live on, and who does. */ server?: BotServer; lives?: string[]; /** Sets it up for bots too, when you have any. */ onBots?: () => void; now: number; endpoints: Endpoint[]; keys: string[]; go: GoKeySource["source"] | null; link?: SshLink; working: number; here: string; open: boolean; onOpen: () => void }) {
-  const state = envState(c, link, working, now);
-  // Paired with a code, the word's tip says since when it sleeps; over SSH, the link's own sentence while it isn't connected.
-  const tip = c.ssh ? state.tip : stateLine(c.seenAt, now);
-  const behind = isBehind(c.facts?.version, here);
+/** One computer's page: how it stands, how it is reached and the Liner Code it runs; then, by what it is for, its sessions, its bots and the keys it may use; and Forget. */
+function MachinePage({ m, stands, lives, hasBots, now, onAdd }: { m: Machine; stands: ReturnType<ReturnType<typeof useMachines>["stands"]>; lives: Dweller[]; hasBots: boolean; now: number; /** Sets it up for its other part too: the same machine, by its SSH target. */ onAdd: (target: string, use: "sessions" | "bots") => void }) {
+  useInsideName(m.name);
+  const { computer: c, server } = m;
+  const here = useEngine((x) => x.version);
+  const outside = useEngine((x) => x.settings.outside === true);
+  const reach = useEngine((x) => x.settings.mcpReach);
+  // Forget, once it is pressed, and when: the row then says what goes and what that computer was given.
+  const [sure, setSure] = useState<number | null>(null);
+  const target = c?.ssh?.target ?? server?.target;
+  const version = c ? c.facts?.version : server?.version;
+  const twice = c?.twoCopiesAt && now - c.twoCopiesAt < TWO_COPIES_MS ? c.twoCopiesAt : 0;
   // The change comes back as a `computers` event with the whole list (engine.ts keeps it), so nothing is held here.
-  const update = (patch: { name?: string; endpoints?: string[]; botAnswers?: boolean; keepKeys?: boolean; access?: Access; opencodeGo?: boolean }) => void rpc("computers.update", { id: c.id, ...patch }).catch(fail);
-  const [naming, setNaming] = useState<string | null>(null);
-  // Escape drops the name; the field's blur as it goes away mustn't save it after all. React runs no blur for a field it
-  // takes away, so the flag can outlive that Escape: Rename clears it as it starts, or the next name would be dropped too.
+  const update: Update = (patch) => c && void rpc("computers.update", { id: c.id, ...patch }).catch(fail);
+  const word = stands.tip ? stands.tip.replace(/\.?$/, ".") : "";
+  return (
+    <>
+      <Section>
+        {twice > 0 && <ActionRow title="Its key was used twice" note={<span className="lc-st-whole" data-tone="warn">From two places at once at {clockAt(twice, now)}. If that wasn’t you, forget it and revoke its keys.</span>} action="Forget…" onAct={() => setSure(performance.now())} />}
+        <FactRow title={stands.word} note={<span className="lc-st-whole">{word || (c ? factsLine(c.facts) : `Your server. It keeps going with ${os.here} closed.`)}</span>} fact={stands.working ? `${stands.working} running` : undefined} />
+        {c && <NameRow name={c.name} onName={(name) => update({ name })} />}
+        {target ? <FactRow title="Reached over SSH" note="A private tunnel. No port is open there." fact={<Mono>ssh {target}</Mono>} /> : <FactRow title="Paired with a code" note={reachSaid(outside, reach)} />}
+        {c && isBehind(version, here) ? <ActionRow title={`Liner Code ${version}`} note={`${os.Here} has ${here}. Run liner update there.`} action="Copy" onAct={() => copy("liner update", `Copied: run liner update on ${c.name}`)} /> : version && <FactRow title="Liner Code" note="What it runs." fact={version} />}
+      </Section>
+
+      {c ? (
+        <Section title="Its sessions">
+          <ChoiceRow<Access> title="Start at" note={`Higher lets it work on while ${os.here} is off.`} words="access level permissions" value={c.access} options={LEVELS.map((l) => ({ value: l.id, label: l.label, hint: l.note }))} onPick={(access) => update({ access })} />
+          {/* A server added over SSH has no bot on it to answer. */}
+          {!c.ssh && <SwitchRow title="Let the bot answer asks" note={c.botAnswers ? "It decides, not you." : "Every ask waits for you here."} checked={c.botAnswers} onChange={(botAnswers) => update({ botAnswers })} />}
+        </Section>
+      ) : (
+        target && (
+          <Section title="Its sessions">
+            <ActionRow title="Let sessions run there" note="Yours can’t yet. Set it up for them too." action="Set up" onAct={() => onAdd(target, "sessions")} />
+          </Section>
+        )
+      )}
+
+      {server ? (
+        <Section title="Its bots">
+          <OpenRow title="Where bots live" note={lives.length ? `${joinNames(lives.map((b) => b.name))}. Update and Forget are there too.` : "None yet. Move one from its page."} value={lives.length || undefined} onOpen={() => openBotPlaces()} />
+        </Section>
+      ) : (
+        target &&
+        hasBots && (
+          <Section title="Its bots">
+            <ActionRow title="Let bots live there" note={`They go on with ${os.here} closed.`} action="Set up" onAct={() => onAdd(target, "bots")} />
+          </Section>
+        )
+      )}
+
+      {c && <MayUse c={c} update={update} />}
+      {c && <Forget c={c} sure={sure} setSure={setSure} />}
+    </>
+  );
+}
+
+type Update = (patch: { name?: string; endpoints?: string[]; botAnswers?: boolean; keepKeys?: boolean; access?: Access; opencodeGo?: boolean }) => void;
+
+/** Its name, changed in place: kept as you leave the field or press Enter, dropped by Escape. */
+function NameRow({ name, onName }: { name: string; onName: (name: string) => void }) {
   const dropped = useRef(false);
-  const rename = () => {
-    if (dropped.current) return void ((dropped.current = false), setNaming(null));
-    const n = naming?.trim();
-    setNaming(null);
-    if (n && n !== c.name) update({ name: n });
+  const keep = (el: HTMLInputElement) => {
+    const n = el.value.trim();
+    if (dropped.current || !n) el.value = name;
+    else if (n !== name) onName(n);
+    dropped.current = false;
   };
-  /*
-    Forget can't be undone (its key stops working and its sessions here go), so it asks first, and says what that computer
-    was given: it may still hold copies of those keys, which only their providers can take back. The toast after says it
-    again and stays long enough to read the list.
-  */
-  const [sure, setSure] = useState(false);
-  const held = [...c.endpoints.map((id) => endpoints.find((e) => e.id === id)?.label ?? id), ...(c.opencodeGo ? ["your OpenCode Go key"] : [])];
+  return (
+    <Row title="Name" note="In lists and menus." words="rename">
+      <input className="lc-input lc-cmp-name" key={name} defaultValue={name} maxLength={60} aria-label={`A name for ${name}`} onBlur={(e) => keep(e.currentTarget)} onKeyDown={(e) => (e.key === "Enter" ? e.currentTarget.blur() : e.key === "Escape" ? (e.preventDefault(), (dropped.current = true), e.currentTarget.blur()) : undefined)} />
+    </Row>
+  );
+}
+
+/** Which of your keys go to it: OpenCode Go's, each API endpoint's, and whether they stay there. */
+function MayUse({ c, update }: { c: Computer; update: Update }) {
+  const endpoints: Endpoint[] = useEngine((x) => x.settings.endpoints) ?? NONE;
+  const keys = useEngine((x) => x.keys);
+  const go = useGoSource(keys);
+  const using = new Set(c.endpoints);
+  const use = (id: string, on: boolean) => update({ endpoints: on ? [...c.endpoints.filter((x) => x !== id), id] : c.endpoints.filter((x) => x !== id) });
+  return (
+    <Section title="Keys it may use">
+      {/* With no key to send, the engine refuses to turn it on: the switch says so before it is pressed. One already on stays switchable, to turn off. */}
+      <SwitchRow title="OpenCode Go" note={c.opencodeGo ? "Your plan’s own key. It can’t be capped." : go === "liner" ? "With the Go key you gave Liner." : go === "opencode" ? `With OpenCode’s sign-in on ${os.here}.` : go === "none" ? "No Go key here yet." : "Looking for a Go key."} checked={c.opencodeGo} disabled={!c.opencodeGo && go !== "liner" && go !== "opencode"} onChange={(opencodeGo) => update({ opencodeGo })} />
+      {go === "none" && <GoKey />}
+      {endpoints.map((e) => {
+        // Responses runs through Codex, which that computer can't run yet: one already on stays switchable, to turn off.
+        const later = e.protocol === "responses";
+        const keyless = !keys.includes(endpointKey(e.id));
+        return <SwitchRow key={e.id} title={e.label} note={`${PROTOCOL[e.protocol]}.${later ? " Not on that computer yet." : keyless ? ` No key on ${os.here}.` : ""}`} checked={using.has(e.id)} disabled={later && !using.has(e.id)} onChange={(on) => use(e.id, on)} />;
+      })}
+      {/* With Go on it works through your plan, so no endpoint is no warning: it is only said that none was given. */}
+      {!endpoints.length && <OpenRow title="No API endpoints yet" note={c.opencodeGo ? "Add one to give it more models." : "It works only through ones you added."} value="Agent tools" onOpen={() => openPlace("tools")} />}
+      <SwitchRow title="Keep keys there" note={<span className="lc-st-whole">{c.keepKeys ? `In a file only its user can read, not encrypted, so it works while ${os.here} is off.` : `In its memory only, fetched from ${os.here} again when it starts.`}</span>} checked={c.keepKeys} onChange={(keepKeys) => update({ keepKeys })} />
+    </Section>
+  );
+}
+
+/*
+  Forget can't be undone (its key stops working and its sessions here go), so it asks first, and says what that computer
+  was given: it may still hold copies of those keys, which only their providers can take back. The toast after says it
+  again and stays long enough to read the list.
+*/
+function Forget({ c, sure, setSure }: { c: Computer; sure: number | null; setSure: (at: number | null) => void }) {
+  const endpoints = useEngine((x) => x.settings.endpoints) ?? NONE;
+  const held = [...c.endpoints.map((id) => endpoints.find((e: Endpoint) => e.id === id)?.label ?? id), ...(c.opencodeGo ? ["your OpenCode Go key"] : [])];
   const heldLine = held.length ? `It was given ${listed(held)}. ${REVOKE}` : "It was given no keys.";
+  // The second click of a double-click lands where Forget it has just come up, and never counts (confirm.ts). It waits as long as the list takes to read.
+  const press = () => confirmPress(sure, performance.now(), undefined, Infinity) === "do" && forget();
   const forget = () =>
     void rpc("computers.forget", { id: c.id })
       .then(() => (toast(`${c.name} is forgotten`, held.length ? { description: `It was given ${listed(held)}. ${REVOKE}`, duration: 12_000 } : { description: "Its key stopped working, and its sessions here are gone." })))
       .catch(fail);
-  const twice = c.twoCopiesAt && now - c.twoCopiesAt < TWO_COPIES_MS ? c.twoCopiesAt : 0;
-  const using = new Set(c.endpoints);
-  const use = (id: string, on: boolean) => update({ endpoints: on ? [...c.endpoints.filter((x) => x !== id), id] : c.endpoints.filter((x) => x !== id) });
+  const box = useRef<HTMLDivElement>(null);
+  // Asked for from the warning at the page's top, the question is brought up.
+  useEffect(() => {
+    if (sure !== null) box.current?.scrollIntoView({ block: "nearest", behavior: calm() ? "auto" : "smooth" });
+  }, [sure]);
   return (
-    <>
-      <div className="lc-st-row lc-env-row" data-open={open || undefined}>
-        {naming !== null ? (
-          <span className="lc-env-main">
-            <span className="lc-st-mark">
-              <I.server size={16} />
-            </span>
-            <span className="lc-st-input lc-mcp-rename">
-              <input autoFocus value={naming} maxLength={60} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setNaming(e.target.value)} onKeyDown={(e) => (e.key === "Enter" ? rename() : e.key === "Escape" ? ((dropped.current = true), setNaming(null)) : undefined)} onBlur={rename} aria-label={`A name for ${c.name}`} />
-            </span>
-          </span>
-        ) : (
-          <button type="button" className="lc-env-main l-focus" aria-expanded={open} title={open ? "Close its settings" : "Open its settings"} onClick={onOpen}>
-            <span className="lc-st-mark">
-              <I.server size={16} />
-            </span>
-            <span className="lc-st-t">
-              <b>{c.name}</b>
-              <small>
-                <span>{reachLine(c)}</span>
-                <span>{[working ? `${plural(working, "session")} working` : factsLine(c.facts), ...(lives?.length ? [joinNames(lives)] : [])].join(" · ")}</span>
-              </small>
-            </span>
-          </button>
-        )}
-        <span className="lc-st-c">
-          <span className="lc-env-state" title={tip}>
-            <StateMark state={state.mark} size={14} />
-            {state.word}
-          </span>
-          {behind && (
-            <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" title={`It runs Liner Code ${c.facts?.version}, and ${os.here} ${here}. Copies the command that updates it from ${os.here}.`} onClick={() => copy("liner update", `Copied: run liner update on ${c.name}`)}>
-              Update
-            </button>
-          )}
-          {/* Rename and Forget sit in its menu, as an app's do in Liner MCP; Forget opens its question under the row. */}
-          <Pop label={`More for ${c.name}`} menu align="end" width={220} triggerClass="lc-ib" triggerAttrs={{ title: "More" }} trigger={<I.more size={16} />}>
-            {(close) => (
-              <>
-                {/* The field takes the keyboard once the menu has given it back to its button. */}
-                <MenuRow title="Rename" icon={<I.edit size={16} />} onPick={() => (close(), window.setTimeout(() => ((dropped.current = false), setNaming(c.name)), 0))} />
-                <MenuRow title="Forget" note="Asks first" icon={<I.trash size={16} />} red onPick={() => (close(), setSure(true))} />
-              </>
-            )}
-          </Pop>
-        </span>
-      </div>
-      <Unfold open={twice > 0 && !sure}>
-        <div className="lc-mcp-fix lc-cmp-note lc-cmp-two" data-tone="warn">
-          <span>Its key was used from two places at once at {clockAt(twice, now)}. If that wasn't you, Forget it and revoke its keys.</span>
-          <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => setSure(true)}>
-            Forget
-          </button>
-        </div>
-      </Unfold>
-      <Unfold open={sure}>
-        <div className="lc-mcp-fix lc-cmp-note" role="alert">
-          <span>
-            <b>Forget {c.name}?</b> Its key stops working and its sessions here go. {heldLine}
-          </span>
-          <span className="lc-mcp-acts">
-            <button type="button" className="lc-btn" data-kind="danger" data-size="sm" onClick={forget}>
+    <div ref={box}>
+      <Section>
+        {sure !== null ? (
+          <Row title={`Forget ${c.name}?`} note={<span className="lc-st-whole" role="alert">Its key stops working and its sessions here go. {heldLine}</span>}>
+            <SmallButton onClick={() => setSure(null)}>Keep it</SmallButton>
+            <SmallButton danger onClick={press}>
               Forget it and its sessions
-            </button>
-            <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => setSure(false)}>
-              Keep it
-            </button>
-          </span>
-        </div>
-      </Unfold>
-      <Unfold open={open}>
-      <RowMore>
-        {server ? (
-          <SubRow title={<Said t={lives?.length ? "Bots live here too" : "Bots can live here too"} n={lives?.length ? `${joinNames(lives)}. They carry on with ${os.here} closed.` : "Move one from its page. None does yet."} />}>
-            <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => openBotPlaces()}>
-              Where bots live
-            </button>
-          </SubRow>
+            </SmallButton>
+          </Row>
         ) : (
-          onBots && (
-            <SubRow title={<Said t="Bots" n={`Set it up once more for them, and they can live here with ${os.here} closed.`} />}>
-              <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={onBots}>
-                Let bots live here
-              </button>
-            </SubRow>
-          )
+          <ActionRow title={`Forget ${c.name}`} note="Its key stops working and its sessions here go." action="Forget…" onAct={() => setSure(performance.now())} />
         )}
-        {c.ssh && (
-          <SubRow title={<Said t="Reached over SSH" n={link?.state === "offline" ? (link.error ?? `${os.Here} can't reach it now.`) : `Through a tunnel ${os.here} keeps open itself. No port is open on that computer.`} />}>
-            <code className="lc-st-code">ssh {c.ssh.target}</code>
-          </SubRow>
-        )}
-        <SubRow
-          title={
-            <Said
-              t={
-                <>
-                  OpenCode Go <span className="lc-cmp-quiet">· your Go plan</span>
-                </>
-              }
-              n={go === "liner" ? "With the Go key you gave Liner Code" : go === "opencode" ? `With the key OpenCode signed in with on ${os.here}` : go === "none" ? "No Go key here yet" : "Looking for a Go key"}
-              n2={c.opencodeGo ? "Your plan's own key; it can't be capped." : undefined}
-            />
-          }
-        >
-          {/* With no key to send, the engine refuses to turn it on: the switch says so before it is pressed. One already on stays switchable, to turn off. */}
-          <NamedSwitch name={`${c.name} may use OpenCode Go`} checked={c.opencodeGo} disabled={!c.opencodeGo && go !== "liner" && go !== "opencode"} onCheckedChange={(opencodeGo) => update({ opencodeGo })} />
-        </SubRow>
-        {go === "none" && <GoKey />}
-        <SubRow title={<Said t="API endpoints it may use" n="Their keys go to it, and no others." />}>{endpoints.length ? `${endpoints.filter((e) => using.has(e.id)).length} of ${endpoints.length}` : null}</SubRow>
-        {endpoints.length ? (
-          <div className="lc-cmp-eps">
-            {endpoints.map((e) => {
-              // Responses runs through Codex, which that computer can't run yet: one already on stays switchable, to turn off.
-              const later = e.protocol === "responses";
-              const keyless = !keys.includes(endpointKey(e.id));
-              return (
-                <SubRow key={e.id} title={<Said t={e.label} n={`${PROTOCOL[e.protocol]}${later ? " · not on that computer yet" : keyless ? ` · no key on ${os.here}` : ""}`} />}>
-                  <NamedSwitch name={`${c.name} may use ${e.label}`} checked={using.has(e.id)} disabled={later && !using.has(e.id)} onCheckedChange={(on) => use(e.id, on)} />
-                </SubRow>
-              );
-            })}
-          </div>
-        ) : (
-          // With Go on it works through your plan, so no endpoint is no warning: it is only said that none was given.
-          <SubRow title={c.opencodeGo ? <Said t="No API endpoints given to it" n="Add one in Agent tools to give it more models." /> : <Said t="No API endpoints yet" n="A computer works only through API endpoints you added, with their keys." />}>
-            <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => openPlace("tools")}>
-              Open Agent tools
-            </button>
-          </SubRow>
-        )}
-        {/* A server added over SSH has no bot on it to answer. */}
-        {!c.ssh && (
-          <SubRow title={<Said t="Let the bot answer asks" n="Off: every ask its agents make waits for you here." />}>
-            <NamedSwitch name={`Let the bot on ${c.name} answer asks`} checked={c.botAnswers} onCheckedChange={(botAnswers) => update({ botAnswers })} />
-          </SubRow>
-        )}
-        <SubRow title={<Said t="Keep keys on that computer" n={`On: kept in a file only its user can read, not encrypted, so it works while ${os.here} is off. Off: held in its memory only, and fetched again from ${os.here} when it starts.`} />}>
-          <NamedSwitch name={`Keep keys on ${c.name}`} checked={c.keepKeys} onCheckedChange={(keepKeys) => update({ keepKeys })} />
-        </SubRow>
-        <SubRow title={<Said t="Its sessions start at" n={`A higher level lets it work on while ${os.here} is off.`} />}>
-          <Choice label={`Where ${c.name}'s sessions start`} value={c.access} options={LEVELS.map((l) => ({ value: l.id, label: l.label, note: l.note }))} onPick={(access) => update({ access })} />
-        </SubRow>
-      </RowMore>
-      </Unfold>
-    </>
+      </Section>
+    </div>
   );
 }
 
@@ -632,30 +508,20 @@ function GoKey() {
     }
   };
   return (
-    <div className="lc-cmp-go">
-      <span className="lc-cmp-go-row">
-        <span className="lc-st-input lc-cmp-go-in">
-          <I.lock size={14} />
-          <input type="password" value={key} onChange={(e) => setKey(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void keep()} placeholder="Paste your OpenCode Go key" spellCheck={false} autoComplete="off" aria-label="Your OpenCode Go key" />
-        </span>
-        <button type="button" className="lc-btn" data-kind="plain" data-size="sm" disabled={!key.trim() || busy} onClick={() => void keep()}>
+    <>
+      <Row title="Go key" note={`Kept in ${os.keyStore()}.`}>
+        <input className="lc-input lc-cmp-key" type="password" value={key} onChange={(e) => setKey(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void keep()} placeholder="Paste your OpenCode Go key" spellCheck={false} autoComplete="off" aria-label="Your OpenCode Go key" />
+        <SmallButton disabled={!key.trim() || busy} onClick={() => void keep()}>
           Save
-        </button>
-      </span>
+        </SmallButton>
+      </Row>
       {readGoKey ? (
-        <small className="lc-cmp-quiet">OpenCode on {os.here} isn't signed in to Go, so there is no key to read.</small>
+        <FactRow title="OpenCode’s sign-in" note={`OpenCode on ${os.here} isn’t signed in to Go.`} />
       ) : asking ? (
-        <small className="lc-cmp-quiet">
-          Liner Code can read the Go key OpenCode saved on {os.here}, and send it only to opencode.ai, to ask what's left, and to a computer you let use Go. It doesn't read that sign-in until you agree.{" "}
-          <button type="button" className="lc-btn" data-kind="ink" data-size="sm" onClick={() => void rpc("settings.save", { readGoKey: true }).catch(fail)}>
-            Read the Go key
-          </button>
-        </small>
+        <ActionRow title="OpenCode’s sign-in" note={<span className="lc-st-whole">Liner Code can read the Go key OpenCode saved on {os.here}, and send it only to opencode.ai, to ask what’s left, and to a computer you let use Go. It doesn’t read that sign-in until you agree.</span>} action="Read the Go key" onAct={() => save({ readGoKey: true })} />
       ) : (
-        <button type="button" className="lc-linkbtn l-focus" onClick={() => setAsking(true)}>
-          Or use OpenCode's sign-in on {os.here}
-        </button>
+        <ActionRow title="OpenCode’s sign-in" note={`Or use the one on ${os.here}.`} action="Use it…" onAct={() => setAsking(true)} />
       )}
-    </div>
+    </>
   );
 }

@@ -68,7 +68,7 @@ export function Knowledge({ bot, inner, know, onKnow }: { bot: Bot; /** How to l
                     {line.text}
                   </span>
                 </span>
-                <Pop label={`What to do with ${f.name}`} width={220} triggerClass="lc-ib" trigger={<I.more size={16} />} align="end">
+                <Pop label={`What to do with ${f.name}`} triggerClass="lc-ib" trigger={<I.more size={16} />} align="end">
                   {(close) => (
                     <MenuList label={f.name}>
                       <Row rove title={theirs ? "Not for customers" : "Answer customers from it"} note={theirs ? "Only you and the bot’s own work" : undefined} icon={theirs ? <I.eyeOff size={16} /> : <I.comment size={16} />} onPick={() => (close(), void rpc("bots.fileFor", { id: bot.id, name: f.name, customers: !theirs }).then(onKnow, fail))} />
@@ -108,7 +108,7 @@ export function Knowledge({ bot, inner, know, onKnow }: { bot: Bot; /** How to l
                 <span className="lc-bs-nm">{a.q}</span>
                 <span className="lc-bs-ln lc-kn-a">{a.a}</span>
               </span>
-              <Pop label={`What to do with: ${a.q}`} width={180} triggerClass="lc-ib" trigger={<I.more size={16} />} align="end">
+              <Pop label={`What to do with: ${a.q}`} triggerClass="lc-ib" trigger={<I.more size={16} />} align="end">
                 {(close) => (
                   <MenuList label="This answer">
                     <Row rove title="Edit" icon={<I.edit size={16} />} onPick={() => (close(), setOpen(a))} />

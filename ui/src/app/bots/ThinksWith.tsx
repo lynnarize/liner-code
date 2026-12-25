@@ -106,7 +106,6 @@ function BackupPick({ id, name, value, onPick }: { id?: string; name: string; va
     <Pop
       label={`Backup: ${label}. Change it`}
       align="end"
-      width={276}
       menu
       triggerClass="lc-mpop"
       trigger={

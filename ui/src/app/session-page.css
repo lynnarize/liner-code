@@ -381,94 +381,39 @@
 }
 
 /* ---------- The context pop-up ---------- */
-.lc-ctxpop {
-  --lc-act: var(--l-ink);
-  --lc-act-ink: var(--lc-paper);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 10px 12px;
-  color: var(--l-ink-2);
-  font-size: var(--lc-t-ui);
-}
-.lc-ctxpop-h {
-  display: flex;
-  align-items: baseline;
-}
-.lc-ctxpop-h > b {
-  color: var(--l-ink);
-  font-size: 14px;
-  font-weight: 500;
-}
-.lc-ctxpop-big {
-  color: var(--l-ink);
-  font-size: 20px;
-  font-weight: 600;
-  line-height: 20px;
-}
-.lc-ctxpop-s {
-  display: flex;
-  gap: 8px;
-  margin-top: -6px;
-  color: var(--l-ink-3);
-  font-size: var(--lc-t-meta);
-  line-height: 16px;
-}
+/* What fills it, a colour a part, and the same colour as a small square before its name under it. */
 .lc-ctxpop-bar {
   display: flex;
-  gap: 1px;
+  gap: 2px;
   height: 6px;
+  margin: 0 9px 8px;
   overflow: hidden;
-  border-radius: var(--lc-r-pill);
-  background: color-mix(in oklab, var(--l-ink) 9%, transparent);
+  border-radius: 3px;
+  background: var(--lc-pop-well);
 }
-.lc-ctxpop-bar > i,
-.lc-ctxpop-r > i {
+.lc-ctxpop-bar > i {
   flex: none;
-  background: var(--l-ink-3);
 }
-.lc-ctxpop :is(i[data-k="talk"], i[data-k="used"]) {
-  background: var(--lc-blue);
-}
-.lc-ctxpop i[data-k="results"] {
-  background: var(--lc-merged);
-}
-.lc-ctxpop i[data-k="project"] {
-  background: var(--l-ok);
-}
-.lc-ctxpop i[data-k="free"] {
-  background: color-mix(in oklab, var(--l-ink) 12%, transparent);
-}
-.lc-ctxpop-r {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 24px;
-}
-.lc-ctxpop-r > i {
+.lc-ctxpop-k {
+  flex: none;
   width: 8px;
   height: 8px;
-  border-radius: 2px;
+  border-radius: 2.5px;
 }
-.lc-ctxpop-r > em {
-  color: var(--l-ink-3);
-  font-style: normal;
+:is(.lc-ctxpop-bar > i, .lc-ctxpop-k):is([data-k="talk"], [data-k="used"]) {
+  background: var(--l-accent);
 }
-.lc-ctxpop-n {
-  margin: 0;
-  color: var(--l-ink-3);
-  font-size: var(--lc-t-meta);
+:is(.lc-ctxpop-bar > i, .lc-ctxpop-k)[data-k="results"] {
+  background: var(--l-ok);
 }
-.lc-ctxpop-auto {
-  padding-top: 10px;
-  background: linear-gradient(var(--lc-hair) 0 0) center top / 100% 0.5px no-repeat;
+:is(.lc-ctxpop-bar > i, .lc-ctxpop-k)[data-k="setup"] {
+  background: var(--lc-progress);
 }
-.lc-ctxpop-act {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: var(--l-ink-3);
-  font-size: var(--lc-t-meta);
+:is(.lc-ctxpop-bar > i, .lc-ctxpop-k)[data-k="project"] {
+  background: var(--lc-merged);
+}
+:is(.lc-ctxpop-bar > i, .lc-ctxpop-k)[data-k="free"] {
+  background: var(--lc-pop-well);
 }
 
 /* ---------- The chat ---------- */

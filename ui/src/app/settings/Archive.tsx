@@ -1,12 +1,12 @@
 /*
-  Settings › About and upkeep › Archive, a page of its own inside that place (the approved board, 2026-12-11): the sessions you put away, to find one, look inside it and bring it
-  back. Its own head (the title, its line, a find field and the project menu), filter chips by how each ended, then two
+  Settings › Maintenance › Archived sessions, a page of its own inside that place: the sessions you put away, to find one, look inside it and bring it
+  back. A find field and the project menu, filter chips by how each ended, then two
   cards side by side: the list, grouped by when each was archived, and a preview of the one picked. A row's box ticks it
   for acting on many (a dark bar at the list's foot); hovering a row trades its age for Bring back. ↑ ↓ move the pick, Space
   ticks it, Enter opens it. The reading of it all is settings/archive-list.ts, so plain Node tests it. Below 640px the
   preview goes under the list.
 */
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { Item, Thread } from "@contracts";
 import { splitModel } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
@@ -31,7 +31,7 @@ const BAR_OUT_MS = 120;
 /** The timelines read for the preview, by session: an archived session doesn't change, so one read stays good while Settings is open. */
 const read = new Map<string, Item[]>();
 
-export function ArchivePlace({ heading, onOpen }: { heading: RefObject<HTMLHeadingElement | null>; onOpen?: (threadId: string) => void }) {
+export function ArchivePlace({ onOpen }: { onOpen?: (threadId: string) => void }) {
   const threads = useEngine((x) => x.threads);
   const projects = useEngine((x) => x.projects);
   const agents = useEngine((x) => x.agents);
@@ -148,18 +148,9 @@ export function ArchivePlace({ heading, onOpen }: { heading: RefObject<HTMLHeadi
     }
   };
 
-  const head = (
-    <div className="lc-ar-what">
-      <h1 ref={heading} tabIndex={-1}>
-        Archive
-      </h1>
-      <p>Sessions you put away. Find one, look inside it, bring it back.</p>
-    </div>
-  );
   if (!all.length)
     return (
       <div className="lc-ar" data-empty>
-        <header className="lc-st-head lc-ar-head">{head}</header>
         <Empty icon={<I.box size={16} />} title="Nothing archived" line={`Archive a session from its row's ··· or the command menu (${os.mod}K) to put it away without deleting it.`} />
       </div>
     );
@@ -172,8 +163,7 @@ export function ArchivePlace({ heading, onOpen }: { heading: RefObject<HTMLHeadi
 
   return (
     <div className="lc-ar">
-      <header className="lc-st-head lc-ar-head">
-        {head}
+      <header className="lc-ar-head">
         <label className="lc-ar-find">
           <I.search size={14} />
           <input
@@ -184,7 +174,7 @@ export function ArchivePlace({ heading, onOpen }: { heading: RefObject<HTMLHeadi
             aria-label="Find in Archive"
           />
         </label>
-        <Pop label="Which project" menu align="end" width={240} triggerClass="lc-ar-proj" trigger={<>{project ? (projects.find((x) => x.id === project)?.name ?? "No project") : "All projects"}<I.chevD size={12} /></>}>
+        <Pop label="Which project" menu align="end" triggerClass="lc-ar-proj" trigger={<>{project ? (projects.find((x) => x.id === project)?.name ?? "No project") : "All projects"}<I.chevD size={12} /></>}>
           {(close) => (
             <>
               <Row title="All projects" on={!project} onPick={() => (close(), setProject(undefined))} />

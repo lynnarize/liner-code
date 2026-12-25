@@ -160,10 +160,10 @@ export function FoundPanel({ leaving, onLeft, scanId, threadId, projectId, findi
         onClose={onClose}
         tools={
           // The view's two filters in one menu, each "Label  Value ›" (rule 8), where two chips stood loose in the body.
-          <Pop label={filtered ? "Narrow the list: some filters on" : "Narrow the list"} menu align="end" width={240} triggerClass={PANE_TOOL} triggerAttrs={{ "aria-pressed": filtered || undefined, title: "Narrow the list" }} trigger={<I.filter size={16} />}>
+          <Pop label={filtered ? "Narrow the list: some filters on" : "Narrow the list"} menu align="end" triggerClass={PANE_TOOL} triggerAttrs={{ "aria-pressed": filtered || undefined, title: "Narrow the list" }} trigger={<I.filter size={16} />}>
             {(close) => (
               <>
-                <SubMenu title="Double-check" value={LOOKS.find((o) => o.value === look)?.label ?? "Any"} label="Double-check">
+                <SubMenu title="Double-check" icon={<I.settle size={16} />} value={LOOKS.find((o) => o.value === look)?.label ?? "Any"} label="Double-check">
                   {(done) => (
                     <>
                       <Row title="Any" on={!look} onPick={() => (done(), close(), setLook(undefined))} />
@@ -171,11 +171,12 @@ export function FoundPanel({ leaving, onLeft, scanId, threadId, projectId, findi
                     </>
                   )}
                 </SubMenu>
-                <SubMenu title="Severity" value={sev ? SEVERITY_LABEL[sev] : "Any"} label="Severity">
+                <SubMenu title="Severity" icon={<I.alert size={16} />} value={sev ? SEVERITY_LABEL[sev] : "Any"} label="Severity">
                   {(done) => (
                     <>
                       <Row title="Any" on={!sev} onPick={() => (done(), close(), setSev(undefined))} />
-                      {SEVERITIES.map((s) => <Row key={s} title={SEVERITY_LABEL[s]} on={s === sev} onPick={() => (done(), close(), setSev(s))} />)}
+                      <Sep />
+                      {SEVERITIES.map((s) => <Row key={s} title={SEVERITY_LABEL[s]} icon={<SevSquare severity={s} />} on={s === sev} onPick={() => (done(), close(), setSev(s))} />)}
                     </>
                   )}
                 </SubMenu>
@@ -203,7 +204,7 @@ export function FoundPanel({ leaving, onLeft, scanId, threadId, projectId, findi
           label="Problems"
           note={
             // Open, Fixed or Not a problem: one picker with its count, where a segmented control stood in the body.
-            <Pop label={`Showing: ${STATES.find((t) => t.value === tab)!.label}. Show others`} menu align="end" width={200} triggerClass={PANE_PICK} trigger={<>{STATES.find((t) => t.value === tab)!.label} {count(tab)}<I.chevD size={12} /></>}>
+            <Pop label={`Showing: ${STATES.find((t) => t.value === tab)!.label}. Show others`} menu align="end" triggerClass={PANE_PICK} trigger={<>{STATES.find((t) => t.value === tab)!.label} {count(tab)}<I.chevD size={12} /></>}>
               {(close) => STATES.map((t) => <Row key={t.value} title={t.label} end={String(count(t.value))} on={t.value === tab} onPick={() => (close(), setTab(t.value))} />)}
             </Pop>
           }

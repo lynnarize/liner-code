@@ -25,7 +25,7 @@ import { setFace } from "./face";
 import { agentOf } from "./model";
 import { updateLook, useLook } from "./look";
 import { SurfaceNote, useCwd, useKeptDock } from "./Surfaces";
-import { copyText, MenuFoot, PanelHead, Pop, Row, saidCopied, Sep, SubMenu, usePresence } from "./ui";
+import { copyText, PanelHead, Pop, Row, saidCopied, Sep, SubMenu, usePresence } from "./ui";
 import { MOTION } from "./motion.ts";
 import { Over, PANE_PICK, PANE_TOOL, PaneButton, PaneFoot, PaneHead, PaneTool } from "./Pane";
 import * as os from "./os";
@@ -158,7 +158,7 @@ export function openInLinerDesign(thread: Thread, d: { design: string; title: st
 /** Designs open beside the chat or in it; a design's own menu changes it for all of them. */
 function switchWhere(to: "panel" | "chat") {
   updateLook({ designs: to });
-  toast(to === "chat" ? "Designs now show in the chat" : "Designs now open beside the chat", { description: "Settings › Appearance › Designs and pages", duration: 3000 });
+  toast(to === "chat" ? "Designs now show in the chat" : "Designs now open beside the chat", { description: "Settings › Appearance › Layout", duration: 3000 });
 }
 
 const ago = (at: number) => {
@@ -247,7 +247,7 @@ function DesignStart({ thread }: { thread: Thread }) {
         <div className="lc-dz-start">
           {/* Where it lives, picked as Design Home picks it: one chip with a menu, beside what it's drawn for. */}
           {inProject && (
-            <Pop label={`Where the design lives: ${here ? inProject.name : "on its own"}. Change it`} width={260} triggerClass="lc-pb" trigger={<><I.folder size={14} /><span className="lc-strip-cap">{here ? inProject.name : "On its own"}</span><I.chevD size={12} /></>} menu>
+            <Pop label={`Where the design lives: ${here ? inProject.name : "on its own"}. Change it`} triggerClass="lc-pb" trigger={<><I.folder size={14} /><span className="lc-strip-cap">{here ? inProject.name : "On its own"}</span><I.chevD size={12} /></>} menu>
               {(close) => (
                 <>
                   <Row title={inProject.name} note="Beside its code, ready to build" on={here} onPick={() => (close(), setHere(true))} />
@@ -256,7 +256,7 @@ function DesignStart({ thread }: { thread: Thread }) {
               )}
             </Pop>
           )}
-          <Pop label={`What it's drawn for: ${START_SIZES.find((x) => x.id === size)?.label}. Change it`} width={220} triggerClass="lc-pb" trigger={<><I.monitor size={14} /><span className="lc-strip-cap">{START_SIZES.find((x) => x.id === size)?.label}</span><I.chevD size={12} /></>} menu>
+          <Pop label={`What it's drawn for: ${START_SIZES.find((x) => x.id === size)?.label}. Change it`} triggerClass="lc-pb" trigger={<><I.monitor size={14} /><span className="lc-strip-cap">{START_SIZES.find((x) => x.id === size)?.label}</span><I.chevD size={12} /></>} menu>
             {(close) => START_SIZES.map((x) => <Row key={x.id} title={x.label} on={x.id === size} onPick={() => (close(), setSize(x.id))} />)}
           </Pop>
           <PaneButton ink icon={<I.plus size={14} />} disabled={making} onClick={() => void start()}>
@@ -536,7 +536,7 @@ function OlderDesigns({ thread, items, agentName, visible, canvas }: { thread: T
       <PaneHead
         shows={
           <>
-            <Pop label="Designs in this session" menu width={300} triggerClass={PANE_PICK} trigger={<><span className="lc-dz-pname">{latest.title}</span><I.chevD size={12} /></>}>
+            <Pop label="Designs in this session" menu triggerClass={PANE_PICK} trigger={<><span className="lc-dz-pname">{latest.title}</span><I.chevD size={12} /></>}>
               {(close) => (
                 <div className="lc-dz-menu">
                   {canvas && (
@@ -563,7 +563,6 @@ function OlderDesigns({ thread, items, agentName, visible, canvas }: { thread: T
             <Pop
               label="Versions"
               menu
-              width={300}
               triggerClass={PANE_PICK}
               trigger={
                 <>
@@ -575,7 +574,6 @@ function OlderDesigns({ thread, items, agentName, visible, canvas }: { thread: T
             >
               {(close) => (
                 <div className="lc-dz-menu">
-                  <PanelHead>Versions</PanelHead>
                   <Row title="Live" note={`${latest.path}, as it is now`} end="Now" on={version === "live"} onPick={() => (setVersion("live"), close())} />
                   {[...d.versions].reverse().map((v) => (
                     <Row
@@ -609,7 +607,7 @@ function OlderDesigns({ thread, items, agentName, visible, canvas }: { thread: T
             )}
             <PaneTool label={view === "code" ? "Show the design" : "Show its code"} icon={<I.code size={16} />} pressed={view === "code"} onClick={() => setView((v) => (v === "code" ? "design" : "code"))} />
             {/* The rest under one ···: what to do with it as rows, then how it's drawn, each a choice that opens to the side. */}
-            <Pop label="More for the design" menu align="end" width={260} triggerClass={PANE_TOOL} triggerAttrs={{ title: "More" }} trigger={<I.more size={16} />}>
+            <Pop label="More for the design" menu align="end" triggerClass={PANE_TOOL} triggerAttrs={{ title: "More" }} trigger={<I.more size={16} />}>
               {(close) => (
                 <>
                   <Row title="Open in your browser" icon={<I.external size={14} />} disabled={!base} onPick={() => (base && bridge.openExternal(served(base, latest.path)), close())} />
@@ -617,23 +615,19 @@ function OlderDesigns({ thread, items, agentName, visible, canvas }: { thread: T
                   <Row title={`Show in ${os.fileManager}`} icon={<I.folder size={14} />} disabled={!cwd} onPick={() => (bridge.reveal(`${cwd}/${latest.path}`), close())} />
                   <Sep />
                   {view === "design" && (
-                    <SubMenu title="Drawn at" icon={<I.monitor size={14} />} value={sizeLabel} label="The size it's drawn at" width={200}>
+                    <SubMenu title="Drawn at" icon={<I.monitor size={14} />} value={sizeLabel} label="The size it's drawn at">
                       {() => SIZES.map((x) => <Row key={x.id} title={x.label} end={`${FRAME[x.id].width} × ${FRAME[x.id].height}`} on={x.id === size} onPick={() => (setSizes((s) => ({ ...s, [latest.design]: x.id })), setZoom(null), close())} />)}
                     </SubMenu>
                   )}
-                  <SubMenu title="Theme" icon={<I.contrast size={14} />} value={schemeLabel} label="The design's theme" width={200}>
-                    {() => (
-                      <>
-                        {(["system", "light", "dark"] as const).map((x) => (
-                          <Row key={x} title={x === "system" ? "As the app" : x === "light" ? "Light" : "Dark"} on={x === scheme} onPick={() => (setScheme(x), close())} />
-                        ))}
-                        <MenuFoot>Its prefers-color-scheme follows this, for designs that draw both.</MenuFoot>
-                      </>
-                    )}
+                  <SubMenu title="Theme" icon={<I.contrast size={14} />} value={schemeLabel} label="The design's theme">
+                    {() =>
+                      (["system", "light", "dark"] as const).map((x) => (
+                        <Row key={x} title={x === "system" ? "As the app" : x === "light" ? "Light" : "Dark"} note="Its prefers-color-scheme follows this, for designs that draw both." on={x === scheme} onPick={() => (setScheme(x), close())} />
+                      ))
+                    }
                   </SubMenu>
                   <Sep />
-                  <Row title={where === "chat" ? "Show designs beside the chat" : "Show designs in the chat"} icon={where === "chat" ? <I.panel size={14} /> : <I.notes size={14} />} onPick={() => (switchWhere(where === "chat" ? "panel" : "chat"), close())} />
-                  <MenuFoot>Where designs open by default is in Settings › Appearance.</MenuFoot>
+                  <Row title={where === "chat" ? "Show beside the chat" : "Show in the chat"} note="Where designs open by default is in Settings › Appearance." icon={where === "chat" ? <I.panel size={14} /> : <I.notes size={14} />} onPick={() => (switchWhere(where === "chat" ? "panel" : "chat"), close())} />
                 </>
               )}
             </Pop>

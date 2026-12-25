@@ -33,7 +33,7 @@ test("A field looked up and then compared, cut or sent is found, and so is a sho
   assert.ok(has("ui/src/app/settings/Maintenance.tsx", "what !== name"), "a field looked up, compared with another value");
   assert.ok(has("ui/src/app/Home.tsx", "project.name !== NO_PROJECT_SAID"), "a constant's shown words, compared with a name the engine keeps");
   assert.ok(has("ui/src/app/addon-ideas.ts", /^Make a panel beside my sessions/), "a piece shown and sent");
-  assert.ok(has("ui/src/app/side-folders.ts", "Finished"), "a compared word that is shown elsewhere");
+  assert.ok(has("contracts/src/doing.ts", "Write"), "a compared word that is shown elsewhere");
 });
 
 test("What the build knows of the source is of the source as it is now.", () => {

@@ -1,18 +1,17 @@
 /*
-  Liner Design's list beside the rail (Sidebar.tsx) since the redraw of 2026-12-13 (the owner's "build it as shown"): its recent
-  designs, one a row, under the New design card. Every design is in Design's own Library (DesignHome.tsx, Library.tsx), which
-  "Every design" in the heading's menu and "All N designs" at the list's end open, and which this file also
+  Liner Design's list beside the rail (Sidebar.tsx): its recent designs under New design, drawn with Code's own parts since
+  2026-12-25 (SideCards.tsx LineRow and FolderLabel), so the lists read as one. Every design is in Design's own Library
+  (DesignHome.tsx, Library.tsx), with its picture and its facts, which "Every design" in the heading's menu and "All N designs" at
+  the list's end open, and which this file also
   feeds: the list from design.all, a design's facts, its picture and its menu are read here once for both.
 
   "Recent ⌄" over the list opens what it shows (the recent designs, every design in the Library) and the filter, the only
-  way to find a design by its name in the sidebar; ··· holds the sort and a new design in a folder. A design is a row 54
-  high on two lines, as a session is in Code: a picture of its first frame (60 × 40) at the left, its name on line one with
-  the moving mark at its end while its session works, its facts on line two ("10 frames · 2 ahead", "5 pictures") or, while
-  its session waits on you, what it asks; the model's mark at the row's end, where its ··· shows while you point at it. The
-  open design is the current row, the flat tint Code's open row has. The list shows as many of the most recent as fit
-  (eight at most), then "All N designs", which opens the Library scrolled to its list. A design whose session you settled
-  leaves Recent (unless it is open) and is a filter of the Library's. Folders are gone from here: where a design lives is
-  said in the Library's facts and filters.
+  way to find a design by its name in the sidebar; ··· holds Group by, Sort by and a new design in a folder. By folder (the default) the
+  designs stand under their project's folder, those on their own under one of theirs, two lines each: the name and when it last
+  changed, then what its session does or wants of you, else which computer it is on, and the logo of the model that draws it. With
+  no folders a row has three, its project first. Its facts ("10 frames · 2 ahead") are in its tooltip. The list shows as many of the
+  most recent as fit (eight at most), then "All N designs", which opens the Library scrolled to its list. A design whose session you
+  settled leaves Recent (unless it is open) and is a filter of the Library's.
 
   A design's ··· and right-click open its menu (open, rename and F2, Show in Finder, Build in a project, settle, stop, remove
   or delete), the same in the Library (useDesignMenu). Its tab opens with it; the tabs themselves are the top row's title
@@ -35,16 +34,19 @@ import { bridge } from "../bridge";
 import { getState, onStream, rpc, subscribe as subscribeEngine, useEngine } from "../engine";
 import { currentTab, getTabs, HOME_TAB, lastDesignTab, moveTab, openTab, showTab, tabKey, useTabs } from "../face";
 import { useGlide } from "../glide";
-import { I, ModelMark, N } from "../icons";
+import { I, MARK_WORD, ModelMark, N } from "../icons";
 import { Late } from "../Late";
 import { codeProjects, markOf, plural, threadModel } from "../model";
 import * as os from "../os";
 import { PaneField } from "../Pane";
-import { ProjectChooser } from "../Projects";
-import { rowWords, SideMark, useWindowFocused } from "../SideList";
+import { ProjectQuickPick } from "../Projects";
+import { AllowedHere } from "../Allowed";
+import { projectTint } from "../project-tint";
+import { FolderLabel, LineRow, ProjectTile } from "../SideCards";
+import { listArrows, MakerMark, rowWords, SideMark, SideSign, useWindowFocused } from "../SideList";
 import { asksYou, bucketOf, markLabelOf, markStateOf, worksNow, needsYou } from "../session-state";
-import { liveNow, QUIET_MARKS } from "../side-folders.ts";
-import { ConfirmRow, ContextMenu, PanelHead, Pop, Row, Sep, SubMenu } from "../ui";
+import { foldedMark, hereIs, liveNow, QUIET_MARKS, rowAgo, rowLine, type RowLine } from "../side-folders.ts";
+import { ConfirmRow, ContextMenu, Pop, Row, Sep, SubMenu } from "../ui";
 import { Empty } from "../system";
 import type { Box } from "../menu-place";
 import { useChecks, useChecksOn, toFix } from "./checks";
@@ -183,8 +185,6 @@ function openCode(c: CodeDesignInfo) {
 
 /** A row's picture's width (drawer.css .ld-dr-th, 60 by 40): the page fitted to its width and cut at its foot. */
 const TW = 60;
-/** Rows in view hold a live iframe, these many at most; the rest are a flat tile. */
-const MAX_THUMBS = 12;
 /** Library cards in view whose cover holds its pages (up to three iframes each), these many at most. */
 export const MAX_COVERS = 12;
 /** Reads at once, so a long list scrolled into view asks the engine a few at a time. */
@@ -454,8 +454,6 @@ export function RenameField({ title, onDone }: { title: string; onDone: (title: 
 }
 
 type Menu = { project: Project; file: DesignFileInfo; x: number; y: number; under?: Box; row?: Box };
-/** Its ··· opens the design's menu here, its right edge under the button's, as a session row's does (Sidebar.tsx). */
-const FILE_MENU_W = 260;
 /** Where a design's files are: a design on its own is its own folder, one in a project is under .liner/designs. */
 const folderOf = (p: Project, f: DesignFileInfo) => (p.kind === "design" ? p.path : `${p.path.replace(/\/+$/, "")}/.liner/designs/${f.id}`);
 
@@ -487,13 +485,10 @@ export function useDesignMenu(sessions: Map<string, Thread>) {
   const mk = m ? tabKey({ projectId: m.project.id, file: m.file.id }) : "";
   const open = openDesign;
   const node = (
-      <ContextMenu at={m ? { x: m.x, y: m.y, under: m.under, row: m.row } : null} label={m ? `${m.file.title}: what to do with it` : "Design"} onClose={() => (setMenu(null), setChoose(false))} width={choose ? 400 : FILE_MENU_W}>
+      <ContextMenu at={m ? { x: m.x, y: m.y, under: m.under, row: m.row } : null} label={m ? `${m.file.title}: what to do with it` : "Design"} onClose={() => (setMenu(null), setChoose(false))}>
         {(close) =>
           m && choose ? (
-            <ProjectChooser
-              onPick={(p) => (close(), void buildIn({ projectId: m.project.id, file: m.file.id, title: m.file.title }, { projectId: p.id }).then(relist, fail))}
-              extra={<Row title="Another folder" note="One that isn't a project yet" icon={<I.plus size={16} />} onPick={() => (close(), void bridge.pickFolder().then((path) => (path ? buildIn({ projectId: m.project.id, file: m.file.id, title: m.file.title }, { path }).then(relist) : undefined)).catch(fail))} />}
-            />
+            <ProjectQuickPick close={close} onPick={(p) => (close(), void buildIn({ projectId: m.project.id, file: m.file.id, title: m.file.title }, { projectId: p.id }).then(relist, fail))} />
           ) : m && (
             <>
               <Row title="Open" icon={<D.frame size={16} />} onPick={() => (close(), open(m.project, m.file))} />
@@ -510,6 +505,7 @@ export function useDesignMenu(sessions: Map<string, Thread>) {
                   />
                 </>
               )}
+              {sessions.has(mk) && <AllowedHere key={mk} thread={sessions.get(mk)!} close={close} />}
               <Sep />
               {/* While its session draws, the same stop as the message box's, in red (a session's row menu in Code has it too). */}
               {(() => {
@@ -572,7 +568,7 @@ export function useDesignMenu(sessions: Map<string, Thread>) {
 }
 
 /**
-  A design on two lines, in the sidebar's Recent and the Library's list: its picture at the left, its name and the moving
+  A design on two lines in the Library's list: its picture at the left, its name and the moving
   mark while it works, its facts (or what its session asks you), the model's mark at the end, where its ··· shows while you
   point at the row. `live`: its picture holds a page now; `inView`: its build facts may be read.
 */
@@ -656,15 +652,89 @@ function CodeRow({ e, c, live, watch }: { e: Entry; c: CodeDesignInfo; live: boo
 
 /* ---------- The sidebar ---------- */
 
-/** A row's height (drawer.css .ld-dr-row), for how many fit. */
-const ROW_H = 54;
+/** The heights of a row under its folder and of one with none, and of a folder's label with the space over the next (app.css), for how many fit. */
+const ROW_H = 52;
+const FLAT_H = 78;
+const FOLDER_H = 32;
+const FOLDER_GAP = 10;
 /** The most rows Recent shows, however tall the window. */
 const MOST = 8;
 /** And the fewest, in a short window (the list scrolls then). */
 const FEWEST = 3;
 
+type GroupBy = "folder" | "none";
+const GROUP_WORD: Record<GroupBy, string> = { folder: "Folder", none: "No folders" };
+const isGroupBy = (v: unknown): v is GroupBy => v === "folder" || v === "none";
+const isIds = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
+const folderName = (e: Entry) => (e.folder === OWN ? "On their own" : e.project.name);
+
 /**
-  Liner Design's list. `shown`: it is on screen; hidden, no picture holds an iframe and none is read. `away`: another face's page,
+  A design in the sidebar, drawn as Code draws a session (Sidebar.tsx SessionRow): its name and when it last changed, then what its
+  session does or wants of you, else the computer it is on. `flat`: no folder over it names its project, so its row does. One a Code
+  session drew says so, as opening it brings it in, and it has no menu until then.
+*/
+function SideDesign({ e, flat, current, inView, looking, fix, menu, now }: { e: Entry; flat: boolean; current: boolean; inView: boolean; looking: boolean; fix: number; menu: ReturnType<typeof useDesignMenu>; now: number }) {
+  const { project, f, k, s } = e;
+  const build = useBuild(project.path, f, inView && e.folder !== OWN && !e.code);
+  const model = useEngine((x) => (s ? threadModel(s, x.agents, x.providers) : undefined));
+  const busy = s ? worksNow(s) : false;
+  const mark = s ? markStateOf(s, { busy, looking }) : "done";
+  const here = useEngine((x) => hereIs(x, window.__LINER__?.machine).name);
+  const onServer = useEngine((x) => hereIs(x).onServer);
+  // A session that was opened and never asked anything says nothing of the design, which may be full of frames.
+  const line: RowLine = f.unreadable ? { sign: "problem", text: "Can't be read", tone: "danger" } : s && (s.turns > 0 || busy) ? rowLine(s, rowWords(s, { busy, seenQ: mark === "seen", now }), { busy, mark, here, onServer }) : { sign: onServer ? "there" : "here", text: here };
+  const renaming = menu.renaming === k;
+  const open = () => !renaming && openEntry(e);
+  const facts = `${factsOf(e, build)}${fix > 0 ? ` · ${fix} to fix` : ""}`;
+  return (
+    <LineRow
+      className="lc-sb-row"
+      data-dr={k}
+      data-code={e.code ? "" : undefined}
+      data-row={e.code ? undefined : (s?.id ?? k)}
+      data-design-tab={e.code ? undefined : k}
+      aria-current={current ? "page" : undefined}
+      onContextMenu={(ev) => (ev.preventDefault(), !e.code && menu.menuAt(project, f, ev.clientX, ev.clientY))}
+      current={current}
+      project={flat ? { name: folderName(e), mark: <ProjectTile id={e.folder} name={folderName(e)} />, tint: projectTint(e.folder) } : undefined}
+      title={renaming ? <RenameField title={f.title} onDone={(t) => void menu.rename(project, f, t)} /> : <span title={e.code ? `${f.title}, drawn in a Code session: open it here` : `${f.title}: ${facts}`}>{f.title}</span>}
+      ago={rowAgo(f.updated, now)}
+      words={e.code ? "From Code" : line.text}
+      tone={line.tone}
+      // One moving mark a session: the open design's holds still (the live line over its box moves).
+      sign={e.code ? <span className="lc-sign" aria-hidden><I.code size={14} /></span> : <SideSign state={line.sign} label={s && line.sign === mark ? markLabelOf(s, mark) : undefined} size={14} still={current} />}
+      by={model ? <MakerMark model={model} /> : undefined}
+      acts={
+        renaming || e.code ? undefined : (
+          <button
+            type="button"
+            className="lc-sb-a l-focus"
+            aria-label={`Open, rename, show in ${os.fileManager} and more for ${f.title}`}
+            title={`Open, rename, show in ${os.fileManager} and more`}
+            aria-haspopup="menu"
+            aria-expanded={menu.openKey === k}
+            data-open={menu.openKey === k || undefined}
+            onClick={(ev) => menu.fromButton(project, f, ev, ".lc-sb-ln")}
+          >
+            <I.more size={16} />
+          </button>
+        )
+      }
+      pick={{
+        role: "button",
+        tabIndex: 0,
+        className: "lc-sb-pick l-focus",
+        onClick: open,
+        onDoubleClick: () => !e.code && menu.setRenaming(k),
+        // F2 renames, as a session's row in Code's sidebar does.
+        onKeyDown: (ev) => ev.target === ev.currentTarget && (ev.key === "F2" && !e.code ? (ev.preventDefault(), menu.setRenaming(k)) : (ev.key === "Enter" || ev.key === " ") && (ev.preventDefault(), open())),
+      }}
+    />
+  );
+}
+
+/**
+  Liner Design's list. `shown`: it is on screen; hidden, no design's facts are read for it. `away`: another face's page,
   or a page of the app's, is on the sheet while this list is open, so no design is lit as the open one.
 */
 export function DesignDrawer({ shown, away = false }: { shown: boolean; away?: boolean }) {
@@ -673,6 +743,9 @@ export function DesignDrawer({ shown, away = false }: { shown: boolean; away?: b
   const { at: tabAt } = useTabs();
   const at = away ? HOME_TAB : tabAt;
   const [sort, setSort] = useKept<Sort>("ld:sb-sort", "changed", isSort);
+  const [groupBy, setGroupBy] = useKept<GroupBy>("ld:sb-group", "folder", isGroupBy);
+  // The folders you folded; any other is open.
+  const [shut, setShut] = useKept<string[]>("ld:sb-shut", [], isIds);
   const [q, setQ] = useState("");
   const [filtering, setFiltering] = useState(false);
   const menu = useDesignMenu(sessions);
@@ -688,40 +761,59 @@ export function DesignDrawer({ shown, away = false }: { shown: boolean; away?: b
   const active = entries.filter((e) => !e.settled || e.k === at).sort(bySort(sort));
   const found = active.filter(match);
 
-  // As many rows as fit the list's height, eight at most: measured, so the list never needs to scroll in a usual window.
+  // As many rows as fit the list's height, their folders counted, eight at most: measured, so the list never needs to scroll in a usual window.
   const box = useRef<HTMLDivElement>(null);
-  const [fit, setFit] = useState(MOST);
+  const [high, setHigh] = useState(10_000);
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    const look = () => setFit(Math.max(FEWEST, Math.min(MOST, Math.floor((el.clientHeight - 30) / ROW_H))));
+    const look = () => setHigh(el.clientHeight);
     look();
     const ro = new ResizeObserver(look);
     ro.observe(el);
     return () => ro.disconnect();
   }, [list === null]);
+  const byFolder = groupBy === "folder";
+  let fit = 0;
+  // 28 is All N designs, at the end.
+  for (let left = high - 28, seen = new Set<string>(); fit < Math.min(MOST, found.length); fit++) {
+    const { folder } = found[fit];
+    left -= !byFolder ? FLAT_H : (seen.has(folder) ? 0 : FOLDER_H + (seen.size ? FOLDER_GAP : 0)) + (shut.includes(folder) ? 0 : ROW_H);
+    if (left < 0 && fit >= FEWEST) break;
+    seen.add(folder);
+  }
   let rows = found.slice(0, fit);
   // The open design is always one of them: past the cut, it takes the last place.
   const openOne = found.find((e) => e.k === at);
   if (openOne && !rows.includes(openOne)) rows = [...rows.slice(0, fit - 1), openOne];
+  /** Entries under their folders, the folder of the first entry first. */
+  const inFolders = (es: Entry[]) => [...new Set(es.map((e) => e.folder))].map((id) => ({ id, entries: es.filter((e) => e.folder === id) }));
   // A design that changes goes to the top, and one deleted or settled leaves: the rows under it glide to their new places.
   const recent = useRef<HTMLElement>(null);
+  /** A folder was just pressed, and the next draw is its answer (Sidebar.tsx's folders move the same way). */
+  const folding = useRef(false);
   useGlide(
     () => recent.current,
-    () => ({ pick: ".ld-dr-row, .ld-dr-all", key: (el) => el.dataset.dr ?? "all", view: `${sort}|${q}`, scroller: box.current, went: {} }),
-    [rows.map((e) => e.k).join("|"), sort, q],
+    () => ({
+      pick: ".lc-sb-row, .lc-sb-fd-h, .lc-sb-more",
+      key: (el) => el.dataset.dr ?? (el.classList.contains("lc-sb-fd-h") ? `fd:${el.parentElement?.dataset.fd}` : "all"),
+      view: `${sort}|${groupBy}|${q}`,
+      scroller: box.current,
+      came: folding.current ? { most: Infinity, wait: 120 } : {},
+      went: folding.current ? { most: Infinity, alone: true } : {},
+    }),
+    [rows.map((e) => e.k).join("|"), sort, groupBy, shut.join("|"), q],
   );
+  useLayoutEffect(() => void (folding.current = false), [shut]);
   const designs = entries.filter((e) => !e.code).length;
-  // Every row is in view (the list is cut to fit); only while the sidebar shows, and at most MAX_THUMBS, do they hold a page.
-  const liveThumbs = new Set(shown ? rows.slice(0, MAX_THUMBS).map((e) => e.k) : []);
-
   // The order the list puts every design in, for ⌃Tab to walk the open ones as they stand here (Tabs.tsx).
-  const listOrder = active.map((e) => e.k).join("\n");
+  const listOrder = (byFolder ? inFolders(active).flatMap((x) => x.entries) : active).map((e) => e.k).join("\n");
   useEffect(() => setListOrder(listOrder ? listOrder.split("\n") : []), [listOrder]);
 
   const projectsHere = codeProjects(projects);
   // The one empty state at the sidebar's left, as Code's lists draw theirs (Sidebar.tsx `none`).
   const none = <Empty className="lc-sb-none" align="left" icon={<I.design size={16} />} title="No designs yet" line="Say what to draw in the Library: New design above opens it." />;
+  const row = (e: Entry) => <SideDesign key={e.k} e={e} flat={!byFolder} current={e.k === at} inView={shown} looking={focused && e.k === at} fix={e.k === at && checksOn && checksFile === e.f.id ? toFixNow : 0} menu={menu} now={now} />;
   const body =
     list === null ? (
       failed ? (
@@ -741,12 +833,32 @@ export function DesignDrawer({ shown, away = false }: { shown: boolean; away?: b
       <p className="ld-dr-none">{q ? "No design has that in its name." : "Every design is settled. The Library has them."}</p>
     ) : (
       <section ref={recent} className="ld-dr-rows" aria-label="Recent designs">
-        {rows.map((e) => (
-          <DesignRow key={e.k} e={e} current={e.k === at} live={liveThumbs.has(e.k)} inView={shown} looking={focused && e.k === at} fix={e.k === at && checksOn && checksFile === e.f.id ? toFixNow : 0} menu={menu} now={now} />
-        ))}
+        {!byFolder && rows.map(row)}
+        {byFolder &&
+          inFolders(rows).map(({ id, entries: es }) => {
+            const open = !shut.includes(id);
+            const waits = foldedMark(es.flatMap((e) => (e.s ? [e.s] : [])), (t) => focused && es.some((e) => e.s === t && e.k === at));
+            const name = folderName(es[0]);
+            return (
+              <FolderLabel
+                key={id}
+                data-fd={id}
+                name={name}
+                what="designs"
+                label={`${name}, ${plural(es.length, "design")}${waits ? `, ${MARK_WORD[waits.state].toLowerCase()}` : ""}`}
+                tile={<ProjectTile id={id} name={name} open={open} />}
+                tint={projectTint(id)}
+                mark={waits ? <SideSign state={waits.state} /> : undefined}
+                open={open}
+                onToggle={() => ((folding.current = true), setShut(open ? [...shut, id] : shut.filter((x) => x !== id)))}
+              >
+                {es.map(row)}
+              </FolderLabel>
+            );
+          })}
         {/* Every design is a press away: the Library, scrolled to its list. */}
         {(designs > rows.length || q) && (
-          <button type="button" className="ld-dr-all l-focus" onClick={() => openLibrary("list")}>
+          <button type="button" className="lc-sb-more lc-sb-stop l-focus" onClick={() => openLibrary("list")} onKeyDown={listArrows}>
             {designs === 1 ? "The design in the Library" : `All ${designs} designs`}
           </button>
         )}
@@ -761,7 +873,6 @@ export function DesignDrawer({ shown, away = false }: { shown: boolean; away?: b
           label="Recent: what the list shows, and the filter"
           menu
           align="start"
-          width={220}
           triggerClass="lc-sb-vw"
           triggerAttrs={{ title: "What the list shows" }}
           trigger={
@@ -782,15 +893,23 @@ export function DesignDrawer({ shown, away = false }: { shown: boolean; away?: b
           )}
         </Pop>
         <span className="lc-grow" />
-        <Pop label="Sort, and a new design in a folder" menu align="end" width={228} triggerClass="lc-ib lc-sb-lopt" triggerAttrs={{ title: "Sort, and a new design in a folder" }} trigger={<N.more size={16} />}>
+        <Pop label="Group, sort, and a new design in a folder" menu align="end" triggerClass="lc-ib lc-sb-lopt" triggerAttrs={{ title: "Group, sort, and a new design in a folder" }} trigger={<N.more size={16} />}>
           {(close) => (
             <div className="lc-sb-menu lc-sl-menu">
-              <PanelHead>Sort by</PanelHead>
-              <Row title="Last changed" keepIcon on={sort === "changed"} onPick={() => (close(), setSort("changed"))} />
-              <Row title="Name" keepIcon on={sort === "name"} onPick={() => (close(), setSort("name"))} />
+              <SubMenu title="Group by" value={GROUP_WORD[groupBy]} label="Group by">
+                {() => (["folder", "none"] as const).map((g) => <Row key={g} title={GROUP_WORD[g]} on={groupBy === g} onPick={() => setGroupBy(g)} />)}
+              </SubMenu>
+              <SubMenu title="Sort by" value={sort === "changed" ? "Last changed" : "Name"} label="Sort by">
+                {() => (
+                  <>
+                    <Row title="Last changed" on={sort === "changed"} onPick={() => setSort("changed")} />
+                    <Row title="Name" on={sort === "name"} onPick={() => setSort("name")} />
+                  </>
+                )}
+              </SubMenu>
               <Sep />
               {/* One New design control in the list (the row in the field, under ⌘N); where else to start one lives here, as Code's ··· holds its folder actions. */}
-              <SubMenu title="New design in a folder" icon={<I.plus size={16} />} label="New design in a folder" width={260}>
+              <SubMenu title="New design in a folder" icon={<I.plus size={16} />} label="New design in a folder">
                 {() => (
                   <>
                     <Row title="On its own" note={`In ${DESIGNS_FOLDER}. No project needed`} icon={<I.edit size={16} />} onPick={() => (close(), void newDesign().catch(fail))} />
@@ -798,8 +917,8 @@ export function DesignDrawer({ shown, away = false }: { shown: boolean; away?: b
                       <Row key={p.id} title={p.name} note="Beside its code, ready to build" icon={<I.folder size={16} />} onPick={() => (close(), void newDesign({ projectId: p.id }).catch(fail))} />
                     ))}
                     <Sep />
-                    <SubMenu title="Another project" icon={<I.plus size={16} />} label="Another project" width={400}>
-                      {() => <ProjectChooser onPick={(p) => (close(), void newDesign({ projectId: p.id }).catch(fail))} />}
+                    <SubMenu title="Another project" icon={<I.plus size={16} />} label="Another project">
+                      {() => <ProjectQuickPick close={close} onPick={(p) => (close(), void newDesign({ projectId: p.id }).catch(fail))} />}
                     </SubMenu>
                   </>
                 )}

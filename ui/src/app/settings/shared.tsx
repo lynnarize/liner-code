@@ -4,7 +4,7 @@
 import type { Settings as EngineSettings } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc } from "../engine";
-import { Tag } from "./parts";
+import { Tag } from "../ui";
 
 /** Reduced motion, or Motion set to Quick: scrolls jump rather than glide. */
 export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "quick";

@@ -3,7 +3,7 @@
   ready to go in, or out) and for each agent tool the engine is updating, has updated or couldn't
   update. One downloading or ready is the sidebar's card instead, while the sidebar shows. Each
   notice says what happened and what's next; putting one away keeps it away until a newer version
-  comes out. Settings › Updates has the rest.
+  comes out. Settings › About and Maintenance have the rest.
 */
 import type { AppUpdate, BuiltinProvider, ToolUpdate, Updates } from "@contracts";
 import { newerVersion, updateModes } from "@contracts";
@@ -19,8 +19,9 @@ import "./updates.css";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 
-/** Settings, on its Updates place, where the whole story is. */
+/** Settings, where the whole story is: the app's in About, a tool's among the tools' versions in Maintenance. */
 const details = { label: "Details", onClick: () => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "updates" })) };
+const toolDetails = { label: "Details", onClick: () => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "tool-updates" })) };
 
 export const updates = {
   restart: () => bridge.installUpdate().catch(fail),
@@ -73,12 +74,12 @@ export function toolNotice(t: ToolUpdate): Notice | null {
       return { ...base, title: `${t.latest} is out`, body: `You have ${t.current}. Liner Code runs ${t.command} once no session is working on it.`, action: { label: "Update", onClick: () => updates.tool(t.id) } };
     case "waiting":
       return t.busy
-        ? { ...base, title: `${t.latest} is waiting`, body: `It goes in as soon as the ${plural(t.busy, "session")} working on it ${t.busy === 1 ? "finishes" : "finish"}.`, action: details }
-        : { ...base, title: `${t.latest} is next`, body: "It goes in after the update that's running now.", action: details };
+        ? { ...base, title: `${t.latest} is waiting`, body: `It goes in as soon as the ${plural(t.busy, "session")} working on it ${t.busy === 1 ? "finishes" : "finish"}.`, action: toolDetails }
+        : { ...base, title: `${t.latest} is next`, body: "It goes in after the update that's running now.", action: toolDetails };
     case "updating":
-      return { ...base, title: `Updating to ${t.latest}${t.progress !== undefined ? `, ${Math.round(t.progress * 100)}%` : ""}`, body: t.step ?? `Running ${t.command}, which takes a moment.`, action: details };
+      return { ...base, title: `Updating to ${t.latest}${t.progress !== undefined ? `, ${Math.round(t.progress * 100)}%` : ""}`, body: t.step ?? `Running ${t.command}, which takes a moment.`, action: toolDetails };
     case "updated":
-      return { ...base, title: `Updated to ${t.current}`, body: `From ${t.from}. Sessions on it pick it up on their next turn.`, action: details };
+      return { ...base, title: `Updated to ${t.current}`, body: `From ${t.from}. Sessions on it pick it up on their next turn.`, action: toolDetails };
     case "failed":
       return { ...base, title: `${t.latest ? `${t.latest} didn't` : "It didn't"} go in`, body: t.error, action: { label: "Try again", onClick: () => updates.tool(t.id) } };
     default:
@@ -112,11 +113,11 @@ export function noticesOf(u: Updates, modes: { app: string; tools: string }) {
       continue;
     }
     if (t.state === "waiting" && queued.length > 1) {
-      if (t === queued[0]) out.push(group(queued, { eyebrow: "Agent tools", title: `${queued.length} waiting their turn`, body: `${names(queued)}, one at a time, each once no session is working on it.`, action: details }));
+      if (t === queued[0]) out.push(group(queued, { eyebrow: "Agent tools", title: `${queued.length} waiting their turn`, body: `${names(queued)}, one at a time, each once no session is working on it.`, action: toolDetails }));
       continue;
     }
     if (t.state === "updated" && done.length > 1) {
-      if (t === done[0]) out.push(group(done, { eyebrow: "Agent tools", title: `${done.length} updated`, body: `${names(done)} are on their new versions. Sessions pick them up on their next turn.`, action: details }));
+      if (t === done[0]) out.push(group(done, { eyebrow: "Agent tools", title: `${done.length} updated`, body: `${names(done)} are on their new versions. Sessions pick them up on their next turn.`, action: toolDetails }));
       continue;
     }
     const n = toolNotice(t);

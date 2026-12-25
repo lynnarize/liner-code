@@ -1,0 +1,45 @@
+/*
+  What the pictures in Settings share: the card of one thing in a picture (.lc-node), an icon in a round over its name, what it is, and its control.
+  Fusion's three and the ways to add a computer are drawn with it. A picture's own rules are beside its page.
+*/
+.lc-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 22px 14px 14px;
+  border-radius: var(--lc-r-sheet);
+  background: var(--lc-paper);
+  box-shadow: 0 0 0 1px var(--lc-line2);
+  text-align: center;
+}
+.lc-node-i {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  background: var(--l-wash-2);
+  color: var(--l-ink);
+}
+.lc-node > b {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 20px;
+  font-size: var(--lc-t-read);
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--l-ink);
+}
+.lc-node > small {
+  font-size: var(--lc-t-ui);
+  line-height: var(--lc-lh-ui);
+  color: var(--l-ink-3);
+}
+.lc-node > small[data-tone="warn"] {
+  color: var(--l-warn);
+}

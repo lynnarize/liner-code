@@ -204,7 +204,8 @@ test("Everything pressed changes tone in the frame it is pressed, rows and tabs 
 test("A menu whose parts change height while it is open is put in its new place before that frame is drawn", () => {
   const ui = src("ui.tsx");
   assert.doesNotMatch(ui, /new ResizeObserver\((?:place|\(\) => place\(\))\)/, "a menu stands one frame where its old height had put it");
-  assert.equal(ui.match(/new ResizeObserver\(\(\) => flushSync\(place\)\)/g)?.length, 2);
+  // A pop-up, a menu at the pointer, and a menu opened beside a row, whose list may come after it opens (2026-12-25: it ran off the window's foot).
+  assert.equal(ui.match(/new ResizeObserver\(\(\) => flushSync\(place\)\)/g)?.length, 3);
   assert.match(ui, /\(watch\(\), flushSync\(place\)\)/);
 });
 

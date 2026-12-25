@@ -47,8 +47,8 @@ const place = (w: number, m: number, p: number) => {
 test("No commit card stands over the message box: the row, its component and the code only it used are gone", () => {
   const session = src("Session.tsx");
   assert.doesNotMatch(session, /ToCommit|to commit<|lc-trow-open|lc-trow-dim|heldMessage|askCommit/, "the always-on commit card is still in the session");
-  // The one card over the box (the redesign): the ask, else why the session can't go on (signed out, offline), else, for a bot's own work, its Land.
-  assert.match(session, /dock=\{asking \? <AskDock dock=\{asking\} [^\n]*\/> : stop \? <StopCard thread=\{thread\} card=\{stop\} \/> : thread\.work \? <LandCard thread=\{thread\} [^\n]*\/> : undefined\}/, "the place over the box carries something else");
+  // The one card over the box (the redesign): the ask, else where the session is while it is on a server (TripCard.tsx), else why it can't go on (signed out, offline), else, for a bot's own work, its Land.
+  assert.match(session, /dock=\{asking \? <AskDock dock=\{asking\} [^\n]*\/> : tripCard \? tripCard : stop \? <StopCard thread=\{thread\} card=\{stop\} \/> : thread\.work \? <LandCard thread=\{thread\} [^\n]*\/> : undefined\}/, "the place over the box carries something else");
   const css = sheet("app.css");
   for (const gone of ["button.lc-trow-open", ".lc-trow-dim", ".lc-trow .lc-lines"]) assert.equal(blocks(css, gone).length, 0, `${gone} is left behind`);
   assert.doesNotMatch(src("commit-held.ts"), /export function heldMessage/, "the tab's reader of the held message is left behind");

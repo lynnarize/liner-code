@@ -101,10 +101,10 @@ test("A chat that can't be written in has no buttons and Copy alone in its menu,
   const src = ui("bots/MessageActions.tsx");
   assert.match(src, /usePresence\(acts\.writes && done && /);
   const menu = src.slice(src.indexOf("<ContextMenu"), src.indexOf("</ContextMenu>"));
-  for (const row of ["Reply", "Skip"]) assert.match(menu, new RegExp(`\\{writes && [^\\n]*<Row title="${row}"`));
+  assert.match(menu, /\{writes && <Row title="Reply"/);
+  assert.match(menu, /\{writes && it\.kind === "question" && it\.state === "asking" && \(\s*<>\s*<Sep \/>\s*<Row title="Skip"/);
   assert.match(menu, /\{open\.kind !== "more" && writes && <Reactions/);
   assert.match(menu, /\n\s*<Row title="Copy"/, "Copy asks for nothing");
-  assert.match(menu, /it\.state === "asking" && <Row title="Skip"/);
   assert.match(src, /if \(!acts\)[\s\S]{0,260}<CopyIcon [^>]*className="lc-bc-copy" \/>/);
   assert.doesNotMatch(ui("bots/GroupChat.tsx"), /MessageActions/);
   assert.doesNotMatch(ui("Session.tsx"), /MessageActions/, "never in a session");

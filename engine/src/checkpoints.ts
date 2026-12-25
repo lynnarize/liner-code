@@ -9,7 +9,8 @@
   back. It is given back the same way, and one compared with it is taken as it was, so a file doesn't look changed because a filter ran
   for one of the two. Line endings are still git's to turn (core.autocrlf, a text or eol attribute), as SECURITY_MODEL.md says.
 */
-import { copyFileSync, existsSync, lstatSync, rmSync, statSync, utimesSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, lstatSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { FileChange, FileDiff } from "../../contracts/src/index.ts";
@@ -18,7 +19,7 @@ import { askedAhead, filtersOut, filterWords, unsureOf, type Whose } from "./own
 
 let n = 0;
 // log.showSignature would print a signed commit's check among what's read back as paths and hashes.
-const git = (cwd: string, args: string[], env?: NodeJS.ProcessEnv, input?: string, whose?: Whose) => run("git", ["-c", "log.showSignature=false", ...args], { cwd, env: { ...process.env, ...env }, input, timeout: 120000, git: whose });
+const git = (cwd: string, args: string[], env?: NodeJS.ProcessEnv, input?: string, whose?: Whose, maxBuffer?: number) => run("git", ["-c", "log.showSignature=false", ...args], { cwd, env: { ...process.env, ...env }, input, timeout: 120000, git: whose, ...(maxBuffer ? { maxBuffer } : {}) });
 
 /**
   Paths handed to git as names, never as patterns: a file called `*.txt` or `:x` is that file and
@@ -182,9 +183,19 @@ async function readAgain(cwd: string, env: NodeJS.ProcessEnv, files: Set<string>
   await git(cwd, [...SCRATCH, "update-index", "-z", "--index-info"], env, `${again.join("\0")}\0`, "raw");
 }
 
+/** What stands at a path, or nothing: also where a folder on its way is a file now (ENOTDIR), which throwIfNoEntry doesn't cover. */
+function statOf(path: string) {
+  try {
+    return lstatSync(path, { throwIfNoEntry: false });
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOTDIR") return undefined;
+    throw e;
+  }
+}
+
 /** The most the files that go through filters may hold in all for a snapshot to keep them as they stand: past it they are what such a filter keeps out of git (git-annex, a store of its own). */
 const PLAIN_MAX = 256 * 1024 * 1024;
-const sizeOf = (cwd: string, files: Set<string>) => [...files].reduce((n, f) => n + (lstatSync(join(cwd, f), { throwIfNoEntry: false })?.size ?? 0), 0);
+const sizeOf = (cwd: string, files: Set<string>) => [...files].reduce((n, f) => n + (statOf(join(cwd, f))?.size ?? 0), 0);
 
 /**
   Captures the working tree as a commit under refs/liner/<name>. Returns the commit, or null. A file that goes through a filter is
@@ -389,37 +400,352 @@ async function notWithout(cwd: string, from: string, paths: string[], whose?: Wh
   return first && `${first}${more.length ? ` and ${more.length} more` : ""} would come back through ${filterWords(out)}. Nothing was put back.`;
 }
 
+/** A path as a disk that has one name for many spellings takes it (a Mac's does): its case, and an accent written in one way or in two, make no other file. By way of capitals, as letters with two small forms (ſ, s) are one there too. */
+export const foldName = (path: string) => path.normalize("NFC").toUpperCase().toLowerCase().normalize("NFC");
+const lastOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
+
+/** How long work on a turn's files goes on, in milliseconds, before the rest of the engine has its turn: another session's words, a Stop, the window. */
+const STRETCH = 10;
+/**
+  A folder as work on thousands of its files needs it, asked no more than once for what holds for all of them: which folders are links,
+  and the names each one has. A folder read again for each file in it stood the whole engine still for most of a minute. `rest` ends a
+  stretch, and what was known then is only known still where nobody else wrote meanwhile: links are looked at again, and a folder whose own
+  time moved on is read again.
+*/
+export class Disk {
+  readonly cwd: string;
+  private since = performance.now();
+  private links = new Map<string, string | null>();
+  private lists = new Map<string, { names: Set<string>; folded?: Map<string, string[]>; time?: bigint }>();
+  /** The folders whose list is right in this stretch. */
+  private sure = new Set<string>();
+  constructor(cwd: string) {
+    this.cwd = cwd;
+  }
+  /** Something to wait for once a stretch is over, or undefined while it isn't. */
+  rest(): Promise<void> | undefined {
+    if (performance.now() - this.since < STRETCH) return undefined;
+    for (const folder of this.sure) this.lists.get(folder)!.time = this.timeOf(folder);
+    this.sure.clear();
+    this.links.clear();
+    return new Promise((ok) =>
+      setImmediate(() => {
+        this.since = performance.now();
+        ok();
+      }),
+    );
+  }
+  private timeOf(folder: string) {
+    try {
+      return statSync(join(this.cwd, folder), { bigint: true }).mtimeNs;
+    } catch {
+      return undefined;
+    }
+  }
+  /** The first link among the folders over a path. What is under it is somewhere else's: nothing is written, renamed or removed there. */
+  linkOver(path: string): string | undefined {
+    const folder = folderOf(path);
+    if (!folder) return undefined;
+    let link = this.links.get(folder);
+    if (link === undefined) this.links.set(folder, (link = this.linkOver(folder) ?? (statOf(join(this.cwd, folder))?.isSymbolicLink() ? folder : null)));
+    return link ?? undefined;
+  }
+  private listOf(folder: string) {
+    let list = this.lists.get(folder);
+    if (list && this.sure.has(folder)) return list;
+    if (!list || list.time === undefined || list.time !== this.timeOf(folder)) {
+      let names: string[] = [];
+      try {
+        names = readdirSync(join(this.cwd, folder));
+      } catch {
+        // not a folder, or gone: no name is there
+      }
+      this.lists.set(folder, (list = { names: new Set(names) }));
+    }
+    this.sure.add(folder);
+    return list;
+  }
+  /** A path's last name as the disk has it, or undefined when nothing of that name is there, in any spelling. */
+  spelled(path: string): string | undefined {
+    const [name, list] = [lastOf(path), this.listOf(folderOf(path))];
+    if (list.names.has(name)) return name;
+    if (!list.folded) {
+      list.folded = new Map();
+      for (const x of list.names) list.folded.set(foldName(x), [...(list.folded.get(foldName(x)) ?? []), x]);
+    }
+    const alike = list.folded.get(foldName(name)) ?? [];
+    return alike.find((x) => x.normalize("NFC") === name.normalize("NFC")) ?? alike[0];
+  }
+  /** Told that a name was given another spelling here. */
+  respelled(path: string, now: string) {
+    const [name, list] = [lastOf(path), this.listOf(folderOf(path))];
+    list.names.delete(name);
+    list.names.add(now);
+    list.folded?.set(foldName(now), [...(list.folded.get(foldName(now)) ?? []).filter((x) => x !== name), now]);
+  }
+}
+
+/** Something in a folder that isn't one of `known` (folded): what would be thrown away with it as a file takes its place. */
+export async function strangerIn(disk: Disk, folder: string, known: ReadonlySet<string>): Promise<string | undefined> {
+  for (const e of readdirSync(join(disk.cwd, folder), { withFileTypes: true })) {
+    const at = `${folder}/${e.name}`;
+    const found = e.isDirectory() ? await strangerIn(disk, at, known) : known.has(foldName(at)) ? undefined : at;
+    if (found) return found;
+    await disk.rest();
+  }
+  return undefined;
+}
+
+/**
+  Why putting `back` in place and taking `drop` away would touch what isn't these files, or undefined: a folder over one is a link now,
+  or a file comes where a folder holds something else, which git would throw away whole, or where a folder comes with files of its own. A
+  link or a folder these files are about themselves (a turn that put one in the other's place) is no such thing.
+*/
+export async function inTheWay(cwd: string, back: Iterable<string>, drop: Iterable<string>): Promise<string | undefined> {
+  const disk = new Disk(cwd);
+  const [comes, goes] = [new Set(back), [...drop]];
+  const own = new Set<string>();
+  for (const list of [comes, goes]) for (const path of list) {
+    own.add(foldName(path));
+    await disk.rest();
+  }
+  for (const list of [comes, goes]) for (const path of list) {
+    const link = disk.linkOver(path);
+    if (link && !own.has(foldName(link))) return `${link} is a link here`;
+    await disk.rest();
+  }
+  const fine = new Set<string>();
+  for (const path of comes) {
+    for (let at = folderOf(path); at && !fine.has(at); at = folderOf(at)) {
+      if (comes.has(at)) return `${path} is in the way of ${at}`;
+      fine.add(at);
+    }
+    const st = disk.linkOver(path) ? undefined : statOf(join(cwd, path));
+    // A repository of its own that comes back as the one entry it is stays a folder.
+    const stranger = st?.isDirectory() && !existsSync(join(cwd, path, ".git")) ? await strangerIn(disk, path, own) : undefined;
+    if (stranger) return `${stranger} is in the way of ${path}`;
+    await disk.rest();
+  }
+  return undefined;
+}
+
+/** What taking turns back does to a folder: the files that come back, by the snapshot each comes from, and those that go, which that snapshot hasn't. */
+type Plan = { from: string; back: Set<string>; drop: string[] }[];
+/**
+  The plan for `turns`, given and gone through newest first. Each file is in it once, as the oldest of them that touched it found it: nothing
+  is ever left as it was between two turns, and all of it can be looked at before the first file is written.
+*/
+function planOf(turns: Undo[], prefix: string): Plan {
+  const settled = new Set<string>();
+  const plan: Plan = [];
+  for (const t of [...turns].reverse()) {
+    const step = { from: t.from, back: new Set<string>(), drop: [] as string[] };
+    const its: string[] = [];
+    for (const f of t.files) {
+      const [is, was] = [local(f.path, prefix, f.rel), local(f.from ?? f.path, prefix, f.rel)];
+      if ((f.status === "added" || f.status === "renamed") && !settled.has(is)) step.drop.push(is);
+      if (f.status !== "added" && !settled.has(was)) step.back.add(was);
+      its.push(is, was);
+    }
+    for (const path of its) settled.add(path);
+    plan.push(step);
+  }
+  return plan.reverse();
+}
+
+/** Throws where a plan can't be carried out whole, before anything is written. */
+async function mayPutBack(cwd: string, plan: Plan, whose?: "full") {
+  for (const from of new Set(plan.map((s) => s.from))) if ((await git(cwd, ["cat-file", "-e", `${from}^{commit}`])).code !== 0) throw new Error("The snapshot from before that turn is gone from the repository, so its files can't be put back.");
+  const stops = await inTheWay(cwd, plan.flatMap((s) => [...s.back]), plan.flatMap((s) => s.drop));
+  if (stops) throw new Error(`${stops}. Nothing was put back.`);
+  for (const s of plan) {
+    const why = s.back.size ? await notWithout(cwd, s.from, [...s.back], whose) : undefined;
+    if (why) throw new Error(why);
+  }
+}
+
+/** Carries out a plan (mayPutBack said it may). */
+async function putBack(cwd: string, plan: Plan, whose?: "full") {
+  // Checked out first, so a failure leaves the turn's new files where they are. Through a
+  // throwaway index, so your staging area is never touched, and one for each snapshot, as two may hold a file and a folder of one name.
+  for (const s of plan) {
+    if (!s.back.size) continue;
+    const index = join(tmpdir(), `liner-index-${process.pid}-${n++}`);
+    try {
+      // The names are the snapshot's own: on a Mac git would write their accents the other way first, and not find them.
+      const r = await git(cwd, ["-c", "core.precomposeunicode=false", "checkout", s.from, "--", ...literal([...s.back])], { GIT_INDEX_FILE: index }, undefined, (await takenPlain(cwd, s.from)) ? "raw" : whose);
+      if (r.code !== 0) throw new Error(`git couldn't put the files back: ${(r.stderr || r.stdout).trim().split("\n").pop() || `exit ${r.code}`}`);
+    } finally {
+      rmSync(index, { force: true });
+    }
+  }
+  // A path that's both (a rename onto a name another file left) was just put back, so it stays. A folder here is a repository
+  // the turn cloned or made inside the project (git lists one as a single entry): it stays where it is with its own history,
+  // and the turn's other new files still go.
+  // Nor is there anything to take away under what is a file again: rmSync would say so as a fault, though all of it is back.
+  // One of another spelling than a file just put back is that very file on a disk that has one name for both, and one the disk has under
+  // another case than this is somebody else's. A link that just came back stands over what was in the folder it took the place of.
+  const disk = new Disk(cwd);
+  const back = new Set<string>();
+  const twins = new Map<string, string>();
+  for (const s of plan) for (const p of s.back) {
+    back.add(p);
+    twins.set(foldName(p), p);
+    await disk.rest();
+  }
+  /** What went, by its folded name, and the folders those were in as they were called. */
+  const went = new Map<string, string[]>();
+  const left = new Set<string>();
+  for (const s of plan) for (const p of s.drop) {
+    await disk.rest();
+    const folded = foldName(p);
+    if (twins.has(folded)) went.set(folded, [...(went.get(folded) ?? []), p]);
+    for (let at = folderOf(p); at && !left.has(at); at = folderOf(at)) left.add(at);
+    const st = back.has(p) || disk.linkOver(p) ? undefined : statOf(join(cwd, p));
+    if (!st || st.isDirectory()) continue;
+    const twin = twins.has(folded) ? statOf(join(cwd, twins.get(folded)!)) : undefined;
+    if (twin && twin.ino === st.ino && twin.dev === st.dev) continue;
+    if (disk.spelled(p)?.normalize("NFC") !== lastOf(p).normalize("NFC")) continue;
+    rmSync(join(cwd, p), { force: true });
+  }
+  for (const p of back) {
+    await disk.rest();
+    if (went.size && went.get(foldName(p))?.some((d) => d !== p)) respell(disk, p, left);
+  }
+}
+
+/** Gives a file just put back, and the folders over it that were only named in another case, the names it was put back under: the disk keeps an old spelling of a folder that is there. */
+function respell(disk: Disk, path: string, left: ReadonlySet<string>) {
+  for (let end = path.indexOf("/"); ; end = path.indexOf("/", end + 1)) {
+    const at = end < 0 ? path : path.slice(0, end);
+    const [is, want] = [disk.spelled(at), lastOf(at)];
+    const old = is && `${at.slice(0, at.length - want.length)}${is}`;
+    // A folder the rest of the project still calls by the old name keeps it.
+    if (old && is !== want && (end < 0 || left.has(old))) {
+      try {
+        renameSync(join(disk.cwd, old), join(disk.cwd, at));
+        disk.respelled(old, want);
+      } catch {
+        // only a spelling: the file is there under either
+      }
+    }
+    if (end < 0) return;
+  }
+}
+
 /**
   Puts the files a turn changed back the way they were before it. Binary files come back intact.
-  Throws when it can't, so a turn is never marked undone that wasn't.
+  Throws when it can't, so a turn is never marked undone that wasn't. Nothing but these files is touched: a name is taken for a file
+  only as the disk takes it, so one that differs in its case alone isn't removed as the "other" one, and what stands under a link or in
+  the place of a file stops it before anything is written (inTheWay).
 */
 export async function restore(cwd: string, from: string, files: FileChange[], whose?: "full") {
   if (!existsSync(cwd)) throw new Error(`${cwd} isn't there any more, so nothing could be put back.`);
-  if ((await git(cwd, ["cat-file", "-e", `${from}^{commit}`])).code !== 0) throw new Error("The snapshot from before that turn is gone from the repository, so its files can't be put back.");
-  const index = join(tmpdir(), `liner-index-${process.pid}-${n++}`);
-  try {
-    const prefix = await prefixOf(cwd);
-    const back = new Set<string>();
-    const drop: string[] = [];
-    for (const f of files) {
-      if (f.status === "added" || f.status === "renamed") drop.push(local(f.path, prefix, f.rel));
-      if (f.status !== "added") back.add(local(f.from ?? f.path, prefix, f.rel));
-    }
-    // Checked out first, so a failure leaves the turn's new files where they are. Through a
-    // throwaway index, so your staging area is never touched.
-    if (back.size) {
-      const why = await notWithout(cwd, from, [...back], whose);
-      if (why) throw new Error(why);
-      const r = await git(cwd, ["checkout", from, "--", ...literal([...back])], { GIT_INDEX_FILE: index }, undefined, (await takenPlain(cwd, from)) ? "raw" : whose);
-      if (r.code !== 0) throw new Error(`git couldn't put the files back: ${(r.stderr || r.stdout).trim().split("\n").pop() || `exit ${r.code}`}`);
-    }
-    // A path that's both (a rename onto a name another file left) was just put back, so it stays. A folder here is a repository
-    // the turn cloned or made inside the project (git lists one as a single entry): it stays where it is with its own history,
-    // and the turn's other new files still go.
-    for (const p of drop) if (!back.has(p) && !lstatSync(join(cwd, p), { throwIfNoEntry: false })?.isDirectory()) rmSync(join(cwd, p), { force: true });
-  } finally {
-    rmSync(index, { force: true });
+  const plan = planOf([{ from, files }], await prefixOf(cwd));
+  await mayPutBack(cwd, plan, whose);
+  await putBack(cwd, plan, whose);
+}
+
+/* ---------- What stands in a folder, against a commit ---------- */
+
+/** Each file of a commit, by its path from the repository's top: its mode and blob. */
+export async function filesOf(cwd: string, commit: string, paths?: string[]) {
+  const out = new Map<string, { mode: string; sha: string }>();
+  // Named one by one past the length a command line holds.
+  const ask = paths && paths.length <= 500 ? ["--", ...paths] : [];
+  const r = await git(cwd, ["--literal-pathspecs", "ls-tree", "-r", "-z", "--full-tree", commit, ...ask], undefined, undefined, undefined, 256 * 1024 * 1024);
+  if (r.code !== 0) throw new Error(`git ls-tree: ${r.stderr.trim().split("\n").pop()}`);
+  const disk = new Disk(cwd);
+  for (const line of r.stdout.split("\0")) {
+    const m = /^(\d+) \w+ ([0-9a-f]+)\t([\s\S]+)$/.exec(line);
+    if (m) out.set(m[3], { mode: m[1], sha: m[2] });
+    await disk.rest();
   }
+  return out;
+}
+
+/** What stands at a path on the disk, as git would name it: a file, a link, a folder, or nothing (also under what is a file). Under a folder that is a link it is somewhere else's, which git would put a folder in place of. */
+export function kindAt(disk: Disk, path: string): "file" | "exec" | "link" | "folder" | "other" | undefined {
+  try {
+    if (disk.linkOver(path)) return "other";
+    const st = lstatSync(join(disk.cwd, path));
+    return st.isSymbolicLink() ? "link" : st.isDirectory() ? "folder" : st.isFile() ? (st.mode & 0o100 ? "exec" : "file") : "other";
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+  Of `paths`, those that don't stand on the disk as `commit` has them; `cwd` is the repository's top. A path the commit lacks must have
+  nothing there; a folder there counts as nothing, since the files in it are paths of their own, and so does a file the commit has under
+  another spelling of that name, which on a Mac's disk is the same one. What git ignores is read like any other file. Nothing is written.
+*/
+export async function unlike(cwd: string, commit: string, paths: string[]): Promise<string[]> {
+  if (!paths.length) return [];
+  const want = await filesOf(cwd, commit, paths);
+  // Whether a file may be run counts only where git goes by it here.
+  const modes = (await git(cwd, ["config", "--bool", "core.fileMode"])).stdout.trim() !== "false";
+  const disk = new Disk(cwd);
+  const out = new Set<string>();
+  const read: string[] = [];
+  let names: Set<string> | undefined;
+  for (const p of paths) {
+    await disk.rest();
+    const w = want.get(p);
+    const is = kindAt(disk, p);
+    if (!w) {
+      if (is === undefined || is === "folder") continue;
+      if (!names) {
+        names = new Set();
+        for (const x of (await filesOf(cwd, commit)).keys()) {
+          names.add(foldName(x));
+          await disk.rest();
+        }
+      }
+      // Under a link that the commit has too, it is what that link points at: nothing of this folder's.
+      const link = is === "other" ? disk.linkOver(p) : undefined;
+      if (!names.has(foldName(p)) && !(link && names.has(foldName(link)))) out.add(p);
+      continue;
+    }
+    if (is === undefined || is === "folder" || is === "other" || (is === "link") !== (w.mode === "120000")) out.add(p);
+    else if (is === "link") {
+      const to = readlinkSync(join(cwd, p));
+      const blob = `blob ${Buffer.byteLength(to)}\0${to}`;
+      if (createHash(w.sha.length === 64 ? "sha256" : "sha1").update(blob).digest("hex") !== w.sha) out.add(p);
+    } else if (modes && (is === "exec") !== (w.mode === "100755")) out.add(p);
+    // A name git would read as two lines can't be asked about: taken as changed, which keeps it.
+    else if (/[\n\r]/.test(p)) out.add(p);
+    else read.push(p);
+  }
+  if (read.length) {
+    // Read as `git add` would, line endings and all; and, where that isn't it, byte for byte: git leaves a file it has with its own line
+    // endings alone, which it can't tell from a name alone.
+    const other = async (paths: string[], how: string[]) => {
+      if (!paths.length) return [];
+      const r = await git(cwd, ["hash-object", ...how, "--stdin-paths"], undefined, `${paths.join("\n")}\n`);
+      const shas = r.stdout.trim().split("\n");
+      if (r.code !== 0 || shas.length !== paths.length) throw new Error("git couldn't read every file.");
+      return paths.filter((p, i) => shas[i] !== want.get(p)!.sha);
+    };
+    for (const p of await other(await other(read, []), ["--no-filters"])) out.add(p);
+  }
+  return paths.filter((p) => out.has(p));
+}
+
+const some = (paths: string[]) => (paths.length > 6 ? `${paths.slice(0, 6).join(", ")} and ${paths.length - 6} more` : paths.join(", "));
+/** How the files of a plan stand after it broke off, in words, or undefined when all of it was done all the same. `now`: the snapshot from right before. */
+async function brokenOff(cwd: string, plan: Plan, prefix: string, now: string): Promise<string | undefined> {
+  const top = (await git(cwd, ["rev-parse", "--show-toplevel"])).stdout.trim() || cwd;
+  const all = [...new Set(plan.flatMap((s) => [...s.back, ...s.drop]))].sort();
+  const not = new Set<string>();
+  for (const s of plan) for (const p of await unlike(top, s.from, [...new Set([...s.back, ...s.drop])].map((x) => prefix + x))) not.add(p.slice(prefix.length));
+  if (!not.size) return undefined;
+  // Neither as the turn found it nor as it stood: git takes a file away before it writes it again.
+  const broken = new Set((await unlike(top, now, [...not].map((x) => prefix + x))).map((x) => x.slice(prefix.length)));
+  const [is, isnt] = [all.filter((p) => !not.has(p)), all.filter((p) => not.has(p) && !broken.has(p))];
+  const said = !is.length ? "Nothing was put back." : isnt.length ? `Put back: ${some(is)}. Not put back: ${some(isnt)}.` : `Put back: ${some(is)}.`;
+  return broken.size ? `${said} Left broken: ${some([...broken].sort())}.` : said;
 }
 
 /** A turn to take back: the snapshots around it and the files it changed. */
@@ -446,13 +772,15 @@ export async function edited(cwd: string, now: string, turns: Undo[], seen = new
 /**
   Takes turns back, newest first. The folder as it is now is kept first as a snapshot (returned),
   so the undo can be undone too. Unless `force`, nothing is put back when a file the turns touched
-  changed after them, since that change would be lost.
+  changed after them, since that change would be lost. Every turn is looked at before the first file is written, so one that can't be
+  put back leaves the newer ones as they are, and where writing breaks off all the same it says which files are back and which aren't.
 */
 export async function undo(cwd: string, name: string, turns: Undo[], force = false, whose?: "full"): Promise<string> {
   if (!existsSync(cwd)) throw new Error(`${cwd} isn't there any more, so nothing could be put back.`);
   const prefix = await prefixOf(cwd);
-  for (const t of turns) {
-    const why = await notWithout(cwd, t.from, t.files.flatMap((f) => (f.status === "added" ? [] : [local(f.from ?? f.path, prefix, f.rel)])), whose);
+  const plan = planOf(turns, prefix);
+  for (const s of plan) {
+    const why = await notWithout(cwd, s.from, [...s.back], whose);
     if (why) throw new Error(why);
   }
   let none = "";
@@ -472,14 +800,22 @@ export async function undo(cwd: string, name: string, turns: Undo[], force = fal
       for (const p of await edited(cwd, at, [t], seen)) changed.push(p);
     }
     if (changed.length) {
-      const shown = changed.length > 6 ? `${changed.slice(0, 6).join(", ")} and ${changed.length - 6} more` : changed.join(", ");
-      throw new Error(`Changed after that turn: ${shown}. Putting the turn back would overwrite ${changed.length === 1 ? "that change" : "those changes"}, so nothing was put back.`);
+      throw new Error(`Changed after that turn: ${some(changed)}. Putting the turn back would overwrite ${changed.length === 1 ? "that change" : "those changes"}, so nothing was put back.`);
     }
   }
+  const off = (e: unknown, how?: string) => {
+    const why = ((s) => (/[.!?]$/.test(s) ? s : `${s}.`))(e instanceof Error ? e.message : String(e));
+    return new Error(`${how ? `${why} ${how}` : why} The files as they were are kept in refs/liner/${name}.`);
+  };
+  await mayPutBack(cwd, plan, whose).catch((e: unknown) => {
+    throw off(e);
+  });
   try {
-    for (const t of turns) await restore(cwd, t.from, t.files, whose);
+    await putBack(cwd, plan, whose);
   } catch (e) {
-    throw new Error(`${e instanceof Error ? e.message : String(e)} The files as they were are kept in refs/liner/${name}.`);
+    const how = await brokenOff(cwd, plan, prefix, now).catch(() => "Some files may be back and others not.");
+    // All of it is as it should be, whatever was said on the way.
+    if (how) throw off(e, how);
   }
   return now;
 }

@@ -113,7 +113,10 @@ stacks and no word-for-word English: say it as a person would. Names of products
 | Plan limits | Batas paket |
 | Maker (of a model) / stronger model / tricky jobs | Pembuat / model yang lebih kuat / tugas sulit |
 | Context window / to compact | Jendela konteks / meringkas |
-| Fast mode / thinking | Mode cepat / berpikir |
+| Fast (the switch) / Fast in a sentence / thinking | Cepat / mode Cepat / berpikir |
+| Billed extra / uses plan faster | Ditagih ekstra / paket cepat habis |
+| Automatic (Liner picks) / Restore defaults | Otomatis / Kembalikan ke bawaan |
+| Reviewer decides (the level) / none ready | Putusan peninjau / belum siap |
 | Engine (of Liner Code) | Mesin |
 | Dev server / endpoint / repository / issue | Server dev / endpoint / repositori / issue |
 | Environment (a computer to work on) | Lingkungan |
@@ -137,10 +140,12 @@ stacks and no word-for-word English: say it as a person would. Names of products
 |---|---|
 | Code (the face, beside Design and Security) | Kode |
 | Settings › General / Projects and git / Agent tools / Agents and modes | Pengaturan › Umum / Proyek dan Git / Alat agen / Agen dan mode |
-| Fusion and review / Source control and issues | Fusion dan tinjauan / Source control dan issue |
-| Computers and devices / Where sessions run / Sessions from apps | Komputer dan perangkat / Tempat sesi berjalan / Sesi dari aplikasi |
+| Computers and devices | Komputer dan perangkat |
 | MCP and add-ons / MCP servers / Let other apps in / From the internet | MCP dan add-on / Server MCP / Izinkan aplikasi lain masuk / Dari internet |
-| About and upkeep / Your data / Keyboard | Tentang dan perawatan / Data kamu / Keyboard |
+| About / Maintenance / Your data / Keyboard | Tentang / Perawatan / Data kamu / Keyboard |
+| Storage / free up space / more rules / What's running | Penyimpanan / bebaskan ruang / aturan lain / yang sedang berjalan |
+| Code hosts / Where work runs / the rail | Tempat kode / Tempat bekerja / bilah paling kiri |
+| How the lead briefs / Models by class | Cara memberi brief / Model menurut kelas |
 | Where bots live / Tools and keys / Your apps | Tempat bot tinggal / Alat dan kunci / Aplikasi kamu |
 | What to protect / Problems (Security) | Yang dilindungi / Masalah |
 | Usage and cost / Archived sessions | Pemakaian dan biaya / Arsip sesi |
@@ -168,6 +173,13 @@ stacks and no word-for-word English: say it as a person would. Names of products
 | Setup, setup command | Penyiapan, perintah penyiapan |
 | Workspace / workflow, workstream | Ruang kerja / alur kerja |
 | Timeline (the view) / timeline (what is deleted with a session) | Linimasa / riwayat |
+| Go on on NAME / Bring it back (a session on a server) / Keep it here | Lanjut di NAMA / Kembalikan / Tetap di sini |
+| Moved to / Moved back from / on its way / coming back | Pindah ke / Kembali dari / dalam perjalanan / sedang kembali |
+| Changes beside yours, kept beside (not in the folder) | Disimpan terpisah |
+| Allowed here / Ask again for all | Diizinkan di sini / Tanyakan lagi semuanya |
+| Just this once (the switch) | Kali ini saja |
+| Runs from (which service a model comes through) / Runs on, runs there (a computer) | Lewat / Berjalan di, berjalan di sana |
+| A copy each (a worktree, in Settings) / your folder | Salinan masing-masing / folder kamu |
 | Mode: Built-in / Custom | Dari Liner / Buatan kamu (elsewhere Bawaan / Kustom) |
 
 ## Agents
@@ -285,6 +297,7 @@ stacks and no word-for-word English: say it as a person would. Names of products
 | English | Indonesian |
 |---|---|
 | s / min / h / d (short) | dtk / mnt / jam / hari |
+| now / 2w / 1y at the end of a session's row | barusan / 2 mgg / 1 thn |
 | 152k / 1.2M / 3B (short numbers) | 152 rb / 1,2 jt / 3 M (miliar), with a space before the unit and a decimal comma |
 | 4,000 / 0.1% | 4.000 / 0,1% |
 | at 16:40 | pukul 16.40 |

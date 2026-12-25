@@ -35,14 +35,14 @@ const px = (v: string | undefined) => {
 test("Every menu lights the row you point at or reach by keyboard with the menu's highlight, and a picked level has no plate", () => {
   const app = sheet("app.css");
   assert.equal(one(app, ".lc-row:focus-visible", "background"), "var(--lc-menu-hl)");
-  assert.equal(one(app, ".lc-row:hover:not([data-danger]):not(:disabled)", "background"), "var(--lc-menu-hl)");
+  // Not a fact drawn in a row's shape (data-still): there is nothing to press in it.
+  assert.equal(one(app, ".lc-row:hover:not([data-danger], [data-still]):not(:disabled)", "background"), "var(--lc-menu-hl)");
   // The + menu has no lit row of its own: a second wash there made the box's pop-ups light at another strength.
   assert.equal(blocks(app, ".lc-plus-menu .lc-row:focus-visible").length + blocks(app, ".lc-plus-menu .lc-row:hover:not([data-danger]):not(:disabled)").length, 0, "the + menu lights its rows on the second wash");
   assert.equal(one(app, '.lc-mention-row[aria-selected="true"]', "background"), "var(--lc-menu-hl)", "the / and @ lists light their row on the second wash");
-  assert.equal(one(app, ".lc-sl-menu .lc-row:hover:not(:disabled)", "background"), "var(--lc-menu-hl)", "the sidebar heading's menu lights its rows on the second wash");
-  assert.equal(one(app, ".lc-sl-menu .lc-row:focus-visible", "background"), "var(--lc-menu-hl)");
-  // The Permissions menu's picked level is marked by its tick and its weight, as every menu's picked row is.
-  assert.equal(one(app, ".lc-perm-r[data-on]", "background"), undefined, "the picked level sits on a plate");
+  assert.equal(blocks(app, ".lc-sl-menu .lc-row:hover:not(:disabled)").length + blocks(app, ".lc-sl-menu .lc-row:focus-visible").length, 0, "the sidebar heading's menu lights its rows apart from every other menu");
+  // The Permissions menu's picked level is marked by its tick, as every menu's picked row is.
+  assert.equal(one(app, ".lc-row[data-on]", "background"), "none", "the picked level sits on a plate");
   // The Clear × in a worklist's search is a quiet control: the quieter wash.
   assert.equal(one(sheet("worklists.css"), ".lc-wl-clear:hover", "background"), "var(--l-wash)");
 });
@@ -124,10 +124,9 @@ test("A segmented control's picked part is flat on the second wash, with no rais
 
 test("A Select in a Settings form rings as the text field beside it does, so a form has one focus ring", () => {
   const app = sheet("app.css");
-  // Board 5: one ring for a row, a form and a dialog alike, the text field's, so there is no outset Settings ring left to win.
-  const form = ":is(.lc-st-c, .lc-st-form, .lc-mem-add, .lc-dlg) .l-select .l-in-box:focus-visible";
-  assert.equal(one(app, form, "box-shadow"), one(app, ".lc-input:focus", "box-shadow"));
-  assert.equal(blocks(app, ":is(.lc-st-c, .lc-st-form, .lc-mem-add) .l-select .l-in-box:focus-visible").length, 0, "the outset Settings ring is still written");
+  // Board 5: one ring for a row, a form and a dialog alike, the text field's. It is the box's own (Select.tsx), so no place can write another.
+  assert.equal(one(app, ".lc-sel:not([data-plain]):focus-visible", "box-shadow")?.replace(/\s+/g, " "), one(app, ".lc-input:focus", "box-shadow")?.replace(/\s+/g, " "));
+  assert.doesNotMatch(app, /\.l-select\b/, "the library's select is styled again");
 });
 
 test("The panel's design Zoom sits flat in its own strip: no fill, no ring, no float shadow", () => {
@@ -178,10 +177,10 @@ test("Every scrollbar is the thin one but the shell's, and the leftovers of earl
 test("Off-scale corners, rings, sizes and greys come back to the scale", () => {
   const app = sheet("app.css");
   assert.equal(one(app, ".lc-under-b", "border-radius"), "var(--lc-r-row)");
-  assert.equal(one(app, ".lc-pop-panel:has(> .lc-sl-menu)", "border-radius"), "var(--lc-r-menu)", "the sidebar heading's menu has a corner of its own");
-  assert.equal(one(app, ".lc-sl-menu .lc-row", "gap"), "8px", "the heading menu's icons sit further from their names than every menu's");
-  // A key field and a Settings select are the one field now (board 5 topic 2): the wash and an inset 0.5px line, as .lc-input.
-  for (const sel of [".lc-keyin-f", ":is(.lc-st-c, .lc-st-form, .lc-mem-add, .lc-dlg) .l-select .l-in-box"]) assert.equal(one(app, sel, "box-shadow"), one(app, ".lc-input", "box-shadow"), `${sel} isn't drawn as the one field`);
+  // The lists' menus have no rule of their own to be off the scale by: they are the one pop-up (2026-12-25).
+  assert.equal(blocks(app, ".lc-sl-menu .lc-row").length, 0);
+  // A key field is the one field (board 5 topic 2): the wash and an inset 0.5px line, as .lc-input. A Select is a box of its own look (board PopBox).
+  assert.equal(one(app, ".lc-sel:not([data-plain])", "border-radius"), one(app, ".lc-input", "border-radius"), "a Select's corner isn't the field's");
   // One strength for a button that can't be pressed now.
   assert.equal(one(app, ".lc-ib:disabled", "opacity"), "0.45");
   assert.equal(one(app, ".lc-btn:disabled", "opacity"), "0.45");

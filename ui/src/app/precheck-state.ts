@@ -4,7 +4,7 @@
   and a new draft (the box emptied: sent, split, cleared) starts with neither. Words changed on the way are the same draft.
 */
 // By path, not the app's @contracts alias, so the engine's tests can read this file too.
-import type { Precheck } from "../../../contracts/src/index.ts";
+import type { Precheck, Thread } from "../../../contracts/src/index.ts";
 
 export class DraftMemory {
   /** The kinds closed on this draft. */
@@ -50,6 +50,12 @@ export class DraftMemory {
     this.checked = "";
   }
 }
+
+/** What a new session like this one starts with: a pair's lead keeps the level it worked at before Fusion, so it has it back when Fusion goes off, and Fast stays on where it was. */
+export const likeSession = (t: Thread) => ({
+  agent: t.agent, sidekick: t.sidekick, model: t.model, effort: t.effort, fast: t.fast, access: t.access, review: t.review, mode: t.mode,
+  ...(t.sidekick && t.tuning ? { tuning: t.tuning } : {}), ...(t.sidekick && t.effortAlone !== undefined ? { effortAlone: t.effortAlone } : {}),
+});
 
 /**
   The row that says the words are being read: only once the reading has taken SAY_AFTER, since the rules alone answer in a few

@@ -26,15 +26,14 @@ test("The Look menu no longer offers where the state mark stands, its key is no 
   assert.doesNotMatch(app, /data-mark="(beside|line)"|--lc-sb-tree/);
 });
 
-// No column of marks stands before the names since the rail (2026-12-22): names and titles share one edge and the sign is at the row's end (sidebar-lines-live.test.ts, rail.test.ts).
+// No column of marks stands before the names: names and titles share one edge and the sign stands before a row's last words (sidebar-lines-live.test.ts, rail.test.ts).
 
-test("The lists take the board's measures: the heading under 36 with the space over it, a project 28 high and 8 after the last, rows 46 high touching, on the plate when open", () => {
-  // The rail's board (2026-12-22), where a project was 6 after the last and a row 44.
+test("The lists take the board's measures: a heading and a project 32 high, a project 10 after the last, rows touching, on the plate when open", () => {
+  // The boards Sessions and SessionsBoth (2026-12-25); a row's own measures are in rail.test.ts.
   assert.doesNotMatch(block(app, ".lc-sb-places"), /border-bottom/);
-  assert.match(block(app, ".lc-sb-lrow"), /min-height: 33px;\s*padding-top: 3px;/);
-  assert.match(block(app, ".lc-sb-fd + .lc-sb-fd"), /margin-top: 8px;/);
-  assert.match(block(app, ".lc-sb-fd-b"), /height: 28px;/);
-  assert.match(block(app, ".lc-sb-ln"), /min-height: var\(--lc-row-2\);/);
+  assert.match(block(app, ".lc-sb-lrow"), /height: 32px;/);
+  assert.match(block(app, ".lc-sb-fd + .lc-sb-fd"), /margin-top: 10px;/);
+  assert.match(block(app, ".lc-sb-fd-b"), /height: 32px;/);
   assert.doesNotMatch(block(app, ".lc-sb-rows"), /gap/);
   assert.match(block(app, ".lc-sb-ln[data-current]"), /background: var\(--lc-plate\);/);
   assert.match(block(app, ".lc-sb-bot[aria-current]"), /background: var\(--lc-plate\);/);

@@ -337,7 +337,7 @@ const getBuilds = () => builds;
 */
 function ScreenRow({ f, screen, name }: { f: DesignFrame; screen: boolean; name: string }) {
   return (
-    <Pop label={`${f.name}: a screen of the app, or not for code`} menu align="start" width={240} triggerClass={`${PANE_ROW} l-focus`} trigger={<PaneRowIn value={screen ? "Screen" : "Not for code"} quiet opens>{name}</PaneRowIn>}>
+    <Pop label={`${f.name}: a screen of the app, or not for code`} menu align="start" triggerClass={`${PANE_ROW} l-focus`} trigger={<PaneRowIn value={screen ? "Screen" : "Not for code"} quiet opens>{name}</PaneRowIn>}>
       {(close) => (
         <>
           <Row title="A screen of the app" note="Build makes it into code" on={screen} onPick={() => (close(), screen || void setScreen(f, true))} />

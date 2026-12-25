@@ -17,6 +17,7 @@ import { commandRisk, ruleFor } from "../src/risk.ts";
 import { providers, Runtime } from "../src/runtime.ts";
 import type { ApprovalRequest, OpenOptions, TurnSink } from "../src/providers/types.ts";
 import { Store } from "../src/store.ts";
+import { autoReadWord } from "../src/providers/acp.ts";
 
 const info = (id: ProviderInfo["id"]): ProviderInfo => ({ id, label: id, available: true, adapter: true, login: "", models: id === "claude" ? [{ id: "claude-sonnet-5-5", label: "Sonnet", description: "", efforts: ["low", "medium", "high"].map((e) => ({ id: e, label: e })) }] : [], supports: { approvals: true, resume: true, effort: true, plan: true } });
 const asks = (items: Item[]) => items.filter((x): x is Extract<Item, { kind: "approval" }> => x.kind === "approval");
@@ -164,6 +165,17 @@ test("at Auto a command that only reads still asks when it searches home or / as
       restore();
     }
   }
+});
+
+test("a pattern that matches nothing yet is judged by the names written in it too, so a project in a temporary folder asks for a neighbour's secrets before they are there", () => {
+  const near = realpathSync(mkdtempSync(join(tmpdir(), "lc-1129-near-")));
+  const cwd = join(near, "project");
+  mkdirSync(cwd);
+  mkdirSync(join(near, "other"));
+  for (const word of ["../*/secrets.txt", "../*/.env", "../o*/id_rsa"]) assert.equal(autoReadWord(word, cwd), false, word);
+  assert.equal(autoReadWord("../*/notes.txt", cwd), true, "a plain name in a temporary folder goes as it did");
+  writeFileSync(join(near, "other", "secrets.txt"), "x");
+  assert.equal(autoReadWord("../*/secrets.txt", cwd), false, "and once it is there");
 });
 
 test("a reader's 'don't ask again' rule never reads a key, as Auto and this turn don't, and a key's own card offers no rule", async () => {

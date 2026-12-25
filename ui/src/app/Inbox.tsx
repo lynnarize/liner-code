@@ -30,7 +30,8 @@ import { keptRead, keptWrite } from "./kept.ts";
 import { isSampleProject, listedProjects, plural, since } from "./model";
 import { ScmIcon } from "./scm-icons";
 import { TabPill } from "./TabPill";
-import { AskWords, ConfirmRow, Pop, Row, Sep, ShowSidebar, Tag, Unfold, useConfirm } from "./ui";
+import { AskWords, ConfirmRow, MenuFoot, Pop, Row, ShowSidebar, Tag, Unfold, useConfirm } from "./ui";
+import { ProjectRowMark } from "./ProjectMark";
 import { ScanChip, summaryWords } from "./security/ScanChip";
 import { age, canCheckIssue, checkSaid, checksInOrder, fixBrief, groupInbox, inboxIssue, inboxMatches, inboxPr, inboxPrKey, inboxTags, inboxWhere, INBOX_SORTS, isUnread, issueBrief, issueProject, listEmptyWords, missingPick, parseSearch, postsWhere, prBrief, prWhere, repoOf, splitPath, type InboxItem, type InboxSort } from "./worklists-logic";
 import { keepIssues, keepPrs, keptOpen, knownPrTitle, markInboxSeen, markRead, useReadMarks } from "./worklists-store";
@@ -261,7 +262,7 @@ export function Inbox({ sidebar, onSidebar, pick, tab }: { sidebar: boolean; onS
         <span className="lc-phead-end">
           {listing ? (
             <>
-              <ChoiceChip label="Which ones" value={shown} choices={STATES} onPick={setShown} width={180} />
+              <ChoiceChip label="Which ones" value={shown} choices={STATES} onPick={setShown} />
               <button type="button" className="lc-ib lc-wl-ib l-focus" aria-label={looking ? "Looking again" : "Look again"} title="Look again" disabled={looking} onClick={() => ((lookFresh.current = true), setAgain((n) => n + 1))}>
                 <I.refresh size={16} className={looking ? "lc-wl-spin" : undefined} />
               </button>
@@ -276,12 +277,12 @@ export function Inbox({ sidebar, onSidebar, pick, tab }: { sidebar: boolean; onS
               Mark all as read
             </button>
           )}
-          <Pop label="More" menu align="end" width={220} triggerClass="lc-ib lc-wl-ib" trigger={<I.more size={16} />}>
+          <Pop label="More" menu align="end" triggerClass="lc-ib lc-wl-ib" trigger={<I.more size={16} />}>
             {(close) => (
-              <div className="lc-sb-menu">
-                <Row title="Pull requests" icon={<I.pr size={14} />} keepIcon on={on === "pr"} onPick={() => (close(), go("pr"))} />
-                <Row title="Issues" icon={<I.issue size={14} />} keepIcon on={on === "issue"} onPick={() => (close(), go("issue"))} />
-              </div>
+              <>
+                <Row title="Pull requests" icon={<I.pr size={16} />} on={on === "pr"} onPick={() => (close(), go("pr"))} />
+                <Row title="Issues" icon={<I.issue size={16} />} on={on === "issue"} onPick={() => (close(), go("issue"))} />
+              </>
             )}
           </Pop>
         </span>
@@ -480,14 +481,16 @@ function DetailTop({ label, url, host, children, menu }: { label: string; url: s
       </button>
       <span className="lc-grow" />
       {children}
-      <Pop label="More" menu align="end" width={260} triggerClass="lc-ib lc-wl-ib" trigger={<I.more size={16} />}>
-        {(close) => <div className="lc-sb-menu">{menu(close)}</div>}
+      <Pop label="More" menu align="end" triggerClass="lc-ib lc-wl-ib" trigger={<I.more size={16} />}>
+        {menu}
       </Pop>
     </div>
   );
 }
 
 const METHOD_WORD: Record<"squash" | "merge" | "rebase", string> = { squash: "Squash and merge", merge: "Merge", rebase: "Rebase and merge" };
+/** The same in the menu of other ways: one word, and what becomes of its commits at the row's end. */
+const METHOD_ROW: Record<"squash" | "merge" | "rebase", { name: string; end: string; note: string }> = { squash: { name: "Squash", end: "As one", note: "Its commits as one" }, merge: { name: "Merge", end: "A commit", note: "With a merge commit" }, rebase: { name: "Rebase", end: "On top", note: "Its commits on top of the base" } };
 
 function PrDetailColumn({ pr, onMerged }: { pr: PrItem; onMerged: (pr: PrItem) => void }) {
   const [full, setFull] = useState<PrDetail | null>(null);
@@ -584,15 +587,14 @@ function PrDetailColumn({ pr, onMerged }: { pr: PrItem; onMerged: (pr: PrItem) =
               ) : (
                 <MergeButton n={pr.number} word={METHOD_WORD[method]} onConfirm={() => merge(method)} />
               )}
-              <Pop label="Other ways to merge" menu align="end" width={260} disabled={merging !== "no"} triggerClass="lc-btn lc-ibx-split-more" triggerAttrs={{ "data-kind": "plain", "data-size": "sm" }} trigger={<I.chevD size={12} />}>
+              <Pop label="Other ways to merge" menu align="end" disabled={merging !== "no"} triggerClass="lc-btn lc-ibx-split-more" triggerAttrs={{ "data-kind": "plain", "data-size": "sm" }} trigger={<I.chevD size={12} />}>
                 {(close) => (
-                  <div className="lc-sb-menu">
+                  <>
                     {others.map((m) => (
-                      <ConfirmRow key={m} title={METHOD_WORD[m]} note={m === "merge" ? "With a merge commit" : m === "squash" ? "Its commits as one" : "Its commits on top of the base"} sure={`${METHOD_WORD[m]} #${pr.number} now`} icon={<I.merge size={14} />} onConfirm={() => (close(), merge(m))} />
+                      <ConfirmRow key={m} title={METHOD_ROW[m].name} end={METHOD_ROW[m].end} note={METHOD_ROW[m].note} sure={`${METHOD_WORD[m]} #${pr.number} now`} icon={<I.merge size={16} />} onConfirm={() => (close(), merge(m))} />
                     ))}
-                    <Sep />
-                    <Row title="The default is in Settings › Source control" disabled />
-                  </div>
+                    <MenuFoot>The usual way is set in Settings, Projects and git</MenuFoot>
+                  </>
                 )}
               </Pop>
             </span>
@@ -928,13 +930,13 @@ function AnswerBox({ draftKey, pr, host, via, demo, agentWord, agentNote, starti
           </button>
         ) : (
           pickProject && (
-            <Pop label={`${agentWord}: which project`} menu side="top" align="start" width={240} disabled={starting} triggerClass="lc-btn" triggerAttrs={{ "data-kind": "ghost", "data-size": "sm" }} trigger={<><I.sparkle size={14} />{agentWord}<I.chevD size={12} /></>}>
+            <Pop label={`${agentWord}: which project`} menu side="top" align="start" disabled={starting} triggerClass="lc-btn" triggerAttrs={{ "data-kind": "ghost", "data-size": "sm" }} trigger={<><I.sparkle size={14} />{agentWord}<I.chevD size={12} /></>}>
               {(close) => (
-                <div className="lc-sb-menu">
+                <>
                   {pickProject.projects.map((p) => (
-                    <Row key={p.id} title={p.name} icon={<I.folder size={14} />} onPick={() => (close(), pickProject.onPick(p.id))} />
+                    <Row key={p.id} title={p.name} icon={<ProjectRowMark id={p.id} name={p.name} />} onPick={() => (close(), pickProject.onPick(p.id))} />
                   ))}
-                </div>
+                </>
               )}
             </Pop>
           )

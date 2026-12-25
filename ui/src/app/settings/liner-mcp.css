@@ -1,4 +1,4 @@
-/* Settings › Liner MCP (LinerMcp.tsx) and its Add an app sheet: boards Mcp, Pair and PairMuse. The rows are parts.tsx's
+/* Settings › MCP and add-ons, Other apps (LinerMcp.tsx) with its pages and its Add an app pop-up. The rows are parts.tsx's
    (.lc-st-*); only what they don't have is here. Colours are the app's tokens. */
 
 .lc-mcp-logo {
@@ -26,103 +26,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.lc-mcp-own input {
-  width: 280px;
-}
-/* Ping's Address and Secret: boxes of one width, so their left edges line up whatever leads them (the Secret's lock). */
-.lc-st-sub-v > .lc-mcp-own {
-  width: 320px;
-  box-sizing: border-box;
-}
-.lc-st-sub-v > .lc-mcp-own input {
-  flex: 1;
-  width: auto;
-  min-width: 0;
-}
-
-/* How they reach it: the two boxes go quiet while other apps are kept out, all but their controls. */
-.lc-mcp-ways .lc-st-box > :not(.lc-st-box-foot) {
-  transition: opacity 200ms ease;
-}
-.lc-mcp-ways[data-off] .lc-st-box > :not(.lc-st-box-foot) {
-  opacity: 0.55;
-}
-.lc-mcp-ways .lc-st-box-foot {
-  flex-wrap: nowrap;
-}
-/* The address, as a field you can't type in: mono, cut short with an ellipsis, its copy button at the end. */
-.lc-mcp-field {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-  height: 32px;
-  padding: 0 2px 0 10px;
-  border-radius: var(--lc-r-row);
-  background: var(--l-wash);
-}
-.lc-mcp-field code {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  background: none;
-  padding: 0;
-}
-.lc-mcp-ways .lc-mcp-own {
-  width: 100%;
-  box-sizing: border-box;
-}
-.lc-mcp-ways .lc-mcp-own input {
-  width: 100%;
-  min-width: 0;
-}
-/* "6 checks passed · Details" at the internet box's foot. */
-.lc-mcp-said {
-  min-width: 0;
-  font-size: 12px;
-  color: var(--l-ink-4);
-}
-.lc-mcp-inlink {
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: none;
-  color: var(--l-ink-2);
-  font: inherit;
-  text-decoration: underline;
-  text-decoration-color: var(--l-line-2);
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-.lc-mcp-inlink:hover {
-  color: var(--l-ink);
-}
-/* From the internet's details, a card under the boxes: the tunnel's words, its steps, a note. */
-.lc-mcp-reach {
-  padding-bottom: 6px;
-}
-.lc-mcp-note {
-  margin: 0;
-  padding: 10px 0 6px;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--l-ink-3);
-}
-/* The last card's foot: where your own agents' connections are. */
-.lc-mcp-foot {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 6px 0;
-  font-size: 12px;
-  color: var(--l-ink-3);
-}
-.lc-mcp-foot > span {
-  flex: 1;
-  min-width: 0;
+/* An address or a secret, in a row's end. */
+.lc-st-paper .lc-input.lc-mcp-own {
+  width: 300px;
+  height: 30px;
 }
 .lc-mcp-state {
   display: inline-flex;
@@ -156,7 +63,7 @@
 .lc-mcp-checks {
   display: flex;
   flex-direction: column;
-  padding: 6px 0;
+  padding: 10px 16px 14px;
 }
 .lc-mcp-checks-h {
   display: flex;
@@ -405,7 +312,7 @@
   width: 100%;
   font-family: inherit;
 }
-.lc-mcp-rename input {
+.lc-st-paper .lc-input.lc-mcp-rename {
   width: 200px;
-  font-family: inherit;
+  height: 30px;
 }

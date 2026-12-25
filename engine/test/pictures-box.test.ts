@@ -25,7 +25,7 @@ test("The makers are read from the engine's pictures.models, so ChatGPT through 
   assert.doesNotMatch(pics, /const usePictureModels = \(\) => useEngine\(\(s\) => s\.settings\.pictures\)/, "the makers are still Settings' endpoints only");
   const settings = span(pics, "export function PicturesSettings(", "\nconst NONE");
   assert.match(settings, /list\.find\(\(m\) => m\.id === CODEX_PICTURES\)/, "Settings doesn't list ChatGPT via Codex beside the endpoints");
-  assert.match(settings, /Needs no setup/);
+  assert.match(settings, /No setup\. Paid from/);
 });
 
 test("Send in the picture box asks for four takes and puts the first in as one step to undo, and Stop names the ask", () => {

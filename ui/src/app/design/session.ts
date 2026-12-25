@@ -44,7 +44,7 @@ export function makeSession(tab: DesignTab, run?: RunSettings): Promise<Thread> 
   if (going) return going;
   const project = getState().projects.find((p) => p.id === tab.projectId);
   const r = run ?? runFor(project);
-  const next = rpc("thread.create", { projectId: tab.projectId, design: { file: tab.file }, agent: r.agent, sidekick: r.sidekick, ...(r.sidekick && r.tuning ? { tuning: r.tuning } : {}), model: r.model, effort: r.effort, access: r.access, mode: "standard", worktree: false, ...(tab.title ? { title: tab.title } : {}) })
+  const next = rpc("thread.create", { projectId: tab.projectId, design: { file: tab.file }, agent: r.agent, sidekick: r.sidekick, ...(r.sidekick && r.tuning ? { tuning: r.tuning } : {}), model: r.model, effort: r.effort, effortAlone: r.effortAlone, fast: r.fast, access: r.access, mode: "standard", worktree: false, ...(tab.title ? { title: tab.title } : {}) })
     .then((t) => (patchTab(k, { threadId: t.id }), t))
     .finally(() => making.delete(k));
   making.set(k, next);

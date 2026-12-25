@@ -9,6 +9,8 @@ import { contextBridge, ipcRenderer } from "electron";
 
 type Lights = { x: number; y: number };
 type WindowState = { maximized: boolean; fullScreen: boolean; focused: boolean };
+type SignIn = { id: number; host: string; nameless: boolean; loading: boolean; over: boolean; left?: string; escape?: true };
+type WordsAsk = import("./words-menu").WordsAsk;
 type Boot = { base: string; token: string; machine: string; user: string; first: boolean; language: string; platform: string; lights: Lights; clear: boolean };
 
 const boot = ipcRenderer.sendSync("liner:boot") as Boot;
@@ -32,6 +34,25 @@ contextBridge.exposeInMainWorld("linerShell", {
     ipcRenderer.on("liner:command", handler);
     return () => {
       ipcRenderer.removeListener("liner:command", handler);
+    };
+  },
+  /** How the sign-in page inside the window stands (signin-page.ts): the host it is at, never an address. */
+  onSignIn(fn: (s: SignIn) => void) {
+    const handler = (_e: Electron.IpcRendererEvent, s: SignIn) => fn(s);
+    ipcRenderer.on("liner:signin", handler);
+    return () => {
+      ipcRenderer.removeListener("liner:signin", handler);
+    };
+  },
+  /** A right-click on words or a field (words-menu.ts): what to offer, for a menu the page draws while something listens here. */
+  onWords(fn: (ask: WordsAsk) => void) {
+    const handler = (_e: Electron.IpcRendererEvent, ask: WordsAsk) => fn(ask);
+    const draws = (on: boolean) => void ipcRenderer.invoke("liner", "wordsDrawn", { on });
+    ipcRenderer.on("liner:words", handler);
+    draws(true);
+    return () => {
+      ipcRenderer.removeListener("liner:words", handler);
+      draws(false);
     };
   },
   onWindowState(fn: (state: WindowState) => void) {

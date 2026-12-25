@@ -1,5 +1,5 @@
 /*
-  Settings › Archive (Archive.tsx), the approved board: the head with its find field and project menu, the filter chips, then
+  Settings › Maintenance › Archived sessions (Archive.tsx): the find field and project menu, the filter chips, then
   the list and the preview as two cards that fill the page's height, each scrolling inside itself. The cards are Settings'
   own (--lc-st-card, --lc-st-ring), so light and dark come with them. Below 640px of page the preview goes under the list and
   the page scrolls instead.
@@ -19,20 +19,17 @@
 }
 .lc-ar-head {
   display: flex;
-  align-items: flex-end;
+  flex: none;
+  align-items: center;
   gap: 10px;
-  margin: 0 0 14px;
-}
-.lc-ar-what {
-  flex: 1;
-  min-width: 0;
+  margin: 0;
+  padding: 18px 0 12px;
 }
 .lc-ar-find {
   display: flex;
-  flex: none;
+  flex: 1;
   align-items: center;
-  gap: 6px;
-  width: 240px;
+  gap: 8px;
   height: 30px;
   box-sizing: border-box;
   padding: 0 10px;
@@ -521,9 +518,6 @@
 @container lc-st-page (max-width: 800px) {
   .lc-ar-head {
     flex-wrap: wrap;
-  }
-  .lc-ar-what {
-    flex-basis: 100%;
   }
   .lc-ar-find {
     flex: 1;

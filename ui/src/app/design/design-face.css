@@ -1191,12 +1191,6 @@ html[data-motion="quick"] .ld-face {
 }
 
 /* ---------- where a design lives: Home's place chip's panel, and Build in a project under the top row's ··· ---------- */
-.ld-own-pop {
-  padding: 4px 4px 8px;
-}
-.ld-own-note {
-  padding: 8px 10px 0;
-}
 /* ---------- an empty canvas: what to do first ---------- */
 .ld-hint {
   position: absolute;

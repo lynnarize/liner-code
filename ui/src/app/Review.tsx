@@ -172,10 +172,9 @@ function byLine<T>(list: T[], at: (x: T) => { file: string; line?: number }) {
 /** With nothing to commit, the foot's one action pushes the branch or opens a pull request: the frame's ink button, as Commit is. */
 function PushButton({ thread, branch }: { thread: Thread; branch?: string }) {
   return (
-    <Pop label="Push or open a pull request" menu side="top" align="end" width={280} triggerClass="lc-pane-btn" triggerAttrs={{ "data-ink": true }} disabled={thread.status === "running"} trigger={<><I.push size={14} />Push</>}>
+    <Pop label="Push or open a pull request" menu side="top" align="end" triggerClass="lc-pane-btn" triggerAttrs={{ "data-ink": true }} disabled={thread.status === "running"} trigger={<><I.push size={14} />Push</>}>
       {(close) => (
         <>
-          <PanelHead>Nothing to commit</PanelHead>
           <MenuRow title={`Push ${branch ?? "this branch"}`} note="To its branch on GitHub" icon={<I.push size={14} />} onPick={() => (close(), void ship(thread, null))} />
           <MenuRow title="Open a pull request" note="The PR card, in the chat" icon={<I.pr size={14} />} onPick={() => (close(), void rpc("thread.send", { id: thread.id, text: "create pr" }).catch((e) => toast.error(e instanceof Error ? e.message : String(e))))} />
         </>
@@ -566,16 +565,15 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
 
   // The files as a menu under "N files ⌄", where they have no column of their own (surfaces.css shows it in a narrow full canvas too).
   const filesMenu = (
-    <Pop label="Files in this turn" width={320} className="lc-rv-filesb" triggerClass={PANE_PICK} trigger={<>{plural(files.length, "file")}<I.chevD size={12} /></>}>
+    <Pop label="Files in this turn" className="lc-rv-filesb" triggerClass={PANE_PICK} trigger={<>{plural(files.length, "file")}<I.chevD size={12} /></>}>
       {(close) => (
         <>
           <PanelHead end={viewedSaid(seen, files.length)}>Files in this turn</PanelHead>
           {shown.map((p) => (
-            <MenuRow key={p.file.path} icon={<PaneStatus status={statusOf(p)} />} title={baseOf(p.file.path)} which={dirOf(p.file.path) || undefined} whichPath on={viewed.has(p.file.path) || undefined} note={viewed.has(p.file.path) ? "Viewed" : undefined} end={<Lines added={p.added} removed={p.removed} />} onPick={() => (close(), onFocus({ id: pick, path: p.file.path }))} />
+            <MenuRow key={p.file.path} icon={<PaneStatus status={statusOf(p)} />} title={baseOf(p.file.path)} which={shown.some((x) => x !== p && baseOf(x.file.path) === baseOf(p.file.path)) ? dirOf(p.file.path) || undefined : undefined} whichPath on={viewed.has(p.file.path) || undefined} note={viewed.has(p.file.path) ? `${p.file.path}, viewed` : p.file.path} end={<Lines added={p.added} removed={p.removed} />} onPick={() => (close(), onFocus({ id: pick, path: p.file.path }))} />
           ))}
           {(hidden > 0 || (diff && total > diff.length)) && (
             <>
-              <Sep />
               <MenuFoot>{[hidden > 0 ? `${plural(hidden, "test file")} hidden` : "", diff && total > diff.length ? moreFilesSaid(total - diff.length, Boolean(cp), pick) : ""].filter(Boolean).join(" · ")}</MenuFoot>
             </>
           )}
@@ -585,7 +583,7 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
   );
   // How the diff is drawn, under the ··· every surface's bar ends in (board Menus): a choice among several is "Label  Value ›".
   const options = (
-    <Pop label="How it's shown" menu align="end" width={260} triggerClass={PANE_TOOL} triggerAttrs={{ title: "More" }} trigger={<I.more size={16} />}>
+    <Pop label="How it's shown" menu align="end" triggerClass={PANE_TOOL} triggerAttrs={{ title: "More" }} trigger={<I.more size={16} />}>
       {(close) => (
         <>
           {/* One column or side by side, and Wrap, are on the bar itself (line and dot, board Main); both remembered.
@@ -593,9 +591,9 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
           <MenuRow title="Previous change" icon={<I.chevU size={14} />} end="K" disabled={!shown.length} onPick={() => (close(), goChange(at - 1))} />
           <MenuRow title="Next change" icon={<I.chevD size={14} />} end="J" disabled={!shown.length} onPick={() => (close(), nextChange())} />
           <Sep />
-          <MenuRow title="Spaces and tabs" note={view === "split" ? "In the unified view" : undefined} keepNote icon={<I.pilcrow size={14} />} on={spaces && view === "unified"} disabled={view === "split"} onPick={() => (close(), setSpaces(!spaces))} />
+          <MenuRow title="Spaces and tabs" note={view === "split" ? "In the unified view" : undefined} keepNote icon={<I.pilcrow size={16} />} sw={spaces && view === "unified"} disabled={view === "split"} onPick={() => setSpaces(!spaces)} />
           {tests > 0 && (
-            <SubMenu title="Test files" icon={<I.flask size={14} />} value={hideTests ? "Hidden" : "Shown"} label="Test files" width={200}>
+            <SubMenu title="Test files" icon={<I.flask size={14} />} value={hideTests ? "Hidden" : "Shown"} label="Test files">
               {() => (
                 <>
                   <MenuRow title="Shown" end={String(tests)} on={!hideTests} onPick={() => (close(), setHideTests(false))} />

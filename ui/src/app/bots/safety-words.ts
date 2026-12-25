@@ -31,10 +31,10 @@ export function pauseWords(p: BotsPause, bots: readonly Pick<Bot, "id" | "name">
 }
 /** What the menu's and Search's row says, on and off. */
 export const pauseRow = (on: boolean) => (on ? { title: "Resume all bots", note: "Each goes on from where it was." } : { title: "Pause all bots", note: "Routines, waits and turns stop until you resume. Answer a bot's question, and that one turn goes on." });
-/** Settings › Bots, under "Show bots in the sidebar": what goes with the icon, and, with bots you have, that switching it off stops none of them and what does. */
+/** Settings › Bots, under Show bots: what goes with the icon, and, with bots you have, that switching it off stops none of them and what does. */
 export function shownWords(o: { shown: boolean; bots: number; paused: boolean }): string {
-  if (o.shown) return "The Bots icon beside your sessions. Off, it goes, and so do bots in Search and on the New session page.";
-  if (!o.bots) return "No Bots icon, and no bots in Search or on the New session page.";
+  if (o.shown) return "In the rail, Search and New.";
+  if (!o.bots) return "Not in the rail, Search or New.";
   const [they, one, go] = o.bots === 1 ? ["Your bot", "if it needs you, it", "goes"] : [`Your ${o.bots} bots`, "one that needs you", "go"];
   if (o.paused) return `Out of sight. ${they} ${o.bots === 1 ? "is" : "are"} paused: Resume all bots is in Search.`;
   return `Out of sight, but not stopped: ${they.toLowerCase()} ${go} on working, and ${one} is in Inbox. Pause all bots is in Search.`;

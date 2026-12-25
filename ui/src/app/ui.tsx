@@ -2,7 +2,7 @@
   Small pieces the screens share: an anchored glass panel with rich rows, agent discs, the
   model chip, badges and the session's status mark.
 */
-import { Children, Component, createContext, isValidElement, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
+import { Children, Component, createContext, isValidElement, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { useDismiss } from "@liner/lib/overlay";
 import { cx } from "@liner/lib/hooks";
@@ -13,7 +13,8 @@ import { clock } from "./model";
 import { stopIgnored } from "./stop-guard";
 import { clockSaid, clockWords, runFor } from "./stop-clock";
 import { CONFIRM_LAPSE, confirmPress } from "./confirm";
-import { panelLeft, panelSide, placeMenu, sideMenuLeft, TOP_ROW, type Box } from "./menu-place";
+import { keepField, layerAt } from "./keep-field.ts";
+import { panelLeft, panelSide, placeMenu, POP_W, sideMenuLeft, sideMenuTop, TOP_ROW, type Box } from "./menu-place";
 import { backFromSide, FIRST_FOCUS, inText, movesRows } from "./menu-keys";
 import { cardAfter, EXIT_SLACK, MOTION, originCss, originOf, rowsAfter, stageAfter, type CardStage, type Stage } from "./motion";
 import { RollingNumber } from "@liner/components/rolling-number/rolling-number";
@@ -119,13 +120,13 @@ const KEEP_MIN = 260;
   room, is never taller than that room (it scrolls inside), and stays inside the window sideways.
   One that `keep`s its side stays there while it has a fair room, and fits itself to it. One
   `beside` its trigger opens to its left, level with it, while there's room there. One kept
-  `within` an element (the sidebar's foot menu) stays inside that element's box, its padding
-  apart, sideways: never wider than it, never past its edges; `width` "within" is its whole width.
+  `within` an element (the sidebar's foot menu) starts inside that element's box, its padding
+  apart, sideways. Its width is every pop-up's (menu-place.ts POP_W), whatever it opens from.
   One beside on the right opens past that element's right edge instead (the sidebar's Carry on
   opens beside the sidebar, never over your sessions), its top a little above the trigger's so
   its title sits level with it; with no room there it opens under the trigger as any other.
 */
-function usePlace(open: boolean, anchor: RefObject<HTMLElement | null>, panel: RefObject<HTMLElement | null>, prefer: Side, align: "start" | "end" | "center", width: number | "trigger" | "within", keep: boolean, beside: "left" | "right" | false = false, within?: () => HTMLElement | null, whole = false, out = 0, least = 0) {
+function usePlace(open: boolean, anchor: RefObject<HTMLElement | null>, panel: RefObject<HTMLElement | null>, prefer: Side, align: "start" | "end" | "center", keep: boolean, beside: "left" | "right" | false = false, within?: () => HTMLElement | null, whole = false, out = 0) {
   const [at, setAt] = useState<Place>({ side: prefer, top: -9999, left: -9999, ready: false });
   useLayoutEffect(() => {
     if (!open) return setAt((a) => ({ ...a, ready: false }));
@@ -150,14 +151,14 @@ function usePlace(open: boolean, anchor: RefObject<HTMLElement | null>, panel: R
       const b = box?.getBoundingClientRect();
       const lo = b && pad ? Math.max(EDGE, b.left + parseFloat(pad.paddingLeft)) : EDGE;
       const hi = b && pad ? Math.min(vw - EDGE, b.right - parseFloat(pad.paddingRight)) : vw - EDGE;
-      // Beside, to the right: past the right edge of what it's kept within (or the trigger's), as wide as asked while the window has room.
+      // The one width, in a window too narrow for it the window's own; one kept within something narrower stands out past it.
+      const w = Math.min(POP_W, vw - EDGE * 2);
+      // Beside, to the right: past the right edge of what it's kept within (or the trigger's), while the window has room for it there.
       const from = Math.round((b ? b.right : r.right) + GAP + 2);
-      const wide = typeof width === "number" ? Math.min(width, vw - EDGE - from) : 0;
-      const right = beside === "right" && wide >= Math.min(220, typeof width === "number" ? width : 220);
-      const w = Math.min(width === "trigger" ? Math.max(r.width, least) : width === "within" ? hi - lo : width, hi - lo);
+      const right = beside === "right" && w <= vw - EDGE - from;
       // Measured at the width it will have: one first drawn at its own width wraps otherwise, and its
       // height (and so where a panel over its trigger starts) would be a line out until it settled.
-      p.style.width = `${right ? wide : w}px`;
+      p.style.width = `${w}px`;
       // Its own height, not the one a room it was fitted to gave it: a panel that shrinks into its
       // room would otherwise read as fitting, open up again, and never settle.
       // The room a whole panel's cards were fitted to goes too, or they would measure as fitting where they don't.
@@ -178,7 +179,7 @@ function usePlace(open: boolean, anchor: RefObject<HTMLElement | null>, panel: R
       if (right) {
         const fit = Math.min(h, vh - EDGE - TOP_ROW);
         const top = Math.max(TOP_ROW, Math.min(r.top - 8, vh - EDGE - fit));
-        settle({ side: "right", top: Math.round(top), left: from, max: h > fit ? fit : undefined, w: wide, origin: grow("right", from, Math.round(top), wide, fit), ready: true });
+        settle({ side: "right", top: Math.round(top), left: from, max: h > fit ? fit : undefined, w, origin: grow("right", from, Math.round(top), w, fit), ready: true });
         return;
       }
       // Beside, to the left (the session tray's menus): level with the trigger's top, kept on screen.
@@ -212,7 +213,7 @@ function usePlace(open: boolean, anchor: RefObject<HTMLElement | null>, panel: R
       for (const c of panel.current?.children ?? []) ro?.observe(c);
     };
     watch();
-    // A panel whose parts are swapped for others (Permissions' "What this session no longer asks about" and back) is
+    // A panel whose parts are swapped for others (a choice of the + menu's, opened in the menu's place, and back) is
     // placed again for the new parts and watches them: watching only the parts it opened with, it kept the short list's
     // place and the levels ran down over the message box and off the window. Only its own parts: what changes deeper in
     // (a long list's rows as it scrolls) is not watched, as measuring would put that list back at its top.
@@ -225,11 +226,12 @@ function usePlace(open: boolean, anchor: RefObject<HTMLElement | null>, panel: R
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", moved, true);
     };
-    // A width that changes while open (the model picker gains or loses its side card as the window is resized) is placed again.
-  }, [open, width, out]);
+  }, [open, out]);
   return at;
 }
 
+/** A press in the menu of a right-click in a field (ContextMenu `keep`): it is over whatever holds that field, and closes none of it. */
+const inKept = (n: Node | null) => n instanceof Element && Boolean(n.closest("[data-kept]"));
 /** Rows inside a menu are its items: role="menuitem", which the arrow keys go by. */
 const InMenu = createContext(false);
 /**
@@ -241,23 +243,24 @@ const Subs = createContext<Set<HTMLElement> | null>(null);
 /**
   A ref the dismiss hook can ask: is this node in one of the side panels? While a pop opened over the panel is up
   (`data-over`, the sidekick's chooser over the model picker) every press counts as the panel's own: a press outside
-  closes only the pop on top, which goes by its own dismiss.
+  closes only the pop on top, which goes by its own dismiss. So does a press in the menu of a right-click in one of the panel's fields.
 */
 function useSubs() {
   const subs = useRef(new Set<HTMLElement>());
-  const inside = useRef({ contains: (n: Node | null) => [...subs.current].some((s) => s.contains(n) || s.hasAttribute("data-over")) } as unknown as HTMLElement);
+  const inside = useRef({ contains: (n: Node | null) => inKept(n) || [...subs.current].some((s) => s.contains(n) || s.hasAttribute("data-over")) } as unknown as HTMLElement);
   return { subs: subs.current, inside };
 }
 
-/** A trigger and a glass panel under (or over) it, in the layer above the window. The panel gets `close`. */
+/**
+  A trigger and a pop-up under (or over) it, in the layer above the window, in the app's one shape and width (menu-place.ts POP_W,
+  app.css .lc-pop-panel). The panel gets `close`.
+*/
 export function Pop({
   trigger,
   label,
   children,
   align = "start",
   side = "bottom",
-  width = 300,
-  least,
   className,
   triggerClass,
   disabled,
@@ -279,10 +282,8 @@ export function Pop({
   align?: "start" | "end" | "center";
   /** "left" opens beside the trigger, as the session tray's menus do; "right" past the right edge of `within` (or the trigger), as the sidebar's Carry on does. */
   side?: "top" | "bottom" | "left" | "right";
-  /** Its width, or the trigger's own ("trigger"), as a menu under a sidebar entry, or all of `within`'s ("within"). */
+  /** Does nothing: every pop-up is one width. Here only until the last caller has dropped it. */
   width?: number | "trigger" | "within";
-  /** With "trigger": never narrower than this, for a field too short for its own choices. */
-  least?: number;
   className?: string;
   triggerClass?: string;
   disabled?: boolean;
@@ -329,7 +330,7 @@ export function Pop({
   }, [open]);
   // Shut, it stays on screen for its exit (usePresence), placed where it was, then goes.
   const life = usePresence(open, MOTION.menuOut);
-  const at = usePlace(life.mounted, btn, panel, side === "left" || side === "right" ? "bottom" : side, align, width, keep, side === "left" || side === "right" ? side : false, within, bare, out, least);
+  const at = usePlace(life.mounted, btn, panel, side === "left" || side === "right" ? "bottom" : side, align, keep, side === "left" || side === "right" ? side : false, within, bare, out);
   useDismiss(open, () => setOpen(false), [wrap, panel, inside], btn);
   const close = () => {
     setOpen(false);
@@ -345,6 +346,8 @@ export function Pop({
     // A part may say where the keyboard starts (the model picker's Find, past its rail); else the first that takes it.
     const first = panel.current?.querySelector<HTMLElement>("[data-autofocus]") ?? panel.current?.querySelector<HTMLElement>("input, textarea, [data-on], button, [tabindex]:not([tabindex='-1'])");
     first?.focus({ preventScroll: true });
+    // The one picked far down a long list is brought into the list's view, which moves nothing but the list.
+    if (first?.hasAttribute("data-autofocus")) first.scrollIntoView({ block: "nearest" });
   }, [open, at.ready]);
   return (
     <div ref={wrap} className={cx("lc-pop", className)}>
@@ -369,7 +372,7 @@ export function Pop({
             aria-describedby={describedBy}
             onTransitionEnd={life.onEnd}
             // Placed here, not by Liner's anchored rules: those (bottom, translate) would fight the fixed layer.
-            style={{ width: typeof width === "number" && !within ? Math.min(width, document.documentElement.clientWidth - EDGE * 2) : at.w, maxHeight: at.max, ...(at.max !== undefined ? { "--lc-pop-room": `${at.max}px` } : {}), top: at.top, left: at.left, right: "auto", bottom: "auto", translate: "none", transformOrigin: at.origin }}
+            style={{ width: at.w ?? POP_W, maxHeight: at.max, ...(at.max !== undefined ? { "--lc-pop-room": `${at.max}px` } : {}), top: at.top, left: at.left, right: "auto", bottom: "auto", translate: "none", transformOrigin: at.origin }}
             onKeyDown={(e) => {
               // Something inside that took the Escape first (a list open in the panel) has closed itself; the panel stays.
               if (e.key === "Escape" && !e.defaultPrevented) {
@@ -404,17 +407,19 @@ export function Pop({
 
 /**
   A menu at the pointer, for right-clicks, or hung under a row's ··· (`under`, the button's box, and `row`, the row's):
-  the same glass panel, kept inside the window and under its top row (menu-place.ts).
+  the same pop-up at the same width, kept inside the window and under its top row (menu-place.ts). Asked for in a modal dialog it is drawn in
+  that dialog, or the dialog would cover it. `keep`: the field that has the keyboard keeps it (keep-field.ts), and the menu is worked from there.
 */
-export function ContextMenu({ at, label, onClose, children, width = 240 }: { at: { x: number; y: number; under?: Box; row?: Box } | null; label: string; onClose: () => void; children: (close: () => void) => ReactNode; width?: number }) {
+export function ContextMenu({ at, label, onClose, keep = false, children }: { at: { x: number; y: number; under?: Box; row?: Box } | null; label: string; onClose: () => void; children: (close: () => void) => ReactNode; /** Does nothing (see Pop). */ width?: number; keep?: boolean }) {
   const panel = useRef<HTMLDivElement>(null);
+  const id = useId();
   const [put, setPos] = useState<{ n: number; top: number; left: number; max?: number; side: "top" | "bottom"; origin: string } | null>(null);
   const { subs, inside } = useSubs();
   useDismiss(Boolean(at), onClose, [panel, inside]);
   // Focus goes back where it was when the menu goes: a row whose menu the keyboard opened keeps the keyboard.
   const shown = Boolean(at);
   useLayoutEffect(() => {
-    if (!shown) return;
+    if (!shown || keep) return;
     const back = document.activeElement as HTMLElement | null;
     return () => back?.focus({ preventScroll: true });
   }, [shown]);
@@ -430,6 +435,10 @@ export function ContextMenu({ at, label, onClose, children, width = 240 }: { at:
   const nth = n.current;
   const pos = put?.n === nth ? put : null;
   const held = at ?? (life.mounted ? last.current : null);
+  // Looked for once for each menu, as it comes in: it stays in the layer it opened in until it has gone.
+  const layer = useRef<{ n: number; el: Element } | null>(null);
+  if (!held) layer.current = null;
+  else if (layer.current?.n !== nth) layer.current = { n: nth, el: layerAt(held) };
   useLayoutEffect(() => {
     const p = panel.current;
     const at = held;
@@ -440,7 +449,7 @@ export function ContextMenu({ at, label, onClose, children, width = 240 }: { at:
       p.style.maxHeight = "none";
       const h = p.scrollHeight;
       p.style.maxHeight = fitted;
-      const w = Math.min(width, document.documentElement.clientWidth - EDGE * 2);
+      const w = Math.min(POP_W, document.documentElement.clientWidth - EDGE * 2);
       const to = placeMenu({ at, under: at.under, row: at.row, w, h, vw: document.documentElement.clientWidth, vh: window.innerHeight });
       // It grows from what opened it: the ··· it hangs from, else the pointer, on the side it was put (over it or under it).
       const from = at.under ? { left: at.under.left, top: at.under.top, width: at.under.right - at.under.left, height: at.under.bottom - at.under.top } : { left: at.x, top: at.y, width: 0, height: 0 };
@@ -458,16 +467,25 @@ export function ContextMenu({ at, label, onClose, children, width = 240 }: { at:
       ro?.disconnect();
       window.removeEventListener("resize", place);
     };
-  }, [held?.x, held?.y, width, nth]);
-  // The first row has the keyboard once it is placed; placed again (a list opened in it), the focus stays where the list put it.
+  }, [held?.x, held?.y, nth]);
+  // The first row (or the field that finds in it) has the keyboard once it is placed; placed again (a list opened in it), the focus stays where the list put it.
   useEffect(() => {
-    if (pos && at) panel.current?.querySelector<HTMLElement>("button:not(:disabled)")?.focus({ preventScroll: true });
+    if (pos && at && !keep) (panel.current?.querySelector<HTMLElement>("[data-autofocus]") ?? panel.current?.querySelector<HTMLElement>("button:not(:disabled)"))?.focus({ preventScroll: true });
   }, [pos?.n]);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const field = document.activeElement;
+    if (keep && shown && pos && panel.current && field instanceof HTMLElement) return keepField(field, panel.current, () => close.current());
+  }, [keep, shown, pos?.n]);
   if (!held) return null;
-  return createPortal(
+  const over = layer.current?.el ?? document.body;
+  const menu = createPortal(
     <div
       key={nth}
       ref={panel}
+      id={id}
+      data-kept={keep || undefined}
       className="l-pop lc-pop-panel lc-layer"
       // The side it was put on, over the pointer or under it, so it grows from that edge (it said "bottom" whatever happened).
       data-side={pos?.side ?? "bottom"}
@@ -478,12 +496,12 @@ export function ContextMenu({ at, label, onClose, children, width = 240 }: { at:
       role="menu"
       aria-label={label}
       onTransitionEnd={life.onEnd}
-      style={{ width, top: pos?.top ?? -9999, left: pos?.left ?? -9999, maxHeight: pos?.max, right: "auto", bottom: "auto", translate: "none", transformOrigin: pos?.origin }}
+      style={{ width: Math.min(POP_W, document.documentElement.clientWidth - EDGE * 2), top: pos?.top ?? -9999, left: pos?.left ?? -9999, maxHeight: pos?.max, right: "auto", bottom: "auto", translate: "none", transformOrigin: pos?.origin }}
       onKeyDown={(e) => {
-        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        if (movesRows(e.key, inText(e.target as HTMLElement))) {
           const list = [...(panel.current?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? [])];
           const i = list.indexOf(document.activeElement as HTMLElement);
-          list[(i + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length]?.focus();
+          list[e.key === "Home" ? 0 : e.key === "End" ? list.length - 1 : (i + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length]?.focus();
           e.preventDefault();
         }
       }}
@@ -497,7 +515,14 @@ export function ContextMenu({ at, label, onClose, children, width = 240 }: { at:
         </Subs.Provider>
       </Closing.Provider>
     </div>,
-    document.body,
+    over,
+  );
+  // The keyboard never comes to a kept menu, so that it came up is said beside it: empty first, then its name, which is what a screen reader hears.
+  return (
+    <>
+      {menu}
+      {keep && createPortal(<span className="l-sr-only" role="status">{pos && !life.closing ? label : ""}</span>, over)}
+    </>
   );
 }
 
@@ -528,20 +553,23 @@ export function MenuList({ className, label, children }: { className?: string; l
 }
 
 /**
-  The app's one menu row, in every menu and picker of Code, Liner Design and Liner Security (board Menus,
-  2026-11-25): one line 28px high, set 4px in from the menu's edge with a 6px corner, a 14px icon in the
-  fourth ink (never the accent), the title in ink at 13px, and at the far right, in 12.5px fourth ink, its
-  key or value (`end`), a tick when it is the one picked (`on`), or for a row that opens a list in the
-  menu's place (`opens`, the list's name, which the row carries as data-opens so focus can come back to it)
+  The app's one menu row, in every menu and picker of Code, Bots, Liner Design and Liner Security: one line 32px high, set 5px in
+  from the menu's edge with a corner of 8, a 16px icon in the icons' grey (never the accent), the title in ink at 14px, and at the
+  far right, in 13px grey, its key or value (`end`: words too long for the row are cut, the name keeps its place), a tick when it is
+  the one picked (`on`), a switch for one that is turned on and off with the menu still open (`sw`), or for a row that opens a list in
+  the menu's place (`opens`, the list's name, which the row carries as data-opens so focus can come back to it)
   a ›. A row whose value leads somewhere else (a surface, a page) without opening a list takes `chevron`
   for the same ›. A row with no icon starts its words at the icons' edge. `red`: a destructive row, in the
   danger colour from the start (Stop, Turn the swarm off); `forGood` is the same look for a row that deletes.
   A `note` is the row's tooltip, not a second line: only a row that can't be read without it shows it
-  under the title (`keepNote`: a confirm about to act, a row that can't be pressed and says why).
+  under the title (`keepNote`: a confirm about to act, a row that can't be pressed and says why); the row is then 46 high.
+  That line is one line, cut with its whole in the tooltip, so say it in about thirty letters (`tip`: more of it, for the tooltip); a
+  confirm, a row that can't be pressed, or one whose line must be read before it is given (`whole`: what a yes covers) takes the lines it needs.
   A note that says WHICH thing the row is (`which`: a project's path or remote beside another of the same name, a skill's
   path, a version's frame count) stays in sight on the title's line, at its end in the third ink, cut with an ellipsis
   (from the left for a path, `whichPath`, so its end shows) and whole in its tooltip. A note that isn't words (code, two
   lines) can't be a tooltip, so without `keepNote` it shows there too rather than being dropped.
+  `path`: its name is a path, cut from its start where it doesn't fit, so the file it ends in shows.
   `rove`: one of the rows the arrow keys walk in a place that walks them (the model picker's pinned rows, Models.tsx rove).
   `first`: the row the keyboard starts on as the menu opens (a Select's own pick), in place of the menu's first.
   Picked, its tick goes at the end and the icon stays (`keepIcon` is how that was asked for once; it is the
@@ -549,12 +577,14 @@ export function MenuList({ className, label, children }: { className?: string; l
   `danger`: the confirm's look, a row about to do what can't be undone (ConfirmRow). `forGood`: a row
   that deletes for good is red from the start; one that can be undone (Archive) never is.
 */
-export function Row({ title, note, keepNote, which, whichPath, rove, first, on, icon, end, opens, chevron, disabled, keepIcon: _keepIcon, danger, forGood, red, label, back, onPick, onBlur }: { title: ReactNode; note?: ReactNode; keepNote?: boolean; which?: string; whichPath?: boolean; rove?: boolean; first?: boolean; on?: boolean; icon?: ReactNode; end?: ReactNode; opens?: string; chevron?: boolean; disabled?: boolean; keepIcon?: boolean; danger?: boolean; forGood?: boolean; red?: boolean; label?: string; back?: boolean; onPick?: () => void; onBlur?: () => void }) {
+export function Row({ title, note, tip: more, keepNote, whole, path, which, whichPath, rove, first, on, sw, icon, end, opens, chevron, disabled, keepIcon: _keepIcon, danger, forGood, red, label, back, onPick, onBlur }: { title: ReactNode; note?: ReactNode; tip?: string; keepNote?: boolean; whole?: boolean; path?: boolean; which?: string; whichPath?: boolean; rove?: boolean; first?: boolean; on?: boolean; sw?: boolean; icon?: ReactNode; end?: ReactNode; opens?: string; chevron?: boolean; disabled?: boolean; keepIcon?: boolean; danger?: boolean; forGood?: boolean; red?: boolean; label?: string; back?: boolean; onPick?: () => void; onBlur?: () => void }) {
   const tickEnd = Boolean(on);
   const inMenu = useContext(InMenu);
   const shown = keepNote && note;
   const words = typeof note === "string" || typeof note === "number";
-  const tip = !shown && words ? String(note) : undefined;
+  const tip = more ?? (!shown && words ? String(note) : undefined);
+  // What it says of itself to a screen reader: the one picked of several, or a switch.
+  const checked = sw ?? on;
   const loose = !shown && !words && note !== undefined && note !== null && note !== false ? note : undefined;
   const aside = which ? (
     <span className="lc-row-which" data-path={whichPath || undefined} title={which}>
@@ -564,7 +594,7 @@ export function Row({ title, note, keepNote, which, whichPath, rove, first, on, 
     <span className="lc-row-which">{loose}</span>
   ) : undefined;
   return (
-    <button type="button" className="lc-row l-focus" role={inMenu ? (on === undefined ? "menuitem" : "menuitemcheckbox") : undefined} aria-label={label} aria-haspopup={opens ? "menu" : undefined} data-opens={opens} data-back={back || undefined} data-rove={rove || undefined} data-autofocus={first || undefined} title={tip} data-on={on || undefined} data-danger={danger || undefined} data-for-good={forGood || red || undefined} data-bare={icon ? undefined : true} disabled={disabled} aria-pressed={inMenu ? undefined : on} aria-checked={inMenu ? on : undefined} onClick={onPick} onBlur={onBlur}>
+    <button type="button" className="lc-row l-focus" role={inMenu ? (checked === undefined ? "menuitem" : "menuitemcheckbox") : undefined} aria-label={label} aria-haspopup={opens ? "menu" : undefined} data-opens={opens} data-back={back || undefined} data-rove={rove || undefined} data-autofocus={first || undefined} title={tip} data-on={on || undefined} data-danger={danger || undefined} data-for-good={forGood || red || undefined} data-bare={icon ? undefined : true} data-whole={whole || undefined} disabled={disabled} aria-pressed={inMenu ? undefined : checked} aria-checked={inMenu ? checked : undefined} onPointerEnter={saidWhole} onClick={onPick} onBlur={onBlur}>
       {icon && <span className="lc-row-tick">{icon}</span>}
       <span className="lc-row-t">
         {aside ? (
@@ -573,25 +603,91 @@ export function Row({ title, note, keepNote, which, whichPath, rove, first, on, 
             {aside}
           </span>
         ) : (
-          <b>{title}</b>
+          <b data-path={path || undefined}>{path ? <bdi>{title}</bdi> : title}</b>
         )}
         {shown && <small>{note}</small>}
       </span>
-      {(end || tickEnd || opens || chevron) && (
-        <span className="lc-row-end">
-          {end}
+      {(end || tickEnd || sw !== undefined || opens || chevron) && (
+        <RowEnd end={end} under={Boolean(shown)}>
           {tickEnd && <I.check size={14} className="lc-row-on" />}
-          {(opens || chevron) && <I.chevR size={14} />}
-        </span>
+          {sw !== undefined && (
+            <span className="lc-row-sw" data-on={sw || undefined} aria-hidden>
+              <i />
+            </span>
+          )}
+          {(opens || chevron) && <I.chevR size={12} />}
+        </RowEnd>
       )}
     </button>
   );
 }
+/**
+  What a row had to cut with an ellipsis (its name, its value, the line under it) says itself whole in a tooltip, looked at as the pointer comes, since
+  only the drawn row knows what didn't fit. The row's own note, a tooltip too, goes under it. Words that went for want of room can't be pointed at, so
+  the row's own tooltip says them.
+*/
+export function saidWhole(e: { currentTarget: HTMLElement }) {
+  const row = e.currentTarget;
+  const was = row.dataset.gone;
+  const own = was !== undefined && row.title.endsWith(was) ? row.title.slice(0, row.title.length - was.length) : row.title;
+  const words = row.querySelector<HTMLElement>(".lc-row-say > .lc-row-v");
+  const gone = words && words.offsetWidth === 0 && !own.includes(words.textContent ?? "") ? `${own ? "\n" : ""}${words.textContent}` : undefined;
+  if (gone) (row.title = own + gone), (row.dataset.gone = gone);
+  else if (was !== undefined) (row.title = own), delete row.dataset.gone;
+  for (const el of row.querySelectorAll<HTMLElement>("b, small, .lc-row-v, .lc-row-which")) {
+    if (el.scrollWidth > el.clientWidth + 1) (el.title = [el.textContent, row.title].filter(Boolean).join("\n")), (el.dataset.cut = "");
+    else if (el.dataset.cut !== undefined) el.removeAttribute("title"), delete el.dataset.cut;
+  }
+}
+/** An end of more than this many letters is words, which take only what the row's name leaves them; a shorter one (2h, ⌘F, #42) is a value, always whole. */
+const LONG_END = 9;
+/**
+  A row of a list the message box's own keys work (what @, / and $ find, the stashed drafts): drawn as a menu's row, but an option that the arrows light
+  while the words you type keep the caret. `path`: a name cut from its start, so a file deep in the project still shows which one it is.
+*/
+export function OptionRow({ title, path, icon, end, tag, tip, lit, onLit, onPick, ...data }: { title: string; path?: boolean; icon?: ReactNode; end?: ReactNode; tag?: string; tip?: string; lit: boolean; onLit: () => void; onPick: () => void; "data-kind"?: string }) {
+  return (
+    <button type="button" role="option" tabIndex={-1} aria-selected={lit} className="lc-row lc-mention-row" title={tip} data-bare={icon ? undefined : true} {...data} onPointerEnter={saidWhole} onMouseEnter={onLit} onMouseDown={(e) => (e.preventDefault(), onPick())}>
+      {icon && <span className="lc-row-tick">{icon}</span>}
+      <span className="lc-row-t">
+        <b data-path={path || undefined}>{path ? <bdi>{title}</bdi> : title}</b>
+      </span>
+      {(end || tag) && <RowEnd end={end}>{tag && <span className="lc-row-tag">{tag}</span>}</RowEnd>}
+    </button>
+  );
+}
+/**
+  What stands at a row's right end: its value or key, then what the row draws itself (a tick, a switch, a ›), which nothing pushes out. Words there
+  are the second to be read: the name is whole for as long as it fits, they are cut to what is left, and go when that is under some eight letters
+  (app.css .lc-row-say). `under`: the row has a line under its name, which may be longer than the name and would take all the room; there they share.
+*/
+function RowEnd({ end, under, children }: { end?: ReactNode; under?: boolean; children?: ReactNode }) {
+  const words = typeof end === "string" || typeof end === "number" ? String(end) : undefined;
+  const long = words !== undefined && words.length > LONG_END;
+  if (long && !under)
+    return (
+      <>
+        <span className="lc-row-say">
+          <span className="lc-row-v">{end}</span>
+        </span>
+        {Children.toArray(children).length > 0 && <span className="lc-row-end">{children}</span>}
+      </>
+    );
+  return (
+    <span className="lc-row-end" data-long={long || undefined}>
+      {words === undefined ? (
+        end
+      ) : (
+        <span className="lc-row-v">{end}</span>
+      )}
+      {children}
+    </span>
+  );
+}
 
 /**
-  The way back from a list that opened in a menu's place (the branches under From a branch, older versions,
-  what a session no longer asks about): a menu row like every other, its ‹ in the icons' column and the list's
-  name as its words in the second ink, 4px over the list (put a Sep after it where the menu has rules). It carries data-back, so a part that puts the keyboard on the
+  The way back from a list that opened in a menu's place (the branches under From a branch, older versions): a menu row like every other, its ‹ in the icons' column and the list's
+  name as its words in the second ink (put a Sep after it where the menu has rules). It carries data-back, so a part that puts the keyboard on the
   list's first row passes over it with `:not([data-back])`. In a menu it is one of the menu's items; `menu`
   makes it one where the panel is not a Pop menu. `rove`: one of the rows the arrow keys walk (Models.tsx rove),
   on by default as the old back row was.
@@ -609,7 +705,7 @@ export function BackRow({ name, label, menu, rove = true, onBack }: { name: Reac
   which closes it; pass the outer menu's `close` too when a pick should close everything. It works inside
   a Pop and a ContextMenu.
 */
-export function SubMenu({ title, icon, value, label, width = 240, children }: { title: ReactNode; icon?: ReactNode; value?: ReactNode; label: string; width?: number; children: (done: () => void) => ReactNode }) {
+export function SubMenu({ title, icon, value, label, disabled, note, children }: { title: ReactNode; icon?: ReactNode; value?: ReactNode; label: string; disabled?: boolean; /** Its tooltip, as a Row's note is. */ note?: string; /** Does nothing (see Pop). */ width?: number; children: (done: () => void) => ReactNode }) {
   const subs = useContext(Subs);
   // A menu item only inside a menu, as Row is: in the pinned Session card, which is no menu, it is a plain button that opens one.
   const inMenu = useContext(InMenu);
@@ -629,7 +725,7 @@ export function SubMenu({ title, icon, value, label, width = 240, children }: { 
     const menu = r.closest<HTMLElement>(".lc-pop-panel");
     const m = (menu ?? r).getBoundingClientRect();
     const vw = document.documentElement.clientWidth;
-    setLeftward(sideMenuLeft(m, Math.min(width, vw - EDGE * 2), vw, menu?.dataset.side === "left") < m.left);
+    setLeftward(sideMenuLeft(m, Math.min(POP_W, vw - EDGE * 2), vw, menu?.dataset.side === "left") < m.left);
   };
   const done = () => {
     setOpen(false);
@@ -649,29 +745,46 @@ export function SubMenu({ title, icon, value, label, width = 240, children }: { 
   // Beside the menu it opened from: to its right while the window has room, else its left (menu-place.ts sideMenuLeft).
   useLayoutEffect(() => {
     if (!life.mounted) return setPos(null);
-    // Placed once as it opens; while it closes it stays where it was.
+    // While it closes it stays where it was.
     if (!open) return;
     const r = row.current;
     const p = panel.current;
     const menu = r?.closest<HTMLElement>(".lc-pop-panel");
     if (!r || !p) return;
-    const m = (menu ?? r).getBoundingClientRect();
-    const rr = r.getBoundingClientRect();
-    const vw = document.documentElement.clientWidth;
-    const vh = window.innerHeight;
-    const w = Math.min(width, vw - EDGE * 2);
-    const left = sideMenuLeft(m, w, vw, menu?.dataset.side === "left");
-    p.style.maxHeight = "none";
-    const h = p.scrollHeight;
-    const fit = Math.min(h, vh - EDGE - TOP_ROW);
-    const top = Math.max(TOP_ROW, Math.min(rr.top - 4, vh - EDGE - fit));
-    const side = left < m.left ? "left" : "right";
-    // It grows out of its row, from the edge it opened beside.
-    const origin = originCss(originOf(side, { left: Math.round(left), top: Math.round(top), width: w, height: fit }, rr));
-    if (!p.hasAttribute("data-ready")) standOff(p, side);
-    setPos({ top: Math.round(top), left: Math.round(left), max: h > fit ? fit : undefined, side, origin });
-    setLeftward(side === "left");
-  }, [open, life.mounted, width]);
+    const place = () => {
+      const m = (menu ?? r).getBoundingClientRect();
+      const rr = r.getBoundingClientRect();
+      const vw = document.documentElement.clientWidth;
+      const vh = window.innerHeight;
+      const w = Math.min(POP_W, vw - EDGE * 2);
+      const left = sideMenuLeft(m, w, vw, menu?.dataset.side === "left");
+      // Its own height, not the room it was fitted to last time.
+      const fitted = p.style.maxHeight;
+      p.style.maxHeight = "none";
+      const h = p.scrollHeight;
+      p.style.maxHeight = fitted;
+      const fit = Math.min(h, vh - EDGE - TOP_ROW);
+      const up = menu?.dataset.side === "top" || menu?.dataset.up !== undefined;
+      if (up) p.dataset.up = "";
+      const top = sideMenuTop({ row: rr, menu: m, h: fit, vh, up });
+      const side = left < m.left ? "left" : "right";
+      // It grows out of its row, from the edge it opened beside.
+      const origin = originCss(originOf(side, { left: Math.round(left), top: Math.round(top), width: w, height: fit }, rr));
+      if (!p.hasAttribute("data-ready")) standOff(p, side);
+      const to = { top: Math.round(top), left: Math.round(left), max: h > fit ? fit : undefined, side, origin } as const;
+      setPos((was) => (was && was.top === to.top && was.left === to.left && was.max === to.max && was.side === to.side ? was : to));
+      setLeftward(side === "left");
+    };
+    place();
+    // What it lists may come after it opens (your repositories, a project's branches): it was placed for "Looking" and ran off the window once they came.
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => flushSync(place));
+    ro?.observe(p);
+    window.addEventListener("resize", place);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", place);
+    };
+  }, [open, life.mounted]);
   // The keyboard goes in once it is placed: to its text field when it has one (a chooser's find field), else its first row.
   useEffect(() => {
     if (pos) (panel.current?.querySelector<HTMLElement>(FIRST_FOCUS) ?? panel.current?.querySelector<HTMLElement>("button:not(:disabled)"))?.focus({ preventScroll: true });
@@ -682,7 +795,7 @@ export function SubMenu({ title, icon, value, label, width = 240, children }: { 
     if (!open) return;
     const onDown = (e: PointerEvent) => {
       const t = e.target as Node;
-      if (panel.current?.contains(t) || row.current?.contains(t)) return;
+      if (panel.current?.contains(t) || row.current?.contains(t) || inKept(t)) return;
       // (Two side menus of one menu are never open at once, a press on another row closing this one, so any other is this one's.)
       if ([...(subs ?? [])].some((s) => s !== panel.current && s.contains(t))) return;
       setOpen(false);
@@ -701,7 +814,9 @@ export function SubMenu({ title, icon, value, label, width = 240, children }: { 
         aria-expanded={open}
         data-open={open || undefined}
         data-bare={icon ? undefined : true}
-        onPointerEnter={guess}
+        disabled={disabled}
+        title={note}
+        onPointerEnter={(e) => (guess(), saidWhole(e))}
         onFocus={guess}
         onClick={() => setOpen(!open)}
         onKeyDown={(e) => {
@@ -712,10 +827,7 @@ export function SubMenu({ title, icon, value, label, width = 240, children }: { 
         <span className="lc-row-t">
           <b>{title}</b>
         </span>
-        <span className="lc-row-end">
-          {value}
-          {leftward ? <I.chevL size={14} /> : <I.chevR size={14} />}
-        </span>
+        <RowEnd end={value}>{leftward ? <I.chevL size={12} /> : <I.chevR size={12} />}</RowEnd>
       </button>
       {life.mounted &&
         createPortal(
@@ -730,7 +842,7 @@ export function SubMenu({ title, icon, value, label, width = 240, children }: { 
             role="menu"
             aria-label={label}
             onTransitionEnd={life.onEnd}
-            style={{ width: Math.min(width, document.documentElement.clientWidth - EDGE * 2), top: pos?.top ?? -9999, left: pos?.left ?? -9999, maxHeight: pos?.max, right: "auto", bottom: "auto", translate: "none", transformOrigin: pos?.origin }}
+            style={{ width: Math.min(POP_W, document.documentElement.clientWidth - EDGE * 2), top: pos?.top ?? -9999, left: pos?.left ?? -9999, maxHeight: pos?.max, right: "auto", bottom: "auto", translate: "none", transformOrigin: pos?.origin }}
             onKeyDown={(e) => {
               // Its own Escape and ←: back to its row, the menu it came from still open. A text field in it keeps ← for its caret.
               const typing = inText(e.target as HTMLElement);
@@ -769,7 +881,7 @@ export function SubMenu({ title, icon, value, label, width = 240, children }: { 
   Where the row stays up (the team card pinned beside the chat), the ask runs out after CONFIRM_LAPSE or once the focus
   leaves the row, so it never waits in red for a press meant for something else.
 */
-export function ConfirmRow({ title, sure, note, sureNote, icon, forGood, red, onConfirm }: { title: ReactNode; sure: ReactNode; note?: ReactNode; sureNote?: ReactNode; icon?: ReactNode; forGood?: boolean; red?: boolean; onConfirm: () => void }) {
+export function ConfirmRow({ title, sure, note, sureNote, icon, end, forGood, red, onConfirm }: { title: ReactNode; sure: ReactNode; note?: ReactNode; sureNote?: ReactNode; icon?: ReactNode; end?: ReactNode; forGood?: boolean; red?: boolean; onConfirm: () => void }) {
   const [askedAt, setAskedAt] = useState<number | null>(null);
   const asked = askedAt !== null;
   useEffect(() => {
@@ -783,6 +895,7 @@ export function ConfirmRow({ title, sure, note, sureNote, icon, forGood, red, on
       note={asked ? sureNote : note}
       keepNote={asked}
       icon={icon}
+      end={asked ? undefined : end}
       danger={asked}
       forGood={forGood}
       red={red}
@@ -963,20 +1076,104 @@ export function UnfoldRows({ className, view, most = 3, children }: { className?
 export const takeFocus = (el: HTMLElement | null) => el?.focus({ preventScroll: true });
 
 /**
-  A menu's grey label (12px, fourth ink, 26 high, 10 in), over the rows it names: "Dev servers", "This session". A menu
-  with more than one kind of choice names each group with one, a Sep between groups (lit sheets, 2026-12-12).
-  `end` is a live note at its right end ("1 running", "1 open"), in the same grey.
+  A group's name in a menu (13px grey, 28 high, on the rows' own edge), over the rows it names: "Dev servers", "This session". A
+  menu with more than one kind of choice names each group with one, a Sep between groups.
+  `end` is a live note at its right end ("1 running", "1 open"), in the same grey; `tip` says where the rows come from, for who asks.
 */
-export const PanelHead = ({ children, end }: { children: ReactNode; end?: ReactNode }) => (
-  <div className="lc-pop-head">
+export const PanelHead = ({ children, end, tip }: { children: ReactNode; end?: ReactNode; tip?: string }) => (
+  <div className="lc-pop-head" title={tip}>
     <span>{children}</span>
     {end && <span>{end}</span>}
   </div>
 );
-/** A rule between a menu's groups: edge to edge of the menu, 4px above and below. */
+/** A line between a menu's groups: 8 in from each side, 6px above and below. */
 export const Sep = () => <span className="lc-sep" role="separator" />;
-/** A menu's grey foot line under a rule, saying how things stand: "Servers come from .claude/launch.json", "No limit set". */
+/** A menu's grey foot line, saying how things stand or what a pick will do: "Servers come from .claude/launch.json", "The next scan won't raise it again". */
 export const MenuFoot = ({ children }: { children: ReactNode }) => <div className="lc-pop-foot">{children}</div>;
+/**
+  The field at the top of a long menu that finds in it: a row like the rest, its glass in the icons' column. The keyboard starts in it. ↓ and ↑
+  leave it for the menu's rows (its own ← → Home End stay with its caret, menu-keys.ts), Enter takes the first one found (`onEnter`), and a
+  letter typed on a row goes on in the field.
+*/
+export function MenuFind({ label, value, onChange, onEnter }: { label: string; value: string; onChange: (value: string) => void; onEnter?: () => void }) {
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const panel = field.current?.closest<HTMLElement>(".lc-pop-panel");
+    const typed = (e: KeyboardEvent) => {
+      if (e.key.length !== 1 || !/\S/.test(e.key) || e.metaKey || e.ctrlKey || e.altKey || inText(e.target as HTMLElement)) return;
+      field.current?.focus({ preventScroll: true });
+    };
+    panel?.addEventListener("keydown", typed);
+    return () => panel?.removeEventListener("keydown", typed);
+  }, []);
+  return (
+    <label className="lc-pop-find">
+      <I.search size={16} />
+      <input
+        ref={field}
+        type="text"
+        value={value}
+        placeholder={label}
+        aria-label={label}
+        spellCheck={false}
+        autoComplete="off"
+        data-autofocus
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return;
+          if (e.key === "Enter" && onEnter) return void (e.preventDefault(), onEnter());
+          if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+          const rows = [...(e.currentTarget.closest(".lc-pop-panel")?.querySelectorAll<HTMLElement>("[role^='menuitem']:not(:disabled)") ?? [])];
+          rows[e.key === "ArrowDown" ? 0 : rows.length - 1]?.focus();
+          e.preventDefault();
+        }}
+      />
+    </label>
+  );
+}
+/** The rows of a list that can be long (your projects, a project's branches): about seven show and it scrolls in itself, so the rows after it keep their place. */
+export const MenuScroll = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div className="lc-pop-list" role="group" aria-label={label}>
+    {children}
+  </div>
+);
+/** Words in a list's place while there is nothing to list: still reading, nothing found. */
+export const MenuNone = ({ children, busy }: { children: ReactNode; busy?: boolean }) => <p className={busy ? "lc-pop-none l-shimmer" : "lc-pop-none"}>{children}</p>;
+
+/* ---------- A pop-up that says something: a card in the menu's own shape ---------- */
+
+/** Its title, 14 semibold in a row's height, a short grey fact at its end ("62%", "last turn"). */
+export const PopTitle = ({ children, end, tip }: { children: ReactNode; end?: ReactNode; tip?: string }) => (
+  <div className="lc-pop-title" title={tip} onPointerEnter={saidWhole}>
+    <b>{children}</b>
+    {end !== undefined && end !== null && end !== false && <span>{end}</span>}
+  </div>
+);
+/** The grey words under it, as many lines as they need. */
+export const PopSay = ({ children }: { children: ReactNode }) => <p className="lc-pop-say">{children}</p>;
+/** One fact: its name (with a quieter note beside it) and its value at the end, 28 high. `mark` stands before the name (a key's colour). */
+export const PopFact = ({ name, note, value, mark, title }: { name: ReactNode; note?: ReactNode; value: ReactNode; mark?: ReactNode; title?: string }) => (
+  <div className="lc-pop-fact" title={title}>
+    {mark}
+    <span>
+      {name}
+      {note && <small>{note}</small>}
+    </span>
+    <b>{value}</b>
+  </div>
+);
+/** A fact drawn as a row, with its icon ("week-view", "5 files"): nothing to press, so it isn't lit or read as a menu's item. */
+export const StillRow = ({ title, icon, end, tip }: { title: ReactNode; icon?: ReactNode; end?: ReactNode; tip?: string }) => (
+  <div className="lc-row" data-still title={tip} onPointerEnter={saidWhole}>
+    {icon && <span className="lc-row-tick">{icon}</span>}
+    <span className="lc-row-t">
+      <b>{title}</b>
+    </span>
+    {end !== undefined && end !== null && end !== false && <RowEnd end={end} />}
+  </div>
+);
+/** The buttons at its foot, at the right. */
+export const PopActs = ({ children }: { children: ReactNode }) => <div className="lc-pop-acts">{children}</div>;
 
 /** An agent's disc: a planner's from before pairs is filled (when the caller says so), the rest are outlined. */
 export function Disc({ agent, size = 22, lead }: { agent: Pick<AgentProfile, "glyph" | "role" | "name">; size?: number; lead?: boolean }) {
@@ -992,7 +1189,19 @@ export function Disc({ agent, size = 22, lead }: { agent: Pick<AgentProfile, "gl
 export const ModelTag = ({ kind, label, size = 12 }: { kind: MarkKind; label: string; size?: number }) => (
   <span className="lc-model">
     <ModelMark kind={kind} size={size} />
-    {label}
+    <ModelName>{label}</ModelName>
+  </span>
+);
+/** A model's name after its mark. Where it has no room it ends in an ellipsis and is whole in its tooltip: loose words in a line of parts (.lc-model) are cut in the middle of a letter. */
+export const ModelName = ({ children }: { children: string }) => (
+  <span
+    className="lc-model-n"
+    onPointerEnter={({ currentTarget: el }) => {
+      if (el.scrollWidth > el.clientWidth) el.title = el.textContent;
+      else el.removeAttribute("title");
+    }}
+  >
+    {children}
   </span>
 );
 
@@ -1112,7 +1321,7 @@ export function SendButton({ ready, stop, label, title, disabled, submit, classN
   popover's edge never cuts it, and flipped above when there's no room under. It never takes the
   pointer, so moving on closes it.
 */
-export function HoverNote({ note, children, className, width = 280 }: { note: ReactNode; children: ReactNode; className?: string; width?: number }) {
+export function HoverNote({ note, children, className }: { note: ReactNode; children: ReactNode; className?: string }) {
   const at = useRef<HTMLSpanElement>(null);
   const timer = useRef<number | undefined>(undefined);
   const stage = useRef<CardStage>("hidden");
@@ -1126,7 +1335,7 @@ export function HoverNote({ note, children, className, width = 280 }: { note: Re
   const place = () => {
     const r = at.current?.getBoundingClientRect();
     if (!r) return;
-    const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - POP_W - 8));
     setPos(window.innerHeight - r.bottom > 140 ? { left, top: r.bottom + 6 } : { left, bottom: window.innerHeight - r.top + 6 });
   };
   /** Where motion.ts cardAfter says it goes next, with its timer. */
@@ -1176,7 +1385,7 @@ export function HoverNote({ note, children, className, width = 280 }: { note: Re
       onKeyDown={(e) => e.key === "Escape" && pos && !fading && (e.stopPropagation(), fade())}
     >
       {children}
-      {pos && createPortal(<span ref={box} role="tooltip" className="lc-hnote" data-closing={fading || undefined} data-swap={swap || undefined} aria-hidden={fading || undefined} style={{ ...pos, width }}><Parting of={box} ms={MOTION.cardFade} />{note}</span>, document.body)}
+      {pos && createPortal(<span ref={box} role="tooltip" className="lc-hnote" data-closing={fading || undefined} data-swap={swap || undefined} aria-hidden={fading || undefined} style={{ ...pos, width: POP_W }}><Parting of={box} ms={MOTION.cardFade} />{note}</span>, document.body)}
     </span>
   );
 }

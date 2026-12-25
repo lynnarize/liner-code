@@ -422,7 +422,7 @@ function TermPane({ thread, pane, visible, onRestart, slot }: { thread: Thread; 
           </PaneButton>
         )}
         {/* The rest of a shell's tools under one ···, the panel's tool size and the menu shape. */}
-        <Pop label="More for this shell" menu align="end" width={220} triggerClass={PANE_TOOL} triggerAttrs={{ title: "More" }} trigger={<I.more size={16} />}>
+        <Pop label="More for this shell" menu align="end" triggerClass={PANE_TOOL} triggerAttrs={{ title: "More" }} trigger={<I.more size={16} />}>
           {(close) => (
             <>
               <Row title="Find" icon={<I.search size={14} />} onPick={() => (close(), setFinding((n) => n + 1))} />

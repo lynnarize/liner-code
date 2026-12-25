@@ -1,6 +1,6 @@
 /*
   Liner's mark, Bend: a folded caret in four faces of one blue, and the app icon's four finishes, drawn from the brand's own files
-  (docs/brand/bend; the paths are in bend-fold.ts, with how it folds). It stands at the foot of Settings, beside the version in About and upkeep, and in the icon picker.
+  (docs/brand/bend; the paths are in bend-fold.ts, with how it folds). It stands beside the version in Settings › About, and in the icon picker.
 */
 import { useId, type Ref } from "react";
 import type { AppIcon } from "./app-icon";

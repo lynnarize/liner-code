@@ -240,16 +240,13 @@ test("A look saved before the faces, or with a word this build doesn't know, sho
   assert.deepEqual([kept.faces, kept.facesMove], ["sticker", false]);
 });
 
-test("Settings has Bot faces first in Appearance after the app icon, as the approved board has it, Restore defaults covers it, and Find a setting finds it", () => {
-  const shell = ui("Settings.tsx");
+test("Appearance has Bot faces as pictures to pick from with two switches under them, Restore defaults covers it, and Find a setting finds it", () => {
   const settings = ui("settings/Appearance.tsx");
-  const page = settings.slice(settings.indexOf("function Appearance("));
-  const titles = [...page.slice(0, page.indexOf("\n}\n")).matchAll(/<Group title="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(titles.slice(0, 3), ["Bot faces", "Theme", "Home"]);
-  assert.ok(page.indexOf("<AppIconPicker />") < page.indexOf("Bot faces"), "the app icon leads the page");
-  assert.match(page, /<PictureCards label="Bot faces" value=\{look\.faces\} options=\{FACES\} onPick=\{\(faces\) => set\(\{ faces \}\)\} \/>/);
-  assert.match(page, /<NamedSwitch name="Faces move" checked=\{look\.facesMove\}/);
-  assert.match(shell, /appearance: \(\) => \(setLookPart\(\{ \.\.\.LOOK_DEFAULT,/);
+  const group = settings.slice(settings.indexOf('<Section title="Bot faces" anchor="faces">'), settings.indexOf('<Section title="Layout"'));
+  assert.match(group, /<PictureTile key=\{f\.value\} label=\{f\.label\} on=\{look\.faces === f\.value\} onPick=\{\(\) => set\(\{ faces: f\.value \}\)\}/);
+  assert.match(group, /<BotFace key=\{x\.shape\} face=\{x\} drawn=\{f\.value\}/);
+  assert.match(group, /<SwitchRow title="Faces move"[^\n]*checked=\{look\.facesMove\} onChange=\{\(facesMove\) => set\(\{ facesMove \}\)\}/);
+  assert.match(ui("Settings.tsx"), /part\(\{ now: readLook, set: wear, first: \(was\) => backTo\(was, LOOK_DEFAULT\) \}\)/);
   for (const q of ["bot faces", "Matrix", "sticker", "faces move"]) assert.deepEqual(findPlaces(q).map((p) => p.id), ["appearance"], q);
 });
 

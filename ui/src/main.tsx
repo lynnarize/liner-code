@@ -9,7 +9,6 @@ import "./liner/foundation.css";
 import "./app/app.css";
 // The shared parts of board 1 (system.tsx): after app.css, for the whole app, so a part looks the same wherever it is used.
 import "./app/system.css";
-import "./app/halftone.css";
 import { App } from "./app/App";
 import { botInWindow } from "./app/bots/bot-window.ts";
 import { PLACE, startsIn } from "./app/place.ts";

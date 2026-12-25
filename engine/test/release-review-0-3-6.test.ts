@@ -50,7 +50,8 @@ test("A mirror whose computer sleeps rests in its sidebar row, with no moving ma
 });
 
 test("Escape on a rename doesn't drop the next name given to a computer or an app", () => {
-  assert.match(code("settings/Computers.tsx"), /title="Rename"[^\n]*setTimeout\(\(\) => \(\(dropped\.current = false\), setNaming\(c\.name\)\), 0\)/);
+  // A computer's name is a field on its page: Escape puts the name back, and the flag goes with that blur.
+  assert.match(code("settings/Computers.tsx"), /if \(dropped\.current \|\| !n\) el\.value = name;\s*else if \(n !== name\) onName\(n\);\s*dropped\.current = false;/);
   assert.match(code("settings/LinerMcp.tsx"), /title="Rename"[^\n]*setTimeout\(\(\) => \(\(dropped\.current = false\), setNaming\(a\.name\)\), 0\)/);
 });
 

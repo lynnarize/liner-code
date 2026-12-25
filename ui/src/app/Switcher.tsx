@@ -25,7 +25,7 @@ import { runScript, SURFACES, surfaceOf, type Tab } from "./Surfaces";
 import { closeTab, hideDock, onScreen, openTab, type DockState } from "./dock";
 import { hasAgents } from "./agent-rows";
 import { canPr, fadeOf, hasCanvas, isCanvasItem, moreRows, PANEL_FIRST, pickOf, scrollToShow, SESSION_ONLY, surfaceRows, type RowPick } from "./surface-row";
-import { Kbd, MenuFoot, PanelHead, Pop, Row, Sep, SubMenu } from "./ui";
+import { Kbd, MenuFoot, Pop, Row, Sep, SubMenu } from "./ui";
 import { followTabs } from "./session-moves.ts";
 import * as os from "./os";
 
@@ -198,7 +198,7 @@ export function PanelTabs({ thread, dock, onDock, nameOf, counts, onBelow, onMak
 */
 function SurfaceMenu({ thread, dock, onDock, onBelow, onMake }: { thread: Thread; dock: DockState; onDock: (d: DockState) => void; onBelow: (on: boolean) => void; onMake: () => void }) {
   return (
-    <Pop label="Open a tab" menu align="start" width={280} triggerClass="lc-ptab-plus" triggerAttrs={{ title: "Open a tab" }} trigger={<I.plus size={16} />}>
+    <Pop label="Open a tab" menu align="start" triggerClass="lc-ptab-plus" triggerAttrs={{ title: "Open a tab" }} trigger={<I.plus size={16} />}>
       {(close) => <SurfaceList thread={thread} dock={dock} onDock={onDock} onBelow={onBelow} onMake={onMake} close={close} />}
     </Pop>
   );
@@ -265,7 +265,6 @@ function SurfaceList({ thread, dock, onDock, onBelow, onMake, close }: { thread:
   const session = top.filter((id) => SESSION_ONLY.includes(id));
   return (
     <>
-      <PanelHead>Open in the panel</PanelHead>
       {top.filter((id) => !SESSION_ONLY.includes(id) && id !== "side").map(surface)}
       <Row title="New side chat" icon={<SIDE_ICON size={14} />} on={open.includes("side") || undefined} end={keyEnd("side")} onPick={() => run(pickOf("side"))} />
       {/* The Terminal's key shows the bottom panel, which starts a shell when it has none: New terminal's key, as the board draws it. */}
@@ -274,16 +273,15 @@ function SurfaceList({ thread, dock, onDock, onBelow, onMake, close }: { thread:
       {session.length > 0 && (
         <>
           <Sep />
-          <PanelHead>In this session</PanelHead>
           {session.map(surface)}
         </>
       )}
       <Sep />
-      <SubMenu title="More" icon={<I.more size={14} />} label="More surfaces" width={250}>
+      <SubMenu title="More" icon={<I.more size={14} />} label="More surfaces">
         {() => (
           <>
             {more.map(surface)}
-            <SubMenu title="Your apps" icon={<I.app size={14} />} value={rows.appOn ? <I.check size={14} className="lc-row-on" /> : apps.length || undefined} label="Your apps" width={250}>
+            <SubMenu title="Your apps" icon={<I.app size={14} />} value={apps.length || undefined} label="Your apps">
               {() => (
                 <>
                   {rows.apps.map(app)}
@@ -314,7 +312,6 @@ function Listens({ thread }: { thread: Thread }) {
   const ports = servers.map((s) => s.port);
   return (
     <>
-      <Sep />
       <MenuFoot>{ports.length === 0 ? "No server listening yet" : `${plural(ports.length, "server")} ${ports.length === 1 ? "listens" : "listen"} on ${ports.join(", ")}`}</MenuFoot>
     </>
   );

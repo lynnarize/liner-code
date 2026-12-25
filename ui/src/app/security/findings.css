@@ -750,7 +750,7 @@ span.lc-chip.lf-sevchip:hover {
 }
 /* Not a problem's Other: the note in the menu, between its back row and the rows' edge. */
 .lf-x-other {
-  padding: 2px 6px 6px;
+  padding: 2px 2px 4px;
 }
 
 /* Fix it, asked first (board B's .confirm): on the card, ruled above, where the foot was. Its head names who will fix it;

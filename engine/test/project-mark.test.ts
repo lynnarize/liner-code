@@ -13,18 +13,18 @@ const kept = (first?: string) => {
   return { m, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
 };
 
-test("A project shows no mark until Folder or Initials is picked, a choice kept from before stands under its old key, and anything else kept reads as none", () => {
-  // None by default since the rail (2026-12-22): the name itself has the project's colour. It was the folder.
+test("A project shows a folder in its own colour until Initials or None is picked, a choice kept from before stands under its old key, and anything else kept reads as the folder", () => {
+  // The folder for everyone who never chose (the owner, 2026-12-25: "keep our the folder icon and name folder color"); it was nothing for three days.
   assert.equal(PROJECT_LOOK_KEY, "lc:sb-tile");
-  assert.equal(projectLook(() => kept()).get(), "none");
+  assert.equal(projectLook(() => kept()).get(), "folder");
   assert.equal(projectLook(() => kept("letters")).get(), "letters");
   assert.equal(projectLook(() => kept("none")).get(), "none");
   assert.equal(projectLook(() => kept("folder")).get(), "folder");
-  assert.equal(projectLook(() => kept("sideways")).get(), "none");
+  assert.equal(projectLook(() => kept("sideways")).get(), "folder");
   const shut = projectLook(() => {
     throw new Error("storage is blocked");
   });
-  assert.equal(shut.get(), "none");
+  assert.equal(shut.get(), "folder");
   shut.set("letters");
   assert.equal(shut.get(), "letters", "it lasts until the window closes");
 });

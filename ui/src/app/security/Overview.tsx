@@ -22,7 +22,8 @@ import { I, ModelMark, StateMark, StepMark } from "../icons";
 import { PaneNote } from "../Pane";
 import { agentOf, modelLabel, plural, providerLabel, shortName, toolMarkOf } from "../model";
 import { ProjectTile } from "../SideCards";
-import { Pop, Row } from "../ui";
+import { Pop, Row, Sep } from "../ui";
+import { ProjectRowMark } from "../ProjectMark";
 import { useSec } from "./data";
 import { OpenChart } from "./OpenChart";
 import { askToFix, Orb, orbTone, PageTop, SevBar, SevMark, toolName } from "./parts";
@@ -84,16 +85,17 @@ export function Overview({ sidebar, onSidebar }: { sidebar: boolean; onSidebar: 
     <div className="ls-page">
       <PageTop title="Overview" sidebar={sidebar} onSidebar={onSidebar}>
         {!firstVisit && (
-          <Pop label="Period" menu width={200} align="end" triggerClass="lo-cb l-focus" trigger={<><I.calendar size={14} />{`Last ${scope.days} days`}<I.chevD size={12} /></>}>
+          <Pop label="Period" menu align="end" triggerClass="lo-cb l-focus" trigger={<><I.calendar size={14} />{`Last ${scope.days} days`}<I.chevD size={12} /></>}>
             {(close) => PERIODS.map((d) => <Row key={d} title={`Last ${d} days`} on={d === scope.days} onPick={() => (close(), setSecurityScope({ days: d }))} />)}
           </Pop>
         )}
-        <Pop label="Project" menu width={240} align="end" triggerClass="lo-cb l-focus" trigger={<><span className="lc-strip-cap">{picked?.name ?? "All projects"}</span><I.chevD size={12} /></>}>
+        <Pop label="Project" menu align="end" triggerClass="lo-cb l-focus" trigger={<><span className="lc-strip-cap">{picked?.name ?? "All projects"}</span><I.chevD size={12} /></>}>
           {(close) => (
             <>
               <Row title="All projects" on={!scope.projectId} onPick={() => (close(), setSecurityScope({ projectId: undefined }))} />
+              <Sep />
               {(everyProject ? (projects ?? []) : (projects ?? []).filter((p) => pickable.includes(p) || p.projectId === scope.projectId)).map((p) => (
-                <Row key={p.projectId} title={p.name} on={p.projectId === scope.projectId} onPick={() => (close(), setSecurityScope({ projectId: p.projectId }))} />
+                <Row key={p.projectId} title={p.name} icon={<ProjectRowMark id={p.projectId} name={p.name} />} on={p.projectId === scope.projectId} onPick={() => (close(), setSecurityScope({ projectId: p.projectId }))} />
               ))}
               {/* Never-scanned folders wait behind one quiet row, so the menu stays short with many projects. */}
               {!everyProject && unscanned > 0 && <Row title={`${unscanned} not scanned yet`} note="Show them too" icon={<I.chevD size={16} />} onPick={() => setEveryProject(true)} />}
@@ -564,7 +566,7 @@ function QuickChecks({ checks, projects, scans, open }: { checks: FreeCheckResul
   );
 }
 
-/** The scan that runs now, as one strip under the answer: its mark, what it scans and how far it is, the dither of dots as
+/** The scan that runs now, as one strip under the answer: its mark, what it scans and how far it is, a bar in the working yellow as
     its progress (the areas of What to protect it has read), Open and Stop. */
 function Running({ s, projects }: { s: ScanRecord; projects: SecurityProject[] }) {
   const providers = useEngine((st) => st.providers);
@@ -587,7 +589,7 @@ function Running({ s, projects }: { s: ScanRecord; projects: SecurityProject[] }
       </span>
       {areas > 0 && (
         <span className="lo-run-track" role="img" aria-label={`${read} of ${areas} areas read`}>
-          <span className="lc-ht lc-ht-fill lc-ht-prog" style={{ right: "auto", width: `${share * 100}%` }} />
+          <span className="lo-run-fill lc-live" style={{ width: `${share * 100}%` }} />
         </span>
       )}
       {s.threadId && (

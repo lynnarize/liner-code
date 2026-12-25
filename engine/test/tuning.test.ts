@@ -74,6 +74,18 @@ test("a lead that isn't frontier-class is told firmly to hand over, unless the p
   assert.deepEqual(asked.own, [], "Settings' word isn't the session's own");
 });
 
+test("what you changed of a class in Settings holds for every sidekick in it and no other, under what a session says for itself", () => {
+  const settings = { classWays: { small: { brief: "scoped", takeBack: 2 } } } as const;
+  const small = waysOf(OPUS, FLASH, settings);
+  assert.deepEqual([small.brief, small.explore, small.review, small.takeBack], ["scoped", "none", "all", 2], "the ways not named are the class's own");
+  assert.deepEqual(small.own, [], "Settings' word isn't the session's own");
+  assert.equal(waysOf(OPUS, SONNET, settings).brief, CLASS_WAYS.mid.brief, "another class keeps its own");
+  assert.equal(waysOf(OPUS, SONNET, { ...settings, classes: { [SONNET]: "small" } }).brief, "scoped", "a model you moved goes by the class it is in now");
+  const mine = waysOf(OPUS, FLASH, settings, { brief: "exact" });
+  assert.equal(mine.brief, "exact");
+  assert.deepEqual(mine.own, ["brief"], "back to the class's own is a change against Settings");
+});
+
 test("the session's own goes on top, and only real changes count as its own", () => {
   const ways = waysOf(OPUS, FLASH, {}, { brief: "scoped", review: "all", takeBack: 2, handOver: "asked" });
   assert.equal(ways.brief, "scoped");

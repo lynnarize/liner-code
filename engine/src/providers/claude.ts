@@ -125,8 +125,10 @@ function versionedName(m: { id: string; label: string; description: string }): {
 const OLDER: { id: string; label: string }[] = [
   { id: "claude-fable-5-1", label: "Fable 5.1" },
   { id: "claude-fable-5", label: "Fable 5" },
+  { id: "claude-opus-5-5", label: "Opus 5.5" },
   { id: "claude-opus-5", label: "Opus 5" },
   { id: "claude-opus-4-8", label: "Opus 4.8" },
+  { id: "claude-sonnet-5-5", label: "Sonnet 5.5" },
   { id: "claude-sonnet-5", label: "Sonnet 5" },
   { id: "claude-sonnet-4-6", label: "Sonnet 4.6" },
   { id: "claude-haiku-4-5", label: "Haiku 4.5" },
@@ -534,6 +536,9 @@ async function probe<T>(env: NodeJS.ProcessEnv, cwd: string, ask: (q: Query) => 
   }
 }
 
+/** Models Claude Code still lists fast mode for (2.1.358) though Anthropic took it away: every message in it is refused (its own docs, fast mode, Opus 4.8). */
+const FAST_GONE = new Set(["claude-opus-4-8"]);
+
 /** One row of Claude Code's supportedModels() as the picker shows it: its levels as Claude Code says them for that model, then Liner Code's extras. */
 function claudeRow(m: SdkModel, id: string): ModelInfo {
   const levels = m.supportsEffort === false ? [] : (m.supportedEffortLevels ?? []);
@@ -541,17 +546,38 @@ function claudeRow(m: SdkModel, id: string): ModelInfo {
   if (levels.includes("xhigh")) efforts.push(ULTRACODE);
   if (m.supportsAdaptiveThinking !== false) efforts.push(ULTRATHINK);
   // No defaultEffort: Claude Code doesn't say one per model, and a session given no level runs at Claude Code's own (sdkEffort).
-  return { id, ...claudeModelName({ id, label: m.displayName, description: m.description }), efforts };
+  // Its fast mode is never in a plan: it is billed to your usage credits from its first token, or at a dearer price a token with an API key.
+  return { id, ...claudeModelName({ id, label: m.displayName, description: m.description }), efforts, ...(m.supportsFastMode === true && !FAST_GONE.has(id) ? { fast: { id: "fastMode", cost: "extra" as const } } : {}) };
+}
+
+/**
+  Why Claude Code answered at standard speed though Fast is on, from the state its result carries, in words for the person: it falls
+  back by itself and bills that answer at the standard price. Nothing when it ran fast, or when it is a Claude Code that doesn't say.
+*/
+export function fastRefused(state: string | undefined, reason: string | undefined): string | undefined {
+  if (state === undefined || state === "on") return undefined;
+  if (state === "cooldown") return "Fast is resting after its own rate limit, so Claude Code answers at standard speed until it opens again.";
+  const why = {
+    free: "Fast isn't part of a free Claude plan",
+    extra_usage_disabled: "Fast needs usage credits, which are off in your Claude account",
+    preference: "Your Claude account doesn't have Fast turned on",
+    not_first_party: "Fast works only with Anthropic's own service",
+    disabled_by_env: "Fast is turned off on this computer (CLAUDE_CODE_DISABLE_FAST_MODE)",
+    model_not_allowed: "Your organization doesn't allow this model in Fast",
+    network_error: "Claude Code couldn't check whether your account has Fast",
+  }[reason ?? ""];
+  return `${why ?? "Claude Code didn't run this in Fast"}, so this answer came at standard speed and price.`;
 }
 
 /** The fields of Claude Code's answer about an older model that are kept between looks, and nothing else of it. */
-const OLDER_FIELDS = ["value", "resolvedModel", "displayName", "description", "supportsEffort", "supportedEffortLevels", "supportsAdaptiveThinking"] as const;
+const OLDER_FIELDS = ["value", "resolvedModel", "displayName", "description", "supportsEffort", "supportedEffortLevels", "supportsAdaptiveThinking", "supportsFastMode"] as const;
 
 /**
   What Claude Code last said about the older models, by account (its CLAUDE_CONFIG_DIR) in `scratch`/claude-older.json, with the
-  Claude Code version that said it. Only the older models' rows, and only OLDER_FIELDS of each, are kept.
+  Claude Code version that said it. Only the older models' rows, and only OLDER_FIELDS of each, are kept; `fields` is how many of those
+  were asked for, so an answer kept before one was added is asked for again.
 */
-type OlderSaid = Record<string, { version: string; rows: SdkModel[] }>;
+type OlderSaid = Record<string, { version: string; rows: SdkModel[]; fields?: number }>;
 const olderFile = (scratch: string) => join(scratch, "claude-older.json");
 function olderSaid(scratch: string): OlderSaid {
   try {
@@ -577,23 +603,25 @@ async function listModels(env: NodeJS.ProcessEnv, scratch: string): Promise<Mode
   const path = which("claude", env);
   const account = env.CLAUDE_CONFIG_DIR ?? "";
   const asked = path ? versionOf(path, env).catch(() => undefined) : Promise.resolve(undefined);
-  const olderLook = async (): Promise<SdkModel[] | null> => {
+  const olderLook = async (current: SdkModel[]): Promise<SdkModel[] | null> => {
     const version = await asked;
     const kept = olderSaid(scratch)[account];
-    if (version && kept?.version === version && Array.isArray(kept.rows) && kept.rows.length) return kept.rows;
+    if (version && kept?.version === version && kept.fields === OLDER_FIELDS.length && Array.isArray(kept.rows) && kept.rows.length) return kept.rows;
     const rows = await probe(env, scratch, (q) => q.supportedModels(), ["user"], undefined, { modelPicker: { options: OLDER.map((o) => ({ model: o.id })) } }).catch(() => null);
     if (!rows) return rows;
     const older = rows.filter((m) => OLDER.some((o) => o.id === (m.resolvedModel ?? m.value))).map((m) => Object.fromEntries(OLDER_FIELDS.filter((k) => m[k] !== undefined).map((k) => [k, m[k]])) as SdkModel);
-    if (version && older.length)
+    // One that says no more than the main look did (the models an older Claude Code still has as its current ones) described none.
+    const now = new Set(current.map((m) => m.resolvedModel ?? m.value));
+    if (version && older.some((m) => !now.has(m.resolvedModel ?? m.value)))
       try {
-        writeFileSync(olderFile(scratch), JSON.stringify({ ...olderSaid(scratch), [account]: { version, rows: older } }));
+        writeFileSync(olderFile(scratch), JSON.stringify({ ...olderSaid(scratch), [account]: { version, rows: older, fields: OLDER_FIELDS.length } }));
       } catch {
         // Not kept: it is asked again next time.
       }
     return older;
   };
   const list = await probe(env, scratch, (q) => q.supportedModels());
-  const older = list ? await olderLook().catch(() => null) : null;
+  const older = list ? await olderLook(list).catch(() => null) : null;
   if (!list) return [];
   {
     const chosen = list.find((m) => m.value === "default")?.resolvedModel;
@@ -1452,7 +1480,8 @@ class ClaudeSession implements ProviderSession {
       // command to Claude Code's own safety check, which let `echo x > a.txt` go ahead there with no ask (2.1.354, seen): these
       // settings come before the person's and the project's, so neither turns it back on. Nor does a skill's own text run commands
       // as it loads there (!`…` in it): those pass every rule and hook of Claude Code's by (2.1.354, seen).
-      settings: { ...(o.effort === "ultracode" ? { ultracode: true } : {}), ...(closer.autoOff ? { disableAutoMode: "disable" as const } : {}), ...bots, ...(Object.keys(vars).length ? { env: vars } : {}), ...(this.boxed && this.onlyLooks() ? { sandbox: { enabled: false } } : {}), useAutoModeDuringPlan: false, disableSkillShellExecution: this.skillsStill(this.access), permissions: { ask: [...LINER_ASKS, ...closer.ask], ...(closer.deny.length ? { deny: closer.deny } : {}) } },
+      // Fast only as this session has it on: Claude Code run by an app takes it from here alone, never from the person's own settings (2.1.358, seen).
+      settings: { ...(o.effort === "ultracode" ? { ultracode: true } : {}), ...(o.fast ? { fastMode: true } : {}), ...(closer.autoOff ? { disableAutoMode: "disable" as const } : {}), ...bots, ...(Object.keys(vars).length ? { env: vars } : {}), ...(this.boxed && this.onlyLooks() ? { sandbox: { enabled: false } } : {}), useAutoModeDuringPlan: false, disableSkillShellExecution: this.skillsStill(this.access), permissions: { ask: [...LINER_ASKS, ...closer.ask], ...(closer.deny.length ? { deny: closer.deny } : {}) } },
       thinking: { type: "adaptive", display: "summarized" },
       permissionMode: this.mode(this.access),
       tools: this.readers ? OFFERED_TO_READ : undefined,
@@ -2196,6 +2225,9 @@ class ClaudeSession implements ProviderSession {
       const why = this.signal?.aborted ? undefined : whyOf(m, this.failedHow);
       const how = this.failedHow;
       this.failedHow = {};
+      // Fast was on and this answer didn't run so: said once a session for each reason, as nothing else shows it.
+      const slow = this.o.fast && !this.signal?.aborted && !failed ? fastRefused(m.fast_mode_state, m.fast_mode_disabled_reason) : undefined;
+      if (slow) sink.notice(slow, undefined, { once: true });
       // A limit was already said, with its reset time; the result's own words would repeat it.
       if (said && !this.limited) {
         const cooldown = gatewayCooldown(m);
@@ -2283,6 +2315,10 @@ class ClaudeSession implements ProviderSession {
         if (!m.compact_metadata.preserved_segment && !m.compact_metadata.preserved_messages) this.budget = { bytes: 0, pages: 0 };
         return;
       }
+      // Said on the message stream alone, once a turn, while it goes on by itself at standard speed ("Fast mode disabled · Out of usage credits").
+      case "notification":
+        if (this.o.fast && /fast mode/i.test(m.text) && /credits/i.test(m.text)) sink.notice("Your Claude usage credits ran out, so Claude Code answers at standard speed and price until you add more.", undefined, { once: true });
+        return;
       case "informational":
         if (NO_AUTO.test(m.content) && this.autoGone(sink, m.content)) return;
         if (m.level !== "info") sink.notice(m.content);
@@ -3093,7 +3129,7 @@ class ClaudeSession implements ProviderSession {
     this.lowering = access === "read";
     if (this.lowering) this.wall?.still(true);
     try {
-      return await this.update({ model: this.o.model, effort: this.o.effort, access }).catch(() => false);
+      return await this.update({ model: this.o.model, effort: this.o.effort, access, fast: this.o.fast }).catch(() => false);
     } finally {
       // One that couldn't be changed in place is stopped or opened again by the runtime: until then it stays held.
       if (this.access === access) this.lowering = false;
@@ -3106,7 +3142,17 @@ class ClaudeSession implements ProviderSession {
     return Boolean(this.q) && !this.without && !this.o.sealed && !this.o.plain && leftOut(this.o.cwd, this.access === "full", this.o.dirs);
   }
 
-  async update(o: Pick<OpenOptions, "model" | "effort" | "access">) {
+  /** Fast switched off and Claude Code not having answered yet: an update waits for it, so a Fast switched on again right after isn't taken off under it. */
+  private slowing: Promise<void> | undefined;
+  /** Fast was switched off: Claude Code is told at once, so a turn it begins by itself (a background task ended) isn't billed for it. One that won't take it is dealt with by the next turn's update. */
+  fastOff() {
+    if (!this.o.fast) return Promise.resolve();
+    const q = this.q;
+    return (this.slowing = Promise.resolve(q?.applyFlagSettings({ fastMode: null })).then(() => void (this.q === q && (this.o.fast = undefined))));
+  }
+
+  async update(o: Pick<OpenOptions, "model" | "effort" | "access" | "fast">) {
+    await this.slowing?.catch(() => {});
     // A resume begun ahead of your message (warm) still opening: changed in place only once it's up, and not waited on for long;
     // one that isn't up in time, or failed, is reopened by the runtime with the new settings instead.
     const opened = this.opened;
@@ -3158,7 +3204,11 @@ class ClaudeSession implements ProviderSession {
           this.owedNote = "Claude Code kept its effort for now: changing it would end what runs in the background.";
         }
       }
+      // Off before the model moves, on after it: Claude Code never runs a turn, or checks a model, at a speed you didn't ask for there.
+      // One that doesn't take it throws, and the session opens again with what you asked for (below).
+      if (this.o.fast && !o.fast) await q.applyFlagSettings({ fastMode: null });
       if (o.model !== this.o.model) await q.setModel(o.model || undefined);
+      if (o.fast && !this.o.fast) await q.applyFlagSettings({ fastMode: true });
       // Held closer before the level goes down, and let go only once it is up.
       if (this.skillsStill(o.access) && !this.skillsStill(this.access)) await q.applyFlagSettings({ disableSkillShellExecution: true });
       if (o.access !== this.access) await q.setPermissionMode(this.mode(o.access));
@@ -3253,6 +3303,12 @@ class ClaudeSession implements ProviderSession {
     for (const pids of carried) for (const pid of pids) if (!tree.has(pid)) left.add(pid);
     for (const p of this.strays.left(all)) if (!tree.has(p.pid)) left.add(p.pid);
     return [...left];
+  }
+
+  /** What runs of it in the background, for a session that is to go on on another computer (ProviderSession.leftRunning). */
+  async leftRunning() {
+    const named = [...this.tasks.values()].map((t) => t.description || "an agent");
+    return named.length || !(await this.lingers()) ? named : ["something in the background"];
   }
 
   /** Whether its close would end something still running: a task of its, or what left its tree (detached). */

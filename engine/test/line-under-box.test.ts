@@ -52,8 +52,14 @@ test("A switch in Appearance takes the pull request off the line, on until you t
   assert.match(under, /const shown = look\.underFacts !== false && !mirrored && facts;/);
   assert.match(composer, /const look = useLook\(\);/);
   const settings = source("settings/Appearance.tsx");
-  assert.match(settings, /<NamedSwitch name="Pull request under the message box" checked=\{look\.underFacts !== false\} onCheckedChange=\{\(on\) => set\(\{ underFacts: on \}\)\} \/>/);
-  assert.match(source("Settings.tsx"), /dots: undefined, underFacts: undefined \}\)/, "Restore defaults doesn't turn it back on");
+  assert.match(settings, /<SwitchRow title="Pull request under the box" [^\n]*checked=\{look\.underFacts !== false\} onChange=\{\(on\) => set\(\{ underFacts: on \}\)\}/);
+  // Restore defaults turns it back on: the look it goes back to has no word of it.
+  assert.doesNotMatch(source("look.ts").match(/export const LOOK_DEFAULT: Look = \{[^}]*\}/)![0], /underFacts/);
+});
+
+test("The project on the line has its folder in its own colour, as in the sidebar and every menu", () => {
+  assert.match(under, /data-k="project">\s*<ProjectRowMark id=\{project\.id\} name=\{project\.name\} size=\{14\} \/>/, "the project's folder is grey on the line");
+  assert.match(source("ProjectMark.tsx"), /export function ProjectRowMark\([\s\S]*?"--lc-tile": id \? projectTint\(id\) : NO_PROJECT_TINT/);
 });
 
 test("In a narrow box the words give way and the counts stay", () => {

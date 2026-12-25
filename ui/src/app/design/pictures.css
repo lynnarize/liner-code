@@ -381,48 +381,13 @@
   }
 }
 
-/* ---------- Style's one row, the menus, the project's list ---------- */
+/* ---------- Style's one row, and the chip after the + ---------- */
 .ld-pic-made {
   padding: 4px 8px;
-}
-.ld-pic-note {
-  padding: 6px 0 0;
-}
-.ld-pic-list {
-  max-height: 260px;
-  overflow-y: auto;
-  padding: 4px 0;
 }
 .ld-pic-chip {
   gap: 6px;
 }
-.ld-pic-pop {
-  padding: 4px 4px 8px;
-}
-.ld-pic-pop .ld-note {
-  padding: 8px 10px 0;
-}
-/* Settings is a quiet link at the menu's foot, never a prompt. */
-.ld-pic-add {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  margin: 6px 2px 0;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
-  font: inherit;
-  font-size: var(--lc-t-ui);
-  font-weight: 500;
-  color: var(--l-ink);
-  cursor: pointer;
-}
-.ld-pic-add:hover {
-  background: var(--l-wash-2);
-}
-
 /* ---------- On the canvas: a picture being made ---------- */
 .ld-pic-making {
   position: absolute;

@@ -25,12 +25,10 @@ const span = (src: string, from: string, to: string) => {
   return src.slice(a, b);
 };
 
-test("The Standard mode's guide names the composer's current choice and Settings names a menu the sidebar has", () => {
+test("The Standard mode's guide names the composer's current choice and Settings names no menu the sidebar hasn't", () => {
   for (const mode of BUILTIN_MODES) for (const d of mode.details) assert.doesNotMatch(d.p, /Solo, Plan or Auto/, `${mode.name}'s "${d.h}" names the composer's old choice`);
-  // The switch is Appearance's, a file of its own since Settings was split into one file a place (2026-12-22).
-  const settings = app("settings/Appearance.tsx");
-  assert.doesNotMatch(settings, /More menu/, "Settings sends you to a More menu the sidebar no longer has");
-  assert.match(span(settings, "function CarryOnField()", "\n}\n"), /the sidebar's Sessions menu/);
+  // The switch is Appearance's, and says what it brings to Home, naming no menu.
+  assert.match(app("settings/Appearance.tsx"), /<SettingSwitch title="Import offer on Home" note="Sessions from your other tools\."/);
   // The menu is called Sessions, and Carry on is a row in it.
   assert.match(app("Sidebar.tsx"), /<span>Sessions<\/span>/);
 });
@@ -42,7 +40,7 @@ test("Changes on the full canvas leaves j, k, Esc and ⌘F to Settings while it 
 });
 
 test("Adding an agent from the registry is one add at a time: Enter pressed again or held while it is checked adds nothing more", () => {
-  const registry = span(app("settings/AgentTools.tsx"), "function Registry(", "\n}\n");
+  const registry = span(app("settings/AgentTools.tsx"), "function AgentPage(", "\n}\n");
   // The guard is in add() itself, so the command field's Enter, its Add button and the registry's rows all go through it.
   assert.match(registry, /const adding = useRef\(false\);/);
   assert.match(span(registry, "const add = async", "\n  };"), /if \(adding\.current\) return;\s*adding\.current = true;/, "a second Enter starts a second add while the first is still checking the tools");

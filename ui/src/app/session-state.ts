@@ -203,25 +203,3 @@ export function prLine(pr: NonNullable<Thread["pr"]>): string {
   if (c?.state === "passed") return `#${pr.number} open, checks passed`;
   return `#${pr.number} open`;
 }
-
-/**
-  Whether Code's sidebar draws a session's row as live (its title in full ink, its state line in its state's colour) or finished
-  (the title in the second ink, the words grey): colour alone, never the row's height (three-line shapes, 2026-11-28). Live: it works (`busy`: its turn runs or agents it sent still do), waits on you,
-  hit a limit, ran into a problem, the Reviewer blocked it, it finished and you haven't opened it (`looking` clears that for the
-  open session in a focused window, as markStateOf does), it is snoozed with a line that says when it wakes, or it has files to
-  review or a pull request that is open (checks running, passed or failed). Quiet: finished and read, not started, a merged or
-  closed pull request, and anything archived, whose words would be old news. Its words follow rowWords' order, so a merged pull
-  request is quiet even with files left over.
-*/
-export function liveRow(t: Thread, o: { busy: boolean; snoozed?: boolean; looking?: boolean }): boolean {
-  if (t.archived) return false;
-  if (o.busy) return true;
-  if (reviewHeld(t) || t.status === "waiting" || t.status === "error" || t.status === "limited") return true;
-  // A turn that came back empty says so in amber (endWords), so it isn't a quiet Finished.
-  if ((t.emptyTurns ?? 0) > 0) return true;
-  if (o.snoozed && (t.wake || t.snoozedUntil)) return true;
-  if (t.turns === 0) return false;
-  if (t.unread && !o.looking) return true;
-  if (t.pr) return t.pr.state.toUpperCase() === "OPEN";
-  return (t.toReview ?? 0) > 0;
-}

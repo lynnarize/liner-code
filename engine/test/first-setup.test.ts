@@ -288,7 +288,7 @@ test("Every choice on Look goes through the look Settings reads, so the window c
   // One of your own themes holds the mode, the accent and the canvas, but not the main buttons' colour: its pick is marked with one on, as in Settings.
   assert.match(looks, /const accent = !own && /);
   assert.match(looks, /const action = ACTIONS\.some\(\(a\) => a\.id === look\.action\);/, "with your own theme on, no main button colour is marked as yours");
-  assert.match(read("ui/src/app/settings/Appearance.tsx"), /aria-checked=\{look\.action === a\.id\}/, "Settings has another rule now");
+  assert.match(read("ui/src/app/settings/Appearance.tsx"), /<Swatches label="Main buttons" [^\n]*value=\{look\.action\}/, "Settings has another rule now");
   assert.match(page, /import \{ ACCENTS, ACTIONS \} from "\.\/look-choices";/);
 });
 

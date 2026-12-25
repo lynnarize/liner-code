@@ -195,16 +195,6 @@ html[data-shell="electron"] .lc-srvp-bar[data-hole] {
   font-size: var(--lc-t-meta);
   color: var(--l-ink-3);
 }
-.lc-srvt-for {
-  height: 28px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--lc-r-ctl, 8px);
-  background: var(--l-wash);
-  font: inherit;
-  font-size: var(--lc-t-ui);
-  color: var(--l-ink);
-}
 /* In the page rather than the middle of the window, where the page's own one would stand. */
 .lc-srvp-lost {
   position: absolute;

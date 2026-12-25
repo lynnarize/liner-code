@@ -350,15 +350,15 @@ function MoreMenu() {
     void fn().catch((e: Error) => toast.error(e.message));
   };
   return (
-    <ContextMenu at={m?.at ?? null} label="3 more like this" width={300} onClose={() => setMenu(null)}>
+    <ContextMenu at={m?.at ?? null} label="3 more like this" onClose={() => setMenu(null)}>
       {() =>
         m && (
           <>
-            <PanelHead>3 more like this, each in its own frame beside it</PanelHead>
+            <PanelHead tip="Each in its own frame beside it">3 more like this</PanelHead>
             <Row title={`Three takes by ${who}`} note="One message, three new frames" icon={<I.layers size={16} />} onPick={() => go(() => threeHere(m.frame, m.node))} />
             <Row
-              title={tools.length ? `One each by ${tools.map((t) => t.name).join(", ")}` : "One each by your other tools"}
-              note={mock ? "Not on the sample canvas" : tools.length ? "One after another, each in a session here that asks before edits" : tools.unready.length ? `Sign in to ${orList(tools.unready.slice(0, 3))} in Settings › Agent tools` : "Set up another tool in Settings › Agent tools"}
+              title="One each by your tools"
+              note={mock ? "Not on the sample canvas" : tools.length ? `${tools.map((t) => t.name).join(", ")}: one after another, each in a session here that asks before edits` : tools.unready.length ? `Sign in to ${orList(tools.unready.slice(0, 3))} in Settings › Agent tools` : "Set up another tool in Settings › Agent tools"}
               icon={<I.fanout size={16} />}
               disabled={mock || !tools.length}
               onPick={() => go(() => onePerTool(m.frame, tools))}
@@ -478,7 +478,7 @@ function KeepBar({ way, picked, box, closing, onEnd }: { way: Way; picked: Desig
       <button type="button" className="ld-say-b l-focus" onClick={() => void dropOthers(way, picked)}>
         Drop the others
       </button>
-      <ContextMenu at={mixing} label="Mix with" width={260} onClose={() => setMixing(null)}>
+      <ContextMenu at={mixing} label="Mix with" onClose={() => setMixing(null)}>
         {(close) => (
           <>
             <PanelHead>Mix this one with</PanelHead>

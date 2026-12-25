@@ -105,6 +105,8 @@ export function startServer(o: { store: Store; api: Api; snapshot: () => Promise
     }
   };
   store.on((e: EngineEvent) => {
+    // A session of the person's Mac that goes on on this server is that Mac's to show (contracts/src/trips.ts).
+    if (e.type === "thread" && e.thread.guest) return;
     const line = `${JSON.stringify({ ...e, seq: store.seq })}\n`;
     for (const res of clients) {
       const held = waiting.get(res);

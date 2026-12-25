@@ -28,12 +28,6 @@ export function factsLine(f: ComputerFacts | undefined) {
 /** How many of a computer's mirrored sessions run or wait on you now: an environment with any is in use. */
 export const workingOn = (id: string, threads: Pick<Thread, "remote" | "archived" | "status">[]) => threads.filter((t) => t.remote?.computerId === id && !t.archived && (t.status === "running" || t.status === "waiting")).length;
 
-/** The row's first grey line: how it is reached, then the Liner Code it runs ("SSH deploy@devbox · Liner Code 0.3.9"). */
-export function reachLine(c: Pick<Computer, "ssh" | "facts">) {
-  const how = c.ssh ? `SSH ${c.ssh.target}` : "Paired with a code";
-  return c.facts?.version ? `${how} · Liner Code ${c.facts.version}` : how;
-}
-
 /** How an environment stands, as the row's mark and word say it; `tip` is the sentence an SSH link gave while it isn't connected. */
 export type EnvState = { word: string; mark: MarkState; tip?: string };
 /**
@@ -58,14 +52,13 @@ export function serverState(link: SshLink["state"] | undefined): EnvState {
   return link === "connected" ? { word: "Connected", mark: "done" } : { word: "Connecting", mark: "working" };
 }
 
-/**
-  This Mac's line in the list of computers: that it runs while it's open, the bots that live here by name (three at most), and
-  how many sessions it holds. Bots' own chats, side chats, archived sessions and other computers' aren't counted.
-*/
-export function thisMacLine(bots: readonly string[], threads: readonly Pick<Thread, "remote" | "archived" | "bot" | "sideOf">[]) {
-  const n = threads.filter((t) => !t.archived && !t.remote && !t.bot && !t.sideOf).length;
-  const who = bots.length > 3 ? `${bots.length} bots` : andList(bots);
-  return ["Runs while it's open", who, n ? plural(n, "session") : ""].filter(Boolean).join(" · ");
+/** How many of your own sessions and bots' chats work on this computer now. Other computers' mirrored ones, and archived ones, are theirs or put away. */
+export const workingHere = (threads: readonly Pick<Thread, "remote" | "archived" | "status">[]) => threads.filter((t) => t.status === "running" && !t.archived && !t.remote).length;
+/** The foot of a computer's card: how many work there, or its state in a word while it can't take any. */
+export function cardFoot(s: EnvState | undefined, working: number) {
+  // By its mark: stopped, nothing can go there; at work with nothing working there, it is still connecting.
+  if (s && (s.mark === "stopped" || (s.mark === "working" && !working))) return s.word;
+  return working ? `${working} running` : "Nothing running";
 }
 
 /** How the map draws an environment's line: in use, on standby, or offline (dashed) while it sleeps or can't be reached. */
@@ -146,7 +139,7 @@ export function stepNote(key: SshStepKey, state: StepAt = "waiting", fact?: stri
     copy: "Into a folder of its own, nothing system-wide",
     start: "It goes on when you log out there",
     pair: "A private tunnel: no open port, no public address",
-    keys: "Your API endpoints' keys. Change which under May use",
+    keys: "Your API endpoints' keys. Change which on its page",
   };
   return notes[key];
 }
@@ -241,6 +234,3 @@ export function oneEach<C extends { ssh?: { target: string } }, S extends { targ
   });
   return [...rows, ...left.map((server) => ({ server }))];
 }
-
-/** Over your computers in Settings: where a new session runs, as New sessions run on there says (Settings.newSessionsOn; none, or one that's gone, is this computer). */
-export const sessionsLine = (usual: string | undefined, here: string) => `New sessions run on ${usual ?? here} unless you pick another place under the message box.`;

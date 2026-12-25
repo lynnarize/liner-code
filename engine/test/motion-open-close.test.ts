@@ -310,7 +310,9 @@ test("A tip grows from 85% with a fade over 150ms, settling, from the edge facin
   assert.equal(value(out, "transform"), "scale(0.85)");
   assert.equal(value(out, "transition"), "opacity var(--lc-tip-out) var(--lc-ease-in), transform var(--lc-tip-out) var(--lc-ease-in)");
   assert.equal(one(app, ".lc-tip", "pointer-events"), "none");
-  assert.equal(one(app, ".lc-tip kbd", "color"), "var(--l-ink-4)", "the key is not in grey");
+  // The key is the tip's own words, quieter: a grey of the page would be lost on the tip's ink (2026-12-25).
+  assert.equal(one(app, ".lc-tip kbd", "color"), "inherit");
+  assert.equal(one(app, ".lc-tip kbd", "opacity"), "0.65", "the key is as loud as the words");
   assert.match(src("Tips.tsx"), /t\.style\.transformOrigin = originCss\(originOf\(at\.side,/);
 });
 

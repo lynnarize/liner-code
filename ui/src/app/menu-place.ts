@@ -9,6 +9,13 @@ export const EDGE = 10;
 /** The room between a button and the menu it hangs. */
 export const GAP = 4;
 
+/**
+  How wide every pop-up in the app is: menus, pickers, lists, small cards, all of them. Nothing gets a width of its own (the
+  owner, 2026-12-25: no pop-up unlike the others), so a pop-up that doesn't fit wants shorter words or another layout, not
+  more room. Only dialogs and the small labels that name a button are not pop-ups. app.css says the same number as --lc-pop-w.
+*/
+export const POP_W = 236;
+
 export type Box = { left: number; top: number; right: number; bottom: number };
 export type MenuPlace = { top: number; left: number; side: "top" | "bottom"; max?: number };
 
@@ -94,4 +101,13 @@ export function sideMenuLeft(m: { left: number; right: number }, w: number, vw: 
   if (m.right + GAP + w <= vw - EDGE) return m.right + GAP;
   if (m.left - GAP - w >= EDGE) return m.left - GAP - w;
   return Math.max(EDGE, vw - EDGE - w);
+}
+
+/**
+  How high a side menu stands: its first row level with the row it opened from, so the menus' own 5 px over it. A menu that opened upwards (`up`: the
+  message box's) has the box right under it, so what opens beside it ends no lower than it does, and never lies over what you write.
+*/
+export function sideMenuTop(o: { row: { top: number }; menu: { bottom: number }; h: number; vh: number; up: boolean }): number {
+  const foot = o.up ? Math.max(o.menu.bottom, TOP_ROW + o.h) : o.vh - EDGE;
+  return Math.max(TOP_ROW, Math.min(o.row.top - 5, foot - o.h, o.vh - EDGE - o.h));
 }

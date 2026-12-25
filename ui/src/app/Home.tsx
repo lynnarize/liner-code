@@ -15,14 +15,14 @@ import type { Computer, Project, RpcResult, SessionMode, SshLink, Thread } from 
 import { botsShown, carryOnOn, GROUPS_ON, mainBot, modeName, startOf } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "./bridge";
-import { Composer, Turned, type RunSettings } from "./Composer";
+import { Composer, type RunSettings } from "./Composer";
 import { getState, NO_PROJECT_SAID, rpc, useEngine } from "./engine";
 import { serverName } from "./bots/server-words";
 import { I } from "./icons";
 import { andList } from "./list-words";
 import { listedProjects, pairEffortFor, since, startEffort } from "./model";
 import { ProjectMark, useProjectLook } from "./ProjectMark";
-import { BackRow, PanelHead, Pop, Row, Sep, ShowSidebar, Unfold } from "./ui";
+import { MenuNone, MenuScroll, Pop, Row, Sep, ShowSidebar, SubMenu, Unfold } from "./ui";
 import { ChipFace, PageHead } from "./system";
 import { ProjectQuickPick } from "./Projects";
 import { ModeIcon, ModeRows } from "./Modes";
@@ -186,7 +186,7 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
   const begun = useRef(false);
   const sentFor = useRef("");
   const plainHere = Boolean(project) && !env && !(worktree && project?.git) && !inWorktree && !(compare.length && mode_ === "standard");
-  const choices = { projectId: project?.id ?? "", mode: mode_, agent: settings.agent, sidekick: settings.sidekick, tuning: settings.tuning, review: settings.review, model: settings.model, effort: settings.effort, access: settings.access, worktree: Boolean(worktree && project?.git && !inWorktree), base: worktree ? base : undefined, inWorktree: inWorktree?.path, compare: Boolean(compare.length && mode_ === "standard") };
+  const choices = { projectId: project?.id ?? "", mode: mode_, agent: settings.agent, sidekick: settings.sidekick, tuning: settings.tuning, review: settings.review, model: settings.model, effort: settings.effort, effortAlone: settings.effortAlone, fast: settings.fast, access: settings.access, worktree: Boolean(worktree && project?.git && !inWorktree), base: worktree ? base : undefined, inWorktree: inWorktree?.path, compare: Boolean(compare.length && mode_ === "standard") };
   const choicesKey = JSON.stringify(choices);
   const warmNew = () => {
     if (!project || !begun.current || sentFor.current === choicesKey) return;
@@ -264,7 +264,7 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
         return;
       }
       if (compare.length && asMode === "standard") {
-        const made = await rpc("compare.start", { projectId: project.id, text: m.text, files: m.files, models: [settings.agent, ...compare], effort: settings.effort, access: settings.access });
+        const made = await rpc("compare.start", { projectId: project.id, text: m.text, files: m.files, models: [settings.agent, ...compare], effort: settings.effort, access: settings.access, fast: settings.fast });
         setCompare([]);
         const id = made[0]?.compare?.id;
         // ⌘Enter opens a comparison as Enter does: only leaving Home keeps it from opening.
@@ -280,7 +280,7 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
       const tw = asMode === "standard" ? /^\/(teamwork|swarm)(?:\s+([\s\S]*))?$/i.exec(m.text.trim()) : null;
       const twMode = tw ? (tw[1].toLowerCase() === "swarm" ? "swarm" : "teamwork") : undefined;
       const sendText = tw ? (tw[2] ?? "").trim() : m.text;
-      const t = again ?? await rpc("thread.create", { ...(id ? { id } : {}), projectId: project.id, mode: asMode, agent: settings.agent, sidekick: settings.sidekick, ...(tw ? { swarm: { enabled: true, mode: twMode } } : {}), ...(settings.sidekick && settings.tuning ? { tuning: settings.tuning } : {}), review: settings.review, model: settings.model, effort: settings.effort, access: settings.access, worktree: worktree && project.git && !inWorktree, base: worktree ? base : undefined, inWorktree: inWorktree?.path });
+      const t = again ?? await rpc("thread.create", { ...(id ? { id } : {}), projectId: project.id, mode: asMode, agent: settings.agent, sidekick: settings.sidekick, ...(tw ? { swarm: { enabled: true, mode: twMode } } : {}), ...(settings.sidekick && settings.tuning ? { tuning: settings.tuning } : {}), review: settings.review, model: settings.model, effort: settings.effort, effortAlone: settings.effortAlone, fast: settings.fast, access: settings.access, worktree: worktree && project.git && !inWorktree, base: worktree ? base : undefined, inWorktree: inWorktree?.path });
       if (tw && again && (!again.swarm?.enabled || (again.swarm.mode ?? "teamwork") !== twMode)) await rpc("swarm.enable", { threadId: t.id, enabled: true, mode: twMode });
       if (sendText || m.files.length) {
         try {
@@ -455,7 +455,7 @@ function KindPick({ mode, onMode, botsOn, onBots, away }: { mode: SessionMode; o
   );
   if (away && !onBots) return <span className="lc-chip lc-home-chip" data-still>{face}</span>;
   return (
-    <Pop label={`What to start: ${name}. Change it`} width={300} menu triggerClass="lc-chip lc-home-chip" trigger={face}>
+    <Pop label={`What to start: ${name}. Change it`} menu triggerClass="lc-chip lc-home-chip" trigger={face}>
       {(close) => (
         <>
           {away ? (
@@ -465,10 +465,10 @@ function KindPick({ mode, onMode, botsOn, onBots, away }: { mode: SessionMode; o
             <ModeRows value={botsOn ? ("" as SessionMode) : mode} onPick={onMode} done={close} />
           )}
           {onBots && (
-            <div className="lc-mode-menu">
+            <>
               <Sep />
               <Row title={WITH_BOTS} note="Your words go into a bot's chat" keepIcon icon={<I.robot size={16} />} on={botsOn} onPick={() => (close(), !botsOn && onBots())} />
-            </div>
+            </>
           )}
         </>
       )}
@@ -480,10 +480,11 @@ function KindPick({ mode, onMode, botsOn, onBots, away }: { mode: SessionMode; o
 function ProjectName({ project, projects, onPick, onSample, onScratch, only }: { project: Project; projects: Project[]; onPick: (id: string) => void; onSample?: () => void; onScratch?: () => void; /** Your projects alone (a group chat's): no No project and no sample to add. */ only?: boolean }) {
   const showDemo = useEngine((s) => s.settings.showDemo === true);
   const mark = useProjectLook();
+  const inOne = project.name !== NO_PROJECT_SAID;
   return (
     <Pop
       label={`Project: ${project.name}. Change it`}
-      width={260}
+      menu
       triggerClass="lc-chip lc-home-chip lc-home-proj"
       trigger={
         <ChipFace
@@ -500,10 +501,8 @@ function ProjectName({ project, projects, onPick, onSample, onScratch, only }: {
           value={project.id}
           close={close}
           onPick={(p) => (onPick(p.id), close())}
-          more={only ? [] : [
-            ...(project.name !== NO_PROJECT_SAID ? [{ title: NO_PROJECT_SAID, icon: <I.notes size={16} />, onPick: () => (close(), onScratch?.()) }] : []),
-            ...(showDemo && !projects.some((p) => p.agent === "demo") ? [{ title: "Try the sample project", icon: <I.mark size={16} />, onPick: () => (close(), onSample?.()) }] : []),
-          ]}
+          none={only || !onScratch ? undefined : { title: NO_PROJECT_SAID, on: !inOne, onPick: () => (close(), inOne && onScratch()) }}
+          more={!only && showDemo && !projects.some((p) => p.agent === "demo") ? [{ title: "Try the sample project", icon: <I.mark size={16} />, onPick: () => (close(), onSample?.()) }] : []}
         />
       )}
     </Pop>
@@ -538,24 +537,24 @@ function BaseRows({ projectId, current, onPick }: { projectId: string; current?:
   if (read?.error)
     return (
       <>
-        <p className="lc-pop-note">{read.error}</p>
-        <Row title="Try again" icon={<I.refresh size={14} />} onPick={() => (gitCache.delete(projectId), setGitOf(null), setTries((n) => n + 1))} />
+        <MenuNone>{read.error}</MenuNone>
+        <Row title="Try again" icon={<I.refresh size={16} />} onPick={() => (gitCache.delete(projectId), setGitOf(null), setTries((n) => n + 1))} />
       </>
     );
   const git = read?.git ?? null;
-  if (!git) return <p className="l-shimmer lc-pop-note">Reading the branches</p>;
+  if (!git) return <MenuNone busy>Reading the branches</MenuNone>;
   return (
-    <>
+    <MenuScroll label="Branches">
       {git.branches.slice(0, 14).map((b) => (
-        <Row key={b.name} title={<span className="lc-mono">{b.name}</span>} note={[b.name === git.current ? "this checkout" : "", b.name === git.base ? "the default branch" : ""].filter(Boolean).join(" · ") || undefined} end={b.lastCommitAt ? since(b.lastCommitAt) : undefined} on={b.name === current} onPick={() => onPick(b.name === git.current ? undefined : b.name)} />
+        <Row key={b.name} title={b.name} path note={[b.name === git.current ? "this checkout" : "", b.name === git.base ? "the default branch" : ""].filter(Boolean).join(" · ") || undefined} end={b.lastCommitAt ? since(b.lastCommitAt) : undefined} on={b.name === current} onPick={() => onPick(b.name === git.current ? undefined : b.name)} />
       ))}
-    </>
+    </MenuScroll>
   );
 }
 
 /**
   Where the session runs: this Mac, or in a server's window that server; with environments of your own, one of those. Its menu
-  is headed Run on: this Mac, each environment with how it stands at its end (one asleep or offline greyed, still picked: the
+  has this Mac, each environment with how it stands at its end (one asleep or offline greyed, still picked: the
   session starts once it wakes), then Add a computer, which opens Settings › Computers and devices with its dialog. A project without git,
   carrying on in a worktree and comparing models run here alone (`fixed`), so the place is then said with nothing to change.
 */
@@ -575,7 +574,6 @@ function WhereChip({ project, computers, env, onEnv, fixed }: { project: Project
   return (
     <Pop
       label={`Where it runs: ${env?.name ?? here}. Change it`}
-      width={264}
       menu
       triggerClass="lc-chip lc-home-chip"
       trigger={
@@ -595,8 +593,6 @@ function WhereChip({ project, computers, env, onEnv, fixed }: { project: Project
   of its own), it says so with nothing to change; a project without git, or a session on one of your environments, says nothing.
 */
 function TreeChip({ project, worktree, onWorktree, base, onBase, inWorktree, comparing, away }: { project: Project; worktree: boolean; onWorktree: (on: boolean) => void; base?: string; onBase: (b: string | undefined) => void; inWorktree?: { path: string; branch?: string }; comparing: boolean; away: boolean }) {
-  const onServer = useEngine((s) => serverName(s));
-  const here = onServer ?? os.Here;
   if (!project.git || away) return null;
   const branch = inWorktree?.branch ?? project.branch ?? "HEAD";
   if (inWorktree || comparing)
@@ -611,7 +607,6 @@ function TreeChip({ project, worktree, onWorktree, base, onBase, inWorktree, com
   return (
     <Pop
       label={worktree ? `Where it works: a new worktree from ${from}. Change it` : `Where it works: this checkout, on ${branch}. Change it`}
-      width={270}
       menu
       triggerClass="lc-chip lc-home-chip"
       trigger={
@@ -621,33 +616,23 @@ function TreeChip({ project, worktree, onWorktree, base, onBase, inWorktree, com
         </ChipFace>
       }
     >
-      {(close) => <TreeRows projectId={project.id} here={here} branch={branch} worktree={worktree} onWorktree={onWorktree} base={base} onBase={onBase} close={close} />}
+      {(close) => <TreeRows projectId={project.id} branch={branch} worktree={worktree} onWorktree={onWorktree} base={base} onBase={onBase} close={close} />}
     </Pop>
   );
 }
-/** Its menu: the two places, and for a new worktree the branch it starts from, whose list opens in the menu's place. */
-function TreeRows({ projectId, here, branch, worktree, onWorktree, base, onBase, close }: { projectId: string; here: string; branch: string; worktree: boolean; onWorktree: (on: boolean) => void; base?: string; onBase: (b: string | undefined) => void; close: () => void }) {
-  const [branches, setBranches] = useState(false);
-  // Read as the menu opens, so the list of them has its rows when it takes the menu's place.
+/** Its menu: the two places, and for a new worktree the branch it starts from, whose list opens at its side. */
+function TreeRows({ projectId, branch, worktree, onWorktree, base, onBase, close }: { projectId: string; branch: string; worktree: boolean; onWorktree: (on: boolean) => void; base?: string; onBase: (b: string | undefined) => void; close: () => void }) {
+  // Read as the menu opens, so the list of them has its rows when it is asked for.
   useEffect(() => void branchesFor(projectId).catch(() => {}), [projectId]);
-  if (branches)
-    return (
-      <>
-        <BackRow name="Start the worktree from" onBack={() => setBranches(false)} />
-        <BaseRows projectId={projectId} current={base ?? branch} onPick={(b) => (onBase(b), onWorktree(true), close())} />
-        <Turned key="turned" page="branches" />
-      </>
-    );
   const onDefault = branch === "main" || branch === "master";
   return (
     <>
-      {/* Named for what the group is (menus in named groups): the places on this computer it can work in. */}
-      <PanelHead>{here}</PanelHead>
-      <Row title="This checkout" note={onDefault ? `Edits your folder, right on ${branch}` : `Edits your folder, on ${branch}`} keepNote icon={<I.folder size={14} />} on={!worktree} onPick={() => (onWorktree(false), close())} />
-      <Row title="A new worktree" note={`A copy of its own, from ${base ?? branch}`} keepNote icon={<I.fork size={14} />} on={worktree} onPick={() => (onWorktree(true), close())} />
+      <Row title="This checkout" note={onDefault ? `Edits your folder, right on ${branch}` : `Edits your folder, on ${branch}`} icon={<I.folder size={16} />} end={branch} on={!worktree} onPick={() => (onWorktree(false), close())} />
+      <Row title="A new worktree" note={`A copy of its own, from ${base ?? branch}`} icon={<I.fork size={16} />} end={worktree && base && base !== branch ? base : undefined} on={worktree} onPick={() => (onWorktree(true), close())} />
       <Sep />
-      <Row title="Start from another branch" icon={<I.branch size={14} />} end={<I.chevR size={14} />} onPick={() => setBranches(true)} />
-      <Turned key="turned" page="" />
+      <SubMenu title="Another branch" icon={<I.branch size={16} />} label="Start a new worktree from">
+        {() => <BaseRows projectId={projectId} current={base ?? branch} onPick={(b) => (onBase(b), onWorktree(true), close())} />}
+      </SubMenu>
     </>
   );
 }
@@ -658,7 +643,7 @@ const addEnvironment = (target?: string) => {
   window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "environments" }));
 };
 
-/** The place picker's menu: Run on, this Mac, each of your computers (one only bots live on yet is set up for sessions first), Liner Cloud to come, and Add a computer. */
+/** The place picker's menu: this Mac, each of your computers (one only bots live on yet is set up for sessions first), Liner Cloud to come, and Add a computer. */
 function RunOn({ here, hereIcon, computers, env, onEnv, close }: { here: string; hereIcon: ReactNode; computers: Computer[]; env?: Computer; onEnv: (id: string | null) => void; close: () => void }) {
   const threads = useEngine((s) => s.threads);
   const links = useLinks(computers);
@@ -668,17 +653,16 @@ function RunOn({ here, hereIcon, computers, env, onEnv, close }: { here: string;
   const botsOnly = onServer ? [] : oneEach(computers, servers).flatMap((r) => (r.server && !r.computer ? [r.server] : []));
   return (
     <>
-      <PanelHead>Run on</PanelHead>
-      <Row title={here} note={onServer ? undefined : `Stops when the ${os.machine} sleeps`} keepNote icon={hereIcon} on={!env} onPick={() => (onEnv(null), close())} />
+      <Row title={here} note={onServer ? undefined : `Stops when the ${os.machine} sleeps`} icon={hereIcon} on={!env} onPick={() => (onEnv(null), close())} />
       {computers.map((c) => (
         <EnvRow key={c.id} c={c} link={links[c.id]} threads={threads} now={now} on={env?.id === c.id} onPick={() => (onEnv(c.id), close())} />
       ))}
       {botsOnly.map((s) => (
-        <Row key={s.id} title={s.name} note="Only bots live there yet. Set it up for sessions" keepNote icon={<I.server size={14} />} onPick={() => (close(), addEnvironment(s.target))} />
+        <Row key={s.id} title={s.name} note="Only bots live there yet. Set it up for sessions" end="Bots only" icon={<I.server size={16} />} onPick={() => (close(), addEnvironment(s.target))} />
       ))}
-      <Row title="Liner Cloud" note="A computer from us" keepNote icon={<I.cloud size={14} />} end="Soon" disabled onPick={() => {}} />
+      <Row title="Liner Cloud" note="A computer from us" icon={<I.cloud size={16} />} end="Soon" disabled onPick={() => {}} />
       <Sep />
-      <Row title="Add a computer" icon={<I.plus size={14} />} onPick={() => (close(), addEnvironment())} />
+      <Row title="Add a computer" icon={<I.plus size={16} />} onPick={() => (close(), addEnvironment())} />
     </>
   );
 }
@@ -687,7 +671,7 @@ function EnvRow({ c, link, threads, now, on, onPick }: { c: Computer; link?: Ssh
   const { fact, dim } = envFact(c, link, workingOn(c.id, threads), now);
   return (
     <span className="lc-home-env" data-dim={dim || undefined} title={dim ? `${c.name} is ${fact.toLowerCase()}: the session starts there once it wakes` : undefined}>
-      <Row title={c.name} note={c.ssh ? `Your server · keeps going with the ${os.machine} closed` : "Paired with a code"} keepNote icon={<I.server size={14} />} end={fact || undefined} on={on} onPick={onPick} />
+      <Row title={c.name} note={c.ssh ? `Your server · keeps going with the ${os.machine} closed` : "Paired with a code"} icon={<I.server size={16} />} end={fact || undefined} on={on} onPick={onPick} />
     </span>
   );
 }

@@ -125,7 +125,7 @@ export function Dock({ thread, project, tab }: { thread?: Thread; project: Proje
   const lead = thread ? (pairOf(thread, agents, providers)?.lead ?? coder.name) : coder.name;
   // An agent's ask waits at the composer, as in Liner Code: on the canvas and in the Chat tab alike, since the composer is always here.
   const asking = useDockAsk(thread ?? NO_THREAD, lead);
-  const settings: RunSettings = thread ? { agent: thread.agent, model: thread.model, effort: thread.effort ?? coder.effort, access: thread.access, ...(thread.sidekick ? { sidekick: thread.sidekick } : {}), ...(thread.tuning ? { tuning: thread.tuning } : {}) } : first;
+  const settings: RunSettings = thread ? { agent: thread.agent, model: thread.model, effort: thread.effort ?? coder.effort, access: thread.access, ...(thread.sidekick ? { sidekick: thread.sidekick } : {}), ...(thread.tuning ? { tuning: thread.tuning } : {}), ...(thread.effortAlone !== undefined ? { effortAlone: thread.effortAlone } : {}), ...(thread.fast ? { fast: thread.fast } : {}) } : first;
   const busy = thread?.status === "running";
   /*
     The dock's start choices, in the + menu: the design skills loaded for this file (a chip while any is),
@@ -150,6 +150,8 @@ export function Dock({ thread, project, tab }: { thread?: Thread; project: Proje
     if ("effort" in patch) p.effort = patch.effort;
     if ("access" in patch) p.access = patch.access;
     if ("tuning" in patch) p.tuning = patch.tuning ?? null;
+    if ("effortAlone" in patch) p.effortAlone = patch.effortAlone ?? null;
+    if ("fast" in patch) p.fast = patch.fast ?? null;
     void rpc("thread.update", p).catch(fail);
   };
   const send = async (m: { text: string; files: { name: string; data: string }[]; mode: "queue" | "steer" }) => {

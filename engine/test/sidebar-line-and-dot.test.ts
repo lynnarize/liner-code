@@ -48,7 +48,7 @@ test("The open session's row is a flat tint of the ink in both looks, with no ri
 test("Settled is in the Sessions menu alone, with no row at the list's foot; the Library's name in the rail says how many things are new", () => {
   // Since 2026-12-03 Code's foot has no Settled row: the Sessions scope menu is where Settled opens.
   assert.doesNotMatch(side, /lc-sb-fset/, "Settled still has a row at the foot");
-  assert.match(side, /<Row title="Settled" icon=\{<I\.settle size=\{16\} \/>\} keepIcon end=\{putAwayAll\.settled\} onPick=\{pick\("settled"\)\} \/>/);
+  assert.match(side, /<Row title="Settled" end=\{putAwayAll\.settled\} onPick=\{pick\("settled"\)\} \/>/);
   assert.match(read("Rail.tsx"), /name: libraryNew \? `Library, \$\{newWords\(libraryNew\)\}` : "Library"/);
 });
 

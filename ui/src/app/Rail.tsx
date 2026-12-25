@@ -6,8 +6,8 @@
   pop-up over the page. Switched off in Settings › Bots, the Bots icon isn't there. Home and Bots wear a small blue
   dot while something finished there that you haven't opened; pointing at them opens nothing (the owner, 2026-12-23).
   Inbox wears one amber dot while anything needs you, a session or a bot; its name says how many. You are a circle with your
-  initial, and its menu holds Settings, your agent tools, usage, Add-ons and a new version of the app, which puts a small dot on
-  the circle until it goes in or you put it away; last in it, the Liner plan to come, Help, and Quit where the app can be quit.
+  initial, and its menu holds a new version of the app, which puts a small dot on the circle until it goes in or you put it away,
+  then Settings, usage, your agent tools and Add-ons; last in it Help, with what's new and the keys, and Quit where the app can be quit.
   Styles: rail.css (class prefix lc-rail-b, lc-rail).
 */
 import { useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
@@ -23,7 +23,7 @@ import { plural } from "./model";
 import { shortcutOf } from "./keymap";
 import * as os from "./os";
 import { helpPage, inboxWords, PLACE_NAME, placeSays, railPlaces, type RailPlace } from "./rail-rules.ts";
-import { ContextMenu, Pop, Row, Sep, Tag } from "./ui";
+import { ContextMenu, Pop, Row, Sep, SubMenu } from "./ui";
 import { appNotice, updates } from "./Updates";
 import { RailUsage, usageNow } from "./UsageRing";
 import { freshCount, newWords } from "./library-ui";
@@ -148,12 +148,12 @@ export function Rail(p: RailProps) {
       <RailUsage />
       <You {...p} />
 
-      <ContextMenu at={botsAt} label="All your bots" onClose={() => setBotsAt(null)} width={pause ? 290 : 214}>
+      <ContextMenu at={botsAt} label="All your bots" onClose={() => setBotsAt(null)}>
         {(close) =>
           botsMenu({ bots: p.bots, pause, onNewGroup: p.onNewGroup }).map((x) => (
             <span key={x.id} className="lc-rail-mi">
               {x.parts && <Sep />}
-              <Row title={x.keys ? <span data-hint={x.keys} className="lc-hintable">{x.label}</span> : x.label} icon={x.icon} note={x.note} keepNote onPick={() => (close(), x.onPick())} />
+              <Row title={x.keys ? <span data-hint={x.keys} className="lc-hintable">{x.label}</span> : x.label} icon={x.icon} note={x.note} onPick={() => (close(), x.onPick())} />
             </span>
           ))
         }
@@ -176,7 +176,6 @@ function You(p: Pick<RailProps, "onSettings" | "onAddons" | "onUsage">) {
         label={`${name || "You"}: Settings, usage and more${fresh ? `. ${fresh.title}` : ""}`}
         menu
         side="right"
-        width={250}
         triggerClass="lc-rail-b lc-rail-me"
         triggerAttrs={{ "data-name": name || "You", "data-hint": "settings" }}
         trigger={
@@ -188,13 +187,14 @@ function You(p: Pick<RailProps, "onSettings" | "onAddons" | "onUsage">) {
           </>
         }
       >
-        {(close) => <YouMenu {...p} name={name} fresh={fresh} close={close} />}
+        {(close) => <YouMenu {...p} fresh={fresh} close={close} />}
       </Pop>
     </span>
   );
 }
 
-function YouMenu({ name, fresh, close, onSettings, onAddons, onUsage }: Pick<RailProps, "onSettings" | "onAddons" | "onUsage"> & { name: string; fresh: ReturnType<typeof appNotice>; close: () => void }) {
+/** What is yours, in groups: a new version of the app while there is one, Settings, what you use, then help and the way out. Your name is on the circle it opens from. */
+function YouMenu({ fresh, close, onSettings, onAddons, onUsage }: Pick<RailProps, "onSettings" | "onAddons" | "onUsage"> & { fresh: ReturnType<typeof appNotice>; close: () => void }) {
   const providers = useEngine((s) => s.providers);
   const limits = useEngine((s) => s.limits);
   const update = useEngine((s) => s.updates.app);
@@ -203,38 +203,34 @@ function YouMenu({ name, fresh, close, onSettings, onAddons, onUsage }: Pick<Rai
   const ready = providers.filter((x) => x.available && x.adapter && x.signedIn !== false && x.id !== "demo" && !x.endpoint).length;
   const pick = (fn: () => void) => () => (close(), fn());
   const settings = (page: string) => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: page }));
-  const used = usageNow(limits);
   const isReady = update.state === "ready";
   return (
-    <div className="lc-sb-menu lc-rail-you-menu">
-      <div className="lc-rail-you-head">
-        <b className="lc-rail-mark" aria-hidden>
-          {name ? name[0].toUpperCase() : <N.you />}
-        </b>
-        <span>
-          <b>{name || "You"}</b>
-          <small>{ready ? `${plural(ready, "agent tool")} ready` : "No agent tool ready yet"}</small>
-        </span>
-      </div>
-      <Sep />
+    <>
       {fresh && (
         <>
-          <Row title={fresh.title} note={isReady ? `Restart now, or it goes in when you next quit.${working ? ` ${plural(working, "session")} ${working === 1 ? "is" : "are"} working.` : ""}` : fresh.body} keepNote icon={<I.download size={16} />} disabled={!fresh.action} onPick={pick(() => fresh.action?.onClick?.())} />
+          {/* A restart stops what works now, so that is said under the row, not in its tooltip alone. */}
+          <Row title={isReady ? (fresh.action?.label ?? fresh.title) : fresh.title} end={isReady ? update.latest : undefined} note={working && isReady ? `${plural(working, "session")} ${working === 1 ? "is" : "are"} working` : fresh.body} tip={fresh.body} keepNote={isReady && working > 0} icon={<I.download size={16} />} disabled={!fresh.action} onPick={pick(() => fresh.action?.onClick?.())} />
           <Row title="Not now" note="Until a newer version" icon={<I.close size={16} />} onPick={pick(() => updates.dismiss("app"))} />
           <Sep />
         </>
       )}
-      <Row title={<span data-hint="settings" className="lc-hintable">Settings</span>} icon={<I.settings size={16} />} onPick={pick(onSettings)} />
-      <Row title="Agent tools" icon={<I.tool size={16} />} onPick={pick(() => settings("tools"))} />
-      <Row title={<span data-hint="usage" className="lc-hintable">Usage and cost</span>} icon={<I.usage size={16} />} end={used} onPick={pick(onUsage)} />
-      <Row title="Add-ons" icon={<I.puzzle size={16} />} onPick={pick(onAddons)} />
-      {/* The page says what is coming (settings/Plan.tsx): there is nothing to buy yet. */}
-      <Row title="Liner plan" label="Liner plan, soon" icon={<I.cloud size={16} />} end={<Tag tone="muted">Soon</Tag>} onPick={pick(() => settings("plan"))} />
+      <Row title="Settings" icon={<I.settings size={16} />} end={hintKeys("settings") || undefined} onPick={pick(onSettings)} />
       <Sep />
-      <Row title="What's new" icon={<I.sparkle size={16} />} onPick={pick(() => settings("updates"))} />
-      <Row title="Help" note={update.repo ? "Questions and answers on GitHub" : "linercode.dev"} icon={<I.help size={16} />} onPick={pick(() => bridge.openExternal(helpPage(update.repo)))} />
+      <Row title={<span data-hint="usage" className="lc-hintable">Usage and cost</span>} icon={<I.usage size={16} />} end={usageNow(limits)} onPick={pick(onUsage)} />
+      <Row title="Agent tools" icon={<I.tool size={16} />} end={ready ? `${ready} ready` : "None ready"} onPick={pick(() => settings("tools"))} />
+      <Row title="Add-ons" icon={<I.puzzle size={16} />} onPick={pick(onAddons)} />
+      <Sep />
+      <SubMenu title="Help" icon={<I.help size={16} />} label="Help">
+        {() => (
+          <>
+            <Row title="Questions and answers" note={update.repo ? "On GitHub" : "linercode.dev"} icon={<I.comment size={16} />} onPick={pick(() => bridge.openExternal(helpPage(update.repo)))} />
+            <Row title="What's new" icon={<I.sparkle size={16} />} onPick={pick(() => settings("updates"))} />
+            <Row title="Keyboard shortcuts" icon={<I.keyboard size={16} />} onPick={pick(() => settings("keyboard"))} />
+          </>
+        )}
+      </SubMenu>
       {bridge.canQuit() && <Row title="Quit Liner" icon={<I.power size={16} />} onPick={pick(() => bridge.quit())} />}
-    </div>
+    </>
   );
 }
 
@@ -253,7 +249,7 @@ function useDemoTaps() {
     if (taps.current.length < 6) return;
     taps.current = [];
     void rpc("settings.save", { showDemo: !showDemo });
-    toast(showDemo ? "The Demo is hidden" : "The Demo is on", { description: showDemo ? "Bring it back in Settings › General, or tap your circle at the foot of the rail six times." : "Demo run is in Who works on this, and the sample project on Home." });
+    toast(showDemo ? "The Demo is hidden" : "The Demo is on", { description: showDemo ? "Bring it back in Settings › About, or tap your circle at the foot of the rail six times." : "Demo run is in Who works on this, and the sample project on Home." });
   };
 }
 

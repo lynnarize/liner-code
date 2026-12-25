@@ -193,7 +193,7 @@ test("Send anyway is there once something waits, and a tool that Liner knows ans
   const local = { ...tool("claude"), models: [{ id: "opus", label: "Opus", description: "", here: true }] } as ProviderInfo;
   assert.equal(stopCardOf({ thread: at(), ref: "claude:opus", providers: [local], online: false }), null);
   assert.match(code("StopCard.tsx"), /card\.held && !card\.back && \(/);
-  assert.match(code("Composer.tsx"), /\(!busy \|\| thread\?\.steers\) && !q\.offline && \(/, "a second button sends it, and only puts it back in line");
+  assert.match(code("Composer.tsx"), /\(!busy \|\| thread\?\.steers\) && !q\.offline && !thread\?\.lives && \(/, "a second button sends it, and only puts it back in line");
 });
 
 test("What needs no internet, or runs elsewhere, has no offline card", () => {
@@ -266,7 +266,7 @@ test("A bot's chat has the one card over its box as a session has it, and Settin
   const b = code("bots/BotChat.tsx");
   assert.match(b, /dock=\{asking \? <AskDock dock=\{asking\} \/> : stop \? <StopCard thread=\{chat\} card=\{stop\} \/> : undefined\}/);
   assert.doesNotMatch(b, /top=\{asking/);
-  assert.match(code("settings/Maintenance.tsx"), /title="Carry on after a restart" note="[^"]*lost connection/);
+  assert.match(code("settings/Maintenance.tsx"), /title="Carry on after a restart" note="Stopped sessions pick up again\." words="[^"]*lost connection/);
 });
 
 /* ---------- The context ---------- */

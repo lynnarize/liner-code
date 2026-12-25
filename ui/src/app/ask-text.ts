@@ -3,6 +3,7 @@
   read and checked on their own: how a command is cut into rows, what in a row is marked, and what
   Enter and Esc do while an ask is up.
 */
+import type { ApprovalGrant } from "../../../contracts/src/index.ts";
 
 /**
   A command cut into rows, a step each, for showing only: what runs is always the command as the
@@ -242,3 +243,17 @@ export function askKey(s: AskKeyIn): "run" | "grant" | "send-back" | "not-this" 
   if (s.mod) return s.grants > 0 && !s.high ? "grant" : "swallow";
   return "run";
 }
+
+/** A yes that lasts, as the session's menu lists it (Allowed.tsx): what it is for, whether that is a command (set as code), and in its tooltip how far it goes. */
+export type AllowedWords = { title: string; code?: boolean; tip: string };
+/** A tool whose own name says less than what it does. */
+const TOOL_SAID: Record<string, string> = { Edit: "Edits" };
+export function allowedWords(g: ApprovalGrant): AllowedWords {
+  // A skill's yes is its folder: named by the folder's own name, whole in the tooltip.
+  if (g.kind === "skill") return { title: `${g.label.replace(/[\\/]+$/, "").split(/[\\/]/).pop()} scripts`, tip: [g.label, "Its scripts count as the project's own. Anything else they reach still asks."].join("\n") };
+  // A tool's rule is its name ("Edit"); a command's is that one command's rule.
+  if (!/[\s,]/.test(g.label) && /^[A-Z]/.test(g.label)) return { title: TOOL_SAID[g.label] ?? g.label, tip: "Other tools still ask." };
+  return { title: g.label, code: true, tip: "Only this command goes ahead. Anything else still asks." };
+}
+/** The yes that is for the rest of the turn. */
+export const TURN_WORDS: AllowedWords = { title: "The rest of this turn", tip: "It runs as Auto. What Auto asks about still comes to you." };

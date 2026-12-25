@@ -5,15 +5,16 @@
   keys alone, the Demo). The numbers are EngineState.limits, which the engine keeps as each tool reports them. Pressed, it opens
   a small pop-up: a group for each tool under its logo, name and plan, its windows one line each that never wraps (the name, a
   bar, the share used and when it resets), then today's and this month's spend (of the monthly budget, when one is set, as the
-  Usage page reads them), and the way to that page, beside what your bots do as a plan nears its limit (usage-words.ts).
+  Usage page reads them), what your bots do as a plan nears its limit (usage-words.ts), and the row to that page.
 */
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { LimitWindow, ToolLimits } from "@contracts";
 import { rpc, useEngine } from "./engine";
 import { I, ModelMark } from "./icons";
-import { tr } from "./lang.ts";
+import { locale, tr } from "./lang.ts";
 import { clock, markOf, money } from "./model";
-import { Pop } from "./ui";
+import { MenuFoot, Pop, PopFact, PopTitle, Row, Sep } from "./ui";
+import { hhmm, whenText } from "./when.ts";
 import { botsAtLine } from "./usage-words";
 import { footRing, limitLevel, usedNow } from "./worklists-logic";
 import "./usage-ring.css";
@@ -29,7 +30,7 @@ export function RailUsage() {
   const ring = footRing(limits, now);
   if (!ring) return null;
   return (
-    <Pop label={`Plan usage. ${ring.tip}`} side="right" width={312} triggerClass="lc-rail-b lc-uring" triggerAttrs={{ "data-name": ring.tip, "data-level": limitLevel(ring.pct) }} trigger={<UsagePie pct={ring.pct} />}>
+    <Pop label={`Plan usage. ${ring.tip}`} side="right" triggerClass="lc-rail-b lc-uring" triggerAttrs={{ "data-name": ring.tip, "data-level": limitLevel(ring.pct) }} trigger={<UsagePie pct={ring.pct} />}>
       {(close) => <UsagePop limits={limits} now={now} close={close} />}
     </Pop>
   );
@@ -61,6 +62,9 @@ export function UsagePie({ pct }: { pct: number }) {
 /** A window's name for one short line: "5-hour window" says "5-hour", "Weekly, Opus" says "Weekly · Opus". */
 export const windowName = (w: LimitWindow) => tr(w.label, "LimitWindow.label").replace(/ window$/i, "").replace(/, /g, " · ");
 
+/** When a window resets, in the few letters its column has: the hour today, else the day; the row's tooltip says both. */
+const resetShort = (at: number, now: number) => (new Date(at).toDateString() === new Date(now).toDateString() ? hhmm(at) : at - now < 6 * 86_400_000 ? whenText(at, locale("en-GB"), { weekday: "short" }) : whenText(at, locale("en-US"), { month: "short", day: "numeric" }));
+
 /** Today's and this month's spend, as the Usage page reads them (usage.summary, whole local days from midnight). */
 function useSpend() {
   const [spend, setSpend] = useState<{ today: number; month: number } | null>(null);
@@ -83,47 +87,27 @@ function UsagePop({ limits, now, close }: { limits: ToolLimits[]; now: number; c
   const budget = useEngine((s) => s.settings.budgetUsd ?? 0);
   const bots = useEngine((s) => botsAtLine({ bots: s.bots, limits, providers: s.providers, backup: s.settings.botBackup }, now));
   return (
-    <div className="lc-lim">
-      <div className="lc-lim-head">
-        <b className="lc-lim-title">Plan usage</b>
-        <span className="lc-grow" />
-        <span className="lc-lim-zone">Resets shown in your time</span>
-      </div>
+    <>
+      <PopTitle>Plan usage</PopTitle>
       {limits.filter((t) => t.windows.length > 0).map((tool) => (
-        <section key={`${tool.provider}:${tool.models ?? ""}`} className="lc-lim-group" aria-label={tool.plan ? `${tool.label}, ${tool.plan}` : tool.label}>
-          <div className="lc-lim-toolrow">
-            <ModelMark kind={markOf(`${tool.provider}:`)} size={16} />
-            <span className="lc-lim-tool">{tool.label}</span>
-            {tool.plan && (
-              <span className="lc-chip lc-lim-plan" data-size="sm">
-                {tool.plan}
-              </span>
-            )}
-          </div>
-          <LimitLines tool={tool} now={now} />
-        </section>
+        <Fragment key={`${tool.provider}:${tool.models ?? ""}`}>
+          <section className="lc-lim-group" aria-label={tool.plan ? `${tool.label}, ${tool.plan}` : tool.label}>
+            <div className="lc-lim-toolrow">
+              <ModelMark kind={markOf(`${tool.provider}:`)} size={16} />
+              <span className="lc-lim-tool">{tool.label}</span>
+              {tool.plan && <small>{tool.plan}</small>}
+            </div>
+            <LimitLines tool={tool} now={now} />
+          </section>
+          <Sep />
+        </Fragment>
       ))}
-      <div className="lc-lim-spend">
-        <div className="lc-lim-fact">
-          <span className="lc-lim-fn">Today</span>
-          <b className="lc-lim-fv">{spend ? money(spend.today) : "…"}</b>
-        </div>
-        <div className="lc-lim-fact">
-          <span className="lc-lim-fn">This month</span>
-          <span className="lc-lim-fv">
-            <b>{spend ? money(spend.month) : "…"}</b>
-            {budget > 0 && <small> of {money(budget)}</small>}
-          </span>
-        </div>
-      </div>
-      <div className="lc-lim-foot">
-        {bots ? <span className="lc-lim-bots">{bots}</span> : <span className="lc-grow" />}
-        <button type="button" className="lc-lim-more l-focus" onClick={() => (close(), window.dispatchEvent(new CustomEvent("lc:usage")))}>
-          Usage and cost
-          <I.chevR size={12} />
-        </button>
-      </div>
-    </div>
+      <PopFact name="Today" value={spend ? money(spend.today) : "…"} />
+      <PopFact name="This month" note={budget > 0 ? `of ${money(budget)}` : undefined} value={spend ? money(spend.month) : "…"} />
+      {bots && <MenuFoot>{bots}</MenuFoot>}
+      <Sep />
+      <Row title="Usage and cost" icon={<I.usage size={16} />} chevron onPick={() => (close(), window.dispatchEvent(new CustomEvent("lc:usage")))} />
+    </>
   );
 }
 
@@ -141,7 +125,7 @@ export function LimitLines({ tool, now }: { tool: ToolLimits; now: number }) {
               <span style={{ width: `${used}%` }} />
             </span>
             <span className="lc-lim-p">{used}%</span>
-            <span className="lc-lim-r">{w.resetsAt !== undefined && !reset ? clock(w.resetsAt, now) : ""}</span>
+            <span className="lc-lim-r">{w.resetsAt !== undefined && !reset ? resetShort(w.resetsAt, now) : ""}</span>
           </div>
         );
       })}

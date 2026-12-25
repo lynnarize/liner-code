@@ -1,5 +1,5 @@
 /*
-  The model picker's rules that hold without a page (ui/src/app/picker.ts): it is one card of fixed sizes, its foot
+  The model picker's rules that hold without a page (ui/src/app/picker.ts): it is one card of one size, what stands under its list
   follows the pick and never the pointer, a click leaves it open where Enter closes it, a tool's list is grouped by maker
   with the starred first, one model several sources offer is one row, and effort reads only what the tool reported. Run
   with `node --test engine/test/picker.test.ts`.
@@ -7,17 +7,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { clickHow, effortIn, knobAt, pickedStop, leaveCallerList, listShown, effortParts, effortShown, fillOf, footOf, howNote, keptLevel, LEVEL_SAID, levelName, levelNames, mergeOffers, noLevels, PICKER, pickCloses, pickerOut, pickSends, pressPicks, sourcesAsChip, pressStop, releaseStop, settingLevel, sliderNow, sourceWriter, startLevel, stopAt, stopKey, stopOf, switchExtra, toggleStars, toolList, sectionsOf } from "../../ui/src/app/picker.ts";
+import { clickHow, effortIn, knobAt, pickedStop, leaveCallerList, listShown, effortParts, effortShown, fastLine, fastSaid, fastTip, fillOf, footOf, howTip, howWord, keptLevel, LEVEL_SAID, levelName, mergeOffers, noLevels, olderInList, PICKER, pickCloses, pickSends, pressPicks, pressStop, releaseStop, settingLevel, sideFor, sliderNow, sourceChip, sourceWriter, startLevel, stopAt, stopKey, stopOf, switchExtra, toggleStars, toolList, sectionsOf } from "../../ui/src/app/picker.ts";
 import { lineupOf } from "../../contracts/src/lineup.ts";
+import { POP_W } from "../../ui/src/app/menu-place.ts";
 
-test("The picker is one card 356 wide and at most 480 high, a 48px rail and the list beside it, the list standing over its chip", () => {
-  // Board SModelPick (2026-12-23), roomier than the menus it was drawn like before: 36px rows, a 46px search line and a 26px Effort track.
-  assert.equal(PICKER.width, 356);
-  assert.equal(PICKER.height, 480);
-  assert.equal(PICKER.rail, 48);
-  assert.equal(PICKER.rail + PICKER.list, PICKER.width, "the rail and the list don't make the card's width");
-  assert.equal(pickerOut("start"), 48, "hung by its left, the rail doesn't go before the chip's left edge");
-  assert.equal(pickerOut("end"), 0, "hung by its right, something hangs out past the chip");
+test("The picker is one card of one size, as wide as every pop-up and 400 high, with a 32px rail", () => {
+  // Board ModelCards (2026-12-25), and the owner's word: the card's size is not dynamic, also when Fusion is on.
+  assert.deepEqual(PICKER, { width: 236, height: 400, rail: 32 });
+  assert.equal(PICKER.width, POP_W, "the model card has a width of its own among the pop-ups");
 });
 
 test("The list starts again at its top whenever what it shows changes, and keeps its place while Find is typed on", () => {
@@ -54,36 +51,59 @@ test("A double click closes the card even before its first pick has come back, a
   assert.equal(clickHow(0, true).key, true);
 });
 
-test("The foot shows the model the session runs, then the one picked, the pair while Fusion runs, and nothing with neither", () => {
-  // Nothing about the pointer goes in: there is no way for a row pointed at to take the foot.
-  assert.equal(footOf.length, 3);
-  assert.equal(footOf("opencode:opencode-go/kimi-k3", undefined, false), "opencode:opencode-go/kimi-k3");
+test("What stands under the list is the model the session runs, then the one picked, and nothing with neither", () => {
+  // Nothing about the pointer goes in: there is no way for a row pointed at to take its place.
+  assert.equal(footOf.length, 2);
+  assert.equal(footOf("opencode:opencode-go/kimi-k3", undefined), "opencode:opencode-go/kimi-k3");
   // A session run by one of your agents picks no model in the list, yet its model runs and holds the effort.
-  assert.equal(footOf(undefined, "claude:opus", false), "claude:opus", "a session run by your own agent had no foot, so no Effort");
-  // A usage limit moved the session to another model than its pick: the foot is the one that runs, not the pick.
-  assert.equal(footOf("claude:opus", "claude:sonnet", false), "claude:sonnet", "the foot showed the pick while another model runs");
-  assert.equal(footOf("opencode:opencode-go/kimi-k3", "claude:sonnet", true), "pair", "the foot showed the lead alone while a pair runs");
-  assert.equal(footOf(undefined, undefined, true), "pair", "an agent leading a pair left the foot empty");
-  assert.equal(footOf(undefined, undefined, false), null, "the foot showed something with nothing picked");
+  assert.equal(footOf(undefined, "claude:opus"), "claude:opus", "a session run by your own agent had no Effort");
+  // A usage limit moved the session to another model than its pick: the one that runs shows, not the pick.
+  assert.equal(footOf("claude:opus", "claude:sonnet"), "claude:sonnet", "the pick's effort showed while another model runs");
+  assert.equal(footOf(undefined, undefined), null, "something showed with nothing picked");
 });
 
-test("A model's sources in the foot are chips for two and one chip that opens a list for three or more", () => {
-  assert.equal(sourcesAsChip(2), false);
-  assert.equal(sourcesAsChip(3), true, "three sources overflow the foot's first line as chips");
-  assert.equal(sourcesAsChip(4), true);
+test("Older versions stand at the card's foot for a short list, and as the last row inside a list with sources or more than eight models", () => {
+  assert.equal(olderInList(false, 4), false, "Claude Code's went into its list");
+  assert.equal(olderInList(false, 8), false);
+  assert.equal(olderInList(false, 9), true, "a long list lost a row's room to it");
+  assert.equal(olderInList(true, 3), true, "a tool with sources lost a row's room to it");
 });
 
-test("The foot's level column has room for every level's name and Default, so Extra high is never cut", () => {
-  const opusLike = [{ label: "Low" }, { label: "Extra high" }, { label: "max" }];
-  assert.deepEqual(levelNames(opusLike), ["Low", "Extra high", "Max", "Default"]);
-  assert.deepEqual(levelNames([{ label: "default" }]), ["Default"], "a name is measured twice");
+test("The sidekick Fusion gives a session is never the model the session itself runs, also while another is picked for one message", () => {
+  // On Haiku, with Opus picked for one message: the tool's own pair is Opus and Haiku.
+  assert.equal(sideFor("claude:haiku", "claude:haiku", ["claude:haiku", "codex:luna"]), "codex:luna");
+  assert.equal(sideFor("claude:opus", "claude:haiku", ["codex:luna"]), "claude:haiku");
+  assert.equal(sideFor("claude:haiku", undefined, ["claude:haiku"]), undefined, "a pair of one model");
+  const composer = readFileSync(new URL("../../ui/src/app/Composer.tsx", import.meta.url), "utf8");
+  assert.match(composer, /const leads = once\?\.runs \?\? runs;/);
+  assert.match(composer, /return sideFor\(leads, /, "the sidekick is chosen against the model picked for one message");
+  assert.match(composer, /runs: ownModel, flip: flipOnce/);
 });
 
-test("Fusion's How it works says the class by its first word when a count follows, so the count is never what is cut", () => {
-  assert.equal(howNote("Small sidekick", 0), "Small sidekick");
-  assert.equal(howNote("Small sidekick", 1), "Small · 1 changed");
-  assert.equal(howNote("Mid sidekick", 2), "Mid · 2 changed");
-  assert.equal(howNote("Frontier-class sidekick", 1), "Frontier-class · 1 changed");
+test("The sources' chip counts what the whole list holds, and names the one source it is narrowed to", () => {
+  assert.equal(sourceChip(null, 33), "All 33");
+  assert.equal(sourceChip("Zen", 15), "Zen");
+});
+
+test("Fusion's How it works says the sidekick's class, and that the ways are yours once one was changed, with the whole of it in its tooltip", () => {
+  assert.equal(howWord("Mid", 0), "Mid");
+  assert.equal(howWord("Mid", 2), "Yours");
+  assert.equal(howTip("Mid sidekick", 0), "Mid sidekick");
+  assert.equal(howTip("Mid sidekick", 2), "Mid sidekick, 2 changed for this session");
+});
+
+test("The line under Fast says what it does to the bill with this sign-in, and where it is billed extra that is said in full before it is first on", () => {
+  assert.equal(fastLine({ cost: "plan", description: "2x speed, increased usage" }), "Uses plan faster");
+  assert.equal(fastLine({ cost: "extra", description: "1.5x speed" }), "Billed extra", "the tool's words hid that it is billed");
+  assert.equal(fastLine({ cost: "none", description: "1.5x speed" }), "1.5x speed", "a tier that says it uses no more was said to");
+  assert.match(fastTip({ cost: "plan", description: "2x speed, increased usage" }, "Codex"), /limit sooner.*credits/);
+  assert.match(fastTip({ cost: "extra" }, "Claude Code"), /costs more/);
+  // Claude Code's own terms: never in the plan, paid from the first message, the conversation billed again once, its agents too.
+  const claude = fastSaid(true).join(" ");
+  for (const word of [/costs more/, /usage credits from the first message, even with plan usage left/, /API key/, /billed once more/, /Agents it sends off/]) assert.match(claude, word);
+  const other = fastSaid(false).join(" ");
+  assert.match(other, /costs more/);
+  assert.doesNotMatch(other, /Claude|credits/, "another tool is said to bill as Claude does");
 });
 
 test("With Fusion on the sidekick's row does not pick under the mouse, and a key on it goes on so the place can say why", () => {
@@ -418,17 +438,7 @@ test("The Effort knob stays on the stop let go in until the place holds the new 
   assert.match(models, /data-drag=\{drag\?\.moved \|\| undefined\}/);
 });
 
-test("The picker's card opens as tall as its tool's models, with no gap under them, and then stands still, so the rail never resizes it", () => {
-  const css = readFileSync(new URL("../../ui/src/app/models.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  const block = css.match(/\.lc-pk\[data-side\] \.lc-pk-mid \{([^}]*)\}/)?.[1] ?? "";
-  assert.match(block, /height:\s*var\(--lc-pk-keep, auto\);/, "the card isn't kept at the height it opened at");
-  const models = readFileSync(new URL("../../ui/src/app/Models.tsx", import.meta.url), "utf8");
-  // Measured for the tool it opened on alone: turning the rail to another never measures again.
-  assert.match(models, /if \(!el \|\| !side \|\| fits\) return;\s*opened\.current \?\?= toolId;\s*if \(toolId !== opened\.current\) return;/);
-  assert.match(models, /setProperty\("--lc-pk-keep", `\$\{tall\}px`\);\s*\}, \[count, side, fits, toolId\]\);/);
-});
-
-test("A level its tool only names is said in plain words under the track, and the tool's own words win", () => {
+test("A level its tool only names is said in plain words in the Effort row's tooltip, and the tool's own words win", () => {
   assert.equal(LEVEL_SAID.xhigh, "Thinks longer on the hard parts");
   for (const id of ["low", "medium", "high", "xhigh", "max"]) assert.ok(LEVEL_SAID[id], id);
   const models = readFileSync(new URL("../../ui/src/app/Models.tsx", import.meta.url), "utf8");

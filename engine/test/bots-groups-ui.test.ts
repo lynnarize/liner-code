@@ -12,6 +12,7 @@ import { GROUPS_ON } from "../../contracts/src/index.ts";
 import { afterPartWords, AGAIN_HELD, againOn, atBot, atChoices, betweenWords, canStart, currentTasks, freeBots, fromGroupSaid, groupFaceList, groupGoing, groupLine, groupTaskWords, helpingIn, joinNames, leavesWords, liveGroups, memberSub, notInGroupNote, NOTHING_TO_START, ownFirst, PICK_FULL, planWaits, rowHelperTask, rowPiece, rowTask, rowView, rowWaits, startLine, startNote, togglePick, turnBot, waitsIn, whoWords } from "../../ui/src/app/bots/groups.ts";
 import { chatOf } from "../../ui/src/app/bots/list-rules.ts";
 import { botLine, tasksOf } from "../../ui/src/app/bots/words.ts";
+import { drawList, session } from "./sidebar-load.ts";
 
 const ui = (f: string) => readFileSync(new URL(`../../ui/src/app/${f}`, import.meta.url), "utf8");
 /** The source of one function or component, from its declaration to the next top-level one. */
@@ -308,7 +309,7 @@ test("Typing @ in the group's box offers its bots to ask alone, then your others
   // The box offers bots on @ only where a group hands it some: a bot's own chat and a code session keep theirs.
   const box = ui("Composer.tsx");
   assert.match(box, /if \(bot\?\.at\) \{\s*const m = mentionAt\(v\.slice\(0, caret\)\);\s*if \(m\?\.kind === "@"\) setMention\(m\);\s*\}/);
-  assert.match(box, /\{f\.icon \? <span className="lc-mention-f">\{f\.icon\}<\/span> : f\.dir \? <I\.folder size=\{14\} \/> : f\.kind === "@" \? <I\.file size=\{14\} \/>/);
+  assert.match(box, /icon=\{f\.icon \?\? \(f\.dir \? <I\.folder size=\{16\} \/> : f\.kind === "@" \? <I\.file size=\{16\} \/>/);
   assert.match(box, /if \(mention\.kind === "@" && atRows\.current\) \{/);
   // Said as the list opens and kept while it closes, when there is no mention left to read it from (motion-box.test.ts).
   assert.match(box, /listName\.current = mention\.kind === "@" \? \(bot\?\.at \? "Bots" : nameable\.length \? "Bots, folders and files" : "Folders and files"\) :/);
@@ -408,7 +409,7 @@ test("A group's work in Sessions says where it came from, but never over a quest
   assert.match(ui("Sidebar.tsx"), /const said = fromGroupSaid\(rowWords\(/);
 });
 
-test("The helper shows its tool's logo in its maker's colours everywhere, never a Phosphor icon in a logo's place", () => {
+test("The helper shows its tool's logo in its maker's colours everywhere, never a Phosphor icon in a logo's place", async () => {
   const face = ui("bots/Face.tsx");
   assert.match(face, /export const helperMark = \(lead: Pick<Bot, "agent"> \| undefined\): MarkKind => \(lead \? toolMarkOn\(lead\.agent\.replace\(\/\^@\/, ""\)\) : "other"\);/);
   assert.match(block(face, "export function GroupFaces("), /<ColourMark kind=\{helper\}/);
@@ -418,8 +419,14 @@ test("The helper shows its tool's logo in its maker's colours everywhere, never 
   assert.match(block(g, "function GroupResult("), /const helper = it\.helper \|\| task\?\.helper;\s*return <ResultCard it=\{it\} who=\{helper \? \{ mark: <ColourMark kind=\{mark\} size=\{14\} \/>, name: "Helper" \}/);
   assert.match(block(g, "function PlanRow("), /const helper = row\.who === "helper";[\s\S]*\{helper \? <ColourMark kind=\{mark\} size=\{20\} \/>/);
   for (const f of ["bots/GroupChat.tsx", "bots/StartBots.tsx", "bots/BotList.tsx", "bots/Face.tsx"]) assert.doesNotMatch(ui(f), /I\.(robot|agents|group|terminal|code)\b/, `${f} draws an icon where a logo goes`);
-  // In Sessions a helper's row never wears its lead's face: it ends with its state, as any session no bot is on (no tool's logo on a row since the rail, 2026-12-22).
-  assert.match(ui("Sidebar.tsx"), /const worker = useEngine\(\(s\) => \(t\.work && !t\.work\.helper \? botById\(s\.bots, t\.work\.botId\) : undefined\)\);/);
+  // In Sessions a helper's row never wears its lead's face nor says the lead does it: it has its state's sign, as any session no bot is on, and ends with its model's logo.
+  const bots = [{ id: "b", name: "Pilot", face: { shape: "round", tint: "ink" }, agent: "@claude:claude-opus-5-5" }];
+  const { rows } = await drawList({ bots, threads: [session("Own", { status: "running", work: { botId: "b" } as never }), session("Helper's", { status: "running", work: { botId: "b", helper: true } as never })] });
+  assert.match(rows.Own, /class="lc-sb-who" role="img" aria-label="Pilot is on it"/);
+  assert.match(rows.Own, /class="lc-face"/);
+  assert.doesNotMatch(rows["Helper&#x27;s"], /lc-sb-who|lc-face|Pilot/);
+  assert.match(rows["Helper&#x27;s"], /class="lc-sb-run" role="img" aria-label="Working"/);
+  assert.match(rows["Helper&#x27;s"], /<span class="lc-sb-ln-by" role="img" aria-label="Claude"[^>]*><svg [^>]*data-brand="claude"[^>]*style="--lc-tint:#D97757"/, "its model's logo in the maker's colour");
 });
 
 test("The group screens say no worktree or merge, draw no dotted lines and move nothing under reduced motion", () => {

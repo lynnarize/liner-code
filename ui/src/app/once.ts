@@ -18,7 +18,7 @@ export const keepOnce = (threadId: string, once: Once | undefined) => void (once
 
 /** The word at the end of another tool's row while the switch is on, and why it isn't picked. */
 export const OTHER_TOOL = "Another tool";
-export const otherToolWords = (tool: string) => `One message can't go to another tool: turn “Only for the next message” off to move this session from ${tool}.`;
+export const otherToolWords = (tool: string) => `One message can't go to another tool: turn “Just this once” off to move this session from ${tool}.`;
 
 const same = (a: string, b: string) => splitModel(a).provider === splitModel(b).provider;
 
@@ -38,6 +38,14 @@ export const onceNow = (own: Runs, runs: string, once: Once | undefined) => (onc
 export const shownRuns = <T extends Runs>(own: T, once: Once | undefined): T => (once ? { ...own, agent: `@${once.ref}`, model: undefined, effort: once.effort } : own);
 /** What goes with the message: nothing where the pick is what the session runs anyway. */
 export const onceSent = (own: Runs, runs: string, once: Once | undefined): OnceRun | undefined => (once && (once.ref !== runs || once.effort !== own.effort) ? { model: once.ref, effort: once.effort } : undefined);
+
+/**
+  Whether the switch stands in the card: while it is on, and once a model or a level picked since the card opened (`was`) differs from
+  what the session ran then, so there is something one message could have to itself. Not with nothing picked, nor in a card that
+  moved the session to another tool or into a pair, which the switch gives nothing back from (turnOnce). Fast isn't counted: it is
+  the session's own, never one message's.
+*/
+export const onceOffered = (was: Runs & { runs: string }, now: Runs & { runs: string }, once: Once | undefined): boolean => Boolean(once) || Boolean(!now.sidekick && turnOnce(was, now).back);
 
 /**
   The switch turned on. What you picked since the card opened (`was`) is for this message, so the session has back what it ran

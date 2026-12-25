@@ -50,16 +50,16 @@ export function Label({ name, color }: { name: string; color?: string }) {
 export type Choice<T extends string> = { value: T; label: string };
 
 /** The one chip (board 2 topic 5) that opens a short menu of choices, its pick ticked: All projects, Open. Quiet until it is open: a filter is a choice about what you see, not a button. */
-export function ChoiceChip<T extends string>({ label, value, choices, onPick, width = 220 }: { label: string; value: T; choices: Choice<T>[]; onPick: (v: T) => void; width?: number }) {
+export function ChoiceChip<T extends string>({ label, value, choices, onPick }: { label: string; value: T; choices: Choice<T>[]; onPick: (v: T) => void }) {
   const now = choices.find((c) => c.value === value) ?? choices[0];
   return (
-    <Pop label={`${label}: ${now.label}`} menu width={width} triggerClass="lc-chip lc-wl-chip" trigger={<ChipFace caret><span className="lc-wl-chip-t">{now.label}</span></ChipFace>}>
+    <Pop label={`${label}: ${now.label}`} menu triggerClass="lc-chip lc-wl-chip" trigger={<ChipFace caret><span className="lc-wl-chip-t">{now.label}</span></ChipFace>}>
       {(close) => (
-        <div className="lc-sb-menu">
+        <>
           {choices.map((c) => (
-            <Row key={c.value} title={c.label} keepIcon on={c.value === value} onPick={() => (close(), onPick(c.value))} />
+            <Row key={c.value} title={c.label} on={c.value === value} onPick={() => (close(), onPick(c.value))} />
           ))}
-        </div>
+        </>
       )}
     </Pop>
   );
@@ -132,21 +132,21 @@ export function Toolbar<S extends string, O extends string>({ field, q, onQ, pla
           </button>
         )}
       </label>
-      <ChoiceChip label="Which projects" value={project} choices={projects} onPick={onProject} width={240} />
-      {state !== undefined && states && onState && <ChoiceChip label="Which ones" value={state} choices={states} onPick={onState} width={180} />}
-      <Pop label="Sort and filter" menu align="end" width={230} triggerClass="lc-ib lc-wl-ib" trigger={<I.filter size={16} />}>
+      <ChoiceChip label="Which projects" value={project} choices={projects} onPick={onProject} />
+      {state !== undefined && states && onState && <ChoiceChip label="Which ones" value={state} choices={states} onPick={onState} />}
+      <Pop label="Sort and filter" menu align="end" triggerClass="lc-ib lc-wl-ib" trigger={<I.filter size={16} />}>
         {(close) => (
-          <div className="lc-sb-menu">
-            <PanelHead>Sort by</PanelHead>
+          <>
             {(Object.keys(sorts) as O[]).map((o) => (
-              <Row key={o} title={sorts[o]} keepIcon on={o === sort} onPick={() => (close(), onSort(o))} />
+              <Row key={o} title={sorts[o]} on={o === sort} onPick={() => (close(), onSort(o))} />
             ))}
             <Sep />
+            {/* Each is a word in the search, which its tooltip gives, so the switch and the words you type say the same. */}
             <PanelHead>Show only</PanelHead>
             {filters.map((f) => (
-              <Row key={f.word} title={f.label} end={<span className="lc-mono lc-quiet">{f.word}</span>} keepIcon on={has(f.word)} onPick={() => (close(), toggle(f.word))} />
+              <Row key={f.word} title={f.label} note={f.word} sw={has(f.word)} onPick={() => toggle(f.word)} />
             ))}
-          </div>
+          </>
         )}
       </Pop>
       {onLook && (

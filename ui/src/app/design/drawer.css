@@ -1,7 +1,6 @@
 /*
-  Liner Design's sidebar body (Drawer.tsx) since the redraw of 2026-12-13: its recent designs as two-line rows, 54 high, with
-  a 60 × 40 picture of the first frame, drawn among Code's own parts (app.css, class prefix lc-sb-). The same row is the
-  Library's list (Library.tsx). The app's tokens only.
+  Liner Design's sidebar body (Drawer.tsx), whose rows and folders are Code's own parts (app.css, class prefix lc-sb-), and the
+  row of the Library's list (Library.tsx): two lines, 54 high, with a 60 × 40 picture of the first frame. The app's tokens only.
 */
 /* The body fills the sidebar under the places: its header and the list, cut to the rows that fit (Drawer.tsx `fit`). */
 .ld-dr {
@@ -10,14 +9,13 @@
   flex-direction: column;
   min-height: 0;
 }
-/* Its heading 8 under the New design card, as the Sessions heading is under its own. */
+/* Its heading 8 under New design, as the Sessions heading is under New session. */
 .ld-dr > .lc-sb-lrow {
   margin-top: 8px;
 }
 .ld-dr-list {
   flex: 1;
   min-height: 0;
-  margin-top: 2px;
   overflow: hidden auto;
   scrollbar-width: none;
 }
@@ -186,32 +184,10 @@
 .ld-dr-row:is(:hover, :has(:focus-visible), :has(> .ld-dr-more[data-open])) > .ld-dr-end {
   visibility: hidden;
 }
-/* Checks to fix on the open design, while the checks are on. */
-/* All N designs: quiet, its words where the names start. */
-.ld-dr-all {
-  display: flex;
-  flex: none;
-  align-items: center;
-  height: 30px;
-  padding: 0 8px 0 77px;
-  border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
-  font: inherit;
-  font-size: var(--lc-t-meta);
-  color: var(--l-ink-3);
-  text-align: left;
-  cursor: pointer;
-}
-@media (hover: hover) {
-  .ld-dr-all:hover {
-    color: var(--l-ink);
-  }
-}
 /* What the list says when it has nothing to show, or can't be read: in the place of its rows. */
 .ld-dr-none {
   margin: 6px 0 0;
-  padding: 0 10px;
+  padding: 0 8px 0 var(--lc-sb-x, 10px);
   font-size: 13px;
   line-height: 18px;
   color: var(--l-ink-4);

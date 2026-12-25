@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import vm from "node:vm";
 import { LANGUAGES, languageOf } from "../../contracts/src/index.ts";
-import { firstOf } from "../../ui/src/app/settings/places.ts";
+import { findHits } from "../../ui/src/app/settings/places.ts";
 import { ROOT } from "../../ui/lang/dictionary.ts";
 import { tableScript } from "../../ui/lang/transform.ts";
 
@@ -20,9 +20,8 @@ test("There are two languages, each named in its own words, and anything else is
 });
 
 test("A search in Settings finds the language's row by language and by bahasa.", () => {
-  assert.deepEqual(firstOf("language"), { page: "general", at: "language" });
-  assert.deepEqual(firstOf("bahasa"), { page: "general", at: "language" });
-  assert.match(read("ui/src/app/settings/General.tsx"), /<Group anchor="language">/);
+  for (const q of ["language", "bahasa"]) assert.ok(findHits(q).some((h) => h.place.id === "general" && h.parts.some((p) => p.at === "basics")), q);
+  assert.match(read("ui/src/app/settings/General.tsx"), /<Section title="Basics" anchor="basics">\s*\{\/\*[^\n]*\*\/\}\s*<ChoiceRow title="Language" note="[^"]*" words="bahasa indonesia /);
 });
 
 /** Runs the page's small script as a browser does, and says what it did. */

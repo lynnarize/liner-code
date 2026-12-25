@@ -109,7 +109,7 @@ export function strongerWords(providers: readonly ProviderInfo[]): { note: strin
   const rest = andList([here.some((p) => p.id.split(".")[0] === "opencode" && !isEndpoint(p.id)) ? "OpenCode" : "", here.some((p) => isEndpoint(p.id)) ? "your API endpoints" : ""].filter(Boolean));
   // Claude Code and Codex are the two that say it.
   const says = ranked.length > 1 ? `Stronger goes by ${ranked[0]}’s and ${ranked[1]}’s own list of models.` : ranked.length ? `Stronger goes by ${ranked[0]}’s own list of models.` : rest ? "" : "Stronger goes by the tool’s own list of models.";
-  return { note: [says, rest ? `${rest.charAt(0).toUpperCase()}${rest.slice(1)} ${rest === "OpenCode" ? "doesn’t" : "don’t"} say which model is stronger, so a bot there asks only for one you pick.` : ""].filter(Boolean).join(" "), none: ranked.length || !rest ? "The top of its tool’s list" : "None picked" };
+  return { note: [says, rest ? `${rest.charAt(0).toUpperCase()}${rest.slice(1)} ${rest === "OpenCode" ? "doesn’t" : "don’t"} say which model is stronger, so a bot there asks only for one you pick.` : ""].filter(Boolean).join(" "), none: ranked.length || !rest ? "Its strongest" : "None picked" };
 }
 
 /** Why work whose model can't run now asks: which one it was, and that the other may be a stronger one, as far as the tool's list says. */

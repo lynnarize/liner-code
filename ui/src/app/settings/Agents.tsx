@@ -1,15 +1,15 @@
 /*
-  Settings › Agents and modes: your agents, the modes a new session starts in (Modes.tsx), and Fusion and review (Agentic.tsx: who
-  leads, who is its sidekick, and who reads each change), which was a place of its own.
+  Settings › Agents and modes: how models work together (Agentic.tsx: Fusion, how the lead briefs, Teamwork and Swarm), your agents, and the
+  modes a new session starts in (Modes.tsx). Your models in their classes are a page inside it.
 */
 import type { AgentProfile } from "@contracts";
-import { Agentic } from "../Agentic";
+import { BriefGroup, ClassesPage, CrewGroup, FusionGroup } from "../Agentic";
 import { useEngine } from "../engine";
-import { I } from "../icons";
-import { effortIn, effortsFor, levelName, markOf, modelLabel, plural } from "../model";
+import { Glyph, I } from "../icons";
+import { effortIn, effortsFor, levelName, modelLabel, plural } from "../model";
 import { ModesPlace } from "../Modes";
-import { Disc, ModelTag } from "../ui";
-import { Part, Row as Field, Section as Group } from "./parts";
+import { ActionRow, FactRow, OpenRow, Section, useInsidePage } from "./parts";
+import { CLASSES_PAGE } from "./places";
 
 function Team({ onAgent }: { onAgent: (agent?: AgentProfile) => void }) {
   const agents = useEngine((x) => x.agents);
@@ -25,46 +25,29 @@ function Team({ onAgent }: { onAgent: (agent?: AgentProfile) => void }) {
   // The Demo stays out of sight until you turn it on, here as in the pickers.
   const showDemo = useEngine((x) => x.settings.showDemo === true);
   return (
-    <Group
-      title="Agents"
-      anchor="agents"
-      note="A name, a model, its effort, and a soul.md that says how it works."
-      end={
-        <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => onAgent()}>
-          <I.plus size={14} />
-          New agent
-        </button>
-      }
-    >
+    <Section title="Agents" anchor="agents">
       {agents.filter((a) => a.id !== "demo" || showDemo).map((a) => {
         const used = threads.filter((t) => t.agent === a.id).length;
-        return (
-          <Field key={a.id} lead={<span className="lc-st-mark"><Disc agent={a} size={20} /></span>} title={a.name} note={[a.role, a.id === "demo" ? "scripted, no account" : "", plural(used, "session")].filter(Boolean).join(" · ")}>
-            {/* Its effort after its model's name, as the message box's who reads: "Sonnet 5.5 · High". */}
-            <ModelTag kind={markOf(a.model)} label={a.id === "demo" ? modelLabel(a.model, providers) : [modelLabel(a.model, providers), effortNameOf(a.model, a.effort)].filter(Boolean).join(" · ")} />
-            {a.id !== "demo" && (
-              <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => onAgent(a)}>
-                Edit
-              </button>
-            )}
-          </Field>
-        );
+        const words = [a.role ? `${a.role.replace(/\.$/, "")}.` : "", used ? `${plural(used, "session")}.` : ""].filter(Boolean).join(" ");
+        if (a.id === "demo") return <FactRow key={a.id} lead={<Glyph glyph={a.glyph} size={18} />} title={a.name} note={`Scripted, no account.${used ? ` ${plural(used, "session")}.` : ""}`} fact={modelLabel(a.model, providers)} />;
+        // Its effort after its model's name, as the message box's who reads: "Sonnet 5.5, High".
+        return <OpenRow key={a.id} lead={<Glyph glyph={a.glyph} size={18} />} title={a.name} note={words} words="edit" value={[modelLabel(a.model, providers), effortNameOf(a.model, a.effort)].filter(Boolean).join(", ")} onOpen={() => onAgent(a)} />;
       })}
-    </Group>
+      <ActionRow lead={<I.plus size={18} />} title="New agent" note="A name, a model and its rules." words="soul.md effort" action="Make one" onAct={() => onAgent()} />
+    </Section>
   );
 }
 
-/** The page: your agents, the modes a new session starts in, then Fusion and review, which were three places. */
-export function AgentsAndModes({ onAgent, onClose, onOpen }: { onAgent: (agent?: AgentProfile) => void; onClose: () => void; onOpen?: (threadId: string) => void }) {
+export function AgentsAndModes({ onAgent, onClose }: { onAgent: (agent?: AgentProfile) => void; onClose: () => void }) {
+  const { open, onOpen } = useInsidePage();
+  if (open === CLASSES_PAGE) return <ClassesPage />;
   return (
     <>
+      <FusionGroup />
+      <BriefGroup onOpen={onOpen} />
       <Team onAgent={onAgent} />
-      <Group title="Modes" anchor="modes" bare note="Standard for everyday tasks, Workshop to add to Liner Code, or one of your own.">
-        <ModesPlace onAgent={onAgent} onClose={onClose} />
-      </Group>
-      <Part title="Fusion and review" anchor="fusion" note="Who leads, who is its sidekick, and who reads each change.">
-        <Agentic onOpen={onOpen} />
-      </Part>
+      <ModesPlace onAgent={onAgent} onClose={onClose} />
+      <CrewGroup />
     </>
   );
 }

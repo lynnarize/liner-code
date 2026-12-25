@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { headCount, prWhere } from "../../ui/src/app/worklists-logic.ts";
-import { parentHint } from "../../ui/src/app/path-hint.ts";
+import { parentHint, sharedNames } from "../../ui/src/app/path-hint.ts";
 
 const src = (file: string) => readFileSync(new URL(`../../ui/src/app/${file}`, import.meta.url), "utf8");
 const sheet = (file: string) => src(file).replace(/\/\*[\s\S]*?\*\//g, "");
@@ -116,7 +116,10 @@ test("The project picker's hint is the folder above the project's, or nothing wh
   assert.equal(parentHint("foreshore", "~/foreshore/foreshore"), undefined, "the hint repeats the name");
   assert.equal(parentHint("root", "/root"), undefined, "a folder at the top has nothing above it worth saying");
   assert.equal(parentHint("app", "C:\\work\\app"), "C:\\work");
-  assert.match(src("Projects.tsx"), /which=\{parentHint\(p\.name, tilde\(p\.path\)\)\} whichPath/, "the picker still shows the whole path, cut from the left");
+  assert.deepEqual([...sharedNames([{ id: "a", name: "shop" }, { id: "b", name: "docs" }, { id: "c", name: "shop" }])], ["a", "c"]);
+  assert.equal(sharedNames([{ id: "a", name: "shop" }, { id: "b", name: "docs" }]).size, 0, "a name of its own is given its folder too");
+  // Said beside a name only where another project has it too; every row's tooltip has the whole path (2026-12-25).
+  assert.match(src("Projects.tsx"), /which=\{shared\.has\(p\.id\) \? parentHint\(p\.name, tilde\(p\.path\)\) \?\? tilde\(p\.path\) : undefined\} whichPath note=\{tilde\(p\.path\)\}/, "the picker still shows the whole path, cut from the left");
 });
 
 test("Pull requests and Issues count the whole list in their head, and a search that hides it all says so and offers to clear", () => {
@@ -163,7 +166,7 @@ test("Inbox says Check for pull requests and issues alike, and its split half as
   const chip = src("security/ScanChip.tsx");
   assert.match(chip, /const who = `Who \$\{verb === "Check" \? "checks" : "scans"\} \$\{name\}`;/);
   assert.match(chip, /label=\{who\}/, "the split half still says Who scans on a Check");
-  assert.match(chip, /<div className="lst-mlab">\{who\}<\/div>/);
+  assert.match(chip, />\s*\{who\}\s*<\//, "its card doesn't name what it asks");
 });
 
 test("Add-ons' one action sits centred on the head's line, and Add one is the app's 28px main button", () => {
@@ -183,7 +186,7 @@ test("Add-ons' one action sits centred on the head's line, and Add one is the ap
 test("The session's title menu holds only the session's own rows, touching; Push shows only with something to push, in the details card", () => {
   const env = src("Env.tsx");
   const main = span(env, "export function EnvMenu(", "\n}\n");
-  assert.match(main, /\{\(close\) => <div className="lc-envp">\{actions\(close\)\}<\/div>\}/, "the menu draws more than the rows it is handed");
+  assert.match(main, />\s*\{actions\}\s*<\/Pop>/, "the menu draws more than the rows it is handed");
   assert.doesNotMatch(main, /EnvPanel|This Mac|Open in|commit/i, "where it works is in the title menu again");
   // One test for what follows a commit: commitShows.
   assert.match(env, /const commitShows = \(files: number, then: Then, ahead: number\) => files > 0 \|\| then === "pr" \|\| \(then === "push" && ahead > 0\);/);

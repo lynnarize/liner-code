@@ -1,50 +1,6 @@
-/* Settings › Computers and devices' rows, the Add a computer pop-up (AddEnvironment.tsx) and the environments in Home's place chip.
-   The rows are parts.tsx's (.lc-st-*) and the warnings Liner MCP's (.lc-mcp-*); only what neither has is here. Sizes are
+/* The Add a computer pop-up (AddEnvironment.tsx) and the environments in Home's place chip.
+   Its warnings are Liner MCP's (.lc-mcp-*); only what neither has is here. Sizes are
    the app's tokens: the box corner for the dialog, the card corner for the cards in it, the field corner for the field. */
-
-/* A row: the name and its two grey lines are one press that opens its settings; how it stands, Update and its menu sit after. */
-.lc-env-row {
-  flex-wrap: nowrap;
-  gap: 10px;
-}
-.lc-env-main {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  margin: -4px 0 -4px -6px;
-  padding: 4px 6px;
-  border: 0;
-  border-radius: var(--lc-r-field);
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-@media (hover: hover) {
-  button.lc-env-main:hover {
-    background: var(--l-wash);
-  }
-}
-.lc-env-row .lc-st-t small {
-  font-size: var(--lc-t-meta);
-  line-height: 17px;
-}
-.lc-env-state {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--lc-t-meta);
-  color: var(--l-ink-2);
-  white-space: nowrap;
-}
-
-.lc-env-go {
-  flex: none;
-  color: var(--l-ink-4);
-}
 
 /* The dialog: 600 at most, the box corner, a 44 head row with its name and what it is for, a rule, then the body. */
 .lc-sheet.lc-env-dlg {

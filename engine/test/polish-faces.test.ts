@@ -264,7 +264,7 @@ test("Security's titles are the Code face's: the shared page title, and a scan's
   // Since the polish build's second phase the shared .lc-title is 13/500 on the type tokens, and Security sets nothing of its own on it.
   assert.equal(blocks(sheet("app/security/security.css"), ".ls-top .lc-title").length, 0, "Security's page titles keep a size of their own");
   const scan = src("app/security/ScanSession.tsx");
-  assert.match(scan, /<span className="lc-crumb-tile" style=\{\{ "--lc-tile": projectTint\(project\.id\) \} as CSSProperties\}>\{tileLetters\(project\.name\)\}<\/span>/, "the scan's crumb has no project tile");
+  assert.match(scan, /<ProjectMark id=\{project\.id\} name=\{project\.name\} className="lc-crumb-tile" open \/>/, "the scan's crumb has no project folder");
   assert.match(scan, /className="lc-tt-pop" triggerClass="lc-tt" trigger=\{<><span className="lc-title">\{name\}<\/span><I\.caret size=\{16\} \/><\/>\}/, "the scan's title is no pick");
   assert.match(scan, /\{isScan && finished && <Row title="Scan again"/, "Scan again is not in the title's menu");
   assert.doesNotMatch(scan, /More for this scan/, "a ··· beside the title still holds what its menu holds");

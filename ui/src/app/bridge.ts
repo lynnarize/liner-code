@@ -11,15 +11,20 @@
 import { toast } from "@liner/components/toast/toast";
 import { getState } from "./engine";
 import { goesOutside } from "./goes-outside.ts";
+import type { WordAct, WordsAsk } from "./words-menu.ts";
 import { keyRefusal, macOnlyWords, noPagesWords, onThisComputer, PLACE } from "./place.ts";
 type Handler = { postMessage(m: unknown): void };
 export type WindowState = { maximized: boolean; fullScreen: boolean; focused: boolean };
+/** How the sign-in page inside the window stands (desktop signin-page.ts): whose page is on screen (`host`), or that nobody can be named for it (`nameless`), and how it ended (`left`). `escape`: the person pressed Escape in it. Never its address. */
+export type SignInState = { id: number; host: string; nameless: boolean; loading: boolean; over: boolean; left?: "back" | "closed" | "google" | "failed"; escape?: true };
 type Shell = {
   platform: string;
   clear?: boolean;
   call(method: string, params?: Record<string, unknown>): Promise<unknown>;
   onCommand(fn: (name: string) => void): (() => void) | void;
   onWindowState?(fn: (state: WindowState) => void): () => void;
+  onSignIn?(fn: (state: SignInState) => void): () => void;
+  onWords?(fn: (ask: WordsAsk) => void): () => void;
 };
 declare global {
   interface Window {
@@ -174,6 +179,33 @@ export const bridge = {
     if (isNative()) return void call("openExternal", { url }).catch(() => {});
     window.open(url, "_blank", "noopener");
   },
+  /**
+    A sign-in page of the web shown inside this window, over the place the app's page leaves for it (bots/apps/SignInFrame.tsx). The shell
+    holds it apart from everything of the app's; from here it is only opened, placed and closed. In the Electron shell alone, and never for
+    a server's page, whose sign-ins aren't this computer's.
+  */
+  signIn: {
+    can: () => Boolean(shell()?.onSignIn) && !PLACE,
+    open: (id: number, url: string, at: { x: number; y: number; width: number; height: number }) => call<void>("signInOpen", { id, url, at }),
+    place: (at: { x: number; y: number; width: number; height: number } | null) => void call("signInPlace", { at }).catch(() => {}),
+    back: () => void call("signInBack").catch(() => {}),
+    /** The keyboard into the page, or out of it; `out`: only that way. */
+    focus: (out = false) => void call("signInFocus", { out }).catch(() => {}),
+    close: () => void call("signInClose").catch(() => {}),
+    on: (fn: (state: SignInState) => void) => shell()?.onSignIn?.(fn) ?? (() => {}),
+  },
+  /**
+    The menu of a right-click on words or a field (WordsMenu.tsx): in the Electron shell the app's own page draws it, and the shell does
+    what was picked, once for each right-click it told of. A server's page keeps the system's menu, as a page in the Browser does.
+  */
+  words: {
+    on: (fn: (ask: WordsAsk) => void) => (PLACE ? undefined : shell()?.onWords?.(fn)) ?? (() => {}),
+    pick: (id: number, act: WordAct, at = 0) => void call("words", { id, act, at }).catch(() => {}),
+  },
+  /** This window comes to the front: something that was finished in the browser goes on here. */
+  comeForward() {
+    if (shell() && !PLACE) void call("comeForward").catch(() => {});
+  },
   /** The page can quit the app: in the Electron shell alone; a browser's tab is closed by its own means. */
   canQuit: () => Boolean(shell()),
   /** Quits the app as ⌘Q does, which asks first while work is going. */
@@ -282,12 +314,18 @@ export function ringsForKeys() {
   window.addEventListener("keydown", (e) => MOVES.has(e.key) && root.removeAttribute("data-pointer"), true);
 }
 
+/** Whether the keyboard moved the focus last, not a press. */
+export const byKeys = () => !document.documentElement.hasAttribute("data-pointer");
+
 /**
   In the app, a right-click on the page's chrome opens nothing: no browser menu over buttons,
   cards or the routine canvas. Text you selected and fields you type in keep Copy and Paste,
-  and anything with a menu of its own (a session row) has already handled the click.
+  and anything with a menu of its own (a session row) has already handled the click. A field you type in has its menu wherever it
+  stands: a row being renamed would open its own over the name, which closes and saves half-typed as the keyboard leaves it.
+  (Not the Terminal's hidden field, which its own code puts under the pointer.)
 */
 export function quietMenus() {
+  document.addEventListener("contextmenu", (e) => (e.target as Element | null)?.closest?.("input, textarea, [contenteditable=''], [contenteditable='true']") && !(e.target as Element).closest(".xterm") && e.stopPropagation(), true);
   if (!isNative()) return;
   document.addEventListener("contextmenu", (e) => {
     if (e.defaultPrevented) return;

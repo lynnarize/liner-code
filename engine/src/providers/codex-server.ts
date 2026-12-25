@@ -119,6 +119,17 @@ export const unwrap = (cmd: string) => {
   when every turn asks.
 */
 export const reasoning = new Set<string>();
+/**
+  Codex's models with a fast service tier, by the tier's id, from its catalog (codex.ts fills it as it detects Codex). Codex keeps a
+  thread at the tier it was last given, also after a restart, and one set in config.toml is on from the start (0.180.0, seen). So a
+  Codex that lists any is told of the tier wherever Liner starts, resumes or goes on with one: with the switch off, in a bot or a
+  sidekick, nothing of theirs runs faster, a compaction neither. A Codex that lists none has no switch and is left as it is.
+*/
+export const fastTiers = new Map<string, string>();
+/** What a run of `codex exec` is told where the person's config.toml sets a tier and no switch turned Fast on: standard speed (0.159.3 and 0.180.0, seen). */
+export const standardSpeed = (env: NodeJS.ProcessEnv): string[] => (fastTiers.size && codexConfigKey(env, "service_tier") ? ["-c", 'service_tier="default"'] : []);
+/** Whether a thread's tier, as Codex answers it, is one: "default" is standard speed, said out loud. */
+const tierOn = (tier: unknown) => typeof tier === "string" && tier !== "" && tier !== "default";
 
 /** Codex holds a thread for one writer, across every client on this CODEX_HOME. */
 const IN_USE = /already has an active writer/i;
@@ -828,6 +839,8 @@ export class CodexServerSession implements ProviderSession {
     // A profile Codex refuses (a managed setting that allows only its own) opens the thread under the old sandbox instead.
     const refused = (e: Error) => Boolean(profile) && /permission|profile/i.test(e.message);
     let keys = Boolean(profile);
+    // The tier goes with the thread as it starts or resumes: Codex kept the last one, or takes config.toml's, for whatever comes first (a /compact).
+    const tier = this.o.fast ? { serviceTier: this.o.fast } : fastTiers.size ? { serviceTier: null } : {};
     const send = (method: string, params: Json) => this.server.request(method, { ...params, ...settings(keys) }).catch((e: Error) => {
       if (!keys || !refused(e)) throw e;
       keys = false;
@@ -839,7 +852,7 @@ export class CodexServerSession implements ProviderSession {
     if (this.thread) {
       // Only the thread's settings: its turns are already on the timeline.
       const threadId = this.thread;
-      const resume = () => send("thread/resume", { threadId, excludeTurns: true });
+      const resume = () => send("thread/resume", { threadId, excludeTurns: true, ...tier });
       r = await resume().catch((e: Error) => {
         // Not lost, in use: a new thread would go on without what the other client is writing.
         if (IN_USE.test(e.message)) throw new Error(IN_USE_TEXT);
@@ -849,7 +862,7 @@ export class CodexServerSession implements ProviderSession {
       // Answered now, whatever an earlier try said.
       this.lost = r ? undefined : threadId;
     }
-    if (!r) r = await send("thread/start", { ephemeral: this.o.ephemeral || null });
+    if (!r) r = await send("thread/start", { ephemeral: this.o.ephemeral || null, ...tier });
     // Taken only when Codex says the thread runs under it: a Codex that doesn't know profiles leaves the field out and ignores the ask.
     if (profile) this.profiled = keys && (r.activePermissionProfile as Json | null | undefined)?.id === profile;
     const resumed = Boolean(this.thread) && !this.lost;
@@ -865,6 +878,8 @@ export class CodexServerSession implements ProviderSession {
     if (!resumed || !this.o.retold) this.o.onTold?.();
     if (!this.unsaid) this.sink?.session(this.thread);
     this.loadedEffort = effort;
+    // At one all the same: the one just asked for, or a Codex that didn't take the word above.
+    this.tier = tierOn(r.serviceTier) ? "said" : undefined;
     this.own = { held, some: ownFiles("codex", this.o.cwd).length > 0 };
     this.opened = true;
   }
@@ -919,6 +934,7 @@ export class CodexServerSession implements ProviderSession {
       this.unsent = besides(this.unsent, own);
       if (!signal.aborted) await Promise.race([askToTrust("codex", this.o, sink, signal), aborted]);
       if (!signal.aborted) await Promise.race([this.ownMoved(), aborted]);
+      if (!signal.aborted) await Promise.race([this.slowed(text.trim() === "/compact"), aborted]);
       // One opening at a time: a turn sent after a Stop mid-open stands on it rather than starting a second thread.
       if (!signal.aborted) await Promise.race([(this.opening ??= this.open().finally(() => (this.opening = null))), aborted]);
       // Stopped while Codex was starting: nothing was asked of it yet, so your message goes with the next one.
@@ -966,6 +982,7 @@ export class CodexServerSession implements ProviderSession {
           if (!(await Promise.race([this.server.request("thread/compact/start", { threadId: this.thread }), aborted]))) return;
         } else {
           const model = codexModel(this.o.model);
+          const tier = this.tierOf();
           this.early = new Map();
           // A message of yours Codex never got goes in front of this one, and is kept again if this one doesn't reach it either.
           const carried = own !== undefined ? this.unsent : undefined;
@@ -987,7 +1004,11 @@ export class CodexServerSession implements ProviderSession {
             ...(profile ? { permissions: profile } : { sandboxPolicy: sandboxPolicy(p.sandbox, this.o.cwd) }),
             model,
             effort,
+            ...tier,
           });
+          // Codex keeps the tier from here on, whatever becomes of the turn; one it never took is taken off again by the next turn.
+          if (tier.serviceTier) this.tier = "asked";
+          else if (tier.serviceTier === null) void start.then(() => void (this.tier = undefined), () => {});
           const r = await Promise.race([start, aborted]);
           // Stopped before Codex answered: a turn it starts after all is stopped as soon as it says which, and what it sends is dropped.
           if (!r) {
@@ -1105,7 +1126,42 @@ export class CodexServerSession implements ProviderSession {
     );
   }
 
-  async update(o: Pick<OpenOptions, "model" | "effort" | "access">) {
+  /** The service tier the thread may be at now: one Codex said it opened at ("said"), or one a turn of ours asked for ("asked"), which Codex keeps for all that comes after it. */
+  private tier: "said" | "asked" | undefined;
+  /**
+    A turn's service tier: the model's fast one while you have Fast on; else, on a thread that may be at one, null, which Codex takes
+    as standard speed for this turn and all after it, a compaction it begins by itself too. Otherwise nothing is said: a Codex that
+    lists no tiers has no switch, so what config.toml sets for it stands.
+  */
+  private tierOf(): { serviceTier?: string | null } {
+    if (this.o.fast) return { serviceTier: this.o.fast };
+    return this.tier === "asked" || (this.tier && fastTiers.size) ? { serviceTier: null } : {};
+  }
+
+  /** Fast was switched off: Codex is told at once, so what it begins by itself before your next message (work it left running has ended) isn't at it either. */
+  async fastOff() {
+    this.o.fast = undefined;
+    await this.slowed();
+  }
+
+  /**
+    Takes the tier off a thread that is loaded and may be at one, with no turn: only turn/start does it otherwise, and a /compact sent
+    after the switch went off ran at it, billed (0.180.0, seen). A resume is no way to, as Codex ignores its settings while the thread
+    is loaded. A Codex that won't take the word is started again for a compaction (`must`), which resumes at standard speed; where that would end
+    what runs in the background, nothing is compacted, and it says so. A turn says it with its own start all the same (tierOf).
+  */
+  private async slowed(must = false) {
+    if (this.opening) await this.opening.catch(() => {});
+    if (this.o.fast || !this.opened || !this.thread || !("serviceTier" in this.tierOf())) return;
+    const took = await this.server.request("thread/settings/update", { threadId: this.thread, serviceTier: null }, 5_000).then(() => true, () => false);
+    // Turned on again meanwhile: the next turn asks for it.
+    if (took) return void (this.tier = undefined);
+    if (!must) return;
+    if (this.busy() || (await this.lingers())) throw new Error("Codex still has Fast on in this conversation and couldn't turn it off, and starting it again would end what runs in the background. Nothing was compacted. Try again once that has ended.");
+    await this.close();
+  }
+
+  async update(o: Pick<OpenOptions, "model" | "effort" | "access" | "fast">) {
     // Codex doesn't start a server that failed again while its thread is loaded: opened again, Liner Code's own tools get another try.
     // Not while an agent, a command or something it left in the background would end with its process: asked at every message (owes).
     if (this.o.mcp && this.tools === "failed" && !this.turnId && !this.busy() && !(await this.lingers?.())) return false;
@@ -1133,6 +1189,11 @@ export class CodexServerSession implements ProviderSession {
       if (Array.isArray(page?.data) && page.data.length) return true;
     }
     return (await this.server.detached()).length > 0;
+  }
+
+  /** What runs of it in the background, for a session that is to go on on another computer (ProviderSession.leftRunning): an agent, a command, a wake to come, and what lingers. */
+  async leftRunning() {
+    return this.busy() || (await this.lingers()) ? ["something in the background"] : [];
   }
 
   /**

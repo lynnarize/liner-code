@@ -83,25 +83,14 @@ export const SevSquare = ({ severity }: { severity: Severity }) => (
 /** One part of a whole, for Parts and Legend: a tone the sheet knows, or its own `color` (a project's, "p0"…). */
 export type Part = { tone: Tone | `p${number}`; value: number; label: string; title?: string; color?: string };
 
-/** The parts that break into dots when they lead a split: the worst severities, the ones that want you first. */
-const DOTTED: Part["tone"][] = ["critical", "high"];
-const DOT_TONE: Partial<Record<Part["tone"], string>> = { critical: "var(--ls-sv-c)", high: "var(--ls-sv-h)" };
-
 /** A whole split into parts: a thin bar per part, as wide as its share, the counts in the key under it (Overview's "How
-    bad"). Parts of 0 are left out. The first part, when it is a worst severity, is solid then dots (the halftone's fill). */
+    bad"). Parts of 0 are left out. */
 export function Parts({ parts, label }: { parts: Part[]; label: string }) {
   const shown = parts.filter((p) => p.value > 0);
   return (
     <div className="ls-parts" role="img" aria-label={`${label}: ${parts.map((p) => `${p.value} ${p.label.toLowerCase()}`).join(", ")}`}>
       {shown.length ? (
-        shown.map((p, i) => {
-          const dots = i === 0 && DOTTED.includes(p.tone);
-          return (
-            <i key={p.tone} data-tone={p.tone} data-dots={dots || undefined} style={{ flex: p.value, ...(p.color ? { background: p.color } : {}) }} title={p.title ?? `${p.label}: ${p.value}`}>
-              {dots && <span className="lc-ht lc-ht-fill" style={{ ["--lc-ht-c" as string]: DOT_TONE[p.tone] }} />}
-            </i>
-          );
-        })
+        shown.map((p) => <i key={p.tone} data-tone={p.tone} style={{ flex: p.value, ...(p.color ? { background: p.color } : {}) }} title={p.title ?? `${p.label}: ${p.value}`} />)
       ) : (
         <i data-tone="na" style={{ flex: 1 }} />
       )}

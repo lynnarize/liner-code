@@ -11,7 +11,7 @@ import { I } from "../icons";
 import { effortsFor, levelName, levelWord, modelLabel, toolMarkOn } from "../model";
 import { ColourMark } from "../colour-logos";
 import { ModelPicker } from "../Models";
-import { PICKER, pickCloses, pickerOut, pickSends } from "../picker";
+import { pickCloses, pickSends } from "../picker";
 import { Pop } from "../ui";
 
 const refOf = (p: BotPick) => p.agent.replace(/^@/, "");
@@ -30,7 +30,7 @@ export function PickWords({ pick, mark = true }: { pick: BotPick; mark?: boolean
   );
 }
 
-export function PickChip({ label, value, empty = "Pick a model", mark = true, tail, lit, only, align = "end", first, onPick }: { /** What it is, for its spoken name: "Usual model". */ label: string; value?: BotPick; /** What it says with none. */ empty?: string; mark?: boolean; /** A grey word after the model ("Default"). */ tail?: string; /** The pick a card asks about: a ring of ink round it. */ lit?: boolean; only?: (p: ProviderInfo) => boolean; align?: "start" | "end"; /** Rows pinned over the models. */ first?: (close: () => void) => ReactNode; onPick: (pick: BotPick) => void }) {
+export function PickChip({ label, value, empty = "Pick a model", mark = true, tail, lit, only, align = "end", first, boxed, onPick }: { /** What it is, for its spoken name: "Usual model". */ label: string; value?: BotPick; /** What it says with none. */ empty?: string; mark?: boolean; /** A grey word after the model ("Default"). */ tail?: string; /** The pick a card asks about: a ring of ink round it. */ lit?: boolean; only?: (p: ProviderInfo) => boolean; align?: "start" | "end"; /** Rows pinned over the models. */ first?: (close: () => void) => ReactNode; /** In a row of Settings: the box every choice there stands in. */ boxed?: boolean; onPick: (pick: BotPick) => void }) {
   const providers = useEngine((s) => s.providers);
   const ref = value ? refOf(value) : undefined;
   const words = value ? [modelLabel(ref!, providers), value.effort && levelWord(value.effort), tail].filter(Boolean).join(", ") : empty;
@@ -38,18 +38,16 @@ export function PickChip({ label, value, empty = "Pick a model", mark = true, ta
   return (
     <Pop
       label={`${label}: ${words}. Change it`}
-      width={PICKER.width}
-      out={pickerOut(align)}
       bare
       align={align}
-      triggerClass="lc-pc"
+      triggerClass={boxed ? "lc-mpop" : "lc-pc"}
       // The whole of it as a tip: in a narrow row a long name is cut, and its grey word isn't drawn (bot-page.css .lc-pf-set).
       triggerAttrs={{ title: words, "data-lit": lit ? "" : undefined }}
       trigger={
         <>
-          {value ? <PickWords pick={value} mark={mark} /> : <span className="lc-pc-e">{empty}</span>}
+          {boxed ? <span className="lc-model">{value ? <PickWords pick={value} mark={mark} /> : empty}</span> : value ? <PickWords pick={value} mark={mark} /> : <span className="lc-pc-e">{empty}</span>}
           {tail && <span className="lc-pc-e" data-tail>{tail}</span>}
-          <I.chevD size={11} />
+          <I.chevD size={boxed ? 12 : 11} />
         </>
       }
     >

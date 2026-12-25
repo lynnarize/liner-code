@@ -1,27 +1,25 @@
 /*
-  Settings › Agent tools, made plain: the list says first how the tools stand (a line of pills, and Look again), then one
-  row per tool with its mark, its name, one line on its models, one state and at most one button, and each row opens the
-  tool as a page of its own. There the tool's models (with the pictures switch each), whether it works (Check my tools,
-  this tool's part of it), and, folded, what only a technical reader wants: its version, path, commands and ids.
-  What this page did before stays: the forms to add an account, an endpoint or an agent, AI pictures, the models you add
-  by id, billing and keys, and every check tier.
+  Settings › Agent tools: a row for each tool with how it stands, which opens the tool's own page, a button for one that waits (Sign in, Install),
+  the accounts, endpoints and agents you added, and the two looks at them all; under them the ways to add more, each a page inside, and what is paid
+  with which key. A tool's page: its sign-in and test message, its models (with the pictures switch each), whether it works (Check my tools,
+  this tool's part of it), and what only a technical reader wants: its version, path, commands and ids.
 */
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import type { BuiltinProvider, CheckTier, CustomModel, Endpoint, EndpointProtocol, ProviderInfo, RegistryAgent, Settings as EngineSettings, ToolAccount, ToolCheck, ToolCheckRow } from "@contracts";
+import { Suspense, lazy, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import type { BuiltinProvider, CheckTier, CustomModel, Endpoint, EndpointProtocol, ProviderInfo, RegistryAgent, Settings as EngineSettings, ToolAccount, ToolCheck, ToolCheckRow, ToolLimits } from "@contracts";
 import { ACCOUNT_HOME, ENDPOINT_TOOL, endpointKey, picturesGuess, toolPicturesKey, VOUCHER } from "@contracts";
-import { Segmented } from "@liner/components/segmented/segmented";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "../bridge";
 import { rpc, useEngine } from "../engine";
 import { tr } from "../lang.ts";
 import { I, ModelMark, StepMark } from "../icons";
-import { accessOf, makerName, markOf, since } from "../model";
+import { accessOf, makerName, markOf, plural, since } from "../model";
 import * as os from "../os";
 import { Select } from "../Select";
 import { groupOf, SERVICES } from "../services";
-import { LookAgain, NamedSwitch, Pop, Row as MenuRow, takeFocus, Unfold, UnfoldRows } from "../ui";
-import { Empty } from "../system";
-import { Fold, HostTile, Mono, Pill, Row, Section, Status, Tag, type Tone } from "./parts";
+import { LookAgain, NamedSwitch, takeFocus, Unfold, UnfoldRows, useConfirm } from "../ui";
+import { ActionRow, FactRow, HostTile, Mono, OpenRow, Row, SearchIn, Section, SettingChoice, SmallButton, Tag } from "./parts";
+import { FindField } from "./FindField";
+import { ACCOUNT_PAGE, AGENT_PAGE, LOOSE_PAGE, MODEL_PAGE } from "./places";
 import { andList, inToolOrder, toolName } from "./tools";
 import "./agent-tools.css";
 
@@ -77,21 +75,23 @@ function modelsLine(p: ProviderInfo) {
   return makers.length > 3 ? `${ms.length} models, from ${makers.slice(0, 3).join(", ")} and more` : `${ms.length} models, from ${andList(makers)}`;
 }
 
-/** How a tool stands, said once for its row, its page and the line of pills: a pill and one plain line. */
-type Said = { tone: Tone; pill: string; line: string; needs?: boolean; ready?: boolean };
-function sayOf(p: ProviderInfo | undefined, row: ToolCheckRow | undefined): Said {
-  if (!p) return { tone: "off", pill: "Looking", line: "Looking for it" };
-  if (!p.available) return { tone: "warn", pill: "Not found", line: p.detail ?? `Liner Code can't find it on ${os.here}`, needs: true };
-  if (!p.adapter) return { tone: "off", pill: "Not supported yet", line: "Liner Code can't drive it yet" };
-  const names = listed(p).map((m) => m.label);
-  if (p.signedIn === false) return { tone: "warn", pill: "Needs sign-in", line: names.length ? `Sign in to use ${some(names, 2)}` : `Sign in to use ${p.label}`, needs: true };
+/** A tool that isn't on this computer: the engine didn't find it, or it has gone since, as the check of it says. */
+const isMissing = (p: ProviderInfo | undefined, row: ToolCheckRow | undefined) => Boolean(p && (!p.available || row?.checks.some((c) => c.id === "found" && c.state === "failed")));
+/** How a tool stands, said once for its row and its page: one plain line, in full when it says what is wrong. */
+type Said = { line: string; bad?: boolean };
+function sayOf(p: ProviderInfo | undefined, row: ToolCheckRow | undefined, plan?: string): Said {
+  if (!p) return { line: "Looking for it." };
+  if (isMissing(p, row)) return { line: `Not on ${os.here}.` };
+  if (!p.adapter) return { line: "Liner Code can’t drive it yet." };
+  if (p.signedIn === false) return { line: "Signed out." };
   // A check that failed last time it ran: its own plain sentence says what to do.
   const bad = row?.checks.find((c) => c.state === "failed");
-  if (bad) return { tone: "warn", pill: "Needs a look", line: bad.detail ?? bad.label, needs: true };
-  // The Demo's one model is called Demo too, so its models line would only say its name again: it says what it is.
-  if (p.id === "demo") return { tone: "ok", pill: "Ready", line: "Scripted, no account", ready: true };
-  return { tone: "ok", pill: "Ready", line: modelsLine(p), ready: true };
+  if (bad) return { line: bad.detail ?? bad.label, bad: true };
+  if (p.id === "demo") return { line: "Ready. Scripted, no account." };
+  return { line: plan ? `Ready, on your ${plan} plan.` : `Ready. ${modelsLine(p)}.` };
 }
+/** A tool's plan by its own name for it, as its limits say ("Max"). */
+const planOf = (id: string, limits: ToolLimits[]) => limits.find((l) => l.provider === id && l.plan && !l.models)?.plan?.replace(/^./, (c) => c.toUpperCase());
 
 /*
   Check my tools (engine/src/doctor.ts): is each tool there, does it work, and does it still do what Liner Code tells it.
@@ -131,11 +131,13 @@ function useChecks(): Checks {
       );
   };
   const key = ids.join(",");
+  // Drawn for a search, not opened: it says what was checked before and starts nothing.
+  const search = Boolean(useContext(SearchIn));
   useEffect(() => {
     void rpc("tools.checked", {})
       .then(merge)
       .catch(() => {});
-    if (ids.length) void run(1, ids);
+    if (ids.length && !search) void run(1, ids);
     // Once the place opens, and again when the tools found change (one added or removed).
   }, [key]);
   return { rows, busy, run, ids };
@@ -149,14 +151,22 @@ function useChecks(): Checks {
 export function AgentToolsPlace({ open, onOpen, heading }: { open: string | null; onOpen: (id: string | null) => void; heading: RefObject<HTMLHeadingElement | null> }) {
   const checks = useChecks();
   if (open === PICTURES_PAGE) return <PicturesPage heading={heading} />;
+  if (open === MODEL_PAGE) return <ModelPage onDone={() => onOpen(null)} />;
+  if (open === ACCOUNT_PAGE) return <AccountPage onDone={() => onOpen(null)} />;
+  if (open === AGENT_PAGE) return <AgentPage onDone={() => onOpen(null)} />;
+  if (open === LOOSE_PAGE) return <LoosePage />;
   if (open) return <ToolPage id={open} checks={checks} heading={heading} onBack={() => onOpen(null)} />;
   return <ToolList checks={checks} onOpen={onOpen} />;
 }
 
 /* ---------------------------------- The list ---------------------------------- */
 
+/** Models you added for a tool that isn't here any more, or can't be driven: they still have to be removable. */
+const looseOf = (custom: CustomModel[], providers: ProviderInfo[]) => custom.filter((c) => !providers.some((p) => p.id === c.provider && p.available && p.adapter));
+
 function ToolList({ checks, onOpen }: { checks: Checks; onOpen: (id: string) => void }) {
   const providers = useEngine((x) => x.providers);
+  const limits = useEngine((x) => x.limits);
   const showDemo = useEngine((x) => x.settings.showDemo === true);
   const accounts = useEngine((x) => x.settings.accounts) ?? NONE;
   const endpoints = useEngine((x) => x.settings.endpoints) ?? NONE;
@@ -164,24 +174,19 @@ function ToolList({ checks, onOpen }: { checks: Checks; onOpen: (id: string) => 
   const pictures = useEngine((x) => x.settings.pictures) ?? NONE;
   const custom = useEngine((x) => x.settings.customModels) ?? NONE;
   const [looking, setLooking] = useState(false);
-  const [adding, setAdding] = useState<"endpoint" | "account" | null>(null);
   const rowOf = (id: string) => checks.rows.find((r) => r.tool === id);
   // The tools Liner Code knows of itself, the Demo too once you've turned it on; accounts, endpoints and added agents (ids with a dot) are yours.
   const builtins = providers.filter((p) => !p.id.includes(".") && (p.id !== "demo" || showDemo));
-  const here = builtins.filter((p) => p.available);
-  const missing = builtins.filter((p) => !p.available);
+  const here = builtins.filter((p) => !isMissing(p, rowOf(p.id)));
+  const missing = inToolOrder(builtins.filter((p) => isMissing(p, rowOf(p.id))));
   const yours = [
-    ...accounts.map((a) => ({ id: `${a.provider}.${a.id}`, label: a.label, signs: true })),
-    ...endpoints.map((e) => ({ id: `${ENDPOINT_TOOL[e.protocol]}.${e.id}`, label: e.label, signs: false })),
-    ...added.map((a) => ({ id: `acp.${a.id}`, label: a.label, signs: false })),
+    ...accounts.map((a) => ({ id: `${a.provider}.${a.id}`, label: a.label, what: "account", signs: true })),
+    ...endpoints.map((e) => ({ id: `${ENDPOINT_TOOL[e.protocol]}.${e.id}`, label: e.label, what: "endpoint", signs: false })),
+    ...added.map((a) => ({ id: `acp.${a.id}`, label: a.label, what: "agent", signs: false })),
   ];
-  const said = [...here.map((p) => sayOf(p, rowOf(p.id))), ...yours.map((y) => sayOf(providers.find((p) => p.id === y.id), rowOf(y.id)))];
-  const ready = said.filter((s) => s.ready).length;
-  const needs = said.filter((s) => s.needs).length;
-  const unsupported = here.filter((p) => !p.adapter).length;
   const busyOn = (t: CheckTier) => Object.values(checks.busy).includes(t);
   // Look again: look for the tools again (a new install, a sign-in made in the Terminal), then check every one of them. It is
-  // named as every other place's look is (Source control, About, Setup); "Check" is a tool page's test of its levels.
+  // named as every other place's look is (Code hosts, Maintenance, Setup); "Check" is a test of the levels.
   const again = async () => {
     setLooking(true);
     try {
@@ -192,167 +197,72 @@ function ToolList({ checks, onOpen }: { checks: Checks; onOpen: (id: string) => 
     setLooking(false);
     if (checks.ids.length) await checks.run(1, checks.ids);
   };
-  // A model you added for a tool that isn't here any more, or can't be driven, still has to be removable.
-  const orphans = custom.filter((c) => !providers.some((p) => p.id === c.provider && p.available && p.adapter));
+  const loose = looseOf(custom, providers).length;
   return (
     <>
-      <Status
-        pills={[
-          { tone: "ok", label: ready ? `${ready} ready` : "" },
-          { tone: "warn", label: needs ? `${needs} ${needs === 1 ? "needs" : "need"} you` : "" },
-          { tone: "off", label: missing.length ? `${missing.length} not installed` : "" },
-          { tone: "off", label: unsupported ? `${unsupported} not supported yet` : "" },
-          { label: busyOn(2) ? "Checking Read only and Manual" : "" },
-        ]}
-        end={
-          <>
-            <LookAgain looking={looking || busyOn(1)} onLook={() => void again()} title="Look for the tools again and check each one, for free" />
-            <Pop label="More checks" menu align="end" width={300} triggerClass="lc-ib" triggerAttrs={{ title: "More checks" }} trigger={<I.more size={16} />}>
-              {(close) => (
-                <MenuRow
-                  title={`Check that every tool keeps to Read only and ${accessOf("ask").label}`}
-                  note={`Free: each tool is pointed at a test model on ${os.here} with a dummy key, and your sign-ins, settings and sessions aren't touched.`}
-                  keepNote
-                  icon={<I.shield size={16} />}
-                  disabled={busyOn(2) || !checks.ids.length}
-                  onPick={() => (close(), void checks.run(2, checks.ids))}
-                />
-              )}
-            </Pop>
-          </>
-        }
-      />
-      <Section title={`On ${os.here}`}>
+      <Section title={`On ${os.here}`} anchor="here">
         {here.map((p) => (
-          <ToolRow key={p.id} p={p} label={p.label} tag={UNTRIED.has(p.id) && p.adapter ? <Tag>Beta</Tag> : undefined} said={sayOf(p, rowOf(p.id))} onOpen={() => onOpen(p.id)} />
+          <ToolRow key={p.id} p={p} label={p.label} beta={UNTRIED.has(p.id) && p.adapter} said={sayOf(p, rowOf(p.id), planOf(p.id, limits))} onOpen={() => onOpen(p.id)} />
         ))}
-        {!here.length && <Empty align="left" title={`No agent tool on ${os.here} yet`} line="Install one below, then press Look again." />}
-        {missing.length > 0 && <NotInstalled tools={missing} />}
+        {yours.map((y) => {
+          const p = providers.find((x) => x.id === y.id);
+          return <ToolRow key={y.id} p={p} id={y.id} label={p?.label ?? y.label} words={`added by you ${y.what}`} said={sayOf(p, rowOf(y.id), planOf(y.id, limits))} noSignIn={!y.signs} onOpen={() => onOpen(y.id)} />;
+        })}
+        {missing.map((p) => (
+          <ToolRow key={p.id} p={p} label={toolName(p.id, p.label)} words="not installed install a tool" said={{ line: `Not on ${os.here}.` }} install={p.install} onOpen={() => onOpen(p.id)} />
+        ))}
+        {loose > 0 && <OpenRow title="Models without their tool" note="They come back if it does." to={LOOSE_PAGE} value={loose} onOpen={() => onOpen(LOOSE_PAGE)} />}
+        <ActionRow title="Look again" note="Finds new tools and checks them." words="refresh status" action={looking || busyOn(1) ? "Looking" : "Look"} disabled={looking || busyOn(1)} onAct={() => void again()} />
+        <ActionRow title="Check the levels" note={`Do they keep to Read only and ${accessOf("ask").label}? Free.`} words="obey doctor test" action={busyOn(2) ? "Checking" : "Check"} disabled={busyOn(2) || !checks.ids.length} onAct={() => void checks.run(2, checks.ids)} />
       </Section>
-      {yours.length > 0 && (
-        <Section title="Added by you">
-          {yours.map((y) => {
-            const p = providers.find((x) => x.id === y.id);
-            return <ToolRow key={y.id} p={p} id={y.id} label={p?.label ?? y.label} said={sayOf(p, rowOf(y.id))} noSignIn={!y.signs} onOpen={() => onOpen(y.id)} />;
-          })}
-        </Section>
-      )}
-      <Section title="Add more" aside="All optional" anchor="add">
-        <Row lead={<HostTile><I.globe size={16} /></HostTile>} title="A model from an API key" note={`DeepSeek, Kimi, OpenRouter, or a model running on ${os.here} in LM Studio or Ollama`}>
-          {adding !== "endpoint" && (
-            <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => setAdding("endpoint")}>
-              Add
-            </button>
-          )}
-        </Row>
-        <Unfold open={adding === "endpoint"}><EndpointForm taken={endpoints} onDone={() => setAdding(null)} /></Unfold>
-        <Row lead={<HostTile><I.agents size={16} /></HostTile>} title="Another account" note="A second sign-in for a tool you have, such as work and personal, or a router">
-          {adding !== "account" && (
-            <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => setAdding("account")}>
-              Add
-            </button>
-          )}
-        </Row>
-        <Unfold open={adding === "account"}><AccountForm tools={providers.filter((p) => !p.id.includes(".") && p.id !== "demo" && p.adapter)} taken={accounts} onDone={() => setAdding(null)} /></Unfold>
-        <Row lead={<HostTile><I.blocks size={16} /></HostTile>} title="Another agent" note="Gemini CLI, Goose, Amp and more from the ACP registry, or a command of your own">
-          <Pop label="Add an agent" align="end" width={440} triggerClass="lc-btn" triggerAttrs={{ "data-kind": "plain", "data-size": "sm" }} trigger="Add">
-            {(close) => <Registry onDone={close} />}
-          </Pop>
-        </Row>
-        <OpenRow
-          lead={<HostTile><I.sparkle size={16} /></HostTile>}
-          label="AI pictures"
-          line={pictures.length ? `${some(pictures.map((x) => x.label || x.model), 1)}, for Liner Design` : "A model that draws pictures for Liner Design"}
-          onOpen={() => onOpen(PICTURES_PAGE)}
-        />
+      <Section title="Add more" anchor="add">
+        <ActionRow lead={<I.globe size={18} />} title="Model from an API key" note={`DeepSeek, OpenRouter, or Ollama ${os.windows ? "on this PC" : "on this Mac"}.`} words="endpoint kimi glm minimax lm studio" action="Add" onAct={() => onOpen(MODEL_PAGE)} />
+        <ActionRow lead={<I.agents size={18} />} title="Another account" note="Work and personal, side by side." words="second sign-in router" action="Add" onAct={() => onOpen(ACCOUNT_PAGE)} />
+        <ActionRow lead={<I.blocks size={18} />} title="Another agent" note="Gemini CLI, Goose, or your own." words="acp registry amp command" action="Add" onAct={() => onOpen(AGENT_PAGE)} />
+        <OpenRow lead={<I.sparkle size={18} />} title="AI pictures" note="Draws for Liner Design." to={PICTURES_PAGE} value={pictures.length ? some(pictures.map((x) => x.label || x.model), 1) : providers.some((p) => p.id === "codex" && p.available && p.signedIn) ? "ChatGPT" : "Off"} onOpen={() => onOpen(PICTURES_PAGE)} />
       </Section>
-      <BillingAndKeys />
-      {orphans.length > 0 && (
-        <Section title="Models you added for tools that aren't here" note={`Their tool isn't on ${os.here}, or can't be driven: they come back if it does.`}>
-          {orphans.map((c) => (
-            <CustomModelRow key={`${c.provider}:${c.id}`} c={c} note={`For ${providers.find((p) => p.id === c.provider)?.label ?? c.provider}`} />
-          ))}
-        </Section>
-      )}
+      <Keys />
     </>
   );
 }
 
-/**
-  A row that opens a page of its own: the name is the button, and it stretches over the whole row (agent-tools.css), so
-  the row is pressed anywhere, while a button of its own (Sign in) stays a control apart, over it.
-*/
-function OpenRow({ lead, label, tag, line, pill, action, onOpen }: { lead: ReactNode; label: string; tag?: ReactNode; line: ReactNode; pill?: ReactNode; action?: ReactNode; onOpen: () => void }) {
+const ToolMark = ({ id }: { id: string }) => <ModelMark kind={markOf(`${id}:`)} size={18} />;
+
+/** A tool's row: its mark, its name and how it stands in one line (its page says all of it), and a button only while it waits for one: Sign in, or Install. A press on the row opens its page. */
+function ToolRow({ p, id, label, beta, words, said, install, noSignIn, onOpen }: { p?: ProviderInfo; id?: string; label: string; beta?: boolean; words?: string; said: Said; install?: string; noSignIn?: boolean; onOpen: () => void }) {
+  // An added agent's or an endpoint's `login` is no sign-in (an agent's is its run command), so only a tool's own, or an account's, shows here, as on its page.
+  const signIn = !noSignIn && !install && p?.available && p.adapter && p.signedIn === false && p.login;
   return (
-    <Row
-      lead={lead}
-      title={
-        <>
-          <button type="button" className="lc-at-open" onClick={onOpen}>
-            {label}
-          </button>
-          {tag}
-        </>
-      }
-      note={line}
-    >
-      {pill}
-      {action}
-      <I.chevR size={14} className="lc-at-chev" />
+    <Row lead={<ToolMark id={p?.id ?? id ?? "other"} />} title={<>{label}{beta && <> <Tag>Beta</Tag></>}</>} note={said.bad ? <span className="lc-at-bad" title={said.line}>{said.line}</span> : said.line} words={words}>
+      {signIn && (
+        <SmallButton label={`Sign in to ${label}, in the Terminal`} onClick={() => bridge.runInTerminal(signIn)}>
+          Sign in
+        </SmallButton>
+      )}
+      {install && (
+        <SmallButton label={`Install ${label}, in the Terminal`} onClick={() => bridge.runInTerminal(install)}>
+          Install
+        </SmallButton>
+      )}
+      <button type="button" className="lc-st-link l-focus" data-row aria-label={label} onClick={onOpen}>
+        <I.chevR size={14} />
+      </button>
     </Row>
   );
 }
 
-/** A tool's row: its mark, its name, its models in one line, one state, and Sign in only while it needs it. */
-function ToolRow({ p, id, label, tag, said, noSignIn, onOpen }: { p?: ProviderInfo; id?: string; label: string; tag?: ReactNode; said: Said; noSignIn?: boolean; onOpen: () => void }) {
-  // An added agent's or an endpoint's `login` is no sign-in (an agent's is its run command), so only a tool's own, or an account's, shows here, as on its page.
-  const signIn = !noSignIn && p?.available && p.adapter && p.signedIn === false && p.login;
+/** Models without their tool, a page inside. */
+function LoosePage() {
+  const providers = useEngine((x) => x.providers);
+  const custom = useEngine((x) => x.settings.customModels) ?? NONE;
+  const loose = looseOf(custom, providers);
   return (
-    <OpenRow
-      lead={
-        <HostTile>
-          <ModelMark kind={markOf(`${p?.id ?? id ?? "other"}:`)} size={18} />
-        </HostTile>
-      }
-      label={label}
-      tag={tag}
-      line={said.line}
-      pill={<Pill tone={said.tone}>{said.pill}</Pill>}
-      action={
-        signIn ? (
-          <button type="button" className="lc-btn lc-at-over" data-kind="accent" data-size="sm" title="In the Terminal" onClick={() => bridge.runInTerminal(signIn)}>
-            Sign in
-          </button>
-        ) : undefined
-      }
-      onOpen={onOpen}
-    />
-  );
-}
-
-/** The tools that aren't installed, in one quiet line at the card's foot, and Install… with one item a tool: in the order and by the names every list of them uses (tools.ts). */
-function NotInstalled({ tools: found }: { tools: ProviderInfo[] }) {
-  const tools = inToolOrder(found);
-  return (
-    <div className="lc-at-foot">
-      <span className="lc-at-marks" aria-hidden>
-        {tools.map((p) => (
-          <ModelMark key={p.id} kind={markOf(`${p.id}:`)} size={14} />
-        ))}
-      </span>
-      <span className="lc-at-foot-t">
-        {andList(tools.map((p) => toolName(p.id, p.label)))} {tools.length === 1 ? "isn't" : "aren't"} installed
-      </span>
-      <Pop label="Install a tool" menu align="end" width={260} triggerClass="lc-btn" triggerAttrs={{ "data-kind": "plain", "data-size": "sm" }} trigger="Install…">
-        {(close) => (
-          <>
-            {tools.map((p) => (
-              <MenuRow key={p.id} title={toolName(p.id, p.label)} note={p.install ? "In the Terminal" : (p.detail ?? "Install it yourself")} keepNote icon={<ModelMark kind={markOf(`${p.id}:`)} size={16} />} disabled={!p.install} onPick={() => (close(), p.install && bridge.runInTerminal(p.install))} />
-            ))}
-          </>
-        )}
-      </Pop>
-    </div>
+    <Section title="Added by you" note={`Their tool isn’t on ${os.here}, or can’t be driven.`}>
+      {loose.map((c) => (
+        <CustomModelRow key={`${c.provider}:${c.id}`} c={c} note={`For ${providers.find((p) => p.id === c.provider)?.label ?? c.provider}`} />
+      ))}
+      {!loose.length && <FactRow title="None left" />}
+    </Section>
   );
 }
 
@@ -372,8 +282,12 @@ function ToolPage({ id, checks, heading, onBack }: { id: string; checks: Checks;
   const row = checks.rows.find((r) => r.tool === id);
   const busy = checks.busy[id];
   const label = toolPageLabel(id, providers, settings);
-  const said = sayOf(p, row);
-  const ready = Boolean(p?.available && p.signedIn !== false);
+  const limits = useEngine((x) => x.limits);
+  const said = sayOf(p, row, planOf(id, limits));
+  // Remove asks first: the row says what goes, and only a later press does it, never the second click of a double-click.
+  const sure = useConfirm();
+  const missing = isMissing(p, row);
+  const ready = Boolean(p && !missing && p.signedIn !== false);
   const via = (tool: string) => providers.find((x) => x.id === tool)?.label ?? tool;
   // The same clean-up as each list's Remove had: an account's and an endpoint's favourites go with them, an endpoint's key too.
   const remove = account
@@ -393,12 +307,12 @@ function ToolPage({ id, checks, heading, onBack }: { id: string; checks: Checks;
               .catch(fail)
         : undefined;
   // Sign in runs the tool's own sign-in in the Terminal: a tool of Liner Code's own, or another account of one, once it's found.
-  const login = p?.available && p.adapter && !endpoint && !agent ? p.login : undefined;
+  const login = p && !missing && p.adapter && !endpoint && !agent ? p.login : undefined;
   const v = plainVersion(p?.version);
   const line = !p
     ? "Liner Code is looking for it."
-    : !p.available
-      ? (p.detail ?? `Liner Code can't find it on ${os.here}.`)
+    : missing
+      ? `Not on ${os.here}.`
       : account
         ? `Another sign-in of ${via(account.provider)}, kept apart from your own.`
         : endpoint
@@ -413,6 +327,8 @@ function ToolPage({ id, checks, heading, onBack }: { id: string; checks: Checks;
   useEffect(() => {
     if (gone) onBack();
   }, [gone]);
+  const signedOut = p?.signedIn === false;
+  const goes = account ? "It leaves the picker. Its folder and sign-in stay." : endpoint ? "It leaves the picker, and its key is deleted." : "It leaves the picker.";
   return (
     <>
       <header className="lc-st-head lc-at-head">
@@ -420,74 +336,53 @@ function ToolPage({ id, checks, heading, onBack }: { id: string; checks: Checks;
           <ModelMark kind={markOf(`${id}:`)} size={26} />
         </HostTile>
         <span className="lc-at-head-t">
-          <span className="lc-at-head-n">
-            <h1 ref={heading} tabIndex={-1}>
-              {label}
-            </h1>
+          <h1 ref={heading} tabIndex={-1}>
+            {label}
             {UNTRIED.has(id) && p?.adapter && <Tag>Beta</Tag>}
-            <Pill tone={said.tone}>{said.pill}</Pill>
-          </span>
+          </h1>
           <p>{line}</p>
         </span>
-        <span className="lc-at-head-c">
-          {/* Signed out, its sign-in is the page's first action, as it is on its row. */}
-          {login && p?.signedIn === false && (
-            <button type="button" className="lc-btn" data-kind="accent" data-size="sm" title="In the Terminal" onClick={() => bridge.runInTerminal(login)}>
-              Sign in
-            </button>
-          )}
-          {p && (
-            <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" disabled={Boolean(busy) || !ready} title={endpoint ? "Costs two short messages on this endpoint's key" : p.id === "demo" ? `The Demo answers on ${os.here}, for nothing` : "Costs one short message on this tool's plan or key"} onClick={() => void checks.run(3, [id])}>
-              {endpoint ? "Send 2 test messages" : "Send a test message"}
-            </button>
-          )}
-          {(login || remove) && (
-            <Pop label={`More for ${label}`} menu align="end" width={220} triggerClass="lc-ib" triggerAttrs={{ title: "More" }} trigger={<I.more size={16} />}>
-              {(close) => (
-                <>
-                  {login && <MenuRow title={p?.signedIn === false ? "Sign in" : "Sign in again"} note="In the Terminal" icon={<I.terminal size={16} />} onPick={() => (close(), bridge.runInTerminal(login))} />}
-                  {remove && <MenuRow title="Remove" icon={<I.trash size={16} />} onPick={() => (close(), remove())} />}
-                </>
-              )}
-            </Pop>
-          )}
-        </span>
       </header>
+      <Section>
+        {/* Not here: how to get it, whole, with the command, and the one button that runs it. */}
+        {p && missing ? (
+          p.install ? (
+            <ActionRow title="Install it" note={<span className="lc-st-whole">In the Terminal, with <Mono>{p.install}</Mono></span>} action="Install" main onAct={() => bridge.runInTerminal(p.install!)} />
+          ) : (
+            <FactRow title="Install it" note={<span className="lc-st-whole">{tr((p.available ? undefined : p.detail) ?? row?.checks.find((c) => c.id === "found")?.detail) ?? "Install it yourself, then press Look again."}</span>} />
+          )
+        ) : (
+          p && <FactRow title="How it stands" note={said.bad ? <span className="lc-st-whole" data-tone="warn">{said.line}</span> : said.line} />
+        )}
+        {/* Signed out, its sign-in is the page's one main action. */}
+        {login && <ActionRow title={signedOut ? "Sign in" : "Sign in again"} note="In the Terminal." action="Sign in" main={signedOut} onAct={() => bridge.runInTerminal(login)} />}
+        {p && <ActionRow title={endpoint ? "Test messages" : "Test message"} note={endpoint ? "Two short ones, paid with its key." : p.id === "demo" ? "The Demo answers here, for nothing." : "A short one, on its plan or key."} action={busy === 3 ? "Sending" : "Send"} disabled={Boolean(busy) || !ready} onAct={() => void checks.run(3, [id])} />}
+        <Results row={row} tier={3} busy={busy} />
+      </Section>
       {id === "antigravity" && (
-        <div className="lc-st-card lc-at-note">
-          <p>
-            Liner Code runs Google's own <code>agy</code>, and Google's terms for Antigravity restrict third-party tools.{" "}
-            <a
-              href={ANTIGRAVITY_TERMS}
-              onClick={(e) => {
-                e.preventDefault();
-                bridge.openExternal(ANTIGRAVITY_TERMS);
-              }}
-            >
-              Google's terms
-            </a>
-          </p>
-          <p>Your own connections reach it only at Full access, never in a side chat: it runs their tools without asking. Only connections that run as a command on {os.here} reach it at all; one at an address never does.</p>
-        </div>
+        <Section title="Google’s terms" end={<SmallButton onClick={() => bridge.openExternal(ANTIGRAVITY_TERMS)}>Read them</SmallButton>}>
+          <FactRow title="Other apps are restricted" note={<span className="lc-st-whole">Liner Code runs Google’s own agy, and its terms restrict third-party tools.</span>} />
+          <FactRow title="Your connections" note={<span className="lc-st-whole">They reach it only at Full access, never in a side chat: it runs their tools without asking. Only ones that run as a command on {os.here} reach it, never one at an address.</span>} />
+        </Section>
       )}
       {endpoint ? <EndpointModels e={endpoint} all={endpoints} p={p} /> : p && <ToolModels p={p} />}
       <Working p={p} id={id} row={row} busy={busy} onCheck={() => void checks.run(2, [id])} />
       <Technical p={p} row={row} account={account} endpoint={endpoint} agent={agent} />
+      {remove && (
+        <Section>
+          <ActionRow title={`Remove ${label}`} note={sure.asked ? <span className="lc-st-whole">{goes}</span> : "From Liner Code only."} action={sure.asked ? "Remove it" : "Remove…"} danger={sure.asked} onAct={() => sure.press(remove)} />
+        </Section>
+      )}
     </>
   );
 }
 
-/** A model's row on a tool's page: its mark and name, and at its end whether it takes pictures, with the switch. */
-function ModelLine({ mark, label, title, pics, which, onPics, children }: { mark: string; label: string; title?: string; pics?: boolean; which?: string; onPics?: (on: boolean) => void; children?: ReactNode }) {
+/** A model's row on a tool's page: its mark and name, whether it takes pictures and who said so, and the switch for it. */
+function ModelLine({ mark, label, title, pics, which, onPics, back, children }: { mark: string; label: string; title?: string; pics?: boolean; which?: string; onPics?: (on: boolean) => void; back?: () => void; children?: ReactNode }) {
   return (
-    <Row lead={<span className="lc-st-mark"><ModelMark kind={markOf(mark)} size={16} /></span>} title={<span title={title}>{label}</span>}>
-      {pics !== undefined && onPics && (
-        <>
-          <span className="lc-at-pics">{[pics ? "Sees pictures" : "Text only", which].filter(Boolean).join(" · ")}</span>
-          <NamedSwitch name={`${label} sees pictures`} checked={pics} onCheckedChange={onPics} />
-        </>
-      )}
+    <Row lead={<ModelMark kind={markOf(mark)} size={18} />} title={<span title={title}>{label}</span>} note={[pics === undefined ? "" : pics ? "Sees pictures." : "Text only.", which ?? ""].filter(Boolean).join(" ") || undefined} back={back}>
       {children}
+      {pics !== undefined && onPics && <NamedSwitch name={`${label} sees pictures`} checked={pics} onCheckedChange={onPics} />}
     </Row>
   );
 }
@@ -521,63 +416,36 @@ function ToolModels({ p }: { p: ProviderInfo }) {
     save({ toolPictures: v === null ? rest : { ...rest, [toolPicturesKey(p.id, m)]: v } });
   };
   const n = live.length;
-  const from = p.modelsFrom === "cli" ? `${p.label} listed ${n === 1 ? "this one" : `these ${n}`}${p.modelsAt ? `, ${since(p.modelsAt)}` : ""}.` : p.modelsFrom === "builtin" ? `${p.label} couldn't list its models, so these are the ones Liner Code knows it takes.` : `Asking ${p.label} for its models.`;
   const canAdd = p.available && p.adapter && p.id !== "demo";
   const line = (m: ProviderInfo["models"][number]) => {
     const set_ = mine[toolPicturesKey(p.id, m.id)];
     const yours = m.custom ? custom.find((c) => c.provider === p.id && c.id === m.id) : undefined;
     return (
       // Switching a model on is going back to the default (null), so the switch alone sets it either way.
-      <ModelLine key={m.id} mark={`${p.id}:${m.id}`} label={m.label} title={m.id} pics={pics ? (set_ ?? true) : undefined} which={yours ? "you added it" : set_ === undefined ? undefined : "you set this"} onPics={(on) => set(m.id, on ? null : false)}>
-        {yours && (
-          <button type="button" className="lc-ib l-focus" aria-label={`Remove ${m.label}`} title="Remove" onClick={() => save({ customModels: custom.filter((x) => x !== yours) })}>
-            <I.trash size={16} />
-          </button>
-        )}
+      <ModelLine key={m.id} mark={`${p.id}:${m.id}`} label={m.label} title={m.id} pics={pics ? (set_ ?? true) : undefined} which={yours ? "You added it." : undefined} back={set_ === undefined ? undefined : () => set(m.id, null)} onPics={(on) => set(m.id, on ? null : false)}>
+        {yours && <SmallButton label={`Remove ${m.label}`} onClick={() => save({ customModels: custom.filter((x) => x !== yours) })}>Remove</SmallButton>}
       </ModelLine>
     );
   };
   return (
-    <Section title="Models" aside={n ? `${n} · the picker shows the ones you use` : undefined} note={from}>
+    <Section title="Models" aside={n || undefined}>
       {live.length >= FINDS_FROM && (
-        <div className="lc-at-find">
-          <span className="lc-sb-find lc-st-find" role="search">
-            <I.search size={14} />
-            <input value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Escape" && query && (e.preventDefault(), setQuery(""))} placeholder="Find a model" aria-label={`Find a model of ${p.label}`} spellCheck={false} />
-          </span>
-        </div>
+        <FindField value={query} onChange={setQuery} placeholder="Find a model" label={`Find a model of ${p.label}`} />
       )}
       <UnfoldRows className="lc-st-unrows" view={q}>{shown.map(line)}</UnfoldRows>
       <Unfold open={all && rest.length > 0} className="lc-st-unrows"><UnfoldRows className="lc-st-unrows">{rest.map(line)}</UnfoldRows></Unfold>
-      {q && !found.length && <p className="lc-st-none lc-quiet">No model of {p.label} matches that.</p>}
-      {!live.length && <p className="lc-st-none lc-quiet">{p.modelsFrom ? `${p.label} lists no models.` : `Asking ${p.label} for its models.`}</p>}
+      {q && !found.length && <FactRow title="No model by that name" />}
+      {!live.length && <FactRow title={p.modelsFrom ? "It lists no models" : `Asking ${p.label} for its models`} />}
       <Unfold open={older} className="lc-st-unrows">{legacy.map((m) => <ModelLine key={m.id} mark={`${p.id}:${m.id}`} label={m.label} title={m.id} />)}</Unfold>
       {/* A model id you added that the tool now lists itself isn't in its models any more (api.ts withCustom), so it stays here to remove. */}
       <UnfoldRows className="lc-st-unrows">{custom
         .filter((c) => c.provider === p.id && !p.models.some((m) => m.custom && m.id === c.id))
         .map((c) => (
-          <CustomModelRow key={`c:${c.id}`} c={c} note={`You added it; ${p.label} lists it now too`} />
+          <CustomModelRow key={`c:${c.id}`} c={c} note="You added it, and it is listed now too." />
         ))}</UnfoldRows>
-      {(found.length > FIRST && !q) || legacy.length || canAdd ? (
-        <div className="lc-at-foot">
-          {found.length > FIRST && !q && (
-            <button type="button" className="lc-linkbtn l-focus" onClick={() => setAll(!all)}>
-              {all ? "Show fewer" : `Show all ${found.length}`}
-            </button>
-          )}
-          {legacy.length > 0 && (
-            <button type="button" className="lc-linkbtn l-focus" aria-expanded={older} onClick={() => setOlder(!older)}>
-              {older ? "Hide the older ones" : `${legacy.length} older ${legacy.length === 1 ? "model" : "models"}`}
-            </button>
-          )}
-          <span className="lc-grow" />
-          {canAdd && !adding && (
-            <button type="button" className="lc-linkbtn l-focus" onClick={() => setAdding(true)}>
-              <I.plus size={14} />A model it doesn't list
-            </button>
-          )}
-        </div>
-      ) : null}
+      {rest.length > 0 && <ActionRow title={all ? "All of them" : plural(rest.length, "more model")} note="The picker shows the ones you use." action={all ? "Show fewer" : "Show all"} onAct={() => setAll(!all)} />}
+      {legacy.length > 0 && <ActionRow title="Older models" note={`${legacy.length} it still takes.`} action={older ? "Hide" : "Show"} onAct={() => setOlder(!older)} />}
+      {canAdd && <ActionRow title="A model it doesn’t list" note="By its id, for this tool only." action="Add" disabled={adding} onAct={() => setAdding(true)} />}
       <Unfold open={adding}><CustomModelForm p={p} onDone={() => setAdding(false)} /></Unfold>
     </Section>
   );
@@ -599,12 +467,10 @@ function CustomModelForm({ p, onDone }: { p: ProviderInfo; onDone: () => void })
     <div className="lc-st-form lc-at-cm">
       <input className="lc-input lc-mono" ref={takeFocus} value={id} onChange={(e) => setId(e.target.value)} onKeyDown={(e) => (e.key === "Enter" ? add() : e.key === "Escape" && (e.preventDefault(), onDone()))} placeholder="Model id" aria-label="Model id" aria-invalid={clash || undefined} spellCheck={false} />
       <input className="lc-input" value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="Name (optional)" aria-label="Name" />
-      <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={onDone}>
-        Done
-      </button>
-      <button type="button" className="lc-btn" data-kind="plain" data-size="sm" disabled={!id.trim() || clash} title={clash ? `${p.label} lists it already` : undefined} onClick={add}>
-        Add
-      </button>
+      <SmallButton onClick={onDone}>Done</SmallButton>
+      <SmallButton main disabled={!id.trim() || clash} onClick={add}>
+        {clash ? "Listed" : "Add"}
+      </SmallButton>
     </div>
   );
 }
@@ -612,10 +478,10 @@ function CustomModelForm({ p, onDone }: { p: ProviderInfo; onDone: () => void })
 function CustomModelRow({ c, note }: { c: CustomModel; note: string }) {
   const mine = useEngine((x) => x.settings.customModels) ?? NONE;
   return (
-    <Row lead={<span className="lc-st-mark"><ModelMark kind={markOf(`${c.provider}:${c.id}`)} size={16} /></span>} title={c.label || c.id} note={<>{note} · <Mono>{c.id}</Mono></>}>
-      <button type="button" className="lc-ib l-focus" aria-label={`Remove ${c.label || c.id}`} title="Remove" onClick={() => save({ customModels: mine.filter((x) => x !== c) })}>
-        <I.trash size={16} />
-      </button>
+    <Row lead={<ModelMark kind={markOf(`${c.provider}:${c.id}`)} size={18} />} title={c.label || c.id} note={<>{note} <Mono>{c.id}</Mono></>}>
+      <SmallButton label={`Remove ${c.label || c.id}`} onClick={() => save({ customModels: mine.filter((x) => x !== c) })}>
+        Remove
+      </SmallButton>
     </Row>
   );
 }
@@ -648,49 +514,26 @@ function EndpointModels({ e, all, p }: { e: Endpoint; all: Endpoint[]; p?: Provi
   const line = (m: string) => {
     const mine = e.pictures?.[m];
     const guess = picturesGuess(e.protocol, m);
-    return <ModelLine key={m} mark={`${pid}:${m}`} label={m} pics={mine ?? guess} which={mine === undefined ? "a guess" : "you set this"} onPics={(on) => set(m, on)} />;
+    return <ModelLine key={m} mark={`${pid}:${m}`} label={m} pics={mine ?? guess} which={mine === undefined ? "A guess from its name." : undefined} back={mine === undefined ? undefined : () => set(m, null)} onPics={(on) => set(m, on)} />;
   };
   const differs = e.models.some((m) => e.pictures?.[m] !== undefined && e.pictures[m] !== picturesGuess(e.protocol, m));
   return (
-    <Section title="Models" aside={`${e.models.length} · the ones you gave it`} note="A model that doesn't take pictures gets a frame's outline and console errors in words instead.">
+    <Section title="Models" aside={e.models.length}>
       {e.models.length >= FINDS_FROM && (
-        <div className="lc-at-find">
-          <span className="lc-sb-find lc-st-find" role="search">
-            <I.search size={14} />
-            <input value={query} onChange={(ev) => setQuery(ev.target.value)} placeholder="Find a model" aria-label={`Find a model of ${e.label}`} spellCheck={false} />
-          </span>
-        </div>
+        <FindField value={query} onChange={setQuery} placeholder="Find a model" label={`Find a model of ${e.label}`} />
       )}
       {shown.map(line)}
       <Unfold open={more && rest.length > 0} className="lc-st-unrows">{rest.map(line)}</Unfold>
       <UnfoldRows className="lc-st-unrows">{yours.map((c) => (
-        <ModelLine key={`c:${c.id}`} mark={`${pid}:${c.id}`} label={c.label || c.id} title={c.id} which="you added it">
-          <button type="button" className="lc-ib l-focus" aria-label={`Remove ${c.label || c.id}`} title="Remove" onClick={() => save({ customModels: custom.filter((x) => x !== c) })}>
-            <I.trash size={16} />
-          </button>
+        <ModelLine key={`c:${c.id}`} mark={`${pid}:${c.id}`} label={c.label || c.id} title={c.id} which="You added it.">
+          <SmallButton label={`Remove ${c.label || c.id}`} onClick={() => save({ customModels: custom.filter((x) => x !== c) })}>
+            Remove
+          </SmallButton>
         </ModelLine>
       ))}</UnfoldRows>
-      {(found.length > FIRST && !q) || differs || (canAdd && !adding) ? (
-        <div className="lc-at-foot">
-          {found.length > FIRST && !q && (
-            <button type="button" className="lc-linkbtn l-focus" onClick={() => setMore(!more)}>
-              {more ? "Show fewer" : `Show all ${found.length}`}
-            </button>
-          )}
-          <span className="lc-grow" />
-          {differs && (
-            <button type="button" className="lc-linkbtn l-focus" onClick={guessAgain}>
-              <I.undo size={14} />
-              Use the guesses
-            </button>
-          )}
-          {canAdd && !adding && (
-            <button type="button" className="lc-linkbtn l-focus" onClick={() => setAdding(true)}>
-              <I.plus size={14} />A model it doesn't list
-            </button>
-          )}
-        </div>
-      ) : null}
+      {rest.length > 0 && <ActionRow title={more ? "All of them" : plural(rest.length, "more model")} note="The ones you gave it." action={more ? "Show fewer" : "Show all"} onAct={() => setMore(!more)} />}
+      {differs && <ActionRow title="Pictures you set yourself" note="Back to a guess from each name." action="Use the guesses" onAct={guessAgain} />}
+      {canAdd && <ActionRow title="A model it doesn’t list" note="By its id, for this endpoint only." action="Add" disabled={adding} onAct={() => setAdding(true)} />}
       <Unfold open={adding && Boolean(p)}>{p && <CustomModelForm p={p} onDone={() => setAdding(false)} />}</Unfold>
     </Section>
   );
@@ -700,40 +543,34 @@ const STEP_OF: Record<ToolCheck["state"], "done" | "failed" | "skipped"> = { pas
 /** Checks whose detail is a path or a version: in Technical details when they pass, not in the plain list. */
 const RAW_DETAIL = new Set(["found", "version"]);
 
-/** One check as a row: its mark (working while its tier runs), its name, and its plain sentence. */
+/** One check as a row: its mark (working while its tier runs), its name, and its plain sentence, whole when it failed. */
 function CheckLine({ c, running }: { c: ToolCheck; running: boolean }) {
-  return (
-    <Row lead={<span className="lc-st-mark"><StepMark state={running ? "working" : STEP_OF[c.state]} live={running} size={14} label={c.state === "skipped" ? "Not checked" : undefined} tone={!running && c.state === "passed" ? "ok" : undefined} /></span>} title={c.label} note={c.state === "passed" && RAW_DETAIL.has(c.id) ? undefined : c.detail} />
-  );
+  const said = c.state === "passed" && RAW_DETAIL.has(c.id) ? undefined : c.detail;
+  return <FactRow lead={<StepMark state={running ? "working" : STEP_OF[c.state]} live={running} size={14} label={c.state === "skipped" ? "Not checked" : undefined} tone={!running && c.state === "passed" ? "ok" : undefined} />} title={c.label} note={said && c.state !== "passed" ? <span className="lc-st-whole">{said}</span> : said} />;
 }
-function Checking() {
-  return <Row lead={<span className="lc-st-mark"><StepMark state="working" size={14} live /></span>} title="Checking" />;
+/** A tier's results: each of its checks, or that it is being checked. Nothing until it has run. */
+function Results({ row, tier, busy }: { row?: ToolCheckRow; tier: CheckTier; busy?: CheckTier }) {
+  const of = (row?.checks ?? []).filter((c) => c.tier === tier);
+  return (
+    <UnfoldRows className="lc-st-unrows">
+      {busy === tier && !of.length ? <FactRow key="busy" lead={<StepMark state="working" size={14} live />} title={tier === 3 ? "Sending it now" : "Checking"} /> : of.map((c) => <CheckLine key={c.id} c={c} running={busy === tier} />)}
+    </UnfoldRows>
+  );
 }
 
 /**
   Is it working? This tool's part of Check my tools: tier 1's checks (run as Agent tools opened), then whether it keeps to
-  Read only and Manual, checked on its button (free), then a test message's result once one was sent from the page's head.
+  Read only and Manual, checked on its button (free). A test message and its result are in the page's first group.
 */
 function Working({ p, id, row, busy, onCheck }: { p?: ProviderInfo; id: string; row?: ToolCheckRow; busy?: CheckTier; onCheck: () => void }) {
   const checks = row?.checks ?? [];
-  const of = (t: CheckTier) => checks.filter((c) => c.tier === t);
   const at = Math.max(0, ...checks.filter((c) => c.tier === 1).map((c) => c.at));
-  const aside = busy === 1 ? "Checking now, for free" : at ? `Checked ${since(at)}, for free` : "Not checked yet";
-  const tierRows = (t: CheckTier) => (busy === t && !of(t).length ? <Checking /> : of(t).map((c) => <CheckLine key={c.id} c={c} running={busy === t} />));
   return (
-    <Section title="Is it working?" aside={aside}>
-      {tierRows(1)}
-      {!checks.length && busy !== 1 && <p className="lc-st-none lc-quiet">Not checked yet: press Look again on Agent tools.</p>}
-      <Row lead={<span className="lc-st-mark"><I.shield size={16} /></span>} title={`Keeps to Read only and ${accessOf("ask").label}`} note={`Free: tried against a test model on ${os.here} with a dummy key. Your sign-ins, settings and sessions aren't touched.`}>
-        <button type="button" className="lc-btn" data-kind="plain" data-size="sm" disabled={Boolean(busy) || !p?.available || id === "demo"} onClick={onCheck}>
-          {busy === 2 ? "Checking" : of(2).length ? "Check again" : "Check"}
-        </button>
-      </Row>
-      <Unfold open={of(2).length > 0 || busy === 2} className="lc-st-unfold"><div className="lc-at-sub">{tierRows(2)}</div></Unfold>
-      <Unfold open={of(3).length > 0 || busy === 3} className="lc-st-unrows">
-          <Row lead={<span className="lc-st-mark"><I.send size={16} /></span>} title="Test message" note={busy === 3 ? "Sending it now" : `Sent ${since(Math.max(...of(3).map((c) => c.at)))}`} />
-          <div className="lc-at-sub">{tierRows(3)}</div>
-      </Unfold>
+    <Section title="Is it working?" aside={busy === 1 ? "Checking now" : at ? `Checked ${since(at)}` : undefined}>
+      <Results row={row} tier={1} busy={busy} />
+      {!checks.length && busy !== 1 && <FactRow title="Not checked yet" note="Press Look again on Agent tools." />}
+      <ActionRow lead={<I.shield size={18} />} title={`Keeps to Read only and ${accessOf("ask").label}`} note="Free. Tried on a test model, not yours." action={busy === 2 ? "Checking" : checks.some((c) => c.tier === 2) ? "Check again" : "Check"} disabled={Boolean(busy) || !p?.available || id === "demo"} onAct={onCheck} />
+      <Results row={row} tier={2} busy={busy} />
     </Section>
   );
 }
@@ -745,7 +582,7 @@ const PROTOCOLS: { value: EndpointProtocol; label: string; /** The tool it runs 
   { value: "chat", label: "OpenAI Chat Completions", tool: "OpenCode", note: "Runs through OpenCode: anything else OpenAI-compatible.", url: "https://api.example.com/v1" },
 ];
 
-/** What only a technical reader wants, folded: the raw version, ids, paths, commands and where the models came from. */
+/** What only a technical reader wants, the page's last: the raw version, ids, paths, commands and where the models came from. */
 function Technical({ p, row, account, endpoint, agent }: { p?: ProviderInfo; row?: ToolCheckRow; account?: ToolAccount; endpoint?: Endpoint; agent?: { id: string; command: string[]; from: string; registryId?: string; version?: string } }) {
   const found = row?.checks.find((c) => c.id === "found" && c.state === "passed")?.detail;
   const lines: [string, ReactNode][] = [];
@@ -772,105 +609,94 @@ function Technical({ p, row, account, endpoint, agent }: { p?: ProviderInfo; row
   }
   if (!lines.length) return null;
   return (
-    <div className="lc-st-card lc-at-tech">
-      <Fold title="Technical details" value={p?.version ?? endpoint?.protocol}>
-        {lines.map(([k, v]) => (
-          <Row key={k} title={k} note={v} />
-        ))}
-      </Fold>
-    </div>
+    <Section title="Technical details">
+      {lines.map(([k, v]) => (
+        <FactRow key={k} title={k} note={<span className="lc-st-whole">{v}</span>} />
+      ))}
+    </Section>
   );
 }
 
 /* ---------------------------------- AI pictures ---------------------------------- */
-
-/** PicturesSettings draws its own group: here under a name of its own, as the page's title already says AI pictures. */
-const PicturesGroup = (props: { title: string; note?: ReactNode; end?: ReactNode; children: ReactNode }) => <Section {...props} title="Models that draw them" />;
 
 function PicturesPage({ heading }: { heading: RefObject<HTMLHeadingElement | null> }) {
   return (
     <>
       <header className="lc-st-head lc-at-head">
         <HostTile>
-          <I.sparkle size={22} />
+          <I.sparkle size={24} />
         </HostTile>
         <span className="lc-at-head-t">
-          <span className="lc-at-head-n">
-            <h1 ref={heading} tabIndex={-1}>
-              AI pictures
-            </h1>
-          </span>
+          <h1 ref={heading} tabIndex={-1}>
+            AI pictures
+          </h1>
+          <p>Made from words, for Liner Design. Optional.</p>
         </span>
       </header>
       <Suspense fallback={null}>
-        <PicturesSettings Group={PicturesGroup} Field={Row} />
+        <PicturesSettings />
       </Suspense>
     </>
   );
 }
 
-/* ---------------------------------- Billing and keys ---------------------------------- */
+/* ---------------------------------- Keys ---------------------------------- */
 
-function BillingAndKeys() {
+/** A field in a row's end for something you paste, with Cancel (Escape does the same) and its one action. */
+function Typed({ label, placeholder, secret, busy, action, onSave, onCancel }: { label: string; placeholder: string; secret?: boolean; busy?: boolean; action: string; onSave: (text: string) => void; onCancel: () => void }) {
+  const [text, setText] = useState("");
+  const keep = () => text.trim() && onSave(text.trim());
+  return (
+    <span className="lc-at-typed">
+      <input className="lc-input" ref={takeFocus} type={secret ? "password" : "text"} value={text} disabled={busy} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => (e.key === "Enter" ? keep() : e.key === "Escape" && (e.preventDefault(), onCancel()))} placeholder={placeholder} aria-label={label} autoComplete="off" spellCheck={false} />
+      <SmallButton disabled={busy} onClick={onCancel}>
+        Cancel
+      </SmallButton>
+      <SmallButton main disabled={busy || !text.trim()} onClick={keep}>
+        {action}
+      </SmallButton>
+    </span>
+  );
+}
+
+function Keys() {
   const keys = useEngine((x) => x.keys);
   const s = useEngine((x) => x.settings);
   const [keyFor, setKeyFor] = useState<string | null>(null);
-  const [keyVal, setKeyVal] = useState("");
   const saveKey = async (id: string, key: string | null) => {
     try {
       await bridge.keychainSet(`key:${id}`, key);
       await rpc("keys.set", { provider: id, key });
-      // With its key gone Claude Code bills to the plan anyway: the switch says so rather than sitting on a choice it can't take.
+      // With its key gone Claude Code bills to the plan anyway: the choice says so rather than sitting on one it can't take.
       if (id === "anthropic" && !key && s.claudeBilling === "key") save({ claudeBilling: "plan" });
       setKeyFor(null);
-      setKeyVal("");
       toast.success(key ? `Key saved in ${os.keyStore()}` : "Key removed");
     } catch (e) {
       fail(e);
     }
   };
+  const has = keys.includes("anthropic");
   return (
-    <Section title="Billing and keys" aside={`Keys stay in ${os.keyStore(`your ${os.machine}'s keychain`)}`} note="The engine only holds them in memory.">
-      <Row title="Claude Code bills to" note={keys.includes("anthropic") ? "Your plan through Claude Code's own sign-in, or the Anthropic key you added" : "Anthropic asks apps built on its Agent SDK to use an API key: add one below"}>
-        <Segmented
-          size="sm"
-          value={s.claudeBilling}
-          onValueChange={(claudeBilling) => save({ claudeBilling })}
-          options={[
-            { value: "plan", label: "Your Claude plan" },
-            { value: "key", label: "API key", disabled: !keys.includes("anthropic") },
-          ]}
-          aria-label="Claude billing"
-        />
-      </Row>
-      {(["anthropic", "openai"] as const).map((id) => (
-        <Row key={id} title={id === "anthropic" ? "Anthropic key" : "OpenAI key"} note={id === "anthropic" ? "Used by Claude Code when it bills to the key" : "Used by Codex"}>
-          {keyFor !== id && <Pill>{keys.includes(id) ? "Saved" : "Not set"}</Pill>}
-          {keyFor === id ? (
-            <span className="lc-keyin">
-              <span className="lc-keyin-f">
-                <I.lock size={12} />
-                <input autoFocus type="password" value={keyVal} onChange={(e) => setKeyVal(e.target.value)} onKeyDown={(e) => (e.key === "Enter" && keyVal.trim() ? void saveKey(id, keyVal.trim()) : e.key === "Escape" && setKeyFor(null))} placeholder="Paste the key" aria-label="Key" />
-              </span>
-              {/* A way out you can see, beside the Escape that does the same. */}
-              <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => setKeyFor(null)}>
-                Cancel
-              </button>
-              <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={!keyVal.trim()} onClick={() => keyVal.trim() && void saveKey(id, keyVal.trim())}>
-                Save
-              </button>
-            </span>
-          ) : keys.includes(id) ? (
-            <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => void saveKey(id, null)}>
-              Remove
-            </button>
-          ) : (
-            <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => (setKeyFor(id), setKeyVal(""))}>
-              Add key
-            </button>
-          )}
-        </Row>
-      ))}
+    <Section title="Keys" anchor="keys">
+      <SettingChoice title="Claude Code pays with" note={<span className="lc-st-whole">{s.claudeBilling === "key" ? "With the Anthropic key." : has ? "Anthropic asks apps built on its Agent SDK to use an API key." : "Anthropic asks apps built on its Agent SDK to use an API key. Add one below."}</span>} words="billing bills to" keys="claudeBilling" read={(x) => x.claudeBilling} options={[{ value: "plan", label: "Your Claude plan" }, { value: "key", label: "An API key", hint: has ? "The Anthropic key" : "Add an Anthropic key first", disabled: !has }]} />
+      {(["anthropic", "openai"] as const).map((id) => {
+        const title = id === "anthropic" ? "Anthropic key" : "OpenAI key";
+        return (
+          <Row key={id} title={title} note={`${id === "anthropic" ? "For Claude Code." : "For Codex."}${keys.includes(id) ? " Saved." : ""}`} words="api key billing keychain">
+            {keyFor === id ? (
+              <Typed secret label={title} placeholder="Paste the key" action="Save" onSave={(key) => void saveKey(id, key)} onCancel={() => setKeyFor(null)} />
+            ) : keys.includes(id) ? (
+              <SmallButton label={`Remove the ${title}`} onClick={() => void saveKey(id, null)}>
+                Remove
+              </SmallButton>
+            ) : (
+              <SmallButton label={`Add an ${title}`} onClick={() => setKeyFor(id)}>
+                Add
+              </SmallButton>
+            )}
+          </Row>
+        );
+      })}
       <Voucher />
     </Section>
   );
@@ -881,7 +707,6 @@ function Voucher() {
   const on = useEngine((x) => x.settings.voucher) ?? false;
   const tool = useEngine((x) => x.providers.find((p) => p.id === `${ENDPOINT_TOOL[VOUCHER.protocol]}.${VOUCHER.id}`));
   const [open, setOpen] = useState(false);
-  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const redeem = async (c: string | null) => {
     setBusy(true);
@@ -890,7 +715,6 @@ function Voucher() {
       await rpc("voucher.redeem", { code: c });
       await bridge.keychainSet(`key:${endpointKey(VOUCHER.id)}`, c);
       setOpen(false);
-      setCode("");
       if (c) toast.success("Voucher redeemed", { description: "DeepSeek V4.1 Flash is in the model picker, under Promo." });
       else toast("Voucher removed");
     } catch (e) {
@@ -899,30 +723,14 @@ function Voucher() {
       setBusy(false);
     }
   };
-  const note = !on ? "A code for a model on the house" : tool && !tool.available ? "DeepSeek V4.1 Flash runs through OpenCode: install it above to use it" : "DeepSeek V4.1 Flash, under Promo in the model picker. Its 5-hour and weekly limits show with your others.";
   return (
-    <Row title="Voucher" note={note}>
+    <Row title="Voucher" note={!on ? "A code for a free model." : tool && !tool.available ? "DeepSeek V4.1 Flash. It needs OpenCode installed." : "DeepSeek V4.1 Flash, under Promo in the picker."} words="promo code redeem">
       {open ? (
-        <span className="lc-keyin">
-          <span className="lc-keyin-f">
-            <I.lock size={12} />
-            <input autoFocus value={code} disabled={busy} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => (e.key === "Enter" && code.trim() ? void redeem(code.trim()) : e.key === "Escape" && setOpen(false))} placeholder="Type the code" aria-label="Voucher" autoComplete="off" spellCheck={false} />
-          </span>
-          <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" disabled={busy} onClick={() => setOpen(false)}>
-            Cancel
-          </button>
-          <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={busy || !code.trim()} onClick={() => void redeem(code.trim())}>
-            Redeem
-          </button>
-        </span>
-      ) : on ? (
-        <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" disabled={busy} onClick={() => void redeem(null)}>
-          Remove
-        </button>
+        <Typed label="Voucher" placeholder="Type the code" busy={busy} action="Redeem" onSave={(c) => void redeem(c)} onCancel={() => setOpen(false)} />
       ) : (
-        <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => setOpen(true)}>
-          Redeem
-        </button>
+        <SmallButton disabled={busy} label={on ? "Remove the voucher" : "Redeem a voucher"} onClick={() => (on ? void redeem(null) : setOpen(true))}>
+          {on ? "Remove" : "Redeem"}
+        </SmallButton>
       )}
     </Row>
   );
@@ -941,7 +749,10 @@ function envOf(text: string) {
   return out;
 }
 
-function AccountForm({ tools, taken, onDone }: { tools: ProviderInfo[]; taken: ToolAccount[]; onDone: () => void }) {
+function AccountPage({ onDone }: { onDone: () => void }) {
+  const providers = useEngine((x) => x.providers);
+  const taken = useEngine((x) => x.settings.accounts) ?? NONE;
+  const tools = providers.filter((p) => !p.id.includes(".") && p.id !== "demo" && p.adapter);
   const [tool, setTool] = useState<string>(tools.find((p) => p.available)?.id ?? "claude");
   const [label, setLabel] = useState("");
   const [home, setHome] = useState("");
@@ -959,7 +770,8 @@ function AccountForm({ tools, taken, onDone }: { tools: ProviderInfo[]; taken: T
     onDone();
   };
   return (
-    <div className="lc-st-form">
+    <Section>
+    <div className="lc-st-form lc-at-form">
       <div className="lc-st-form-g">
         <label>
           <span>Tool</span>
@@ -984,16 +796,15 @@ function AccountForm({ tools, taken, onDone }: { tools: ProviderInfo[]; taken: T
           <input className="lc-input lc-mono" value={binary} onChange={(e) => setBinary(e.target.value)} placeholder="The one on your PATH" spellCheck={false} />
         </label>
       </div>
-      <p className="lc-quiet lc-st-form-n">{clash ? `There's already a ${label.trim()} account for this tool.` : "Variables are kept in Liner Code's settings file. For a secret, use the tool's own sign-in where it has one."}</p>
+      <p className="lc-quiet lc-st-form-n">{clash ? `There's already a ${label.trim()} account for this tool.` : "Variables are kept in Liner Code’s settings file, not the keychain. For a secret, use the tool’s own sign-in."}</p>
       <div className="lc-st-form-f">
-        <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={onDone}>
-          Cancel
-        </button>
-        <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={!id || clash} onClick={add}>
+        <SmallButton onClick={onDone}>Cancel</SmallButton>
+        <SmallButton main disabled={!id || clash} onClick={add}>
           Add account
-        </button>
+        </SmallButton>
       </div>
     </div>
+    </Section>
   );
 }
 
@@ -1001,7 +812,8 @@ function AccountForm({ tools, taken, onDone }: { tools: ProviderInfo[]; taken: T
   API endpoints: an Anthropic- or OpenAI-compatible service and the models you use from it, run through the tool that
   speaks its protocol (engine/src/providers/endpoint.ts). Its key goes to the keychain like the others.
 */
-function EndpointForm({ taken, onDone }: { taken: Endpoint[]; onDone: () => void }) {
+function ModelPage({ onDone }: { onDone: () => void }) {
+  const taken = useEngine((x) => x.settings.endpoints) ?? NONE;
   const [service, setService] = useState<string>("other");
   const [label, setLabel] = useState("");
   const [protocol, setProtocol] = useState<EndpointProtocol>("anthropic");
@@ -1057,7 +869,8 @@ function EndpointForm({ taken, onDone }: { taken: Endpoint[]; onDone: () => void
     }
   };
   return (
-    <div className="lc-st-form">
+    <Section>
+    <div className="lc-st-form lc-at-form">
       <div className="lc-st-form-g">
         <label className="lc-st-form-w">
           <span>Service</span>
@@ -1077,7 +890,7 @@ function EndpointForm({ taken, onDone }: { taken: Endpoint[]; onDone: () => void
           <span>Speaks</span>
           <Select name="Speaks" options={PROTOCOLS.map((p) => ({ value: p.value, label: p.label }))} value={protocol} onValueChange={(v) => setProtocol(v as EndpointProtocol)} placeholder="Protocol" />
         </label>
-        <p className="lc-st-form-w lc-quiet" style={{ margin: 0, fontSize: 12 }}>
+        <p className="lc-st-form-w lc-quiet lc-at-proto">
           {proto.note}
         </p>
         <label className="lc-st-form-w">
@@ -1121,27 +934,26 @@ function EndpointForm({ taken, onDone }: { taken: Endpoint[]; onDone: () => void
       </div>
       <p className="lc-quiet lc-st-form-n">{clash ? `There's already an endpoint called ${label.trim()}.` : `Its key goes to ${os.keyStore()}, and only to the tool's process when a session runs on it.`}</p>
       <div className="lc-st-form-f">
-        <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" disabled={!url.trim() || busy !== null} onClick={() => void find()}>
+        <SmallButton disabled={!url.trim() || busy !== null} onClick={() => void find()}>
           {busy === "find" ? "Asking it" : "Find its models"}
-        </button>
+        </SmallButton>
         <span className="lc-grow" />
-        <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={onDone}>
-          Cancel
-        </button>
-        <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={!slug(label) || clash || !url.trim() || !list.length || busy !== null} onClick={() => void add()}>
+        <SmallButton onClick={onDone}>Cancel</SmallButton>
+        <SmallButton main disabled={!slug(label) || clash || !url.trim() || !list.length || busy !== null} onClick={() => void add()}>
           Add endpoint
-        </button>
+        </SmallButton>
       </div>
     </div>
+    </Section>
   );
 }
 
-function Registry({ onDone }: { onDone: () => void }) {
+/** Another agent, a page inside: a command of your own that speaks ACP, or one from the ACP registry. */
+function AgentPage({ onDone }: { onDone: () => void }) {
   const [list, setList] = useState<RegistryAgent[] | null>(null);
   const [error, setError] = useState<string | undefined>();
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
-  const [own, setOwn] = useState(false);
   const [label, setLabel] = useState("");
   const [command, setCommand] = useState("");
   // One add at a time, whatever starts it: the engine checks the tools for seconds, and an Enter pressed again meanwhile
@@ -1168,71 +980,44 @@ function Registry({ onDone }: { onDone: () => void }) {
   };
   const q = query.trim().toLowerCase();
   const shown = (list ?? []).filter((a) => !q || `${a.name} ${a.description} ${a.id}`.toLowerCase().includes(q));
-  if (own)
-    return (
-      <div className="lc-reg">
-        <div className="lc-reg-h">
-          <b>A command of your own</b>
-          <span className="lc-quiet">It must speak ACP on stdio.</span>
-        </div>
-        <div className="lc-st-form-g lc-reg-own">
-          <label>
-            <span>Name</span>
-            <input className="lc-input" autoFocus value={label} onChange={(e) => setLabel(e.target.value)} placeholder="My agent" />
-          </label>
-          <label className="lc-st-form-w">
-            <span>Command</span>
-            <input className="lc-input lc-mono" value={command} onChange={(e) => setCommand(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !e.repeat && command.trim() && void add({ label, command })} placeholder="gemini --acp" spellCheck={false} />
-          </label>
-        </div>
-        <div className="lc-st-form-f">
-          <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => setOwn(false)}>
-            Back to the registry
-          </button>
-          <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={!command.trim() || busy !== null} onClick={() => void add({ label, command })}>
-            {busy ? "Adding" : "Add"}
-          </button>
-        </div>
-      </div>
-    );
+  /** Why one of the registry's can't be added here, and what would let it. */
+  const needs = (a: RegistryAgent) => (a.how === "uvx" ? `Needs uv: ${os.windows ? "winget install astral-sh.uv" : "brew install uv"}` : a.how === "npx" ? "Needs Node.js to run it" : `No build for ${os.here}`);
   return (
-    <div className="lc-reg">
-      <div className="lc-mp-find lc-reg-find">
-        <I.search size={14} />
-        <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder={list ? `Find among ${list.length} agents` : "Reading the ACP registry"} aria-label="Find an agent" spellCheck={false} />
-      </div>
-      <div className="lc-reg-list" role="list">
-        {!list && <p className="l-shimmer lc-reg-none">Reading the ACP registry</p>}
-        {list && !shown.length && <p className="lc-quiet lc-reg-none">{error ? `Couldn't read the registry: ${tr(error)}` : "No agent matches that."}</p>}
-        {shown.map((a) => (
-          <div key={a.id} className="lc-reg-row" role="listitem" data-off={!a.runnable || undefined}>
-            <span className="lc-reg-t">
-              <b>
-                {a.name} <span className="lc-quiet l-num">{a.version}</span>
-              </b>
-              <small title={a.description}>{a.description}</small>
-            </span>
-            {a.added ? (
-              <span className="lc-quiet lc-reg-tag">Added</span>
-            ) : !a.runnable ? (
-              <span className="lc-quiet lc-reg-tag" title={a.how === "uvx" ? `Install uv (${os.windows ? "winget install astral-sh.uv" : "brew install uv"}) to run it` : a.how === "npx" ? "Install Node.js to run it" : `There's no build for ${os.here}`}>
-                {a.how === "binary" ? `Not for ${os.here}` : `Needs ${a.how}`}
-              </span>
-            ) : (
-              <button type="button" className="lc-btn" data-kind="plain" data-size="sm" disabled={busy !== null} title={a.how === "binary" ? `Downloads it for ${os.here} and checks it` : `Runs through ${a.how}`} onClick={() => void add({ registryId: a.id })}>
-                {busy === a.id ? (a.how === "binary" ? "Downloading" : "Adding") : "Add"}
-              </button>
-            )}
+    <>
+      <Section title="A command of your own" note="It must speak ACP on stdio.">
+        <div className="lc-st-form lc-at-form">
+          <div className="lc-st-form-g">
+            <label>
+              <span>Name</span>
+              <input className="lc-input" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="My agent" />
+            </label>
+            <label>
+              <span>Command</span>
+              <input className="lc-input lc-mono" value={command} onChange={(e) => setCommand(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !e.repeat && command.trim() && void add({ label, command })} placeholder="gemini --acp" spellCheck={false} />
+            </label>
           </div>
-        ))}
-      </div>
-      <div className="lc-reg-f">
-        <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => setOwn(true)}>
-          <I.terminal size={12} />A command of your own
-        </button>
-        <span className="lc-grow" />
-        <LookAgain looking={!list} title="Read the registry again" onLook={() => (setList(null), load(true))} />
-      </div>
-    </div>
+          <div className="lc-st-form-f">
+            <SmallButton onClick={onDone}>Cancel</SmallButton>
+            <SmallButton main disabled={!command.trim() || busy !== null} onClick={() => void add({ label, command })}>
+              {busy === "own" ? "Adding" : "Add agent"}
+            </SmallButton>
+          </div>
+        </div>
+      </Section>
+      <Section title="From the ACP registry" end={<LookAgain looking={!list} title="Read the registry again" onLook={() => (setList(null), load(true))} />}>
+        <FindField value={query} onChange={setQuery} placeholder={list ? `Find among ${list.length} agents` : "Find an agent"} label="Find an agent" />
+        {!list && <FactRow title={<span className="l-shimmer">Reading the registry</span>} />}
+        {list && !shown.length && <FactRow title={error ? "Couldn’t read the registry" : "No agent by that name"} note={error ? <span className="lc-st-whole">{tr(error)}</span> : undefined} />}
+        {shown.map((a) =>
+          a.added ? (
+            <FactRow key={a.id} title={<>{a.name} <Mono>{a.version}</Mono></>} note={a.description} fact="Added" />
+          ) : !a.runnable ? (
+            <FactRow key={a.id} off title={<>{a.name} <Mono>{a.version}</Mono></>} note={a.description} fact={needs(a)} />
+          ) : (
+            <ActionRow key={a.id} title={<>{a.name} <Mono>{a.version}</Mono></>} note={a.description} action={busy === a.id ? (a.how === "binary" ? "Downloading" : "Adding") : "Add"} disabled={busy !== null} onAct={() => void add({ registryId: a.id })} />
+          ),
+        )}
+      </Section>
+    </>
   );
 }

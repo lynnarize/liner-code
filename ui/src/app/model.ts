@@ -12,20 +12,23 @@ import type { MarkKind } from "./icons";
 import { locale, point, short } from "./lang.ts";
 import { hhmm, whenText } from "./when.ts";
 
-/** A permission level, by the one set of names every place that picks or shows one uses (the message box, a new agent, Settings). */
-export type AccessLevel = { id: Access; label: string; short: string; note: string };
+/**
+  A permission level, by the one set of names every place that picks or shows one uses (the message box, a new agent, Settings). `brief` is the line
+  under its name in a pop-up, which has room for about thirty letters; `note` says it whole, in that row's tooltip and where there is room.
+*/
+export type AccessLevel = { id: Access; label: string; short: string; brief: string; note: string };
 type Level = AccessLevel;
 /** The permissions you pick from: Auto (the default), Manual, Reviewer decides, and Full access last, apart. */
 export const ACCESS_LEVELS: Level[] = [
-  { id: "auto", label: "Auto", short: "Auto", note: "Lets routine steps through, asks about the rest." },
-  { id: "ask", label: "Manual", short: "Manual", note: "Always asks before making changes." },
-  { id: "review", label: "Reviewer decides", short: "Reviewer decides", note: "Another model approves routine steps for you." },
-  { id: "full", label: "Full access", short: "Full access", note: "Acts without asking. Commands that can't be undone still ask." },
+  { id: "auto", label: "Auto", short: "Auto", brief: "Routine steps go through", note: "Lets routine steps through, asks about the rest." },
+  { id: "ask", label: "Manual", short: "Manual", brief: "Asks before changes", note: "Always asks before making changes." },
+  { id: "review", label: "Reviewer decides", short: "Reviewer decides", brief: "Another model approves", note: "Another model approves routine steps for you." },
+  { id: "full", label: "Full access", short: "Full access", brief: "Asks if it can't be undone", note: "Acts without asking. Commands that can't be undone still ask." },
 ];
 /** Levels Liner sets itself: a side chat or a routine's run only reads. */
 const OWN_LEVELS: Level[] = [
-  { id: "read", label: "Read only", short: "Read only", note: "Reads and answers. Refuses edits and any command it can't tell only reads." },
-  { id: "edits", label: "Edits on its own", short: "Edits on its own", note: "Edits files, asks before commands." },
+  { id: "read", label: "Read only", short: "Read only", brief: "Reads and answers only", note: "Reads and answers. Refuses edits and any command it can't tell only reads." },
+  { id: "edits", label: "Edits on its own", short: "Edits on its own", brief: "Asks before commands", note: "Edits files, asks before commands." },
 ];
 export const accessOf = (a: Access) => ACCESS_LEVELS.find((x) => x.id === a) ?? OWN_LEVELS.find((x) => x.id === a) ?? ACCESS_LEVELS[0];
 /** The permissions one of your agents can carry, by the same names: Read only, Manual, Edits on its own. */

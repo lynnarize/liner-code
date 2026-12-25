@@ -172,18 +172,19 @@ test("A draft's kept files aren't let go by the empty box that opens before they
 
 test("Ending a Swarm worker from its ··· asks once more, as turning the team off does", () => {
   const crew = app("Crew.tsx");
-  assert.doesNotMatch(crew, /<Row title="End worker"/, "End worker ends a worker on one press");
-  assert.match(crew, /<ConfirmRow title="End worker" sure=\{`End @\$\{m\.name\}: it stops for good`\}[^\n]*onConfirm=\{\(\) => \(close\(\), void rpc\("swarm\.killWorker", \{ threadId: thread\.id, name: m\.name \}\)\.catch\(fail\)\)\}/);
+  assert.doesNotMatch(crew, /<Row title="End (worker|it)"/, "End worker ends a worker on one press");
+  assert.match(crew, /<ConfirmRow title="End it"[^\n]* sure=\{`End @\$\{m\.name\}: it stops for good`\}[^\n]*onConfirm=\{\(\) => \(close\(\), void rpc\("swarm\.killWorker", \{ threadId: thread\.id, name: m\.name \}\)\.catch\(fail\)\)\}/);
 });
 
-test("A permission rule's × asks before it removes the rule, so a stray click can't drop a deny", () => {
-  const matrix = span(app("settings/Permissions.tsx"), "function PermissionMatrix(", "function Safety(");
-  assert.doesNotMatch(matrix, /onClick=\{\(\) => onSave\(rules\.filter/, "the × removes the rule on one press");
-  assert.match(matrix, /const step = confirmPress\(sure\?\.key === key \? sure\.at : null, now\);/, "the × doesn't go through the app's two-press confirm");
-  assert.match(matrix, /if \(step === "ask"\) return setSure\(\{ key, at: now \}\);\s*if \(step === "wait"\) return;/);
-  assert.match(matrix, /onBlur=\{\(\) => setSure\(null\)\}/, "the ask stays armed after the focus leaves it");
-  assert.match(matrix, /setTimeout\(\(\) => setSure\(null\), CONFIRM_LAPSE\)/, "the ask stays red long after it lapsed");
-  assert.match(matrix, /"Remove it"/);
+test("Removing a permission rule asks before it goes, so a stray press can't drop a deny", () => {
+  const rules = span(app("settings/Permissions.tsx"), "function Rules(", "function Safety(");
+  // Remove, in the rule's own list, only turns the row into its question, which says what goes without the rule.
+  assert.match(rules, /onPick=\{\(v\) => \(v === REMOVE \? setSure\(key\) : put\(/, "Remove takes the rule out on one press");
+  assert.match(rules, /if \(sure === key\)\s*return \(\s*<ActionRow/);
+  assert.match(rules, /action="Remove it"\s*danger\s*asked\s*onBlur=\{\(\) => setSure\(null\)\}/, "the ask stays armed after the focus leaves it");
+  assert.match(rules, /setTimeout\(\(\) => setSure\(null\), CONFIRM_LAPSE\)/, "the ask stays red long after it lapsed");
+  assert.match(rules, /Without it, the level alone decides, and this may go ahead\./);
+  assert.equal(rules.match(/list\.filter\(\(_, j\) => j !== i\)/g)?.length, 1, "a rule goes another way too");
 });
 
 test("A page's rename, delete or new page answered after you moved to another design leaves that design alone", () => {

@@ -16,6 +16,7 @@ import { is } from "../keymap";
 import { entering } from "../look";
 import { lazyAgain } from "../early";
 import { Tips } from "../Tips";
+import { WordsMenu } from "../WordsMenu";
 import { useKeyBindings, useWindowStart } from "../window-start";
 import { watchHere } from "./away-time";
 import { BotChat, BotWaits } from "./BotChat";
@@ -91,6 +92,7 @@ export function BotWindow({ id }: { id: string }) {
       </Suspense>
       <Toaster className="lc-toaster" />
       <Tips />
+      <WordsMenu />
     </div>
   );
 }

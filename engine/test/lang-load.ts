@@ -58,7 +58,7 @@ export async function inBoth<T>(entry: string, words: Words, said: readonly stri
 }
 
 /** As much of a page as the app's files ask of one while they load. */
-function page() {
+export function page() {
   const g = globalThis as Record<string, unknown>;
   if (g.document) return;
   const nothing: unknown = new Proxy(function () {}, { get: (_t, k) => (k === Symbol.toPrimitive ? () => "" : k === Symbol.iterator ? function* () {} : k === "length" ? 0 : nothing), apply: () => nothing, construct: () => nothing as object, set: () => true, has: () => true });

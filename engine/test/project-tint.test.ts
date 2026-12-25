@@ -64,9 +64,13 @@ test("Every project tile in the Code face takes its colour from the project, nev
   const home = read("Home.tsx");
   assert.match(home, /<ProjectMark id=\{project\.id\} name=\{project\.name\} className="lc-home-tile" \/>/);
   const side = read("Sidebar.tsx");
-  // The tile is one shared part since 2026-12-04 (SideCards.tsx), so Code's sidebar and Security's draw the same one.
-  assert.match(read("SideCards.tsx"), /function ProjectTile\(\{ id, name, neutral \}[^\n]*\{\n\s*return \(\n\s*<span className="lc-crumb-tile" data-neutral=\{neutral \|\| !id \|\| undefined\} style=\{id && !neutral \? \(\{ "--lc-tile": projectTint\(id\) \} as CSSProperties\) : undefined\}/);
-  // The sidebar draws its tiles through ProjectTile alone (Pinned's grey one with the pin apart).
+  // The tile is one shared part (SideCards.tsx), so every list draws the same one, as a folder or as letters by the one choice; no
+  // project has a colour of its own, always the same.
+  const tile = read("SideCards.tsx").slice(read("SideCards.tsx").indexOf("export function ProjectTile("));
+  assert.match(tile, /const tint = neutral \? undefined : id \? projectTint\(id\) : NO_PROJECT_TINT;/);
+  assert.match(tile, /<span className="lc-crumb-tile" data-neutral=\{neutral \|\| !id \|\| undefined\} style=\{id \? style : undefined\}/);
+  assert.match(tile, /<span className="lc-pmark" style=\{style\}/);
+  // The sidebar draws its tiles through ProjectTile alone (Pinned's pin apart).
   for (const m of side.matchAll(/<span className="lc-crumb-tile"[^>]*>/g)) assert.ok(/projectTint|data-neutral(?![=])|data-neutral=\{neutral/.test(m[0]), `a sidebar tile isn't the project's colour or the grey one: ${m[0]}`);
   for (const file of ["Session.tsx", "Home.tsx", "Sidebar.tsx", "SideCards.tsx", "security/Side.tsx", "design/DesignFace.tsx"]) {
     const src = read(file);

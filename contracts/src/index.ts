@@ -14,10 +14,11 @@
 */
 import type { LoginAsk, SecretAsk, VaultAskFirst, VaultView } from "./vault.ts";
 import type { CanvasVersion, CodeDesignInfo, FrameOp, FramePlaced, DesignFile, DesignFileInfo, DesignPatch, DesignPresence, DesignSelection, DesignSkill, FrameBuild, Lean, NewFrame, PictureAdd, PictureChange, PictureEndpoint, PictureInfo, PictureLayer, PictureLook, PictureModel, PicturesMade } from "./design.ts";
-import type { HandOver, PairTuning, SidekickClass } from "./tuning.ts";
+import type { ClassWays, HandOver, PairTuning, SidekickClass } from "./tuning.ts";
 import type { BringInResult, DismissReason, FindingState, SecurityFinding, ScanChoices, ScanOptions, ScanRecord, SecurityChange, SecurityOverview, SecurityProject, SecuritySide, SecurityTag, SpecialistSource, ThreatModel, SecurityItem } from "./security.ts";
 import type { SwarmConfig, SwarmMode, SwarmPreset, SwarmSnapshot, SwarmWorkspace } from "./swarm.ts";
 import type { McpApp, McpAppKind, McpAsk, McpEvent, McpLevel, McpNewKey, McpReach, McpSignIn, McpStatus } from "./mcp.ts";
+import type { Restored, RestoredSettings } from "./restore.ts";
 import type { ScmSettings, ScmTool, ScmTokenId } from "./sourcecontrol.ts";
 import type { AppSessionsOn, Computer, ComputerPairing, EnvAgent, GoKeySource, RemoteOf, SshHost, SshLink, SshRun } from "./computers.ts";
 import type { LibraryContent, LibraryItem } from "./library.ts";
@@ -30,6 +31,7 @@ import type { AppItem, AppsEvent, AppsRpc, AppsStatus } from "./apps.ts";
 import type { CustomerItem, TelegramRpc } from "./telegram.ts";
 import type { AwayView, BotRoutine, BotWait, RoutineDraft, WakeRun, WakeWhen } from "./wakes.ts";
 import type { BotLives, BotServer, MoveBundle, MovePlan, MoveProject, MoveState, ServerBot, ServerFacts, ServerLink, ServerRun, ServerTool } from "./servers.ts";
+import type { Trip, TripAnswer, TripBack, TripCan, TripChat, TripGo, TripGuest, TripHeld, TripNote, TripPack, TripPlan, TripStray, TripRules, TripThread } from "./trips.ts";
 import type { IconBrief, IconDrawing, IconLocation, IconSet, IconSource, IconSummary } from "./icon-sets.ts";
 export * from "./icon-sets.ts";
 import type { IssueItem, PrCheck, PrDetail, PrItem, ReviewEvent, WorkComments, WorklistQuery, WorklistResult, WorkTarget } from "./worklists.ts";
@@ -92,6 +94,15 @@ export type Effort = string;
 */
 export type EffortInfo = { id: string; label: string; description?: string; extra?: boolean };
 
+/**
+  A tool's own faster way of running a model, only as the tool itself lists it for that model (Codex's service tiers, Claude Code's
+  fast mode), never worked out from the model's name. `id` is what the tool takes for it, `description` its own words of it ("2x
+  speed, increased usage"). `cost` is what it does to the bill with the sign-in the tool has now: "plan" uses the plan's allowance
+  faster, "extra" is billed beyond the plan or at a dearer price a token, "none" where the tool says it uses no more. A tool whose
+  sign-in isn't known counts as "extra", so nobody is billed for what they weren't told of.
+*/
+export type FastInfo = { id: string; description?: string; cost: "plan" | "extra" | "none" };
+
 /** A model as its tool reports it. `id` is what the tool takes; `group` is where it comes from inside the tool (an ACP agent's provider). */
 export type ModelInfo = {
   id: string;
@@ -112,6 +123,8 @@ export type ModelInfo = {
     `note` is what it adds about other rates ("$0.50/$2.50 for prompts over 100k"). Absent when the tool doesn't say.
   */
   price?: { input: string; output: string; note?: string };
+  /** The tool's faster way of running it (FastInfo). Unset: its tool lists none, so there is no switch for it and nothing is sent. */
+  fast?: FastInfo;
   /** Older models, folded away in the picker. */
   legacy?: boolean;
   group?: string;
@@ -360,6 +373,8 @@ export type Project = {
   cleanupRules?: CleanupRules;
   /** Its folder is gone (moved, renamed or deleted) as the engine last looked: Settings › Projects offers Find it… (project.relocate). */
   missing?: true;
+  /** What the person said to its code going to each of their servers, by the server's id (contracts/src/trips.ts). No answer is no. */
+  trips?: Record<string, { yes: boolean; at: number; /** That server has still to hear of a no, so it lets go of what was copied there. */ tell?: true }>;
 };
 
 /* ---------- Maintenance (Settings › Maintenance) ---------- */
@@ -386,8 +401,15 @@ export type CleanupRules = {
 };
 export type ProjectCleanup = "inherit" | "never" | "own";
 /** One thing a clean-up looked at: removed (with what it freed), kept (and why), or failed. */
-export type CleanupItem = { kind: "worktree" | "snapshots" | "pictures" | "logs"; name: string; projectId?: string; why: string; bytes: number; outcome: "removed" | "kept" | "failed" };
+export type CleanupItem = { kind: "worktree" | "snapshots" | "pictures" | "logs"; name: string; projectId?: string; /** A worktree's folder. */ path?: string; why: string; bytes: number; outcome: "removed" | "kept" | "failed" };
 export type CleanupReport = { at: number; trigger: "hourly" | "now" | "session-deleted" | "rules-changed"; bytes: number; items: CleanupItem[] };
+/**
+  What Liner Code keeps for sessions, in bytes on disk, for Maintenance's bar: the worktrees in its places, the undo points that only its own refs hold, the pictures and
+  recordings sent in sessions, and the engine's logs. `free` is what one press takes: `bytes`, how many `worktrees`, and how many `others` (kinds of Liner's own files);
+  `loose`, the files in those worktrees that are in no branch and go with them, by name (some of them, and how many more); and `away`, the worktrees of sessions put
+  away among them, which the press names back so it takes only what was asked about.
+*/
+export type StorageRoom = { worktrees: number; snapshots: number; pictures: number; logs: number; free: { bytes: number; worktrees: number; others: number; loose?: { names: string[]; more: number }; away?: string[] } };
 /** A process Liner started for an agent tool (or the engine itself), for Maintenance's What's running. */
 export type RunningProcess = { pid: number; tool: string; label: string; threadId?: string; cpu: number; memBytes: number; stoppable: boolean };
 /** The Mac's load, and the first thing short enough to warn about. */
@@ -499,6 +521,13 @@ export type Thread = {
   effort?: Effort;
   /** The thinking level the tool really runs the model at, when it isn't `effort` (a tool with no such level). */
   effortNow?: string;
+  /** The level the lead worked at by itself before Fusion went on ("" is its tool's own), Ultracode among them: what it has again however the pair ends (throughPair). Set only while a sidekick is. */
+  effortAlone?: Effort;
+  /**
+    The tool ("codex") you turned Fast on for in this session; unset is off, as every session starts. It is the tool's id and not a
+    yes, so it never carries over to another tool, whose fast way may be billed otherwise (runsFast says whether a turn has it).
+  */
+  fast?: string;
   /** A message the tool suggests you send next, shown in the empty message box till a turn starts (TurnSink.suggest). */
   suggestion?: string;
   forkOf?: string;
@@ -673,6 +702,19 @@ export type Thread = {
   */
   sideOf?: string;
   sideFrom?: number;
+  /**
+    This session is on a server of the person's, or on its way there or back (contracts/src/trips.ts): nothing of it runs here, and what
+    you write waits in its queue. `moveId` is the trip's id.
+  */
+  lives?: BotLives;
+  /** Goes up each time it leaves for a server, and never down: of two copies, the higher one is the session. */
+  epoch?: number;
+  /** On a server's engine: whose session it is and under which trip, how it stands, and the rules it came with. */
+  guest?: TripGuest;
+  /** The person keeps it on this Mac while it sleeps. */
+  staysHere?: true;
+  /** It had Full access as it went to a server and works as Auto since it is back, until the person writes to it or picks a level: what goes on by itself goes on from a server's word. */
+  fullAgain?: true;
   turns: number;
   usage: Usage;
   /** Where the spending cap stops this session now: the cap, plus another cap's worth each time you go on past it. */
@@ -707,6 +749,32 @@ export const ownRun = (t: Pick<Thread, "model" | "effort" | "onceFrom">): Pick<T
   model: t.onceFrom && t.model === t.onceFrom.once ? t.onceFrom.model : t.model,
   effort: t.onceFrom?.onceEffort !== undefined && (t.effort ?? "") === t.onceFrom.onceEffort ? t.onceFrom.effort : t.effort,
 });
+/**
+  The level a pair's lead works at: never Claude Code's Ultracode, which lets it run workflows of agents of its own beside the sidekick
+  it already has. It works at Extra high then, the level Ultracode stands on, however the word came to be on the session.
+*/
+export const pairLevel = (effort: Effort): Effort => (effort === "ultracode" ? "xhigh" : effort);
+/**
+  A change to who works, with what it does to the lead's level. The one place that decides it, for every way a pair begins or ends:
+  Fusion's switch, a model picked to compare, the Demo run and a model after it, another app (thread.update). As a pair begins, the
+  level the lead had alone (`now`), Ultracode too, is kept with the session, once: a new sidekick or another lead leaves it as it is.
+  However the pair ends, the lead has that level again, whatever the pair's own was meanwhile and whoever set it, unless the change
+  says another. A pair nothing was kept for stays at the level it is on. Going through here twice changes nothing.
+*/
+export function throughPair<P extends { sidekick?: string | null; effort?: Effort; effortAlone?: Effort | null }>(now: { sidekick?: string; effort?: Effort; effortAlone?: Effort }, change: P): P {
+  if (!("sidekick" in change) || Boolean(change.sidekick) === Boolean(now.sidekick)) return change;
+  if (change.sidekick) return { ...change, effortAlone: change.effortAlone ?? now.effort ?? "" };
+  return { ...change, ...(change.effort === undefined && now.effortAlone !== undefined ? { effort: now.effortAlone } : {}), effortAlone: undefined };
+}
+/** Sessions Fast is never on in, whatever they hold: a bot's chat and its work, a side chat, and a scan or a question of Liner Security's. */
+export const neverFast = (t: Pick<Thread, "bot" | "work" | "sideOf" | "security">) => t.bot !== undefined || t.work !== undefined || t.sideOf !== undefined || t.security?.kind === "scan" || t.security?.kind === "ask";
+/**
+  The tool's id for its faster way when a session's next turn runs with it, else undefined: turned on for this tool, on a model the
+  tool lists it for, and, where it is billed extra, only once you were told so (`told`: Settings.fastTold). The engine sends by it
+  and the switch shows by it, so the switch never says one thing while another is sent.
+*/
+export const runsFast = (o: { fast?: string; provider: string; model?: Pick<ModelInfo, "fast">; told?: string[] }): string | undefined =>
+  o.model?.fast && o.fast === o.provider && (o.model.fast.cost !== "extra" || o.told?.includes(o.provider)) ? o.model.fast.id : undefined;
 /** What one message runs on, and nothing after it: a model of the session's own tool ("<provider>:<model>") and an effort of it, "" for the tool's own default. */
 export type OnceRun = { model: string; effort?: Effort };
 /**
@@ -1301,6 +1369,8 @@ export type Item =
       from?: string;
       to?: string;
       reverted?: boolean;
+      /** Done on this server of the person's (by its name) and kept beside their files, so it isn't in the folder (trips.ts): `reverted` too, and not something they undid. */
+      beside?: string;
       /** The commit these changes went into, once you committed them. */
       committed?: string;
       /** Files from this turn already committed with only some others: `files` keeps the rest, so they're what's left to commit or undo. */
@@ -1321,7 +1391,7 @@ export type Item =
     `handoff`: the session moved to another tool, and the one taking over was told the conversation so far as a note. `from`
     and `to` are model refs ("claude:opus", "codex:gpt-6.1-sol"), `effort` the level it runs at, `note` the words it was sent.
   */
-  | (Base & { kind: "notice"; text: string; stop?: boolean; handoff?: Handoff })
+  | (Base & { kind: "notice"; text: string; stop?: boolean; handoff?: Handoff; /** The session went to a server or came back: the line is drawn from this, not from its words. */ trip?: TripNote })
   /** Liner Security, in a scan's chat: a finding it reported, your answers saved, the second look, the scan's end (SecurityItem). Put by the engine. */
   | (Base & { kind: "security"; event: SecurityItem });
 
@@ -1395,8 +1465,12 @@ export type Settings = {
     left. Only strings are kept, and only so many (api.ts, settings.save).
   */
   modelSources?: Record<string, string>;
+  /** The tools ("claude") you were told bill their Fast extra, before it was turned on the first time; until then it isn't sent there (runsFast). */
+  fastTold?: string[];
   /** How a pair's lead hands work over, unless a session says otherwise. Unset is automatic (tuning.ts, waysOf). */
   handOver?: HandOver;
+  /** How each class of sidekick works in a pair, where you changed what the class gets of itself (tuning.ts, CLASS_WAYS). A session can still say otherwise. */
+  classWays?: ClassWays;
   /** The effort a session gets when it becomes a pair, through nearestEffort for its lead's model. Unset: the lead model's default level where its tool lists one, else none (api.ts, draftThread). */
   pairEffort?: Effort;
   /** How many times the Reviewer sends blocking findings back before it's yours (default 2). */
@@ -1411,6 +1485,11 @@ export type Settings = {
   resumeAtReset?: boolean;
   /** The backup model of every bot that has none of its own ("@codex:gpt-5.5"); unset: none, so a bot at its plan's limit waits for the reset. */
   botBackup?: string;
+  /**
+    Computers and devices, Where work runs: whether sessions go on on a server by themselves (on unless turned off), what they do as this
+    Mac sleeps (go there unless "wait"), and whether each project is asked about before its code leaves (on unless turned off).
+  */
+  trips?: { auto?: boolean; sleep?: "go" | "wait"; ask?: boolean };
   /** A session Liner Code stopped mid-turn (it quit or crashed) carries on by itself when it starts again (on unless turned off). */
   continueAfterRestart?: boolean;
   /** Claude Code bills to your Claude plan, or to the Anthropic key you added. */
@@ -1714,6 +1793,16 @@ export const ROUTINES_ON: boolean = false;
 */
 export const GROUPS_ON: boolean = false;
 
+/**
+  Sessions that go on on a server of the person's and come back (engine/src/trips.ts): switched off, the whole of it, by hand too.
+  While it is off the app shows nothing of it, no session goes and no server takes one; a trip that was under way still comes home.
+*/
+export const TRIPS_ON: boolean = false;
+/** Whether it is on in this process: LINER_TRIPS=1 turns it on without a build, and a server set up by an app that has it on has it on too. */
+export const tripsSwitch = (env: { LINER_TRIPS?: string }): boolean => TRIPS_ON || env.LINER_TRIPS === "1";
+/** What a call of it says while it is off. */
+export const TRIPS_OFF = "Going on on a server isn't part of this version of Liner Code.";
+
 /** The name of the folder for sessions with no project of their own (project.scratch). It was "Scratch" before. */
 export const NO_PROJECT = "No project";
 export type Trigger =
@@ -1960,6 +2049,11 @@ export type Snapshot = {
   botHolds?: BotHold[];
   /** The apps bots may use, through the person's own Composio account (apps.ts). */
   apps?: AppsStatus;
+  /** Sessions on their way to a server of the person's, there, or back, and how the ones before went (contracts/src/trips.ts). */
+  trips?: Trip[];
+  tripStrays?: TripStray[];
+  /** Whether the feature is switched on here (tripsSwitch). */
+  tripsOn?: true;
 };
 
 /** Engine → app, over the event stream. */
@@ -2044,6 +2138,9 @@ export type EngineEvent =
   | { type: "server.run"; run: ServerRun }
   /** A move between the Mac and a server, saved before each step. */
   | { type: "server.move"; move: MoveState }
+  /** A session's trip to a server or back moved on, saved before each step. */
+  | { type: "trip"; trip: Trip }
+  | { type: "trip.strays"; strays: TripStray[] }
   | { type: "wake.run"; run: WakeRun }
   /** Every bot was paused, or resumed (null); and what bots wait for now, the whole list. */
   | { type: "bots.pause"; pause: BotsPause | null }
@@ -2129,7 +2226,8 @@ export type Rpc = {
   "git.branches": [{ projectId: string }, { current?: string; base?: string; branches: { name: string; lastCommitAt?: number; sha?: string }[]; worktrees: { path: string; branch?: string; threadId?: string; sha?: string }[]; npmScripts: string[] }];
   /** Removes worktrees whose sessions are archived or gone. */
   /** `dry`: only count what a clean-up would take and keep, touching nothing, so Settings' confirm can name it. */
-  "worktrees.clean": [{ projectId?: string; dry?: boolean }, { removed: number; kept: number; reasons?: { path: string; reason: string }[] }];
+  /** `bytes`: what they took on disk, asked for with `sizes`, since measuring a large one takes a while. `only`: these and no others, the ones the person was asked about. */
+  "worktrees.clean": [{ projectId?: string; dry?: boolean; sizes?: boolean; only?: string[] }, { removed: number; kept: number; bytes?: number; paths?: { path: string; bytes: number }[]; reasons?: { path: string; reason: string }[] }];
   "project.remove": [{ id: string }, null];
   /** A project whose folder moved or is gone, pointed at its folder again; its sessions stay. */
   "project.relocate": [{ id: string; path: string }, Project];
@@ -2137,6 +2235,8 @@ export type Rpc = {
   "maintenance.get": [Record<string, never>, { last: CleanupReport | null; running: RunningProcess[]; load: MachineLoad; failures: MaintenanceFailure[] }];
   /** Clean up now by the rules that are on; `dry` only says what it would remove and keep. */
   "maintenance.clean": [{ dry?: boolean }, CleanupReport];
+  /** What Liner Code keeps for sessions takes on disk now, and what one press would free: by the rules that are on, and the worktrees of sessions put away. Measured when asked, so it can take seconds. */
+  "maintenance.room": [Record<string, never>, StorageRoom];
   /** Stop one process from What's running (only one Liner started for an agent tool). */
   "maintenance.stop": [{ pid: number }, { ok: boolean }];
   /** The Mac's load alone, without what runs (no `ps`): what the app asks every couple of minutes to say when something is short. */
@@ -2146,8 +2246,8 @@ export type Rpc = {
   /** A session moved to another project: its history comes with it; a worktree of its own stays where it is. */
   "thread.move": [{ id: string; projectId: string }, Thread];
   /** `asIs`: `base` is another session's work, so nothing of the project runs in the copy as it is made: no setup command, setup hook or changed submodule. */
-  "thread.create": [{ asIs?: true; projectId: string; agent?: string; sidekick?: string; swarm?: SwarmConfig; review?: boolean; title?: string; forkOf?: string; /** When forking from an earlier turn, copy only items up to and including this turn. */ forkTurn?: number; id?: string; access?: Access; effort?: Effort; model?: string; worktree?: boolean; base?: string; inWorktree?: string; mode?: SessionMode; /** Begun from a design (Thread.design); in a design project it defaults to the project's design file. */ design?: { file: string }; tuning?: PairTuning; /** Liner Security's tag (Thread.security): a scan is made at Read only whatever `access` says. */ security?: SecurityTag }, Thread];
-  "thread.update": [{ id: string; title?: string; archived?: boolean; access?: Access; model?: string | null; effort?: Effort; agent?: string; sidekick?: string | null; swarm?: SwarmConfig | null; connectionsOff?: string[] | null; review?: boolean | null; pinned?: boolean; snoozedUntil?: number | null; done?: boolean; unread?: boolean; group?: string | null; wake?: { kind: "checks" | "reply"; pr: number } | null; /** null clears the session's own. */ tuning?: PairTuning | null; /** Per-session spend cap override in USD (null clears it). */ spendLimit?: number | null; toolPreset?: "standard" | "lean" | null; sidekickContext?: "isolated" | "fork" | null }, Thread];
+  "thread.create": [{ asIs?: true; projectId: string; agent?: string; sidekick?: string; swarm?: SwarmConfig; review?: boolean; title?: string; forkOf?: string; /** When forking from an earlier turn, copy only items up to and including this turn. */ forkTurn?: number; id?: string; access?: Access; effort?: Effort; /** The level to go back to when Fusion goes off (Thread.effortAlone). */ effortAlone?: Effort; /** The tool Fast is turned on for (Thread.fast). */ fast?: string; model?: string; worktree?: boolean; base?: string; inWorktree?: string; mode?: SessionMode; /** Begun from a design (Thread.design); in a design project it defaults to the project's design file. */ design?: { file: string }; tuning?: PairTuning; /** Liner Security's tag (Thread.security): a scan is made at Read only whatever `access` says. */ security?: SecurityTag }, Thread];
+  "thread.update": [{ /** Kept on this Mac while it sleeps; null lets it go again. */ staysHere?: true | null; id: string; title?: string; archived?: boolean; access?: Access; model?: string | null; effort?: Effort; /** The level to go back to when Fusion goes off (Thread.effortAlone). */ effortAlone?: Effort | null; /** The tool to turn Fast on for in this session (Thread.fast); null turns it off. */ fast?: string | null; agent?: string; sidekick?: string | null; swarm?: SwarmConfig | null; connectionsOff?: string[] | null; review?: boolean | null; pinned?: boolean; snoozedUntil?: number | null; done?: boolean; unread?: boolean; group?: string | null; wake?: { kind: "checks" | "reply"; pr: number } | null; /** null clears the session's own. */ tuning?: PairTuning | null; /** Per-session spend cap override in USD (null clears it). */ spendLimit?: number | null; toolPreset?: "standard" | "lean" | null; sidekickContext?: "isolated" | "fork" | null }, Thread];
   "thread.items": [{ id: string }, Item[]];
   /**
     A thread's timeline, with the number of the last event sent when it was read: events for it with
@@ -2410,6 +2510,10 @@ export type Rpc = {
   "machine.info": [Record<string, never>, { name: string; user: string; home: string }];
   "agents.save": [{ agents: AgentProfile[] }, AgentProfile[]];
   "settings.save": [Partial<Settings>, Settings];
+  /** The settings as they are before anyone changes one: what Settings compares a switch or a choice with. A setting it leaves out is unset by default. */
+  "settings.defaults": [Record<string, never>, Settings];
+  /** These settings back to the engine's own defaults, or, with `was`, to what they were (Restore defaults' Undo). Answers what they were just now. Only a place's switches and choices (restore.ts RESTORES): any other name is refused. */
+  "settings.restore": [{ keys: Restored[]; was?: RestoredSettings }, RestoredSettings];
   "fs.files": [{ projectId: string; threadId?: string; query?: string; limit?: number; /** The folders too, as the message box's @ offers them. */ folders?: boolean }, { path: string; size: number; /** A folder: its path ends with "/". */ dir?: true }[]];
   "fs.tree": [{ projectId: string; threadId?: string }, TreeEntry[]];
   "fs.read": [{ threadId: string; path: string }, { text: string; size: number; binary: boolean }];
@@ -2418,7 +2522,7 @@ export type Rpc = {
   /** A file you attached to a message (base64), for its thumbnail: only from the engine's attachments folder. */
   "attachment.read": [{ path: string }, { data: string; mime: string; size: number }];
   "groups.save": [{ groups: SidebarGroup[] }, SidebarGroup[]];
-  "compare.start": [{ projectId: string; text: string; files?: { name: string; data: string }[]; models: string[]; effort?: Effort; access?: Access }, Thread[]];
+  "compare.start": [{ projectId: string; text: string; files?: { name: string; data: string }[]; models: string[]; effort?: Effort; access?: Access; /** The tool Fast is turned on for: each of the models it runs Fast on has it (Thread.fast), the others run as usual. */ fast?: string }, Thread[]];
   "compare.keep": [{ threadId: string }, { files: number }];
   "project.scratch": [Record<string, never>, Project];
   "term.open": [{ threadId: string; cols: number; rows: number; command?: string; title?: string }, { id: string; cwd: string }];
@@ -2664,7 +2768,7 @@ export type Rpc = {
     The prompt check (engine/src/precheck.ts). `precheck.draft`: the rules that run as you type, no model asked; a session's
     draft by `threadId`, Home's by what it would start with. `precheck.send`: on Send, the one rule that may ask the quick
     model, three seconds at most. Null: nothing to say. `precheck.split`: one session per task, each in a worktree of its own
-    from the commit the draft's folder is on (a session's worktree, else the project), with the same tool, model and access; a
+    from the commit the draft's folder is on (a session's worktree, else the project), with the same tool, model, Fast and access; a
     session's first message keeps the first task for itself. It answers with the sessions made and the tasks `left` unmade
     (and `why`), so a failure partway never starts a task twice.
   */
@@ -2713,7 +2817,7 @@ export type Rpc = {
   "security.targetComment": [{ scanId: string }, { url?: string }];
   /** Fix them: a session in a worktree of its own on the pull request's branch, with what the scan found open as its brief. */
   "security.targetFix": [{ scanId: string; agent?: string }, Thread];
-  "precheck.split": [{ projectId: string; threadId?: string; /** The draft as it is when Split is pressed: its tasks are read again from it (precheck.ts tasksOf). */ text?: string; tasks?: string[]; agent: string; sidekick?: string; model?: string; effort: Effort; access: Access; mode?: SessionMode; tuning?: PairTuning; review?: boolean }, { made: Thread[]; left: string[]; why?: string }];
+  "precheck.split": [{ projectId: string; threadId?: string; /** The draft as it is when Split is pressed: its tasks are read again from it (precheck.ts tasksOf). */ text?: string; tasks?: string[]; agent: string; sidekick?: string; model?: string; effort: Effort; /** Of a pair's lead, as in thread.create. */ effortAlone?: Effort; /** The tool Fast is turned on for, as in thread.create. */ fast?: string; access: Access; mode?: SessionMode; tuning?: PairTuning; review?: boolean }, { made: Thread[]; left: string[]; why?: string }];
   /** Universal Liner-native Swarm & Teamwork controls. */
   "swarm.get": [{ threadId: string }, SwarmSnapshot | null];
   "swarm.enable": [{ threadId: string; enabled: boolean; mode?: SwarmMode; preset?: SwarmPreset; title?: string; maxActive?: number; hibernateSec?: number }, SwarmSnapshot | null];
@@ -2941,6 +3045,39 @@ export type Rpc = {
   /** The first of these bots whose name another bot here has, by the name of the one here: adopt would refuse it, so it is asked before anything freezes. */
   "move.taken": [{ bots: { id: string; name: string }[] }, { name?: string }];
 
+  /*
+    A session that goes on on a server (contracts/src/trips.ts). `trips.*` are the Mac's: what the app asks, and the shell's word of the
+    Mac's sleep. `trip.*` are a server engine's, called by the Mac through the tunnel; each names the Mac by its own random id.
+  */
+  /** Whether a session could go on there now: why not (`stays`), or that the project hasn't been asked about yet (`ask`). */
+  "trips.plan": [{ threadId: string; serverId?: string }, TripPlan];
+  /** The one yes or no for a project's code on a server. A no takes what was copied there away. */
+  "trips.answer": [{ projectId: string; serverId: string; yes: boolean }, null];
+  /** Go on on NAME: the session goes as its running step ends (`trip` events say how far it is), or `stays` says why it can't. */
+  "trips.send": [{ threadId: string; serverId?: string; /** What it left running may end (TripPlan's `ends`). */ ends?: true }, TripPlan];
+  /** Bring it back, as its step there ends or (`now`) at once. */
+  "trips.back": [{ threadId: string; now?: boolean; /** False: without its files, which stay where they are on that server. */ files?: false }, Trip];
+  /** A session a server holds that this Mac doesn't know, or that lives here too: brought home, or left be with what it did there kept beside. */
+  "trips.stray": [{ id: string; do: "bring" | "here" }, null];
+  /** Go on here without it: only while that server doesn't answer. */
+  "trips.here": [{ threadId: string }, Trip];
+  /** What waits beside the person's files: put it in (a snapshot first) or leave it be. */
+  "trips.use": [{ tripId: string; whose: "there" | "here" }, Trip];
+  /** The shell: this Mac falls asleep, and waits a few seconds for this to answer; and it is awake with its display on. */
+  "trips.sleep": [Record<string, never>, { went: number }];
+  "trips.wake": [Record<string, never>, null];
+
+  "trip.can": [{ mac: string; projectId: string; name: string; origin: string; branch?: string; tool: "claude" | "codex"; model: string }, TripCan];
+  "trip.put": [{ mac: string; threadId: string; projectId: string; from: string; files?: TripPack; chat?: TripChat }, { ok: true } | { ok: false; words: string }];
+  "trip.go": [{ mac: string; id: string; epoch: number; projectId: string; from: string; files: TripPack; chat: TripChat; thread: TripThread; rules: TripRules; left: string[]; wait: number }, TripGo];
+  "trip.recall": [{ mac: string; id: string; threadId: string; epoch: number; now?: boolean; chat?: true }, TripAnswer];
+  /** `have`: the commits the Mac has, when it no longer has the copy that left (put back from a backup): that copy comes along then. */
+  "trip.out": [{ mac: string; id: string; have?: string[]; /** The whole chat, for a Mac that has none of it. */ whole?: true }, TripBack];
+  "trip.done": [{ mac: string; id: string; /** The person hasn't seen yet what stayed there for its name: it isn't cleaned up. */ keep?: true; /** They have. */ seen?: true }, null];
+  "trip.disown": [{ mac: string; threadId: string; epoch: number }, { id?: string; ran?: true; winding?: true; /** Its turn is still being ended. */ runs?: true }];
+  "trip.held": [{ mac: string }, { held: TripHeld[]; now: number }];
+  "trip.drop": [{ mac: string; from: string }, null];
+
   "server.facts": [Record<string, never>, ServerFacts];
   "server.bots": [Record<string, never>, ServerBot[]];
   /** Quits as soon as no bot turn runs, for systemd to start the newly installed engine; answers how many turns run now. */
@@ -3017,4 +3154,6 @@ export * from "./telegram.ts";
 export * from "./apps.ts";
 export * from "./bot-roles.ts";
 export * from "./servers.ts";
+export * from "./trips.ts";
 export * from "./vault.ts";
+export * from "./restore.ts";

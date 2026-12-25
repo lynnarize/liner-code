@@ -58,7 +58,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
                                         GET  /health, the empty frame a panel is written into  nothing to read there, so no guard
                                         POST /hooks/r/<id>?key=…  a routine's webhook (its own secret; none is taken while routines are off)
                                         POST /wake/<id>  a bot's wait ended by its command on this computer, with the wait's own key from its 0600 file (bot-wakes.ts); a server engine answers it on its socket too, so through /remote/<id>/wake/<id> as well, still only with that key
-                                        GET  /apps/signed-in  the person's browser back from Composio's sign-in: no token, only while one waits, only its own state, once (apps-composio/account.ts)
+                                        GET  /apps/signed-in  the person's browser, or the shell for a sign-in page inside the window, back from Composio's sign-in: no token, only while one waits, only its own state, once (apps-composio/account.ts)
                                         ANY  /remote/<server id>/…  the window reaching one of the Mac's servers, with the app's token, passed on through its tunnel with the server's token (servers.ts)
                                         POST /outside    the stdio MCP server's calls (outside.ts), with the key in outside.json
                                         POST /promo/v1/chat/completions  a voucher's model, from OpenCode with a key of this run's, sent on to linercode.dev with the voucher (promo.ts)
@@ -79,9 +79,16 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   starts a run; AI steps read, audit or work in a session; then the gate, in code, checks its
   rules and only it acts (merge within a daily limit, comment, label, close, hand it to you).
   `routine.test` does everything but act.
-- **Maintenance** (`maintenance.ts`, Settings › About and upkeep › Tidy up). Every rule is off until you turn it on. While one is, the
+- **Settings' defaults** (`settings.defaults`, `settings.restore`; `contracts/src/restore.ts`). The app keeps no copy of a default: it asks for the
+  settings as they are before anyone changes one (`store.ts` `defaultSettings`) and compares with those. `settings.restore` puts named settings back to them, one with no
+  default word going unset, and answers what they were, which `was` hands back for Undo. It goes through `settings.save`, so each is checked and takes effect as a change by hand,
+  and it refuses any name that isn't in `RESTORES` or `BY_ITSELF`: no list of things a person made (accounts, keys, rules, shortcuts, added models), and not the
+  language or the anonymous counts. `BY_ITSELF` are put back only one at a time, by the arrow beside each, never with their place: what you may spend, who may come in and how far
+  panels reach. Letting other apps in, put back by Undo, lets in no terminal agent you turned away; only switching it on by hand does.
+- **Maintenance** (`maintenance.ts`, Settings › Maintenance). Every rule is off until you turn it on. While one is, the
   engine cleans up every hour, a few seconds after a session is deleted, a little after the rules change, and on
-  `maintenance.clean` (`dry` only says what it would take). Only worktrees in Liner's places that Liner made go, with `git
+  `maintenance.clean` (`dry` only says what it would take; `maintenance.room` measures what worktrees, undo points, pictures and logs take now, and what one press would free, a
+  worktree both the rules and `worktrees.clean` would take counted once and measured once, with the names of what is in them and in no branch). `worktrees.clean` takes the worktrees of sessions put away and keeps to the rules too: none of a project set to Never, none with a local file where `keep` holds any, none on a commit no branch has; `only` names the ones the person was asked about. Only worktrees in Liner's places that Liner made go, with `git
   worktree remove` (their branches and the sessions' history stay; nothing is pruned): never one a session works in, one
   with commits not pushed (with no upstream, detached included: commits no remote has and the default branch hasn't by hash
   or patch; with no default branch, no other local branch), one git can't read, one `keep` holds, or the project's own
@@ -443,7 +450,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   `running` is saved, and the outcome comes as the item. What came of it goes to the bot in a turn of its own (`Apps.give`, from
   `deliver`, after its work's results), a no or a closed card with its next one (`noteFor`). `appuse` is the quiet line of what ran by itself.
   `Bot.appAsk` says what the newest open card asks, for its row and Inbox. A wake's turn that leaves a card is `posted`, whatever
-  `wake_quiet` said. `apps.connect` gives the page for the browser, then waits for five minutes by itself, asking again every 3 to 10
+  `wake_quiet` said. `apps.connect` gives the page (the window shows it inside, `desktop/src/signin-page.ts`, or opens it in the browser: the engine knows no difference), then waits for five minutes by itself, asking again every 3 to 10
   seconds with what only looks (`COMPOSIO_MANAGE_CONNECTIONS` makes a new page each time it is asked), and tells by the event. A sign-in
   that is being renewed as the engine goes down is waited for (`Account.stop`). A move sends the names along (`Bot.appsHad`) and closes the cards.
   `LINER_COMPOSIO_URL=http://127.0.0.1:<port>/mcp` points the engine at `engine/test/composio-fake.ts`, a stand-in that runs by hand too.
@@ -530,6 +537,17 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   `repoKey`), fetches into `refs/liner/landing/<b>`, refuses unless its tip is the commit the server pushed (`sha`, kept in
   `BotTask.pushed.sha`) and merges with Land's guards. A server engine clones no project whose remote is a folder unless
   `LINER_ALLOW_LOCAL_ORIGIN=1` is set on it (only the tests' stand-in server, which shares the test's disk).
+- **Sessions that go on on a server**, switched off whole (`TRIPS_ON`; `LINER_TRIPS=1` for trying it out, which `serverStartScript` passes on to a server) (rules both sides share in `contracts/src/trips.ts`; `trips.ts` on the Mac, `trip-guest.ts` on a server, `trip-copy.ts` the files,
+  `trip-rules.ts` who goes and at what level, `trip-vet.ts` what may come back). The app calls the Mac: `trips.plan` (would it go, or why it stays), `trips.answer` (the yes
+  or no for a project and a server), `trips.send`, `trips.back` (`now` ends the step it is in, `files: false` leaves the files on the server where it can't give them back), `trips.here` (go on without the server, once it doesn't answer or can't give it back), `trips.use` (whose files stay), `trips.stray` (a session a server holds that this Mac doesn't know, or that lives here too: `Snapshot.tripStrays`), and the shell
+  `trips.sleep` (answers once all that can go have gone or time is up) and `trips.wake`. The Mac calls the server through its tunnel: `trip.can`, `trip.put` (a copy made ready), `trip.go`, `trip.recall`,
+  `trip.out`, `trip.done`, `trip.disown`, `trip.held`, `trip.drop`. The order never changes: end the turn and its processes, copy, freeze with a higher number in one write (`Store.putTrip`), then `trip.go`. State: `trips`,
+  `tripSeen` (the highest number seen of each session) and `tripMac` in `state.json`, `Thread.lives`, `epoch` and `guest`, `Project.trips`; what comes back is written whole to `~/.liner-code/trips/<id>.json` before anything of it is
+  taken in, and taking it in can be started over from there after a crash at any point. Refs: `refs/liner/copy/<session>` and `refs/liner/trips/<trip>/{base,there,before,mine,used}`. A `trip` event tells the app of each step.
+  A step that keeps failing is tried again ever less often (`later`, 30 seconds to an hour; a press at once), and each has a way out: what can't go into the folder stays beside (`aside`),
+  what can't be there at all is written whole to `~/.liner-code/trips/kept/<session>/`, and what a server can't give back stays there while the chat comes home (`Trip.where`, `on`).
+  As the Mac sleeps the shell (`desktop/src/sleep.ts`, `watchSleep` in `native/mac.mm`) holds the
+  sleep until the engine has answered, 8 seconds at most, and lets it go once whatever happens; without the addon nothing is held.
 - **Moves** (`bot-move.ts`, every engine's half; the Mac drives them in `servers.ts`, `servers.*` with `server.move`
   events). `move.plan` (the bot, each live group it is in and those groups' bots, 6 at most; the projects, each with its
   `origin`; refused while anything of them turns, works, asks or is due, or all bots are paused; with `parts`, each bot whole for

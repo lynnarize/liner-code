@@ -60,8 +60,8 @@ export function EnvMenu({ thread, onRename, actions }: { thread: Thread; onRenam
   return (
     <Pop
       label={`${thread.title}: the session's menu, to rename it, pin it, move it or open another beside it`}
+      menu
       align="start"
-      width={240}
       className="lc-tt-pop"
       triggerClass="lc-tt"
       trigger={
@@ -73,7 +73,7 @@ export function EnvMenu({ thread, onRename, actions }: { thread: Thread; onRenam
         </>
       }
     >
-      {(close) => <div className="lc-envp">{actions(close)}</div>}
+      {actions}
     </Pop>
   );
 }

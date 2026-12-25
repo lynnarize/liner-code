@@ -24,21 +24,21 @@ const one = (css: string, selector: string, property: string) => {
 };
 const t = (more: Partial<Thread> = {}): Thread => ({ id: "t", projectId: "p", title: "Work", agent: "forge", status: "done", access: "edits", turns: 1, usage: emptyUsage(), createdAt: 1, updatedAt: 1, ...more });
 
-test("The corner tokens follow board 1 and One card: a box 20, a menu 16 with its rows at 12, a field 8 like the button beside it, a tag 6 and a tick 4", () => {
+test("The corner tokens follow board 1 and One card: a box 20, a menu 14 with its rows at 8, a field 8 like the button beside it, a tag 6 and a tick 4", () => {
   const css = sheet("app.css");
   const root = blocks(css, ":root").find((b) => value(b, "--lc-r-row")) ?? "";
-  // One card (2026-12-14): what is as wide as the message box is 20, a menu 16 with its rows 4 in at 12.
+  // One card (2026-12-14): what is as wide as the message box is 20. Every pop-up in one shape (2026-12-25): 14, its rows 5 in at 8.
   assert.equal(value(root, "--lc-r-box"), "20px");
-  assert.equal(value(root, "--lc-r-menu"), "16px");
-  assert.equal(value(root, "--lc-r-menu-row"), "12px");
+  assert.equal(value(root, "--lc-r-menu"), "14px");
+  assert.equal(value(root, "--lc-r-menu-row"), "8px");
   assert.equal(value(root, "--lc-r-row"), "8px");
   assert.equal(value(root, "--lc-r-field"), "8px");
   assert.equal(value(root, "--lc-r-card"), "12px");
   assert.equal(value(root, "--lc-r-sheet"), "16px");
   assert.equal(value(root, "--lc-r-tag"), "6px");
   assert.equal(value(root, "--lc-r-tick"), "4px");
-  // The lean menu keeps its 4px inset round its 28 rows at the row corner.
-  assert.ok(blocks(css, ".l-pop.lc-pop-panel").some((b) => value(b, "border-radius") === "var(--lc-r-menu)" && value(b, "padding") === "4px"));
+  // The menu keeps its 5px inset round its 32 rows at the row corner.
+  assert.ok(blocks(css, ".l-pop.lc-pop-panel").some((b) => value(b, "border-radius") === "var(--lc-r-menu)" && value(b, "padding") === "5px"));
 });
 
 test("A row or a tooltip never takes the menu's 16: ⌘K's rows and highlight sit at a menu row's 12, 4 in from its edge, and the start page's rows and both tooltips at the row corner", () => {

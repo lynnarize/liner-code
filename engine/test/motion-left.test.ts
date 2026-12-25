@@ -185,7 +185,7 @@ test("Folders' labels, status headings and Show N more glide with the rows, and 
   // Its height is watched too: the answers aren't in what the list says it draws.
   assert.match(side, /const ro = new ResizeObserver\(\(\) => \(follow\.current\(\), look\(\)\)\);/);
   // The order a hold keeps is the rows' alone.
-  assert.match(follow, /rows: \[\.\.\.inner\.querySelectorAll<HTMLElement>\("\[data-row\]"\)\]/);
+  assert.match(follow, /rowsNow\.current = \[\.\.\.inner\.querySelectorAll<HTMLElement>\("\[data-row\]"\)\];[\s\S]*?rows: rowsNow\.current\.map\(/);
   // A row you put away leaves its picture, and so do the rows of a fold; one that went by itself doesn't.
   assert.match(follow, /went: fold !== null \? \{ most: Infinity, alone: true \} : Date\.now\(\) - actedAt\.current < HOLD_MS \? \{\} : false,/);
 });
@@ -204,7 +204,7 @@ test("A row's words fade in only when they change, not as it stops being the ope
   assert.equal(value(rules(bare("app.css"), ".lc-sb-ln-w")[0], "animation"), undefined);
   // Its answers fade in on a row that was there before it asked.
   assert.match(cards, /if \(offers && watched\.current && !prefersReducedMotion\(\)\) go\.current\?\.animate\(/);
-  assert.match(side, /arrives=\{here\.current\}/);
+  assert.match(side, /arrives=\{wasHere\.current\}/);
 });
 
 test("Bringing sessions back from Archive closes the list up over them, and its bar fades with the count it had", () => {

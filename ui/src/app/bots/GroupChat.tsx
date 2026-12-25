@@ -374,7 +374,6 @@ function GroupMenu({ group, bots, mark, tasks, onEnd }: { group: BotGroup; bots:
     <Pop
       label={`${group.name}: the group's name, who is in it, Stop and End`}
       align="center"
-      width={360}
       triggerClass="lc-bc-pill lc-gc-pill"
       triggerAttrs={{ title: "The group's name, who is in it, Stop and End" }}
       trigger={

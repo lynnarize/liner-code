@@ -21,11 +21,13 @@ import { bridge, isNative } from "../bridge";
 import { rpc, useEngine } from "../engine";
 import { I, ModelMark } from "../icons";
 import { EffortPick, ModelPicker, ModelPop } from "../Models";
-import { PICKER, pickCloses, pickerOut, pickSends } from "../picker";
+import { pickCloses, pickSends } from "../picker";
 import { agentOf, effortIn, effortsFor, levelName, markOf, modelLabel, plural, toolMarkOf } from "../model";
 import { PaneNote } from "../Pane";
 import { useGlide, type GlideOptions } from "../glide";
 import { LookAgain, Pop, Row, Sep, Unfold } from "../ui";
+import { sharedNames } from "../path-hint";
+import { ProjectRowMark } from "../ProjectMark";
 import { OnOff, PageTop, toolName } from "./parts";
 import { mockChoices, mockMode } from "./scan-mock";
 import { addSecurityFolder, goSecurity, getSecurityScope, useSecurity, useSecurityProjects } from "./store";
@@ -327,11 +329,11 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
   // More options, folded: what they are set to, in one grey line.
   const moreSays = [checking ? `Double-check with ${lookName}` : "No double-check", stops ? `stops after ${stops} min` : "no time limit", levelRow && `effort ${levelName(levelRow.label)}`].filter(Boolean).join(" · ");
 
+  const shared = sharedNames(projects);
   const projectMenu = (
     <Pop
       label={`Scan ${project.name}: the project to scan. Change it`}
       menu
-      width={280}
       triggerClass="lsc-h1 l-focus"
       trigger={
         <>
@@ -340,14 +342,12 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
         </>
       }
     >
-      {(close) => projects.map((p) => <Row key={p.id} title={p.name} which={p.path} whichPath on={p.id === project.id} onPick={() => (close(), setPicked(p.id))} />)}
+      {(close) => projects.map((p) => <Row key={p.id} title={p.name} which={shared.has(p.id) ? p.path : undefined} whichPath note={p.path} icon={<ProjectRowMark id={p.id} name={p.name} />} on={p.id === project.id} onPick={() => (close(), setPicked(p.id))} />)}
     </Pop>
   );
   const ownPick = (
     <Pop
       label={`Who scans it: ${ownName}. Change it`}
-      width={PICKER.width}
-      out={pickerOut("start")}
       bare
       triggerClass="lsc-change l-focus"
       trigger={
@@ -415,7 +415,7 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
                     note={`${tr(src.via, "SpecialistSource.via").replace(/\s+CLI\b/g, "")}, ${srcPlan.words}. Runs alone, read only`}
                     end={
                       // One panel of rows, as every model is picked, however many security models your tools list.
-                      <Pop label={`The security model: ${src.label}. Change it`} menu align="end" width={340} triggerClass="lsc-change l-focus" trigger={<>Change<I.chevD size={12} /></>}>
+                      <Pop label={`The security model: ${src.label}. Change it`} menu align="end" triggerClass="lsc-change l-focus" trigger={<>Change<I.chevD size={12} /></>}>
                         {(close) => (
                           <>
                             {specialist.map((s) => (
@@ -475,7 +475,6 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
                     <Pop
                       label={stops ? `Stop after ${stops} minutes. Change it` : "No time limit. Change it"}
                       menu
-                      width={180}
                       triggerClass="lsc-cb l-focus"
                       trigger={
                         <>

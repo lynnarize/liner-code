@@ -73,12 +73,12 @@
 }
 .lc-rx-bar {
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  padding: 2px;
 }
 .lc-rx-grid {
   grid-template-columns: repeat(8, minmax(0, 1fr));
-  padding: 4px 2px 2px;
-  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 12px) 0.5px no-repeat;
+  margin-top: 6px;
+  padding-top: 6px;
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 1px no-repeat;
 }
 .lc-rx-b {
   display: grid;
@@ -87,17 +87,17 @@
   height: 32px;
   padding: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--lc-r-menu-row);
   background: none;
   color: var(--l-ink-3);
-  font-size: 20px;
+  font-size: 17px; /* off the type scale: an emoji is a picture, as wide as the icons beside it. */
   line-height: 1;
   cursor: pointer;
   transition: background 140ms ease;
 }
 .lc-rx-grid > .lc-rx-b {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
 }
 .lc-rx-b[data-more] > svg {
   transition: rotate var(--lc-fold) var(--lc-ease-settle);
@@ -110,7 +110,7 @@
 }
 @media (hover: hover) {
   .lc-rx-b:hover {
-    background: var(--l-wash-2);
+    background: var(--lc-menu-hl);
   }
 }
 

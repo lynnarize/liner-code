@@ -11,7 +11,7 @@
   flex-direction: column;
   min-height: 0;
 }
-/* Its pages stand 8 under the New check card, and 8 over the heading, whose list follows it as Code's does. */
+/* Its pages stand 8 under New check, and 8 over the heading, whose list follows it as Code's does. */
 .ls-side > .lc-sb-places {
   margin: 8px 0;
 }
@@ -23,32 +23,26 @@
 }
 .ls-side-none {
   margin: 0;
-  padding: 4px 8px 6px;
+  padding: 4px 8px 6px var(--lc-sb-x);
   font-size: var(--lc-t-meta);
   line-height: 1.45;
   color: var(--l-ink-3);
 }
-/* Grouped by kind: each kind's name over its flat list, 12 under the kind before. */
+/* Grouped by kind: each kind's name over its flat list, as a status is in Code's (app.css .lc-sb-bh). */
 .ls-side-kind {
   display: flex;
   flex-direction: column;
 }
-.ls-side-kind + .ls-side-kind {
-  margin-top: 12px;
-}
 .ls-side-kind > .lc-sb-lab {
-  padding-left: 8px;
+  height: 32px;
+  margin-top: 4px;
+  padding-left: var(--lc-sb-x);
+  color: var(--l-ink-3);
 }
-/* A problem's row: how bad it is, in a word where the other rows have their sign; the words keep clear of the longest ("Critical"). */
-.ls-side .lc-sb-row[data-level] > .lc-sb-ln-p {
-  padding-right: 60px;
-}
-.ls-side .lc-sb-row[data-level] > .lc-sb-ln-end {
-  width: auto;
-}
+/* How bad a problem is: the triangle before its words, red for the two worst. */
 .ls-side-lv {
-  font-size: var(--lc-t-meta);
-  line-height: 20px;
+  display: grid;
+  place-items: center;
   color: var(--l-ink-3);
 }
 .ls-side-lv:is([data-sev="critical"], [data-sev="high"]) {

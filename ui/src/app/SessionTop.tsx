@@ -5,6 +5,7 @@
 */
 import type { ReactNode } from "react";
 import type { Thread } from "@contracts";
+import { AllowedHere } from "./Allowed";
 import { useEngine } from "./engine";
 import { I } from "./icons";
 import { Pop, Row, Sep } from "./ui";
@@ -37,17 +38,18 @@ export function RunBy({ thread }: { thread: Thread }) {
 
 /**
   The ··· menu: the session details card and the terminal, each ticked while it is up, then the Reviewer (`reviewer`, Session.tsx),
-  whose word stands at its row's end. What acts on the session itself (rename, pin, move) is the title's own menu.
+  whose word stands at its row's end, and what the session no longer asks about, while there is something (Allowed.tsx). What acts on the session itself (rename, pin, move) is the title's own menu.
 */
-export function SessionMore({ details, below, onBelow, reviewer }: { details: { on: boolean; onToggle: () => void }; below: boolean; onBelow: () => void; reviewer: (close: () => void) => ReactNode }) {
+export function SessionMore({ thread, details, below, onBelow, reviewer }: { thread: Thread; details: { on: boolean; onToggle: () => void }; below: boolean; onBelow: () => void; reviewer: (close: () => void) => ReactNode }) {
   return (
-    <Pop label="More for this session" menu align="end" width={250} triggerClass="lc-sw-b lc-top-more" tip="More" trigger={<I.more size={16} />}>
+    <Pop label="More for this session" menu align="end" triggerClass="lc-sw-b lc-top-more" tip="More" trigger={<I.more size={16} />}>
       {(close) => (
         <>
           <Row title="Session details" icon={<I.list size={14} />} on={details.on} onPick={() => (close(), details.onToggle())} />
           <Row title="Terminal" icon={<I.terminal size={14} />} on={below} onPick={() => (close(), onBelow())} />
           <Sep />
           {reviewer(close)}
+          <AllowedHere thread={thread} close={close} />
         </>
       )}
     </Pop>

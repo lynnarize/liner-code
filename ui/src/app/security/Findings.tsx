@@ -27,7 +27,8 @@ import { I, StateMark } from "../icons";
 import { Chip } from "../system";
 import { PaneCheck, PaneNote } from "../Pane";
 import { useGlide } from "../glide";
-import { MenuFoot, PanelHead, Pop, Row, Sep, SubMenu, Tag, Unfold } from "../ui";
+import { MenuFoot, Pop, Row, Sep, SubMenu, Tag, Unfold } from "../ui";
+import { ProjectRowMark } from "../ProjectMark";
 import { OverCard, OverFacts, type OverFact } from "../PrOver";
 import { FindingPanel, SevChip } from "./FindingPanel";
 import { act, inTab, MOCK, tabFilter, tabOf, useFindings, type ProblemsTab } from "./findings-data";
@@ -177,15 +178,16 @@ function pageFacts(open: SecurityFinding[]): (OverFact & { chips?: ReactNode })[
 }
 
 /** One part of the Filter menu that takes several (where from, how bad, the double-check): a row with what it holds at its end, its choices to the side, staying open while you pick. */
-function Several<T extends string>({ title, icon, value, options, onChange }: { title: string; icon: ReactNode; value: T[]; options: { value: T; label: string }[]; onChange: (v: T[]) => void }) {
+function Several<T extends string>({ title, icon, value, options, onChange }: { title: string; icon: ReactNode; value: T[]; options: { value: T; label: string; mark?: ReactNode }[]; onChange: (v: T[]) => void }) {
   const picked = options.filter((o) => value.includes(o.value));
   return (
     <SubMenu title={title} icon={icon} value={!picked.length ? "Any" : picked.length === 1 ? picked[0].label : `${picked.length} picked`} label={title}>
       {() => (
         <>
           <Row title="Any" on={!picked.length} onPick={() => onChange([])} />
+          <Sep />
           {options.map((o) => (
-            <Row key={o.value} title={o.label} on={value.includes(o.value)} onPick={() => onChange(value.includes(o.value) ? value.filter((v) => v !== o.value) : [...value, o.value])} />
+            <Row key={o.value} title={o.label} icon={o.mark} on={value.includes(o.value)} onPick={() => onChange(value.includes(o.value) ? value.filter((v) => v !== o.value) : [...value, o.value])} />
           ))}
         </>
       )}
@@ -223,7 +225,6 @@ function Import({ source, projectId, projects }: { source: "github" | "sarif"; p
           label={`Import into: ${targetName ?? "Pick a project"}`}
           menu
           align="end"
-          width={220}
           triggerClass="ls-chip l-focus"
           trigger={
             <>
@@ -232,7 +233,7 @@ function Import({ source, projectId, projects }: { source: "github" | "sarif"; p
             </>
           }
         >
-          {(close) => projects.map((p) => <Row key={p.id} title={p.name} on={p.id === targetId} onPick={() => (close(), setLocalProject(p.id))} />)}
+          {(close) => projects.map((p) => <Row key={p.id} title={p.name} icon={<ProjectRowMark id={p.id} name={p.name} />} on={p.id === targetId} onPick={() => (close(), setLocalProject(p.id))} />)}
         </Pop>
       )}
       {source === "github" ? (
@@ -470,7 +471,6 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
                 label={`Project: ${picked?.name ?? "All projects"}. Pick another`}
                 menu
                 align="start"
-                width={240}
                 triggerClass="lf-proj l-focus"
                 trigger={
                   <>
@@ -483,8 +483,9 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
                 {(close) => (
                   <>
                     <Row title="All projects" on={!scope.projectId} onPick={() => (close(), setSecurityScope({ projectId: undefined }))} />
+                    {projects.length > 0 && <Sep />}
                     {projects.map((p) => (
-                      <Row key={p.id} title={p.name} on={p.id === scope.projectId} onPick={() => (close(), setSecurityScope({ projectId: p.id }))} />
+                      <Row key={p.id} title={p.name} icon={<ProjectRowMark id={p.id} name={p.name} />} on={p.id === scope.projectId} onPick={() => (close(), setSecurityScope({ projectId: p.id }))} />
                     ))}
                   </>
                 )}
@@ -548,7 +549,6 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
                   label={filters ? `Filter: ${filters} on` : "Filter"}
                   menu
                   align="end"
-                  width={260}
                   triggerClass="lc-btn lf-filter l-focus"
                   triggerAttrs={{ "data-kind": "plain", "data-size": "sm", "data-on": filters ? "" : undefined }}
                   trigger={
@@ -561,9 +561,8 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
                 >
                   {(close) => (
                     <>
-                      <PanelHead>Show only</PanelHead>
                       <Several title="Where from" icon={<I.inbox size={14} />} value={sources} options={SOURCES.map((s) => ({ value: s, label: SOURCE_LABEL[s] }))} onChange={setSources} />
-                      <Several title="How bad" icon={<I.alert size={14} />} value={sevs} options={SEVERITIES.map((s) => ({ value: s, label: SEVERITY_LABEL[s] }))} onChange={setSevs} />
+                      <Several title="How bad" icon={<I.alert size={14} />} value={sevs} options={SEVERITIES.map((s) => ({ value: s, label: SEVERITY_LABEL[s], mark: <SevSquare severity={s} /> }))} onChange={setSevs} />
                       <Several title="Double-check" icon={<I.settle size={14} />} value={looks} options={LOOKS} onChange={setLooks} />
                       <Sep />
                       <SubMenu title="Order" icon={<I.sort size={14} />} value={ORDERS.find((x) => x.value === order)!.label} label="Order">
@@ -614,10 +613,9 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
                 <span className="lc-sb-bulk-n">{pickedShown} picked</span>
                 <span className="lc-grow" />
                 {tab === "open" || tab === "fixing" ? (
-                  <Pop label="Mark the picked problems not a problem, and say why" menu align="end" width={240} triggerClass="lc-btn l-focus" triggerAttrs={{ "data-kind": "ink", "data-size": "sm" }} disabled={bulkBusy} trigger="Not a problem">
+                  <Pop label="Mark the picked problems not a problem, and say why" menu align="end" triggerClass="lc-btn l-focus" triggerAttrs={{ "data-kind": "ink", "data-size": "sm" }} disabled={bulkBusy} trigger="Not a problem">
                     {(close) => (
                       <>
-                        <PanelHead>Why they aren't problems</PanelHead>
                         {(Object.keys(DISMISS_LABEL) as DismissReason[]).map((reason) => (
                           <Row
                             key={reason}
@@ -628,6 +626,7 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
                             }}
                           />
                         ))}
+                        <MenuFoot>The next scan won't raise them again</MenuFoot>
                       </>
                     )}
                   </Pop>

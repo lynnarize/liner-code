@@ -28,7 +28,6 @@ test("Nothing in the Plan card moves: the step in work is the still ring, never 
   const card = [...crew.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /\.lc-(?:ccard|cards)\b/.test(m[1]) && !/:hover|lc-ccard-(?:rb|more|act|name|chev)/.test(m[1]));
   assert.ok(card.length > 5, "the plan card's rules are gone");
   for (const m of card) assert.doesNotMatch(m[2], /animation|transition/, `${m[1].trim()} moves`);
-  assert.doesNotMatch(sheet("halftone.css"), /animation|transition/, "the halftone moves");
 });
 
 test("The Plan card is one of the chat's cards: the card fill, a 0.5px edge at the box's 20 corner, a head of 38 and rows of 32 under a hairline that starts at the words", () => {

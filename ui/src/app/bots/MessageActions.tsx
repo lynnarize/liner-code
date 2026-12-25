@@ -12,6 +12,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { cx } from "@liner/lib/hooks";
 import { toast } from "@liner/components/toast/toast";
 import { REACTIONS_FIRST, REACTIONS_MORE, reactionName, type ReplyTo } from "@contracts";
+import { byKeys } from "../bridge";
 import { rpc } from "../engine";
 import { I } from "../icons";
 import type { Box } from "../menu-place";
@@ -97,7 +98,7 @@ export function MessageActions({ threadId, name, writes, onReply, items, childre
   return (
     <ActsHere.Provider value={acts}>
       <OpenNow.Provider value={now}>{children}</OpenNow.Provider>
-      <ContextMenu at={open?.at ?? null} label={open?.kind === "react" ? "React" : "Message actions"} width={open?.kind === "more" || !writes ? 180 : 268} onClose={close}>
+      <ContextMenu at={open?.at ?? null} label={open?.kind === "react" ? "React" : "Message actions"} onClose={close}>
         {() =>
           it &&
           open && (
@@ -108,7 +109,12 @@ export function MessageActions({ threadId, name, writes, onReply, items, childre
                 <>
                   {writes && <Row title="Reply" icon={<I.reply size={14} />} onPick={() => pick(() => reply(it))} />}
                   <Row title="Copy" icon={<I.copy size={14} />} onPick={() => pick(() => void copyText(open.words).then((ok) => ok && saidCopied()))} />
-                  {writes && it.kind === "question" && it.state === "asking" && <Row title="Skip" icon={<I.skip size={14} />} onPick={() => pick(() => void rpc("question.answer", { threadId, itemId: it.id }).catch(fail))} />}
+                  {writes && it.kind === "question" && it.state === "asking" && (
+                    <>
+                      <Sep />
+                      <Row title="Skip" icon={<I.skip size={16} />} onPick={() => pick(() => void rpc("question.answer", { threadId, itemId: it.id }).catch(fail))} />
+                    </>
+                  )}
                 </>
               )}
             </>
@@ -233,8 +239,6 @@ function Placed({ acts, it, className, words, children, ...rest }: { acts: Acts;
   );
 }
 
-/** Whether the keyboard moved the focus last, not a press (bridge.ts ringsForKeys). */
-const byKeys = () => !document.documentElement.hasAttribute("data-pointer");
 /** What the message says, in its row: the last part that isn't its buttons or its pills. A quote or a file over the words is above it. */
 const saidIn = (row: HTMLElement) => [...row.children].filter((x): x is HTMLElement => !x.matches(".lc-ma, .lc-rx")).at(-1) ?? row;
 

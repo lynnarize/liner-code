@@ -1,7 +1,7 @@
 /*
-  The sidekick's chooser (2026-12-12): the Sidekick line in the model picker's Fusion foot opens a second pop-up beside
-  the first, the whole picker the lead is picked from, rather than a short list of what's ready in the list's place. Read
-  from the source as written, since a component needs a page to run. Run with `node --test engine/test/sidekick-pop.test.ts`.
+  Who helps (2026-12-25): the Sidekick row in the model card turns the card into the whole picker the lead is picked from, every tool
+  again with the lead grey in it, at the card's one size and not in a second pop-up beside it. Read from the source as written, since
+  a component needs a page to run. Run with `node --test engine/test/sidekick-pop.test.ts`.
 */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -15,30 +15,27 @@ const body = (text: string, head: string) => {
   return text.slice(at, text.indexOf("\n}\n", at));
 };
 
-test("The Sidekick line opens the whole model picker in a pop-up of its own, not a short list of what's ready", () => {
+test("The Sidekick row turns the card into the whole model picker, not a short list of what's ready", () => {
   const panel = body(code("Composer.tsx"), "function WhoPanel(");
   assert.doesNotMatch(panel, /Find a sidekick|from what's ready|fewSide|pickSidekick/, "the short list of what's ready is still there");
-  const chooser = panel.slice(panel.indexOf("const sideChooser = "), panel.indexOf("const pairBlock ="));
-  assert.ok(chooser.length > 0, "the sidekick has no chooser of its own");
-  assert.match(chooser, /<Pop\s[^>]*\bover\b/, "the chooser isn't a pop-up stacked over the picker");
-  assert.match(chooser, /side="right"/, "the chooser doesn't open beside the picker");
-  assert.match(chooser, /within=\{\(\) => leadRow\.current\?\.closest<HTMLElement>\("\.lc-pop-panel"\)/, "the chooser isn't placed past the picker's own card");
+  assert.match(panel, /title="Sidekick" value=\{label\(side\)\} opens data-view="side" [^\n]*aria-label=\{`Sidekick: \$\{label\(side\)\}\. Change it`\} onClick=\{\(\) => setOpen\("side"\)\}/);
+  const helps = panel.slice(panel.indexOf('if (own && open === "side" && side)'), panel.indexOf('key="who"'));
   // The same picker the lead is picked from, over every tool but the Demo, as the lead's is.
-  assert.match(chooser, /<ModelPicker\s+value=\{side\}\s+only=\{notDemo\}\s+side="foot"/, "the chooser isn't the lead's picker");
-  assert.match(panel, /<ModelPicker\s+value=\{oneValue\}[\s\S]*?only=\{notDemo\}/, "the lead's picker offers other tools than the chooser");
-  assert.match(chooser, /triggerAttrs=\{\{ "data-rove": true/, "the Sidekick line isn't reached by the foot's arrow keys");
-  assert.match(chooser, /label=\{`Sidekick: \$\{label\(side\)\}\. Change it`\}/, "the Sidekick line has no name for a screen reader");
+  assert.match(helps, /<ModelPicker\s+key="side"\s+box=\{card\}\s+value=\{side\}\s+only=\{notDemo\}\s+side="foot"/, "who helps isn't the lead's picker");
+  assert.match(helps, /back=\{\{ title: "Who helps", onBack: shutSide \}\}/, "there is no way back to the pair");
+  assert.match(panel, /key="who"[\s\S]*?only=\{notDemo\}/, "the lead's picker offers other tools than who helps");
+  assert.match(body(code("Models.tsx"), "export function ModelPicker("), /else if \(back\) \(e\.preventDefault\(\), back\.onBack\(\)\);/, "Escape shuts the card instead of going back to the pair");
 });
 
-test("In the sidekick's chooser the lead's model stays listed in grey as Lead, and a pick sets the sidekick and closes only that pop-up", () => {
+test("In Who helps the lead's model stays listed in grey as Lead, and a pick sets the sidekick and comes back to the pair with the card open", () => {
   const panel = body(code("Composer.tsx"), "function WhoPanel(");
-  const chooser = panel.slice(panel.indexOf("const sideChooser = "), panel.indexOf("const pairBlock ="));
-  assert.match(chooser, /refuse=\{\(ref\) => \(ref === leadModel \? "Lead" : undefined\)\}/, "the lead's model can be picked as its sidekick");
-  assert.match(chooser, /onPick=\{\(ref, how\) => pickSends\(how\) && pickSide\(ref, done\)\}/, "a pick doesn't go through pickSide with the pop-up's close");
+  const helps = panel.slice(panel.indexOf('if (own && open === "side" && side)'), panel.indexOf('key="who"'));
+  assert.match(helps, /refuse=\{\(ref\) => \(ref === leadModel \? "Lead" : undefined\)\}/, "the lead's model can be picked as its sidekick");
+  assert.match(helps, /onPick=\{\(ref, how\) => pickSends\(how\) && pickSide\(ref\)\}/, "a pick doesn't go through pickSide");
   const pick = panel.slice(panel.indexOf("const pickSide = "), panel.indexOf("const leadRuns ="));
   assert.match(pick, /if \(ref === leadModel\) return toast\("The lead and its sidekick are two different models"/, "a key's pick of the lead's model isn't refused with the toast");
-  assert.match(pick, /onSettings\([^\n]*sidekick: ref[^\n]*\);\s*done\(\);/, "a pick doesn't set the sidekick and close the pop-up");
-  assert.doesNotMatch(pick, /close\(\)/, "a pick of the sidekick closes the model picker too");
+  assert.match(pick, /onSettings\([^\n]*sidekick: ref[^\n]*\);\s*shutSide\(\);/, "a pick doesn't set the sidekick and come back to the pair");
+  assert.doesNotMatch(pick, /\bclose\(\)/, "a pick of the sidekick closes the card");
 });
 
 test("A pop opened inside another counts as that one's own, and one stacked over it is the only one a press outside closes", () => {

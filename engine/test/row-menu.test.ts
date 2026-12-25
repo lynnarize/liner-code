@@ -27,9 +27,9 @@ test("Stop it in a row's menu shows when the message box's stop does, and stops 
 });
 
 test("Mark unread marks a read session unread, and a session marked so offers Mark read", () => {
-  assert.deepEqual(unreadRow({}), { title: "Mark unread", unread: true });
-  assert.deepEqual(unreadRow({ unread: false }), { title: "Mark unread", unread: true });
-  assert.deepEqual(unreadRow({ unread: true }), { title: "Mark read", unread: false });
+  assert.deepEqual(unreadRow({}), { title: "Mark as unread", unread: true });
+  assert.deepEqual(unreadRow({ unread: false }), { title: "Mark as unread", unread: true });
+  assert.deepEqual(unreadRow({ unread: true }), { title: "Mark as read", unread: false });
   // The sidebar's act sends it, with Undo in its toast as the other row actions have.
   const side = app("Sidebar.tsx");
   assert.match(side, /what === "unread" \? \{ unread: unreadRow\(t\)\.unread \}/, "Mark unread doesn't set the thread's unread");

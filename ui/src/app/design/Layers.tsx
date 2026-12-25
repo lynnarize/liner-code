@@ -278,7 +278,7 @@ function FrameMore({ f, onRename }: { f: DesignFrame; onRename: () => void }) {
   return (
     // Its presses are the menu's, not the row's (which picks the frame).
     <span className="ld-ly-acts" onClick={(e) => e.stopPropagation()}>
-      <Pop label={`${f.name}: what to do with it`} menu align="end" width={230} triggerClass="lc-sb-a l-focus" triggerAttrs={{ title: old ? OLD_SHOWN : "Rename, duplicate, export or delete" }} trigger={<I.more size={16} />}>
+      <Pop label={`${f.name}: what to do with it`} menu align="end" triggerClass="lc-sb-a l-focus" triggerAttrs={{ title: old ? OLD_SHOWN : "Rename, duplicate, export or delete" }} trigger={<I.more size={16} />}>
         {(close) => (
           <div title={old ? OLD_SHOWN : undefined}>
             <Row title="Rename" icon={<I.edit size={16} />} disabled={old} onPick={() => (close(), onRename())} />
@@ -335,7 +335,6 @@ export function PageChip() {
       menu
       side="top"
       align="start"
-      width={240}
       triggerClass="ld-corner-b ld-page-b l-focus"
       triggerAttrs={{ title: "Pages" }}
       trigger={
@@ -350,7 +349,7 @@ export function PageChip() {
       {(close) => (
         <>
           {file.pages.map((p) => (
-            <Row key={p.id} title={p.name} icon={<I.file size={16} />} end={count(p.id) || undefined} on={p.id === here?.id} keepIcon onPick={() => (close(), design.setPage(p.id))} />
+            <Row key={p.id} title={p.name} end={count(p.id) || undefined} on={p.id === here?.id} onPick={() => (close(), design.setPage(p.id))} />
           ))}
           <Sep />
           <Row title="Add a page" icon={<I.plus size={16} />} disabled={old} onPick={() => (close(), design.addPage(`Page ${file.pages.length + 1}`))} />

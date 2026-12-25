@@ -157,10 +157,17 @@ test("The Files tree draws a folder with nothing in it as a folder", () => {
   assert.match(tree, /\{isDir \? FOLDER : FILE\}/, "an empty folder wears a file's icon");
 });
 
-test("The permission levels move by the arrow keys, Home and End, as a radio group's do", () => {
+test("The permission levels move by the arrow keys, Home and End, as every menu's rows do", () => {
   const rows = span(code("Composer.tsx"), "export function PermissionRows(", "\n}\n");
-  assert.match(rows, /e\.key === "ArrowDown" \|\| e\.key === "ArrowUp" \|\| e\.key === "Home" \|\| e\.key === "End"/);
-  assert.match(rows, /querySelectorAll<HTMLElement>\("\[role='radio'\]:not\(:disabled\)"\)/, "the keys reach a level that is off");
+  // They are menu rows since 2026-12-25, in a pop-up that is a menu both in the message box and in the New agent dialog: its keys walk them, past a level that is off.
+  assert.match(rows, /<Row /);
+  assert.doesNotMatch(rows, /role="radio"/);
+  for (const file of ["Composer.tsx", "AgentDialog.tsx"]) {
+    const s = code(file);
+    const at = s.indexOf("<PermissionRows");
+    assert.match(s.slice(s.lastIndexOf("<Pop", at), at), /\bmenu\b/, `${file}'s levels are in no menu`);
+  }
+  assert.match(code("ui.tsx"), /querySelectorAll<HTMLElement>\("\[role\^='menuitem'\]:not\(:disabled\)"\)/, "the keys reach a level that is off");
 });
 
 test("Reading the branches for a new worktree says when it failed, and Try again forgets the failed read", () => {
@@ -241,17 +248,17 @@ test("The hover note floats on the app's own float fill and edge", () => {
 });
 
 test("An add-on's versions say their date once, at the row's end", () => {
-  for (const f of ["Addon.tsx", "settings/Addons.tsx"]) {
-    const s = code(f);
-    assert.match(s, /note=\{v === a\.version \? "In use" : undefined\} end=\{a\.dates\?\.\[v\] \? dayOf\(a\.dates\[v\]\) : undefined\}/, `${f} says the date in the note and at the end`);
-  }
+  assert.match(code("Addon.tsx"), /note=\{v === a\.version \? "In use" : undefined\} end=\{a\.dates\?\.\[v\] \? dayOf\(a\.dates\[v\]\) : undefined\}/, "Addon.tsx says the date in the note and at the end");
+  // In Settings a version is a choice, ticked where it is in use.
+  assert.match(code("settings/Addons.tsx"), /label: `v\$\{v\}`, end: a\.dates\?\.\[v\] \? dayOf\(a\.dates\[v\]\) : undefined \}/);
 });
 
 test("The key, voucher, budget and MEMORY.md forms each have a Cancel beside their action", () => {
   const tools = code("settings/AgentTools.tsx");
-  assert.match(tools, /onClick=\{\(\) => setKeyFor\(null\)\}>\s*Cancel/, "the key's form has no Cancel");
-  // Its main action is the action colour since board 5 retired the inverted ink button.
-  assert.match(tools, /onClick=\{\(\) => setOpen\(false\)\}>\s*Cancel\s*<\/button>\s*<button type="button" className="lc-btn" data-kind="accent"[^\n]*\n\s*Redeem/, "the voucher's form has no Cancel");
+  // The key's and the voucher's are one part (Typed), whose main action is the action colour.
+  assert.match(tools, /<SmallButton disabled=\{busy\} onClick=\{onCancel\}>\s*Cancel\s*<\/SmallButton>\s*<SmallButton main [^\n]*>\s*\{action\}/, "they have no Cancel");
+  assert.match(tools, /action="Save" onSave=\{\(key\) => void saveKey\(id, key\)\} onCancel=\{\(\) => setKeyFor\(null\)\}/);
+  assert.match(tools, /action="Redeem" onSave=\{\(c\) => void redeem\(c\)\} onCancel=\{\(\) => setOpen\(false\)\}/);
   assert.match(code("Usage.tsx"), /onClick=\{\(\) => onEdit\(false\)\}>\s*Cancel\s*<\/button>\s*<button type="submit"[^>]*>\s*Set it/, "the budget's form has no Cancel");
   assert.match(code("settings/Projects.tsx"), /onClick=\{\(\) => \(setMemDraft\(memFile\?\.text \?\? ""\), setMemOpen\(false\)\)\}>\s*Cancel/, "MEMORY.md's editor has no Cancel");
 });
@@ -275,9 +282,9 @@ test("An add-on's story is an article named by its title, and claims no modal it
 
 test("The scripts menu says it is reading package.json before it says there are none", () => {
   const menu = span(code("Session.tsx"), "function ScriptsMenu(", "\n}\n");
-  assert.match(menu, /scripts\.length === 0 && npm === null && <p className="l-shimmer lc-pop-note">/);
+  assert.match(menu, /scripts\.length === 0 && npm === null && <MenuNone busy>/);
   // And only with none to add from it either (the polish build's panel pass, PANEL-34).
-  assert.match(menu, /scripts\.length === 0 && npm !== null && fresh\.length === 0 && <p className="lc-quiet lc-pop-note">No scripts yet/, "No scripts yet shows while package.json is read");
+  assert.match(menu, /scripts\.length === 0 && npm !== null && fresh\.length === 0 && <MenuNone>No scripts yet/, "No scripts yet shows while package.json is read");
 });
 
 test("whileBusy runs one thing at a time and is free again after one that went through and after one that failed", async () => {

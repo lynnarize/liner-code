@@ -14,7 +14,7 @@ import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "./engine";
 import { I, StateMark } from "./icons";
 import type { Outgoing, RunSettings } from "./Composer";
-import { DraftMemory, sayWait } from "./precheck-state";
+import { DraftMemory, likeSession, sayWait } from "./precheck-state";
 import { afterStart } from "./arrive";
 import "./precheck.css";
 
@@ -157,12 +157,12 @@ export function usePrecheck(env: Env) {
     throw e;
   };
 
-  /** "Start a new session": one like this one (its tool, model, effort, access, mode), with the draft as its first message. */
+  /** "Start a new session": one like this one (its tool, model, effort, Fast, access, mode), with the draft as its first message. */
   const elsewhere = async (m: Outgoing) => {
     if (!thread) return;
     let t: Thread;
     try {
-      t = await rpc("thread.create", { projectId: project.id, agent: thread.agent, sidekick: thread.sidekick, model: thread.model, effort: thread.effort, access: thread.access, review: thread.review, mode: thread.mode, ...(thread.sidekick && thread.tuning ? { tuning: thread.tuning } : {}), worktree: Boolean(worktrees && project.git) });
+      t = await rpc("thread.create", { projectId: project.id, ...likeSession(thread), worktree: Boolean(worktrees && project.git) });
       await rpc("thread.send", { id: t.id, text: m.text, files: m.files });
     } catch (e) {
       return told(e);
@@ -175,7 +175,7 @@ export function usePrecheck(env: Env) {
   const split = async (text: string) => {
     let r: { made: Thread[]; left: string[]; why?: string };
     try {
-      r = await rpc("precheck.split", { projectId: project.id, threadId: variant === "session" ? thread?.id : undefined, text, agent: settings.agent, sidekick: settings.sidekick, model: settings.model, effort: settings.effort, access: settings.access, mode: env.mode ?? thread?.mode, ...(settings.sidekick && settings.tuning ? { tuning: settings.tuning } : {}), review: settings.review });
+      r = await rpc("precheck.split", { projectId: project.id, threadId: variant === "session" ? thread?.id : undefined, text, agent: settings.agent, sidekick: settings.sidekick, model: settings.model, effort: settings.effort, effortAlone: settings.effortAlone, fast: settings.fast, access: settings.access, mode: env.mode ?? thread?.mode, ...(settings.sidekick && settings.tuning ? { tuning: settings.tuning } : {}), review: settings.review });
     } catch (e) {
       return told(e);
     }

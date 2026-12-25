@@ -1,6 +1,7 @@
 /*
-  The Bots list beside the rail (Sidebar.tsx BotsPane), under the New bot card: your pinned bots as big faces with their names, the
-  main one wearing a star; then your own folders, each a small grey name over its bots; then No folder; and those you hid, folded
+  The Bots list beside the rail (Sidebar.tsx BotsPane), under New bot: your pinned bots as big faces with their names, the
+  main one wearing a star; then your own folders, each drawn as a project's folder is in Sessions, its icon and name in a colour of
+  its own on the same two columns; then No folder; and those you hid, folded
   at the end (list-rules.ts botList has the order, and every bot is in it once). A row is 54 high: a face of 36, its name, and the
   line under it from words.ts botLine, in amber while it asks you something or its plan needs you, which its face wears a dot for; a blue dot at its end when it wrote and you haven't
   looked. The open bot stands on the plate the open session has.
@@ -17,7 +18,7 @@
   With no bot the list shows your main bot asleep and what it waits for (first-run.ts firstRunRow).
   Group chats follow while they are switched on (contracts GROUPS_ON), one row each. Styles: bot-list.css (class prefix lc-bl-).
 */
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type MutableRefObject, type PointerEvent } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type MutableRefObject, type PointerEvent } from "react";
 import type { Bot, BotFace as Face, BotFolder, BotGroup, BotTask, Thread } from "@contracts";
 import { BOT_FOLDER_NAME_MAX } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
@@ -28,6 +29,9 @@ import { wordRead, wordWrite } from "../kept.ts";
 import { markUnread } from "../row-menu";
 import { makeGlider, type Glider } from "../glide";
 import { ContextMenu, copyText, Row, saidCopied, Sep, SubMenu, Tag } from "../ui";
+import { NO_PROJECT_TINT, projectTint } from "../project-tint";
+import { useProjectLook } from "../ProjectMark";
+import { ProjectTile } from "../SideCards";
 import { listArrows } from "../SideList";
 import { DeleteBot } from "./DeleteBot";
 import { BotFace, GroupFaces, helperMark } from "./Face";
@@ -274,7 +278,7 @@ export function BotList({ current, onBot, onFirst, firstOn, now }: { current?: s
           {!p.folded && p.bots.map((b) => <BotRow key={b.id} {...viewOf(b)} held={menu?.id === b.id} ctl={ctl} />)}
         </div>
       ))}
-      <ContextMenu at={menu} label={at ? `What to do with ${at.name}` : `The folder ${atFolder?.name ?? ""}`} onClose={() => setMenu(null)} width={214}>
+      <ContextMenu at={menu} label={at ? `What to do with ${at.name}` : `The folder ${atFolder?.name ?? ""}`} onClose={() => setMenu(null)}>
         {(close) => (
           <div className="lc-bl-menu" onKeyDown={letters}>
             {/* One made on a server is that server's: this Mac has no record of it to pin, sort or hide. */}
@@ -328,7 +332,7 @@ function BotMenuRows({ bot, chat, folders, windows, close, keep, onNewFolder, on
   return (
     <>
       <Row title={m.pin} icon={<I.pin size={16} />} onPick={act(() => (m.pin === "Unpin" ? rpc("thread.update", { id: bot.threadId, pinned: false }) : show(bot.id).then(() => rpc("thread.update", { id: bot.threadId, pinned: true }))))} />
-      <SubMenu title="Move to" icon={<I.folder size={16} />} label={`Move ${bot.name} to`} width={184}>
+      <SubMenu title="Move to" icon={<I.folder size={16} />} label={`Move ${bot.name} to`}>
         {() => (
           <>
             {folders.map((f) => (
@@ -351,25 +355,44 @@ function BotMenuRows({ bot, chat, folders, windows, close, keep, onNewFolder, on
   );
 }
 
-/** A part's name: a press folds it, and in amber at its end, folded, that a bot in it asks you something. A folder of yours is renamed in its place. */
+/** What stands before a part's name, as Look has it for projects: its folder, open or shut, or its initials; an eye crossed out for the bots you hid; with None the column stays empty. */
+function PartMark({ part }: { part: Pick<ListPart, "id" | "name" | "own" | "folded"> }) {
+  const none = useProjectLook() === "none";
+  if (none) return <i className="lc-pmark" aria-hidden />;
+  if (part.id === HIDDEN) return <I.eyeOff size={16} className="lc-bl-hi" />;
+  return <ProjectTile id={part.own ? part.id : undefined} name={part.name} open={!part.folded} />;
+}
+
+/** A part's name: a press folds it, and at its end, folded, a dot when a bot in it asks you something or wrote, then the small arrow a project's folder has. A folder of yours is renamed in its place. */
 function PartName({ part, naming, onNamed, held, ctl }: { part: ListPart; naming: boolean; /** The typed name, or null to leave it as it was. */ onNamed: (name: string | null) => void; held: boolean; ctl: CtlRef }) {
   const m = useRowMenu(ctl, "folder", part.id);
-  if (naming) return <FolderName name={part.name} onDone={onNamed} />;
+  if (naming)
+    return (
+      <div className="lc-bl-naming">
+        <PartMark part={part} />
+        <FolderName name={part.name} onDone={onNamed} />
+      </div>
+    );
+  // Hidden is no folder: it has no colour of its own.
+  const tint = part.own ? projectTint(part.id) : part.id === HIDDEN ? undefined : NO_PROJECT_TINT;
   return (
     <button
       type="button"
       className="lc-bl-h lc-sb-stop l-focus"
       data-folder={part.id}
       data-held={held || undefined}
+      data-tint={tint ? "" : undefined}
+      style={tint ? ({ "--lc-tile": tint } as CSSProperties) : undefined}
       aria-expanded={!part.folded}
       aria-label={`${part.name}, ${part.bots.length} ${part.bots.length === 1 ? "bot" : "bots"}${part.asks ? ", one of them asks you" : part.wrote ? ", one of them wrote" : ""}`}
       aria-haspopup={part.own ? "menu" : undefined}
       {...(part.own ? m.on : { onKeyDown: listArrows })}
       onClick={() => !m.spent() && ctl.current.fold(part.id)}
     >
-      <span>{part.name}</span>
-      <I.chevR size={12} />
+      <PartMark part={part} />
+      <span className="lc-bl-hn">{part.name}</span>
       {part.asks ? <i className="lc-bl-dot" aria-hidden /> : part.wrote && <i className="lc-bl-new" aria-hidden />}
+      {part.folded && <I.chevR size={12} className="lc-bl-hc" />}
     </button>
   );
 }

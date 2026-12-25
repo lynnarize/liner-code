@@ -72,12 +72,13 @@ test("The corner tokens are 8 for a row and a field, 12 for a card and 16 for th
   assert.ok(has(css, ".lc-input", "border-radius", "var(--lc-r-field)"), "a field is not at the field corner");
 });
 
-test("Every rule in the shared sheet is 0.5px: no 1px line is drawn in the hair or line colours, and a menu's rule is half a pixel", () => {
+test("Every rule in the shared sheet is 0.5px: no 1px line is drawn in the hair or line colours, and a menu's rule is one hair, in from its edges", () => {
   const css = sheet("app.css");
-  const thick = css.match(/(?<![0-9.])1px (solid )?var\(--(lc-hair|l-line|l-line-2|lc-line|lc-line2)\)/g) ?? [];
+  // A Select's box, and the New agent dialog's two pickers drawn as one, are drawn as board PopBox has them, one whole pixel over a small shadow (2026-12-25): an edge, not a rule.
+  const thick = css.replace(/\.lc-(sel|ad-dd)\b[^{}]*\{[^{}]*\}/g, "").match(/(?<![0-9.])1px (solid )?var\(--(lc-hair|l-line|l-line-2|lc-line|lc-line2)\)/g) ?? [];
   assert.deepEqual(thick, [], "a 1px rule is left in app.css");
-  assert.ok(has(css, ".lc-sep", "height", "0.5px"), "a menu's separator is not 0.5px");
-  assert.ok(has(css, ".lc-pop-foot", "border-top", "0.5px solid var(--lc-line2)"), "a menu's foot line is not under a 0.5px rule");
+  // A menu's rule is a filled bar, drawn 1px in the hair colour since every pop-up took one shape (2026-12-25): it stands in from both edges, where half a pixel was lost.
+  assert.ok(has(css, ".lc-sep", "height", "1px") && has(css, ".lc-sep", "background", "var(--lc-hair)") && has(css, ".lc-sep", "margin", "6px 8px"), "a menu's separator is not one hair, 8 in");
   assert.ok(blocks(css, ":root").some((b) => value(b, "--lc-card-ring") === "0 0 0 0.5px var(--lc-line2)"), "a card's edge is not 0.5px");
 });
 
@@ -148,7 +149,6 @@ test("No stylesheet of the app fetches a font or anything else from the network,
   const main = src("main.tsx");
   const fonts = [...main.matchAll(/import "(@fontsource[^"]+)"/g)].map((m) => m[1].split("/").slice(0, 2).join("/"));
   assert.deepEqual([...new Set(fonts)].sort(), ["@fontsource-variable/inter", "@fontsource-variable/instrument-sans", "@fontsource/geist-mono"].sort(), "a font other than Inter, Instrument Sans and Geist Mono is loaded");
-  assert.ok(main.indexOf('import "./app/halftone.css"') > main.indexOf('import "./app/app.css"'), "the dots' sheet is not loaded after the app's");
 });
 
 test("The shell has no backdrop blur: the window, the sidebar, the sheet and every menu are solid", () => {
@@ -158,19 +158,21 @@ test("The shell has no backdrop blur: the window, the sidebar, the sheet and eve
   }
   assert.ok(has(css, ".l-pop.lc-pop-panel", "backdrop-filter", "none"), "a menu does not say it has no blur, so Liner's glass could come back");
   for (const t of ["--l-backdrop", "--l-frame-backdrop"]) assert.ok(blocks(css, ":root").some((b) => value(b, t) === "none"), `${t} is not off`);
-  assert.doesNotMatch(sheet("halftone.css"), /backdrop-filter|filter:\s*blur/, "the dots blur");
   assert.match(src("app/look.ts"), /composer: "solid"/, "the message box is glass by default");
 });
 
-test("The dots are in one sheet of their own and only measure: the fill of a track and the bar of dots, no card halftone and no dither", () => {
-  const css = sheet("halftone.css");
-  for (const sel of [".lc-ht", ".lc-ht-prog", ".lc-dotbar"]) assert.ok(blocks(css, sel).length, `${sel} is missing`);
-  // Round dots on a 4px grid, in the action colour unless the working yellow says otherwise.
-  assert.ok(has(css, ".lc-ht", "--lc-ht-c", "var(--lc-act)"));
-  assert.ok(has(css, ".lc-ht", "--lc-ht-s", "4px"));
-  assert.ok(blocks(css, ".lc-ht").some((b) => /radial-gradient\(circle/.test(b)), "the fill's dots are not round");
-  // The owner, 2026-12-04: no card carries dots behind its head, and the Effort track is solid.
-  assert.doesNotMatch(css, /\.lc-ht-(corner|soft|faint|big|blue|ok|warn|bad)\b|\.lc-dither/, "a card's halftone or the dither is back");
+test("No bar of the app is filled with dots: what is still running is one plain fill in the working yellow, which breathes and stands still when less motion is asked for", () => {
+  // The owner, 2026-12-12: the dots go across the whole app. The last of them were a running lane's, a running scan's and the worst part of a split (2026-12-25).
+  const root = new URL("../../ui/src/app/", import.meta.url);
+  const files = (readdirSync(root, { recursive: true }) as string[]).filter((f) => /\.(tsx|css)$/.test(f));
+  for (const f of files) assert.doesNotMatch(readFileSync(new URL(f, root), "utf8"), /\blc-(ht|dotbar|dither)\b/, `${f} fills something with dots again`);
+  const css = sheet("app.css");
+  const live = blocks(css, ".lc-live");
+  assert.equal(value(live[0] ?? "", "background"), "var(--lc-progress)");
+  assert.match(live[0], /transition: width 600ms var\(--lc-ease-even\);\s*animation: lc-live 2\.6s ease-in-out infinite alternate;/);
+  assert.match(css, /@keyframes lc-live \{\s*to \{\s*opacity: 0\.6;\s*\}\s*\}/, "the fill does more than breathe");
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.lc-live \{\s*transition: none;\s*animation: none;/);
+  for (const [file, fill] of [["Crew.tsx", /lc-cr-bar lc-live/], ["security/Overview.tsx", /lo-run-fill lc-live/]] as const) assert.match(src(`app/${file}`), fill, `${file} has a live fill of its own`);
   assert.doesNotMatch(src("app/Models.tsx"), /lc-dither|DITHER/, "the Effort fill is dotted again");
 });
 

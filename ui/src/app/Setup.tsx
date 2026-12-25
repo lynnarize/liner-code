@@ -277,7 +277,7 @@ export function Setup({ cover, leaving, onDone, onGone }: { /** Whether it opens
         <span className="l-sr-only" role="status">
           {covered ? "" : said}
         </span>
-        <Select name="Language" className="lc-wel-lang" options={LANGUAGES.map((l) => ({ value: l.id, label: l.name }))} value={language} onValueChange={(v) => !busy && void chooseLanguage(v as Language, { at: "setup", step, start, ...ticks.current }).catch((e: unknown) => toast.error(e instanceof Error ? e.message : String(e)))} />
+        <Select name="Language" className="lc-wel-lang" align="end" options={LANGUAGES.map((l) => ({ value: l.id, label: l.name }))} value={language} onValueChange={(v) => !busy && void chooseLanguage(v as Language, { at: "setup", step, start, ...ticks.current }).catch((e: unknown) => toast.error(e instanceof Error ? e.message : String(e)))} />
       </main>
       {/* The window's top stays a place to drag it by; over the cover, only the corner its buttons are in, so a press anywhere else goes straight in. */}
       {!covered && <div className="lc-wel-drag" data-drag />}

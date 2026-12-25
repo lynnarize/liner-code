@@ -72,7 +72,7 @@ export function AppsGroup({ bot }: { bot: Bot }) {
                 </span>
                 <span className="lc-bs-tx">
                   <span className="lc-bs-nm">{waits}</span>
-                  <span className="lc-bs-ln">Waiting for you to finish in your browser</span>
+                  <span className="lc-bs-ln">Waiting for you to finish the sign-in</span>
                 </span>
                 <I.chevR size={12} className="lc-bs-go" />
               </button>

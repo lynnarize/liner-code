@@ -11,6 +11,9 @@
  "@desktop/src/edit-menu.ts": {
   "Edit": "Edit"
  },
+ "@ui/src/app/Composer.tsx": {
+  "How it works": "Cara kerja"
+ },
  "@ui/src/app/Crew.tsx": {
   "Changed": "Mengubah",
   "for {0}": "selama {0}"
@@ -101,6 +104,7 @@
  "Form": "Formulir",
  "Full access": "Akses penuh",
  "Give it a name, like STRIPE_TEST_KEY.": "Beri nama, misalnya STRIPE_TEST_KEY.",
+ "Going on on a server isn't part of this version of Liner Code.": "Melanjutkan sesi di server belum ada di versi Liner Code ini.",
  "Handed work to its sidekick": "Menyerahkan pekerjaan ke pendampingnya",
  "Header": "Header",
  "How it works": "Cara kerjanya",
@@ -141,7 +145,7 @@
  "Reading the design files": "Membaca file desain",
  "Reading the web": "Menjelajahi web",
  "Reading {0} files": "Membaca {0} file",
- "Reviewer decides": "Peninjau memutuskan",
+ "Reviewer decides": "Putusan peninjau",
  "Run": "Jalankan",
  "Run a command": "Jalankan perintah",
  "Run a command?": "Jalankan perintah?",

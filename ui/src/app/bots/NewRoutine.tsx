@@ -16,6 +16,8 @@ import { I } from "../icons";
 import { codeProjects } from "../model";
 import { Dialog, TwoPress } from "../system";
 import { macKeys } from "../os";
+import { ProjectRowMark } from "../ProjectMark";
+import { Select } from "../Select";
 import { Unfold } from "../ui";
 import { useSheetGrow } from "./leaving";
 import { serverName } from "./server-words";
@@ -41,6 +43,9 @@ const WATCHES: { value: WhenPick; label: string }[] = [
   { value: "own", label: "My own check says so" },
 ];
 const wayOf = (pick: WhenPick, kept?: RoutineForm["kept"]): Way => (pick === "reset" ? "reset" : isCheck(pick, kept) ? "watch" : "time");
+
+/** How wide a choice's box is at a row's end, and the time and the number typed in one. */
+const BOX = 180;
 
 /** What a schedule says under its name: when it would run, or that it is still to be picked. */
 const scheduleLine = (f: RoutineForm) => {
@@ -184,18 +189,11 @@ export function NewRoutine({ bot, routine, onClose }: { bot: Bot; /** The routin
         {way === "watch" && <span className="lc-nb-l">What to watch</span>}
         <div className="lc-nb-box" data-after={way !== "watch" || undefined}>
           {way !== "reset" && (
-            <label className="lc-nb-row">
+            <div className="lc-nb-row">
               <span className="lc-nb-rk">{way === "watch" ? "Watch for" : "Repeats"}</span>
               <span className="lc-grow" />
-              <select className="lc-wr-sel l-focus" value={form.pick} onChange={(e) => put({ pick: e.target.value as WhenPick })}>
-                {form.kept && wayOf("keep", form.kept) === way && <option value="keep">{whenWords(form.kept)}</option>}
-                {(way === "watch" ? WATCHES : TIMES).map((p) => (
-                  <option key={p.value} value={p.value}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <Select name={way === "watch" ? "Watch for" : "Repeats"} width={BOX} options={[...(form.kept && wayOf("keep", form.kept) === way ? [{ value: "keep", label: whenWords(form.kept) }] : []), ...(way === "watch" ? WATCHES : TIMES).map((p) => ({ value: p.value, label: p.label }))]} value={form.pick} onValueChange={(v) => put({ pick: v as WhenPick })} />
+            </div>
           )}
           {form.pick === "merged" && (
             <label className="lc-nb-row">
@@ -205,17 +203,11 @@ export function NewRoutine({ bot, routine, onClose }: { bot: Bot; /** The routin
             </label>
           )}
           {form.pick === "weekly" && (
-            <label className="lc-nb-row">
+            <div className="lc-nb-row">
               <span className="lc-nb-rk">On</span>
               <span className="lc-grow" />
-              <select className="lc-wr-sel l-focus" value={form.day} onChange={(e) => put({ day: Number(e.target.value) })}>
-                {[1, 2, 3, 4, 5, 6, 0].map((d) => (
-                  <option key={d} value={d}>
-                    {DAYS[d]}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <Select name="On" width={BOX} options={[1, 2, 3, 4, 5, 6, 0].map((d) => ({ value: String(d), label: DAYS[d] }))} value={String(form.day)} onValueChange={(v) => put({ day: Number(v) })} />
+            </div>
           )}
           {(form.pick === "daily" || form.pick === "weekdays" || form.pick === "weekly") && (
             <label className="lc-nb-row">
@@ -225,17 +217,11 @@ export function NewRoutine({ bot, routine, onClose }: { bot: Bot; /** The routin
             </label>
           )}
           {form.pick === "hours" && (
-            <label className="lc-nb-row">
+            <div className="lc-nb-row">
               <span className="lc-nb-rk">Every</span>
               <span className="lc-grow" />
-              <select className="lc-wr-sel l-focus" value={form.hours} onChange={(e) => put({ hours: Number(e.target.value) })}>
-                {EVERY_HOURS.map((h) => (
-                  <option key={h} value={h}>
-                    {h} hours
-                  </option>
-                ))}
-              </select>
-            </label>
+              <Select name="Every" width={BOX} options={EVERY_HOURS.map((h) => ({ value: String(h), label: `${h} hours` }))} value={String(form.hours)} onValueChange={(v) => put({ hours: Number(v) })} />
+            </div>
           )}
           {form.pick === "once" && (
             <label className="lc-nb-row">
@@ -258,33 +244,18 @@ export function NewRoutine({ bot, routine, onClose }: { bot: Bot; /** The routin
             </div>
           )}
           {form.pick === "own" && (
-            <label className="lc-nb-row">
+            <div className="lc-nb-row">
               <span className="lc-nb-rk">Every</span>
               <span className="lc-grow" />
-              <select className="lc-wr-sel l-focus" value={form.minutes} onChange={(e) => put({ minutes: Number(e.target.value) })}>
-                {[...new Set([...CHECK_MINUTES, form.minutes])]
-                  .sort((a, b) => a - b)
-                  .map((m) => (
-                    <option key={m} value={m}>
-                      {m < 60 ? `${m} minutes` : m === 60 ? "hour" : `${m / 60} hours`}
-                    </option>
-                  ))}
-              </select>
-            </label>
+              <Select name="Every" width={BOX} options={[...new Set([...CHECK_MINUTES, form.minutes])].sort((a, b) => a - b).map((m) => ({ value: String(m), label: m < 60 ? `${m} minutes` : m === 60 ? "hour" : `${m / 60} hours` }))} value={String(form.minutes)} onValueChange={(v) => put({ minutes: Number(v) })} />
+            </div>
           )}
           {check && (
-            <label className="lc-nb-row">
+            <div className="lc-nb-row">
               <span className="lc-nb-rk">Project</span>
               <span className="lc-grow" />
-              <select className="lc-wr-sel l-focus" value={projectId} aria-invalid={(project && !projectId) || undefined} onChange={(e) => (setProjectId(e.target.value), untested())}>
-                <option value="">{project ? "Pick one" : "None"}</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <Select name="Project" width={BOX} options={[...(project ? [] : [{ value: "", label: "None" }]), ...projects.map((p) => ({ value: p.id, label: p.name, icon: <ProjectRowMark id={p.id} name={p.name} /> }))]} value={projectId} placeholder="Pick one" invalid={Boolean(project && !projectId)} onValueChange={(v) => (setProjectId(v), untested())} />
+            </div>
           )}
           {check && !("missing" in when) && when.kind === "check" && (
             <div className="lc-nb-row lc-sf-every">
@@ -301,33 +272,21 @@ export function NewRoutine({ bot, routine, onClose }: { bot: Bot; /** The routin
           </button>
           <Unfold open={more}>
             <div className="lc-wr-more">
-              <label className="lc-nb-row">
+              <div className="lc-nb-row">
                 <span className="lc-nb-rk">At a limit</span>
                 <span className="lc-grow" />
-                <select className="lc-wr-sel l-focus" value={atLimit} onChange={(e) => setAtLimit(e.target.value as "wait" | "skip")}>
-                  <option value="wait">Wait for the reset</option>
-                  <option value="skip">Skip this run</option>
-                </select>
-              </label>
-              <label className="lc-nb-row">
+                <Select name="At a limit" width={BOX} options={[{ value: "wait", label: "Wait for the reset" }, { value: "skip", label: "Skip this run" }]} value={atLimit} onValueChange={(v) => setAtLimit(v as "wait" | "skip")} />
+              </div>
+              <div className="lc-nb-row">
                 <span className="lc-nb-rk">If the Mac was off</span>
                 <span className="lc-grow" />
-                <select className="lc-wr-sel l-focus" value={missed} onChange={(e) => setMissed(e.target.value as "skip" | "once")}>
-                  <option value="once">Run once</option>
-                  <option value="skip">Skip</option>
-                </select>
-              </label>
-              <label className="lc-nb-row">
+                <Select name="If the Mac was off" width={BOX} options={[{ value: "once", label: "Run once" }, { value: "skip", label: "Skip" }]} value={missed} onValueChange={(v) => setMissed(v as "skip" | "once")} />
+              </div>
+              <div className="lc-nb-row">
                 <span className="lc-nb-rk">Weekly cap</span>
                 <span className="lc-grow" />
-                <select className="lc-wr-sel l-focus" value={weekCap} onChange={(e) => setWeekCap(Number(e.target.value))}>
-                  {caps.map((c) => (
-                    <option key={c} value={c}>
-                      {tokenWords(c)} tokens
-                    </option>
-                  ))}
-                </select>
-              </label>
+                <Select name="Weekly cap" width={BOX} options={caps.map((c) => ({ value: String(c), label: `${tokenWords(c)} tokens` }))} value={String(weekCap)} onValueChange={(v) => setWeekCap(Number(v))} />
+              </div>
               {routine && <p className="lc-nb-hint lc-wr-used">{routineWeek(routine)}</p>}
             </div>
           </Unfold>

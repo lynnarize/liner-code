@@ -136,13 +136,13 @@ function SkillTiles({ cwd }: { cwd?: string }) {
         <b>Skills</b>
         <span className="ld-lp-note">Know-how the agent loads with the lean. Where a skill and DESIGN.md disagree, DESIGN.md wins.</span>
         <span className="lc-grow" />
-        <Pop label="Find more skills" width={360} align="end" triggerClass="lc-pb ld-lp-q" trigger={<>Find more</>} menu>
+        <Pop label="Find more skills" align="end" triggerClass="lc-pb ld-lp-q" trigger={<>Find more</>} menu>
           {() => (
             <>
               {others.map((s) => (
-                <Row key={s.name} title={<span className="ld-lp-mono">/{s.name}</span>} note={s.description} on={loaded.includes(s.name)} disabled={!hasFile} onPick={() => setSkill(s.name, !loaded.includes(s.name))} />
+                <Row key={s.name} title={`/${s.name}`} note={s.description} sw={loaded.includes(s.name)} disabled={!hasFile} onPick={() => setSkill(s.name, !loaded.includes(s.name))} />
               ))}
-              {!others.length && <Row title="No other skills on this Mac" note="Skills are SKILL.md files in ~/.claude/skills, ~/.codex/skills or the project's .claude/skills" keepNote disabled />}
+              {!others.length && <Row title="No other skills here" note="Skills are SKILL.md files in ~/.claude/skills, ~/.codex/skills or the project's .claude/skills" keepNote disabled />}
             </>
           )}
         </Pop>
@@ -346,7 +346,7 @@ function Sources({ lean, onAsk, onSeed }: { lean: Lean | null; onAsk: (text: str
           {ownFile && <I.check size={14} />}
           DESIGN.md in the project
         </button>
-        <Pop label="A built-in lean" width={280} triggerClass="ld-lp-chip" triggerAttrs={{ "aria-pressed": builtin }} trigger={<>{builtin && <I.check size={14} />}A built-in</>} menu>
+        <Pop label="A built-in lean" triggerClass="ld-lp-chip" triggerAttrs={{ "aria-pressed": builtin }} trigger={<>{builtin && <I.check size={14} />}A built-in</>} menu>
           {(close) => <Row title="Liner 2.0" note="Liner Code's own look: flat surfaces, hairlines, one accent" on={builtin} disabled={!file} onPick={() => (close(), file && void switchTo({ skills: file.lean.skills, builtin: "liner-2" }))} />}
         </Pop>
         {/* Not a second box: the ask goes into the dock's own, the caret after "https://" for the address, and its Send sends it. */}

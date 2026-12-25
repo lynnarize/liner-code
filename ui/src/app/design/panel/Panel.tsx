@@ -102,7 +102,6 @@ export function DesignPanel() {
           label="Open another tab"
           menu
           align="start"
-          width={300}
           triggerClass="lc-ptab-plus ld-ptab-plus"
           triggerAttrs={{ title: checks && !checksOpen ? `Open another tab: checks found ${checks} to fix` : "Open another tab" }}
           trigger={<I.plus size={16} />}

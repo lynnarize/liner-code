@@ -44,7 +44,7 @@ export function Files({ bot, list, onList }: { bot: Bot; list?: BotFile[]; onLis
                 </span>
                 <span className="lc-bs-ln">{fileLine(f)}</span>
               </span>
-              <Pop label={`What to do with ${f.name}`} width={180} triggerClass="lc-ib" trigger={<I.more size={16} />} align="end">
+              <Pop label={`What to do with ${f.name}`} triggerClass="lc-ib" trigger={<I.more size={16} />} align="end">
                 {(close) => (
                   <MenuList label={f.name}>
                     <Row rove title="Remove" note="Your own file stays" icon={<I.trash size={16} />} onPick={() => (close(), void rpc("bots.removeFile", { id: bot.id, name: f.name }).then((l) => (onList(l), chooser.current?.focus()), fail))} />

@@ -1,11 +1,12 @@
 /*
   The rules of Code's list beside the rail: which sessions are live, which projects show and in what order, which are open and
-  how many of their rows, the one sign a folded one shows, the flat list grouped by status, and what a row's second line says.
+  how many of their rows, the one sign a folded one shows, the two flat lists (no folders, and by status), and what a row's last line says.
   No React and no alias imports, so plain Node can test it (engine/test/sidebar-lines-live.test.ts, engine/test/rail.test.ts).
   Sidebar.tsx draws what this decides.
 */
 import type { Thread } from "../../../contracts/src/index.ts";
-import { bucketOf, needsYou, prLine, worksNow, markStateOf, type MarkState } from "./session-state.ts";
+import { serverName } from "./bots/server-words.ts";
+import { bucketOf, needsYou, prLine, reviewHeld, waitsForLine, worksNow, markStateOf, type MarkState } from "./session-state.ts";
 
 /** Put away: snoozed, settled or archived. Nothing put away is live, in a project or in the flat list. */
 const putAway = (t: Thread, now: number) => t.archived || bucketOf(t, now) === "snoozed" || bucketOf(t, now) === "settled";
@@ -89,6 +90,15 @@ export function flatOrder(ts: Thread[], now = Date.now()): Thread[] {
 }
 
 /**
+  With no folders, the one flat list: every session that is not put away, the pinned on top and the rest in the order given (the
+  list's own sort), so it reads as what moved last. A session in one of your groups is here too, as when grouped by status.
+*/
+export function plainOrder(ts: Thread[], now = Date.now()): Thread[] {
+  const here = ts.filter((t) => !putAway(t, now));
+  return [...here.filter((t) => t.pinned), ...here.filter((t) => !t.pinned)];
+}
+
+/**
   The list's order held while the pointer is on it, or just after you acted on a row (the owner, 2026-12-04: rows don't move
   under the pointer). What is on screen already (`before`, top to bottom, by id) keeps its order among itself, in the places
   the new order gives that set; anything new to the list takes its own place in the new order. With nothing on screen it is the
@@ -165,24 +175,75 @@ export function seedFromBefore(store: { getItem(key: string): string | null; set
 export const botDoes = (bot: string, doing: string) => (/^[A-Z][a-z]+ing\b/.test(doing) ? `${bot} is ${doing[0].toLowerCase()}${doing.slice(1)}` : `${bot}: ${doing}`);
 
 /**
-  A session's second line, the same in every list: what is happening, from rowWords' words, never when it was, which model runs it
-  or which branch it is on (the hover card says those). What a bot does is said of the bot; work of a bot's that is done and has
-  changes says it is ready to land; a merged pull request that it landed, with its number; and a turn that ended with nothing left, that it answered.
-  First of all comes the name of another computer it runs on (`elsewhere`): a press there acts on that computer, so it is
-  never only on the card. Then its project (`project`), in the lists where no folder over the row says it.
+  The sign that stands right before a row's last words: how the session stands (MarkState), or what the words are about when no
+  state says it. `here` and `there`: at rest, on this computer or on another. `held`: the Reviewer blocked it. `asleep`: put off
+  until later. `offline`: cut as the internet went, and it goes on by itself.
 */
-export function rowLine(t: Thread, said: Said, o: { busy: boolean; bot?: string; elsewhere?: string; project?: string; ask?: string }): { text: string; tone?: string } {
-  const what = (): { text: string; tone?: string } => {
-    if (o.ask) return { text: o.ask, tone: "warn" };
-    if (o.busy) return { text: o.bot ? botDoes(o.bot, said.text) : said.text };
-    if (said.pr && t.pr) return t.pr.state.toUpperCase() === "MERGED" ? { text: `Landed \u00b7 #${t.pr.number}` } : { text: prLine(t.pr), tone: said.tone === "danger" ? "danger" : undefined };
-    if (readyToLand(t) && said.tone === "strong") return { text: "Ready to land" };
-    if (said.text === "Finished") return { text: "Answered" };
-    // Files left to review stay plain: the sign at the row's end says something is ready.
-    return { text: said.text, tone: said.tone === "strong" ? undefined : said.tone };
-  };
-  const w = what();
-  return { ...w, text: [o.elsewhere, o.project === o.elsewhere ? undefined : o.project, w.text].filter(Boolean).join(" \u00b7 ") };
+export type RowSign = MarkState | "here" | "there" | "held" | "asleep" | "offline";
+export type RowLine = { text: string; tone?: "warn" | "danger"; sign: RowSign };
+
+/**
+  A session's last line, the same in every list: what it does or wants of you, with its sign, and once it rests which computer it
+  is on (the owner, 2026-12-25: "instead of answered, stopped"). So an ended session never says that it answered or was stopped,
+  nor how many files it left: the card a resting pointer brings has those (cardState). `mark` is its mark (markStateOf), so a row
+  with the blue dot is one that Home's icon counts (rail-rules.ts placeNews). What a bot does is said of the bot. The name of
+  another computer comes before anything else it says (`elsewhere`), since a press there acts on that computer; `project` is what
+  the row's first line says already, for a project named for that computer. `here` is where the sessions here rest (hereIs), a server or not.
+*/
+export function rowLine(t: Thread, said: Said, o: { busy: boolean; mark: MarkState; here: string; onServer?: boolean; /** It is on a server of the person's now: where, and how it stands there (trip-card.ts). */ away?: string; /** What it did on this server waits beside the person's files. */ beside?: string; bot?: string; elsewhere?: string; project?: string; ask?: string; snoozed?: boolean }): RowLine {
+  // Not called `say`: the build takes what such a call is given for words a person reads (ui/lang/pieces.ts), and a sign is an id.
+  const line = (sign: RowSign, text: string, tone?: RowLine["tone"]): RowLine => ({ sign, text: [o.elsewhere === o.project ? undefined : o.elsewhere, text].filter(Boolean).join(" \u00b7 "), tone });
+  const news = (sign: RowSign): RowSign => (o.mark === "fresh" ? "fresh" : sign);
+  if (o.ask) return line("needs", o.ask, "warn");
+  if (o.away) return t.status === "waiting" ? line(o.mark === "seen" ? "seen" : "needs", o.away, o.mark === "seen" ? undefined : "warn") : { sign: "there", text: o.away };
+  if (o.beside && t.status === "waiting") return line(o.mark === "seen" ? "seen" : "needs", `${o.beside}’s changes wait`, o.mark === "seen" ? undefined : "warn");
+  // A mirror that last said it was working, on a computer asleep now.
+  if (t.status === "running" && !o.busy && o.elsewhere) return { sign: "there", text: `${o.elsewhere} \u00b7 Asleep` };
+  if (o.busy) return line("working", o.bot ? botDoes(o.bot, said.text) : said.text);
+  if (reviewHeld(t)) return line(news("held"), said.text);
+  if (t.status === "waiting") return line(o.mark === "seen" ? "seen" : "needs", said.text, o.mark === "seen" ? undefined : "warn");
+  if (waitsForLine(t)) return line(news("offline"), said.text);
+  if (t.status === "error") return line("problem", said.text, "danger");
+  if (t.status === "limited" || (t.emptyTurns ?? 0) > 0) return line(t.status === "limited" ? "limit" : news("limit"), said.text, "warn");
+  if (o.snoozed && (t.wake || t.snoozedUntil)) return line("asleep", said.text);
+  if (t.turns === 0) return line("new", o.bot ? botDoes(o.bot, said.text) : said.text);
+  if (o.mark === "fresh") return line("fresh", "New answer");
+  const pr = t.pr?.state.toUpperCase();
+  if (pr === "MERGED") return line("merged", prLine(t.pr!));
+  if (pr === "OPEN") {
+    const checks = t.pr!.checks?.state;
+    return checks === "failed" ? line("problem", prLine(t.pr!), "danger") : line(checks === "running" ? "checks" : "pr", prLine(t.pr!));
+  }
+  return o.elsewhere ? { sign: "there", text: o.elsewhere } : { sign: o.onServer ? "there" : "here", text: o.here };
+}
+/** The computer the sessions listed here rest on, as a row and its hover card say it: the server whose engine this window shows, by its name, else this computer by its own (`machine`, the shell's word). */
+export function hereIs(s: Parameters<typeof serverName>[0], machine?: string): { name: string; onServer: boolean } {
+  const server = serverName(s);
+  return { name: server ?? machine ?? "This computer", onServer: server !== undefined };
+}
+
+/**
+  How a session stands and what it left, for the card beside its row: a row at rest says only which computer it is on, and one with
+  something to say has no room for the files. `said`: its words (SideList.tsx rowWords), which the card repeats while it isn't at rest.
+*/
+export function cardState(t: Thread, said: Said, o: { busy: boolean }): string {
+  const n = t.toReview ?? 0;
+  const files = n > 0 ? `${n} ${n === 1 ? "file" : "files"} to review` : undefined;
+  const rests = !o.busy && t.status !== "waiting" && t.status !== "error" && t.status !== "limited" && !(t.emptyTurns ?? 0) && t.turns > 0 && !(t.status === "running");
+  const how = !rests ? said.text : readyToLand(t) ? "Ready to land" : t.stopped ? "Stopped" : "Answered";
+  return [how, files].filter(Boolean).join(" \u00b7 ");
+}
+
+/** When a row last moved, as short as its first line has room for: "now", "2m", "3h", "5d", "2w", "1y". */
+export function rowAgo(at: number, now = Date.now()): string {
+  const m = Math.max(0, Math.floor((now - at) / 60_000));
+  if (m < 1) return "now";
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h`;
+  const d = Math.floor(h / 24);
+  if (d < 7) return `${d}d`;
+  return d < 365 ? `${Math.floor(d / 7)}w` : `${Math.floor(d / 365)}y`;
 }
 /** Work a bot did in a copy of its own, with changes in it: Land puts them in the project. */
 export const readyToLand = (t: Pick<Thread, "work" | "toReview">) => Boolean(t.work && !t.work.reads && (t.toReview ?? 0) > 0);

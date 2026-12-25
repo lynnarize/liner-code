@@ -5,7 +5,7 @@
   keys kept encrypted, Terminal and Finder. The page asks for these over one IPC channel
   ("liner") with the same methods it sent the Swift shell; preload.ts is its side of it.
 */
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, powerSaveBlocker, screen, session, shell, systemPreferences, type MenuItemConstructorOptions, type NativeImage, type Rectangle, type WebFrameMain } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, powerSaveBlocker, screen, session, shell, systemPreferences, type MenuItemConstructorOptions, type NativeImage, type Rectangle, type WebFrameMain } from "electron";
 import { exec, execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -25,11 +25,15 @@ import { Engine, loginEnvironment, logFile, previousLogFile, whoami, type Paths 
 import { keepAliveAfterLastGpuFallback } from "./gpu";
 import { Keys } from "./keys";
 import { mac, type Rect } from "./mac";
+import { holdSleep, tripsOn } from "./sleep";
 import { bootGround, groundOf, materialOf, seeThrough, type Material } from "./material";
 import { oldScripts, writeScript } from "./temp";
+import { SignInPage } from "./signin-page";
+import { standInOf } from "./signin-rules.ts";
 import { cmdScript, shellScript } from "./terminal-script";
 import { speak } from "./lang";
 import { StatusItem, type TrayStatus } from "./tray";
+import { WordsMenu } from "./words-menu";
 import { bundlePath, install as installUpdate } from "./update";
 
 app.setName("Liner Code");
@@ -456,8 +460,11 @@ function createWindow(secondary = false, bot?: { bot: string; thread: string }) 
   });
 
   // The page is an app, not a web page: a right-click keeps text actions (spelling, Copy, Paste,
-  // Look Up) and nothing of a browser's. On the page's chrome the page itself shows no menu.
+  // Look Up) and nothing of a browser's. The app's own page draws them as its other menus are (words-menu.ts); what is below is for a
+  // page inside it (the Browser's), and for the app's before it can draw. On the page's chrome the page itself shows no menu.
+  wc.on("did-start-navigation", (e) => e.isMainFrame && !e.isSameDocument && words.draws(wc, false));
   wc.on("context-menu", (_e, p) => {
+    if (words.clicked(wc, p)) return;
     const items: MenuItemConstructorOptions[] = [];
     const text = p.selectionText.trim();
     if (p.isEditable && p.misspelledWord) {
@@ -570,6 +577,11 @@ function watchPower() {
   powerMonitor.on("on-ac", () => set({ battery: false }));
   // An engine up before Electron was ready heard nothing of the battery yet.
   if (power.battery) tellPower();
+  // Sessions that go on on a server as the Mac sleeps (sleep.ts): only where they do, so the lid is as ever for everyone else.
+  if (!tripsOn()) return;
+  const { awake } = holdSleep({ mac, monitor: powerMonitor, tell: (method, ms) => engineRpc(method, {}, ms) });
+  powerMonitor.on("unlock-screen", awake);
+  app.on("browser-window-focus", awake);
 }
 
 let blockerId: number | null = null;
@@ -728,6 +740,12 @@ function look(url: string, width: number, height: number) {
   );
 }
 
+/** A sign-in page of the web inside the window, in the pop-up that connects a bot's apps (signin-page.ts). The app's page is told how it stands, and never its address. */
+const signIn = new SignInPage({ engine: () => `http://127.0.0.1:${devUrl ? Number(process.env.LINER_PORT) || 7317 : engine.port}`, standIn: standInOf(process.env, app.isPackaged), tell: (w, s) => !w.isDestroyed() && w.webContents.send("liner:signin", s) });
+
+/** The menu of a right-click on words or a field, drawn by the page and done here. */
+const words = new WordsMenu<Electron.WebContents>({ isMac, inspect, copyText: (t) => clipboard.writeText(t) });
+
 /** A call from the page in `from`: what is the window's own (its dialog, its zoom, its snapshot) is done to that window. */
 async function handle(method: string, p: Record<string, unknown>, from: BrowserWindow): Promise<unknown> {
   switch (method) {
@@ -784,6 +802,25 @@ async function handle(method: string, p: Record<string, unknown>, from: BrowserW
       return runInTerminal(str(p.command));
     case "openExternal":
       if (/^(https?|mailto):/i.test(str(p.url))) await shell.openExternal(str(p.url));
+      return;
+    case "signInOpen":
+      return signIn.open(from, num(p.id), str(p.url), rectOf((p.at ?? {}) as Record<string, unknown>));
+    case "signInPlace":
+      return signIn.place(from, p.at ? rectOf(p.at as Record<string, unknown>) : null);
+    case "signInBack":
+      return signIn.back(from);
+    case "signInFocus":
+      return signIn.focus(from, p.out === true);
+    case "signInClose":
+      return signIn.close(from);
+    case "wordsDrawn":
+      return words.draws(from.webContents, p.on === true);
+    case "words":
+      return words.pick(from.webContents, num(p.id), str(p.act), num(p.at));
+    case "comeForward":
+      // A sign-in that went on in the browser is done, and this window waited for it.
+      front(from);
+      app.focus({ steal: true });
       return;
     case "keychainSet": {
       const account = str(p.account);
@@ -851,7 +888,7 @@ async function handle(method: string, p: Record<string, unknown>, from: BrowserW
         // It was dropped (signed.ts waiting): the engine takes back its "ready" and says why on the update's notice, once. An
         // engine that doesn't answer reads refused.json at its next launch, and this says it meanwhile.
         await engineRpc("updates.refused", {}).catch(() => {
-          throw new Error("The downloaded update didn't check out, so it was removed. Download it again from Settings › About and upkeep.");
+          throw new Error("The downloaded update didn't check out, so it was removed. Download it again from Settings › About.");
         });
         return;
       }

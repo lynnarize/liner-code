@@ -10,8 +10,8 @@ import assert from "node:assert/strict";
 import { build as esbuild } from "esbuild";
 import type { AppAskItem, AppField, AppsStatus, AppUseItem, Bot, ConnectedApp, Item } from "../../contracts/src/index.ts";
 import { APP_SLUG, NO_APPS } from "../../contracts/src/index.ts";
-import { APP_KINDS, KNOWN_APPS } from "../../ui/src/app/bots/apps/app-list.ts";
-import { accountWords, appAskLine, appLine, appsLine, askDone, botsFor, cardWaits, DOES, fieldsOf, flipBot, hadWords, headOf, letterOf, listFor, newOf, offerDone, offerNow, offersLook, readGroups, readWords, signOutWords, stepOf, toWords, waitNote, whoWords, type Ask, type Offer } from "../../ui/src/app/bots/apps/app-words.ts";
+import { APP_KINDS, APP_SITES, FIRST_APPS, KNOWN_APPS } from "../../ui/src/app/bots/apps/app-list.ts";
+import { accountWords, appAskLine, appLine, appsLine, askDone, askWords, botsFor, cardWaits, DOES, fieldsOf, flipBot, hadWords, headOf, leftWords, letterOf, listFor, newOf, offerDone, offerNow, offersLook, pageNote, pillOf, popRows, readGroups, readWords, signOutWords, sinceWords, stepOf, toWords, useWords, viaGoogle, waitName, waitNote, whoWords, type Ask, type Offer } from "../../ui/src/app/bots/apps/app-words.ts";
 import { fieldsFor } from "../src/apps-composio/words.ts";
 import { ROOT, shelve, type Dictionary } from "../../ui/lang/dictionary.ts";
 import { wrap } from "../../ui/lang/transform.ts";
@@ -43,13 +43,126 @@ test("Connecting an app stands where the engine says it stands, so closed and op
   assert.equal(stepOf(on({ apps: [app({ trouble: "signin" })] }), { app: gmail }), "ready", "one whose sign-in ended is connected again as a new one is");
 });
 
-test("Every step has a title of its own that names the app it is about, and none says that a password reaches Liner Code", () => {
+test("Every step has a title that names the app it is about, says which of the two sign-ins it is, and none says that a password reaches Liner Code", () => {
   const s = on({ apps: [app()] });
-  assert.deepEqual((["ready", "opening", "who"] as const).map((x) => headOf(x, s, gmail).title), ["Connect Gmail", "Finish in your browser", "Gmail is connected"]);
-  assert.equal(headOf("about", NO_APPS, gmail).title, "Gmail goes through Composio");
-  assert.equal(headOf("about", NO_APPS, undefined).title, "Apps go through Composio");
+  const notion = { slug: "notion", name: "Notion" };
+  for (const x of ["about", "signing", "page", "ready", "opening"] as const) assert.equal(headOf(x, x === "about" ? NO_APPS : x === "signing" ? on({ account: "waiting" }) : s, notion, { inside: true }).title, "Connect Notion", x);
+  assert.equal(headOf("who", s, gmail).title, "Gmail is connected");
   assert.equal(headOf("about", on({ account: "out" }), gmail).title, "Sign in to Composio again");
-  for (const x of ["signing", "opening"] as const) assert.match(headOf(x, s, gmail).line, /Liner Code never sees your password\.$/);
+  assert.equal(headOf("page", on({ account: "waiting" }), undefined, { inside: true }).title, "Sign in to Composio");
+  // Counted only for who began with neither: one who is signed in to Composio has one sign-in to do.
+  assert.deepEqual([on({ account: "waiting" }), s].map((x) => headOf("page", x, notion, { inside: true, first: true }).count), ["1 of 2", "2 of 2"]);
+  assert.equal(headOf("page", s, notion, { inside: true }).count, undefined);
+  assert.match(headOf("signing", on({ account: "waiting" }), gmail).line!, /Liner Code never sees your password\.$/);
+});
+
+test("What the first step says is where each sign-in will be: both right here in the app's own window, Google's in the browser, and all of them there in a page of a browser", () => {
+  const about = (slug: string, inside: boolean) => headOf("about", NO_APPS, { slug, name: "X" }, { inside }).line!;
+  assert.match(about("notion", true), /^Two quick sign-ins, both right here\./);
+  assert.match(about("gmail", true), /the first right here, then Google’s in your browser\./);
+  for (const slug of ["notion", "gmail"]) assert.match(about(slug, false), /both in your browser\./);
+  assert.match(headOf("about", NO_APPS, undefined, { inside: true }).line!, /^One quick sign-in, right here\./);
+  // A server signs in nowhere: it takes a key.
+  assert.match(headOf("about", { ...NO_APPS, browser: false }, gmail, { inside: true }).line!, /Its key is needed only once/);
+  // Only the app's own window can come to the front by itself.
+  assert.match(headOf("opening", on(), gmail, { inside: true }).line!, /comes back to the front/);
+  assert.doesNotMatch(headOf("opening", on(), gmail).line!, /comes back to the front/);
+});
+
+test("Before any of it the first step says that the app's own page will name Composio", () => {
+  assert.equal(askWords({ slug: "notion", name: "Notion" }), "Notion will ask about Composio, not Liner. That’s right.");
+  assert.equal(askWords(undefined), "Each app will ask about Composio, not Liner. That’s right.");
+  assert.match(readFileSync(join(ROOT, "ui/src/app/bots/apps/Connect.tsx"), "utf8"), /\{!again && <p className="[^"]+">\{askWords\(app\)\}<\/p>\}/);
+});
+
+test("Google signs nobody in inside another program's window, so every app that goes through it opens in the browser, and it is Google that is waited for", () => {
+  const google = ["gmail", "googlecalendar", "googledrive", "googledocs", "googlesheets", "youtube"];
+  assert.deepEqual(KNOWN_APPS.filter((a) => viaGoogle(a.slug)).map((a) => a.slug).sort(), [...google].sort());
+  for (const slug of ["googlemeet", "google_maps", "googletasks"]) assert.ok(viaGoogle(slug), slug);
+  assert.equal(waitName(on({ pending: { ...gmail, since: 1 } })), "Google");
+  assert.equal(waitName(on({ pending: { slug: "notion", name: "Notion", since: 1 } })), "Notion");
+  assert.equal(waitName(on({ account: "waiting" })), "Composio");
+  assert.equal(waitName(on()), undefined);
+  assert.match(headOf("ready", on(), gmail, { inside: true }).line!, /^Google only signs people in from their own browser/);
+  assert.match(leftWords("google", "Composio"), /goes on at Google/);
+  assert.match(leftWords("failed", "Notion"), /^Notion’s page can’t be shown here\. Open it in your browser/);
+});
+
+test("A sign-in page shows in the pop-up from the press that asks for it, for that sign-in alone, and is gone once it is over", () => {
+  const notion = { slug: "notion", name: "Notion" };
+  const waits = (slug: string) => on({ pending: { slug, name: slug, since: 1 } });
+  assert.equal(stepOf(NO_APPS, { here: "" }), "page", "from the press on, before the engine says that it waits");
+  assert.equal(stepOf(on({ account: "waiting" }), { app: notion, here: "" }), "page");
+  assert.equal(stepOf(on({ account: "waiting" }), { app: notion }), "signing", "the same sign-in, in the browser");
+  assert.equal(stepOf(on(), { app: notion, here: "notion" }), "page");
+  assert.equal(stepOf(waits("notion"), { app: notion, here: "notion" }), "page");
+  assert.equal(stepOf(waits("slack"), { app: notion, here: "notion" }), "opening", "another is waited for, begun elsewhere");
+  assert.equal(stepOf(on({ apps: [app(notion)] }), { app: notion, here: "notion" }), "who", "it is there");
+  assert.equal(stepOf(on(), { app: notion, here: "" }), "ready", "signed in to Composio, its page is no page of Notion's");
+});
+
+test("The line under a sign-in page says that it is the app's own only at an address of the app's, and else sends you to look at the address", () => {
+  const note = (host: string, a = { slug: "notion", name: "Notion" }) => pageNote(on(), a, host);
+  assert.match(pageNote(on({ account: "waiting" }), undefined, "composio.dev"), /^You stay signed in\./);
+  for (const host of ["notion.so", "www.notion.so", "api.notion.com"]) assert.equal(note(host), "This is Notion’s own page, opened inside Liner.", host);
+  assert.equal(note("connect.composio.dev"), "This is Composio’s page. It takes you to Notion.");
+  assert.doesNotMatch(note(""), /own page/, "nowhere yet");
+  for (const host of ["notnotion.so", "notion.so.evil.example", "evilcomposio.dev", "slack.com", "127.0.0.1:7815"]) assert.equal(note(host), "Look at the address over the page before you sign in.", host);
+  assert.match(note("login.microsoftonline.com", { slug: "outlook", name: "Outlook" }), /Outlook’s own page/);
+  // A page nobody can be named for says so before anything else, on either sign-in.
+  for (const s of [on(), on({ account: "waiting" })]) assert.equal(pageNote(s, { slug: "notion", name: "Notion" }, "", true), "Nobody can say whose page this is. Don’t type a password in it.");
+  assert.match(pageNote(on({ account: "waiting" }), undefined, "evil.example"), /^Look at the address/, "nor is Composio's sign-in vouched for elsewhere");
+  assert.match(note("quickbooks.com", { slug: "quickbooks", name: "QuickBooks" }), /^Look at the address/, "one that isn't on our list is never vouched for");
+});
+
+/* ---------- The foot of the bots ---------- */
+
+test("The button at the foot of the bots says how your apps stand: three known logos before there is one, then your own, what is waited for, and one that needs you", () => {
+  const notion = app({ slug: "notion", name: "Notion" });
+  const slack = app({ slug: "slack", name: "Slack" });
+  const show = (s: AppsStatus) => ((p) => [p.state, p.words, p.logos.map((a) => a.slug), p.more])(pillOf(s));
+  assert.deepEqual(show(NO_APPS), ["none", "Connect apps", ["gmail", "notion", "slack"], 0]);
+  assert.deepEqual(show(on()), ["none", "Connect apps", ["gmail", "notion", "slack"], 0], "signed in to Composio, with no app yet");
+  assert.deepEqual(show(on({ apps: [notion, slack] })), ["some", "Apps", ["notion", "slack"], 0]);
+  assert.deepEqual(show(on({ apps: [notion], pending: { ...gmail, since: 1 } })), ["waits", "Waiting for Google…", [], 0]);
+  assert.deepEqual(show(on({ account: "waiting" })), ["waits", "Waiting for Composio…", [], 0]);
+  assert.deepEqual(show(on({ apps: [notion, { ...slack, trouble: "signin" }] })), ["again", "Sign in to Slack again", ["slack"], 0]);
+  assert.deepEqual(show(on({ account: "out", apps: [notion] })), ["again", "Sign in to Composio again", [], 0]);
+  // Counted past five, and never "+1", which takes the room of the logo it stands for.
+  const many = (n: number) => on({ apps: KNOWN_APPS.slice(0, n).map((a) => app(a)) });
+  assert.deepEqual([5, 6, 7, 9].map((n) => ((p) => [p.logos.length, p.more])(pillOf(many(n)))), [[5, 0], [6, 0], [5, 2], [5, 4]]);
+});
+
+test("Its list has your apps first, those that need you on top, then the few best known, and every known one once something is typed", () => {
+  const s = on({ apps: [app({ slug: "notion", name: "Notion" }), app({ slug: "slack", name: "Slack", trouble: "signin" })] });
+  const all = popRows(s, "");
+  assert.deepEqual(all.mine.map((a) => a.slug), ["slack", "notion"]);
+  assert.deepEqual(all.more.map((a) => a.slug), ["gmail", "googledrive", "github", "linear", "figma", "stripe"], "none that is there already");
+  assert.deepEqual(popRows(s, "").more.length + 2, FIRST_APPS.length);
+  assert.deepEqual(popRows(s, "trel").more.map((a) => a.slug), ["trello"]);
+  assert.deepEqual(popRows(s, "no").mine.map((a) => a.slug), ["notion"]);
+  assert.deepEqual(popRows(s, "zzzz"), { mine: [], more: [] });
+  // What is drawn is a name and a logo: no word on what an app is for goes along to be shown nowhere.
+  assert.deepEqual(Object.keys(all.more[0]).sort(), ["name", "slug"]);
+});
+
+test("Who uses an app is said short at its row's end: one by name, more by their number, and none as that", () => {
+  const bots = [bot("a", "Cove"), bot("b", "Keel"), bot("c", "Pilot", { retired: 1 })];
+  assert.equal(useWords(app({ bots: ["a"] }), bots), "Cove");
+  assert.equal(useWords(app({ bots: ["a", "b", "c"] }), bots), "2 bots");
+  assert.equal(useWords(app({ bots: ["c"] }), bots), "No bot yet");
+  const now = new Date(2026, 11, 25).getTime();
+  assert.equal(sinceWords(new Date(2026, 11, 2).getTime(), now), "Since 2 Dec");
+  assert.equal(sinceWords(new Date(2025, 0, 9).getTime(), now), "Since 9 Jan 2025");
+});
+
+test("Open Slack goes to a page of a list of our own, over https, and an app that isn't on it has no such row", () => {
+  for (const [slug, url] of Object.entries(APP_SITES)) {
+    assert.ok(KNOWN_APPS.some((a) => a.slug === slug), slug);
+    const u = new URL(url);
+    assert.ok(u.protocol === "https:" && !u.search && !u.username, url);
+  }
+  assert.deepEqual(KNOWN_APPS.filter((a) => !APP_SITES[a.slug]), []);
 });
 
 test("The list has the connected apps on top and never twice, then the well-known ones by kind, and is searched by name, kind and what an app is for", () => {
@@ -127,7 +240,7 @@ test("The account's row says how it stands, and Sign out what stops and what sta
   assert.equal(accountWords(on({ who: "rina@example.com" })), "Signed in as rina@example.com");
   assert.equal(accountWords(on()), "Signed in");
   assert.equal(accountWords(on({ how: "key" })), "Connected with a key");
-  assert.match(accountWords(NO_APPS), /^Not connected\. .*Tools and keys$/);
+  assert.match(accountWords(NO_APPS), /^Not connected\. You connect an app under your bots’ list, or in a bot’s settings$/);
   const words = signOutWords(on({ how: "key", apps: [app(), app({ slug: "slack", name: "Slack" })] }));
   assert.match(words, /can’t use Gmail and Slack any more/);
   assert.match(words, /The key is deleted here\./);

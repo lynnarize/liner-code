@@ -23,7 +23,7 @@
   problem reads like a scan, with that problem beside it.
   With ?ls-mock=d, e or f in the dev URL, a scan session shows the mockup's data from scan-mock.ts instead of its timeline.
 */
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { prefersReducedMotion } from "@liner/lib/spring";
 import type { Item, ScanRecord, SecurityFinding, SecurityItem, Severity, Thread } from "@contracts";
 import { askName, DEPTH_LABEL, DISMISS_LABEL, fixName, lookText, scanName, SECOND_LOOK_LABEL, SEVERITIES, splitModel, targetName } from "@contracts";
@@ -49,8 +49,7 @@ import { guessOf, onward, ScanQuestions, type QState, type QuestionItem } from "
 import { mockMode, mockScan, type MockScan } from "./scan-mock";
 import { goSecurity, useScan, useSecurity } from "./store";
 import { useReadWhileShown } from "../unread";
-import { projectTint } from "../project-tint";
-import { tileLetters } from "../letters";
+import { ProjectMark } from "../ProjectMark";
 import { when } from "./when";
 import "./scan.css";
 
@@ -399,17 +398,17 @@ function ScanChat({ thread, sidebar, onSidebar }: { thread: Thread; sidebar: boo
           <section ref={threadRef} className="lc-thread" aria-label={isScan ? "The scan" : "Session"}>
             <header className="lc-top" data-drag>
               {!sidebar && <ShowSidebar onShow={onSidebar} />}
-              {/* Where you are, as a Code session's head has it: the project's tile and name in grey, a slash, then what this is
+              {/* Where you are, as a Code session's head has it: the project's folder in its colour and its name in grey, a slash, then what this is
                   ("Full scan") as the title pick, whose menu holds what to do with it (Code's EnvMenu shape). */}
               {project && (
                 <span className="lc-crumb" aria-hidden>
-                  <span className="lc-crumb-tile" style={{ "--lc-tile": projectTint(project.id) } as CSSProperties}>{tileLetters(project.name)}</span>
+                  <ProjectMark id={project.id} name={project.name} className="lc-crumb-tile" open />
                   <span className="lc-crumb-pj">{project.name}</span>
                   <span className="lc-crumb-sl">/</span>
                 </span>
               )}
               <h1 className="l-sr-only">{name}</h1>
-              <Pop label={`${name}: what to do with it`} align="start" width={260} className="lc-tt-pop" triggerClass="lc-tt" trigger={<><span className="lc-title">{name}</span><I.caret size={16} /></>} menu>
+              <Pop label={`${name}: what to do with it`} align="start" className="lc-tt-pop" triggerClass="lc-tt" trigger={<><span className="lc-title">{name}</span><I.caret size={16} /></>} menu>
                 {(close) => (
                   <>
                     {/* What was found, as the toggle at the row's end shows it (as Code's title menu starts with its details). */}

@@ -54,8 +54,8 @@ test("Out of the sidebar a bot goes on working, and one that needs you still cou
 });
 
 test("The switch says what goes with the icon, and with bots you have, that they go on working and what stops them", () => {
-  assert.equal(shownWords({ shown: true, bots: 3, paused: false }), "The Bots icon beside your sessions. Off, it goes, and so do bots in Search and on the New session page.");
-  assert.equal(shownWords({ shown: false, bots: 0, paused: false }), "No Bots icon, and no bots in Search or on the New session page.");
+  assert.equal(shownWords({ shown: true, bots: 3, paused: false }), "In the rail, Search and New.");
+  assert.equal(shownWords({ shown: false, bots: 0, paused: false }), "Not in the rail, Search or New.");
   assert.equal(shownWords({ shown: false, bots: 3, paused: false }), "Out of sight, but not stopped: your 3 bots go on working, and one that needs you is in Inbox. Pause all bots is in Search.");
   assert.equal(shownWords({ shown: false, bots: 1, paused: false }), "Out of sight, but not stopped: your bot goes on working, and if it needs you, it is in Inbox. Pause all bots is in Search.");
   assert.equal(shownWords({ shown: false, bots: 3, paused: true }), "Out of sight. Your 3 bots are paused: Resume all bots is in Search.");

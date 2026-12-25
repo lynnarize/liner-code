@@ -145,6 +145,8 @@ const UNCHECKED: Record<string, string> = {
   "canvas.selection": "Where the mouse is on a design, with what was drawn there.",
   "memory.forget": "Names the line to take out.",
   "move.adopt": "A bot moved here from another computer, as it was there.",
+  "trip.put": "The engine's own call to a server of the person's, never the window's: a session's chat, whose words were checked as they were written.",
+  "trip.go": "The same call as trip.put, with what was said since.",
   "thread.queue": "Messages that were checked as they were sent; one edited there passes the message box's own catch first.",
   "precheck.draft": "Read by rules on this computer alone, and nothing of it is kept.",
   "precheck.send": "The message box asks its catch before it.",

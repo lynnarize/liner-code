@@ -26,44 +26,47 @@ test("A mirrored session's chat says over its box that it runs on that computer,
   assert.match(ui("Composer.tsx"), /\{thread\.remote \? \([\s\S]*?<I\.server size=\{14\} \/>\s*<span className="lc-under-t">\{computerOf\(thread\)\?\.name\}<\/span>/);
 });
 
-// One list since 2026-12-22 (the approved boards): This Mac, the computers sessions run on, and the servers where bots live.
-test("Settings › Computers and devices lists This Mac, then each other computer once with Add a computer, then the ways to add one, where new ones go and the map of where sessions run, and says where apps' sessions run.", () => {
-  assert.doesNotMatch(page, /useState<"map" \| "list">/, "one list, not a Map | List switch");
-  const list = page.slice(page.indexOf('title="Your computers"'), page.indexOf('title="Ways to add one"'));
-  // By New sessions run on, whatever it says (environments.ts sessionsLine).
-  assert.match(list, /note=\{sessionsLine\(list\.find\(\(c\) => c\.id === usual\)\?\.name, os\.here\)\}/);
-  assert.match(list, /<I\.plus size=\{14\} \/>\s*Add a computer/);
-  assert.ok(list.indexOf("title={os.Here}") > 0 && list.indexOf("title={os.Here}") < list.indexOf("<ComputerRow ") && list.indexOf("<ComputerRow ") < list.indexOf("<ServerRow "), "This Mac, then the computers with sessions, and those with only bots");
-  assert.match(list, /const rows|rows\.map\(\(\{ computer: c, server: s \}\)/, "a machine that has both is one row (oneEach)");
-  assert.doesNotMatch(page, /NamedSwitch[^\n]*os\.Here/, "This Mac has no switch");
-  assert.match(page, /\{adding && <AddEnvironment start=\{adding\.way\} target=\{adding\.target\} use=\{adding\.use\} onClose=\{\(\) => setAdding\(null\)\} onOpenEnv=\{openEnv\} \/>\}/);
-  // The ways to add one are said in full, each opening the pop-up on its own way.
-  const ways = page.slice(page.indexOf('title="Ways to add one"'), page.indexOf("<NewOnes "));
+// A picture since 2026-12-25 (the approved boards): a card for This Mac, the computers sessions run on, and the servers where bots live.
+test("Settings › Computers and devices has a card for This Mac, then one for each other computer, then Add one; under it where new ones go; and then the ways to add one.", () => {
+  const map = page.slice(page.indexOf("function Map("), page.indexOf("function ByHand("));
+  assert.ok(map.indexOf("name={os.Here}") > 0 && map.indexOf("name={os.Here}") < map.indexOf("m.machines.map("), "This Mac, then the others");
+  assert.match(page, /const machines: Machine\[\] = oneEach\(list, servers\)\.map\(/, "a machine that has both is one card (oneEach)");
+  assert.match(map, /onClick=\{\(\) => onOpen\(x\.id\)\}/, "a card opens its computer's page");
+  assert.match(map, /\{m\.machines\.length < 2 && \(/, "with three on it the picture is full");
+  assert.match(page, /const dialog = adding && <AddEnvironment start=\{adding\.way\} target=\{adding\.target\} use=\{adding\.use\} onClose=\{\(\) => setAdding\(null\)\} onOpenEnv=\{\(id\) => onOpen\(id\)\} \/>;/);
+  // The ways to add one, each opening the pop-up on its own way.
+  const ways = page.slice(page.indexOf('<Section title="Add a computer" anchor="add">'), page.indexOf("/** One way to add a computer, as a card"));
   assert.match(ways, /onClick=\{\(\) => setAdding\(\{ way: "ssh" \}\)\}>\s*Add over SSH/);
-  assert.match(ways, /onClick=\{\(\) => setAdding\(\{ way: "code" \}\)\}>\s*or pair with a code/);
-  // What isn't built is said to be to come, with nothing to press and no request behind it; no phone and no account yet.
-  assert.match(ways, /title="Make me a server"[^\n]*foot=\{<Tag tone="muted">Soon<\/Tag>\}/);
-  assert.match(ways, /title="Liner Cloud"[\s\S]*?<Tag tone="muted">Soon<\/Tag>/);
+  assert.match(ways, /onClick=\{\(\) => setAdding\(\{ way: "code" \}\)\}>\s*Or pair with a code/);
+  // What isn't built is said to be to come, with nothing to press and no request behind it; no phone and no account yet. Liner Cloud never shows as a card in the picture.
+  assert.match(ways, /name="Make me a server">\s*<Tag tone="muted">Soon<\/Tag>/);
+  assert.match(ways, /name="Liner Cloud">\s*<Tag tone="muted">Soon<\/Tag>/);
   assert.doesNotMatch(ways, /rpc\(|fetch\(/);
+  assert.doesNotMatch(map, /name="Liner Cloud"/);
   assert.doesNotMatch(page, /Add a device/);
-  assert.match(page, /Liner Code on \{os\.here\}/);
-  for (const w of ["In use", "Standby", "Offline"]) assert.match(page, new RegExp(`"${w}"`));
-  assert.match(page, /plural\(list\.length, "machine"\)/);
-  assert.match(page, /reach === "tailscale" \? "Funnel" : reach === "cloudflare" \? "Cloudflare" : reach === "own" \? "own address"/);
-  assert.match(page, /Sessions apps start through Liner MCP run on/);
-  assert.match(page, /Pick the bot's computer to keep its work off \$\{os\.here\}\./);
-  assert.match(page, /rpc\("settings\.save", \{ appSessionsOn \}\)/);
-  assert.match(page, /first && on === undefined &&/, "the offer shows only until something is picked");
 });
 
-test("An environment's row opens its settings on a press, and one added over SSH says how it is reached there and has no bot to answer asks.", () => {
-  assert.match(page, /className="lc-env-main l-focus" aria-expanded=\{open\}[^>]*onClick=\{onOpen\}/);
-  // Its settings unroll under it and fold away (motion-pages.test.ts).
-  assert.match(page, /<Unfold open=\{open\}>\s*<RowMore>/);
-  assert.match(page, /\{c\.ssh && \(\s*<SubRow title=\{<Said t="Reached over SSH"/);
-  assert.match(page, /\{!c\.ssh && \(\s*<SubRow title=\{<Said t="Let the bot answer asks"/);
-  assert.match(page, /<span>\{reachLine\(c\)\}<\/span>/);
-  assert.match(page, /\{behind && \(/, "an older Liner Code than this Mac's offers Update");
+test("Where new sessions, new bots and other apps' sessions go is picked under the picture, each only while there is another place for it, and nothing Automatic shows before it works.", () => {
+  const hand = page.slice(page.indexOf("function ByHand("), page.indexOf("/** How a computer paired with a code reaches"));
+  assert.match(hand, /\{list\.length > 0 && <ChoiceRow title="New sessions"/);
+  assert.match(hand, /\{hasBots && servers\.length > 0 && <ChoiceRow title="New bots"/, "with no bot, or nowhere but here, there is nothing to pick");
+  assert.match(hand, /\{list\.length > 0 && <ChoiceRow title="From other apps"/);
+  assert.match(hand, /useSetting\("appSessionsOn", /);
+  assert.match(hand, /asked === undefined \? "Not picked yet, so they run here\."/, "said until something is picked");
+  // One that was picked and is gone reads as this Mac, as the engine reads it.
+  assert.match(hand, /list\.some\(\(c\) => c\.id === s\.newSessionsOn\) \? s\.newSessionsOn! : ""/);
+  assert.match(hand, /servers\.some\(\(c\) => c\.id === s\.newBotsOn\) \? s\.newBotsOn! : ""/);
+});
+
+test("A computer's page says how it is reached; one added over SSH has no bot to answer asks, and one behind this Mac's Liner Code offers the way to update it.", () => {
+  assert.match(page, /\{!c\.ssh && <SwitchRow title="Let the bot answer asks"/);
+  assert.match(page, /\{c && isBehind\(version, here\) \? <ActionRow [^\n]*copy\("liner update"/, "an older Liner Code than this Mac's offers Update");
+  assert.match(page, /const gone = Boolean\(open\) && !machine;\s*useEffect\(\(\) => \{\s*if \(gone\) onOpen\(null\);/, "one forgotten while its page is open goes back to the picture");
+  // Forget says what that computer was given, on its second press alone, with the way out first.
+  assert.match(page, /\{sure !== null \? \(\s*<Row title=\{`Forget \$\{c\.name\}\?`\} note=\{<span className="lc-st-whole" role="alert">[^\n]*\{heldLine\}<\/span>\}>\s*<SmallButton onClick=\{\(\) => setSure\(null\)\}>Keep it<\/SmallButton>/);
+  // A key seen from two places is on its card and on its page.
+  assert.match(page, /wrong=\{twice \? "Look at its key" : undefined\}/);
+  assert.match(page, /\{twice > 0 && <ActionRow title="Its key was used twice"/);
 });
 
 test("Add a computer is a pop-up of its own, and closing it or turning to another way while a run goes stops that run.", () => {
@@ -88,15 +91,16 @@ test("Add a computer is a pop-up of its own, and closing it or turning to anothe
   assert.match(dlg, /The other computer reaches \{os\.here\} through Liner MCP, so let apps outside Liner Code in first\./);
 });
 
-test("A line on the map is offline while that computer sleeps or can't be reached, whatever its sessions last said, else in use while one runs or waits, else standby.", () => {
-  assert.match(page, /const lineOf = \(c: Computer, link: SshLink \| undefined, threads: Thread\[\], now: number\): LineState => lineState\(envState\(c, link, workingOn\(c\.id, threads\), now\)\);/);
+test("The way to a computer is still and grey while it sleeps or can't be reached, and moves only while something works there and motion is wanted.", () => {
+  assert.match(page, /computer\) \? envState|m\.computer \? envState\(m\.computer, links\[m\.id\], working, now\) : serverState\(/);
   const css = ui("settings/computers.css");
-  assert.match(css, /path\[data-state="use"\][^{]*\{\s*stroke: var\(--l-ok\);/);
-  assert.match(css, /path\[data-state="off"\][^{]*\{\s*stroke-dasharray: 4 4;/);
+  assert.match(css, /\.lc-map-w\[data-state="off"\] > i \{\s*background: var\(--l-ink-4\);/);
+  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{\s*:root:not\(\[data-motion="quick"\]\) \.lc-map-w\[data-state="use"\] > i \{\s*animation:/);
+  assert.equal((css.match(/animation:/g) ?? []).length, 1);
 });
 
-test("With OpenCode Go on and no endpoints, the computer's row says none were given and never that it can't work.", () => {
-  assert.match(page, /c\.opencodeGo \? <Said t="No API endpoints given to it"/);
+test("With OpenCode Go on and no endpoints, a computer's page offers more models and never says that it can't work.", () => {
+  assert.match(page, /\{!endpoints\.length && <OpenRow title="No API endpoints yet" note=\{c\.opencodeGo \? "Add one to give it more models\." : /);
 });
 
 test("A mirror whose computer sleeps is not live anywhere: it doesn't work, By status doesn't count it as working, and its row says Asleep.", async () => {
@@ -143,11 +147,9 @@ test("A mirror's chat says to message it on its computer, and its header keeps n
   assert.match(session, /\{\(dock\.open \|\| leaving\) && !thread\.remote && \(/);
 });
 
-test("While a computer is paired, apps' sessions can also be asked about each time, last in the choices, and the one-time offer has all three.", () => {
-  assert.match(page, /\.\.\.\(list\.length \? \[\{ value: "ask", label: "Ask me each time" \}\] : \[\]\)\]/, "Ask me each time comes after the computers, only while one is paired");
-  assert.match(page, /"The bot asks you in its chat where each session should run\."/);
-  assert.match(page, /Run them on \{first\.name\}[\s\S]*?Ask me each time[\s\S]*?Keep \{os\.here\}/);
-  assert.match(page, /onClick=\{\(\) => pick\("ask"\)\}/);
+test("While a computer is paired, apps' sessions can also be asked about each time, last in the choices.", () => {
+  assert.match(page, /\.\.\.list\.map\(\(c\) => \(\{ value: c\.id, label: c\.name \}\)\), \{ value: "ask", label: "Ask me each time" \}\]/);
+  assert.match(page, /apps\.value === "ask" \? "The bot asks you in its chat\."/);
 });
 
 test("What a computer is for is asked only of someone with bots or a server, so nobody else hears of bots there.", () => {
@@ -169,8 +171,7 @@ test("A computer your sessions run on and a server your bots live on are one row
   assert.deepEqual(oneEach([c("a", "harbor"), c("b", "harbor")], [s("1", "harbor")]).map((r) => [r.computer?.id, r.server?.id]), [["a", "1"], ["b", undefined]], "a server is on one row, never two");
 });
 
-test("A server where bots live is a row that opens Where bots live, so nothing about it is set in two places.", () => {
-  const row = page.slice(page.indexOf("function ServerRow("), page.indexOf("function reachWord("));
-  assert.match(row, /onClick=\{\(\) => openBotPlaces\(\)\}/);
-  assert.doesNotMatch(row, /servers\.(forget|update)/);
+test("A server's bots are handled in Where bots live, which its page opens, so nothing about them is set in two places.", () => {
+  assert.match(page, /<OpenRow title="Where bots live"[^\n]*onOpen=\{\(\) => openBotPlaces\(\)\} \/>/);
+  assert.doesNotMatch(page, /servers\.(forget|update)/);
 });

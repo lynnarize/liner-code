@@ -29,3 +29,5 @@ export const projectHue = (id: string) => TINT_HUES[hash(id) % TINT_HUES.length]
 
 /** The project's tile colour, as CSS: set it as the tile's --lc-tile. */
 export const projectTint = (id: string) => `oklch(${TINT_L} ${TINT_C} ${projectHue(id)})`;
+/** What stands for sessions of no project: a folder like the others, always in this one colour. */
+export const NO_PROJECT_TINT = `oklch(${TINT_L} ${TINT_C} 25)`;

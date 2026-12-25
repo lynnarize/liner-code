@@ -21,7 +21,7 @@ import { getState, rpc, saidBy, subscribe as subscribeEngine } from "../engine";
 import { I } from "../icons";
 import { andList } from "../list-words";
 import { plural } from "../model";
-import { MenuFoot, NamedSwitch, Pop, Row, Sep } from "../ui";
+import { MenuNone, NamedSwitch, Pop, Row, Sep } from "../ui";
 import { offLeanMore, type OffAbout } from "./inspect/controls";
 import { homeSlots } from "./DesignHome";
 import { sideSlots } from "./Layers";
@@ -204,11 +204,11 @@ function SideSkills({ cwd }: { cwd: string }) {
       ))}
       {/* Skills load with or without a DESIGN.md: the list, with how many more there are ("1 more", never a bare number that could read as a count of something else). */}
       {skills && mine.length > 0 && (
-        <Pop label="Load a skill for this design" width={340} triggerClass="ld-tr ld-tr-add" trigger={loaded.length ? <><I.more size={14} /><span className="ld-ell">{rest > 0 ? `${rest} more ${rest === 1 ? "skill" : "skills"}` : "Every skill is loaded"}</span></> : <><I.plus size={14} /><span className="ld-ell">Load a skill</span>{rest > 0 && <span className="ld-m">{rest} more</span>}</>} menu>
+        <Pop label="Load a skill for this design" triggerClass="ld-tr ld-tr-add" trigger={loaded.length ? <><I.more size={14} /><span className="ld-ell">{rest > 0 ? `${rest} more ${rest === 1 ? "skill" : "skills"}` : "Every skill is loaded"}</span></> : <><I.plus size={14} /><span className="ld-ell">Load a skill</span>{rest > 0 && <span className="ld-m">{rest} more</span>}</>} menu>
           {() => (
             <>
               {mine.map((s) => (
-                <Row key={s.name} title={<span className="ld-lp-mono">/{s.name}</span>} note={s.description} on={loaded.includes(s.name)} onPick={() => setSkill(s.name, !loaded.includes(s.name), cwd)} />
+                <Row key={s.name} title={`/${s.name}`} note={s.description} sw={loaded.includes(s.name)} onPick={() => setSkill(s.name, !loaded.includes(s.name), cwd)} />
               ))}
               <Sep />
               <Row title="Open the lean" icon={<I.forward size={16} />} onPick={openLean} />
@@ -234,10 +234,10 @@ export function SkillRows({ cwd, home, done }: { cwd: string; home?: boolean; do
   return (
     <>
       {mine.map((s) => (
-        <Row key={s.name} title={<span className="ld-lp-mono">/{s.name}</span>} note={s.description} on={loaded.includes(s.name)} onPick={() => setSkill(s.name, !loaded.includes(s.name), cwd, home)} />
+        <Row key={s.name} title={`/${s.name}`} note={s.description} sw={loaded.includes(s.name)} onPick={() => setSkill(s.name, !loaded.includes(s.name), cwd, home)} />
       ))}
-      {skills && !mine.length && <Row title="No design skills on this Mac" note="Skills are SKILL.md files in ~/.claude/skills, ~/.codex/skills or the project's .claude/skills" keepNote disabled />}
-      {!skills && <MenuFoot>Reading the skills</MenuFoot>}
+      {skills && !mine.length && <Row title="No design skills here" note="Skills are SKILL.md files in ~/.claude/skills, ~/.codex/skills or the project's .claude/skills" keepNote disabled />}
+      {!skills && <MenuNone busy>Reading the skills</MenuNone>}
       {/* Home has no design yet, so no lean page to open. */}
       {!home && (
         <>
@@ -260,7 +260,7 @@ export function SkillsChip({ cwd, home }: { cwd: string; home?: boolean }) {
   const loaded = useLoaded(cwd, home);
   if (!loaded.length) return null;
   return (
-    <Pop label={`Design skills: ${loaded.join(", ")}. Change them`} side={home ? "bottom" : "top"} width={340} triggerClass="lc-seg-b ld-skills-b" trigger={<><span className="ld-sl" aria-hidden>/</span>{loaded.length === 1 ? loaded[0] : plural(loaded.length, "skill")}</>}>
+    <Pop label={`Design skills: ${loaded.join(", ")}. Change them`} menu side={home ? "bottom" : "top"} triggerClass="lc-seg-b ld-skills-b" trigger={<><span className="ld-sl" aria-hidden>/</span>{loaded.length === 1 ? loaded[0] : plural(loaded.length, "skill")}</>}>
       {(close) => <SkillRows cwd={cwd} home={home} done={close} />}
     </Pop>
   );
@@ -313,7 +313,7 @@ export function DockRows({ cwd }: { cwd: string }) {
 export function useSlashRows(cwd: string): SlashRow[] {
   const skills = useSkills(cwd);
   const loaded = useLoaded(cwd);
-  return useMemo(() => (skills ?? []).filter(isDesign).filter((s) => !loaded.includes(s.name)).map((s) => ({ name: s.name, note: s.description, tag: "Load for this design", onPick: () => (setSkill(s.name, true, cwd), toast(`Loaded /${s.name} for this design`, { duration: 2000 })) })), [skills, loaded, cwd]);
+  return useMemo(() => (skills ?? []).filter(isDesign).filter((s) => !loaded.includes(s.name)).map((s) => ({ name: s.name, note: s.description, tag: "Load", onPick: () => (setSkill(s.name, true, cwd), toast(`Loaded /${s.name} for this design`, { duration: 2000 })) })), [skills, loaded, cwd]);
 }
 
 // ---------- Add to the lean, from the inspector's note

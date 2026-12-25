@@ -588,13 +588,9 @@ button.lc-cr-bg:hover {
   border-radius: 999px;
   background: color-mix(in oklab, var(--l-ink) 30%, transparent);
 }
-/* The part still running is the shared halftone fill in the working yellow: solid, then dots toward its live end. It
-   does not move: the one moving mark is the working one. Waiting, striped in grey. */
+/* The part still running, in the working yellow (app.css .lc-live). Waiting, striped in grey. */
 .lc-cr-bar[data-live] {
-  background: none;
-}
-.lc-cr-bar > .lc-ht {
-  --lc-ht-s: 3px;
+  background: var(--lc-progress);
 }
 .lc-cr-bar[data-wait] {
   background: repeating-linear-gradient(-45deg, color-mix(in oklab, var(--l-ink) 30%, var(--lc-card)) 0 3px, color-mix(in oklab, var(--l-ink) 10%, var(--lc-card)) 3px 6px);
@@ -859,9 +855,6 @@ button.lc-cr-bg:hover {
 .lc-sw-fold:focus-visible,
 .lc-sw-more:focus-visible {
   opacity: 1;
-}
-.lc-sw-popm {
-  padding: 4px 6px;
 }
 .lc-sw-addbar {
   display: flex;

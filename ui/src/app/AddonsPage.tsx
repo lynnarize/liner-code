@@ -287,11 +287,11 @@ export function AddonsPage({ sidebar, onSidebar, onMake, part, open, onOpen }: {
             Add one
           </button>
           {/* The other ways, in the one menu shape: each way's note is its row's tooltip. */}
-          <Pop label="More ways to add one" menu align="end" width={260} triggerClass="lc-btn lc-ao-split-more" triggerAttrs={{ "data-kind": "accent" }} trigger={<I.chevD size={12} />}>
+          <Pop label="More ways to add one" menu align="end" triggerClass="lc-btn lc-ao-split-more" triggerAttrs={{ "data-kind": "accent" }} trigger={<I.chevD size={12} />}>
             {(close) => (
               <>
                 <Row title="Make one with an agent" note="Describe it, and Workshop builds it" icon={<I.mark size={14} />} onPick={() => (close(), onMake())} />
-                <Row title="From GitHub, npm or a folder" note="One someone else made, or a DeepSeek Harness plugin" icon={<I.link size={14} />} onPick={() => (close(), setAdding("source"))} />
+                <Row title="From GitHub or a folder" note="Or npm: one someone else made, or a DeepSeek Harness plugin" icon={<I.link size={14} />} onPick={() => (close(), setAdding("source"))} />
                 <Row title="Connect a service" note={`Linear, Sentry and others, with a key kept in ${os.keyStore("this Mac's keychain")}`} icon={<I.plug size={14} />} onPick={() => (close(), setAdding("connect"))} />
                 <Sep />
                 <Row title={looking ? "Looking" : "Look again"} note="Reads your add-ons again" icon={<I.refresh size={14} />} disabled={looking} onPick={() => (close(), refresh())} />
@@ -371,7 +371,7 @@ export function AddonsPage({ sidebar, onSidebar, onMake, part, open, onOpen }: {
       {/* Connect a service is the one dialog (system.tsx), drawn by the form itself (settings/Addons.tsx AddByHand) so its Add it sits in the dialog's foot. */}
       {adding === "connect" && (
         <Suspense fallback={null}>
-          <AddByHand dialog onDone={() => setAdding(null)} />
+          <AddByHand onDone={() => setAdding(null)} />
         </Suspense>
       )}
     </Shelf>
@@ -516,7 +516,7 @@ function Story({ a, back, lead, failed, onRetry, onToggle, onClose }: { a: Addon
           <h1 className="lc-title">{a.name}</h1>
         </span>
         <span className="lc-grow" data-drag />
-        <Pop label={`More for ${a.name}`} menu align="end" width={260} triggerClass={PANE_TOOL} triggerAttrs={{ title: "More" }} trigger={<I.more size={16} />}>
+        <Pop label={`More for ${a.name}`} menu align="end" triggerClass={PANE_TOOL} triggerAttrs={{ title: "More" }} trigger={<I.more size={16} />}>
           {(close) => (
             <>
               {prev > 0 && <Row title={`Back to v${prev}`} icon={<I.undo size={14} />} onPick={() => (close(), useVersion(prev))} />}

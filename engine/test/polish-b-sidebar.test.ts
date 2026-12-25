@@ -28,7 +28,7 @@ test("A stopped session wears its own sign in every list and in ⌘K, and its wo
   assert.equal(markStateOf(stopped), "stopped");
   assert.equal(markStateOf(stopped, { looking: true }), "stopped", "an opened stopped session lost its mark");
   assert.ok(QUIET_MARKS.has("stopped"));
-  // One sign at every row's end, and the same in ⌘K (the rail, 2026-12-22): an outlined square for one that was stopped.
+  // One sign for a state in every list and in ⌘K: an outlined square for one that was stopped (a row at rest says its computer instead).
   assert.match(src("SideList.tsx"), /stopped: I\.stopped,/);
   assert.match(src("SideList.tsx"), /export function SessionMark[\s\S]*?<SideSign state=\{mark\}/);
   assert.match(src("SideList.tsx"), /return \{ text: t\.stopped \? "Stopped" : "Finished" \};/);
@@ -46,21 +46,17 @@ test("A working session's plan is on its hover card, its running step in the liv
   assert.match(src("SideCards.tsx"), /data-kind=\{c\.primary \? "accent" : ask\.kind !== "question" \? "ghost" : undefined\}/);
 });
 
-test("The lists keep one type scale: rows' titles and bots' names 14, second lines 12, projects 13/600 in their colour, pages 13/500, and one heading in the name's type", () => {
-  // The rail's board (2026-12-22): titles a step up to 14 (400, and 500 for a live one), so the two lines of a row stand apart by size.
+test("The lists keep one type scale: rows' titles and bots' names 14/500, last lines and times 12, projects 13/600 in their colour, pages 13/500, and a small grey heading", () => {
+  // The boards of 2026-12-25: every title one weight, and the line under it apart from it by size.
   assert.equal(one(".lc-sb-place", "font-size"), "13px");
   assert.equal(one(".lc-sb-place", "font-weight"), "500");
   for (const sel of [".lc-sb-ln-t", ".lc-sb-bot-n"]) assert.equal(one(sel, "font-size"), "var(--lc-t-read)", `${sel} is not 14`);
-  assert.equal(one(".lc-sb-ln[data-live] .lc-sb-ln-t", "font-weight"), "500");
-  for (const sel of [".lc-sb-ln-s", ".lc-sb-bot-s", ".lc-sb-more"]) assert.ok(blocks(sel).some((b) => value(b, "font-size") === "var(--lc-t-meta)"), `${sel} is not 12`);
-  // A project's, a group's and a status's name are one kind of label.
-  for (const sel of [".lc-sb-fd-n", ".lc-sb-bh"]) {
-    assert.equal(one(sel, "font-size"), "var(--lc-t-ui)", `${sel} is not 13`);
-    assert.equal(one(sel, "font-weight"), "600", `${sel} is not 600`);
-  }
-  assert.equal(one(".lc-sb-vw", "font-family"), "var(--lc-font-name)");
-  assert.equal(one(".lc-sb-vw", "font-weight"), "600");
-  // Nothing in the lists' own rules is set at 11.5, 12.5, 13.5 or 14 by a number (the tile's 8.5 letters and the heading's 15 stay).
+  assert.equal(one(".lc-sb-ln-t", "font-weight"), "500");
+  for (const sel of [".lc-sb-ln-s", ".lc-sb-ln-at", ".lc-sb-ln-pn", ".lc-sb-bot-s", ".lc-sb-more"]) assert.ok(blocks(sel).some((b) => value(b, "font-size") === "var(--lc-t-meta)"), `${sel} is not 12`);
+  for (const sel of [".lc-sb-fd-n", ".lc-sb-bh", ".lc-sb-vw"]) assert.equal(one(sel, "font-size"), "var(--lc-t-ui)", `${sel} is not 13`);
+  assert.equal(one(".lc-sb-fd-n", "font-weight"), "600");
+  assert.equal(one(".lc-sb-vw", "color"), "var(--l-ink-3)");
+  // Nothing in the lists' own rules is set at 11.5, 12.5, 13.5 or 14 by a number (the tile's 8.5 letters stay).
   const odd = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /\.lc-(sb|sl)-/.test(m[1]) && /font-size:\s*(11\.5|12\.5|13\.5|14)px/.test(m[2])).map((m) => m[1].trim());
   assert.deepEqual(odd, [], "a rule of the lists is off the scale");
 });

@@ -157,15 +157,11 @@ test("Effort is one track of exactly the levels its tool lists, with Ultracode a
   assert.equal(releaseStop(track, effortShown(opus, "high", undefined), 2, 9, true), undefined, "a drag reaches a stop past Max");
   assert.equal(effortShown([], "high", undefined).at, -1, "a model of no levels shows a stop");
   const models = src("Models.tsx");
-  for (const part of ["export function EffortPart(", "export function EffortLine("]) {
-    const body = fn(models, part);
-    assert.match(body, /const track = effortTrack\(list\);/, `${part} isn't one track`);
-    assert.match(body, /\{ultra && <UltracodeSwitch /, `${part} has no Ultracode switch`);
-  }
-  // One line under the track says what the level does.
-  assert.match(fn(models, "export function EffortLine("), /<p className="lc-pk-fl-say"/);
-  // A model with no levels says it runs at its own default, with no track.
-  assert.match(fn(models, "export function EffortLine("), /Its own default/);
+  const part = fn(models, "export function EffortPart(");
+  assert.match(part, /const track = effortTrack\(list\);/, "it isn't one track");
+  assert.match(part, /\{ultra && <SwitchRow data-kind="ultracode" /, "it has no Ultracode switch");
+  // A model with no levels has no row and no track.
+  assert.match(part, /\{track\.length > 0 && \(/);
 });
 
 test("Effort shows once, in the picker's foot: the model rows say no level", () => {
@@ -174,16 +170,14 @@ test("Effort shows once, in the picker's foot: the model rows say no level", () 
   assert.doesNotMatch(models, /effortWordOf/);
 });
 
-test("The effort track is today's solid slider at the board's size: 20 high, a flat 16 knob, a faint dot at each stop", () => {
+test("The effort track is the solid slider at one size everywhere: 20 high, a flat 16 knob, and no marks on it", () => {
   const css = sheet("models.css");
   assert.equal(one(css, ".lc-pk-slide", "height"), "var(--lc-pk-track, 20px)");
-  assert.equal(one(css, ".lc-pk[data-side] .lc-pk-slide", "--lc-pk-track"), "26px", "the floating card's track isn't board SModelPick's");
+  assert.doesNotMatch(css, /--lc-pk-track:/, "a place gives the track a size of its own");
   assert.equal(one(css, ".lc-pk-slide-fill", "background"), "var(--l-ink)", "the fill is no longer the solid slider's, in ink since the redesign");
   assert.equal(one(css, ".lc-pk-slide-knob", "width"), "calc(var(--lc-pk-track, 20px) - 4px)");
   assert.equal(one(css, ".lc-pk-slide-knob", "box-shadow"), undefined, "the knob still has a bevel");
-  assert.equal(one(css, ".lc-pk-slide-stop::after", "height"), "2px", "a stop is still a tick, not a dot");
-  assert.equal(one(css, ".lc-pk-fl", "min-height"), "28px");
-  assert.equal(blocks(css, ".lc-pk-xr").length + blocks(css, ".lc-pk-fx").length, 0, "the old switches' rows are still drawn");
+  assert.equal(blocks(css, ".lc-pk-slide-stop::after").length, 0, "a stop is marked with a dot again");
 });
 
 test("Two small tokens: trail tags, the plan's size and a step's answer are the app's Tag, inline code wears the tag's corner in 400, and an ask's main answer is its card's main button", () => {

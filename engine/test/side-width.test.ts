@@ -77,9 +77,10 @@ test("The edge is on the shell, over the seam, and stops the column's glide whil
   assert.match(css, /\.lc-app:not\(\[data-sidebar\]\) \.lc-side-rail \{\s*display: none;/, "the edge stays with the sidebar hidden");
 });
 
-test("Pointing at a session's row never cuts its title: its one button has the sign's place, which the words stop short of", () => {
-  // The old rule pushed the title's end in by the buttons' width, so "QA the app again, audit the app" read "QA the app again. …". Since the
-  // rail (2026-12-22) the row keeps 38 at its end for whatever stands there, so nothing under the pointer changes the words.
+test("Pointing at a session's row never cuts its title: its one button has the time's place, whose room the title never had", () => {
+  // The old rule pushed the title's end in by the buttons' width, so "QA the app again, audit the app" read "QA the app again. …". The time
+  // only stops showing under the pointer and keeps its room, so nothing there changes the words.
   for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) if (/\.lc-sb-ln[^,]*:hover/.test(m[1]) && /\.lc-sb-ln-t/.test(m[1])) assert.doesNotMatch(m[2], /margin|padding|mask/, `"${m[1].trim()}" changes the title under the pointer`);
-  assert.match(css, /\n\.lc-sb-ln-p \{[^}]*padding: 5px 38px 0 /);
+  assert.match(css, /\) \.lc-sb-ln-at \{\s*opacity: 0;\s*transition-duration: 0s;\s*\}/);
+  for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) if (/\.lc-sb-ln-at/.test(m[1])) assert.doesNotMatch(m[2], /display: none/, `"${m[1].trim()}" gives the title the time's room`);
 });

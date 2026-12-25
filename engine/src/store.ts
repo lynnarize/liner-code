@@ -7,11 +7,12 @@
   a version from before bots saves state.json without it.
 */
 import { execFileSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { appendFileSync, closeSync, copyFileSync, existsSync, fchmodSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { homedir } from "node:os";
-import { APP_CHANGES, APP_SLUG, NO_PROJECT, WAKE_RUNS_MAX } from "../../contracts/src/index.ts";
-import type { BotPlan, BotTalk, ConnectedApp, Access, AgentProfile, Bot, BotAsk, BotFolder, BotGroup, BotRoutine, BotTask, BotWait, EngineEvent, Item, LimitWindow, ModelPicks, Project, ProviderId, Settings, SidebarGroup, Thread, UsageRecord, WakeRun } from "../../contracts/src/index.ts";
+import { APP_CHANGES, APP_SLUG, NO_PROJECT, tripOpen, WAKE_RUNS_MAX } from "../../contracts/src/index.ts";
+import type { BotPlan, BotTalk, ConnectedApp, Access, AgentProfile, Bot, BotAsk, BotFolder, BotGroup, BotRoutine, BotTask, BotWait, EngineEvent, Item, LimitWindow, ModelPicks, Project, ProviderId, Settings, SidebarGroup, Thread, Trip, UsageRecord, WakeRun } from "../../contracts/src/index.ts";
 import { readFile } from "node:fs/promises";
 import { Streams, UNCHECKED, type Hider } from "./vault-hide.ts";
 import { askingOf } from "../../contracts/src/doing.ts";
@@ -21,7 +22,7 @@ import { defaultAgents, modelAgent } from "./agents.ts";
 import { startedAt } from "./exec.ts";
 import { writeAtomic as writeBeside } from "./atomic.ts";
 
-type State = { projects: Project[]; threads: Thread[]; agents: AgentProfile[]; settings: Settings; groups: SidebarGroup[]; bots: Bot[]; botTasks: BotTask[]; botFolders: BotFolder[]; botGroups: BotGroup[]; botAsks: BotAsk[]; botRoutines: BotRoutine[]; botWaits: BotWait[]; wakeRuns: WakeRun[]; botMoves: BotMoveRecord[]; botPlans: BotPlan[]; botTalks: BotTalk[]; apps: ConnectedApp[]; /** Homes of bots that came back with no bot of theirs (botsBack): kept, with their chats. */ botHomesKept?: string[] };
+type State = { projects: Project[]; threads: Thread[]; agents: AgentProfile[]; settings: Settings; groups: SidebarGroup[]; bots: Bot[]; botTasks: BotTask[]; botFolders: BotFolder[]; botGroups: BotGroup[]; botAsks: BotAsk[]; botRoutines: BotRoutine[]; botWaits: BotWait[]; wakeRuns: WakeRun[]; botMoves: BotMoveRecord[]; botPlans: BotPlan[]; botTalks: BotTalk[]; apps: ConnectedApp[]; /** Homes of bots that came back with no bot of theirs (botsBack): kept, with their chats. */ botHomesKept?: string[]; /** Sessions' trips to a server and back (trips.ts), in the same file as the sessions: one that leaves and its trip are one write. */ trips: Trip[]; /** On a server: the highest number heard of each session of a Mac's (trip-guest.ts), kept after the session itself went. */ tripSeen: Record<string, number>; /** This home's own random id, which a server knows its sessions by, and a print of the machine it was made on: a home copied to another Mac gets one of its own. */ tripMac?: string; tripMachine?: string; /** Sessions deleted on this Mac that a server may hold still: only those are let go of there without asking. */ tripGone: string[] };
 
 /** The bots' part of the state. A version from before bots knows none of these, and saves state.json without them. */
 const BOTS_PART = ["bots", "botTasks", "botFolders", "botGroups", "botAsks", "botRoutines", "botWaits", "wakeRuns", "botMoves", "botPlans", "botTalks", "apps"] as const satisfies readonly (keyof State)[];
@@ -64,6 +65,9 @@ function botsBack(home: string, saved: Partial<Pick<State, "projects" | "threads
 export type BotMoveRecord = { id: string; side: "out" | "in"; botIds: string[]; groupIds: string[]; other: { id: string; name: string }; at: number; /** "in": the ownership number of the frozen copy each bot had here before, for one that had one (bot-move.ts letGo). */ was?: Record<string, number> };
 /** The most moves kept: older ones go first. */
 export const MOVES_KEPT = 100;
+
+/** The most trips of sessions kept once they are over (trips.ts). */
+export const TRIPS_KEPT = 200;
 
 /** The most asks between bots kept: older ones that have ended go first. */
 export const ASKS_KEPT = 200;
@@ -493,6 +497,12 @@ export class Store {
       botTalks: kept<BotTalk>(saved.botTalks, "talk"),
       // Nor the apps bots may use (apps-composio/service.ts).
       apps: appsAsSaved(saved.apps),
+      // Nor sessions that went to a server.
+      trips: kept<Trip>(saved.trips, "trip"),
+      tripSeen: Object.fromEntries(Object.entries(saved.tripSeen && typeof saved.tripSeen === "object" ? saved.tripSeen : {}).filter(([, n]) => Number.isFinite(n))),
+      ...(typeof saved.tripMac === "string" ? { tripMac: saved.tripMac } : {}),
+      ...(typeof saved.tripMachine === "string" ? { tripMachine: saved.tripMachine } : {}),
+      tripGone: Array.isArray(saved.tripGone) ? saved.tripGone.filter((x) => typeof x === "string") : [],
     };
     const left = botless ? this.state.projects.filter((p) => p.kind === "bot" && !bots.some((b) => b.projectId === p.id)).map((p) => p.id) : (Array.isArray(saved.botHomesKept) ? saved.botHomesKept : []).filter((id) => this.state.projects.some((p) => p.id === id));
     if (left.length) this.state.botHomesKept = left;
@@ -536,6 +546,9 @@ export class Store {
     for (const t of this.state.threads)
       if ((t.status === "running" || t.status === "waiting") && !t.remote) {
         if (t.status === "waiting" && t.held === "review" && t.verdict?.state === "blocked") continue;
+        // What it did on a server waits beside the person's files for them to pick (trips.ts), whatever engine runs.
+        // So is it with one that asks for something there.
+        if (t.status === "waiting" && this.state.trips.some((x) => x.threadId === t.id && ((x.step === "aside" && !x.settled) || (tripOpen(x) && x.there?.status === "waiting")))) continue;
         const asking = t.status === "waiting" && this.timeline(t.id).some((x) => x.kind === "question" && x.state === "asking");
         t.status = asking ? "waiting" : "idle";
         if (!asking) t.held = undefined;
@@ -808,6 +821,81 @@ export class Store {
     this.state.botMoves = [...this.state.botMoves.filter((x) => x.id !== m.id || x.side !== m.side), m].slice(-MOVES_KEPT);
     this.flush();
     return m;
+  }
+
+  /** Sessions' trips to a server and back (trips.ts), oldest first. */
+  get trips(): readonly Trip[] {
+    return this.state.trips;
+  }
+  /**
+    Keeps a trip as it is now and, with `patch`, what changes with it on its session, in one write that is on disk before this returns:
+    a session is frozen and known to be away, or here again and its trip over, never one without the other. When it can't be written
+    both are as they were and this throws, so nobody goes on from what only memory holds.
+  */
+  putTrip(trip: Trip, patch?: Partial<Thread>): Trip {
+    const [trips, i] = [this.state.trips, this.state.threads.findIndex((t) => t.id === trip.threadId)];
+    const was = i < 0 ? undefined : this.state.threads[i];
+    // One trip a session: the last word on it, whoever asks and however it came to that.
+    const other = trips.find((x) => x.id !== trip.id && x.threadId === trip.threadId && (tripOpen(x) || x.step === "packing"));
+    if (other && (tripOpen(trip) || trip.step === "packing")) throw new Error(`This session is on its way to ${other.server} already.`);
+    trip = { ...trip, updatedAt: Date.now() };
+    // The ones that are over go, oldest first, but for those the person or the server still has to hear of.
+    const all = [...trips.filter((x) => x.id !== trip.id), trip];
+    const over = new Set(all.filter((x) => !tripOpen(x) && !x.owes && !(x.step === "aside" && !x.settled) && x.id !== trip.id).slice(0, -TRIPS_KEPT));
+    this.state.trips = all.filter((x) => !over.has(x));
+    if (patch && was) this.patchThread(trip.threadId, patch);
+    try {
+      this.flush();
+    } catch (e) {
+      this.state.trips = trips;
+      if (patch && was) ((this.state.threads[this.state.threads.findIndex((t) => t.id === trip.threadId)] = was), this.emit({ type: "thread", thread: was }));
+      throw e;
+    }
+    this.emit({ type: "trip", trip });
+    return trip;
+  }
+  /** What a server last said of a trip, for the app: nothing rests on it, so it is saved with whatever is saved next. */
+  showTrip(trip: Trip) {
+    if (!this.state.trips.some((x) => x.id === trip.id)) return;
+    this.state.trips = this.state.trips.map((x) => (x.id === trip.id ? trip : x));
+    this.save();
+    this.emit({ type: "trip", trip });
+  }
+  /** Takes trips out: one that never left, or those of a session deleted. */
+  dropTrips(gone: (t: Trip) => boolean) {
+    this.state.trips = this.state.trips.filter((t) => !gone(t));
+    this.save();
+  }
+  /**
+    This home's own id, made the first time it is asked for. On another machine than the one it was made on (`machine`, a print of its
+    hardware) it is another home: it gets an id of its own, and what the first one sent stays that one's (Trip.mac), which nothing here
+    calls back by itself.
+  */
+  tripMac(machine?: string): string {
+    const moved = Boolean(this.state.tripMac && machine && this.state.tripMachine && this.state.tripMachine !== machine);
+    if (!this.state.tripMac || moved) {
+      const [was, all] = [this.state, this.state.trips];
+      if (moved) this.state.trips = all.map((t) => (t.mac ? t : { ...t, mac: was.tripMac!, owes: undefined }));
+      this.state.tripMac = `mac_${randomBytes(12).toString("hex")}`;
+      this.state.tripMachine = machine;
+      this.flush();
+      for (const t of this.state.trips) if (moved) this.emit({ type: "trip", trip: t });
+    } else if (machine && !this.state.tripMachine) {
+      this.state.tripMachine = machine;
+      this.flush();
+    }
+    return this.state.tripMac!;
+  }
+  /** Whether a session was deleted on this Mac; `add` notes one, saved with the deletion itself. */
+  tripGone(threadId: string, add = false): boolean {
+    if (add && !this.state.tripGone.includes(threadId)) (this.state.tripGone = [...this.state.tripGone, threadId].slice(-5000)), this.save();
+    return this.state.tripGone.includes(threadId);
+  }
+  /** The highest number heard of a session of a Mac's; `raise` notes a higher one, which counts once it is flushed. */
+  tripSeen(key: string, raise = 0): number {
+    const n = Math.max(this.state.tripSeen[key] ?? 0, raise);
+    if (raise && n !== this.state.tripSeen[key]) this.state.tripSeen = { ...this.state.tripSeen, [key]: n };
+    return n;
   }
 
   /** Takes a task out of the list. The app learns it with the bot's other news (bot or bot.removed), as no task is shown on its own. */

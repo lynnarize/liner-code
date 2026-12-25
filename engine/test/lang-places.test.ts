@@ -75,10 +75,6 @@ test("A turn that can't be put back because its files changed offers to do it an
   for (const f of ["Timeline.tsx", "DesignMini.tsx", "design/Skills.tsx", "design/store.ts", "security/Projects.tsx"]) assert.doesNotMatch(read(`ui/src/app/${f}`), /message\)?\.startsWith\((?:FRAME_CHANGED|DESIGN_UNREADABLE)|that turn:\/\.test\(message\)/, f);
 });
 
-test("Forget on a permission sends the grant's own name.", () => {
-  assert.match(allWrapped("ui/src/app/Ask.tsx"), /onForget=\{\(\) => forget\(g\.kind, g\.label\)\}/);
-});
-
 test("What the app writes for an agent is the same text in both languages.", async () => {
   const frame = { id: "f1", name: "Phone / Home", w: 390, h: 844 };
   const words = { "this frame": "frame ini", it: "itu", "the page's file": "file halaman itu", "with {0}": "dengan {0}", "{0} checks": "{0} pemeriksaan", check: "pemeriksaan", Passed: "Lulus", "All {0} passed": "Semua {0} lulus", "{0} of {1} failing": "{0} dari {1} gagal" };
@@ -136,8 +132,16 @@ test("Lines that are cut or chosen by the engine's English are still cut and cho
   assert.match(list.en.rowWords(busy, { busy: true, agents: 2 }).text, /^2 agents working$/);
   assert.doesNotMatch(list.id.rowWords(busy, { busy: true, agents: 2 }).text, /Mengirim agen/, "only how many are at work");
   const rows = await inBoth<typeof import("../../ui/src/app/side-folders.ts")>("ui/src/app/side-folders.ts", words);
-  assert.equal(rows.en.rowLine({ id: "t" } as never, { text: "Finished" }, { busy: false }).text, "Answered");
-  assert.equal(rows.id.rowLine({ id: "t" } as never, { text: "Selesai" }, { busy: false }).text, "Dijawab");
+  // A row's sign is an id, never a word: translated, it would find no picture.
+  const signs = await inBoth<typeof import("../../ui/src/app/side-folders.ts")>("ui/src/app/side-folders.ts", { ...words, needs: "perlu", seen: "dilihat", working: "bekerja", problem: "masalah", new: "baru", fresh: "segar", merged: "digabung", here: "sini" });
+  const rest = { id: "t", turns: 1, status: "done" };
+  for (const [t, o] of [[{ ...rest, status: "waiting" }, { mark: "needs" }], [{ ...rest, status: "waiting" }, { mark: "seen" }], [{ ...rest, status: "running" }, { busy: true }], [{ ...rest, status: "error" }, {}], [{ ...rest, turns: 0 }, {}], [rest, { mark: "fresh" }], [{ ...rest, pr: { number: 1, state: "MERGED" } }, {}], [rest, {}]] as [object, object][]) {
+    const sign = (m: typeof signs.en) => m.rowLine(t as never, { text: "x" }, { busy: false, mark: "done", here: "Mac", ...o }).sign;
+    assert.equal(sign(signs.id), sign(signs.en), JSON.stringify([t, o]));
+  }
+  // How a session ended is on its card, told from the session itself and never from the word its row was given.
+  assert.equal(rows.en.cardState({ id: "t", turns: 1 } as never, { text: "Finished" }, { busy: false }), "Answered");
+  assert.equal(rows.id.cardState({ id: "t", turns: 1 } as never, { text: "Selesai" }, { busy: false }), "Dijawab");
   const trail = await inBoth<typeof import("../../ui/src/app/trail-words.ts")>("ui/src/app/trail-words.ts", words);
   const reads = ["a.ts", "a.ts"].map((path, i) => ({ id: `r${i}`, kind: "tool", at: i, turn: 1, status: "done", tool: "Read", toolKind: "read", title: "Read", path }) as never);
   assert.deepEqual([trail.en.didTags(reads), trail.id.didTags(reads)], [["Read 1"], ["Membaca 1"]], "files, not calls");
@@ -147,6 +151,6 @@ test("Lines that are cut or chosen by the engine's English are still cut and cho
   assert.equal(contracts.id.NO_PROJECT, "No project", "the name the engine saved");
   assert.equal(contracts.id.SKIPPED, contracts.en.SKIPPED);
   // Every project comes through the store under the name it has on screen (engine.ts named), so Home compares with that one.
-  assert.match(read("ui/src/app/Home.tsx"), /project\.name !== NO_PROJECT_SAID \? \[\{ title: NO_PROJECT_SAID/);
+  assert.match(read("ui/src/app/Home.tsx"), /const inOne = project\.name !== NO_PROJECT_SAID;/);
   assert.match(allWrapped("ui/src/app/security/StartScan.tsx"), /: whole\.costNote\.startsWith\("a guess from its size"\) \? __t\("a guess from its size"\) : __tr\(whole\.costNote\)/);
 });

@@ -1,242 +1,254 @@
-/* Settings › Environments (Computers.tsx). The rows are parts.tsx's (.lc-st-*) and the card's message and warning are Liner
-   MCP's (.lc-mcp-*); only what neither has is here. Colours are the app's tokens. */
-
-/* A sub-row's name over one quiet line, for a switch that needs a word on what it does. */
-.lc-cmp-said {
+/*
+  Settings › Computers and devices (Computers.tsx): the picture of where work runs, a card a computer with the way between them, and the ways to add one
+  (settings/pictures.css draws their cards). The rows are the shared ones (settings/parts.tsx).
+*/
+.lc-st-paper .lc-map {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 16px 0;
+  padding: 24px 16px;
+}
+.lc-map-u {
+  display: flex;
+  align-items: center;
+}
+.lc-map-c {
+  display: flex;
+  flex: none;
   flex-direction: column;
-  gap: 1px;
-  padding: 4px 0;
-}
-.lc-cmp-said small {
-  color: var(--l-ink-4);
-  font-size: 12px;
-  line-height: 1.4;
-}
-/* Your endpoints sit a step in, under the line that names them. */
-.lc-cmp-eps .lc-st-sub {
-  padding-left: 14px;
-}
-
-/* OpenCode Go: a quiet "· your Go plan" after its name, and, with no Go key yet, the field to paste one under it. */
-.lc-cmp-quiet {
-  color: var(--l-ink-4);
-  font-size: 12px;
-  line-height: 1.5;
-}
-.lc-cmp-go {
-  display: grid;
-  justify-items: start;
-  gap: 6px;
-  padding: 2px 0 8px 14px;
-}
-.lc-cmp-go-row {
-  display: inline-flex;
   align-items: center;
-  gap: 8px;
-}
-.lc-cmp-go-in input {
-  width: 260px;
-}
-
-/* Under a computer's row: Forget's question, with what that computer was given, and the amber line when its key was used
-   from two places at once. Set in line with the row's words. */
-.lc-cmp-note {
-  margin: 0 0 10px 46px;
-}
-.lc-cmp-note b {
-  font-weight: 600;
-}
-/* The amber line keeps its Forget beside it. */
-.lc-cmp-two {
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-}
-
-/* In the list, each computer is one block, its rows and the question or amber line under it together. */
-.lc-cmp-one {
-  scroll-margin-top: 16px;
-}
-
-/* The map: a dotted grid, this app's pill on the left, a card per computer on the right, lines between them drawn
-   from where the cards are (Computers.tsx ComputerMap), and the legend at the foot. */
-.lc-cmp-map {
-  display: grid;
-}
-.lc-cmp-canvas {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
-  column-gap: 88px;
-  align-items: center;
-  min-height: 150px;
-  padding: 22px 20px;
-}
-.lc-cmp-lines {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  pointer-events: none;
-}
-.lc-cmp-lines path,
-.lc-cmp-key path {
-  fill: none;
-  stroke: var(--l-ink-5);
-  stroke-width: 1.5;
-}
-.lc-cmp-lines path[data-state="use"],
-.lc-cmp-key path[data-state="use"] {
-  stroke: var(--l-ok);
-}
-.lc-cmp-lines path[data-state="off"],
-.lc-cmp-key path[data-state="off"] {
-  stroke-dasharray: 4 4;
-}
-/* Under the map alone: Compare's columns go by the same class (surfaces.css), and this sheet stays loaded once Settings was open. */
-.lc-cmp-canvas > .lc-cmp-col {
-  position: relative;
-  display: grid;
-  justify-items: start;
-  align-content: center;
-  gap: 10px;
-}
-.lc-cmp-canvas > .lc-cmp-col[data-right] {
-  justify-items: stretch;
-}
-/* Compare's columns go by the same class and rule each other off at the left (surfaces.css): the map's don't. */
-.lc-cmp-canvas > .lc-cmp-col + .lc-cmp-col {
-  border-left: 0;
-}
-.lc-cmp-colh {
-  color: var(--l-ink-4);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-}
-.lc-cmp-node {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 14px;
-  border-radius: 999px;
-  background: var(--l-surface);
-  box-shadow: 0 0 0 0.5px var(--l-line-2), 0 1px 2px color-mix(in oklab, var(--l-ink) 6%, transparent);
-  color: var(--l-ink);
-  font-size: 13px;
-  white-space: nowrap;
-}
-.lc-cmp-card {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  padding: 10px 12px;
+  gap: 4px;
+  width: 206px;
+  height: 214px;
+  box-sizing: border-box;
+  padding: 20px 12px 14px;
   border: 0;
-  border-radius: var(--lc-r-field);
-  background: var(--l-surface);
-  box-shadow: 0 0 0 0.5px var(--l-line-2), 0 1px 2px color-mix(in oklab, var(--l-ink) 6%, transparent);
-  color: var(--l-ink);
+  border-radius: var(--lc-r-sheet);
+  background: var(--lc-paper);
+  box-shadow: 0 0 0 1px var(--lc-line2);
   font: inherit;
-  text-align: left;
+  font-size: var(--lc-t-read);
+  line-height: 20px;
+  text-align: center;
+  color: var(--l-ink);
+  transition: box-shadow 160ms ease;
+}
+button.lc-map-c {
   cursor: pointer;
 }
-.lc-cmp-card:hover {
-  box-shadow: 0 0 0 0.5px var(--l-line-strong), 0 1px 2px color-mix(in oklab, var(--l-ink) 8%, transparent);
+/* Where new work starts. */
+.lc-map-c[data-now] {
+  box-shadow: 0 0 0 1.5px var(--l-ink);
 }
-.lc-cmp-card[data-none] {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--l-line-2);
-  color: var(--l-ink-3);
+@media (hover: hover) {
+  button.lc-map-c:not([data-now], [data-add]):hover {
+    box-shadow: 0 0 0 1px var(--l-ink-3);
+  }
+  button.lc-map-c[data-add]:hover {
+    border-color: var(--l-ink-3);
+  }
 }
-.lc-cmp-card-i {
+.lc-map-d {
   display: grid;
-  flex: none;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--lc-r-row);
-  background: var(--l-wash);
+  height: 76px;
   color: var(--l-ink-2);
 }
-.lc-cmp-card-t {
-  display: grid;
-  gap: 1px;
-  min-width: 0;
+.lc-map-c[data-off] > .lc-map-d {
+  opacity: 0.45;
 }
-.lc-cmp-card-t b {
+.lc-map-d > svg[viewBox="0 0 116 76"] {
+  width: 100px;
+  height: 66px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+}
+.lc-map-d circle {
+  fill: currentColor;
+  stroke: none;
+}
+.lc-map-c > b {
+  max-width: 100%;
   overflow: hidden;
-  font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.lc-cmp-card-t small {
-  color: var(--l-ink-4);
-  font-size: 12px;
-  line-height: 1.4;
-}
-.lc-cmp-card-n {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-.lc-cmp-dot {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--l-ink-5);
-}
-.lc-cmp-dot[data-state="use"],
-.lc-cmp-dot[data-state="standby"] {
-  background: var(--l-ok);
-}
-/* How a computer reaches this Mac, as a small pill on its line, halfway along. */
-.lc-cmp-via {
-  position: absolute;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--l-surface);
-  box-shadow: 0 0 0 0.5px var(--l-line-2);
+.lc-map-c small {
+  font-size: var(--lc-t-ui);
+  line-height: 17px;
   color: var(--l-ink-3);
-  font-size: 11px;
-  white-space: nowrap;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
 }
-.lc-cmp-legend {
+.lc-map-c small[data-tone="warn"] {
+  color: var(--l-warn);
+}
+.lc-map-f {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 16px;
-  padding: 10px 20px;
-  box-shadow: inset 0 0.5px 0 var(--l-line);
-  color: var(--l-ink-4);
-  font-size: 12px;
-}
-.lc-cmp-keys {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 6px 16px;
-}
-.lc-cmp-key {
-  display: inline-flex;
   align-items: center;
   gap: 6px;
+  height: 28px;
+  margin-top: auto;
 }
-/* The one-time word that offers a paired computer for apps' sessions. */
-.lc-cmp-offer {
-  margin: 12px 0 4px;
+.lc-map-c[data-add] {
+  margin-left: 36px;
+  border: 1.5px dashed var(--lc-line2);
+  background: none;
+  box-shadow: none;
+  color: var(--l-ink-2);
 }
-/* A way to add a computer: its press and the quieter way beside it. */
-.lc-cmp-ways {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
+.lc-map-c > .lc-map-why {
+  margin-top: auto;
+}
+/* The way from this Mac to the next: a line, and on it a mark that goes over and back while something works there. */
+.lc-map-w {
+  position: relative;
+  flex: none;
+  width: 60px;
+  height: 2px;
+  margin: 0 6px;
+  background: var(--lc-line2);
+}
+.lc-map-w > i {
+  position: absolute;
+  top: -3px;
+  left: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--l-ok);
+}
+.lc-map-w[data-state="off"] > i {
+  background: var(--l-ink-4);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="quick"]) .lc-map-w[data-state="use"] > i {
+    animation: lc-map-goes 3.2s ease-in-out infinite;
+  }
+}
+@keyframes lc-map-goes {
+  0%,
+  18% {
+    transform: translateX(0);
+  }
+  50%,
+  68% {
+    transform: translateX(52px);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+/* Four of them still stand in one row, narrower. */
+.lc-map-four .lc-map-c {
+  width: 152px;
+}
+.lc-map-four .lc-map-w {
+  width: 34px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="quick"]) .lc-map-four .lc-map-w[data-state="use"] > i {
+    animation-name: lc-map-goes-near;
+  }
+}
+@keyframes lc-map-goes-near {
+  0%,
+  18%,
+  100% {
+    transform: translateX(0);
+  }
+  50%,
+  68% {
+    transform: translateX(26px);
+  }
+}
+/* Many: small cards in rows, each its drawing beside its name, a line and its faces, and never more than about three rows high before they scroll. */
+.lc-st-paper .lc-map.lc-map-many {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: 12px;
+  max-height: 330px;
+  box-sizing: border-box;
+  padding: 16px;
+  overflow: hidden auto;
+}
+.lc-map-many > .lc-map-u {
+  display: contents;
+}
+.lc-map-many .lc-map-c {
+  display: grid;
+  grid-template: 20px 17px / 44px minmax(0, 1fr);
+  align-content: center;
+  justify-items: start;
+  gap: 1px 10px;
+  width: auto;
+  height: 86px;
+  padding: 0 12px;
+  text-align: left;
+}
+.lc-map-many .lc-map-d {
+  grid-row: 1 / span 3;
+  align-self: center;
+  height: auto;
+}
+.lc-map-many .lc-map-d > svg[viewBox="0 0 116 76"] {
+  width: 44px;
+  height: 29px;
+  stroke-width: 3;
+}
+.lc-map-many .lc-map-f {
+  gap: 4px;
+  height: 20px;
+  margin: 0;
+}
+.lc-map-many .lc-map-f:empty {
+  display: none;
+}
+
+/* The ways to add one: three cards, each with its button or when it comes at one height. */
+.lc-ways {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.lc-ways > .lc-node {
+  justify-content: flex-start;
+  padding: 32px 14px 22px;
+}
+.lc-ways > .lc-node > :is(.lc-btn, .lc-badge) {
+  margin-top: 14px;
+}
+.lc-ways-l {
+  margin-top: 6px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--lc-r-tag);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .lc-ways-l:hover {
+    color: var(--l-ink);
+  }
+}
+@container lc-st-page (max-width: 640px) {
+  .lc-ways {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* A computer's name, as wide as a choice, and a key pasted for it. */
+.lc-st-paper .lc-cmp-name {
+  width: 196px;
+  height: 30px;
+}
+.lc-st-paper .lc-cmp-key {
+  width: 260px;
+  height: 30px;
 }

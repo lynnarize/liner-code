@@ -22,7 +22,7 @@ import { tr } from "./lang.ts";
 import { I } from "./icons";
 import { accessOf, agentOf } from "./model";
 import { ACCESS_ICONS } from "./access-icons";
-import { BackRow, MenuFoot, Pop, Row, Sep } from "./ui";
+import { Pop, Row } from "./ui";
 import { lettersOn } from "./letter-keys";
 import { askKey, bitsOf, pressTooSoon, LETTERS, letterPick, rowsOf } from "./ask-text";
 import { notYet } from "./fresh-press";
@@ -305,58 +305,6 @@ function Command({ text, shell }: { text: string; shell: boolean }) {
   );
 }
 
-/**
-  What this session no longer asks about (approval.rules), each with a way to take it back, in the menu's shape
-  (board Menus): the shared way back, a row each with the word that takes it back at its end (Forget, Ask again), and
-  how things stand as the grey foot line. Only that word is a button: a stray press on the row would drop a grant.
-  It opens in the access menu's place (Composer.tsx), beside the levels it is an exception to, not under an ask.
-*/
-function GrantRow({ title, note, which, icon, word, onForget }: { title: ReactNode; note?: string; which?: string; icon: ReactNode; word: string; onForget: () => void }) {
-  return (
-    <div className="lc-row lc-dask-rule" title={note}>
-      <span className="lc-row-tick">{icon}</span>
-      <span className="lc-row-t">
-        {which ? (
-          <span className="lc-row-line">
-            <b>{title}</b>
-            <span className="lc-row-which" data-path title={which}>
-              <bdi>{which}</bdi>
-            </span>
-          </span>
-        ) : (
-          <b>{title}</b>
-        )}
-      </span>
-      <span className="lc-row-end">
-        <button type="button" className="lc-dask-forget l-focus" aria-label={typeof title === "string" ? `${word}: ${title}` : word} onClick={onForget}>
-          {word}
-        </button>
-      </span>
-    </div>
-  );
-}
-
-export function Rules({ threadId, back, onBack }: { threadId: string; back: string; onBack: () => void }) {
-  const [rules, setRules] = useState<{ grants: ApprovalGrant[]; turn: boolean } | null>(null);
-  const load = () => void rpc("approval.rules", { threadId }).then(setRules, fail);
-  useLayoutEffect(load, [threadId]);
-  const forget = (kind: GrantKind | "turn", label: string) => void rpc("approval.forget", { threadId, kind, label }).catch(fail).then(load);
-  const none = rules && !rules.grants.length && !rules.turn;
-  return (
-    <>
-      <BackRow name="What this session no longer asks about" label={back} onBack={onBack} />
-      {rules?.turn && <GrantRow title="This turn runs as Auto would" note="What Auto asks about still comes to you" icon={<I.bolt size={14} />} word="Ask again" onForget={() => forget("turn", "")} />}
-      {rules?.grants.map((g) => <GrantRow key={`${g.kind}:${g.label}`} title={grantWords(g).what} which={g.kind === "skill" ? g.label : undefined} icon={<I.check size={14} />} word="Forget" onForget={() => forget(g.kind, g.label)} />)}
-      {(!rules || none) && (
-        <>
-          {rules && <Sep />}
-          <MenuFoot>{!rules ? "Reading" : "Nothing: every ask comes to you"}</MenuFoot>
-        </>
-      )}
-    </>
-  );
-}
-
 /** The menu behind Allow's arrow: each way to say yes, saying exactly what it allows. It is there only when there is more to say than its own buttons do (hasWays). */
 function Ways({ dock, close }: { dock: DockAsk; close: () => void }) {
   const { it, who } = dock;
@@ -371,7 +319,7 @@ function Ways({ dock, close }: { dock: DockAsk; close: () => void }) {
             key={`${g.kind}:${g.label}`}
             title={
               <>
-                {YES_WORD} {w.what} for this session
+                {YES_WORD} {w.what} here
               </>
             }
             note={
@@ -379,19 +327,21 @@ function Ways({ dock, close }: { dock: DockAsk; close: () => void }) {
                 <>
                   <code className="lc-code">{w.folder}</code>
                   <br />
-                  {w.stays}
+                  Until this session ends
                 </>
               ) : (
-                w.stays
+                "Until this session ends"
               )
             }
-            // What the grant covers is read before it is given, so it stays under the row.
+            tip={w.stays}
+            // What the grant covers is read before it is given, so all of it stays under the row, a skill's folder too.
             keepNote
+            whole
             onPick={() => pick(g.kind)}
           />
         );
       })}
-      {offersTurn(it) && <Row title="Don't ask again this turn" note={`Until ${who} answers, this turn runs as Auto would. What Auto asks about still comes to you.`} keepNote onPick={() => pick("turn")} />}
+      {offersTurn(it) && <Row title="Don't ask again this turn" note={`Runs as Auto until ${who} answers`} tip="What Auto asks about still comes to you." keepNote whole onPick={() => pick("turn")} />}
     </>
   );
 }
@@ -583,7 +533,7 @@ function CommandAsk({ dock, by }: { dock: DockAsk; by?: Bot }) {
                 {letter(0)}
                 {yes}
               </button>
-              <Pop label="More ways to answer" side="top" align="start" width={440} menu triggerClass="lc-btn lc-dask-arrow" triggerAttrs={{ "data-kind": "accent" }} trigger={<I.chevU size={12} />}>
+              <Pop label="More ways to answer" side="top" align="start" menu triggerClass="lc-btn lc-dask-arrow" triggerAttrs={{ "data-kind": "accent" }} trigger={<I.chevU size={12} />}>
                 {(close) => <Ways dock={dock} close={close} />}
               </Pop>
             </span>

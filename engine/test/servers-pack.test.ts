@@ -72,3 +72,8 @@ test("Node is fetched into the server's own folder, checked against the same pin
   assert.doesNotMatch(s, /\.liner-headless/);
   assert.ok(s.includes(NODE_SHA256["linux-x64"]));
 });
+
+test("A server gets going on there switched on only from an app that has it on", () => {
+  for (const [trips, n] of [[false, 0], [true, 3]] as const) assert.equal(serverStartScript({ zone: "UTC", ownNode: false, trips }).split("LINER_TRIPS=1").length - 1, n, "the service, and both ways without one");
+  assert.ok(!serverStartScript({ zone: "UTC", ownNode: false }).includes("LINER_TRIPS"));
+});

@@ -8,6 +8,7 @@ import { I } from "../icons";
 import { point } from "../lang.ts";
 import { allModels, threadModel } from "../model";
 import { Fades, Over } from "../Pane";
+import { Select } from "../Select";
 import { copyText, saidCopied } from "../ui";
 import { toJsx } from "./inspect/convert";
 import { downloadIcons, faintAccent, importIcon } from "./icon-files";
@@ -270,10 +271,7 @@ function Workspace({ loc, host }: { loc: IconLocation; host: HTMLElement }) {
     <div className="is-line">
       <button onClick={() => openPanelTab("design")}><I.back />Canvas</button>
       <button className="is-narrow" onClick={() => setInspecting(true)}>Inspector</button>
-      <select aria-label="Open icon set" value={source?.id ?? ""} disabled={locked || !!dirty} onChange={(e) => void load(e.target.value)}>
-        <option value="">New set</option>
-        {sets.map((x) => <option key={x.id} value={x.id} disabled={!!x.error}>{x.title} · {x.error ?? x.count}</option>)}
-      </select>
+      <Select name="Open icon set" width={196} align="start" disabled={locked || !!dirty} options={[{ value: "", label: "New set" }, ...sets.map((x) => ({ value: x.id, label: x.title, hint: x.error, end: x.error ? undefined : String(x.count), disabled: !!x.error }))]} value={source?.id ?? ""} onValueChange={(v) => void load(v)} />
       <button onClick={() => void load("")} disabled={locked || !!dirty}><I.plus />New set</button>
       <span className="lc-grow" />
       {icon && <button disabled={locked} onClick={() => downloadIcons((iconSlug(set.title) || "icons") + ".zip", iconZip(batch, style))}><I.download />Export {batch.length} · ZIP</button>}
@@ -330,9 +328,7 @@ function Workspace({ loc, host }: { loc: IconLocation; host: HTMLElement }) {
       <input aria-label="Drawing guidance" disabled={locked} maxLength={600} value={description} onChange={(e) => { describe(e.target.value); if (idea) change({ ...ideaStyle(e.target.value), ink: style.ink }); }} placeholder={idea ? "Describe up to 12 icons" : redraw ? "What should change?" : "Style and details, optional"} />
       {manual && <div className="is-line"><button type="button" onClick={() => void draw("copy")}>Copy brief</button><textarea aria-label="Model JSON" value={reply} onChange={(e) => answer(e.target.value)} placeholder="Paste model JSON" /><button type="button" disabled={locked} onClick={() => void draw("paste")}>Review</button></div>}
       <div className="is-line">
-        <select aria-label="Icon model" disabled={locked} value={model} onChange={(e) => choose(e.target.value)}>
-          <option value="">Choose a model</option>{models.map((m) => <option key={m.ref} value={m.ref}>{m.provider} · {m.label}</option>)}
-        </select>
+        <Select name="Icon model" width={196} align="start" disabled={locked} placeholder="Choose a model" options={models.map((m) => ({ value: m.ref, label: m.label, group: m.provider }))} value={model} onValueChange={choose} />
         <button type="button" title="Copy a model brief or paste a reply" aria-pressed={manual} onClick={() => paste(!manual)}><I.code />Brief</button>
         <span className="lc-grow" />
         {busy === "Drawing" ? <button type="button" onClick={stop}><I.stop />Stop</button> : <button className="is-go" disabled={locked || !model || (idea ? !description.trim() : !redraw && !subjects.trim())}>{redraw ? "Redraw" : "Draw icons"}</button>}

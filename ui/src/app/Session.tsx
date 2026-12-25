@@ -44,6 +44,7 @@ import * as os from "./os";
 import { lazyAgain } from "./early";
 import { Boundary } from "./Boundary";
 import { FindBar, onComposerInsert, toComposer } from "./Find";
+import { wordsPlace } from "./words-menu.ts";
 import { revealFile } from "./reveal";
 import { spotWaits } from "./message-spot.ts";
 import { letGo, PROMPT_PAD, topOf, useSpot } from "./use-spot";
@@ -61,12 +62,13 @@ import { onOpenSurface, SideKeys } from "./TopBar";
 import { askPicker } from "./pr-pick";
 import { ModeChip } from "./Modes";
 import { MoveToProject } from "./MoveProject";
+import { TripRows, useTripCard } from "./TripCard";
 import { CrewChip, LoneStop, openAgents, pairOf, showTeam } from "./Crew";
 import { cardShows, panelMoved, setSessionPinned, showDetails, toggleDetails as toggleCard, useCardOver, useSessionPinned } from "./pinned";
 import { anyModal, MODAL, settingsOver } from "./menu-keys";
 import { chatScrollKey } from "./composer-rules";
 import { LiveLine, Timeline } from "./Timeline";
-import { Disc, Held, NamedSwitch, PanelHead, Pop, Row, Sep, ShowSidebar, SubMenu, usePresence } from "./ui";
+import { Disc, Held, MenuFoot, MenuNone, PanelHead, Pop, Row, Sep, ShowSidebar, SubMenu, usePresence } from "./ui";
 import { EXIT_SLACK, MOTION } from "./motion.ts";
 import { partingOf } from "./glide";
 import { endRide, keepPressed, keepReading, rideBelow, watchFoot } from "./session-moves.ts";
@@ -125,6 +127,9 @@ export function showBelow(threadId: string) {
 const TerminalSurface = lazyAgain(() => import("./Terminal").then((m) => m.TerminalSurface));
 /** The install previews that have come up by themselves once, while the app runs. */
 const openedPreviews = new Set<string>();
+
+/** Words picked out of an answer, as a quote in the message box: each line behind a >, and room to write after it. */
+const quoted = (words: string) => `${words.split("\n").map((l) => `> ${l}`).join("\n")}\n\n`;
 
 /**
   The session reads only the parts of the timeline it shows (its checkpoints, your messages, its
@@ -359,7 +364,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   const pair = pairOf(thread, agents, providers);
   // The composer's settings: who leads, the sidekick of a pair, the model, effort and access (the
   // sidekick goes in by a spread, so this compiles before and after the composer's type has it).
-  const settings: RunSettings = { agent: thread.agent, model: thread.model, effort: thread.effort ?? coder.effort, access: thread.access, ...(thread.sidekick ? { sidekick: thread.sidekick } : {}), ...(thread.tuning ? { tuning: thread.tuning } : {}) };
+  const settings: RunSettings = { agent: thread.agent, model: thread.model, effort: thread.effort ?? coder.effort, access: thread.access, ...(thread.sidekick ? { sidekick: thread.sidekick } : {}), ...(thread.tuning ? { tuning: thread.tuning } : {}), ...(thread.effortAlone !== undefined ? { effortAlone: thread.effortAlone } : {}), ...(thread.fast ? { fast: thread.fast } : {}) };
   const open = checkpointsOf(cps).filter((c) => !c.reverted && !c.committed);
   const lines = sumLines(open.flatMap((c) => c.files));
   const openFiles = new Set(open.flatMap((c) => c.files.map((f) => f.path))).size;
@@ -522,6 +527,12 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
     };
   }, []);
 
+  // A right-click on words in the chat (WordsMenu.tsx) offers the same quote, and Find, which ⌘F opens.
+  useEffect(() => {
+    if (view !== "chat") return;
+    return wordsPlace({ holds: (n: Node) => Boolean(scroller.current?.contains(n)), ask: (words) => words && toComposer(thread.id, quoted(words)), find: () => setFinding((n) => n + 1) });
+  }, [thread.id, view]);
+
   // A project script with keys of its own runs from them, in a Terminal tab of its own.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -619,6 +630,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
     if ("access" in patch) p.access = patch.access;
     // A pair's own ways: none left is automatic again (null).
     if ("tuning" in patch) p.tuning = patch.tuning ?? null;
+    if ("effortAlone" in patch) p.effortAlone = patch.effortAlone ?? null;
+    if ("fast" in patch) p.fast = patch.fast ?? null;
     void rpc("thread.update", p).catch(fail);
   };
 
@@ -712,6 +725,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   const elsewhere = thread.remote ? (computerOf(thread)?.name ?? "another computer") : null;
   // What the box asks for: a card over it says it first (signed out, offline), then whose session it is.
   const stop = useStopCard(thread);
+  const tripCard = useTripCard(thread, () => setDock((d) => openTab(d, "changes")));
   // An ask waiting on you sits at the composer, over the rest of the tray's head (Ask.tsx).
   const asking = useDockAsk(thread, pair?.lead ?? coder.name);
   const empty = loaded && count === 0;
@@ -850,6 +864,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                       <Row title="Rename" icon={<I.edit size={16} />} onPick={() => (close(), setRenaming(true))} />
                       <Row title={thread.pinned ? "Unpin" : "Pin"} icon={<I.pin size={16} />} onPick={() => (close(), void rpc("thread.update", { id: thread.id, pinned: !thread.pinned }).catch(fail))} />
                       <MoveToProject t={thread} close={close} size={16} />
+                      <TripRows t={thread} close={close} size={16} />
                       {onBeside && <Row title="Open beside" icon={<I.split size={16} />} onPick={() => (close(), onBeside())} />}
                     </>
                   )}
@@ -881,7 +896,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
             {/* A mirror keeps none of these: the Reviewer, the details card, the terminal and the panel would all act on this Mac. */}
             {!thread.remote && (
               <TopToggles
-                more={<SessionMore details={{ on: detailsOn, onToggle: toggleDetails }} below={below} onBelow={() => setBelow(!below)} reviewer={(close) => <ReviewerRow thread={thread} close={close} />} />}
+                more={<SessionMore thread={thread} details={{ on: detailsOn, onToggle: toggleDetails }} below={below} onBelow={() => setBelow(!below)} reviewer={(close) => <ReviewerRow thread={thread} close={close} />} />}
                 panel={{ open: dock.open, onShow: () => setDock((d) => showDock(d)) }}
               />
             )}
@@ -972,7 +987,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
               onClick={(e) => {
                 // Pressed, it fades where it is; gone with its selection or a scroll, it goes at once, as it would hang in the wrong place.
                 partingOf(e.currentTarget, MOTION.menuOut);
-                toComposer(thread.id, `${cite.text.split("\n").map((l) => `> ${l}`).join("\n")}\n\n`);
+                toComposer(thread.id, quoted(cite.text));
                 window.getSelection()?.removeAllRanges();
                 setCite(null);
               }}
@@ -1034,7 +1049,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                   // Who the work waits on is the card at the chat's end now (Crew.tsx
                   // CrewCard), not a strip here (SPEC rule 6). What is to commit has no row over the box any more (the owner,
                   // 2026-12-05): the details card's Changes row, the title menu, Changes' own foot and a typed ask reach it.
-                  dock={asking ? <AskDock dock={asking} by={thread.work?.helper ? undefined : workBot} /> : stop ? <StopCard thread={thread} card={stop} /> : thread.work ? <LandCard thread={thread} onLook={() => setDock((d) => openTab(d, "changes"))} onKeep={() => foot.current?.querySelector<HTMLTextAreaElement>("textarea")?.focus()} /> : undefined}
+                  dock={asking ? <AskDock dock={asking} by={thread.work?.helper ? undefined : workBot} /> : tripCard ? tripCard : stop ? <StopCard thread={thread} card={stop} /> : thread.work ? <LandCard thread={thread} onLook={() => setDock((d) => openTab(d, "changes"))} onKeep={() => foot.current?.querySelector<HTMLTextAreaElement>("textarea")?.focus()} /> : undefined}
                   // The line under the box: what the details card's Changes row and the panel's start page count, the same way.
                   facts={{ onPr: () => setDock((d) => openTab(d, "pr")) }}
                   mates={slot || thread.security || thread.remote ? undefined : { onHanded: (to) => toast(`Sent to ${andList(to.map((b) => b.name))}`, { description: "It answers in its own chat.", action: { label: "Open", onClick: () => window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id: to[0].threadId } })) } }) }}
@@ -1273,12 +1288,8 @@ function ReviewerRow({ thread, close }: { thread: Thread; /** The ··· menu's 
   const word = state === "checking" ? "Reading" : state === "verified" ? "Passed" : state === "blocked" ? "Blocked" : state === "off" ? "Off" : state === "nobody" ? "Nobody ready" : "On";
   const tip = state === "checking" ? "The Reviewer is reading the changes" : state === "off" ? "The Reviewer doesn't read this session's changes" : state === "nobody" ? "Nobody else is ready to read changes yet: sign in to another tool, or pick one here" : v?.note && state ? v.note : "The Reviewer reads each change before it's yours";
   return (
-    <SubMenu title="Reviewer" icon={<I.shield size={14} />} value={<span className="lc-rvw-word" data-state={state} title={tip}>{word}</span>} label={`Reviewer: ${word.toLowerCase()}. ${tip}. Change it`} width={330}>
-      {() => (
-        <div className="lc-rvw-pop">
-          <ReviewerMenu thread={thread} on={on} close={close} />
-        </div>
-      )}
+    <SubMenu title="Reviewer" icon={<I.shield size={14} />} value={<span className="lc-rvw-word" data-state={state} title={tip}>{word}</span>} label={`Reviewer: ${word.toLowerCase()}. ${tip}. Change it`}>
+      {() => <ReviewerMenu thread={thread} on={on} close={close} />}
     </SubMenu>
   );
 }
@@ -1291,71 +1302,36 @@ function reviewerNow(thread: Thread, picks: ReturnType<typeof myPicks>, agents: 
   return { lead, writers, now: writers.length ? reviewerFor(writers, providers, picks) : null };
 }
 
-function ReviewerMenu({ thread, on, close }: { thread: Thread; on: boolean; /** The menu's own close: the picker's Add a tool shuts it before Settings opens. */ close: () => void }) {
+function ReviewerMenu({ thread, on, close }: { thread: Thread; on: boolean; /** The menu's own close: the picker's Add a tool and Reviewer settings shut it before Settings opens. */ close: () => void }) {
   const settings = useEngine((s) => s.settings);
   const providers = useEngine((s) => s.providers);
   const agents = useEngine((s) => s.agents);
-  const [choosing, setChoosing] = useState(false);
-  const who = useRef<HTMLButtonElement>(null);
-  const pickList = useRef<HTMLDivElement>(null);
-  // The list opening takes the focus in, as the composer's Lead list does: to Automatic while it's the choice, else to the models' search.
-  useEffect(() => {
-    if (!choosing) return;
-    const box = pickList.current;
-    (mine ? box?.querySelector<HTMLElement>(".lc-mp-find input") : box?.querySelector<HTMLElement>(".lc-row"))?.focus({ preventScroll: true });
-  }, [choosing]);
-  // The list closing takes the focus it had back to Who reads (a pick unmounts the row that had it).
-  const shut = () => (setChoosing(false), requestAnimationFrame(() => who.current?.focus({ preventScroll: true })));
   const picks = myPicks(settings);
   const { lead, writers, now } = reviewerNow(thread, picks, agents, providers);
   const auto = writers.length ? reviewerFor(writers, providers, picks, true) : null;
   const mine = picks.checker && now === picks.checker ? picks.checker : undefined;
   const label = (ref: string) => modelLabel(ref, providers);
-  const pick = (ref: string | undefined) => (savePick(settings, "checker", ref), shut());
+  const pick = (ref: string | undefined, done: () => void) => (savePick(settings, "checker", ref), done());
   return (
-    <div className="lc-rvm">
-      <PanelHead>Reviewer</PanelHead>
-      <div className="lc-rvm-row">
-        <span>Read each change</span>
-        <NamedSwitch name="Read each change" checked={on} onCheckedChange={(review) => void rpc("thread.update", { id: thread.id, review }).catch(fail)} />
-      </div>
+    <>
+      <Row title="Read each change" sw={on} onPick={() => void rpc("thread.update", { id: thread.id, review: !on }).catch(fail)} />
       {on && (
-        <div className="lc-rvm-row">
-          <span className="lc-rvm-k" title="Sets the default Reviewer model used for all new and existing sessions">Default reviewer</span>
-          <button ref={who} type="button" className="lc-rvm-who l-focus" aria-expanded={choosing} aria-label={`Default reviewer for new sessions: ${now ? (mine ? label(now) : `Automatic, ${label(now)}`) : "nobody ready"}. Change it`} onClick={() => setChoosing(!choosing)}>
-            {now && <ModelMark kind={markOf(now)} size={12} />}
-            <span>{now ? (mine ? label(now) : `Automatic: ${label(now)}`) : "Nobody ready"}</span>
-            <I.chevD size={12} />
-          </button>
-        </div>
-      )}
-      {on && choosing && (
-        // Escape closes this list first, then the menu (Pop).
-        <div
-          ref={pickList}
-          className="lc-rvm-pick"
-          onKeyDown={(e) => {
-            if (e.key === "Escape" && !e.defaultPrevented) (e.preventDefault(), shut());
-          }}
-        >
+        <SubMenu title="Who reads" value={now ? (mine ? label(now) : "Automatic") : "Nobody ready"} note="For new sessions and the ones you have" label={`Default reviewer for new sessions: ${now ? (mine ? label(now) : `Automatic, ${label(now)}`) : "nobody ready"}. Change it`}>
           {/* Automatic is a row over the short list, in the one panel, as the who panel has Fusion there. */}
-          <ModelPicker value={mine} height={360} onClose={close} onPick={(ref) => pick(ref)} first={<Row title="Automatic" rove note={auto ? (lead && makerOf(auto) === makerOf(lead) ? `${label(auto)} now: nothing of another maker is ready` : `${label(auto)} now: another maker than the lead's`) : "Nobody else is ready"} end={auto ? label(auto) : "None ready"} on={!mine} onPick={() => pick(undefined)} />} />
-        </div>
+          {(done) => <ModelPicker value={mine} autoFocus onClose={close} onPick={(ref) => pick(ref, done)} first={<Row title="Automatic" rove note={auto ? (lead && makerOf(auto) === makerOf(lead) ? `${label(auto)} now: nothing of another maker is ready` : `${label(auto)} now: another maker than the lead's`) : "Nobody else is ready"} end={auto ? label(auto) : "None ready"} on={!mine} onPick={() => pick(undefined, done)} />} />}
+        </SubMenu>
       )}
-      <p className="lc-rvm-note">
+      <MenuFoot>
         {on && !now
           ? "Nobody else is ready to read changes yet: sign in to another tool, or pick one here."
           : on
           ? `${now && lead && makerOf(now) === makerOf(lead) ? label(now) : "Another maker than the lead's"} reads each change before it's yours, and sends back what must be fixed.${settings.reviewSmall ? "" : " A few lines, or docs alone, go through."}`
           : "Changes are yours as they are."}
-      </p>
-      <div className="lc-rvm-foot">
-        {/* The pop-up shuts as Settings opens, so it isn't left over the page it opened (the person, 2026-12-12). */}
-        <button type="button" className="lc-rvm-link l-focus" onClick={() => (close(), window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "agentic" })))}>
-          Reviewer settings
-        </button>
-      </div>
-    </div>
+      </MenuFoot>
+      <Sep />
+      {/* The pop-up shuts as Settings opens, so it isn't left over the page it opened (the person, 2026-12-12). */}
+      <Row title="Reviewer settings" icon={<I.settings size={16} />} onPick={() => (close(), window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "agentic" })))} />
+    </>
   );
 }
 
@@ -1368,8 +1344,8 @@ function ScriptsPick({ project, onRun }: { project: Project; onRun: (s: { name: 
   return (
     <Pop
       label="Run a script"
+      menu
       align="start"
-      width={300}
       triggerClass="lc-ib lc-terms-run"
       trigger={
         <>
@@ -1398,21 +1374,19 @@ function ScriptsMenu({ scripts, npm, onOpen, onRun, onAdd }: { scripts: ProjectS
   const fresh = (npm ?? []).filter((n) => !scripts.some((x) => x.command === `npm run ${n}`));
   return (
     <>
-      {/* With none pinned yet, package.json's own head says what the rows are; two heads would stand over one list. */}
-      {(scripts.length > 0 || fresh.length === 0) && <PanelHead>Run in the Terminal</PanelHead>}
       {scripts.map((x) => (
-        <Row key={x.id} title={x.name} note={x.command} icon={<I.play size={16} />} onPick={() => onRun(x)} />
+        <Row key={x.id} title={x.name} end={x.command} note={x.command} icon={<I.play size={16} />} onPick={() => onRun(x)} />
       ))}
       {/* Until package.json has been read there may be scripts to offer: it says it is reading, not that there are none. */}
-      {scripts.length === 0 && npm === null && <p className="l-shimmer lc-pop-note">Reading package.json</p>}
+      {scripts.length === 0 && npm === null && <MenuNone busy>Reading package.json</MenuNone>}
       {/* "No scripts yet" only when there are none to run and none to add: over package.json's own scripts it said the opposite of the rows under it. */}
-      {scripts.length === 0 && npm !== null && fresh.length === 0 && <p className="lc-quiet lc-pop-note">No scripts yet. Add one from package.json, or in Settings, Projects.</p>}
+      {scripts.length === 0 && npm !== null && fresh.length === 0 && <MenuNone>No scripts yet. Add one from package.json, or in Settings, Projects.</MenuNone>}
       {fresh.length > 0 && (
         <>
           {scripts.length > 0 && <Sep />}
           <PanelHead>From package.json</PanelHead>
           {fresh.slice(0, 6).map((n) => (
-            <Row key={n} title={`npm run ${n}`} note="Add it as a script" icon={<I.plus size={16} />} onPick={() => onAdd(n)} />
+            <Row key={n} title={n} note={`Add npm run ${n} as a script`} icon={<I.plus size={16} />} onPick={() => onAdd(n)} />
           ))}
         </>
       )}

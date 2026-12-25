@@ -1,13 +1,14 @@
 /*
   The list beside the rail (Rail.tsx), one for each of its places, and the window's own buttons over them: Hide, Search, Back and
-  Forward. 252 wide until you drag its edge (SideRail.tsx), under one card that makes the place's own new thing: New session,
-  New bot, New design, New check. Only the open place's list is mounted.
+  Forward. 252 wide until you drag its edge (SideRail.tsx), under one row that makes the place's own new thing: New session,
+  New bot, New design, New check. Every list has the same two columns: icons with their middle 16 from its edge, New's over the
+  folders', and words from 32. Only the open place's list is mounted.
   - Sessions (SessionList, here): the heading opens what the list shows (Active, Settled, Snoozed, Archived, Carry on), and its
-    ··· holds Group by, Sort by, Look, New group and Add a project. Under it, grouped by project (the default): Pinned and your
-    groups, then each project with a session to show, its name in its own colour, live ones first and then by when you last used
-    them. By status, or in a put-away place, one flat list that names each row's project. A row is two lines, its title and what
-    is happening, with one sign at its end: the face of the bot that is on it, else its state. Pointing at it brings its ···
-    there, holding ⌘ its number.
+    ··· holds Group by, Sort by, Look, New group and Add a project. Under it, by folder (the default): Pinned and your
+    groups, then each project with a session to show, its icon and name in its own colour, live ones first and then by when you last used
+    them. With no folders, by status, or in a put-away place, one flat list. A row is two lines under its folder, its title and what
+    is happening or the computer it rests on, and three with no folder over it, its project first. Its sign stands right before its last
+    words, the logo of whose model works on it ends them. Pointing at it brings its ··· in the time's place, holding ⌘ its number.
   - Bots (bots/BotList.tsx), Liner Design's designs (design/Drawer.tsx) and Liner Security's checks (security/Side.tsx).
   The same list floats over the page when you point at the icon of a place that is not open (Home and Bots), without going there,
   and with the lists hidden a press on an icon opens its list as a pop-up: one part drawn in another place, never a second copy.
@@ -15,25 +16,28 @@
   of its story: who works on it, its model, its branch, its computer, when it began. The arrows walk a list. ⌘-click picks rows
   and ⇧-click a run of them; with more than one picked, a bar settles, snoozes, archives or moves them all at once.
 */
-import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MutableRefObject, type ReactNode } from "react";
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type KeyboardEvent, type MutableRefObject, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { AgentProfile, McpAsk, ProviderInfo, RoutineRun, Thread } from "@contracts";
-import { bridge } from "./bridge";
+import { AllowedHere } from "./Allowed";
+import { bridge, byKeys } from "./bridge";
 import { getState, isSubagent, itemsWhere, rpc, useEngine } from "./engine";
 import { useMcpCards } from "./mcp-cards";
 import { I, MARK_WORD, ModelMark, N } from "./icons";
-import { agentOf, bucketOf, designWhere, markOf, modelLabel, money, plural, since, type Bucket } from "./model";
-import { ContextMenu, Held, Num, PanelHead, Pop, Row, Sep, SubMenu, usePresence } from "./ui";
+import { agentOf, bucketOf, designWhere, levelWord, markOf, modelLabel, money, plural, since, threadModel, type Bucket } from "./model";
+import { ContextMenu, Held, MenuFoot, Num, PanelHead, Pop, PopSay, PopTitle, Row, Sep, StillRow, SubMenu, usePresence } from "./ui";
 import { Empty } from "./system";
 import { groupValue, markUnread, stopShows, unreadRow } from "./row-menu";
 import { ARCHIVE_LIST } from "./same-words";
 import { snoozeTimes, snoozeWhere } from "./snooze.ts";
 import { MoveToProject } from "./MoveProject";
-import { EDGE as MENU_EDGE, type Box } from "./menu-place";
-import { listArrows, rowWords, SideSign, useWindowFocused } from "./SideList";
-import { asleepNow, asksYou, liveRow, markLabelOf, markStateOf, needsYou, prSaid, saysNothing, seenAsk, statusKind, waitsOnYou, worksNow, type StatusKind } from "./session-state";
+import { TripRows } from "./TripCard";
+import { awayWords, tripOf, waitsBeside } from "./trip-card";
+import type { Box } from "./menu-place";
+import { listArrows, MakerMark, rowWords, SideSign, useWindowFocused } from "./SideList";
+import { asleepNow, asksYou, markLabelOf, markStateOf, needsYou, prSaid, seenAsk, statusKind, waitsOnYou, worksNow, type StatusKind } from "./session-state";
 import { CardLive, FolderLabel, LineRow, ProjectTile, StepSquares, takeAnswered } from "./SideCards";
-import { flatOrder, flipFolder, folderOrder, folderShown, folderSort, foldedMark, heldOrder, lastUsed, liveNow, listedProjects, rowLine, seedFromBefore, shownRows } from "./side-folders.ts";
+import { cardState, flatOrder, flipFolder, folderOrder, folderShown, folderSort, foldedMark, heldOrder, hereIs, lastUsed, liveNow, listedProjects, plainOrder, rowAgo, rowLine, seedFromBefore, shownRows } from "./side-folders.ts";
 import { pairOf } from "./Crew";
 import { agentState, carryOnOn, GROUPS_ON, isOwnProject } from "@contracts";
 import { shortcutOf } from "./keymap";
@@ -43,9 +47,11 @@ import { appAskWords } from "./worklists-logic";
 import { MOTION } from "./motion";
 import { makeGlider } from "./glide";
 import { comesAsColumn } from "./list-move";
-import { look } from "./project-mark";
-import { useProjectLook } from "./ProjectMark";
-import { projectTint } from "./project-tint";
+import { look, type ProjectLook } from "./project-mark";
+import { POP_W } from "./menu-place";
+import { ProjectRowMark, useProjectLook } from "./ProjectMark";
+import { NO_PROJECT_TINT, projectTint } from "./project-tint";
+import { drawnAnew, nearRows, type NearRows } from "./near-rows.ts";
 import { NEW_NAME, PLACE_NAME, type RailPlace } from "./rail-rules.ts";
 import { Rail, type RailProps } from "./Rail";
 import "./rail.css";
@@ -56,6 +62,7 @@ import { StopIcon } from "@phosphor-icons/react";
 import { CarryOn } from "./CarryOn";
 // The Bots list, and the face of the bot that is on a session.
 import { BotList, GroupList } from "./bots/BotList";
+import { AppsPill } from "./bots/apps/AppsPill";
 import { BotFace } from "./bots/Face";
 import { botById } from "./bots/words";
 import { fromGroupSaid, fromWords, groupById } from "./bots/groups";
@@ -82,13 +89,20 @@ type SessionsProps = {
 */
 type View = "folder" | "snoozed" | "settled" | "archive";
 type PutAway = "snoozed" | "settled" | "archive";
-/** The folders' list: the one group every design on its own is listed under. */
+/** The folders' list: the one group every design on its own is listed under, and what its colour is worked out from (not its id, which lands on No project's). */
 const DESIGNS = "designs";
+const DESIGNS_TINT = projectTint("own");
 /** Pinned's open state, kept with the folders' (lc:sb-open) under a name no project's id takes; a group's is "group:" and its id. */
 const PINNED = "@pinned";
 /** A place's name over its list ("‹ Settled 12") and in the list's menu. */
 const PUT_AWAY: Record<PutAway, string> = { snoozed: "Snoozed", settled: "Settled", archive: "Archived" };
 type Order = "activity" | "started";
+/** How the list is laid out: your projects as folders, no folders at all, or the three statuses. The words stand apart from the ids, which are what is kept. */
+type GroupBy = "folder" | "none" | "status";
+const GROUP_WORD: Record<GroupBy, string> = { folder: "Folder", none: "No folders", status: "Status" };
+const LOOK_WORD: Record<ProjectLook, string> = { folder: "Folder", letters: "Initials", none: "None" };
+/** What New wears in each place, 18 in the column the folders' icons stand in. */
+const NEW_ICON: Record<RailPlace, ReactNode> = { code: <N.newSession size={18} />, bots: <N.newBot size={18} />, design: <N.newDesign size={18} />, security: <N.shieldPlus size={18} /> };
 
 /** A choice kept in localStorage, for how you like the list. */
 function useStored<T extends string>(key: string, fallback: T, allowed: readonly T[]) {
@@ -194,14 +208,14 @@ export function Sidebar(p: Props) {
     ) : place === "bots" ? (
       <BotsPane current={p.currentBot} onBot={p.onBot} onFirst={() => p.onNewThing("bots")} firstOn={p.firstBotOn} currentGroup={p.currentGroup} onGroup={p.onGroup} top={top} />
     ) : (
-      <nav className="lc-sb" aria-label={place === "design" ? "Designs" : "Security"} data-tile="none">
+      <nav className="lc-sb" aria-label={place === "design" ? "Designs" : "Security"}>
         {top}
         <div className="lc-sb-design">{place === "design" ? p.design : p.security}</div>
       </nav>
     );
-  const newCard = (
+  const newRow = (
     <button type="button" className="lc-new l-focus" data-hint="new" aria-current={p.newOn === at ? "page" : undefined} title={`${NEW_NAME[at]} (${os.keys(shortcutOf("new") ?? "mod+n")})`} onClick={() => p.onNewThing(at)}>
-      <i aria-hidden />
+      {NEW_ICON[at]}
       <span>{NEW_NAME[at]}</span>
     </button>
   );
@@ -234,7 +248,7 @@ export function Sidebar(p: Props) {
         inert={!p.shown && p.pop === null}
         {...(floats ? { role: "dialog", "aria-label": PLACE_NAME[at] } : {})}
       >
-        {listOf(at, newCard)}
+        {listOf(at, newRow)}
       </div>
     </>
   );
@@ -244,7 +258,7 @@ export function Sidebar(p: Props) {
 const OPENED = ".lc-layer, .l-pop, dialog, [role='dialog'], .lc-sbc, .lc-toaster";
 
 /**
-  A list shown as a pop-up while the lists are hidden: the keyboard goes into it, onto the open row, else its card; Escape gives it
+  A list shown as a pop-up while the lists are hidden: the keyboard goes into it, onto the open row, else New; Escape gives it
   back to the icon, and a press anywhere else closes it. A menu opened from the list has Escape and the presses first.
 */
 function useListPop(list: { current: HTMLDivElement | null }, pop: RailPlace | null, onPop: (place: RailPlace | null) => void) {
@@ -276,7 +290,7 @@ function useListPop(list: { current: HTMLDivElement | null }, pop: RailPlace | n
   }, [pop]);
 }
 
-/** Your bots under the New bot card, and your group chats while those are switched on. `top` is that card. */
+/** Your bots under New bot (`top`), your group chats while those are switched on, and at the foot, never scrolled away, the apps your bots can use. */
 function BotsPane({ current, onBot, onFirst, firstOn, currentGroup, onGroup, top }: { current: string | null; onBot: (id: string) => void; onFirst: () => void; firstOn: boolean; currentGroup: string | null; onGroup: (id: string) => void; top?: ReactNode }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -294,6 +308,9 @@ function BotsPane({ current, onBot, onFirst, firstOn, currentGroup, onGroup, top
           {GROUPS_ON && <GroupList current={currentGroup} onGroup={onGroup} />}
         </div>
       </div>
+      <div className="lc-bl-foot">
+        <AppsPill />
+      </div>
     </nav>
   );
 }
@@ -303,7 +320,7 @@ const wholeProjects = new Set<string>();
 /** How far each list was scrolled as it was left, so coming back to it finds it as it was. */
 const scrolled = new Map<string, number>();
 
-/** Your sessions, under the New session card (`top`). */
+/** Your sessions, under New session (`top`). */
 function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProject, onCarryOn, top }: SessionsProps & { top?: ReactNode }) {
   // Liner Security's scans, fixes and questions about a finding are listed in its own sidebar (security/Side.tsx), not among Code's sessions.
   // A bot's own chat is in Bots, never under Sessions nor in a count of them (engine.ts keeps them apart already; this holds if one slips in).
@@ -312,15 +329,7 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
   const groups = useEngine((s) => s.groups);
   const runs = useEngine((s) => s.runs);
   // Where a session's menu opens: the pointer for a right-click, or under the row's ··· (`under`, and the row's box, `row`): menu-place.ts.
-  const [menu, setMenu] = useState<{ t: Thread; x: number; y: number; under?: Box; row?: Box; w?: number } | null>(null);
-  /*
-    A menu hung from a ··· in the list: right-aligned to it and inside the sidebar, never past its edge onto the page. Its
-    width gives way to fit between the sidebar's left inset and the ···'s right edge (menu-place.ts keeps it off the window's).
-  */
-  const menuWidth = (most: number, under: Box) => {
-    const left = Math.max(MENU_EDGE, (nav.current?.getBoundingClientRect().left ?? 0) + 8);
-    return Math.max(160, Math.min(most, Math.floor(under.right - left)));
-  };
+  const [menu, setMenu] = useState<{ t: Thread; x: number; y: number; under?: Box; row?: Box } | null>(null);
   const [naming, setNaming] = useState<{ forThread?: string } | null>(null);
   const [dropOn, setDropOn] = useState<string | null>(null);
   const projects = useEngine((s) => s.projects);
@@ -347,16 +356,15 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
   // Add-ons were a view of it once: kept from before, that reads as the folders.
   const [view, setView] = useStored<View>("lc:sb-list", "folder", ["folder", "snoozed", "settled", "archive"]);
   const [order, setOrder] = useStored<Order>("lc:sb-order", "activity", ["activity", "started"]);
-  // By folder (the default) or by status: every open session in one flat list with no folders and no line, live ones first (the owner, 2026-11-29).
-  const [groupBy, setGroupBy] = useStored<"folder" | "status">("lc:sb-group", "folder", ["folder", "status"]);
-  // A folder's mark before its name: nothing (the default, its name has the project's colour), the folder icon in that colour, or
-  // its initials on it. Drawn by app.css from the nav's data-tile.
+  // By folder (the default), with no folders, every open session in one list as they last moved, or by status, live ones first (the owner, 2026-11-29).
+  const [groupBy, setGroupBy] = useStored<GroupBy>("lc:sb-group", "folder", ["folder", "none", "status"]);
+  // A folder's mark before its name: the folder icon in the project's colour (the default), its initials on it, or nothing.
   // Home's chip and the session's header follow the same choice (project-mark.ts).
   const tiles = useProjectLook();
   const setTiles = look.set;
   // Needs you first (on by default, as the list always sorted): in a folder or a group what needs you, then what works, then the
   // rest, and the folders with a live session first, each part in the time order picked; off, the time order alone. Grouped by
-  // status its headings are that order. Sort by's side list ticks it under the time order, so it says the order it draws.
+  // status its headings are that order, and with no folders the list is the time order. Sort by's side list has it as a switch.
   const [needsFirst, setNeedsFirst] = useStored<"on" | "off">("lc:sb-bands", "on", ["on", "off"]);
   const first = needsFirst === "on";
   // A folder you never toggled is open while it holds a live session or the open session; a press flips it and that sticks, in
@@ -391,6 +399,16 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
   const hold = <T,>(xs: T[], id: (x: T) => string, of: "rows" | "folders") => (held ? heldOrder(xs, shown.current[of], id) : xs);
   // What the list draws, top to bottom, as this render builds it (rows, labels, folders): the rows' glide measures again only when it changes.
   const drawn: string[] = [];
+  /*
+    The row the keyboard was last on. Rows in a folder sort themselves as sessions change, and a row React moves loses the
+    keyboard with no blur (Chromium drops focus on a node moved in place): its id stays here, so the effect below puts the
+    keyboard back on it. A real blur, the keyboard or a press going elsewhere, lets it go. A row that is moved or taken out of the page blurs too, and
+    is still in the page as it does, so a blur to nowhere is judged once the list is drawn: the row is then gone, or has the keyboard again.
+  */
+  const lastRow = useRef<string | null>(null);
+  // The rows this render draws anew rather than have React move the many they passed (near-rows.ts drawnAnew), and how often each has been: that is in its key.
+  const anew = new Set<string>();
+  const times = useRef(new Map<string, number>());
   // What a row does, reached through one ref so the rows (memoised) take no new callbacks: each press reads what's current (set after the list is built, below).
   const ctl = useRef<RowCtl>(null as unknown as RowCtl);
   // Rows picked for one action on them all, and where a ⇧-click's run starts.
@@ -423,7 +441,6 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
   // The open session in a focused window is being looked at: never news, so its row and its folder show no amber for it (seenAsk).
   const focused = useWindowFocused();
   const looking = (t: Thread) => focused && t.id === current;
-  const machine = window.__LINER__?.machine ?? "This computer";
   const addProject = () =>
     void bridge.pickFolder().then((p) =>
       p
@@ -513,19 +530,31 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
     const order = folderOrder(facts.filter((f) => listed.has(f.id)).map((f) => (first ? f : { ...f, live: false })));
     return { shown: hold(order, (f) => f.id, "folders"), none: tree.section("") };
   }, [projects, tree, current, threads, groups, now, first, held]);
-  // Grouped by status: one flat list of every open session, live ones first, then the pinned, then the rest (side-folders.ts),
+  // With no folders: one flat list of every open session, the pinned on top, then as they last moved (side-folders.ts plainOrder).
+  // Grouped by status: live ones first, then the pinned, then the rest (flatOrder),
   // under the status headings (statusKind): Needs you, Working, then Done for the rest. Held while you point at the list, each
   // row under the heading it stood under.
-  const flat = useMemo(() => hold(flatOrder(list, now), (t) => t.id, "rows"), [list, now, held]);
+  const flat = useMemo(() => hold(groupBy === "none" ? plainOrder(list, now) : flatOrder(list, now), (t) => t.id, "rows"), [list, now, held, groupBy]);
   const bands = useMemo(() => {
     const kind = (t: Thread) => (held && shown.current.bands.get(t.id)) || statusKind(t, now);
     return BANDS.map((b) => ({ ...b, list: flat.filter((t) => kind(t) === b.kind) })).filter((b) => b.list.length > 0);
   }, [flat, now, held]);
 
+  // Every session has its row in the page, and those near the view are drawn whole (near-rows.ts): looked at again as the list scrolls, changes or is made another size.
+  const near = useRef<NearRows | null>(null);
+  near.current ??= nearRows();
+  const rowsNow = useRef<HTMLElement[]>([]);
+  const lookNear = () => {
+    const sc = scroller.current;
+    const els = rowsNow.current;
+    const at = document.activeElement?.closest<HTMLElement>("[data-row]")?.dataset.row;
+    if (sc) near.current!.look(els.map((el) => el.dataset.row ?? ""), (i) => els[i].offsetTop, { top: sc.scrollTop, height: sc.clientHeight }, (id) => id === at);
+  };
   useEffect(() => {
     const sc = scroller.current;
     if (!sc) return;
     const look = () => {
+      lookNear();
       scrolled.set("code", sc.scrollTop);
       const up = sc.scrollTop > 2;
       const down = sc.scrollTop + sc.clientHeight < sc.scrollHeight - 2;
@@ -698,14 +727,21 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
     }
     toast(`Settled ${plural(go.length, "session")} in ${name}`, { description: still ?? "It comes back to the list with its next session.", action: { label: "Undo", onClick: () => void Promise.all(before.map((b) => rpc("thread.update", b))) }, duration: 6000 });
   };
-  const [projMenu, setProjMenu] = useState<{ id: string; name: string; x: number; y: number; under?: Box; row?: Box; w?: number } | null>(null);
+  const [projMenu, setProjMenu] = useState<{ id: string; name: string; x: number; y: number; under?: Box; row?: Box } | null>(null);
 
+  /** The folder a row goes to as it is pinned, or back from Pinned: opened for it, unless you folded it yourself, so the keyboard can stay on the row; in one you folded it goes to the folder's name. */
+  const keepRow = (t: Thread) => {
+    const to = t.pinned ? (groups.some((g) => g.id === t.group) ? t.group! : t.projectId) : PINNED;
+    lastRow.current = t.id;
+    movedTo.current = to;
+    if (groupBy === "folder" && !openFolders.includes(to) && !foldedFolders.includes(to)) setOpenFolders([...openFolders, to]);
+  };
   const rowKeys = (e: KeyboardEvent, t: Thread) => {
     // ⌘, ⌃ and ⌥ keys are the app's (⌘⇧D opens Changes), not Pin, Snooze or Settle.
     if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return;
     // An archived session isn't pinned, snoozed or settled: it comes back first.
     if (t.archived && e.key.length === 1) return;
-    if (e.key === "p" || e.key === "P") void act(t, "pin");
+    if (e.key === "p" || e.key === "P") (keepRow(t), void act(t, "pin"));
     else if (e.key === "d" || e.key === "D") void act(t, "settle");
     else if (e.key === "s" || e.key === "S") void act(t, "snooze", snoozeTimes()[0].at);
     else if (e.key === "F2") setRenaming(t.id);
@@ -765,29 +801,34 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
     },
     [],
   );
-  // It goes on a click, a key's Escape, the list scrolling, or the window losing focus.
+  // It goes on a click, a key's Escape, the list scrolling, or the window losing focus. Where it was the arrows that scrolled the list, it comes back for the row they are on.
   useEffect(() => {
     if (!card) return;
     const off = () => hideCard();
     const onKey = (e: globalThis.KeyboardEvent) => e.key === "Escape" && off();
     const sb = nav.current;
+    const scrolls = () => {
+      off();
+      const el = byKeys() && document.activeElement?.closest<HTMLElement>(".lc-sb-row[data-row]");
+      if (el) cardTimer.current = window.setTimeout(() => pointAt(el.dataset.row!, el), MOTION.cardWait);
+    };
     window.addEventListener("keydown", onKey);
     window.addEventListener("pointerdown", off, true);
     window.addEventListener("blur", off);
-    sb?.addEventListener("scroll", off, true);
+    sb?.addEventListener("scroll", scrolls, true);
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("pointerdown", off, true);
       window.removeEventListener("blur", off);
-      sb?.removeEventListener("scroll", off, true);
+      sb?.removeEventListener("scroll", scrolls, true);
     };
   }, [card !== null]);
 
   /**
-    The card's contents: only what the row doesn't say. The title in full, where it is (its project and branch), who works on
-    it by name (the row has their mark only), the Mac and whether it has a worktree of its own, when it started and what it has
-    used, and its pull request's number and how it stands (since the three-line shapes, the row's own words say it only when they're the pull
-    request's). No keys: they're in Settings, Keyboard. How it stands, its changes and when it last moved are the row's.
+    The card's contents: what the row has no room for. The title in full, where it is (its project and branch), how it stands and
+    the files it left (a row at rest says only its computer), who works on it by name (the row has their logo only), the Mac and
+    whether it has a worktree of its own, when it started and what it has used, and its pull request's number and how it stands. No
+    keys: they're in Settings, Keyboard. When it last moved is the row's.
   */
   const cardBody = (t: Thread) => {
     const project = projects.find((p) => p.id === t.projectId);
@@ -801,96 +842,55 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
     const u = t.usage;
     const ctx = u?.contextTokens && u.contextWindow ? Math.round((u.contextTokens / u.contextWindow) * 100) : null;
     const worker = t.work && !t.work.helper ? botById(getState().bots, t.work.botId) : undefined;
+    const busy = !t.archived && works(t);
+    const mark = markStateOf(t, { busy, looking: looking(t) });
+    const rests = hereIs(getState(), window.__LINER__?.machine);
     const used = [`Started ${agoLong(t.createdAt, now)}`, ctx !== null ? `${ctx}% of context` : "", u?.costUsd ? money(u.costUsd) : ""].filter(Boolean).join(" · ");
     return (
       <>
-        <p className="lc-sbc-title">{t.title}</p>
-        <p className="lc-sbc-where">
-          <ProjectTile id={project?.id} name={project?.name ?? "No project"} neutral={Boolean(t.design)} />
-          <span className="lc-sbc-pj">{t.design ? designWhere(t, projects) : (project?.name ?? "No project")}</span>
-          {branch && (
-            <>
-              <span className="lc-sbc-dot">·</span>
-              <span className="lc-sbc-branch">
-                <I.branch size={12} />
-                <span>{branch}</span>
-              </span>
-            </>
-          )}
-        </p>
-        <div className="lc-sbc-facts">
-          <span className="lc-sbc-i">
-            <ModelMark kind={markOf(ref)} size={14} />
+        <PopTitle>{t.title}</PopTitle>
+        <PopSay>{cardState(t, rowWords(t, { busy, agents: sent.get(t.id) ?? 0, seenQ: mark === "seen", now }), { busy })}</PopSay>
+        {t.status === "running" && t.steps && t.steps.total > 0 && (
+          <span className="lc-sbc-steps">
+            <StepSquares steps={t.steps} />
           </span>
-          <span>{team}</span>
-          <span className="lc-sbc-i">{t.remote ? <I.server size={14} /> : <I.laptop size={14} />}</span>
-          {/* A mirrored session runs on the computer it came from, never on this one. */}
-          <span>{t.remote ? `${remoteIn(getState(), t)} · runs there` : `${machine} · ${t.worktree ? "in its own worktree" : "in the project folder"}`}</span>
-          <span className="lc-sbc-i">
-            <I.clock size={14} />
-          </span>
-          <span>{used}</span>
-          {/* The bot whose work it is, a deleted one's too, and how far its plan has come: the row has room for neither. */}
-          {worker && (
-            <>
-              <span className="lc-sbc-i">
-                <BotFace face={worker.face} size={16} />
-              </span>
-              <span>
-                {worker.name}'s work{worker.retired ? " (deleted bot)" : ""}
-              </span>
-            </>
-          )}
-          {t.status === "running" && t.steps && t.steps.total > 0 && (
-            <>
-              <span className="lc-sbc-i">
-                <I.list size={14} />
-              </span>
-              <span className="lc-sbc-steps">
-                <StepSquares steps={t.steps} />
-              </span>
-            </>
-          )}
-          {/* The app that started it through Liner MCP. */}
-          {t.startedBy && (
-            <>
-              <span className="lc-sbc-i">
-                <AppLogo kind={t.startedBy.kind} name={t.startedBy.name} />
-              </span>
-              <span>Started by {t.startedBy.name}</span>
-            </>
-          )}
-          {/* Its pull request: a row saying something else carries no number. */}
-          {t.pr && (
-            <>
-              <span className="lc-sbc-i">
-                <I.pr size={14} />
-              </span>
-              <span>
-                #{t.pr.number} · {prSaid(t.pr).text}
-              </span>
-            </>
-          )}
-        </div>
+        )}
+        <StillRow title={t.design ? designWhere(t, projects) : (project?.name ?? "No project")} icon={<ProjectRowMark id={project?.kind === "design" ? undefined : project?.id} name={project?.name} />} end={branch} />
+        <StillRow title={team} icon={<ModelMark kind={markOf(ref)} size={16} />} end={t.effort ? levelWord(t.effort) : undefined} />
+        {/* A mirrored session runs on the computer it came from, never on this one; the rest where the row says. */}
+        <StillRow title={t.remote ? remoteIn(getState(), t) : rests.name} icon={t.remote || rests.onServer ? <I.server size={16} /> : <I.laptop size={16} />} end={t.remote ? "Runs there" : t.worktree ? "Own worktree" : undefined} />
+        {/* The bot whose work it is, a deleted one's too: the row has no room for it. */}
+        {worker && <StillRow title={`${worker.name}'s work`} icon={<BotFace face={worker.face} size={16} />} end={worker.retired ? "Deleted bot" : undefined} />}
+        {/* The app that started it through Liner MCP. */}
+        {t.startedBy && <StillRow title={`Started by ${t.startedBy.name}`} icon={<AppLogo kind={t.startedBy.kind} name={t.startedBy.name} />} />}
+        {/* Its pull request: a row saying something else carries no number. */}
+        {t.pr && <StillRow title={prSaid(t.pr).text} icon={<I.pr size={16} />} end={`#${t.pr.number}`} />}
+        <MenuFoot>{used}</MenuFoot>
       </>
     );
   };
 
   /** Where a session is, said on its row when no folder over it says so: its project, or for a design where the design lives. */
   const whereOf = (t: Thread) => (t.design ? designWhere(t, projects) : (projects.find((p) => p.id === t.projectId)?.name ?? "No project"));
+  /** The project whose colour that line takes: none for a session of no project, nor for a design on its own. */
+  const whereId = (t: Thread) => projects.find((p) => p.id === t.projectId && p.kind !== "design")?.id;
   /**
-    A session's row (SessionRow, below the list), with what it needs from here. `named`: no folder sits over it (grouped by
-    status, a put-away place), so its second line starts with its project. Every row carries data-row: a session is in the list
+    A session's row (SessionRow, below the list), with what it needs from here. `named`: no folder sits over it (no folders, by
+    status, a put-away place), so its first of three lines is its project. Every row carries data-row: a session is in the list
     once, so ⌘1 to ⌘9 count each session once.
   */
   const row = (t: Thread, shelf: Bucket, named: boolean, forks?: { n: number; open: boolean }) => {
     drawn.push(`${named ? "n" : "l"}${t.id}`);
+    const nth = (times.current.get(t.id) ?? 0) + (anew.has(t.id) ? 1 : 0);
     return (
       <SessionRow
-        key={t.id}
+        key={nth ? `${t.id}~${nth}` : t.id}
+        again={nth > 0}
         t={t}
         shelf={shelf}
         where={named ? whereOf(t) : undefined}
+        whereId={named ? whereId(t) : undefined}
+        ago={rowAgo(order === "started" ? t.createdAt : t.updatedAt, now)}
         now={now}
         run={t.routine ? runs.find((r) => r.id === t.routine!.run) : undefined}
         working={sent.get(t.id) ?? 0}
@@ -905,9 +905,16 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
         appAsk={askFor.get(t.id)}
         forks={forks?.n}
         forksOpen={forks?.open}
+        near={near.current!}
         ctl={ctl}
       />
     );
+  };
+
+  /** A flat list's rows, each naming its project. */
+  const rows = (ts: Thread[], shelf?: Bucket) => {
+    for (const id of drawnAnew(shown.current.rows, ts.map((t) => t.id), (id) => id === lastRow.current || id === renaming || id === menu?.t.id)) anew.add(id);
+    return ts.map((t) => row(t, shelf ?? place(t), true));
   };
 
   /** A session with its forks under it, 16 further in, and theirs under them. */
@@ -931,7 +938,7 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
     ts.length > 0 &&
     drawn.push(`§${name}`) > 0 && (
       <section key={name} className="lc-sb-sec" aria-label={name}>
-        {ts.map((t) => row(t, bucket ?? place(t), true))}
+        {rows(ts, bucket)}
       </section>
     );
   /**
@@ -941,7 +948,7 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
     forks too. Settled sessions are not under a folder: they are in the Settled place, from the Sessions menu (the owner,
     2026-12-15, taking away the folder's settled line).
   */
-  const folderRow = (f: { id: string; name: string; tile?: ReactNode; tint?: string; /** Its rows past the first few: how many wait behind Show N more, or none while they all show. */ whole?: { more: number }; top: Thread[]; all: Thread[]; sum: ReturnType<typeof sums>; actions?: ReactNode; menu?: (e: React.MouseEvent<HTMLDivElement>) => void; empty?: ReactNode; drop?: ReturnType<typeof drop>; gone?: ReactNode }) => {
+  const folderRow = (f: { id: string; name: string; tile?: (open: boolean) => ReactNode; tint?: string; /** Its rows past the first few: how many wait behind Show N more, or none while they all show. */ whole?: { more: number }; top: Thread[]; all: Thread[]; sum: ReturnType<typeof sums>; actions?: ReactNode; menu?: (e: React.MouseEvent<HTMLDivElement>) => void; empty?: ReactNode; drop?: ReturnType<typeof drop>; gone?: ReactNode }) => {
     const open = isOpen(f.id, f.sum);
     const m = f.sum.mark;
     drawn.push(`▸${f.id}:${open ? "open" : ""}${f.whole ? f.whole.more : ""}`);
@@ -953,8 +960,8 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
         data-fd={f.id}
         name={f.name}
         label={`${f.name}, ${plural(f.all.length, "session")}${m ? `, ${MARK_WORD[m.state].toLowerCase()}` : ""}`}
-        // With no mark (Look's None) nothing stands before a name, and it starts where the rows' titles do.
-        tile={tiles === "none" ? undefined : f.tile}
+        // With no mark (Look's None) its column stays empty, so the name still starts where the rows' titles do.
+        tile={tiles === "none" ? undefined : f.tile?.(open)}
         tint={f.tint}
         // Folded, the one sign for what waits inside, moving while one of them works.
         mark={m ? <SideSign state={m.state} /> : undefined}
@@ -974,18 +981,13 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
       </FolderLabel>
     );
   };
-  /** Pinned, a folder like a project's with its grey pin tile, which takes a session dropped on it. */
+  /** Pinned, a folder like a project's with a pin in the icons' column, which takes a session dropped on it. */
   const pinned = () =>
     pinnedList.length > 0 &&
     folderRow({
       id: PINNED,
       name: "Pinned",
-      // A grey tile with the pin, in the place a project's tile takes, so Pinned lines up with them.
-      tile: (
-        <span className="lc-crumb-tile" data-neutral aria-hidden>
-          <I.pin size={10} />
-        </span>
-      ),
+      tile: () => <I.pin size={16} />,
       top: pinnedList,
       all: pinnedList,
       sum: pinnedSum,
@@ -999,13 +1001,14 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
       (e: Error) => toast.error(e.message),
     );
   };
-  /** Your groups, each a folder with a grey tile of its initials, taking a session dropped on it. */
+  /** Your groups, each a folder as a project's is, in a colour of its own from its id, taking a session dropped on it. */
   const groupBlocks = () =>
     byGroup.map(({ g, list: ts, sum }) =>
       folderRow({
         id: `group:${g.id}`,
         name: g.name,
-        tile: <ProjectTile id={`group:${g.id}`} name={g.name} neutral />,
+        tile: (open) => <ProjectTile id={`group:${g.id}`} name={g.name} open={open} />,
+        tint: projectTint(`group:${g.id}`),
         top: ts,
         all: ts,
         sum,
@@ -1036,10 +1039,9 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
     return folderRow({
       id: x.id,
       name: x.name,
-      // The project's tile in its own colour (project-tint.ts); Designs and No project a grey one.
-      tile: <ProjectTile id={x.id || undefined} name={x.name} neutral={x.id === DESIGNS} />,
-      // Its name in that same colour; No project's in grey.
-      tint: x.id && x.id !== DESIGNS ? projectTint(x.id) : undefined,
+      // The project's icon and name in its own colour (project-tint.ts), Designs and No project each in one that is always theirs.
+      tile: (open) => <ProjectTile id={x.id === DESIGNS ? "own" : x.id || undefined} name={x.name} open={open} />,
+      tint: x.id === DESIGNS ? DESIGNS_TINT : x.id ? projectTint(x.id) : NO_PROJECT_TINT,
       top: shown,
       whole: more > 0 || (all && shownRows(top, { all: false, keep: () => false, now }).more > 0) ? { more } : undefined,
       all: x.section?.all ?? [],
@@ -1063,7 +1065,7 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
               <I.plus size={16} />
             </button>
           )}
-          {/* One ··· opening the folder's menu, the right-click's: Settle the project (the + and the label itself start and fold). */}
+          {/* One ··· opening the folder's menu, the right-click's. */}
           <button
             type="button"
             className="lc-sb-a l-focus"
@@ -1075,7 +1077,7 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
             onClick={(e) => {
               // Hung under the ···, right edges on one line (menu-place.ts), or from the folder's left edge with no room for that.
               const r = e.currentTarget.getBoundingClientRect();
-              setProjMenu({ id: x.id, name: x.name, x: r.right, y: r.bottom, under: r, row: e.currentTarget.closest(".lc-sb-fd-h")?.getBoundingClientRect(), w: menuWidth(PROJ_MENU_W, r) });
+              setProjMenu({ id: x.id, name: x.name, x: r.right, y: r.bottom, under: r, row: e.currentTarget.closest(".lc-sb-fd-h")?.getBoundingClientRect() });
             }}
           >
             <I.more size={16} />
@@ -1087,7 +1089,7 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
   /** A list with nothing in it, in the one empty state (system.tsx Empty, board 2 topic 4) at the sidebar's left: its own small icon, what's missing, one sentence on how to fill it, and at most one small button where there is a next step. */
   const none = (icon: ReactNode, what: string, how: string, next?: { label: string; onClick: () => void }) => <Empty className="lc-sb-none" align="left" icon={icon} title={what} line={how} action={next} />;
   const listed: Record<View, number> = {
-    folder: groupBy === "status" ? flat.length : (byBucket.pinned.length ? 1 : 0) + byGroup.length + folders.shown.length + (folders.none ? 1 : 0),
+    folder: groupBy !== "folder" ? flat.length : (byBucket.pinned.length ? 1 : 0) + byGroup.length + folders.shown.length + (folders.none ? 1 : 0),
     snoozed: byBucket.snoozed.length,
     settled: byBucket.settled.length,
     archive: archivedList.length,
@@ -1112,11 +1114,10 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
   const away: PutAway | null = view === "folder" ? null : view;
   const backToFolders = () => ((focusNext.current = ".lc-sb-vw"), setView("folder"));
   const out = (
-    // A folder's mark as the folder icon in its project's colour, or its initials, or none at all (the default).
-    <nav ref={nav} className="lc-sb" aria-label="Sessions" data-tile={tiles === "letters" ? undefined : tiles}>
+    <nav ref={nav} className="lc-sb" aria-label="Sessions">
       {top}
       {/*
-        The heading scrolls with the list and the card over it stays. "Sessions" switches what the list shows (Active, Settled,
+        The heading scrolls with the list and New over it stays. "Sessions" switches what the list shows (Active, Settled,
         Snoozed, Archived, Carry on), and the ··· at its end holds how it is laid out (Group by ›, Sort by ›, Look ›), New
         group and Add a project. In a put-away place the heading is that place's back row, "‹ Settled 12". The list dissolves
         where it runs on past an edge.
@@ -1149,13 +1150,11 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
               label="Sessions: switch between active, settled, snoozed and archived sessions"
               menu
               align="start"
-              width={220}
               triggerClass="lc-sb-vw"
               triggerAttrs={{ title: "Switch session view or carry on" }}
               trigger={
                 <>
                   <span>Sessions</span>
-                  {groupBy === "status" && <span className="lc-sb-vw-note">· Status</span>}
                   <I.chevD size={12} />
                 </>
               }
@@ -1164,17 +1163,15 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
                 const pick = (v: PutAway) => () => (close(), (focusNext.current = ".lc-sb-backb"), setView(v));
                 return (
                   <div className="lc-sb-menu lc-sl-menu">
-                    <Row title="Active sessions" icon={<I.list size={16} />} keepIcon on={view === "folder"} onPick={() => (close(), setView("folder"))} />
-                    {putAwayAll.settled > 0 && <Row title="Settled" icon={<I.settle size={16} />} keepIcon end={putAwayAll.settled} onPick={pick("settled")} />}
-                    {putAwayAll.snoozed > 0 && <Row title="Snoozed" icon={<I.snooze size={16} />} keepIcon end={putAwayAll.snoozed} onPick={pick("snoozed")} />}
-                    <Row title="Archived" icon={<I.box size={16} />} keepIcon end={putAwayAll.archive || undefined} onPick={pick("archive")} />
+                    <Row title="Active sessions" on={view === "folder"} onPick={() => (close(), setView("folder"))} />
+                    {putAwayAll.settled > 0 && <Row title="Settled" end={putAwayAll.settled} onPick={pick("settled")} />}
+                    {putAwayAll.snoozed > 0 && <Row title="Snoozed" end={putAwayAll.snoozed} onPick={pick("snoozed")} />}
+                    <Row title="Archived" end={putAwayAll.archive || undefined} onPick={pick("archive")} />
                     {carryOn && (
                       <>
                         <Sep />
                         <Row
                           title="Carry on"
-                          icon={<I.carry size={16} />}
-                          keepIcon
                           end={carryCount > 0 ? <Num value={carryCount} /> : undefined}
                           opens="carry"
                           onPick={() => {
@@ -1200,52 +1197,48 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
               label="List display and organization options"
               menu
               align="end"
-              width={228}
               triggerClass="lc-ib lc-sb-lopt"
               triggerAttrs={{ title: "Group, sort, look, and add a project" }}
               trigger={<N.more size={16} />}
             >
               {(close) => (
                 <div className="lc-sb-menu lc-sl-menu">
-                  <SubMenu title="Group by" value={groupBy === "folder" ? "Folder" : "Status"} label="Group by" width={180}>
+                  <SubMenu title="Group by" value={GROUP_WORD[groupBy]} label="Group by">
                     {() => (
-                      // In the list menu's own wrapper, so a side list is the same pop as the menu: its padding, corner and rows.
                       <div className="lc-sb-menu lc-sl-menu">
-                        <Row title="Folder" keepIcon on={groupBy === "folder"} onPick={() => setGroupBy("folder")} />
-                        <Row title="Status" keepIcon on={groupBy === "status"} onPick={() => setGroupBy("status")} />
+                        {(["folder", "none", "status"] as const).map((g) => (
+                          <Row key={g} title={GROUP_WORD[g]} on={groupBy === g} onPick={() => setGroupBy(g)} />
+                        ))}
                       </div>
                     )}
                   </SubMenu>
-                  <SubMenu title="Sort by" value={order === "activity" ? "Last activity" : "Date started"} label="Sort by" width={196}>
+                  <SubMenu title="Sort by" value={order === "activity" ? "Last activity" : "Date started"} label="Sort by">
                     {() => (
-                      // In the list menu's own wrapper, so a side list is the same pop as the menu: its padding, corner and rows.
                       <div className="lc-sb-menu lc-sl-menu">
-                        <Row title="Last activity" keepIcon on={order === "activity"} onPick={() => setOrder("activity")} />
-                        <Row title="Date started" keepIcon on={order === "started"} onPick={() => setOrder("started")} />
-                        {/* Ticked while what needs you leads in each folder; grouped by status its headings do that, so it shows only by folder. */}
+                        <Row title="Last activity" on={order === "activity"} onPick={() => setOrder("activity")} />
+                        <Row title="Date started" on={order === "started"} onPick={() => setOrder("started")} />
+                        {/* On, what needs you leads in each folder. By status its headings do that, and a list with no folders is the time order, so it shows only by folder. */}
                         {groupBy === "folder" && (
                           <>
                             <Sep />
-                            <Row title="Needs you first" keepIcon on={first} onPick={() => setNeedsFirst(first ? "off" : "on")} />
+                            <Row title="Needs you first" sw={first} onPick={() => setNeedsFirst(first ? "off" : "on")} />
                           </>
                         )}
                       </div>
                     )}
                   </SubMenu>
-                  <SubMenu title="Look" label="Look" width={212}>
+                  <SubMenu title="Look" value={LOOK_WORD[tiles]} label="Look: before a project's name">
                     {() => (
-                      // In the list menu's own wrapper, so a side list is the same pop as the menu: its padding, corner and rows.
                       <div className="lc-sb-menu lc-sl-menu">
-                        {/* What stands before a project's name: its initials on its own colour, the usual folder icon, or nothing. */}
-                        <PanelHead>Project mark</PanelHead>
-                        <Row title="Initials" keepIcon on={tiles === "letters"} onPick={() => setTiles("letters")} />
-                        <Row title="Folder" keepIcon on={tiles === "folder"} onPick={() => setTiles("folder")} />
-                        <Row title="None" keepIcon on={tiles === "none"} onPick={() => setTiles("none")} />
+                        {/* What stands before a project's name: the folder icon in its colour, its initials on that colour, or nothing. */}
+                        {(["folder", "letters", "none"] as const).map((l) => (
+                          <Row key={l} title={LOOK_WORD[l]} on={tiles === l} onPick={() => setTiles(l)} />
+                        ))}
                       </div>
                     )}
                   </SubMenu>
                   <Sep />
-                  {/* Your groups are folders: by status nothing would show a new one. */}
+                  {/* Your groups are folders: in a flat list nothing would show a new one. */}
                   {groupBy === "folder" && <Row title="New group" icon={<I.plus size={16} />} onPick={() => (close(), setNaming({}))} />}
                   <Row title="Add a project" icon={<I.folderPlus size={16} />} onPick={() => (close(), addProject())} />
                 </div>
@@ -1270,7 +1263,13 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
         </form>
       )}
 
-          {/* By status: no folders and no line, every open session under its heading (Needs you, Working, Done), live ones first, each naming its project. */}
+          {/* No folders: every open session in one list as they last moved, each naming its project. */}
+          {view === "folder" && groupBy === "none" && flat.length > 0 && (
+            <section className="lc-sb-rows" data-flat aria-label="Sessions">
+              {rows(flat)}
+            </section>
+          )}
+          {/* By status: every open session under its heading (Needs you, Working, Done), live ones first, each naming its project. */}
           {view === "folder" &&
             groupBy === "status" &&
             bands.map(
@@ -1278,7 +1277,7 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
                 drawn.push(`§${b.kind}`) > 0 && (
                   <section key={b.kind} className="lc-sb-rows" data-flat data-band={b.kind} aria-label={b.name}>
                     <h3 className="lc-sb-bh">{b.name}</h3>
-                    {b.list.map((t) => row(t, place(t), true))}
+                    {rows(b.list)}
                   </section>
                 ),
             )}
@@ -1321,18 +1320,18 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
           <button type="button" className="lc-sb-a l-focus" aria-label="Archive them" title="Archive them" onClick={() => void bulk((n) => `Archived ${n}`, { archived: true })}>
             <I.box size={16} />
           </button>
-          <Pop label="Move them to a group" side="top" align="center" width={230} triggerClass="lc-sb-a" trigger={<I.label size={16} />}>
+          <Pop label="Move them to a group" side="top" align="center" triggerClass="lc-sb-a" trigger={<I.label size={16} />}>
             {(close) => (
               <div className="lc-sb-menu">
                 <PanelHead>Group</PanelHead>
                 {groups.map((g) => (
-                  <Row key={g.id} title={g.name} onPick={() => (close(), void bulk((n) => `Moved ${n}`, { group: g.id }, `To ${g.name}`))} />
+                  <Row key={g.id} title={g.name} icon={<I.label size={16} />} onPick={() => (close(), void bulk((n) => `Moved ${n}`, { group: g.id }, `To ${g.name}`))} />
                 ))}
                 {groups.length === 0 && <p className="lc-quiet lc-pop-note">No groups yet. Make one from a session's right-click menu.</p>}
                 {pickedThreads.some((t) => t.group) && (
                   <>
                     <Sep />
-                    <Row title="Take them out of their group" icon={<I.minus size={16} />} onPick={() => (close(), void bulk((n) => `Moved ${n}`, { group: null }, "Out of their groups"))} />
+                    <Row title="Out of their group" icon={<I.minus size={16} />} onPick={() => (close(), void bulk((n) => `Moved ${n}`, { group: null }, "Out of their groups"))} />
                   </>
                 )}
               </div>
@@ -1351,18 +1350,19 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
         return t && createPortal(<SessionCard el={card!.el} side={nav.current} fading={Boolean(card!.fading)}>{cardBody(t)}</SessionCard>, document.body);
       })()}
 
-      {/* A folder's menu holds what its label's own buttons don't do: the + starts a chat in it and the label folds it (one purpose, one control). */}
-      <ContextMenu at={projMenu} label={projMenu ? `Actions for ${projMenu.name}` : "A project"} onClose={() => setProjMenu(null)} width={projMenu?.w ?? PROJ_MENU_W}>
+      <ContextMenu at={projMenu} label={projMenu ? `Actions for ${projMenu.name}` : "A project"} onClose={() => setProjMenu(null)}>
         {(close) =>
           projMenu && (
             <>
+              {/* Not on Designs or on sessions of no project, which have no folder to start one in. */}
+              {projMenu.id && projMenu.id !== DESIGNS && <Row title="New session here" icon={<I.plus size={16} />} onPick={() => (close(), onNew(projMenu.id))} />}
               <Row title="Settle the project" note="Its finished sessions go to Settled" icon={<I.settle size={16} />} onPick={() => (close(), void settleProject(projMenu.id, projMenu.name))} />
             </>
           )
         }
       </ContextMenu>
 
-      <ContextMenu at={menu} label={menu ? `Actions for ${menu.t.title}` : "Actions"} onClose={() => setMenu(null)} width={menu?.w ?? ROW_MENU_W}>
+      <ContextMenu at={menu} label={menu ? `Actions for ${menu.t.title}` : "Actions"} onClose={() => setMenu(null)}>
         {(close) =>
           menu && (
             <SessionMenu
@@ -1394,22 +1394,23 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
     that has it.
   */
   const focusNext = useRef<string | string[] | null>(null);
-  /*
-    The row the keyboard was last on. Rows in a folder sort themselves as sessions change, and a row React moves loses the
-    keyboard with no blur (Chromium drops focus on a node moved in place): its id stays here, so the effect below puts the
-    keyboard back on it. A real blur, the keyboard or a press going elsewhere, lets it go; a blur from a row taken out of the
-    page (it is not connected as the event fires) keeps it.
-  */
-  const lastRow = useRef<string | null>(null);
+  /** The folder that row was just sent to by a key (keepRow), for where the row doesn't show. */
+  const movedTo = useRef<string | null>(null);
   useEffect(() => {
     const side = nav.current;
     if (!side) return;
     const into = (e: FocusEvent) => {
       const t = e.target as HTMLElement;
       // A session's row in any shape (on a folder's line, or three lines grouped by status): its pick is .lc-sb-pick.
+      movedTo.current = null;
       lastRow.current = t.classList.contains("lc-sb-pick") ? (t.closest<HTMLElement>(".lc-sb-row[data-row]")?.dataset.row ?? null) : null;
     };
-    const out = (e: FocusEvent) => (e.target as Node).isConnected && !side.contains(e.relatedTarget as Node | null) && (lastRow.current = null);
+    const out = (e: FocusEvent) => {
+      const el = e.target as Node;
+      if (side.contains(e.relatedTarget as Node | null)) return;
+      if (e.relatedTarget) return void (lastRow.current = null);
+      queueMicrotask(() => el.isConnected && document.activeElement === document.body && (lastRow.current = null));
+    };
     side.addEventListener("focusin", into);
     side.addEventListener("focusout", out);
     return () => {
@@ -1417,7 +1418,8 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
       side.removeEventListener("focusout", out);
     };
   }, []);
-  useEffect(() => {
+  // As the list is drawn, before anything is told of a blur (`out`).
+  useLayoutEffect(() => {
     const side = nav.current;
     const homeless = () => {
       const at = document.activeElement;
@@ -1434,7 +1436,7 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
     }
     // A row moved in place lost the keyboard to nowhere: back onto it (never from the message box or anything outside the sidebar).
     const gone = document.activeElement === document.body || !document.activeElement;
-    if (side && gone && lastRow.current) side.querySelector<HTMLElement>(`.lc-sb-row[data-row="${CSS.escape(lastRow.current)}"] .lc-sb-pick`)?.focus({ preventScroll: true });
+    if (side && gone && lastRow.current) (side.querySelector<HTMLElement>(`.lc-sb-row[data-row="${CSS.escape(lastRow.current)}"] .lc-sb-pick`) ?? (movedTo.current ? side.querySelector<HTMLElement>(`.lc-sb-fd[data-fd="${CSS.escape(movedTo.current)}"] .lc-sb-fd-b`) : null))?.focus({ preventScroll: true });
     const done = takeAnswered();
     if (!done || !side || !homeless()) return;
     if (done.el.isConnected) return done.el.focus();
@@ -1475,10 +1477,13 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
     const inner = scroller.current?.firstElementChild as HTMLElement | null;
     if (!inner) return;
     follow.current();
+    rowsNow.current = [...inner.querySelectorAll<HTMLElement>("[data-row]")];
+    lookNear();
+    for (const id of anew) times.current.set(id, (times.current.get(id) ?? 0) + 1);
     // What is on screen now, top to bottom, and the heading each row is under: the order a hold keeps (above).
     const bands = new Map<string, StatusKind>();
     for (const sec of inner.querySelectorAll<HTMLElement>("[data-band]")) for (const el of sec.querySelectorAll<HTMLElement>("[data-row]")) bands.set(el.dataset.row ?? "", sec.dataset.band as StatusKind);
-    shown.current = { rows: [...inner.querySelectorAll<HTMLElement>("[data-row]")].map((el) => el.dataset.row ?? ""), folders: [...inner.querySelectorAll<HTMLElement>("[data-fd]")].map((el) => el.dataset.fd ?? ""), bands };
+    shown.current = { rows: rowsNow.current.map((el) => el.dataset.row ?? ""), folders: [...inner.querySelectorAll<HTMLElement>("[data-fd]")].map((el) => el.dataset.fd ?? ""), bands };
   }, [layout, view]);
   useLayoutEffect(() => () => glider.current!.forget(), []);
   /** A folder opened or shut: what stands under it moves over for its rows, or up after them. The choice sticks (side-folders.ts flipFolder). */
@@ -1499,7 +1504,7 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
     hideCard,
     pointAt,
     leaveRow,
-    menuAt: (t, x, y, under, row) => setMenu({ t, x, y, under, row, w: under ? menuWidth(ROW_MENU_W, under) : undefined }),
+    menuAt: (t, x, y, under, row) => setMenu({ t, x, y, under, row }),
     togglePick,
     pickRun,
     clearPicked,
@@ -1514,9 +1519,6 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
   return out;
 }
 
-/** A session's menu and a folder's: their widths, so a row's or a folder's ··· can hang it from its right edge. */
-const ROW_MENU_W = 250;
-const PROJ_MENU_W = 250;
 /** How long the list holds its order after you act on a row, so the row you pressed doesn't leave from under the pointer. */
 const HOLD_MS = 2000;
 /** Grouped by status, its headings in their order (statusKind), and the rest under a plain word. No counts. */
@@ -1536,7 +1538,7 @@ function placeKey(el: HTMLElement) {
 
 /*
   A session's ··· and right-click menu (board RowMenu, SPEC rule 9, 2026-11-25), one line a row as every menu's:
-  Pin (P), Mark unread, Settle (D), Snooze until ›, Group › (its value the group it is in), Move to project ›; a rule; Open beside,
+  Pin (P), Mark unread, Settle (D), Snooze until ›, Group › (its value the group it is in), Move to project ›, Allowed here › while there is something (Allowed.tsx); a rule; Open beside,
   Rename (F2), Export as Markdown; a rule; Stop it, in red and only while it works (the message box's own stop,
   row-menu.ts stopShows), and Archive. Snooze until and Group open to their side (ui.tsx SubMenu), the keyboard
   on their first row, and ← or Escape back on the row that opened them.
@@ -1568,7 +1570,7 @@ function SessionMenu({ t, now, groups, close, beside, act, wake, moveTo, newGrou
           <Row title={t.pinned ? "Unpin" : "Pin"} icon={<I.pin size={14} />} end="P" onPick={() => (close(), void act(t, "pin"))} />
           <Row title={unreadRow(t).title} icon={<I.dot size={14} />} onPick={() => (close(), void act(t, "unread"))} />
           <Row title={settled ? "Bring it back" : "Settle"} note={settled ? "Back to its project" : "Out of the way until it's busy again"} icon={settled ? <I.undo size={14} /> : <I.settle size={14} />} end="D" onPick={() => (close(), void act(t, "settle"))} />
-          <SubMenu title="Snooze until" icon={<I.snooze size={14} />} label="Snooze until" width={250}>
+          <SubMenu title="Snooze until" icon={<I.snooze size={14} />} label="Snooze until">
             {() => (
               // In the sidebar's menu wrapper, so its times keep the icons' column beside Wake it now (app.css).
               <div className="lc-sb-menu">
@@ -1596,11 +1598,11 @@ function SessionMenu({ t, now, groups, close, beside, act, wake, moveTo, newGrou
               </div>
             )}
           </SubMenu>
-          <SubMenu title="Group" icon={<I.label size={14} />} value={groupValue(t, groups)} label="Group" width={240}>
+          <SubMenu title="Group" icon={<I.label size={14} />} value={groupValue(t, groups) ?? "None"} label="Group">
             {() => (
               <div className="lc-sb-menu">
                 {groups.map((g) => (
-                  <Row key={g.id} title={g.name} on={t.group === g.id} onPick={() => (close(), void moveTo(t, t.group === g.id ? null : g.id))} />
+                  <Row key={g.id} title={g.name} icon={<I.label size={14} />} on={t.group === g.id} onPick={() => (close(), void moveTo(t, t.group === g.id ? null : g.id))} />
                 ))}
                 {groups.length > 0 && <Sep />}
                 <Row title="New group" icon={<I.plus size={14} />} onPick={() => (close(), newGroup())} />
@@ -1609,6 +1611,8 @@ function SessionMenu({ t, now, groups, close, beside, act, wake, moveTo, newGrou
             )}
           </SubMenu>
           <MoveToProject t={t} close={close} />
+          <TripRows t={t} close={close} />
+          <AllowedHere thread={t} close={close} />
           <Sep />
         </>
       )}
@@ -1632,10 +1636,10 @@ function exportSession(threadId: string) {
 
 
 /*
-  A session's row (SideCards.tsx LineRow): its title, what is happening (side-folders.ts rowLine), and one sign at its end, the
-  face of the bot that is on it or its state (SideList.tsx SideSign). When it was used, its model and its branch are not on the
-  row: the card a resting pointer brings has them. Another computer it runs on is, first on its second line, since a press
-  there acts on that computer. A question is amber until you open the session, grey after and while you look at it (seenAsk).
+  A session's row (SideCards.tsx LineRow): its title and when it last moved, then its sign (its state's, or the face of the bot that is
+  on it), what is happening or the computer it rests on (side-folders.ts rowLine), and the logo of whose model works on it. How it
+  ended, the files it left and its branch are on the card a resting pointer brings. Another computer it runs on comes first of its
+  last words, since a press there acts on that computer. A question is amber until you open the session, grey after and while you look at it (seenAsk).
   What asks for one press can be answered under its words (CardLive).
   Its own memoised part: a session's news redraws its row alone, never the list; what it does is
   reached through `ctl`, which the list keeps current, so the row takes no new callbacks.
@@ -1660,8 +1664,11 @@ type RowCtl = {
 type RowProps = {
   t: Thread;
   shelf: Bucket;
-  /** Its project's name, when no folder over the row says it (grouped by status, the put-away places). */
+  /** Its project's name, when no folder over the row says it (no folders, by status, the put-away places), and that project's id, for its colour. */
   where?: string;
+  whereId?: string;
+  /** When it last moved, or began while the list is sorted by that. */
+  ago: string;
   now: number;
   run?: RoutineRun;
   /** Agents it sent at work now. */
@@ -1684,9 +1691,21 @@ type RowProps = {
   /** Its forks, and whether they show. */
   forks?: number;
   forksOpen?: boolean;
+  /** Drawn anew where it went (near-rows.ts drawnAnew): it was in the list all along. */
+  again: boolean;
+  /** Which rows are near the view, told to each alone. */
+  near: NearRows;
   ctl: MutableRefObject<RowCtl>;
 };
-const SessionRow = memo(function SessionRow({ t, shelf, where, now, run, working, pair, current, renaming, picked, picking, described, menuOpen, looking, appAsk, forks, forksOpen, ctl }: RowProps) {
+/** Whether this row is near the view. It hears of it before the change is painted, so no row is ever seen without its parts. */
+function useNear(near: NearRows, id: string) {
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  useLayoutEffect(() => near.on(id, redraw), [near, id]);
+  return near.is(id);
+}
+const SessionRow = memo(function SessionRow({ t, shelf, where, whereId, ago, now, run, working, pair, current, renaming, picked, picking, described, menuOpen, looking, appAsk, forks, forksOpen, again, near, ctl }: RowProps) {
+  // What asks can be answered under its words, which makes its row taller: it is whole wherever it is, so the rows under it never jump as it comes near.
+  const far = !useNear(near, t.id) && !renaming && !menuOpen && !appAsk && t.status !== "waiting";
   // Pinned is where it's kept, not how it stands: one that waits on you shows it, as the Dock counts it.
   const bucket = standing(t, shelf, now);
   const title =
@@ -1724,27 +1743,33 @@ const SessionRow = memo(function SessionRow({ t, shelf, where, now, run, working
   const busy = !t.archived && !asleepNow(t) && (t.status === "running" || run?.status === "running" || (working > 0 && !asksYou(t)));
   // A question you've opened and left: no mark and grey words, as any second line (seenAsk, markStateOf's "seen"). It still waits, in Needs you.
   const seenQ = seenAsk(t, looking);
-  // The mark: finished while you were elsewhere is fresh until you open it, and its pull request shows once nothing else is news. Nothing at the row's end says state.
+  // The mark: finished while you were elsewhere is fresh until you open it, and its pull request shows once nothing else is news.
   const mark = markStateOf(t, { busy, looking });
   // Work a group chat asked for says where it came from, "From Release 0.5", unless its words say something you need to see.
-  const fromGroup = useEngine((s) => (t.work?.groupId ? fromWords(groupById(s.botGroups, t.work.groupId)) : undefined));
+  const fromGroup = useEngine((s) => (!far && t.work?.groupId ? fromWords(groupById(s.botGroups, t.work.groupId)) : undefined));
   const said = fromGroupSaid(rowWords(t, { busy, agents: agentsNow, seenQ, snoozed: bucket === "snoozed", now }), fromGroup);
   // Work a bot does is said of the bot, and its face is the row's sign while it is on it. A group's helper is a plain session on its lead's model, never the lead's own.
-  const worker = useEngine((s) => (t.work && !t.work.helper ? botById(s.bots, t.work.botId) : undefined));
+  const worker = useEngine((s) => (!far && t.work && !t.work.helper ? botById(s.bots, t.work.botId) : undefined));
   const elsewhere = useEngine((s) => (t.remote ? remoteIn(s, t) : undefined));
-  const line = rowLine(t, said, { busy, bot: worker?.name, elsewhere, project: where, ask: appAsk && appAskWords(appAsk.appName, appAsk.tool) });
+  const rests = useEngine((s) => hereIs(s, window.__LINER__?.machine).name);
+  const onServer = useEngine((s) => hereIs(s).onServer);
+  // One that is on a server of yours says where and how it stands there; one whose changes wait beside yours, that it waits for you.
+  const trip = useEngine((s) => tripOf(s.trips, t.id));
+  const away = useEngine((s) => awayWords(t, trip, trip ? s.serverLinks[trip.serverId]?.state === "connected" : false, os.here));
+  const line = rowLine(t, said, { busy, mark, here: rests, onServer, away: away && t.lives ? `${t.lives.name} \u00b7 ${away}` : undefined, beside: waitsBeside(trip) ? trip!.server : undefined, bot: worker?.name, elsewhere, project: where, ask: appAsk && appAskWords(appAsk.appName, appAsk.tool), snoozed: bucket === "snoozed" });
+  const stands = cardState(t, said, { busy });
+  const model = useEngine((s) => threadModel(t, s.agents, s.providers));
   // Something to answer here: it asks you, seen or not, or an app does for it.
   const asksNow = Boolean(appAsk) || (!busy && !t.archived && waitsOnYou(t, now) && t.status === "waiting");
-  const live = Boolean(appAsk) || liveRow(t, { busy, snoozed: bucket === "snoozed", looking });
   const onIt = worker && !appAsk && (busy || (t.turns === 0 && !t.archived));
   const sign = onIt ? (
     <span className="lc-sb-who" role="img" aria-label={`${worker.name} is on it`} title={`${worker.name} is on it`}>
-      <BotFace face={worker.face} who={worker.id} state={busy ? "working" : "awake"} size={20} />
+      <BotFace face={worker.face} who={worker.id} state={busy ? "working" : "awake"} size={16} />
     </span>
-  ) : !appAsk && saysNothing(mark) ? undefined : (
-    <SideSign state={appAsk ? "needs" : mark} ready={(t.toReview ?? 0) > 0} label={markLabelOf(t, mark)} />
+  ) : (
+    <SideSign state={line.sign} label={line.sign === mark ? markLabelOf(t, mark) : undefined} size={14} />
   );
-  // In the sign's place while you point at it or the keyboard is on it: only the ··· that opens the row's menu (the right-click's), hung under it.
+  // In the time's place while you point at it or the keyboard is on it: only the ··· that opens the row's menu (the right-click's), hung under it.
   // No Pin or Settle button (the owner, 2026-11-28: "remove pin and settled session as they included in three dot menu"): Pin or
   // Unpin and Settle or Bring it back are the menu's rows, and P and D from the keyboard; Archive is in the menu too. An archived row has one, its way back.
   const acts = t.archived ? (
@@ -1799,6 +1824,10 @@ const SessionRow = memo(function SessionRow({ t, shelf, where, now, run, working
     className: "lc-sb-pick l-focus",
     "aria-pressed": picking ? picked : undefined,
     "aria-describedby": described ? CARD_ID : undefined,
+    // How it stands is on the card that comes with the pointer or the keyboard; until then a screen reader has it from the row.
+    "aria-description": !far && stands === line.text ? undefined : stands,
+    onFocus: (e) => byKeys() && ctl.current.pointAt(t.id, e.currentTarget.closest<HTMLElement>("[data-row]") ?? e.currentTarget),
+    onBlur: () => ctl.current.leaveRow(),
     // ⇧ would select the text between the rows; the run is the selection here.
     onMouseDown: (e) => e.shiftKey && e.preventDefault(),
     onClick: (e) => {
@@ -1818,8 +1847,9 @@ const SessionRow = memo(function SessionRow({ t, shelf, where, now, run, working
     onDoubleClick: (e) => !(e.metaKey || e.ctrlKey || e.shiftKey) && ctl.current.rename(t.id),
   };
   // In the list already, so answers it comes to offer are news (CardLive).
-  const here = useRef(false);
-  useEffect(() => void (here.current = true), []);
+  const wasHere = useRef(again);
+  useEffect(() => void (wasHere.current = true), []);
+  const tiles = useProjectLook();
   const forksButton = forks !== undefined && (
     <button type="button" className="lc-sb-forks l-focus" aria-expanded={forksOpen} aria-label={`${plural(forks, "fork")} of ${t.title}`} title={forksOpen ? "Fold its forks" : "Show its forks"} onClick={() => ctl.current.toggleForks(t.id)}>
       <I.chevR size={12} />
@@ -1828,7 +1858,24 @@ const SessionRow = memo(function SessionRow({ t, shelf, where, now, run, working
     </button>
   );
   return (
-    <LineRow className="lc-sb-row" {...root} data-forks={forks !== undefined ? "" : undefined} live={live} current={current} title={title} words={line.text} tone={line.tone} sign={sign} third={asksNow ? <CardLive t={t} appAsk={appAsk} title={t.title || "New session"} arrives={here.current} /> : undefined} acts={renaming ? undefined : acts} pick={pick}>
+    <LineRow
+      className="lc-sb-row"
+      {...root}
+      data-forks={forks !== undefined ? "" : undefined}
+      current={current}
+      project={where === undefined ? undefined : { name: where, mark: tiles === "none" ? undefined : <ProjectTile id={whereId ?? (t.design ? "own" : undefined)} name={where} />, tint: whereId ? projectTint(whereId) : t.design ? DESIGNS_TINT : NO_PROJECT_TINT }}
+      title={title}
+      // With no folders the pinned lead whenever they moved, so each says it is one.
+      ago={where !== undefined && t.pinned ? <><I.pin size={12} />{ago}</> : ago}
+      words={line.text}
+      tone={line.tone}
+      sign={sign}
+      by={<MakerMark model={model} />}
+      third={asksNow ? <CardLive t={t} appAsk={appAsk} title={t.title || "New session"} arrives={wasHere.current} /> : undefined}
+      acts={renaming ? undefined : acts}
+      pick={pick}
+      far={far}
+    >
       {forksButton}
     </LineRow>
   );
@@ -1880,9 +1927,8 @@ function SessionCard({ el, side, fading, children }: { el: HTMLElement; side: HT
     const vw = document.documentElement.clientWidth;
     const vh = window.innerHeight;
     const room = vw - EDGE - left;
-    // No room beside the sidebar: better none than one over the row.
-    card.style.visibility = room < 220 ? "hidden" : "";
-    card.style.width = `${Math.min(320, room)}px`;
+    // No room beside the sidebar: better none than one over the row, or one narrower than every other pop-up (app.css, .lc-sbc).
+    card.style.visibility = room < POP_W ? "hidden" : "";
     card.style.left = `${left}px`;
     const top = Math.round(Math.max(EDGE, Math.min(r.top - 6, vh - EDGE - card.offsetHeight)));
     if (placed.current) card.dataset.glide = "";

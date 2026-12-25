@@ -1,6 +1,6 @@
 /*
-  What stands before a project's name: nothing (the default since the rail, whose lists give the name the project's own colour),
-  the folder icon in that colour, or its initials. Picked in the list's Look menu (lc:sb-tile) and followed by the sidebar, Home's project chip and the session's header alike, at once, so
+  What stands before a project's name: a folder icon in the project's own colour (the default, for everyone who never chose), its
+  initials, or nothing. Picked in the list's Look menu (lc:sb-tile) and followed by the sidebar, Home's project chip and the session's header alike, at once, so
   one project never shows as a folder in one place and as letters in another. No React here, so plain Node can test it.
 */
 import { wordRead, type Store } from "./kept.ts";
@@ -17,10 +17,10 @@ export function projectLook(store: () => Store) {
     get: (): ProjectLook => {
       if (now === undefined) {
         try {
-          now = wordRead(store(), PROJECT_LOOK_KEY, LOOKS, "none") as ProjectLook;
+          now = wordRead(store(), PROJECT_LOOK_KEY, LOOKS, "folder") as ProjectLook;
         } catch {
           // Storage that throws as it is reached for (a private window).
-          now = "none";
+          now = "folder";
         }
       }
       return now;

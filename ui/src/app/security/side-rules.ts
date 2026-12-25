@@ -20,18 +20,18 @@ export const problemTitles = (f: Pick<SecurityFinding, "title" | "short">): stri
 };
 
 /**
-  Its second line: what waits for you or goes on, with how bad it is before it since the row's end then holds that sign; else where
-  it is, the path as far as it fits. One with no file says what found it.
+  Its last line: how bad it is, then what waits for you or goes on, else where it is, the path as far as it fits. One with no file
+  says what found it.
 */
 export function problemSay(f: Pick<SecurityFinding, "state" | "fix" | "file" | "line" | "severity" | "source">): string[] {
   const at = fixAt(f);
   const bad = SEVERITY_LABEL[f.severity];
   if (at === "ready") return [`${bad} · Fix ready, review it`, `${bad} · Fix ready`, "Fix ready", "Ready"];
   if (at === "working") return [`${bad} · Fixing`, "Fixing"];
-  if (!f.file) return [SOURCE_LABEL[f.source]];
+  if (!f.file) return [`${bad} · ${SOURCE_LABEL[f.source]}`, bad];
   const name = f.file.split("/").pop() || f.file;
   const line = f.line ? `:${f.line}` : "";
-  return [...new Set([`${f.file}${line}`, `${name}${line}`, name])];
+  return [...new Set([`${f.file}${line}`, `${name}${line}`, name])].map((x) => `${bad} · ${x}`).concat(bad);
 }
 
 /** The order of rows: what waits for you, then what is at work, then the worst, then the newest. A scan or a fix at work or waiting is news, so it leads its own rank. */

@@ -149,10 +149,10 @@ test("On the swarm's board you and the system are named in Indonesian, and an ag
 });
 
 test("Where an Indonesian word is longer, its column is wider there alone: nothing in English moves.", () => {
-  for (const [f, was] of [["models.css", ".lc-pk-k {\n  flex: none;\n  width: 58px;"], ["security/overview.css", ".lo-tr {\n  display: grid;\n  grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr) minmax(0, 1.45fr) minmax(0, 1.25fr) minmax(0, 0.8fr) 92px;"], ["settings.css", ".lc-st-fold-v {\n  flex: none;\n  max-width: 50%;"]] as const) {
+  for (const [f, was] of [["security/overview.css", ".lo-tr {\n  display: grid;\n  grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr) minmax(0, 1.45fr) minmax(0, 1.25fr) minmax(0, 0.8fr) 92px;"]] as const) {
     const css = readFileSync(join(ROOT, "ui/src/app", f), "utf8");
     assert.ok(css.includes(was), f);
-    assert.match(css, /\.(?:lc-pk-k|lo-tr|lc-st-fold-v):lang\(id\) \{/, f);
+    assert.match(css, /\.lo-tr:lang\(id\) \{/, f);
   }
 });
 

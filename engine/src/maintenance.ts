@@ -8,7 +8,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync,
 import { lstat, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join, relative, resolve, sep } from "node:path";
-import type { BackgroundPolicy, CleanupItem, CleanupReport, CleanupRules, MaintenanceFailure, MachineLoad, Project, RunningProcess, Settings, Thread } from "../../contracts/src/index.ts";
+import type { BackgroundPolicy, CleanupItem, CleanupReport, CleanupRules, MaintenanceFailure, MachineLoad, Project, RunningProcess, Settings, StorageRoom, Thread } from "../../contracts/src/index.ts";
 import { forget } from "./checkpoints.ts";
 import { run } from "./exec.ts";
 import { agentProcesses, machineLoad, type AgentLook } from "./machine.ts";
@@ -313,6 +313,54 @@ export async function sizeOf(path: string): Promise<number> {
   return total;
 }
 
+/**
+  Folders' sizes, each read from the disk once: the storage bar and what its button would free are read together, and a large worktree takes a
+  while. A place worktrees are kept in is read in one go, which says the size of each folder in it (two levels down) as well.
+*/
+export class Sizes {
+  private known = new Map<string, Promise<number>>();
+  of(path: string): Promise<number> {
+    const at = realOf(path);
+    const said = this.known.get(at) ?? sizeOf(at);
+    this.known.set(at, said);
+    return said;
+  }
+  async place(dir: string): Promise<number> {
+    if (process.platform !== "win32") {
+      const r = await run("du", ["-k", "-d", "2", dir], { timeout: 120_000 });
+      for (const l of r.stdout.split("\n")) {
+        const m = /^(\d+)\s+(.+)$/.exec(l);
+        if (m) this.known.set(m[2], Promise.resolve(Number(m[1]) * 1024));
+      }
+    }
+    return this.of(dir);
+  }
+}
+
+/** Folders a tool makes again from what is in the branch: named last among what goes, since nobody misses them. */
+const MADE_AGAIN = /^(node_modules|dist|build|out|target|coverage|vendor|venv|\.venv|__pycache__|\.next|\.nuxt|\.turbo|\.cache|\.parcel-cache|\.gradle|\.DS_Store|Pods|DerivedData)$/;
+/** The names of what is in a worktree and in no branch: new files never committed, and what git ignores (a folder of them as one name). */
+export async function looseIn(root: string): Promise<string[]> {
+  const r = await git(root, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=normal", "--ignored"]);
+  const names = r.stdout.split("\0").filter((l) => /^(\?\?|!!|A.|.A) /.test(l)).map((l) => basename(l.slice(3)));
+  return [...new Set(names)].sort((a, b) => Number(MADE_AGAIN.test(a)) - Number(MADE_AGAIN.test(b)) || a.localeCompare(b));
+}
+/** What git status shows in a worktree, ignored files counted too; null when git can't say. */
+export async function filesIn(root: string): Promise<LocalFiles | null> {
+  const r = await statusOf(root, true);
+  return r.code === 0 ? localFilesOf(r.stdout) : null;
+}
+/** Whether a worktree is on a commit no branch, tag or remote has: gone with the folder, since only its own checkout knew of it. */
+export async function onNoBranch(root: string): Promise<boolean> {
+  const r = await git(root, ["for-each-ref", "--count=1", "--format=%(refname)", "--contains=HEAD", "refs/heads/", "refs/tags/", "refs/remotes/"]);
+  return r.code !== 0 || !r.stdout.trim();
+}
+/** Which repository a checkout is of: two projects can share one. */
+export async function repoOf(cwd: string): Promise<string> {
+  const common = await out(cwd, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+  return realOf(common || cwd);
+}
+
 /* ---------- Failures this week ---------- */
 
 const FAILURES_KEPT = 50;
@@ -348,7 +396,8 @@ export function logDirOf(env: NodeJS.ProcessEnv = process.env, home = homedir())
 /** Pictures and recordings: what the Browser and a simulator attach as you send them, by kind. */
 const PICTURE = /\.(png|jpe?g|gif|webp|heic|avif|bmp|tiff?|mp4|mov|webm|m4v)$/i;
 /** Old log files: every .log (and a rotated .log.N) but the one being written now. */
-const OLD_LOG = (name: string) => name !== "engine.log" && /\.log(?:\.\d+)?$/i.test(name);
+const ANY_LOG = (name: string) => /\.log(?:\.\d+)?$/i.test(name);
+const OLD_LOG = (name: string) => name !== "engine.log" && ANY_LOG(name);
 
 /** Files in `dir` (and, with `deep`, its folders one level down) that `match` and were last written before `before`. */
 function oldFiles(dir: string, match: (name: string) => boolean, before: number, deep: boolean): { path: string; bytes: number }[] {
@@ -507,14 +556,14 @@ export class Maintenance {
   }
 
   /** One clean-up, after any still going: `dry` touches nothing and isn't kept as the last run. */
-  clean(trigger: CleanupReport["trigger"], dry = false): Promise<CleanupReport> {
-    const go = () => this.sweep(trigger, dry);
+  clean(trigger: CleanupReport["trigger"], dry = false, sizes = new Sizes()): Promise<CleanupReport> {
+    const go = () => this.sweep(trigger, dry, sizes);
     const p = this.chain.then(go, go);
     this.chain = p.catch(() => {});
     return p;
   }
 
-  private async sweep(trigger: CleanupReport["trigger"], dry: boolean): Promise<CleanupReport> {
+  private async sweep(trigger: CleanupReport["trigger"], dry: boolean, sizes: Sizes): Promise<CleanupReport> {
     const { store } = this.d;
     const now = this.now();
     const items: CleanupItem[] = [];
@@ -523,20 +572,20 @@ export class Maintenance {
     // Projects can share a repository (one is a folder inside another's): its worktrees are listed from each. One whose
     // sessions are all gone is decided by one of them only, the project at the repository's top (else the first of them),
     // so another's rules never reach it, whatever that one is set to.
-    const repoOf = new Map<string, { common: string; top: boolean }>();
+    const repos = new Map<string, { common: string; top: boolean }>();
     for (const p of mine) {
       const [common, top] = await Promise.all([out(p.path, ["rev-parse", "--path-format=absolute", "--git-common-dir"]), out(p.path, ["rev-parse", "--show-toplevel"])]);
-      repoOf.set(p.id, { common: common ? realOf(common) : realOf(p.path), top: Boolean(top) && realOf(top) === realOf(p.path) });
+      repos.set(p.id, { common: common ? realOf(common) : realOf(p.path), top: Boolean(top) && realOf(top) === realOf(p.path) });
     }
     const ownerOf = (common: string) => {
-      const same = mine.filter((q) => repoOf.get(q.id)?.common === common);
-      return (same.find((q) => repoOf.get(q.id)?.top) ?? same[0])?.id;
+      const same = mine.filter((q) => repos.get(q.id)?.common === common);
+      return (same.find((q) => repos.get(q.id)?.top) ?? same[0])?.id;
     };
     for (const p of mine) {
       const rules = rulesFor(p, store.settings);
       if (!rules) continue;
       try {
-        if (treeRulesOn(rules)) items.push(...(await this.trees(p, rules, root, now, dry, ownerOf(repoOf.get(p.id)!.common) === p.id)));
+        if (treeRulesOn(rules)) items.push(...(await this.trees(p, rules, root, now, dry, ownerOf(repos.get(p.id)!.common) === p.id, sizes)));
         if (rules.snapshots) items.push(...(await this.snapshots(p, dry)));
       } catch (e) {
         items.push({ kind: "worktree", name: p.name, projectId: p.id, why: `Couldn't look: ${e instanceof Error ? e.message : String(e)}`, bytes: 0, outcome: "failed" });
@@ -560,7 +609,7 @@ export class Maintenance {
     One project's worktrees in Liner's places, each taken or kept by the rules: those of its own sessions, and, when it is its
     repository's owner (`orphans`), those whose sessions are all gone.
   */
-  private async trees(p: Project, rules: CleanupRules, root: string, now: number, dry: boolean, orphans: boolean): Promise<CleanupItem[]> {
+  private async trees(p: Project, rules: CleanupRules, root: string, now: number, dry: boolean, orphans: boolean, sizes: Sizes): Promise<CleanupItem[]> {
     const { store } = this.d;
     const items: CleanupItem[] = [];
     const list = await git(p.path, ["worktree", "list", "--porcelain"]);
@@ -588,7 +637,7 @@ export class Maintenance {
       if (!ours) continue;
       const branch = lines.find((l) => l.startsWith("branch "))?.slice(7).replace(/^refs\/heads\//, "");
       const name = branch ?? basename(path);
-      const sessions = (): TreeFacts["sessions"] => users.map((t) => ({ done: t.done, archived: t.archived, updatedAt: t.updatedAt, working: this.d.working(t.id), ...(t.pr ? { pr: { number: t.pr.number, state: t.pr.state } } : {}) }));
+      const sessions = (): TreeFacts["sessions"] => users.map((t) => ({ done: t.done, archived: t.archived, updatedAt: t.updatedAt, working: this.d.working(t.id) || Boolean(t.lives ?? t.guest), ...(t.pr ? { pr: { number: t.pr.number, state: t.pr.state } } : {}) }));
       const facts = await treeFacts(p.path, path, { sessions: sessions(), withIgnored: rules.keep === "any-local" });
       const verdict = decide(facts, rules, now);
       if (!verdict) continue;
@@ -596,15 +645,15 @@ export class Maintenance {
         items.push({ kind: "worktree", name, projectId: p.id, why: verdict.why, bytes: 0, outcome: "kept" });
         continue;
       }
-      const bytes = await sizeOf(path);
+      const bytes = await sizes.of(path);
       if (dry) {
-        items.push({ kind: "worktree", name, projectId: p.id, why: verdict.why, bytes, outcome: "removed" });
+        items.push({ kind: "worktree", name, projectId: p.id, path, why: verdict.why, bytes, outcome: "removed" });
         continue;
       }
       // It was read a while ago (its size alone can take seconds): a session may have started in it since, one of its own or a
       // new one carrying on there, and a file may have changed. Asked again just before, so what was read then decides nothing.
       const present = usersOf(real);
-      if (present.some((t) => this.d.working(t.id) || !users.some((u) => u.id === t.id))) {
+      if (present.some((t) => this.d.working(t.id) || t.lives || t.guest || !users.some((u) => u.id === t.id))) {
         items.push({ kind: "worktree", name, projectId: p.id, why: "Kept: a session is working in it", bytes: 0, outcome: "kept" });
         continue;
       }
@@ -616,7 +665,7 @@ export class Maintenance {
       }
       const r = await git(p.path, ["-c", "status.showUntrackedFiles=normal", "worktree", "remove", ...(needsForce(local) ? ["--force"] : []), "--", path]);
       const failed = r.code !== 0 ? (r.stderr || r.stdout).trim().split("\n").pop()?.replace(/^(?:fatal|error):\s*/, "") || "git wouldn't remove it" : null;
-      items.push(failed ? { kind: "worktree", name, projectId: p.id, why: `Couldn't remove: ${failed}`, bytes: 0, outcome: "failed" } : { kind: "worktree", name, projectId: p.id, why: verdict.why, bytes, outcome: "removed" });
+      items.push(failed ? { kind: "worktree", name, projectId: p.id, why: `Couldn't remove: ${failed}`, bytes: 0, outcome: "failed" } : { kind: "worktree", name, projectId: p.id, path, why: verdict.why, bytes, outcome: "removed" });
     }
     return items;
   }
@@ -649,6 +698,31 @@ export class Maintenance {
       }
     }
     return [{ kind, name, why: `Older than ${d} ${d === 1 ? "day" : "days"}${failed ? `, ${failed} couldn't go` : ""}`, bytes, outcome: failed === old.length ? "failed" : "removed" }];
+  }
+
+  /** What Liner Code keeps for sessions, in bytes: worktrees in its places, undo points, pictures sent and engine logs. Nothing is touched. */
+  async room(sizes = new Sizes()): Promise<Omit<StorageRoom, "free">> {
+    const { store } = this.d;
+    const mine = store.projects.filter((p) => p.git && !p.demoFor && !this.d.elsewhere?.(p.id) && existsSync(p.path));
+    const root = this.d.worktreeRoot();
+    // Its own folder and each project's .worktrees, a folder inside another counted once.
+    const places = [...new Set([root, ...mine.map((p) => join(p.path, ".worktrees"))].filter((d) => existsSync(d)).map(realOf))];
+    const outer = places.filter((d) => !places.some((x) => x !== d && inside(x, d)));
+    let worktrees = 0;
+    for (const d of outer) worktrees += await sizes.place(d);
+    // What only Liner's refs hold, by repository: projects can share one.
+    const seen = new Set<string>();
+    let snapshots = 0;
+    for (const p of mine) {
+      const repo = await repoOf(p.path);
+      if (seen.has(repo)) continue;
+      seen.add(repo);
+      if (!(await out(p.path, ["for-each-ref", "--count=1", "--format=%(refname)", "refs/liner/"]))) continue;
+      const bytes = Number(await out(p.path, ["rev-list", "--objects", "--disk-usage", "--glob=refs/liner/*", "--not", "--branches", "--tags", "--remotes"]));
+      if (Number.isFinite(bytes)) snapshots += bytes;
+    }
+    const sum = (list: { bytes: number }[]) => list.reduce((n, f) => n + f.bytes, 0);
+    return { worktrees, snapshots, pictures: sum(oldFiles(join(store.home, "attachments"), (n) => PICTURE.test(n), Infinity, true)), logs: sum(oldFiles(this.d.logDir ?? logDirOf(), ANY_LOG, Infinity, false)) };
   }
 
   /** What Settings › Maintenance shows: the last clean-up, what runs, the Mac's load and this week's failures. */

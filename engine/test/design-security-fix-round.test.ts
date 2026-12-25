@@ -94,8 +94,9 @@ test("The Design dock's tray shows one ink button at most, and none that repeats
 test("Not a problem › Other marks it without a note while the note is empty, since the message box sends only words", () => {
   // The menu is Dismiss in the code (stored as "dismissed"); the person reads Not a problem, and this row in those words.
   const dismiss = span(app("security/FindingPanel.tsx"), "function Dismiss(", "export function FindingPanel(");
-  const other = span(dismiss, "other ? (", ") : (");
-  const row = span(other, "{!note.trim() && (", "</>\n            )}");
+  // Other opens beside the reasons since every pop-up took one shape (2026-12-25).
+  const other = span(dismiss, "<SubMenu title={DISMISS_LABEL.other}", "</SubMenu>");
+  const row = span(other, "{!note.trim() && ", "</>");
   assert.match(row, /<Row title="Mark it without a note"/, "Other has no way to mark it not a problem with an empty note");
   assert.match(row, /onDismiss\("other"\)/, "the row does not dismiss as Other");
   assert.match(row, /close\(\)/, "the row leaves the menu open after it dismissed");

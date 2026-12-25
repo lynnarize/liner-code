@@ -65,15 +65,11 @@ test("The way back in a menu that opens in place is one shared row, a menu row l
   assert.match(ui, /export function BackRow\(/);
   assert.match(ui, /<Row title=\{name\} icon=\{<I\.chevL size=\{14\} \/>\}[^\n]*back /, "BackRow is not drawn as a Row with its ‹ in the icons' column");
   assert.match(ui, /data-back=\{back \|\| undefined\}/, "a back row can't be passed over by the parts that focus a list's first row");
-  // The ask's rules list uses it, and no longer draws its own back header.
-  const ask = src("Ask.tsx");
-  assert.match(ask, /<BackRow name="What this session no longer asks about"/);
-  assert.ok(!ask.includes("lc-dask-rules-h"), "the ask still draws its own back header");
 });
 
-test("A menu's foot line after a rule takes that rule rather than drawing a second", () => {
+test("A menu's foot line draws no rule of its own, so one after a rule never shows two", () => {
   const css = sheet("app.css");
-  assert.equal(value(blocks(css, ".lc-sep + .lc-pop-foot")[0] ?? "", "border-top"), "0");
+  assert.equal(value(blocks(css, ".lc-pop-foot")[0] ?? "", "border-top"), undefined);
 });
 
 test("The keyboard settings name what the keys open now", () => {

@@ -2,7 +2,7 @@
   The session details card as the one place for a session (the owner, 2026-11-27: "session as 1 in pop up rather than 2
   (pop up and right tab)? and context show compact session button", built from the approved drawing): the Session surface
   is gone from the panel, every way into it opens the card, and the card holds what the surface showed: the pull request,
-  Context with its Compact, its bar of dots and its sources folding in place, Setup's six, and Look again. The choices are
+  Context with its Compact, its bar and its sources folding in place, Setup's six, and Look again. The choices are
   run as functions (pinned.ts, dock.ts, surface-row.ts); the rest is read as text, as layout-rules.test.ts reads it.
   Run with `node --test engine/test/session-card.test.ts`.
 */
@@ -133,11 +133,11 @@ test("Pressed, the Context row unfolds in place: X of Y, a row per source with i
   assert.match(rule(css, ".lc-dc-k"), /height: 26px;/, "a source's row isn't 26 high");
 });
 
-test("The bar of dots sits under the Context row, inset to its words, with the mark where the tool compacts", () => {
+test("The bar sits under the Context row, inset to its words, with the mark where the tool compacts", () => {
   const card = span(read("DetailsParts.tsx"), "export function CardContext(", "export function CardSetup(");
-  assert.match(card, /<div className="lc-dc-bar" role="img"[^\n]*>\s*<div className="lc-dotbar"/, "the bar isn't the shared bar of dots");
+  assert.match(card, /<div className="lc-dc-bar" role="img"[^\n]*>\s*<div className="lc-ctxpop-bar"/, "the bar isn't the Context pop-up's");
   assert.match(card, /\{by && <span className="lc-dc-mark" style=\{\{ left: pct\(by\) \}\} aria-hidden \/>\}/, "the auto-compact mark is gone");
-  assert.match(rule(read("app.css"), ".lc-dc-bar"), /margin: 1px 8px 7px 30px;/, "the bar isn't inset to the row's words");
+  assert.match(rule(read("app.css"), ".lc-dc-bar"), /margin: 1px 9px 7px 34px;/, "the bar isn't inset to the row's words");
 });
 
 test("Setup is one row unfolding in the card into the Session surface's six, each with its own handler", () => {
@@ -149,7 +149,7 @@ test("Setup is one row unfolding in the card into the Session surface's six, eac
   assert.doesNotMatch(setup, /<Pop\b/, "Setup still opens a pop-up");
   assert.match(setup, /<em>\{thread\.toolPreset === "lean" \? "Lean" : "Standard"\}<\/em>/, "the row doesn't say the preset");
   assert.match(setup, /<Setup thread=\{thread\} \/>/);
-  assert.match(setup, /rpc\("settings\.save", \{ keepAwake: on \}\)/, "Keep this Mac awake doesn't save the setting");
+  assert.match(setup, /sw=\{keepAwake\} onPick=\{\(\) => void rpc\("settings\.save", \{ keepAwake: !keepAwake \}\)/, "Keep this Mac awake doesn't save the setting");
   const rows = span(parts, "function Setup(", "function Connections(");
   for (const [title, call] of [
     ["Tool preset", /update\(\{ toolPreset: "lean" \}\)/],

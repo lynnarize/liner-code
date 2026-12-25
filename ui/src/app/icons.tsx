@@ -21,12 +21,14 @@ import {
   DownloadSimpleIcon, EyeIcon, FileIcon, FlaskIcon, FlowArrowIcon, FolderIcon, FolderOpenIcon, FolderPlusIcon, FunnelSimpleIcon, GaugeIcon, GearIcon, GitBranchIcon, GitCommitIcon, GitDiffIcon, GitForkIcon, GitMergeIcon, GitPullRequestIcon, GhostIcon, GlobeIcon, GridFourIcon,
   HandPalmIcon, HardDrivesIcon, HouseIcon, InfoIcon, KeyboardIcon, KeyIcon, LaptopIcon, LeafIcon, LightningIcon, LinkIcon, ListBulletsIcon, ListMagnifyingGlassIcon, LockIcon, MagnifyingGlassIcon, MinusIcon, MonitorIcon, MoonIcon,
   NotePencilIcon, NotepadIcon, NumberSquareOneIcon, PaperclipIcon, PasswordIcon, ParagraphIcon, PauseIcon, PenNibIcon, PencilSimpleIcon, PlanetIcon, PlayIcon, PlugIcon, PlusIcon, PowerIcon, PushPinIcon, PuzzlePieceIcon, QuestionIcon, RadioButtonIcon, RobotIcon, SealCheckIcon, ShapesIcon,
-  ShieldCheckIcon, ShieldIcon, ShieldPlusIcon, ShieldSlashIcon, SidebarSimpleIcon, SkipForwardIcon, SlidersHorizontalIcon, SparkleIcon, SquareSplitHorizontalIcon, SquareSplitVerticalIcon, SquaresFourIcon, StackIcon, StarIcon, StopIcon, TabsIcon, TagIcon,
+  ShieldCheckIcon, ShieldIcon, ShieldPlusIcon, ShieldSlashIcon, SidebarSimpleIcon, SkipForwardIcon, FastForwardIcon, SlidersHorizontalIcon, SparkleIcon, SquareSplitHorizontalIcon, SquareSplitVerticalIcon, SquaresFourIcon, StackIcon, StarIcon, StopIcon, TabsIcon, TagIcon,
   TerminalIcon, TerminalWindowIcon, TextAlignLeftIcon, ToggleRightIcon, TrashIcon, TrayIcon, TreeStructureIcon, UploadSimpleIcon, UserIcon, UsersIcon, UsersThreeIcon, VaultIcon, WarningIcon, WifiSlashIcon, WrenchIcon, XCircleIcon, XIcon,
   type Icon as PhosphorIcon, type IconWeight,
 } from "@phosphor-icons/react";
 import { ArrowBendUpLeftIcon, ArrowLineRightIcon, BrowsersIcon, EyeSlashIcon, FolderMinusIcon, SmileyIcon } from "@phosphor-icons/react";
-import { BookOpenIcon, BrainIcon, FilesIcon, IdentificationCardIcon, LightbulbIcon, MagicWandIcon, ShareNetworkIcon, ShuffleIcon } from "@phosphor-icons/react";
+import { ClipboardTextIcon, QuotesIcon, ScissorsIcon, SelectionAllIcon } from "@phosphor-icons/react";
+import { CompassIcon, HammerIcon } from "@phosphor-icons/react";
+import { BookOpenIcon, BrainIcon, FilesIcon, IdentificationCardIcon, LightbulbIcon, MagicWandIcon, PlugsIcon, ShareNetworkIcon, ShuffleIcon } from "@phosphor-icons/react";
 import type { AgentGlyph } from "@contracts";
 import { BRANDS, TINTS, type Brand } from "./brands";
 import type { MarkState } from "./session-state";
@@ -114,6 +116,8 @@ export const I = {
   /** A turn that was stopped, at a session's row: the outline, as nothing there stops anything. */
   stopped: ph(StopIcon),
   plug: ph(PlugIcon),
+  /** Taking an app out (Disconnect): the plug and its socket apart. */
+  unplug: ph(PlugsIcon),
   blocks: ph(ShapesIcon),
   lock: ph(LockIcon),
   /** A key: pairing another computer with a one-time code (Add environment's With a code). */
@@ -171,6 +175,11 @@ export const I = {
   sparkle: ph(SparkleIcon),
   refresh: ph(ArrowClockwiseIcon),
   copy: ph(CopyIcon),
+  /** The rest of what a right-click does with words (WordsMenu.tsx): out, in, all of it, and asked about. */
+  cut: ph(ScissorsIcon),
+  paste: ph(ClipboardTextIcon),
+  selectAll: ph(SelectionAllIcon),
+  quote: ph(QuotesIcon),
   edit: ph(PencilSimpleIcon),
   trash: ph(TrashIcon),
   /** Add-ons: a puzzle piece, as browsers and editors mark extensions. */
@@ -215,6 +224,8 @@ export const I = {
   /** A dev server: racks. */
   server: ph(HardDrivesIcon),
   bolt: ph(LightningIcon),
+  /** A model run in its tool's faster way (the model card's Fast). */
+  fast: ph(FastForwardIcon),
   clock: ph(ClockIcon),
   /** A calendar page: a period to pick (Security's Overview). */
   calendar: ph(CalendarBlankIcon),
@@ -257,6 +268,9 @@ export const I = {
   /** Actual size, 100%: a 1, as `expand` already means the full canvas. */
   actual: ph(NumberSquareOneIcon),
   tool: ph(WrenchIcon),
+  /** Who leads, and who builds (Settings, Fusion). */
+  compass: ph(CompassIcon),
+  hammer: ph(HammerIcon),
   /**
     Liner's mark in small: the line comment, two slanted strokes, the first in ink and the second in the accent, the site's
     24 grid (site/src/components/Mark.astro) scaled onto this 16 one about its centre. Drawn at 2, heavier than a line glyph
@@ -315,6 +329,23 @@ export function Glyph({ glyph, size = 14 }: { glyph: AgentGlyph; size?: number }
   at 20px. A few mean something of their own here (the session's details, Security's findings).
 */
 const n = (Glyph: PhosphorIcon, o: { weight?: IconWeight; mirrored?: boolean } = {}) => ph(Glyph, { ...o, fallback: 20 });
+/** A glyph with a small plus at its corner, in the hand of Phosphor's own ShieldPlus: the corner is cut away and the plus stands in the gap, so the two never touch at 18px. */
+const withPlus = (Glyph: PhosphorIcon) =>
+  function WithPlus({ size = 20, className, style }: P) {
+    const cut = useId();
+    return (
+      <svg width={size} height={size} viewBox="0 0 256 256" fill="currentColor" className={className} style={style} aria-hidden focusable={false}>
+        <mask id={cut}>
+          <rect width="256" height="256" fill="#fff" />
+          <circle cx="202" cy="202" r="64" fill="#000" />
+        </mask>
+        <g mask={`url("#${cut}")`}>
+          <Glyph size={256} weight={WEIGHT} />
+        </g>
+        <path d="M202 158a8 8 0 0 1 8 8v28h28a8 8 0 0 1 0 16h-28v28a8 8 0 0 1-16 0v-28h-28a8 8 0 0 1 0-16h28v-28a8 8 0 0 1 8-8Z" />
+      </svg>
+    );
+  };
 export const N = {
   sidebar: n(SidebarSimpleIcon),
   back: n(ArrowLeftIcon),
@@ -361,6 +392,10 @@ export const N = {
   shelf: n(StackIcon),
   shelfOn: n(StackIcon, { weight: "fill" }),
   inboxOn: n(TrayIcon, { weight: "fill" }),
+  /** What New makes in each place (Sidebar.tsx): a note to write on, and the place's own glyph with a plus. Security's is `shieldPlus`, which Phosphor draws itself. */
+  newSession: n(NotePencilIcon),
+  newBot: withPlus(GhostIcon),
+  newDesign: withPlus(PenNibIcon),
   /** You, where the system gave no name to take an initial from. */
   you: n(UserIcon),
   caretL: n(CaretLeftIcon),

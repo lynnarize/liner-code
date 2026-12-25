@@ -1184,8 +1184,12 @@ export function autoReadWord(word: string, cwd: string, platform = process.platf
       }
     });
     // One that matches nothing here yet (`~/.a?s/credentials` on a Mac with no ~/.aws) says nothing of what it may match when
-    // it runs, so it goes by where it starts: a temporary or readable folder, never home or a folder under it.
-    return matches.length ? matches.every(place) : place(root.at);
+    // it runs, so it goes by where it starts: a temporary or readable folder, never home or a folder under it. And by the names
+    // written after its wildcards, any name standing for one: `../*/secrets.txt` asks from a temporary folder before a neighbour has
+    // that file too, or whether it asks would hang on what else lies there.
+    if (matches.length) return matches.every(place);
+    const paths = pathsOf(platform);
+    return place(root.at) && place(paths.join(root.at, ...root.parts.slice(root.first).map((p) => (globbed(p) ? "x" : unescaped(p)))));
   });
 }
 

@@ -63,7 +63,8 @@ test("The message box asks the rules which $ row Enter picks, and lets a $ word 
   assert.match(box, /setMention\(bot \? null : mentionAt\(v\.slice\(0, caret\)\)\)/);
   assert.match(box, /skillsFor\(tools\.skills, mention\.query\)/);
   assert.match(box, /e\.key === "Enter" && at >= 0/);
-  assert.match(box, /aria-selected=\{i === lit\}/);
+  assert.match(box, /<OptionRow [^\n]*lit=\{i === lit\}/);
+  assert.match(source("ui.tsx"), /role="option" tabIndex=\{-1\} aria-selected=\{lit\}/, "the row Enter picks isn't said to a screen reader");
 });
 
 const keyOf = (key: string, mods: Partial<{ altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; composing: boolean; defaultPrevented: boolean }> = {}) => ({ key, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, composing: false, defaultPrevented: false, ...mods });
@@ -81,9 +82,11 @@ test("Tab in the $ list completes a skill even before an arrow moved in it, the 
 
 test("Pointing at a row of a list lights it as an arrow would, so Enter then picks it", () => {
   const box = source("Composer.tsx");
-  const rows = [...box.matchAll(/role="option" aria-selected=\{i === lit\}.*?onMouseDown/g)].map((m) => m[0]);
+  // The / list and the rest are two maps over the one row (OptionRow, ui.tsx), which hands the pointer to onLit.
+  const rows = [...box.matchAll(/<OptionRow [^\n]*lit=\{i === lit\}[^\n]*/g)].map((m) => m[0]);
   assert.equal(rows.length, 2);
-  for (const row of rows) assert.match(row, /onMouseEnter=\{\(\) => \(setHl\(i\), setMoved\(true\)\)\}/);
+  for (const row of rows) assert.match(row, /onLit=\{\(\) => \(setHl\(i\), setMoved\(true\)\)\}/);
+  assert.match(source("ui.tsx"), /role="option"[^\n]*onMouseEnter=\{onLit\}/, "the row doesn't take the light from the pointer");
   // Once moved, the pointed row is the one Enter picks.
   assert.equal(enterRow({ kind: "$", moved: true, query: "pd", rows: [{ key: "pdf" }, { key: "pdf-tools" }], hl: 1 }), 1);
 });

@@ -17,7 +17,7 @@ import { rpc, useEngine } from "./engine";
 import { I, ModelMark, type MarkKind } from "./icons";
 import { ago, codeProjects, plural, since } from "./model";
 import { MOTION } from "./motion";
-import { Pop, usePresence } from "./ui";
+import { PanelHead, Pop, PopTitle, Row, Sep, usePresence } from "./ui";
 import { Chip, Dialog, type Done } from "./system";
 
 /**
@@ -238,63 +238,44 @@ type Carry = ReturnType<typeof useCarry>;
 const carryAsk = (files: string) => `Carry on the work that isn't committed here (${files}): read what changed, then finish it.`;
 
 /**
-  The whole list, by where the work is: what isn't committed first, then each tool's sessions, newest first in each. A row
-  is in the list's order (SideRow's parts, as a menu item): the source's mark in the mark column, the title and the time
-  since it last moved at its end, and under it the tool and the project. What pressing it does is in its tooltip. It has
-  no state to mark and no facts to give: it isn't a session here yet.
+  The whole list, by where the work is: what isn't committed first, then each tool's sessions, newest first in each, as the menus' own
+  rows under the group's name: the source's mark, the title and the time since it last moved at its end. What pressing one does, and
+  the project it goes to, are in its tooltip. It has no state to mark and no facts to give: it isn't a session here yet.
 */
 function CarryList({ c, now, intro, close, onCarryOn }: { c: Carry; now: number; intro: string; close: () => void; onCarryOn?: (projectId: string, text: string) => void }) {
   const { project, carry, theirs, count, nameOf, bring } = c;
   const files = plural(carry, "file");
   const sources = [...new Set(theirs.map((x) => x.tool))].sort((a, b) => toolOrder(a) - toolOrder(b));
-  const line = (key: string, mark: ReactNode, title: string, where: string, at: number | undefined, tip: string, onPick: () => void) => (
-    <button key={key} type="button" role="menuitem" className="lc-carry-row l-focus" title={tip} onClick={onPick}>
-      <span className="lc-carry-mk">{mark}</span>
-      <b>{title}</b>
-      {at !== undefined && <span className="lc-carry-ago">{ago(at, now)}</span>}
-      <span className="lc-carry-s">{where}</span>
-    </button>
-  );
   return (
     <>
-      {/* Its title is the panel's label already; the line under it is its description (aria-describedby). */}
-      <div className="lc-carry-h">
-        <b aria-hidden>Carry on</b>
-        <span id={intro}>Work you can pick up here: changes not committed, and sessions in your other agent tools.</span>
-      </div>
+      <PopTitle>Carry on</PopTitle>
+      {/* What the panel is, read after its name (aria-describedby); the groups' names say it to the eye. */}
+      <span id={intro} className="l-sr-only">
+        Work you can pick up here: changes not committed, and sessions in your other agent tools.
+      </span>
       {/* The row the keyboard was on went with the rest: it lands here, so Escape and Tab still start from the panel. */}
       {!count && (
-        <p className="lc-carry-none" tabIndex={-1} ref={(el) => void (el && (!document.activeElement || document.activeElement === document.body) && el.focus({ preventScroll: true }))}>
+        <p className="lc-pop-none" tabIndex={-1} ref={(el) => void (el && (!document.activeElement || document.activeElement === document.body) && el.focus({ preventScroll: true }))}>
           Nothing to carry on right now
         </p>
       )}
       {carry > 0 && project && (
-        <div className="lc-carry-g" role="group" aria-label="Not committed">
-          <div className="lc-carry-gh" aria-hidden>
-            <span>Not committed</span>
-            <span>1</span>
-          </div>
-          {line("carry", <I.changes size={14} />, "Continue uncommitted work", `${project.name} · ${files}`, undefined, `${files} not committed in ${project.name}`, () => {
-            close();
-            onCarryOn?.(project.id, carryAsk(files));
-          })}
+        <div role="group" aria-label="Not committed">
+          <PanelHead>Not committed</PanelHead>
+          <Row title={project.name} icon={<I.changes size={16} />} end={files} note={`Continue the work not committed in ${project.name}`} onPick={() => (close(), onCarryOn?.(project.id, carryAsk(files)))} />
         </div>
       )}
-      {sources.map((tool) => {
+      {sources.map((tool, n) => {
         const { name, mark } = toolOf(tool);
-        const xs = theirs.filter((x) => x.tool === tool);
         return (
-          <div key={tool} className="lc-carry-g" role="group" aria-label={`From ${name}`}>
-            <div className="lc-carry-gh" aria-hidden>
-              <span>From {name}</span>
-              <span>{xs.length}</span>
-            </div>
-            {xs.map((x) =>
-              line(`${x.tool}:${x.id}`, <ModelMark kind={mark} size={14} />, x.title, `${name} · ${nameOf(x.projectId)}`, x.at, `Bring it in from ${name} · ${nameOf(x.projectId)} · ${agoLong(x.at, now)}`, () => {
-                close();
-                bring(x);
-              }),
-            )}
+          <div key={tool} role="group" aria-label={`From ${name}`}>
+            {(n > 0 || carry > 0) && <Sep />}
+            <PanelHead>From {name}</PanelHead>
+            {theirs
+              .filter((x) => x.tool === tool)
+              .map((x) => (
+                <Row key={x.id} title={x.title} icon={<ModelMark kind={mark} size={16} />} end={x.at === undefined ? undefined : ago(x.at, now)} note={`Bring it in from ${name} · ${nameOf(x.projectId)} · ${agoLong(x.at, now)}`} onPick={() => (close(), bring(x))} />
+              ))}
           </div>
         );
       })}
@@ -354,7 +335,6 @@ function CarryOnPanel({ projectId, now, onOpen, onCarryOn, side, onCount, opener
         describedBy={intro}
         menu
         side="right"
-        width={276}
         within={side}
         triggerClass="lc-sb-carry"
         // Out of the Tab order: the menu's Carry on row is the way in.
@@ -383,7 +363,7 @@ function CarryPanel({ onShow, onHide, children }: { onShow: () => void; onHide: 
     onShow();
     return onHide;
   }, []);
-  return <div className="lc-carry">{children}</div>;
+  return <>{children}</>;
 }
 
 /** The time, once a minute, for the ages in the import's list. */

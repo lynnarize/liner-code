@@ -9,9 +9,6 @@
    "80c133f d.saves.why 1",
    "b525fa8 c.moved 2"
   ],
-  "ui/src/app/Agentic.tsx": [
-   "198cf0e level.label 1"
-  ],
   "ui/src/app/AppAsk.tsx": [
    "325f3cd a.access 1",
    "6372925 a.access 1",
@@ -29,8 +26,6 @@
    "02b5901 s.problem 1"
   ],
   "ui/src/app/Composer.tsx": [
-   "335e070 efforts.list.find((e) => e.id === effortNow)?.label 1",
-   "54e2079 efforts.list.find((e) => e.id === effortAuto)?.label 1",
    "b42b25f effortsFor(q.once.model, providers).list.find((e) => e.id === q.once!.effort)?.label 1",
    "c3b141d effortRow.label 1"
   ],
@@ -42,26 +37,25 @@
   ],
   "ui/src/app/DetailsParts.tsx": [
    "122e44d s.detail 1",
-   "fffe173 s.name 1\tContextSource.name"
+   "1a387bb s.name 1\tContextSource.name"
   ],
   "ui/src/app/InboxWaits.tsx": [
    "65539f3 landing.why 2"
   ],
   "ui/src/app/Models.tsx": [
    "09c7c6f e.label 1",
-   "2647854 level.label 1",
-   "419f4f0 level.label 1",
-   "4ed2a53 extra.label 1",
    "58aefe4 level.label 1",
-   "835a757 level.label 1",
-   "8e238b6 e.description 1",
-   "8e238b6 extra.description 1",
-   "befad22 extra.description 1"
+   "8956d04 ultra.description 1",
+   "8956d04 ultra.label 1",
+   "d7b94f9 level.label 1",
+   "db8d16a e.description 1",
+   "db8d16a extra.description 1"
   ],
   "ui/src/app/Modes.tsx": [
-   "0b82e5f m.blurb 1",
-   "0b82e5f m.name 1",
-   "8671983 m.name 1"
+   "8671983 m.name 1",
+   "93d8f3e m.blurb 1",
+   "93d8f3e m.blurb 2",
+   "93d8f3e m.name 1"
   ],
   "ui/src/app/Pr.tsx": [
    "14de52a r.summary 1\tPrTestResult.summary",
@@ -113,9 +107,9 @@
    "c846789 t.label 1"
   ],
   "ui/src/app/UsageRing.tsx": [
-   "395f01a tool.label 1",
-   "395f01a tool.label 2",
    "3f51950 w.label 1",
+   "5d2a44f tool.label 1",
+   "5d2a44f tool.label 2",
    "6e9f44b tool.label 1",
    "6e9f44b w.label 1",
    "acde343 tool.label 1"
@@ -174,7 +168,7 @@
    "e9d94e9 f.label 1"
   ],
   "ui/src/app/bots/apps/ComposioRow.tsx": [
-   "f9891bd s.trouble 1"
+   "ab7e40f s.trouble 2"
   ],
   "ui/src/app/bots/apps/Connect.tsx": [
    "8596b28 s.trouble 1"
@@ -260,20 +254,21 @@
    "016b34f b?.changed 1\tFrameBuild.changed"
   ],
   "ui/src/app/design/IconSets.tsx": [
-   "a40a84b x.error 2"
+   "cf5fbf4 x.error 1"
   ],
   "ui/src/app/design/Live.tsx": [
-   "d5a0be9 c.launch!.problem 1"
+   "b3dd5b3 c.launch!.problem 1"
   ],
   "ui/src/app/design/Pictures.tsx": [
    "018e351 p.maker.name 1",
-   "402146a codex.name 1",
-   "402146a codex.paid 1",
-   "62a4854 on.paid 1",
-   "62a4854 on.via 1",
-   "96dab56 m.paid 1",
-   "96dab56 m.via 1",
    "997282c maker.paid 1",
+   "a3a399d m.paid 1",
+   "a3a399d m.via 1",
+   "b8e7aba codex.name 1",
+   "b8e7aba codex.paid 1",
+   "e72e8fb on.paid 1",
+   "e72e8fb on.via 1",
+   "e72e8fb on.via 2",
    "ebf88b6 m.label 1",
    "ebf88b6 m.name 1"
   ],
@@ -324,8 +319,7 @@
    "af1a7c5 ok?.depths.find((d) => d.depth === \"branch\")?.costNote 1"
   ],
   "ui/src/app/security/ScanChip.tsx": [
-   "c741d59 r.note 1\tScanReaderChoice.note",
-   "c741d59 r.note 2\tScanReaderChoice.note",
+   "947aa0b r.note 1\tScanReaderChoice.note",
    "e75dd70 look?.note 1\tScanReaderChoice.note"
   ],
   "ui/src/app/security/ScanDock.tsx": [
@@ -359,44 +353,45 @@
    "db1e79f p.message 1"
   ],
   "ui/src/app/settings/Addons.tsx": [
-   "131c87f a.reaches 1\tAddonInfo.reaches"
+   "8334658 a.reaches 1\tAddonInfo.reaches",
+   "af43e2c a.reaches 1\tAddonInfo.reaches",
+   "af43e2c a.reaches 2\tAddonInfo.reaches",
+   "ed84019 a.reaches 1\tAddonInfo.reaches"
   ],
   "ui/src/app/settings/AgentTools.tsx": [
    "03f3b5c p.detail 1\tProviderInfo.detail",
-   "049ece9 m.label 1\tModelInfo.label",
-   "06d9118 bad.detail 1\tToolCheck.detail",
-   "06d9118 bad.label 1",
-   "3751b81 c.detail 1\tToolCheck.detail",
-   "3751b81 c.label 1",
-   "45da16e m.label 1\tModelInfo.label",
+   "040ab8a m.label 1\tModelInfo.label",
+   "0a7d382 bad.detail 1\tToolCheck.detail",
+   "0a7d382 bad.label 1",
    "5272ff3 row?.checks.find((c) => c.id === \"found\" && c.state === \"passed\")?.detail 1\tToolCheck.detail",
-   "9c59834 p.detail 1\tProviderInfo.detail",
-   "aac3368 m.label 1\tModelInfo.label",
-   "cda6dbc p.detail 1\tProviderInfo.detail",
+   "5c46728 m.label 1\tModelInfo.label",
+   "d5b22bc m.label 1\tModelInfo.label",
+   "dba628a p.detail 1\tProviderInfo.detail",
+   "dba628a row?.checks.find((c) => c.id === \"found\")?.detail 1\tToolCheck.detail",
    "e348fb6 m.label 1\tModelInfo.label",
-   "e6d8813 p.detail 1\tProviderInfo.detail",
-   "f4e4ac0 m.label 1\tModelInfo.label"
+   "e77744c c.detail 1\tToolCheck.detail",
+   "fc8a59c c.label 1"
   ],
   "ui/src/app/settings/Agents.tsx": [
    "08fe982 level.label 1"
   ],
   "ui/src/app/settings/AppUpdates.tsx": [
-   "0e47209 t.error 1\tToolUpdate.error",
-   "3aa015c t.error 1\tToolUpdate.error",
-   "9fc8aed a.error 1"
+   "ba55e46 t.error 1\tToolUpdate.error",
+   "da38ca8 t.error 1\tToolUpdate.error",
+   "ea188f8 a.error 1"
   ],
   "ui/src/app/settings/Archive.tsx": [
    "9b2a144 d.value.kept 1"
   ],
   "ui/src/app/settings/Computers.tsx": [
-   "17cd7f5 serverLinks[s.id]?.error 1",
-   "beadde6 link.error 1"
+   "2b3940f serverLinks[m.server!.id]?.error 1"
   ],
   "ui/src/app/settings/LinerMcp.tsx": [
    "00bb2d4 s.tunnel.note 2",
    "0527b5b c.fix 1",
    "23b24e5 c.label 1",
    "23b24e5 c.value 2\tTunnelCheck.value",
+   "2d2257c t.note 2",
    "2ffbf43 c.label 1",
    "51e4d35 c.why 1",
    "8661d82 c.fix 1",
@@ -411,20 +406,21 @@
    "f70780c c.fix 2"
   ],
   "ui/src/app/settings/Maintenance.tsx": [
-   "6066fb0 p.tool 2",
-   "83e4c33 f.words 1",
-   "84abb1b p.label 1\tRunningProcess.label"
+   "1ad277d p.tool 2",
+   "84abb1b p.label 1\tRunningProcess.label",
+   "bcd731f f.words 1"
   ],
   "ui/src/app/settings/SourceControl.tsx": [
-   "a01338c t.how 1",
-   "b8da95e bb.how 1",
-   "eb2218c t?.how 1"
+   "4cc7b90 t?.how 1",
+   "b557940 t.how 1",
+   "efc0001 git.how 1",
+   "f7e7c18 gh?.how 1"
   ],
   "ui/src/app/settings/Vault.tsx": [
-   "080a989 e.unusable 1",
-   "080a989 e.unusable 2",
+   "614d3e9 e.unusable 1",
+   "614d3e9 e.unusable 2",
    "a1c1e14 view.why 1",
-   "e9ecf9a r.key.what 1"
+   "ba8483b r.key.what 1"
   ],
   "ui/src/app/settings/archive-list.ts": [
    "6740698 all.findLast((x): x is Extract<Item, { kind: \"notice\" }> => x.kind === \"notice\" && Boolean(x.stop))?.text 1\tItem.text<\"notice\">",
@@ -442,8 +438,8 @@
    "f2e0d48 p.message 1"
   ],
   "ui/src/app/settings/upkeep.ts": [
-   "99e64b4 it.name 1",
-   "99e64b4 it.why 1\tCleanupItem.why"
+   "1576e49 it.name 1",
+   "1576e49 it.why 1\tCleanupItem.why"
   ],
   "ui/src/app/ui.tsx": [
    "17618e4 w.label 1",
@@ -476,7 +472,9 @@
    "55f46fb t.agent?.now 1\tAgentRun.now"
   ],
   "ui/src/app/Composer.tsx": [
-   "aa16989 c.description 2"
+   "928d3ff c.description 2",
+   "928d3ff c.description 3",
+   "928d3ff c.description 4"
   ],
   "ui/src/app/Crew.tsx": [
    "1dcaaa1 m.role 1\tSwarmMember.role",
@@ -484,11 +482,11 @@
    "2da8854 m.role 2\tSwarmMember.role",
    "2f07250 m.now 1\tSwarmMember.now",
    "2f07250 m.now 2\tSwarmMember.now",
+   "47a1540 m.role 1\tSwarmMember.role",
    "56445c4 t.agent?.now 1\tAgentRun.now",
    "84fd5ef m.now 1\tSwarmMember.now",
    "95daf3c m.role 1\tSwarmMember.role",
    "9a8caa4 p.text 1\tSwarmPost.text",
-   "9e355ae m.role 1\tSwarmMember.role",
    "ba82144 m.now 1\tSwarmMember.now",
    "ba82144 m.role 1\tSwarmMember.role",
    "d93794c t.agent?.now 1\tAgentRun.now",
@@ -536,7 +534,7 @@
    "f8e06c2 said.find((a) => a.reason)?.reason 1"
   ],
   "ui/src/app/Updates.tsx": [
-   "fdac5ef t.step 1"
+   "2d6ba55 t.step 1"
   ],
   "ui/src/app/VaultAsk.tsx": [
    "51c5610 it.reason 1",
@@ -713,6 +711,7 @@
    "5c7c73e localhost 1"
   ],
   "ui/src/app/Addon.tsx": [
+   "3b3aef0 v{0} 1",
    "8200ace {0} KB 1",
    "8200ace {0} MB 1",
    "9055fc7 v{0} 1"
@@ -746,6 +745,20 @@
    "e593f10 high 1",
    "e593f10 opus 1"
   ],
+  "ui/src/app/Agentic.tsx": [
+   "1424caa nobody 1",
+   "448601c bounded 1",
+   "448601c none 1",
+   "448601c open 1",
+   "7725459 all 1",
+   "7725459 diff 1",
+   "7725459 risk 1",
+   "829ada9 row 1",
+   "cbfb79a col 1",
+   "f877bcb exact 1",
+   "f877bcb open 1",
+   "f877bcb scoped 1"
+  ],
   "ui/src/app/App.tsx": [
    "39f4f57 Home 1",
    "d8b4877 files 1",
@@ -758,7 +771,6 @@
    "b7cd7d9 edits 1"
   ],
   "ui/src/app/Browser.tsx": [
-   "5c8b253 {0}px 1",
    "69718a9 shown 2",
    "7af96dd shown 1",
    "88d509f read 1",
@@ -780,11 +792,12 @@
    "6214c12 context 1",
    "6214c12 pr 1",
    "6214c12 speed 1",
-   "6234661 rules 1",
+   "ce3464c demo 4",
    "fd7f7e3 {0}px 2",
    "fd7f7e3 {0}px 3"
   ],
   "ui/src/app/Crew.tsx": [
+   "02cfda2 all 1",
    "2a0abaf editing 1",
    "2a0abaf fetching 1",
    "2a0abaf finding 1",
@@ -809,7 +822,6 @@
    "7b8e451 drew 1",
    "7c5984f verified 1",
    "800b283 done 1",
-   "85df50b all 1",
    "910fa0b paused 1",
    "ac62c6e pending 1",
    "ac62c6e ready 1",
@@ -834,7 +846,6 @@
   ],
   "ui/src/app/Home.tsx": [
    "3dcffe9 standard 1",
-   "9a69a2f branches 1",
    "b8699eb standard 1",
    "b8699eb standard 2"
   ],
@@ -844,24 +855,19 @@
    "dd7f568 inbox 1"
   ],
   "ui/src/app/Models.tsx": [
-   "309eeac pair 2",
-   "6e618a5 older 2",
-   "a670490 sources 3",
-   "b3b4310 runs 2"
+   "309eeac pair 2"
   ],
   "ui/src/app/PrCard.tsx": [
    "4c2534a main 1"
-  ],
-  "ui/src/app/Projects.tsx": [
-   "860c53b mac 1",
-   "ec1b24b github 1",
-   "f9fb311 add 1"
   ],
   "ui/src/app/Review.tsx": [
    "5f4602d all 1",
    "e7a6df9 done 1",
    "e7a6df9 failed 1",
    "e7a6df9 stopped 1"
+  ],
+  "ui/src/app/Settings.tsx": [
+   "303fcec span 1"
   ],
   "ui/src/app/Setup.tsx": [
    "823bd94 install 1",
@@ -882,6 +888,7 @@
    "4915eae l 1",
    "4915eae n 1",
    "5572075 name 1",
+   "57112cc Folder 1",
    "ac89d8b open 1",
    "b161efc S  {0} 1",
    "b9ff4e5 band 1",
@@ -891,12 +898,17 @@
    "b9ff4e5 name 1",
    "b9ff4e5 none 1",
    "c4a033d back 1",
-   "c713293 none 1"
+   "c713293 none 1",
+   "c937c87 own 1",
+   "f6c9480 Folder 1"
+  ],
+  "ui/src/app/Speed.tsx": [
+   "2f33622 now 1"
   ],
   "ui/src/app/Surfaces.tsx": [
-   "6f69202 branch 2",
    "8a1af5f null 1",
-   "d747870 all 2"
+   "8aa8a71 branch 2",
+   "c835acb all 2"
   ],
   "ui/src/app/Timeline.tsx": [
    "1824be7 building 1",
@@ -944,11 +956,7 @@
    "3edc68c helper 1"
   ],
   "ui/src/app/bots/NewRoutine.tsx": [
-   "07afc41 once 1",
-   "6099618 keep 2",
-   "751dd20 skip 1",
-   "977af3a skip 1",
-   "b66a90b wait 1"
+   "2c8fc8a keep 2"
   ],
   "ui/src/app/bots/apps/app-words.ts": [
    "5d82ecb Delete 1",
@@ -989,8 +997,8 @@
    "24e1ecf yourself 1"
   ],
   "ui/src/app/bots/safety-words.ts": [
-   "15e65f7 go 1",
-   "15e65f7 goes 1",
+   "e249b4f go 1",
+   "e249b4f goes 1",
    "f88e034 on  1"
   ],
   "ui/src/app/bots/server-words.ts": [
@@ -1070,6 +1078,7 @@
    "0e9a7aa status 1",
    "19a9051 language 1",
    "41ebe18 noopener 1",
+   "54bac42 words 1",
    "5e47a40 notify 1",
    "7174cc7 quit 1",
    "b129752 badge 1",
@@ -1107,7 +1116,9 @@
    "b308b5a pages 1"
   ],
   "ui/src/app/design/Drawer.tsx": [
-   "6029099 all 1"
+   "5d1cf79 Folder 1",
+   "7f93c16 designs 1",
+   "801a029 all 1"
   ],
   "ui/src/app/design/Drop.ts": [
    "4d0a6b9 x{0} 1"
@@ -1135,7 +1146,6 @@
    "eade3f8 Width 1"
   ],
   "ui/src/app/design/Pictures.tsx": [
-   "4fe073b list 1",
    "8df8c39 you 2",
    "9bea995 you 1",
    "defc34d you 1"
@@ -1144,6 +1154,7 @@
    "992b20e x{0} 1"
   ],
   "ui/src/app/design/Skills.tsx": [
+   "45e7edf Load 1",
    "4e4c660 awwwards 1",
    "6abced5 pdf 1",
    "86960de brandkit 1",
@@ -1429,9 +1440,9 @@
    "392b439 transition 1"
   ],
   "ui/src/app/load-notice.ts": [
-   "1cad294 {0} MB 1",
-   "615bcd0 {0} GB 1",
-   "73950bd {0} GB 1"
+   "1ed093b {0} MB 1",
+   "73950bd {0} GB 1",
+   "d49f7b6 {0} GB 1"
   ],
   "ui/src/app/look-choices.ts": [
    "0aeaa94 blue 2",
@@ -1452,6 +1463,7 @@
    "618f6f5 {0}m {1}s 1",
    "a6a2938 {0}m 1",
    "aff8bc0 now 1",
+   "b088dae GLM 1",
    "b1f9302 yesterday 1"
   ],
   "ui/src/app/modelName.ts": [
@@ -1465,6 +1477,9 @@
   ],
   "ui/src/app/os.ts": [
    "38a8de5 PC 1"
+  ],
+  "ui/src/app/picker.ts": [
+   "339e227 faster 2"
   ],
   "ui/src/app/pr-over.ts": [
    "2a42e8f reading 1",
@@ -1525,8 +1540,6 @@
   ],
   "ui/src/app/security/Side.tsx": [
    "218b407 problems 1",
-   "3a2a9d8 Folder 1",
-   "3a2a9d8 Kind 1",
    "6fff337 Project 1",
    "fa7372d checks 1"
   ],
@@ -1547,27 +1560,30 @@
   "ui/src/app/settings/About.tsx": [
    "dd9f4b6 logs 1"
   ],
+  "ui/src/app/settings/Addons.tsx": [
+   "359f445 v{0} 1"
+  ],
   "ui/src/app/settings/AgentTools.tsx": [
+   "03b600d other 1",
    "2a1a13b own 1",
-   "4df45cb other 1",
+   "56bf0a9 endpoint 1",
+   "6f70b5f account 1",
+   "797f5e2 claude 1",
    "8308791 work 1",
-   "cc6e898 claude 1"
+   "91e7645 agent 1"
   ],
   "ui/src/app/settings/Backgrounds.tsx": [
-   "1eb0bbd own 1",
-   "5e3ad97 own 3",
-   "83c9f6f desktop 3",
-   "8d23cc5 none 3",
-   "a5d7907 none 1"
+   "7f9adb4 own 3",
+   "9da90bb desktop 2",
+   "a8ff9b4 none 1",
+   "dace364 none 2",
+   "ded7f9c own 1"
+  ],
+  "ui/src/app/settings/Bots.tsx": [
+   "b2d7292 none 1"
   ],
   "ui/src/app/settings/Computers.tsx": [
-   "4901d3c ask 1",
-   "4901d3c mac 1",
    "ecac0b9 now 1"
-  ],
-  "ui/src/app/settings/General.tsx": [
-   "0517b24 fusion 1",
-   "9a3ec8e worktrees 1"
   ],
   "ui/src/app/settings/LinerMcp.tsx": [
    "916a395 {0} s 1",
@@ -1576,19 +1592,12 @@
    "ae65cde starting 1",
    "ae65cde up 1"
   ],
-  "ui/src/app/settings/Plan.tsx": [
-   "5255b4d today 1"
-  ],
-  "ui/src/app/settings/SourceControl.tsx": [
-   "0c0aec5 glab 1",
-   "25748bf gh 1",
-   "26dfda8 az 1",
-   "d02b630 git 3",
-   "e47e9a4 origin 2"
+  "ui/src/app/settings/LookPreview.tsx": [
+   "cd4d975 none 1"
   ],
   "ui/src/app/settings/Themes.tsx": [
-   "8f094b1 Ink 1",
-   "a1b8709 blue 1"
+   "a1b8709 blue 1",
+   "e7e03bf Words 1"
   ],
   "ui/src/app/settings/archive-list.ts": [
    "800cbdc session 1",
@@ -1599,19 +1608,24 @@
   "ui/src/app/settings/asks.ts": [
    "b946e01 session 1",
    "be3c83f session 1",
-   "c86fa35 session 1",
-   "e72af15 worktree 1"
+   "c86fa35 session 1"
   ],
   "ui/src/app/settings/environments.ts": [
    "8496ede {0}s 1",
    "c24fcad {0} GB 1"
   ],
   "ui/src/app/settings/upkeep.ts": [
+   "1576e49 Failed 1",
+   "1576e49 Gone 1",
+   "1576e49 Kept 1",
+   "3fad24c bad 1",
+   "3fad24c off 1",
+   "3fad24c ok 1",
    "521f0d4 {0} KB 1",
-   "6925b44 session 1",
-   "6925b44 sessions 1",
-   "a1148d8 merged 2",
+   "54e5b75 session 1",
+   "54e5b75 sessions 1",
    "ac9b9ae {0} MB 1",
+   "cfb7b68 merged 2",
    "ecbf2bc {0} GB 1"
   ],
   "ui/src/app/settings/vault-words.ts": [
@@ -1624,6 +1638,14 @@
   "ui/src/app/ship-words.ts": [
    "f9d5d0c commit 1",
    "f9d5d0c commits 1"
+  ],
+  "ui/src/app/side-folders.ts": [
+   "119352e {0}h 1",
+   "3a167f4 now 1",
+   "3e97dac {0}d 1",
+   "415ab72 {0}m 1",
+   "d63202f {0}w 1",
+   "d63202f {0}y 2"
   ],
   "ui/src/app/surface-row.ts": [
    "b7de345 worked 1",
@@ -1643,6 +1665,10 @@
    "43361d3 {0}s 1",
    "8132711 file 1",
    "9a763f6 note 1"
+  ],
+  "ui/src/app/trip-card.ts": [
+   "46ee50e file 1",
+   "46ee50e files 1"
   ],
   "ui/src/app/ui.tsx": [
    "44b1ecf USD 1",

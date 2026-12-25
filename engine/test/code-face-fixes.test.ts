@@ -155,16 +155,6 @@ test("Stop it in ⌘K and a row's menu shows while the session's turn waits on y
   assert.match(src("App.tsx"), /\.\.\.\(stopShows\(here\) \? \[\{ id: "stop", label: "Stop it"/, "⌘K's Stop it no longer follows the row menu's rule");
 });
 
-test("What this session no longer asks about forgets a grant only by the word at its row's end", () => {
-  const ask = src("Ask.tsx");
-  const rules = ask.slice(ask.indexOf("function Rules("), ask.indexOf("function Ways("));
-  assert.doesNotMatch(rules, /<Row[^>]*onPick=\{\(\) => forget/, "a press on the row itself still forgets a grant");
-  assert.match(rules, /<GrantRow key=\{`\$\{g\.kind\}:\$\{g\.label\}`\}[^\n]*word="Forget" onForget=\{\(\) => forget\(g\.kind, g\.label\)\} \/>/);
-  const row = ask.slice(ask.indexOf("function GrantRow("), ask.indexOf("function Rules("));
-  assert.match(row, /<div className="lc-row lc-dask-rule"/, "the grant's row is a button");
-  assert.equal((row.match(/<button/g) ?? []).length, 1, "more than the word is a button");
-});
-
 test("The title menu has no Multi-agent row and no Agents row: the details card's row and the Agents key open the agents; /teamwork and /swarm start a team", () => {
   // Since 8ba917c a team starts only from the message box: no menu row turns one on.
   const session = src("Session.tsx");

@@ -12,7 +12,8 @@ import { compactsOn, contextWarns } from "./composer-rules";
 import { compactNote, compactsWords, contextRows } from "./context-use";
 import { useCompact } from "./DetailsParts";
 import { useEngine } from "./engine";
-import { Pop } from "./ui";
+import { I } from "./icons";
+import { MenuFoot, Pop, PopFact, PopSay, PopTitle, Row, Sep } from "./ui";
 
 /** How full, as the thread itself carries it, in percent; undefined until the tool has said. */
 export const contextPct = (t: Pick<Thread, "usage">) => (t.usage.contextTokens && t.usage.contextWindow ? Math.min(100, Math.round((t.usage.contextTokens / t.usage.contextWindow) * 100)) : undefined);
@@ -44,7 +45,7 @@ export function ContextPill({ thread, model, still }: { thread: Thread; model?: 
     );
   return (
     <span className="lc-under-pre" onPointerEnter={ask} onFocus={ask}>
-    <Pop label={`${said}. What fills it, and Compact now`} tip={`${compact(thread.usage.contextTokens!)} of ${compact(thread.usage.contextWindow!)} tokens in the context`} side="top" align="end" width={330} triggerClass="lc-under-u lc-under-b lc-ctxp-b" triggerAttrs={{ "data-warn": warn ? "" : undefined }} trigger={face}>
+    <Pop label={`${said}. What fills it, and Compact now`} tip={`${compact(thread.usage.contextTokens!)} of ${compact(thread.usage.contextWindow!)} tokens in the context`} side="top" align="end" triggerClass="lc-under-u lc-under-b lc-ctxp-b" triggerAttrs={{ "data-warn": warn ? "" : undefined }} trigger={face}>
       {(close) => <ContextPop thread={thread} model={model} from={info} close={close} />}
     </Pop>
     </span>
@@ -72,51 +73,26 @@ function ContextPop({ thread, model, from, close }: { thread: Thread; model?: st
   const auto = compactsWords(use);
   const width = (n: number) => (use.max > 0 ? `${Math.min(100, (n / use.max) * 100)}%` : "0%");
   return (
-    <div className="lc-ctxpop">
-      <div className="lc-ctxpop-h">
-        <b>Context</b>
-        <span className="lc-grow" />
-        <span className="lc-ctxpop-big l-num">{pct}%</span>
-      </div>
-      <div className="lc-ctxpop-s">
-        <span className="l-num">
-          {compact(use.used)} of {compact(use.max)} used
-        </span>
-        <span className="lc-grow" />
-        <span>{[info?.tool, model && modelLabel(model, providers)].filter(Boolean).join(" · ")}</span>
-      </div>
+    <>
+      <PopTitle end={`${pct}%`}>Context</PopTitle>
+      <PopSay>{[`${compact(use.used)} of ${compact(use.max)}`, model ? modelLabel(model, providers) : info?.tool].filter(Boolean).join(" · ")}</PopSay>
       <div className="lc-ctxpop-bar" role="img" aria-label={rows.map((r) => `${r.name} ${compact(r.tokens)}`).join(", ")}>
         {rows.map((r) => (
           <i key={r.key} data-k={r.key} style={{ width: width(r.tokens) }} />
         ))}
       </div>
-      <div className="lc-ctxpop-rows">
-        {rows.map((r) => (
-          <div key={r.key} className="lc-ctxpop-r" title={r.of}>
-            <i data-k={r.key} aria-hidden />
-            <span>{r.name}</span>
-            <span className="lc-grow" />
-            <em className="l-num">{compact(r.tokens)}</em>
-          </div>
-        ))}
-        <div className="lc-ctxpop-r">
-          <i data-k="free" aria-hidden />
-          <span>Free</span>
-          <span className="lc-grow" />
-          <em className="l-num">{compact(free)}</em>
-        </div>
-      </div>
-      {!known && asked && <p className="lc-ctxpop-n">{info?.tool ?? "The tool"} gives the total, not what fills it.</p>}
-      {auto && <div className="lc-ctxpop-auto">{auto}</div>}
+      {rows.map((r) => (
+        <PopFact key={r.key} name={r.name} value={compact(r.tokens)} title={r.of} mark={<i className="lc-ctxpop-k" data-k={r.key} aria-hidden />} />
+      ))}
+      <PopFact name="Free" value={compact(free)} mark={<i className="lc-ctxpop-k" data-k="free" aria-hidden />} />
+      {!known && asked && <MenuFoot>{info?.tool ?? "The tool"} gives the total, not what fills it.</MenuFoot>}
+      {auto && <MenuFoot>{auto}</MenuFoot>}
       {(!info || compactsOn(info.provider)) && (
-        <div className="lc-ctxpop-act">
-          <span>{compactNote({ running, used: use.used })}</span>
-          <span className="lc-grow" />
-          <button type="button" className="lc-btn l-focus" data-kind="accent" disabled={running || compacting || !info || use.used <= 0} onClick={() => (compactNow(), close())}>
-            Compact now
-          </button>
-        </div>
+        <>
+          <Sep />
+          <Row title="Compact now" icon={<I.shrink size={16} />} note={compactNote({ running, used: use.used })} keepNote={Boolean(info) && (running || use.used <= 0)} disabled={running || compacting || !info || use.used <= 0} onPick={() => (compactNow(), close())} />
+        </>
       )}
-    </div>
+    </>
   );
 }

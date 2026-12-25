@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { ProblemKind, Thread } from "../../contracts/src/index.ts";
 import { emptyUsage, PROBLEM_WORDS } from "../../contracts/src/index.ts";
-import { endWords, liveRow } from "../../ui/src/app/session-state.ts";
+import { endWords } from "../../ui/src/app/session-state.ts";
 import { rowLine } from "../../ui/src/app/side-folders.ts";
 import { previewOf } from "../../ui/src/app/settings/archive-list.ts";
 import { KIND_WORDS } from "../src/problems.ts";
@@ -51,9 +51,7 @@ test("A session whose turns came back empty says the model may be throttled, in 
   assert.equal(endWords(t({ status: "running", emptyTurns: 2 }), at), undefined);
   assert.equal(endWords(t({ emptyTurns: 0 }), at), undefined);
   // Its row keeps the words and their amber, and reads as live, as a problem's or a limit's does.
-  assert.deepEqual(rowLine(t({ emptyTurns: 1 }), { text: "Came back empty: throttled?", tone: "warn" }, { busy: false }), { text: "Came back empty: throttled?", tone: "warn" });
-  assert.equal(liveRow(t({ emptyTurns: 1 }), { busy: false }), true);
-  assert.equal(liveRow(t(), { busy: false }), false);
+  assert.deepEqual(rowLine(t({ emptyTurns: 1 }), { text: "Came back empty: throttled?", tone: "warn" }, { busy: false, mark: "done", here: "This computer" }), { sign: "limit", text: "Came back empty: throttled?", tone: "warn" });
 });
 
 test("Every row's words fit the row at the sidebar's usual width", () => {

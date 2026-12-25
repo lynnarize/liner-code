@@ -63,7 +63,7 @@ test("In a chat narrower than the details card the card keeps its whole width an
 test("Pressing Reviewer settings shuts the Reviewer pop-up as Settings opens", () => {
   const session = app("Session.tsx");
   const menu = session.slice(session.indexOf("function ReviewerMenu("), session.indexOf("function ScriptsPick("));
-  assert.match(menu, /className="lc-rvm-link l-focus" onClick=\{\(\) => \(close\(\), window\.dispatchEvent\(new CustomEvent\("lc:open-settings", \{ detail: "agentic" \}\)\)\)\}>\s*Reviewer settings/, "the Reviewer pop-up stays over Settings");
+  assert.match(menu, /<Row title="Reviewer settings"[^\n]*onPick=\{\(\) => \(close\(\), window\.dispatchEvent\(new CustomEvent\("lc:open-settings", \{ detail: "agentic" \}\)\)\)\} \/>/, "the Reviewer pop-up stays over Settings");
   // The Reviewer's menu opens beside the ··· menu's row: what it is handed closes that menu, and itself with it.
   assert.match(session, /reviewer=\{\(close\) => <ReviewerRow thread=\{thread\} close=\{close\} \/>\}/, "the row is not handed the menu's close");
   assert.match(session, /<ReviewerMenu thread=\{thread\} on=\{on\} close=\{close\} \/>/, "the menu is not handed the pop-up's close");

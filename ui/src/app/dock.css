@@ -233,11 +233,6 @@
     color: var(--l-ink);
   }
 }
-/* A row that ends in its key (+'s, Switcher.tsx keyEnd) has its tick before the key (board 4 topic 3): the tick is the row's
-   state, the key how to get there. */
-.lc-row-end:has(> .lc-key-end) > .lc-row-on {
-  order: -1;
-}
 
 /* Open with nothing in it the head has no rule under it: the start page reads as one sheet. */
 .lc-ptabs[data-empty] {
@@ -633,9 +628,6 @@
   flex-wrap: wrap;
   grid-column: 1 / -1;
   gap: 6px;
-}
-.lc-addon-menu .lc-row small {
-  font-variant-numeric: tabular-nums;
 }
 
 /* The panel card's files, when you open them. */

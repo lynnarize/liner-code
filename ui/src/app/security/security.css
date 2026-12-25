@@ -59,6 +59,12 @@
   white-space: nowrap;
 }
 
+/* In a menu's row the colour alone is a small square in the icons' column. */
+.lc-row-tick > .ls-sev-sq > i {
+  width: 9px;
+  height: 9px;
+  border-radius: 2.5px;
+}
 /* How bad: a tag in the severity's colour on its own tint (board Security's .sev), 58 wide in a list's column so the
    titles keep one edge. The app's one tag (board 1): 18 high at 11/500 on the tag corner, no ring. Its square is kept for
    the places that show the colour alone (SevSquare, a round dot there). */
@@ -150,8 +156,7 @@
   background: var(--l-wash-2);
 }
 
-/* A whole split into parts (board Security's .se-bar): a 10px bar, 2px between the parts, its counts in the key under it.
-   The worst part breaks into dots (the halftone's fill) where there is one: it is the part that wants you. */
+/* A whole split into parts (board Security's .se-bar): a 10px bar, 2px between the parts, its counts in the key under it. */
 .ls-parts {
   display: flex;
   gap: 2px;
@@ -168,9 +173,6 @@
 }
 .ls-parts > i:hover {
   filter: brightness(1.07);
-}
-.ls-parts > i[data-dots] {
-  background: none;
 }
 
 /* Its key. */

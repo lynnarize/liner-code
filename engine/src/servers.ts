@@ -28,6 +28,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { EngineEvent } from "../../contracts/src/index.ts";
 import { BOT_LIMITS, BOT_NAME_MAX, BOT_SHAPES, BOT_TINTS, type BotFace } from "../../contracts/src/bots.ts";
+import { tripsSwitch } from "../../contracts/src/index.ts";
 import type { SshHost } from "../../contracts/src/computers.ts";
 import { SERVER_SOCKET, SERVER_STEPS, type BotLives, type BotServer, type BotTwice, type MoveBundle, type MoveParts, type MovePlan, type MoveProject, type MoveState, type MoveStep, type ServerBot, type ServerFacts, type ServerLink, type ServerProblem, type ServerProblemKind, type ServerRun, type ServerStepKey } from "../../contracts/src/servers.ts";
 import { writeAtomic } from "./atomic.ts";
@@ -249,7 +250,7 @@ const DETACH = 'const fs = require("node:fs"); const [n, m, log, pid] = process.
   there is one, else through Node itself (a Mac has no setsid), so it outlives the shell ssh ran. Its PATH ends with /usr/sbin and
   /sbin, where a Mac keeps lsof.
 */
-export function serverStartScript(o: { zone: string; ownNode: boolean }) {
+export function serverStartScript(o: { zone: string; ownNode: boolean; /** This app has going on on a server switched on (tripsSwitch), so the server gets it too. */ trips?: boolean }) {
   if (!okZone(o.zone)) throw new Error("That time zone can't be given to the server safely.");
   return [
     "set -u",
@@ -286,6 +287,7 @@ export function serverStartScript(o: { zone: string; ownNode: boolean }) {
     'Environment="LINER_HOME=%h/.liner-server"',
     'Environment="TZ=$Z"',
     'Environment="PATH=$P"',
+    ...(o.trips ? ['Environment="LINER_TRIPS=1"'] : []),
     "WorkingDirectory=%h",
     "StandardOutput=append:%h/.liner-server/engine.log",
     "StandardError=append:%h/.liner-server/engine.log",
@@ -304,10 +306,10 @@ export function serverStartScript(o: { zone: string; ownNode: boolean }) {
     '  if [ -f "$L/run/engine.pid" ] && kill -0 "$(cat "$L/run/engine.pid")" 2>/dev/null; then echo "LINER kind=nohup"; echo "LINER already=1"; exit 0; fi',
     '  cd "$HOME" || { echo "LINER fail=run"; exit 3; }',
     '  if command -v setsid >/dev/null 2>&1; then',
-    '    LINER_SERVER=1 LINER_HOME="$L" TZ="$Z" PATH="$P" nohup setsid "$N" "$M" >> "$L/engine.log" 2>&1 < /dev/null &',
+    `    LINER_SERVER=1 ${o.trips ? "LINER_TRIPS=1 " : ""}LINER_HOME="$L" TZ="$Z" PATH="$P" nohup setsid "$N" "$M" >> "$L/engine.log" 2>&1 < /dev/null &`,
     '    echo $! > "$L/run/engine.pid"',
     "  else",
-    `    LINER_SERVER=1 LINER_HOME="$L" TZ="$Z" PATH="$P" "$N" -e ${shq(DETACH)} "$N" "$M" "$L/engine.log" "$L/run/engine.pid" < /dev/null || { echo "LINER fail=service"; exit 3; }`,
+    `    LINER_SERVER=1 ${o.trips ? "LINER_TRIPS=1 " : ""}LINER_HOME="$L" TZ="$Z" PATH="$P" "$N" -e ${shq(DETACH)} "$N" "$M" "$L/engine.log" "$L/run/engine.pid" < /dev/null || { echo "LINER fail=service"; exit 3; }`,
     "  fi",
     '  echo "LINER kind=nohup"',
     "fi",
@@ -451,7 +453,7 @@ export function cleanFacts(raw: unknown): ServerFacts | undefined {
     .filter((t): t is Record<string, unknown> => Boolean(t) && typeof t === "object" && (t.id === "claude" || t.id === "codex"))
     .slice(0, 4)
     .map((t) => ({ id: t.id as "claude" | "codex", label: str(t.label, 40) || String(t.id), installed: t.installed === true, ...(typeof t.signedIn === "boolean" ? { signedIn: t.signedIn } : {}), ...(typeof t.version === "string" ? { version: str(t.version, 40) } : {}), ...(t.key === true ? { key: true as const } : {}) }));
-  return { host: str(f.host), os: str(f.os), arch: str(f.arch, 40), uptime: num(f.uptime), memTotal: num(f.memTotal), memFree: num(f.memFree), version: str(f.version, 40), zone: str(f.zone, 60), tools, bots: num(f.bots), busy: num(f.busy), ...(f.kit === true ? { kit: true as const } : {}), ...(typeof f.room === "number" && Number.isFinite(f.room) && f.room >= 0 ? { room: Math.min(1000, Math.floor(f.room)) } : {}), ...(f.takesKeys === true ? { takesKeys: true as const } : {}), ...(f.restarting === true ? { restarting: true } : {}) };
+  return { host: str(f.host), os: str(f.os), arch: str(f.arch, 40), uptime: num(f.uptime), memTotal: num(f.memTotal), memFree: num(f.memFree), version: str(f.version, 40), zone: str(f.zone, 60), tools, bots: num(f.bots), busy: num(f.busy), ...(f.kit === true ? { kit: true as const } : {}), ...(typeof f.room === "number" && Number.isFinite(f.room) && f.room >= 0 ? { room: Math.min(1000, Math.floor(f.room)) } : {}), ...(f.takesKeys === true ? { takesKeys: true as const } : {}), ...(f.trips === true ? { trips: true as const } : {}), ...(f.restarting === true ? { restarting: true } : {}) };
 }
 
 /** What a server says stays there with a move, for the pop-up: names, and few of them. */
@@ -539,21 +541,25 @@ const sameBots = (bundle: MoveBundle | undefined, botIds: string[]) => {
 /** No answer came: the tunnel is down, the call timed out or the connection dropped. A refusal from the server is a plain Error. */
 export class Lost extends Error {}
 
-/** One call to a server engine's /rpc over the tunnel's socket here, with the server's token. */
+/** One call to a server engine's /rpc over the tunnel's socket here, with the server's token. `ms`: how long nothing of it may move, either way, before it counts as lost. */
 export function callSocket(socketPath: string, token: string, method: string, params: unknown, ms: number, name = "The server"): Promise<unknown> {
   return new Promise((resolve, reject) => {
-    const body = JSON.stringify({ method, params: params ?? {} });
+    const body = Buffer.from(JSON.stringify({ method, params: params ?? {} }));
     let settled = false;
+    // Counted from the last piece of the call that left or of the answer that came: a session's files take minutes on a slow line, and
+    // only silence says that nobody is there.
+    let moved = performance.now();
     const done = (f: () => void) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       f();
     };
-    const req = request({ socketPath, path: "/rpc", method: "POST", headers: { host: "127.0.0.1", "x-liner-token": token, "content-type": "application/json", "content-length": Buffer.byteLength(body) } }, (res) => {
+    const req = request({ socketPath, path: "/rpc", method: "POST", headers: { host: "127.0.0.1", "x-liner-token": token, "content-type": "application/json", "content-length": body.length } }, (res) => {
       const chunks: Buffer[] = [];
       let size = 0;
       res.on("data", (c: Buffer) => {
+        moved = performance.now();
         size += c.length;
         if (size > 256 * 1024 * 1024) req.destroy(new Error("too large"));
         else chunks.push(c);
@@ -575,11 +581,23 @@ export function callSocket(socketPath: string, token: string, method: string, pa
         }),
       );
     });
-    const timer = setTimeout(() => done(() => (req.destroy(), reject(new Lost(`${name} didn't answer in time.`)))), ms);
+    let timer = setTimeout(function look() {
+      const left = ms - (performance.now() - moved);
+      if (left > 1) return void (timer = setTimeout(look, left));
+      done(() => (req.destroy(), reject(new Lost(`${name} didn't answer in time.`))));
+    }, ms);
     req.on("error", () => done(() => reject(new Lost(`${name} can't be reached right now.`))));
-    req.end(body);
+    // A large one in pieces, each told of as it has left: all at once, there would be nothing to see of it on its way.
+    const send = (at: number) => {
+      if (settled) return;
+      if (body.length - at <= PIECE) return void req.end(at ? body.subarray(at) : body);
+      req.write(body.subarray(at, at + PIECE), (e) => (e ? undefined : ((moved = performance.now()), send(at + PIECE))));
+    };
+    send(0);
   });
 }
+/** How much of a call goes at a time. */
+const PIECE = 256 * 1024;
 
 /* ---------------------------------------------------------------- the proxy */
 
@@ -721,6 +739,20 @@ class Link {
     this.delay = Math.min(this.delay * 2, this.s.retry.max);
     this.timer = setTimeout(() => this.start(), wait);
     this.timer.unref?.();
+  }
+
+  /** Its connection let go of and made again at once (Servers.hurry). */
+  restart() {
+    if (this.stopped) return;
+    this.round++;
+    clearTimeout(this.timer);
+    clearInterval(this.ping);
+    this.delay = this.s.retry.first;
+    const c = this.child;
+    this.child = undefined;
+    this.answered = false;
+    c?.kill("SIGTERM");
+    this.start();
   }
 
   stop() {
@@ -984,10 +1016,21 @@ export class Servers {
         // Also with no window open: a server put back from a backup is told of the bots it holds no more as soon as it answers.
         await this.bots({ id: s.id });
         this.carryOn(s.id);
+        await this.trips?.met(s.id);
       }
     } catch {
       // the state says so
     }
+  }
+
+  /** Sessions of this Mac's that go on on a server (trips.ts), set once both are made: told as a server answers, asked before one is forgotten, and told once it is. */
+  trips?: { met(serverId: string): Promise<void>; holds(serverId: string): boolean; forgot(serverId: string): void };
+  /**
+    Every tunnel started afresh now: a Mac that slept finds its old connections dead only after the most of a minute, and what is on a
+    server is wanted back at once. One that never was up, or is being tried, goes on as it is but for its wait.
+  */
+  hurry() {
+    for (const l of this.links.values()) l.restart();
   }
 
   /**
@@ -1400,7 +1443,7 @@ export class Servers {
     if (live.cancelled) throw stop("other", "Stopped.");
     const zone = this.o.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
     if (!okZone(zone)) throw stop("other", `This Mac's time zone (${String(zone).slice(0, 40)}) can't be given to ${name}.`);
-    const r = await this.script(live, serverStartScript({ zone, ownNode: Boolean(live.ownNode) }), 2 * 60_000);
+    const r = await this.script(live, serverStartScript({ zone, ownNode: Boolean(live.ownNode), trips: tripsSwitch(this.env) }), 2 * 60_000);
     const folder = folderWhy(name, r.said.fail);
     if (folder) throw stop("other", folder);
     if (r.said.fail === "linger") {
@@ -1593,6 +1636,8 @@ export class Servers {
   /** A server let go of here: refused while a bot lives there, a move with it is under way, or it owes a disown. Its tunnel and its key here go; nothing there is touched. */
   forget(p: { id?: unknown; anyway?: unknown; bots?: unknown }): null | Promise<null> {
     const s = this.get(p?.id);
+    // What it did for a session there would be out of reach for good, and nothing could tell it to stop.
+    if (this.trips?.holds(s.id)) throw new Error(`A session of yours is on ${s.name}. Bring it back first, or go on here without it.`);
     if (p.anyway === true) return this.forgetAnyway(s, p.bots);
     const n = this.o.livesOn?.(s.id) ?? 0;
     if (n > 0) throw new Error(`${plural(n, "bot")} ${n === 1 ? "lives" : "live"} on ${s.name}. ${this.connected(s.id) ? `Move ${n === 1 ? "it" : "them"} to this Mac first.` : `It can't be reached: forget it anyway, and say what becomes of ${n === 1 ? "it" : "each"} here.`}`);
@@ -1614,6 +1659,7 @@ export class Servers {
     this.saved.disown = this.saved.disown.filter((d) => d.serverId !== s.id);
     this.save();
     this.changed(true);
+    this.trips?.forgot(s.id);
     return null;
   }
 

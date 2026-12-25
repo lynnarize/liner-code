@@ -34,7 +34,8 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
 `,
   );
   chmodSync(join(dir, "codex"), 0o755);
-  return { dir, lines: () => (existsSync(seen) ? readFileSync(seen, "utf8").trim().split("\n").map((l) => JSON.parse(l) as { argv?: string[]; has?: string; method?: string; params?: { config?: Record<string, unknown> } }) : []) };
+  // Whole lines only: it may be read while the stand-in is halfway through writing one, and half a line is no JSON.
+  return { dir, lines: () => (existsSync(seen) ? readFileSync(seen, "utf8").split("\n").slice(0, -1).map((l) => JSON.parse(l) as { argv?: string[]; has?: string; method?: string; params?: { config?: Record<string, unknown> } }) : []) };
 }
 
 test("Codex never writes a session's secrets into its shell snapshots: they are off whenever it has any, whatever a config says", { skip: process.platform === "win32" }, async () => {
@@ -43,9 +44,13 @@ test("Codex never writes a session's secrets into its shell snapshots: they are 
     const s = new CodexServerSession({ cwd: f.dir, model: "gpt-6-sol", effort: "", access: "auto", soul: "", guard: true, env: { PATH: `${f.dir}:${process.env.PATH}`, HOME: f.dir }, config: { "features.shell_snapshot": true }, ...(secrets ? { secrets } : {}) } as OpenOptions);
     const stop = new AbortController();
     const turn = s.turn("hi", sink, stop.signal).catch(() => {});
-    for (let i = 0; i < 300 && !f.lines().some((l) => l.method === "turn/start"); i++) await new Promise((r) => setTimeout(r, 10));
-    stop.abort();
-    s.close();
+    // Closed whatever happens here: a stand-in left open keeps this file, and the whole run with it, from ever ending.
+    try {
+      for (let i = 0; i < 300 && !f.lines().some((l) => l.method === "turn/start"); i++) await new Promise((r) => setTimeout(r, 10));
+    } finally {
+      stop.abort();
+      s.close();
+    }
     await Promise.race([turn, new Promise((r) => setTimeout(r, 1000))]);
     const [start, ...sent] = f.lines();
     const config = sent.find((l) => l.method === "thread/start")!.params!.config!;

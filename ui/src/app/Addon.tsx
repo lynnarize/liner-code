@@ -26,7 +26,7 @@ import { toComposer } from "./Find";
 import { I, StateMark, StepMark } from "./icons";
 import { modelLabel } from "./model";
 import { THEME_ATTRS, theme } from "./Page";
-import { ConfirmRow, PanelHead, Pop, Row, Sep, ShowSidebar, Unfold } from "./ui";
+import { ConfirmRow, Pop, Row, Sep, ShowSidebar, SubMenu, Unfold } from "./ui";
 import { PANE_TOOL, PaneButton, PaneFoot, PaneHead, PaneNote, usePaneFrame } from "./Pane";
 import { pin, usePins } from "./TopBar";
 import * as os from "./os";
@@ -472,13 +472,12 @@ export function AddonMenu({ a, thread, agentName, onOpenElsewhere, triggerClass 
   const here = thread ? projects.find((p) => p.id === thread.projectId) : undefined;
   const page = a.panel?.place === "page";
   return (
-    <Pop label={`More for ${a.name}`} menu align="end" side={side} width={290} triggerClass={triggerClass} trigger={<I.more size={16} />}>
+    <Pop label={`More for ${a.name}`} menu align="end" side={side} triggerClass={triggerClass} trigger={<I.more size={16} />}>
       {(close) => (
-        <div className="lc-addon-menu">
-          <PanelHead>Versions</PanelHead>
-          {[...a.versions].reverse().map((v) => (
-            <Row key={v} title={`v${v}`} note={v === a.version ? "In use" : undefined} end={a.dates?.[v] ? dayOf(a.dates[v]) : undefined} on={v === a.version} onPick={() => (set({ version: v }), close())} />
-          ))}
+        <>
+          <SubMenu title="Version" icon={<I.layers size={16} />} value={`v${a.version}`} label={`Versions of ${a.name}`}>
+            {() => [...a.versions].reverse().map((v) => <Row key={v} title={`v${v}`} note={v === a.version ? "In use" : undefined} end={a.dates?.[v] ? dayOf(a.dates[v]) : undefined} on={v === a.version} onPick={() => (set({ version: v }), close())} />)}
+          </SubMenu>
           <Sep />
           {!page && <Row title={pinned ? "Unpin" : "Pin"} note="Pinned apps come first in Your apps" icon={<I.pin size={16} />} onPick={() => (close(), pin(a.id, !pinned))} />}
           {thread && !a.panel?.dsh && <Row title={`Change it with ${agentName}`} icon={<I.edit size={16} />} onPick={() => (close(), toComposer(thread.id, `Change the ${a.name} ${page ? "app" : "panel"} so `))} />}
@@ -489,7 +488,7 @@ export function AddonMenu({ a, thread, agentName, onOpenElsewhere, triggerClass 
           <Row title={a.enabled ? "Turn it off" : "Turn it on"} icon={<I.shieldOff size={16} />} onPick={() => (close(), set({ enabled: !a.enabled }))} />
           {/* Remove, asked twice; its yes goes with the menu, and a double-click can't give it (ConfirmRow). */}
           <ConfirmRow title="Remove…" sure={`Remove ${a.name}`} sureNote="Its files, versions and storage are kept" icon={<I.trash size={16} />} onConfirm={() => (close(), set({ removed: true }))} />
-        </div>
+        </>
       )}
     </Pop>
   );

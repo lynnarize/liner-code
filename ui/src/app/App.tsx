@@ -9,6 +9,7 @@ import { Search, sessionRow, type SearchItem } from "./Search";
 import { sessionFor } from "./search-rules.ts";
 import { Toaster, toast } from "@liner/components/toast/toast";
 import { Tips } from "./Tips";
+import { WordsMenu } from "./WordsMenu";
 import { Boundary } from "./Boundary";
 import { Backdrop, Scene } from "./Backdrop";
 import { bridge, onCommand } from "./bridge";
@@ -1220,6 +1221,7 @@ export function App() {
         {setup}
         <Toaster className="lc-toaster" />
         <Tips />
+        <WordsMenu />
       </>
     );
 
@@ -1495,6 +1497,7 @@ export function App() {
       </Boundary>
       <Toaster className="lc-toaster" />
       <Tips />
+      <WordsMenu />
     </div>
     {setup}
     </>

@@ -70,13 +70,16 @@ test("A bot's own chat is never a session in the list, and a bot's home is never
   assert.equal(isOwnProject({}), true);
 });
 
-test("A session's row ends with the face of the bot that is on it, else with how it stands, and a deleted bot is still named on its old work", () => {
-  // The tool's logo left the row with the rail (2026-12-22): which model runs it is on the hover card.
-  assert.match(side, /const worker = useEngine\(\(s\) => \(t\.work && !t\.work\.helper \? botById\(s\.bots, t\.work\.botId\) : undefined\)\);/);
+test("A session's last line starts with the face of the bot that is on it, else with how it stands, and ends with the logo of whose model works on it; a deleted bot is still named on its old work", () => {
+  assert.match(side, /const worker = useEngine\(\(s\) => \(!far && t\.work && !t\.work\.helper \? botById\(s\.bots, t\.work\.botId\) : undefined\)\);/);
   assert.match(read("bots/words.ts"), /export const botById = \(bots: readonly Bot\[\], id: string \| undefined\) => \(id \? bots\.find\(\(b\) => b\.id === id\) : undefined\);/, "botById leaves deleted bots out");
-  assert.match(side, /const sign = onIt \? \([\s\S]*?<BotFace face=\{worker\.face\} who=\{worker\.id\} state=\{busy \? "working" : "awake"\} size=\{20\} \/>[\s\S]*?<SideSign /);
-  assert.match(side, /worker\.retired \? " \(deleted bot\)" : ""/);
-  assert.match(block(".lc-sb-ln-end"), /position: absolute;[\s\S]*right: 8px;/);
+  assert.match(side, /const sign = onIt \? \([\s\S]*?<BotFace face=\{worker\.face\} who=\{worker\.id\} state=\{busy \? "working" : "awake"\} size=\{16\} \/>[\s\S]*?<SideSign /);
+  assert.match(side, /\{worker && [^\n]*worker\.name[^\n]*worker\.retired \? "Deleted bot" : undefined/);
+  assert.match(side, /const model = useEngine\(\(s\) => threadModel\(t, s\.agents, s\.providers\)\);/);
+  assert.match(side, /by=\{<MakerMark model=\{model\} \/>\}/);
+  // In its maker's own colour, or the ink where it has none, and named for a screen reader.
+  assert.match(block(".lc-sb-ln-by > .lc-mark"), /fill: var\(--lc-tint, currentColor\);/);
+  assert.match(read("SideList.tsx"), /const name = makerName\(model\);[\s\S]{0,120}role=\{name \? "img" : undefined\} aria-label=\{name \|\| undefined\}/);
 });
 
 test("The colour logos draw brands.ts's shapes in their makers' colours, with gradient ids made per use, and fall back to the one-colour mark", () => {

@@ -1,0 +1,39 @@
+/* Settings › Projects and git, Worktrees: two pairs of drawn tiles, sessions as rings, folders, and the wires between them. */
+.lc-trees {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 28px;
+}
+.lc-trees .lc-st-tiles {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.lc-tree {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--l-ink-2);
+  stroke: currentColor;
+  stroke-width: 1.6;
+}
+.lc-tree > [data-full] {
+  fill: color-mix(in oklab, currentColor 12%, transparent);
+}
+.lc-tree-w {
+  stroke-width: 1.4;
+  opacity: 0.55;
+}
+@container lc-st-page (max-width: 640px) {
+  .lc-trees {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* The folder copies are kept in, as wide as its row. */
+.lc-copies {
+  width: 100%;
+}
+.lc-copies > .lc-input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}

@@ -401,7 +401,7 @@ export function DesignMini({ thread, items, cwd, file: slug, agentName, visible,
   // The head's one picker: the file, and the designs shown in chat when there are any; with none, the file's name in words.
   const name = file?.title ?? slug;
   const pick = chat.length ? (
-    <Pop label="Designs in this session" menu width={300} triggerClass={PANE_PICK} trigger={<><span className="lc-dz-pname">{name}</span><I.chevD size={12} /></>}>
+    <Pop label="Designs in this session" menu triggerClass={PANE_PICK} trigger={<><span className="lc-dz-pname">{name}</span><I.chevD size={12} /></>}>
       {(close) => (
         <div className="lc-dz-menu">
           <PanelHead>Liner Design</PanelHead>

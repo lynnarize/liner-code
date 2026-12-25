@@ -103,12 +103,10 @@ test("Turned off, the sidebar's Carry on is not mounted, so it reads nothing and
   assert.doesNotMatch(app("Sidebar.tsx"), /rpc\("sessions\.recent"/, "the sidebar still reads the tools' sessions itself");
 });
 
-test("Settings has one switch for Carry on, on by default, where Home's other choices are", () => {
+test("Settings has one switch for the import offer on Home, on by default and kept by the engine, in Appearance", () => {
   const settings = app("settings/Appearance.tsx");
-  const field = span(settings, "function CarryOnField()", "\n}\n");
-  assert.match(field, /const on = useEngine\(\(x\) => carryOnOn\(x\.settings\)\);/);
-  assert.match(field, /<NamedSwitch name="Show Carry on on Home" checked=\{on\} onCheckedChange=\{\(carryOn\) => save\(\{ carryOn \}\)\} \/>/);
-  assert.match(span(settings, '<Group title="Home"', "</Group>"), /<CarryOnField \/>/, "the switch isn't in Appearance's Home group");
+  assert.match(settings, /<SettingSwitch title="Import offer on Home" note="[^"]+" words="carry on [^"]*" keys="carryOn" read=\{carryOnOn\} \/>/);
+  assert.equal(settings.match(/carryOn\b/g)?.length, 1);
 });
 
 /** The body of the first rule whose selector list is exactly `selector`. */
@@ -132,11 +130,12 @@ test("Everything Home shows sits above whatever is behind it, its words straight
   }
 });
 
-// The column was 248 for "Source control & issues" with its New tag. Since 2026-12-22 that place is a part of Projects and git, and the
-// longest names ("Computers and devices", "Agents and modes") carry no tag: the approved boards' 240 holds them.
+// The longest names ("Computers and devices", "Agents and modes") carry no tag: the approved boards' 236 holds them.
 test("Settings' column of places is wide enough for the longest place, and a long name never carries a tag", () => {
   const css = app("settings.css");
   const cols = [...css.matchAll(/grid-template-columns: (\d+)px minmax\(0, 1fr\);/g)].map((m) => Number(m[1]));
-  assert.ok(cols.at(-1)! >= 240, `the column is ${cols.at(-1)}px, and the longest place is cut short`);
+  assert.equal(cols[0], 236, `the column is ${cols[0]}px, and the longest place is cut short`);
+  // Only a small window has a narrower one.
+  assert.match(css, /@media \(max-width: 860px\) \{\s*\.lc-st-sheet \{\s*grid-template-columns: 200px/);
   for (const m of app("settings/places.ts").matchAll(/label: "([^"]+)",\s*group: "[^"]*",\s*tag: /g)) assert.ok(m[1].length <= 12, `${m[1]} and its tag don't fit the column`);
 });

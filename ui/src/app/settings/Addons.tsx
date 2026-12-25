@@ -1,12 +1,12 @@
 /*
-  Settings › MCP and add-ons, its first two parts: the MCP servers every agent tool gets (added by hand or offered by an agent),
-  and the panels and apps that show inside Liner Code, with who may offer one, a start without any, and where they're kept.
+  Settings › MCP and add-ons, its groups MCP servers and Panels: the MCP servers every agent tool gets (added by hand or offered by an agent),
+  and the panels and apps that show inside Liner Code, with who may offer one, a start without any, and where they're kept. Each has a page inside: where
+  it is, what it reaches, who made it, its version, its keys and Remove; a removed one waits in its group to come back.
   Phase 1 of add-ons is engine/src/addons.ts. AddByHand is also the Add-ons page's Connect a service.
 */
 import { useMemo, useState } from "react";
 import type { AddonInfo } from "@contracts";
 import { addonKey } from "@contracts";
-import { Segmented } from "@liner/components/segmented/segmented";
 import { toast } from "@liner/components/toast/toast";
 import { appIcon, dayOf } from "../Addon";
 import { bridge, isNative } from "../bridge";
@@ -15,42 +15,63 @@ import { I } from "../icons";
 import { jsonFault } from "../json-words";
 import { listedProjects, plural, since } from "../model";
 import * as os from "../os";
+import { ScmIcon } from "../scm-icons";
 import { Select } from "../Select";
-import { Dialog, Empty } from "../system";
-import { NamedSwitch, Pop, Row, takeFocus, Unfold, UnfoldRows } from "../ui";
-import { Row as Field, Section as Group } from "./parts";
-import { fail, save } from "./shared";
+import { Dialog } from "../system";
+import { NamedSwitch, takeFocus, UnfoldRows } from "../ui";
+import { ActionRow, ChoiceRow, FactRow, HostTile, Mono, OpenRow, Row, Section, SettingChoice, SmallButton, SwitchRow, useInsideName } from "./parts";
+import { fail } from "./shared";
 import { ALL_TOOLS } from "./tools";
 
-/**
-  Add-ons, phase 1: connections, the MCP servers agents asked to add (engine/src/addons.ts). A row
-  each, with its versions and a switch; a removed one waits under them to come back. Then who may
-  offer one, a start without any, and where they're kept.
-*/
-export function AddonsPlace() {
-  const addons = useEngine((x) => x.addons);
+const update = (id: string, p: { enabled?: boolean; version?: number; removed?: boolean }) => void rpc("addons.update", { id, ...p }).catch(fail);
+/** A key it names that isn't kept here yet, so its server can't be signed in to. */
+const lacks = (a: AddonInfo, keys: string[]) => a.secrets.some((k) => !keys.includes(addonKey(a.id, k.name)));
+
+/** An add-on's mark: a panel's own icon, a connection's service where there is a drawing of it, else a plug. */
+function AddonMark({ a }: { a: AddonInfo }) {
+  if (a.panel) return ((Icon) => <Icon size={18} />)(appIcon(a.panel.icon));
+  if (a.id === "linear" || a.id === "github" || a.id === "gitlab") return <HostTile mono><ScmIcon id={a.id} /></HostTile>;
+  return <I.plug size={18} />;
+}
+/** Those you removed, each to bring back: their files are kept. */
+const Removed = ({ list }: { list: AddonInfo[] }) => (
+  <UnfoldRows className="lc-st-unrows">
+    {list.map((a) => (
+      <ActionRow key={a.id} off lead={<AddonMark a={a} />} title={a.name} note={`Removed ${since(a.removed!)}. Its files are kept.`} words="removed restore" action="Bring it back" onAct={() => update(a.id, { removed: false })} />
+    ))}
+  </UnfoldRows>
+);
+
+/** The MCP servers every agent tool gets, a row each, and the way to connect one. */
+export function ServersGroup({ onOpen }: { onOpen: (id: string) => void }) {
+  const addons = useEngine((x) => x.addons).filter((a) => !a.panel);
   const off = useEngine((x) => x.addonsOff);
-  const offers = useEngine((x) => x.settings.addonOffers ?? "ask");
-  const network = useEngine((x) => x.settings.addonNetwork ?? "ask");
-  const projects = useEngine((x) => x.projects);
   const keys = useEngine((x) => x.keys);
+  const projects = useEngine((x) => x.projects);
+  const [adding, setAdding] = useState(false);
+  const shown = addons.filter((a) => !a.removed);
+  const line = (a: AddonInfo) => (!a.enabled ? "Off." : a.project ? `In ${projects.find((p) => p.id === a.project)?.name ?? "one project"} only.` : "For every agent.");
+  return (
+    <Section title="MCP servers" anchor="servers">
+      {off && <FactRow title="Add-ons are off" note={<span className="lc-st-whole" data-tone="warn">Until Liner Code starts again, none reach any tool.</span>} />}
+      <UnfoldRows className="lc-st-unrows">
+        {shown.map((a) => (
+          <OpenRow key={a.id} lead={<AddonMark a={a} />} title={a.name} note={a.enabled && lacks(a, keys) ? <span className="lc-st-whole" data-tone="warn">A key is missing.</span> : line(a)} words={`connection mcp server ${a.reaches}`} onOpen={() => onOpen(a.id)} />
+        ))}
+      </UnfoldRows>
+      <Removed list={addons.filter((a) => a.removed)} />
+      <ActionRow lead={<I.plus size={18} />} title="Connect a service" note={shown.length ? "Any MCP server." : "Any MCP server. Or ask an agent to connect one."} words="add by hand manifest" action="Connect" onAct={() => setAdding(true)} />
+      {adding && <AddByHand onDone={() => setAdding(false)} />}
+    </Section>
+  );
+}
+
+/** The panels and apps inside Liner Code: each with its switch and the way to its page, then who may add one and what they may reach. */
+export function PanelsGroup({ onOpen }: { onOpen: (id: string) => void }) {
+  const addons = useEngine((x) => x.addons).filter((a) => a.panel);
   const home = useEngine((x) => x.home);
   // A restart stops turns where they are, so it waits for the sessions at work, and for a bot that answers in its chat.
   const working = useEngine((x) => [...x.threads, ...x.chats].filter((t) => t.status === "running").length);
-  const [adding, setAdding] = useState(false);
-  const update = (id: string, p: { enabled?: boolean; version?: number; removed?: boolean }) => void rpc("addons.update", { id, ...p }).catch(fail);
-  const shown = addons.filter((a) => !a.removed && !a.panel);
-  const removed = addons.filter((a) => a.removed && !a.panel);
-  const panels = addons.filter((a) => !a.removed && a.panel);
-  const gone = addons.filter((a) => a.removed && a.panel);
-  const versions = (a: AddonInfo) => (
-    <Pop label={`Versions of ${a.name}`} align="end" width={220} triggerClass="lc-st-ver lc-mono" disabled={a.versions.length < 2} trigger={<>v{a.version}{a.versions.length > 1 && <I.chevD size={12} />}</>}>
-      {(close) => [...a.versions].reverse().map((v) => <Row key={v} title={`v${v}`} note={v === a.version ? "In use" : undefined} end={a.dates?.[v] ? dayOf(a.dates[v]) : undefined} on={v === a.version} onPick={() => (update(a.id, { version: v }), close())} />)}
-    </Pop>
-  );
-  const projectOf = (a: AddonInfo) => projects.find((p) => p.id === a.project)?.name ?? "One project";
-  const where = (a: AddonInfo) => (a.project ? `${projectOf(a)} only` : "Every project");
-  const keyed = (a: AddonInfo) => (!a.secrets.length ? null : a.secrets.every((k) => keys.includes(addonKey(a.id, k.name))) ? `${a.secrets.length === 1 ? "key" : "keys"} in the keychain` : "a key is missing");
   // The app opens again without them; a window that can't (the browser preview) turns them off until the engine next starts.
   const restart = async () => {
     try {
@@ -60,153 +81,96 @@ export function AddonsPlace() {
       fail(e);
     }
   };
+  const shown = addons.filter((a) => !a.removed);
+  return (
+    <Section title="Panels" anchor="panels">
+      <UnfoldRows className="lc-st-unrows">
+        {shown.map((a) => (
+          <Row key={a.id} lead={<AddonMark a={a} />} title={a.name} note={placeOf(a)} words={`panel app ${a.reaches}`}>
+            <button type="button" className="lc-ib l-focus" aria-label={`About ${a.name}`} title="What it reaches, its versions, Remove" onClick={() => onOpen(a.id)}>
+              <I.info size={16} />
+            </button>
+            <NamedSwitch name={a.name} checked={a.enabled} onCheckedChange={(enabled) => update(a.id, { enabled })} />
+          </Row>
+        ))}
+      </UnfoldRows>
+      <Removed list={addons.filter((a) => a.removed)} />
+      {!shown.length && <FactRow title="No panels yet" note="Ask an agent to make you one." />}
+      {/* In a read-only session they can't, whatever this says. */}
+      <SettingChoice<"ask" | "never"> title="Agents may offer panels" note="In the session, with what it touches." words="who may add one add-ons offer" keys="addonOffers" read={(s) => s.addonOffers ?? "ask"} options={[{ value: "ask", label: "They ask" }, { value: "never", label: "Never" }]} />
+      <SettingChoice<"ask" | "never"> title="Panels may go online" note="One address each. You hold the button." words="panels that reach the internet network" keys="addonNetwork" read={(s) => s.addonNetwork ?? "ask"} options={[{ value: "ask", label: "They ask" }, { value: "never", label: "Never" }]} />
+      <ActionRow title="Open once without panels" note={working ? `Waits for ${plural(working, "working session")} to finish.` : "If one gets in the way. MCP servers too."} words="start without add-ons safe mode" action="Restart" disabled={working > 0} onAct={() => void restart()} />
+      {isNative() ? <ActionRow title="Where they are kept" note={os.tilde(`${home}/addons`)} words="where they live folder" action="Show" onAct={() => bridge.reveal(`${home}/addons`)} /> : <FactRow title="Where they are kept" note={os.tilde(`${home}/addons`)} />}
+    </Section>
+  );
+}
+
+const placeOf = (a: AddonInfo) => (a.panel?.place === "page" ? "A page of its own." : a.panel?.place === "tab" ? "A tab beside Chat." : "Beside a session.");
+
+/** One add-on's page: on or off, where it is, what it reaches, who made it, its version and its keys, and Remove. */
+export function AddonPage({ a }: { a: AddonInfo }) {
+  useInsideName(a.name);
+  const projects = useEngine((x) => x.projects);
+  const keys = useEngine((x) => x.keys);
   return (
     <>
-      {off && <p className="lc-st-banner">Add-ons are off until Liner Code starts again: none reach any tool.</p>}
-      <Group
-        title="MCP servers"
-        anchor="servers"
-        note={`Every agent tool gets them: ${ALL_TOOLS}.`}
-        end={
-          <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => setAdding((a) => !a)} aria-expanded={adding}>
-            <I.plus size={14} />
-            Connect a service
-          </button>
-        }
-      >
-        <Unfold open={adding}><AddByHand onDone={() => setAdding(false)} /></Unfold>
-        <UnfoldRows className="lc-st-unrows">{shown.map((a) => (
-          <Field
-            key={a.id}
-            lead={
-              <span className="lc-st-mark">
-                <I.plug size={16} />
-              </span>
-            }
-            title={a.name}
-            note={[where(a), keyed(a), `added by ${a.by.agent}${a.by.title ? ` in “${a.by.title}”` : ""}, ${since(a.by.at)}`].filter(Boolean).join(" · ")}
-          >
-            {a.secrets.length > 0 && <AddonKeys a={a} />}
-            {versions(a)}
-            <NamedSwitch name={`${a.name} for every agent tool`} checked={a.enabled} onCheckedChange={(enabled) => update(a.id, { enabled })} />
-          </Field>
-        ))}</UnfoldRows>
-        {!shown.length && !adding && <Empty align="left" title="No connections yet" line="Ask an agent to connect a service (“Connect Linear's MCP server”), and it asks you on a card in the session first." />}
-        <UnfoldRows className="lc-st-unrows">{removed.map((a) => (
-          <div key={a.id} className="lc-st-removed">
-            <I.box size={14} />
-            <span>
-              Removed: {a.name}, {since(a.removed!)}. Its files are kept.
-            </span>
-            <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => update(a.id, { removed: false })}>
-              Bring it back
-            </button>
-          </div>
-        ))}</UnfoldRows>
-      </Group>
-      <Group title="Panels and apps" anchor="panels" note="Beside your sessions or on pages of their own, each in a sealed frame with only what it asked for.">
-        <UnfoldRows className="lc-st-unrows">{panels.map((a) => {
-          const Icon = appIcon(a.panel?.icon);
-          return (
-            <Field
-              key={a.id}
-              lead={
-                <span className="lc-st-mark">
-                  <Icon size={16} />
-                </span>
-              }
-              title={a.name}
-              note={[a.panel?.place === "page" ? "A page of its own" : a.project ? projectOf(a) : "Every project", a.reaches, `made by ${a.by.agent}${a.by.title ? ` in “${a.by.title}”` : ""}`].filter(Boolean).join(" · ")}
-            >
-              {versions(a)}
-              <NamedSwitch name={a.name} checked={a.enabled} onCheckedChange={(enabled) => update(a.id, { enabled })} />
-            </Field>
-          );
-        })}</UnfoldRows>
-        {!panels.length && <Empty align="left" title="No panels yet" line="Ask an agent for one (“Make me a panel that lists the TODOs”), and it shows it to you, live, before you add it." />}
-        <UnfoldRows className="lc-st-unrows">{gone.map((a) => (
-          <div key={a.id} className="lc-st-removed">
-            <I.box size={14} />
-            <span>
-              Removed: {a.name}, {since(a.removed!)}. Its files are kept.
-            </span>
-            <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => update(a.id, { removed: false })}>
-              Bring it back
-            </button>
-          </div>
-        ))}</UnfoldRows>
-      </Group>
-      <Group title="Who may add one" note="An agent never adds one on its own: it asks in the session, with what it can touch.">
-        <Field title="Agents may offer add-ons" note="In a read-only session they can't, whatever this says.">
-          <Segmented size="sm" value={offers} onValueChange={(v) => save({ addonOffers: v })} options={[{ value: "ask" as const, label: "They ask" }, { value: "never" as const, label: "Never" }]} aria-label="Agents may offer add-ons" />
-        </Field>
-        <Field title="Panels that reach the internet" note="Held like a push: you hold the button, and each names its one address.">
-          <Segmented size="sm" value={network} onValueChange={(v) => save({ addonNetwork: v })} options={[{ value: "ask" as const, label: "They ask" }, { value: "never" as const, label: "Never" }]} aria-label="Panels that reach the internet" />
-        </Field>
-        <Field title="Start without add-ons" note={working ? `Waits for ${plural(working, "working session")} to finish: a restart would stop them.` : "If one gets in the way, open Liner Code once with all of them off."}>
-          <button type="button" className="lc-btn" data-kind="plain" data-size="sm" disabled={working > 0} onClick={() => void restart()}>
-            Restart without them
-          </button>
-        </Field>
-        <Field title="Where they live" note={<span className="lc-mono">{os.tilde(`${home}/addons`)}, version by version</span>}>
-          {isNative() && (
-            <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => bridge.reveal(`${home}/addons`)}>
-              Show in {os.fileManager}
-            </button>
-          )}
-        </Field>
-      </Group>
+      <Section>
+        <SwitchRow lead={<AddonMark a={a} />} title={a.panel ? "Show it" : "Use it"} note={a.panel ? placeOf(a) : "Every agent tool gets it."} words={a.name} checked={a.enabled} onChange={(enabled) => update(a.id, { enabled })} />
+        <FactRow title="For" note={a.project ? "One project only." : a.panel ? "Every project." : <span className="lc-st-whole">{ALL_TOOLS}, in every project.</span>} fact={a.project ? (projects.find((p) => p.id === a.project)?.name ?? "One project") : undefined} />
+        <FactRow title="Reaches" note={<span className="lc-st-whole">{a.panel ? a.reaches : <Mono>{a.reaches}</Mono>}</span>} />
+        <FactRow title="Added by" note={`${a.by.agent}${a.by.title ? `, in “${a.by.title}”` : ""}.`} fact={since(a.by.at)} />
+        {a.versions.length > 1 ? (
+          <ChoiceRow title="Version" note="An older one can come back." value={String(a.version)} options={[...a.versions].reverse().map((v) => ({ value: String(v), label: `v${v}`, end: a.dates?.[v] ? dayOf(a.dates[v]) : undefined }))} onPick={(v) => update(a.id, { version: Number(v) })} />
+        ) : (
+          <FactRow title="Version" note="The only one so far." fact={`v${a.version}`} />
+        )}
+      </Section>
+      {a.secrets.length > 0 && (
+        <Section title={a.secrets.length === 1 ? "Its key" : "Its keys"}>
+          {a.secrets.map((k) => (
+            <KeyRow key={k.name} id={addonKey(a.id, k.name)} label={k.label} name={k.name} saved={keys.includes(addonKey(a.id, k.name))} />
+          ))}
+        </Section>
+      )}
+      <Section>
+        <ActionRow title={`Remove ${a.name}`} note="Its files are kept, so it can come back." action="Remove" onAct={() => update(a.id, { removed: true })} />
+      </Section>
     </>
   );
 }
 
-/** A connection's keys, typed again (one missing, or a new one): sealed in the keychain and handed to the engine, as on its card. */
-function AddonKeys({ a }: { a: AddonInfo }) {
-  const [values, setValues] = useState<Record<string, string>>({});
-  const keep = async (close: () => void) => {
+/** One key of a connection's, typed again (one missing, or a new one): sealed in the keychain and handed to the engine, as on its card. */
+function KeyRow({ id, label, name, saved }: { id: string; label: string; name: string; saved: boolean }) {
+  const [value, setValue] = useState("");
+  const keep = async () => {
+    if (!value.trim()) return;
     try {
-      for (const k of a.secrets) {
-        const v = values[k.name]?.trim();
-        if (!v) continue;
-        await bridge.keychainSet(`key:${addonKey(a.id, k.name)}`, v);
-        await rpc("keys.set", { provider: addonKey(a.id, k.name), key: v });
-      }
-      setValues({});
+      await bridge.keychainSet(`key:${id}`, value.trim());
+      await rpc("keys.set", { provider: id, key: value.trim() });
+      setValue("");
       toast.success(`Saved in ${os.keyStore()}`);
-      close();
     } catch (e) {
       fail(e);
     }
   };
   return (
-    <Pop label={`Keys for ${a.name}`} align="end" width={320} triggerClass="lc-st-ver" trigger={a.secrets.length === 1 ? "Key" : "Keys"}>
-      {(close) => (
-        <div className="lc-st-form lc-st-keys">
-          <div className="lc-st-form-g">
-            {a.secrets.map((k) => (
-              <label key={k.name} className="lc-st-form-w">
-                <span>{k.label}</span>
-                <input className="lc-input lc-mono" type="password" autoComplete="off" placeholder={k.name} value={values[k.name] ?? ""} onChange={(e) => setValues((v) => ({ ...v, [k.name]: e.target.value }))} />
-              </label>
-            ))}
-          </div>
-          <div className="lc-st-form-f">
-            <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={!Object.values(values).some((v) => v.trim())} onClick={() => void keep(close)}>
-              Save
-            </button>
-          </div>
-        </div>
-      )}
-    </Pop>
+    <Row title={label} note={saved ? `In ${os.keyStore()}. Type a new one to change it.` : <span className="lc-st-whole" data-tone="warn">Missing.</span>}>
+      <span className="lc-at-typed">
+        <input className="lc-input lc-mono" type="password" autoComplete="off" placeholder={name} aria-label={label} value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void keep()} />
+        <SmallButton disabled={!value.trim()} onClick={() => void keep()}>
+          Save
+        </SmallButton>
+      </span>
+    </Row>
   );
 }
 
 /**
   A connection you add yourself: its manifest, checked as an agent's would be, and a field for each
-  key it names. The keys go to the keychain and the engine first, as on the install card. In Settings it sits in the
-  page; from the Add-ons page (`dialog`) it is on the one dialog, its Where and Add it in the foot.
+  key it names. The keys go to the keychain and the engine first, as on the install card. On the one dialog, its Where and
+  Add it in the foot, from Settings and from the Add-ons page alike.
 */
-export function AddByHand({ onDone, dialog }: { onDone: () => void; dialog?: boolean }) {
+export function AddByHand({ onDone }: { onDone: () => void }) {
   // Designs on their own are Liner Design's: listed there, not here.
   const projects = listedProjects(useEngine((x) => x.projects));
   const [text, setText] = useState("");
@@ -276,32 +240,17 @@ export function AddByHand({ onDone, dialog }: { onDone: () => void; dialog?: boo
       )}
     </>
   );
-  if (dialog)
-    return (
-      <Dialog
-        onClose={onDone}
-        locked={busy}
-        width={560}
-        title="Connect a service"
-        description={`Paste the connection's settings, as its maker gives them, and type its key. The key goes to ${os.keyStore(`${os.here}'s keychain`)}, never into a chat.`}
-        aside={<span className="lc-st-push">{where}</span>}
-        primary={{ label: busy ? "Adding" : "Add it", disabled: busy || !parsed, onClick: () => void add() }}
-      >
-        <div className="lc-st-form lc-st-addhand">{body}</div>
-      </Dialog>
-    );
   return (
-    <div className="lc-st-form lc-st-addhand">
-      {body}
-      <div className="lc-st-form-f">
-        <span className="lc-st-push">{where}</span>
-        <button type="button" className="lc-btn" data-kind="ghost" data-size="lg" onClick={onDone}>
-          Cancel
-        </button>
-        <button type="button" className="lc-btn" data-kind="accent" data-size="lg" disabled={busy || !parsed} onClick={() => void add()}>
-          {busy ? "Adding" : "Add it"}
-        </button>
-      </div>
-    </div>
+    <Dialog
+      onClose={onDone}
+      locked={busy}
+      width={560}
+      title="Connect a service"
+      description={`Paste the connection's settings, as its maker gives them, and type its key. The key goes to ${os.keyStore(`${os.here}'s keychain`)}, never into a chat.`}
+      aside={<span className="lc-st-push">{where}</span>}
+      primary={{ label: busy ? "Adding" : "Add it", disabled: busy || !parsed, onClick: () => void add() }}
+    >
+      <div className="lc-st-form lc-st-addhand">{body}</div>
+    </Dialog>
   );
 }

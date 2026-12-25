@@ -6,12 +6,12 @@
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Item, ProviderInfo, Thread } from "../../contracts/src/index.ts";
 import { draftCheck, longSession, maybeNewSubject, SEND_LIMIT_MS, sendCheck, smallAsk, tasksOf, yesNo, type DraftFacts } from "../src/precheck.ts";
-import { DraftMemory } from "../../ui/src/app/precheck-state.ts";
+import { DraftMemory, likeSession } from "../../ui/src/app/precheck-state.ts";
 import { createApi } from "../src/api.ts";
 import { run } from "../src/exec.ts";
 import type { Provider } from "../src/providers/types.ts";
@@ -243,6 +243,29 @@ test("engine: a split starts one session per task, each in a worktree from the s
     await until(() => f.turns.length === 6, "the three went");
     assert.ok(s.store.timeline(here.id).some((x) => x.kind === "user" && x.text === "Task one is here"));
     await assert.rejects(s.call("precheck.split", { projectId: "p", threadId: here.id, tasks: ["a", "b"], agent: `@${OPUS}`, effort: "medium", access: "auto" }), /first message/);
+  } finally {
+    f.restore();
+  }
+});
+
+test("engine: a new session the check starts keeps Fast and the level a pair's lead worked at before Fusion, and so do a split's", async () => {
+  const f = fake();
+  try {
+    const s = await setup();
+    const pair = await s.call<Thread>("thread.create", { projectId: "p", agent: `@${OPUS}`, sidekick: SONNET, effort: "high", effortAlone: "low", fast: "claude", review: false, worktree: false });
+    const t = await s.call<Thread>("thread.create", { projectId: "p", ...likeSession(pair), worktree: false });
+    assert.equal(t.effortAlone, "low", "Fusion goes off there with no level to go back to");
+    assert.deepEqual([t.agent, t.sidekick, t.effort, t.fast, t.review], [pair.agent, SONNET, "high", "claude", false]);
+    assert.equal((await s.call<Thread>("thread.update", { id: t.id, sidekick: null })).effort, "low");
+    // Without a sidekick there is no level of before to carry.
+    assert.ok(!("effortAlone" in likeSession({ ...pair, sidekick: undefined })));
+    const { made } = await s.call<{ made: Thread[] }>("precheck.split", { projectId: "p", tasks: ["Add a dark mode toggle", "Fix the leap year parser"], agent: `@${OPUS}`, sidekick: SONNET, effort: "high", effortAlone: "low", access: "auto" });
+    assert.deepEqual(made.map((x) => x.effortAlone), ["low", "low"]);
+    await until(() => f.turns.length === 2, "both went before the next test's tool takes this one's place");
+    // The composer hands them on: what a session was started with is what the chip said.
+    const check = readFileSync(new URL("../../ui/src/app/Precheck.tsx", import.meta.url), "utf8");
+    assert.match(check, /rpc\("thread\.create", \{ projectId: project\.id, \.\.\.likeSession\(thread\), /);
+    assert.match(check, /rpc\("precheck\.split", \{[^\n]*effortAlone: settings\.effortAlone, fast: settings\.fast,/);
   } finally {
     f.restore();
   }

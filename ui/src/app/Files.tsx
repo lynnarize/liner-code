@@ -603,7 +603,7 @@ export function FilesSurface({ thread, onShowChanges, reveal }: { thread: Thread
                 )}
                 {/* Wrapping is for source: a picture or rendered Markdown has no long lines to wrap. */}
                 {asSource && <WrapTool on={wrap} onFlip={setWrap} />}
-                <Pop label="More for this file" menu align="end" width={220} triggerClass={PANE_TOOL} trigger={<I.more size={16} />}>
+                <Pop label="More for this file" menu align="end" triggerClass={PANE_TOOL} trigger={<I.more size={16} />}>
                   {(close) => (
                     <>
                       <Row title="Copy path" icon={<I.copy size={14} />} onPick={() => (close(), copy(sel, "Copied path"))} />

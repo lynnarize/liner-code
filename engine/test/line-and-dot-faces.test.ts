@@ -49,7 +49,7 @@ test("Security says how bad in the board's colours: High red, Medium amber, Low 
   assert.doesNotMatch(read("security/parts.tsx"), /\{p\.value\}\s*<\/i>/, "a split's part still prints its count inside it");
 });
 
-test("The Overview answers first in one card, To do and a 384 column of Projects and Quick checks under it, and the dither as a running scan's progress", () => {
+test("The Overview answers first in one card, To do and a 384 column of Projects and Quick checks under it, and a plain bar as a running scan's progress", () => {
   // Board A in plain words (2026-12-02): the three-column grid of boxes, the corner halftone and the 60px count gave way to one card that answers first.
   const css = sheet("security/overview.css");
   assert.equal(blocks(css, ".lo-grid").length, 0, "the old three-column grid of boxes is still there");
@@ -62,7 +62,7 @@ test("The Overview answers first in one card, To do and a 384 column of Projects
   assert.match(tsx, /<section className="ls-card lo-hero" aria-label="How it stands">/, "the Overview doesn't open with the answer's card");
   assert.match(tsx, /<Hero [^>]*\/>[\s\S]*<ToDo [^>]*\/>[\s\S]*<ProjectsCard [^>]*\/>[\s\S]*<QuickChecks [^>]*\/>/, "the cards are not in the board's order: the answer, To do, Projects, Quick checks");
   assert.doesNotMatch(tsx, /lc-ht-corner/, "the corner halftone is still drawn");
-  assert.match(tsx, /<span className="lc-ht lc-ht-fill lc-ht-prog"/, "a running scan's progress is not the dither of dots");
+  assert.match(tsx, /<span className="lo-run-fill lc-live" style=\{\{ width:/, "a running scan's progress is not the one live fill");
   // The quick checks' rows say how each stands with the marks: a tick, the amber box, a ring.
   assert.match(tsx, /state="needs"/);
   assert.match(tsx, /<StepMark state="done"/);
@@ -142,7 +142,7 @@ test("A picture's words are asked for in the message box, with the box's own Sen
 test("Design's top row says where you are as Code's does, and Build is a quiet pill at its right end, which opens the panel's Build tab", () => {
   const face = read("design/DesignFace.tsx");
   const row = face.slice(face.indexOf("function TopRow("), face.indexOf("/** Under an empty canvas"));
-  assert.match(row, /<span className="lc-crumb ld-crumb" aria-hidden>\s*<span className="lc-crumb-tile" style=\{\{ "--lc-tile": projectTint\(project\.id\) \} as CSSProperties\}>\{tileOf\(project\.name\)\}<\/span>\s*<span className="lc-crumb-pj">\{project\.name\}<\/span>\s*<span className="lc-crumb-sl">\/<\/span>/, "the row has no project tile, name and slash before the design's name");
+  assert.match(row, /<span className="lc-crumb ld-crumb" aria-hidden>\s*<ProjectMark id=\{project\.id\} name=\{project\.name\} className="lc-crumb-tile" open \/>\s*<span className="lc-crumb-pj">\{project\.name\}<\/span>\s*<span className="lc-crumb-sl">\/<\/span>/, "the row has no project folder, name and slash before the design's name");
   assert.ok(row.indexOf("lc-crumb ld-crumb") < row.indexOf("<TabTitle more={more.rows} />"), "the crumb is not before the design's name");
   assert.ok(row.includes("<TopBuild />"), "Build is not in the row");
   const build = read("design/BuildTab.tsx");
@@ -156,7 +156,7 @@ test("Design's top row says where you are as Code's does, and Build is a quiet p
   assert.equal(value(pill, "border-radius"), "999px", "Build is not a pill");
   assert.equal(value(pill, "background"), "var(--l-wash)", "Build is not quiet");
   assert.equal(value(blocks(css, ".ld-bar .ld-top-cmp")[0], "display"), "none", "Compare is still a button in the row");
-  assert.match(face.slice(face.indexOf("function useMore("), face.indexOf("function TopRow(")), /title=\{comparing \? "Stop comparing" : "Compare with the running app"\}/, "the title's menu has no Compare");
+  assert.match(face.slice(face.indexOf("function useMore("), face.indexOf("function TopRow(")), /title=\{comparing \? "Stop comparing" : "Compare with the app"\}/, "the title's menu has no Compare");
   // Build opens its tab, whose foot has the one action that sends: nothing goes to the agent from two places.
   assert.doesNotMatch(top, /askAgent\(/, "the top row's Build sends to the agent itself, beside the foot's");
   // No hairline under the row.

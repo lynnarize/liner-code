@@ -104,7 +104,7 @@ test("Build is said once, as the top row's quiet pill that opens the panel's Bui
 });
 
 test("The checks have no chip in the top row, the Checks tab is offered only while the checks are on, and the title's menu and + turn them back on", () => {
-  const row = span(app("design/DesignFace.tsx"), "function TopRow(", "/** A project's tile");
+  const row = span(app("design/DesignFace.tsx"), "function TopRow(", "function ZoomChip(");
   assert.doesNotMatch(row, /ChecksChip|<Versions|<ZoomChip|<Zoom /, "the top row still holds the checks, the kept copies or the zoom");
   const tabs = app("design/panel/tabs.ts");
   assert.match(tabs, /\{ id: "checks"[^}]*shown: "checks"/, "the Checks tab is not marked as shown only with the checks on");

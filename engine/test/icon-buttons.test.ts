@@ -51,10 +51,8 @@ const KEPT: [file: string, mark: string][] = [
   ["Inbox.tsx", "lc-ibx-split-more"],
   ["Ask.tsx", "lc-dask-arrow"],
   ["Pane.tsx", "lc-pane-check"],
-  ["Models.tsx", "lc-mp-star"],
-  ["Models.tsx", "lc-pk-ib"],
+  ["Models.tsx", "lc-pk-star"],
   // Add a tool at the foot of the picker's rail: 14 as the tools' marks above it are (polish-composer's rail rule).
-  ["Models.tsx", "lc-pk-add"],
   ["Routines.tsx", 'aria-label="Open it on GitHub"'],
   // The Pull requests and Issues search's × in its 20px button (polish SHELL-07, 2026-12-04).
   ["worklists-parts.tsx", "lc-wl-clear"],
@@ -65,6 +63,12 @@ const KEPT: [file: string, mark: string][] = [
   ["Composer.tsx", 'aria-label="Move down" onClick={() => setQueue('],
   ["Composer.tsx", 'title="Edit it in place"'],
   ["Composer.tsx", 'aria-label="Remove"'],
+  // Settings (2026-12-25): the small arrow beside a name that puts it back, the caret at a row's end that opens its page, and a robot for each worker at once, a picture at 20.
+  ["settings/parts.tsx", "lc-st-back"],
+  ["Modes.tsx", "lc-st-link l-focus"],
+  ["settings/AgentTools.tsx", "lc-st-link l-focus"],
+  ["bots/apps/ComposioRow.tsx", "lc-st-link l-focus"],
+  ["Agentic.tsx", 'role="radio" className="l-focus"'],
   // The one Copy button draws its icon and its tick at the size it is given, 16 unless said: an error's, in a card, asks for 14.
   ["ui.tsx", "lc-ib lc-copy l-focus"],
 ];

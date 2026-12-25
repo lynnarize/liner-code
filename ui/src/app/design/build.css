@@ -318,9 +318,6 @@
 }
 
 /* Putting the running app on the canvas: the app's one menu shape (ui.tsx Row, PanelHead, MenuFoot), floating under the top row or in Home's + menu. */
-.ld-lpick {
-  display: grid;
-}
 .l-pop.ld-lpick-float {
   position: fixed;
   top: 52px;
@@ -328,65 +325,17 @@
   bottom: auto;
   left: 50%;
   z-index: 40;
-  width: 340px;
+  width: var(--lc-pop-w);
   translate: -50% 0;
 }
-.ld-lpick-n {
-  margin: 0;
-  padding: 4px 8px 6px;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--l-ink-3);
-}
-.ld-lpick-ask {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 4px;
-  padding: 8px;
-  border-radius: 8px;
-  background: var(--l-wash);
-  font-size: 13px;
-  color: var(--l-ink-2);
-}
-.ld-lpick-ask code {
+/* The command a server would run, whole: it is read before the yes under it. */
+.ld-lpick-c {
+  display: block;
+  margin-top: 4px;
+  color: var(--l-ink);
   font-family: var(--l-font-mono);
   font-size: 12px;
-  color: var(--l-ink);
   word-break: break-all;
-}
-.ld-lpick-go {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-  padding: 8px 4px 4px;
-}
-.ld-lpick-ask .ld-lpick-go {
-  padding: 4px 0 0;
-}
-.ld-lpick-f {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 2px 4px 4px 8px;
-  font-size: 13px;
-  color: var(--l-ink-3);
-}
-.ld-lpick-in {
-  flex: 1;
-  min-width: 0;
-  height: 30px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 8px;
-  outline: none;
-  background: var(--l-wash);
-  font-family: var(--l-font-mono);
-  font-size: 13px;
-  color: var(--l-ink);
-}
-.ld-lpick-in:focus-visible {
-  box-shadow: 0 0 0 1.5px var(--l-accent);
 }
 
 .ld-scrub {

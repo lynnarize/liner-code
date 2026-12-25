@@ -55,7 +55,6 @@ export function SessionModels({ bot }: { bot: Bot }) {
           label={`Asks first: ${asksLabel(asks)}. Change it`}
           menu
           align="end"
-          width={240}
           triggerClass="lc-pf-sel"
           trigger={
             <>

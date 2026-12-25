@@ -62,10 +62,12 @@ test("The design's menu keeps itself whole: Build in a project opens the chooser
   const face = app("design/DesignFace.tsx");
   const more = span(face, "function useMore(", "function TopRow(");
   // The chooser was once swapped in for the menu, which needed a way back and a reset when the menu closed: it opens beside the menu now, as a sidebar row's Snooze until does.
-  assert.match(more, /<SubMenu title="Build in a project"[\s\S]*?<ProjectChooser/, "Build in a project no longer opens the chooser to the menu's side");
+  assert.match(more, /<SubMenu title="Build in a project"[\s\S]*?<ProjectQuickPick/, "Build in a project no longer opens the chooser to the menu's side");
   assert.doesNotMatch(more, /ld-own-back|setChoosing/, "the ··· still swaps the chooser in for the menu, with its own back row");
   // Going in, the chooser's own Find field takes the focus as it mounts.
-  assert.match(span(app("Projects.tsx"), "export function ProjectChooser(", "lc-pc-list"), /<input autoFocus /, "the chooser's Find field no longer takes the focus when it opens");
+  assert.match(app("Projects.tsx").slice(app("Projects.tsx").indexOf("export function ProjectQuickPick(")), /<MenuFind label="Find a project"/);
+  assert.match(span(app("ui.tsx"), "export function MenuFind(", "\n}\n"), /data-autofocus/, "the chooser's Find field no longer takes the focus when it opens");
+  assert.match(app("menu-keys.ts"), /const FIRST_FOCUS = [^\n]*data-autofocus/, "a side menu doesn't look for the field to start in");
 });
 
 test("A paid picture is made by Cmd-Enter, not a plain Enter, and its words stay writable with no model or while one is made", () => {

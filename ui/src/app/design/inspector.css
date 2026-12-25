@@ -238,21 +238,11 @@
   color: inherit;
   cursor: default;
 }
-/* A select drawn as a field: its own chevron, the native one hidden. (Not .ld-sel: that is the canvas's selection box.) */
+/* A choice in a field's box (inspect/controls.tsx Select): the whole of it is the button. (Not .ld-sel: that is the canvas's selection box.) */
 .ld-fsel {
-  position: relative;
-}
-.ld-fsel select {
-  -webkit-appearance: none;
-  appearance: none;
-  padding-right: 18px;
-  cursor: pointer;
-}
-.ld-sel-c {
-  position: absolute;
-  right: 8px;
-  color: var(--l-ink-3);
-  pointer-events: none;
+  width: 100%;
+  color: inherit;
+  font: inherit;
 }
 .ld-tog {
   gap: 8px;

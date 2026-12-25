@@ -13,7 +13,7 @@ import { askingChats, helpPage, inboxWords, nextNeeding, placeNews, placeOfPage,
 import { countNeedsYou } from "../../ui/src/app/inbox-list.ts";
 import { thereWaits } from "../../ui/src/app/bots/server-page.ts";
 import { markStateOf, saysNothing } from "../../ui/src/app/session-state.ts";
-import { botDoes, rowLine, ROWS_SHOWN, shownRows } from "../../ui/src/app/side-folders.ts";
+import { botDoes, hereIs, rowLine, ROWS_SHOWN, shownRows } from "../../ui/src/app/side-folders.ts";
 import { OLD_SIDE_KEY, SIDE_KEY, sideRead } from "../../ui/src/app/side-width.ts";
 import { TINT_C, TINT_HUES } from "../../ui/src/app/project-tint.ts";
 
@@ -131,11 +131,20 @@ test("Home and Bots wear a small dot for what finished while you were elsewhere,
   assert.match(railCss, /@keyframes lc-rail-dot \{\s*from \{\s*opacity: 0;\s*transform: scale\(0\.4\);\s*\}\s*\}/);
 });
 
-test("A finished session you have opened has nothing at its row's end: its tick goes with your opening it, and the words stay", () => {
+test("A finished session you have opened shows no tick: ⌘K draws no sign for it, and its row says the computer it is on", () => {
   assert.equal(saysNothing(markStateOf(t("a"))), true);
   assert.equal(saysNothing(markStateOf(t("a", { pr: { number: 4, url: "u", state: "OPEN", checks: { state: "passed" } } } as unknown as Partial<Thread>))), true, "checks that passed");
   for (const o of [{ unread: true }, { status: "running" }, { status: "waiting", unread: true }, { status: "error" }, { status: "limited" }, { stopped: true }] as Partial<Thread>[]) assert.equal(saysNothing(markStateOf(t("a", o))), false, JSON.stringify(o));
-  assert.match(side, /\) : !appAsk && saysNothing\(mark\) \? undefined : \(\s*<SideSign /);
+  assert.deepEqual(rowLine(t("a"), { text: "Finished" }, { busy: false, mark: markStateOf(t("a")), here: "This computer" }), { sign: "here", text: "This computer" });
+  // A window that shows a server's engine names the server, with a server's sign, on the row and on its hover card alike.
+  const mac = { place: "", servers: [] };
+  assert.deepEqual(hereIs(mac, "Lin's Mac"), { name: "Lin's Mac", onServer: false });
+  assert.deepEqual(hereIs({ ...mac, server: { name: "ubuntu" }, place: "s", servers: [{ id: "s", name: "harbor" }] }, "Lin's Mac"), { name: "harbor", onServer: true });
+  assert.deepEqual(rowLine(t("a"), { text: "Finished" }, { busy: false, mark: markStateOf(t("a")), here: "harbor", onServer: true }), { sign: "there", text: "harbor" });
+  const side = read("Sidebar.tsx");
+  assert.match(side, /const rests = useEngine\(\(s\) => hereIs\(s, window\.__LINER__\?\.machine\)\.name\);/, "the row says another place than its card");
+  assert.match(side, /const rests = hereIs\(getState\(\), window\.__LINER__\?\.machine\);/);
+  assert.match(side, /title=\{t\.remote \? remoteIn\(getState\(\), t\) : rests\.name\} icon=\{t\.remote \|\| rests\.onServer \?/);
   assert.match(read("SideList.tsx"), /if \(saysNothing\(mark\)\) return null;/, "⌘K still shows the tick the list has dropped");
 });
 
@@ -200,11 +209,12 @@ test("The menu of all your bots opens by a right-click on their icon and by the 
   assert.match(menu, /GROUPS_ON && bots > 0 && onNewGroup/, "New group chat shows with group chats off, or with no bot to lead one");
 });
 
-test("Pause all bots says under it in the menu what it does", () => {
+test("Pause all bots says in its tooltip what it does", () => {
   assert.match(read("bots-menu.tsx"), /note: pause\.note, onPick: pause\.press/);
-  assert.match(rail, /note=\{x\.note\} keepNote/);
-  // The board's menu is 290 wide, so the words take two or three lines and not five.
-  assert.match(rail, /width=\{pause \? 290 : 214\}/);
+  // One line a row in the menu, as board PopRest has it (2026-12-25): what it does is said as you point at it.
+  assert.match(rail, /icon=\{x\.icon\} note=\{x\.note\} onPick=/);
+  // Its menu is the app's one pop-up, with no width of its own (2026-12-25).
+  assert.doesNotMatch(rail, /width=/);
 });
 
 /* ---------- Bots switched off (Settings › Bots) ---------- */
@@ -239,12 +249,13 @@ test("With bots switched off Search and the New session page offer none, and Pau
 
 /* ---------- Your menu ---------- */
 
-test("Your menu ends with Help, which opens the questions beside this copy's releases, and Quit, only where the page can quit the app and by the quit that asks first", () => {
+test("Your menu ends with Help, which holds the questions beside this copy's releases, What's new and the keyboard shortcuts, and Quit, only where the page can quit the app and by the quit that asks first", () => {
   assert.equal(helpPage("someone/liner-code"), "https://github.com/someone/liner-code/discussions");
   assert.equal(helpPage(undefined), "https://linercode.dev");
-  const at = ['title="Settings"', 'title="Liner plan"', `title="What's new"`, 'title="Help"', 'title="Quit Liner"'].map((x) => (x === 'title="Settings"' ? rail.indexOf(">Settings</span>") : rail.indexOf(x)));
+  const at = ['<Row title="Settings"', '<SubMenu title="Help"', 'title="Questions and answers"', `title="What's new"`, 'title="Keyboard shortcuts"', "</SubMenu>", 'title="Quit Liner"'].map((x) => rail.indexOf(x));
   assert.ok(at.every((x, i) => x > 0 && (!i || x > at[i - 1])), String(at));
-  assert.match(rail, /title="Liner plan" label="Liner plan, soon"[^\n]*<Tag tone="muted">Soon<\/Tag>/);
+  // What can't be used yet is no row of the menu you open every day (2026-12-25).
+  assert.doesNotMatch(rail, /Liner plan/);
   assert.match(rail, /\{bridge\.canQuit\(\) && <Row title="Quit Liner"/);
   const main = readFileSync(new URL("../../desktop/src/main.ts", import.meta.url), "utf8");
   const quit = main.slice(main.indexOf('    case "quit":'), main.indexOf('    case "relaunch":'));
@@ -293,7 +304,7 @@ test("A width kept from before the rail becomes the list's own, once, and what i
   assert.equal(sideRead(store({ [OLD_SIDE_KEY]: "400", [SIDE_KEY]: "260" })), 260, "an old width won over the one set since");
 });
 
-test("While ⌘ is held the card, Hide, Search and Settings wear their keys with the rows' numbers, and a command whose keys you took away wears none", () => {
+test("While ⌘ is held New, Hide, Search and Settings wear their keys with the rows' numbers, and a command whose keys you took away wears none", () => {
   const hints = read("jump-hints.ts");
   assert.match(hints, /document\.querySelectorAll<HTMLElement>\("\[data-hint\]"\)/);
   assert.match(hints, /const keys = o\.named\(el\.dataset\.hint \?\? ""\);\s*if \(keys\) el\.dataset\.jump = keys;\s*return keys !== "";/);
@@ -302,38 +313,40 @@ test("While ⌘ is held the card, Hide, Search and Settings wear their keys with
   assert.match(app, /named: hintKeys,/);
   const { COMMANDS } = { COMMANDS: read("keymap.ts") };
   for (const id of ["new", "sidebar", "commands", "settings", "usage"]) assert.ok(COMMANDS.includes(`{ id: "${id}"`), `${id} is no command, so its hint says nothing`);
-  // The key takes the sign's place, and the row's words never move for it.
-  assert.match(railCss, /\.lc-app \.lc-sb-ln\[data-jump\] > :is\(\.lc-sb-ln-end, \.lc-sb-ln-acts\),[^{]*\{\s*visibility: hidden;/);
+  // The key takes the time's place, and the row's words never move for it.
+  assert.match(railCss, /\.lc-app \.lc-sb-ln\[data-jump\] :is\(\.lc-sb-ln-at, \.lc-sb-ln-acts\),[^{]*\{\s*visibility: hidden;/);
   // Settings is a file a place since step 7.
   assert.match(read("settings/Keyboard.tsx"), /See the keys in the window/);
 });
 
 /* ---------- A session's row ---------- */
 
-const line = (x: Thread, text: string, o: Partial<Parameters<typeof rowLine>[2]> = {}, said: { tone?: string; pr?: boolean } = {}) => rowLine(x, { text, ...said }, { busy: false, ...o });
+const line = (x: Thread, text: string, o: Partial<Parameters<typeof rowLine>[2]> = {}, said: { tone?: string; pr?: boolean } = {}) => rowLine(x, { text, ...said }, { busy: false, here: "This computer", mark: markStateOf(x, { busy: o.busy }), ...o });
 
-test("A row's second line says what is happening: what a bot does said of the bot, a question in amber, what landed with its number, and an answer as one", () => {
+test("A row's last line says what is happening with its sign before it: what a bot does said of the bot, a question in amber, and a pull request with its number", () => {
   assert.equal(botDoes("Pilot", "Editing week.tsx"), "Pilot is editing week.tsx");
   assert.equal(botDoes("Pilot", "Working · 2 agents"), "Pilot is working · 2 agents");
   assert.equal(botDoes("Pilot", "2 agents working"), "Pilot: 2 agents working");
-  assert.deepEqual(line(t("a", { status: "running" }), "Editing week.tsx", { busy: true, bot: "Pilot" }), { text: "Pilot is editing week.tsx" });
-  assert.deepEqual(line(t("a", { status: "running" }), "Editing week.tsx", { busy: true }), { text: "Editing week.tsx" });
-  assert.deepEqual(line(t("a", { status: "waiting" }), "Wants to run npm install", {}, { tone: "warn" }), { text: "Wants to run npm install", tone: "warn" });
-  const pr = (state: string) => ({ pr: { number: 42, url: "", state } });
-  assert.equal(line(t("a", pr("MERGED")), "Merged", {}, { pr: true }).text, "Landed · #42");
-  assert.equal(line(t("a", pr("OPEN")), "PR open", {}, { pr: true }).text, "#42 open");
-  assert.equal(line(t("a"), "Finished").text, "Answered");
-  assert.equal(line(t("a", { stopped: true } as Partial<Thread>), "Stopped").text, "Stopped");
-  // Only work in a copy that Land takes in is ready to land: files changed in your own folder are for you to review.
-  assert.equal(line(t("a", { toReview: 3, work: { botId: "b", taskId: "k" } }), "3 files to review", {}, { tone: "strong" }).text, "Ready to land");
-  assert.equal(line(t("a", { toReview: 3 }), "3 files to review", {}, { tone: "strong" }).text, "3 files to review");
-  assert.deepEqual(line(t("a"), "Finished", { ask: "Muse wants to send a message" }), { text: "Muse wants to send a message", tone: "warn" });
+  assert.deepEqual(line(t("a", { status: "running" }), "Editing week.tsx", { busy: true, bot: "Pilot" }), { sign: "working", text: "Pilot is editing week.tsx", tone: undefined });
+  assert.deepEqual(line(t("a", { status: "running" }), "Editing week.tsx", { busy: true }), { sign: "working", text: "Editing week.tsx", tone: undefined });
+  assert.deepEqual(line(t("a", { status: "waiting", unread: true }), "Wants to run npm install", {}, { tone: "warn" }), { sign: "needs", text: "Wants to run npm install", tone: "warn" });
+  const pr = (state: string, checks?: string) => ({ pr: { number: 42, url: "", state, ...(checks ? { checks: { state: checks } } : {}) } }) as unknown as Partial<Thread>;
+  assert.deepEqual(line(t("a", pr("MERGED")), "Merged", {}, { pr: true }), { sign: "merged", text: "#42 merged", tone: undefined });
+  assert.deepEqual(line(t("a", pr("OPEN")), "PR open", {}, { pr: true }), { sign: "pr", text: "#42 open", tone: undefined });
+  assert.equal(line(t("a", pr("OPEN", "passed")), "Ready to merge", {}, { pr: true }).sign, "pr", "a pull request that passed isn't drawn as one");
+  assert.equal(line(t("a", pr("OPEN", "running")), "Checks running", {}, { pr: true }).sign, "checks");
+  assert.deepEqual(line(t("a", pr("OPEN", "failed")), "Checks failed", {}, { pr: true }), { sign: "problem", text: "#42 open, checks failed", tone: "danger" });
+  // Work not begun that a bot has been given says whose it is.
+  assert.equal(line(t("a", { turns: 0 }), "Not started", { bot: "Pilot" }).text, "Pilot: Not started");
+  assert.deepEqual(line(t("a"), "Finished", { ask: "Muse wants to send a message" }), { sign: "needs", text: "Muse wants to send a message", tone: "warn" });
 });
 
-test("A session on another computer says that computer first, then its project where no folder says it, and never one name twice", () => {
-  assert.equal(line(t("a"), "Finished", { elsewhere: "harbor" }).text, "harbor · Answered");
-  assert.equal(line(t("a"), "Finished", { elsewhere: "harbor", project: "foreshore" }).text, "harbor · foreshore · Answered");
-  assert.equal(line(t("a"), "Finished", { elsewhere: "harbor", project: "harbor" }).text, "harbor · Answered");
+test("A session on another computer says that computer first, never its project, which the row's first line has, and never one name twice", () => {
+  const works = (o: object) => line(t("a", { status: "running" }), "Editing week.tsx", { busy: true, ...o }).text;
+  assert.equal(line(t("a"), "Finished", { elsewhere: "harbor" }).text, "harbor");
+  assert.equal(works({ elsewhere: "harbor", project: "foreshore" }), "harbor · Editing week.tsx");
+  assert.equal(works({ elsewhere: "harbor", project: "harbor" }), "Editing week.tsx", "its first line says harbor already");
+  assert.equal(line(t("a"), "Finished", { elsewhere: "harbor", project: "harbor" }).text, "harbor", "at rest its line still says where it is");
   assert.match(side, /const elsewhere = useEngine\(\(s\) => \(t\.remote \? remoteIn\(s, t\) : undefined\)\);/);
 });
 
@@ -347,28 +360,27 @@ test("A project shows its first six sessions, and past them what is live or kept
   assert.deepEqual(shownRows(live, { all: false, keep: (x) => x.id === "s11" }).shown.map((x) => x.id), ["s0", "s1", "s2", "s3", "s4", "s5", "s9", "s11"]);
 });
 
-test("A row is 46 high with one square at its end for its sign, its ··· or its key, so none of the three moves its words", () => {
-  assert.match(block(css, ".lc-sb-ln"), /min-height: var\(--lc-row-2\);/);
-  assert.match(css, /--lc-row-2: 46px;/);
-  // 5 + 19 + 1 + 16 + 5 = 46.
-  assert.match(block(css, ".lc-sb-ln-p"), /height: var\(--lc-row-2\);\s*padding: 5px 38px 0 calc\(8px \+ var\(--lc-sb-in, 0px\)\);/);
-  assert.match(block(css, ".lc-sb-ln-t"), /line-height: 19px;/);
-  assert.match(block(css, ".lc-sb-ln-s"), /margin-top: 1px;/);
+test("A row is 52 high in its folder and 78 with none, and the time, the ··· and the key take turns at its first line's end, so none of the three moves its words", () => {
+  // 8 + 20 + 16 + 8 = 52, its words where the folder's name starts; 8 + 20 + 4 + 20 + 2 + 16 + 8 = 78, all three lines from the row's edge.
+  assert.match(block(css, ".lc-sb-ln-p"), /grid-template: 20px 16px \/ minmax\(0, 1fr\) auto;[^}]*height: 52px;\s*padding: 8px 8px 8px calc\(var\(--lc-sb-x\) \+ var\(--lc-sb-in, 0px\)\);/);
+  assert.match(css, /\.lc-sb-ln\[data-lines="3"\] > \.lc-sb-ln-p \{\s*grid-template-rows: 20px 4px 20px 2px 16px;\s*height: 78px;\s*padding-left: 8px;/);
+  assert.match(css, /--lc-sb-x: 32px;/);
   assert.doesNotMatch(css, /\.lc-sb-ln[^{]*(?::hover|\[data-jump\])[^{]*\.lc-sb-ln-(?:t|p)[^{]*\{[^}]*(?:padding|margin|mask)/, "pointing at a row or holding ⌘ moves or cuts its title");
-  assert.match(block(css, ".lc-sb-ln-end"), /width: 20px;\s*height: 20px;/);
+  // Under the pointer the time only stops showing: it keeps its room.
+  assert.match(css, /:has\(> \.lc-sb-ln-acts \[data-open\]\)\) \.lc-sb-ln-at \{\s*opacity: 0;/);
   // The face only while the bot is on it: work that is done says how it stands instead.
   assert.match(side, /const onIt = worker && !appAsk && \(busy \|\| \(t\.turns === 0 && !t\.archived\)\);/);
 });
 
 test("What a row no longer says is on its hover card: the model, the branch, the computer, when it began, the bot whose work it is and its plan", () => {
   const card = side.slice(side.indexOf("const cardBody = "), side.indexOf("/** Where a session is, said on its row"));
-  for (const re of [/<ModelMark /, /<I\.branch size=\{12\} \/>/, /in its own worktree/, /runs there/, /Started \$\{agoLong\(/, /\{worker\.name\}'s work\{worker\.retired \? " \(deleted bot\)" : ""\}/, /<StepSquares steps=\{t\.steps\} \/>/, /Started by \{t\.startedBy\.name\}/]) assert.match(card, re);
+  for (const re of [/<ModelMark /, /end=\{branch\}/, /"Own worktree"/, /"Runs there"/, /Started \$\{agoLong\(/, /\$\{worker\.name\}'s work/, /worker\.retired \? "Deleted bot"/, /<StepSquares steps=\{t\.steps\} \/>/, /Started by \$\{t\.startedBy\.name\}/]) assert.match(card, re);
 });
 
 test("A project's name reads at 4.5:1 in its own colour on the lists' ground and on a menu, in every hue and both looks", () => {
   // The two mixes app.css writes, from the tile's hue and chroma; read there so they can't drift from this.
-  const light = Number(css.match(/\.lc-sb-fd-b\[data-tint\] > \.lc-sb-fd-n \{\s*color: oklch\(from var\(--lc-tile\) ([\d.]+) c h\);/)?.[1]);
-  const [, dl, dc] = css.match(/\[data-theme="dark"\] \.lc-sb-fd-b\[data-tint\] > \.lc-sb-fd-n \{\s*color: oklch\(from var\(--lc-tile\) ([\d.]+) ([\d.]+) h\);/)!.map(Number);
+  const light = Number(css.match(/\n:is\(\.lc-sb-fd-b, \.lc-sb-ln-pj, \.lc-bl-h\)\[data-tint\] > :is\(\.lc-sb-fd-n, \.lc-sb-ln-pn, \.lc-bl-hn\) \{\s*color: oklch\(from var\(--lc-tile\) ([\d.]+) c h\);/)?.[1]);
+  const [, dl, dc] = css.match(/\[data-theme="dark"\] :is\(\.lc-sb-fd-b, \.lc-sb-ln-pj, \.lc-bl-h\)\[data-tint\] > :is\(\.lc-sb-fd-n, \.lc-sb-ln-pn, \.lc-bl-hn\) \{\s*color: oklch\(from var\(--lc-tile\) ([\d.]+) ([\d.]+) h\);/)!.map(Number);
   const lum = (L: number, C: number, h: number) => {
     const a = C * Math.cos((h * Math.PI) / 180), b = C * Math.sin((h * Math.PI) / 180);
     const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3, m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3, s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
@@ -395,7 +407,7 @@ test("Border around faces is off until you turn it on, stands behind the same fa
   // The profile's face is 60, so a square inside its own room came out at 58: there the square stands round the face, which keeps its size.
   assert.match(block(bots, "html[data-face-box] .lc-pf-who > .lc-face[data-box]"), /--lc-face-b: 76px;\s*--lc-face-k: calc\(var\(--lc-face-n\) \* 1px\);/);
   assert.match(read("bots/BotPage.tsx"), /<div className="lc-pf-who">\s*<BotFace [^\n]*size=\{60\} \/>/);
-  assert.match(read("settings/Appearance.tsx"), /<NamedSwitch name="Border around faces" checked=\{look\.facesBox\}/);
+  assert.match(read("settings/Appearance.tsx"), /<SwitchRow title="Border around faces" [^\n]*checked=\{look\.facesBox\}/);
 });
 
 test("A new version of the app is a small dot on your circle and a row in its menu, until it goes in or you put it away", () => {

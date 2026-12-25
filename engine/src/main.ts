@@ -38,9 +38,11 @@ import { guardLog, Vault } from "./vault.ts";
 import { Sources } from "./sources.ts";
 import { DshHosts } from "./dsh-hosts.ts";
 import type { PrItem, Thread } from "../../contracts/src/index.ts";
-import { HOME_HELD, ROUTINES_ON, SERVER_HOME } from "../../contracts/src/index.ts";
+import { HOME_HELD, ROUTINES_ON, SERVER_HOME, tripsSwitch } from "../../contracts/src/index.ts";
 import { NO_BROWSER, ServerMode, serverSocket, serverToken } from "./server-mode.ts";
 import { Servers } from "./servers.ts";
+import { Trips } from "./trips.ts";
+import { TripGuests } from "./trip-guest.ts";
 import { Outside } from "./outside-tools.ts";
 import { LinerMcp } from "./mcp-http.ts";
 import { Computers, type Door } from "./computers.ts";
@@ -262,6 +264,14 @@ extras.mcp = mcp;
 // (/remote/<id>/…). Not on a server's own engine.
 const servers = serving ? undefined : new Servers({ home: store.home, env, move: bots.move, emit: (e) => store.emit(e), livesOn: (id) => store.bots.filter((b) => !b.retired && b.lives?.on === id).length, ownEpoch: (id) => ((b) => (b && !b.retired && !b.lives ? (b.epoch ?? 0) : undefined))(store.bots.find((x) => x.id === id)), heldFor: (id) => store.bots.filter((b) => !b.retired && b.lives?.on === id).map((b) => ({ id: b.id, name: b.name })), epochOf: (id) => store.bots.find((b) => b.id === id)?.epoch, livesAt: (id) => ((l) => (l?.state === "gone" ? l.on : undefined))(store.bots.find((x) => x.id === id && !x.retired)?.lives), ownNamed: (name, id) => store.bots.find((b) => b.id !== id && !b.retired && b.name.toLowerCase() === name.toLowerCase())?.name, log: (line) => console.error(line) });
 if (servers) extras.servers = servers;
+// Sessions that go on on a server and come back: this Mac's half (trips.ts), and on a server the guests it runs (trip-guest.ts).
+const trips = servers ? new Trips({ store, runtime, servers, env, vault, on: tripsSwitch(process.env), settingUp: (id) => Boolean(runtime.settingUp?.(id)) }) : undefined;
+if (servers && trips) {
+  extras.trips = trips;
+  servers.trips = trips;
+}
+const guests = serverMode ? new TripGuests({ store, runtime, prepare: (p) => bots.move.prepare(p), facts: () => serverMode.facts(), env, on: tripsSwitch(process.env) }) : undefined;
+if (guests) extras.guests = guests;
 if (servers) bots.move.listed = (id) => servers.has(id);
 
 // In dev the token is written where the Vite dev server can read it; the shell passes its own. A server's is its 0600 file.
@@ -330,6 +340,8 @@ const swept = sweepMarks().then(
 void Promise.all([api.ready, swept]).then(() => {
   // Sessions stopped mid-turn when Liner Code last quit or crashed carry on, now that the tools are known.
   offers.resume(runtime.continueAfterRestart());
+  // On a server, those of the person's Mac that waited or were cut too (trip-guest.ts).
+  guests?.start();
   // Then the bots: work cut off is briefed or ended, what came back is given, the lines move (bots.ts start).
   bots.start();
   // No window tells a server's engine that there is internet (net.online goes to the Mac's own), so what waited in a queue as the
@@ -346,6 +358,7 @@ void Promise.all([api.ready, swept]).then(() => {
   computers.start();
   void environments.start().catch((e) => console.error("[environments]", e));
   servers?.start();
+  trips?.start();
 });
 
 process.stdout.write(`LINER_READY ${JSON.stringify({ port: server.port, home: store.home })}\n`);
@@ -364,7 +377,7 @@ const quit = () => {
   // Each on its own, so one that fails (the last save, on a full disk) doesn't leave the rest undone
   // and the engine running with nothing to stop it: its signal has been sent, and its stdin has closed.
   const waits: Promise<void>[] = [];
-  const steps = [() => waits.push(dsh.stopAll(QUIT_WAIT)), () => waits.push(mcp.stop()), () => computers.stop(), () => environments.stop(), () => servers?.stop(), () => awake.stop(), () => routines.stop(), () => bots.wakes.stop(), () => waits.push(bots.telegram.stop()), () => waits.push(bots.apps.stop()), () => vault.stop(), () => watch.stop(), () => api.updates.stop(), () => api.maintenance.stop(), () => terms.closeAll(), () => waits.push(launch.quit(QUIT_WAIT)), () => design.close(), () => proxies.closeAll(), () => logs.stopAll(), () => waits.push(runtime.shutdown()), () => api.library?.close(), () => store.keepStreaming(), () => store.flush(), () => server.close()];
+  const steps = [() => waits.push(dsh.stopAll(QUIT_WAIT)), () => waits.push(mcp.stop()), () => computers.stop(), () => environments.stop(), () => trips?.stop(), () => guests?.stop(), () => servers?.stop(), () => awake.stop(), () => routines.stop(), () => bots.wakes.stop(), () => waits.push(bots.telegram.stop()), () => waits.push(bots.apps.stop()), () => vault.stop(), () => watch.stop(), () => api.updates.stop(), () => api.maintenance.stop(), () => terms.closeAll(), () => waits.push(launch.quit(QUIT_WAIT)), () => design.close(), () => proxies.closeAll(), () => logs.stopAll(), () => waits.push(runtime.shutdown()), () => api.library?.close(), () => store.keepStreaming(), () => store.flush(), () => server.close()];
   for (const step of steps) {
     try {
       step();

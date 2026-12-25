@@ -74,31 +74,29 @@ test("An add-on's story keeps the shelf's measure, and Add-ons draws no 24px tit
   assert.equal(blocks(css, ".lc-ao-head h1").length, 0, "Add-ons still draws its own 24px title in the page");
 });
 
-test("Every menu has the one lean menu shape's corner (16 since One card, 12 from board 1) and 4px inset, outweighing Liner's own sheet", () => {
+test("Every menu has the one menu shape's corner (14 since every pop-up took one shape, 2026-12-25) and 5px inset, outweighing Liner's own sheet", () => {
   const css = sheet("app.css");
   const panels = blocks(css, ".l-pop.lc-pop-panel");
-  assert.ok(css.includes("--lc-r-menu: 16px"), "the menu's corner has no token of its own");
-  assert.ok(panels.some((b) => value(b, "border-radius") === "var(--lc-r-menu)" && value(b, "padding") === "4px" && value(b, "gap") === "0"), "no .l-pop.lc-pop-panel block draws the menu corner with 4px round its touching rows");
+  assert.ok(css.includes("--lc-r-menu: 14px"), "the menu's corner has no token of its own");
+  assert.ok(panels.some((b) => value(b, "border-radius") === "var(--lc-r-menu)" && value(b, "padding") === "5px" && value(b, "gap") === "0"), "no .l-pop.lc-pop-panel block draws the menu corner with 5px round its touching rows");
   // blocks() only matches whole selectors, so scan every selector that mentions the panel for the old corners too.
   const stale = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1].includes("lc-pop-panel") && ["13px", "14px"].includes(value(m[2], "border-radius") ?? ""));
   assert.equal(stale.length, 0, "a block whose selector contains lc-pop-panel still draws 13 or 14px");
-  // A rule runs edge to edge, a label is grey, and a foot line sits under a rule.
-  assert.ok(blocks(css, ".lc-pop-panel > .lc-sep").some((b) => value(b, "margin") === "4px -4px"), "a menu's rule doesn't run edge to edge");
-  assert.ok(blocks(css, ".lc-pop-head").some((b) => value(b, "font-size") === "12px" && value(b, "min-height") === "26px" && value(b, "color") === "var(--l-ink-4)"), "a menu's label isn't 12px and 26 high (menus in named groups, 2026-12-12) in the fourth ink");
-  assert.ok(blocks(css, ".lc-pop-foot").some((b) => value(b, "border-top") === "0.5px solid var(--lc-line2)" && value(b, "color") === "var(--l-ink-3)"), "a menu's foot line isn't grey under a 0.5px rule edge to edge (line and dot)");
+  // A rule stands in from the edges as the rows' words do, a label is grey, and a foot line is grey with no rule of its own.
+  assert.ok(blocks(css, ".lc-sep").some((b) => value(b, "margin") === "6px 8px"), "a menu's rule doesn't stand 8 in");
+  assert.ok(blocks(css, ".lc-pop-head").some((b) => value(b, "font-size") === "13px" && value(b, "min-height") === "28px" && value(b, "color") === "var(--l-ink-4)"), "a menu's label isn't 13px and 28 high in the fourth ink");
+  assert.ok(blocks(css, ".lc-pop-foot").some((b) => value(b, "border-top") === undefined && value(b, "color") === "var(--l-ink-3)"), "a menu's foot line isn't grey, or draws a rule");
 });
 
-test("A menu's rows stand 2px apart in every list of rows", () => {
-  // The session's title menu (.lc-envp) is the exception the polish of 2026-12-04 ruled (SHELL-12): rows on a 28 pitch, touching.
-  const lists: [string, string][] = [
-    ["app.css", ".lc-who-scroll"], ["app.css", ".lc-rvm"], ["app.css", ".lc-qp-list"],
-    ["crew.css", ".lc-crp"], ["crew.css", ".lc-cr-files"], ["models.css", ".lc-pc-list"],
-  ];
-  for (const [file, selector] of lists) {
-    const bs = blocks(sheet(file), selector);
-    assert.equal(bs.length, 1, `${file} should hold one ${selector} block`);
-    assert.equal(value(bs[0], "gap") ?? value(bs[0], "row-gap"), "2px", `${selector} in ${file} does not stand its rows 2px apart`);
-  }
+test("A menu's rows touch in every list of rows, a long one's in the one scroller", () => {
+  // Rows 32 high with their words in the middle need no gap between them (every pop-up in one shape, 2026-12-25); the lists that stood theirs 2px apart
+  // are MenuScroll (ui.tsx) now, so none has a sheet of its own to drift.
+  const css = sheet("app.css");
+  assert.equal(value(blocks(css, ".l-pop.lc-pop-panel").find((b) => value(b, "gap")) ?? "", "gap"), "0", "a pop-up stands its rows apart");
+  for (const [file, selector] of [["app.css", ".lc-rvm"], ["app.css", ".lc-qp-list"], ["models.css", ".lc-pc-list"]] as const) assert.equal(blocks(sheet(file), selector).length, 0, `${selector} in ${file} draws a list of its own again`);
+  assert.match(readFileSync(new URL("../../ui/src/app/ui.tsx", import.meta.url), "utf8"), /export const MenuScroll = /);
+  // The agents' own lists in the panel are no menu, and keep their 2px.
+  for (const selector of [".lc-crp", ".lc-cr-files"]) assert.equal(value(blocks(sheet("crew.css"), selector)[0] ?? "", "gap"), "2px", `${selector} does not stand its rows 2px apart`);
 });
 
 test("Beside the thread the panel is a flush column of the paper: no card, no ring, no inset, one hairline at its left", () => {
@@ -300,8 +298,9 @@ test("Liner Design's chat tab keeps its box 8px in from the panel's edges, as th
   assert.equal(value(blocks(sheet("design/chat.css"), ".ldc-foot")[0], "padding"), "0 8px 8px", "the box in the Chat tab is not 8px in");
 });
 
-test("the add-ons-off banner keeps the grid's gap, not a margin on top of it", () => {
-  assert.equal(value(blocks(sheet("settings.css"), ".lc-st-banner")[0], "margin"), "0", "the banner adds 18px to the grid's 28px gap");
+test("that add-ons are off is said whole, first in the MCP servers' group, as a row and no banner of its own", () => {
+  const src = readFileSync(new URL("../../ui/src/app/settings/Addons.tsx", import.meta.url), "utf8");
+  assert.match(src, /<Section title="MCP servers" anchor="servers">\s*\{off && <FactRow title="Add-ons are off" note=\{<span className="lc-st-whole" data-tone="warn">/);
 });
 
 test("the composer's queued messages are head rows inside its card, and the cache line over it stands on the card's 4px edge", () => {
@@ -315,8 +314,8 @@ test("the composer's queued messages are head rows inside its card, and the cach
 test("Browser's servers, pages and the rest of the Mac are in the address's list, not rows on a start page", () => {
   const browser = readFileSync(new URL("../../ui/src/app/Browser.tsx", import.meta.url), "utf8");
   const list = browser.slice(browser.indexOf("function AddressList("));
-  // Other apps' ports wait behind one row since board 4 topic 5, and the foot says where this session's own come from.
-  for (const label of ["<PanelHead>This session</PanelHead>", "<PanelHead end={runningNote(servers)}>Dev servers</PanelHead>", "<PanelHead>Pages in this folder</PanelHead>", "<SubMenu title={`Other ports on ${os.here}`}", '<MenuFoot>{error ?? "Servers come from .claude/launch.json and what this session starts."}</MenuFoot>']) assert.ok(list.includes(label), `${label} is not in the address's list`);
+  // Other apps' ports wait behind one row since board 4 topic 5, and the first group's name says in its tooltip where this session's own come from.
+  for (const label of ['<PanelHead tip="Servers come from .claude/launch.json and what this session starts.">This session</PanelHead>', '<PanelHead end={runningNote(servers)} tip="From .claude/launch.json">', "<PanelHead>Pages in this folder</PanelHead>", '<SubMenu title="Other ports"', "{error && <MenuFoot>{error}</MenuFoot>}"]) assert.ok(list.includes(label), `${label} is not in the address's list`);
   assert.equal(blocks(sheet("surfaces.css"), ".lc-br-start-in .lc-br-ports").length, 0, "the start page still draws its own rows of servers");
   assert.ok(!/lc-br-ports|LaunchRows/.test(browser), "the start page or a servers button still lists what the address's list lists");
 });
@@ -547,11 +546,9 @@ test("Every action in an actions menu carries an icon, so no menu has some rows 
     // The session row's ··· and right-click menu (SessionMenu, board RowMenu): the snooze times and the groups are choices in the menus two of its rows open to the side; the rest act.
     { file: "Sidebar.tsx", from: "function SessionMenu(", to: "\n}\n", actions: ['"Open beside"', '"Unpin"', 'unreadRow(t).title', '"Settle"', '"Snooze until"', '"Group"', '"Wake it now"', '"New group"', '"Take it out of its group"', '"Rename"', '"Export as Markdown"', '"Stop it"', '"Archive"', '"Bring it back"'] },
     // Several rows picked: the groups are where they go, and taking them out is an action.
-    { file: "Sidebar.tsx", from: 'label="Move them to a group"', to: "</Pop>", actions: ['"Take them out of their group"'] },
+    { file: "Sidebar.tsx", from: 'label="Move them to a group"', to: "</Pop>", actions: ['"Out of their group"'] },
     // Liner Design's zoom menu, as the zoom buttons elsewhere draw it.
     { file: "design/DesignFace.tsx", from: "<Pop label={`Zoom,", to: "</Pop>", actions: ['"Zoom in"', '"Zoom out"', '"Zoom to fit"', '"Actual size"'] },
-    // The access menu: the levels are choices; what the session no longer asks about (moved there from Run it's arrow in the 2026-12-04 polish) is an action after them.
-    { file: "Composer.tsx", from: "function AccessMenu(", to: "\n}\n", actions: ["no longer asks about"] },
   ];
   for (const m of menus) {
     // A row that opens a menu to its side (SubMenu) is a row of the menu too.
@@ -564,84 +561,43 @@ test("Every action in an actions menu carries an icon, so no menu has some rows 
   }
 });
 
-test("The model picker is one card, the rail and the list side by side with the model picked in its foot, of one size whatever the tool", () => {
+test("The model picker is one card in the pop-up shape, the rail and the list side by side, of one size whatever it shows", () => {
   const css = sheet("models.css");
   const one = (selector: string) => {
     const bs = blocks(css, selector);
     assert.equal(bs.length, 1, `models.css should hold one ${selector} block`);
     return bs[0];
   };
-  // Board B: a 37px rail (flat in a menu; the floating card below is wider) with a hairline at its right, then the list; one fill and shadow, no gaps.
-  assert.equal(value(one(".lc-pk"), "grid-template-columns"), "37px minmax(0, 1fr)", "the rail isn't 37 wide beside the list");
-  assert.equal(value(one(".lc-pk"), "gap"), undefined, "the picker's parts stand apart");
-  assert.match(value(one(".lc-pk"), "--lc-pk-tall") ?? "", /^min\(var\(--lc-pk-h, 480px\)/, "the card isn't at most 480 high");
-  assert.equal(value(one(".lc-pk"), "align-items"), "start");
+  // Board ModelCards (2026-12-25): 236 by 400, 5 in, a rail of 32px buttons with a line at its right, one fill and one shadow.
   const card = one(".lc-pk[data-side]");
-  // Board SModelPick: the floating card is roomier than the flat picker in a menu, whose sizes are read below.
-  assert.equal(value(card, "width"), "356px", "the card isn't 356 wide");
-  assert.equal(value(card, "grid-template-columns"), "48px minmax(0, 1fr)", "the floating rail isn't 48 wide");
-  assert.equal(value(one(".lc-pk[data-side] .lc-pk-tool"), "height"), "34px");
-  assert.equal(value(one(".lc-pk[data-side] .lc-who-row.lc-pk-row"), "height"), "36px");
-  assert.equal(value(one(".lc-pk[data-side] .lc-pk-top"), "height"), "46px");
+  assert.equal(value(card, "width"), "var(--lc-pop-w)", "the card isn't as wide as every pop-up");
+  assert.match(value(card, "height") ?? "", /^min\(var\(--lc-pk-h, 400px\)/, "the card isn't 400 high");
+  assert.equal(value(card, "padding"), "5px");
   assert.equal(value(card, "border-radius"), "var(--lc-r-menu)");
   assert.equal(value(card, "background"), "var(--lc-float)");
   assert.equal(value(card, "box-shadow"), "var(--lc-float-shadow)");
-  // An inset 0.5px shadow since board 3 (CHAT-55), never a 0.5px border a newer Chromium draws a pixel wide.
-  assert.equal(value(one(".lc-pk[data-side] .lc-pk-rail"), "box-shadow"), "inset -0.5px 0 0 var(--lc-line2)", "no hairline parts the rail from the list");
-  assert.doesNotMatch(css, /\.lc-pk-(side|col|line|head|fz|card)\b/, "a part of the old three-card picker is left in the sheet");
-  // As tall as its rows, up to the card's height (the 2026-12-04 polish, CHAT-22: one model no longer sits in an empty
-  // 408px column), with nothing spilling out of it.
-  const mid = one(".lc-pk-mid");
-  assert.equal(value(mid, "height"), undefined, "the list keeps one height whatever it holds");
-  assert.equal(value(mid, "max-height"), "var(--lc-pk-tall)");
-  assert.equal(value(mid, "overflow"), "hidden");
-  // Only the middle scrolls: every other part keeps its height, and the scroller takes what is left.
-  assert.equal(value(one(".lc-pk-mid > *"), "flex"), "none", "Find, the pinned rows or the foot row give up height to the list");
-  const scroll = one(".lc-pk-scroll");
-  assert.equal(value(scroll, "flex"), "1 100000 auto", "the models don't take the list's room, or don't give way before the foot does");
-  assert.equal(value(scroll, "overflow"), "hidden auto", "the models don't scroll inside the card");
-  // The picker's rows are the app's lean menu rows (app.css .lc-row): the same height, inset, gap and corner, and the
-  // app's text size at 400. Read from the menu's own rule, so a picker that sizes its rows apart again fails here.
-  const app = sheet("app.css");
-  const menuRow = blocks(app, ".lc-row")[0];
-  assert.ok(menuRow, "the app's menu row is gone");
-  const row = one(".lc-pk .lc-who-row");
-  assert.equal(value(row, "min-height"), value(menuRow, "min-height"), "the picker's rows aren't a menu row's height");
-  assert.equal(value(row, "padding"), value(menuRow, "padding"), "the picker's rows aren't a menu row's inset");
-  assert.equal(value(row, "gap"), value(menuRow, "column-gap"), "the picker's rows aren't a menu row's gap");
-  assert.equal(value(one(".lc-pk"), "--lc-pk-r"), value(menuRow, "border-radius"), "the picker's row corner isn't a menu row's");
-  assert.equal(value(row, "font-size"), "var(--lc-text)", "the picker's rows aren't the app's text size");
-  assert.equal(value(row, "font-weight"), "400");
-  assert.equal(value(one(".lc-pk"), "font-size"), "var(--lc-text)");
-  assert.equal(value(one(".lc-who-row.lc-pk-row"), "height"), value(menuRow, "min-height"), "a model's row isn't a menu row's height");
-  assert.equal(value(one(".lc-pk .lc-mp-pick"), "min-height"), value(menuRow, "min-height"), "Find's results aren't menu rows");
-  const pickerSheet = css.slice(css.indexOf(".lc-pk {"), css.indexOf(".l-root .l-cmd"));
-  assert.doesNotMatch(pickerSheet, /font-size: 1[12]\.5px/, "the picker draws a text size of its own between the app's");
-  assert.equal(value(one(".lc-pk-scroll"), "gap"), undefined, "the models' rows have room between them");
-  assert.equal(value(one(".lc-pk-models"), "gap"), undefined, "the models' rows have room between them");
-  // A menu's label (app.css .lc-pop-head): 12px, 26 high since the lit sheets; the search line keeps its 32; the rail its 28px buttons.
-  const label = blocks(app, ".lc-pop-head")[0];
-  assert.equal(value(one(".lc-pk-lab"), "min-height"), value(label, "min-height"), "a label isn't a menu label's height");
-  assert.equal(value(one(".lc-pk-lab"), "font-size"), value(label, "font-size"), "a label isn't a menu label's size");
-  assert.equal(value(one(".lc-pk-top"), "height"), "32px", "Find is not the 32px search line");
-  assert.equal(value(one(".lc-pk .lc-pk-top"), "height"), undefined, "the picker sizes its search line apart again");
-  assert.equal(value(one(".lc-pk-rule"), "margin"), "4px -4px", "the hairline between makers isn't edge to edge with 4 above and below");
-  assert.equal(value(one(".lc-pk-rail"), "width"), "37px", "the rail is not 37 wide");
-  assert.equal(value(one(".lc-pk-tool"), "width"), "28px", "a tool's button is not 28 square");
-  assert.equal(value(one(".lc-pk-tool"), "height"), value(menuRow, "min-height"), "a tool's button is not a menu row's 28 high");
-  // The tool shown is on the second wash with its mark in ink, as a pressed icon button (the plate was the card's own fill).
+  assert.equal(value(one(".lc-pk"), "grid-template-columns"), "auto minmax(0, 1fr)");
+  assert.equal(value(one(".lc-pk"), "grid-template-rows"), "minmax(0, 1fr)", "a long list makes the card taller");
+  assert.equal(value(one(".lc-pk-tool"), "width"), "32px", "a tool's button is not 32 square");
+  assert.equal(value(one(".lc-pk-tool"), "height"), "32px");
   assert.equal(value(one('.lc-pk-tool[aria-pressed="true"]'), "background"), "var(--l-wash-2)", "the tool shown can't be told from the rest");
-  // The foot: a hairline over it, 4 in as a menu, its first line a menu row's height and its Effort line 28 (board 3 topic 4).
-  assert.equal(value(one(".lc-pk-det"), "box-shadow"), "inset 0 0.5px 0 var(--lc-line2)");
-  assert.equal(value(one(".lc-pk-det"), "padding"), "4px");
-  assert.equal(value(one(".lc-pk-sh"), "min-height"), value(menuRow, "min-height"));
-  assert.equal(value(one(".lc-pk-fl"), "min-height"), "28px");
+  // Only the middle scrolls: every other part keeps its height, and the scroller takes what is left.
+  assert.equal(value(one(".lc-pk-mid"), "overflow"), "hidden");
+  assert.equal(value(one(".lc-pk-mid > *"), "flex"), "none", "Find, the pinned rows or the last rows give up height to the list");
+  assert.equal(value(one(".lc-pk-scroll"), "overflow"), "hidden auto", "the models don't scroll inside the card");
+  // Its rows are the app's one menu row (app.css .lc-row), only closer to the edges: no height, size or corner of the picker's own.
+  const row = one(".lc-pk .lc-row");
+  assert.deepEqual(row.split(";").map((d) => d.split(":")[0].trim()).filter(Boolean), ["gap", "padding-inline"], "the picker sizes its rows apart again");
+  assert.equal(value(one(".lc-pk-find"), "height"), value(blocks(sheet("app.css"), ".lc-row")[0], "min-height"), "Find isn't a menu row's height");
+  const pickerSheet = css.slice(css.indexOf(".lc-pk {"), css.indexOf(".l-root .l-cmd"));
+  assert.doesNotMatch(pickerSheet, /font-size: 1[1-4]\.5px/, "the picker draws a text size of its own between the app's");
+  assert.equal(value(one(".lc-pk-scroll"), "gap"), undefined, "the models' rows have room between them");
 
   const models = readFileSync(new URL("../../ui/src/app/Models.tsx", import.meta.url), "utf8");
   const picker = models.slice(models.indexOf("export function ModelPicker("), models.indexOf("export type PickChoice"));
   assert.ok(picker.length > 500, "ModelPicker is gone");
-  // In the list, in this order: Find, the pinned rows, the models, a note, the foot about the pick, the foot row.
-  const order = ["{top}", 'className="lc-pk-pin"', 'className="lc-pk-scroll"', 'className="lc-pk-note"', 'className="lc-pk-det"', 'className="lc-pk-foot"'];
+  // In the list, in this order: the way back, Find with the sources' chip, the pinned rows, the models, a note, what goes with the pick, the last rows.
+  const order = ["{over && (", "<FindField", 'className="lc-pk-chip l-focus"', 'className="lc-pk-pin"', 'className="lc-pk-scroll"', 'className="lc-pk-note"', 'className="lc-pk-det"', 'className="lc-pk-foot"'];
   let at = picker.indexOf('className="lc-pk-mid"');
   assert.ok(at > 0, "the list is gone");
   for (const o of order) {
@@ -649,24 +605,18 @@ test("The model picker is one card, the rail and the list side by side with the 
     assert.ok(i > at, `${o} is not where the list's order puts it`);
     at = i;
   }
-  // The sources' chip sits in the Find row, never in what scrolls.
-  const top = picker.slice(picker.indexOf("const top ="), picker.indexOf("const pinned ="));
-  assert.match(top, /className="lc-pk-chip lc-pk-srcchip l-focus"/, "the sources' chip isn't in the Find row");
-  assert.match(top, /label=\{form \? "Find a model to lead" : tool \? `Find in \$\{tool\.label\}` : "Find a model"\}/, "Find doesn't name the rail's tool");
+  // The starred have a line under them, and no line parts one maker from the next.
+  assert.match(picker, /\{s\.kind === "starred" && sections\.length > 1 && <Sep \/>\}/, "a line stands between two makers, or none under the starred");
   assert.match(models, /className="lc-pk-rail" role="toolbar" aria-orientation="vertical" aria-label="Tools"/, "the rail isn't a vertical toolbar");
   assert.match(models, /className="lc-pk-slide l-focus"\s+role="slider"/, "the effort levels aren't one slider");
-  assert.doesNotMatch(picker, /onPointerOver|onPointerEnter|settle\(|overCard|data-low/, "the foot still follows the pointer");
+  assert.doesNotMatch(picker, /onPointerOver|onPointerEnter|settle\(|overCard|data-low/, "what stands under the list follows the pointer");
 
-  // The message box's who chip opens the one card, its list over the chip.
+  // The message box's who chip opens the one card.
   const composer = readFileSync(new URL("../../ui/src/app/Composer.tsx", import.meta.url), "utf8");
   const pop = composer.split("\n").find((l) => l.includes("<Pop label={`Who works on this, and how hard"));
   assert.ok(pop, "the who panel's Pop is gone");
-  // The chip stands straight after the + (board Main), so the picker hangs from its left edge, the rail before the chip.
-  assert.match(pop, /align=\{hang\} width=\{PICKER\.width\} out=\{pickerOut\(hang\)\} bare/, "the who chip doesn't open the picker at its width, its list over the chip, drawing its own card");
+  assert.match(pop, /align=\{hang\} bare /, "the who chip doesn't open the picker on its own edge, drawing its own card");
   assert.match(composer, /side="foot"/, "the who panel isn't the one card");
-  const picker_ = readFileSync(new URL("../../ui/src/app/picker.ts", import.meta.url), "utf8");
-  assert.match(picker_, /export const PICKER = \{ rail: 48, list: 308, width: 356, height: 480, least: 320 \} as const;/, "the picker's sizes moved");
-  assert.doesNotMatch(picker_, /PICKER_WIDE|PICKER_NARROW|pickerWide/, "the wide and narrow forms are left behind");
 });
 
 test("No effort level is invented in the app: a model's levels are what its tool reported for it, and nothing stands in when it reported none", () => {
@@ -706,22 +656,22 @@ test("No level word is saved or sent as a default from the app: a new session, a
   assert.match(model, /return keptLevel\(list, pairEffort, fallback, pairEffort !== undefined\);/, "a pair's lead's level isn't keptLevel");
 });
 
-test("A menu row is one line 28px high at the row corner, with a 14px icon in the muted icon grey, and no menu draws its icons in the accent", () => {
+test("A menu row is one line 32px high at the row corner, with a 16px icon in the muted icon grey, and no menu draws its icons in the accent", () => {
   const css = sheet("app.css");
   const row = blocks(css, ".lc-row");
   assert.equal(row.length, 1, "the menu row has more than one base rule");
-  assert.equal(value(row[0], "min-height"), "28px", "a menu row is not 28 high");
+  assert.equal(value(row[0], "min-height"), "32px", "a menu row is not 32 high");
   // The row corner token (8) since the 2026-12-04 polish (CHAT-32, CHAT-34), so the composer's menus and every other share one row.
   assert.equal(value(row[0], "border-radius"), "var(--lc-r-row)", "a menu row's corner is not the row corner");
-  assert.equal(value(row[0], "padding"), "0 8px", "a menu row's padding gives it a second line's height");
+  assert.equal(value(row[0], "padding"), "0 9px", "a menu row's padding gives it a second line's height");
   assert.equal(value(row[0], "align-items"), "center", "a menu row's icon and title don't sit on one line");
   assert.equal(value(row[0], "color"), "var(--l-ink)", "a menu row's words are not in ink");
   const tick = blocks(css, ".lc-row-tick");
   assert.equal(tick.length, 1);
   assert.equal(value(tick[0], "color"), "var(--lc-icon)", "a menu row's icon is not in the muted icon grey");
-  assert.ok(blocks(css, ".lc-row-tick > svg").some((b) => value(b, "width") === "14px" && value(b, "height") === "14px"), "a menu row's icon is not 14px");
+  assert.ok(blocks(css, ".lc-row-tick > svg").some((b) => value(b, "width") === "16px" && value(b, "height") === "16px"), "a menu row's icon is not 16px");
   assert.ok(blocks(css, ".lc-row-end").some((b) => value(b, "font-size") === "13px" && value(b, "color") === "var(--l-ink-4)"), "a row's end is not 13px in the fourth ink");
-  assert.ok(blocks(css, ".lc-row[data-bare]").some((b) => value(b, "grid-template-columns") === "minmax(0, 1fr) auto"), "a row with no icon keeps an empty icon column");
+  assert.equal(value(row[0], "display"), "flex", "a row with no icon keeps an empty icon column");
   const title = blocks(css, ".lc-row-t b");
   assert.ok(title.some((b) => value(b, "white-space") === "nowrap"), "a menu row's title wraps onto a second line");
   // No sheet puts a row's icon, tick or end back in the accent.
@@ -738,8 +688,9 @@ test("A menu row is one line 28px high at the row corner, with a 14px icon in th
   assert.match(rowSource, /\{shown && <small>\{note\}<\/small>\}/, "a kept note is not under the title");
   assert.match(rowSource, /title=\{tip\}/, "a note that goes is not the row's tooltip");
   // The picked one's tick is at the end, the icon stays; a › ends a row that opens a list or leads elsewhere.
+  assert.match(rowSource, /\{icon && <span className="lc-row-tick">\{icon\}<\/span>\}/, "a row with no icon draws an empty icon column");
   assert.match(rowSource, /\{tickEnd && <I\.check size=\{14\} className="lc-row-on" \/>\}/, "the picked row's tick isn't at its end");
-  assert.match(rowSource, /\{\(opens \|\| chevron\) && <I\.chevR size=\{14\} \/>\}/, "a row that opens a list has no 14px › at its end");
+  assert.match(rowSource, /\{\(opens \|\| chevron\) && <I\.chevR size=\{12\} \/>\}/, "a row that opens a list has no 12px › at its end");
   // A confirm about to act keeps its note: it says what the press will do.
   assert.match(ui.slice(ui.indexOf("export function ConfirmRow("), ui.indexOf("export const PanelHead")), /keepNote=\{asked\}/, "a confirm's second state hides what it will do");
 });
@@ -761,7 +712,7 @@ test("The session menu's rows go in the board's order, and its snooze times and 
   // Stop it is red, and only there while the session works (row-menu.ts stopShows, tested in row-menu.test.ts).
   assert.match(menu, /\{stopShows\(t\) && <Row title="Stop it"[^\n]*\bred\b[^\n]*rpc\("thread\.stop", \{ id: t\.id \}\)/, "Stop it is not the message box's red stop, shown while it works");
   // Group says the group it is in at its end.
-  assert.match(menu, /<SubMenu title="Group"[^\n]*value=\{groupValue\(t, groups\)\}/, "Group doesn't say which group it is in");
+  assert.match(menu, /<SubMenu title="Group"[^\n]*value=\{groupValue\(t, groups\) \?\? "None"\}/, "Group doesn't say which group it is in");
   // No list opens in the menu's place any more, so no way back row.
   assert.doesNotMatch(menu, /BackRow|setList/, "a list still opens in the menu's place");
   assert.match(side, /<SessionMenu\s+key=\{menu\.t\.id\}/, "the menu keeps one session's state for the next");
@@ -777,32 +728,20 @@ test("The session menu's rows go in the board's order, and its snooze times and 
   assert.doesNotMatch(row, /\.archive\(t\)/, "Archive is still beside the row, not in its menu");
 });
 
-test("Home's project chooser is a small card: the picker's plain find line, six rows before its list scrolls, and two foot rows pinned under a hairline", () => {
+test("Home's project chooser is a menu: Find over a list that scrolls inside, each project's folder in its colour, and Add a project and Manage projects under a rule", () => {
   const src = readFileSync(new URL("../../ui/src/app/Projects.tsx", import.meta.url), "utf8");
   const quick = src.slice(src.indexOf("export function ProjectQuickPick("), src.indexOf("export function ProjectChooser("));
-  // The find line is the model picker's: FindField in .lc-pk-top, no boxed field of its own.
-  assert.match(quick, /<div className="lc-pk-top">\s*<FindField value=\{query\} onChange=\{setQuery\} field=\{find\} label="Find a project" autoFocus \/>/, "the chooser's Find is not the picker's plain line");
-  assert.doesNotMatch(quick, /lc-qp-find|"Recent"/, "the chooser still draws a boxed field or a Recent label over a list of recents");
-  assert.match(src.slice(src.indexOf("export function ProjectChooser(")), /<div className="lc-pk-top lc-pc-find">/, "the full chooser's Find is a third look");
-  // The rows: the app's Row, the folder its folder is in at its end (path-hint.ts, polish SHELL-39), the tick on the one picked; the foot: two rows, Add a project opening in place.
-  assert.match(quick, /<Row key=\{p\.id\} rove keepIcon title=\{p\.name\} which=\{parentHint\(p\.name, tilde\(p\.path\)\)\} whichPath on=\{p\.id === value\}/);
-  assert.match(quick, /<div className="lc-qp-foot">\s*<Row rove title="Add a project" icon=\{<I\.plus size=\{16\} \/>\} opens="add" onPick=\{\(\) => go\("add"\)\} \/>\s*<Row rove title="Manage projects"/, "the foot isn't Add a project and Manage projects");
+  // Its parts are the menu's own (ui.tsx), so no size or gap is kept here a second time.
+  assert.match(quick, /<MenuFind label="Find a project" value=\{query\} onChange=\{setQuery\} onEnter=\{\(\) => shown\[0\] && onPick\(shown\[0\]\)\} \/>\s*<MenuScroll label="Your projects">/, "the chooser's Find or its list isn't the menu's");
+  assert.match(src.slice(src.indexOf("export function ProjectChooser(")), /<MenuFind label=\{tab === "here" \? "Find a project" : "Find a repository"\}/, "the full chooser's Find is a second look");
+  assert.doesNotMatch(quick, /"Recent"/, "a Recent label is back over a list of recents");
+  // A project's folder is named beside it only where another has its name, and in its tooltip always.
+  assert.match(quick, /<Row key=\{p\.id\} title=\{p\.name\} which=\{shared\.has\(p\.id\) \? parentHint\(p\.name, tilde\(p\.path\)\) \?\? tilde\(p\.path\) : undefined\} whichPath note=\{tilde\(p\.path\)\} on=\{p\.id === value\} icon=\{<ProjectRowMark id=\{p\.id\} name=\{p\.name\} \/>\}/);
+  assert.match(quick, /<Sep \/>\s*<SubMenu title="Add a project"[\s\S]*<\/SubMenu>\s*<Row title="Manage projects"/, "Add a project and Manage projects don't end the menu under a rule");
   assert.match(quick, /detail: "projects"/, "Manage projects doesn't open Settings › Projects");
-  assert.match(quick, /<BackRow name="Add a project" label="Back to your projects"/, "the ways to add a project don't open in place with a way back");
+  // The ways to add one open beside, so Escape and Left go back one step as in any menu.
   for (const way of ["title={`A folder on ${os.here}`}", 'title="From GitHub"', "title={`Find on ${os.here}`}"]) assert.ok(quick.includes(way), `${way} is missing from the ways to add a project`);
   assert.match(quick, /bridge\.pickFolder\(\)\.then\(add\)/, "a folder on this Mac no longer opens the folder dialog");
-  assert.match(quick, /if \(e\.key === "Escape" && view && !e\.defaultPrevented\) return void \(e\.preventDefault\(\), go\(view === "add" \? "" : "add"\)\)/, "Escape doesn't step back out of a list in place before closing");
-  assert.match(quick, /rove\(e, card\.current\)/, "Up and Down don't walk the rows and the foot");
-  // The card: never taller than its room, only the list scrolling, six rows in sight.
-  const css = sheet("app.css");
-  const card = blocks(css, ".lc-qp")[0];
-  assert.equal(value(card, "max-height"), "calc(var(--lc-pop-room, calc(100vh - 24px)) - 8px)", "the card runs past the room its Pop was given (the room less the panel's 4px above and below)");
-  const list = blocks(css, ".lc-qp-list")[0];
-  assert.equal(value(list, "max-height"), "calc(30px * 6 + 2px * 5)", "more than six rows show before the list scrolls");
-  assert.equal(value(list, "overflow"), "hidden auto");
-  assert.equal(value(list, "min-height"), "0", "the list can't give way to a short room");
-  assert.equal(value(blocks(css, ".lc-qp-foot")[0], "border-top"), "0.5px solid var(--l-line)", "no 0.5px hairline over the foot rows");
-  assert.match(readFileSync(new URL("../../ui/src/app/Home.tsx", import.meta.url), "utf8"), /label=\{`Project: \$\{project\.name\}\. Change it`\}\s*width=\{260\}/, "the chooser isn't 260 wide");
   assert.match(readFileSync(new URL("../../ui/src/app/ui.tsx", import.meta.url), "utf8"), /\.\.\.\(at\.max !== undefined \? \{ "--lc-pop-room"/, "a Pop's room isn't handed to what it holds");
 });
 

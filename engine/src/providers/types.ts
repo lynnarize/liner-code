@@ -210,6 +210,12 @@ export type OpenOptions = {
   cwd: string;
   model: string;
   effort: Effort;
+  /**
+    The tool's own faster way of running `model`, by the id its listing gave it (contracts' FastInfo): you turned Fast on in this
+    session. Unset is off, and only the lead's session of a thread is ever given one: a driver whose tool keeps a way it was once
+    given, or has one set in its own settings, takes it off then (codex-server.ts).
+  */
+  fast?: string;
   access: Access;
   soul: string;
   /** `resume` was last told other words than `soul`, or nobody knows which: a tool that keeps a conversation's first instructions (Codex) has to be told. */
@@ -337,7 +343,9 @@ export interface ProviderSession {
   /** A word for one agent it sent off, read at that agent's next step. False if it couldn't take it. */
   steerAgent?(taskId: string, text: string): boolean | Promise<boolean>;
   /** Settings changed between turns. Return false to be reopened instead. */
-  update?(o: Pick<OpenOptions, "model" | "effort" | "access">): Promise<boolean>;
+  update?(o: Pick<OpenOptions, "model" | "effort" | "access" | "fast">): Promise<boolean>;
+  /** You switched Fast off: the tool is told now, not at the next turn, so nothing it does before that is at it. The turn's own update() stands either way. */
+  fastOff?(): Promise<void>;
   /** Something update() took and couldn't apply yet: the runtime calls it again next turn, rather than counting it as done. */
   owes?(): boolean;
   /**
@@ -373,6 +381,11 @@ export interface ProviderSession {
     false where it can't tell: never closed for idleness.
   */
   settled?(): boolean | Promise<boolean>;
+  /**
+    Whether something it started runs in the background now, which its close would end: asked before a session goes on on another
+    computer (Runtime.cutBetween), where that couldn't follow. Unset counts as yes.
+  */
+  leftRunning?(): Promise<string[]>;
   /** Whether this session handles `/compact` natively rather than treating it as a plain chat message; a promise where it must ask its tool first (acp.ts). */
   canCompact?(signal?: AbortSignal): boolean | Promise<boolean>;
   /** Ends the tool's process and what it started, whatever is in flight; a promise where ending all of it takes a moment (acp.ts). */
@@ -396,6 +409,8 @@ export interface Provider {
     cut to fit it. Unset or null: it waits as long as Liner Code asks.
   */
   toolWait?(env: NodeJS.ProcessEnv): number | null;
+  /** Whether its sign-in may have changed since it was last looked at (detect), so what Fast costs on it may have too: asked before a turn that would run in Fast, which looks again first. */
+  signInMoved?(env: NodeJS.ProcessEnv): boolean;
   /**
     Whether a session of this tool opens ahead of a message (ProviderSession.warm does the work), asked before anything is opened:
     a tool that can't isn't opened, or closed, for nothing (Runtime.warm). Unset: it can't.

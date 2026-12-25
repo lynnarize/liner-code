@@ -128,7 +128,7 @@ test("The picker's card keeps its one size whatever it shows, and only a window 
   const card = blocks(css, ".lc-pk[data-side]");
   assert.equal(card.length, 1);
   assert.equal(value(card[0], "height"), "min(var(--lc-pk-h, 400px), calc(100vh - 24px), var(--lc-pop-room, 100vh))");
-  assert.equal(value(card[0], "width"), "var(--lc-pop-w)", "the card has a width of its own among the pop-ups");
+  assert.equal(value(card[0], "width"), "min(var(--lc-pick-w), calc(100vw - 20px))", "the card has another width than the picker's one");
   const picker = body(code("Models.tsx"), "export function ModelPicker(");
   // It asks for all of its height wherever it opens, so it slides rather than being fitted beside its chip.
   assert.match(picker, /data-least=\{side \? "all" : undefined\} style=\{\{ "--lc-pk-h": `\$\{side \? PICKER\.height : \(height \?\? PICKER\.height - 10\)\}px` \}/, "a caller or a state can size the card");
@@ -171,7 +171,7 @@ test("Effort is one row with the level it runs at at its end, whose levels they 
   assert.match(part, /const name = level \? levelName\(level\.label\) : "Its own default";/);
   assert.match(part, /<div className="lc-row" data-still title=\{\[does, tool && `The levels as \$\{tool\} lists them`\]\.filter\(Boolean\)\.join\("\. "\)\}>/, "nothing says whose levels they are, or what this one does");
   assert.match(part, /const does = levelSay\(level, shown\.extra \? ultra : undefined\);/, "the tooltip doesn't say what Ultracode does while it is on");
-  assert.match(part, /<span className="lc-row-end" data-own=\{!level \|\| undefined\}>/, "the tool's own default reads as a level picked");
+  assert.match(part, /<span className="lc-row-end" data-own=\{\(!level && !peeked\) \|\| undefined\}>/, "the tool's own default reads as a level picked");
   assert.match(code("Models.tsx"), /"Its default until you pick one"/);
 });
 
@@ -221,21 +221,23 @@ test("Effort is one slider of the model's own levels with no shared list of leve
   assert.doesNotMatch(slider, /\{at >= 0 && /, "the fill or the knob pops in and out instead of sliding");
   assert.equal(value(blocks(css, ".lc-pk-slide[data-empty] .lc-pk-slide-fill")[0] ?? "", "transform"), "translateX(-100%)", "an empty track still shows a fill");
   // The knob is the fill's child at its right end, so the two are one moving thing.
-  assert.doesNotMatch(slider, /--lc-pk-tint/, "the fill takes the model's maker's colour again, not the one accent");
+  // The owner, 2026-12-25: a colour for each model's maker, not muted. One known only in black takes the accent.
+  assert.match(slider, /paint \? \{ "--lc-pk-paint": paint \} : \{\}/, "the fill has no colour of its maker's");
   assert.doesNotMatch(models, /lc-pk-slide-dots|const DOTS|lc-pk-slide-ascii|const RAMP/, "an older fill is left behind");
   const fill = blocks(css, ".lc-pk-slide-fill")[0];
   // The knob's centre travels from 10 to the width less 10; the fill, as wide as the track, is moved so its end is 2px past the knob.
   assert.equal(value(fill, "transform"), "translateX(calc((var(--lc-pk-fill, 0) - 1) * (100% - var(--lc-pk-track, 20px))))", "the fill doesn't end as a half circle just outside the knob");
-  // Ink since the redesign (2026-12-22): the one red thing by the box is Send.
-  assert.equal(value(fill, "background"), "var(--l-ink)", "the fill isn't the solid ink");
+  assert.equal(value(fill, "background"), "var(--lc-pk-paint, var(--l-accent))", "the fill is muted again");
   const knob = blocks(css, ".lc-pk-slide-knob")[0];
   assert.equal(value(knob, "right"), "2px", "the knob isn't at the fill's end, 2 in");
   assert.equal(value(knob, "width"), "calc(var(--lc-pk-track, 20px) - 4px)");
   assert.equal(value(knob, "height"), "calc(var(--lc-pk-track, 20px) - 4px)");
   assert.equal(value(knob, "border-radius"), "50%", "the knob isn't round");
   assert.equal(value(fill, "border-radius"), "999px", "the fill isn't round");
-  // No marks on the track (the owner: no dots anywhere): the word over it names the level.
-  assert.equal(blocks(css, ".lc-pk-slide-stop::after").length, 0, "the track is dotted again");
+  // A dot at every level (the owner, 2026-12-25), where the knob's centre stands for it, and pointing at one names it in the row.
+  assert.match(slider, /\{levels\.map\(\(e, i\) => \(\s*<span key=\{e\.id\} className="lc-pk-slide-dot"/, "the levels have to be guessed again");
+  assert.equal(value(blocks(css, ".lc-pk-slide-dot")[0] ?? "", "left"), "calc(var(--lc-pk-track, 20px) / 2 - 2px + var(--lc-pk-at, 0) * (100% - var(--lc-pk-track, 20px)))", "a dot isn't where the knob stops");
+  assert.match(models, /\{peeked \? levelName\(peeked\.label\) : level \? name : "Default"\}/, "a dot pointed at isn't named");
 });
 
 test("The Effort track moves its fill and knob by transform alone, in one 320ms move and none while dragged, never animating a width, a left or a cut", () => {
@@ -455,14 +457,18 @@ test("The Effort knob is white in both looks and flat, with no shadow or bevel (
   assert.equal(value(knob, "box-shadow"), undefined, "the knob is bevelled again");
 });
 
-test("The card's marks are in ink wherever it opens, a tool not signed in quieter, its corner is every pop-up's, and what changes fades instead of jumping", () => {
+test("The card's marks are in their makers' colours wherever it opens, a tool not signed in quieter, its corner is every pop-up's, and what changes fades instead of jumping", () => {
   const css = sheet("models.css");
   assert.equal(value(blocks(css, ".lc-pk .lc-row-tick > .lc-mark")[0] ?? "", "color"), "var(--l-ink)");
   assert.equal(value(blocks(css, ".lc-pk-tool[data-off]")[0] ?? "", "color"), "var(--l-ink-4)", "a tool not signed in reads as the others");
-  assert.doesNotMatch(css.slice(css.indexOf(".lc-pk {"), css.indexOf(".l-root .l-cmd")), /--lc-tint/, "the card is in the makers' colours in one place and not in another");
+  for (const sel of [".lc-pk .lc-row:not([data-off]) .lc-row-tick > .lc-mark[data-brand]", ".lc-pk-tool:not([data-off]) > .lc-mark[data-brand]"]) assert.equal(value(blocks(css, sel)[0] ?? "", "fill"), "var(--lc-tint, currentColor)", `${sel} is muted again`);
   // The sidebar and the bots' chips still have them.
   assert.match(code("icons.tsx"), /"--lc-tint": typeof tint === "string" \? tint : `url\("#\$\{cut\}"\)`/, "a mark doesn't carry its colour, or Gemini's gradient");
   assert.match(read("brands.ts"), /claude: "#D97757"/);
+  // ChatGPT's logo is black and white now (the owner, 2026-12-25), and never grey: black in the light look, white in the dark, its track too.
+  for (const b of ["openai", "codex", "grok", "cursor", "ollama", "opencode", "opencodezen", "opencodego", "hermes"]) assert.match(read("brands.ts"), new RegExp(`\\n  ${b}: BLACK_WHITE,`), `${b} has a colour its maker doesn't use`);
+  assert.deepEqual([...sheet("app.css").matchAll(/--lc-bw: ([^;]+);/g)].map((m) => m[1]), ["oklch(0.12 0 0)", "oklch(0.995 0 0)"]);
+  assert.match(css, /\[data-theme="dark"\] \.lc-pk-slide\[data-bw\] :is\(\.lc-pk-slide-knob, \.lc-pk-slide-dot\[data-on\]\) \{\s*background: oklch\(0\.12 0 0\);/, "a white knob is lost on a white track in the dark");
   assert.equal(value(blocks(css, ".lc-pk[data-side]")[0] ?? "", "border-radius"), "var(--lc-r-menu)", "the card isn't in the pop-up shape");
   const picker = body(code("Models.tsx"), "export function ModelPicker(");
   assert.match(picker, /<div key=\{shownRow\?\.key \?\? ""\} className="lc-pk-fade">/, "what goes with the pick jumps to another model");

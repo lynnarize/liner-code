@@ -170,11 +170,13 @@ export const BRANDS: Record<Brand, { name: string; letters: string; paths: strin
   },
 };
 
+/** The colour of a logo that is black and white: whichever of the two stands out in the look the app is in (app.css). */
+export const BLACK_WHITE = "var(--lc-bw)";
 /**
   Each logo's own colour, where its maker draws it in one: the picker draws its marks in these, so a list of models reads
   by who made them at a glance, and its Effort pill fills in the colour of the model it is for. Gemini's is its gradient,
-  from its top left to its bottom right. A maker that draws its logo in black (OpenAI, xAI, Cursor, the OpenCode marks,
-  Ollama) has none, and keeps the current ink; the pill then takes the app's accent.
+  from its top left to its bottom right. A maker whose logo is black and white (OpenAI since ChatGPT's green went, xAI, Cursor,
+  Ollama, OpenCode, Hermes) has just that, never grey: black in the light look and white in the dark (app.css --lc-bw).
 */
 export const TINTS: Partial<Record<Brand, string | string[]>> = {
   claude: "#D97757",
@@ -189,4 +191,20 @@ export const TINTS: Partial<Record<Brand, string | string[]>> = {
   mimo: "#FF6900",
   nvidia: "#76B900",
   openrouter: "#6566F1",
+  openai: BLACK_WHITE,
+  codex: BLACK_WHITE,
+  grok: BLACK_WHITE,
+  cursor: BLACK_WHITE,
+  ollama: BLACK_WHITE,
+  kimi: "#1783FF",
+  antigravity: "#4285F4",
+  opencode: BLACK_WHITE,
+  opencodezen: BLACK_WHITE,
+  opencodego: BLACK_WHITE,
+  hermes: BLACK_WHITE,
+};
+/** A maker's colour as a CSS background, for a fill beside its logo (the Effort track): Gemini's runs along it. */
+export const paintOf = (brand: string): string | undefined => {
+  const tint = TINTS[brand as Brand];
+  return Array.isArray(tint) ? `linear-gradient(90deg, ${tint.join(", ")})` : tint;
 };

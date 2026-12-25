@@ -13,6 +13,7 @@ import type { EffortInfo, FastInfo, ProviderInfo, Settings as EngineSettings } f
 import { castOf, ENDPOINT_TOOL, familyOf, pairLevel, splitModel, VOUCHER } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { getState, rpc, useEngine } from "./engine";
+import { BLACK_WHITE, paintOf } from "./brands";
 import { I, ModelMark, type MarkKind } from "./icons";
 import { allModels, effortsFor, everyModel, isGoModel, makerName, markOf, modelLabel, pairReady, shortName, sourceMarkOf, toolMarkOf, type ModelChoice } from "./model";
 import { OTHER_TOOL } from "./once";
@@ -426,12 +427,15 @@ export function SwitchRow({ icon, title, note, on, tip, disabled, onFlip, ...res
   row's tooltip. A model whose tool lists no levels has none of this. `brief`: another switch follows, so Ultracode's line goes
   to its tooltip and the list keeps the room.
 */
-export function EffortPart({ list, fallback, value, held = true, label = "Effort", say = label, tool, pair, brief, onPick }: { list: EffortInfo[]; fallback?: string; value?: string; held?: boolean; label?: string; say?: string; tool?: string; pair?: boolean; brief?: boolean; onPick: (id: string) => void }) {
+export function EffortPart({ list, fallback, value, held = true, label = "Effort", say = label, tool, of, pair, brief, onPick }: { /** The model they are for: its maker's colour fills the track. */ of?: string; list: EffortInfo[]; fallback?: string; value?: string; held?: boolean; label?: string; say?: string; tool?: string; pair?: boolean; brief?: boolean; onPick: (id: string) => void }) {
   const track = effortTrack(list);
   const shown = effortShown(list, pair && value ? pairLevel(value) : value, fallback, held);
   const before = useLevelBefore(track, shown);
   const ultra = ultracodeOf(list);
   const level = track[shown.at];
+  // The level pointed at or dragged to: its name stands in the row meanwhile, so no dot has to be guessed.
+  const [peek, setPeek] = useState<number | null>(null);
+  const peeked = peek === null ? undefined : track[peek];
   const does = levelSay(level, shown.extra ? ultra : undefined);
   const name = level ? levelName(level.label) : "Its own default";
   return (
@@ -445,11 +449,11 @@ export function EffortPart({ list, fallback, value, held = true, label = "Effort
             <span className="lc-row-t">
               <b>{label}</b>
             </span>
-            <span className="lc-row-end" data-own={!level || undefined}>
-              <span className="lc-row-v">{level ? name : "Default"}</span>
+            <span className="lc-row-end" data-own={(!level && !peeked) || undefined}>
+              <span className="lc-row-v">{peeked ? levelName(peeked.label) : level ? name : "Default"}</span>
             </span>
           </div>
-          <EffortSlider levels={track} shown={shown} fallback={fallback} label={say} name={name} onPick={onPick} />
+          <EffortSlider levels={track} shown={shown} fallback={fallback} label={say} name={name} paint={of ? paintOf(markOf(of)) : undefined} onPeek={setPeek} onPick={onPick} />
         </>
       )}
       {ultra && <SwitchRow data-kind="ultracode" icon={<I.bolt size={16} />} title={levelName(ultra.label)} note={pair ? ultraOff : brief ? undefined : "May run workflows"} on={!pair && shown.extra === ultra.id} disabled={pair} tip={pair ? "The sidekick already works beside the lead. It comes back as it was when Fusion is off" : (EXTRA_SAID[ultra.id] ?? ultra.description)} onFlip={(on) => onPick(switchExtra(ultra.id, on, before.current.level))} />}
@@ -462,10 +466,11 @@ export function EffortPart({ list, fallback, value, held = true, label = "Effort
   one it runs at. A press by a stop picks that level (its own again, the tool's default); a drag moves through the
   stops and picks on release. One focus stop: Left and Right change the level, Home and End go to the ends, Delete goes
   back to the tool's default, and Up and Down are left to the card, which walks its parts with them (rove).
-  The fill is solid ink and runs on round the knob to end as a half circle just outside it; no marks on the track. The fill and the
-  knob are one element, always there, moved by transform alone (models.css), so the motion never jitters.
+  The fill is in the colour of the model's maker, else the app's accent, and runs on round the knob to end as a half circle just
+  outside it. A dot stands at every level (the owner, 2026-12-25: nobody should have to guess the steps), white on the fill and
+  grey past it, and pointing at one names it in the row above (`onPeek`). The fill and the knob are one element, always there, moved by transform alone (models.css), so the motion never jitters.
 */
-function EffortSlider({ levels, shown, fallback, label, name, onPick }: { levels: EffortInfo[]; shown: EffortShown; fallback?: string; label: string; name: string; onPick: (id: string) => void }) {
+function EffortSlider({ levels, shown, fallback, label, name, paint, onPeek, onPick }: { levels: EffortInfo[]; shown: EffortShown; fallback?: string; label: string; name: string; paint?: string; onPeek: (i: number | null) => void; onPick: (id: string) => void }) {
   const n = levels.length;
   // Where a press or drag is, drawn while the pointer is down (`moved` once it left the stop it began in); the pick waits for the release.
   const [drag, setDrag] = useState<{ at: number; moved: boolean } | null>(null);
@@ -501,12 +506,13 @@ function EffortSlider({ levels, shown, fallback, label, name, onPick }: { levels
       data-rove
       data-drag={drag?.moved || undefined}
       data-empty={at < 0 || undefined}
+      data-bw={paint === BLACK_WHITE || undefined}
       aria-label={label}
       aria-valuemin={0}
       aria-valuemax={n - 1}
       aria-valuenow={sliderNow(shown.at)}
       aria-valuetext={name}
-      style={{ "--lc-pk-fill": p } as CSSProperties}
+      style={{ "--lc-pk-fill": p, ...(paint ? { "--lc-pk-paint": paint } : {}) } as CSSProperties}
       onKeyDown={keys}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
@@ -516,9 +522,11 @@ function EffortSlider({ levels, shown, fallback, label, name, onPick }: { levels
         // A press moves the knob there with its slide; only a drag follows the pointer at once (data-drag).
         setDrag({ at: i, moved: false });
       }}
+      onPointerLeave={() => press.current || onPeek(null)}
       onPointerMove={(e) => {
-        if (!press.current) return;
         const i = stopOfEvent(e);
+        onPeek(i < 0 ? null : i);
+        if (!press.current) return;
         if (i !== press.current.from) press.current.moved = true;
         setDrag({ at: i, moved: press.current.moved });
       }}
@@ -526,6 +534,8 @@ function EffortSlider({ levels, shown, fallback, label, name, onPick }: { levels
         const s = press.current;
         press.current = null;
         setDrag(null);
+        // The row says the level held again, which a press on it may have made the tool's own.
+        onPeek(null);
         if (!s) return;
         // Pressed and let go in one stop: a press, which takes back the level chosen there. Dragged: the stop let go in.
         const id = releaseStop(levels, shown, s.from, stopOfEvent(e), s.moved);
@@ -533,7 +543,7 @@ function EffortSlider({ levels, shown, fallback, label, name, onPick }: { levels
         setSent({ to: pickedStop(levels, id, fallback), from: shown.at });
         onPick(id);
       }}
-      onPointerCancel={() => ((press.current = null), setDrag(null))}
+      onPointerCancel={() => ((press.current = null), setDrag(null), onPeek(null))}
     >
       {levels.map((e, i) => (
         <span key={e.id} className="lc-pk-slide-stop" aria-hidden data-end={i === n - 1 ? "end" : i === 0 ? "start" : undefined} data-half={(n > 1 && (i === 0 || i === n - 1)) || undefined} style={{ "--lc-pk-at": fillOf(i, n) } as CSSProperties} title={stopTitle(e, i, shown, fallback)} />
@@ -542,6 +552,10 @@ function EffortSlider({ levels, shown, fallback, label, name, onPick }: { levels
       <span className="lc-pk-slide-fill" aria-hidden>
         <span className="lc-pk-slide-knob" />
       </span>
+      {/* Over the fill, one at each level's place; the knob stands on the one it runs at, which has none. */}
+      {levels.map((e, i) => (
+        <span key={e.id} className="lc-pk-slide-dot" aria-hidden data-on={i < at || undefined} data-under={i === at || undefined} style={{ "--lc-pk-at": fillOf(i, n) } as CSSProperties} />
+      ))}
     </div>
   );
 }
@@ -583,7 +597,7 @@ function ModelUnder({ row, effort, fast, onSources, onSay }: { row: Offered<Mode
           </span>
         </div>
       )}
-      {effort && <EffortPart list={list} fallback={every.fallback} value={effort.of(m.ref)} held={effort.held?.(m.ref) ?? true} label={effort.label} say={effort.say} tool={toolLabel} pair={effort.pair} brief={Boolean(quick)} onPick={(id) => effort.pick(m.ref, id)} />}
+      {effort && <EffortPart list={list} fallback={every.fallback} value={effort.of(m.ref)} held={effort.held?.(m.ref) ?? true} label={effort.label} say={effort.say} tool={toolLabel} of={m.ref} pair={effort.pair} brief={Boolean(quick)} onPick={(id) => effort.pick(m.ref, id)} />}
       {quick && <SwitchRow data-kind="fast" icon={<I.fast size={16} />} title="Fast" note={fastLine(quick)} on={on} disabled={Boolean(fast!.held)} tip={fast!.held ?? fastTip(quick, toolLabel)} onFlip={(next) => (next && quick.cost === "extra" && !told?.includes(m.providerId) ? onSay() : fast!.flip(m.ref, next))} />}
     </>
   );
@@ -1148,7 +1162,7 @@ export function EffortPick({ modelRef, value, held = true, label = "Effort", onC
         <div className="lc-pk-only" onKeyDown={rove}>
           {/* Left open after a pick: the slider's Left and Right and the switch change it a step at a time. */}
           {/* The stored word, not `shown`: resolved, "" would come in as the tool's default and read as chosen. */}
-          <EffortPart list={list} fallback={fallback} value={value} held={held} say={label} tool={tool} onPick={onChange} />
+          <EffortPart list={list} fallback={fallback} value={value} held={held} say={label} tool={tool} of={modelRef} onPick={onChange} />
         </div>
       )}
     </Pop>

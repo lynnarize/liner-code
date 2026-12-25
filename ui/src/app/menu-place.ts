@@ -15,6 +15,11 @@ export const GAP = 4;
   more room. Only dialogs and the small labels that name a button are not pop-ups. app.css says the same number as --lc-pop-w.
 */
 export const POP_W = 236;
+/**
+  The model picker alone is wider (the owner, 2026-12-25: too tight at the others' width): its rail of tools takes a sixth of a
+  menu's width from the names. The same wherever a model is picked, in a pop-up or a side menu. app.css says it as --lc-pick-w.
+*/
+export const PICK_W = 320;
 
 export type Box = { left: number; top: number; right: number; bottom: number };
 export type MenuPlace = { top: number; left: number; side: "top" | "bottom"; max?: number };

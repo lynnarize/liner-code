@@ -170,14 +170,14 @@ test("Effort shows once, in the picker's foot: the model rows say no level", () 
   assert.doesNotMatch(models, /effortWordOf/);
 });
 
-test("The effort track is the solid slider at one size everywhere: 20 high, a flat 16 knob, and no marks on it", () => {
+test("The effort track is the solid slider at one size everywhere: 20 high, a flat 16 knob, and a dot at every level", () => {
   const css = sheet("models.css");
   assert.equal(one(css, ".lc-pk-slide", "height"), "var(--lc-pk-track, 20px)");
   assert.doesNotMatch(css, /--lc-pk-track:/, "a place gives the track a size of its own");
-  assert.equal(one(css, ".lc-pk-slide-fill", "background"), "var(--l-ink)", "the fill is no longer the solid slider's, in ink since the redesign");
+  assert.equal(one(css, ".lc-pk-slide-fill", "background"), "var(--lc-pk-paint, var(--l-accent))", "the fill is no longer the maker's colour");
   assert.equal(one(css, ".lc-pk-slide-knob", "width"), "calc(var(--lc-pk-track, 20px) - 4px)");
   assert.equal(one(css, ".lc-pk-slide-knob", "box-shadow"), undefined, "the knob still has a bevel");
-  assert.equal(blocks(css, ".lc-pk-slide-stop::after").length, 0, "a stop is marked with a dot again");
+  assert.equal(one(css, ".lc-pk-slide-dot", "width"), "4px", "a level has no dot");
 });
 
 test("Two small tokens: trail tags, the plan's size and a step's answer are the app's Tag, inline code wears the tag's corner in 400, and an ask's main answer is its card's main button", () => {

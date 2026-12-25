@@ -9,12 +9,13 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { clickHow, effortIn, knobAt, pickedStop, leaveCallerList, listShown, effortParts, effortShown, fastLine, fastSaid, fastTip, fillOf, footOf, howTip, howWord, keptLevel, LEVEL_SAID, levelName, mergeOffers, noLevels, olderInList, PICKER, pickCloses, pickSends, pressPicks, pressStop, releaseStop, settingLevel, sideFor, sliderNow, sourceChip, sourceWriter, startLevel, stopAt, stopKey, stopOf, switchExtra, toggleStars, toolList, sectionsOf } from "../../ui/src/app/picker.ts";
 import { lineupOf } from "../../contracts/src/lineup.ts";
-import { POP_W } from "../../ui/src/app/menu-place.ts";
+import { PICK_W, POP_W } from "../../ui/src/app/menu-place.ts";
 
-test("The picker is one card of one size, as wide as every pop-up and 400 high, with a 32px rail", () => {
+test("The picker is one card of one size, 320 wide where a menu is 236, and 400 high, with a 32px rail", () => {
   // Board ModelCards (2026-12-25), and the owner's word: the card's size is not dynamic, also when Fusion is on.
-  assert.deepEqual(PICKER, { width: 236, height: 400, rail: 32 });
-  assert.equal(PICKER.width, POP_W, "the model card has a width of its own among the pop-ups");
+  assert.deepEqual(PICKER, { width: 320, height: 400, rail: 32 });
+  assert.equal(PICKER.width, PICK_W, "the card and the panel that holds it are placed at different widths");
+  assert.ok(PICK_W > POP_W, "the model card is as tight as a menu again");
 });
 
 test("The list starts again at its top whenever what it shows changes, and keeps its place while Find is typed on", () => {

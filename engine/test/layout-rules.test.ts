@@ -568,9 +568,9 @@ test("The model picker is one card in the pop-up shape, the rail and the list si
     assert.equal(bs.length, 1, `models.css should hold one ${selector} block`);
     return bs[0];
   };
-  // Board ModelCards (2026-12-25): 236 by 400, 5 in, a rail of 32px buttons with a line at its right, one fill and one shadow.
+  // Board ModelCards (2026-12-25), widened to 320 by the owner the same day: 320 by 400, 5 in, a rail of 32px buttons with a line at its right, one fill and one shadow.
   const card = one(".lc-pk[data-side]");
-  assert.equal(value(card, "width"), "var(--lc-pop-w)", "the card isn't as wide as every pop-up");
+  assert.equal(value(card, "width"), "min(var(--lc-pick-w), calc(100vw - 20px))", "the card isn't as wide as the picker is");
   assert.match(value(card, "height") ?? "", /^min\(var\(--lc-pk-h, 400px\)/, "the card isn't 400 high");
   assert.equal(value(card, "padding"), "5px");
   assert.equal(value(card, "border-radius"), "var(--lc-r-menu)");

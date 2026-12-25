@@ -14,7 +14,7 @@ import { stopIgnored } from "./stop-guard";
 import { clockSaid, clockWords, runFor } from "./stop-clock";
 import { CONFIRM_LAPSE, confirmPress } from "./confirm";
 import { keepField, layerAt } from "./keep-field.ts";
-import { panelLeft, panelSide, placeMenu, POP_W, sideMenuLeft, sideMenuTop, TOP_ROW, type Box } from "./menu-place";
+import { panelLeft, panelSide, PICK_W, placeMenu, POP_W, sideMenuLeft, sideMenuTop, TOP_ROW, type Box } from "./menu-place";
 import { backFromSide, FIRST_FOCUS, inText, movesRows } from "./menu-keys";
 import { cardAfter, EXIT_SLACK, MOTION, originCss, originOf, rowsAfter, stageAfter, type CardStage, type Stage } from "./motion";
 import { RollingNumber } from "@liner/components/rolling-number/rolling-number";
@@ -121,7 +121,7 @@ const KEEP_MIN = 260;
   One that `keep`s its side stays there while it has a fair room, and fits itself to it. One
   `beside` its trigger opens to its left, level with it, while there's room there. One kept
   `within` an element (the sidebar's foot menu) starts inside that element's box, its padding
-  apart, sideways. Its width is every pop-up's (menu-place.ts POP_W), whatever it opens from.
+  apart, sideways. Its width is every pop-up's (widthOf), whatever it opens from.
   One beside on the right opens past that element's right edge instead (the sidebar's Carry on
   opens beside the sidebar, never over your sessions), its top a little above the trigger's so
   its title sits level with it; with no room there it opens under the trigger as any other.
@@ -152,7 +152,7 @@ function usePlace(open: boolean, anchor: RefObject<HTMLElement | null>, panel: R
       const lo = b && pad ? Math.max(EDGE, b.left + parseFloat(pad.paddingLeft)) : EDGE;
       const hi = b && pad ? Math.min(vw - EDGE, b.right - parseFloat(pad.paddingRight)) : vw - EDGE;
       // The one width, in a window too narrow for it the window's own; one kept within something narrower stands out past it.
-      const w = Math.min(POP_W, vw - EDGE * 2);
+      const w = Math.min(widthOf(p), vw - EDGE * 2);
       // Beside, to the right: past the right edge of what it's kept within (or the trigger's), while the window has room for it there.
       const from = Math.round((b ? b.right : r.right) + GAP + 2);
       const right = beside === "right" && w <= vw - EDGE - from;
@@ -229,6 +229,9 @@ function usePlace(open: boolean, anchor: RefObject<HTMLElement | null>, panel: R
   }, [open, out]);
   return at;
 }
+
+/** How wide a panel stands: as every pop-up does, or as the model picker does where it holds one. */
+const widthOf = (panel: HTMLElement) => (panel.querySelector(".lc-pk") ? PICK_W : POP_W);
 
 /** A press in the menu of a right-click in a field (ContextMenu `keep`): it is over whatever holds that field, and closes none of it. */
 const inKept = (n: Node | null) => n instanceof Element && Boolean(n.closest("[data-kept]"));
@@ -712,7 +715,7 @@ export function SubMenu({ title, icon, value, label, disabled, note, children }:
   const row = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<{ top: number; left: number; max?: number; side: "left" | "right"; origin: string } | null>(null);
+  const [pos, setPos] = useState<{ top: number; left: number; max?: number; side: "left" | "right"; w: number; origin: string } | null>(null);
   /*
     Whether it opens to the menu's left (no room at its right, as +'s More at the window's right edge): its row's chevron
     then points left, the way it goes. Read as the row is pointed at or reached by the keyboard, before it is pressed, and
@@ -756,7 +759,9 @@ export function SubMenu({ title, icon, value, label, disabled, note, children }:
       const rr = r.getBoundingClientRect();
       const vw = document.documentElement.clientWidth;
       const vh = window.innerHeight;
-      const w = Math.min(POP_W, vw - EDGE * 2);
+      const w = Math.min(widthOf(p), vw - EDGE * 2);
+      // Measured at the width it will have, as a pop-up under its trigger is (usePlace).
+      p.style.width = `${w}px`;
       const left = sideMenuLeft(m, w, vw, menu?.dataset.side === "left");
       // Its own height, not the room it was fitted to last time.
       const fitted = p.style.maxHeight;
@@ -771,8 +776,8 @@ export function SubMenu({ title, icon, value, label, disabled, note, children }:
       // It grows out of its row, from the edge it opened beside.
       const origin = originCss(originOf(side, { left: Math.round(left), top: Math.round(top), width: w, height: fit }, rr));
       if (!p.hasAttribute("data-ready")) standOff(p, side);
-      const to = { top: Math.round(top), left: Math.round(left), max: h > fit ? fit : undefined, side, origin } as const;
-      setPos((was) => (was && was.top === to.top && was.left === to.left && was.max === to.max && was.side === to.side ? was : to));
+      const to = { top: Math.round(top), left: Math.round(left), max: h > fit ? fit : undefined, side, w, origin } as const;
+      setPos((was) => (was && was.top === to.top && was.left === to.left && was.max === to.max && was.side === to.side && was.w === to.w ? was : to));
       setLeftward(side === "left");
     };
     place();
@@ -842,7 +847,7 @@ export function SubMenu({ title, icon, value, label, disabled, note, children }:
             role="menu"
             aria-label={label}
             onTransitionEnd={life.onEnd}
-            style={{ width: Math.min(POP_W, document.documentElement.clientWidth - EDGE * 2), top: pos?.top ?? -9999, left: pos?.left ?? -9999, maxHeight: pos?.max, right: "auto", bottom: "auto", translate: "none", transformOrigin: pos?.origin }}
+            style={{ width: pos?.w ?? Math.min(POP_W, document.documentElement.clientWidth - EDGE * 2), top: pos?.top ?? -9999, left: pos?.left ?? -9999, maxHeight: pos?.max, right: "auto", bottom: "auto", translate: "none", transformOrigin: pos?.origin }}
             onKeyDown={(e) => {
               // Its own Escape and ←: back to its row, the menu it came from still open. A text field in it keeps ← for its caret.
               const typing = inText(e.target as HTMLElement);

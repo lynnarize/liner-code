@@ -211,7 +211,7 @@
 }
 
 /*
-  The model picker (Models.tsx ModelPicker; its one size in picker.ts PICKER): a card 236 wide and 400 high in the pop-up shape, the
+  The model picker (Models.tsx ModelPicker; its one size in picker.ts PICKER): a card 320 wide and 400 high in the pop-up shape, the
   same in every state, so nothing in it grows, shrinks or moves as a tool, a list or Fusion comes and goes. A rail of 32px
   buttons with a line at its right, your agents and Add a tool at its foot; then Find, the models (the only part that scrolls), what goes with
   the model picked, and Older versions and Fusion last. Its rows are the menus' own (app.css .lc-row), a little closer to their
@@ -233,7 +233,7 @@
 /* The card. Only a window with less room than it needs makes it lower, never what it shows (--lc-pop-room, ui.tsx Pop). */
 .lc-pk[data-side] {
   --lc-stroke: var(--lc-menu-stroke);
-  width: var(--lc-pop-w);
+  width: min(var(--lc-pick-w), calc(100vw - 20px));
   height: min(var(--lc-pk-h, 400px), calc(100vh - 24px), var(--lc-pop-room, 100vh));
   padding: 5px;
   border-radius: var(--lc-r-menu);
@@ -426,9 +426,14 @@
 .lc-pk-lab[data-head] {
   height: 32px;
 }
-/* The marks stand in ink: the card is the same wherever it opens, and a list of many makers is quiet. */
+/* The marks are in their makers' colours (the owner, 2026-12-25: not muted); one known only in black stands in full ink. */
 .lc-pk .lc-row-tick > .lc-mark {
   color: var(--l-ink);
+}
+.lc-pk .lc-row:not([data-off]) .lc-row-tick > .lc-mark[data-brand],
+.lc-pk-tool:not([data-off]) > .lc-mark[data-brand] {
+  color: var(--l-ink);
+  fill: var(--lc-tint, currentColor);
 }
 /* A value at a row's end gives way to the name, down to a few letters; what it cut is in its tooltip (ui.tsx saidWhole). */
 .lc-pk .lc-row-end {
@@ -564,8 +569,8 @@
 }
 /*
   Effort's track: 20 high, a stop a level of the model's own, the lowest at its start and the highest at its end (Ultracode is a
-  switch under it). The round white knob stands on the level it runs at; the fill is solid ink, and it runs 2px past the knob's far
-  side, so its round end is a half circle just outside the knob. No marks on the track: the word over it names the level.
+  switch under it). The round white knob stands on the level it runs at; the fill is in the maker's colour (--lc-pk-paint), and it
+  runs 2px past the knob's far side, so its round end is a half circle just outside the knob. A 4px dot marks every level.
   The fill is as wide as the track and the knob is its child at its right end, so the two move as one by transform alone:
   for a level at share f of the travel the fill is moved left by (1 - f) of the travel (the track less 20), and the track
   clips what goes off its start. Nothing is resized or cut while it moves, so it can't jitter. With no level picked the
@@ -590,7 +595,7 @@
   inset: 0;
   display: block;
   border-radius: 999px;
-  background: var(--l-ink);
+  background: var(--lc-pk-paint, var(--l-accent));
   pointer-events: none;
   transform: translateX(calc((var(--lc-pk-fill, 0) - 1) * (100% - var(--lc-pk-track, 20px))));
   transition: transform 320ms var(--l-ease-out);
@@ -621,12 +626,33 @@
   background: oklch(0.995 0 0);
   pointer-events: none;
 }
-/* In the dark look the ink is light, so the knob is the sheet's dark: it always stands out of the fill. */
-[data-theme="dark"] .lc-pk-slide-knob {
-  background: var(--lc-paper);
+/* A level's dot, at the place the knob's centre has for it: it never moves, only takes the other colour as the fill passes. */
+.lc-pk-slide-dot {
+  position: absolute;
+  top: calc(50% - 2px);
+  left: calc(var(--lc-pk-track, 20px) / 2 - 2px + var(--lc-pk-at, 0) * (100% - var(--lc-pk-track, 20px)));
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--l-ink-3);
+  pointer-events: none;
+  transition: background-color 200ms var(--l-ease-out);
+}
+.lc-pk-slide-dot[data-on] {
+  background: oklch(0.995 0 0 / 0.85);
+}
+/* A black and white maker's track fills white in the dark, so what stands on it is black there. */
+[data-theme="dark"] .lc-pk-slide[data-bw] :is(.lc-pk-slide-knob, .lc-pk-slide-dot[data-on]) {
+  background: oklch(0.12 0 0);
+}
+.lc-pk-slide-dot[data-under] {
+  background: transparent;
 }
 @media (prefers-reduced-motion: reduce) {
   .lc-pk-slide-fill {
+    transition: none;
+  }
+  .lc-pk-slide-dot {
     transition: none;
   }
 }

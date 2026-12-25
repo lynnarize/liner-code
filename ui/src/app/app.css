@@ -50,10 +50,14 @@
   --lc-r-menu: 14px;
   --lc-r-menu-row: 8px;
   --lc-pop-w: 236px;
+  /* The model picker's, the one pop-up wider than the rest (menu-place.ts PICK_W). */
+  --lc-pick-w: 320px;
   /* What is empty on a pop-up's own fill (a switch that is off, a bar's rest): a step off that fill in either look, where the page's grey would vanish on it in the dark. */
   --lc-pop-well: color-mix(in oklab, var(--l-ink) 14%, var(--lc-float));
   /* The track of a switch that is off, on a card and in a menu alike. */
   --lc-sw-off: var(--lc-pop-well);
+  /* A logo that is black and white (brands.ts BLACK_WHITE), and the Effort track of its models: black here, white in the dark. */
+  --lc-bw: oklch(0.12 0 0);
   --lc-r-box: 20px;
   /* The one-line message box, half its 52: a full round end, 10 round the + and Send inside it. */
   --lc-r-line: 26px;
@@ -275,6 +279,7 @@ html[data-action="ink"] {
   --lc-act: oklch(0.66 0.205 31);
   /* In the dark a track a step off its card was a white knob alone: 3:1 or more on a card and in a menu, on every canvas (canvas-colours.test.ts). */
   --lc-sw-off: color-mix(in oklab, var(--l-ink) 52%, var(--lc-float));
+  --lc-bw: oklch(0.995 0 0);
   /* Each step is a share of the ink over the sheet, so a theme of your own has the same ladder: a card, a field and the
      message box 6, your bubble 10.5, what floats 11, a picked thing 12 and a control in a menu 16. */
   --lc-well: color-mix(in oklab, var(--l-ink) 6%, var(--lc-paper));

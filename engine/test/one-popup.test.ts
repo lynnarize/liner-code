@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { typedRow } from "../../ui/src/app/menu-keys.ts";
-import { POP_W, sideMenuTop, TOP_ROW } from "../../ui/src/app/menu-place.ts";
+import { PICK_W, POP_W, sideMenuTop, TOP_ROW } from "../../ui/src/app/menu-place.ts";
 import { placeOf, wordsGroups, wordsPlace, type WordsAsk } from "../../ui/src/app/words-menu.ts";
 
 const root = new URL("../../ui/src/", import.meta.url);
@@ -44,14 +44,18 @@ const has = (tag: string, attr: string) => {
 /** Settings' pages that still hand their pop-ups the width they had. It does nothing: each goes from here as its page is next worked on, and none is added. */
 const STILL_SAY = ["Archive"].map((f) => `app/settings/${f}.tsx`);
 
-test("No pop-up has a width of its own: a menu, a side menu and a right-click's are all POP_W, and no caller asks for another", () => {
+test("No pop-up has a width of its own but the model picker: a menu, a side menu and a right-click's are all POP_W, and no caller asks for another", () => {
   assert.equal(POP_W, 236);
   assert.match(read("app/app.css"), new RegExp(`--lc-pop-w: ${POP_W}px;`), "the sheets' width and the script's have come apart");
   const ui = read("app/ui.tsx");
   // The three panels, and nothing else in the file that sets how wide one is.
   const panels = tags(ui, "div").filter((t) => /lc-pop-panel/.test(t));
   assert.equal(panels.length, 3, "a fourth kind of pop-up is drawn in ui.tsx: hold its width here too");
-  for (const p of panels) assert.match(p, /style=\{\{ width: (at\.w \?\? POP_W|Math\.min\(POP_W, )/, `a panel is not as wide as every other: ${p.slice(0, 160)}`);
+  for (const p of panels) assert.match(p, /style=\{\{ width: (at\.w \?\? POP_W|(?:pos\?\.w \?\? )?Math\.min\(POP_W, )/, `a panel is not as wide as every other: ${p.slice(0, 160)}`);
+  // The one exception, by the owner's word: whatever holds the picker is as wide as it, under its trigger and beside a menu alike.
+  assert.match(read("app/app.css"), new RegExp(`--lc-pick-w: ${PICK_W}px;`), "the picker's width and the script's have come apart");
+  assert.match(ui, /const widthOf = \(panel: HTMLElement\) => \(panel\.querySelector\("\.lc-pk"\) \? PICK_W : POP_W\);/);
+  assert.equal(ui.split("Math.min(widthOf(p), vw - EDGE * 2)").length - 1, 2, "a panel that may hold the picker is placed at a menu's width");
   const asks: string[] = [];
   for (const f of files(".tsx")) for (const name of ["Pop", "ContextMenu", "SubMenu"]) for (const t of tags(read(f), name)) if (has(t, "(width|least|minWidth)") && !STILL_SAY.includes(f)) asks.push(`${f}: ${t.slice(0, 90)}`);
   assert.deepEqual(asks, [], "a pop-up asks for a width of its own: give it a better layout instead");
@@ -74,8 +78,8 @@ test("No sheet makes a pop-up wider or narrower, and what floats in the same sha
     const all = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1].split(",").some((s) => s.trim() === selector));
     return all.map((m) => /(?:^|[;\s])width:\s*([^;]+);/.exec(m[2])?.[1].trim()).find(Boolean);
   };
-  // The list over the message box, the model's card, and putting the running app on Design's canvas.
-  for (const [file, sel] of [["app/app.css", ".lc-mention"], ["app/models.css", ".lc-pk[data-side]"], ["app/design/build.css", ".l-pop.ld-lpick-float"]] as const) assert.equal(width(file, sel), "var(--lc-pop-w)", `${sel} has a width of its own`);
+  // The list over the message box, and putting the running app on Design's canvas.
+  for (const [file, sel] of [["app/app.css", ".lc-mention"], ["app/design/build.css", ".l-pop.ld-lpick-float"]] as const) assert.equal(width(file, sel), "var(--lc-pop-w)", `${sel} has a width of its own`);
   // A confirm and a notice are cards of the same width.
   assert.match(read("app/system.tsx"), /width=\{POP_W\}/, "a small confirm has a width of its own");
 });

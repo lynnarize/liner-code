@@ -8,11 +8,11 @@ import { lineupOf, nearestEffort } from "../../../contracts/src/index.ts";
 import { LANG } from "./lang.ts";
 
 /**
-  The picker as one card, in px (board ModelCards): every pop-up's width, one height whatever it shows, so nothing in it ever moves under the
+  The picker as one card, in px (board ModelCards): one width, wider than the menus (menu-place.ts PICK_W), and one height whatever it shows, so nothing in it ever moves under the
   pointer as a tool, a list or Fusion comes and goes: only its list scrolls. The rail of tools stands at its left. In a dialog or
   a menu's side the same parts fill the place instead.
 */
-export const PICKER = { width: 236, height: 400, rail: 32 } as const;
+export const PICKER = { width: 320, height: 400, rail: 32 } as const;
 /**
   The Settings place the rail's Add a tool opens (an `lc:open-settings` name, settings/places.ts MOVED): Agent tools, at its
   Add more group, where a model from an API key, another account or another agent is added.

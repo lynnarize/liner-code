@@ -429,14 +429,14 @@ export function ModelMark({ kind, size = 12 }: { kind: MarkKind; size?: number }
   if (kind === "other") return <I.cube size={size} className="lc-mark" />;
   const { letters } = BRANDS[kind];
   return (
-    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden className="lc-mark" data-brand={kind}>
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden className="lc-mark" data-brand={kind} fill="currentColor" style={typeof tint === "string" ? ({ "--lc-tint": tint } as CSSProperties) : undefined}>
       <mask id={cut}>
         <rect width="16" height="16" rx="4.5" fill="#fff" />
         <text x="8" y="8.6" textAnchor="middle" dominantBaseline="middle" fill="#000" fontFamily="var(--l-font-display, system-ui)" fontWeight="700" fontSize={letters.length > 1 ? 7.6 : 9.6} letterSpacing={letters.length > 1 ? -0.4 : 0}>
           {letters}
         </text>
       </mask>
-      <rect width="16" height="16" rx="4.5" fill="currentColor" mask={`url("#${cut}")`} />
+      <rect width="16" height="16" rx="4.5" mask={`url("#${cut}")`} />
     </svg>
   );
 }

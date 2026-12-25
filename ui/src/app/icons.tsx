@@ -11,7 +11,7 @@
   status marks (`dot`, `ring`, `now`, StateMark, StepMark) whose size is matched to a column of steps, the level's
   bars, which are a meter, and the logos of models, tools and code hosts.
   The mark is the line comment, two slanted strokes, the first in ink and the second in the accent, as the app icon,
-  the website and its favicon have it (docs/brand/line-comment).
+  the website and its favicon have it.
 */
 import { useId, type CSSProperties, type ReactNode } from "react";
 import {

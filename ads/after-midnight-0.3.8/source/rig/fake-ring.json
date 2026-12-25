@@ -1,5 +1,0 @@
-{"limits":[
- {"provider":"claude","label":"Claude Code","plan":"Max","windows":[{"label":"5-hour window","usedPercent":62,"kind":"session","minutes":300,"resetIn":104},{"label":"Weekly","usedPercent":38,"kind":"weekly","minutes":10080,"resetIn":4210}]},
- {"provider":"codex","label":"Codex","plan":"Plus","windows":[{"label":"5-hour window","usedPercent":21,"kind":"session","minutes":300,"resetIn":236},{"label":"Weekly","usedPercent":54,"kind":"weekly","minutes":10080,"resetIn":6950}]},
- {"provider":"opencode","label":"OpenCode","plan":"Go","models":"opencode-go","windows":[{"label":"Monthly","usedPercent":47,"kind":"monthly","resetIn":26500}]}
-],"spend":{"today":3.2,"month":41.75}}

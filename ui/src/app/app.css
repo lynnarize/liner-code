@@ -2567,7 +2567,8 @@ svg.lc-mark {
 /* The one header title (board 2 topic 3): 13 at 500 in the ink on every page and in every face, as PageHead's (system.css .lc-phead-t). */
 .lc-title {
   flex: 0 1 auto;
-  min-width: 72px;
+  /* Room for a few letters where the row is tight, and no more: a short name has the project's right after it. */
+  min-width: 5ch;
   overflow: hidden;
   margin: 0;
   font-size: var(--lc-t-ui);

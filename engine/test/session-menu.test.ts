@@ -150,3 +150,10 @@ test("Everything as Markdown comes back as text with the Vault's values out of i
     process.env.HOME = was;
   }
 });
+
+test("A short title has the project's name right after it: the title keeps no width that its words don't fill", () => {
+  const css = readFileSync(new URL("../../ui/src/app/app.css", import.meta.url), "utf8");
+  const rule = css.slice(css.indexOf("\n.lc-title {"), css.indexOf("}", css.indexOf("\n.lc-title {")));
+  assert.match(rule, /\n  min-width: 5ch;/);
+  assert.doesNotMatch(rule, /min-width: \d+px/);
+});

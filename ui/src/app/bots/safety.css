@@ -501,7 +501,16 @@
 .lc-sf-way:has(:focus-visible) {
   outline: 2px solid var(--l-accent);
   outline-offset: -3px;
-  border-radius: var(--lc-r-card);
+  border-radius: var(--lc-r-row);
+}
+/* At an end of the box the ring goes round with the box's own corners. */
+.lc-sf-ways > .lc-sf-way:first-child:has(:focus-visible) {
+  border-top-left-radius: var(--lc-r-box);
+  border-top-right-radius: var(--lc-r-box);
+}
+.lc-sf-ways > .lc-sf-way:last-child:has(:focus-visible) {
+  border-bottom-left-radius: var(--lc-r-box);
+  border-bottom-right-radius: var(--lc-r-box);
 }
 .lc-sf-way > .lc-wr-ic {
   display: grid;

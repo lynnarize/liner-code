@@ -1121,8 +1121,16 @@ html .lc-app:not([data-sidebar]) :is(.lc-top:not(.lc-beside + .lc-beside .lc-top
 /*
   No ring while the last input was the pointer (bridge.ts ringsForKeys): the browser rings what was clicked last as soon as
   any key goes down, a bare Shift included, and Tab or an arrow is what asks for one. A field you type in keeps its own.
+  Everything else, not only what has a ring of ours: the browser's own is in the system's accent colour, with corners of
+  its own. The second selector is for what draws the ring round a radio button or a tab it holds, the third for one round a picker of a colour or a file.
 */
-:root[data-pointer] :is(.l-focus, .lc-btn):focus-visible:not(input, textarea, select, [contenteditable]) {
+:root[data-pointer] :focus-visible:not(input:not([type="radio"], [type="checkbox"], [type="range"], [type="color"], [type="file"]), textarea, select, [contenteditable]),
+:root[data-pointer] :is(.lc-sf-way, .lc-ibx-tile, .lc-nb-shape, .lc-nb-tint, .lc-wb-face, .lc-ptab):has(:focus-visible),
+:root[data-pointer] .l-focus-within:has(:is([type="color"], [type="file"]):focus-visible) {
+  outline: none;
+}
+/* A pop-up is no button: it has the keyboard itself after a press on its words, and gets no ring whichever key comes next. */
+:is(dialog, [role="dialog"], [role="alertdialog"]):focus-visible {
   outline: none;
 }
 .lc-btn:disabled {

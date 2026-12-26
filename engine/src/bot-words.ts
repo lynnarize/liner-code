@@ -11,7 +11,7 @@ import { GROUP_HOPS_MAX, languageOf } from "../../contracts/src/index.ts";
 import { factsWords } from "./bot-done.ts";
 import { ANSWERS_NAME } from "./telegram/knowledge.ts";
 import { nestedWords } from "./plain-words.ts";
-import { givenBlocks, proposeLine, recallLine, rememberLine, suggestLine, talkLine, toldBlocks, type KitGiven, type KitTold } from "./bot-kit-words.ts";
+import { givenBlocks, proposeLine, recallLine, rememberLine, rolesLine, suggestLine, talkLine, toldBlocks, type KitGiven, type KitTold } from "./bot-kit-words.ts";
 
 type ResultItem = Extract<Item, { kind: "result" }>;
 
@@ -376,7 +376,7 @@ function mainBlock(bot: Partial<Pick<Bot, "unnamed" | "suggests">>, n: (tool: st
     "The first they turn to, for anything. Work in a project goes to a session, and a job that keeps coming back can have a bot of its own.",
     [
       bot.unnamed ? `- You have no name of your own yet. When the person says what to call you, take that name with ${n("bot_name")}, greet them by saying it back, and in the same message tell them three things in short lines: you carry on while they're away as long as this computer is on, you work in their projects and tell them when something is done, and for bigger jobs ${bot.suggests === false ? "they can make you teammates" : "you suggest teammates"}. Say too that nothing goes live before they say so. Then ask which projects you may look at, show ${n("bot_projects")}, and end your turn.` : "",
-      bot.suggests === false ? "" : `- ${n("bot_propose")} suggests other bots, as a card. You can't make one: only the person's Make does. Suggest one when they ask for a team, or when a job comes back again and again, never more than they need.`,
+      bot.suggests === false ? "" : `- ${n("bot_propose")} suggests other bots, as a card. You can't make one: only the person's Make does. Suggest one when they ask for a team, or when a job comes back again and again, never more than they need. ${rolesLine}`,
       `- ${n("bot_projects")} shows their projects as a card, where they tick the ones you may work in.`,
     ]
       .filter(Boolean)

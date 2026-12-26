@@ -7,8 +7,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Bot, BotTask, Item, ProviderInfo } from "../../contracts/src/index.ts";
-import { checkBotDefaults, mainBot, neverSpoke, pickWords, strongerThan, strongPick, usualPick } from "../../contracts/src/index.ts";
+import type { Bot, BotSkill, BotTask, Item, ProviderInfo } from "../../contracts/src/index.ts";
+import { BOT_JOB_MAX, BOT_ROLES, checkBotDefaults, mainBot, neverSpoke, pickWords, roleOf, roleSkills, strongerThan, strongPick, usualPick } from "../../contracts/src/index.ts";
 import { AgentTools } from "../src/agent-tools.ts";
 import { BOT_ENV } from "../src/liner-tools.ts";
 import { chatSoul, helloPrompt, mainHelloPrompt } from "../src/bot-words.ts";
@@ -372,6 +372,51 @@ test("The main bot can only suggest a bot: Make makes what the card shows, all o
     assert.match(e.bots.main.noteFor(main.threadId)!, /pressed Make\. They deleted Pilot, Keel since\. They left out Quill\.\)$/);
     put({ madeNames: undefined });
     assert.match(e.bots.main.noteFor(main.threadId)!, /pressed Make\. They deleted one of the bots, one of the bots since\.\)$/, "a card from before the names were kept doesn't guess");
+  } finally {
+    f.restore();
+  }
+});
+
+test("A bot the main bot suggests for customers on Telegram is made from the ready-made role, with its job, skills, routine and the card that connects Telegram", async () => {
+  const { f, e } = await rig();
+  try {
+    const main = await e.call<Bot>("bots.create", { main: true, name: "Nova", face: GHOST, agent: SONNET.agent });
+    await idle(e, main);
+    const role = roleOf("telegram-support")!;
+    // Written from nothing, as a small model does it: it is told of the role, and no card shows.
+    for (const bot of [{ name: "Telegram Support", job: "Looks after the inbox." }, { name: "Rina", job: "Answers my customers' messages on Telegram." }]) assert.match((await tool(e, main, "bot_propose", { bots: [bot] })).text, /with role "telegram-support"/, bot.name);
+    assert.match((await tool(e, main, "bot_propose", { bots: [{ name: "Rina", role: "shopkeeper" }] })).text, /no role “shopkeeper”.*telegram-support/);
+    assert.match((await tool(e, main, "bot_propose", { bots: [{ name: "Rina", role: role.id, job: "x".repeat(BOT_JOB_MAX) }] })).text, /has a job of its own already/);
+    assert.equal(cards(e, main).length, 0);
+    const shown = await tool(e, main, "bot_propose", { bots: [{ name: "Telegram Support", role: role.id, job: "I sell candles." }] });
+    assert.equal(shown.isError, undefined);
+    assert.match(shown.text, /its own chat has a card that connects their Telegram/);
+    const card = cards(e, main)[0];
+    assert.deepEqual(card.drafts.map((d) => [d.role, d.job, d.limit, d.face]), [[role.id, `${role.job}\n\nI sell candles.`, "reads", role.face]]);
+    const [made] = await e.call<Bot[]>("bots.answerProposal", { threadId: main.threadId, item: card.id, make: [{ at: 0 }] });
+    assert.equal(e.store.bot(made.id).telegramAsk, true, "its chat doesn't offer to connect Telegram");
+    assert.deepEqual((await e.call<BotSkill[]>("bots.skills", { id: made.id })).map((s) => s.name), roleSkills(role).map((s) => s.name));
+    assert.deepEqual(e.store.botRoutines.filter((r) => r.botId === made.id).map((r) => [r.title, r.on]), [[role.routine.title, false]]);
+    // With the app in Indonesian the job is the one New bot would fill in.
+    await e.call("settings.save", { language: "id" });
+    await tool(e, main, "bot_propose", { bots: [{ name: "Toko", role: role.id }] });
+    assert.match(cards(e, main).at(-1)!.drafts[0].job, /^Bantu saya menjawab pelanggan/);
+  } finally {
+    f.restore();
+  }
+});
+
+test("The main bot is told every ready-made role, and may still write a bot of its own that only looks like one", async () => {
+  const { f, e } = await rig();
+  try {
+    const main = await e.call<Bot>("bots.create", { main: true, name: "Nova", face: GHOST, agent: SONNET.agent });
+    await idle(e, main);
+    const soul = chatSoul(e.store.bot(main.id), { name: (n) => n, memory: [] });
+    for (const r of BOT_ROLES) assert.ok(soul.includes(r.id), r.id);
+    const job = "Posts my release notes to the Telegram channel customers read.";
+    assert.match((await tool(e, main, "bot_propose", { bots: [{ name: "Herald", job }] })).text, /give role "none"/);
+    assert.equal((await tool(e, main, "bot_propose", { bots: [{ name: "Herald", job, role: "none" }] })).isError, undefined);
+    assert.deepEqual(cards(e, main)[0].drafts.map((d) => [d.role, d.job, d.limit]), [[undefined, job, "shows"]]);
   } finally {
     f.restore();
   }

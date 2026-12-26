@@ -8,7 +8,7 @@
 */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import type { Bot, BotPick, BotTask, Item, Thread } from "@contracts";
-import { BOT_LIMITS, isOwnProject, pickWords, strongerThan } from "@contracts";
+import { BOT_LIMITS, isOwnProject, pickWords, roleOf, strongerThan } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "../bridge";
 import { EngineAway, getState, loadItems, rpc, RpcError, threadOf, useEngine, useItemsWhere } from "../engine";
@@ -28,6 +28,7 @@ import { MOTION } from "../motion";
 import { Unfold, usePresence } from "../ui";
 import { LoginAskCard } from "../VaultLogin";
 import { PushedLine } from "./BotWork";
+import { ComesWith } from "./ComesWith";
 import { BotFace } from "./Face";
 import { FoldsAway } from "./leaving";
 import { answerFailed, answersFrom, askButtons, firstAnswers, firstPage, foldersAfter, foldersWith, goneNote, hasPick, leavePage, letterOf, madeNames, partialOf, pickedOf, pressOn, questionRows, SKIP_PAGE, strongerNote, workAskWords, workHead, workLine, writeOn, type Picked } from "./page-words";
@@ -677,6 +678,7 @@ export function ProposalCard({ it, threadId, bot }: { it: Of<"botproposal">; thr
       </div>
       {it.drafts.map((d, at) => {
         const off = out.has(at);
+        const role = roleOf(d.role);
         const pick: BotPick = models[at] ?? { agent: d.agent, ...(d.effort ? { effort: d.effort } : {}) };
         return (
           <div key={d.name} className="lc-bk-draft" data-out={off || undefined}>
@@ -694,6 +696,8 @@ export function ProposalCard({ it, threadId, bot }: { it: Of<"botproposal">; thr
               </div>
               {/* The job whole, as it is all the new bot is told: nothing it will do is hidden behind a cut. */}
               <p className="lc-bk-job">{d.job}</p>
+              {/* Its skills are told to it too, so they can be read here before Make. */}
+              {role && !off && <ComesWith role={role} />}
               <p className="lc-bk-n">
                 {BOT_LIMITS[d.limit].name}
                 {strongerThan({ agent: pick.agent }, { agent: bot.agent }, providers) ? `. A stronger model than ${bot.name}’s` : ""}

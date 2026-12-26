@@ -1,7 +1,8 @@
 /*
   Liner's own words where no window of the app shows them: what the owner reads on their phone (telegram/phone.ts). They are written in
   English, as all the engine says is, and go out in the language of Settings › General. What the engine saves and what it sends the
-  window stays English: the window says it in its own language as it shows it (ui/src/app/lang.ts, tr).
+  window stays English: the window says it in its own language as it shows it (ui/src/app/lang.ts, tr). One thing is saved in the
+  language: the job of a bot suggested from a ready-made role, as New bot saves it (bot-main.ts).
 
   The words are ui/lang/id/*.json, the same dictionary as the app's, read the first time one is needed and never in English. A server's
   engine has no ui folder and the app's is bundled, so both carry a copy beside this file (servers.ts stageServer, build.ts).

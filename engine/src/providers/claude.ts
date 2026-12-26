@@ -25,7 +25,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import { StringDecoder } from "node:string_decoder";
 import { stripVTControlCharacters } from "node:util";
 import type { Access, ContextPart, ContextSource, ContextUse, ErrorWhy, LimitWindow, ModelInfo, PlanEntry, ProviderInfo, Question, ToolKind } from "../../../contracts/src/index.ts";
-import { base64Size, imagePart, imageType, isPdf, pdfPages, readUpTo } from "./attachments.ts";
+import { attachedName, base64Size, imagePart, imageType, isPdf, pdfPages, readUpTo } from "./attachments.ts";
 import { below, endAll, holders, markedPids, markFile, marking, outside, processes, run, RUN_ENV, sdkPath, spawn, tailLines, versionOf, which, type Mark, type Proc, stillGit } from "../exec.ts";
 import { outOfCredit } from "../problems.ts";
 import { VERSION } from "../version.ts";
@@ -446,10 +446,13 @@ type Content = Exclude<Extract<SDKUserMessage["message"], { role: "user" }>["con
   They count against what a
   conversation may hold: a file past it, an image over 5 MB, or a PDF whose pages can't be counted
   goes by its path alone, which the text names either way. An image goes by what its bytes are: the
-  API refuses one that isn't what it's labelled, on this turn and on every turn after.
+  API refuses one that isn't what it's labelled, on this turn and on every turn after. `noPdf`: what is said
+  after the text of the PDFs, all left out, where the service takes none (OpenOptions.bareApi).
 */
-export function withFiles(text: string, files: string[], budget: { bytes: number; pages: number }): string | Content {
+export function withFiles(text: string, files: string[], budget: { bytes: number; pages: number }, noPdf?: (pdfs: string[]) => string): string | Content {
   const blocks: Content = [];
+  const pdfs = noPdf ? files.filter(isPdf) : [];
+  if (pdfs.length) text = `${text}\n\n${noPdf!(pdfs)}`;
   for (const path of files) {
     const type = imageType(path);
     if (type) {
@@ -457,7 +460,7 @@ export function withFiles(text: string, files: string[], budget: { bytes: number
       if (!image || budget.bytes + base64Size(image.bytes.length) > MAX_BYTES) continue;
       budget.bytes += base64Size(image.bytes.length);
       blocks.push({ type: "image", source: { type: "base64", media_type: image.mimeType as "image/png", data: image.bytes.toString("base64") } });
-    } else if (isPdf(path)) {
+    } else if (isPdf(path) && !noPdf) {
       const bytes = readUpTo(path, 20 * 1024 * 1024);
       const pages = bytes ? pdfPages(bytes) : null;
       if (!bytes || !pages || budget.pages + pages > MAX_PAGES || budget.bytes + base64Size(bytes.length) > MAX_BYTES) continue;
@@ -484,6 +487,9 @@ function heldFiles(messages: { message: unknown }[]) {
   }
   return held;
 }
+
+/** Whether a transcript's messages hold a PDF, attached or read by a step: a service that takes none refuses every message sent after one. */
+const holdsPdf = (messages: { message: unknown }[]) => messages.some(({ message }) => /"type":"document"/.test(JSON.stringify(message ?? null)));
 
 /**
   An MCP server's form as questions, with how to read each answer back. The card offers choices and
@@ -758,6 +764,8 @@ const elsewhere = (env: NodeJS.ProcessEnv) => {
   const base = env.ANTHROPIC_BASE_URL?.trim();
   return Boolean(base) && !/^https:\/\/([^/]+\.)?anthropic\.com(\/|$)/i.test(base!);
 };
+/** Said to the model for a PDF where its service takes none (OpenOptions.bareApi). */
+const NO_PDF = "The service this model runs on takes no PDF. Turn it into text with a command and read that, or say you can't read it.";
 /** Said when Claude Code's Auto can't run because the session goes to another service than Anthropic's. */
 const OTHER_SERVICE = "Auto can't run in this session: the safety check it relies on only runs with Anthropic's own models, and this one goes through another service. So Liner Code stands in for it: it edits files and runs routine commands by itself, and asks about the rest.";
 
@@ -1363,6 +1371,9 @@ class ClaudeSession implements ProviderSession {
     const cwd = input.cwd || this.o.cwd;
     this.stoodIn.set(input.tool_use_id, cwd);
     if (this.stoodIn.size > 200) this.stoodIn.delete(this.stoodIn.keys().next().value!);
+    // Refused before it is read: once a PDF is in the conversation, a service that takes none refuses every message after it too.
+    if (this.o.bareApi && input.tool_name === "Read" && /\.pdf$/i.test(String((input.tool_input as { file_path?: unknown } | undefined)?.file_path ?? "")))
+      return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: NO_PDF } };
     if (!this.onlyLooks()) {
       if (!this.keyAtAuto(input.tool_name, (input.tool_input ?? {}) as Record<string, unknown>, cwd)) return {};
       this.heldSteps.add(input.tool_use_id);
@@ -1438,7 +1449,7 @@ class ClaudeSession implements ProviderSession {
     // skills, MCP servers or subagents; the Skill tool refused too.
     // What a side chat, a sidekick or a scan may not use, said once for both lists below.
     const botLike = Boolean(o.chat || o.botWork);
-    const denied = [...new Set([...(o.chat ? CHAT_DENIED : o.side ? SIDE_DENIED : o.sidekick || o.swarm ? ["Task", "Agent", "Workflow"] : []), ...(o.scan ? SCAN_DENIED : []), ...(botLike ? BOT_DENIED : [])])];
+    const denied = [...new Set([...(o.chat ? CHAT_DENIED : o.side ? SIDE_DENIED : o.sidekick || o.swarm ? ["Task", "Agent", "Workflow"] : []), ...(o.scan ? SCAN_DENIED : []), ...(botLike ? BOT_DENIED : []), ...(o.bareApi ? ["WebSearch"] : [])])];
     const sealed: Partial<Options> = o.sealed && !o.plain ? { settingSources: [], skills: [], plugins: [], strictMcpConfig: true, agents: undefined, disallowedTools: [...new Set([...denied, "Skill"])] } : {};
     const plain: Partial<Options> = o.plain ? { tools: [], settingSources: [], settings: { permissions: { deny: PLAIN_DENIED } }, mcpServers: undefined, agents: undefined, permissionMode: "default", disallowedTools: ["mcp__*"], systemPrompt: o.soul, thinking: { type: "disabled" } } : {};
     // Below Full, the project's own hooks and .mcp.json servers wait for you to trust the folder (claude-trust.ts). Sealed and
@@ -2397,7 +2408,16 @@ class ClaudeSession implements ProviderSession {
 
   /** Your message as Claude Code reads it: its images and PDFs as they are, and ultrathink, which every turn carries. */
   private message(text: string, files: string[] = []) {
-    return withFiles(this.o.effort === "ultrathink" ? `${text}\n\nultrathink` : text, files, this.budget);
+    const noPdf = (pdfs: string[]) =>
+      this.o.chat
+        ? `(From Liner Code: the service you run on takes no PDF, so you can't read ${pdfs.map(attachedName).join(", ")}. Say so, and ask for its words instead.)`
+        : `(From Liner Code: the service you run on takes no PDF, so what these hold isn't in this message: ${pdfs.join(", ")}. Turn one into text with a command and read that, or say you can't read it.)`;
+    return withFiles(this.o.effort === "ultrathink" ? `${text}\n\nultrathink` : text, files, this.budget, this.o.bareApi ? noPdf : undefined);
+  }
+  /** Says once a message that a PDF you attached didn't go with it, where the service takes none. */
+  private saysNoPdf(files: string[], sink: TurnSink) {
+    const pdfs = this.o.bareApi ? files.filter(isPdf).map(attachedName).join(", ") : "";
+    if (pdfs) sink.notice(this.o.chat ? `This model's service takes no PDF, so your bot can't read ${pdfs}. Paste its text instead.` : `This model's service takes no PDF, so the agent was only told where to find ${pdfs}.`);
   }
 
   /**
@@ -2587,6 +2607,7 @@ class ClaudeSession implements ProviderSession {
       else if (errors?.length) sink.notice(`Didn't connect ${errors.join("; ")}`);
     }
     for (const f of files) this.attached.add(dirname(f));
+    this.saysNoPdf(files, sink);
     // A session opened on a transcript: what it holds counts against what Claude reads.
     if (this.uncounted && files.some((f) => imageType(f) || isPdf(f))) {
       const id = this.uncounted;
@@ -2607,6 +2628,13 @@ class ClaudeSession implements ProviderSession {
   private async resume(signal: AbortSignal) {
     // Not beside a process Stop gave up on, still being ended (cut).
     if (this.cutting) await this.cutting;
+    // One that holds a PDF from before would have every message refused by a service that takes none: it starts anew, with the conversation so far.
+    if (this.o.bareApi && this.o.resume && (await sdk.getSessionMessages(this.o.resume, { dir: this.o.cwd, sessionStore: transcripts(this.o.env, this.o.cwd) }).then(holdsPdf, () => false))) {
+      this.o.resume = undefined;
+      this.o.fork = false;
+      this.uncounted = undefined;
+      throw new ResumeFailed("Its session holds a PDF, which this service refuses.");
+    }
     this.start();
     const q = this.q!;
     // Stopped already, it doesn't wait for the start or its time limit either.
@@ -2986,6 +3014,7 @@ class ClaudeSession implements ProviderSession {
       // Not once Stop is pressed either, while it waited for a subagent to move: the turn winds down on the same process, which would start on it.
       if (this.q !== q || this.sink !== sink || signal?.aborted) return false;
       for (const f of files) this.attached.add(dirname(f));
+      this.saysNoPdf(files, sink);
       const id = this.inbox.push(this.message(text, files), priority);
       this.sent.add(id);
       this.steers.set(id, text);

@@ -150,7 +150,7 @@ export function MainSetup({ sidebar, onSidebar, onMade }: { sidebar: boolean; on
                   <ColourMark kind={toolMarkOn(`${t.id}:x`)} size={18} />
                   <span className="lc-ms-t">
                     {t.label}
-                    <small>{t.why && !server ? t.why : t.id === "codex" ? "With a ChatGPT plan or an API key" : t.id === "opencode" ? "With OpenCode Go, or a key of any service it knows" : "With a Claude plan or an API key"}</small>
+                    <small>{t.why && !server ? t.why : t.id === "codex" ? "With a ChatGPT plan or an API key" : t.id === "opencode" ? "With OpenCode Go, or a key of any service it knows" : t.id === "antigravity" ? "With a Google account" : "With a Claude plan or an API key"}</small>
                   </span>
                   {t.install && !server && (
                     <button type="button" className="lc-btn l-focus" data-kind={i === 0 ? "ink" : "plain"} data-size="sm" title={`${t.install}, in the Terminal`} onClick={() => bridge.runInTerminal(t.install!)}>

@@ -176,7 +176,7 @@ test("Settings: a passed tool check is the green tick, and a picked endpoint mod
   const settings = src("settings/AgentTools.tsx");
   assert.match(settings, /tone=\{!running && c\.state === "passed" \? "ok" : undefined\}/);
   assert.doesNotMatch(settings, /data-kind=\{list\.includes\(m\) \? "ink" : "plain"\}/, "a picked model chip is still ink");
-  assert.match(settings, /className="lc-btn lc-st-pick" data-kind="plain" data-size="sm" aria-pressed=\{list\.includes\(m\)\}/);
+  assert.match(settings, /className="lc-btn lc-st-pick" data-kind="plain" data-size="sm" aria-pressed=\{list\.includes\(m\.id\)\}/);
   // Board 5 (picked is ink): the second wash, with no ring of its own.
   assert.equal(value(blocks(sheet("settings.css"), '.lc-btn.lc-st-pick[aria-pressed="true"]')[0] ?? "", "background"), "var(--l-wash-2)");
 });

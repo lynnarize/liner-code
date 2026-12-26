@@ -40,7 +40,7 @@ async function page(address: string, framed: boolean, says: Record<"mac" | "serv
       const b = o.body ? (JSON.parse(o.body) as { method: string; params: unknown }) : undefined;
       calls.push({ url, method: b?.method, params: b?.params, token: o.headers["x-liner-token"] });
       const who = url.startsWith(`${BASE}/remote/`) ? "server" : "mac";
-      if (url.endsWith("/events")) {
+      if (/\/events(\?opened=1)?$/.test(url)) {
         const body = new ReadableStream<Uint8Array>({
           start(c) {
             streams.push(c);
@@ -92,11 +92,11 @@ test("Each page keeps the events and the chat of its own engine under an id both
   await settle();
   assert.equal(frame.engine.getState().items.th_1[0].text, "live there, now");
   assert.equal(win.engine.getState().items.th_1[0].text, "frozen here");
-  const streams = (p: Page) => p.calls.filter((c) => c.url.endsWith("/events")).map((c) => c.url);
+  const streams = (p: Page) => p.calls.filter((c) => /\/events(\?|$)/.test(c.url)).map((c) => c.url);
   assert.deepEqual(streams(win), [`${BASE}/events`]);
-  assert.deepEqual(streams(frame), [`${BASE}/remote/srv_1/events`]);
-  // What a server's page asks this Mac's engine for by itself is the list of servers and their moves, and no more.
-  assert.deepEqual([...new Set(frame.calls.filter((c) => c.url === `${BASE}/rpc`).map((c) => c.method))].sort(), ["servers.list", "servers.moves"]);
+  assert.deepEqual(streams(frame), [`${BASE}/remote/srv_1/events?opened=1`], "a server's page says once that the person opened it");
+  // What a server's page asks this Mac's engine for by itself is the list of servers, their moves and how its Instabox computers stand (one that sleeps can't say so itself), and no more.
+  assert.deepEqual([...new Set(frame.calls.filter((c) => c.url === `${BASE}/rpc`).map((c) => c.method))].sort(), ["instabox.state", "servers.list", "servers.moves"]);
   assert.ok(!win.calls.some((c) => c.url.includes("/remote/")), "the window asks no server's engine for anything");
 });
 
@@ -108,7 +108,7 @@ test("The window is this Mac's whatever its address or an old choice says, and o
   assert.equal((await page("?at=srv_1", true, says)).engine.getState().place, "srv_1");
 });
 
-test("From a server's page only servers.*, Land here and whether there is internet are asked of this Mac's engine, and only New bot names another place at a call", () => {
+test("From a server's page only servers.*, instabox.*, Land here and whether there is internet are asked of this Mac's engine, and only New bot names another place at a call", () => {
   const mac = new Set<string>();
   const named: string[] = [];
   const walk = (dir: URL) => {
@@ -123,8 +123,8 @@ test("From a server's page only servers.*, Land here and whether there is intern
     }
   };
   walk(new URL("../../ui/src/app/", import.meta.url));
-  // `method` is MoveCard's own choice of retryMove, keepHere and takeBack.
-  assert.deepEqual([...mac].filter((m) => m !== "method" && !/^"(servers\.\w+|net\.online)"$/.test(m)), []);
+  // `method` is MoveCard's own choice of retryMove, keepHere and takeBack, and Instabox.tsx's of the calls that change one of its computers.
+  assert.deepEqual([...mac].filter((m) => m !== "method" && !/^"(servers\.\w+|instabox\.\w+|net\.online)"$/.test(m)), []);
   assert.match(ui("bots/MoveCard.tsx"), /const act = \(method: "servers\.retryMove" \| "servers\.keepHere" \| "servers\.takeBack"\)/);
   // language.ts tells each server the language its bots write to you in.
   assert.deepEqual(named.sort(), ["NewBot.tsx", "ServerTools.tsx", "language.ts"]);
@@ -247,7 +247,7 @@ test("A server's engine that asks for the Browser or for a picture of a page hea
     localStorage: { getItem: () => null, setItem() {} }, sessionStorage: { getItem: () => null, setItem() {} }, document: { documentElement: { dataset: {}, style: {} }, addEventListener() {}, createElement: () => ({ style: {}, setAttribute() {}, append() {} }), head: { append() {}, appendChild() {} }, body: { append() {} }, querySelector: () => null },
     linerShell: { platform: "darwin", call: async (m: string) => (shell.push(m), { png: "secret" }), onCommand() {} }, open: (u: string) => opened.push(u),
     fetch: async (url: string, o: { body?: string }) => {
-      if (url.endsWith("/events")) return { ok: true, status: 200, body: new ReadableStream<Uint8Array>({ start(c) { push = (e) => c.enqueue(new TextEncoder().encode(`${JSON.stringify(e)}\n`)); push({ type: "hello", snapshot: { version: "1", home: "/", projects: [], threads: [{ id: "th_1" }], agents: [], providers: [], settings: {}, keys: [], bots: [] } }); } }) };
+      if (/\/events(\?opened=1)?$/.test(url)) return { ok: true, status: 200, body: new ReadableStream<Uint8Array>({ start(c) { push = (e) => c.enqueue(new TextEncoder().encode(`${JSON.stringify(e)}\n`)); push({ type: "hello", snapshot: { version: "1", home: "/", projects: [], threads: [{ id: "th_1" }], agents: [], providers: [], settings: {}, keys: [], bots: [] } }); } }) };
       const b = JSON.parse(o.body!) as { method: string; params: never };
       if (b.method === "agent.browser.reply") replies.push({ url, params: b.params });
       return { ok: true, status: 200, json: async () => ({ ok: true, result: b.method === "servers.list" ? { servers: [], links: {} } : [] }) };

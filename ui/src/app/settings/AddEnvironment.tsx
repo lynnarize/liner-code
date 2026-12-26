@@ -1,5 +1,5 @@
 /*
-  Add a computer (Settings › Computers and devices, and Home's place chip through it): a pop-up of its own with two ways to pick
+  Add a computer (Settings › Computers and devices, and Home's place chip for one that has only bots yet): a pop-up of its own with two ways to pick
   from. Over SSH lists the hosts in your SSH config (or takes user@host) and, once one is picked, shows this Mac setting it up
   step by step until it is paired or a problem stops it, with the one fix that problem has. With bots, it first asks what the
   computer is for: your sessions (environments.add and environments.run, read a few times a second), bots, who live there and

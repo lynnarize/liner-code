@@ -23,6 +23,8 @@ import { askMove } from "./MoveBot";
 import { openBotPlaces } from "./places-nav";
 import { heardFrom, readToWindow, serverShows, type Bar, type Show, type ToPage } from "./server-page";
 import { ServerChip } from "./ServerChip";
+import { useBox, wakeServer } from "../settings/InstaboxParts";
+import { rests, sleeps } from "../settings/instabox-words.ts";
 import "./bots.css";
 import "./bot-page.css";
 import "./server-page.css";
@@ -88,6 +90,7 @@ export function ServerPage({ server, show, bot, before, sidebar, onShow, onGo }:
 
   const link = useEngine((s) => s.serverLinks[server.id]);
   const connected = useEngine((s) => s.connected);
+  const box = useBox(server.id);
   // Shown once it answered, and kept: a server that drops later says so in its own page, over the chat as it stands.
   const [shown, setShown] = useState(false);
   useEffect(() => {
@@ -118,7 +121,7 @@ export function ServerPage({ server, show, bot, before, sidebar, onShow, onGo }:
         <i key={i} className="lc-srvp-bar" data-hole={b.hole} style={{ left: b.x, top: b.y, width: b.w, height: b.h }} aria-hidden />
       ))}
       {/* The link's own word: the page's stream can take most of a minute to notice that nothing comes any more. */}
-      {what === "frame" && connected && link && link.state !== "connected" && (
+      {what === "frame" && connected && link && link.state !== "connected" && !link.resting && (
         <div className="lc-offline lc-srvp-lost" role="status" title={link.error}>
           <span className="l-shimmer">Reconnecting to {server.name}</span>
         </div>
@@ -131,12 +134,14 @@ export function ServerPage({ server, show, bot, before, sidebar, onShow, onGo }:
             <span className="lc-bc-pill">
               {bot && <BotFace face={bot.face} who={bot.id} size={20} />}
               <span className="lc-bc-pn">{name}</span>
-              <ServerChip name={server.name} />
+              <ServerChip name={server.name} instabox={Boolean(box)} />
             </span>
             <span className="lc-bc-side" data-drag />
           </header>
           {what === "gone" ? (
             <Gone name={name} server={server.name} botId={show.bot} known={Boolean(before)} onRead={before ? () => setReading(show.bot) : undefined} />
+          ) : box && sleeps(box) ? (
+            <Asleep key={box.id} name={server.name} serverId={server.id} why={rests(box) ? box.why : undefined} onRead={before ? () => setReading(show.bot) : undefined} />
           ) : (
             <Waits name={server.name} link={link} mac={connected} onRead={before ? () => setReading(show.bot) : undefined} />
           )}
@@ -173,6 +178,40 @@ function Waits({ name, link, mac, onRead }: { name: string; link: Parameters<typ
           </button>
         </span>
       )}
+    </div>
+  );
+}
+
+/** An Instabox computer that sleeps, and whose bot's chat this Mac has no copy of: opening it needs the computer awake, so that is the person's press, never this page's own doing. */
+function Asleep({ name, serverId, why, onRead }: { name: string; serverId: string; why?: string; onRead?: () => void }) {
+  const [busy, setBusy] = useState(false);
+  // Its chat as last read mostly comes in a moment, and then stands here in place of this.
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => setLate(true), 1200);
+    return () => clearTimeout(t);
+  }, []);
+  const wake = () => {
+    setBusy(true);
+    void wakeServer(serverId)
+      .catch((e: unknown) => toast.error(e instanceof Error ? e.message : String(e)))
+      .finally(() => setBusy(false));
+  };
+  if (!late) return <div className="lc-srvp-say" />;
+  return (
+    <div className="lc-srvp-say" role="status">
+      <b>{busy ? `Waking ${name}` : `${name} is asleep`}</b>
+      <p>{why ?? "Its files are kept. The chat opens once it is awake."}</p>
+      <span className="lc-srvp-acts">
+        {onRead && (
+          <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" onClick={onRead}>
+            Read its chat from before it moved
+          </button>
+        )}
+        <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy || Boolean(why)} aria-busy={busy || undefined} onClick={wake}>
+          Wake it
+        </button>
+      </span>
     </div>
   );
 }

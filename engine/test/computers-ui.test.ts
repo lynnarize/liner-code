@@ -30,7 +30,7 @@ test("A mirrored session's chat says over its box that it runs on that computer,
 test("Settings › Computers and devices has a card for This Mac, then one for each other computer, then Add one; under it where new ones go; and then the ways to add one.", () => {
   const map = page.slice(page.indexOf("function Map("), page.indexOf("function ByHand("));
   assert.ok(map.indexOf("name={os.Here}") > 0 && map.indexOf("name={os.Here}") < map.indexOf("m.machines.map("), "This Mac, then the others");
-  assert.match(page, /const machines: Machine\[\] = oneEach\(list, servers\)\.map\(/, "a machine that has both is one card (oneEach)");
+  assert.match(page, /const machines: Machine\[\] = withBoxes\(oneEach\(list, servers\), boxes\)\.map\(/, "a machine that has both is one card (oneEach)");
   assert.match(map, /onClick=\{\(\) => onOpen\(x\.id\)\}/, "a card opens its computer's page");
   assert.match(map, /\{m\.machines\.length < 2 && \(/, "with three on it the picture is full");
   assert.match(page, /const dialog = adding && <AddEnvironment start=\{adding\.way\} target=\{adding\.target\} use=\{adding\.use\} onClose=\{\(\) => setAdding\(null\)\} onOpenEnv=\{\(id\) => onOpen\(id\)\} \/>;/);
@@ -39,8 +39,9 @@ test("Settings › Computers and devices has a card for This Mac, then one for e
   assert.match(ways, /onClick=\{\(\) => setAdding\(\{ way: "ssh" \}\)\}>\s*Add over SSH/);
   assert.match(ways, /onClick=\{\(\) => setAdding\(\{ way: "code" \}\)\}>\s*Or pair with a code/);
   // What isn't built is said to be to come, with nothing to press and no request behind it; no phone and no account yet. Liner Cloud never shows as a card in the picture.
-  assert.match(ways, /name="Make me a server">\s*<Tag tone="muted">Soon<\/Tag>/);
-  assert.match(ways, /name="Liner Cloud">\s*<Tag tone="muted">Soon<\/Tag>/);
+  assert.doesNotMatch(ways, /Make me a server/, "Instabox stands there now (instabox-ui.test.ts)");
+  assert.match(ways, /name="Instabox" note=/);
+  assert.match(ways, /name="Liner Cloud" note="Nothing to set up">\s*<Tag tone="muted">Soon<\/Tag>/);
   assert.doesNotMatch(ways, /rpc\(|fetch\(/);
   assert.doesNotMatch(map, /name="Liner Cloud"/);
   assert.doesNotMatch(page, /Add a device/);
@@ -65,7 +66,7 @@ test("A computer's page says how it is reached; one added over SSH has no bot to
   // Forget says what that computer was given, on its second press alone, with the way out first.
   assert.match(page, /\{sure !== null \? \(\s*<Row title=\{`Forget \$\{c\.name\}\?`\} note=\{<span className="lc-st-whole" role="alert">[^\n]*\{heldLine\}<\/span>\}>\s*<SmallButton onClick=\{\(\) => setSure\(null\)\}>Keep it<\/SmallButton>/);
   // A key seen from two places is on its card and on its page.
-  assert.match(page, /wrong=\{twice \? "Look at its key" : undefined\}/);
+  assert.match(page, /wrong=\{twice \? "Look at its key" : /);
   assert.match(page, /\{twice > 0 && <ActionRow title="Its key was used twice"/);
 });
 
@@ -129,7 +130,7 @@ test("A mirror's message box has a plain chip for the model as its computer runs
   assert.match(composer, /<ContextPill thread=\{thread\} model=\{modelNow\} still=\{mirrored\} \/>/);
   assert.match(ui("ContextPop.tsx"), /if \(still\)\s*return \(\s*<span /, "a mirror's context opens a pop-up with Compact, which that computer's context can't take");
   // The model: this Mac's label when it knows it, else the last part of its id; the maker's mark, else the service in the id, else the cube.
-  assert.match(mirror, /const label = \(known \? modelLabel\(ref, providers\) : model\.split\("\/"\)\.pop\(\)\) \|\| model \|\| "Its own model";/);
+  assert.match(mirror, /const label = \(known \? modelLabel\(ref, providers\) : \(hostedName\(model\) \?\? model\.split\("\/"\)\.pop\(\)\)\) \|\| model \|\| "Its own model";/);
   assert.match(mirror, /const mark = maker !== "other" && maker !== toolMarkOf\(provider\) \? maker : sourceMarkOf\(model\.includes\("\/"\) \? model\.split\("\/"\)\[0\] : provider\);/);
   assert.match(mirror, /<span className="lc-mirror-chip-w">· on \{where\}<\/span>/);
   assert.match(mirror, /\{thread\.access && <span className="lc-mirror-chip-w">· \{accessOf\(thread\.access\)\.label\}<\/span>\}/);

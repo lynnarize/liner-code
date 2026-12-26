@@ -10,7 +10,7 @@
 */
 import { createContext, Fragment, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type KeyboardEvent as KeyEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref, type RefObject } from "react";
 import type { EffortInfo, FastInfo, ProviderInfo, Settings as EngineSettings } from "@contracts";
-import { castOf, ENDPOINT_TOOL, familyOf, pairLevel, splitModel, VOUCHER } from "@contracts";
+import { castOf, ENDPOINT_TOOL, familyOf, hostedBy, pairLevel, splitModel, VOUCHER } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { getState, rpc, useEngine } from "./engine";
 import { BLACK_WHITE, paintOf } from "./brands";
@@ -32,7 +32,7 @@ export const ColourMarks = createContext(false);
 /** A tool with two sources or more shows them as a switch (OpenCode's Zen and Go); one with a source and models of no source does past this many. */
 const SOURCES_FROM = 14;
 /** A source's name from a model id's prefix ("opencode-go/kimi-k3" → "OpenCode Go"), when the tool didn't name it. */
-const SOURCE_NAMES: Record<string, string> = { opencode: "OpenCode Zen", "opencode-go": "OpenCode Go", openrouter: "OpenRouter", deepseek: "DeepSeek", moonshotai: "Moonshot", zai: "Z.ai", "z-ai": "Z.ai", google: "Google", anthropic: "Anthropic", openai: "OpenAI", xai: "xAI", groq: "Groq", ollama: "Ollama", lmstudio: "LM Studio" };
+const SOURCE_NAMES: Record<string, string> = { opencode: "OpenCode Zen", "opencode-go": "OpenCode Go", openrouter: "OpenRouter", deepseek: "DeepSeek", moonshotai: "Moonshot", zai: "Z.ai", "z-ai": "Z.ai", fireworks: "Fireworks", google: "Google", anthropic: "Anthropic", openai: "OpenAI", xai: "xAI", groq: "Groq", ollama: "Ollama", lmstudio: "LM Studio" };
 /** Where a model comes from inside its tool: the source the tool reported (Nous Portal, OpenCode Go), else its id's prefix. */
 function sourceOf(m: ModelChoice) {
   // OpenCode names its own catalogue after itself ("OpenCode/Big Pickle"): that's OpenCode Zen, beside OpenCode Go.
@@ -41,7 +41,8 @@ function sourceOf(m: ModelChoice) {
   const id = m.ref.slice(m.ref.indexOf(":") + 1);
   const at = id.indexOf("/");
   if (at < 1) return "";
-  const key = id.slice(0, at).toLowerCase();
+  // "accounts/fireworks/models/glm-5p3" comes from the account it names, not from "Accounts".
+  const key = (hostedBy(id) ?? id.slice(0, at)).toLowerCase();
   return SOURCE_NAMES[key] ?? key.replace(/(^|[-_])(\w)/g, (_, sep: string, c: string) => `${sep ? " " : ""}${c.toUpperCase()}`);
 }
 /**

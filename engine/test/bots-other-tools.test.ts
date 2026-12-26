@@ -29,13 +29,13 @@ const ALL = [
 ];
 const pick = (agent: string, effort?: string): BotPick => ({ agent: `@${agent}`, ...(effort ? { effort } : {}) });
 
-test("A bot may run on Claude Code, Codex, OpenCode, an account of one and an API endpoint of yours, never on an ACP agent or the Demo, nor on a copy that can't hold its chat", () => {
-  for (const id of ["claude", "codex", "opencode", "claude.work", "opencode.work", "claude.api-deepseek", "codex.api-x", "opencode.api-x", "opencode.voucher"]) assert.equal(botRuns(id as ProviderId), true, id);
-  for (const id of ["hermes", "cursor", "grok", "antigravity", "demo", "acp.goose", "hermes.work", "opencodex", "claudex.y"]) assert.equal(botRuns(id as ProviderId), false, id);
+test("A bot may run on Claude Code, Codex, OpenCode, Antigravity CLI, an account of one and an API endpoint of yours, never on another ACP agent or the Demo, nor on a copy that can't hold its chat", () => {
+  for (const id of ["claude", "codex", "opencode", "claude.work", "opencode.work", "claude.api-deepseek", "codex.api-x", "opencode.api-x", "opencode.voucher", "antigravity", "antigravity.work"]) assert.equal(botRuns(id as ProviderId), true, id);
+  for (const id of ["hermes", "cursor", "grok", "antigravity.api-x", "antigravityx", "demo", "acp.goose", "hermes.work", "opencodex", "claudex.y"]) assert.equal(botRuns(id as ProviderId), false, id);
   const old = { ...ALL[2], supports: { ...ALL[2].supports, bots: false as const } };
   assert.deepEqual([runsBots(ALL[2]), runsBots(old), pickReady(pick("opencode:opencode/free"), ALL), pickReady(pick("opencode:opencode/free"), [old]), pickReady(pick("hermes:kimi"), ALL)], [true, false, true, false, false]);
   assert.deepEqual(checkPick(pick("opencode:opencode-go/kimi", "high")), pick("opencode:opencode-go/kimi", "high"));
-  assert.throws(() => checkPick(pick("hermes:kimi")), /Claude Code, Codex, OpenCode or an API endpoint of yours/);
+  assert.throws(() => checkPick(pick("hermes:kimi")), /Claude Code, Codex, OpenCode, Antigravity CLI or an API endpoint of yours/);
 });
 
 test("Which of OpenCode's or an endpoint's models is the stronger is never guessed, not by price either: only one model's own effort levels compare", () => {
@@ -140,12 +140,12 @@ test("A routine for when a plan's week starts again is refused on a model with n
   }
 });
 
-test("A bot that thinks with OpenCode or an endpoint isn't moved to, or made on, a server, which has neither, and is told which model would do", async () => {
+test("A bot that thinks with OpenCode, Antigravity CLI or an endpoint isn't moved to, or made on, a server, which has none of them, and is told which model would do", async () => {
   const f = fake();
   try {
     const e = boot();
     const bot = await makeBot(e);
-    for (const [agent, name] of [["@opencode:opencode-go/a", "OpenCode"], ["@claude.api-deepseek:deep-1", "deepseek"]]) {
+    for (const [agent, name] of [["@opencode:opencode-go/a", "OpenCode"], ["@antigravity:gemini-4-neon", "Antigravity CLI"], ["@claude.api-deepseek:deep-1", "deepseek"]]) {
       e.store.putBot({ ...e.store.bot(bot.id), agent });
       const p = await e.bots.move.plan({ botId: bot.id, server: true });
       assert.equal(p.can, false);
@@ -181,7 +181,7 @@ test("The first page lists every tool a bot could think with, endpoints by their
   // On Windows without Node there is nothing to press for one, so the row says what it needs first.
   const bare = wakeTools([{ ...ALL[0], available: false, detail: "Claude Code isn't installed. It needs Node.js first, from nodejs.org." }, { ...ALL[2], available: false, install: "npm install -g opencode-ai", detail: "OpenCode isn't installed." }], []);
   assert.deepEqual(bare.missing.map((t) => t.why), ["Claude Code isn't installed. It needs Node.js first, from nodejs.org.", undefined], "a row with no Install doesn't say why");
-  assert.match(wakeWords(none, "this Mac").line, /through Claude Code, Codex, OpenCode or an API endpoint of yours, and none is ready on this Mac/);
+  assert.match(wakeWords(none, "this Mac").line, /through Claude Code, Codex, OpenCode, Antigravity CLI or an API endpoint of yours, and none is ready on this Mac/);
   const old = { ...ALL[2], supports: { ...ALL[2].supports, bots: false as const } };
   assert.equal(wakeTools([old], []).here.length, 0);
   assert.equal(firstRunRow({ bots: [], providers: [ALL[2]], keys: [] })?.line, "Pick a model to wake it.");

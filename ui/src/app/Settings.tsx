@@ -1,6 +1,6 @@
 /*
   Settings open as a pop-up over the app: a large rounded sheet over the dimmed window, with the places down its left (Find a setting on top,
-  the open place's groups under it) and one place at a time on the right, under a bar that says where you are, puts the place's defaults back
+  the open place's groups under it, you at the foot) and one place at a time on the right, under a bar that says where you are, puts the place's defaults back
   and closes it. This file is the frame; each place is a file of its own in settings/ and settings/places.ts names them all. A page inside a place (a tool, a
   project, the shortcuts, Archive) opens over it, with the place's name in the bar as the way back.
   Every page has one shape: groups with a name in bold over a card, and in it rows of a name, one short line and one control (settings/parts.tsx).
@@ -19,6 +19,7 @@ import { enterMode, setEnterMode } from "./enter-mode.ts";
 import { serverName } from "./bots/server-words";
 import { I } from "./icons";
 import { keptWrite, wordRead, wordWrite } from "./kept.ts";
+import { firstName, initialOf } from "./person-name.ts";
 import { applyLook, entering, LOOK_DEFAULT, LOOK_KEY, readLook, type Look } from "./look";
 import * as os from "./os";
 import { AboutPlace } from "./settings/About";
@@ -248,6 +249,15 @@ export const Settings = memo(function Settings({ initial = "general", onClose, o
     feedback.play("tick", 3);
   };
 
+  // From your name at the foot of the list to its row in General, with the keyboard in it. Counted, so a second press goes back to it; after the draw, once the page is there.
+  const [naming, setNaming] = useState(0);
+  const toName = () => (go("general", "basics"), setNaming((n) => n + 1));
+  useEffect(() => {
+    const field = naming ? scroller.current?.querySelector<HTMLInputElement>('[data-page="general"] [data-your-name]') : null;
+    field?.focus({ preventScroll: true });
+    field?.select();
+  }, [naming]);
+
   // The list keeps the open place in sight when it runs past the column.
   useEffect(() => {
     const box = nav.current;
@@ -388,6 +398,8 @@ export const Settings = memo(function Settings({ initial = "general", onClose, o
               ))}
             </div>
           </nav>
+          {/* In a server's page the settings are that server's, which is told no name. */}
+          {!onServer && <YouFoot onName={toName} />}
         </div>
         <main ref={paper} className="lc-st-paper">
           <header className="lc-st-top">
@@ -445,6 +457,23 @@ export const Settings = memo(function Settings({ initial = "general", onClose, o
     </div>
   );
 });
+
+/** You, at the foot of the list: your letter, your name and whose workspace it is, or the way to add a name. A press goes to the name's row. */
+function YouFoot({ onName }: { onName: () => void }) {
+  const name = useEngine((s) => s.settings.name);
+  return (
+    <button type="button" className="lc-st-you l-focus" aria-label={name ? `${name}: change your name` : undefined} onClick={onName}>
+      <b className="lc-rail-mark" data-tile={name ? "" : undefined} data-none={name ? undefined : ""} aria-hidden>
+        {name ? initialOf(name) : <I.person size={18} />}
+      </b>
+      <span>
+        <b title={name}>{name || "Add your name"}</b>
+        {name && <small>{`${firstName(name)}'s workspace`}</small>}
+      </span>
+      <I.chevR size={14} />
+    </button>
+  );
+}
 
 /**
   What a search finds: the settings themselves, from every page, each a live row with where it lives as its line; before them a line for each thing a

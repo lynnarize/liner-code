@@ -101,6 +101,7 @@ import { togglePauseAll, usePauseMenu } from "./bots/pause-all";
 import { watchHere } from "./bots/away-time";
 import { askTitle } from "./bots/apps/tool-title";
 import { PLACES_EVENT } from "./bots/places-nav";
+import { InstaboxLate } from "./settings/InstaboxParts";
 import { IMPORT_EVENT } from "./bots/import-nav";
 import { botRows, ofRow, readShow, rowOf, thereOnly, whereLives, type Show } from "./bots/server-page";
 import { useServerBots, useThere } from "./bots/server-bots";
@@ -1472,6 +1473,7 @@ export function App() {
           </Suspense>
         </Boundary>
       )}
+      <InstaboxLate />
       {servers.length > 0 && (
         <Suspense fallback={null}>
           <MoveHost />

@@ -32,7 +32,10 @@ import { HomeImport } from "./CarryOn";
 import * as os from "./os";
 import { afterStart, leaveHome } from "./arrive";
 import { useEvery } from "./mirror";
+import { InstaboxMark } from "./colour-logos";
 import { useLinks } from "./settings/env-links";
+import { useBox } from "./settings/InstaboxParts";
+import { elsewhere, rests, sleeps } from "./settings/instabox-words.ts";
 import { ADD_ENV_KEY, envAgentLabel, envFact, envStart, envWho, homeRefusal, workingOn, oneEach } from "./settings/environments.ts";
 import "./settings/environments.css";
 import { canName } from "./at-bots.ts";
@@ -555,7 +558,7 @@ function BaseRows({ projectId, current, onPick }: { projectId: string; current?:
 /**
   Where the session runs: this Mac, or in a server's window that server; with environments of your own, one of those. Its menu
   has this Mac, each environment with how it stands at its end (one asleep or offline greyed, still picked: the
-  session starts once it wakes), then Add a computer, which opens Settings › Computers and devices with its dialog. A project without git,
+  session starts once it wakes), then Add a computer, which opens Settings › Computers and devices at the ways to add one. A project without git,
   carrying on in a worktree and comparing models run here alone (`fixed`), so the place is then said with nothing to change.
 */
 function WhereChip({ project, computers, env, onEnv, fixed }: { project: Project; computers: Computer[]; env?: Computer; onEnv: (id: string | null) => void; fixed: boolean }) {
@@ -563,6 +566,7 @@ function WhereChip({ project, computers, env, onEnv, fixed }: { project: Project
   const onServer = useEngine((s) => serverName(s));
   const here = onServer ?? os.Here;
   const hereIcon = onServer ? <I.server size={14} /> : <I.laptop size={14} />;
+  const box = useBox(env?.id);
   if (!project.git || fixed || (onServer && !computers.length))
     return (
       <span className="lc-chip lc-home-chip" data-still>
@@ -577,7 +581,7 @@ function WhereChip({ project, computers, env, onEnv, fixed }: { project: Project
       menu
       triggerClass="lc-chip lc-home-chip"
       trigger={
-        <ChipFace icon={env ? <I.server size={14} /> : hereIcon} caret>
+        <ChipFace icon={env ? box ? <InstaboxMark size={14} /> : <I.server size={14} /> : hereIcon} caret>
           <span className="lc-home-cap">{env?.name ?? here}</span>
         </ChipFace>
       }
@@ -637,9 +641,11 @@ function TreeRows({ projectId, branch, worktree, onWorktree, base, onBase, close
   );
 }
 
-/** Settings opens on Computers and devices with the Add a computer dialog up (the page takes the word as it opens), or setting up `target`, a computer bots live on already, for sessions too. */
-const addEnvironment = (target?: string) => {
-  sessionStorage.setItem(ADD_ENV_KEY, target ?? "1");
+/** Settings opens on Computers and devices at the ways to add one, with nothing picked yet. */
+const addComputer = () => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "add-computer" }));
+/** Settings opens there setting up `target`, a computer bots live on already, for sessions too (the page takes the word as it opens). */
+const addEnvironment = (target: string) => {
+  sessionStorage.setItem(ADD_ENV_KEY, target);
   window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "environments" }));
 };
 
@@ -650,7 +656,9 @@ function RunOn({ here, hereIcon, computers, env, onEnv, close }: { here: string;
   const now = useEvery(15_000);
   const servers = useEngine((s) => s.servers);
   const onServer = useEngine((s) => Boolean(s.server));
-  const botsOnly = onServer ? [] : oneEach(computers, servers).flatMap((r) => (r.server && !r.computer ? [r.server] : []));
+  // One made at Instabox gets its part for sessions from its own set-up, not over the person's ssh.
+  const boxes = useEngine((s) => s.instabox?.boxes);
+  const botsOnly = onServer ? [] : oneEach(computers, servers).flatMap((r) => (r.server && !r.computer && !boxes?.some((b) => b.serverId === r.server!.id) ? [r.server] : []));
   return (
     <>
       <Row title={here} note={onServer ? undefined : `Stops when the ${os.machine} sleeps`} icon={hereIcon} on={!env} onPick={() => (onEnv(null), close())} />
@@ -662,13 +670,22 @@ function RunOn({ here, hereIcon, computers, env, onEnv, close }: { here: string;
       ))}
       <Row title="Liner Cloud" note="A computer from us" icon={<I.cloud size={16} />} end="Soon" disabled onPick={() => {}} />
       <Sep />
-      <Row title="Add a computer" icon={<I.plus size={16} />} onPick={() => (close(), addEnvironment())} />
+      <Row title="Add a computer" icon={<I.plus size={16} />} onPick={() => (close(), addComputer())} />
     </>
   );
 }
 
 function EnvRow({ c, link, threads, now, on, onPick }: { c: Computer; link?: SshLink; threads: Thread[]; now: number; on: boolean; onPick: () => void }) {
-  const { fact, dim } = envFact(c, link, workingOn(c.id, threads), now);
+  const box = useBox(c.id);
+  const working = workingOn(c.id, threads);
+  // One made at Instabox sleeps by itself, and sending to it is what wakes it: said on the row, since that is why it can be picked.
+  if (box)
+    return (
+      <span className="lc-home-env">
+        <Row title={c.name} disabled={elsewhere(box)} note={elsewhere(box) ? box.why : sleeps(box) ? ((rests(box) && box.why) || "Asleep. Sending wakes it.") : `Instabox · keeps going with the ${os.machine} closed`} keepNote={sleeps(box) || elsewhere(box)} icon={<InstaboxMark size={16} />} end={working ? `${working} working` : undefined} on={on} onPick={onPick} />
+      </span>
+    );
+  const { fact, dim } = envFact(c, link, working, now);
   return (
     <span className="lc-home-env" data-dim={dim || undefined} title={dim ? `${c.name} is ${fact.toLowerCase()}: the session starts there once it wakes` : undefined}>
       <Row title={c.name} note={c.ssh ? `Your server · keeps going with the ${os.machine} closed` : "Paired with a code"} icon={<I.server size={16} />} end={fact || undefined} on={on} onPick={onPick} />

@@ -8,7 +8,7 @@ import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readF
 import { readdir as readdirAsync, stat as statAsync } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { homedir, hostname, userInfo } from "node:os";
-import { isOwnProject, keptAnswer, ownRun, castOf, checkBotDefaults, CodedError, endpointKey, familyOf, isPair, isRemote, NO_PROJECT, READS_GO_KEY, RESTORED, ROUTINES_ON, sealable, splitModel, startIn, startOf, runsFast, throughPair, VOUCHER, WRITER_CANCELLED } from "../../contracts/src/index.ts";
+import { isOwnProject, keptAnswer, ownRun, castOf, checkBotDefaults, CodedError, endpointKey, familyOf, hostedName, isPair, isRemote, NO_PROJECT, READS_GO_KEY, RESTORED, ROUTINES_ON, sealable, splitModel, startIn, startOf, runsFast, throughPair, VOUCHER, WRITER_CANCELLED } from "../../contracts/src/index.ts";
 import type { Vault } from "./vault.ts";
 import type { AddedAgent, CommandInfo, FileChange, Item, FoundRepo, GitCommit, ModelInfo, OnceRun, PairTuning, Project, SkillInfo, ProviderId, ProviderInfo, QueuedMessage, Rpc, RpcMethod, RpcParams, RestoredSettings, RpcResult, ServerBot, ServerFacts, Snapshot, SystemCheck, Thread, ToolLimits, UsageRecord, UsageSummary } from "../../contracts/src/index.ts";
 import { CLASSES, classWaysIn, pairShare, TUNING } from "./sidekick.ts";
@@ -32,6 +32,7 @@ import type { Routines } from "./routines.ts";
 import { MIRROR, providers, readsOnlyTag, shownOf, syncProviders, titleFrom, type Runtime } from "./runtime.ts";
 import { accountEnv, fromRegistry, listRegistry, readRegistry, slugFor, splitCommand } from "./providers/added.ts";
 import { turnWindows, undoMemory } from "./memory-rewind.ts";
+import { nameIn } from "./person-name.ts";
 import { picture } from "./prflow.ts";
 import { defaultSettings, uid, type Store } from "./store.ts";
 import { draftCheck, tasksOf } from "./precheck.ts";
@@ -64,6 +65,7 @@ import { SourceControl, checkScmPatch, commitStyleNote, mergeMethodFor, prTempla
 import { LINEAR_HOST, useWorklists } from "./worklists.ts";
 import { checkMcpPatch, type LinerMcp } from "./mcp-http.ts";
 import type { Computers } from "./computers.ts";
+import type { Instabox } from "./instabox/boxes.ts";
 import { startOn, type SshEnv } from "./ssh-env.ts";
 import { machineLoad } from "./machine.ts";
 import { landHere } from "./land-here.ts";
@@ -354,7 +356,7 @@ const LOOK_WAIT_MS = 5_000;
 /** A server's own engine (server-mode.ts), by what the api asks of it. */
 export type ServerModeApi = { name: string; zone: string; facts(): ServerFacts; /** A tool was installed or signed in there since this was last asked. */ changed(): boolean; botsNow(): ServerBot[]; restartWhenIdle(): { busy: number }; setKey(p: RpcParams<"server.setKey">): null };
 
-type Extras = { routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; /** Bots (bots.ts): none headless, where the bots.* calls say so. */ bots?: Bots; /** Vault (vault.ts): none headless. */ vault?: Vault; computers?: Computers; environments?: SshEnv; /** false: no Library (headless, where nothing can reach it). */ library?: false; /** The Mac's servers (servers.ts): none on a server's engine or headless. */ servers?: ServersApi & { /** A call to a server's own engine through its tunnel (servers.ts). */ rpcVia?(serverId: string, method: string, params?: unknown, ms?: number): Promise<unknown>; /** Whether a server is in the list. */ has?(id: string): boolean }; /** Set on a server's engine (LINER_SERVER, server-mode.ts). */ server?: ServerModeApi; /** Sessions that go on on a server: the Mac's half (trips.ts), and a server's (trip-guest.ts). */ trips?: Trips; guests?: TripGuests };
+type Extras = { routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; /** Bots (bots.ts): none headless, where the bots.* calls say so. */ bots?: Bots; /** Vault (vault.ts): none headless. */ vault?: Vault; computers?: Computers; environments?: SshEnv; /** false: no Library (headless, where nothing can reach it). */ library?: false; /** The Mac's servers (servers.ts): none on a server's engine or headless. */ servers?: ServersApi & { /** A call to a server's own engine through its tunnel (servers.ts). */ rpcVia?(serverId: string, method: string, params?: unknown, ms?: number): Promise<unknown>; /** Whether a server is in the list. */ has?(id: string): boolean }; /** Set on a server's engine (LINER_SERVER, server-mode.ts). */ server?: ServerModeApi; /** Sessions that go on on a server: the Mac's half (trips.ts), and a server's (trip-guest.ts). */ trips?: Trips; guests?: TripGuests; /** The person's computers at Instabox (instabox/): only the Mac's own engine has them. */ instabox?: Instabox };
 
 export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv, x: Extras) {
   syncProviders(store.settings, runtime.keys, runtime.promo);
@@ -368,7 +370,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     const mine = (store.settings.customModels ?? []).filter((c) => c.provider === d.id && !d.models.some((m) => m.id === c.id));
     if (!mine.length) return d;
     const wide = toolLevels(d.models);
-    return { ...d, models: [...d.models, ...mine.map((c): ModelInfo => ({ id: c.id, label: c.label?.trim() || c.id, description: "A model id you added", custom: true, ...(wide ? { efforts: wide } : {}) }))] };
+    return { ...d, models: [...d.models, ...mine.map((c): ModelInfo => ({ id: c.id, label: c.label?.trim() || hostedName(c.id) || c.id, description: "A model id you added", custom: true, ...(wide ? { efforts: wide } : {}) }))] };
   };
   // A model the tool's own settings send to this computer needs no internet, and the app says so (tool-address.ts).
   const withHere = (d: ProviderInfo): ProviderInfo => {
@@ -1115,6 +1117,10 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   const serversOf = () => {
     if (!x.servers) throw new Error("Servers aren't available here.");
     return x.servers;
+  };
+  const boxesOf = () => {
+    if (!x.instabox) throw new Error("Instabox isn't available here.");
+    return x.instabox;
   };
   const vaultOf = () => {
     if (!x.vault) throw new Error("Vault isn't available here.");
@@ -2434,6 +2440,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       // Home's picker and a session started without an agent read it (startOf): only its forms are kept, and null clears it.
       if (patch.start !== undefined && patch.start !== null && !startIn(patch.start)) throw new Error('A new session starts as "pair", "best", "fast" or "@" and a model.');
       if (patch.start === null) patch.start = undefined;
+      // The window's alone: a server's engine keeps none, since a name stays on the computer it was typed on.
+      if (patch.name !== undefined) patch.name = x.server ? undefined : nameIn(patch.name);
       // One the app speaks; anything else is English.
       if (patch.language !== undefined) patch.language = languageOf(patch.language);
       // Home and the sidebar read it as on unless it is false, so only a yes or a no is kept.
@@ -3045,6 +3053,24 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "servers.takeBack": (p) => serversOf().takeBack(p),
     "servers.settle": (p) => serversOf().settle(p),
     "servers.wakeHere": (p) => serversOf().wakeHere(p),
+    // Computers at Instabox (contracts/src/instabox.ts): only the person's presses, here; no agent tool and no other computer reaches these.
+    "instabox.state": (p) => boxesOf().asked(p),
+    "instabox.key": (p) => boxesOf().key(p),
+    "instabox.signIn": () => boxesOf().signInUrl(),
+    "instabox.signInCancel": () => boxesOf().signInCancel(),
+    "instabox.make": (p) => boxesOf().make(p),
+    "instabox.finish": (p) => boxesOf().finish(p),
+    "instabox.stop": () => boxesOf().stopRun(),
+    "instabox.putAway": () => boxesOf().putAway(),
+    "instabox.seen": (p) => boxesOf().seen(p),
+    "instabox.wake": (p) => boxesOf().wake(p),
+    "instabox.sleep": (p) => boxesOf().sleep(p),
+    "instabox.size": (p) => boxesOf().size(p),
+    "instabox.staysOn": (p) => boxesOf().staysOn(p),
+    "instabox.screen": (p) => boxesOf().screen(p),
+    "instabox.terminal": (p) => boxesOf().terminal(p),
+    "instabox.forget": (p) => boxesOf().forget(p),
+    "instabox.delete": (p) => boxesOf().delete(p),
     // A server's folder isn't the person's: Land here is the Mac's, into its own folder of the repository.
     "servers.landHere": (p) => {
       if (x.server ?? x.bots?.server) throw new Error("Land here brings work into your own folder, so it is the Mac's to do.");

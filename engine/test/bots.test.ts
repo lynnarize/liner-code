@@ -58,7 +58,7 @@ test("A bot's name, face and model are checked: no name, an unknown face or a mo
     const e = boot();
     await assert.rejects(e.call("bots.create", { name: " ", face: { shape: "round", tint: "teal" }, agent: "@claude:claude-opus-5-5" }), /name/);
     await assert.rejects(e.call("bots.create", { name: "Keel", face: { shape: "cube", tint: "teal" }, agent: "@claude:claude-opus-5-5" }), /face/);
-    for (const agent of ["@hermes:x", "@acp.goose:x", "@cursor:x", "@demo:x"]) await assert.rejects(e.call("bots.create", { name: "Keel", face: { shape: "round", tint: "teal" }, agent }), /a model of Claude Code, Codex, OpenCode or an API endpoint of yours/, agent);
+    for (const agent of ["@hermes:x", "@acp.goose:x", "@cursor:x", "@demo:x"]) await assert.rejects(e.call("bots.create", { name: "Keel", face: { shape: "round", tint: "teal" }, agent }), /a model of Claude Code, Codex, OpenCode, Antigravity CLI or an API endpoint of yours/, agent);
     await assert.rejects(e.call("bots.create", { name: "Keel", face: { shape: "round", tint: "teal" }, agent: "@claude.api-deepseek:x" }), /isn't on this computer/, "an endpoint nobody added");
     assert.equal(e.store.bots.length, 0);
     assert.equal(e.store.projects.filter((p) => p.kind === "bot").length, 0);

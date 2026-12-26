@@ -25,6 +25,9 @@ import { useGrow } from "./leaving";
 import { liveBots } from "./words";
 import { RunFoot, RunSteps } from "../settings/RunSteps";
 import { ServerTools, useServerSaid } from "./ServerTools";
+import { InstaboxMark } from "../colour-logos";
+import { BotsFree, useBox, useWarnBots } from "../settings/InstaboxParts";
+import { boxLine, boxState, elsewhere } from "../settings/instabox-words.ts";
 import { bringUp, factsLine, forgetFirst, forgetWords, nowFace, serverProblemWords, serverStepNote, serverStepWords } from "./server-words";
 import "../settings/environments.css";
 import "./bots.css";
@@ -51,10 +54,10 @@ export function BotPlaces({ add, onClose }: { /** Open on Add a server. */ add?:
   }, []);
   // Set while it closes by our own hand, so the close event that follows isn't taken for one the browser made by itself.
   const ours = useRef(false);
-  const leave = () => {
+  const leave = (then?: () => void) => {
     stop();
     ours.current = true;
-    closeSheet(ref.current, onClose);
+    closeSheet(ref.current, () => (onClose(), then?.()));
   };
   const closedByBrowser = () => {
     if (ours.current) return void (ours.current = false);
@@ -86,13 +89,13 @@ export function BotPlaces({ add, onClose }: { /** Open on Add a server. */ add?:
           <h2 id={`${id}-t`}>{mode.kind === "add" ? "Add a server" : mode.kind === "update" ? (mode.start ? `Start Liner Code on ${mode.name}` : `Update ${mode.name}`) : "Where bots live"}</h2>
           <span className="lc-env-head-d">{mode.kind === "add" ? "Any Linux machine you can reach over SSH" : mode.kind === "update" ? (mode.start ? "The bots there wake with it" : "It switches over once no bot's turn runs there") : "This Mac, and your servers"}</span>
           <span className="lc-grow" />
-          <button type="button" className="lc-ib l-focus" aria-label="Close" onClick={leave}>
+          <button type="button" className="lc-ib l-focus" aria-label="Close" onClick={() => leave()}>
             <I.close size={16} />
           </button>
         </div>
         <div className="lc-env-body">
           {mode.kind === "places" ? (
-            <PlacesList onAdd={() => setMode({ kind: "add" })} onUpdate={(s, runId, start) => setMode({ kind: "update", id: s.id, name: s.name, runId, start })} />
+            <PlacesList onSettings={() => leave(() => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "computers" })))} onAdd={() => setMode({ kind: "add" })} onUpdate={(s, runId, start) => setMode({ kind: "update", id: s.id, name: s.name, runId, start })} />
           ) : mode.kind === "add" ? (
             <AddServer live={live} onDone={back} />
           ) : (
@@ -105,7 +108,7 @@ export function BotPlaces({ add, onClose }: { /** Open on Add a server. */ add?:
 }
 
 /** The cards: each server, then This Mac, and Add a server under them. */
-function PlacesList({ onAdd, onUpdate }: { onAdd: () => void; onUpdate: (s: BotServer, runId: string, start: boolean) => void }) {
+function PlacesList({ onAdd, onUpdate, onSettings }: { onAdd: () => void; onSettings: () => void; onUpdate: (s: BotServer, runId: string, start: boolean) => void }) {
   const servers = useEngine((s) => s.servers);
   const links = useEngine((s) => s.serverLinks);
   const all = useEngine((s) => s.bots);
@@ -116,7 +119,7 @@ function PlacesList({ onAdd, onUpdate }: { onAdd: () => void; onUpdate: (s: BotS
   return (
     <>
       {servers.map((s) => (
-        <ServerCard key={s.id} server={s} link={links[s.id]?.state} error={links[s.id]?.error} version={version} kept={bots.filter((b) => b.lives?.on === s.id)} onUpdate={onUpdate} />
+        <ServerCard key={s.id} server={s} link={links[s.id]?.resting ? undefined : links[s.id]?.state} error={links[s.id]?.error} version={version} kept={bots.filter((b) => b.lives?.on === s.id)} onUpdate={onUpdate} onAdd={onAdd} onSettings={onSettings} />
       ))}
       <section className="lc-pl-card" aria-label="This Mac">
         <div className="lc-pl-h">
@@ -156,13 +159,16 @@ function Faces({ bots, none }: { bots: { id: string; name: string; face: Bot["fa
   A server's card. Its facts are read as it opens (servers.facts: now, or the last kept and how old); its bots from the server
   (servers.bots), or, while it can't say, this side's records of the bots that moved there.
 */
-function ServerCard({ server, link, error, version, kept, onUpdate }: { server: BotServer; link: "connected" | "connecting" | "offline" | undefined; error?: string; version: string; kept: Bot[]; onUpdate: (s: BotServer, runId: string, start: boolean) => void }) {
+function ServerCard({ server, link, error, version, kept, onUpdate, onAdd, onSettings }: { onAdd: () => void; /** Its own page in Settings, for one made at Instabox. */ onSettings: () => void; server: BotServer; link: "connected" | "connecting" | "offline" | undefined; error?: string; version: string; kept: Bot[]; onUpdate: (s: BotServer, runId: string, start: boolean) => void }) {
   const has = useServerSaid(server.id, link);
   const read = has.said;
+  const box = useBox(server.id);
+  const warn = useWarnBots(server.id);
   const there = useEngine((s) => s.serverBots[server.id]);
   const [forgetting, setForgetting] = useState(false);
   useEffect(() => readServerBots(server.id), [server.id, link]);
-  const facts = read?.facts ?? server.facts;
+  // Nothing is left to sign in to on one that was deleted at Instabox, and one of another account can't be reached.
+  const facts = box?.stands === "gone" || elsewhere(box) ? undefined : (read?.facts ?? server.facts);
   const stale = read ? read.stale : true;
   const at = read?.at ?? server.factsAt;
   const bots = there?.length ? there.map((b) => ({ id: b.id, name: b.name, face: b.face, state: nowFace(b.now) })) : kept;
@@ -178,9 +184,9 @@ function ServerCard({ server, link, error, version, kept, onUpdate }: { server: 
   return (
     <section className="lc-pl-card" aria-label={`${server.name}, your server`}>
       <div className="lc-pl-h">
-        <I.server size={16} className="lc-pl-i" />
+        {box ? <InstaboxMark size={16} /> : <I.server size={16} className="lc-pl-i" />}
         <b>{server.name}</b>
-        <span className="lc-pl-d">{factsLine(facts, stale, at, Date.now())}</span>
+        <span className="lc-pl-d">{box ? `${boxState(box).word}. ${boxLine(box, bots.filter((b) => "state" in b && b.state === "working").length)}` : factsLine(facts, stale, at, Date.now())}</span>
         <span className="lc-grow" />
         <Pop label={`${server.name}'s menu`} menu align="end" triggerClass="lc-ib" triggerAttrs={{ title: "More" }} trigger={<I.more size={16} />}>
           {(close) => (
@@ -188,7 +194,7 @@ function ServerCard({ server, link, error, version, kept, onUpdate }: { server: 
               {up === "update" && <Row title="Update Liner there" end={version} icon={<I.download size={16} />} onPick={() => (close(), update())} />}
               {up === "start" && <Row title="Start Liner there" note={`Starts Liner Code on ${server.name}`} icon={<I.play size={16} />} onPick={() => (close(), update())} />}
               {up && <Sep />}
-              <Row title={`Forget ${server.name}`} icon={<I.trash size={16} />} forGood onPick={() => (close(), link === "connected" && staying.length ? toast.error(forgetFirst(server.name, staying)) : setForgetting(true))} />
+              {box?.stands === "gone" ? <Row title={`Forget ${server.name}`} icon={<I.trash size={16} />} forGood onPick={() => (close(), setForgetting(true))} /> : box ? <Row title="Sleep, size and Delete" icon={<I.settings size={16} />} onPick={() => (close(), onSettings())} /> : <Row title={`Forget ${server.name}`} icon={<I.trash size={16} />} forGood onPick={() => (close(), link === "connected" && staying.length ? toast.error(forgetFirst(server.name, staying)) : setForgetting(true))} />}
             </>
           )}
         </Pop>
@@ -196,8 +202,9 @@ function ServerCard({ server, link, error, version, kept, onUpdate }: { server: 
       {(link === "offline" || (link === "connecting" && error)) && <p className="lc-pl-warn">{error ?? `${server.name} can't be reached now. Liner Code tries again by itself.`}</p>}
       {facts?.restarting && <p className="lc-pl-none">Switching to the new Liner Code once no bot's turn runs.</p>}
       <Faces bots={bots} none="No bots live here yet. Move one from its page." />
+      {warn && bots.length > 0 && box?.stands !== "gone" && !elsewhere(box) && <BotsFree quiet onOwn={onAdd} />}
       {facts && <ServerTools server={server} {...has} />}
-      {forgetting && link !== "connected" && <ForgetServer server={server} onClose={() => setForgetting(false)} />}
+      {forgetting && link !== "connected" && <ForgetServer server={server} box={box} onClose={() => setForgetting(false)} />}
       {forgetting && link === "connected" && (
         <ConfirmDialog
           title={`Forget ${server.name}?`}

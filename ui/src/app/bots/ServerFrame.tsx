@@ -16,7 +16,7 @@ import { startAgentBrowser } from "../agentBrowser";
 import { Boundary } from "../Boundary";
 import { lazyAgain } from "../early";
 import { openTab } from "../dock";
-import { getState, GO_PLACE, onNotify, useEngine } from "../engine";
+import { getState, GO_PLACE, herePlace, onNotify, useEngine } from "../engine";
 import { wordWrite } from "../kept.ts";
 import { setBindings } from "../keymap";
 import { entering } from "../look";
@@ -47,6 +47,8 @@ export function ServerFrame() {
   useWindowStart();
   const ready = useEngine((s) => s.ready);
   const connected = useEngine((s) => s.connected);
+  // An Instabox computer nothing uses now has its line down on purpose: its chat says so, and nothing is being mended.
+  const resting = useEngine((s) => s.serverLinks[herePlace]?.resting === true);
   const name = useEngine((s) => s.servers.find((x) => x.id === s.place)?.name ?? s.server?.name ?? "your server");
   const [show, setShow] = useState<Show | null>(null);
   const [sidebar, setSidebar] = useState(true);
@@ -182,7 +184,7 @@ export function ServerFrame() {
           <AppAsk />
         </Suspense>
       </Boundary>
-      {!connected && ready && (
+      {!connected && ready && !resting && (
         <div className="lc-offline" role="status">
           <span className="l-shimmer">Reconnecting to {name}</span>
         </div>

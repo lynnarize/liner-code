@@ -239,6 +239,11 @@ test("The model picker's Add a tool opens Agent tools at its Add more group.", (
   assert.match(ui("settings/AgentTools.tsx"), /<Section title="Add more"[^>]* anchor="add"/);
 });
 
+test("Home's Add a computer opens Computers and devices at the ways to add one, Instabox among them.", () => {
+  assert.deepEqual(placeOf("add-computer"), { page: "computers", at: "add" });
+  assert.match(ui("settings/Computers.tsx"), /<Section title="Add a computer" anchor="add">\s*<Picture className="lc-ways">\s*<WayCard icon=\{<InstaboxMark /);
+});
+
 test("A page inside a place has its name in the bar after the place's, a way back, and Escape goes back to the place before it closes Settings.", () => {
   const st = ui("Settings.tsx");
   assert.match(st, /aria-label=\{`Back to \$\{place\.label\}`\}[^\n]*onClick=\{\(\) => openTool\(null\)\}/);

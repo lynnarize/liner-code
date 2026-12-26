@@ -17,6 +17,9 @@ import { Dialog } from "../system";
 import { SecretsStay } from "./SecretsStay";
 import { BotFace } from "./Face";
 import { useMove } from "./MoveCard";
+import { BotsFree, useBox, useWarnBots, wakeServer } from "../settings/InstaboxParts";
+import { sleeps } from "../settings/instabox-words.ts";
+import { openBotPlaces } from "./places-nav";
 import { moveGoes, moveLines } from "./server-words";
 import "../settings/environments.css";
 import "./bots.css";
@@ -49,10 +52,14 @@ function MoveBot({ bot, serverId, dir, onClose }: MoveAsk & { onClose: () => voi
   // On its way back: the record this Mac kept of it still has the Telegram connection it left with.
   const kept = useEngine((s) => s.bots.some((b) => b.id === bot.id && b.telegram && b.lives));
   const going = Boolean(under);
+  // An Instabox computer that sleeps is woken by this pop-up: what the move takes is asked of it, and the person pressed for that.
+  const box = useBox(serverId);
+  const [waking] = useState(() => sleeps(box));
+  const warn = useWarnBots(dir === "to" ? serverId : undefined);
   useEffect(() => {
     if (going) return;
     let live = true;
-    void rpcMac("servers.planMove", { botId: bot.id, serverId, dir }).then(
+    void wakeServer(serverId).then(() => rpcMac("servers.planMove", { botId: bot.id, serverId, dir })).then(
       (p) => live && setPlan(p),
       (e: Error) => live && setPlanFailed(e.message),
     );
@@ -67,7 +74,7 @@ function MoveBot({ bot, serverId, dir, onClose }: MoveAsk & { onClose: () => voi
   const there = dir === "to" ? server : "this Mac";
   const lines = plan ? moveLines(plan, bot.id, server, dir, kept) : null;
   return (
-    <Dialog onClose={onClose} title={lines?.title ?? `Move ${bot.name} to ${there}`} width={460} className="lc-movebot" primary={{ label: "Move", onClick: start, disabled: busy || !plan?.can }}>
+    <Dialog onClose={onClose} title={lines?.title ?? `Move ${bot.name} to ${there}`} width={460} className="lc-movebot" primary={{ label: warn ? "Try it anyway" : "Move", onClick: start, disabled: busy || !plan?.can }}>
       <div className="lc-mv">
         {planFailed ? (
           <p className="lc-mv-l" data-k="warn" role="alert">
@@ -75,7 +82,7 @@ function MoveBot({ bot, serverId, dir, onClose }: MoveAsk & { onClose: () => voi
           </p>
         ) : !plan || !lines ? (
           <p className="lc-mv-l" role="status">
-            Looking at what goes with it…
+            {waking ? `Waking ${server}, then looking at what goes with it…` : "Looking at what goes with it…"}
           </p>
         ) : (
           <>
@@ -114,6 +121,7 @@ function MoveBot({ bot, serverId, dir, onClose }: MoveAsk & { onClose: () => voi
             {lines.signIn && <p className="lc-mv-l">{lines.signIn}</p>}
             {lines.sessions && <p className="lc-mv-l">{lines.sessions}</p>}
             {dir === "to" && <SecretsStay bots={plan.bots} server={server} />}
+            {warn && <BotsFree onOwn={() => openBotPlaces({ add: true })} />}
             {lines.why && (
               <p className="lc-mv-l" data-k="warn" role="alert">
                 {lines.why}

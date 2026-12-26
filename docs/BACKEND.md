@@ -270,8 +270,9 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   gets new commits: one at a time, never a draft, at most ten a day, resting one whose scan keeps failing to start
   (`security/watch.json`).
 - **Bots** (`bots.ts`, `bot-tools.ts`, `bot-memory.ts`, `bot-words.ts`, types in `contracts/src/bots.ts`). A bot is a
-  name, a face, one job with a version, a model of Claude Code, Codex, OpenCode or an API endpoint of yours (`botRuns`; a tool whose
-  copy here can't hold a bot's chat has `supports.bots` false), a limit and a pause, kept in `state.json` with
+  name, a face, one job with a version, a model of Claude Code, Codex, OpenCode, Antigravity CLI or an API endpoint of yours (`botRuns`; a tool whose
+  copy here can't hold a bot's chat has `supports.bots` false: OpenCode without its server, Antigravity CLI before 1.6.4 or anywhere but
+  on a Mac, and one that gave a chat tools of its own when Liner Code looked, `providers/agy-chat.ts` and `agy-check.ts`), a limit and a pause, kept in `state.json` with
   the work it was asked for (`botTasks`; the snapshot leaves out the brief of what has ended, `bot-shown.ts`). Its chat is a session of its own (`Thread.bot`) in a hidden project
   (`Project.kind "bot"`, an empty folder at `<home>/bots/<id>/home`) that no list, picker, search or clean-up holds; it only
   talks, at Read only, with the bot's own tools (`bot_work`, `bot_status`, `bot_job`, `bot_remember`, `bot_forget`,
@@ -537,6 +538,30 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   `repoKey`), fetches into `refs/liner/landing/<b>`, refuses unless its tip is the commit the server pushed (`sha`, kept in
   `BotTask.pushed.sha`) and merges with Land's guards. A server engine clones no project whose remote is a folder unless
   `LINER_ALLOW_LOCAL_ORIGIN=1` is set on it (only the tests' stand-in server, which shares the test's disk).
+- **Computers at Instabox** (`instabox/`, types and `instabox.*` in `contracts/src/instabox.ts`; only on the Mac's own engine). `client.ts` is the
+  API (`https://api.instabox.sh`; `LINER_INSTABOX_URL` for a stand-in on 127.0.0.1), `oauth.ts` the sign-in (off while `CLIENT_ID` is empty;
+  `LINER_INSTABOX_CLIENT_ID` for a test; before it is filled in: does `GET /v1/me` name the workspace the person picked for a token, as it does for a workspace's key? The plan shown, `GET /v1/usage?org=` and a make's `orgId` go by it), `ssh.ts` the key, the certificate and ssh's config, `bridge.ts` connections over one ssh command,
+  `boxes.ts` the computers, `last.ts` what a page of one shows while it sleeps. State: `<home>/instabox/boxes.json`, and an `instabox` event
+  with each change. One that is set up is a `BotServer` and a `Computer` like any other, whose target is `instabox:<machine id>`: `servers.ts` and
+  `ssh-env.ts` ask an `SshRoute` for such a target instead of giving it to ssh, and never try its line again by themselves.
+  - Making one (`instabox.make`): the key of the request is on the disk (`making`) before the first try, and every try, a later press for the
+    same one and the next start of the engine go by it (the machine carries it in its metadata), so a lost answer makes no second one. No answer, and any 5xx but `no_capacity`, `host_unavailable` and
+    `queue_expired`, means it isn't known: the mark is looked for once a minute for an hour. One that turns up with no run to take it is `late` until the person has seen it. Then
+    `servers.add` and `environments.add` run on it, with Node fetched there. A run that stops deletes nothing; `instabox.finish` goes on.
+  - Asleep and awake. Its state is asked with a GET before anything that would wake it (a certificate, a lease). The line is up while something
+    works there, for 5 minutes after it was used and 2 after work ended; then it goes, and the machine pauses by its own clock. A lease
+    (5 minutes, renewed) is held only while a turn is known to run, from `server.facts` (`running`; `busy` also counts those that wait for the person, which hold nothing) or a session's mirror heard from over the line.
+    A page is a use only as the person opens it (`/events?opened=1`, the page's first time), never as it connects again.
+    `use` wakes it for the person: a press on it, a bot's page that sends one of `PRESSES`, something in a computer's inbox (`Computers.waits`),
+    a move. `due` wakes it 75 seconds before `ServerFacts.nextWake`, once for each time, by `POST …/wake`, which Instabox refuses for one the
+    person paused; a check isn't counted in `nextWake`, or it would never sleep. Woken without its engine or headless running (it started
+    afresh), they are started again (`Servers.revive`, `SshEnv.revive`), and the engine is asked until it answers (`Servers.untilUp`), as it listens a while after it was started.
+    A line that broke while something worked (the internet was away) is made once more at the first look that Instabox answers with a computer that runs, and kept
+    only for work that is heard over it.
+  - Whose it is. Each one keeps the workspace it is in (`orgId`). Only that workspace's own word makes it `gone`: a 404 to another account's key reads `elsewhere`, every press on it
+    is refused with the way out, and Forget waits while bots live there, since a copy woken here could be a second one.
+  - `/remote/<id>/…` of one goes through `Instabox.remote`: passed on while its line is up; else `/events` answers the last snapshot and stays open until
+    it is awake, `state.get` and `thread.load` (the bots' chats, and what waits for an answer) answer from what was last known, a press wakes it and goes on, and anything else is refused.
 - **Sessions that go on on a server**, switched off whole (`TRIPS_ON`; `LINER_TRIPS=1` for trying it out, which `serverStartScript` passes on to a server) (rules both sides share in `contracts/src/trips.ts`; `trips.ts` on the Mac, `trip-guest.ts` on a server, `trip-copy.ts` the files,
   `trip-rules.ts` who goes and at what level, `trip-vet.ts` what may come back). The app calls the Mac: `trips.plan` (would it go, or why it stays), `trips.answer` (the yes
   or no for a project and a server), `trips.send`, `trips.back` (`now` ends the step it is in, `files: false` leaves the files on the server where it can't give them back), `trips.here` (go on without the server, once it doesn't answer or can't give it back), `trips.use` (whose files stay), `trips.stray` (a session a server holds that this Mac doesn't know, or that lives here too: `Snapshot.tripStrays`), and the shell

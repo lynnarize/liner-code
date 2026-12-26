@@ -40,7 +40,8 @@ import { DshHosts } from "./dsh-hosts.ts";
 import type { PrItem, Thread } from "../../contracts/src/index.ts";
 import { HOME_HELD, ROUTINES_ON, SERVER_HOME, tripsSwitch } from "../../contracts/src/index.ts";
 import { NO_BROWSER, ServerMode, serverSocket, serverToken } from "./server-mode.ts";
-import { Servers } from "./servers.ts";
+import { serverPackage, Servers } from "./servers.ts";
+import { Instabox } from "./instabox/boxes.ts";
 import { Trips } from "./trips.ts";
 import { TripGuests } from "./trip-guest.ts";
 import { Outside } from "./outside-tools.ts";
@@ -48,6 +49,7 @@ import { LinerMcp } from "./mcp-http.ts";
 import { Computers, type Door } from "./computers.ts";
 import { SshEnv } from "./ssh-env.ts";
 import { Awake } from "./awake.ts";
+import { clearOwn } from "./providers/agy-chat.ts";
 import { dropMarks, firstLine, killLeft, linkHelpers, marksKept, secretsFrom, startedHere, sweepMarks, type Proc, takeSecrets, withPath } from "./exec.ts";
 import { devWaits } from "./providers/acp.ts";
 import { UsagePing, usageTarget } from "./usage-ping.ts";
@@ -248,12 +250,15 @@ const computers = new Computers({
   store,
   key: (name) => runtime.keys.get(name),
   env,
+  // One at Instabox that sleeps is woken by what the person sent it.
+  waits: (id) => boxes?.waitsFor(id),
   door: (): Door => ({ on: mcp.on && mcp.port > 0, port: mcp.port, ...(mcp.tunnel.host ? { publicOrigin: `https://${mcp.tunnel.host}` } : {}) }),
   log: (line) => console.error(line),
 });
 extras.computers = computers;
 // Environments added over SSH (ssh-env.ts): their own door on 127.0.0.1 and the tunnels this Mac keeps to them, never Liner MCP's listener.
-const environments = new SshEnv({ computers, store, env, log: (line) => console.error(line) });
+// One at Instabox is reached another way (instabox/boxes.ts), here and below for the servers.
+const environments = new SshEnv({ computers, store, env, log: (line) => console.error(line), get route() { return boxes?.route; } });
 extras.environments = environments;
 // An app's liner_start goes where the person's rule says (Settings.appSessionsOn): this Mac, or a computer of theirs.
 outside.now.computers = computers;
@@ -262,8 +267,30 @@ const mcp = new LinerMcp({ door: (req, res, rest, url) => computers.serve(req, r
 extras.mcp = mcp;
 // Your servers (servers.ts): the Mac's list, the tunnels it keeps, the moves it drives and the window's way to them
 // (/remote/<id>/…). Not on a server's own engine.
-const servers = serving ? undefined : new Servers({ home: store.home, env, move: bots.move, emit: (e) => store.emit(e), livesOn: (id) => store.bots.filter((b) => !b.retired && b.lives?.on === id).length, ownEpoch: (id) => ((b) => (b && !b.retired && !b.lives ? (b.epoch ?? 0) : undefined))(store.bots.find((x) => x.id === id)), heldFor: (id) => store.bots.filter((b) => !b.retired && b.lives?.on === id).map((b) => ({ id: b.id, name: b.name })), epochOf: (id) => store.bots.find((b) => b.id === id)?.epoch, livesAt: (id) => ((l) => (l?.state === "gone" ? l.on : undefined))(store.bots.find((x) => x.id === id && !x.retired)?.lives), ownNamed: (name, id) => store.bots.find((b) => b.id !== id && !b.retired && b.name.toLowerCase() === name.toLowerCase())?.name, log: (line) => console.error(line) });
+const servers = serving ? undefined : new Servers({ home: store.home, env, move: bots.move, emit: (e) => store.emit(e), livesOn: (id) => store.bots.filter((b) => !b.retired && b.lives?.on === id).length, ownEpoch: (id) => ((b) => (b && !b.retired && !b.lives ? (b.epoch ?? 0) : undefined))(store.bots.find((x) => x.id === id)), heldFor: (id) => store.bots.filter((b) => !b.retired && b.lives?.on === id).map((b) => ({ id: b.id, name: b.name })), epochOf: (id) => store.bots.find((b) => b.id === id)?.epoch, livesAt: (id) => ((l) => (l?.state === "gone" ? l.on : undefined))(store.bots.find((x) => x.id === id && !x.retired)?.lives), ownNamed: (name, id) => store.bots.find((b) => b.id !== id && !b.retired && b.name.toLowerCase() === name.toLowerCase())?.name, log: (line) => console.error(line), get route() { return boxes?.route; } });
 if (servers) extras.servers = servers;
+// The person's computers at Instabox (instabox/): their account there, and each one woken only as it is used. Not on a server's own engine.
+const boxes: Instabox | undefined = servers
+  ? new Instabox({
+      home: store.home,
+      env,
+      keys: runtime.keys,
+      keysChanged: () => store.emit({ type: "keys", keys: [...runtime.keys.keys()] }),
+      keeps: () => vault,
+      language: () => store.settings.language,
+      emit: (e) => store.emit(e),
+      servers: () => servers,
+      environments: () => environments,
+      computers: () => computers,
+      working: (id) => store.threads.some((t) => t.remote?.computerId === id && t.status === "running"),
+      unfinished: (id) => store.threads.some((t) => t.remote?.computerId === id && (t.status === "running" || t.status === "waiting")),
+      livesOn: (id) => store.bots.filter((b) => !b.retired && b.lives?.on === id).length,
+      paused: () => bots.pause.on,
+      packs: async () => Boolean(computers.packInfo() && (await serverPackage(env))),
+      log: (line) => console.error(line),
+    })
+  : undefined;
+if (boxes) extras.instabox = boxes;
 // Sessions that go on on a server and come back: this Mac's half (trips.ts), and on a server the guests it runs (trip-guest.ts).
 const trips = servers ? new Trips({ store, runtime, servers, env, vault, on: tripsSwitch(process.env), settingUp: (id) => Boolean(runtime.settingUp?.(id)) }) : undefined;
 if (servers && trips) {
@@ -305,7 +332,8 @@ const server = await startServer({
   // A server's engine answers the Mac's tunnel on a socket in a 0700 folder of its home (server-mode.ts).
   ...(serving ? { socket: serverSocket(store.home) } : {}),
   // The window reaching one of the Mac's servers, its token checked first (servers.ts proxy).
-  ...(servers ? { remote: (req, res, id, rest) => servers.proxy(req, res, id, rest) } : {}),
+  // One at Instabox may be asleep, and then shows what was last known of it (instabox/boxes.ts remote).
+  ...(servers ? { remote: (req, res, id, rest) => void (boxes?.remote(req, res, id, rest) || servers.proxy(req, res, id, rest)) } : {}),
 });
 tools.url = `http://127.0.0.1:${server.port}`;
 bots.apps.account.door = tools.url;
@@ -337,6 +365,8 @@ const swept = sweepMarks().then(
   (r) => void ((r.ended || r.left.length) && console.error(`[engine] ended ${r.ended} process${r.ended === 1 ? "" : "es"} an engine that stopped left running${r.left.length ? `; still running: ${r.left.map((p) => p.command).join(", ")}` : ""}`)),
   (e) => console.error("[engine] marker sweep:", e),
 );
+// What it ran agy on goes too, once nothing runs on it any more: the person's list of servers is there (agy-chat.ts clearOwn).
+void swept.then(() => clearOwn(store.home)).catch((e) => console.error("[engine] agy's folders:", e));
 void Promise.all([api.ready, swept]).then(() => {
   // Sessions stopped mid-turn when Liner Code last quit or crashed carry on, now that the tools are known.
   offers.resume(runtime.continueAfterRestart());
@@ -358,6 +388,7 @@ void Promise.all([api.ready, swept]).then(() => {
   computers.start();
   void environments.start().catch((e) => console.error("[environments]", e));
   servers?.start();
+  boxes?.start();
   trips?.start();
 });
 
@@ -377,7 +408,7 @@ const quit = () => {
   // Each on its own, so one that fails (the last save, on a full disk) doesn't leave the rest undone
   // and the engine running with nothing to stop it: its signal has been sent, and its stdin has closed.
   const waits: Promise<void>[] = [];
-  const steps = [() => waits.push(dsh.stopAll(QUIT_WAIT)), () => waits.push(mcp.stop()), () => computers.stop(), () => environments.stop(), () => trips?.stop(), () => guests?.stop(), () => servers?.stop(), () => awake.stop(), () => routines.stop(), () => bots.wakes.stop(), () => waits.push(bots.telegram.stop()), () => waits.push(bots.apps.stop()), () => vault.stop(), () => watch.stop(), () => api.updates.stop(), () => api.maintenance.stop(), () => terms.closeAll(), () => waits.push(launch.quit(QUIT_WAIT)), () => design.close(), () => proxies.closeAll(), () => logs.stopAll(), () => waits.push(runtime.shutdown()), () => api.library?.close(), () => store.keepStreaming(), () => store.flush(), () => server.close()];
+  const steps = [() => waits.push(dsh.stopAll(QUIT_WAIT)), () => waits.push(mcp.stop()), () => computers.stop(), () => boxes?.stop(), () => environments.stop(), () => trips?.stop(), () => guests?.stop(), () => servers?.stop(), () => awake.stop(), () => routines.stop(), () => bots.wakes.stop(), () => waits.push(bots.telegram.stop()), () => waits.push(bots.apps.stop()), () => vault.stop(), () => watch.stop(), () => api.updates.stop(), () => api.maintenance.stop(), () => terms.closeAll(), () => waits.push(launch.quit(QUIT_WAIT)), () => design.close(), () => proxies.closeAll(), () => logs.stopAll(), () => waits.push(runtime.shutdown()), () => api.library?.close(), () => store.keepStreaming(), () => store.flush(), () => server.close()];
   for (const step of steps) {
     try {
       step();

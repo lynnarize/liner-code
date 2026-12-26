@@ -31,9 +31,11 @@ import type { AppItem, AppsEvent, AppsRpc, AppsStatus } from "./apps.ts";
 import type { CustomerItem, TelegramRpc } from "./telegram.ts";
 import type { AwayView, BotRoutine, BotWait, RoutineDraft, WakeRun, WakeWhen } from "./wakes.ts";
 import type { BotLives, BotServer, MoveBundle, MovePlan, MoveProject, MoveState, ServerBot, ServerFacts, ServerLink, ServerRun, ServerTool } from "./servers.ts";
+import type { InstaboxEvent, InstaboxRpc } from "./instabox.ts";
 import type { Trip, TripAnswer, TripBack, TripCan, TripChat, TripGo, TripGuest, TripHeld, TripNote, TripPack, TripPlan, TripStray, TripRules, TripThread } from "./trips.ts";
 import type { IconBrief, IconDrawing, IconLocation, IconSet, IconSource, IconSummary } from "./icon-sets.ts";
 export * from "./icon-sets.ts";
+import { plainId } from "./model-names.ts";
 import type { IssueItem, PrCheck, PrDetail, PrItem, ReviewEvent, WorkComments, WorklistQuery, WorklistResult, WorkTarget } from "./worklists.ts";
 
 /** The tools Liner Code knows by name. */
@@ -198,6 +200,8 @@ export type Endpoint = {
   models: string[];
   /** Per model id, whether it takes pictures, as you set it in Settings. Unset: guessed from its name (PICTURE_GUESS). */
   pictures?: Record<string, boolean>;
+  /** Its service takes no PDF and has no web search (bareService). Set where the address no longer says whose it is: on a computer that reaches it through its own relay. */
+  bare?: boolean;
 };
 export const ENDPOINT_TOOL: Record<EndpointProtocol, BuiltinProvider> = { anthropic: "claude", responses: "codex", chat: "opencode" };
 /**
@@ -225,10 +229,14 @@ export const PICTURE_GUESS: { re: RegExp; sees: boolean; from: string }[] = [
 ];
 /** The guess for a model with nothing set: a row of PICTURE_GUESS, else no through Chat Completions and yes through the others. */
 export function picturesGuess(protocol: EndpointProtocol, model: string): boolean {
-  return PICTURE_GUESS.find((r) => r.re.test(model))?.sees ?? protocol !== "chat";
+  // A hosted id writes its version with a p ("glm-5p1"), which no row would know.
+  const name = plainId(model);
+  return PICTURE_GUESS.find((r) => r.re.test(name))?.sees ?? protocol !== "chat";
 }
 /** Whether an endpoint's model takes pictures: what you set, else the guess. */
 export const takesPictures = (e: Endpoint, model: string) => e.pictures?.[model] ?? picturesGuess(e.protocol, model);
+/** Whether an endpoint's service takes no PDF and has no web search: Fireworks, by its address, or as it was said when it was handed on (Endpoint.bare). */
+export const bareService = (e: Pick<Endpoint, "url" | "bare">) => e.bare === true || /(^|\.)fireworks\.ai$/i.test(URL.parse(e.url.trim())?.hostname ?? "");
 export const endpointKey = (id: string) => `endpoint.${id}`;
 /** Whether a tool is an API endpoint of yours (or the promo's), by its id: it runs through an agent tool, but has no plan or sign-in of that tool's maker. */
 export const isEndpoint = (provider: string) => /\.api-/.test(provider) || provider === `${ENDPOINT_TOOL[VOUCHER.protocol]}.${VOUCHER.id}`;
@@ -1439,6 +1447,8 @@ export type Language = "en" | "id";
 export const LANGUAGES: { id: Language; name: string }[] = [{ id: "en", name: "English" }, { id: "id", name: "Bahasa Indonesia" }];
 export const languageOf = (x: unknown): Language => (x === "id" ? "id" : "en");
 export type Settings = {
+  /** What you are called, for your tile in the rail and at the foot of Settings. Kept on this computer: no agent, bot, count, computer or server is given it. Unset: no name. */
+  name?: string;
   /** The language of the app's words; unset is English. A bot is told it too, and writes to the person in it. */
   language?: Language;
   /** Maintenance's clean-up rules for every project that doesn't have its own (Project.cleanup). */
@@ -2136,6 +2146,8 @@ export type EngineEvent =
   | { type: "servers"; servers: BotServer[]; links: Record<string, ServerLink> }
   /** A run of adding or updating a server moved on a step. */
   | { type: "server.run"; run: ServerRun }
+  /** The Instabox account, the computers made there and the run that makes one (instabox.ts). Not on a server. */
+  | InstaboxEvent
   /** A move between the Mac and a server, saved before each step. */
   | { type: "server.move"; move: MoveState }
   /** A session's trip to a server or back moved on, saved before each step. */
@@ -3084,7 +3096,7 @@ export type Rpc = {
   "server.restartWhenIdle": [Record<string, never>, { busy: number }];
   /** An API key the person typed for this server alone, for one tool there (null takes it away). It is never told again. */
   "server.setKey": [{ tool: ServerTool["id"]; key: string | null }, null];
-} & BotKitRpc & TelegramRpc & AppsRpc;
+} & BotKitRpc & TelegramRpc & AppsRpc & InstaboxRpc;
 export type RpcMethod = keyof Rpc;
 export type RpcParams<M extends RpcMethod> = Rpc[M][0];
 export type RpcResult<M extends RpcMethod> = Rpc[M][1];
@@ -3131,6 +3143,7 @@ export function repoName(v: unknown): string | undefined {
 }
 export * from "./cast.ts";
 export * from "./lineup.ts";
+export * from "./model-names.ts";
 export * from "./tuning.ts";
 export * from "./panel.ts";
 export * from "./dsh.ts";
@@ -3154,6 +3167,7 @@ export * from "./telegram.ts";
 export * from "./apps.ts";
 export * from "./bot-roles.ts";
 export * from "./servers.ts";
+export * from "./instabox.ts";
 export * from "./trips.ts";
 export * from "./vault.ts";
 export * from "./restore.ts";

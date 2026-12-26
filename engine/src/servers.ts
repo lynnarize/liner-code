@@ -36,7 +36,7 @@ import { checkWhen } from "./bot-wakes.ts";
 import { cleanName } from "./mcp-apps.ts";
 import { BUNDLED, enginePath } from "./paths.ts";
 import { WORDS_COPY } from "./say.ts";
-import { fetchNodeScript, lastLine, okTarget, platformOf, problemOf, RUN_KEPT_MS, saidOf, shq, sshArgs, sshHosts } from "./ssh-env.ts";
+import { fetchNodeScript, lastLine, okTarget, platformOf, problemOf, routeProblem, RUN_KEPT_MS, saidOf, shq, sshArgs, sshHosts, type SshRoute } from "./ssh-env.ts";
 import { VERSION } from "./version.ts";
 
 /** The package a server is given, beside the bundled engine in the app (scripts/build-mac.sh puts it there). */
@@ -118,6 +118,8 @@ export type ServersOptions = {
   nodeDist?: { url: string; sha256: Record<string, string> };
   /** Waits, for a test: a call's answer, a server engine coming up, the wait for running turns and its polling, the tunnel's ping; and how often a move is carried on by itself. */
   waits?: { rpcMs?: number; upMs?: number; idleMs?: number; pollMs?: number; pingMs?: number; carryOn?: number };
+  /** Servers reached another way than through the person's SSH config, and `wake`, which the person's own presses use: up and connected, or it fails with why. */
+  route?: SshRoute & { wake(target: string): Promise<void> };
 };
 
 /* ---------------------------------------------------------------- what runs there */
@@ -453,7 +455,7 @@ export function cleanFacts(raw: unknown): ServerFacts | undefined {
     .filter((t): t is Record<string, unknown> => Boolean(t) && typeof t === "object" && (t.id === "claude" || t.id === "codex"))
     .slice(0, 4)
     .map((t) => ({ id: t.id as "claude" | "codex", label: str(t.label, 40) || String(t.id), installed: t.installed === true, ...(typeof t.signedIn === "boolean" ? { signedIn: t.signedIn } : {}), ...(typeof t.version === "string" ? { version: str(t.version, 40) } : {}), ...(t.key === true ? { key: true as const } : {}) }));
-  return { host: str(f.host), os: str(f.os), arch: str(f.arch, 40), uptime: num(f.uptime), memTotal: num(f.memTotal), memFree: num(f.memFree), version: str(f.version, 40), zone: str(f.zone, 60), tools, bots: num(f.bots), busy: num(f.busy), ...(f.kit === true ? { kit: true as const } : {}), ...(typeof f.room === "number" && Number.isFinite(f.room) && f.room >= 0 ? { room: Math.min(1000, Math.floor(f.room)) } : {}), ...(f.takesKeys === true ? { takesKeys: true as const } : {}), ...(f.trips === true ? { trips: true as const } : {}), ...(f.restarting === true ? { restarting: true } : {}) };
+  return { host: str(f.host), os: str(f.os), arch: str(f.arch, 40), uptime: num(f.uptime), memTotal: num(f.memTotal), memFree: num(f.memFree), version: str(f.version, 40), zone: str(f.zone, 60), tools, bots: num(f.bots), busy: num(f.busy), ...(typeof f.running === "number" && Number.isFinite(f.running) && f.running >= 0 ? { running: f.running } : {}), ...(f.kit === true ? { kit: true as const } : {}), ...(typeof f.room === "number" && Number.isFinite(f.room) && f.room >= 0 ? { room: Math.min(1000, Math.floor(f.room)) } : {}), ...(f.takesKeys === true ? { takesKeys: true as const } : {}), ...(f.trips === true ? { trips: true as const } : {}), ...(f.restarting === true ? { restarting: true } : {}), ...(typeof f.nextWake === "number" && Number.isFinite(f.nextWake) && f.nextWake > 0 ? { nextWake: f.nextWake } : {}) };
 }
 
 /** What a server says stays there with a move, for the pop-up: names, and few of them. */
@@ -685,8 +687,26 @@ class Link {
   }
 
   private spawn(round: number) {
-    let err = "";
     const began = this.s.now();
+    const route = this.s.route(this.target);
+    if (route) {
+      try {
+        this.s.ownFolder();
+        rmSync(this.local, { force: true });
+      } catch (e) {
+        this.error = words(e);
+        return this.again();
+      }
+      return void route.carry(this.target, { way: "to", here: this.local, far: this.far }).then(
+        (child) => (this.stopped || round !== this.round ? void child.kill("SIGTERM") : this.tend(child, round, began)),
+        (e: unknown) => {
+          if (this.stopped || round !== this.round) return;
+          this.error = words(e);
+          this.s.changed();
+          this.again();
+        },
+      );
+    }
     let child: ChildProcess;
     try {
       this.s.ownFolder();
@@ -700,6 +720,11 @@ class Link {
       this.s.changed();
       return this.again();
     }
+    this.tend(child, round, began);
+  }
+
+  private tend(child: ChildProcess, round: number, began: number) {
+    let err = "";
     this.child = child;
     this.startedAt = began;
     this.answered = false;
@@ -712,7 +737,7 @@ class Link {
       this.child = undefined;
       this.answered = false;
       clearInterval(this.ping);
-      this.error = err === "missing" ? "There's no ssh on this Mac's PATH." : /forwarding failed|Could not request local forwarding|bind/i.test(err) ? `The tunnel's end on this Mac couldn't be made: ${lastLine(err)}` : problemOf(this.target, { code: 255, stderr: err }).message;
+      this.error = err === "missing" ? "There's no ssh on this Mac's PATH." : /forwarding failed|Could not request local forwarding|bind/i.test(err) ? `The tunnel's end on this Mac couldn't be made: ${lastLine(err)}` : this.s.why(this.target, { code: 255, stderr: err }).message;
       this.s.changed();
       if (this.stopped) return;
       // One that stayed up a while starts from the first wait again; one that keeps failing waits longer each time.
@@ -735,6 +760,8 @@ class Link {
 
   private again() {
     if (this.stopped) return;
+    const route = this.s.route(this.target);
+    if (route) return route.down(this.target);
     const wait = this.delay;
     this.delay = Math.min(this.delay * 2, this.s.retry.max);
     this.timer = setTimeout(() => this.start(), wait);
@@ -769,7 +796,7 @@ class Link {
 
 /* ---------------------------------------------------------------- the class */
 
-type Exec = { code: number; stdout: string; stderr: string; missing?: boolean; timedOut?: boolean };
+type Exec = { code: number; stdout: string; stderr: string; missing?: boolean; timedOut?: boolean; /** ssh wasn't started: why, in words. */ why?: string };
 type Probe = Record<string, string>;
 
 /** A run as kept here: the run the app reads, and what it holds on this Mac until it ends. */
@@ -845,6 +872,15 @@ export class Servers {
     this.dir = join(o.home, "servers");
     this.file = join(o.home, "servers.json");
     this.saved = this.read();
+  }
+
+  /** The other way to a server, where it has one. */
+  route(target: string) {
+    return this.o.route?.owns(target) ? this.o.route : undefined;
+  }
+  why(target: string, r: { code: number; stderr: string; missing?: boolean; timedOut?: boolean; why?: string }) {
+    const route = this.route(target);
+    return route ? routeProblem(route.nameOf(target), r) : problemOf(target, r);
   }
 
   private log(line: string) {
@@ -923,7 +959,9 @@ export class Servers {
     const out: Record<string, ServerLink> = {};
     for (const s of this.saved.servers) {
       const l = this.links.get(s.id);
-      if (!l || l.stopped) out[s.id] = { state: "offline", error: "Not connected." };
+      const rests = !l?.alive ? this.route(s.target)?.resting(s.target) : undefined;
+      if (rests) out[s.id] = { state: "offline", error: rests, resting: true };
+      else if (!l || l.stopped) out[s.id] = { state: "offline", error: "Not connected." };
       else if (l.alive && l.answered) out[s.id] = { state: "connected" };
       else if (l.error) out[s.id] = { state: l.alive ? "connecting" : "offline", error: l.error };
       else out[s.id] = { state: "connecting" };
@@ -963,6 +1001,8 @@ export class Servers {
   start() {
     this.sweepBundles();
     for (const s of this.saved.servers) {
+      // One reached another way gets its line as it is used (link).
+      if (this.route(s.target)) continue;
       try {
         this.keepLink(s);
       } catch (e) {
@@ -984,6 +1024,75 @@ export class Servers {
     return l;
   }
 
+  /** The line to a server reached another way, opened now that it is used; unlink lets it go once nothing uses it. */
+  link(id: string) {
+    const s = this.get(id);
+    const l = this.links.get(id);
+    if (l && !l.stopped && !l.alive && l.error !== undefined) l.start();
+    else this.keepLink(s);
+  }
+  /**
+    Waits until the line to such a server carries calls, `ms` at most and while `go` says so. An engine just started listens a while after its
+    line is up, or its socket isn't there yet as the line is made: asked again until it answers, as the line's own next call is a minute off
+    and nothing else tries one like this again.
+  */
+  async untilUp(id: string, ms: number, go: () => boolean): Promise<boolean> {
+    const end = Date.now() + ms;
+    while (!this.connected(id) && Date.now() < end && go() && !this.quitting) {
+      const l = this.links.get(id);
+      if (!l || l.stopped) return false;
+      const silent = l.error !== undefined;
+      await new Promise((r) => setTimeout(r, silent ? 500 : 100));
+      if (!silent || l.stopped || !go()) continue;
+      if (l.alive) await this.pingLink(l);
+      else {
+        l.error = undefined;
+        l.start();
+      }
+    }
+    return this.connected(id);
+  }
+  unlink(id: string) {
+    this.dropLink(id);
+    this.changed();
+  }
+  /** Asked now, rather than at the line's next look: what it is doing, and what it does next. */
+  async ask(id: string): Promise<ServerFacts | undefined> {
+    const r = await this.facts({ id }).catch(() => undefined);
+    return r && !r.stale ? r.facts : undefined;
+  }
+  /** Whether a move with a server is under way, one that waits for the person left out. */
+  moving(id: string) {
+    return this.saved.moves.some((m) => m.serverId === id && LIVE_STEPS.includes(m.step) && m.step !== "stuck");
+  }
+  /** Whether a move with a server isn't over, whatever it waits for. */
+  halfMoved(id: string) {
+    return this.saved.moves.some((m) => m.serverId === id && LIVE_STEPS.includes(m.step));
+  }
+  /** The engine there started again where the computer started afresh without it: a pid file of before may name anything by now. */
+  async revive(id: string): Promise<boolean> {
+    const s = this.get(id);
+    const probe = await this.exec(undefined, ["sh", "-s"], { input: SERVER_PROBE, ms: 30_000, target: s.target });
+    const p = saidOf(probe.stdout);
+    if (probe.code !== 0 || !p.done) return false;
+    const zone = this.o.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const forget = 'P0="$HOME/.liner-server/run/engine.pid"; if [ -f "$P0" ] && ! ps -p "$(cat "$P0")" -o args= 2>/dev/null | grep -q "engine/src/main.ts"; then rm -f "$P0"; fi';
+    const r = await this.exec(undefined, ["sh", "-s"], { input: `${forget}\n${serverStartScript({ zone: okZone(zone) ? zone : "UTC", ownNode: newEnough(p.ownnode), trips: tripsSwitch(this.env) })}`, ms: 2 * 60_000, target: s.target });
+    const said = saidOf(r.stdout);
+    if (r.code !== 0 || !said.kind) this.log(`${s.name}: Liner Code didn't start there again (${r.why ?? folderWhy(s.name, said.fail) ?? (lastLine(r.stderr) || `exit ${r.code}`)}).`);
+    return r.code === 0 && Boolean(said.kind);
+  }
+  /** The computer itself was deleted, or is nobody's any more: nothing there is left to tell, so its entry goes whatever it owed. The caller has made sure that no bot lives there. */
+  gone(id: string) {
+    const s = this.find(id);
+    if (s) void this.letServerGo(s);
+  }
+  /** The person's own press on a server that may be asleep: up and connected before anything is asked of it. */
+  private async wake(id: string) {
+    const s = this.find(id);
+    if (s) await this.route(s.target)?.wake(s.target);
+  }
+
   private dropLink(id: string) {
     const l = this.links.get(id);
     l?.stop();
@@ -993,7 +1102,7 @@ export class Servers {
   /** The far check before a tunnel: undefined when it is ready, else why not, in the person's words. */
   async checkFar(target: string, name: string): Promise<string | undefined> {
     const r = await this.exec(undefined, ["sh", "-s"], { input: farCheckScript(), ms: 30_000, target });
-    if (r.missing || r.code === 255 || r.code < 0) return problemOf(target, r).message;
+    if (r.missing || r.code === 255 || r.code < 0) return this.why(target, r).message;
     const said = saidOf(r.stdout);
     return folderWhy(name, said.fail) ?? (r.code !== 0 || !said.ready ? `The check on ${name} didn't finish${lastLine(r.stderr) ? `: ${lastLine(r.stderr)}` : "."}` : undefined);
   }
@@ -1121,7 +1230,7 @@ export class Servers {
     the hop-by-hop headers stay here; the answer comes back as it streams, /events included, and whichever side closes
     first closes the other. No redirect is followed.
   */
-  proxy(req: IncomingMessage, res: ServerResponse, serverId: string, rest: string): void {
+  proxy(req: IncomingMessage, res: ServerResponse, serverId: string, rest: string, /** What the call carries, where it was read already. */ body?: Buffer): void {
     const s = this.find(serverId);
     if (!s) return void res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }).end("That server isn't in Liner Code's list.");
     if (!okRest(rest)) return void res.writeHead(400, { "content-type": "text/plain; charset=utf-8" }).end("That isn't a path Liner Code passes on.");
@@ -1167,7 +1276,8 @@ export class Servers {
     });
     // The page went (a reload, a closed window): the call there goes too, so an event stream there isn't kept for nobody.
     res.on("close", () => void (res.writableFinished || up.destroy()));
-    req.pipe(up);
+    if (body) up.end(body);
+    else req.pipe(up);
   }
 
   /* ---------------------------------------------------------------- runs */
@@ -1249,6 +1359,11 @@ export class Servers {
   /** One ssh call: its output, its exit, killed when the run is cancelled or after `ms`. */
   private exec(live: Live | undefined, remote: string[], o: { input?: string | Buffer; ms: number; target?: string }): Promise<Exec> {
     const target = o.target ?? live?.run.target ?? "";
+    const route = this.route(target);
+    if (route) return route.args(target).then((args) => (live?.cancelled ? { code: -1, stdout: "", stderr: "", why: "Stopped." } : this.spawned(live, [...args, ...remote], o)), (e: unknown) => ({ code: -1, stdout: "", stderr: "", why: words(e) }));
+    return this.spawned(live, sshArgs(target, remote), o);
+  }
+  private spawned(live: Live | undefined, args: string[], o: { input?: string | Buffer; ms: number }): Promise<Exec> {
     return new Promise((resolve) => {
       let done = false;
       let child: ChildProcess;
@@ -1260,7 +1375,7 @@ export class Servers {
         resolve(r);
       };
       try {
-        child = spawn(this.sshBin, sshArgs(target, remote), { env: this.env, stdio: ["pipe", "pipe", "pipe"] });
+        child = spawn(this.sshBin, args, { env: this.env, stdio: ["pipe", "pipe", "pipe"] });
       } catch (e) {
         return resolve({ code: -1, stdout: "", stderr: words(e) });
       }
@@ -1289,7 +1404,7 @@ export class Servers {
   private async script(live: Live, text: string, ms: number, input?: Buffer): Promise<Exec & { said: Record<string, string> }> {
     const r = input ? await this.exec(live, [SERVER_UPLOAD], { input, ms }) : await this.exec(live, ["sh", "-s"], { input: text, ms });
     if (live.cancelled) throw stop("other", "Stopped.");
-    if (r.missing || r.code === 255 || r.code < 0) throw new Stop(problemOf(live.run.target, r));
+    if (r.missing || r.code === 255 || r.code < 0) throw new Stop(this.why(live.run.target, r));
     return { ...r, said: saidOf(r.stdout) };
   }
 
@@ -1314,7 +1429,7 @@ export class Servers {
   }
 
   private nameOf(target: string) {
-    return cleanName(target.includes("@") ? target.slice(target.lastIndexOf("@") + 1) : target, "Server").replace(/^\[|\]$/g, "");
+    return this.route(target)?.nameOf(target) ?? cleanName(target.includes("@") ? target.slice(target.lastIndexOf("@") + 1) : target, "Server").replace(/^\[|\]$/g, "");
   }
 
   private async go(live: Live, from: ServerStepKey) {
@@ -1336,7 +1451,7 @@ export class Servers {
       // The run's own tunnel goes; a server in the list keeps its kept one, which tries again by itself.
       if (live.link && this.links.get(live.id) !== live.link) live.link.stop();
       live.link = undefined;
-      this.log(`${run.target}: ${run.problem.message}`);
+      this.log(`${name}: ${run.problem.message}`);
     } finally {
       if (!live.cancelled) {
         live.endedAt = this.now();
@@ -1347,6 +1462,8 @@ export class Servers {
 
   /** reach: what the server is. Linux (or macOS, for a stand-in) on x64 or arm64, with a home that can hold the socket's path. */
   private async reach(live: Live, name: string): Promise<string> {
+    // An update pressed for one that sleeps: the press wakes it.
+    if (live.run.update) await this.wake(live.id);
     const r = await this.script(live, SERVER_PROBE, 30_000);
     if (r.code !== 0 || !r.said.done) throw stop("other", `The check on ${name} didn't finish${lastLine(r.stderr) ? `: ${lastLine(r.stderr)}` : "."}`);
     live.probe = r.said;
@@ -1595,13 +1712,17 @@ export class Servers {
   /** A server's bots, less any this Mac holds live with a number as high: the newer owner always wins. */
   async bots(p: { id?: unknown }): Promise<ServerBot[]> {
     const s = this.get(p?.id);
+    // One that rests is known by what it last said: the list asks every few seconds, and that is no use of the computer.
+    if (this.route(s.target) && !this.connected(s.id)) return structuredClone(s.bots ?? []);
     const all = cleanBots(await this.rpcVia(s.id, "server.bots", {}));
     const list = all.filter((b) => this.o.ownEpoch?.(b.id) === undefined);
     await this.oneOwner(s, all);
     // Kept for the list while the server can't be reached. Written only when who lives there changed, not with each thing they do.
-    const who = (l: ServerBot[] | undefined) => JSON.stringify((l ?? []).map((b) => [b.id, b.name, b.face, b.threadId, b.epoch]));
+    // One that sleeps until it is used (route) is also kept with who waits for the person: that is what wakes it.
+    const needs = this.route(s.target) ? (b: ServerBot) => b.now === "needs" : () => false;
+    const who = (l: ServerBot[] | undefined) => JSON.stringify((l ?? []).map((b) => [b.id, b.name, b.face, b.threadId, b.epoch, needs(b)]));
     if (who(s.bots) !== who(list)) {
-      s.bots = list.map((b) => ({ ...b, now: "idle" as const, unread: undefined }));
+      s.bots = list.map((b) => ({ ...b, now: needs(b) ? ("needs" as const) : ("idle" as const), unread: undefined }));
       this.save();
       this.changed(true);
     }
@@ -1726,6 +1847,7 @@ export class Servers {
     const mine = this.o.ownEpoch?.(botId);
     if (mine === undefined) throw new Error("That bot doesn't live on this Mac.");
     if (this.underWay([botId])) throw new Error("A move of this bot is under way.");
+    await this.wake(s.id);
     const there = cleanBots(await this.rpcVia(s.id, "server.bots", {})).find((b) => b.id === botId);
     // Settled meanwhile, or never so: the list says how it stands now.
     if (there && (there.epoch ?? 0) > mine && this.o.ownEpoch?.(botId) === mine) {
@@ -1747,6 +1869,7 @@ export class Servers {
     if (this.underWay([botId])) throw new Error("A move of this bot is under way.");
     const s = this.find(on);
     if (s) {
+      await this.wake(s.id);
       const there = cleanBots(await this.rpcVia(s.id, "server.bots", {})).find((b) => b.id === botId);
       if (there) throw new Error(`${there.name} lives on ${s.name}. Move it to this Mac instead.`);
       if (this.o.livesAt?.(botId) !== on) throw new Error("That was settled meanwhile.");
@@ -1794,6 +1917,7 @@ export class Servers {
   async planMove(p: { botId?: unknown; serverId?: unknown; dir?: unknown; parts?: unknown }): Promise<MovePlan> {
     const s = this.get(p?.serverId);
     if (typeof p.botId !== "string" || (p.dir !== "to" && p.dir !== "from")) throw new Error("That isn't a move Liner Code can make.");
+    await this.wake(s.id);
     if (p.dir === "from") {
       const { parts: said, ...plan } = (await this.rpcVia(s.id, "move.plan", { botId: p.botId, ...(p.parts === true ? { parts: true } : {}) }).catch((e: unknown) => {
         throw e instanceof Lost ? new Lost(`${e.message} If ${s.name} is gone for good, forget it in Where bots live.`) : e;
@@ -2106,6 +2230,7 @@ export class Servers {
     const m = this.moveOf(p?.id);
     return this.claim(m.id, async () => {
       if (m.step !== "stuck" || !m.at) throw new Error("That move isn't waiting to be tried again.");
+      await this.wake(m.serverId);
       if (m.keeping) return this.finishKeep(m);
       m.step = m.at;
       delete m.error;
@@ -2127,6 +2252,7 @@ export class Servers {
   }
   private async keepIt(m: MoveState): Promise<MoveState> {
     if (m.step !== "stuck") throw new Error("Only a move that stuck can be kept where it was.");
+    await this.wake(m.serverId);
     if (m.keeping) return this.finishKeep(m);
     const { target } = this.sides(m);
     let h: { holds: boolean };

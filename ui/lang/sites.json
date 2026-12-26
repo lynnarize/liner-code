@@ -73,7 +73,7 @@
    "d65e4a7 d.note 1"
   ],
   "ui/src/app/Setup.tsx": [
-   "b2f695f r.p?.detail 1\tProviderInfo.detail"
+   "256cc30 r.p?.detail 1\tProviderInfo.detail"
   ],
   "ui/src/app/SideList.tsx": [
    "453c204 t.doing?.text 1\tThread.doing.text"
@@ -119,8 +119,8 @@
    "7f8c9fd r.title 1\tAwayView.rows.title"
   ],
   "ui/src/app/bots/BotPlaces.tsx": [
-   "7857ead links[s.id]?.error 1",
-   "890bb7b s.fact 1"
+   "890bb7b s.fact 1",
+   "f4210f3 links[s.id]?.error 1"
   ],
   "ui/src/app/bots/BotRoutines.tsx": [
    "53a55dd paused.why 1\tBotRoutine.stopped.why",
@@ -156,7 +156,7 @@
    "fbcefc6 it.title 1"
   ],
   "ui/src/app/bots/ServerPage.tsx": [
-   "e92a887 link.error 1"
+   "2d5e514 link.error 1"
   ],
   "ui/src/app/bots/ThinksWith.tsx": [
    "0ba24b4 r.label 1\tBackupChoice.label",
@@ -180,7 +180,7 @@
    "e407c6f it.note 1"
   ],
   "ui/src/app/bots/first-run.ts": [
-   "aa4debc p.detail 1\tProviderInfo.detail"
+   "3f151cd p.detail 1\tProviderInfo.detail"
   ],
   "ui/src/app/bots/groups.ts": [
    "57b6ef4 chat.doing?.text 1\tThread.doing.text"
@@ -383,9 +383,6 @@
   ],
   "ui/src/app/settings/Archive.tsx": [
    "9b2a144 d.value.kept 1"
-  ],
-  "ui/src/app/settings/Computers.tsx": [
-   "2b3940f serverLinks[m.server!.id]?.error 1"
   ],
   "ui/src/app/settings/LinerMcp.tsx": [
    "00bb2d4 s.tunnel.note 2",
@@ -705,6 +702,18 @@
    "55291c5 bevel 1",
    "55291c5 round 2"
   ],
+  "contracts/src/instabox.ts": [
+   "4903767 instabox 1"
+  ],
+  "contracts/src/model-names.ts": [
+   "2487677 V{0} 1",
+   "992ae30 AI 1",
+   "992ae30 ERNIE 1",
+   "992ae30 GLM 1",
+   "992ae30 GPT 1",
+   "992ae30 OSS 1",
+   "992ae30 VL 1"
+  ],
   "contracts/src/panel.ts": [
    "2ef7449 initial 1"
   ],
@@ -875,8 +884,7 @@
    "823bd94 looking 1",
    "823bd94 ready 1",
    "823bd94 signin 1",
-   "823bd94 soon 1",
-   "e99835c pair 2"
+   "823bd94 soon 1"
   ],
   "ui/src/app/Ship.tsx": [
    "2d9014b origin 1"
@@ -1467,15 +1475,6 @@
    "b088dae GLM 1",
    "b1f9302 yesterday 1"
   ],
-  "ui/src/app/modelName.ts": [
-   "0f9294f V{0} 1",
-   "992ae30 AI 1",
-   "992ae30 ERNIE 1",
-   "992ae30 GLM 1",
-   "992ae30 GPT 1",
-   "992ae30 OSS 1",
-   "992ae30 VL 1"
-  ],
   "ui/src/app/os.ts": [
    "38a8de5 PC 1"
   ],
@@ -1586,6 +1585,9 @@
   "ui/src/app/settings/Computers.tsx": [
    "ecac0b9 now 1"
   ],
+  "ui/src/app/settings/Instabox.tsx": [
+   "8784feb Delete 1"
+  ],
   "ui/src/app/settings/LinerMcp.tsx": [
    "916a395 {0} s 1",
    "ae65cde down 1",
@@ -1614,6 +1616,9 @@
   "ui/src/app/settings/environments.ts": [
    "8496ede {0}s 1",
    "c24fcad {0} GB 1"
+  ],
+  "ui/src/app/settings/instabox-words.ts": [
+   "413541c cloud 1"
   ],
   "ui/src/app/settings/upkeep.ts": [
    "1576e49 Failed 1",

@@ -3,7 +3,7 @@
   which bucket a session sits in, and the one line under its title.
 */
 import type { Access, AgentProfile, EffortInfo, FileChange, Item, ModelInfo, PairTuning, Project, ProviderInfo, Thread } from "@contracts";
-import { familyOf, listedHere, openCodeHasGo, splitModel } from "@contracts";
+import { familyOf, listedHere, openCodeHasGo, plainId, splitModel } from "@contracts";
 import { keptLevel, startLevel } from "./picker";
 import { shownName } from "./modelName";
 export { readable } from "./modelName";
@@ -117,6 +117,7 @@ const SOURCES: [RegExp, MarkKind][] = [
   [/opencode/, "opencodezen"],
   [/openrouter/, "openrouter"],
   [/ollama/, "ollama"],
+  [/fireworks/, "fireworks"],
   [/anthropic|claude/, "claude"],
   [/openai|chatgpt/, "openai"],
   [/google|gemini|vertex/, "gemini"],
@@ -153,7 +154,8 @@ export function markOf(ref: string): MarkKind {
   const { provider, model } = splitModel(ref);
   const family = familyOf(provider);
   if (family === "demo") return "demo";
-  const name = model.toLowerCase();
+  // Of a hosted id, the model's own part: the account it is under ("accounts/fireworks/…") isn't who made it.
+  const name = plainId(model).toLowerCase();
   for (const [re, kind] of MAKERS) if (re.test(name)) return kind;
   // An ACP agent you added says whose it is in its id ("acp.gemini").
   if (family === "acp") for (const [re, kind] of MAKERS) if (re.test(provider.slice(4))) return kind;

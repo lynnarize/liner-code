@@ -63,7 +63,7 @@ export function cardFoot(s: EnvState | undefined, working: number) {
 
 /** How the map draws an environment's line: in use, on standby, or offline (dashed) while it sleeps or can't be reached. */
 export type LineState = "use" | "standby" | "off";
-export const lineState = (s: EnvState): LineState => (s.word === "Offline" || s.word === "Asleep" ? "off" : s.word === "In use" ? "use" : "standby");
+export const lineState = (s: EnvState & { /** How many work there, for one whose word says only whether it is awake (Instabox's). */ working?: number }): LineState => (s.mark === "stopped" ? "off" : s.word === "In use" || (s.mark === "done" && s.working) ? "use" : "standby");
 
 /** The grey fact at the end of an environment's row in Home's place chip, and whether the row is greyed (it starts the session once it wakes). */
 export function envFact(c: Pick<Computer, "ssh" | "seenAt">, link: SshLink | undefined, working: number, now: number): { fact: string; dim: boolean } {
@@ -215,8 +215,8 @@ export const envWho = (name: string, agent?: string) => (agent ? `${name} · ${a
 export const envStart = (computerId: string, projectId: string, text: string) => ({ computerId, projectId, text });
 
 /**
-  Home's Add a computer asks Settings to open on Computers and devices with the dialog up: the page reads (and clears) this word as it
-  opens. "1", or the target of a computer already here for bots, whose part for sessions is then set up at once.
+  Home's place menu asks Settings for a computer's part for sessions, on one bots live on already: the page reads (and clears) this word, its
+  target, as it opens, and sets that part up at once.
 */
 export const ADD_ENV_KEY = "lc:add-environment";
 

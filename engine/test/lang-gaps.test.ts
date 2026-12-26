@@ -168,7 +168,7 @@ test("A step that looks for the very word its title falls back on keeps it, and 
 test("Only what a person reads outside the window is said in the language by the engine: an agent, a log and another program get its English.", () => {
   const calls = filesIn("engine/src").filter((f) => /import \{[^}]*\bsay(?:In)?\b[^}]*\} from "(?:\.\.?\/)+say\.ts"/.test(readFileSync(f, "utf8"))).map((f) => f.slice(ROOT.length + 1).split("\\").join("/"));
   // The pages a browser shows, and what the owner reads on their phone.
-  assert.deepEqual(calls.filter((f) => !f.startsWith("engine/src/telegram/")), ["engine/src/apps-composio/account.ts", "engine/src/mcp-oauth.ts", "engine/src/proxy.ts"]);
+  assert.deepEqual(calls.filter((f) => !f.startsWith("engine/src/telegram/")), ["engine/src/apps-composio/account.ts", "engine/src/instabox/oauth.ts", "engine/src/mcp-oauth.ts", "engine/src/proxy.ts"]);
 });
 
 test("A gap of a sentence that two files have can hold what either puts there, and a sentence with an “@” in it is known in its field.", () => {

@@ -16,7 +16,7 @@
   Usage is what the tools themselves say (api.ts limits), as the rest of the app has it.
 */
 import type { BackupChoice, BackupWhy, Bot, LimitWindow, OnBackup, ProviderId, ProviderInfo, ToolLimits } from "../../contracts/src/index.ts";
-import { BOT_RUNS_ON, botRuns, LIMIT_AGAIN_MS, limitKey, planWord, runsBots, samePlan, sameTool, splitModel, WAKE_PLAN_KEEP, windowsOf } from "../../contracts/src/index.ts";
+import { BOT_RUNS_ON, botRuns, hostedName, LIMIT_AGAIN_MS, limitKey, planWord, runsBots, samePlan, sameTool, splitModel, WAKE_PLAN_KEEP, windowsOf } from "../../contracts/src/index.ts";
 import type { Bots, BotsRuntime } from "./bots.ts";
 import { uid, type Store } from "./store.ts";
 
@@ -217,7 +217,7 @@ export class BotBackup {
   private label(ref: string) {
     const i = ref.indexOf(":");
     const p = this.runtime.providerInfo.find((x) => x.id === ref.slice(0, i)) as { models?: { id: string; label: string }[] } | undefined;
-    return p?.models?.find((m) => m.id === ref.slice(i + 1))?.label ?? ref.slice(i + 1);
+    return p?.models?.find((m) => m.id === ref.slice(i + 1))?.label ?? hostedName(ref.slice(i + 1)) ?? ref.slice(i + 1);
   }
 
   /* The person's presses (api.ts). */

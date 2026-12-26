@@ -11,6 +11,7 @@ import { toast } from "@liner/components/toast/toast";
 import { goPlace, rpcMac, useEngine } from "../engine";
 import { I } from "../icons";
 import * as os from "../os";
+import { useBox } from "../settings/InstaboxParts";
 import { homeWords, livesLine, serverName } from "./server-words";
 import { openBotPlaces } from "./places-nav";
 import { askMove } from "./MoveBot";
@@ -52,6 +53,8 @@ export function ComputerCard({ bot }: { bot: Bot }) {
   const server = useEngine((s) => serverName(s));
   const place = useEngine((s) => s.place);
   const servers = useEngine((s) => s.servers);
+  // One made at Instabox that sleeps when nothing runs isn't always awake.
+  const box = useBox(bot.lives?.on ?? (place || undefined));
   const here = bot.lives?.on === "mac" || (!bot.lives && !server);
   const said = bot.lives && bot.lives.state !== "gone" ? homeWords(bot.lives, server) : undefined;
   const name = said ?? (here ? (server ? "This Mac" : os.Here) : (bot.lives?.name ?? server ?? "Your server"));
@@ -62,7 +65,7 @@ export function ComputerCard({ bot }: { bot: Bot }) {
         {here ? <I.laptop size={16} className="lc-pf-ic" /> : <I.server size={16} className="lc-pf-ic" />}
         <span className="lc-pf-tw">
           <span className="lc-pf-t">{name}</span>
-          {!said && <span className="lc-pf-s">{here ? `Awake while the ${os.machine} is open` : "Always awake"}</span>}
+          {!said && <span className="lc-pf-s">{here ? `Awake while the ${os.machine} is open` : box && !box.staysOn ? "Sleeps when nothing runs" : "Always awake"}</span>}
         </span>
         <I.chevR size={12} className="lc-pf-ic" />
       </button>

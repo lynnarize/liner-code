@@ -70,3 +70,14 @@
   flex: 1;
   min-width: 0;
 }
+/* What a service lists, to pick from: a long list scrolls in its own place, so the form's buttons stay in sight. */
+.lc-at-found {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 224px;
+  overflow-y: auto;
+}
+.lc-at-form .lc-st-in {
+  padding: 0 0 8px;
+}

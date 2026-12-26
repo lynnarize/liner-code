@@ -189,7 +189,7 @@ export class BotMove {
   }
 
   /**
-    A server has Claude Code and Codex, signed in there by the person; OpenCode, API endpoints and any second account of a tool are set
+    A server has Claude Code and Codex, signed in there by the person; OpenCode, Antigravity CLI, API endpoints and any second account of a tool are set
     up on this computer alone, so a bot that thinks with one could say nothing there. Whether the server has its tool is asked of the
     server (servers.ts planMove).
   */
@@ -200,7 +200,7 @@ export class BotMove {
       const account = this.store.settings.accounts?.find((a) => `${a.provider}.${a.id}` === on(second))?.label;
       return `${second.name} thinks with ${account ? `your ${account} account` : "a second account of yours"}, which is only on this Mac. Give it a model of Claude Code or Codex without an account's name first, then move it.`;
     }
-    const b = bots.find((x) => /^@opencode\b/.test(x.agent) || isEndpoint(on(x)));
+    const b = bots.find((x) => /^@(?:opencode|antigravity)\b/.test(x.agent) || isEndpoint(on(x)));
     return b && `${b.name} thinks with ${toolWord(b, this.store.settings.endpoints?.map((e) => ({ id: `${ENDPOINT_TOOL[e.protocol]}.${e.id}`, label: e.label })) as ProviderInfo[] | undefined)}, and a server has only Claude Code and Codex. Give it a model of one of those first, then move it.`;
   }
 

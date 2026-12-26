@@ -229,7 +229,7 @@
 :root[data-pointer] .lc-rail-b[data-name]:focus-visible:not(:hover)::before {
   visibility: hidden;
 }
-/* You: a circle with your initial. */
+/* You: a circle with your initial, or a tile with the letter of the name you gave. Settings has the same one at the foot of its list. */
 .lc-rail-you {
   display: contents;
 }
@@ -247,6 +247,10 @@
     width var(--lc-list-ms) var(--lc-ease-settle),
     height var(--lc-list-ms) var(--lc-ease-settle),
     font-size var(--lc-list-ms) var(--lc-ease-settle);
+}
+/* The letter of the name you gave: a tile, its corner growing with it. */
+.lc-rail-mark[data-tile] {
+  border-radius: 28%;
 }
 .lc-rail-mark > svg {
   width: 62%;

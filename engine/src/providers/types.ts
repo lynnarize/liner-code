@@ -40,9 +40,11 @@ export const lookedFor = (query: string, nothing: string) => (!query ? nothing :
   its start, so a "/review" quoted in an earlier answer would run. A word joiner after the slash keeps it a word to the model.
   Only a word that starts with one slash: a path (/src/app.ts, two slashes) is left as it is, and so is a one-part path that is
   plainly one (/tmp, or what a shell command names: "ls /build"), which a command copied from the note must still reach.
+  `paths` false: words a bot, a model or a customer wrote, where a shell command in front makes no path of a command ("ls /plan" ran
+  it, on the real one). No folder at the top of a disk is a command of agy's.
 */
-export const inertSlashes = (text: string) =>
-  text.replace(/(?<=^|\s)\/([^\s/]+)(?=\s|$)/g, (word, name: string, at: number) => (ROOT_FOLDERS.has(name.replace(/[.,;:!?)`'"]+$/, "")) || PATH_BEFORE.test(text.slice(Math.max(0, at - 60), at)) ? word : `/\u2060${name}`));
+export const inertSlashes = (text: string, paths = true) =>
+  text.replace(/(?<=^|\s)\/([^\s/]+)(?=\s|$)/g, (word, name: string, at: number) => (ROOT_FOLDERS.has(name.replace(/[.,;:!?)`'"]+$/, "")) || (paths && PATH_BEFORE.test(text.slice(Math.max(0, at - 60), at))) ? word : `/\u2060${name}`));
 
 export type ToolUpdate = {
   /** The provider's id for the call, so later updates find it. */
@@ -268,6 +270,10 @@ export type OpenOptions = {
   seat?: boolean;
   /** A session of a bot's work (Thread.work, a group's helper's too): an ordinary session, with none of the tool's own schedules, wakes, memory or reminders, as Liner Code keeps those for a bot. */
   botWork?: boolean;
+  /** With `botWork`: the bot it is for, while Liner Code still has it: a tool that keeps a folder for a bot's work keeps it with the bot (agy-chat.ts). */
+  botId?: string;
+  /** Told of each step the tool asks leave for, before it is answered: only the look at an Antigravity CLI program sets it (agy-check.ts). */
+  onAsk?: (step: { name?: string }) => void;
   /** A pair's sidekick: it works the lead's briefs, and sends no agents of its own. */
   sidekick?: boolean;
   /** Liner-native Swarm / Teamwork session or worker: suppresses the provider's own subagent tools so all delegation flows through Liner's Teamwork tree. */
@@ -280,6 +286,11 @@ export type OpenOptions = {
   subagents?: Record<string, { description: string; prompt: string; tools?: string[]; model?: string }>;
   /** Auto can't run here (Claude Code through another maker's API, whose safety check runs only with Anthropic): it runs as Edits on its own, with Liner Code letting routine commands through. */
   noAuto?: boolean;
+  /**
+    The service takes only words, pictures and the tool's own calls: a PDF in the conversation is refused, and so is every message after it,
+    and it has no web search. Claude Code then reads no PDF and isn't offered its web search.
+  */
+  bareApi?: boolean;
   /** PATH and friends, from the shell that launched the app. */
   env: NodeJS.ProcessEnv;
   /**

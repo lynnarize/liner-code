@@ -114,8 +114,8 @@ export function modelThere(ref: string | undefined, name: string, tools: readonl
   if (!ref) return undefined;
   const provider = ref.split(":")[0];
   const [family] = provider.split(".");
-  // A server has the two tools you sign in there; OpenCode and your API endpoints, with their keys, are set up on this computer alone.
-  if (family === "opencode" || isEndpoint(provider)) return { words: `${isEndpoint(provider) ? "Your API endpoints are" : "OpenCode is"} set up only on this computer. Pick a model of Claude Code or Codex for a bot on ${name}.`, stops: true };
+  // A server has the two tools you sign in there; OpenCode, Antigravity CLI and your API endpoints, with their keys, are set up on this computer alone.
+  if (family === "opencode" || family === "antigravity" || isEndpoint(provider)) return { words: `${isEndpoint(provider) ? "Your API endpoints are" : family === "antigravity" ? "Antigravity CLI is" : "OpenCode is"} set up only on this computer. Pick a model of Claude Code or Codex for a bot on ${name}.`, stops: true };
   const label = family === "codex" ? "Codex" : "Claude Code";
   if (provider !== family) return { words: `This account of ${label} is only on this computer. Pick one without an account's name for a bot on ${name}.`, stops: true };
   const t = tools?.find((x) => x.id === family);

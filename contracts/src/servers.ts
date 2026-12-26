@@ -71,7 +71,12 @@ export type BotServer = {
 */
 export type BotTwice = { id: string; kind: "old" | "newer" };
 /** How the tunnel to a server stands right now. `error` is one plain sentence while it isn't connected. */
-export type ServerLink = { state: "connected" | "connecting" | "offline"; error?: string };
+export type ServerLink = {
+  state: "connected" | "connecting" | "offline";
+  error?: string;
+  /** Down on purpose: an Instabox computer (instabox.ts) that is asleep, or that nothing uses now. It comes up as it is used. */
+  resting?: true;
+};
 
 /** One agent tool as the server sees it: installed, and signed in there by the person (`undefined`: couldn't tell). `key`: it has an API key the person gave this server for it (server.setKey). */
 export type ServerTool = { id: "claude" | "codex"; label: string; installed: boolean; signedIn?: boolean; version?: string; key?: true };
@@ -96,6 +101,8 @@ export type ServerFacts = {
   /** Bots that live there, and how many have a turn running now. */
   bots: number;
   busy: number;
+  /** Of those, the turns that really run: one that waits for the person's answer doesn't. Unset: an older engine. */
+  running?: number;
   /** It takes a bot's skills and files with a move (MoveBundle.kit). Unset: an older engine, which would drop them. */
   kit?: true;
   /**
@@ -109,6 +116,8 @@ export type ServerFacts = {
   trips?: true;
   /** It quits as soon as no bot turn runs (server.restartWhenIdle). */
   restarting?: boolean;
+  /** When a routine of a bot there is next due, for a computer that sleeps meanwhile (instabox.ts); a check, which only looks, isn't counted. Unset: none, or an older engine. */
+  nextWake?: number;
 };
 /** What a bot on a server is doing, for its row in the Mac's Bots list: the app turns it into words. */
 export type ServerBotNow = "idle" | "working" | "needs" | "waking" | "paused";

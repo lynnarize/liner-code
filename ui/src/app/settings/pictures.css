@@ -36,6 +36,7 @@
   color: var(--l-ink);
 }
 .lc-node > small {
+  text-wrap: balance;
   font-size: var(--lc-t-ui);
   line-height: var(--lc-lh-ui);
   color: var(--l-ink-3);

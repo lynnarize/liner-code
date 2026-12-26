@@ -86,7 +86,12 @@ export type SshVia = { target: string; socket: string };
 /** A host the person's SSH config names (`Host` lines that are plain names, Includes followed), for the Add environment list. */
 export type SshHost = { alias: string; user?: string; hostname?: string; port?: number };
 /** How the tunnel to an SSH environment stands right now. `error` is one plain sentence while it isn't connected. */
-export type SshLink = { state: "connected" | "connecting" | "offline"; error?: string };
+export type SshLink = {
+  state: "connected" | "connecting" | "offline";
+  error?: string;
+  /** Down on purpose: an Instabox computer (instabox.ts) that is asleep, or that nothing uses now. It comes up as it is used. */
+  resting?: true;
+};
 
 /**
   What a session started on an environment without naming an agent runs on there, as far as this Mac can tell from what that

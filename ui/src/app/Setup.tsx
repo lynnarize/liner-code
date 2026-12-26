@@ -9,9 +9,8 @@
   every step and the way out are simply there.
 */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import type { FoundRepo, ProviderInfo, Settings, SystemCheck } from "@contracts";
-import { castOf, LANGUAGES, languageOf, type Language } from "@contracts";
-import { Segmented } from "@liner/components/segmented/segmented";
+import type { FoundRepo, ProviderInfo, SystemCheck } from "@contracts";
+import { LANGUAGES, languageOf, type Language } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { prefersReducedMotion } from "@liner/lib/spring";
 import { AppIconPicture, BendFolds } from "./Bend";
@@ -19,7 +18,7 @@ import { BLUE, COVER_MARK, DONE, GATHER, ICE, openingAt, put, STEP_MAX } from ".
 import { bridge } from "./bridge";
 import { CanvasPick, canvasFor, setCanvas } from "./CanvasPick";
 import { canvasOf, type LookSide } from "./canvas";
-import { getState, rpc, useEngine } from "./engine";
+import { rpc, useEngine } from "./engine";
 import { I, ModelMark, StateMark, type MarkKind } from "./icons";
 import { chooseLanguage, leftOff } from "./language";
 import { sideOf, updateLook, useLook, type Look } from "./look";
@@ -28,19 +27,18 @@ import { MOTION } from "./motion";
 import { PaneCheck } from "./Pane";
 import { Badge, LookAgain, takeFocus, Unfold, usePresence } from "./ui";
 import { andList } from "./list-words";
-import { modelLabel, pairReady, plural, shortName, since } from "./model";
-import { startModel, StartPick } from "./Models";
+import { plural, since } from "./model";
 import * as os from "./os";
 import { Select } from "./Select";
 import { AGENT_TOOLS } from "./settings/tools";
+import { readyLine } from "./setup-tool-line.ts";
 import { LOOK_FOR_MS, LOOK_MS } from "./sign-in-wait";
 import { readThemes } from "./themes";
 import "./setup.css";
 
-type Start = NonNullable<Settings["start"]>;
 type Adds = { count: number; run: () => Promise<void> };
 
-/** Each tool shows its own mark, in the same ink as in the model picker; the tools, their order and names are the one list every place uses (settings/tools.ts). */
+/** Each tool shows its own mark, in its maker's colour as in the model picker; the tools, their order and names are the one list every place uses (settings/tools.ts). */
 const TOOLS: { id: ProviderInfo["id"]; mark: MarkKind; name: string; beta?: boolean }[] = AGENT_TOOLS.map((t) => ({ id: t.id, mark: t.id === "claude" ? "claudecode" : t.id, name: t.name.replace(/ CLI$/, ""), beta: t.beta }));
 /** The API key that stands in for a tool's own sign-in. */
 const KEY_OF: Partial<Record<string, string>> = { claude: "anthropic", codex: "openai" };
@@ -76,8 +74,8 @@ const GO_MS = 460;
 const LEAVE_MS = 520;
 const LEAVE_EASE = "cubic-bezier(0.2, 0, 0, 1)";
 
-/** What of the setup a change of language carries over to the page it loads again as: the step, who works, and what is ticked and typed in Projects. */
-type Kept = { step: number; start?: Start; picked: string[]; sample: boolean; clone: string };
+/** What of the setup a change of language carries over to the page it loads again as: the step, and what is ticked and typed in Projects. */
+type Kept = { step: number; picked: string[]; sample: boolean; clone: string };
 const keptSetup = (): Partial<Kept> => {
   const back = leftOff();
   return back?.at === "setup" ? (back as Partial<Kept>) : {};
@@ -98,8 +96,6 @@ export function Setup({ cover, leaving, onDone, onGone }: { /** Whether it opens
 
   // What the main button adds, kept here so its words can say it.
   const [adds, setAdds] = useState<Adds>({ count: 0, run: async () => {} });
-  // Who works, once you have said so here. Until then it's what was saved, else what your tools make of it (startNow).
-  const [start, setStart] = useState<Start | undefined>(was.start);
   const [busy, setBusy] = useState(false);
   const language = useEngine((s) => languageOf(s.settings.language));
   // What is ticked and typed in Projects, for a change of language to take along.
@@ -178,11 +174,10 @@ export function Setup({ cover, leaving, onDone, onGone }: { /** Whether it opens
     setBusy(true);
     try {
       if (!skipped) await adds.run();
-      // Skipped, nothing is said for you but that you have been here.
-      const who = skipped ? undefined : startNow(start);
       // Before it is saved: the app is mounted the moment it is, and Home is what it should open on.
       onDone();
-      await rpc("settings.save", { onboarded: true, ...(who && { start: who }) });
+      // That you have been here, and nothing said for you: a new session starts with what is ready by then, or with what you picked in Settings (contracts startOf).
+      await rpc("settings.save", { onboarded: true });
       // The app takes over as soon as it hears of it. Set back in the same moment (Start setup in another window) it never does, and the step is yours again.
       window.setTimeout(() => setBusy(false), 2000);
     } catch (e) {
@@ -233,9 +228,7 @@ export function Setup({ cover, leaving, onDone, onGone }: { /** Whether it opens
           <Foot />
         </Page>
         <Page {...page(2)} label={STEPS[2]} title={agents.title} line={agents.line}>
-          <Tools tools={tools} unsaved={unsaved}>
-            <Work said={start} onSay={setStart} looking={looking} />
-          </Tools>
+          <Tools tools={tools} unsaved={unsaved} />
           <Foot />
         </Page>
         <Page {...page(3)} label={STEPS[3]} title="Bring in a project" line="Tick the ones you want. Agents work inside them, and every turn can be undone.">
@@ -277,7 +270,7 @@ export function Setup({ cover, leaving, onDone, onGone }: { /** Whether it opens
         <span className="l-sr-only" role="status">
           {covered ? "" : said}
         </span>
-        <Select name="Language" className="lc-wel-lang" align="end" options={LANGUAGES.map((l) => ({ value: l.id, label: l.name }))} value={language} onValueChange={(v) => !busy && void chooseLanguage(v as Language, { at: "setup", step, start, ...ticks.current }).catch((e: unknown) => toast.error(e instanceof Error ? e.message : String(e)))} />
+        <Select name="Language" className="lc-wel-lang" align="end" options={LANGUAGES.map((l) => ({ value: l.id, label: l.name }))} value={language} onValueChange={(v) => !busy && void chooseLanguage(v as Language, { at: "setup", step, ...ticks.current }).catch((e: unknown) => toast.error(e instanceof Error ? e.message : String(e)))} />
       </main>
       {/* The window's top stays a place to drag it by; over the cover, only the corner its buttons are in, so a press anywhere else goes straight in. */}
       {!covered && <div className="lc-wel-drag" data-drag />}
@@ -460,15 +453,20 @@ function Radios({ label, className, children }: { label: string; className: stri
 
 /**
   A row: a tile with a mark (or a state mark for something this computer needs), a title over one grey line, and what you
-  can do at its end.
+  can do at its end, in a column of its own that the line never reaches. `cut`: the line is one line, cut where its room ends;
+  `whole` is what its tooltip says.
 */
-function Row({ lead, title, line, end, off }: { lead: ReactNode; title: ReactNode; line?: ReactNode; end?: ReactNode; off?: boolean }) {
+function Row({ lead, title, line, cut, whole, end, off }: { lead: ReactNode; title: ReactNode; line?: ReactNode; cut?: boolean; whole?: string; end?: ReactNode; off?: boolean }) {
   return (
     <div className="lc-wel-row" data-off={off || undefined}>
       <span className="lc-wel-ic">{lead}</span>
       <div className="lc-wel-rt">
         <div className="lc-wel-title">{title}</div>
-        {line && <div className="lc-wel-line">{line}</div>}
+        {line && (
+          <div className={cut ? "lc-wel-line lc-wel-cut" : "lc-wel-line"} title={whole}>
+            {line}
+          </div>
+        )}
       </div>
       {end && <div className="lc-wel-end">{end}</div>}
     </div>
@@ -587,8 +585,9 @@ function SystemRows({ mac, onRun }: { mac: SystemCheck | null; onRun: (command: 
   );
 }
 
-function Tools({ tools, unsaved, children }: { tools: ToolRow[]; /** Where it leaves how to save a key that is typed and not saved. */ unsaved: { current: (() => Promise<boolean>) | null }; /** Who works, between the tools and the key. */ children: ReactNode }) {
+function Tools({ tools, unsaved }: { tools: ToolRow[]; /** Where it leaves how to save a key that is typed and not saved. */ unsaved: { current: (() => Promise<boolean>) | null } }) {
   const keys = useEngine((s) => s.keys);
+  const billing = useEngine((s) => s.settings.claudeBilling);
   const [checking, setChecking] = useState(false);
   const [keyFor, setKeyFor] = useState<"anthropic" | "openai" | null>(null);
   const [value, setValue] = useState("");
@@ -651,12 +650,15 @@ function Tools({ tools, unsaved, children }: { tools: ToolRow[]; /** Where it le
     return () => window.clearInterval(every);
   }, [waits, asked]);
   // What a tool's row says under its name, and what it offers at its end: Ready, Sign in, or why there is nothing to press.
+  const keyOf = (r: ToolRow) => KEYS.find((k) => k.id === KEY_OF[r.id] && keys.includes(k.id) && (r.p?.signedIn === false || (r.id === "claude" && billing === "key")))?.name;
   const lineOf = (r: ToolRow) =>
-    r.state === "looking" ? <span className="l-shimmer">Looking for it</span> : r.state === "ready" ? [r.p?.version, r.p?.detail].filter(Boolean).join(" · ") || "Installed" : r.state === "signin" ? [r.p?.version, asked.has(r.id) ? "waiting for the sign-in in Terminal" : "not signed in"].filter(Boolean).join(" · ") : "Installed · Liner Code can't drive it yet";
+    r.state === "looking" ? <span className="l-shimmer">Looking for it</span> : r.state === "ready" ? readyLine({ name: r.name, version: r.p?.version, signedIn: r.p?.signedIn, key: keyOf(r) }) : r.state === "signin" ? (asked.has(r.id) ? "Waiting for the sign-in in Terminal" : "Not signed in") : "Installed · Liner Code can't drive it yet";
+  // The tool's own full words, which the line is a short form of.
+  const wholeOf = (r: ToolRow) => (r.state === "ready" ? [r.p?.version, r.p?.detail].filter(Boolean).join(" · ") || undefined : r.p?.version);
   const endOf = (r: ToolRow) =>
     r.state === "ready" ? (
       <span className="lc-wel-ok">
-        <I.check size={12} />
+        <I.check size={14} />
         Ready
       </span>
     ) : r.state === "signin" ? (
@@ -677,34 +679,22 @@ function Tools({ tools, unsaved, children }: { tools: ToolRow[]; /** Where it le
         <SystemRows mac={mac} onRun={inTerminal} />
         {needsNode && <Row lead={<StateMark state="needs" size={14} />} title={`${os.Here} needs Node.js`} line="Claude Code and Codex are installed with it. Get it from nodejs.org, then open Liner Code again." />}
         {here.map((r) => (
-          <Row key={r.id} off={r.state === "soon"} lead={<ModelMark kind={r.mark} size={14} />} title={nameOf(r)} line={<span className="lc-wel-cut">{lineOf(r)}</span>} end={endOf(r)} />
+          <Row key={r.id} off={r.state === "soon"} lead={<ModelMark kind={r.mark} size={18} />} title={nameOf(r)} line={lineOf(r)} cut whole={wholeOf(r)} end={endOf(r)} />
         ))}
+        {/* One under the other, so each one's button stands under what the tools above say at their end, however many there are. */}
         {gone.length > 0 && (
           <div className="lc-wel-gone">
             {gone.map((r) => (
-              <div key={r.id}>
-                <span className="lc-wel-ic">
-                  <ModelMark kind={r.mark} size={14} />
-                </span>
-                <span className="lc-wel-title">{nameOf(r)}</span>
-                {r.p?.install ? (
-                  <Tb title={r.p.install} onClick={() => inTerminal(r.p!.install!)}>
-                    Install
-                  </Tb>
-                ) : (
-                  <span className="lc-wel-line">Not on {os.here}</span>
-                )}
-              </div>
+              <Row key={r.id} off lead={<ModelMark kind={r.mark} size={16} />} title={nameOf(r)} end={r.p?.install ? <Tb title={r.p.install} onClick={() => inTerminal(r.p!.install!)}>Install</Tb> : <span className="lc-wel-line">Not on {os.here}</span>} />
             ))}
           </div>
         )}
       </div>
-      {children}
       <div className="lc-wel-last">
         {(usable.length > 0 || keyFor) && (
           <button type="button" className="lc-wel-more l-focus" aria-expanded={Boolean(keyFor)} aria-controls="lc-wel-key" onClick={() => (setKeyFor((k) => (k ? null : usable[0].id)), setValue(""))}>
             <span>
-              <I.key size={14} />
+              <I.key size={16} />
             </span>
             Use an API key instead
           </button>
@@ -730,38 +720,6 @@ function Tools({ tools, unsaved, children }: { tools: ToolRow[]; /** Where it le
             </div>
           </Unfold>
       </div>
-    </div>
-  );
-}
-
-/** Who a new session starts with: what you said here, else what was saved, so running the setup again doesn't change it; unset, a pair when there can be one. With no model yet it stays unset, which reads as Fusion once two are ready. */
-function startNow(said: Start | undefined, s: { providers: ProviderInfo[]; settings: Settings } = getState()): Start | undefined {
-  const pair = castOf(s.providers, { picks: s.settings.picks });
-  return said ?? s.settings.start ?? (pair ? (pairReady(pair) ? "pair" : "best") : undefined);
-}
-
-/**
-  Who works: Fusion when two models are ready, the lead alone or the sidekick alone, with what that means beside it. A saved start
-  that is none of the three has the picker it was chosen in, so nothing you chose before is lost here.
-*/
-function Work({ said, onSay, looking }: { said?: Start; onSay: (s: Start) => void; looking: boolean }) {
-  const providers = useEngine((s) => s.providers);
-  const settings = useEngine((s) => s.settings);
-  // Who'd work, from the tools found: the lead and its sidekick, your own picks first.
-  const pair = useMemo(() => castOf(providers, { picks: settings.picks }), [providers, settings.picks]);
-  const two = pairReady(pair);
-  const start = startNow(said, { providers, settings }) ?? "best";
-  const name = (ref: string) => modelLabel(ref, providers);
-  const one = startModel(start, pair);
-  const line = !pair || !one ? "The model you connect, on everything" : one === "pair" ? `${name(pair.lead)} leads, ${name(pair.sidekick)} helps` : `${name(one)} alone, on everything`;
-  const choices = two && pair ? [{ value: "pair", label: "Fusion" }, ...[pair.lead, pair.sidekick].map((ref) => ({ value: ref, label: shortName(name(ref)) }))] : [];
-  return (
-    <div className="lc-wel-work">
-      <b>Who works</b>
-      <span className="lc-wel-line lc-wel-cut" title={looking ? undefined : line}>
-        {looking ? <span className="l-shimmer">Looking for models</span> : line}
-      </span>
-      {choices.some((c) => c.value === one) ? <Segmented aria-label="Who works" value={one!} options={choices} onValueChange={(v) => onSay(v === "pair" ? "pair" : `@${v}`)} /> : pair && <StartPick value={start} onPick={onSay} align="end" />}
     </div>
   );
 }

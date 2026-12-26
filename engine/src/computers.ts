@@ -98,6 +98,8 @@ export type ComputersOptions = {
   pack?: string | null;
   /** MIRROR_BYTES and MIRROR_THREADS; a test lowers them. */
   caps?: { bytes?: number; threads?: number };
+  /** Something the person did, or a session they started, waits for a computer: one that sleeps until it is used is woken for it (instabox/boxes.ts). */
+  waits?: (id: string) => void;
   log?: (line: string) => void;
 };
 
@@ -516,7 +518,13 @@ export class Computers {
     c.inbox.push({ ...cmd, at: this.now() });
     this.save();
     this.waiters.get(c.id)?.();
+    // A setting waits for the next time it is awake, and a stop has nothing to stop there while it isn't.
+    if (cmd.kind !== "config" && cmd.kind !== "forget" && cmd.kind !== "stop") this.o.waits?.(c.id);
     return null;
+  }
+  /** Whether something of the person's still waits for a computer. */
+  pending(id: string) {
+    return this.data.computers.find((c) => c.id === id)?.inbox.some((x) => x.kind !== "config" && x.kind !== "forget" && x.kind !== "stop") ?? false;
   }
 
   /**

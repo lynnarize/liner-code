@@ -1,14 +1,14 @@
 /*
   The first-time setup (ui/src/app/Setup.tsx), as the owner approved it on 2026-12-23: an opening, then Welcome, Look, Agents and Projects,
   with one mark and one main button that travel between them, and a way into the app that leaves nothing behind. What can be run
-  apart from React is run here (the first launch's rule, who works, the way out); the rest is read from the source.
+  apart from React is run here (the first launch's rule, what a new session starts with after it, the way out); the rest is read from the source.
   Run with `node --test engine/test/first-setup.test.ts`.
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
-import { castOf } from "../../contracts/src/cast.ts";
+import { startOf } from "../../contracts/src/cast.ts";
 import { LOOK_FOR_MS, LOOK_MS } from "../../ui/src/app/sign-in-wait.ts";
 
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
@@ -174,11 +174,10 @@ test("One mark and one main button go through every step: each step only keeps t
   assert.doesNotMatch(css, /cubic-bezier\([^)]*, (?:1\.\d+|-)|spring|linear\(/);
 });
 
-test("Skip for now saves that you have been here and nothing else, and what the setup saves goes after Home is where the app opens", () => {
+test("Skip for now brings no project in, and the setup, gone through or skipped, saves that you have been here and nothing else, which goes after Home is where the app opens", () => {
   const finish = between(page, "const finish = async (skipped: boolean) => {", "\n  };");
   assert.match(finish, /if \(!skipped\) await adds\.run\(\);/, "Skip brings projects in");
-  assert.match(finish, /const who = skipped \? undefined : startNow\(start\);/, "Skip saves who works");
-  assert.match(finish, /rpc\("settings\.save", \{ onboarded: true, \.\.\.\(who && \{ start: who \}\) \}\)/);
+  assert.match(finish, /rpc\("settings\.save", \{ onboarded: true \}\)/);
   assert.equal(finish.match(/rpc\(/g)?.length, 1);
   assert.ok(finish.indexOf("onDone();") > finish.indexOf("adds.run()") && finish.indexOf("onDone();") < finish.indexOf('rpc("settings.save"'), "the app is mounted on another page and changes to Home under the setup's feet");
   // An error keeps you on the page.
@@ -263,20 +262,18 @@ test("Told again that you haven't been through the setup while it leaves, the ap
   assert.match(between(page, "const finish = async (", "catch (e)"), /await rpc\("settings\.save"[^\n]*\n[^\n]*\n\s*window\.setTimeout\(\(\) => setBusy\(false\), 2000\);/);
 });
 
-test("Who works starts as what was saved, is saved as you said it, and stays unset while no model is ready", () => {
+test("The setup doesn't ask who works: a new session starts with what is ready then, and a start picked before stays as it was", () => {
+  assert.doesNotMatch(page + css, /Who works|lc-wel-work|StartPick|startNow|\bstart:/);
   const model = (id: string) => ({ id, label: id, description: "", efforts: [] });
   const tool = (id: string, ...models: string[]) => ({ id, label: id, available: true, adapter: true, login: "", models: models.map(model), supports: {} });
-  const none = { providers: [], settings: {} };
-  const two = { providers: [tool("claude", "claude-opus-5-5", "claude-sonnet-5-5")], settings: {} };
-  const one = { providers: [tool("claude", "claude-opus-5-5")], settings: {} };
-  const now = run<(said: string | undefined, s: unknown) => string | undefined>("startNow", { castOf, pairReady: (p: { lead: string; sidekick: string } | null) => Boolean(p && p.lead !== p.sidekick), getState: () => none });
-  assert.equal(now(undefined, none), undefined, "a start is saved for a model that isn't there, so Fusion doesn't come once two are ready");
-  assert.equal(now(undefined, two), "pair");
-  assert.equal(now(undefined, one), "best");
-  for (const saved of ["pair", "fast", "@codex:gpt-5.5"]) assert.equal(now(undefined, { ...one, settings: { start: saved } }), saved, "running the setup again changes who works");
-  assert.equal(now("@claude:claude-opus-5-5", { ...two, settings: { start: "pair" } }), "@claude:claude-opus-5-5");
-  // A saved start that is none of the three choices keeps the picker it came from.
-  assert.match(page, /choices\.some\(\(c\) => c\.value === one\) \? <Segmented aria-label="Who works"[^\n]* : pair && <StartPick /);
+  const now = (settings: object, ...tools: object[]) => startOf(settings as never, tools as never);
+  const [one, two] = [tool("claude", "claude-opus-5-5"), tool("claude", "claude-opus-5-5", "claude-sonnet-5-5")];
+  assert.equal(now({}), null);
+  assert.deepEqual(now({}, one), { agent: "@claude:claude-opus-5-5" });
+  assert.deepEqual(now({}, two), { agent: "@claude:claude-opus-5-5", sidekick: "claude:claude-sonnet-5-5" }, "two ready models are no pair");
+  // Gone through again, nothing is saved over what was picked in Settings.
+  assert.deepEqual(now({ start: "best" }, two), { agent: "@claude:claude-opus-5-5" });
+  assert.deepEqual(now({ start: "@claude:claude-sonnet-5-5" }, two), { agent: "@claude:claude-sonnet-5-5" });
 });
 
 test("Every choice on Look goes through the look Settings reads, so the window changes at once and Settings agrees, and none is the app icon", () => {

@@ -14,9 +14,10 @@ import { I } from "../icons";
 import { andList } from "../list-words";
 import * as os from "../os";
 import { Select } from "../Select";
+import { useBox } from "../settings/InstaboxParts";
 import { roomWords, serverLine, toolWords } from "./server-words";
 
-const fail = (e: unknown) => void toast.error(e instanceof Error ? e.message : String(e));
+const fail = (e: unknown): undefined => void toast.error(e instanceof Error ? e.message : String(e));
 /** How often it is looked at again after a sign-in was opened, and for how long. */
 const AGAIN_MS = 5000;
 const AGAIN_FOR_MS = 10 * 60_000;
@@ -43,10 +44,14 @@ export function useServerSaid(id: string, link?: string) {
 
 export function ServerTools({ server, said, again, watch }: { server: Pick<BotServer, "id" | "name" | "target"> } & ReturnType<typeof useServerSaid>) {
   const [keyed, setKeyed] = useState(false);
+  const box = useBox(server.id);
   const facts = said?.facts;
   if (!facts) return said ? <p className="lc-pl-none">{server.name} hasn’t said what it has yet.</p> : null;
-  const run = (t: ServerTool, what: "sign-in" | "install") => {
-    bridge.runInTerminal(serverLine(server.target, t.id, what, os.windows));
+  const run = async (t: ServerTool, what: "sign-in" | "install") => {
+    // The person's own ssh doesn't know a computer made at Instabox: the engine wakes it and says how it is reached.
+    const via = box && (await rpcMac("instabox.terminal", { id: box.id }).catch(fail));
+    if (box && !via) return;
+    bridge.runInTerminal(serverLine(server.target, t.id, what, os.windows, via?.ssh));
     // Outside the app's own window there is no Terminal to open: the line is copied (bridge.ts).
     if (!isNative()) toast("Copied the line to run in a terminal");
     watch();
@@ -66,8 +71,9 @@ export function ServerTools({ server, said, again, watch }: { server: Pick<BotSe
                 {w.text}
               </span>
               <span className="lc-grow" />
-              {w.act && !said.stale && (
-                <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" title={`${w.act === "install" ? "Installs it and signs in" : "Its own sign-in"}, on ${server.name}, in the Terminal`} onClick={() => run(t, w.act!)}>
+              {/* One made at Instabox is woken by the press (run); any other server has to answer first. */}
+              {w.act && (!said.stale || box) && (
+                <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" title={`${w.act === "install" ? "Installs it and signs in" : "Its own sign-in"}, on ${server.name}, in the Terminal`} onClick={() => void run(t, w.act!)}>
                   {w.act === "install" ? "Install" : "Sign in"}
                 </button>
               )}

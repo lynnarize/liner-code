@@ -469,6 +469,8 @@ export async function runStandIn(dir: string) {
   // A real engine takes a moment before it listens, with the socket of the one before it still there (`slow`: how long, in ms).
   if (existsSync(join(home, "slow"))) await new Promise((r) => setTimeout(r, Number(readFileSync(join(home, "slow"), "utf8")) || 0));
   rmSync(sock, { force: true });
+  // Or with none there: the one before took it along (`gap`: how long, in ms).
+  if (existsSync(join(home, "gap"))) await new Promise((r) => setTimeout(r, Number(readFileSync(join(home, "gap"), "utf8")) || 0));
   const server = createServer((req, res) => {
     void (async () => {
       if (req.headers.host !== "127.0.0.1") return void res.writeHead(403).end("Forbidden");
@@ -505,7 +507,18 @@ export async function runStandIn(dir: string) {
       if (fail?.method === method && fail.when === "before") return void req.socket.destroy();
       let result: unknown;
       try {
-        if (method === "server.facts") result = { host: hostname(), os: "Linux", arch: "x86_64", uptime: 1000, memTotal: 8e9, memFree: 4e9, version, zone: process.env.TZ ?? "", tools: existsSync(join(home, "tools.json")) ? (JSON.parse(readFileSync(join(home, "tools.json"), "utf8")) as ServerFacts["tools"]) : [], bots: owner.awake().length, busy: busy(), ...(restarting ? { restarting: true } : {}) } satisfies ServerFacts;
+        if (method === "server.facts") result = { host: hostname(), os: "Linux", arch: "x86_64", uptime: 1000, memTotal: 8e9, memFree: 4e9, version, zone: process.env.TZ ?? "", tools: existsSync(join(home, "tools.json")) ? (JSON.parse(readFileSync(join(home, "tools.json"), "utf8")) as ServerFacts["tools"]) : [], bots: owner.awake().length, busy: busy(), ...(existsSync(join(home, "waiting")) ? { running: Math.max(0, busy() - 1) } : {}), ...(restarting ? { restarting: true } : {}), ...(existsSync(join(home, "next")) ? { nextWake: Number(readFileSync(join(home, "next"), "utf8")) } : {}) } satisfies ServerFacts;
+        // One bot's chat, for what a page of a computer that sleeps still shows (instabox/last.ts).
+        else if (method === "state.get") result = { seq: 1, version, threads: [{ id: "th_bot", bot: "b1", updatedAt: 1 }, { id: "th_work", updatedAt: 2, ...(existsSync(join(home, "waiting")) ? { status: "waiting" } : {}) }] };
+        else if (method === "thread.load") result = { items: [{ kind: "text", id: "i1", text: "Said before it slept." }], seq: 1 };
+        else if (method === "question.answer") result = (rmSync(join(home, "waiting"), { force: true }), { answered: params?.answers ?? null });
+        // One made there, as the engine there makes it: on its list from now on.
+        else if (method === "bots.create") {
+          const s = owner.read();
+          s.bots.b_new = { id: "b_new", name: "Quill" };
+          owner.write(s);
+          result = { id: "b_new" };
+        } else if (method === "thread.send") result = { sent: params?.text ?? null };
         else if (method === "server.bots") result = owner.serverBots();
         else if (method === "server.restartWhenIdle") {
           restarting = true;

@@ -219,7 +219,7 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   calls to the engine on this Mac with a key made for that run, never the voucher, and the engine
   sends them on to linercode.dev with the voucher; its limits are read from there with it too.
 - **Nothing in between.** Model traffic goes from each tool to its own provider and is billed to
-  your account. Apart from a voucher's model, Liner Code has no server in between and never sends your work anywhere by itself, except a project's list of packages to the package registry for Liner Security's free checks (below), what a bot you connected to Telegram (next) or let use your apps (after it) sends there, and, where you started the app with `LINER_TRIPS=1`, a project's sessions to a server of your own once you said yes to it (Sessions that go on on your server, below). What goes out because you pressed or set it up (a push, a comment, a picture, another computer) is below too. Once a day
+  your account. Apart from a voucher's model, Liner Code has no server in between and never sends your work anywhere by itself, except a project's list of packages to the package registry for Liner Security's free checks (below), what a bot you connected to Telegram (next) or let use your apps (after it) sends there, what a computer you made at Instabox (after them) needs, and, where you started the app with `LINER_TRIPS=1`, a project's sessions to a server of your own once you said yes to it (Sessions that go on on your server, below). What goes out because you pressed or set it up (a push, a comment, a picture, another computer) is below too. Once a day
   it sends an anonymous count to linercode.dev: a random install id, the app's version, your OS and
   chip, the day, and how many tokens your agents read and wrote. Never prompts, files, folders,
   projects, models, tools, sessions or errors. Like any request it reaches the site's host
@@ -298,6 +298,18 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   An app that signs in through Google opens in your browser, as Google signs nobody in elsewhere; Open in your browser does the same for any other. What waits on a card, and what an app answered it, are kept beside your bot's memory, in a file only
   your account reads. A bot you move to your server takes the names of its apps along and leaves the account here. Sign out
   forgets the account on this Mac; your apps stay connected at Composio, where its own page takes them out.
+- **Your computers at Instabox, once you connect it.** Instabox is a service that rents Linux computers by the hour, on your own account
+  there and on its bill; Liner Code buys nothing and changes no plan. You paste a key you made there, which is tried
+  once before it is kept in your keychain with the others, or sign in on its page in your browser, where that is offered (what that opens
+  is sealed in Vault). It goes to `api.instabox.sh` and nowhere else: not to the computer, an agent or a bot. Make it is the one press that
+  makes a computer, and one whose answer is lost is never made twice. Liner Code then copies itself onto it, as onto a server of yours, and
+  your sessions and bots there go over SSH through Instabox's gateway, with an SSH key of Liner Code's own (yours in `~/.ssh` is never read
+  or used) and a certificate Instabox signs for an hour at most. While you have one, Instabox is asked every minute or so whether it is awake,
+  and, as you open its settings here, what your plan allows and what the month cost. A computer that sleeps is woken only by what you press or
+  write, and by a bot's routine that is due there while this Mac is awake; nothing else Liner Code does wakes one or keeps one awake. What a bot's chat there
+  last showed is kept on this Mac, in a folder only your account reads, so you can read it while it sleeps. Instabox holds the computer, and so
+  what your agents and bots keep on it: your project's files there, their chats, and the sign-ins you make there. Forget leaves it in your
+  account, where it goes on being billed; Delete removes it and its files for good. Disconnect takes the account off this Mac.
 - **OpenCode runs as a local server.** Liner Code starts `opencode serve` on 127.0.0.1 and talks
   to it over HTTP; the sessions in Liner Code share that one process, which stops a minute after the
   last one closes. Its model traffic goes to its providers as before.
@@ -427,7 +439,7 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   pair's sidekick can be another maker's model too, and then its briefs and what it reads go to
   that maker. Turn the Reviewer off in Settings › Agents and modes, or for one session under ···
   at its top.
-- **Bots run on your own Claude Code, Codex, OpenCode or API endpoint, on your plan or key.** A bot's chat and
+- **Bots run on your own Claude Code, Codex, OpenCode, Antigravity CLI or API endpoint, on your plan or key.** A bot's chat and
   the work it starts are ordinary turns of the tool or endpoint you picked for it, billed as any session is, and
   no new request goes anywhere. A bot starts sessions by itself when you ask it for work: one at a time, each in a copy of
   the project of its own (a git worktree). A project with no commits can't have a copy: a bot set to
@@ -538,10 +550,10 @@ on Electron's own Node, so it needs no Node installed; building it needs Node 24
 command line tools (for the Mac addon and the icon).
 
 The first launch plays the opening, then a setup in three steps: Look (light or dark, the accent and
-the canvas), Agents (it finds the CLIs you have, and you say who works on a new session: a pair, or
-one model alone) and Projects (the Git repositories it finds, brought in only if you tick them). The **Demo**, a scripted agent with
+the canvas), Agents (it finds the CLIs you have, and says how to get the rest) and Projects (the Git
+repositories it finds, brought in only if you tick them). The **Demo**, a scripted agent with
 its own **Sample project**, runs every flow with no account at all, a pair included. It's hidden:
-Settings › About › Demo brings it out, and so do six taps on your circle at the foot of the rail
+Settings › About › Demo brings it out, and so do six taps on your button at the foot of the rail
 (six more hide it again).
 
 ## How agents share the work
@@ -758,6 +770,8 @@ docs/BACKEND.md            what the backend needs, now and later
 | The save before the last of that state, and of a bot's memory, skills and answers, and one of them that was damaged | beside each, with `.bak` and `.broken` at the end of its name |
 | That all bots are paused, and what to go on with when you resume | `~/.liner-code/bots-paused.json` |
 | A bot's memory, and the empty folder its chat runs in | `~/.liner-code/bots/<id>/memory.json`, `~/.liner-code/bots/<id>/home/` |
+| On Antigravity CLI: the settings your own sessions run agy on, with a copy of your list of MCP servers and of the settings that say who answers the model (`customModelsConfig` and `sandboxProxy` among them), so any key you wrote in those is there too. Removed when agy ends; after a crash, when Liner Code next starts (the conversations stay in agy's own folder) | `~/.liner-code/agy/own/`, readable only by you |
+| On Antigravity CLI: the folders a bot's chat and its work run agy on, with agy's own record of those conversations | `~/.liner-code/bots/<id>/agy/`, readable only by you |
 | A bot's skills, and the files you gave it, with when each was last read | `~/.liner-code/bots/<id>/skills.json`, `~/.liner-code/bots/<id>/files/`, `~/.liner-code/bots/<id>/files-read.json` |
 | A bot's customers on Telegram: each one's messages, and how the bot is connected | `~/.liner-code/bots/<id>/telegram/`, readable only by you |
 | What a bot may tell its customers: the answers you kept, and which of its files are for them | `~/.liner-code/bots/<id>/answers.json`, `~/.liner-code/bots/<id>/files-customers.json` |
@@ -790,6 +804,7 @@ docs/BACKEND.md            what the backend needs, now and later
 | What Liner Security found in each project, and what Scan new pull requests has seen: each pull request's head commit and the day's count | `~/.liner-code/security/`, `~/.liner-code/security/watch.json` |
 | Computers you paired, with only the hashes of their keys, and an empty folder for each | `~/.liner-code/computers.json`, readable only by you; `~/.liner-code/computers/` |
 | Your servers and the moves of bots to them; the servers' tokens, and what is on its way there | `~/.liner-code/servers.json`; `~/.liner-code/servers/`, readable only by you |
+| Your computers at Instabox: the list of them and what was last read of each, and the key and certificates Liner Code reaches them with (your Instabox key itself is in the keychain) | `~/.liner-code/instabox/`, readable only by you |
 | With `LINER_TRIPS=1`: sessions on their way back from a server of yours, until they are in, and under `kept/` what couldn't go into a project's folder, until you delete it; which are away is in `state.json`, with a print of this Mac's hardware id | `~/.liner-code/trips/`, readable only by you |
 | With it, on a server of yours: sessions that go on there, their copies and what goes back, for seven days after, and longer what is nowhere else | `~/.liner-server/trips/`, readable only by your account there; the code in `~/Liner Projects` |
 | On a server of yours: what its engine keeps as here, with its token, the socket it is reached by, and the keys you gave it (tools, a Telegram bot, Composio) | `~/.liner-server/token`, `~/.liner-server/run/`, `~/.liner-server/server-keys.json`, `~/.liner-server/telegram-keys.json`, `~/.liner-server/composio-keys.json`, readable only by your account there |
@@ -866,12 +881,13 @@ with no agent loop of Liner Code's own (`engine/src/providers/endpoint.ts`):
 
 Add one in Settings › Agent tools › Add more › A model from an API key. Pick its service and the address and protocol fill
 in (`ui/src/app/services.ts`, each address checked against the service): Anthropic, DeepSeek,
-Kimi, GLM (Z.ai and Zhipu), MiniMax and Experiential Labs (its unrestricted models filled in) through Claude Code; OpenAI and xAI through Codex;
-OpenRouter, Gemini, Qwen, Groq, Mistral, Together, Fireworks, SiliconFlow, NVIDIA NIM and Ollama
+Kimi, GLM (Z.ai and Zhipu), MiniMax, Fireworks and Experiential Labs (its unrestricted models filled in) through Claude Code; OpenAI and xAI through Codex;
+OpenRouter, Gemini, Qwen, Groq, Mistral, Together, SiliconFlow, NVIDIA NIM and Ollama
 Cloud through OpenCode; LM Studio, Ollama, LiteLLM or vLLM on this Mac. Or give any other
 service's address and protocol. Then its key and its models (**Find its models** asks its
-`/models`). It shows in the model picker as a tool
-of its own. Its key is sealed in the keychain with the others and goes to that tool's process,
+`/models`, and leaves out what the service says can't chat). It shows in the model picker as a tool
+of its own. Fireworks' long ids read as the models people know ("accounts/fireworks/models/glm-5p3" is GLM 5.3), and as it
+takes no PDF and has no web search, Claude Code reads none there and isn't offered its search. Its key is sealed in the keychain with the others and goes to that tool's process,
 under a variable of its own, and from the engine to the endpoint itself (never on a redirect) for
 Find its models, a tool's checks (Is it working?) and an add-on app's asks of its model, and nowhere else; your Anthropic key never goes to another maker's endpoint,
 and Claude Code's own sign-in isn't sent there either. One on this Mac needs no key. OpenCode Go,

@@ -80,7 +80,7 @@ test("A menu's label is 13px grey on one line cut with an ellipsis, and its rows
 });
 
 test("Nothing in a menu is set heavier than 500 but the title of a card that explains, and a menu row's words and label are regular", () => {
-  const menu = /lc-pop|lc-row|lc-perm|lc-sb-menu|lc-envp|lc-plus-menu|lc-mention|lc-pk|l-cmd|lc-dr|lc-da/;
+  const menu = /lc-pop|lc-row|lc-perm|lc-sb-menu|lc-plus-menu|lc-mention|lc-pk|l-cmd/;
   for (const file of ["app.css", "models.css"]) {
     for (const m of read(file).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       const sel = m[1].trim().split("\n").filter((l) => !l.trim().startsWith("/*") && !l.trim().startsWith("*")).join(" ");
@@ -93,7 +93,6 @@ test("Nothing in a menu is set heavier than 500 but the title of a card that exp
   const css = read("app.css");
   assert.ok(blocks(css, ".lc-row-t b").every((b) => value(b, "font-weight") === undefined || value(b, "font-weight") === "400"), "a menu row's title is heavier than regular");
   assert.ok(blocks(css, ".lc-pop-head > span:first-child").every((b) => value(b, "font-weight") === "400"), "a menu's label is heavier than regular");
-  assert.equal(value(one(css, ".lc-dr-main"), "font-weight"), "400", "the details card's words are heavier than a menu's");
 });
 
 /* ---------- Lean icons ---------- */
@@ -123,7 +122,7 @@ const lum = (c: number[]) => {
 const contrast = (x: number[], y: number[]) => (Math.max(lum(x), lum(y)) + 0.05) / (Math.min(lum(x), lum(y)) + 0.05);
 const hex = (c: number[]) => "#" + c.map((v) => Math.round(v * 255).toString(16).padStart(2, "0")).join("");
 
-test("Icons in menus, pop-ups and the details card are 16px in a muted grey, a mark drawn by hand there takes 0.8 of the stroke from one rule, and they still read at 3:1", () => {
+test("Icons in menus and pop-ups are 16px in a muted grey, a mark drawn by hand there takes 0.8 of the stroke from one rule, and they still read at 3:1", () => {
   // One rule: the hand-drawn wrapper scales its stroke by --lc-stroke, and the menu surface, ⌘K, the picker's cards and the details card set it.
   // The icons themselves are Phosphor's filled outlines, already lighter than the old menu stroke, so the rule no longer reaches them.
   const icons = read("icons.tsx");
@@ -134,16 +133,14 @@ test("Icons in menus, pop-ups and the details card are 16px in a muted grey, a m
   assert.match(css, /--lc-menu-stroke: 0\.8;/);
   const panel = blocks(css, ".l-pop.lc-pop-panel").find((b) => value(b, "padding") === "5px") ?? "";
   assert.equal(value(panel, "--lc-stroke"), "var(--lc-menu-stroke)");
-  assert.equal(value(one(css, ".lc-dcard"), "--lc-stroke"), "var(--lc-menu-stroke)");
   const models = read("models.css");
   assert.equal(value(one(models, ".l-root .l-cmd__panel"), "--lc-stroke"), "var(--lc-menu-stroke)");
   assert.equal(value(one(models, ".lc-pk[data-side]"), "--lc-stroke"), "var(--lc-menu-stroke)");
   // A state mark and a tool's mark keep their own drawing.
   assert.match(css, /\.lc-mk,\nsvg\.lc-mark \{\s*--lc-stroke: 1;/, "a state mark or a tool's mark draws lighter in a menu");
-  // 16px in the muted grey: a menu row's, a details row's; ⌘K's in the same grey.
+  // 16px in the muted grey: a menu row's; ⌘K's in the same grey.
   assert.equal(value(one(css, ".lc-row-tick > svg"), "width"), "16px");
   assert.equal(value(one(css, ".lc-row-tick"), "color"), "var(--lc-icon)");
-  assert.equal(value(one(css, ".lc-dr-main > svg"), "color"), "var(--lc-icon)");
   assert.equal(value(one(models, ".l-root .l-cmd__icon"), "color"), "var(--lc-icon)");
   // A destructive row's icon is the danger colour.
   assert.match(css, /\.lc-row:is\(\[data-danger\], \[data-for-good\]\) \.lc-row-tick,[^{]*\{\s*color: var\(--l-danger-text\);/);
@@ -156,8 +153,6 @@ test("Icons in menus, pop-ups and the details card are 16px in a muted grey, a m
     assert.ok(contrast(mix("#333338", "#ffffff", l), rgb("#ffffff")) >= 3, `${name} is under 3:1 on the light menu`);
     assert.ok(contrast(mix("#d0d0d4", darkFloat, d), rgb(darkFloat)) >= 3, `${name} is under 3:1 on the dark menu`);
   }
-  // The sheet sizes a details row's icon, whatever its caller hands it.
-  assert.equal(value(one(css, ".lc-dr-main > svg"), "width"), "16px");
 });
 
 /* ---------- + streamlined ---------- */

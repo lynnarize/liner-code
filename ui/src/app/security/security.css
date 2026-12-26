@@ -452,8 +452,7 @@
 }
 
 /* The dotted orb (board A's hero, board D's first visit): Liner's circle dither, dots on a 4px grid masked to a round, in
-   the tone's colour; a shield on the ground at its middle. Still, unless a scan runs: then one slow breath, none when the
-   system asks for less motion. --ls-orb-ground is what it sits on (a card's, or the paper on the first visit). */
+   the tone's colour; a shield on the ground at its middle. Always still: a scan at work says so in its own row. --ls-orb-ground is what it sits on (a card's, or the paper on the first visit). */
 .ls-orb {
   --ls-orb: var(--l-ink-4);
   --ls-orb-ground: var(--lc-card);
@@ -493,23 +492,6 @@
 .ls-orb[data-tone="ok"] .ls-orb-core {
   color: var(--ls-ok);
 }
-.ls-orb[data-live]::before {
-  animation: ls-orb-breathe 2.6s ease-in-out infinite alternate;
-}
-@keyframes ls-orb-breathe {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0.45;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .ls-orb[data-live]::before {
-    animation: none;
-  }
-}
-
 /* Security's main buttons are ink, as the panels' are (pane.css): the red is Send's alone. Said on the button, so a message box beside it keeps its Send. */
 :is(.ls-page, .lf-x, .lsc-scan, .lsc-found) .lc-btn:is([data-kind="accent"], [data-kind="ink"], [data-kind="primary"]) {
   --lc-act: var(--l-ink);

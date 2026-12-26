@@ -127,7 +127,7 @@ test("Settings shut while it comes in, or opened again while it leaves, starts f
   // Under Reduce motion both still fade over its 100ms, and nothing else moves.
   const reduce = app.slice(app.lastIndexOf("@media (prefers-reduced-motion: reduce) {"));
   assert.match(reduce, /\.l-root\.l-scope \.lc-st-pop \{\s*transition-property: background-color !important;\s*transition-duration: var\(--lc-reduced\) !important;/);
-  assert.match(reduce, /\.l-root\.l-scope \.lc-st-sheet,[^{}]*\{\s*transform: none !important;\s*transition-property: opacity !important;/);
+  assert.match(reduce, /\.l-root\.l-scope \.lc-st-sheet(?:,[^{}]*)?\s*\{\s*transform: none !important;\s*transition-property: opacity !important;/);
 });
 
 test("A dialog's main button and its gentler way can close it with Cancel's fade, once, and the step after waits for the scrim", () => {

@@ -561,7 +561,7 @@ export class Store {
         if (t.verdict?.state === "checking") t.verdict = undefined;
       }
     // Its agents in the background went with the engine's tool process too (timeline() settles their rows).
-    for (const t of this.state.threads) if (t.agentsAtWork) t.agentsAtWork = undefined;
+    for (const t of this.state.threads) if (t.agentsAtWork || t.teamGoes) t.agentsAtWork = t.teamGoes = undefined;
     // What it was doing went with its turn: a line saved by chance alongside a later save is never read back.
     for (const t of this.state.threads) if (t.doing) t.doing = undefined;
     // What only reads (a bot's chat, say) still does where an older version, for which it was a session like any, let it do more.

@@ -35,7 +35,7 @@ test("A Working mark is never tinted by the holder, except on a coloured chip wh
   const icons = src("icons.tsx");
   assert.ok(!/"--mk-tint":\s*tint/.test(icons), "StateMark still hands its tint to the dots");
   const css = sheet("app.css");
-  assert.equal(value(blocks(css, '.lc-mk[data-s="working"]')[0], "color"), "var(--lc-blue)");
+  assert.equal(value(blocks(css, '.lc-mk[data-s="working"]')[0], "color"), "var(--l-ink)");
   for (const chip of [".ld-ptag", ".lc-dm-tag"]) assert.equal(value(blocks(css, `${chip} > .lc-mk[data-s="working"]`)[0] ?? "", "color"), "inherit", `a mark on ${chip} is grey on the chip's colour, not its white`);
 });
 
@@ -74,7 +74,7 @@ test("A menu's foot line draws no rule of its own, so one after a rule never sho
 
 test("The keyboard settings name what the keys open now", () => {
   const keys = src("keymap.ts");
-  assert.match(keys, /session: "Show or hide session details"/);
+  assert.match(keys, /session: "Fold or open the session's list"/);
   assert.match(keys, /"Pin, snooze, settle"/);
   assert.match(keys, /"Find in the session, in Changes, or in a file"/);
   assert.ok(!/mark done|in the diff/.test(keys), "an old name is left in the keyboard settings");

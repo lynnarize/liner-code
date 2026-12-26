@@ -27,7 +27,7 @@ test("A project never scanned shows its Scan on Projects without being pointed a
 
 test("The Overview answers first: the orb, one sentence and one next step, then the four counts that agree with To do", () => {
   const tsx = read("security/Overview.tsx");
-  assert.match(tsx, /<Orb tone=\{tone\} live=\{running\}/, "the answer has no orb, or it doesn't breathe while a scan runs");
+  assert.match(tsx, /<Orb tone=\{tone\} label=/, "the answer has no orb");
   // Open, Fixing and the three groups come from one list with the contract's rule, so they can't disagree.
   assert.match(tsx, /const k = problemGroup\(f\);/, "To do isn't grouped by the contract's one rule");
   assert.match(tsx, /open: loaded \? open\.length : o\.open, fixing: loaded \? g\.fixing\.length : \(o\.fixing \?\? 0\)/, "Open and Fixing aren't counted from To do's own list");
@@ -43,7 +43,8 @@ test("The Overview answers first: the orb, one sentence and one next step, then 
   assert.match(tsx, /askToFix\(f\.id, f\.projectId\)/);
   const orb = blocks(sheet("security/security.css"), ".ls-orb::before")[0] ?? "";
   assert.match(value(orb, "background") ?? "", /radial-gradient\(circle, currentColor 1\.05px, transparent 1\.35px\) 0 0 \/ 4px 4px/, "the orb is not dots on a 4px grid");
-  assert.match(sheet("security/security.css"), /@media \(prefers-reduced-motion: reduce\) \{\s*\.ls-orb\[data-live\]::before \{\s*animation: none;/, "the orb still breathes when less motion is asked for");
+  // It stands still while a scan runs too (2026-12-26): the scan's own row says that, with the one mark that moves.
+  assert.doesNotMatch(sheet("security/security.css"), /ls-orb[^{]*\{[^}]*animation/, "the orb moves beside the running scan's own mark");
 });
 
 test("The first visit offers the quick checks and a full scan with the real default tool, its time and whose plan", () => {

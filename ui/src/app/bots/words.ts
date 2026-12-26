@@ -4,7 +4,7 @@
   so plain Node can test it (engine/test/bots-ui.test.ts).
 */
 import type { Bot, BotPlan, BotRoutine, BotTalk, BotTask, Thread } from "../../../../contracts/src/index.ts";
-import { outWords } from "../../../../contracts/src/index.ts";
+import { outWords, stillGoes, teamWaits } from "../../../../contracts/src/index.ts";
 import { capAsks } from "../../../../contracts/src/wakes.ts";
 import { asksYou, endWords, markStateOf, reviewHeld, type MarkState } from "../session-state.ts";
 import type { FaceState } from "./faces.ts";
@@ -88,7 +88,7 @@ export function botState(bot: Bot, chat: Thread | undefined, tasks: readonly Bot
   if (going && !going.held) {
     const t = going.threadId ? threads.find((x) => x.id === going.threadId) : undefined;
     // Work that waits on you in its own session is the session's to say; the bot itself is still at it.
-    if (!t || t.status === "running" || t.status === "idle" || asksYou(t) || t.agentsAtWork) return "working";
+    if (!t || t.status === "running" || t.status === "idle" || asksYou(t) || stillGoes(t)) return "working";
   }
   const last = lastEnded(bot, tasks);
   if (chat?.unread && last?.state === "done") return "glad";
@@ -168,7 +168,7 @@ export function taskWords(task: BotTask, thread: Thread | undefined, at: (ms: nu
     return /^\s*after\b/i.test(task.after!) ? `Waiting ${low}` : `Waiting for ${after}`;
   }
   if (task.state === "working") {
-    if (thread?.status === "waiting" && !reviewHeld(thread)) return "Asks you";
+    if (thread && ((thread.status === "waiting" && !reviewHeld(thread)) || teamWaits(thread))) return "Asks you";
     if (thread?.status === "limited") return `${outWords(thread.agent).replace(/^./, (c) => c.toUpperCase())}${thread.limit?.until ? ` until ${at(thread.limit.until)}` : ""}`;
     if (thread?.status === "error") return "Ran into a problem";
     return "Working";
@@ -181,7 +181,7 @@ export function taskWords(task: BotTask, thread: Thread | undefined, at: (ms: nu
 
 /** The 3×3 mark a piece of work shows: its session's own once it has one, else waiting (new) or how it ended. */
 export function taskMark(task: BotTask, thread: Thread | undefined): MarkState {
-  if (thread) return markStateOf(thread, { busy: thread.status === "running" || Boolean(thread.agentsAtWork) });
+  if (thread) return markStateOf(thread, { busy: thread.status === "running" || stillGoes(thread) });
   if (task.state === "line") return "new";
   if (task.state === "working") return "working";
   return task.state === "done" ? "done" : task.state === "failed" ? "problem" : "stopped";

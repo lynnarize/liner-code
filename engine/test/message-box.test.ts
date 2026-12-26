@@ -124,7 +124,7 @@ test("Send is flat, 28 square at the row corner where a small box holds it: quie
   assert.equal(value(base, "height"), "28px");
 });
 
-test("A session's box has one grey line under it: where it runs, the agents at work with a green dot, and how full the context is as a small pill", () => {
+test("A session's box has one grey line under it: where it runs and how full the context is as a small pill, and never who works, which the list on the session says", () => {
   const composer = code("Composer.tsx");
   const under = composer.slice(composer.indexOf("const under = "), composer.indexOf("const ready = Boolean(text"));
   assert.match(under, /variant === "session" && thread && !canvas && !aside/, "the line shows in the side chat or Liner Design's dock, or on Home");
@@ -132,8 +132,8 @@ test("A session's box has one grey line under it: where it runs, the agents at w
   // A session that went on on a server of the person's runs there now (trips.ts).
   assert.match(under, /\{thread\.lives\?\.name \?\? server \?\? os\.Here\}[\s\S]*\{project\.name\}[\s\S]*\{branch\}/, "the line doesn't say where it runs");
   assert.match(composer, /const branch = thread\?\.worktree\?\.branch \?\? \(project\.git \? project\.branch : undefined\);/, "the branch isn't the copy's own, or the project's");
-  assert.match(under, /\{working > 0 && \(/, "the agents' count shows with none at work");
-  assert.match(under, /<i className="lc-under-dot" aria-hidden \/>/, "no green dot while agents work");
+  // The team is in the list on the session, and work is grey with no dot of its own (the owner, 2026-12-26).
+  assert.doesNotMatch(under, /agentsAtWork|I\.agents|\} working|lc-under-dot/, "the line counts the agents at work again");
   assert.match(under, /<ContextPill /, "the line doesn't say how full the context is");
   // The plan's ring is at the sidebar's foot since board Foot (2026-12-11), not on the line or in the row.
   assert.doesNotMatch(composer, /UsageRing/, "the plan's usage ring is still drawn in the box");
@@ -141,8 +141,6 @@ test("A session's box has one grey line under it: where it runs, the agents at w
   const css = sheet("app.css");
   assert.equal(value(one(css, ".lc-under"), "font-size"), "12px");
   assert.equal(value(one(css, ".lc-under"), "color"), "var(--l-ink-3)");
-  assert.equal(value(one(css, ".lc-under-dot"), "background"), "var(--l-ok)");
-  assert.equal(value(one(css, ".lc-under-dot"), "border-radius"), "50%");
   const page = sheet("session-page.css");
   assert.equal(value(one(page, ".lc-ctxp"), "width"), "40px");
   assert.equal(value(one(page, ".lc-ctxp::before"), "width"), "var(--lc-v, 0%)", "the pill isn't as full as the context");

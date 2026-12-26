@@ -290,6 +290,24 @@ test("Send, stop and answers on a mirror go to its computer's inbox and never st
   }
 });
 
+test("A mirror keeps the icon you gave it when its computer pushes it again, and takes only one of the app's", async () => {
+  const r = await rig();
+  try {
+    const { computerId, key } = await r.pairOne();
+    await r.call("/events", { key, body: { threads: [remoteThread("th_a")], events: [] } });
+    const { call } = await withApi(r);
+    const id = mirrorId(computerId, "th_a");
+    await assert.rejects(Promise.resolve().then(() => call("thread.update", { id, icon: { name: "x", color: "red" } })), /isn't one/);
+    assert.deepEqual((await call<Thread>("thread.update", { id, icon: { name: "bell", color: "blue" } })).icon, { name: "bell", color: "blue" });
+    // The other computer's own icon for it is that computer's: yours stays.
+    await r.call("/events", { key, body: { threads: [remoteThread("th_a", { title: "Another name", icon: { name: "bug", color: "red" } })], events: [] } });
+    assert.equal(r.store.thread(id).title, "Another name");
+    assert.deepEqual(r.store.thread(id).icon, { name: "bell", color: "blue" });
+  } finally {
+    await r.close();
+  }
+});
+
 test("A mirror you archived keeps the time you archived it when its computer pushes it again", async () => {
   const r = await rig();
   try {

@@ -9,7 +9,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Item } from "../../contracts/src/index.ts";
 import { changeKey, HELD_KEY } from "../../ui/src/app/commit-held.ts";
-import { fadeOf, scrollToShow, surfaceRows } from "../../ui/src/app/surface-row.ts";
+import { agentsName } from "../../ui/src/app/team-list.ts";
+import { fadeOf, openInView, scrollToShow, surfaceRows } from "../../ui/src/app/surface-row.ts";
 
 const read = (path: string) => readFileSync(new URL(`../../ui/src/app/${path}`, import.meta.url), "utf8");
 const rule = (css: string, sel: string) => {
@@ -27,21 +28,14 @@ test("The details card's Context and Setup (the Session surface's, before it wen
   assert.match(info, /value=\{thread\.spendLimit \? "Set" : "None"\}/, "the Spend limit row's value is an amount again");
 });
 
-test("The details card's Context bar is the Context pop-up's solid one, one colour per source, with that part's colour in both, and no dots", () => {
-  const info = read("DetailsParts.tsx");
-  const card = info.slice(info.indexOf("export function CardContext("), info.indexOf("export function CardSetup("));
-  // The person ruled dots out for the whole app on 2026-12-12: the one bar is session-page.css's.
-  assert.match(card, /<div className="lc-ctxpop-bar" data-hl=/, "the Context bar is not the pop-up's");
-  assert.match(read("ContextPop.tsx"), /<div className="lc-ctxpop-bar" /);
+test("The Context pop-up's bar is solid, one colour a part, and each part's square has its colour, with no dots", () => {
+  // The person ruled dots out for the whole app on 2026-12-12: the one bar is session-page.css's. (The details card had it too, with every source on its own, until 2026-12-26.)
+  const pop = read("ContextPop.tsx");
+  assert.match(pop, /<div className="lc-ctxpop-bar" /);
+  assert.match(pop, /<i key=\{r\.key\} data-k=\{r\.key\} style=\{\{ width: width\(r\.tokens\) \}\} \/>/);
+  assert.match(pop, /mark=\{<i className="lc-ctxpop-k" data-k=\{r\.key\} aria-hidden \/>\}/, "a part's row has no square in its colour");
   for (const sheet of ["app.css", "session-page.css"]) assert.doesNotMatch(read(sheet), /lc-dotbar/, `${sheet} still has the bar of dots`);
   assert.doesNotMatch(rule(read("session-page.css"), ".lc-ctxpop-bar"), /mask|radial-gradient/, "the bar is cut into dots");
-  assert.match(card, /width: pct\(s\.tokens\), background: GROUP_COLOUR\[s\.group\]/, "a source's part of the bar has no colour of its own");
-  assert.match(card, /className="lc-dc-k" title=[^\n]*\n\s*<i className="lc-ctxpop-k" style=\{\{ background: GROUP_COLOUR\[s\.group\] \}\} aria-hidden \/>/, "a source's row has no square in its colour");
-  const did = (n: number) => `did ${n}`;
-  const colours = new Function("did", `return (${/const GROUP_COLOUR[^=]*= (\{[^}]*\})/.exec(info)?.[1] ?? "{}"})`)(did) as Record<string, string>;
-  assert.equal(new Set(Object.values(colours)).size, 7, "two sources share a colour");
-  // The same part is the same colour in the pop-up.
-  for (const [group, key] of [["setup", "setup"], ["project", "project"], ["files", "results"]]) assert.ok(new RegExp(`\\[data-k="${key}"\\] \\{\\s*background: ${colours[group].replace(/[()]/g, "\\$&")};`).test(read("session-page.css")), `${group} is another colour in the pop-up`);
 });
 
 test("The panel's head row names the open surfaces as tabs, then +, Fill the window and Hide the panel, with a hairline under it", () => {
@@ -73,15 +67,15 @@ test("Every surface stays reachable: + lists each one (at most under More) with 
   const sw = read("Switcher.tsx");
   assert.match(sw, /\{more\.map\(surface\)\}/, "More doesn't list what + leaves out");
   // Board 4 topic 3 (2026-12-04): each row ends in its surface's real key, as the start page's do, so the keys get learned.
-  assert.match(sw, /<Row key=\{id\} title=\{s\.label\} icon=\{<s\.icon size=\{14\} \/>\} on=\{open\.includes\(id\) \|\| undefined\} end=\{keyEnd\(id\)\}/, "+'s rows don't end in their keys");
+  assert.match(sw, /<Row key=\{id\} title=\{[^\n]*s\.label\} icon=\{<s\.icon size=\{14\} \/>\} on=\{open\.includes\(id\) \|\| undefined\} end=\{keyEnd\(id\)\}/, "+'s rows don't end in their keys");
   // + and the start page press through one runPick (surface-row.ts RowPick), so the opening itself is written once.
   assert.match(sw, /title="New side chat"[^\n]*run\(pickOf\("side"\)\)/, "+ has no New side chat");
   assert.match(sw, /if \(pick\.kind === "side"\) return onDock\(openTab\(dock, "side"\)\);/, "New side chat doesn't open the side chat");
   assert.match(sw, /title="New terminal"[^\n]*onPick=\{\(\) => run\(pickOf\("terminal"\)\)\}/, "+ has no New terminal, or it doesn't press through runPick");
   assert.match(sw, /if \(pick\.kind === "terminal"\) return \(runScript\(thread\.id, \{ name: "Shell", command: "" \}\), onBelow\(true\)\);/, "New terminal doesn't open a shell below");
   assert.doesNotMatch(sw, /"Show the terminal" \/>|title=\{below \? "Hide the terminal"/, "+ still has a Show the terminal row: the top row's toggle does that");
-  // The top row's toggle is a ticked row of its ··· menu since the redesign, and the panel's head and On this session name it too.
-  assert.match(read("SessionTop.tsx"), /<Row title="Terminal" [^\n]*on=\{below\} onPick=\{\(\) => \(close\(\), onBelow\(\)\)\}/, "the session's menu has no terminal toggle");
+  // The panel's head and On this session name it (2026-12-26: it was a row of the ··· menu too).
+  assert.match(read("Session.tsx"), /tab === "terminal" \? setBelow\(true\) :/, "the list's Terminal opens something else");
   assert.match(sw, /t === "terminal" \? onBelow\(true\) : onDock\(openTab\(dock, t\)\)/, "the panel's Terminal opens a terminal of its own instead of the one below");
   const session = read("Session.tsx");
   assert.match(session, /const s = SURFACES\.find\(\(x\) => is\(e, `surface\.\$\{x\.id\}`\)\);/, "the surfaces' keys are no longer read");
@@ -90,23 +84,23 @@ test("Every surface stays reachable: + lists each one (at most under More) with 
   assert.match(read("Terminal.tsx"), /command: x\.command \|\| undefined/);
 });
 
-test("The session's top row has no branch chip: the branch and its lines are in the details card", () => {
+test("The session's top row has no branch chip: the branch is on the line under the message box", () => {
   const session = read("Session.tsx");
   assert.doesNotMatch(session, /BranchChip/, "the top row draws a branch chip");
   assert.doesNotMatch(read("Env.tsx"), /export function BranchChip\(/);
   assert.doesNotMatch(read("app.css"), /\.lc-bchip/);
-  // The branch is still a press away: the details card's branch row opens its list.
-  assert.match(read("Env.tsx"), /aria-expanded=\{unfold === "branch"\} onClick=\{\(\) => flip\("branch"\)\}>/);
+  // What can be done with it is a press away: the branch under the box opens its list (setup-homes.test.ts).
+  assert.match(read("Env.tsx"), /export function BranchMenu\(/);
 });
 
 test("The Agents surface says no money: no Cost or From cache rows, no cost share, and its note speaks of tokens alone", () => {
   const crew = read("Crew.tsx");
   const use = crew.slice(crew.indexOf("function SessionUse("), crew.indexOf("/* ---------- Liner-native Swarm"));
-  assert.doesNotMatch(use, />Cost<\/PaneRow>|>From cache<\/PaneRow>|as="money"/, "This session shows what the session cost again");
+  assert.doesNotMatch(use, /"Cost"|>Cost<|"From cache"|>From cache<|as="money"/, "This session shows what the session cost again");
   assert.doesNotMatch(crew, /Tokens and cost are as each tool reported them|Cost is an estimate from list prices/, "the note under Use by model speaks of cost");
   assert.doesNotMatch(crew, /of \{cost \? "cost" : "tokens"\}/, "Use by model shows a share of cost");
-  // Its lanes are thin bars: a finished part grey, the part still running the one live fill.
-  assert.match(crew, /className=\{l\.live \? "lc-cr-bar lc-live" : "lc-cr-bar"\}/);
+  // Its lanes are thin bars, the part still running a darker grey (2026-12-26).
+  assert.match(crew, /className="lc-cr-bar" data-live=\{l\.live \|\| undefined\}/);
   assert.match(rule(read("crew.css"), ".lc-cr-track"), /height: 6px;/);
 });
 
@@ -124,6 +118,15 @@ test("The commit form keeps its message for these very changes alone, and nothin
   assert.doesNotMatch(read("commit-held.ts"), /rpc\(|git\.message|fetch\(|heldMessage/, "the held message is asked for, or still read for a tab that is gone");
 });
 
+test("The agents' tab, its row in + and on the start page go by the session's mode: Swarm, Teamwork, else Agents", () => {
+  assert.equal(agentsName({ swarm: { enabled: true, mode: "swarm" } } as never), "Swarm");
+  assert.equal(agentsName({ swarm: { enabled: true, mode: "teamwork" } } as never), "Teamwork");
+  assert.equal(agentsName({ swarm: { enabled: false, mode: "swarm" } } as never), "Agents", "a mode that is off still names the tab");
+  assert.equal(agentsName({} as never), "Agents");
+  assert.match(read("Panel.tsx"), /return t === "agents" \? agentsName\(thread\) :/);
+  assert.match(read("Switcher.tsx"), /title=\{id === "agents" \? agentsName\(thread\) : s\.label\}/);
+});
+
 test("Many tabs: +, Fill and Hide never move; every tab keeps its name and the row scrolls, the open tab scrolled whole into view", () => {
   // The row scrolls, and the open tab is brought whole into view, at the nearer edge.
   assert.equal(scrollToShow(300, 80, 0, 320), 60, "a tab past the right edge is not brought into view");
@@ -135,7 +138,20 @@ test("Many tabs: +, Fill and Hide never move; every tab keeps its name and the r
   const tabsRow = sw.slice(sw.indexOf("export function PanelTabs("), sw.indexOf("/** The surfaces + lists"));
   const listEnd = tabsRow.indexOf("</div>", tabsRow.indexOf('className="lc-ptabs-list"'));
   assert.ok(tabsRow.indexOf("<SurfaceMenu ") > listEnd, "+ scrolls away with the tabs");
-  assert.match(tabsRow, /el\.scrollLeft = scrollToShow\(tab\.offsetLeft, tab\.offsetWidth, el\.scrollLeft, el\.clientWidth\);[\s\S]*?\}, \[shown, key\]\);/, "the open tab isn't scrolled into view when it changes");
+  // Whole, its × too: clear of the fade at an end that has more, and right at the end where there is none.
+  assert.equal(openInView(300, 80, 0, 320, 600), 88, "the open tab's × is under the fade");
+  assert.equal(openInView(520, 80, 0, 320, 600), 280, "the last tab isn't at the row's end");
+  assert.equal(openInView(100, 80, 150, 320, 600), 72);
+  assert.equal(openInView(0, 80, 150, 320, 600), 0);
+  assert.equal(openInView(100, 80, 50, 320, 600), 50, "a tab already whole moves the row");
+  // A row with little more than the tab's own room still shows all of it.
+  for (const [left, room] of [[200, 90], [200, 82], [0, 90], [520, 90]]) { const at = openInView(left, 80, 0, room, 600); assert.ok(at <= left && at + room >= left + 80, `cut in a row of ${room}`); }
+  // As it opens, is picked, its words change, or the row gets another width; and only a row marked as having more can scroll, so that is on the page first.
+  assert.match(tabsRow, /const bring = \(\) => \{[\s\S]*?fit\(\);\s*const to = openInView\(tab\.offsetLeft - first\.offsetLeft,/, "the open tab is sought before the row can scroll");
+  assert.match(tabsRow, /if \(more\) el\.dataset\.fade = more;/);
+  assert.match(tabsRow, /new ResizeObserver\(\(\) => \(bring\(\), /, "a narrower panel cuts the open tab");
+  assert.match(tabsRow, /useLayoutEffect\(bring, \[shown, key, words, /, "a longer name cuts the open tab");
+  assert.doesNotMatch(tabsRow, /behavior: "smooth"/, "the row glides while the panel is dragged");
   assert.doesNotMatch(tabsRow, /iconOnly|data-short|shortTabs/, "a tab can still drop its name to its icon, with its × where a press to open it lands");
   assert.match(tabsRow, /<span className="lc-ptab-n">\{name\}<\/span>/, "a tab doesn't always show its name");
   const css = read("dock.css");

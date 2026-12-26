@@ -36,10 +36,10 @@ test("A stopped session wears its own sign in every list and in ⌘K, and its wo
   assert.equal(one('.lc-mk[data-s="stopped"]', "color"), "var(--l-ink-3)");
 });
 
-test("A working session's plan is on its hover card, its running step in the live blue its Working mark wears", () => {
+test("A working session's plan is on its hover card, its running step a grey between the ones done and the ones to come", () => {
   // It left the row with the rail (2026-12-22): a row is its title and what is happening.
   assert.match(src("Sidebar.tsx"), /<span className="lc-sbc-steps">\s*<StepSquares steps=\{t\.steps\} \/>/);
-  assert.equal(one('.lc-sb-mt > [data-s="cur"]', "background"), "var(--lc-blue)", "the running step is still the progress yellow");
+  assert.equal(one('.lc-sb-mt > [data-s="cur"]', "background"), "var(--l-ink-4)", "the running step has a colour, and work is grey");
   assert.equal(one(".lc-sb-mt > i", "width"), "3px");
   assert.equal(one(".lc-sb-mt", "gap"), "1px");
   // A row's answers are still under its words, the first the one main button in the action red.

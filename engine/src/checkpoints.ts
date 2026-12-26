@@ -139,7 +139,7 @@ async function stage(cwd: string, env: NodeJS.ProcessEnv, whose?: Whose) {
 }
 
 /** A snapshot's words when files went into it as they stand on disk, past the filters there are, after which those are named, and which files that go through one differed from the last commit then. */
-const RAW = "Taken without the repository's filters: ";
+export const RAW = "Taken without the repository's filters: ";
 type Plain = { filters: string[]; touched: string[] };
 /** How a snapshot was taken past the filters; undefined for one taken through them, one from before there was this mark, a commit of yours, and in a repository that has none. */
 export async function takenPlain(cwd: string, commit: string): Promise<Plain | undefined> {

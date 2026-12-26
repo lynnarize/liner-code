@@ -4,7 +4,7 @@
   icon says, and the order "next that needs you" goes round in.
 */
 import type { Bot, BotGroup, BotPlan, BotTask, Thread } from "../../../contracts/src/index.ts";
-import { GROUPS_ON } from "../../../contracts/src/index.ts";
+import { GROUPS_ON, stillGoes } from "../../../contracts/src/index.ts";
 import type { ThereRow } from "./bots/server-page.ts";
 import { botAsks, botWaits, type Stops } from "./bots/words.ts";
 import { markStateOf, reviewHeld, statusKind } from "./session-state.ts";
@@ -83,7 +83,7 @@ export function trayOf(s: { threads: readonly Thread[]; sides: readonly Thread[]
   const live = s.threads.filter((t) => !t.archived && !t.routine);
   // A saved group's chat that asked something as groups went off waits for nobody: it holds up no quit.
   const talks = groupsOn ? s.chats : s.chats.filter((t) => !t.room && !t.seat);
-  const going = (t: Thread) => t.status === "running" || Boolean(t.agentsAtWork);
+  const going = (t: Thread) => t.status === "running" || stillGoes(t);
   // Another computer's sessions (mirrors) aren't counted for a quit: quitting here ends nothing of theirs.
   const ours = [...s.threads, ...s.sides, ...talks].filter((t) => !t.archived && !t.remote);
   return {
@@ -97,7 +97,7 @@ export function trayOf(s: { threads: readonly Thread[]; sides: readonly Thread[]
     // Agents in the background count: quitting ends them.
     running: ours.filter(going).length,
     // Every session waiting on you, the same ones: ⌘Q asks first for those whose request still holds a turn open (the shell looks).
-    asking: ours.filter((t) => t.status === "waiting" && !reviewHeld(t) && !t.agentsAtWork).map((t) => t.id),
+    asking: ours.filter((t) => t.status === "waiting" && !reviewHeld(t) && !stillGoes(t)).map((t) => t.id),
   };
 }
 

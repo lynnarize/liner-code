@@ -88,7 +88,7 @@ test("The header's Reviewer chip keeps its shield while it reads; the chip at th
 test("The live line's clock says whole seconds once a second, not tenths ten times a second", () => {
   const timeline = read("Timeline.tsx");
   assert.doesNotMatch(timeline, /every=\{100\}/);
-  assert.match(timeline, /const \{ waiting, word, clock: secs \} = liveOf\(marks, turn\);/);
+  assert.match(timeline, /const \{ waiting, word, clock: secs, since: from \} = liveOf\(marks, turn\);/);
 });
 
 test("What enters the chat and the panel fades in short with no blur: blocks, streamed words, cards that ask, the panel, the hover card; Send no longer lifts", () => {
@@ -123,9 +123,9 @@ test("Look again's arrow turns only after its own press, not each time the list 
 
 test("Bars and tags that aren't alerts are grey, not the accent", () => {
   const crew = read("crew.css");
-  // A running lane is in the working yellow, never the accent; plain since the dots went (2026-12-25).
+  // A running lane is grey, never the accent and no yellow either: work is grey since 2026-12-26.
   assert.doesNotMatch(block(crew, ".lc-cr-bar[data-live]"), /--l-accent|--lc-act/);
-  assert.match(block(crew, ".lc-cr-bar[data-live]"), /background: var\(--lc-progress\);/, "a running lane takes a colour other than the working yellow");
+  assert.match(block(crew, ".lc-cr-bar[data-live]"), /background: (?:var\(--l-ink-\d\)|color-mix\(in oklab, var\(--l-ink-\d\)[^;]*\));/, "a running lane takes a colour, and work is grey");
   assert.doesNotMatch(block(crew, ".lc-cr-bar[data-wait]"), /--l-accent/);
   // A queued message's note (why a steer waits) is grey words; the Editing tag it once had went in the 2026-12-04 polish.
   assert.match(block(read("app.css"), ".lc-queued-why"), /color: var\(--l-ink-3\);/);
@@ -138,10 +138,9 @@ test("A session's row says how it stands with one sign whatever its state, and o
   const list = read("SideList.tsx");
   for (const s of ["needs", "seen", "done", "new", "pr", "checks", "ready", "merged", "problem", "limit", "stopped"]) assert.match(list, new RegExp(`\\n  ${s}: I\\.`), `${s} has no sign`);
   for (const s of ["here", "there"]) assert.match(list, new RegExp(`\\n  ${s}: I\\.`), `${s} has no sign`);
-  // At work it is three small squares in the progress yellow, and with Reduce motion they stand still.
-  assert.match(list, /if \(s === "working"\)\s*return \(\s*<span className="lc-sb-run" data-still=\{still \|\| undefined\} role="img" aria-label=\{word\}/);
-  assert.match(block(css, ".lc-sb-run > i"), /width: 3px;[^}]*background: var\(--lc-progress\);/);
-  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{\s*\.lc-sb-run:not\(\[data-still\]\) > i \{\s*animation: lc-sb-run /);
+  // At work it is the state mark (2026-12-26), one size in every list, and the open session's moves with the rest.
+  assert.match(list, /\{s === "working" \? <StateMark state="working" size=\{16\} \/> : Icon/);
+  assert.doesNotMatch(list + css, /lc-sb-run|data-s="held"|\bstill\?: boolean/, "a list has a working sign of its own, or one that holds still");
   assert.match(css, /\.lc-sign:is\(\[data-s="ready"\], \[data-s="done"\], \[data-s="new"\], \[data-s="seen"\], \[data-s="stopped"\]\) \{\s*color: var\(--l-ink-4\);/);
   assert.match(block(css, '.lc-sign[data-s="needs"]'), /color: var\(--lc-amber\);/);
 });

@@ -8,7 +8,7 @@ import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readF
 import { readdir as readdirAsync, stat as statAsync } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { homedir, hostname, userInfo } from "node:os";
-import { isOwnProject, keptAnswer, ownRun, castOf, checkBotDefaults, CodedError, endpointKey, familyOf, isPair, isRemote, NO_PROJECT, READS_GO_KEY, RESTORED, ROUTINES_ON, sealable, splitModel, startIn, startOf, runsFast, throughPair, VOUCHER, WRITER_CANCELLED } from "../../contracts/src/index.ts";
+import { isOwnProject, keptAnswer, ownRun, castOf, checkBotDefaults, CodedError, endpointKey, familyOf, isPair, isRemote, NO_PROJECT, READS_GO_KEY, RESTORED, ROUTINES_ON, sealable, sessionIconOf, splitModel, startIn, startOf, runsFast, throughPair, VOUCHER, WRITER_CANCELLED } from "../../contracts/src/index.ts";
 import type { Vault } from "./vault.ts";
 import type { AddedAgent, CommandInfo, FileChange, Item, FoundRepo, GitCommit, ModelInfo, OnceRun, PairTuning, Project, SkillInfo, ProviderId, ProviderInfo, QueuedMessage, Rpc, RpcMethod, RpcParams, RestoredSettings, RpcResult, ServerBot, ServerFacts, Snapshot, SystemCheck, Thread, ToolLimits, UsageRecord, UsageSummary } from "../../contracts/src/index.ts";
 import { CLASSES, classWaysIn, pairShare, TUNING } from "./sidekick.ts";
@@ -229,7 +229,7 @@ function writePrompt(kind: "commit" | "pr", asks: string[], diff: string, paths:
 /** Commands Liner Code runs itself, on any tool (thread.send takes them before the tool sees the message). */
 export const LINER_COMMANDS: CommandInfo[] = [
   { name: "goal", description: "Keep working, turn after turn, until this is done", hint: "<what done means>", source: "liner" },
-  { name: "teamwork", description: "A coordinator plans the work and hands its parts to a tree of agents", hint: "<what to build>", source: "liner" },
+  { name: "teamwork", description: "A lead plans the work and hands its parts to a tree of agents", hint: "<what to build>", source: "liner" },
   { name: "swarm", description: "Peers on one board take the work between them, parked while they wait", hint: "<the goal>", source: "liner" },
   { name: "reviewer", description: "Have the Reviewer, another model family, read the changes now", source: "liner" },
   { name: "compact", description: "Sum up the conversation so far, so the context has room again", source: "liner" },
@@ -336,8 +336,8 @@ const MIRROR_READS = new Set(["thread.items", "thread.load", "thread.output", "t
   looking: its folder, ports, servers, terminals, team and designs are that computer's, and no tool is opened or asked.
 */
 const MIRROR_QUIET: Record<string, unknown> = { "thread.warm": null, "precheck.draft": null, "launch.seen": null, "agent.commands": { commands: [], skills: [] }, "ports.list": [], "launch.list": { servers: [], file: false }, "term.list": [], "swarm.get": null, "design.list": [] };
-/** A mirror's own fields here: where it sits in your sidebar, never how it runs. */
-const MIRROR_OWN = new Set(["pinned", "snoozedUntil", "done", "group", "archived", "unread"]);
+/** A mirror's own fields here: where it sits in your sidebar and the icon you know it by, never how it runs. */
+const MIRROR_OWN = new Set(["pinned", "snoozedUntil", "done", "group", "archived", "unread", "icon"]);
 /**
   What may be done with a session that is on a server of the person's, or on its way there or back (Thread.lives): it is read, sorted,
   and written to, which waits in its queue. Everything else is refused with where it is: a list of what goes, so a call added later
@@ -1575,6 +1575,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       const clean = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined).map(([k, v]) => [k, v === null ? undefined : k === "sidekick" ? String(v).replace(/^@/, "") : v]));
       const t = store.thread(id);
       if (clean.connectionsOff !== undefined && (!Array.isArray(clean.connectionsOff) || clean.connectionsOff.some((x) => typeof x !== "string"))) throw new Error("connectionsOff is a list of add-on ids.");
+      // Its own icon: one of the app's, in one of its colours, and nothing else is kept with it.
+      if (clean.icon !== undefined) clean.icon = sessionIconOf(clean.icon);
       if ("fast" in clean) clean.fast = fastIn(clean.fast);
       if (clean.access !== undefined) clean.fullAgain = undefined;
       // A pair begun or ended, by whoever asks: the level the lead had alone is kept, or comes back (contracts' throughPair). The
@@ -1631,13 +1633,15 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       const it = store.item(store.thread(threadId).id, itemId);
       return { output: it.kind === "tool" ? it.output : undefined };
     },
-    "thread.export": async ({ id, format }) => {
+    "thread.export": async ({ id, format, copy }) => {
       const cwd = cwdOf(id);
       // Known values out before a long one is cut to size (export.ts), and all of it once more below.
       const diff = async (from: string, to: string) => ((d) => x.vault?.hide(d) ?? d)((await git(cwd, ["diff", "--relative", ...PATCH, "-M", from, to])).stdout);
       const said = format === "json" ? await sessionJson(store, id, diff) : await sessionMarkdown(store, id, diff);
       // Its diffs come from git as they are: a known value in one stays out of a file made to be shared.
       const content = x.vault?.hide(said) ?? said;
+      // Copied rather than saved (the ··· menu's Copy): the same words, with the Vault's values out of them too, and no file left behind.
+      if (copy === true) return { path: "", text: content };
       return { path: saveExport(store.thread(id).title, content, { format }) };
     },
     // Its usage records are read from when it was made: none of its own is older. Finished turns only: mid-turn a brief's use
@@ -1813,7 +1817,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
             id: uid("it"),
             turn: t.turns,
             at: Date.now(),
-            text: wantMode === "swarm" ? "Swarm (peer board) is on for this session. Describe the goal and the coordinator will assemble the roster." : "Teamwork (delegation tree) is on for this session. Describe the goal and the coordinator will organize the team.",
+            text: wantMode === "swarm" ? "Swarm (peer board) is on for this session. Describe the goal and the lead will assemble the roster." : "Teamwork (delegation tree) is on for this session. Describe the goal and the lead will organize the team.",
           });
           return null;
         }
@@ -2702,7 +2706,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "swarm.wake": ({ threadId, name, note }) => runtime.swarm.wake(threadId, name, note),
     "swarm.hibernate": ({ threadId, name }) => runtime.swarm.hibernate(threadId, name),
     "swarm.killWorker": ({ threadId, name }) => runtime.swarm.killWorker(threadId, name),
-    "swarm.land": ({ threadId, name }) => runtime.swarm.landWorker(threadId, name),
+    "swarm.gather": ({ threadId }) => runtime.swarm.gather(threadId),
     "swarm.stopAll": ({ threadId }) => runtime.swarm.stopAllWorkers(threadId, false) ?? runtime.swarm.snapshot(threadId)!,
     "swarm.resume": ({ threadId }) => runtime.swarm.resume(threadId),
 
@@ -3410,7 +3414,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     if (method === "thread.update") {
       const bad = Object.keys(q).find((k) => k !== "id" && !MIRROR_OWN.has(k));
       if (bad) throw new Error(`${x.computers?.nameOf(t.remote!.computerId) ?? "Another computer"} decides that for this session: only where it sits in your sidebar is yours here.`);
-      const patch = Object.fromEntries(Object.entries(q).filter(([k, v]) => k !== "id" && v !== undefined).map(([k, v]) => [k, v === null ? undefined : v]));
+      const patch = Object.fromEntries(Object.entries(q).filter(([k, v]) => k !== "id" && v !== undefined).map(([k, v]) => [k, v === null ? undefined : k === "icon" ? sessionIconOf(v) : v]));
       return store.patchThread(t.id, patch);
     }
     if (Object.hasOwn(MIRROR_QUIET, method)) return MIRROR_QUIET[method];

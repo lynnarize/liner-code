@@ -170,7 +170,7 @@ export function Tips() {
     const r = tip.el.getBoundingClientRect();
     // Its size by the layout: it stands at 85% until it is ready.
     const size = { width: t.offsetWidth, height: t.offsetHeight };
-    const at = tipPlace(r, size, document.documentElement.clientWidth, window.innerHeight);
+    const at = tipPlace(r, size, document.documentElement.clientWidth, window.innerHeight, undefined, undefined, tip.el.closest("[data-tips='left']") !== null);
     t.style.left = `${at.left}px`;
     t.style.top = `${at.top}px`;
     t.style.transformOrigin = originCss(originOf(at.side, { left: at.left, top: at.top, width: size.width, height: size.height }, r));

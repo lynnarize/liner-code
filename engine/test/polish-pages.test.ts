@@ -183,25 +183,13 @@ test("Add-ons' one action sits centred on the head's line, and Add one is the ap
   assert.equal(blocks(css, ".lc-ao-split > button").length, 0, "Add one is still drawn 36 high by a rule of its own");
 });
 
-test("The session's title menu holds only the session's own rows, touching; Push shows only with something to push, in the details card", () => {
-  const env = src("Env.tsx");
-  const main = span(env, "export function EnvMenu(", "\n}\n");
-  assert.match(main, />\s*\{actions\}\s*<\/Pop>/, "the menu draws more than the rows it is handed");
-  assert.doesNotMatch(main, /EnvPanel|This Mac|Open in|commit/i, "where it works is in the title menu again");
-  // One test for what follows a commit: commitShows.
-  assert.match(env, /const commitShows = \(files: number, then: Then, ahead: number\) => files > 0 \|\| then === "pr" \|\| \(then === "push" && ahead > 0\);/);
-  assert.match(env, /const step = !lands && files === 0 && project\.git && commitShows\(files, then, ahead\);/, "Push shows with nothing to push");
-  assert.doesNotMatch(env, /Nothing to commit/);
-  assert.ok(has(sheet("app.css"), ".lc-envp", "gap", "0"), "the title menu's rows stand apart");
-});
-
-test("With nobody ready to read, the Reviewer's row in the session's menu says so, by its own menu's test", () => {
+test("With nobody ready to read, the Reviewer's row on the session's list says so, by its own menu's test", () => {
   const session = src("Session.tsx");
-  const sw = span(session, "function ReviewerRow(", "\n}\n");
+  const sw = span(session, "function useReviewer(", "\n}\n");
   assert.match(sw, /const nobody = on && !reviewerNow\(thread, myPicks\(settings\), agents, providers\)\.now;/, "the row doesn't ask who reads");
-  // A row of the ··· menu since the redesign (2026-12-22), where it was a pill in the top row: its word stands at the row's end.
+  // A row of the session's list since 2026-12-26 (it was in the ··· menu): its word stands at the row's end.
   assert.match(sw, /state === "nobody" \? "Nobody ready"/);
-  assert.match(sw, /<SubMenu title="Reviewer" [^\n]*data-state=\{state\} title=\{tip\}>\{word\}/, "the row doesn't end in the Reviewer's last word");
+  assert.match(src("OnSession.tsx"), /<em className="lc-rvw-word" data-state=\{reviewer\.state\}>\s*\{reviewer\.word\}/, "the row doesn't end in the Reviewer's last word");
   assert.match(span(session, "function ReviewerMenu(", "\n}\n"), /const \{ lead, writers, now \} = reviewerNow\(thread, picks, agents, providers\);/, "the menu's Nobody ready reads another test than the row");
   // Grey, as Off is: amber is for what waits on you.
   assert.doesNotMatch(sheet("session-page.css"), /\.lc-rvw-word\[data-state="nobody"\]/, "nobody ready doesn't read as quietly as off");

@@ -6,10 +6,11 @@
 import type { Item, Project, Thread } from "../../../contracts/src/index.ts";
 import { isSwarm } from "../../../contracts/src/swarm.ts";
 import type { DockState } from "./dock.ts";
+import { agentsName } from "./team-list.ts";
 
 /**
   The surfaces + knows, in the board's order (Menus, "Open a surface"); the Terminal is in its shells' part, Linked pull
-  requests inside Pull request. Session is not one since 2026-11-27: the details card holds all it showed.
+  requests inside Pull request. Session is not one since 2026-11-27: the list at the page's right has what it showed.
 */
 export const MENU_ORDER = ["changes", "files", "browser", "agents", "pr", "design", "side", "device", "routines"];
 /** The three surfaces + always lists first: every session has something in each. */
@@ -89,7 +90,7 @@ export function moreRows(d: DockState, apps: { id: string; name: string }[], pin
 export type RowPick = { kind: "surface"; tab: string } | { kind: "side" } | { kind: "terminal" } | { kind: "make" };
 export const pickOf = (id: string): RowPick => (id === "side" ? { kind: "side" } : id === "terminal" ? { kind: "terminal" } : id === "make" ? { kind: "make" } : { kind: "surface", tab: id });
 
-/** The start page's first group, in the board's order (Start.dc.html): what every session has. Session went into the details card (2026-11-27). */
+/** The start page's first group, in the board's order (Start.dc.html): what every session has. Session went from the panel (2026-11-27). */
 export const START_HERE = ["changes", "files", "browser", "side", "terminal"] as const;
 const START_TITLE: Record<(typeof START_HERE)[number], string> = { changes: "Changes", files: "Files", browser: "Browser", side: "New side chat", terminal: "New terminal" };
 /** The surfaces "In this session" can list: the ones + lists only while the session has them (surfaceRows). */
@@ -109,19 +110,19 @@ export type StartEnd =
 */
 export type StartRow = { id: string; title: string; note?: string; end?: StartEnd; pick: RowPick; name: string; fusion?: boolean; quiet?: boolean; key?: string; app?: { id: string; icon?: string; tile: string; hue: number } };
 
-/** What the start page reads, all of it already in the app: the details card's and +'s sources, nothing asked for it alone. */
+/** What the start page reads, all of it already in the app: the session's list's and +'s sources, nothing asked for it alone. */
 export type StartInput = {
   /** The surfaces there are (Surfaces.tsx SURFACES), and the session's names for them. */
   ids: readonly string[];
   labelOf: (id: string) => string;
   /** What + reads to list a surface (surfaceRows). */
   now: Omit<SurfaceNow, "open">;
-  /** What is changed and not committed, as the commit tab and the details card's Changes row say it. */
+  /** What is changed and not committed, as the commit tab and the list's Changes row say it. */
   changes: { files: number; added: number; removed: number };
-  /** What listens, as ports.list answers (the details card keeps owner "session"). */
+  /** What listens, as ports.list answers. */
   servers: readonly { port: number; owner: "session" | "project" | null }[];
   thread: Partial<Pick<Thread, "sidekick" | "swarm" | "sideOf" | "agentsAtWork" | "pr">>;
-  /** Agents the session's tool sent (session-pop.ts agentsWorked's count). */
+  /** Agents the session's tool sent. */
   worked: number;
   /** The person's apps for this project, in +'s order (moreRows). */
   apps: readonly { id: string; name: string; line?: string; icon?: string }[];
@@ -137,6 +138,16 @@ export function prEnd(pr: NonNullable<Thread["pr"]>): Extract<StartEnd, { kind: 
   if (c === "failed") return { kind: "pr", word: "Checks fail", tone: "bad" };
   if (c === "running") return { kind: "pr", word: "Checks running", tone: "dim" };
   return { kind: "pr", word: "Open", tone: "dim" };
+}
+
+/** The same in a word or two, for the session's list, whose row has room for no more: how many checks failed, by number. */
+export function prShort(pr: NonNullable<Thread["pr"]>): { word: string; tone: "ok" | "bad" | "merged" | "dim" } {
+  const { tone } = prEnd(pr);
+  const c = pr.checks?.state;
+  if (tone === "bad") return { word: pr.checks?.failed ? `${pr.checks.failed} failed` : "Failed", tone };
+  if (tone === "ok") return { word: "Passed", tone };
+  if (tone === "merged") return { word: "Merged", tone };
+  return { word: pr.state.toUpperCase() === "CLOSED" ? "Closed" : c === "running" ? "Checking" : "Open", tone };
 }
 
 /** An app with no icon of its own gets a tile: its name's first letter and the next word's (or its second letter). */
@@ -180,10 +191,12 @@ export function startPage(x: StartInput): { here: StartRow[]; session: StartRow[
     const title = x.labelOf(id);
     if (id === "agents") {
       // The way they work is said to a screen reader; the row shows only how many, as the menu's row shows nothing more.
-      const mode = swarm ? (t.swarm?.mode === "swarm" ? "Swarm" : "Teamwork") : t.sidekick ? "Fusion" : "Subagents";
+      // A team is the row's own name, as it is the tab's; any other way they work is said after it.
+      const mode = t.sidekick ? "Fusion" : "Subagents";
       const at = t.agentsAtWork ?? 0;
       const end: StartEnd | undefined = at > 0 ? { kind: "agents", n: at, working: true } : x.worked > 0 ? { kind: "agents", n: x.worked, working: false } : undefined;
-      return { id, title, end, pick: pickOf(id), name: `${title}, ${mode}${endWords(end)}`, fusion: Boolean(t.sidekick) && !swarm, key: id };
+      if (swarm) return { id, title: agentsName(t), end, pick: pickOf(id), name: agentsName(t) + endWords(end), fusion: false, key: id };
+      return { id, title, end, pick: pickOf(id), name: `${title}, ${mode}${endWords(end)}`, fusion: Boolean(t.sidekick), key: id };
     }
     if (id === "pr" && t.pr) {
       const end = prEnd(t.pr);
@@ -206,6 +219,16 @@ export function scrollToShow(left: number, width: number, scrollLeft: number, cl
   if (left < scrollLeft) return Math.max(0, left);
   if (left + width > scrollLeft + clientWidth) return left + width - clientWidth;
   return scrollLeft;
+}
+
+/**
+  The same for the tab you are on in the panel's head, in a row `total` wide: clear of the 28px fade at an end that has more, so its name
+  and its × are both whole. In a row too short for that it takes what is left, evenly.
+*/
+export function openInView(left: number, width: number, scrollLeft: number, clientWidth: number, total: number) {
+  const clear = Math.max(0, Math.min(28, (clientWidth - width) / 2));
+  const from = Math.max(0, left - clear);
+  return scrollToShow(from, Math.min(total, left + width + clear) - from, scrollLeft, clientWidth);
 }
 
 /** Which end of a scrolled row has more of it out of sight, for its fade: neither, the start, the end, or both. */

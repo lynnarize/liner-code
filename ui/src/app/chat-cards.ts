@@ -1,11 +1,13 @@
 /*
   What the cards at the end of the chat say and when they show (SPEC rule 6, boards Swarm, Tray and Teamwork, 2026-11-25),
   kept apart from React so plain Node can test it (engine/test/chat-cards.test.ts): which plan is the Plan card and when
-  its finished steps fold, each card's folded line, a team's counts, the agents popup's tree, and a hand-over said in one
-  row. No React and no alias imports here.
+  its finished steps fold, each card's folded line, and what agents sent back to their lead. What a team's card says is team-list.ts's. No React and no alias imports here.
 */
-import type { Item, PlanEntry, SwarmMember, UserShown } from "../../../contracts/src/index.ts";
+import type { Item, PlanEntry, ReportHow, TeamReport } from "../../../contracts/src/index.ts";
+import type { SwarmMember, SwarmSnapshot } from "../../../contracts/src/swarm.ts";
+import { roleSaid } from "./agent-rows.ts";
 import { tr } from "./lang.ts";
+import { isJoiner, joinedWords, LEAD, memberJob, NAMED_FIRST, timeSaid } from "./team-list.ts";
 
 // The Plan card's own rule is in contracts, where the engine counts the same plan for the sidebar's card (Thread.steps).
 export { planCard } from "../../../contracts/src/plan-steps.ts";
@@ -29,62 +31,12 @@ export const planCount = (entries: PlanEntry[]) => {
 };
 
 /**
-  A team's members in a few words, the coordinator left out: "2 working, 2 wait for a slot", with those parked until they
-  are mentioned (0 MB) and those that ended counted after. Nothing when it has no worker yet.
-*/
-export function teamCounts(members: Pick<SwarmMember, "name" | "state" | "landed">[]) {
-  const workers = members.filter((m) => m.name !== "coordinator" && m.state !== "killed");
-  const n = (f: (m: (typeof workers)[number]) => boolean) => workers.filter(f).length;
-  const working = n((m) => m.state === "working");
-  const queued = n((m) => m.state === "queued");
-  const parked = n((m) => m.state === "waiting" || m.state === "hibernated");
-  const ended = n((m) => m.state === "stopped" || m.state === "skipped");
-  return [working && `${working} working`, queued && `${queued} ${queued === 1 ? "waits" : "wait"} for a slot`, parked && `${parked} parked`, ended && `${ended} stopped`].filter(Boolean).join(", ");
-}
-
-/** A team folded to one line: what one working member is doing now ("@build3d: running ls in the project"), else nothing. */
-export function teamLine(members: Pick<SwarmMember, "name" | "state" | "now">[]) {
-  const m = members.find((x) => x.name !== "coordinator" && x.state === "working" && x.now) ?? members.find((x) => x.state === "working" && x.now);
-  return m ? `@${m.name}: ${mid(m.now!)}` : "";
-}
-
-/**
-  A plain crew (agents a model sent, not a Teamwork or a Swarm) in a few words, as its card's head says them and the
-  folded lines in Liner Design's small chat repeat them: "2 working, 1 finished". Nothing while none
-  is at work: the card shows only then.
-*/
-export const crewCounts = (working: number, finished: number) => (working ? [`${working} working`, finished && `${finished} finished`].filter(Boolean).join(", ") : "");
-
-/**
   Where a press on a chat card's agents (its name, an agent's row, "N finished ›") takes you. The cards show in every
   face, but only a Code session has the Agents surface: with one on screen for the session, its panel; else the session
   opened in Liner Code with that surface showing; a Liner Security scan opens only in its own face, so there the rows are
   not buttons at all, rather than buttons that do nothing.
 */
 export const agentsReach = (sessionShown: boolean, security: boolean): "panel" | "code" | "none" => (sessionShown ? "panel" : security ? "none" : "code");
-
-/** A level of the agents popup's tree: the members on it, each with its own level under it, and those on it that ended (folded to "N finished ›"). */
-export type TeamLevel<M> = { kids: TeamNode<M>[]; finished: M[] };
-export type TeamNode<M> = TeamLevel<M> & { m: M };
-
-/** A member that has ended its part: stopped, or landed. It folds on its level; one at work, waiting or parked stays a row. */
-export const finished = (m: Pick<SwarmMember, "state" | "landed">) => m.state === "stopped" || Boolean(m.landed && m.state !== "working" && m.state !== "queued");
-
-/**
-  The tree the agents popup and the team's card draw for a Teamwork or a Swarm: the coordinator's level, each member's
-  own level under it (a parent that is gone hands its members to the coordinator), and at each level the members that
-  ended and sent no one still at work, folded apart. Killed members are left out; the coordinator is the root, not a node.
-*/
-export function teamTree<M extends Pick<SwarmMember, "name" | "parent" | "state" | "landed">>(members: M[]): TeamLevel<M> {
-  const live = members.filter((m) => m.state !== "killed" && m.name !== "coordinator");
-  const names = new Set(live.map((m) => m.name));
-  const level = (parent: string): TeamLevel<M> => {
-    const nodes = live.filter((m) => (m.parent && names.has(m.parent) ? m.parent : "coordinator") === parent).map((m) => ({ m, ...level(m.name) }));
-    const ended = (n: TeamNode<M>) => finished(n.m) && !n.kids.length;
-    return { kids: nodes.filter((n) => !ended(n)), finished: nodes.filter(ended).map((n) => n.m) };
-  };
-  return level("coordinator");
-}
 
 /**
   The short line a message shows for what an agent was sent. One the engine wrote for you ("You can use STRIPE_KEY now") is said in the
@@ -97,25 +49,104 @@ export function shownWords(it: Pick<Extract<Item, { kind: "user" }>, "text" | "s
   return posts ? `The team reported: ${posts} ${posts === "1" ? "post" : "posts"}` : tr(said);
 }
 
-/** One hand-over or report from one agent to another, as the message that carried it into the chat holds it (UserShown.reports). */
-export type Report = NonNullable<UserShown["reports"]>[number];
-
-/** A name as the chat says it: a team member with its @, the coordinator by its role. */
-const who = (name: string) => (name === "coordinator" ? "Coordinator" : `@${name}`);
-
-/** "@settings handed over to @build3d", or "Planner reported to Coordinator" when it goes to the one that sent it. */
-export const reportHead = (r: Report) => `${who(r.from)} ${r.to === "coordinator" ? "reported to" : "handed over to"} ${who(r.to)}`;
-
-/** A report's first sentence, its @mention of whom it was for and any list mark left off. */
-export function firstSentence(text: string) {
-  const line = text.split("\n").map((l) => l.replace(/^[#>*\-\s]+/, "").replace(/`|\*\*/g, "").trim()).find(Boolean) ?? "";
-  const bare = line.replace(/^(?:@[\w.-]+[,:]?\s+)+/, "");
-  const m = /^(.+?[.!?])(?:\s|$)/.exec(bare);
-  return (m ? m[1] : bare).trim();
+type TeamRow = Extract<Item, { kind: "tool" }>;
+/** The lead's name among the agents, where a text says it to or of the lead: no address, path or longer name. */
+const TO_LEAD = /(^|[^\w@./-])@coordinator(?![\w/-]|\.\w)/gi;
+/**
+  An agent's words as the person reads them: the lead goes by "coordinator" among the agents, a name the person meets nowhere
+  else, so it reads "@lead". `taken`: the team has a member called lead, so there it is "the lead", in words. Only what is
+  shown: the post and what the agents are told keep the name they wake each other by.
+*/
+export const leadSaid = (text: string, taken: boolean): string =>
+  text.replace(TO_LEAD, (_, before: string) => `${before}${!taken ? "@lead" : before === "" || before === "\n" ? "The lead" : "the lead"}`);
+/** Whether a team has a member of its own called lead. */
+export const leadTaken = (names: readonly string[]): boolean => names.includes("lead");
+/** A sentence that is only a verdict or the word over one: "[pass]", "Verdict: PASS", "Result". */
+const BARE_VERDICT = /^(?:(?:(?:final|overall|audit) )?(?:verdict|result|status|conclusion|outcome)\s*[:=—–-]*\s*)?(?:\[[\w -]{1,24}\]|pass(?:ed)?|fail(?:ed)?)?[\s:.!—–-]*$/i;
+/** One that only says its work is over or not committed, which the line it stands under says already: "Done.", "It is done, not committed", "Nothing is committed." */
+const ONLY_DONE = /^(?:(?:it|this|that|all|work|everything|all of it|(?:my|the|this) (?:part|work|change|changes))(?:'s| is| are)? )?(?:(?:now |all )?(?:done|finished|complete|completed|ready)|(?:not |un)(?:yet )?committed|nothing(?: is| was)? committed)(?:,? (?:and |but )?(?:(?:not |un)(?:yet )?committed|nothing(?: is| was)? committed))?[.!]*$/i;
+/**
+  What a report says was made or found, in one sentence of its own: the first sentence or list line past whom it is for, a bare
+  verdict, word that it is done, and where it was done. `places`: the agent's own branch and worktree, which mean something to
+  its lead and nothing to the person. Empty when it says no more than those. The lead reads as the person knows it (leadSaid's `taken`).
+*/
+export function firstSentence(text: string, places: readonly string[] = [], taken = false) {
+  for (const line of text.split("\n")) {
+    const bare = line.replace(/^[#>*\-\s]+/, "").replace(/^\d+[.)]\s+/, "").replace(/`|\*\*/g, "").trim().replace(NAMED_FIRST, "");
+    for (const one of bare.split(/(?<=[.!?])\s+/)) {
+      const said = one.trim();
+      if (said && !BARE_VERDICT.test(said) && !ONLY_DONE.test(said) && !places.some((at) => said.includes(at))) return leadSaid(said, taken);
+    }
+  }
+  return "";
 }
+/** The names an agent's own branch and worktree go by: the branch, and its folder, named after it and gone once its work is in (engine/src/swarm.ts). */
+const placesOf = (m?: Pick<SwarmMember, "branch" | "worktreePath">): string[] => [m?.branch, m?.branch?.replaceAll("/", "-"), m?.worktreePath?.split("/").pop()].filter((x): x is string => Boolean(x));
 
-/** "41 lines": how long the whole report is, as the folded row says it. */
-export const lineCount = (r: Report) => r.lines ?? r.text.split("\n").length;
+/* ---------- What agents send back to their lead ---------- */
+
+/** One agent in the line's fold: its job, who and how long, a sentence of what it said, and its row in the timeline, which opens its page. */
+export type BackRow = { name: string; job: string; who: string; time: string; said: string; model?: string; item?: string };
+/** One line: what happened, whose jobs (or which files), and the agents behind it. `warn`: something went wrong, so a sign stands where the logos do. */
+export type BackLine = { key: ReportHow | "said"; head: string; rest: string; warn?: true; rows: BackRow[] };
+/** What a report says, worst first. One saved before the engine told how it stood, or from an agent still at work, only says that it came. */
+const WORST: (ReportHow | "said")[] = ["cut", "fail", "unrun", "ask", "join", "pass", "done", "said"];
+
+/**
+  The reports of a wake that are news to the person: those to the lead, and not one from an agent that had reported before and
+  changed nothing since. The engine says which those are; no words are read for it.
+*/
+export const newsIn = (reports: readonly TeamReport[]): TeamReport[] => reports.filter((r) => r.to === "coordinator" && !r.same);
+
+/**
+  What the agents sent back, as the lines the chat says it in: what happened and not who wrote to whom, one line for each kind of
+  thing and only for those there are. Who they are comes from the team as it is, and from their rows in the timeline for one the
+  team no longer has.
+*/
+export function sentBack(reports: readonly TeamReport[], swarm: Pick<SwarmSnapshot, "plan" | "members"> | null, rows: readonly TeamRow[]): BackLine[] {
+  const members = [...(swarm?.members ?? [])];
+  for (const t of rows) {
+    const name = t.agent?.taskId?.startsWith("swarm:") ? t.agent.taskId.slice(6) : "";
+    if (name && name !== "coordinator" && !members.some((m) => m.name === name)) members.push({ name, role: t.agent!.name, brief: t.agent!.brief ?? t.agent!.task ?? "", model: t.agent!.model ?? "", itemId: t.id, files: t.agent!.files } as SwarmMember);
+  }
+  const taken = leadTaken(members.map((m) => m.name));
+  const find = (name: string) => members.find((m) => m.name === name);
+  const jobs = (names: readonly string[]) => [...new Set(names.map((n) => (find(n) ? jobShown(find(n)!, { plan: swarm?.plan, members }) : `@${n}`)))].join(", ");
+  // An agent that wrote twice before the lead was woken is one agent, and the worst it said counts.
+  const each = new Map<string, TeamReport>();
+  const rank = (r: TeamReport) => WORST.indexOf(r.how ?? "said");
+  for (const r of newsIn(reports)) if (!each.has(r.from) || rank(r) <= rank(each.get(r.from)!)) each.set(r.from, r);
+  return WORST.flatMap((key): BackLine[] => {
+    const of = [...each.values()].filter((r) => (r.how ?? "said") === key);
+    if (!of.length) return [];
+    const names = of.map((r) => r.from);
+    const n = of.length;
+    const files = [...new Set(of.flatMap((r) => r.files ?? []))];
+    const about = [...new Set(of.flatMap((r) => r.about ?? []))];
+    const said: Record<ReportHow | "said", [head: string, rest: string]> = {
+      cut: [n === 1 ? "1 agent couldn't finish" : `${n} agents couldn't finish`, jobs(names)],
+      fail: ["The check found a problem", jobs(about)],
+      unrun: ["The check couldn't be finished", jobs(about)],
+      ask: [n === 1 ? `@${names[0]} asked the lead something` : `${n} agents asked the lead something`, jobs(names)],
+      join: [joinedWords({ files: files.map((path) => ({ path })) as SwarmMember["files"] }), files.map((path) => path.split("/").pop()).join(", ")],
+      pass: ["The check passed", ""],
+      done: [n === 1 ? "1 agent done" : `${n} agents done`, jobs(names)],
+      said: [n === 1 ? "1 agent reported" : `${n} agents reported`, jobs(names)],
+    };
+    const row = (r: TeamReport): BackRow => {
+      const m = find(r.from);
+      const hand = r.how === "join" || (m && isJoiner(m));
+      return { name: r.from, job: hand ? joinedWords(r.files ? { files: r.files.map((path) => ({ path })) as SwarmMember["files"] } : { files: m?.files }) : jobs([r.from]), who: hand ? LEAD : `@${r.from}`, time: timeSaid(r.secs), said: firstSentence(r.text, placesOf(m), taken), model: m?.model || undefined, item: m?.itemId };
+    };
+    return [{ key, head: said[key][0], rest: said[key][1], ...(key === "cut" || key === "fail" || key === "unrun" ? { warn: true as const } : {}), rows: of.map(row) }];
+  });
+}
+/** A member's job as the list says it. A brief that begins with where to work (a worktree, a branch) or whom to tell says nothing to the person, so its part stands there. */
+function jobShown(m: SwarmMember, swarm: Pick<SwarmSnapshot, "plan" | "members">): string {
+  if (isJoiner(m)) return joinedWords(m);
+  const job = memberJob(m, swarm);
+  return /\bworktrees?\b|\bbranch(?:es)?\b|\bswarm\//i.test(job) || leadSaid(job, false) !== job ? roleSaid(m) || `@${m.name}` : job;
+}
 
 type Design = Extract<Item, { kind: "design" }>;
 /**

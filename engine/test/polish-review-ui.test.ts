@@ -109,19 +109,6 @@ test("The Dock badge and the menu bar item count what the sidebar's pill counts:
   assert.doesNotMatch(src("Sidebar.tsx"), /Liner Security's too: The Wall, the Dock and the tray count them\./);
 });
 
-/* ---------- The details card, the Reviewer ---------- */
-
-test("The details card shows Commit and Push only when they can act", () => {
-  const env = code("Env.tsx");
-  assert.match(env, /const commitShows = \(files: number, then: Then, ahead: number\) => files > 0 \|\| then === "pr" \|\| \(then === "push" && ahead > 0\);/);
-  const card = fn(env, "export function DetailsCard(");
-  assert.match(card, /const step = !lands && files === 0 && project\.git && commitShows\(files, then, ahead\);/, "the card offers a Push with nothing to push, or a Commit with nothing to commit");
-  assert.doesNotMatch(card, /then === "commit"\}/, "the card still draws a Commit it can't press");
-  // What the card knows of the branch, asked again as it can change.
-  assert.match(card, /rpc\("git\.status", \{ projectId: project\.id, threadId: thread\.id \}\)\.then\(\(g\) => live && setAhead\(g\.ahead\)/);
-  assert.match(card, /\}, \[thread\.id, thread\.turns, running, files === 0, pushed\]\);/);
-});
-
 /* ---------- Liner Design ---------- */
 
 test("The design canvas measures where the say bar may sit in a layout effect, never in a render", () => {
@@ -183,10 +170,9 @@ test("The ask and the message box don't import each other: the access levels' ic
 /* ---------- The lead's rulings ---------- */
 
 test("Agents at work are counted in one wording everywhere: N agents working, and 1 agent working", () => {
-  assert.match(code("Composer.tsx"), /\{plural\(working, "agent"\)\} working\n/);
+  // The line under the message box counted them too until 2026-12-26: the list on the session has the team.
   assert.doesNotMatch(code("Composer.tsx"), /"works" : "work"/);
   assert.match(code("SideList.tsx"), /return \{ text: `\$\{plural\(agents, "agent"\)\} working` \};/);
-  assert.match(code("Crew.tsx"), /\(working \? `\$\{plural\(working, "agent"\)\} working` : "Nobody works now"\)/);
   for (const file of ["Composer.tsx", "SideList.tsx", "Crew.tsx", "Sidebar.tsx", "Timeline.tsx", "Env.tsx"]) assert.doesNotMatch(code(file), /"agent"\)\}( still)? at work/, `${file} says "at work"`);
 });
 

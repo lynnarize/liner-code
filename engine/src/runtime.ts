@@ -21,7 +21,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
-import { ACCESS_NAMES, agentState, GROUPS_ON, isRemote, keptAnswers, membersOf, sameSender, castOf, clampSubagentMax, clampSwarmMax, doingOf, type DoingCall, nearestEffort, neverFast, pairLevel, rank, runsFast, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, isGoModel, isEndpoint, isPair, isSwarm, limitKey, limitPassed, picturesOf, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf, WRITING_GAP_MS, WRITING_MIN_S, CHARS_PER_TOKEN, speedOf, WAKE_FRESH_AFTER_MS, WAKE_FRESH_CONTEXT, WAKE_FRESH_TALK_MS, wakeTokens } from "../../contracts/src/index.ts";
+import { ACCESS_NAMES, agentState, GROUPS_ON, isRemote, keptAnswers, membersOf, sameSender, stillGoes, castOf, clampSubagentMax, clampSwarmMax, doingOf, type DoingCall, nearestEffort, neverFast, pairLevel, rank, runsFast, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, isGoModel, isEndpoint, isPair, isSwarm, limitKey, limitPassed, picturesOf, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf, WRITING_GAP_MS, WRITING_MIN_S, CHARS_PER_TOKEN, speedOf, WAKE_FRESH_AFTER_MS, WAKE_FRESH_CONTEXT, WAKE_FRESH_TALK_MS, wakeTokens } from "../../contracts/src/index.ts";
 import { capture, changedPaths, changes, isRepo, PATCH } from "./checkpoints.ts";
 import { closesOnExit, holders, killTree, markFile, run, shellOf, spawn, THREAD_ENV } from "./exec.ts";
 import { testCommand, testSummary } from "./prflow.ts";
@@ -590,9 +590,33 @@ export class Runtime {
       putItem: (threadId, item, log) => {
         const was = item.kind === "tool" && item.agent ? this.store.timeline(threadId).find((x) => x.id === item.id) : undefined;
         this.store.putItem(threadId, item, log);
-        if (item.kind === "tool" && item.agent && (was?.kind === "tool" ? agentState(was) : undefined) !== agentState(item)) this.countAgents(threadId);
+        if (item.kind === "tool" && item.agent && ((was?.kind === "tool" ? agentState(was) : undefined) !== agentState(item) || (was?.kind === "tool" && was.agent?.waits) !== item.agent.waits)) this.countAgents(threadId);
       },
       turnOf: (threadId) => this.turns.get(threadId)?.turn ?? this.store.thread(threadId).turns,
+      // A team's work put in the folder between turns is a change of the session's like an agent's own: Changes shows it, it counts
+      // to review, a commit takes it and an undo puts it back. During a turn the turn's own snapshots see it.
+      beforeGather: async (threadId) => (this.turns.has(threadId) ? null : `${threadId}/gather-${Date.now().toString(36)}`),
+      gathered: async (threadId, from, to) => {
+        // Asked again where the engine ended before it could say it had: the same change is put once.
+        const id = `cp_team_${to.slice(0, 20)}`;
+        if (!this.store.threads.some((x) => x.id === threadId) || this.store.timeline(threadId).some((x) => x.id === id)) return;
+        const files = await changes(this.folderOf(threadId), from, to);
+        if (!files.length || !this.store.threads.some((x) => x.id === threadId)) return;
+        this.store.putItem(threadId, { kind: "checkpoint", id, turn: this.store.thread(threadId).turns, at: Date.now(), files, from, to });
+        this.store.patchThread(threadId, { toReview: this.toReview(threadId) });
+      },
+      // The turn it came in after was held back from saying done (hold): said now that the work is in, or as what the person has to do.
+      gatherEnded: (threadId, how, text) => {
+        if (this.isRunning(threadId)) return;
+        // A bot's work isn't told as done (tellDone), but what it asks is, as any question of it.
+        const t = this.store.threads.find((x) => x.id === threadId);
+        const who = this.finished.get(threadId) ?? (t?.work ? this.nameOf(t, t.agent) : undefined);
+        if (how === "asks" || how === "off") {
+          this.finished.delete(threadId);
+          if (who && how === "asks") this.store.emit({ type: "notify", threadId, kind: "waiting", title: `${who} needs you`, body: text ?? "" });
+        } else this.tellDone(threadId);
+        this.idleNowFor(threadId);
+      },
       forgetWorkerKey: (threadId, worker) => this.tools?.forgetSwarmWorker(threadId, worker),
       resetCoordinatorSession: (threadId) => {
         const cur = this.store.threads.find((x) => x.id === threadId);
@@ -716,11 +740,14 @@ export class Runtime {
         this.busy.delete(threadId);
         // The work it held (a turn, its review, a wake, a rewind) is something happening: the idle clock starts again from here.
         this.touch(threadId);
-        this.tellDone(threadId);
+        // A team's work that comes in as this turn ends is part of what it set off: done is told once that is in (gatherEnded).
+        const comes = !this.halted.has(threadId) && this.swarm.comesIn(threadId);
+        if (!comes) this.tellDone(threadId);
         // A yes for one turn ended with it, or a rule changed meanwhile: out of the tool's process before anything else runs in it.
         this.secretsChanged(threadId);
         if (!this.halted.delete(threadId)) {
           this.swarm.onCoordinatorTurn(threadId, "waiting");
+          if (comes && !this.swarm.bringing(threadId)) this.tellDone(threadId);
           this.drain(threadId);
         }
         // You pressed Stop: a turn the tool began by itself meanwhile stops too, like the rest of the work.
@@ -809,7 +836,8 @@ export class Runtime {
   }
   private idleNowFor(threadId: string) {
     // One the quit cut hasn't ended: whoever waits on it hears how it ends once it has carried on.
-    if (!this.onIdle || this.isRunning(threadId) || this.quitCut.has(threadId)) return;
+    // Nor is one whose team's work is on its way into the folder free yet: it is told so as that ends (gatherEnded).
+    if (!this.onIdle || this.isRunning(threadId) || this.quitCut.has(threadId) || this.swarm.bringing(threadId)) return;
     try {
       this.onIdle(threadId);
     } catch (e) {
@@ -1197,7 +1225,7 @@ export class Runtime {
     later the same day: they wrote there, or answered a card, and a summary would lose what they said.
   */
   private wentCold(t: Thread) {
-    if ((t.usage.contextTokens ?? 0) < WAKE_FRESH_CONTEXT || t.agentsAtWork) return false;
+    if ((t.usage.contextTokens ?? 0) < WAKE_FRESH_CONTEXT || stillGoes(t)) return false;
     const items = this.store.timeline(t.id);
     const last = items.findLast((x) => x.kind === "turn");
     if (last?.kind !== "turn" || last.status !== "done" || items.some((x) => x.kind === "limit" && x.turn === last.turn)) return false;
@@ -3584,6 +3612,12 @@ export class Runtime {
     return etaOf(own, recent.ms);
   }
 
+  /** The folder a session works in: its worktree, or its project's. */
+  private folderOf(threadId: string) {
+    const t = this.store.thread(threadId);
+    return t.worktree?.path ?? this.store.project(t.projectId).path;
+  }
+
   /** Files from finished turns that are neither committed nor undone. */
   toReview(threadId: string) {
     const pending = new Set<string>();
@@ -3591,15 +3625,20 @@ export class Runtime {
     return pending.size;
   }
 
-  /** The agents a session sent that still work, kept on the session (agentsAtWork) as one starts or ends, and at a turn's end. */
+  /**
+    The agents a session sent that still work, kept on the session (agentsAtWork) as one starts or ends, and at a turn's end. A team's lead
+    is the session itself, and a worker that waits for its turn doesn't work yet: neither is counted, and both say that it goes on (teamGoes).
+  */
   private countAgents(threadId: string) {
     const t = this.store.threads.find((x) => x.id === threadId);
     if (!t) return;
-    const n = this.store.timeline(threadId).filter((x) => x.kind === "tool" && x.agent && agentState(x) === "running").length;
-    if ((t.agentsAtWork ?? 0) === n) return;
-    this.store.patchThread(threadId, { agentsAtWork: n || undefined });
+    const going = this.store.timeline(threadId).filter((x) => x.kind === "tool" && x.agent && agentState(x) === "running");
+    const n = going.filter((x) => x.kind === "tool" && x.agent!.taskId !== "swarm:coordinator" && !x.agent!.waits).length;
+    const teamGoes = n < going.length || undefined;
+    if ((t.agentsAtWork ?? 0) === n && t.teamGoes === teamGoes) return;
+    this.store.patchThread(threadId, { agentsAtWork: n || undefined, teamGoes });
     // The last one ended with no turn open. Its tool mostly begins one to say so; where none comes (it was stopped, or its process went), whoever waits on the session is told that it is free.
-    if (!n && !this.isRunning(threadId)) setTimeout(() => this.store.threads.some((x) => x.id === threadId) && this.idleNowFor(threadId), this.agentsOverMs).unref?.();
+    if (!going.length && !this.isRunning(threadId)) setTimeout(() => this.store.threads.some((x) => x.id === threadId) && this.idleNowFor(threadId), this.agentsOverMs).unref?.();
   }
   /** How long a tool has to begin its own turn after its last agent ended, before the session counts as free (countAgents). Lowered by tests. */
   agentsOverMs = 15_000;

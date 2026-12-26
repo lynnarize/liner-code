@@ -86,7 +86,7 @@ test("Every state mark is a compact 3x3 box of square pixels: Needs you and ever
   const icons = src("app/icons.tsx");
   const mark = icons.slice(icons.indexOf("export function StateMark("), icons.indexOf("export type StepState"));
   assert.equal((mark.match(/<i \/>/g) ?? []).length, 9, "the mark is not nine pixels");
-  assert.match(icons, /const MARK_GRID: Record<number, \[number, number\]> = \{ 12: \[2\.5, 1\], 14: \[3, 1\], 16: \[3\.5, 1\], 20: \[4\.5, 1\.5\] \};/, "the box is not compact (pixels a pixel apart)");
+  assert.match(icons, /const MARK_GRID: Record<number, \[number, number\]> = \{ 12: \[2\.5, 1\], 14: \[3, 1\], 16: \[3, 1\], 20: \[4\.5, 1\.5\] \};/, "the box is not compact (pixels a pixel apart)");
   assert.match(mark, /"--mk-box": `\$\{size\}px`/, "the box does not keep its square in its place");
   const css = sheet("app.css");
   assert.ok(has(css, ".lc-mk", "grid-template-columns", "repeat(3, var(--mk-d, 3px))"), "the mark is not three across");
@@ -107,19 +107,29 @@ test("Every state mark is a compact 3x3 box of square pixels: Needs you and ever
   assert.ok(blocks(css, '[data-theme="dark"]').some((b) => value(b, "--lc-blue") === "oklch(0.77 0.11 264)"), "the dark blue is not the board's");
 });
 
-test("Working lights three of the nine in the live blue and is the one mark that travels, a place at a time round the outer eight", () => {
+test("Working twinkles in the ink, a pixel here and a pixel there and never round the box, and is the one mark that moves", () => {
   const css = sheet("app.css");
-  assert.ok(has(css, '.lc-mk[data-s="working"]', "color", "var(--lc-blue)"));
+  assert.ok(has(css, '.lc-mk[data-s="working"]', "color", "var(--l-ink)"), "work has a colour again: only what asks you has one");
   const run = blocks(css, '.lc-mk[data-s="working"] > i')[0] ?? "";
-  assert.match(value(run, "animation") ?? "", /^lc-mk-run var\(--mk-loop\) step-end infinite$/, "Working does not step round the box");
-  const kf = /@keyframes lc-mk-run \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
-  const lit = [...kf.matchAll(/opacity: ([\d.]+);/g)].map((m) => Number(m[1]));
-  assert.equal(lit.filter((o) => o > 0.3).length, 3, "Working does not light three pixels at once (the light and its two-place tail)");
-  // The middle never lights, and the eight others each take their turn 150ms apart.
-  assert.ok(has(css, '.lc-mk[data-s="working"] > i:nth-child(5)', "animation", "none"));
-  for (const [n, d] of [[1, "-1.2s"], [2, "-1.05s"], [3, "-0.9s"], [6, "-0.75s"], [9, "-0.6s"], [8, "-0.45s"], [7, "-0.3s"], [4, "-0.15s"]] as const) assert.ok(has(css, `.lc-mk[data-s="working"] > i:nth-child(${n})`, "animation-delay", d), `pixel ${n} is out of the round`);
+  assert.equal(value(run, "animation"), "lc-mk-twinkle var(--mk-loop) infinite");
+  assert.ok(has(css, '.lc-mk[data-s="working"]', "--mk-loop", "2.7s"));
+  // Opacity and transform alone, so the compositor plays it and ten marks cost the page itself nothing.
+  const kf = /@keyframes lc-mk-twinkle \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
+  assert.deepEqual([...new Set([...kf.matchAll(/^    ([\w-]+):/gm)].map((m) => m[1]))].sort(), ["animation-timing-function", "opacity", "transform"]);
+  assert.match(kf, /22\.2222% \{\s*opacity: 0\.92;\s*transform: none;/);
+  assert.match(kf, /66\.6667%,\s*100% \{\s*opacity: 0\.2;\s*transform: scale\(var\(--mk-r\)\);/);
+  // All nine take part, each at its own moment; following the moments, the light never steps to the next place of the outer ring twice running.
+  const at = Array.from({ length: 9 }, (_, i) => Number(/^-([\d.]+)s$/.exec(value(blocks(css, `.lc-mk[data-s="working"] > i:nth-child(${i + 1})`)[0] ?? "", "animation-delay") ?? "")?.[1]));
+  assert.equal(new Set(at).size, 9, "two pixels light at the same moment, or one never does");
+  const order = [...at.keys()].sort((a, b) => at[b] - at[a]);
+  const ring = [0, 1, 2, 5, 8, 7, 6, 3];
+  const steps = order.map((x, i) => (ring.indexOf(order[(i + 1) % 9]) - ring.indexOf(x) + 8) % 8);
+  assert.ok(!steps.some((n, i) => ring.includes(order[i]) && (n === 1 || n === 7) && steps[(i + 1) % 9] === n), "the light goes round the box again");
+  // Whole steps of a twentieth of a second: 12 up, 24 down, and every delay a whole number of them, so all pixels change in the same frames.
+  assert.match(kf, /steps\(12\)[\s\S]*steps\(24\)/);
+  for (const d of at) assert.ok(Math.abs(d / 0.05 - Math.round(d / 0.05)) < 1e-6, `a delay of ${d}s is out of step`);
   // No other state of the mark loops but the checks' light, which is Working for a pull request's checks.
-  const loops = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /\.lc-mk\b/.test(m[1]) && /animation:[^;]*infinite/.test(m[2])).map((m) => m[1].trim());
+  const loops = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /\.lc-mk\b/.test(m[1]) && /animation:[^;]*infinite/.test(m[2])).map((m) => m[1].replace(/\/\*[\s\S]*?\*\//g, "").trim());
   assert.deepEqual(loops.sort(), ['.lc-mk[data-s="checks"] > i', '.lc-mk[data-s="working"] > i'], "another state of the mark loops");
 });
 
@@ -161,18 +171,19 @@ test("The shell has no backdrop blur: the window, the sidebar, the sheet and eve
   assert.match(src("app/look.ts"), /composer: "solid"/, "the message box is glass by default");
 });
 
-test("No bar of the app is filled with dots: what is still running is one plain fill in the working yellow, which breathes and stands still when less motion is asked for", () => {
+test("No bar of the app is filled with dots: what is still running is one plain fill in the grey of work, which grows and does nothing else", () => {
   // The owner, 2026-12-12: the dots go across the whole app. The last of them were a running lane's, a running scan's and the worst part of a split (2026-12-25).
   const root = new URL("../../ui/src/app/", import.meta.url);
   const files = (readdirSync(root, { recursive: true }) as string[]).filter((f) => /\.(tsx|css)$/.test(f));
   for (const f of files) assert.doesNotMatch(readFileSync(new URL(f, root), "utf8"), /\blc-(ht|dotbar|dither)\b/, `${f} fills something with dots again`);
   const css = sheet("app.css");
   const live = blocks(css, ".lc-live");
-  assert.equal(value(live[0] ?? "", "background"), "var(--lc-progress)");
-  assert.match(live[0], /transition: width 600ms var\(--lc-ease-even\);\s*animation: lc-live 2\.6s ease-in-out infinite alternate;/);
-  assert.match(css, /@keyframes lc-live \{\s*to \{\s*opacity: 0\.6;\s*\}\s*\}/, "the fill does more than breathe");
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.lc-live \{\s*transition: none;\s*animation: none;/);
-  for (const [file, fill] of [["Crew.tsx", /lc-cr-bar lc-live/], ["security/Overview.tsx", /lo-run-fill lc-live/]] as const) assert.match(src(`app/${file}`), fill, `${file} has a live fill of its own`);
+  // The mark beside it is what moves for a session at work, so the bar no longer breathes (2026-12-26).
+  assert.equal(value(live[0] ?? "", "background"), "color-mix(in oklab, var(--l-ink-3) 52%, var(--l-wash-2))");
+  assert.equal(value(live[0] ?? "", "transition"), "width 600ms var(--lc-ease-even)");
+  assert.doesNotMatch(css, /animation: lc-live|@keyframes lc-live/, "a bar moves of itself beside the one mark that should");
+  assert.match(src("app/security/Overview.tsx"), /lo-run-fill lc-live/, "a running scan has a live fill of its own");
+  assert.doesNotMatch(blocks(sheet("crew.css"), ".lc-cr-bar[data-live]").join(), /--lc-progress|animation/, "a running lane is in a colour, or moves");
   assert.doesNotMatch(src("app/Models.tsx"), /lc-dither|DITHER/, "the Effort fill is dotted again");
 });
 

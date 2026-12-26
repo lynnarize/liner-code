@@ -123,14 +123,11 @@ test("Changed files are quiet rows, a tick and what was done to each in words wi
   assert.match(css, /\.lsf-fix:has\(\.lsf-card\[data-ready\]\) \.lc-did-all \{\s*display: none;/);
 });
 
-test("A hand-over and a switch to another tool are one centred grey line between two hairlines", () => {
-  const crew = sheet("crew.css");
+test("A switch to another tool is one centred grey line between two hairlines, and it is the only such line: what agents sent back is not", () => {
   const app = sheet("app.css");
-  for (const [css, sel] of [[crew, ".lc-hand-h::before"], [app, ".lc-switched-h::before"]] as const) {
-    assert.equal(one(css, sel, "height"), "0.5px", `${sel} isn't a hairline`);
-    assert.equal(one(css, sel, "background"), "var(--lc-line2)");
-  }
-  assert.equal(one(crew, ".lc-hand-h", "font-size"), "12px");
+  assert.equal(one(app, ".lc-switched-h::before", "height"), "0.5px", "it isn't a hairline");
+  assert.equal(one(app, ".lc-switched-h::before", "background"), "var(--lc-line2)");
+  assert.doesNotMatch(sheet("sent-back.css"), /::before|::after|justify-content: center/);
   assert.equal(one(app, ".lc-switched-h", "font-size"), "12px");
 });
 

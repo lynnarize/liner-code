@@ -11,6 +11,10 @@
  "@desktop/src/signed.ts": {
   "no version": "kosong"
  },
+ "@engine/src/swarm-gather.ts": {
+  "it is": "apa adanya",
+  "they are": "apa adanya"
+ },
  "A link asked Liner Code to add this folder. Liner Code reads the folder and runs git in it. Add it only if you opened the link yourself.": "Sebuah link meminta Liner Code menambahkan folder ini. Liner Code membaca foldernya dan menjalankan git di dalamnya. Tambahkan hanya kalau kamu sendiri yang membuka link itu.",
  "A server's page can't do that on this computer.": "Halaman dari server tidak bisa melakukan itu di komputer ini.",
  "A session is still working. Quit anyway?": "Satu sesi masih bekerja. Tetap keluar?",

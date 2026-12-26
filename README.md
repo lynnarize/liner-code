@@ -420,7 +420,8 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   takes it into the design, then that folder is removed. Nothing goes anywhere until you or an agent
   asks for a picture. A picture of your own for the dots stays on this Mac.
 - **Links into the app.** Liner Code opens `liner-code://` links: one that names a session opens
-  it, and one that names a folder asks you before adding it as a project.
+  it (Copy, Link to this session makes one: it holds the session's id and nothing else), and one that
+  names a folder asks you before adding it as a project.
 - **Changes are checked by another maker.** By default the Reviewer reads each change, and it's a
   model of another maker than the ones that wrote it whenever one is ready. So with Claude Code and
   Codex both here, diffs Claude writes also go to OpenAI through Codex, billed to that account. A
@@ -769,6 +770,7 @@ docs/BACKEND.md            what the backend needs, now and later
 | Which engine holds the folder (one at a time) | `~/.liner-code/engine.lock` |
 | Worktrees, attachments | `~/.liner-code/worktrees/`, `~/.liner-code/attachments/` |
 | A team's board, its plan and its members | `~/.liner-code/swarms/` |
+| Copies of the files a team's work is about to change in your folder, and a note of which, so a crash halfway is put back at the next start: there only while the work goes in. If a file you changed meanwhile couldn't be put back, its copy stays under `kept-…` until you delete it | `~/.liner-code/gather/`, readable only by you |
 | Turn snapshots | `refs/liner/<thread>/<turn>-before|after` in each repo |
 | A design's file, and its versions | `.liner/designs/` in the session's folder; `~/.liner-code/designs/<thread>/<design>/v<n>.html` |
 | What you took out of a design, so it can come back, and a design's move to a project while it is under way | `~/.liner-code/canvas-trash/`, `~/.liner-code/attach/` |

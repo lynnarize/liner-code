@@ -338,7 +338,7 @@ export class Sizes {
 }
 
 /** Folders a tool makes again from what is in the branch: named last among what goes, since nobody misses them. */
-const MADE_AGAIN = /^(node_modules|dist|build|out|target|coverage|vendor|venv|\.venv|__pycache__|\.next|\.nuxt|\.turbo|\.cache|\.parcel-cache|\.gradle|\.DS_Store|Pods|DerivedData)$/;
+export const MADE_AGAIN = /^(node_modules|dist|build|out|target|coverage|vendor|venv|\.venv|__pycache__|\.next|\.nuxt|\.turbo|\.cache|\.parcel-cache|\.gradle|\.DS_Store|Pods|DerivedData)$/;
 /** The names of what is in a worktree and in no branch: new files never committed, and what git ignores (a folder of them as one name). */
 export async function looseIn(root: string): Promise<string[]> {
   const r = await git(root, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=normal", "--ignored"]);

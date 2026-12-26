@@ -62,44 +62,13 @@ test("Over the whole window the panel's tabs and + go into the session's top row
   assert.equal(value(rule(css, ".lc-session[data-wide] .lc-body > .lc-panel"), "margin-top"), "var(--lc-head)");
 });
 
-test("Over the whole window the top row's three toggles stay in reach and the details card still floats under its toggle, over the panel", () => {
+test("Over the whole window the top row stays in reach, over the panel, and the rest of the chat steps away", () => {
   const css = app("app.css");
-  assert.match(css, /\n\.lc-session\[data-wide\] \.lc-thread > :not\(\.lc-top\):not\(\.lc-pin\) \{\s*visibility: hidden;/, "the details card steps away with the chat over the whole window");
+  assert.match(css, /\n\.lc-session\[data-wide\] \.lc-thread > :not\(\.lc-top\) \{\s*visibility: hidden;/, "the chat stays in sight under the panel");
   const over = rule(css, ".lc-session[data-wide] .lc-body > .lc-thread");
   assert.ok(css.includes(".lc-session[data-wide] .lc-body > .lc-thread {\n  z-index: 3;\n  pointer-events: none;\n}"), "the thread is not drawn over the panel, or takes presses meant for the panel");
   assert.ok(over.length > 0);
   assert.equal(value(rule(css, ".lc-session[data-wide] .lc-thread > .lc-top"), "pointer-events"), "auto", "the top row takes no presses over the whole window");
-});
-
-/* ---------- Topic 2: the details card floats ---------- */
-
-test("The details card floats with the float shadow, and the chat and the message box step left of it by the thread's word", () => {
-  const css = app("app.css");
-  const card = rule(css, ".lc-dcard");
-  assert.equal(value(card, "box-shadow"), "var(--lc-float-shadow)");
-  assert.equal(value(card, "background"), "var(--lc-float)");
-  assert.equal(value(card, "border-radius"), "var(--lc-r-menu)");
-  // The old gutter is not back; since 2026-12-05 the chat steps left of it by data-card (polish-b-session-card.test.ts).
-  assert.doesNotMatch(css, /data-pinned|--lc-pin-gutter|--lc-pin-shift/);
-  assert.doesNotMatch(app("Session.tsx"), /data-pinned=/);
-  assert.match(app("Session.tsx"), /data-card=\{cardRoom\}/);
-  // Its column starts under the top row and keeps the message box clear at its end, at every width.
-  const pin = rule(css, ".lc-pin");
-  assert.equal(value(pin, "top"), "var(--lc-head)");
-  assert.equal(value(pin, "padding"), "6px 10px calc(var(--lc-dock-h, 132px) + 12px)");
-  assert.equal(value(pin, "pointer-events"), "none", "the column round the card takes presses meant for the chat");
-});
-
-test("Escape inside the details card or its toggle put it away, and Escape is left to an open menu or a dialog first", () => {
-  const session = app("Session.tsx");
-  const effect = span(session, "  useEffect(() => {\n    if (!cardShown) return;", "}, [cardShown]);");
-  // Since 2026-12-12 a press in the chat leaves the card up (popup-stays.test.ts).
-  assert.match(effect, /if \(e\.key !== "Escape" \|\| e\.isComposing \|\| e\.defaultPrevented \|\| !keysOn\.current \|\| anyModal\(document\.querySelectorAll\(MODAL\)\)\) return;/, "Escape closes the card over a menu or a dialog, or after something else took it");
-  assert.match(effect, /if \(!\(e\.target instanceof Element && e\.target\.closest\("\.lc-pin"\)\)\) return;/, "Escape outside the card, in a shell or the message box, closes the card");
-  assert.match(session, /const toggleDetails = \(\) => toggleCard\(dock\.open, thread\.id\);/, "its toggle doesn't put it away");
-  // The card is the thread's own child, before the stage that steps away over the whole window.
-  const thread = span(session, '<section ref={threadRef} className="lc-thread"', "</section>");
-  assert.ok(thread.indexOf('<aside className="lc-pin"') >= 0 && thread.indexOf('<aside className="lc-pin"') < thread.indexOf('<div className="lc-stage"'));
 });
 
 /* ---------- Topic 3: the start page is the + menu laid open ---------- */
@@ -201,14 +170,14 @@ test("A surface's one main action is ink in a panel and on Security's pages, and
   assert.match(app("settings/parts.tsx"), /data-kind=\{danger \? "danger" : main \? "accent" : "box"\}/);
 });
 
-test("Agents' tasks name who took each in plain grey words, on This session's left edge", () => {
+test("Agents' tasks name who took each in plain grey words, on the agents' own left edge", () => {
   const crew = app("crew.css");
   const own = rule(crew, ".lc-cr-own");
   assert.equal(value(own, "background"), undefined, "the role is still a chip");
   assert.equal(value(own, "border-radius"), undefined);
   assert.equal(value(own, "color"), "var(--l-ink-3)");
-  // This session's PaneRows sit 8 out and 8 in, so their icons are on the column's edge; a task's icon is there too.
-  assert.equal(value(rule(crew, ".lc-cr .lc-pane-row"), "margin"), "0 -8px");
+  // The agents' rows are 8 in from the panel's column, where a task's icon is too (2026-12-26).
+  assert.match(app("team-list.css"), /\.lc-squad-body > :is\(\.lc-cr-h, \.lc-cr-task, [^)]*\) \{\s*flex: none;\s*margin-inline: 8px;/);
   assert.equal(value(rule(crew, ".lc-cr-task"), "padding"), "0");
   assert.equal(value(rule(crew, ".lc-cr-task"), "min-height"), "30px");
 });

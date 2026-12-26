@@ -59,7 +59,8 @@ import { setEnterMode, useEnterMode } from "./enter-mode.ts";
 import { BOX_WORDS, boxTall, boxTurn, coldCompact, commandIconOf, commandsAsk, enterRow, mentionAt, pasteAttaches, skillsFor, stashKeyOf, steersHere, stepRow, suggestionShown, tabRow, takesSuggestion } from "./composer-rules";
 import { Speed } from "./Speed";
 import { ContextPill, contextPct } from "./ContextPop";
-import { useCompact } from "./DetailsParts";
+import { Connections, SidekickContext, ToolPreset, useCompact } from "./DetailsParts";
+import { BranchMenu } from "./Env";
 import { prefersReducedMotion } from "@liner/lib/spring";
 import { botsFor, botsNamed, canName, handOut, handWords, keepWords, wordsFor } from "./at-bots";
 import { BotFace } from "./bots/Face";
@@ -230,10 +231,10 @@ export function SendBox({ value, onChange, onSend, placeholder, label = "Message
 type PlusRow = { key: string; label: string; icon: ReactNode; kbd?: string; title?: string; disabled?: boolean; onPick: () => void };
 /**
   The + menu: what goes in the message (files, a command, a skill, a file of the project), each with the key that does the same, then
-  after a line the face's start choices, each with what it is now. A choice opens a menu of its own at the row's side, as every
+  after a line the face's start choices, each with what it is now, and in a session's own box what that session's tool is given. A choice opens a menu of its own at the row's side, as every
   menu's do (ui.tsx SubMenu).
 */
-function PlusMenu({ rows, choices, close }: { rows: PlusRow[]; choices: PlusChoice[]; close: () => void }) {
+function PlusMenu({ rows, choices, session, close }: { rows: PlusRow[]; choices: PlusChoice[]; session?: Thread; close: () => void }) {
   return (
     <>
       {rows.map((r) => (
@@ -245,6 +246,15 @@ function PlusMenu({ rows, choices, close }: { rows: PlusRow[]; choices: PlusChoi
           {() => c.body(close)}
         </SubMenu>
       ))}
+      {/* What the session's tool is given, each kept with the session and heard from the next turn; Connections and the sidekick's only where it has any. */}
+      {session && (
+        <>
+          <Sep />
+          <ToolPreset thread={session} />
+          <Connections thread={session} />
+          <SidekickContext thread={session} />
+        </>
+      )}
     </>
   );
 }
@@ -1576,13 +1586,12 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
 
   /*
     The line under the box (the redesign, 2026-12-22), in a session's own box only: where it runs, in three words (which computer,
-    which project, which branch), and how many agents it sent still work (a small green dot while they do); at the right its pull
+    which project, which branch), and not who works, which the list on the session says (TeamList.tsx); at the right its pull
     request, which opens it (Settings, Appearance, Under the message box switches that off), how fast the model writes (Speed.tsx),
     and how full its context is, as a small pill that opens what fills it with Compact now (ContextPop.tsx). Each goes when there is
     nothing to say; in a narrow box the words give way first and the figures stay (app.css .lc-under-w).
   */
   const server = useEngine((s) => serverName(s));
-  const working = thread?.agentsAtWork ?? 0;
   const shown = look.underFacts !== false && !mirrored && facts;
   const pr = shown && thread?.pr ? prEnd(thread.pr) : null;
   const branch = thread?.worktree?.branch ?? (project.git ? project.branch : undefined);
@@ -1592,7 +1601,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   */
   const underLine = useRef<HTMLDivElement>(null);
   const underShown = [pr && "pr", thread?.speed && "speed", thread && contextPct(thread) !== undefined && "context"].filter(Boolean).join(" ");
-  const underParts = { pick: ".lc-under-b, .lc-speed, .lc-access", key: (el: HTMLElement) => (el.matches(".lc-access") ? "access" : el.matches(".lc-speed") ? "speed" : el.matches(".lc-ctxp-b") ? "context" : "pr") };
+  const underParts = { pick: ".lc-under-b:not(.lc-under-br), .lc-speed, .lc-access", key: (el: HTMLElement) => (el.matches(".lc-access") ? "access" : el.matches(".lc-speed") ? "speed" : el.matches(".lc-ctxp-b") ? "context" : "pr") };
   const underGlide = useGlide(() => underLine.current, () => underParts, [underShown]);
   useEffect(() => {
     const el = underLine.current;
@@ -1619,19 +1628,20 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
             <ProjectRowMark id={project.id} name={project.name} size={14} />
             <span className="lc-under-t">{project.name}</span>
           </span>
-          {branch && (
-            <span className="lc-under-u" data-k="branch">
-              <I.branch size={14} />
-              <span className="lc-under-t">{branch}</span>
-            </span>
-          )}
-        </span>
-      )}
-      {working > 0 && (
-        <span className="lc-under-u">
-          <I.agents size={14} />
-          {plural(working, "agent")} working
-          <i className="lc-under-dot" aria-hidden />
+          {/* The branch opens the ways to fetch, switch and make one; on a server, or with no git here to ask, it only says its name. */}
+          {branch &&
+            (thread.lives ? (
+              <span className="lc-under-u" data-k="branch">
+                <I.branch size={14} />
+                <span className="lc-under-t">{branch}</span>
+              </span>
+            ) : (
+              <span className="lc-under-u" data-k="branch">
+                <Pop label={`Branch: ${branch}. Fetch, switch or make one`} tip="Fetch, switch or make a branch" side="top" align="start" triggerClass="lc-under-u lc-under-b lc-under-br" menu trigger={<><I.branch size={14} /><span className="lc-under-t">{branch}</span></>}>
+                  {(close) => <BranchMenu thread={thread} project={project} close={close} />}
+                </Pop>
+              </span>
+            ))}
         </span>
       )}
       <span className="lc-grow" />
@@ -1760,7 +1770,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   ) : (
     // out: the + stands 10 in from the box's edge on both boxes, and the menu starts on the box's edge, where the / and @ lists start.
     <Pop label={`Add: files, commands, skills${choices.length ? `, ${choices.map((c) => c.label.toLowerCase()).join(", ")}` : ""}`} side={variant === "home" ? "bottom" : "top"} keep={variant === "home"} out={10} triggerClass="lc-plus-b" tip="Add files, commands and skills" menu trigger={<I.plus size={16} />}>
-      {(close) => <PlusMenu rows={plusRows} choices={choices} close={close} />}
+      {(close) => <PlusMenu rows={plusRows} choices={choices} session={variant === "session" && thread && !canvas && !aside && !mirrored && !thread.lives ? thread : undefined} close={close} />}
     </Pop>
   );
 

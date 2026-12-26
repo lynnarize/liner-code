@@ -8,7 +8,7 @@ import { useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react"
 import type { Thread } from "@contracts";
 import { I, MARK_WORD, ModelMark, StateMark, type MarkKind } from "./icons";
 import { clock, makerName, markOf, plural } from "./model";
-import { asleepNow, askWords, endWords, markLabelOf, markStateOf, prSaid, reviewHeld, saysNothing, worksNow, type MarkState, type SideState } from "./session-state";
+import { asleepNow, askWords, endWords, markLabelOf, markStateOf, prSaid, reviewHeld, saysNothing, waitsAnswer, worksNow, type MarkState, type SideState } from "./session-state";
 import type { RowSign } from "./side-folders.ts";
 import { snoozeWords } from "./snooze.ts";
 
@@ -52,11 +52,10 @@ export function useWindowFocused() {
   folder's "One of its sessions is working"). A working mark is never tinted by its model (SPEC rule 7):
   `tint` and `brand` are taken for the other states only, so callers need not tell them apart.
 */
-export function SideMark({ state, tint, brand, label, size, still }: { state: SideState | MarkState; tint?: string; brand?: MarkKind; label?: string; size?: number; still?: boolean }) {
+export function SideMark({ state, tint, brand, label, size }: { state: SideState | MarkState; tint?: string; brand?: MarkKind; label?: string; size?: number }) {
   const s: MarkState = state === "limited" ? "limit" : state === "error" ? "problem" : state;
   const working = s === "working";
-  // `still`: Working held (icons.tsx StateMark), where another mark of the same session is the one that moves.
-  return <StateMark state={s} size={size} tint={working ? undefined : tint} brand={working ? undefined : brand} label={label ?? MARK_WORD[s]} still={still} />;
+  return <StateMark state={s} size={size} tint={working ? undefined : tint} brand={working ? undefined : brand} label={label ?? MARK_WORD[s]} />;
 }
 
 /** The glyph each state wears; working is the moving mark, and unread is the dot a new message has. At rest a row wears the computer it is on. */
@@ -81,27 +80,19 @@ const SIGN: Partial<Record<RowSign, (p: { size?: number }) => ReactNode>> = {
 /** What a sign that is no state of MARK_WORD's says to a screen reader, before the words it stands beside. */
 const SIGN_WORD: Record<Exclude<RowSign, MarkState>, string> = { here: "Runs on", there: "Runs on", held: "Blocked", asleep: "Snoozed", offline: "Offline" };
 /**
-  How a session stands, in every list of sessions, right before what its row says (and at a row's end where there are no words): three squares running while it works, a hand in amber while it
+  How a session stands, in every list of sessions, right before what its row says (and at a row's end where there are no words): the state mark twinkling while it works, a hand in amber while it
   asks you (in grey once you have seen it), a blue dot for an answer you haven't opened, a ringed tick for work that is ready,
   the merge mark for what landed, a tick for an answer, and a warning, a clock or a square for one that failed, hit its plan's
   limit or was stopped. The shape says it as well as the colour. `ready`: changes are left for you, so a finished one is ready
-  rather than answered. `still`: it works, and another mark of the same session is the one that moves.
+  rather than answered. The working mark is one size in every list, whatever `size` the other signs take, and moves in step with every other.
 */
-export function SideSign({ state, ready, label, size = 16, still }: { state: RowSign; ready?: boolean; label?: string; size?: number; still?: boolean }) {
+export function SideSign({ state, ready, label, size = 16 }: { state: RowSign; ready?: boolean; label?: string; size?: number }) {
   const s: RowSign = ready && state === "done" ? "ready" : state;
   const word = label ?? (ready && state === "done" ? "Ready for you" : s in SIGN_WORD ? SIGN_WORD[s as keyof typeof SIGN_WORD] : MARK_WORD[s as MarkState]);
-  if (s === "working")
-    return (
-      <span className="lc-sb-run" data-still={still || undefined} role="img" aria-label={word} title={word}>
-        <i />
-        <i />
-        <i />
-      </span>
-    );
   const Icon = SIGN[s];
   return (
     <span className="lc-sign" data-s={s} role="img" aria-label={word} title={word}>
-      {Icon ? <Icon size={size} /> : <i />}
+      {s === "working" ? <StateMark state="working" size={16} /> : Icon ? <Icon size={size} /> : <i />}
     </span>
   );
 }
@@ -130,8 +121,8 @@ export function SessionMark({ t }: { t: Thread }) {
 /**
   A session's second line, the same in every list: what it is doing while it works
   (the engine's Thread.doing, the agents it sent after it), else how it stands or ended, the first
-  that applies: the Reviewer's block, what it waits on you for in its own words (askWords: amber
-  until you open it, then plain grey: `seenQ`), a problem, its plan's limit or a turn that came back empty (endWords), a snooze, not started, its pull request
+  that applies: what it waits on you for in its own words (askWords: amber
+  until you open it, then plain grey: `seenQ`), the Reviewer's block, a problem, its plan's limit or a turn that came back empty (endWords), a snooze, not started, its pull request
   (prSaid), changes left to review (a step darker), else Stopped for a turn that was stopped (in grey, as Crew's agents say
   it) or Finished. The time is the row's own (on its first line), so it is never said here. `asks`: the words are its question.
   In the lists beside the rail a session at rest says which computer it is on instead of its last two (side-folders.ts rowLine).
@@ -146,8 +137,8 @@ export function rowWords(t: Thread, o: { busy: boolean; agents?: number; seenQ?:
     const doing = t.status === "running" ? t.doing?.text || "Working" : "Working";
     return { text: agents > 0 ? `${doing} · ${plural(agents, "agent")}` : doing };
   }
+  if (waitsAnswer(t)) return { text: askWords(t), tone: o.seenQ ? undefined : "warn", asks: true };
   if (reviewHeld(t)) return { text: "Reviewer blocked it" };
-  if (t.status === "waiting") return { text: askWords(t), tone: o.seenQ ? undefined : "warn", asks: true };
   const ended = endWords(t, (at) => clock(at, o.now));
   if (ended) return ended;
   if (o.snoozed) {

@@ -293,6 +293,21 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   project's checkout with no hooks, and takes a conflict back. It counts and lands all the copy changed, also for a project
   in a folder of a bigger repository, and refuses to write over a path git doesn't track in the person's folder, or to land
   a changed submodule. `bots.*` are refused headless. Nothing of it goes over the network but what a bot connected to Telegram sends there (below).
+- **A team's work comes together** (`swarm-gather.ts`, called by `swarm.ts`). Each writer has a worktree on a branch of its own; once everyone's
+  turn is over the app puts all of it in the session's folder, uncommitted: from the lead's `swarm_manage` `land`, at rest when the lead
+  ended without it (one notice in the timeline), or from `swarm.gather` (Try again). The folder as it is, unsaved edits and all, is taken
+  as a commit on no branch, each worktree's change since it began is merged onto that in a scratch repository, and only the files that
+  differ are written, by a journal in `<home>/gather/` that a start takes back if it finds it half done (`recover`). Two agents in the same
+  place: a member with the lead's model joins them in a worktree of its own, for one turn of the team's own count. What it joined is used as
+  long as the parts are what they were, whoever took a turn meanwhile; by itself the same is never joined twice, nor a round more than twice.
+  A report (an auditor's, the joiner's, a last answer the engine posts) wakes only whom it reports to: names in it are words. `SwarmSnapshot.gather`
+  says where it is (`joining`, `sorting`, `ready`, `asks` with why), and never outlives a restart as `joining`; a worker that starts
+  again clears it. The next round's worktrees begin from the folder as it stands, so only what is new comes in after. Between turns it is
+  a checkpoint of its own, made of the two trees the landing went by, so Changes, "to review", commit and undo see what was written and
+  nothing the person saved meanwhile; in the lead's turn that turn's own snapshots do. A session whose turn ends with work to come in
+  isn't done yet: it goes on (`Thread.teamGoes`) from that moment, and its notification, `onIdle` and what waits on them come once the
+  work is in or asks (`SwarmHost.gatherEnded`). While it asks, `Thread.teamAsks` says what, and the session is waiting on the person for the
+  sidebar, a bot's work and settling. An auditor's first word, `[pass]` or `[fail]`, decides whether it comes in by itself.
 - **A copy made from another session's work** (a plan's row that starts from another row's) is made with `thread.create` `asIs`: no
   setup command, setup hook or changed submodule list runs there, then or as the copy is put back (`Thread.worktree.asIs`), and the
   session is told (`BotTask.asIs`).

@@ -6,13 +6,13 @@
   it) and Your apps. What each row says and does is surface-row.ts startPage, so it is tested without React; a press goes
   through Switcher.tsx runPick, the same as the row's twin in +, so what it opens becomes a tab and the page is gone until
   the panel is empty again.
-  It reads only what the app already holds or what the details card and + already ask: ports.list for a server this
+  It reads only what the app already holds or what the session's list and + already ask: ports.list for a server this
   session started, device.list (+'s useBooted) for a running simulator. Nothing here moves but a row's hover fill.
 */
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { isSwarm, type LocalServer, type PanelIcon, type Thread } from "@contracts";
 import { isSubagent, rpc, useEngine, useItemsWhere } from "./engine";
-import { I, StepMark } from "./icons";
+import { I } from "./icons";
 import { appIcon, appsFor } from "./Addon";
 import { usePins } from "./TopBar";
 import { SURFACES, surfaceOf } from "./Surfaces";
@@ -41,7 +41,7 @@ export function PanelStart({ thread, dock, onDock, changes, onBelow, onMake }: {
   const device = useBooted();
   const [servers, setServers] = useState<LocalServer[]>([]);
   const running = thread.status === "running";
-  // What listens, asked as the details card asks it: when the page shows, and again as a turn starts or ends.
+  // What listens, asked as the session's list asks it: when the page shows, and again as a turn starts or ends.
   useEffect(() => {
     let live = true;
     void rpc("ports.list", { threadId: thread.id }).then((l) => live && setServers(l), () => {});
@@ -140,7 +140,6 @@ function End({ row }: { row: StartRow }) {
       )}
       {e.kind === "agents" && (
         <>
-          {e.working && <StepMark state="working" live size={12} label="Working" />}
           {e.n} {e.working ? "working" : "worked"}
         </>
       )}

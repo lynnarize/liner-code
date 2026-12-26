@@ -11,7 +11,7 @@
   A session that finished and that you haven't opened shows in All alone. Earlier is what you have seen: it waits for nothing.
 */
 import type { AwayView, Bot, BotGroup, BotPlan, BotRoutine, BotTalk, BotTask, Item, Thread } from "../../../contracts/src/index.ts";
-import { GROUPS_ON, planWord, stoppedAt } from "../../../contracts/src/index.ts";
+import { GROUPS_ON, planWord, stillGoes, stoppedAt } from "../../../contracts/src/index.ts";
 import { asksOf, lastTurnOf, waitingOn, type CardCall } from "./card-live-logic.ts";
 import { askWords, markStateOf, prLine, statusKind } from "./session-state.ts";
 import { capWords } from "./bots/safety-words.ts";
@@ -52,7 +52,7 @@ export const EARLIER_MAX = 12;
 /** Put away: archived, settled or snoozed. Nothing of it waits. */
 const putAway = (t: Thread, now: number) => Boolean(t.archived || t.done || (t.snoozedUntil && t.snoozedUntil > now));
 /** Its work is ready for you: the bot's, in a copy only you land, or its pull request with every check passed. */
-export const isReady = (t: Thread, task: BotTask | undefined) => t.status !== "running" && !t.agentsAtWork && ((Boolean(task) && !task!.pushed && taskWords(task!, t) === "Ready for you") || markStateOf({ ...t, unread: false }) === "ready");
+export const isReady = (t: Thread, task: BotTask | undefined) => t.status !== "running" && !stillGoes(t) && ((Boolean(task) && !task!.pushed && taskWords(task!, t) === "Ready for you") || markStateOf({ ...t, unread: false }) === "ready");
 
 const asksNow = (t: Thread, now: number) => statusKind(t, now) === "needs";
 /** The bots and groups whose rows ask you something, as the Bots list counts them (BotList.tsx useListedBots): one that lives on another computer asks there (InboxState.there). */

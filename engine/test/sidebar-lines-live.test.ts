@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Thread } from "../../contracts/src/index.ts";
 import { emptyUsage } from "../../contracts/src/index.ts";
-import { cardsOf, flatOrder, flipFolder, folderOrder, folderShown, folderSort, foldedMark, lastUsed, liveNow, QUIET_MARKS, listedProjects, seedFromBefore, stepWords, type FolderFacts } from "../../ui/src/app/side-folders.ts";
+import { agentsWorking, cardsOf, flatOrder, flipFolder, folderOrder, folderShown, folderSort, foldedMark, lastUsed, liveNow, QUIET_MARKS, listedProjects, seedFromBefore, stepWords, type FolderFacts } from "../../ui/src/app/side-folders.ts";
 import { projectHue, projectTint, TINT_HUES } from "../../ui/src/app/project-tint.ts";
 
 const read = (path: string) => readFileSync(new URL(`../../ui/src/app/${path}`, import.meta.url), "utf8");
@@ -161,6 +161,22 @@ test("Inside a folder what needs you comes first, then what works, then the rest
   assert.equal(liveNow(t("arc", { status: "running", archived: true }), now), false);
 });
 
+test("A team's row counts its workers at work alone, never its lead or one still queued, and says nothing of agents while only the lead works", () => {
+  const team = { enabled: true } as Thread["swarm"];
+  // Four of its rows run on the timeline (the lead's own and a queued one among them), and two workers work.
+  assert.equal(agentsWorking(t("team", { swarm: team, agentsAtWork: 2 }), () => 4), 2);
+  assert.equal(agentsWorking(t("lead", { swarm: team, status: "running" }), () => 1), 0, "the lead was counted as an agent of its own");
+  // Plain agents, and a session whose team is off, count as they did: whichever knows of more.
+  assert.equal(agentsWorking(t("plain", { agentsAtWork: 1 }), () => 3), 3);
+  assert.equal(agentsWorking(t("plain", { agentsAtWork: 2 }), () => 0), 2);
+  assert.equal(agentsWorking(t("off", { swarm: { enabled: false } as Thread["swarm"] }), () => 2), 2);
+  assert.match(side, /\$\{t\.id\}=\$\{agentsWorking\(t, \(\) => itemsWhere\(s, t\.id, isSubagent\)/);
+  // A sidekick is taken off the count it is in, and a team's count never had it.
+  assert.match(side, /pair=\{Boolean\(sent\.get\(t\.id\) && !isSwarm\(t\) && pairOf\(/);
+  // With none to count the row says what the session does, or Working, as any other.
+  assert.match(read("SideList.tsx"), /if \(agents > 0 && t\.status === "running"[\s\S]*?const doing = t\.status === "running" \? t\.doing\?\.text \|\| "Working" : "Working";\s*return \{ text: agents > 0 \? [^\n]* : doing \};/);
+});
+
 // A row ends with one sign for its state, never a stop in a column before it (the rail, 2026-12-22): calm-marks-and-sidebar.test.ts and rail.test.ts.
 
 test("A live session is a row like any other, with no fill, ring or border of its own, and what it asks is answered under its words", () => {
@@ -187,7 +203,7 @@ test("The open session is a plain fill where it stands, with no ring or lift, jo
   assert.doesNotMatch(bare, /\.lc-sb-ln[^{]*\{[^}]*right: -\d/);
   // Its sign moves while it works, as any other's (held, it read as the work paused: the owner, 2026-12-02).
   assert.doesNotMatch(row, /still=/, "the open session's mark is held still, so it reads as paused");
-  assert.match(read("icons.tsx"), /data-s=\{still && state === "working" \? "held" : state\}/);
+  assert.doesNotMatch(read("icons.tsx"), /\bstill\?: boolean/, "a working mark can be held still again");
   assert.doesNotMatch(css, /lc-sb-blink/);
 });
 

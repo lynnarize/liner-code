@@ -37,9 +37,9 @@ import type { Box } from "./menu-place";
 import { listArrows, MakerMark, rowWords, SideSign, useWindowFocused } from "./SideList";
 import { asleepNow, asksYou, markLabelOf, markStateOf, needsYou, prSaid, seenAsk, statusKind, waitsOnYou, worksNow, type StatusKind } from "./session-state";
 import { CardLive, FolderLabel, LineRow, ProjectTile, StepSquares, takeAnswered } from "./SideCards";
-import { cardState, flatOrder, flipFolder, folderOrder, folderShown, folderSort, foldedMark, heldOrder, hereIs, lastUsed, liveNow, listedProjects, plainOrder, rowAgo, rowLine, seedFromBefore, shownRows } from "./side-folders.ts";
+import { agentsWorking, cardState, flatOrder, flipFolder, folderOrder, folderShown, folderSort, foldedMark, heldOrder, hereIs, lastUsed, liveNow, listedProjects, plainOrder, rowAgo, rowLine, seedFromBefore, shownRows } from "./side-folders.ts";
 import { pairOf } from "./Crew";
-import { agentState, carryOnOn, GROUPS_ON, isOwnProject } from "@contracts";
+import { agentState, carryOnOn, GROUPS_ON, isOwnProject, isSwarm } from "@contracts";
 import { shortcutOf } from "./keymap";
 import * as os from "./os";
 import { APP_LOGO } from "./app-logos";
@@ -68,13 +68,15 @@ import { botById } from "./bots/words";
 import { fromGroupSaid, fromWords, groupById } from "./bots/groups";
 import { locale } from "./lang.ts";
 import { andList } from "./list-words";
+import { EditIconMenu, SessionIcon } from "./SessionIcon";
+import { splitSession } from "./split";
 
 type SessionsProps = {
   current: string | null;
+  /** The session in the page's second half, when it is split: its row is lit too. */
+  beside?: string;
   onOpen: (id: string) => void;
   onNew: (projectId?: string) => void;
-  /** Opens a session beside the one on screen. */
-  onBeside?: (id: string) => void;
   /** A session was archived from here: if it's on screen, the window moves off it. */
   onPutAway?: (id: string) => void;
   /** The project you were last in: Carry on offers its work that isn't committed. */
@@ -321,7 +323,7 @@ const wholeProjects = new Set<string>();
 const scrolled = new Map<string, number>();
 
 /** Your sessions, under New session (`top`). */
-function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProject, onCarryOn, top }: SessionsProps & { top?: ReactNode }) {
+function SessionList({ current, beside, onOpen, onNew, onPutAway, recentProject, onCarryOn, top }: SessionsProps & { top?: ReactNode }) {
   // Liner Security's scans, fixes and questions about a finding are listed in its own sidebar (security/Side.tsx), not among Code's sessions.
   // A bot's own chat is in Bots, never under Sessions nor in a count of them (engine.ts keeps them apart already; this holds if one slips in).
   const everyThread = useEngine((s) => s.threads);
@@ -339,7 +341,7 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
   const sentLine = useEngine((s) =>
     s.threads
       .filter((t) => t.status === "running" || t.agentsAtWork)
-      .map((t) => `${t.id}=${Math.max(itemsWhere(s, t.id, isSubagent).filter((x) => x.kind === "tool" && agentState(x) === "running").length, t.agentsAtWork ?? 0)}`)
+      .map((t) => `${t.id}=${agentsWorking(t, () => itemsWhere(s, t.id, isSubagent).filter((x) => x.kind === "tool" && agentState(x) === "running").length)}`)
       .join(","),
   );
   const sent = useMemo(() => new Map(sentLine.split(",").filter(Boolean).map((x) => [x.split("=")[0], Number(x.split("=")[1])] as const)), [sentLine]);
@@ -440,7 +442,7 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
   const works = worksNow;
   // The open session in a focused window is being looked at: never news, so its row and its folder show no amber for it (seenAsk).
   const focused = useWindowFocused();
-  const looking = (t: Thread) => focused && t.id === current;
+  const looking = (t: Thread) => focused && (t.id === current || t.id === beside);
   const addProject = () =>
     void bridge.pickFolder().then((p) =>
       p
@@ -461,7 +463,7 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
     return m;
   }, [list, now, groups]);
   /** What a folder's label reads of its sessions, worked out once per change rather than on every draw: whether one is live, whether it holds the open session, and its one folded mark (side-folders.ts). */
-  const sums = (ts: Thread[]) => ({ live: ts.some((t) => liveNow(t, now)), holdsCurrent: ts.some((t) => t.id === current), mark: foldedMark(ts, looking) });
+  const sums = (ts: Thread[]) => ({ live: ts.some((t) => liveNow(t, now)), holdsCurrent: ts.some((t) => t.id === current || t.id === beside), mark: foldedMark(ts, looking) });
   // Each group's sessions, needs you first, then working, then the rest (Needs you first off, the time order alone); held while you point at the list.
   const byGroup = useMemo(
     () =>
@@ -470,10 +472,10 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
         const ts = hold(first ? folderSort(mine, now) : mine, (t) => t.id, "rows");
         return { g, list: ts, sum: sums(ts) };
       }),
-    [groups, list, now, current, focused, first, held],
+    [groups, list, now, current, beside, focused, first, held],
   );
   const pinnedList = useMemo(() => hold(first ? folderSort(byBucket.pinned, now) : byBucket.pinned, (t) => t.id, "rows"), [byBucket, now, first, held]);
-  const pinnedSum = useMemo(() => sums(pinnedList), [pinnedList, now, current, focused]);
+  const pinnedSum = useMemo(() => sums(pinnedList), [pinnedList, now, current, beside, focused]);
   const putAwayAll = { snoozed: byBucket.snoozed.length, settled: byBucket.settled.length, archive: archivedList.length };
   // Open as you left it, else open while it holds a live session or the open session.
   const folds = { opened: openFolders, folded: foldedFolders };
@@ -510,7 +512,7 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
     const last = new Map<string, number>();
     for (const t of threads) if (!t.archived && t.updatedAt > (last.get(t.projectId) ?? -Infinity)) last.set(t.projectId, t.updatedAt);
     return { section, forks, last, byFolder };
-  }, [byBucket, projects, order, now, current, focused, threads, first, held]);
+  }, [byBucket, projects, order, now, current, beside, focused, threads, first, held]);
 
   /*
     The folders: one for each project with a session to show here or the open session, and no other (side-folders.ts
@@ -894,8 +896,9 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
         now={now}
         run={t.routine ? runs.find((r) => r.id === t.routine!.run) : undefined}
         working={sent.get(t.id) ?? 0}
-        pair={Boolean(sent.get(t.id) && pairOf(t, agents, providers))}
-        current={t.id === current}
+        // Whose sidekick is among the agents counted, so the row takes it off: a team's count has its workers alone.
+        pair={Boolean(sent.get(t.id) && !isSwarm(t) && pairOf(t, agents, providers))}
+        current={t.id === current || t.id === beside}
         renaming={renaming === t.id}
         picked={picked.has(t.id)}
         picking={picked.size > 0}
@@ -1035,7 +1038,7 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
   const projectFolder = (x: { id: string; name: string; last: number | null; section?: ReturnType<typeof tree.section> }) => {
     const all = wholeProjects.has(x.id);
     const top = x.section?.list ?? [];
-    const { shown, more } = shownRows(top, { all, keep: (t) => t.id === current || t.id === renaming || picked.has(t.id) || (tree.forks.get(t.id) ?? []).some((k) => k.id === current), now });
+    const { shown, more } = shownRows(top, { all, keep: (t) => t.id === current || t.id === beside || t.id === renaming || picked.has(t.id) || (tree.forks.get(t.id) ?? []).some((k) => k.id === current || k.id === beside), now });
     return folderRow({
       id: x.id,
       name: x.name,
@@ -1371,7 +1374,6 @@ function SessionList({ current, onOpen, onNew, onBeside, onPutAway, recentProjec
               now={now}
               groups={groups}
               close={close}
-              beside={onBeside && current && current !== menu.t.id ? () => onBeside(menu.t.id) : undefined}
               act={act}
               wake={wake}
               moveTo={moveTo}
@@ -1538,20 +1540,19 @@ function placeKey(el: HTMLElement) {
 
 /*
   A session's ··· and right-click menu (board RowMenu, SPEC rule 9, 2026-11-25), one line a row as every menu's:
-  Pin (P), Mark unread, Settle (D), Snooze until ›, Group › (its value the group it is in), Move to project ›, Allowed here › while there is something (Allowed.tsx); a rule; Open beside,
-  Rename (F2), Export as Markdown; a rule; Stop it, in red and only while it works (the message box's own stop,
+  Pin (P), Mark unread, Settle (D), Snooze until ›, Group › (its value the group it is in), Move to project ›, Allowed here › while there is something (Allowed.tsx); a rule; Split right, Split down,
+  Rename (F2), Edit icon ›, Export as Markdown; a rule; Stop it, in red and only while it works (the message box's own stop,
   row-menu.ts stopShows), and Archive. Snooze until and Group open to their side (ui.tsx SubMenu), the keyboard
   on their first row, and ← or Escape back on the row that opened them.
   A row's states keep their rows: a settled one's Bring it back in Settle's place, Wake it now with the snooze
   times, Take it out of its group with the groups, and an archived one's Bring it back in Archive's. S still
   snoozes for an hour from the row itself (rowKeys); the hour's row says so.
 */
-function SessionMenu({ t, now, groups, close, beside, act, wake, moveTo, newGroup, rename, archive, unarchive }: {
+function SessionMenu({ t, now, groups, close, act, wake, moveTo, newGroup, rename, archive, unarchive }: {
   t: Thread;
   now: number;
   groups: { id: string; name: string }[];
   close: () => void;
-  beside?: () => void;
   act: (t: Thread, what: "pin" | "settle" | "snooze" | "wake" | "unread", at?: number) => Promise<void>;
   wake: (t: Thread, kind: "checks" | "reply") => Promise<void>;
   moveTo: (t: Thread, groupId: string | null) => Promise<void>;
@@ -1616,8 +1617,13 @@ function SessionMenu({ t, now, groups, close, beside, act, wake, moveTo, newGrou
           <Sep />
         </>
       )}
-      {beside && <Row title="Open beside" note="Next to the session on screen" icon={<I.split size={14} />} onPick={() => (close(), beside())} />}
+      {/* Next to or under the session on screen, or with room asked for one when it is the one there (beside.ts). */}
+      {!t.archived && <Row title="Split right" icon={<I.split size={14} />} onPick={() => (close(), splitSession(t.id, "right"))} />}
+      {!t.archived && <Row title="Split down" icon={<I.splitDown size={14} />} onPick={() => (close(), splitSession(t.id, "down"))} />}
       <Row title="Rename" icon={<I.edit size={14} />} end="F2" onPick={() => (close(), rename())} />
+      <SubMenu title="Edit icon" icon={<I.smile size={14} />} label="Edit icon">
+        {() => <EditIconMenu thread={t} close={close} />}
+      </SubMenu>
       <Row title="Export as Markdown" note="Asks, plans, answers and diffs, saved in Downloads" icon={<I.download size={14} />} onPick={() => (close(), exportSession(t.id))} />
       <Sep />
       {stopShows(t) && <Row title="Stop it" icon={<StopIcon size={14} weight="regular" aria-hidden focusable={false} />} red onPick={() => (close(), void rpc("thread.stop", { id: t.id }).catch((e: Error) => toast.error(e.message)))} />}
@@ -1864,6 +1870,7 @@ const SessionRow = memo(function SessionRow({ t, shelf, where, whereId, ago, now
       data-forks={forks !== undefined ? "" : undefined}
       current={current}
       project={where === undefined ? undefined : { name: where, mark: tiles === "none" ? undefined : <ProjectTile id={whereId ?? (t.design ? "own" : undefined)} name={where} />, tint: whereId ? projectTint(whereId) : t.design ? DESIGNS_TINT : NO_PROJECT_TINT }}
+      icon={t.icon && <SessionIcon thread={t} />}
       title={title}
       // With no folders the pinned lead whenever they moved, so each says it is one.
       ago={where !== undefined && t.pinned ? <><I.pin size={12} />{ago}</> : ago}

@@ -43,10 +43,9 @@ const KEPT: [file: string, mark: string][] = [
   ["Pane.tsx", "lc-pane-fold"],
   ["Crew.tsx", "lc-ccard-fold"],
   ["design/Layers.tsx", "ld-ly-tw"],
-  ["DetailsParts.tsx", "lc-dc-chev"],
-  ["Env.tsx", 'className="lc-dr-end lc-dr-fold l-focus"'],
-  // The › after the Changes row's Commit, a chevron as the card's rows draw theirs at 14.
-  ["Env.tsx", "lc-dr-go"],
+  // The session's list folds and opens by a double arrow, smaller than the rows' own icons beside it (2026-12-26).
+  ["OnSession.tsx", "lc-on-fd"],
+  ["OnSession.tsx", "lc-on-big"],
   ["AddonsPage.tsx", "lc-ao-split-more"],
   ["Inbox.tsx", "lc-ibx-split-more"],
   ["Ask.tsx", "lc-dask-arrow"],

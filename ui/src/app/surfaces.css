@@ -4016,6 +4016,10 @@ html[data-motion="full"] .lc-blk[data-spot] {
   cursor: pointer;
   transition: background-color 160ms ease;
 }
+/* An agent at work beside the session (the Reviewer reading, Opus asked for a plan): its model's logo in its own colour, and nothing that moves. */
+:is(.lc-foot-chip, .lc-esc-h) > .lc-mark[data-brand] {
+  fill: var(--lc-tint, currentColor);
+}
 .lc-foot-chip:disabled {
   cursor: default;
 }

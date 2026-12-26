@@ -1,0 +1,144 @@
+/* The page split in two (Halves.tsx): two sheets with the ground between them, where the one sheet was. */
+.lc-app .lc-paper[data-two] {
+  overflow: visible;
+  background: none;
+  box-shadow: none;
+}
+/* Each half keeps what it needs to be read and written in, whatever the window's size and wherever its edge is (beside.ts
+   HALF_LEAST): 440 wide beside the other, 320 high over it. With no room for both, the page scrolls between them. The box is a pixel
+   bigger all round than the page, or a scroller would cut the halves' own ring off at its edges. */
+.lc-app .lc-besides {
+  display: grid;
+  gap: 0;
+  box-sizing: border-box;
+  height: calc(100% + 2px);
+  min-height: 0;
+  margin: -1px;
+  padding: 1px;
+  overscroll-behavior: contain;
+}
+.lc-app .lc-besides[data-way="right"] {
+  grid-template: minmax(0, 1fr) / minmax(440px, var(--lc-half-a)) var(--lc-gap) minmax(440px, var(--lc-half-b));
+  overflow: auto hidden;
+}
+.lc-app .lc-besides[data-way="down"] {
+  grid-template: minmax(320px, var(--lc-half-a)) var(--lc-gap) minmax(320px, var(--lc-half-b)) / minmax(0, 1fr);
+  overflow: hidden auto;
+}
+.lc-app .lc-beside {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  isolation: isolate;
+  overflow: clip;
+  border-radius: var(--lc-paper-r);
+  background: var(--lc-paper);
+  box-shadow: 0 0 0 0.5px var(--lc-line2);
+}
+.lc-app .lc-besides[data-way="right"] > .lc-beside:nth-child(2) {
+  grid-column: 3;
+}
+.lc-app .lc-besides[data-way="down"] > .lc-beside:nth-child(2) {
+  grid-row: 3;
+}
+/* A picture behind the session shows through both, as it does through the one sheet; the desktop behind the window comes through each as through it. */
+html[data-bg]:not([data-bg="desktop"]) .lc-app .lc-beside {
+  background: none;
+}
+html[data-bg="desktop"] .lc-app .lc-beside {
+  background: color-mix(in oklab, var(--lc-paper) calc((1 - min(var(--lc-see), var(--lc-see-most))) * 60%), transparent);
+}
+@media (prefers-reduced-transparency: reduce) {
+  html[data-bg="desktop"] .lc-app .lc-beside {
+    background: var(--lc-paper);
+  }
+}
+
+/* The edge between them is the gap itself: a hairline once you point at it a moment, drag it, or reach it with the keyboard, as the list's edge has. */
+.lc-half-edge {
+  position: relative;
+  grid-area: 1 / 2;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+  -webkit-app-region: no-drag;
+}
+.lc-besides[data-way="down"] > .lc-half-edge {
+  grid-area: 2 / 1;
+  cursor: row-resize;
+}
+.lc-half-edge::after {
+  content: "";
+  position: absolute;
+  inset: 0 calc(50% - 0.5px);
+  background: transparent;
+  transition: background-color 120ms ease;
+}
+.lc-besides[data-way="down"] > .lc-half-edge::after {
+  inset: calc(50% - 0.5px) 0;
+}
+@media (hover: hover) {
+  .lc-half-edge:hover::after {
+    background: var(--l-line-2);
+    transition-delay: 150ms;
+  }
+}
+.lc-besides[data-sizing] > .lc-half-edge::after,
+.lc-half-edge:focus-visible::after {
+  background: var(--l-line-strong);
+  transition-delay: 0ms;
+}
+.lc-besides[data-sizing] {
+  user-select: none;
+}
+/* The words under a dragging pointer would take it, and a page in the Browser would swallow the drag. */
+.lc-besides[data-sizing] > .lc-beside {
+  pointer-events: none;
+}
+
+/* Its × stands where a session's does in the other half. */
+.lc-app .lc-half-top {
+  padding-right: 10px;
+}
+
+/* What goes here?: a column 300 wide in the middle of the half, a little over its middle as the eye takes it. */
+.lc-half-pick {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: safe center;
+  box-sizing: border-box;
+  width: min(308px, 100% - 16px);
+  min-height: 0;
+  margin: 0 auto;
+  /* 4 at each side for a row's focus ring, which a list that scrolls would cut off. */
+  padding: 4px 4px 40px;
+  overflow-y: auto;
+}
+.lc-half-pick > * {
+  flex: none;
+}
+.lc-half-pick > h2 {
+  margin: 0;
+  padding: 0 9px 8px;
+  font-size: var(--lc-t-read);
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--l-ink-2);
+}
+/* A new session in its half: Home, under the half's own row. */
+.lc-half-new {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.lc-half-new > .lc-half-top {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  background: none;
+}

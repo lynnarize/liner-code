@@ -119,10 +119,3 @@ test("A project picture whose path has spaces or quotes is put in as a quoted CS
   assert.match(pictures, /"background-image": cssUrl\(url\)/);
   assert.doesNotMatch(pictures, /`url\(\$\{url\}\)`/, "a picture is still put in as an unquoted url");
 });
-
-test("Look again's spinner stops when its own ask ends, even after the card asked again meanwhile", () => {
-  const look = span(app("Env.tsx"), "const look = (again = false) => {", "useEffect(() => look()");
-  assert.match(look, /if \(again\) \(spin\.current = n\), setLooking\(true\);/, "the spinner is not tied to the ask that started it");
-  assert.match(look, /\.finally\(\(\) => n === spin\.current && setLooking\(false\)\)/, "a newer ask from the card leaves the spinner going for good");
-  assert.match(app("Env.tsx"), /const spin = useRef\(0\);/);
-});

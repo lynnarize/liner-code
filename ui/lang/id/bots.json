@@ -135,6 +135,9 @@
  "@ui/src/app/security/Projects.tsx": {
   "Never": "Belum pernah"
  },
+ "@ui/src/app/team-list.ts": {
+  "Read {0}": "Sudah membaca {0}"
+ },
  "A bot": "Sebuah bot",
  "A bot asks every time, for a stronger model, or never.": "Bot bertanya setiap kali, untuk model yang lebih kuat, atau tidak pernah.",
  "A bot file": "File bot",

@@ -203,6 +203,11 @@ function repoOf(cwd: string): Repo | undefined {
   repos.set(here, { at, set: setOf(found), found });
   return found;
 }
+/** The commit a folder stands at, asked of git and waited for, for what has to be known before anything else reads the folder. Undefined where git can't say. It starts nothing. */
+export function headCommit(cwd: string): string | undefined {
+  const said = askNow(cwd, ["rev-parse", "--verify", "-q", "HEAD^{commit}"], 10_000);
+  return (said.status === 0 && String(said.stdout ?? "").trim()) || undefined;
+}
 /** What a repository's trust is kept by, a worktree's and a folder's inside it the same: the git folder they share. */
 export function repoKey(cwd: string): string | undefined {
   const r = repoOf(cwd);

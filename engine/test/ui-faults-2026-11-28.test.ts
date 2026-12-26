@@ -36,13 +36,6 @@ const between = (src: string, from: string, to: string) => {
   return src.slice(a, b);
 };
 
-test("The session details card's Push and Open a pull request go out only on a second press", async () => {
-  const card = between(await uiSrc("Env.tsx"), "export function DetailsCard(", "\n}\n");
-  const commit = between(card, "const commit = () => {", "\n  };");
-  assert.match(card, /useConfirm\(\)/, "the details card has no two-press confirm");
-  assert.match(commit, /outward\.press\(/, "one stray click on the card's Commit row pushes the branch or sends the agent a turn");
-});
-
 test("Restore defaults in Settings can be taken back: a notice with Undo for six seconds, and what you made yourself is never among what it puts back", async () => {
   const restore = between(await uiSrc("Settings.tsx"), "const restore = async () => {", "\n  };");
   assert.match(restore, /const engine = await putBack\(RESTORES\[page\]\);/);

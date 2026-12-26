@@ -89,7 +89,7 @@ function engineWay(s: Site): { shown: "yes" | "ask" | "no"; ask?: string } {
   let named = "";
   for (let n: ts.Node = s.node; n.parent; n = n.parent) {
     const p = n.parent;
-    if (ts.isNewExpression(p) && /Error$/.test(p.expression.getText())) return { shown: "yes" };
+    if (ts.isNewExpression(p) && THROWN.test(p.expression.getText())) return { shown: "yes" };
     if (ts.isPropertyAssignment(p) && p.name !== n && !named) named = p.name.getText();
     if ((ts.isVariableDeclaration(p) || ts.isFunctionDeclaration(p) || ts.isPropertyAssignment(p) || ts.isMethodDeclaration(p)) && p.name && FOR_AGENT.test(p.name.getText())) return { shown: "no" };
   }
@@ -112,7 +112,7 @@ export const LINERS = new RegExp(
     "DesignPresence\\.label", "BotTelegram\\.trouble\\.text", "BotRoutine\\.stopped\\.why", "ImportReview\\.where", "ImportBot\\.left", "ImportReview\\.left", "ImportedBot\\.check", "FrameBuild\\.changed", "McpAsk\\.access", "TunnelCheck\\.why", "ServerLink\\.error", "ServerProblem\\.message",
     "BackupChoice\\.(?:label|note)", "AppsStatus\\.trouble", "BotAsk\\.why", "BotTelegram\\.phoneTrouble", "CheckTest\\.said", "ComputerPairing\\.message", "DshAsk\\.(?:saves\\.why|left)", "FoundSkill\\.no", "IconSummary\\.error", "KeyFound\\.what", "LaunchServer\\.problem", "LibraryItem\\.app\\.ended", "MaintenanceFailure\\.words",
     "McpAsk\\.(?:summary|runsOn)$", "McpStatus\\.tunnel\\.note", "ModeGuide\\.(?:blurb|name)", "MoveState\\.error", "PlanShares\\.label", 'Rpc\\."(?:bots\\.landing"\\.why|checkpoint\\.diff"\\.note|git\\.status"\\.note|design\\.attach"\\.left|thread\\.remove"\\.kept)', "ScanReaderChoice\\.note",
-    "SecurityItem\\.error", "S(?:erver|sh)Step\\.fact", "LaunchServer\\.ended\\.reason", "BotSafetyItem\\.facts", 'Item\\.facts<', "PanelAsk\\.checked", 'Rpc\\."(?:agent\\.autoOff"\\.why|acp\\.registry"\\.error|bots\\.landing"\\.note)', "Thread\\.limit\\.message", 'Item\\.(?:why<"turn">|text<"botline">)', "BotSafetyItem\\.doing", "ToolCheck\\.(?:detail|label)", "ToolLimits\\.label", 'Rpc\\."swarm\\.land"\\.summary', "TunnelCheck\\.(?:fix|label|value)", "VaultView\\.why",
+    "SecurityItem\\.error", "SwarmGather\\.(?:text|left\\.why)", "S(?:erver|sh)Step\\.fact", "LaunchServer\\.ended\\.reason", "BotSafetyItem\\.facts", 'Item\\.facts<', "PanelAsk\\.checked", 'Rpc\\."(?:agent\\.autoOff"\\.why|acp\\.registry"\\.error|bots\\.landing"\\.note)', "Thread\\.limit\\.message", 'Item\\.(?:why<"turn">|text<"botline">)', "BotSafetyItem\\.doing", "ToolCheck\\.(?:detail|label)", "ToolLimits\\.label", 'Rpc\\."swarm\\.land"\\.summary', "TunnelCheck\\.(?:fix|label|value)", "VaultView\\.why",
   ].join("|")})`,
 );
 /**
@@ -142,6 +142,13 @@ const NOTICE = /^EngineEvent\.(title|body)</;
 export const nameIn = (field: string) => field.replace(/<(?!"\w+">).*$/, "");
 /** What the engine answers a window with when it can't, said where the answer comes in (ui/src/app/engine.ts): one of its own errors, or a program's words. */
 const ERRORS = "Error";
+/** What is thrown with words for the person: an error, and what a team's work asks when it can't come in (swarm-gather.ts Ask), whose own kinds say theirs in `super`. */
+const THROWN = /Error$|^Ask$/;
+/** Where the engine puts one note together of whole sentences, each of which is looked for by itself as well: what came in of a team's work, what didn't and why. */
+const TOGETHER = /^engine\/src\/swarm(?:-gather)?\.ts$/;
+/** Why an agent's work stayed out: handed on there in types with no name, so it is known by what it is called. */
+const WHY_OUT = /^(?:why|cut)$/;
+const isAsk = (n: ts.Node) => Boolean(ts.findAncestor(n, ts.isClassDeclaration)?.heritageClauses?.some((h) => h.types.some((t) => t.expression.getText() === "Ask")));
 /** What is only ever for show, or switched off: a made-up run's own words, and the old Routines'. */
 const FOR_SHOW = /\/(?:demo[\w-]*|security-demo|routines)\.ts$/;
 const ownWords = (key: string) => bare(key).replace(/\{\d+\}/g, " ").match(/[A-Za-z][A-Za-z'’]+/g)?.length ?? 0;
@@ -175,7 +182,7 @@ function engineSaid(asked: (key: string) => boolean, isName: (words: string) => 
   /** Two small words are what a list of classes looks like, and "no version" is one of the engine's all the same. */
   // And what is wrong with a manifest begins with the key it is about, "dsh.host is a .js file in the package, by its path in it."
   const forPerson = (key: string) => (/^(?:no|a|an|the|its|their) \p{Ll}+$|^[a-z][\w.[\]{}]* (?:is|has|must|names|gives) .*\.$/u.test(key) && !asked(key)) || seemsForPerson(key);
-  const seemsForPerson = (key: string) => (["words", "word", "lower", "unit", "key"].includes(looksOf(bare(key))) || (looksOf(bare(key)) === "command" && (ownWords(key) > 8 || /[\p{L}}]\.(?: |$)/u.test(key)))) && !/\b[Tt]he (?:person|user)\b|\b[a-z]+_[a-z]+\b|[\u0000-\u001f]/.test(key) && !asked(key);
+  const seemsForPerson = (key: string) => (["words", "word", "lower", "unit", "key"].includes(looksOf(bare(key))) || (looksOf(bare(key)) === "command" && (ownWords(key) > 8 || /[\p{L}}](?:\.(?: |$)|,$)/u.test(key)))) && !/\b[Tt]he (?:person|user)\b|\b[a-z]+_[a-z]+\b|[\u0000-\u001f]/.test(key) && !asked(key);
   const sentences = new Map<string, { node: ts.Node; gaps: Gap[]; ask?: string }>();
   const words = new Map<string, { node: ts.Node; gaps: Gap[]; of: string }>();
   const kept: KeptGaps = { of: {}, in: {}, near: {} };
@@ -195,6 +202,7 @@ function engineSaid(asked: (key: string) => boolean, isName: (words: string) => 
       const good = !show && forPerson(p.key);
       const holds = p.slots.some((x) => x.own.size || x.number || x.time || x.error);
       if (good && !words.has(p.key) && !sentences.has(p.key)) words.set(p.key, { node: w.node, gaps: p.gaps, of });
+      if (good && TOGETHER.test(rel(w.node.getSourceFile().fileName)) && /^[\p{Lu}@{].*\.$/u.test(p.key) && (ownWords(p.key) > 1 || p.gaps.length > 2) && !sentences.has(p.key)) sentence(p.key, w.node, p.gaps, p.slots);
       // Where anything can stand, a name the engine has itself tells nothing.
       if ((good || !c.open || (onlyMarks(p.key) && holds)) && !(show && c.open)) {
         const name = holds ? nameOf(p.key, w) : p.key;
@@ -246,6 +254,7 @@ function engineSaid(asked: (key: string) => boolean, isName: (words: string) => 
     const fields = [...new Set(props.filter((d) => rel(d.getSourceFile().fileName).startsWith("contracts/")).map(fieldName))].filter((f) => LINERS.test(f) || EITHER.test(f) || NOTICE.test(f));
     const list = fields.some((f) => f.endsWith(".left")) && checker.isArrayType(checker.getTypeAtLocation(e));
     if (fields.length) asks.push([() => [list ? each(e) : value(e)], ([c]) => fields.forEach((f) => comes(c, f))]);
+    if (TOGETHER.test(rel(e.getSourceFile().fileName)) && (ts.isBinaryExpression(e.parent) && e.parent.left.getText() === "why" ? true : props.some((d) => WHY_OUT.test((d as { name?: ts.Node }).name?.getText() ?? "")))) asks.push([() => [value(e)], ([c]) => comes(c, "SwarmGather.left.why")]);
   }
   // What the engine says itself outside the window (say.ts): on the phone, on a page in the browser.
   const isSay = (c: ts.CallExpression) => /(?:^|\.)say$/.test(c.expression.getText()) && rel(checker.getResolvedSignature(c)?.declaration?.getSourceFile().fileName ?? "") === "engine/src/say.ts";
@@ -263,7 +272,7 @@ function engineSaid(asked: (key: string) => boolean, isName: (words: string) => 
     if (f.text.includes("say.ts")) said(f);
     if (TO_AGENTS.test(path) && !ANSWERS.test(path)) continue;
     const visit = (n: ts.Node) => {
-      if (ts.isNewExpression(n) && /Error$/.test(n.expression.getText())) for (const a of n.arguments ?? []) asks.push([() => [can(a)], ([c]) => comes(c, ERRORS)]);
+      if ((ts.isNewExpression(n) && THROWN.test(n.expression.getText())) || (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.SuperKeyword && isAsk(n))) for (const a of n.arguments ?? []) asks.push([() => [can(a)], ([c]) => comes(c, ERRORS)]);
       ts.forEachChild(n, visit);
     };
     visit(f);

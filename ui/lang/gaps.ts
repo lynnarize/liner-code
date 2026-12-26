@@ -35,8 +35,9 @@ const anything = (): Can => ({ own: new Map(), open: true });
 const MARKS = ["number", "time", "error", "short"] as const;
 const either = (...all: Can[]): Can => eitherOf(all);
 const eitherOf = (all: Can[], deep = 0): Can => ({ own: listed(all.flatMap((a) => [...a.own.values()]), deep), open: all.some((a) => a.open), ...Object.fromEntries(MARKS.filter((m) => all.some((a) => a[m])).map((m) => [m, true])) });
-/** `s.charAt(0).toUpperCase() + s.slice(1)`: what has its first letter turned, and which way. */
+/** `s.charAt(0).toUpperCase() + s.slice(1)`, or `s.replace(/^[a-z]/, (c) => c.toUpperCase())`: what has its first letter turned, and which way. */
 function turnedCase(e: ts.Node): { of: ts.Expression; up: boolean } | undefined {
+  if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && e.expression.name.text === "replace" && /^\/\^\[a-z\]\/,\((\w+)\)=>\1\.toUpperCase\(\)$/.test(e.arguments.map((x) => x.getText()).join(",").replace(/\s/g, ""))) return { of: e.expression.expression, up: true };
   const [a, b] = ts.isBinaryExpression(e) && e.operatorToken.kind === S.PlusToken ? [e.left, e.right] : ts.isTemplateExpression(e) && !e.head.text && e.templateSpans.length === 2 && !e.templateSpans[0].literal.text && !e.templateSpans[1].literal.text ? e.templateSpans.map((x) => x.expression) : [];
   const m = a && /^([\w.]+)(?:\.charAt\(0\)|\[0\])\.to(Upper|Lower)Case\(\)$/.exec(a.getText());
   return m && b!.getText() === `${m[1]}.slice(1)` && ts.isCallExpression(b!) ? { of: (b.expression as ts.PropertyAccessExpression).expression, up: m[2] === "Upper" } : undefined;
@@ -48,6 +49,8 @@ type Handed = Map<ts.Node, { e: ts.Expression; from?: Handed }>;
 
 /** The most forms words put together of others are kept in, and through how many calls a value is followed. */
 const [FORMS, DEEP] = [14, 11];
+/** Where why an agent's work stayed out, and what the one who made it is called, are looked for by their name: anything more would take what an agent is told for the person's as well. */
+const HANDED_ON = /[\\/]engine[\\/]src[\\/]swarm(?:-gather)?\.ts$/;
 /** The most that are worked out inside one another at a time. */
 const WITHIN = 160;
 /** Properties that hold a name, an address or what somebody wrote: never the engine's words where anybody else fills them too. */
@@ -69,6 +72,8 @@ export function engineWords(checker: ts.TypeChecker, files: readonly ts.SourceFi
     else if (ts.isShorthandPropertyAssignment(n)) put(n.name.text, n.name);
     else if (ts.isBinaryExpression(n) && /^(?:\?\?|\|\|)?=$/.test(n.operatorToken.getText()) && ts.isPropertyAccessExpression(n.left)) put(n.left.name.text, n.right);
     if (ts.isCallExpression(n)) everyCall.push(n);
+    // What a reason is when none was given (`why ?? "the lead left it out"`).
+    if (HANDED_ON.test(n.getSourceFile().fileName) && ts.isBinaryExpression(n) && n.operatorToken.kind === S.QuestionQuestionToken && n.left.getText() === "why") put("why", n.right);
     ts.forEachChild(n, walk);
   };
   files.forEach(walk);
@@ -205,7 +210,12 @@ export function engineWords(checker: ts.TypeChecker, files: readonly ts.SourceFi
     if (turned) {
       const on = can(turned.of, handed, deep);
       const first = (w: string) => (/^[^{]/.test(w) ? (turned.up ? w[0].toUpperCase() : w[0].toLowerCase()) + w.slice(1) : w);
-      return { ...on, own: listed([...on.own.values()].map((w) => (first(w.said) === w.said ? w : { said: first(w.said), gaps: w.gaps, node: w.node, of: w.of }))) };
+      // Words that begin with a gap begin with what stands in it, which is raised there: "the lead" and "The lead" both can.
+      const inFirst = (w: Fill): Fill => {
+        const own = w.said.startsWith("{0}") ? [...w.gaps[0].own.values()].flatMap((g) => (first(g.said) === g.said ? [] : [{ said: first(g.said), gaps: g.gaps, node: g.node, of: g.of }])) : [];
+        return own.length ? { ...w, gaps: [either(w.gaps[0], { own: listed(own), open: false }), ...w.gaps.slice(1)] } : w;
+      };
+      return { ...on, own: listed([...on.own.values()].map((w) => (first(w.said) === w.said ? inFirst(w) : { said: first(w.said), gaps: w.gaps, node: w.node, of: w.of }))) };
     }
     if (ts.isTemplateExpression(e)) return together([e.head.text, ...e.templateSpans.flatMap((s) => [can(s.expression, handed, deep), s.literal.text])], e);
     if (ts.isConditionalExpression(e)) return either(can(e.whenTrue, handed, deep), can(e.whenFalse, handed, deep));
@@ -315,6 +325,9 @@ export function engineWords(checker: ts.TypeChecker, files: readonly ts.SourceFi
       return of && deep < DEEP ? either(...of.map((p) => inObject(p, name, deep + 1))) : anything();
     }));
   }
+  const isHandedOn = (d: ts.Node) => HANDED_ON.test(d.getSourceFile().fileName) && ts.isPropertySignature(d) && /^(?:why|called)$/.test(d.name.getText());
+  /** What is written under a name in one file, or anywhere when that is little. */
+  const fewOf = (name: string, f: ts.SourceFile) => ((all) => ((here) => (here.length ? here : all.length > 6 ? [] : all))(all.filter((e) => e.getSourceFile() === f)))(written.get(name) ?? []);
   /** What a property holds: a table's own, or all that is written into it anywhere. */
   function held(d: ts.Node, name: string, deep: number): Can {
     const table = ts.isPropertyAssignment(d) && (ts.isVariableDeclaration(over(d.parent)) || ts.isPropertyAssignment(over(d.parent)));
@@ -331,7 +344,9 @@ export function engineWords(checker: ts.TypeChecker, files: readonly ts.SourceFi
     if (had) return had;
     if (isBusy(d)) return last.get(d) ?? nothing();
     const found = during(d, () => {
-      const all = (written.get(name) ?? []).filter((e) => propsOf(e).includes(d));
+      const into = (written.get(name) ?? []).filter((e) => propsOf(e).includes(d));
+      // Made in the middle of a list's own calls (`flatMap((m) => { … return [{ name, why }] })`), a thing isn't known for what it is handed on as: what is written under that name is taken too.
+      const all = isHandedOn(d) ? [...new Set([...into, ...fewOf(name, d.getSourceFile())])] : into;
       if (!all.length || all.length > 90) return anything();
       // A name is the engine's when it is one of a table of its own ("An AWS access key"), and nobody else's can be there.
       if (isName) return ((c) => (c.open ? anything() : c))(either(...all.map((e) => value(e))));

@@ -116,6 +116,8 @@ const keysThen = (pick?: Pick) => (e: KeyboardEvent<HTMLDivElement>) => (pick?.o
 type LineProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   /** Where it is, when no folder over the row says it: the row's first of three lines, its mark (ProjectTile) and its name in its colour. */
   project?: { name: string; mark: ReactNode; tint?: string };
+  /** The icon you gave it (SessionIcon.tsx), in the column its folder's icon is in; before the title where there is no such column. */
+  icon?: ReactNode;
   title: ReactNode;
   /** When it last moved, at the end of the first line. */
   ago?: ReactNode;
@@ -147,7 +149,7 @@ type LineProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   never inside another control; a press anywhere else on the row opens it as a press on its words does (the pick opens its own
   presses, and a button keeps its).
 */
-export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ project, title, ago, words, tone, sign, by, third, current, acts, pick, far, children, className, ...rest }, ref) {
+export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ project, icon, title, ago, words, tone, sign, by, third, current, acts, pick, far, children, className, ...rest }, ref) {
   /*
     New words fade in where the old were, but on the open row, whose words the page says too. Set going from here as the words change
     and not by a rule on them: a rule plays again whenever the row stops being the open one, is moved in the list, or the list is opened.
@@ -170,6 +172,7 @@ export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ 
             </span>
           </span>
         )}
+        {icon && !far && <span className="lc-sb-ln-ic">{icon}</span>}
         {far ? title : <span className="lc-sb-ln-t">{title}</span>}
         {ago !== undefined && !far && <span className="lc-sb-ln-at">{ago}</span>}
         {!far && (

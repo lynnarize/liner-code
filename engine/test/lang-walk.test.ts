@@ -144,8 +144,9 @@ test("Where an import was found is said in Indonesian, a folder's path in it as 
   assert.equal(tr("its folder on this Mac", "ImportReview.where"), "foldernya di Mac ini");
 });
 
-test("On the swarm's board you and the system are named in Indonesian, and an agent by its own name.", () => {
-  assert.match(app("Crew.tsx"), /p\.from === "you" \? __t\("you"\) : p\.from === "system" \? __t\("system"\) : p\.from/);
+test("On the swarm's board you are named in Indonesian, and an agent by its own name.", () => {
+  // The system goes by the app's own name since 2026-12-26 (team-list.ts postWho), which no language changes.
+  assert.match(app("team-list.ts"), /name === "you" \? __t\("You"(?:, \d)?\) : name === "coordinator" \? LEAD/);
 });
 
 test("Where an Indonesian word is longer, its column is wider there alone: nothing in English moves.", () => {

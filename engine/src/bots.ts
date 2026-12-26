@@ -34,7 +34,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { BotAsk, BotPlan, Access, Bot, BotAsks, BotFace, BotGroup, BotKitFields, BotLimit, BotPick, BotTask, BotTaskState, Effort, Item, Project, ProviderId, ProviderInfo, Question, Sender, Thread, UserShown } from "../../contracts/src/index.ts";
-import { accessOfLimit, BOT_JOB_MAX, BOT_NAME_MAX, BOT_NAME_TAKEN, BOT_RUNS_ON, BOT_SHAPES, BOT_TINTS, botNamed, botNameOf, botRuns, checkAsks, checkPick, emptyUsage, GROUP_BETWEEN_MAX, GROUPS_ON, isEndpoint, isOwnProject, limitKey, limitSaid, neverSpoke, outWords, roleOf, runsBots, stoppedAt, toolWord } from "../../contracts/src/index.ts";
+import { accessOfLimit, stillGoes, teamWaits, BOT_JOB_MAX, BOT_NAME_MAX, BOT_NAME_TAKEN, BOT_RUNS_ON, BOT_SHAPES, BOT_TINTS, botNamed, botNameOf, botRuns, checkAsks, checkPick, emptyUsage, GROUP_BETWEEN_MAX, GROUPS_ON, isEndpoint, isOwnProject, limitKey, limitSaid, neverSpoke, outWords, roleOf, runsBots, stoppedAt, toolWord } from "../../contracts/src/index.ts";
 import { addBotLine, botDir, botHome, botMemory, forgetBotLine, undoBotChange } from "./bot-memory.ts";
 import { groupResultPrompt, helloPrompt, livesWords, mainHelloPrompt, planResultPrompt, resultPrompt } from "./bot-words.ts";
 import { BotMain, MAIN_FACE } from "./bot-main.ts";
@@ -1014,7 +1014,8 @@ export class Bots {
     const last = this.store.timeline(t.id).findLast((x) => x.kind === "turn");
     // A stop decides before what it left: a message it kept waits for the person, and its agents end with the work (end).
     if (t.stopped || (last?.kind === "turn" && last.status === "stopped")) return "stopped";
-    if (t.agentsAtWork || t.queue?.length) return null;
+    // A team of its whose work isn't in yet waits on the person: that is an open question, not an end.
+    if (stillGoes(t) || t.teamAsks || t.queue?.length) return null;
     if (t.status === "error") return "failed";
     if (t.status === "done" || t.status === "idle") return "done";
     if (t.status === "waiting" && t.held === "review") return "done";
@@ -1088,7 +1089,7 @@ export class Bots {
     const t = threadId ? this.store.threads.find((x) => x.id === threadId) : undefined;
     // Its stopped turn still winds down: once that has ended (idle).
     if (t && this.runtime.isRunning(t.id)) this.endsAfter.set(t.id, t.turns);
-    else if (t?.agentsAtWork) void this.runtime.endAgents?.(t.id).catch((e) => console.error("[bots] agents", e));
+    else if (t && stillGoes(t)) void this.runtime.endAgents?.(t.id).catch((e) => console.error("[bots] agents", e));
   }
 
   /** Sessions of work that ended while its stopped turn wound down, by that turn: what it left ends after it (endLeft), and nothing of a later turn, which is the person's. */
@@ -2003,7 +2004,9 @@ export class Bots {
         : task.state === "line"
         ? `waits in line${task.after ? ` (${task.after.replace(/^After/, "after")})` : ""}`
         : task.state === "working"
-          ? t?.status === "waiting"
+          ? t && teamWaits(t)
+            ? `working, and its team's work waits on the person: ${t.teamAsks}`
+            : t?.status === "waiting"
             ? "working, and its session waits on the person"
             : t?.status === "limited"
               ? t.limit?.until

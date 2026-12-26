@@ -49,12 +49,12 @@ export const orbTone = (worst: Severity | undefined): OrbTone => (!worst ? "ok" 
 
 /**
   The dotted orb (board A's hero, board D's first visit): Liner's circle dither, dots on a 4px grid masked to a round, in
-  the tone's colour, with a shield at its middle (a tick on it when nothing is open). Still, unless `live` (a scan runs):
-  then one slow breath, and none at all when the system asks for less motion.
+  the tone's colour, with a shield at its middle (a tick on it when nothing is open). Still, while a scan runs too: the
+  scan's own row says that, with the one mark that moves.
 */
-export function Orb({ tone, live, label }: { tone: OrbTone; live?: boolean; label?: string }) {
+export function Orb({ tone, label }: { tone: OrbTone; label?: string }) {
   return (
-    <span className="ls-orb" data-tone={tone} data-live={live || undefined} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
+    <span className="ls-orb" data-tone={tone} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
       <span className="ls-orb-core">{tone === "ok" ? <I.shield size={16} /> : <N.shield size={18} />}</span>
     </span>
   );

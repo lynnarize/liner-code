@@ -60,3 +60,25 @@ test("A tick that several prompts share says which, goes to the first of them, a
   assert.match(map, /onClick=\{\(\) => scroller\.current && toPrompt\(scroller\.current, p\.id\)\}/);
   assert.match(ui("timeline.css"), /top: calc\(\(var\(--i\) \+ 0\.5\) \/ var\(--ticks\) \* 100%\);/, "the tip is placed by the prompts' number and not the ticks'");
 });
+
+test("The marks of your prompts stay in the room the chat keeps clear at its edge, so none lies over its words", () => {
+  const css = ui("timeline.css");
+  const rule = (sel: string) => css.slice(css.indexOf(`\n${sel} {`), css.indexOf("}", css.indexOf(`\n${sel} {`)));
+  const px = (sel: string, prop: string) => Number(new RegExp(`\\n  ${prop}: (\\d+)(?:px)?;`).exec(rule(sel))?.[1]);
+  // Where the chat's words begin with no room to spare: the scroller's own padding (app.css).
+  const words = Number(/\n  padding: 24px (\d+)px calc\(var\(--lc-dock-h/.exec(ui("app.css"))?.[1]);
+  assert.equal(words, 18);
+  assert.ok(px(".lc-pmap", "left") + px(".lc-pmap", "width") < words, "a press on the first letters of a line would go to a prompt");
+  const longest = Math.max(...[...css.matchAll(/\.lc-pmap-tick\[data-\w+\]::before \{[^}]*scale: ([\d.]+) 1;/g)].map((m) => Number(m[1])));
+  assert.ok(px(".lc-pmap", "left") + px(".lc-pmap-tick::before", "left") + px(".lc-pmap-tick::before", "width") * longest < words, "the mark you point at reaches the words");
+});
+
+test("Only what you sent is a prompt of yours: a team's reports to its lead have no mark, and ↑ in the message box never brings one back", () => {
+  const is = new Function("it", `return ${/export const isPrompt = \(it: Item\) => (.+);/.exec(ui("engine.ts"))![1]}`) as (it: unknown) => boolean;
+  assert.equal(is({ kind: "user", text: "Fix the tide" }), true);
+  assert.equal(is({ kind: "user", text: "Fix the tide", shown: { text: "Fix the tide" } }), true);
+  assert.equal(is({ kind: "user", text: "[board]", shown: { text: "", reports: [] } }), false);
+  assert.equal(is({ kind: "tool" }), false);
+  assert.match(ui("Session.tsx"), /const prompts = useItemsWhere\(thread\.id, isPrompt\);/);
+  assert.match(ui("Composer.tsx"), /const items = useItemsWhere\(thread\?\.id, isPrompt\);/);
+});

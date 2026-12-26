@@ -13,6 +13,7 @@
 
   Bots on the person's servers are told the same by the api (tellServers); one that doesn't answer is told again until it does.
 */
+import { stillGoes } from "../../contracts/src/index.ts";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { BotsPause, Thread } from "../../contracts/src/index.ts";
@@ -158,7 +159,7 @@ export class BotPause {
     // A turn that waits on the person's answer spends nothing: it stays, with what it asks.
     const going = mine.filter((t) => this.runtime.isRunning(t.id) && t.status !== "waiting");
     // Agents a turn left at work go on spending after it: their session is ended, and goes on with Resume.
-    const agents = mine.filter((t) => t.agentsAtWork && !this.runtime.isRunning(t.id));
+    const agents = mine.filter((t) => stillGoes(t) && !this.runtime.isRunning(t.id));
     const held = this.store.botTasks.filter((x) => x.state === "working" && !x.held);
     // A turn a bot woke for by itself is due again as its run; every other cut turn carries on in its chat.
     const woke = new Set(going.filter((t) => this.bots.wakes.liveFor(t.id) || this.bots.givesAgain(t.id)).map((t) => t.id));
@@ -188,7 +189,7 @@ export class BotPause {
     if (this.runtime.isRunning(t.id)) this.runtime.stop(t.id, "other");
     const end = (async () => {
       await this.ended(t.id);
-      if (this.store.threads.find((x) => x.id === t.id)?.agentsAtWork) await this.runtime.endAgents?.(t.id);
+      if (stillGoes(this.store.threads.find((x) => x.id === t.id) ?? {})) await this.runtime.endAgents?.(t.id);
       const now = this.store.threads.find((x) => x.id === t.id);
       // The person pressed it, so a turn that ends by it is no news.
       if (now && now.unread && !was && now.status === "done") this.store.patchThread(t.id, { unread: undefined });

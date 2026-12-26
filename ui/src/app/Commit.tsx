@@ -14,28 +14,17 @@ import { checkpointsOf, modelLabel, plural } from "./model";
 import { I, StateMark } from "./icons";
 import { ship } from "./Ship";
 import { Lines, Pop, PopActs, PopTitle, Row, StillRow, SubMenu } from "./ui";
-import { onCommitAsk, takeCommit } from "./commit-ask";
 
 /** Changes' one action, the last button of its foot in ink (Pane.tsx PaneButton's look), opening the form above it. */
 export function CommitButton({ thread, files, disabled }: { thread: Thread; files: number; disabled?: boolean }) {
-  // The session title menu's Commit opens this form, with what it says follows the commit (commit-ask.ts); its own press commits only.
-  const [open, setOpen] = useState(false);
-  const [then, setThen] = useState<Then>("commit");
-  const take = (t: Then) => (setThen(t), setOpen(true));
-  useEffect(() => {
-    if (disabled) return;
-    const t = takeCommit(thread.id);
-    if (t) take(t);
-    return onCommitAsk(thread.id, take);
-  }, [thread.id, disabled]);
   return (
-    <Pop open={open} onOpenChange={(o) => (setOpen(o), o || setThen("commit"))} label={`Commit ${plural(files, "file")}`} side="top" align="end" triggerClass="lc-pane-btn" triggerAttrs={{ "data-ink": true }} disabled={disabled} trigger={<>Commit {plural(files, "file")}</>}>
-      {(close) => <CommitForm thread={thread} files={files} then={then} onDone={close} />}
+    <Pop label={`Commit ${plural(files, "file")}`} side="top" align="end" triggerClass="lc-pane-btn" triggerAttrs={{ "data-ink": true }} disabled={disabled} trigger={<>Commit {plural(files, "file")}</>}>
+      {(close) => <CommitForm thread={thread} files={files} onDone={close} />}
     </Pop>
   );
 }
 
-export type Then = "commit" | "push" | "pr";
+type Then = "commit" | "push" | "pr";
 
 /** The last message per session, with the changes it was written for. */
 type Saved = { key: string; message: string; by: string | null };
@@ -59,10 +48,10 @@ const save = (threadId: string, s: Saved | null) => {
   }
 };
 
-export function CommitForm({ thread, files, onDone, then: follows = "commit" }: { thread: Thread; files: number; onDone: () => void; then?: Then }) {
+function CommitForm({ thread, files, onDone }: { thread: Thread; files: number; onDone: () => void }) {
   const providers = useEngine((s) => s.providers);
-  // What follows the commit: nothing, a push, or a push and a pull request. It starts as whoever opened the form asked.
-  const [then, setThen] = useState<Then>(follows);
+  // What follows the commit: nothing, a push, or a push and a pull request.
+  const [then, setThen] = useState<Then>("commit");
   const branch = useEngine((s) => thread.worktree?.branch ?? s.projects.find((p) => p.id === thread.projectId)?.branch);
   // The files still to commit, each once with its lines from every turn; unticked ones wait.
   const items = useItemsWhere(thread.id, isCheckpoint);

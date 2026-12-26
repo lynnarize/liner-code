@@ -2,7 +2,7 @@
   A session's timeline, turn by turn, kept compact. A turn's first row is its one line (board 3 topic 2): while it works,
   the live line (its newest step, its clock, what it did so far), pinned over the message box only while that row is
   scrolled out of view (LiveLine, which the session, Liner Design's chat, a scan and the side chat each put there); once
-  it ends, the same row says "Worked for 11.4s" and opens to every step. Only its words change, so nothing under it
+  it ends, the same row says "Worked for 11s" and opens to every step. Only its words change, so nothing under it
   moves. The plan is a card under that row in every turn, above the answer. Anything that needs you (a request, a
   question) waits in place, or docks on the message box. The answer follows, then what changed (each file a row that
   opens Changes on it) and the Reviewer's verdict, and the answer ends with Copy alone.
@@ -14,6 +14,9 @@ import { appIcon, OfferCard } from "./Addon";
 import { toComposer } from "./Find";
 import { StreamedMarkdown } from "@liner/pro/ai-kit/streamed";
 import { isCheckpoint, rpc, saidBy, threadOf, useEngine, useItems, useItemsWhere, wordsMayGo } from "./engine";
+import { Clock } from "./Clock";
+import { byMinute, stopwatch } from "./stopwatch.ts";
+import { isLeadRow } from "./team-list.ts";
 import { I, MARK_WORD, ModelMark, StateMark, StepMark, type StepState } from "./icons";
 import { PageCard } from "./Page";
 import { DesignCard } from "./Design";
@@ -34,8 +37,9 @@ import { holdSteps, keptSteps, type StepsKept } from "./turn-steps.ts";
 import { useGrow } from "./bots/leaving";
 import { Late } from "./Late";
 import { MOTION } from "./motion";
-import { agentName, CrewCard, Fanout, isSidekick, LoneStop, useCardFold } from "./Crew";
-import { firstSentence, lineCount, planCount, planLine, reportHead, shownWords, turnDesigns, type Report } from "./chat-cards";
+import { agentName, agentNow, agentSent, CrewCard, Fanout, isSidekick, LoneStop, useCardFold } from "./Crew";
+import { newsIn, planCount, planLine, shownWords, turnDesigns } from "./chat-cards";
+import { SentBack } from "./SentBack";
 import { toast } from "@liner/components/toast/toast";
 import { Boundary } from "./Boundary";
 import { EtaLeft } from "./EtaLeft";
@@ -145,7 +149,7 @@ type Props = {
   onReview?: (checkpointId: string, path?: string) => void;
   /** Where onReview takes you, after a file's name in a row's label: "in Changes" unless the face says otherwise ("in Liner Code"). */
   reviewIn?: string;
-  /** False where the session's own Agents panel lists its agents, Teamwork or Swarm (a Code session): they then have no card at the chat's end. */
+  /** False where the session's own list and Agents panel show its agents, Teamwork or Swarm (a Code session), and in a bot's chat: they then have no card at the chat's end, and the live line no Stop for the one at work. */
   teamCard?: boolean;
   reviewing?: { id: string; path?: string } | null;
   onGrow?: () => void;
@@ -205,6 +209,7 @@ export function Timeline({ threadId, items: given, seen, onReview, reviewIn = "i
   return (
     <ReviewIn.Provider value={reviewIn}>
     <ThreadIn.Provider value={threadId}>
+    <TeamListed.Provider value={!teamCard}>
     <div className="lc-tl">
       {turns.map(({ turn, n, items: list }) => (
         // One turn that can't show says so in its place; the rest of the thread stays.
@@ -213,10 +218,13 @@ export function Timeline({ threadId, items: given, seen, onReview, reviewIn = "i
         </Boundary>
       ))}
       <Ahead threadId={threadId} items={items} providers={providers} />
-      <Boundary label="The cards" quiet>
-        <ChatCards threadId={threadId} teamCard={teamCard} />
-      </Boundary>
+      {teamCard && (
+        <Boundary label="The cards" quiet>
+          <ChatCards threadId={threadId} />
+        </Boundary>
+      )}
     </div>
+    </TeamListed.Provider>
     </ThreadIn.Provider>
     </ReviewIn.Provider>
   );
@@ -225,13 +233,13 @@ export function Timeline({ threadId, items: given, seen, onReview, reviewIn = "i
 /**
   The card that is the last thing in the chat (SPEC rule 6, boards Swarm, Tray and Teamwork): the team at work (a Swarm,
   Teamwork, or a plain crew of agents, Crew.tsx CrewCard). It sits under the newest message; a newer answer comes in
-  above it. Every face that draws a Timeline has it: the session, Liner Design's chat, a Liner Security scan and the side
-  chat. The plan is no longer here: it is a card in its own turn, above the answer (board 3 topic 2).
+  above it. Only where nothing else lists the team: Liner Design's chat, a Liner Security scan and the side chat. A Code
+  session has it in its own list and panel, so its chat ends with the last thing said. The plan is no longer here: it is a card in its own turn, above the answer (board 3 topic 2).
 */
-function ChatCards({ threadId, teamCard }: { threadId: string; teamCard: boolean }) {
+function ChatCards({ threadId }: { threadId: string }) {
   return (
     <div className="lc-cards">
-      <CrewCard threadId={threadId} team={teamCard} />
+      <CrewCard threadId={threadId} />
     </div>
   );
 }
@@ -283,6 +291,8 @@ function PlanCard({ threadId, it, end }: { threadId: string; it: Extract<Item, {
 const ReviewIn = createContext("in Changes");
 /** The timeline's thread, for a block that reads its own words while they stream (useWords). */
 const ThreadIn = createContext<string | undefined>(undefined);
+/** Whether the session's agents are listed beside its chat (Timeline's `teamCard` is off), each with its own Stop. */
+const TeamListed = createContext(false);
 
 /**
   A reply's or a thought's words. While they stream the turn keeps an older object of the item (turn-shape.ts), so the
@@ -437,8 +447,10 @@ const Turn = memo(function Turn({ threadId, n, items, latest, agents, providers,
     else {
       flush();
       if (it.kind === "approval") blocks.push({ key: it.id, node: it.addon?.kind === "panel" ? <PanelAddonCard threadId={threadId} it={it} who={whoOf(at ?? marker, agents, providers)} /> : it.addon ? <AddonCard threadId={threadId} it={it} who={whoOf(at ?? marker, agents, providers)} /> : <Approval threadId={threadId} it={it} who={whoOf(at ?? marker, agents, providers)} /> });
-      // A team's reports woken into its coordinator are no message of yours: each is one folded row (SPEC rule 6).
-      else if (it.kind === "user" && it.shown?.reports?.length) blocks.push({ key: it.id, node: <Reports reports={it.shown.reports} /> });
+      // A team's reports woken into its lead are no message of yours: what happened is one line, and nothing where nothing is new.
+      else if (it.kind === "user" && it.shown?.reports) {
+        if (newsIn(it.shown.reports).length) blocks.push({ key: it.id, node: <SentBack threadId={threadId} reports={it.shown.reports} /> });
+      }
       else if (it.kind === "user") blocks.push({ key: it.id, node: <You threadId={threadId} it={it} fresh={fresh(it.id)} onReview={onReview} /> });
       else if (it.kind === "turn") {
         // A part led by another bot names its speaker again.
@@ -544,7 +556,7 @@ const Turn = memo(function Turn({ threadId, n, items, latest, agents, providers,
   const end = marks[marks.length - 1];
   const took = !running && marker && end && end.status !== "running" && end.seconds !== undefined && !marks.some((m) => m.part || m.planning) ? (end.at - marker.at) / 1000 + end.seconds - marks.slice(0, -1).reduce((n, m) => n + (m.waited ?? 0), 0) / 1000 : undefined;
   const ended = !running && end && !marks.some((m) => m.part || m.planning) ? end.status : undefined;
-  const leadWords = ended === "stopped" ? (took !== undefined ? `Stopped after ${duration(took)}` : "Stopped") : ended === "error" ? (took !== undefined ? `Ran into a problem after ${duration(took)}` : "Ran into a problem") : took !== undefined ? `Worked for ${duration(took)}` : undefined;
+  const leadWords = ended === "stopped" ? (took !== undefined ? `Stopped after ${tookWords(took)}` : "Stopped") : ended === "error" ? (took !== undefined ? `Ran into a problem after ${tookWords(took)}` : "Ran into a problem") : took !== undefined ? `Worked for ${tookWords(took)}` : undefined;
   // What the turn cost, its marks' own added up, however it ended (stopped and failed turns cost too); nothing when no tool said.
   const cost = !running ? marks.reduce((n, m) => n + (m.costUsd ?? 0), 0) : 0;
   // Each part's one line sits in its first row (board 3 topic 2): under its head, or in a turn of one part after your message
@@ -689,9 +701,8 @@ function TurnHead({ it, marks, n, items, agents, providers, timed }: { it: Mark;
 const PART_NOW: Record<TurnPart, string> = { build: "Building", refine: "Finishing it", repair: "Repairing it", fix: "Fixing it", revise: "Revising it", takeover: "Taking it on" };
 
 /**
-  Clocks that tick by writing their own text, so a running turn doesn't draw its list again every
-  second: one timer for all of them at each pace, there only while one is up.
-  The live line's clock ticks in tenths, the rest each second.
+  Times that keep up by writing their own text, so a running turn doesn't draw its list again: one
+  timer for all of them at each pace, there only while one is up. The live line's is not one of them (Clock.tsx).
 */
 const tickers = new Map<number, { fns: Set<() => void>; timer: number }>();
 function onTick(fn: () => void, every: number) {
@@ -724,13 +735,12 @@ export function Tick({ text, className, every = 1000 }: { text: () => string; cl
   useEffect(() => onTick(put, every), [put, every]);
   return <span ref={ref} className={className} />;
 }
-/** A clock while it runs: whole seconds, so it doesn't show tenths it never updates. */
-const ticked = (s: number) => (s < 60 ? `${Math.floor(Math.max(0, s))}s` : duration(Math.floor(s)));
+/** How long a turn took, as its clock said it last (Clock.tsx), so the time stands where it stopped; one under a second in tenths. */
+const tookWords = (s: number) => (s < 1 ? duration(s) : stopwatch(s));
 
 /**
   A running turn's state for a status line: whether it waits on you, its one word, and its clock (time spent waiting on you
-  left out): `clock` in whole seconds, `fine` as the folded line will say it (tenths under ten seconds). The live line here
-  and the session's details both read it.
+  left out) as the moment it counts from, `since`, and as words, `clock`.
 */
 export function liveOf(marks: Mark[], items: Item[]) {
   const first = marks[0];
@@ -740,9 +750,8 @@ export function liveOf(marks: Mark[], items: Item[]) {
   const waited = marks.reduce((n, m) => n + (m.waited ?? 0), 0);
   // When the wait began: the engine's mark, else the oldest thing still asking.
   const since = marks.find((m) => m.waitingSince)?.waitingSince ?? (waiting ? Math.min(...asks.map((a) => a.at)) : undefined);
-  const spent = () => (Math.min(Date.now(), since ?? Infinity) - first.at - waited) / 1000;
-  const clock = () => ticked(spent());
-  const fine = () => duration(Math.max(0, spent()));
+  const from = first.at + waited;
+  const clock = () => stopwatch((Math.min(Date.now(), since ?? Infinity) - from) / 1000);
   const last = items.findLast((x) => x.kind !== "notice");
   const word = waiting
     ? "Waiting for you"
@@ -753,7 +762,7 @@ export function liveOf(marks: Mark[], items: Item[]) {
         : !items.some((x) => x.kind === "tool" && x.status === "running") && last?.kind === "reasoning" && last.streaming
           ? "Thinking"
           : "Working";
-  return { waiting, word, clock, fine };
+  return { waiting, word, clock, since: from };
 }
 
 /** A tool gone quiet: its notice with Stop, with nothing but notices after it. Read from the end, so a long thread costs nothing. */
@@ -948,10 +957,14 @@ function useTurnRowWatch(threadId: string, row: RefObject<HTMLElement | null>) {
   }, [threadId, row]);
 }
 
-/** Stop for the one agent at work, as the session's live line has it (Crew.tsx LoneStop), read from the thread here. */
+/**
+  Stop for the one agent at work (Crew.tsx LoneStop), read from the thread here, where nothing beside the chat has it. A Code session's
+  list, rail and Agents panel each stop an agent from its own row, so its live line doesn't; one worked on from another computer has none of them, and keeps it.
+*/
 function TurnStop({ threadId }: { threadId: string }) {
+  const listed = useContext(TeamListed);
   const t = useEngine((s) => threadOf(s, threadId));
-  return t ? <LoneStop thread={t} /> : null;
+  return t && (!listed || t.remote) ? <LoneStop thread={t} /> : null;
 }
 
 /**
@@ -1005,7 +1018,7 @@ function Live({ threadId, turn, marks, entries, rows, sent, asks, quiet, end, ex
   // In the turn, what is open is kept by its part, so the folded line goes on with it as the turn ends; pinned, it is this line's own.
   const kept = inTurn && part !== undefined ? keptSteps(threadId, part) : undefined;
   const [open, setOpen] = useOpen(kept);
-  const { waiting, word, clock: secs } = liveOf(marks, turn);
+  const { waiting, word, clock: secs, since: from } = liveOf(marks, turn);
   // Its ETA, as its sidebar row says it (Thread.eta): read as numbers, so a new thread object with the same one redraws nothing.
   const etaFrom = useEngine((s) => threadOf(s, threadId)?.eta?.from);
   const etaMs = useEngine((s) => threadOf(s, threadId)?.eta?.ms);
@@ -1024,8 +1037,8 @@ function Live({ threadId, turn, marks, entries, rows, sent, asks, quiet, end, ex
     : agent && (!step || agent.at > step.at)
       ? // An agent at work says what it is doing in the trail's words ("Sidekick · Running npm test"), each new thing sliding in; nothing heard yet, what it was sent for.
         agent.status === "running" && agent.agent?.now
-        ? { key: `${agent.id}:${agent.agent.now}`, node: <StepWords kind="agent" verb={`${isSidekick(agent) ? "Sidekick" : agentName(agent)} · ${agent.agent.now}`} /> }
-        : { key: agent.id, node: <StepWords kind="agent" verb={isSidekick(agent) ? SIDEKICK_WORDS[agent.status === "running" ? 0 : 1] : KIND_WORDS.task[agent.status === "running" ? 0 : 1]} target={isSidekick(agent) || bare(agent.title) ? undefined : agent.title} plain /> }
+        ? { key: `${agent.id}:${agent.agent.now}`, node: <StepWords kind="agent" verb={`${isSidekick(agent) ? "Sidekick" : agentName(agent)} · ${agentNow(agent)}`} /> }
+        : { key: agent.id, node: <StepWords kind="agent" verb={isSidekick(agent) ? SIDEKICK_WORDS[agent.status === "running" ? 0 : 1] : KIND_WORDS.task[agent.status === "running" ? 0 : 1]} target={isSidekick(agent) ? undefined : agentSent(agent)} plain /> }
       : step
         ? { key: step.key, node: <StepWords kind={stepKind(step.tools[step.tools.length - 1])} verb={step.verb} target={step.target} plain={step.plainTarget} /> }
         : null;
@@ -1043,8 +1056,8 @@ function Live({ threadId, turn, marks, entries, rows, sent, asks, quiet, end, ex
         <b>Waiting for you</b>
       ) : (
         <>
-          {/* Whole seconds once a second: tenths ticking ten times a second were the busiest thing on screen. */}
-          <Tick text={secs} />
+          {/* The one time that counts seconds, on a stopwatch's wheels; it is gone while the turn waits on you and stands as words once it ends. */}
+          <Clock since={from} running />
           {hush && ` · ${hush}`}
           {etaFrom !== undefined && etaMs !== undefined && <EtaLeft eta={{ from: etaFrom, ms: etaMs }} lead=" · " />}
         </>
@@ -1063,7 +1076,7 @@ function Live({ threadId, turn, marks, entries, rows, sent, asks, quiet, end, ex
       <div className={className ? `lc-ll ${className}` : "lc-ll"} role="group" aria-label="The turn at work" data-alone>
         <div className="lc-ll-row">
           <span className="lc-ll-head" data-still>
-            <StateMark state={state} label={MARK_WORD[state]} />
+            <StateMark state={state} size={16} label={MARK_WORD[state]} />
             {!waiting && <span className="lc-ll-verb">{word === "Thinking" ? "Working" : word}</span>}
             {clock}
           </span>
@@ -1081,7 +1094,7 @@ function Live({ threadId, turn, marks, entries, rows, sent, asks, quiet, end, ex
       {!inTurn && open && opened}
       <div className="lc-ll-row">
         <button type="button" className="lc-ll-head l-focus" aria-expanded={list.length ? open : undefined} disabled={!list.length} aria-label={`${MARK_WORD[state]}. ${n ? `${plural(n, "step")} so far` : "Thinking"}${failed ? `, ${failed} didn't work` : ""}${list.length ? `. ${open ? "Hide them" : "Show them"}` : ""}`} onClick={() => setOpen(!open)}>
-          <StateMark state={state} />
+          <StateMark state={state} size={16} />
           {waiting && clock}
           <span className="lc-ll-now">{newest ? <Slide id={newest.key}>{newest.node}</Slide> : <span className="lc-ll-verb">{word}</span>}</span>
           {!waiting && clock}
@@ -1421,7 +1434,9 @@ export function trailSteps(tools: Tool[], cp?: Checkpoint, names?: FrameNamer): 
 
 /** A trail's rows in the order they came: its steps (as trailSteps groups them), with thinking and answered asks between them. */
 type TrailIn = { entries: Entry[]; rows: Row[]; sent: Tool[]; cp?: Checkpoint; who: string };
-function rowsOf(entries: Entry[], cp?: Checkpoint, names?: FrameNamer): { rows: Row[]; sent: Tool[] } {
+function rowsOf(all: Entry[], cp?: Checkpoint, names?: FrameNamer): { rows: Row[]; sent: Tool[] } {
+  // A team's lead has a row of its own to hang its agents on, but it is the session itself: neither a step nor an agent it sent.
+  const entries = all.filter((e) => e.kind !== "tool" || !isLeadRow(e.it));
   // Agents this part sent off (Claude Code's Agent tool): they fan out under the trail, each with what it does (Crew.tsx), not as steps.
   const sent = entries.flatMap((e) => (e.kind === "tool" && e.it.toolKind === "task" && isStep(e.it) ? [e.it] : []));
   const rows: Row[] = [];
@@ -1528,7 +1543,7 @@ function StepList({ rows, asks, cp, live, kept, onReview }: { rows: Row[]; asks:
   46s"), so a part's line leads with its steps. A turn with no step has the line too, for its time and cost, with nothing
   to open.
 */
-function Summary({ threadId, part, rows, sent, asks, cp, lead, cost, onReview }: TrailIn & { threadId: string; part: string; asks: Map<string, Ask>; /** "Worked for 11.4s", "Stopped after 4.2s". */ lead?: string; /** What the turn cost, at the line's end. */ cost?: number; onReview?: (checkpointId: string, path?: string) => void }) {
+function Summary({ threadId, part, rows, sent, asks, cp, lead, cost, onReview }: TrailIn & { threadId: string; part: string; asks: Map<string, Ask>; /** "Worked for 11s", "Stopped after 4s". */ lead?: string; /** What the turn cost, at the line's end. */ cost?: number; onReview?: (checkpointId: string, path?: string) => void }) {
   // As the turn's live line had it: open, its steps stay open as the turn ends, and only the head's words change.
   const kept = keptSteps(threadId, part);
   const [open, setOpen] = useOpen(kept);
@@ -1654,7 +1669,8 @@ function StepRow({ s, said, cp, open, onToggle, onReview, fresh }: { s: TrailSte
         <span className="lc-grow" />
         {/* How it went, at the line's end (board Light): "14 pass · 2.1s". */}
         {result && <span className="lc-wk-r">{result}</span>}
-        {s.state === "running" ? <Tick className="lc-wk-time l-num" text={() => ((Date.now() - at) / 1000 >= 2 ? ticked((Date.now() - at) / 1000) : "")} /> : <span className="lc-wk-time l-num">{s.seconds >= 1 ? duration(s.seconds) : ""}</span>}
+        {/* Still at work it says whole minutes, once it is a long one: only the live line's own clock counts seconds. */}
+        {s.state === "running" ? <Tick className="lc-wk-time l-num" text={() => byMinute((Date.now() - at) / 1000)} /> : <span className="lc-wk-time l-num">{s.seconds >= 1 ? duration(s.seconds) : ""}</span>}
       </button>
       <Unfold open={has && open}>
         <div className="lc-tstep-more">
@@ -1716,37 +1732,6 @@ function AskRow({ it, fresh }: { it: Ask; fresh: boolean }) {
         <span className="lc-grow" />
       </button>
     </li>
-  );
-}
-
-/**
-  What one agent handed to another, as the engine said it (UserShown.reports, never read from a message's words): a row
-  each, "<from> reported to <to>" or "handed over to", its first sentence, how many lines, and ›; it opens in place.
-*/
-function Reports({ reports }: { reports: Report[] }) {
-  return (
-    <div className="lc-hand-list">
-      {reports.map((r, i) => (
-        <HandOver key={i} r={r} />
-      ))}
-    </div>
-  );
-}
-function HandOver({ r }: { r: Report }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="lc-hand" data-open={open || undefined}>
-      <button type="button" className="lc-hand-h l-focus" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <I.notes size={14} />
-        <b>{reportHead(r)}</b>
-        <span className="lc-hand-t">{firstSentence(r.text)}</span>
-        <span className="lc-hand-n l-num">{plural(lineCount(r), "line")}</span>
-        <I.chevR size={12} className="lc-sum-chev" />
-      </button>
-      <Unfold open={open}>
-        <StreamedMarkdown className="lc-md lc-hand-body" text={r.text} streaming={false} animate={false} />
-      </Unfold>
-    </div>
   );
 }
 
@@ -3115,7 +3100,7 @@ function Picture({ path, all, onPath, onClose }: { path: string; all: string[]; 
   );
 }
 
-/** "Asked Opus 5.5 to plan this, a change across sync/ and editor/": Sonnet escalating, with Opus's plan inside. How it stands is the state mark, bare. */
+/** "Asked Opus 5.5 to plan this, a change across sync/ and editor/": Sonnet escalating, with Opus's plan inside. Opus is an agent, so its logo stands there while it plans and the words say so; how it ended is the state mark, bare. */
 function Escalation({ it, providers }: { it: Tool; providers: ProviderInfo[] }) {
   const [open, setOpen] = useState(false);
   const what = it.title.replace(/^Opus:?\s*/, "");
@@ -3125,7 +3110,7 @@ function Escalation({ it, providers }: { it: Tool; providers: ProviderInfo[] }) 
   return (
     <div className="lc-esc" data-open={open || undefined}>
       <button type="button" className="lc-esc-h l-focus" aria-expanded={open} onClick={() => setOpen(!open)} disabled={!it.output}>
-        <StateMark state={state} brand={markOf(`claude:${opusModel?.id ?? "opus"}`)} label={MARK_WORD[state]} />
+        {state === "working" ? <ModelMark kind={markOf(`claude:${opusModel?.id ?? "opus"}`)} size={14} /> : <StateMark state={state} label={MARK_WORD[state]} />}
         <span>
           {it.status === "running" ? `Asking ${opus} to plan this` : `Asked ${opus} to plan this`}
           {what && <span className="lc-quiet">, {what.charAt(0).toLowerCase() + what.slice(1)}</span>}
@@ -3218,8 +3203,8 @@ function TurnFoot({ cp, all, review, providers, onReview, reviewing }: { cp?: Ch
           ))}
         {review && (
           <button type="button" className="lc-foot-chip l-focus" data-tone={review.status === "passed" ? "ok" : blocked ? "danger" : undefined} aria-expanded={has ? open : undefined} disabled={!has} onClick={() => setOpen(!open)}>
-            {/* Reading, the Reviewer is a thing at work: the mark in its model's colour. Its verdict is a fact, in words. */}
-            {review.status === "running" ? <StateMark state="working" size={12} brand={markOf(review.reviewer)} label="Reading the changes" /> : <I.shield size={12} />}
+            {/* Reading, the Reviewer is an agent at work, so its model's logo stands there and the words say what it does: only a session's mark moves. */}
+            {review.status === "running" ? <ModelMark kind={markOf(review.reviewer)} size={12} /> : <I.shield size={12} />}
             Reviewer
             <span className="lc-quiet">{modelLabel(review.reviewer, providers)}</span>
             <b>{verdict}</b>

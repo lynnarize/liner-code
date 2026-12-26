@@ -478,7 +478,6 @@
    "ui/src/app/design/store.ts\ndefault",
    "ui/src/app/design/store.ts\ndesktop",
    "ui/src/app/design/store.ts\nf{0}",
-   "ui/src/app/design/store.ts\nlead",
    "ui/src/app/design/store.ts\nnight",
    "ui/src/app/design/store.ts\nscreens",
    "ui/src/app/design/store.ts\nsidekick",
@@ -1276,6 +1275,8 @@
   ]
  },
  "settled": {
+  "ui/src/app/chat-cards.ts: /(^|[^\\w@./-])@coordinator(?![\\w/-]|\\.\\w)/gi": "It looks for the lead's name among the agents in what one of them wrote, which every translation keeps as it is.",
+  "ui/src/app/chat-cards.ts: /\\bworktrees?\\b|\\bbranch(?:es)?\\b|\\bswarm\\//i": "It looks for where the work was done in an agent's own words for its job, and Indonesian has git's words for those too.",
   "ui/src/app/bots/apps/tool-title.ts: i": "It looks at a tool's name as the engine gives it, which is English whatever the window speaks.",
   "ui/src/app/bots/apps/tool-title.ts: /^(.+) with (.+)\\?$/": "It looks at a line as the engine writes it, which the dictionary leaves alone: this is where it is said.",
   "ui/src/app/bots/apps/tool-title.ts: task list": "A key of the table of what an app's tools are for: the engine names a tool in English, and the word said for it stands beside the key.",
@@ -1429,7 +1430,7 @@
   "ui/src/app/design/Canvas.tsx: Frame": "The name a new frame or a sample is given, which it then has everywhere: the agent is told it as it stands on the canvas.",
   "ui/src/app/Crew.tsx: Agent": "The agent's own name goes in the message; Liner's word stands there only for one that has none.",
   "ui/src/app/Crew.tsx: Sidekick": "The agent's own name goes in the message; Liner's word stands there only for one that has none.",
-  "ui/src/app/Crew.tsx: name} agent you sent${": "The agent's own name goes in the message; Liner's word stands there only for one that has none.",
+  "ui/src/app/Crew.tsx: whoIs(it, providers)} agent you sent${": "The agent's own name goes in the message; Liner's word stands there only for one that has none.",
   "ui/src/app/Timeline.tsx: chosenList.includes(o.label)": "The pick that stands for your own words: one constant, set and looked for by itself, never sent.",
   "ui/src/app/Timeline.tsx: o.label === OTHER": "The pick that stands for your own words: one constant, set and looked for by itself, never sent.",
   "ui/src/app/json-words.ts: {0} (line {1}, column {2})": "It is only said, beside the field: what is sent is the add-on's id.",

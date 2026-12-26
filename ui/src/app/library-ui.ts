@@ -3,6 +3,7 @@
   (engine/test/library-ui.test.ts): which things a tab, a project and the search leave, the words for an empty pick and for
   when a thing was made, its state word, and the actions its header offers.
 */
+import { stillGoes } from "../../../contracts/src/index.ts";
 import type { LibraryContent, LibraryItem, LibraryKind } from "../../../contracts/src/library.ts";
 import { locale } from "./lang.ts";
 import { whenText } from "./when.ts";
@@ -103,10 +104,10 @@ export const CHANGE_GRACE = 8000;
 export type Change = { threadId: string; at: number };
 /** Where a change sent from here has got to: "changing" while its session works, "needs" while that session waits for your answer or has stopped on a problem, null once it's done. */
 export type ChangeAt = "changing" | "needs" | null;
-export function changeAt(c: Change | undefined, session: { status: string; held?: string; agentsAtWork?: number } | undefined, now = Date.now()): ChangeAt {
+export function changeAt(c: Change | undefined, session: { status: string; held?: string; agentsAtWork?: number; teamGoes?: boolean } | undefined, now = Date.now()): ChangeAt {
   if (!c) return null;
   if (session?.status === "waiting") return session.held === "review" ? null : "needs";
-  if (session && (session.status === "running" || (session.agentsAtWork ?? 0) > 0)) return "changing";
+  if (session && (session.status === "running" || stillGoes(session))) return "changing";
   if (now - c.at < CHANGE_GRACE) return "changing";
   return session && (session.status === "error" || session.status === "limited") ? "needs" : null;
 }

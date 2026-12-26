@@ -328,7 +328,7 @@ export const TOOLS: ToolDef[] = [
     // Short on purpose (agy drops a tool over about a kilobyte): the coordinator's and members' notes in swarm.ts say how
     // to add, audit, fork and plan, so the fields here only name themselves.
     description:
-      "Runs your Teamwork or Swarm team, as your notes say: add, plan, status, models, model (swap one's), title, kill, skip. land is refused: only the person merges.",
+      "Runs your Teamwork or Swarm team, as your notes say. land puts all finished work in the session's folder, uncommitted, but names in skip. job: 2-6 words, what it does.",
     inputSchema: {
       type: "object",
       properties: {
@@ -338,6 +338,7 @@ export const TOOLS: ToolDef[] = [
         can_delegate: { type: "boolean" },
         audit: { type: "boolean" },
         of: { type: "string" },
+        skip: { type: "array", items: { type: "string" } },
         n: { type: "number" },
         tasks: { type: "array", items: { type: "string" } },
         fork: { type: "string" },
@@ -346,6 +347,7 @@ export const TOOLS: ToolDef[] = [
         mode: { type: "string", enum: ["read", "write"] },
         channels: { type: "array", items: { type: "string" } },
         brief: { type: "string" },
+        job: { type: "string" },
         reason: { type: "string" },
         title: { type: "string" },
         plan: { type: "object" },

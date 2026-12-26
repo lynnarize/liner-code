@@ -123,6 +123,9 @@
   "voice": "gaya huruf",
   "voices": "gaya huruf"
  },
+ "@ui/src/app/design/store.ts": {
+  "lead": "pemimpin"
+ },
  "@ui/src/app/settings/LinerMcp.tsx": {
   "Down": "Terputus"
  },

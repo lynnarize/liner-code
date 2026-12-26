@@ -34,8 +34,10 @@ test("No menu row, ask button, session card or plain tip in the app names a key"
 test("The panel's button keeps its key in its tip", () => {
   const sw = read("Switcher.tsx");
   assert.match(sw, /title=\{tip\("Show the panel", "panel"\)\}/, "the panel's button lost its key");
-  // Session details and the terminal are rows of the ··· menu since the redesign (2026-12-22), and a menu row names no key.
-  assert.doesNotMatch(read("SessionTop.tsx"), /keys\(|<kbd|<Kbd/, "a row of the session's menu names a key");
+  // The ··· menu names the two keys the approved drawing has in it (2026-12-26), Split right's and Rename's, and no other. The session's list
+  // shows a row's key only while the row is pointed at or reached.
+  assert.deepEqual([...read("SessionTop.tsx").matchAll(/<Row title="([^"]+)"[^\n]* end=\{?(?:keys\(|"F2")/g)].map((m) => m[1]), ["Split right", "Rename"], "another row of the session's menu names a key");
+  assert.match(read("session-page.css"), /\n\.lc-on-k \{\s*display: none;/, "the session's list shows every key at once");
   // One button shows and hides the list since the rail (2026-12-22), wherever it stands, and names its key both ways.
   assert.match(read("Sidebar.tsx"), /title=\{`\$\{p\.shown \? "Hide" : "Show"\} the sidebar \(\$\{os\.keys\(shortcutOf\("sidebar"\)/, "Show the sidebar lost its key");
   // Shown, on with nothing picked, and off each say so, and each names the key.

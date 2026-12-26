@@ -121,9 +121,12 @@ export const sameWords = (a: string, b: string) => {
 
 /**
   Where a tip goes: under its button while there is room, else over it; centred on it across and kept inside the window.
-  `vw` and `vh` are the window's size, `edge` the room kept from its edges.
+  `vw` and `vh` are the window's size, `edge` the room kept from its edges. `beside`: one of a column of buttons (the session's small
+  rail), whose tip would lie over the next one: it goes to its left, level with it, while there is room.
 */
-export function tipPlace(button: Rect, tip: { width: number; height: number }, vw: number, vh: number, gap = 6, edge = 8): { left: number; top: number; side: "top" | "bottom" } {
+export function tipPlace(button: Rect, tip: { width: number; height: number }, vw: number, vh: number, gap = 6, edge = 8, beside = false): { left: number; top: number; side: "top" | "bottom" | "left" } {
+  const left0 = button.left - gap - tip.width;
+  if (beside && left0 >= edge) return { left: Math.round(left0), top: Math.round(Math.max(edge, Math.min(vh - edge - tip.height, button.top + button.height / 2 - tip.height / 2))), side: "left" };
   const below = button.top + button.height + gap;
   const side = below + tip.height <= vh - edge || button.top - gap - tip.height < edge ? "bottom" : "top";
   const top = side === "bottom" ? below : button.top - gap - tip.height;

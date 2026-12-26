@@ -288,7 +288,7 @@ test("Every row action in Security has the one wash look, never filled on one ro
 test("A problem's status is the app's one tag on its row, as the Inbox's rows carry theirs, and the severity tag is the app's one tag at 18, 11/500 on the tag corner", () => {
   // Since the lit sheets (2026-12-12) a row's states are the Inbox's tags (ui.tsx Tag), a fix ready in the warn tone, with no word look of their own.
   assert.equal(blocks(sheet("app/security/findings.css"), ".lf-chip").length, 0, "a problem's status still has a look of its own");
-  assert.match(src("app/security/Findings.tsx"), /<Tag key="s" tone="warn"><StateMark state="needs" size=\{12\} still \/>Fix ready<\/Tag>/);
+  assert.match(src("app/security/Findings.tsx"), /<Tag key="s" tone="warn"><StateMark state="needs" size=\{12\} \/>Fix ready<\/Tag>/);
   const sev = one(sheet("app/security/security.css"), ".ls-sev");
   assert.equal(value(sev, "height"), "18px");
   assert.equal(value(sev, "font-size"), "var(--lc-t-tag)");

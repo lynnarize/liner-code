@@ -516,7 +516,8 @@ function dispatchLaunchTarget(target: LaunchTarget) {
     pendingTarget = target;
     return;
   }
-  if (target.kind === "thread") return send(`open:${target.id}`);
+  // Said as a link, not as open:, so the page stays where it is when it has no such session.
+  if (target.kind === "thread") return send(`link:${target.id}`);
   const ask = launchQuestion(target);
   if (!ask) return send(`open-path:${target.path}`);
   void dialog.showMessageBox(win, { type: "question", message: ask.message, detail: ask.detail, buttons: ["Add Project", "Cancel"], defaultId: 1, cancelId: 1 }).then(({ response }) => {

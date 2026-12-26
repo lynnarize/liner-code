@@ -119,16 +119,6 @@ test("The rail's dot counts what Inbox's Needs you tab counts, wherever the list
   assert.match(code("Sidebar.tsx"), /const threads = useMemo\(\(\) => everyThread\.filter\(\(t\) => !t\.security && !t\.bot\), \[everyThread\]\);/);
 });
 
-test("The details card's Escape skips an input method's and closes the card first, open at mount or not", () => {
-  const session = code("Session.tsx");
-  const at = session.indexOf("const onKey = (e: KeyboardEvent) => {\n      if (e.key !== \"Escape\"");
-  assert.ok(at > 0, "the card's Escape is gone");
-  const block = session.slice(at, session.indexOf("}, [cardShown]);", at));
-  assert.match(block, /e\.key !== "Escape" \|\| e\.isComposing \|\|/, "an Escape that ends a composition closes the card");
-  assert.match(block, /window\.addEventListener\("keydown", onKey, true\);/, "the card hears Escape after the rest, in an order that depends on when it opened");
-  assert.match(block, /window\.removeEventListener\("keydown", onKey, true\);/, "the capture listener is left behind");
-});
-
 test("Open in Liner Design finds a design stored under its squashed title instead of making it again", () => {
   const store = code("design/store.ts");
   assert.match(store, /const keptTitle = \(t: string\) => t\.replace\(\/\\s\+\/g, " "\)\.trim\(\)\.slice\(0, 120\);/);

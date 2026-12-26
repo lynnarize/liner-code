@@ -425,7 +425,7 @@ test("The helper shows its tool's logo in its maker's colours everywhere, never 
   assert.match(rows.Own, /class="lc-sb-who" role="img" aria-label="Pilot is on it"/);
   assert.match(rows.Own, /class="lc-face"/);
   assert.doesNotMatch(rows["Helper&#x27;s"], /lc-sb-who|lc-face|Pilot/);
-  assert.match(rows["Helper&#x27;s"], /class="lc-sb-run" role="img" aria-label="Working"/);
+  assert.match(rows["Helper&#x27;s"], /class="lc-sign" data-s="working" role="img" aria-label="Working"[^>]*><span class="lc-mk" data-s="working"/);
   assert.match(rows["Helper&#x27;s"], /<span class="lc-sb-ln-by" role="img" aria-label="Claude"[^>]*><svg [^>]*data-brand="claude"[^>]*style="--lc-tint:#D97757"/, "its model's logo in the maker's colour");
 });
 

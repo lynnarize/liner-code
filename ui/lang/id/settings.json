@@ -29,6 +29,9 @@
  "@ui/src/app/Device.tsx": {
   "Starting it": "Menyalakan"
  },
+ "@ui/src/app/SessionTop.tsx": {
+  "Archive": "Arsipkan"
+ },
  "@ui/src/app/bots/BotPage.tsx": {
   "Work": "Pekerjaan"
  },

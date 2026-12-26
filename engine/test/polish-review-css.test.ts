@@ -185,13 +185,10 @@ test("Off-scale corners, rings, sizes and greys come back to the scale", () => {
   assert.equal(one(app, ".lc-ib:disabled", "opacity"), "0.45");
   assert.equal(one(app, ".lc-btn:disabled", "opacity"), "0.45");
   assert.equal(one(sheet("pane.css"), ".lc-pane-tool:disabled", "opacity"), "0.45");
-  assert.equal(one(app, ".lc-dr-fold", "color"), "var(--lc-icon-faint)", "the editors' ˅ is not a menu icon's grey");
   assert.equal(one(app, ".lc-sbox", "border-radius"), "var(--lc-r-field)");
   assert.equal(one(sheet("surfaces.css"), ".lc-files-tree .l-tree__row", "gap"), one(sheet("pane.css"), ".lc-pane-row", "gap"), "a Files row's parts sit closer than a panel row's");
   assert.equal(one(sheet("crew.css"), ".lc-cr-h", "font-size"), "13px");
   assert.equal(one(sheet("pane.css"), ".lc-pane-lab", "font-size"), "13px");
-  const crew = sheet("crew.css");
-  for (const sel of [".lc-ccard-rb", ".lc-ccard-more"]) assert.equal(one(crew, sel, "height"), one(crew, ".lc-ccard-r", "min-height"), `${sel} is shorter than the row it fills`);
   // Add one and the ask's Run it are one split: a pixel apart, a 26px arrow half with its chevron in the middle.
   const addons = sheet("addons-page.css");
   const surfaces = sheet("surfaces.css");

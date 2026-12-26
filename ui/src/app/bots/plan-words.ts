@@ -5,7 +5,7 @@
 */
 import type { Bot, BotAsk, BotPlan, BotTalk, BotTask, PlanRow, Thread } from "../../../../contracts/src/index.ts";
 import { stoppedAt, GROUP_HOPS_MAX, rowKey } from "../../../../contracts/src/bots.ts";
-import type { MarkState } from "../session-state.ts";
+import { waitsAnswer, type MarkState } from "../session-state.ts";
 import { joinNames } from "./groups.ts";
 import { botById, taskMark, taskWords } from "./words.ts";
 import { hhmm } from "../when.ts";
@@ -130,7 +130,7 @@ export function planRows(plan: BotPlan, o: { bots: readonly Bot[]; tasks: readon
     const helped = task.helper && row.who === "bot";
     const failed = task.state === "failed" || task.state === "gone" || (task.state === "stopped" && !task.stoppedBy);
     const acts: PlanRowView["acts"] = held || plan.ended && !failed ? [] : failed ? (row.who === "helper" || (bot && !bot.retired && !bot.lives) ? ["again"] : []) : !task.helper && ((task.state === "line" && !waits && bot?.paused) || limited) ? ["helper"] : askedModel ? ["model", "drop"] : task.state === "line" ? ["drop"] : [];
-    const asks = task.state === "working" && !held && (thread?.status === "waiting" || thread?.status === "error");
+    const asks = task.state === "working" && !held && (thread?.status === "waiting" || thread?.status === "error" || Boolean(thread && waitsAnswer(thread)));
     return { ...base, who: helped ? `A helper, for ${name}` : name, state: stateOf(task, thread, { bot, waits, held }), mark: markOf(task, thread, held), ...(task.state === "failed" || asks || askedModel ? { tone: "warn" as const } : {}), ...(thread ? { thread: thread.id } : {}), acts, task };
   });
 }

@@ -151,8 +151,8 @@ function RowChips({ f, common }: { f: SecurityFinding; common?: FindingSource })
   const chips: ReactNode[] = [];
   if (f.state === "fixed") chips.push(<Tag key="s">Fixed {when(fixedAt(f))}</Tag>);
   else if (f.state === "dismissed") chips.push(<Tag key="s">{f.dismissed ? DISMISS_LABEL[f.dismissed.reason] : "Not a problem"}</Tag>);
-  else if (f.fix?.state === "ready") chips.push(<Tag key="s" tone="warn"><StateMark state="needs" size={12} still />Fix ready</Tag>);
-  else if (f.fix?.state === "working") chips.push(<Tag key="s"><StateMark state="working" size={12} still />Fixing</Tag>);
+  else if (f.fix?.state === "ready") chips.push(<Tag key="s" tone="warn"><StateMark state="needs" size={12} />Fix ready</Tag>);
+  else if (f.fix?.state === "working") chips.push(<Tag key="s"><StateMark state="working" size={12} />Fixing</Tag>);
   if (f.look.state === "confirmed") chips.push(<Tag key="l" tone="ok"><I.check size={12} />Double-checked</Tag>);
   else if (f.look.state === "unconfirmed") chips.push(<Tag key="l">Not sure</Tag>);
   if (common && f.source !== common) chips.push(<Tag key="f" tone="muted">{SOURCE_SHORT[f.source]}</Tag>);
@@ -516,7 +516,7 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
                 <Chip
                   className="lf-fixing"
                   on={tab === "fixing"}
-                  icon={<StateMark state={(list ?? []).some((f) => fixingNow(f) && f.fix?.state === "ready") ? "needs" : "working"} size={12} still />}
+                  icon={<StateMark state={(list ?? []).some((f) => fixingNow(f) && f.fix?.state === "ready") ? "needs" : "working"} size={12} />}
                   count={tabCounts.fixing}
                   aria-pressed={tab === "fixing"}
                   title={tab === "fixing" ? "Only the ones being fixed: show every open problem" : "Show only the open problems being fixed"}

@@ -115,8 +115,8 @@ test("In this session is left out with nothing, and lists agents, a pull request
   const done = startPage(input({ now: { agents: true, pr: false, canvas: false, device: false }, thread: {}, worked: 3 })).session[0];
   assert.deepEqual([done.note, done.fusion, done.end, done.name], [undefined, false, { kind: "agents", n: 3, working: false }, "Agents, Subagents, 3 worked"]);
   const swarm = startPage(input({ now: { agents: true, pr: false, canvas: false, device: false }, thread: { sidekick: "x", swarm: { enabled: true, mode: "swarm" } as never } })).session[0];
-  assert.deepEqual([swarm.name, swarm.fusion], ["Agents, Swarm", false]);
-  assert.equal(startPage(input({ now: { agents: true, pr: false, canvas: false, device: false }, thread: { swarm: { enabled: true } as never } })).session[0].name, "Agents, Teamwork");
+  assert.deepEqual([swarm.name, swarm.fusion], ["Swarm", false]);
+  assert.equal(startPage(input({ now: { agents: true, pr: false, canvas: false, device: false }, thread: { swarm: { enabled: true } as never } })).session[0].name, "Teamwork");
   // Pull request: its number, its state in its colour.
   const pr = startPage(input({ now: { agents: false, pr: true, canvas: false, device: false }, thread: { pr: { number: 412, url: "u", state: "OPEN", checks: { state: "passed" } } } })).session[0];
   assert.deepEqual([pr.title, pr.note, pr.end], ["Pull request", "#412", { kind: "pr", word: "Checks pass", tone: "ok" }]);
@@ -172,11 +172,15 @@ test("The start page's rules have no shadow, blur, animation or transition, and 
   assert.match(css, /\n\.lc-start-g \+ \.lc-start-g \{\s*margin-top: 12px;/);
 });
 
-test("The start page asks the engine nothing the details card and + don't already ask", () => {
+test("The start page counts the agents at work in words alone: the moving mark is a session's", () => {
+  assert.doesNotMatch(read("PanelStart.tsx"), /StepMark|StateMark/);
+});
+
+test("The start page asks the engine nothing the session's list and + don't already ask", () => {
   const start = read("PanelStart.tsx");
   const asks = [...start.matchAll(/rpc\("([\w.]+)"/g)].map((m) => m[1]);
   assert.deepEqual(asks, ["ports.list"], "the start page asks something of its own");
-  assert.match(read("Env.tsx"), /rpc\("ports\.list", \{ threadId: thread\.id \}\)/, "the details card no longer asks ports.list");
+  assert.match(read("OnSession.tsx"), /rpc\("ports\.list", \{ threadId: thread\.id \}\)/, "the session's list no longer asks ports.list");
   // A running simulator comes from +'s own look.
   assert.match(start, /const device = useBooted\(\);/);
   assert.match(read("Switcher.tsx"), /export function useBooted\(\) \{[\s\S]*?rpc\("device\.list", \{\}\)/);

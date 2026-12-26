@@ -502,8 +502,9 @@ export function sayer(table: Record<string, string>, written = false): (text: st
     const start = text.indexOf(core);
     const [before, after] = [text.slice(0, start), text.slice(start + core.length)];
     // Several sentences or lines put together are said one by one, or as the one sentence that knows more of them: "{0} Install it, then press Check again." has a sentence in its gap.
+    // One can begin with an agent's name: "… not committed (1 file). @audit couldn't run npm test."
     // Of what others may have written only the lines are, in a field the engine writes in line by line.
-    const bits = written ? (field && core.includes("\n") ? core.split(/(\n+)/) : [core]) : core.split(/(\n+|(?<=[.?…]) (?=[\p{Lu}“"]))/u);
+    const bits = written ? (field && core.includes("\n") ? core.split(/(\n+)/) : [core]) : core.split(/(\n+|(?<=[.?…]) (?=[\p{Lu}“"@]))/u);
     // A line of a list is said without its mark.
     const line = (b: string) => (/^[-•] /.test(b) ? ((s) => s && { ...s, to: b.slice(0, 2) + s.to })(whole(b.slice(2), 0, field)) : whole(b, 0, field));
     const one = whole(core, 0, field);

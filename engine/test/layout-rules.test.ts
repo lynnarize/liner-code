@@ -133,10 +133,12 @@ test("Commit's bar keeps its controls on the composer's row, shorter inside the 
   assert.equal(value(feet[0], "height"), "calc(70px - 2 * var(--lc-card-top, 0px))", "the foot's height does not give back the card's top and bottom margins");
 });
 
-test("The Agents surface starts its text 16px in, like the other text-led surfaces", () => {
-  const panels = blocks(sheet("crew.css"), ".lc-agents-panel.lc-cr");
-  assert.equal(panels.length, 1);
-  assert.equal(value(panels[0], "padding"), "2px 16px 16px", "Agents keeps its own 14px side inset");
+test("Every view of the Agents surface starts its text on one line, 18px in: the body 10 and each row 8, so a row's wash has room round its words", () => {
+  // It was 16 with rows let out by 8 until the team views of 2026-12-26.
+  const css = sheet("team-list.css");
+  assert.equal(value(blocks(css, ".lc-squad-body")[0], "padding"), "14px 10px 16px");
+  assert.equal(value(blocks(css, ".lc-squad-job[data-big]")[0], "padding"), "6px 8px");
+  for (const sel of [".lc-squad-goal", ".lc-squad-gh", ".lc-squad-file", ".lc-squad-step"]) assert.match(value(blocks(css, sel)[0], "padding") ?? "", /^0 8px/, `${sel} starts somewhere else`);
 });
 
 test("The more-files line in Changes' files menu is the menus' grey foot line, and the full canvas's column keeps its own", () => {
@@ -165,13 +167,12 @@ test("Over the whole paper, and in a session too narrow for both, the panel lies
   const over = (b: string) => value(b, "grid-column") === "1 / -1" && value(b, "margin-top") === "var(--lc-head)" && value(b, "z-index") === "2";
   assert.ok(blocks(css, ".lc-session[data-wide] .lc-body > .lc-panel").some(over), "in the full canvas the panel doesn't lie under the header");
   assert.ok(blocks(css, ".lc-session[data-wide] .lc-body > .lc-thread").some((b) => value(b, "grid-area") === "1 / 1"), "the thread loses its cell, and its header drops under the panel");
-  // The details card (.lc-pin) stays: it is a pop-up under its toggle in the top row, over the panel too (board 4 topic 1).
-  assert.ok(blocks(css, ".lc-session[data-wide] .lc-thread > :not(.lc-top):not(.lc-pin)").some((b) => value(b, "visibility") === "hidden"), "the rest of the thread stays in sight under the panel");
+  assert.ok(blocks(css, ".lc-session[data-wide] .lc-thread > :not(.lc-top)").some((b) => value(b, "visibility") === "hidden"), "the rest of the thread stays in sight under the panel");
   assert.equal(blocks(css, ".lc-session[data-wide] .lc-thread").filter((b) => value(b, "opacity") === "0").length, 0, "the whole thread, its header too, still goes see-through in the full canvas");
   const narrow = [...css.matchAll(/@container lc-session \(max-width: 786px\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join("\n");
   assert.ok(blocks(narrow, ".lc-session[data-panel]:not([data-wide]) .lc-body > .lc-panel:not([data-leaving])").some(over), "a narrow session's panel doesn't lie under the header");
   assert.ok(blocks(narrow, ".lc-session[data-panel] .lc-body > .lc-thread").some((b) => value(b, "grid-area") === "1 / 1"), "a narrow session's thread loses its cell");
-  assert.ok(blocks(narrow, ".lc-session[data-panel] .lc-thread > :not(.lc-top):not(.lc-pin)").some((b) => value(b, "visibility") === "hidden"), "a narrow session's thread stays in sight under the panel");
+  assert.ok(blocks(narrow, ".lc-session[data-panel] .lc-thread > :not(.lc-top)").some((b) => value(b, "visibility") === "hidden"), "a narrow session's thread stays in sight under the panel");
   // The panel never has a row of its own as the paper's header, so nothing puts one under the Mac's lights.
   assert.ok(!css.includes(".lc-panel-top {\n  --lc-up"), "a rule still puts the panel's own row under the traffic lights");
   assert.ok(!sheet("dock.css").includes(".lc-stabs-lead"), "the sidebar's button still has a place in a panel row");
@@ -518,7 +519,8 @@ test("Code's and the shell's buttons, marks and code take the app's sizes, one l
   // A model's or tool's mark is bare: a setting's mark place and a line's small mark place have no plate.
   for (const sel of [".lc-st-mark", ".lc-tile"]) assert.ok(blocks(app, sel).every((b) => !value(b, "background") && !value(b, "box-shadow")), `${sel} draws a tile round its mark`);
   const crew = sheet("crew.css");
-  assert.ok(blocks(crew, ".lc-cr-tile").every((b) => !value(b, "background")), "an agent's mark in the Agents surface sits on a plate");
+  assert.equal(blocks(crew, ".lc-cr-tile").length, 0);
+  assert.equal(value(blocks(sheet("team-list.css"), ".lc-squad-sign")[0], "background"), undefined, "an agent's mark in the Agents surface sits on a plate");
   // A word on a pill has no dot of its own: a state is the state mark.
   assert.equal(blocks(app, ".lc-badge[data-dot]::before").length, 0, "Badge draws its own dot again");
   // Code is 12 on a 20px line in a file view, as in Changes and Compare (line and dot, board Main).
@@ -544,7 +546,7 @@ test("Every action in an actions menu carries an icon, so no menu has some rows 
   };
   const menus: { file: string; from: string; to: string; actions: string[] }[] = [
     // The session row's ··· and right-click menu (SessionMenu, board RowMenu): the snooze times and the groups are choices in the menus two of its rows open to the side; the rest act.
-    { file: "Sidebar.tsx", from: "function SessionMenu(", to: "\n}\n", actions: ['"Open beside"', '"Unpin"', 'unreadRow(t).title', '"Settle"', '"Snooze until"', '"Group"', '"Wake it now"', '"New group"', '"Take it out of its group"', '"Rename"', '"Export as Markdown"', '"Stop it"', '"Archive"', '"Bring it back"'] },
+    { file: "Sidebar.tsx", from: "function SessionMenu(", to: "\n}\n", actions: ['"Split right"', '"Split down"', '"Edit icon"', '"Unpin"', 'unreadRow(t).title', '"Settle"', '"Snooze until"', '"Group"', '"Wake it now"', '"New group"', '"Take it out of its group"', '"Rename"', '"Export as Markdown"', '"Stop it"', '"Archive"', '"Bring it back"'] },
     // Several rows picked: the groups are where they go, and taking them out is an action.
     { file: "Sidebar.tsx", from: 'label="Move them to a group"', to: "</Pop>", actions: ['"Out of their group"'] },
     // Liner Design's zoom menu, as the zoom buttons elsewhere draw it.
@@ -699,8 +701,8 @@ test("The session menu's rows go in the board's order, and its snooze times and 
   const side = readFileSync(new URL("../../ui/src/app/Sidebar.tsx", import.meta.url), "utf8");
   const menu = side.slice(side.indexOf("function SessionMenu("), side.indexOf("\n}\n", side.indexOf("function SessionMenu(")));
   assert.ok(menu.length > 100, "SessionMenu is gone");
-  // Board RowMenu: Pin, Mark unread, Settle, Snooze until, Group, Move to project; a rule; Open beside, Rename, Export as Markdown; a rule; Stop it, Archive. No note shows under any.
-  const order = ['"Pin"', "unreadRow(t).title", '"Settle"', '<SubMenu title="Snooze until"', '<SubMenu title="Group"', "<MoveToProject t={t}", "<Sep />", '"Open beside"', '"Rename"', '"Export as Markdown"', "<Sep />", '"Stop it"', '<Row title="Archive"'];
+  // Board RowMenu: Pin, Mark unread, Settle, Snooze until, Group, Move to project; a rule; Split right, Split down (Open beside until 2026-12-26), Rename, Edit icon, Export as Markdown; a rule; Stop it, Archive. No note shows under any.
+  const order = ['"Pin"', "unreadRow(t).title", '"Settle"', '<SubMenu title="Snooze until"', '<SubMenu title="Group"', "<MoveToProject t={t}", "<Sep />", '"Split right"', '"Split down"', '"Rename"', '<SubMenu title="Edit icon"', '"Export as Markdown"', "<Sep />", '"Stop it"', '<Row title="Archive"'];
   let at = -1;
   for (const o of order) {
     const i = menu.indexOf(o, o === "<Sep />" ? at + 1 : 0);

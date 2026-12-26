@@ -26,6 +26,7 @@ import { SideChat } from "./SideChat";
 import { surfaceOf, type Tab } from "./Surfaces";
 import { PaneFrame } from "./Pane";
 import { PanelTabs } from "./Switcher";
+import { agentsName } from "./team-list.ts";
 import { PanelStart } from "./PanelStart";
 import { entering } from "./look";
 import { early, lazyAgain } from "./early";
@@ -134,7 +135,8 @@ export function Panel({
     }
     if (t.startsWith("app:")) return addons.find((x) => x.id === t.slice(4))?.name ?? "An add-on";
     if (t.startsWith("preview:")) return asks.find((x) => x.id === t.slice(8))?.addon?.name ?? "A preview";
-    return surfaceOf(t)?.label ?? t;
+    // The agents go by the mode the session works in: Swarm, Teamwork, else Agents.
+    return t === "agents" ? agentsName(thread) : (surfaceOf(t)?.label ?? t);
   };
   // Only surfaces you've opened mount; once mounted they stay while the panel holds them.
   const shown = dock.panes[dock.at]?.tab;

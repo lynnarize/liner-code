@@ -221,11 +221,11 @@ html[data-action="ink"] {
   --lc-hair: var(--l-line);
   --lc-line2: var(--l-line-2);
   --lc-line: var(--lc-line2);
-  /* Links, a live step, a thing new to you: the board's blue, apart from the accent you pick. */
+  /* Links and a thing new to you: the board's blue, apart from the accent you pick. */
   --lc-blue: oklch(0.5 0.17 264);
   /* A merged pull request's purple: Liner has no token of its own for it (the state mark, .lc-mk). */
   --lc-merged: oklch(0.52 0.19 300);
-  /* What moves while something runs (the state mark's Working): a progress yellow, a gold on the light
+  /* A pull request's checks while they run (the state mark's Checks; a session at work is in the ink): a progress yellow, a gold on the light
      sheet so three small pixels still show. Yellow, not the amber of Needs you. */
   --lc-progress: oklch(0.7 0.16 82);
   /* No text lighter than this: the fourth grey is the third's, 4.55:1 on the sidebar's ground and 5:1 on the sheet; any
@@ -1891,13 +1891,7 @@ svg.lc-mark {
   color: inherit;
 }
 
-/* The session's title menu, and a list unfolded in its details card: menu rows (ui.tsx Row). */
-/* Rows on a 28 pitch, touching, as every menu's are. */
-.lc-envp {
-  display: grid;
-  gap: 0;
-}
-/* A field in the menu (a script's name and command, a new branch): on the rows' left edge. */
+/* A field in a menu (a new branch's name, a new group's): on the rows' left edge. */
 .lc-env-form {
   display: flex;
   flex-wrap: wrap;
@@ -1910,12 +1904,6 @@ svg.lc-mark {
   height: 30px;
   font-size: 13px;
 }
-/* The foot line under This Mac's list: the path, then why it is a worktree of its own. */
-.lc-envp-why {
-  display: block;
-  margin-top: 2px;
-}
-
 /* ---------- Sidebar ---------- */
 /* One place's list (Sidebar.tsx): New, its heading and its rows, 8 in from both edges, each setting its own space above it. */
 .lc-sb {
@@ -2149,8 +2137,8 @@ svg.lc-mark {
    icons.tsx StateMark (line and dot, 2026-11-27): a compact 3×3 box of square pixels, the one mark for how anything
    stands (a session, turn, agent, scan, design, add-on build, pull request). A state is which pixels are lit and in
    what colour (pixels 1 to 9, row by row); the box keeps its size in its place (--mk-box) with the pixels centred in it.
-   One shape per state (board 2, 2026-12-04), so colour is never the only difference: Working lights three of the nine
-   in the live blue, travelling round the outer eight in steps, the rest at rest: the one mark that moves. Needs you and
+   One shape per state (board 2, 2026-12-04), so colour is never the only difference: Working twinkles in the ink, its
+   pixels lighting up softly here and there (2026-12-26): the one mark that moves, for a session at work alone. Needs you and
    every warning (limit) light all nine in amber; Failed (problem) is an × in red, the corners and the middle; finished
    and not opened (fresh) is a cross in ink, news but no alarm; Stopped is the middle row in grey, halted and not news.
    Finished (done) is the box at rest: all nine in the third ink, faint, nothing moving (the owner's "unified 3x3 design",
@@ -2231,7 +2219,7 @@ svg.lc-mark {
 .lc-mk:is([data-s="needs"], [data-s="limit"]) {
   color: var(--l-warn);
 }
-/* Finished and not opened: a cross in the second ink, news but not an alarm; blue is Working's alone. */
+/* Finished and not opened: a cross in the second ink, news but not an alarm; blue is a link's. */
 .lc-mk[data-s="fresh"] {
   color: var(--l-ink-2);
 }
@@ -2253,23 +2241,11 @@ svg.lc-mark {
 .lc-mk[data-s="problem"] {
   color: var(--l-danger);
 }
-/* Working: three lit pixels travel round the box in the live blue, the rest of the box at rest under them; blue means
-   only this. No tint by model or agent, whatever the holder passes. */
+/* Working: the ink, since work is grey and only what asks you has a colour. No tint by model or agent, whatever the holder passes. */
 .lc-mk[data-s="working"] {
-  --mk-loop: 1.2s;
-  color: var(--lc-blue);
-}
-/* Working, held (StateMark `still`): the same blue box with its top row lit and nothing moving, where another mark of the
-   same session is the one that moves. A variant of its own, never the moving one put to sleep. */
-.lc-mk[data-s="held"] {
-  color: var(--lc-blue);
-}
-.lc-mk[data-s="held"] > i {
-  opacity: 0.22;
-  transform: none;
-}
-.lc-mk[data-s="held"] > i:nth-child(-n + 3) {
-  opacity: 1;
+  --mk-loop: 2.7s;
+  --mk-r: 0.8;
+  color: var(--l-ink);
 }
 /* A mark on a coloured chip (a Design frame's lead or sidekick tag, on the canvas and in the panel's mini view) takes the
    chip's own white, or a grey pixel would sit on the lead's colour. */
@@ -2282,39 +2258,39 @@ svg.lc-mark {
   transform: none;
   animation: lc-mk-light var(--mk-loop) linear infinite;
 }
+/* Each pixel lights and grows a touch, then falls back slowly, at its own moment; the nine moments are spread so no two
+   neighbours follow each other and nothing seems to go round. Opacity and transform alone, so the compositor plays it. */
 .lc-mk[data-s="working"] > i {
-  opacity: 0.22;
-  transform: none;
-  animation: lc-mk-run var(--mk-loop) step-end infinite;
+  opacity: 0.2;
+  transform: scale(var(--mk-r));
+  animation: lc-mk-twinkle var(--mk-loop) infinite;
 }
-/* Working: round the outer eight (1, 2, 3, 6, 9, 8, 7, 4), one place every 150ms; the middle stays at rest. */
 .lc-mk[data-s="working"] > i:nth-child(1) {
-  animation-delay: -1.2s;
+  animation-delay: -2.7s;
 }
 .lc-mk[data-s="working"] > i:nth-child(2) {
-  animation-delay: -1.05s;
+  animation-delay: -1.8s;
 }
 .lc-mk[data-s="working"] > i:nth-child(3) {
   animation-delay: -0.9s;
 }
-.lc-mk[data-s="working"] > i:nth-child(6) {
-  animation-delay: -0.75s;
-}
-.lc-mk[data-s="working"] > i:nth-child(9) {
-  animation-delay: -0.6s;
-}
-.lc-mk[data-s="working"] > i:nth-child(8) {
-  animation-delay: -0.45s;
-}
-.lc-mk[data-s="working"] > i:nth-child(7) {
-  animation-delay: -0.3s;
-}
 .lc-mk[data-s="working"] > i:nth-child(4) {
-  animation-delay: -0.15s;
+  animation-delay: -1.2s;
 }
 .lc-mk[data-s="working"] > i:nth-child(5) {
-  animation: none;
-  opacity: 0.22;
+  animation-delay: -0.3s;
+}
+.lc-mk[data-s="working"] > i:nth-child(6) {
+  animation-delay: -2.4s;
+}
+.lc-mk[data-s="working"] > i:nth-child(7) {
+  animation-delay: -2.1s;
+}
+.lc-mk[data-s="working"] > i:nth-child(8) {
+  animation-delay: -0.6s;
+}
+.lc-mk[data-s="working"] > i:nth-child(9) {
+  animation-delay: -1.5s;
 }
 /* Checks: from the top left corner to the bottom right, a diagonal at a time. */
 .lc-mk[data-s="checks"] > i:nth-child(1) {
@@ -2341,21 +2317,23 @@ svg.lc-mark {
     opacity: 0.16;
   }
 }
-/* A pixel lit, then a step dimmer for each of the next two places of the eight, then back at rest: three lit at once, the
-   light and its tail, moving a whole place at a time (the animation steps, it does not fade). */
-@keyframes lc-mk-run {
+/* Up in 0.6s, down in 1.2s, then at rest for 0.9s, a twentieth of a second at a time: on pixels this small that reads as smooth, and since
+   every delay is a whole number of those steps, all the marks on screen change in the same few frames and a fast display draws none between. */
+@keyframes lc-mk-twinkle {
   0% {
-    opacity: 1;
+    opacity: 0.2;
+    transform: scale(var(--mk-r));
+    animation-timing-function: steps(12);
   }
-  12.5% {
-    opacity: 0.72;
+  22.2222% {
+    opacity: 0.92;
+    transform: none;
+    animation-timing-function: steps(24);
   }
-  25% {
-    opacity: 0.48;
-  }
-  37.5%,
+  66.6667%,
   100% {
-    opacity: 0.22;
+    opacity: 0.2;
+    transform: scale(var(--mk-r));
   }
 }
 /* A step's other shapes (icons.tsx StepMark): a plain tick in the fourth ink, an empty ring a step fainter, a cross in the
@@ -2388,8 +2366,12 @@ svg.lc-mark {
   color: var(--l-ok);
 }
 /* Reduce motion cuts every animation and transition in the app to a moment (foundation.css, .l-scope *). The mark is how a person
-   reads state, so its pixels keep their own: one step more exact than that rule, and as firm. */
+   reads state, so its pixels keep their own: one step more exact than that rule, and as firm. At work they then change their
+   light alone: nothing changes size. */
 @media (prefers-reduced-motion: reduce) {
+  .lc-mk[data-s="working"] {
+    --mk-r: 1;
+  }
   .l-scope .lc-mk > i {
     animation-duration: var(--mk-loop, 0s) !important;
     animation-iteration-count: infinite !important;
@@ -2835,66 +2817,17 @@ svg.lc-mark {
   min-height: 0;
 }
 .lc-thread {
-  --lc-pin-w: 284px;
   container: lc-thread / inline-size;
 }
 /*
-  The session details card (line and dot, board Details): a pop-up under the top row's right end, 6px under the row and
-  10px in from the sheet's edge, in the column .lc-pin holds over the thread (Session.tsx). Since board 4 topic 2 (the
-  owner's choice, 2026-12-04) it floats as every pop-up does: the float fill and the one float shadow, the card corner;
-  since 2026-12-05 the chat steps left of it rather than run on under it (.lc-thread[data-card], below). Inside it is as
-  lean as a menu (the owner, 2026-11-27: leaner): 4px in, rows 30 high, words at 13 regular in ink with their notes in grey, icons 14 in the
-  muted grey drawn lighter. The column runs from under the top row to the thread's foot (over the terminal, when it is up,
-  it stops at the terminal), and keeps the message box's height clear at its end, so a tall card scrolls inside above it.
-*/
-.lc-pin {
-  position: absolute;
-  z-index: 4;
-  top: var(--lc-head);
-  /* At the thread's right end, or, in a thread narrower than the card, from its left end on over the panel beside it: the
-     card keeps its whole width rather than be squeezed into the chat's column (the person, 2026-12-12: "when not enough
-     room just overlap it"). 100cqi is the thread's width (.lc-thread is the container). */
-  right: min(0px, 100cqi - var(--lc-pin-w) - 20px);
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-  width: calc(var(--lc-pin-w) + 20px);
-  padding: 6px 10px calc(var(--lc-dock-h, 132px) + 12px);
-  /* Not a scroller itself: one would cut the card's corner and edge at the column's edge. The card inside scrolls (below). */
-  overflow: visible;
-  pointer-events: none;
-}
-.lc-pin:empty,
-.lc-pin[hidden] {
-  display: none;
-}
-/* While the card is up the thread is drawn over the panel beside it, so the card and its shadow lie over the panel where they
-   reach it rather than under it. Only the card reaches past the thread's cell; the rest of the thread stays in it. The card alone:
-   "On this session" stands beside the thread, not in it (session-page.css .lc-on), and a thread drawn over that took its presses. */
-.lc-session .lc-body > .lc-thread[data-room="card"]:is([data-card="on"], [data-card="open"]) {
-  z-index: 3;
-}
-/* While the panel moves with the card coming or going, the thread's right end does too: the card stands at the sheet's, where it is
-   with the panel away (Session.tsx says how far across that is), and only fades. */
-.lc-pin[data-at] {
-  right: auto;
-  left: calc(var(--lc-pin-at) - var(--lc-pin-w) - 20px);
-}
-/* With the terminal up, the column ends where the terminal starts (surfaces.css .lc-below's height). */
-.lc-thread[data-below="up"] > .lc-pin {
-  bottom: max(120px, round(down, min(var(--lc-below-h), calc(100% - 140px)), 1px));
-}
-/*
-  The chat steps left of the card (the owner, 2026-12-05: the card no longer hovers over the chat). While it is up the
-  thread says so (Session.tsx data-card, never a :has() on the thread), and the scroller and the message box's foot keep
-  free on their right the card's column and a gap: its 284, its 10 from the edge and 2 more, so the box ends 16 short of the
-  card and the text 20. Only as far as they must: a wide thread keeps its centred measure and moves it left just enough, a
-  narrower one gives up the measure next. The chat never goes under 420 (456 with its 18 a side): past that the room shrinks
-  and the card floats over the chat's right end as it did, wholly so in a thread under 456. The room is worked out whether
-  or not the card is up, so the chat can ease back from it as the card shuts.
+  The chat steps left of the session's list, wide or folded to its rail (session-page.css; the owner, 2026-12-05, of the card that
+  stood there: it doesn't hover over the chat). While either is up the thread says so (Session.tsx data-card, never a :has() on the
+  thread), and the scroller and the message box's foot keep its width, its 12 from the edge and 8 more free on their right (for the
+  rail its 12 alone). Only as far as they must: a wide page keeps its chat where it is, centred, and gives up
+  only what the wide list needs there, for the rail as well, so folding the list never moves the chat to the left; a narrow one gives
+  up the measure. The room is worked out whether or not the list is up, so the chat can ease back from it as it goes.
   The room comes and goes as a share of itself (--lc-room-k, 0 to 1) and as the width it is worked out from (--lc-room-w, the
-  card's or the list's), on the clock and the curve of the panel's column: so when both change at one press the chat's left edge
+  list's or the rail's), on the clock and the curve of the panel's column: so when both change at one press the chat's left edge
   stays where it is or goes one way, and its right edge follows the panel's. (It was a move of the whole chat beside the column's
   own, and the two together swung the chat past the sheet's edge and back.) Turned round halfway, both go back from where they are.
 */
@@ -2906,7 +2839,7 @@ svg.lc-mark {
 @property --lc-room-w {
   syntax: "<length>";
   inherits: false;
-  initial-value: 284px;
+  initial-value: 224px;
 }
 @property --lc-room-at {
   syntax: "<length>";
@@ -2923,7 +2856,7 @@ svg.lc-mark {
 .lc-thread > .lc-stage > .lc-scroll,
 .lc-thread > .lc-thread-foot {
   --lc-room-at: 100cqi;
-  --lc-card-room: max(0px, min(var(--lc-room-w) + 12px, var(--lc-measure) + 60px + 2 * (var(--lc-room-w) + 12px) - var(--lc-room-at), var(--lc-room-at) - 456px));
+  --lc-card-room: max(0px, min(var(--lc-room-w) + 12px, var(--lc-measure) + 60px + 472px - var(--lc-room-at), var(--lc-room-at) - 280px));
 }
 .lc-thread > .lc-stage > .lc-scroll {
   padding-right: calc(var(--lc-room-k) * var(--lc-card-room));
@@ -2935,7 +2868,7 @@ svg.lc-mark {
 .lc-thread:is([data-card="on"], [data-card="open"]) > .lc-thread-foot {
   --lc-room-k: 1;
 }
-/* A card that was up as the session opened ("on") moves nothing. */
+/* A list that was up as the session opened ("on") moves nothing. */
 .lc-thread:is([data-card="open"], [data-card="shut"]) > .lc-stage > .lc-scroll,
 .lc-thread:is([data-card="open"], [data-card="shut"]) > .lc-thread-foot {
   transition:
@@ -2951,433 +2884,9 @@ svg.lc-mark {
 .lc-session[data-left-wide] .lc-thread > .lc-thread-foot {
   transition: none;
 }
-/* The card is as tall as its rows up to the room the column leaves it, and scrolls inside past that: its own overflow clips
-   its rows at its corner (a small pop-up's 16, One card), and its shadow, ring included, is drawn outside it, which nothing
-   clips. Its rows light 4 in at the menu row's 12, so the first and last sit even inside that corner. */
-.lc-dcard {
-  --lc-stroke: var(--lc-menu-stroke);
-  display: grid;
-  flex: 0 1 auto;
-  align-content: start;
-  min-height: 0;
-  overflow: hidden auto;
-  overscroll-behavior: contain;
-  scrollbar-width: none;
-  grid-template-columns: minmax(0, 1fr);
-  padding: 5px;
-  border-radius: var(--lc-r-menu);
-  background: var(--lc-float);
-  box-shadow: var(--lc-float-shadow);
-  text-align: left;
-  pointer-events: auto;
-  transition: opacity 200ms var(--lc-ease-out);
-}
-/* Up as the session opened it is simply there; brought up here it fades in, and it goes as the chat glides back into its room. */
-@starting-style {
-  .lc-pin[data-in] > .lc-dcard {
-    opacity: 0;
-  }
-}
-.lc-pin[data-closing] > .lc-dcard {
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--lc-menu-out) var(--lc-ease-in);
-}
-.lc-dcard :is(.lc-dr-main, .lc-da-main, .lc-dc-ctx) {
-  border-radius: var(--lc-r-menu-row);
-}
-/* Its rows are a menu's in size, so what unfolds under one reads as more of the same. */
-.lc-dr {
-  position: relative;
-  display: flex;
-  align-items: center;
-  height: 32px;
-}
-.lc-dr-main {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-  height: 32px;
-  padding: 0 9px;
-  border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 400;
-  color: var(--l-ink);
-  white-space: nowrap;
-  text-align: left;
-}
-button.lc-dr-main {
-  cursor: pointer;
-}
-/* Every icon a row leads with at 16, in the muted grey, as a menu's (whatever size it was handed). */
-.lc-dr-main > svg {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  color: var(--lc-icon);
-}
-.lc-dr-main:disabled {
-  cursor: default;
-  opacity: 0.55;
-}
-/* A row's name ("This Mac", a script) gives way when it stands alone; beside its fact it stays whole and the fact gives way. */
-.lc-dr-t {
-  flex: 0 1 auto;
-  min-width: 24px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.lc-dr-t:has(+ em) {
-  flex-shrink: 0;
-}
-.lc-dr-t.lc-mono {
-  font-size: 13px;
-}
-/* A row's one fact, in grey at its right end, before its button and its chevron: every row of the card reads name, then fact. */
-.lc-dr em {
-  flex: 0 1 auto;
-  min-width: 0;
-  margin-left: auto;
-  overflow: hidden;
-  font-size: 13px;
-  font-style: normal;
-  font-weight: 400;
-  color: var(--l-ink-3);
-  text-overflow: ellipsis;
-}
-.lc-dr em.lc-mono {
-  font-size: 12px;
-}
-/* Who waits on you, the one fact that isn't grey. */
-.lc-dr em[data-tone="warn"] {
-  color: var(--l-warn-text);
-}
-/* What follows the fact (a state and its ›, the lines changed) sits right after it. */
-.lc-dr em + .lc-dr-v {
-  margin-left: 0;
-}
-/* A row with no chevron keeps the chevron's room, so its fact ends where the others' do. */
-.lc-dr-still {
-  width: 14px;
-}
-/* The chevron inside a row whose whole press unfolds its list: it turns up while the list is open. */
-.lc-dr-turn > svg {
-  transition: rotate var(--lc-fold) var(--lc-ease-settle);
-}
-.lc-dr-main[aria-expanded="true"] > .lc-dr-turn > svg {
-  rotate: 180deg;
-}
 /* An editor's own mark (editor-icons.tsx) in the icons' box. */
 .lc-edmark {
   flex: none;
-}
-.lc-dr-v {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-  font-size: 13px;
-  font-weight: 400;
-  color: var(--l-ink-3);
-}
-/* A › at a row's end in the faint grey, as a menu's. */
-.lc-dr-v > svg {
-  color: var(--lc-icon-faint);
-}
-.lc-dr-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--l-ok);
-}
-/* The small buttons at a row's end: show the folder, and the chevron that unfolds the row's own list under it. */
-.lc-dr-end {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--lc-r-tag);
-  background: none;
-  color: var(--lc-icon);
-  cursor: pointer;
-}
-/* The chevron that unfolds a row's own list is the faint grey of a menu's ›, and turns up while it is open; the folder button keeps the icon grey. */
-.lc-dr-fold {
-  color: var(--lc-icon-faint);
-}
-.lc-dr-fold > svg {
-  transition: rotate var(--lc-fold) var(--lc-ease-settle);
-}
-.lc-dr-fold[aria-expanded="true"] > svg {
-  rotate: 180deg;
-}
-.lc-dr-end:last-child {
-  margin-right: 4px;
-}
-/* A › after a row's button (Changes): narrowed so it ends where a chevron inside a row does. */
-.lc-dr-go {
-  width: 22px;
-  color: var(--lc-icon-faint);
-}
-.lc-dr[data-quiet] .lc-dr-main {
-  color: var(--l-ink-2);
-}
-@media (hover: hover) {
-  button.lc-dr-main:not(:disabled):hover,
-  .lc-dr-end:hover,
-  .lc-dr-main[data-open],
-  .lc-dr-end[data-open] {
-    background: var(--lc-menu-hl);
-    color: var(--l-ink);
-  }
-}
-.lc-dr-sep {
-  display: block;
-  height: 1px;
-  margin: 6px 8px;
-  background: var(--lc-hair);
-}
-/*
-  The card's agents (Env.tsx CardAgents): a row like the card's others ("Agents … 2 working ›"), then compact rows, 28 high, each a
-  12px state mark, the name in ink, its role in grey and, at work, what it is doing (the first to give way, then the role,
-  the name last); children 16 in per level on a 0.5px guide line under their parent's mark; at the right end a parent's
-  count and its fold. Nothing here moves but a working mark.
-*/
-.lc-da {
-  --lc-da-d: 0;
-  display: flex;
-  align-items: center;
-  height: 28px;
-  padding-left: calc(var(--lc-da-d) * 16px);
-  background: repeating-linear-gradient(90deg, var(--lc-hair) 0 0.5px, transparent 0.5px 16px) 15.75px 0 / calc(var(--lc-da-d) * 16px) 100% no-repeat;
-}
-.lc-da-main {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  height: 28px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
-  font: inherit;
-  font-size: 13px;
-  color: var(--l-ink);
-  white-space: nowrap;
-  text-align: left;
-  cursor: pointer;
-}
-.lc-da-main > .lc-mk,
-.lc-da-main > .lc-stepmark {
-  flex: none;
-}
-.lc-da-t {
-  flex: 0 1 auto;
-  min-width: 32px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.lc-da-role {
-  flex: 0 10 auto;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--l-ink-3);
-  text-overflow: ellipsis;
-}
-/* What it is doing takes only the room the name and role leave (a basis of 0), so it is the first to give way. */
-.lc-da-now {
-  flex: 1 1 0;
-  min-width: 0;
-  padding-left: 6px;
-  text-align: right;
-  overflow: hidden;
-  color: var(--l-ink-3);
-  text-overflow: ellipsis;
-}
-.lc-da-more {
-  padding-left: 34px;
-  color: var(--l-ink-3);
-}
-.lc-da-fold {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 3px;
-  height: 24px;
-  margin-right: 4px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: var(--lc-r-tag);
-  background: none;
-  font: inherit;
-  font-size: 12px;
-  color: var(--l-ink-3);
-  cursor: pointer;
-}
-.lc-da-fold[data-still] {
-  cursor: default;
-}
-.lc-da-fold > svg {
-  color: var(--lc-icon-faint);
-  transition: rotate 160ms var(--lc-ease-settle);
-}
-.lc-da-fold[aria-expanded="false"] > svg {
-  rotate: -90deg;
-}
-@media (hover: hover) {
-  .lc-da-main:hover,
-  button.lc-da-fold:hover {
-    background: var(--lc-menu-hl);
-  }
-}
-/* Context's ring: what is used of the window, as the message box's foot draws it. */
-/* In the icons' 16px column and their grey, its used part on a washed track. */
-.lc-dr-ring {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  margin: 1px;
-  border-radius: 50%;
-  background: conic-gradient(var(--lc-icon) var(--v, 0%), var(--l-wash-2) 0);
-  -webkit-mask-image: radial-gradient(circle, #0000 4.5px, #000 5px);
-  mask-image: radial-gradient(circle, #0000 4.5px, #000 5px);
-}
-/*
-  The card's Context (DetailsParts.tsx CardContext, the owner's drawing of 2026-11-27): one row whose fill covers its own
-  button, Compact and the chevron alike, so it reads as one row with two presses in it; the row's fill stays while it is
-  unfolded. Compact is a small soft button, 22 high at 12/500. The chevron turns up as the row unfolds. Unfolded, the row
-  keeps no fill of its own (the owner, 2026-12-06: no box round Context once it is open), only the pointer's.
-*/
-.lc-dc-ctx {
-  border-radius: var(--lc-r-row);
-}
-@media (hover: hover) {
-  .lc-dc-ctx:has(> .lc-dr-main:hover, > .lc-dc-chev:hover) {
-    background: var(--lc-menu-hl);
-  }
-  .lc-dc-ctx > button.lc-dr-main:not(:disabled):hover,
-  .lc-dc-ctx > .lc-dc-chev:hover {
-    background: none;
-  }
-}
-.lc-dc-compact {
-  flex: none;
-  height: 22px;
-  margin-left: 4px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--lc-r-tag);
-  background: var(--lc-menu-hl);
-  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--l-ink);
-  white-space: nowrap;
-  cursor: pointer;
-}
-.lc-dc-compact:disabled {
-  color: var(--l-ink-3);
-  cursor: default;
-}
-@media (hover: hover) {
-  .lc-dc-compact:not(:disabled):hover {
-    background: var(--l-wash-2);
-  }
-}
-.lc-dc-ctx > .lc-dc-chev {
-  color: var(--lc-icon-faint);
-}
-.lc-dc-chev > svg {
-  transition: rotate var(--lc-fold) var(--lc-ease-settle);
-}
-.lc-dc-ctxw[data-open] .lc-dc-chev > svg {
-  rotate: 180deg;
-}
-/* The bar under the row, the Context pop-up's own (session-page.css .lc-ctxpop-bar), inset to the row's words (its 9 in, the ring's 16 and the gap's 9);
-   a source you point at lights and the rest dim; the mark is where the tool compacts by itself. */
-.lc-dc-bar {
-  position: relative;
-  margin: 1px 9px 7px 34px;
-}
-.lc-dc-bar > .lc-ctxpop-bar {
-  margin: 0;
-}
-.lc-dc-bar > .lc-ctxpop-bar > i {
-  transition: opacity 200ms ease;
-}
-.lc-dc-bar > .lc-ctxpop-bar[data-hl] > :not([data-on]) {
-  opacity: 0.3;
-}
-.lc-dc-mark {
-  position: absolute;
-  top: -3px;
-  bottom: -3px;
-  width: 1.5px;
-  margin-left: -0.75px;
-  border-radius: 1px;
-  background: var(--l-ink-3);
-}
-/* Unfolded: a 26px row per source, the pop-up's small square in its colour, the name in the second ink and its count in grey; then the note. */
-.lc-dc-src {
-  display: flex;
-  flex-direction: column;
-}
-.lc-dc-k {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  height: 26px;
-  padding: 0 9px 0 34px;
-  font-size: var(--lc-t-meta);
-  color: var(--l-ink-2);
-  white-space: nowrap;
-}
-.lc-dc-kt {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.lc-dc-kn {
-  margin-left: auto;
-  padding-left: 8px;
-  color: var(--l-ink-3);
-}
-.lc-dc-note {
-  margin: 0;
-  padding: 4px 8px 8px 30px;
-  font-size: 12px;
-  line-height: 17px;
-  color: var(--l-ink-3);
-}
-/* Setup: the whole row is its fold's button; its ˅ turns up as it unfolds, as Context's does. */
-.lc-dc-setupw[data-open] .lc-dc-chev > svg {
-  rotate: 180deg;
-}
-/* A list unfolded in the card (Env.tsx DetailsCard): the menu's rows under the row that opened it, with a little air under them. */
-.lc-dfold > .lc-fold > div > * {
-  padding-bottom: 4px;
-}
-/* The pull request's state at its row's end, in its colour (surface-row.ts prEnd), as the panel's start page says it. */
-.lc-dr-v[data-tone="ok"] {
-  color: var(--l-ok-text);
-}
-.lc-dr-v[data-tone="bad"] {
-  color: var(--l-danger-text);
-}
-.lc-dr-v[data-tone="merged"] {
-  color: var(--lc-merged);
 }
 .lc-scroll {
   flex: 1;
@@ -4411,7 +3920,7 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
     0 0 0 1.5px var(--l-accent),
     0 0 0 4px var(--l-accent-soft);
 }
-/* An answered ask reads as the chat's folded rows (a hand-over, crew.css .lc-hand): 36 high at a 10px corner on the wash. */
+/* An answered ask reads as the chat's folded rows: 36 high at a 10px corner on the wash. */
 /* An answered ask's receipt is a plain row (board 3 topic 1, option A): no box, its words on the column's edge as the steps
    round it are, 28 high at 13/18 in the third ink, what was answered in the second. Boxed, it read as something still
    waiting on you. */
@@ -5445,14 +4954,6 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
 .lc-under-u > svg {
   flex: none;
 }
-/* Agents at work: a small green dot after the words while they do. */
-.lc-under-dot {
-  width: 6px;
-  height: 6px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--l-ok);
-}
 /* How full the context is: a 14px ring, its share in the second ink, the rest on the selected fill. */
 .lc-under-ring {
   width: 14px;
@@ -6234,9 +5735,6 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
 .lc-panel .lc-panel-empty .lc-pane-btn:not([data-ink]) {
   color: var(--l-ink);
 }
-.lc-agents-panel {
-  overflow: auto;
-}
 
 /* ---------- Usage ---------- */
 .lc-usage-in {
@@ -6427,22 +5925,15 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
     opacity: var(--lc-sheet-at, 0);
   }
 }
-/* The part of a bar that is still being filled (a lane of the Agents' timeline, a scan under way): plain, in the working yellow. Its end eases to where the work
-   has got to, and it breathes slowly, so it reads as live with nothing running across the page. */
+/* The part of a bar that is still being filled (a lane of the Agents' timeline, a scan under way): plain, in the grey of work. Its end eases to
+   where the work has got to and nothing else in it moves, since the mark beside it is what says it works. */
 .lc-live {
-  background: var(--lc-progress);
+  background: color-mix(in oklab, var(--l-ink-3) 52%, var(--l-wash-2));
   transition: width 600ms var(--lc-ease-even);
-  animation: lc-live 2.6s ease-in-out infinite alternate;
-}
-@keyframes lc-live {
-  to {
-    opacity: 0.6;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .lc-live {
     transition: none;
-    animation: none;
   }
 }
 @keyframes lc-fade {
@@ -8658,29 +8149,6 @@ html[data-first] body {
     transition: none;
   }
 }
-/* Two sessions side by side (Open beside): each its own column, a hairline between. */
-.lc-besides {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  height: 100%;
-  min-height: 0;
-}
-@media (max-width: 1080px) {
-  .lc-besides {
-    grid-template-columns: minmax(440px, 1fr) minmax(440px, 1fr);
-    overflow-x: auto;
-  }
-}
-.lc-beside {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-}
-.lc-beside + .lc-beside {
-  border-left: 0.5px solid var(--l-line);
-}
-
 /* ---------- The Reviewer's switch: its word in the session's bar, and its menu ---------- */
 /* The word is a button, a small pill (lit sheets, 2026-12-12): its words still in their colour (surfaces.css .lc-verdict), on the
    pill's fill and ring, 24 high as the app's small button. */
@@ -9173,7 +8641,7 @@ html[data-bg] .lc-session .lc-body > .lc-panel {
 .lc-session[data-wide] .lc-body > .lc-thread {
   grid-area: 1 / 1;
 }
-.lc-session[data-wide] .lc-thread > :not(.lc-top):not(.lc-pin) {
+.lc-session[data-wide] .lc-thread > :not(.lc-top) {
   visibility: hidden;
   pointer-events: none;
 }
@@ -9192,8 +8660,8 @@ html[data-bg] .lc-session .lc-body > .lc-panel {
     --lc-room-k 0s var(--lc-panel-hide),
     --lc-room-w 0s var(--lc-panel-hide);
 }
-/* Over the whole paper the details card still floats under its toggle, over the panel: the thread is drawn over the panel
-   then, and takes no press but its top row's and the card's (board 4 topic 1: the top row's three buttons stay in reach). */
+/* Over the whole paper the thread is drawn over the panel, and takes no press but its top row's (board 4 topic 1: the top row's
+   buttons stay in reach). */
 .lc-session[data-wide] .lc-body > .lc-thread {
   z-index: 3;
   pointer-events: none;
@@ -9243,21 +8711,20 @@ html[data-bg] .lc-session .lc-body > .lc-panel {
     margin-top: var(--lc-head);
     box-shadow: inset 0 0.5px 0 var(--l-line);
   }
-  /* The details card still floats under its toggle, over the panel, as it does over the whole paper (.lc-session[data-wide]):
-     the thread is drawn over the panel and takes no press but its top row's and the card's. */
+  /* As over the whole paper (.lc-session[data-wide]), the thread is drawn over the panel and takes no press but its top row's. */
   .lc-session[data-panel] .lc-body > .lc-thread {
     z-index: 3;
     grid-area: 1 / 1;
     pointer-events: none;
   }
-  .lc-session[data-panel] .lc-thread > :not(.lc-top):not(.lc-pin) {
+  .lc-session[data-panel] .lc-thread > :not(.lc-top) {
     visibility: hidden;
     pointer-events: none;
   }
   .lc-session[data-panel] .lc-thread > .lc-top {
     pointer-events: auto;
   }
-  /* The chat fades out under it, as under the whole window's; the card's room goes once the chat is out of sight, and is back at
+  /* The chat fades out under it, as under the whole window's; the list's room goes once the chat is out of sight, and is back at
      once under the panel as it shuts. */
   .lc-session[data-panel]:not([data-wide]) .lc-thread > :is(.lc-stage, .lc-thread-foot) {
     opacity: 0;
@@ -9832,38 +9299,6 @@ html[data-bg] .lc-session .lc-body > .lc-panel {
   opacity: 0;
   transition-duration: 0s;
 }
-/* At work: three small squares that dip one after another, in the progress yellow; held (`still`) or with Reduce motion they stay lit. */
-.lc-sb-run {
-  display: flex;
-  gap: 2px;
-}
-.lc-sb-run > i {
-  width: 3px;
-  height: 3px;
-  border-radius: 1px;
-  background: var(--lc-progress);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .lc-sb-run:not([data-still]) > i {
-    animation: lc-sb-run 1.2s ease-in-out infinite;
-  }
-  .lc-sb-run > i:nth-child(2) {
-    animation-delay: 160ms;
-  }
-  .lc-sb-run > i:nth-child(3) {
-    animation-delay: 320ms;
-  }
-}
-@keyframes lc-sb-run {
-  0%,
-  60%,
-  100% {
-    opacity: 1;
-  }
-  30% {
-    opacity: 0.3;
-  }
-}
 /* How a session stands (SideList.tsx SideSign), in each state's colour; at rest in the fourth ink. */
 .lc-sign {
   display: grid;
@@ -9958,7 +9393,7 @@ html[data-bg] .lc-session .lc-body > .lc-panel {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A working session's plan on its hover card: one 3px square a step, done in the second ink, the running one in the live blue, none of them blinking. */
+/* A working session's plan on its hover card: one 3px square a step, done in the second ink, the running one a grey between that and the ones to come, none of them blinking. */
 .lc-sbc-steps {
   display: flex;
   align-items: center;
@@ -9982,7 +9417,7 @@ html[data-bg] .lc-session .lc-body > .lc-panel {
   background: var(--l-ink-2);
 }
 .lc-sb-mt > [data-s="cur"] {
-  background: var(--lc-blue);
+  background: var(--l-ink-4);
 }
 
 /* ---------- What a list's foot holds, and a project's mark ---------- */
@@ -10212,8 +9647,7 @@ body.l-root.l-scope :is(.lc-pane-btn, .lc-notice-stop, .lc-crs-stop, .lc-jump):a
   .l-root.l-scope .lc-mention,
   .l-root.l-scope .lc-jump,
   .l-root.l-scope .lc-find,
-  .l-root.l-scope .lc-st-sheet,
-  .l-root.l-scope .lc-pin > .lc-dcard {
+  .l-root.l-scope .lc-st-sheet {
     transform: none !important;
     transition-property: opacity !important;
     transition-duration: var(--lc-reduced) !important;

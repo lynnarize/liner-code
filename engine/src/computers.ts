@@ -692,7 +692,7 @@ export class Computers {
     if (had && was === JSON.stringify(next)) return had;
     // Finished, failed or asking where it was working: news until you open it, as a session of this Mac's is.
     const news = !had || (had.status === "running" && status !== "running");
-    const keep: Partial<Thread> = had ? { startedBy: had.startedBy, pinned: had.pinned, snoozedUntil: had.snoozedUntil, done: had.done, group: had.group, archived: had.archived, archivedAt: had.archivedAt, unread: had.unread || news } : { unread: true };
+    const keep: Partial<Thread> = had ? { startedBy: had.startedBy, pinned: had.pinned, snoozedUntil: had.snoozedUntil, done: had.done, group: had.group, icon: had.icon, archived: had.archived, archivedAt: had.archivedAt, unread: had.unread || news } : { unread: true };
     const created = had?.createdAt ?? Math.min(num(t.createdAt) ?? now, now);
     const mirrored = { id, projectId: c.projectId, ...pick, ...keep, remote: { computerId: c.id, threadId: t.id }, createdAt: created, updatedAt: now } as Thread;
     for (const k of Object.keys(mirrored) as (keyof Thread)[]) if (mirrored[k] === undefined) delete mirrored[k];

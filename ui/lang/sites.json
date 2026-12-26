@@ -30,14 +30,11 @@
    "c3b141d effortRow.label 1"
   ],
   "ui/src/app/Crew.tsx": [
-   "addf26f r.summary 1"
+   "6fdff21 g.text 2",
+   "7fdec24 l.why 1"
   ],
   "ui/src/app/DeleteSession.tsx": [
    "e7004d8 r.kept 1"
-  ],
-  "ui/src/app/DetailsParts.tsx": [
-   "122e44d s.detail 1",
-   "1a387bb s.name 1\tContextSource.name"
   ],
   "ui/src/app/InboxWaits.tsx": [
    "65539f3 landing.why 2"
@@ -442,6 +439,9 @@
    "1576e49 it.name 1",
    "1576e49 it.why 1\tCleanupItem.why"
   ],
+  "ui/src/app/team-list.ts": [
+   "c7eca02 g.text 1"
+  ],
   "ui/src/app/ui.tsx": [
    "17618e4 w.label 1",
    "76c4758 w.label 1"
@@ -469,29 +469,13 @@
    "94e4345 it.title 1\tItem.title<\"approval\">",
    "b4d0332 it.title 1\tItem.title<\"approval\">"
   ],
-  "ui/src/app/CardLines.tsx": [
-   "55f46fb t.agent?.now 1\tAgentRun.now"
-  ],
   "ui/src/app/Composer.tsx": [
    "928d3ff c.description 2",
    "928d3ff c.description 3",
    "928d3ff c.description 4"
   ],
   "ui/src/app/Crew.tsx": [
-   "1dcaaa1 m.role 1\tSwarmMember.role",
-   "2da8854 m.role 1\tSwarmMember.role",
-   "2da8854 m.role 2\tSwarmMember.role",
-   "2f07250 m.now 1\tSwarmMember.now",
-   "2f07250 m.now 2\tSwarmMember.now",
-   "47a1540 m.role 1\tSwarmMember.role",
-   "56445c4 t.agent?.now 1\tAgentRun.now",
-   "84fd5ef m.now 1\tSwarmMember.now",
-   "95daf3c m.role 1\tSwarmMember.role",
-   "9a8caa4 p.text 1\tSwarmPost.text",
-   "ba82144 m.now 1\tSwarmMember.now",
-   "ba82144 m.role 1\tSwarmMember.role",
-   "d93794c t.agent?.now 1\tAgentRun.now",
-   "ef7c253 m.role 2\tSwarmMember.role"
+   "65a2eef t.agent?.now 1\tAgentRun.now"
   ],
   "ui/src/app/Inbox.tsx": [
    "6d77c10 scan.lead 1",
@@ -526,7 +510,6 @@
    "bacf13f it.reason 2",
    "bb78c7b q.question 1\tQuestion.question",
    "ccff65f it.title 1\tItem.title<\"approval\">",
-   "dd3e6a4 agent.agent.now 2\tAgentRun.now",
    "e176270 it.reason 1",
    "e176270 it.reason 2",
    "e59582d t.title 2\tItem.title<\"tool\">",
@@ -544,11 +527,6 @@
   "ui/src/app/VaultLogin.tsx": [
    "51c5610 it.reason 1",
    "51c5610 it.reason 2"
-  ],
-  "ui/src/app/agent-rows.ts": [
-   "38fb2a8 m.now 1\tSwarmMember.now",
-   "38fb2a8 m.role 1\tSwarmMember.role",
-   "38fb2a8 m.role 2\tSwarmMember.role"
   ],
   "ui/src/app/bots/AwayCard.tsx": [
    "99d0c9e r.detail 1\tAwayView.rows.detail",
@@ -607,11 +585,6 @@
   ],
   "ui/src/app/card-live-logic.ts": [
    "64033a7 o.label 1\tQuestion.options.label"
-  ],
-  "ui/src/app/chat-cards.ts": [
-   "3cfcd3b x.now 1\tSwarmMember.now",
-   "3cfcd3b x.now 2\tSwarmMember.now",
-   "da16b23 m.now 1\tSwarmMember.now"
   ],
   "ui/src/app/inbox-list.ts": [
    "38d3150 q?.question 1\tQuestion.question",
@@ -687,13 +660,18 @@
    "b3f2ce4 f.title 1\tSecurityFinding.title"
   ],
   "ui/src/app/session-state.ts": [
-   "3101a77 t.asking?.text 1\tThread.asking.text"
+   "fb42a29 t.asking?.text 1\tThread.asking.text"
   ],
   "ui/src/app/settings/AppUpdates.tsx": [
    "d694009 t.step 2"
   ],
   "ui/src/app/settings/archive-list.ts": [
    "c7d6f8f t.asking?.text 1\tThread.asking.text"
+  ],
+  "ui/src/app/team-list.ts": [
+   "8bb82e5 p.text 1\tSwarmPost.text",
+   "8bb82e5 p.text 2\tSwarmPost.text",
+   "fb829d3 m.now 1\tSwarmMember.now"
   ],
   "ui/src/app/worklists-parts.tsx": [
    "e72593b f.explain?.lead 1\tFindingExplain.lead",
@@ -781,15 +759,12 @@
    "b54fe00 null 1",
    "e88c41b form 1"
   ],
-  "ui/src/app/CardLines.tsx": [
-   "682a2a3 paused 1"
-  ],
   "ui/src/app/Composer.tsx": [
-   "0daf562 access 1",
-   "0daf562 context 1",
-   "0daf562 pr 1",
-   "0daf562 speed 1",
    "1b00bed demo 2",
+   "2a6255f access 1",
+   "2a6255f context 1",
+   "2a6255f pr 1",
+   "2a6255f speed 1",
    "6214c12 context 1",
    "6214c12 pr 1",
    "6214c12 speed 1",
@@ -798,41 +773,20 @@
    "fd7f7e3 {0}px 3"
   ],
   "ui/src/app/Crew.tsx": [
-   "02cfda2 all 1",
-   "2a0abaf editing 1",
-   "2a0abaf fetching 1",
-   "2a0abaf finding 1",
-   "2a0abaf listing 1",
-   "2a0abaf reading 1",
-   "2a0abaf running 1",
-   "2a0abaf searching 1",
-   "2a0abaf starting 1",
-   "2a0abaf updating 1",
-   "2a0abaf writing 1",
    "2e32779 planning 1",
    "2e32779 working 1",
-   "333fd0d agents 1",
-   "33a44be waits 1",
    "435b701 agents 1",
-   "54a5715 finished 1",
-   "54a5715 landed 1",
-   "610a56e all 1",
+   "6089a4d all 1",
    "648f1ac Reviewer 1",
-   "6c86fdc agents 1",
    "7b8e451 changed 1",
    "7b8e451 drew 1",
    "7c5984f verified 1",
    "800b283 done 1",
-   "910fa0b paused 1",
-   "ac62c6e pending 1",
-   "ac62c6e ready 1",
-   "ac62c6e working 1",
-   "be56783 working 2",
-   "ca7f39a parked 1",
-   "d0514bf skipped 2",
+   "b120ef0 all 1",
    "d286e8f Lead 1",
    "d8ed33b Sidekick 1",
-   "f605f26 Sidekick 1"
+   "f7bb9f7 finished 1",
+   "f7bb9f7 stopped 1"
   ],
   "ui/src/app/Dots.tsx": [
    "14c1074 {0}px 1"
@@ -911,6 +865,9 @@
    "8aa8a71 branch 2",
    "c835acb all 2"
   ],
+  "ui/src/app/TeamList.tsx": [
+   "c0f5910 paused 1"
+  ],
   "ui/src/app/Timeline.tsx": [
    "1824be7 building 1",
    "3cd259e all 1",
@@ -928,8 +885,7 @@
    "dae2d6e stopped 1",
    "dd02b37 reaches 1",
    "dd02b37 starts 1",
-   "e33e53c all 1",
-   "f9c6dbd {0}s 1"
+   "e33e53c all 1"
   ],
   "ui/src/app/Updates.tsx": [
    "bfcb737 {0} GB 1",
@@ -939,10 +895,6 @@
   "ui/src/app/Usage.tsx": [
    "324b13c USD 1",
    "e3eee5a b 1"
-  ],
-  "ui/src/app/agent-rows.ts": [
-   "38fb2a8 Swarm 1",
-   "38fb2a8 Teamwork 1"
   ],
   "ui/src/app/bots/BotList.tsx": [
    "cdf369f paused 1",
@@ -1648,11 +1600,31 @@
    "d63202f {0}w 1",
    "d63202f {0}y 2"
   ],
+  "ui/src/app/stopwatch.ts": [
+   "2a0c8a5 {0}h {1}m 1",
+   "2a0c8a5 {0}m 1",
+   "6aaa6e1 {0}h {1}m 1",
+   "6aaa6e1 {0}m {1}s 1",
+   "b18db52 {0}s 1"
+  ],
   "ui/src/app/surface-row.ts": [
    "b7de345 worked 1",
    "b7de345 working 1",
    "cdc5f2d file 1",
    "cdc5f2d files 1"
+  ],
+  "ui/src/app/team-list.ts": [
+   "44ad817 everyone 1",
+   "491277d wait 1",
+   "491277d waits 1",
+   "6a28cc5 paused 1",
+   "8d77ba9 waits 1",
+   "9bb370f finished 1",
+   "b18db52 {0}s 1",
+   "f9751cd file 1",
+   "f9751cd files 1",
+   "ff84ee1 {0}h {1}m 1",
+   "ff84ee1 {0}m 1"
   ],
   "ui/src/app/themes.ts": [
    "1bc97e7 transparent 1",
@@ -1782,9 +1754,6 @@
   ],
   "ui/src/app/Device.tsx": [
    "e9b8020 cd9652f 1"
-  ],
-  "ui/src/app/Env.tsx": [
-   "a899f51 823d2af 1"
   ],
   "ui/src/app/design/LeanPage.tsx": [
    "09060c6 5a3ab3d 1"

@@ -135,15 +135,13 @@ test("A mirror's message box has a plain chip for the model as its computer runs
   assert.match(mirror, /\{thread\.access && <span className="lc-mirror-chip-w">· \{accessOf\(thread\.access\)\.label\}<\/span>\}/);
 });
 
-test("A mirror's chat says to message it on its computer, and its header keeps no Reviewer, details, terminal, panel or title menu.", () => {
+test("A mirror's chat says to message it on its computer, and it keeps no list, no panel and no menu that would act on this Mac.", () => {
   const session = ui("Session.tsx");
   assert.match(session, /const placeholder = elsewhere \? `Message this session on \$\{elsewhere\}`/);
-  // The Reviewer, the details and the terminal are in the ··· menu, inside the toggles a mirror doesn't have (the redesign).
-  assert.match(session, /\{!thread\.remote && \(\s*<TopToggles\s*more=\{<SessionMore [^\n]*<ReviewerRow /);
-  assert.equal((session.match(/<ReviewerRow /g) ?? []).length, 1);
-  assert.match(session, /const listed = [^\n]*!thread\.remote/, "a mirror lists surfaces that would act on this Mac");
-  assert.match(session, /\) : project && thread\.remote \? \(/, "its title is plain, not the menu");
-  assert.match(session, /const cardShown = cardShows\(\{[^}]*\}\) && !thread\.remote;/);
+  // The ··· menu is inside the toggles a mirror doesn't have, and the Reviewer, the terminal and the rest are on a list it doesn't have.
+  assert.match(session, /\{!thread\.remote && \(\s*<TopToggles\s*more=\{<SessionMore /);
+  assert.match(session, /const lists = [^\n]*!thread\.remote/, "a mirror lists surfaces that would act on this Mac");
+  assert.match(session, /onDoubleClick=\{thread\.remote \? undefined : /, "its title can be changed here");
   assert.match(session, /\{\(dock\.open \|\| leaving\) && !thread\.remote && \(/);
 });
 

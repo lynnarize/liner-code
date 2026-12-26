@@ -92,7 +92,7 @@ test("Dots that breathe draw nothing while the window isn't the one in use, and 
   for (const [on, name] of [["window", "focus"], ["window", "blur"], ["document", "visibilitychange"]]) for (const how of ["add", "remove"]) assert.ok(dots.includes(`${on}.${how}EventListener("${name}", onVisible)`), `${how} ${name} is missing`);
 });
 
-test("The details card asks nothing of the thread with :has(), looked at again for every line an answer adds: the thread says it by an attribute", () => {
+test("The session's list asks nothing of the thread with :has(), looked at again for every line an answer adds: the thread says it by an attribute", () => {
   const css = src("app/app.css").replace(/\/\*[\s\S]*?\*\//g, "");
   // A :has() on the thread was matched again on every element added anywhere in it, and now and then restyled the whole chat.
   assert.doesNotMatch(css, /\.lc-thread:has\(/, "a rule still asks the thread with :has()");
@@ -101,7 +101,6 @@ test("The details card asks nothing of the thread with :has(), looked at again f
   assert.doesNotMatch(css, /:has\([^)]*\.lc-(pin|dcard)/, "a rule asks with :has() whether the card is up");
   const session = src("app/Session.tsx");
   assert.match(session, /data-card=\{cardRoom\}/, "the thread doesn't say the card is up");
-  assert.match(session, /<aside className="lc-pin"[^\n]*>\s*\{cardLife\.mounted && project && \(/, "the card is drawn on another condition than its toggle's");
 });
 
 test("Pages Home and a session don't draw stay out of the first script, and Inbox is fetched at idle so its first open doesn't wait", () => {

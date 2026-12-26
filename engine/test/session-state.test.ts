@@ -102,7 +102,7 @@ test("A session that waits on your answer is amber until you have seen it, then 
   assert.ok(drawn.indexOf('if (state === "seen")') > 0 && drawn.indexOf('if (state === "seen")') < drawn.indexOf("<i />"), "seen falls through to another drawing");
   assert.match(icons, /seen: "Waits for your answer",/);
   // Its words are grey once seen, amber before, in the shared line (the sidebar) and in Security's and Design's.
-  assert.match(read("SideList.tsx"), /if \(t\.status === "waiting"\) return \{ text: askWords\(t\), tone: o\.seenQ \? undefined : "warn", asks: true \};/);
+  assert.match(read("SideList.tsx"), /if \(waitsAnswer\(t\)\) return \{ text: askWords\(t\), tone: o\.seenQ \? undefined : "warn", asks: true \};/);
   assert.match(read("Sidebar.tsx"), /rowWords\(t, \{ busy, agents: agentsNow, seenQ, snoozed/);
   assert.match(read("security/Side.tsx"), /tone: seenAsk\(t, looking\(t\.id\)\) \? undefined : "warn"/);
   // Liner Design's cards say Code's words (Drawer.tsx, since 2026-12-02), a seen question among them.

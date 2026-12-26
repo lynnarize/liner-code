@@ -466,7 +466,7 @@ export function FindingPanel({ finding: f, onClose, onPrev, onNext, place, proje
   // and Not sure only when the double-check said so (its fold says the rest of the double-check).
   const facts: (OverFact & { chips?: ReactNode })[] = [
     { name: "Severity", word: SEVERITY_LABEL[f.severity], chips: <SevChip severity={f.severity} /> },
-    { name: "Status", word: status, mark: status === "Fixing" ? <StateMark state="working" size={12} still /> : status === "Fix ready" ? <StateMark state="needs" size={12} still /> : status === "Fixed" ? <I.check size={12} /> : undefined, tone: status === "Fixed" ? "ok" : status === "Fix ready" ? "warn" : undefined },
+    { name: "Status", word: status, mark: status === "Fixing" ? <StateMark state="working" size={12} /> : status === "Fix ready" ? <StateMark state="needs" size={12} /> : status === "Fixed" ? <I.check size={12} /> : undefined, tone: status === "Fixed" ? "ok" : status === "Fix ready" ? "warn" : undefined },
     { name: "Found by", word: foundBy },
     { name: "Found", word: when(firstFound?.at ?? f.foundAt), mark: <I.clock size={12} /> },
     ...(f.look.state === "unconfirmed" ? [{ name: "Sure", word: "Not sure" }] : []),

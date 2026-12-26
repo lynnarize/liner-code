@@ -225,6 +225,7 @@ test("The words that can stand in a gap are found where the code has them: a cho
   assert.deepEqual(can(`const RULES: [RegExp, string][] = [[/a/, "deletes files for good"], [/b/, "writes over a disk"]]; const hit = RULES.find(([r]) => r.test("x")); const it = hit ? hit[1] : undefined;`).words, ["deletes files for good", "writes over a disk"]);
   assert.deepEqual(can(`const TAKEN = "You have one already."; const it = \`\${TAKEN.replace(/\\.$/, "")}\`;`).words, ["You have one already"]);
   assert.deepEqual(can(`const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1); const it = cap("its plan was out");`).words, ["Its plan was out"]);
+  assert.deepEqual(can(`declare const names: string[]; const stays: string[] = []; stays.push(\`the lead wrote \${names[0]} late.\`); const it = stays.map((s) => s.replace(/^[a-z]/, (c) => c.toUpperCase()))[0];`).words, ["The lead wrote {0} late."], "raised by a pattern too");
 });
 
 test("What is handed on by an object, a list, a promise or a pattern is followed to where it is written.", () => {
@@ -348,7 +349,7 @@ const SENTENCES: [ids: string, en: string, ...names: string[]][] = [
   ["33yacr93", "codex didn't answer a switch of its mode in time, so this turn goes on without it: what it wants to change still comes to you. Liner Code asks again next turn.", "codex"],
   ["7f5s3sat", "Port 3000 is taken by node. Stop what runs there, or let web move with \"autoPort\": true in .claude/launch.json.", "node", "web", "autoPort", "true", ".claude/launch.json"],
   ["0js1k1md", ".claude/launch.json has no server named \"web\"; it has \"api\", \"docs\".", ".claude/launch.json", "web", "api", "docs"],
-  ["dv4nb909", "This session's folder has its own notes.md, which git doesn't track, and this work would replace it. Move it or rename it, then land. Nothing changed.", "notes.md", "git"],
+  ["dv4nb909", "Your folder has its own notes.md, which git doesn't track, and this work would replace it. Move it or rename it, then land. Nothing changed.", "notes.md", "git"],
   ["57y3aad5", "Your Claude plan's weekly Opus limit is used up.", "Claude", "Opus"],
   ["0snsywth", "Unavailable: your organization's Claude settings turn auto mode off, so a session at Auto asks before Claude Code acts.", "Claude", "Claude Code"],
   ["216mqmi5", "Off here: this project's Claude settings turn auto mode off (disableAutoMode in .claude/settings.json).", "Claude", "disableAutoMode", ".claude/settings.json"],
@@ -427,9 +428,27 @@ const SENTENCES: [ids: string, en: string, ...names: string[]][] = [
   ["", "The SSH private key id_rsa is in the project's folder", "id_rsa"],
   ["", "Allowed a web fetch: the bot may answer asks here.", "web"],
   // A team's own lines, its board and what landing one's work says.
-  ["", "Landed swarm/ab12-rina into the session checkout and pruned its worktree.", "swarm/ab12-rina"],
-  ["", "@rina's work is on branch swarm/ab12-rina, not in your checkout yet. Land it from the Agents panel (Worktrees).", "rina", "swarm/ab12-rina"],
   ["", "The team paused after 40 turns it started by itself. Carry on from the Agents panel, or send a message."],
+  ["", "The work of @data and @chart is in the session's folder now, not committed (4 files). Left out: @tests (you stopped it before it finished; its work is on branch swarm/ab12-tests, in /w/tests). From @data, .env, which git ignores, stays in its worktree, /w/data. The check of @chart's work didn't pass.", "@data", "@chart", "@tests", "swarm/ab12-tests", "/w/tests", ".env", "/w/data", "git"],
+  ["", "The work of @data is in the session's folder now, not committed (1 file). The lead wrote a.ts after its work was looked at, so that isn't in: it stays in its worktree, /w/lead.", "@data", "a.ts", "/w/lead"],
+  ["", "The work of @data is in the session's folder now, not committed (1 file). From @data, vendor/, a git repository of its own, stays in its worktree, /w/data. @data's work came in unchecked: @audit didn't say whether it passed.", "@data", "vendor/", "/w/data", "@audit", "git"],
+  ["", "The work of @data is in the session's folder now, not committed (1 file). From @data, a/ and b/, git repositories of their own, stay in its worktree, /w/data.", "@data", "a/", "b/", "/w/data", "git"],
+  ["", "The work of @data is in the session's folder now, not committed (1 file). From @data, out, a link out of the project, stays on its branch.", "@data", "out", "link"],
+  ["", "Nothing of the team's work was put in your folder. Left out: @tests (Liner Code closed before it finished; its work is on branch swarm/ab12-tests).", "@tests", "swarm/ab12-tests"],
+  ["", "The work of @data is in the session's folder now, not committed (1 file). The checker couldn't run npm test.", "@data", "npm test"],
+  ["", "The work of @data is in the session's folder now, not committed (1 file). @audit couldn't run npm test.", "@data", "@audit", "npm test"],
+  ["", "Nothing of the team's work was put in your folder. Left out: @data (the lead left it out; its work is on branch swarm/ab12-data), @chart (an earlier one of that name was ended before its work came in; what it had committed is on branch swarm/ab12-chart).", "@data", "@chart", "swarm/ab12-data", "swarm/ab12-chart"],
+  ["", "Teamwork is off, and finished work isn't in your folder: @data's is on branch swarm/ab12-data, in /w/data. Turn Teamwork on again to bring it in.", "@data", "swarm/ab12-data", "/w/data"],
+  // And what it asks when its work can't come in, on its own and after the timeline's own words for it.
+  ["", "You and @chart changed the same place in src/Chart.tsx. Stash or undo your change to src/Chart.tsx, then press Try again. Nothing in your folder was changed.", "@chart", "src/Chart.tsx", "Stash"],
+  ["", "The team's work isn't in your folder yet. The check of @chart's work didn't pass: the day view is gone. Have it fixed and checked again, or press Try again to bring it in as it is. Nothing in your folder was changed.", "@chart", "the day view is gone"],
+  ["", "The team's work isn't in your folder yet. Your folder is in the middle of a merge. Finish it or cancel it, then press Try again. Nothing in your folder was changed.", "merge"],
+  ["", "The lead's worktree is on main, not on its own, swarm/ab12-lead. Bring that work onto swarm/ab12-lead in /w/lead, then press Try again. Nothing in your folder was changed.", "main", "swarm/ab12-lead", "/w/lead"],
+  ["", "Your folder has its own .env, which git doesn't track, and this work would replace it. Move it or rename it, then press Try again. Nothing in your folder was changed.", ".env", "git"],
+  ["", "Git couldn't look at the team's work: bad object HEAD. Nothing in your folder was changed.", "bad object HEAD"],
+  ["", "@data and @chart changed the same place in a.ts, and it couldn't be joined: a.ts still holds both versions. Nothing in your folder was changed.", "@data", "@chart", "a.ts"],
+  ["", "@data and @chart changed the same place in a.ts again after it was joined 3 times. Press Try again to have it joined once more, or leave one of them out. Nothing in your folder was changed.", "@data", "@chart", "a.ts"],
+  ["", "Bringing the work in broke off, and a.ts and b.ts changed meanwhile, so they were left as they are. The earlier copies are in /h/kept/files.", "a.ts", "b.ts", "/h/kept/files"],
   // What the browser shows: the pages after signing in, and the panel's own notes.
   ["3o1nj3ip", "This sign-in ran out or was answered already. Start it again from the app."],
   ["9mtdndn4", "Claude is waiting for you. Open Liner Code on your Mac and choose what it may do on the card there; this page goes on by itself.", "Claude"],
@@ -471,7 +490,6 @@ const IN_FIELD: [ids: string, field: string, en: string, ...names: string[]][] =
   ["", "AwayView.rows.title", "The wait for the build failed", "the build"],
   ["", "AwayView.rows.detail", "Its plan was out."],
   ["", "AwayView.rows.detail", "Codex's 5-hour window was at 95%.", "Codex"],
-  ["", "SwarmPost.text", "@coordinator Landed swarm/ab12-rina into the session checkout and pruned its worktree.", "@coordinator", "swarm/ab12-rina"],
   ["", "SwarmPost.text", "Ended @rina.", "@rina"],
   ["", "SwarmPost.text", "Switched @rina from claude:opus to codex:gpt-5 (it was slow). Waking with board checkpoint.", "@rina", "claude:opus", "codex:gpt-5", "it was slow"],
   ["", "SwarmPost.text", "@coordinator [stall] @rina did not answer #12 after a re-ping — consider swapping its model.", "@coordinator", "@rina"],

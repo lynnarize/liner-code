@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Bot, BotTask, Thread } from "../../contracts/src/index.ts";
 import { addProject, boot, fake, Gates, makeBot, repo, resultsIn, sessionsOf, tick, until, within, type Engine } from "./bots-stand-in.ts";
+import { taskWords } from "../../ui/src/app/bots/words.ts";
 
 /** The bot's own chat calls one of its tools, as its MCP server would pass it on; a call that never answers fails in words. */
 const tool = (e: Engine, bot: Bot, name: string, args: Record<string, unknown>) => within(e.bots.call(bot.threadId, name, args), `${name} to answer`);
@@ -1016,6 +1017,29 @@ test("Work whose file can't be copied to its session says so and leaves no sessi
     await until(() => e.store.threads.filter((t) => t.projectId === p.id).length === 1, "only the second piece's session to be left");
   } finally {
     chmodSync(at, 0o700);
+    f.restore();
+  }
+});
+
+test("A bot's work whose team's work waits on the person isn't told as done: it says what is asked, and ends once that is settled", async () => {
+  const f = fake((_t, sink) => sink.text("Handed it to a team."));
+  try {
+    const e = boot();
+    const p = await addProject(e, await repo());
+    const bot = await makeBot(e);
+    await tool(e, bot, "bot_work", { id: "a", project: p.id, title: "Do A", brief: "Do the thing A now." });
+    await until(() => e.store.threads.some((t) => t.id === taskOf(e, "a").threadId), "its session");
+    const id = taskOf(e, "a").threadId!;
+    e.store.patchThread(id, { teamAsks: "You and @year changed the same place in a.txt." });
+    await until(() => f.texts.length === 1 && idle(e, id) && e.store.thread(id).turns > 0, "its turn over");
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(taskOf(e, "a").state, "working");
+    assert.equal(taskWords(taskOf(e, "a"), e.store.thread(id)), "Asks you");
+    assert.match(JSON.stringify(await tool(e, bot, "bot_status", {})), /its team's work waits on the person: You and @year changed the same place in a\.txt\./);
+    e.store.patchThread(id, { teamAsks: undefined });
+    e.runtime.onIdle?.(id);
+    await until(() => taskOf(e, "a").state === "done", "the work to end");
+  } finally {
     f.restore();
   }
 });

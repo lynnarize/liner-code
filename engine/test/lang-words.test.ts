@@ -53,10 +53,10 @@ test("What the engine keeps in a table, a constant or a function's answer is ask
     "deletes files for good", "writes over a disk", "runs a script straight from the web", "deletes a database table",
     "git checkout with a name puts back a file of that name, throwing its changes away, and the text can't tell a file from a branch",
     "your organization's Claude settings turn auto mode off", "weekly limit", "Weekly, Opus", "Kept: local files", "Kept: edited files", "Undo points", "The manifest isn't right: {0}", "Its manifest isn't right: {0}",
-    "Your connections", "This session's folder", "a second", "a minute", "Editing {0}", "Allow it in Liner Code", "You're signed in", "An AWS access key", "{0}, retrying ({1} of {2})", "Compacted the conversation{0}.",
+    "Your connections", "a second", "a minute", "Editing {0}", "Allow it in Liner Code", "You're signed in", "An AWS access key", "{0}, retrying ({1} of {2})", "Compacted the conversation{0}.",
   ]) assert.ok(all.has(k), k);
   // And only where it stands: a word of a gap isn't one of the sentences looked for anywhere.
-  for (const k of ["a second", "a minute", "weekly limit", "This session's folder"]) assert.ok(!said.includes(k), k);
+  for (const k of ["a second", "a minute", "weekly limit"]) assert.ok(!said.includes(k), k);
 });
 
 test("Every translation has the gaps of its English, and no word stands in two files of the dictionary.", () => {

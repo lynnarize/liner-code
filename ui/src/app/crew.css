@@ -1,69 +1,11 @@
 /*
-  Who's on a session's work (Crew.tsx): the header's crew chip and its list, the fan-out under a
-  turn's work, the composer's "waiting on" line and the Agents surface. Liner 2.0: no borders or
+  Who's on a session's work (Crew.tsx): the fan-out under a turn's work, the card at a chat's end, and the parts of the
+  Agents surface that are not a team's rows (those are team-list.css). Liner 2.0: no borders or
   fills, hairline branches, grey words, the accent only for what's at work.
 */
 
 /* ---------- marks ---------- */
 /* How each one stands is the state mark (.lc-mk in app.css, through icons.tsx StepMark) at 14px; the faces only say who. */
-
-/* Stacked marks: the lead, then the agents it sent. */
-.lc-cr-faces {
-  display: inline-flex;
-  flex: none;
-}
-.lc-cr-faces > span {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  margin-left: -6px;
-  border-radius: 50%;
-  background: var(--lc-plate);
-  box-shadow: 0 0 0 2px var(--lc-paper);
-  color: var(--l-ink-2);
-}
-.lc-cr-faces > span:first-child {
-  margin-left: 0;
-}
-
-/* ---------- the header's chip ---------- */
-.lc-crew {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  height: 30px;
-  padding: 0 8px 0 6px;
-  border: 0;
-  border-radius: 999px;
-  background: none;
-  font-size: 13px;
-  font-weight: 500;
-  white-space: nowrap;
-  color: var(--l-ink-2);
-  cursor: pointer;
-  transition:
-    background 140ms ease,
-    color 140ms ease;
-}
-.lc-crew:hover,
-.lc-crew[aria-expanded="true"],
-.lc-crew[aria-pressed="true"] {
-  background: var(--l-wash-2);
-  color: var(--l-ink);
-}
-.lc-crew > svg:last-child {
-  color: var(--l-ink-4);
-}
-.lc-crew-t {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.lc-crew-t .lc-quiet {
-  font-weight: 400;
-}
 
 /* Token shares unfold under the count, aligned to its label. */
 .lc-crp {
@@ -75,15 +17,6 @@
   color: var(--l-ink-3);
 }
 .lc-crp .lc-cr-line {
-  color: var(--l-ink-2);
-}
-.lc-crp-role {
-  flex: none;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--l-wash-2);
-  font-size: 11px;
-  font-weight: 500;
   color: var(--l-ink-2);
 }
 
@@ -255,8 +188,7 @@
 .lc-fan-steps li[data-state="running"] {
   color: var(--l-ink);
 }
-.lc-fan-steps li[data-think],
-.lc-cr-steps li[data-think] {
+.lc-fan-steps li[data-think] {
   font-style: italic;
   color: var(--l-ink-3);
 }
@@ -305,17 +237,6 @@
   color: var(--l-ink);
 }
 
-/* ---------- the Agents surface ---------- */
-.lc-agents-panel.lc-cr {
-  display: block;
-  flex: 1 1 auto;
-  min-width: 0;
-  min-height: 0;
-  padding: 2px 16px 16px;
-  overflow-x: hidden;
-  overflow-y: auto;
-  box-sizing: border-box;
-}
 /* A section's label, the pane's own (pane.css .lc-pane-lab): 32 high and centred, 13/600 in ink, its note at the right end
    in grey; every one after the first 38 high, 6 apart, with an inset hairline over it. */
 .lc-cr-h {
@@ -346,12 +267,6 @@
 .lc-cr-rule {
   flex: 1;
 }
-/* A body row of the frame (Pane.tsx PaneRow) inside this padded column: its words line up with the text. */
-.lc-cr .lc-pane-row {
-  width: calc(100% + 16px);
-  margin: 0 -8px;
-}
-.lc-cr-row,
 .lc-cr-bg {
   display: flex;
   align-items: center;
@@ -367,12 +282,10 @@
   text-align: left;
   color: inherit;
 }
-button.lc-cr-row,
 button.lc-cr-bg {
   cursor: pointer;
   transition: background 140ms ease;
 }
-button.lc-cr-row:hover,
 button.lc-cr-bg:hover {
   background: var(--l-wash);
 }
@@ -387,18 +300,6 @@ button.lc-cr-bg:hover {
   color: var(--l-ink);
   font-weight: 500;
 }
-.lc-cr-mode {
-  flex: none;
-  color: var(--l-ink-3);
-}
-.lc-cr-overview > .lc-cr-h:not(:first-child) {
-  margin-inline: -16px;
-  padding-inline: 16px;
-}
-.lc-cr-models {
-  padding: 5px 0 3px;
-}
-.lc-cr .lc-cr-model,
 .lc-cr-events .lc-pane-row {
   height: 38px;
   color: var(--l-ink);
@@ -410,34 +311,10 @@ button.lc-cr-bg:hover {
   font-weight: 400;
   color: var(--l-ink-3);
 }
-.lc-cr-state {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 5px;
-  font-size: var(--lc-t-meta);
-  font-weight: 400;
-  color: var(--l-ink-2);
-}
-.lc-cr-state > span {
-  display: inline-flex;
-}
-.lc-cr-model .lc-pane-rv {
-  gap: 9px;
-  padding-left: 0;
-}
-.lc-cr-trace {
-  margin: 0 0 6px 7px;
-  padding: 0 22px 0 17px;
-  box-shadow: inset 0.5px 0 0 var(--lc-line2);
-  font-size: var(--lc-t-meta);
-  color: var(--l-ink-2);
-}
 .lc-pane-row[aria-expanded="true"] .lc-sum-chev {
   rotate: 90deg;
 }
-.lc-cr-line,
-.lc-cr-inspect {
+.lc-cr-line {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -445,29 +322,10 @@ button.lc-cr-bg:hover {
   gap: 8px;
 }
 .lc-cr-line > span:first-child,
-.lc-cr-inspect > span,
 .lc-cr-event-text {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-.lc-cr-inspect {
-  width: calc(100% + 16px);
-  padding: 0 8px;
-  margin: 0 -8px;
-  border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
-  font: inherit;
-  color: var(--l-ink);
-  cursor: pointer;
-}
-.lc-cr-inspect > svg {
-  flex: none;
-  color: var(--l-ink-3);
-}
-.lc-cr-inspect:hover {
-  background: var(--l-wash);
 }
 .lc-cr-events {
   padding-top: 8px;
@@ -480,19 +338,6 @@ button.lc-cr-bg:hover {
   font-size: var(--lc-t-meta);
   font-weight: 400;
   color: var(--l-ink-3);
-}
-/* A model's or an agent's mark in its place in a row: bare, as every model's and tool's mark is, with no plate round it. */
-.lc-cr-tile {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  color: var(--l-ink-2);
-}
-.lc-cr-tile[data-big] {
-  width: 30px;
-  height: 30px;
 }
 .lc-cr-t {
   display: grid;
@@ -531,20 +376,6 @@ button.lc-cr-bg:hover {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   color: var(--l-ink-3);
-}
-/* The tree: clean vertical indent guide only (no horizontal "L" elbows). */
-.lc-cr-kids {
-  position: relative;
-  margin-left: 14px;
-  padding-left: 12px;
-  box-shadow: inset 0.5px 0 0 var(--lc-hair);
-}
-.lc-cr-kid {
-  position: relative;
-}
-/* Agents of agents of agents: past three steps the tree steps in by its rails alone, so a long chain of them stays inside a narrow panel. */
-.lc-cr-kids .lc-cr-kids .lc-cr-kids .lc-cr-kids .lc-cr-kids {
-  margin-left: 0;
 }
 
 /* Who worked when. */
@@ -588,9 +419,9 @@ button.lc-cr-bg:hover {
   border-radius: 999px;
   background: color-mix(in oklab, var(--l-ink) 30%, transparent);
 }
-/* The part still running, in the working yellow (app.css .lc-live). Waiting, striped in grey. */
+/* Work is grey: the part still running is darker than one that ended. Waiting, striped. */
 .lc-cr-bar[data-live] {
-  background: var(--lc-progress);
+  background: var(--l-ink-2);
 }
 .lc-cr-bar[data-wait] {
   background: repeating-linear-gradient(-45deg, color-mix(in oklab, var(--l-ink) 30%, var(--lc-card)) 0 3px, color-mix(in oklab, var(--l-ink) 10%, var(--lc-card)) 3px 6px);
@@ -628,22 +459,6 @@ button.lc-cr-bg:hover {
   color: var(--l-ink-4);
 }
 
-/* One agent (board Agent): its status row, how long and its counts at the right end in mono. */
-.lc-cr-astat {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  height: 44px;
-  font-size: var(--lc-t-ui);
-  color: var(--l-ink);
-}
-.lc-cr-stats {
-  flex: none;
-  font-family: var(--l-font-mono);
-  font-size: var(--lc-t-meta);
-  color: var(--l-ink-3);
-}
 /* What it was asked and what it sent back: plain words under their label, no well (SPEC rule 3). */
 .lc-cr-brief,
 .lc-cr-report {
@@ -660,66 +475,6 @@ button.lc-cr-bg:hover {
   padding: 0;
   background: none;
   color: var(--l-ink-3);
-}
-.lc-cr-steps {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.lc-cr-steps li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  max-width: 100%;
-  min-height: 26px;
-  overflow: hidden;
-  font-size: 13px;
-  color: var(--l-ink-2);
-}
-.lc-cr-steps li > span:not(.lc-mk) {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* A thought has no mark: it sits where a step's words start. */
-.lc-cr-steps li[data-think] > span:not(.lc-mk) {
-  padding-left: 22px;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.lc-cr-steps li[data-state="running"]:last-child {
-  color: var(--l-ink);
-}
-.lc-cr-at {
-  flex: none;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: var(--l-ink-3);
-}
-.lc-cr-follow {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 400;
-}
-.lc-cr-earlier {
-  margin: 0 0 4px;
-  font-size: 12px;
-  color: var(--l-ink-3);
-}
-/* The box that steers an agent is the shared one (app.css, .lc-sbox): it is the surface's foot. */
-.lc-cr-foot {
-  flex: none;
-  padding: 10px 16px 14px;
-}
-.lc-cr-steer {
-  margin-top: 0;
 }
 .lc-cr-heard {
   display: flex;
@@ -740,27 +495,6 @@ button.lc-cr-bg:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.lc-cr-hint {
-  margin: 6px 0 0;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--l-ink-3);
-}
-
-/* Who took a task on, in the turn's plan: quiet words after a middle dot, not a pill on every line. */
-.lc-todo-own {
-  font-size: 13px;
-  color: var(--l-ink-4);
-  white-space: nowrap;
-}
-.lc-todo-own::before {
-  content: "·";
-  margin: 0 7px 0 8px;
-  color: var(--l-ink-5);
-}
-.lc-todo li[data-s="working"] .lc-todo-own {
-  color: var(--l-ink-3);
 }
 
 /* ---------- a pair's sidekick ---------- */
@@ -835,41 +569,6 @@ button.lc-cr-bg:hover {
   white-space: nowrap;
 }
 
-/* ---------- Swarm & Teamwork inside AgentsSurface (Liner 2.0 hairlines and quiet ink) ---------- */
-.lc-sw-node {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-.lc-sw-mrow {
-  flex: 1;
-  min-width: 0;
-}
-.lc-sw-fold,
-.lc-sw-more {
-  flex: none;
-  opacity: 0.65;
-}
-.lc-sw-node:hover .lc-sw-fold,
-.lc-sw-node:hover .lc-sw-more,
-.lc-sw-fold:focus-visible,
-.lc-sw-more:focus-visible {
-  opacity: 1;
-}
-.lc-sw-addbar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 8px 0 4px;
-}
-.lc-sw-form {
-  display: grid;
-  gap: 8px;
-  margin: 8px 0 12px;
-  padding: 10px;
-  border-radius: var(--lc-r-row);
-  background: var(--lc-well);
-}
 .lc-sw-fgrid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -888,158 +587,8 @@ button.lc-cr-bg:hover {
   color: var(--l-ink);
   resize: vertical;
 }
-.lc-sw-formfoot {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-}
-.lc-sw-posts {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
-  margin: 0 0 10px;
-  padding: 0;
-  list-style: none;
-}
-.lc-sw-post {
-  min-width: 0;
-  padding: 8px 10px;
-  border-radius: var(--lc-r-row);
-  background: var(--lc-well);
-}
-.lc-sw-post[data-kind="stall"] {
-  box-shadow: inset 2px 0 0 var(--l-warn);
-}
-.lc-sw-ph {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 3px;
-  font-size: 12px;
-}
-.lc-sw-ph b {
-  font-weight: 600;
-  color: var(--l-ink);
-}
-.lc-sw-pb {
-  font-size: 13px;
-  color: var(--l-ink-2);
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-.lc-sw-wt {
-  padding: 8px 0;
-  box-shadow: inset 0 -0.5px 0 var(--lc-hair);
-}
-.lc-sw-wth {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  font-size: 13px;
-}
-.lc-sw-wtp {
-  min-width: 0;
-  margin: 3px 0 6px;
-  font-size: 12px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lc-sw-wslist {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
-}
-.lc-sw-ws {
-  min-width: 0;
-  padding: 8px 10px;
-  border-radius: var(--lc-r-row);
-  background: var(--lc-well);
-}
-.lc-sw-wsh {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-.lc-sw-wsh b {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  font-size: 13px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lc-sw-wsg {
-  margin: 3px 0 6px 21px;
-  font-size: 12px;
-  color: var(--l-ink-3);
-  overflow-wrap: anywhere;
-}
-.lc-sw-wsf {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  margin-left: 21px;
-  font-size: 11px;
-}
-.lc-sw-shots {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-}
-.lc-sw-shot {
-  min-width: 0;
-  padding: 8px 10px;
-  border-radius: var(--lc-r-row);
-  background: var(--lc-well);
-}
-.lc-sw-shoth {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  color: var(--l-ink-3);
-}
-.lc-sw-shotc {
-  margin-top: 3px;
-  overflow: hidden;
-  font-size: 12px;
-  color: var(--l-ink-2);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 /* ---------- the agents popup (board Agents) ---------- */
-/* The menu's rows (ui.tsx Row); a level under a member hangs on a guide line from its mark. */
-.lc-ap {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-}
-.lc-ap .lc-row-t .lc-quiet {
-  font-weight: 400;
-  color: var(--l-ink-4);
-}
-.lc-ap-kids {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
-  margin-left: 15px;
-  padding-left: 6px;
-  box-shadow: inset 0.5px 0 0 var(--lc-hair);
-}
-.lc-ap-kids > div {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
-}
-/* A step mark in a menu row keeps its own colours: working is ink-2, done the fourth ink. */
-.lc-ap .lc-row-tick > .lc-stepmark {
-  color: inherit;
-}
 
 /* ---------- the cards at the chat's end (SPEC rule 6, boards Swarm, Tray, Teamwork) ---------- */
 /* One card (board One card, 2026-12-14, after the message box): the card fill and its 0.5px edge at the box's 20 corner, a
@@ -1171,6 +720,16 @@ button.lc-cr-bg:hover {
 .lc-ccard-rows:has(+ .lc-ccard-foot) {
   padding-bottom: 0;
 }
+/* The agents' card holds the list's own rows (team-list.css), on the card's edge. */
+.lc-ccard-team {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 4px 10px;
+}
+.lc-ccard-team > .lc-squad-rest:disabled {
+  background: none;
+  cursor: default;
+}
 /* A row a step or an agent, 32 high; a row deeper in a team's tree starts 22 further in. */
 .lc-ccard-r {
   --d: 0;
@@ -1212,52 +771,6 @@ button.lc-cr-bg:hover {
 .lc-ccard-r[data-s="waiting"] .lc-ccard-t {
   color: var(--l-ink-2);
 }
-/* A member's row is a button that opens it in the panel; it spans the card, the row's whole 32. Its words start where a plain
-   row's do (gap 8). */
-.lc-ccard-rb,
-.lc-ccard-more {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  height: 32px;
-  margin: 0 -8px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.lc-ccard-rb:disabled {
-  cursor: default;
-}
-@media (hover: hover) {
-  .lc-ccard-rb:not(:disabled):hover,
-  .lc-ccard-more:hover {
-    background: var(--l-wash);
-  }
-}
-.lc-ccard-more > svg:last-child {
-  margin-left: auto;
-  color: var(--l-ink-4);
-}
-.lc-ccard-who {
-  flex: none;
-  width: 190px;
-  max-width: 38%;
-  overflow: hidden;
-  font-weight: 600;
-  color: var(--l-ink);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lc-ccard-who .lc-quiet {
-  font-weight: 400;
-}
 .lc-ccard-t {
   flex: 1;
   min-width: 0;
@@ -1283,67 +796,4 @@ button.lc-cr-bg:hover {
 .lc-ccard-r > .lc-ccard-n {
   font-family: inherit;
   font-size: 12px;
-}
-
-/* ---------- a hand-over or report in the chat: one folded row ---------- */
-.lc-hand-list {
-  display: grid;
-  gap: 6px;
-}
-/* One centred grey line between two hairlines (board Light): the names in it a step brighter; it opens in place. */
-.lc-hand {
-  min-width: 0;
-}
-.lc-hand-h {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-width: 0;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: 12px;
-  color: var(--l-ink-3);
-  white-space: nowrap;
-  cursor: pointer;
-}
-.lc-hand-h::before,
-.lc-hand-h::after {
-  content: "";
-  flex: 1 0 16px;
-  height: 0.5px;
-  background: var(--lc-line2);
-}
-.lc-hand-h > svg:first-of-type {
-  flex: none;
-  color: var(--l-ink-3);
-}
-.lc-hand-h b {
-  flex: none;
-  font-weight: 500;
-  color: var(--l-ink-2);
-}
-.lc-hand-t {
-  flex: 0 1 auto;
-  max-width: 40%;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.lc-hand-n {
-  flex: none;
-}
-@media (hover: hover) and (pointer: fine) {
-  .lc-hand-h:hover {
-    color: var(--l-ink-2);
-  }
-}
-.lc-md.lc-hand-body {
-  padding: 8px 0 4px;
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--l-ink-2);
 }

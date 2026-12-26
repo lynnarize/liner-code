@@ -171,10 +171,10 @@ function Card({ e, live, menu, watch }: { e: Entry; live: boolean; menu: ReturnT
       <div role="button" tabIndex={0} className="ld-lib-pick l-focus" title={code ? `${f.title}, drawn in a Code session: open it here` : f.title} onClick={open} onDoubleClick={() => !code && menu.setRenaming(k)} onKeyDown={(ev) => ev.target === ev.currentTarget && (ev.key === "F2" && !code ? (ev.preventDefault(), menu.setRenaming(k)) : (ev.key === "Enter" || ev.key === " ") && (ev.preventDefault(), open()))}>
         <span className="ld-lib-cover">
           {code ? <CodeCover c={code} live={live} /> : onlyPictures ? <PicturesCover cover={cover} f={f} live={live} /> : <FramesCover cover={cover} live={live} empty={!f.unreadable && (!f.thumb || (cover !== undefined && !cover.pages.length))} />}
-          {/* At work: a small tag on the cover. Its mark holds still: the sidebar's row is the one that moves. */}
+          {/* At work: a small tag on the cover, its mark in step with the sidebar's row. */}
           {busy && (
             <span className="ld-lib-tag">
-              <SideMark state="working" size={12} still />
+              <SideMark state="working" size={12} />
               Drawing
             </span>
           )}

@@ -2,8 +2,8 @@
   Surfaces beside a session. The right panel shows one at a time (dock.ts has its rules, Panel.tsx
   draws it): Changes and Agents, Browser, Design, Files, Pull request (its picker holds what Linked pull
   requests once listed, and the Linked key opens it), Device, Side chat, a routine's run, and the add-on
-  panels you have; the Terminal lives in the bottom panel. Session was one until 2026-11-27: the details card holds all it
-  showed now (Env.tsx DetailsCard), and its key opens the card. Each has a key (⌘⇧ and its letter) and a row in the panel's + (Switcher.tsx), and an open one a tab in
+  panels you have; the Terminal lives in the bottom panel. Session was one until 2026-11-27: what it
+  showed is on the page's own list now (OnSession.tsx), which its key folds and opens. Each has a key (⌘⇧ and its letter) and a row in the panel's + (Switcher.tsx), and an open one a tab in
   the panel's head row. A surface keeps its state while another shows, so a terminal keeps running and
   a page stays loaded, and each session keeps its own panel.
 */

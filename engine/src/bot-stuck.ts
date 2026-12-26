@@ -12,7 +12,7 @@
   always had (runtime.ts watchQuiet), and a turn a bot woke for by itself keeps its own edges (bot-edges.ts), which its run names.
 */
 import type { BotTask, Item, Thread } from "../../contracts/src/index.ts";
-import { agentState, outWords, STUCK_COMMAND_MS, STUCK_DEEP_MS, STUCK_MS, STUCK_STEP_MS } from "../../contracts/src/index.ts";
+import { agentState, outWords, stillGoes, STUCK_COMMAND_MS, STUCK_DEEP_MS, STUCK_MS, STUCK_STEP_MS } from "../../contracts/src/index.ts";
 import { commandOf } from "./bot-done.ts";
 import type { Bots, BotsRuntime } from "./bots.ts";
 import { uid, type Store } from "./store.ts";
@@ -107,7 +107,7 @@ export class BotStuck {
     for (const task of this.store.botTasks.filter((x) => x.state === "working" && !x.held && x.threadId)) {
       const t = this.store.threads.find((x) => x.id === task.threadId);
       // Its session asking the person, out of plan or waiting for the internet is waiting, as a turn is.
-      if (!t?.agentsAtWork || this.runtime.isRunning(t.id) || t.status === "waiting" || t.status === "limited" || this.runtime.waitsForLine?.(t.id) || this.bots.holds.waiting(t.id)) continue;
+      if (!t || !stillGoes(t) || this.runtime.isRunning(t.id) || t.status === "waiting" || t.status === "limited" || this.runtime.waitsForLine?.(t.id) || this.bots.holds.waiting(t.id)) continue;
       on.add(t.id);
       const was = this.silent.get(t.id);
       const is = was ? { ...was, ms: was.ms + since } : { ms: 0, heard: now };

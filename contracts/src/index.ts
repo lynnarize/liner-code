@@ -34,6 +34,8 @@ import type { BotLives, BotServer, MoveBundle, MovePlan, MoveProject, MoveState,
 import type { Trip, TripAnswer, TripBack, TripCan, TripChat, TripGo, TripGuest, TripHeld, TripNote, TripPack, TripPlan, TripStray, TripRules, TripThread } from "./trips.ts";
 import type { IconBrief, IconDrawing, IconLocation, IconSet, IconSource, IconSummary } from "./icon-sets.ts";
 export * from "./icon-sets.ts";
+export * from "./session-icon.ts";
+import type { SessionIconPick } from "./session-icon.ts";
 import type { IssueItem, PrCheck, PrDetail, PrItem, ReviewEvent, WorkComments, WorklistQuery, WorklistResult, WorkTarget } from "./worklists.ts";
 
 /** The tools Liner Code knows by name. */
@@ -471,6 +473,8 @@ export type Thread = {
   id: string;
   projectId: string;
   title: string;
+  /** The icon and colour you gave it, for its row and its title (contracts/src/session-icon.ts). A fork starts without one. */
+  icon?: SessionIconPick;
   /** The person sends here with no internet too (thread.sendAnyway): nothing of it waits, until the line is back or a turn fails for it. */
   anyway?: true;
   /** Tool/MCP surface preset: "standard" includes project MCP add-ons; "lean" omits heavy third-party MCP bundles. */
@@ -550,6 +554,10 @@ export type Thread = {
   stopped?: boolean;
   /** Agents it sent that still work, also in the background after the turn that sent them: the sidebar and quitting read it here, not from the timeline. None once the engine stops. */
   agentsAtWork?: number;
+  /** A team of its goes on though nobody counted above may be at work: a worker waits for its turn, its lead is in one, or its work is being brought together. For "is something still going on" (stillGoes), never shown as a number. */
+  teamGoes?: true;
+  /** What its team's work, which isn't in the folder yet, waits on the person for, in words (SwarmGather.asks): the session isn't done while it stands. */
+  teamAsks?: string;
   /** What it is doing right now, in a few plain words, while a turn runs: the sidebar's second line. Unset when no turn runs. */
   doing?: { text: string };
   /**
@@ -729,11 +737,19 @@ export type Thread = {
 */
 export type ShownChip = { kind: "check" | "frame" | "layer" | "compare" | "build"; label: string };
 /**
-  `reports`: what one agent handed to another, when Liner wrote the message out of it (a team's posts woken into its
-  coordinator): who from, to whom, the post's words (cut to REPORT_SHOWN_MAX) and how many lines it had whole. The chat
-  folds each into one row that opens in place.
+  What one agent handed to another, when Liner wrote the message out of it (a team's posts woken into its coordinator): who
+  from, to whom, the post's words (cut to REPORT_SHOWN_MAX) and how many lines it had whole. The rest is what the engine knew as
+  it woke the lead, so the chat says what happened without reading anyone's words; none of it is there in what was saved before
+  2026-12-26.
+  `how`: "done" its turn is over, "cut" it couldn't finish or start, "pass" and "fail" a check's verdict, "unrun" a check that
+  could not run what it had to, "join" the lead's own hand joined edits that met, "ask" it has a question or is blocked. None:
+  it is still at work. `about`: whose work a check that did not pass is about, by roster name. `files`: what a joining changed,
+  as paths. `secs`: how long its turn took. `same`: it had reported before and has changed nothing since, so it is no news.
 */
-export type UserShown = { text: string; chips?: ShownChip[]; reports?: { from: string; to: string; text: string; lines: number }[] };
+export type ReportHow = "done" | "cut" | "pass" | "fail" | "unrun" | "join" | "ask";
+export type TeamReport = { from: string; to: string; text: string; lines: number; how?: ReportHow; about?: string[]; files?: string[]; secs?: number; same?: true };
+/** `reports`: the team's posts this message was written out of. The chat says them in one line that opens in place. */
+export type UserShown = { text: string; chips?: ShownChip[]; reports?: TeamReport[] };
 /** How much of one report a message keeps for the person to read in the chat; the whole post stays on the team's board. */
 export const REPORT_SHOWN_MAX = 4000;
 /**
@@ -832,6 +848,8 @@ export type AgentRun = {
     returned, and one stopped ended without failing its call. Unset, it's the row's status.
   */
   state?: "running" | "done" | "failed" | "stopped";
+  /** A team's worker that waits for its turn: nothing runs for it yet, though its `state` is "running" for whoever only knows that. */
+  waits?: true;
   /** What it sent back. */
   report?: string;
   /** What it changed, as Liner Code measured it (a sidekick's brief), not as it said. */
@@ -845,6 +863,10 @@ export type AgentRun = {
   */
   tookBack?: boolean;
 };
+/** Whether a session goes on working outside its own turn: agents at work, or a team with more to come. What settles, quits or ends things asks this, not the count that is shown. */
+export const stillGoes = (t: { agentsAtWork?: number; teamGoes?: boolean }) => (t.agentsAtWork ?? 0) > 0 || t.teamGoes === true;
+/** Whether its team's work waits on the person, between turns: it asks them as a question does. */
+export const teamWaits = (t: { status?: string; teamAsks?: string }) => Boolean(t.teamAsks) && t.status !== "running";
 /** How an agent stands: its own word, else its call's. */
 export const agentState = (it: { status: "running" | "done" | "failed" | "stopped"; agent?: AgentRun }) => it.agent?.state ?? it.status;
 /** rel: the paths are already the project's own (every change written since they were), so none is stripped of its folder again. */
@@ -1672,7 +1694,7 @@ export type ContextUse = {
   deferred?: number;
 };
 
-/** What the session details card shows from the engine: where a session runs, and what fills its context. */
+/** What a session says of itself from the engine: where a session runs, and what fills its context. */
 export type SessionInfo = {
   machine: string;
   project: string;
@@ -2247,7 +2269,7 @@ export type Rpc = {
   "thread.move": [{ id: string; projectId: string }, Thread];
   /** `asIs`: `base` is another session's work, so nothing of the project runs in the copy as it is made: no setup command, setup hook or changed submodule. */
   "thread.create": [{ asIs?: true; projectId: string; agent?: string; sidekick?: string; swarm?: SwarmConfig; review?: boolean; title?: string; forkOf?: string; /** When forking from an earlier turn, copy only items up to and including this turn. */ forkTurn?: number; id?: string; access?: Access; effort?: Effort; /** The level to go back to when Fusion goes off (Thread.effortAlone). */ effortAlone?: Effort; /** The tool Fast is turned on for (Thread.fast). */ fast?: string; model?: string; worktree?: boolean; base?: string; inWorktree?: string; mode?: SessionMode; /** Begun from a design (Thread.design); in a design project it defaults to the project's design file. */ design?: { file: string }; tuning?: PairTuning; /** Liner Security's tag (Thread.security): a scan is made at Read only whatever `access` says. */ security?: SecurityTag }, Thread];
-  "thread.update": [{ /** Kept on this Mac while it sleeps; null lets it go again. */ staysHere?: true | null; id: string; title?: string; archived?: boolean; access?: Access; model?: string | null; effort?: Effort; /** The level to go back to when Fusion goes off (Thread.effortAlone). */ effortAlone?: Effort | null; /** The tool to turn Fast on for in this session (Thread.fast); null turns it off. */ fast?: string | null; agent?: string; sidekick?: string | null; swarm?: SwarmConfig | null; connectionsOff?: string[] | null; review?: boolean | null; pinned?: boolean; snoozedUntil?: number | null; done?: boolean; unread?: boolean; group?: string | null; wake?: { kind: "checks" | "reply"; pr: number } | null; /** null clears the session's own. */ tuning?: PairTuning | null; /** Per-session spend cap override in USD (null clears it). */ spendLimit?: number | null; toolPreset?: "standard" | "lean" | null; sidekickContext?: "isolated" | "fork" | null }, Thread];
+  "thread.update": [{ /** Kept on this Mac while it sleeps; null lets it go again. */ staysHere?: true | null; id: string; title?: string; /** null takes it away. */ icon?: SessionIconPick | null; archived?: boolean; access?: Access; model?: string | null; effort?: Effort; /** The level to go back to when Fusion goes off (Thread.effortAlone). */ effortAlone?: Effort | null; /** The tool to turn Fast on for in this session (Thread.fast); null turns it off. */ fast?: string | null; agent?: string; sidekick?: string | null; swarm?: SwarmConfig | null; connectionsOff?: string[] | null; review?: boolean | null; pinned?: boolean; snoozedUntil?: number | null; done?: boolean; unread?: boolean; group?: string | null; wake?: { kind: "checks" | "reply"; pr: number } | null; /** null clears the session's own. */ tuning?: PairTuning | null; /** Per-session spend cap override in USD (null clears it). */ spendLimit?: number | null; toolPreset?: "standard" | "lean" | null; sidekickContext?: "isolated" | "fork" | null }, Thread];
   "thread.items": [{ id: string }, Item[]];
   /**
     A thread's timeline, with the number of the last event sent when it was read: events for it with
@@ -2467,7 +2489,8 @@ export type Rpc = {
   /** A pair's use, by model, and how its briefs went: the crew chip's list. */
   "thread.shares": [{ id: string }, PairShare];
   /** The session as Markdown (or JSON), saved in Downloads or at a custom path; where it went. */
-  "thread.export": [{ id: string; format?: "md" | "json" }, { path: string }];
+  /** `copy`: its words come back in the answer (`text`) and no file is saved. */
+  "thread.export": [{ id: string; format?: "md" | "json"; copy?: true }, { path: string; text?: string }];
   /** Past Claude Code, Codex, OpenCode and Hermes sessions in the project's folder, newest first. */
   /** The newest of them across your code projects (`limit`, 6 by default), each with its project: Claude Code's folders and Codex's sessions read once for them all. */
   "sessions.recent": [{ limit?: number; each?: boolean }, RecentSession[]];
@@ -2828,7 +2851,8 @@ export type Rpc = {
   "swarm.wake": [{ threadId: string; name: string; note?: string }, SwarmSnapshot];
   "swarm.hibernate": [{ threadId: string; name?: string }, SwarmSnapshot];
   "swarm.killWorker": [{ threadId: string; name: string }, SwarmSnapshot];
-  "swarm.land": [{ threadId: string; name: string }, { snapshot: SwarmSnapshot; summary: string }];
+  /** Bring the team's work together in the session's folder again, after it had to ask the person ("Try again"). */
+  "swarm.gather": [{ threadId: string }, SwarmSnapshot];
   "swarm.stopAll": [{ threadId: string }, SwarmSnapshot];
   "swarm.resume": [{ threadId: string }, SwarmSnapshot | null];
   /** Bots (contracts/src/bots.ts). With no job the new bot asks for one in its first message, which is one short turn of its model. */

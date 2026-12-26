@@ -52,7 +52,10 @@ import { keepDock, keptDock, SURFACES, type SurfaceId, type Tab } from "./Surfac
 import { openTab } from "./dock";
 import { openSurface } from "./TopBar";
 import { revealFile } from "./reveal";
-import { showDetails } from "./pinned";
+import { foldList, showList } from "./session-list.ts";
+import { notesWait, saveNotes } from "./DetailsParts";
+import { contextPct } from "./ContextPop";
+import { addFive } from "./session-pop";
 import { askPicker } from "./pr-pick";
 import { AppPage } from "./Addon";
 import { AppModelHost } from "./AppModel";
@@ -68,7 +71,9 @@ import { countNeedsYou } from "./inbox-list.ts";
 import { hintKeys } from "./Rail";
 import { openLibrary } from "./design/library-nav";
 import { designOnScreen, keptOnFaceChange, shownSessions } from "./face-pages";
-import { besideSideOf, besideView } from "./beside";
+import { besideSideOf, closeHalf, keptSplit, putBeside, splitPage, wayOf, type SplitPage, type SplitWay } from "./beside";
+import { HalfHead, HalfPick, Halves } from "./Halves";
+import { SPLIT_EVENT, splitSession } from "./split";
 import { keptRead, keptWrite, textRead, wordRead, wordWrite } from "./kept.ts";
 // Liner Design's face: its tabs, Design Home and the canvas load the first time its place in the rail is pressed.
 const DesignScreen = early(() => import("./design/Shell").then((m) => m.DesignShell));
@@ -128,7 +133,7 @@ const COMING_MS = 1500;
 /** ⌘K's row that asks before a session is deleted for good: it opens the small dialog every Delete asks in (DeleteSession.tsx). */
 const DELETE_ASK = "Delete this session";
 
-type View = { kind: "home"; projectId?: string; mode?: SessionMode; prompt?: { text: string; at: number }; /** The Bots +'s New group chat, when it was asked: With bots, the Helper on. */ group?: number } | { kind: "session"; id: string; beside?: string } | /** `part`: its Add-ons half; unset, what your agents made. */ { kind: "library"; part?: "addons"; at?: number } | { kind: "usage" } | { kind: "routines" } | { kind: "routine"; id?: string; projectId?: string; back?: View } | { kind: "compare"; id: string } | { kind: "app"; id: string; back?: View } | { kind: "inbox"; pick?: string; tab?: "pr" | "issue" } | /** `at`: the server it was asked for on, and `page` what of that server shows in its chat's place (bots/server-page.ts). */ { kind: "bot"; id: string; at?: string; page?: Show["page"] } | /** Your first bot, before there is one (bots/MainSetup.tsx). */ { kind: "firstbot" } | { kind: "group"; id: string };
+type View = { kind: "home"; projectId?: string; mode?: SessionMode; prompt?: { text: string; at: number }; /** The Bots +'s New group chat, when it was asked: With bots, the Helper on. */ group?: number } | SplitPage | /** `part`: its Add-ons half; unset, what your agents made. */ { kind: "library"; part?: "addons"; at?: number } | { kind: "usage" } | { kind: "routines" } | { kind: "routine"; id?: string; projectId?: string; back?: View } | { kind: "compare"; id: string } | { kind: "app"; id: string; back?: View } | { kind: "inbox"; pick?: string; tab?: "pr" | "issue" } | /** `at`: the server it was asked for on, and `page` what of that server shows in its chat's place (bots/server-page.ts). */ { kind: "bot"; id: string; at?: string; page?: Show["page"] } | /** Your first bot, before there is one (bots/MainSetup.tsx). */ { kind: "firstbot" } | { kind: "group"; id: string };
 
 const NO_GROUPS: BotGroup[] = [];
 
@@ -159,6 +164,7 @@ const inboxOf = (v: View): View => {
   if (old.kind === "addons") return { kind: "library", part: "addons" };
   // A group chat's page, kept from when they were on: they are switched off now.
   if (old.kind === "group" && !GROUPS_ON) return { kind: "home" };
+  if (v.kind === "session") return keptSplit(v);
   return v;
 };
 const readView = (): View => inboxOf(keptRead<View>(sessionStorage, "lc:view", { kind: "home" }, isView));
@@ -173,6 +179,7 @@ const AREAS: { root: string; first: string[] }[] = [
   { root: ".lc-side:not([inert])", first: [".lc-sb-row[aria-current='page'] .lc-sb-pick", ".lc-list [aria-current='page']", ".lc-list .lc-sb-stop", ".lc-rail-b[aria-current]", "button"] },
   { root: ".lc-thread .lc-scroll", first: [] },
   { root: ".lc-composer", first: ["textarea"] },
+  { root: ".lc-half-pick", first: ["button"] },
   { root: ".lc-panel", first: [".lc-surface:not([hidden]) textarea", ".lc-surface:not([hidden]) :is(input, select, button, [tabindex='0'])", "[role='tab'][aria-selected='true']"] },
   { root: ".ld-cv", first: ["[tabindex='0']", "button"] },
   { root: ".ld-dock", first: ["textarea", "button"] },
@@ -462,6 +469,9 @@ export function App() {
         : besideThread && sideFocus === 1
           ? besideThread
           : current;
+  // What the second half shows while it has no session: the question what goes there, or a new session. One whose session has gone shows none.
+  const half = view.kind === "session" && !besideThread && current ? view.other : undefined;
+  const split = Boolean(besideThread || half);
   // The two sides' boxes: F6 moves through the areas of the side you're in.
   const besides = useRef<HTMLDivElement>(null);
   // At Quick motion a view you open shows as it is, in its first frame (look.ts, entering): another
@@ -478,12 +488,13 @@ export function App() {
     listsWere.current = sidebar;
     if (side.current?.parentElement) listsMove(side.current.parentElement);
   }, [sidebar]);
-  const sideEl = () => (besideThread ? besides.current?.children[sideFocus] : undefined) ?? document;
+  const sideEl = () => (split ? besides.current?.children[sideFocus] : undefined) ?? document;
   // A press or focus in a side gives it your keys. A menu or a Pop opened from a side is portaled out
   // of both (React still passes its events up through here): it leaves the keys where they are.
-  const pickSide = (box: HTMLElement, target: EventTarget) => {
-    const i = [...box.children].findIndex((c) => c.contains(target as Node));
-    if (i >= 0) setSideFocus(i);
+  const pickSide = (target: EventTarget) => {
+    const i = [...(besides.current?.children ?? [])].findIndex((c) => c.contains(target as Node));
+    // The edge between them, dragged or reached with the keyboard, is neither's.
+    if (i === 0 || i === 1) setSideFocus(i);
   };
   // The bot on screen, and its chat; a bot deleted (here or in another window) hands back to Home, in its place.
   const shownBot = view.kind === "bot" ? bots.find((b) => b.id === view.id && !b.retired) : undefined;
@@ -786,8 +797,8 @@ export function App() {
     setView(v);
   };
   const openSession = (id: string, tab?: Tab) => {
-    // Session is no tab since 2026-11-27: a notification or a link that asks for it opens the session with its details card.
-    if (tab === "session") showDetails({ session: id });
+    // Session is no tab since 2026-11-27: a notification or a link that asks for it opens the session with its list open.
+    if (tab === "session") showList();
     else if (tab) keepDock(id, openTab(keptDock(id), tab));
     go({ kind: "session", id });
   };
@@ -911,22 +922,64 @@ export function App() {
     if (view.kind !== "session" || face !== "code" || !openSurface(t.id, "files")) openSession(t.id, "files");
     else setSettings(false);
   };
-  /*
-    The title's ··· "Open another session beside it": ⌘K, with the sessions to pick from. The one
-    you pick takes the other side (the right, from a session alone), as the sidebar's Open beside does.
-  */
+  // ⌘K's Open beside: the same menu with the sessions to pick from. The one you pick takes the half you aren't in, beside a session alone.
   const [besideOf, setBesideOf] = useState<number | null>(null);
-  const pickBeside = (side: number) => {
-    setBesideOf(side);
-    setMenu(true);
+  // The half given the keys is brought into view in a window too small for both (Halves.tsx).
+  const bring = useRef(false);
+  /** A name being typed is kept before the page is drawn anew in halves or in one, as going anywhere else keeps it: a field that is simply gone never says it was left. */
+  const keepTyped = () => {
+    const el = document.activeElement;
+    if (el instanceof HTMLInputElement && paper.current?.contains(el)) el.blur();
   };
   const openBeside = (id: string, side: number) => {
     if (view.kind !== "session") return openSession(id);
-    const next = besideView(view.id, besideThread?.id, id, side);
+    const next = putBeside({ ...view, beside: besideThread?.id }, id, side);
     if (!next) return;
+    keepTyped();
+    bring.current = true;
     setSideFocus(next.focus);
-    setView({ kind: "session", id: next.id, beside: next.beside });
+    setView(next.page);
   };
+  /** Split right and Split down, from anywhere (split.ts). A session Liner Security has opens there, whole: its page has no halves. */
+  const splitOn = (id: string, way: SplitWay) => {
+    const t = getState().threads.find((x) => x.id === id);
+    if (!t) return;
+    // One put away has no second half: nothing that asks for one is offered on it, and its key does nothing.
+    if (t.archived) return;
+    if (t.security) return openSession(id);
+    const at = view.kind === "session" && current && face === "code" ? { ...view, beside: besideThread?.id } : null;
+    const next = splitPage(at, id, way, sideFocus);
+    keepTyped();
+    bring.current = true;
+    setSettings(false);
+    if (getFace() !== "code") toFace("code");
+    setSideFocus(next.focus);
+    setView(next.page);
+  };
+  const splitRef = useRef(splitOn);
+  splitRef.current = splitOn;
+  useEffect(() => {
+    const on = (e: Event) => {
+      const { id, way } = (e as CustomEvent<{ id: string; way: SplitWay }>).detail;
+      splitRef.current(id, way);
+    };
+    window.addEventListener(SPLIT_EVENT, on);
+    return () => window.removeEventListener(SPLIT_EVENT, on);
+  }, []);
+  // A session put away from its own ··· menu: the page goes on without it, as it does from the sidebar's.
+  const leaveRef = useRef(leave);
+  leaveRef.current = leave;
+  useEffect(() => {
+    const on = (e: Event) => leaveRef.current((e as CustomEvent<{ id: string }>).detail.id);
+    window.addEventListener("lc:put-away", on);
+    return () => window.removeEventListener("lc:put-away", on);
+  }, []);
+  /** Changes the open split and nothing else of the page: what the empty half shows, or where the edge between them is. */
+  const inSplit = (patch: Partial<SplitPage>) => setView((v) => (v.kind === "session" ? { ...v, ...patch } : v));
+  // The project a new session in the second half starts in: the one of the session beside it until you pick another.
+  const [halfProject, setHalfProject] = useState<string | undefined>();
+  // Only a half that still waits for one: a session that starts after you closed the half or went to another page stays in the list.
+  const fillHalf = (id: string) => ((bring.current = true), setSideFocus(1), setView((v) => (v.kind === "session" && v.other ? { ...v, beside: id, other: undefined } : v)));
   /*
     What App hands a session, Settings and their panels, each with one identity for the window's life
     (useSteady: it calls the latest), so Session and Settings, which are memoised, redraw only for
@@ -942,9 +995,9 @@ export function App() {
   const openFromSettings = useSteady((id: string) => (setSettings(false), openSession(id)));
   const sideThread = (i: number) => (i === 0 ? current : besideThread);
   const routineAt = [useSteady((id?: string) => editRoutine(id, sideThread(0)?.projectId)), useSteady((id?: string) => editRoutine(id, sideThread(1)?.projectId))];
-  const besideAt = [useSteady(() => pickBeside(0)), useSteady(() => pickBeside(1))];
   // Closing a side leaves the other one on screen alone.
-  const closeAt = [useSteady(() => besideThread && setView({ kind: "session", id: besideThread.id })), useSteady(() => current && setView({ kind: "session", id: current.id }))];
+  const closeSide = (side: number) => (keepTyped(), setSideFocus(0), view.kind === "session" && setView(closeHalf({ ...view, beside: besideThread?.id }, side)));
+  const closeAt = [useSteady(() => closeSide(0)), useSteady(() => closeSide(1))];
   // Parts that read the state themselves: one element each for the window's life, so App's own redraws pass them by.
   const still = useMemo(() => ({ hidden: <HiddenBrowsers />, scene: <Scene />, backdrop: <Backdrop />, host: <AppModelHost /> }), []);
   const copy = (text: string, what: string) => void copyText(text).then((ok) => ok && saidCopied(`Copied ${what}`, { description: text, duration: 2500 }));
@@ -977,9 +1030,29 @@ export function App() {
   const onNewGroup = () => go({ kind: "home", group: Date.now() });
   const toggleList = () => (setPop(null), setSidebar((s) => !s));
 
+  /**
+    A session's link (session-link.ts), pressed anywhere on this computer: that session is shown, and nothing else happens. One this
+    window doesn't have, deleted or another computer's, leaves the page as it is and says so. A link that opened the app comes before
+    the sessions have, so it waits for them.
+  */
+  const linkWaits = useRef<string | null>(null);
+  const openLink = (id: string) => {
+    const s = getState();
+    if (!s.ready || !s.settings.onboarded) return void (linkWaits.current = id);
+    if (s.threads.some((t) => t.id === id) || s.chats.some((t) => t.id === id)) openSession(id);
+    else toast(`That session isn't on ${os.here}`, { description: "It may have been deleted, or the link is from another computer." });
+  };
+  useEffect(() => {
+    const id = linkWaits.current;
+    if (!ready || !onboarded || !id) return;
+    linkWaits.current = null;
+    openLink(id);
+  }, [ready, onboarded]);
+
   // Menu-bar commands from the shell, and the same commands from their keys.
   const run = (name: string) => {
     // Nothing of the window's while first run is up, or under a dialog that has the keyboard (⌘K toggles itself; a menu-bar item naming a session still opens it).
+    if (name.startsWith("link:")) return openLink(name.slice(5));
     if (!getState().settings.onboarded) return;
     // Showing the lists over one open as a pop-up is the one key it has no say in: it goes back beside the rail.
     if ((name === "sidebar" ? anyModal([...document.querySelectorAll(MODAL)].filter((el) => !el.matches(".lc-list"))) : hasOpenModal()) && name !== "commands" && name !== "updates" && !name.startsWith("open:")) return;
@@ -1023,6 +1096,8 @@ export function App() {
   // The listeners stay; each press reaches what's current through the ref.
   const runRef = useRef(run);
   runRef.current = run;
+  const hereRef = useRef<Thread | undefined>(undefined);
+  hereRef.current = view.kind === "session" ? here : undefined;
   useEffect(() => onCommand((name) => runRef.current(name)), []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1034,6 +1109,11 @@ export function App() {
       if (is(e, "pause-bots") && getState().settings.onboarded && !hasOpenModal()) {
         e.preventDefault();
         return togglePauseAll();
+      }
+      // Split right (⌘D), the session you are in. Liner Design's own ⌘D copies what is picked on its canvas.
+      if (is(e, "split") && getFace() === "code" && hereRef.current && getState().settings.onboarded && !hasOpenModal()) {
+        e.preventDefault();
+        return splitSession(hereRef.current.id, "right");
       }
       const name = pressed(e, MENU_COMMANDS);
       if (name) {
@@ -1109,8 +1189,9 @@ export function App() {
       const branch = here.worktree?.branch ?? projects.find((p) => p.id === here.projectId)?.branch;
       items.push(
         // The panel's surfaces, opened beside this session.
-        // The details card first, under the Session key it had as a surface: it shows wherever the panel stands.
-        { id: "surface-session", label: "Show session details", group: "This session", icon: <I.details size={16} />, shortcut: shortcutOf("surface.session"), onSelect: () => openSession(here.id, "session") },
+        // The list on the session first, under the Session key it had as a surface. Only where one is on the page: in Liner Design or on
+        // another computer's session it would only turn the choice kept for the next page.
+        ...(face === "code" && view.kind === "session" && !here.remote ? [{ id: "surface-session", label: "Fold or open the session's list", group: "This session", keywords: ["session details", "on this session"], icon: <I.details size={16} />, shortcut: shortcutOf("surface.session"), onSelect: () => foldList() }] : []),
         ...SURFACES.map((s) => ({ id: `surface-${s.id}`, label: s.id === "linked" ? "Pick a pull request in this project" : `Open ${s.label}`, group: "This session", icon: <s.icon size={16} />, shortcut: shortcutOf(`surface.${s.id}`), onSelect: () => showSurface(here.id, s.id) })),
         ...(branch ? [{ id: "copy-branch", label: "Copy branch name", group: "This session", hint: branch, icon: <I.branch size={16} />, onSelect: () => copy(branch, "the branch name") }] : []),
         { id: "copy-id", label: "Copy session id", group: "This session", hint: here.id, icon: <I.copy size={16} />, onSelect: () => copy(here.id, "the session id") },
@@ -1133,6 +1214,15 @@ export function App() {
               (e: Error) => toast.error(e.message),
             ),
         },
+        // The spend limit is in the pop-up of how full the context is; a session whose tool has not said that has no such pop-up, so it is here.
+        ...(here.remote || here.lives || contextPct(here) !== undefined
+          ? []
+          : [
+              { id: "limit", label: here.spendLimit ? "Add $5 to the spend limit" : "Set a spend limit of $5 more", group: "This session", care: true, keywords: ["spend limit", "budget", "cost"], icon: <I.shield size={16} />, onSelect: () => void rpc("thread.update", { id: here.id, spendLimit: addFive(here.spendLimit, here.usage?.costUsd ?? 0) }).catch((e: Error) => toast.error(e.message)) },
+              ...(here.spendLimit ? [{ id: "limit-off", label: "Clear the spend limit", group: "This session", care: true, keywords: ["spend limit", "budget"], icon: <I.close size={16} />, onSelect: () => void rpc("thread.update", { id: here.id, spendLimit: null }).catch((e: Error) => toast.error(e.message)) }] : []),
+            ]),
+        // What the session worked out, kept for later ones; where it can't be yet, the row says when and a press says it again.
+        ...(here.remote ? [] : [{ id: "notes", label: "Save notes to MEMORY.md", group: "This session", care: true, keywords: ["memory", "remember", "distill"], hint: notesWait(here) ?? "For later sessions", icon: <I.notes size={16} />, onSelect: () => (notesWait(here) ? toast(`Its notes can be saved ${notesWait(here)!.toLowerCase()}`) : saveNotes(here.id)) }]),
         ...(stopShows(here) ? [{ id: "stop", label: "Stop it", group: "This session", care: true, keywords: ["cancel", "interrupt", "stop this session"], icon: <I.stop size={16} />, onSelect: () => void rpc("thread.stop", { id: here.id }) }] : []),
         { id: "archive", label: "Archive", group: "This session", care: true, keywords: ["put away", "hide"], icon: <I.box size={16} />, onSelect: () => void rpc("thread.update", { id: here.id, archived: true }).then(() => leave(here.id)) },
         {
@@ -1250,10 +1340,10 @@ export function App() {
               sessions={{
                 // Lit only while Liner Code draws it: Design and Security keep a Code session as the view under their own page.
                 current: view.kind === "session" && face === "code" ? view.id : null,
+                beside: face === "code" ? besideThread?.id : undefined,
                 onOpen: (id) => openSession(id),
                 onNew: newSession,
                 onPutAway: leave,
-                onBeside: view.kind === "session" && face === "code" ? (id) => openBeside(id, besideSideOf(besideThread?.id, sideFocus)) : undefined,
                 // Carry on's project: Home's, else the session's on screen, else the one you were last in.
                 recentProject: view.kind === "home" ? (view.projectId ?? lastProject) : here?.projectId || lastProject,
                 onCarryOn: (projectId, text) => go({ kind: "home", projectId, prompt: { text, at: Date.now() } }),
@@ -1305,7 +1395,7 @@ export function App() {
           </div>
           {/* The list's edge, to drag it wider or narrower (side-width.ts). */}
           <SideRail off={!sidebar || settings} />
-          <main ref={paper} className="lc-paper" key={view.kind === "session" || view.kind === "bot" || view.kind === "group" ? "s" : view.kind} inert={settings || undefined}>
+          <main ref={paper} className="lc-paper" key={view.kind === "session" || view.kind === "bot" || view.kind === "group" ? "s" : view.kind} data-two={(view.kind === "session" && face === "code" && split) || undefined} inert={settings || undefined}>
             {still.backdrop}
             {/* A page or session whose code didn't load (or that broke) says so in its place, and the sidebar goes on; another page tries again. */}
             <Boundary label={view.kind === "session" ? "This session" : view.kind === "bot" || view.kind === "group" ? "This chat" : "This page"} quiet place="page" resetKey={`${face}:${view.kind}:${view.kind === "session" || view.kind === "bot" || view.kind === "group" ? view.id : ""}`}>
@@ -1322,17 +1412,35 @@ export function App() {
                 <DesignShell sidebar onSidebar={showSidebar} onNewAgent={newAgent} />
               </Boundary>
             ) : view.kind === "session" && current ? (
-              besideThread ? (
-                // Two sessions side by side (Open beside): each has its header, its composer and its panels; keys go to the one you're in.
-                <div ref={besides} className="lc-besides" onFocusCapture={(e) => pickSide(e.currentTarget, e.target)} onPointerDownCapture={(e) => pickSide(e.currentTarget, e.target)}>
-                  {[current, besideThread].map((t, i) => (
-                    <div key={t.id} className="lc-beside">
-                      <Session key={t.id} thread={t} sidebar onSidebar={showSidebar} onNewAgent={newAgent} onOpenSession={steadyOpen} onRoutine={routineAt[i]} onBeside={besideAt[i]} keys={sideFocus === i} onCloseSide={closeAt[i]} />
+              split ? (
+                // Two sessions at once (Split right, Split down, Open beside): each has its header, its composer and its panels; keys go to the one you're in.
+                <Halves box={besides} way={wayOf(view)} part={view.part} keys={sideFocus} bring={bring} onPart={(part) => inSplit({ part })} onSide={pickSide}>
+                  <Session key={current.id} thread={current} sidebar onSidebar={showSidebar} onNewAgent={newAgent} onOpenSession={steadyOpen} onRoutine={routineAt[0]} splits keys={sideFocus === 0} onCloseSide={closeAt[0]} />
+                  {besideThread ? (
+                    <Session key={besideThread.id} thread={besideThread} sidebar onSidebar={showSidebar} onNewAgent={newAgent} onOpenSession={steadyOpen} onRoutine={routineAt[1]} splits keys={sideFocus === 1} onCloseSide={closeAt[1]} />
+                  ) : half === "new" ? (
+                    <div className="lc-half-new">
+                      <HalfHead onClose={closeAt[1]} />
+                      <Home
+                        projectId={halfProject ?? current.projectId}
+                        onProject={setHalfProject}
+                        onStarted={(id) => {
+                          const t = getState().threads.find((x) => x.id === id);
+                          if (t) setLastProject(t.projectId);
+                          fillHalf(id);
+                        }}
+                        onCompare={(id) => setView({ kind: "compare", id })}
+                        sidebar
+                        onSidebar={showSidebar}
+                        onNewAgent={newAgent}
+                      />
                     </div>
-                  ))}
-                </div>
+                  ) : (
+                    <HalfPick open={current} onNew={() => (setHalfProject(undefined), inSplit({ other: "new" }))} onPick={fillHalf} onClose={closeAt[1]} />
+                  )}
+                </Halves>
               ) : (
-              <Session key={current.id} thread={current} sidebar onSidebar={showSidebar} onNewAgent={newAgent} onOpenSession={steadyOpen} onRoutine={routineAt[0]} onBeside={besideAt[0]} />
+              <Session key={current.id} thread={current} sidebar onSidebar={showSidebar} onNewAgent={newAgent} onOpenSession={steadyOpen} onRoutine={routineAt[0]} splits />
               )
             ) : view.kind === "session" ? (
               // Not in the window yet (COMING_MS above): its place stays empty for it, never Home for a moment.

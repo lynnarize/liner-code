@@ -102,7 +102,6 @@ test("A code session looks as it did: the bot's parts show only for a bot's own 
   assert.match(s, /accessLock=\{thread\.work\?\.reads \?/);
   // Ready to land is a card of its own over the box since the redesign (LandCard.tsx).
   assert.match(s, /: thread\.work \? <LandCard thread=\{thread\} [^\n]* \/> : undefined\}/);
-  assert.match(ui("Env.tsx"), /const lands = Boolean\(thread\.work && thread\.worktree\)/);
   assert.match(ui("Home.tsx"), /canName\(allBots\)/);
 });
 

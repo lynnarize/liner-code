@@ -5,8 +5,16 @@
   Sidebar.tsx draws what this decides.
 */
 import type { Thread } from "../../../contracts/src/index.ts";
+import { isSwarm } from "../../../contracts/src/swarm.ts";
 import { serverName } from "./bots/server-words.ts";
-import { bucketOf, needsYou, prLine, reviewHeld, waitsForLine, worksNow, markStateOf, type MarkState } from "./session-state.ts";
+import { bucketOf, needsYou, prLine, reviewHeld, waitsAnswer, waitsForLine, worksNow, markStateOf, type MarkState } from "./session-state.ts";
+
+/**
+  How many agents a session's row says work for it. A team's is the engine's own count (Thread.agentsAtWork), its workers at work and
+  no one else: the rows of its timeline (`rows`, those running) have the lead's own and the ones still queued among them. Any other
+  session's is the higher of the two, as its rows can be here before the engine's count is, or not be here at all.
+*/
+export const agentsWorking = (t: Pick<Thread, "swarm" | "sideOf" | "agentsAtWork">, rows: () => number) => (isSwarm(t) ? (t.agentsAtWork ?? 0) : Math.max(rows(), t.agentsAtWork ?? 0));
 
 /** Put away: snoozed, settled or archived. Nothing put away is live, in a project or in the flat list. */
 const putAway = (t: Thread, now: number) => t.archived || bucketOf(t, now) === "snoozed" || bucketOf(t, now) === "settled";
@@ -200,8 +208,8 @@ export function rowLine(t: Thread, said: Said, o: { busy: boolean; mark: MarkSta
   // A mirror that last said it was working, on a computer asleep now.
   if (t.status === "running" && !o.busy && o.elsewhere) return { sign: "there", text: `${o.elsewhere} \u00b7 Asleep` };
   if (o.busy) return line("working", o.bot ? botDoes(o.bot, said.text) : said.text);
+  if (waitsAnswer(t)) return line(o.mark === "seen" ? "seen" : "needs", said.text, o.mark === "seen" ? undefined : "warn");
   if (reviewHeld(t)) return line(news("held"), said.text);
-  if (t.status === "waiting") return line(o.mark === "seen" ? "seen" : "needs", said.text, o.mark === "seen" ? undefined : "warn");
   if (waitsForLine(t)) return line(news("offline"), said.text);
   if (t.status === "error") return line("problem", said.text, "danger");
   if (t.status === "limited" || (t.emptyTurns ?? 0) > 0) return line(t.status === "limited" ? "limit" : news("limit"), said.text, "warn");
@@ -229,7 +237,7 @@ export function hereIs(s: Parameters<typeof serverName>[0], machine?: string): {
 export function cardState(t: Thread, said: Said, o: { busy: boolean }): string {
   const n = t.toReview ?? 0;
   const files = n > 0 ? `${n} ${n === 1 ? "file" : "files"} to review` : undefined;
-  const rests = !o.busy && t.status !== "waiting" && t.status !== "error" && t.status !== "limited" && !(t.emptyTurns ?? 0) && t.turns > 0 && !(t.status === "running");
+  const rests = !o.busy && !waitsAnswer(t) && t.status !== "waiting" && t.status !== "error" && t.status !== "limited" && !(t.emptyTurns ?? 0) && t.turns > 0 && !(t.status === "running");
   const how = !rests ? said.text : readyToLand(t) ? "Ready to land" : t.stopped ? "Stopped" : "Answered";
   return [how, files].filter(Boolean).join(" \u00b7 ");
 }

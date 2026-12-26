@@ -96,10 +96,31 @@ test("A line the engine wrote for you over what an agent was sent is said in Ind
   assert.deepEqual([en.shownWords(team), id.shownWords(team)], ["The team reported: 3 posts", "Tim melapor: 3 kiriman"]);
 });
 
-test("What a helper is doing is never half in English: its step is said whole where it is known, and turned only before a name.", async () => {
-  const { en, id } = await inBoth<{ doing: (title: string) => string }>("ui/src/app/Crew.tsx", { "Look at the servers": "Lihat server", "@ui/src/app/Crew.tsx": { reading: "membaca", listing: "melihat daftar" } }, ["Look at the servers"]);
-  assert.deepEqual(["Read a.ts", "List the dev servers", "Look at the servers"].map(en.doing), ["reading a.ts", "listing the dev servers", "look at the servers"]);
-  assert.deepEqual(["Read a.ts", "List the dev servers", "Look at the servers"].map(id.doing), ["membaca a.ts", "list the dev servers", "lihat server"]);
+test("An agent's step is said as done or as going on in either language, whole where it is known and turned only before a name", async () => {
+  const words = { "@ui/src/app/team-list.ts": { "Read {0}": "Membaca {0} selesai", "Reading {0}": "Membaca {0}", "Edited {0}": "Sudah mengubah {0}", "Editing {0}": "Mengubah {0}", "Listed {0}": "Sudah mendaftar {0}" } };
+  const { en, id } = await inBoth<typeof import("../../ui/src/app/team-list.ts")>("ui/src/app/team-list.ts", words, ["Look at the servers"]);
+  assert.deepEqual([en.stepWords("Read a.ts", false), en.stepWords("Edit a.ts", true), en.stepWords("List the dev servers", false), en.stepWords("Look at the servers", true)], ["Read a.ts", "Editing a.ts", "Listed the dev servers", "Look at the servers"]);
+  assert.deepEqual([id.stepWords("Read a.ts", false), id.stepWords("Edit a.ts", false), id.stepWords("Edit a.ts", true)], ["Membaca a.ts selesai", "Sudah mengubah a.ts", "Mengubah a.ts"], "a step reads as a command");
+  assert.equal(id.stepWords("List the dev servers", false), "List the dev servers", "half of it is English");
+  // A command shown without its "cd": its verb is the engine's still, never one written (and so translated) in the app.
+  assert.doesNotMatch(readFileSync(new URL("../../ui/src/app/Crew.tsx", import.meta.url), "utf8"), /`Run \$\{/);
+});
+
+test("A team member's role is looked up by the engine's own name for it and said last, so it is found in either language", async () => {
+  const { en, id } = await inBoth<typeof import("../../ui/src/app/agent-rows.ts")>("ui/src/app/agent-rows.ts", { "@ui/src/app/agent-rows.ts": { Writer: "Penulis", Orchestrator: "Pengatur", Lead: "Pemimpin" } });
+  assert.deepEqual(["Writer", "Project Orchestrator", "Swarm Coordinator", "Chart person"].map((role) => en.roleSaid({ role })), ["Writer", "Orchestrator", "Lead", "Chart person"]);
+  assert.deepEqual(["Writer", "Project Orchestrator", "Swarm Coordinator", "Chart person"].map((role) => id.roleSaid({ role })), ["Penulis", "Pengatur", "Pemimpin", "Chart person"]);
+  // Handed the word itself, the build would translate it on the way in and the list would miss it.
+  for (const f of ["Crew.tsx", "team-list.ts"]) assert.doesNotMatch(readFileSync(new URL(`../../ui/src/app/${f}`, import.meta.url), "utf8"), /roleSaid\([\w.]*role\)/);
+});
+
+test("The live line says who an agent is and what it was given from the agent's own row, in the window's language, and not from the engine's title", async () => {
+  const { en, id } = await inBoth<{ agentSent: (t: unknown) => string | undefined }>("ui/src/app/Crew.tsx", { "@ui/src/app/agent-rows.ts": { Writer: "Penulis" } });
+  const row = { kind: "tool", title: "Writer: Writes the labels next", agent: { name: "Writer", task: "Writes the labels next" } };
+  assert.equal(en.agentSent(row), "Writer: Writes the labels next");
+  assert.equal(id.agentSent(row), "Penulis: Writes the labels next");
+  assert.equal(id.agentSent({ kind: "tool", title: "Explore: Look at a.ts" }), "Explore: Look at a.ts", "a row from before agents had one of their own");
+  assert.match(readFileSync(new URL("../../ui/src/app/Timeline.tsx", import.meta.url), "utf8"), /target=\{isSidekick\(agent\) \? undefined : agentSent\(agent\)\}/);
 });
 
 test("What a customer sent, and what still comes to you, are words of the language and not the names the engine keeps them by.", async () => {

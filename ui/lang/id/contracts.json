@@ -43,6 +43,9 @@
  "@ui/src/app/settings/General.tsx": {
   "Starting": "Saat mulai"
  },
+ "@ui/src/app/team-list.ts": {
+  "Read": "Membaca"
+ },
  "A change, the tests it ran, and the cause in a few lines.": "Perubahannya, test yang dijalankan, dan penyebabnya dalam beberapa baris.",
  "A custom mode": "Mode kustom",
  "A field has no name a screen reader can say.": "Satu kolom isian belum punya nama yang bisa dibacakan pembaca layar.",
@@ -172,6 +175,8 @@
  "Starting a server": "Memulai server",
  "Stopped writing.": "Penulisan dihentikan.",
  "Terminal agent": "Agen terminal",
+ "That colour isn't one a session's icon can have.": "Warna itu tidak bisa dipakai untuk ikon sesi.",
+ "That icon isn't one a session can have.": "Ikon itu tidak bisa dipakai untuk sesi.",
  "That isn't a site's address. Type it like github.com or localhost:5173.": "Itu bukan alamat situs. Tulis seperti github.com atau localhost:5173.",
  "That password is too long: {0} characters at most.": "Kata sandi itu terlalu panjang: paling banyak {0} karakter.",
  "The agent calls its tools directly to read and edit files, search, and run terminal commands, with Liner Code's own beside them: the Browser, the Design surface, pages in the chat, memory and earlier sessions. Which model works on it, alone or with a sidekick, is still your pick in the composer.": "Agen langsung memanggil alatnya untuk membaca dan mengubah file, mencari, dan menjalankan perintah terminal. Di sampingnya ada alat Liner Code sendiri: Browser, panel Desain, halaman di chat, ingatan, dan sesi sebelumnya. Model yang mengerjakannya, sendiri atau dengan pendamping, tetap kamu pilih di kotak pesan.",

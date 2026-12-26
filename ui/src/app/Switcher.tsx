@@ -1,9 +1,8 @@
 /*
   The session's two rows of controls (line and dot, board Main, 2026-11-27).
 
-  The chat's top row ends in ··· and the panel's button (the redesign, 2026-12-22). ··· holds what were toggles of their own, the
-  session details card and the bottom panel with the shells, and the Reviewer (SessionTop.tsx SessionMore). The panel's button
-  shows only while the panel is hidden; open, the panel closes from its own head.
+  The chat's top row ends in ··· (SessionTop.tsx SessionMore: what acts on the session itself) and the panel's button, which shows only
+  while the panel is hidden; open, the panel closes from its own head.
 
   The panel's head row (Panel.tsx draws it) always names its five main surfaces (surface-row.ts PANEL_FIRST), open or not, then
   whatever else is open, by name and a count where there is one, the one showing filled; then +, the start page as a menu (board 4 topic 3): the surfaces that hold
@@ -24,7 +23,8 @@ import { shortcutOf } from "./keymap";
 import { runScript, SURFACES, surfaceOf, type Tab } from "./Surfaces";
 import { closeTab, hideDock, onScreen, openTab, type DockState } from "./dock";
 import { hasAgents } from "./agent-rows";
-import { canPr, fadeOf, hasCanvas, isCanvasItem, moreRows, PANEL_FIRST, pickOf, scrollToShow, SESSION_ONLY, surfaceRows, type RowPick } from "./surface-row";
+import { agentsName } from "./team-list.ts";
+import { canPr, fadeOf, hasCanvas, isCanvasItem, moreRows, PANEL_FIRST, openInView, pickOf, SESSION_ONLY, surfaceRows, type RowPick } from "./surface-row";
 import { Kbd, MenuFoot, Pop, Row, Sep, SubMenu } from "./ui";
 import { followTabs } from "./session-moves.ts";
 import * as os from "./os";
@@ -42,15 +42,15 @@ export function runPick({ thread, dock, onDock, onBelow, onMake }: { thread: Thr
   const tab = pick.tab;
   onDock(onScreen(dock, tab) ? closeTab(dock, tab) : openTab(dock, tab));
 }
-/** "Hide session details (⇧⌘I)": a toggle's tooltip with its key, when it has one. Only the panel's toggles show a key in a tip. */
+/** "Show the panel (⌥⌘\)": a toggle's tooltip with its key, when it has one. Only the panel's toggles show a key in a tip. */
 const tip = (words: string, id?: string) => (id && keys(id) ? `${words} (${keys(id)})` : words);
 
-/** The top row's right end: ··· (`more`, SessionTop.tsx SessionMore), then the panel's button while the panel is hidden. */
-export function TopToggles({ more, panel }: { more: ReactNode; panel: { open: boolean; onShow: () => void } }) {
+/** The top row's right end: ··· (`more`, SessionTop.tsx SessionMore), then the panel's button while the panel is hidden; none (`panel` left out) where the session's rail is the way into it. */
+export function TopToggles({ more, panel }: { more: ReactNode; panel?: { open: boolean; onShow: () => void } }) {
   return (
     <div className="lc-sw" role="toolbar" aria-label="More for this session, and the panel">
       {more}
-      {!panel.open && (
+      {panel && !panel.open && (
         <button type="button" className="lc-sw-b l-focus" aria-pressed={false} aria-label="Show the panel" title={tip("Show the panel", "panel")} onClick={panel.onShow}>
           <I.panel size={16} />
         </button>
@@ -97,23 +97,33 @@ export function PanelTabs({ thread, dock, onDock, nameOf, counts, onBelow, onMak
   const fit = () => {
     const el = list.current;
     if (!el) return;
-    setFade(fadeOf(el.scrollLeft, wideOf(el), el.clientWidth));
+    const more = fadeOf(el.scrollLeft, wideOf(el), el.clientWidth);
+    // On the page at once, not with the next draw: only a row that says it has more scrolls (dock.css), and the open tab is brought into view right after.
+    if (more) el.dataset.fade = more;
+    else delete el.dataset.fade;
+    setFade(more);
   };
   useLayoutEffect(fit);
+  // The tab you are on, whole, its × too: from its place in the row, which starts some way into what the browser measures it from.
+  const bring = () => {
+    const el = list.current;
+    const tab = el?.querySelector<HTMLElement>(":scope > .lc-ptab[data-on]");
+    const first = el?.firstElementChild as HTMLElement | null | undefined;
+    if (!el || !tab || !first) return;
+    fit();
+    const to = openInView(tab.offsetLeft - first.offsetLeft, tab.offsetWidth, el.scrollLeft, el.clientWidth, wideOf(el));
+    if (Math.abs(to - el.scrollLeft) >= 1) (el.scrollLeft = to), fit();
+  };
   useEffect(() => {
     const el = list.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => (fit(), follow.keep(el.parentElement, PICK)));
+    const ro = new ResizeObserver(() => (bring(), follow.keep(el.parentElement, PICK)));
     ro.observe(el.parentElement ?? el);
     return () => ro.disconnect();
   }, [key, shown, dock.full, into]);
-  useLayoutEffect(() => {
-    const el = list.current;
-    const tab = el?.querySelector<HTMLElement>(":scope > .lc-ptab[data-on]");
-    if (!el || !tab) return;
-    el.scrollLeft = scrollToShow(tab.offsetLeft, tab.offsetWidth, el.scrollLeft, el.clientWidth);
-    setFade(fadeOf(el.scrollLeft, wideOf(el), el.clientWidth));
-  }, [shown, key]);
+  // Opened, picked, or a tab's words got longer (Agents is Teamwork now, Changes has a count); a new width is the observer's, a frame at a time as the panel is dragged, so nothing jumps.
+  const words = tabs.map((t) => `${nameOf(t)} ${counts[t] ?? ""}`).join("|");
+  useLayoutEffect(bring, [shown, key, words, dock.full, into]);
   // A tab opened fades in, one closed fades where it stood, and what is after it, + too, moves up; into the top row and back they are simply there.
   useLayoutEffect(() => follow.pass(list.current?.parentElement ?? null, PICK), [key, shown, dock.full, into]);
   const tabList = (
@@ -255,7 +265,7 @@ function SurfaceList({ thread, dock, onDock, onBelow, onMake, close }: { thread:
   const pick = (tab: Tab) => run(pickOf(tab));
   const surface = (id: string) => {
     const s = surfaceOf(id);
-    return s && <Row key={id} title={s.label} icon={<s.icon size={14} />} on={open.includes(id) || undefined} end={keyEnd(id)} onPick={() => pick(id)} />;
+    return s && <Row key={id} title={id === "agents" ? agentsName(thread) : s.label} icon={<s.icon size={14} />} on={open.includes(id) || undefined} end={keyEnd(id)} onPick={() => pick(id)} />;
   };
   const app = (a: (typeof rows.apps)[number]) => {
     const Icon = appIcon(addons.find((x) => x.id === a.id)?.panel?.icon);

@@ -54,9 +54,9 @@ test("The Design sidebar holds only recent designs, under their projects' folder
   assert.match(drawer, /useKept<GroupBy>\("ld:sb-group", "folder", isGroupBy\)/);
   assert.match(drawer, /<FolderLabel\s+key=\{id\}\s+data-fd=\{id\}/);
   assert.match(drawer, /const folderName = \(e: Entry\) => \(e\.folder === OWN \? "On their own" : e\.project\.name\);/);
-  // One moving mark a session, and what its session wants is said by Code's own rule, else the computer it is on.
+  // The one working mark, in step with every other, and what its session wants is said by Code's own rule, else the computer it is on.
   const row = span(drawer, "function SideDesign(", "/**\n  Liner Design's list.");
-  assert.match(row, /<SideSign state=\{line\.sign\}[^\n]*still=\{current\} \/>/);
+  assert.match(row, /<SideSign state=\{line\.sign\}[^\n]* size=\{14\} \/>/);
   assert.match(row, /s && \(s\.turns > 0 \|\| busy\) \? rowLine\(s, rowWords\(s,/);
   assert.match(row, /\{ sign: "problem", text: "Can't be read", tone: "danger" \}/);
   // Its facts, which the row has no room for, are in its tooltip, and what checks found with them.
@@ -75,8 +75,8 @@ test("In the Library's list a design is one row on two lines: its picture, its n
   assert.match(row, /<Thumb cwd=\{project\.path\} f=\{f\} live=\{live\} \/>/);
   assert.match(row, /<span className="ld-dr-l1">/);
   assert.match(row, /<span className="ld-dr-l2" data-tone=\{said\?\.tone\}>/);
-  // The moving mark while its session works, held still on the open design (its live line moves); a quiet one for news.
-  assert.match(row, /const sign = busyNow \? <SideMark state="working" size=\{12\} still=\{current\}/);
+  // The moving mark while its session works, on the open design too; a quiet one for news.
+  assert.match(row, /const sign = busyNow \? <SideMark state="working" size=\{16\} label=/);
   // Line two: what its session asks, else its facts ("10 frames · 2 ahead", "5 pictures").
   assert.match(row, /const asks = Boolean\(s && e\.live && asksYou\(s\) && needsYou\(s, now\)\);/);
   assert.match(row, /\{said\?\.text \?\? \(fix > 0 \?[^\n]*: factsOf\(e, build\)\)\}/);

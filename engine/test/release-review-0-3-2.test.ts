@@ -173,7 +173,7 @@ test("A draft's kept files aren't let go by the empty box that opens before they
 test("Ending a Swarm worker from its ··· asks once more, as turning the team off does", () => {
   const crew = app("Crew.tsx");
   assert.doesNotMatch(crew, /<Row title="End (worker|it)"/, "End worker ends a worker on one press");
-  assert.match(crew, /<ConfirmRow title="End it"[^\n]* sure=\{`End @\$\{m\.name\}: it stops for good`\}[^\n]*onConfirm=\{\(\) => \(close\(\), void rpc\("swarm\.killWorker", \{ threadId: thread\.id, name: m\.name \}\)\.catch\(fail\)\)\}/);
+  assert.match(crew, /<ConfirmRow title="End it"[^\n]* sure=\{`End \$\{name\}: it stops for good`\}[^\n]*onConfirm=\{\(\) => \(close\(\), press\(`killWorker:[^`]*`, \(\) => rpc\("swarm\.killWorker", \{ threadId: thread\.id, name: m\.name \}\)/);
 });
 
 test("Removing a permission rule asks before it goes, so a stray press can't drop a deny", () => {

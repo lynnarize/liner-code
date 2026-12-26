@@ -183,18 +183,6 @@ test("Empty states keep their buttons 12px under the note, in words only", () =>
   assert.match(src("Device.tsx"), /action=\{<PaneButton onClick=\{\(\) => void load\(\)\}>Look again<\/PaneButton>\}/, "Device's Look again carries an icon");
 });
 
-test("The details card says Changes once, with Commit as its action, and its rows end one way per kind", () => {
-  const env = src("Env.tsx");
-  const card = span(env, "export function DetailsCard(", "/** A row's state mark");
-  assert.doesNotMatch(card, /\{files > 0 \? "Commit" :/, "a Commit row still stands over the Changes row");
-  const changes = span(card, '<span className="lc-dr-t">Changes</span>', "</div>");
-  assert.match(changes, /<I\.chevR size=\{14\} \/>/, "Changes opens a surface but ends in no ›");
-  assert.match(changes, /className="lc-dc-compact l-focus"[^>]*onClick=\{commit\}>\s*Commit\s*<\/button>/, "Commit is not the Changes row's own action");
-  assert.doesNotMatch(card, /After committing/, "the card asks what follows a commit a second time: the commit form asks it");
-  const pr = span(card, '<span className="lc-dr-t">Pull request</span>', "</button>");
-  assert.match(pr, /\{pr\.word\}\s*<I\.chevR size=\{14\} \/>/, "the pull request opens a surface but ends in no ›");
-});
-
 test("Durations are the sans at 12 with even figures in the side chat's agents card, as in the Agents surface", () => {
   const css = sheet("crew.css");
   const n = blocks(css, ".lc-ccard-n")[0];
@@ -210,16 +198,16 @@ test("The start page says the working tree's lines, as Changes does", () => {
   assert.match(session, /added: openFiles > 0 \? lines\.added : wtLines\.added, removed: openFiles > 0 \? lines\.removed : wtLines\.removed/, "the start page is handed no lines for the working tree");
 });
 
-test("The crew chip counts only agents sent and the Agents panel puts the message and views in the pane bar", () => {
+test("Only the agents a model sent are counted, never the models or the Reviewer, and the Agents panel puts the message and its views in the pane bar", () => {
   const crew = src("Crew.tsx");
-  assert.match(crew, /export const sentOf = \(crew: Crew\) => crew\.agents\.length \+ crew\.earlier\.length;/, "there is no one count of the agents sent");
-  assert.match(span(crew, "export function CrewChip(", "function CrewPop"), /plural\(sentOf\(crew\), "agent"\)/);
+  // The header's chip went on 2026-12-26: the list's team row counts them, from the same agents (sentIn).
+  assert.match(crew, /const sentIn = [\s\S]*?\[\.\.\.everyAgent\(crew\.members\.flatMap\(\(m\) => m\.agents\)\), \.\.\.crew\.earlier\]/, "there is no one list of the agents sent");
+  assert.doesNotMatch(crew, /CrewChip|CrewPop/);
   const surface = span(crew, "export function AgentsSurface(", "function CrewView(");
   assert.doesNotMatch(surface, /countOf\(crew\)|Who worked on it|Who's on it/);
   assert.match(surface, /<Pop menu triggerClass=\{PANE_PICK\} label="Choose message"/);
-  assert.match(surface, /<PaneTool label="Model list".*pressed=\{!timeline\}/);
-  assert.match(surface, /<PaneTool label="Timeline".*pressed=\{timeline\}/);
-  assert.match(surface, /aria-expanded=\{open\}/);
+  // The timeline is seldom wanted, so it is a switch in ··· (2026-12-26).
+  assert.match(surface, /<Row title="Who worked when"[^\n]*sw=\{timeline\}/);
   assert.doesNotMatch(crew, />\s*Use by model/);
 });
 

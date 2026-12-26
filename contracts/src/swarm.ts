@@ -63,6 +63,8 @@ export type SwarmMember = {
   portOffset?: number;
   channels: string[];
   brief: string;
+  /** What it does, in the lead's 2 to 6 words ("Next high tide"): what its row says. */
+  job?: string;
   now?: string;
   lastReadSeq: number;
   lastPostSeq?: number;
@@ -75,8 +77,12 @@ export type SwarmMember = {
   rssMb?: number;
   /** Measured file changes in this worker's worktree. */
   files?: FileChange[];
-  /** True once this worker's worktree branch has been merged into the session checkout. */
+  /** True once this worker's work is in the session's folder, uncommitted (engine/src/swarm-gather.ts). */
   landed?: boolean;
+  /** Its turn is over and its worktree holds work the session's folder does not have yet: "Year data is ready". */
+  ready?: true;
+  /** The team is paused, and this one was cut off by it or waits for its turn until the person carries on: it is not finished. */
+  held?: true;
   /** The auditor: a reader by mode that runs on the session's own model and effort whatever the reader settings say. */
   audit?: boolean;
   /** For the auditor: the worker whose work it checks, named in add or taken when the team had only one unlanded worktree. It runs in that worker's worktree while it is on disk and not landed. */
@@ -119,7 +125,30 @@ export type SwarmSnapshot = {
   rssMb: number;
   /** Set while the team waits for the person: it hit the limit of turns it starts by itself, or Liner Code restarted mid-work. */
   paused?: SwarmPause;
+  /** How the agents' work is coming together in the session's folder; unset until everyone is done. */
+  gather?: SwarmGather;
   updatedAt: number;
+};
+
+/**
+  The agents' work coming together, which the app does by itself once everyone is done (the owner, 2026-12-26: no Land button;
+  the person commits once). `joining`: the app puts the parts together. `sorting`: two agents changed the same lines, and the
+  lead joins them (`by` is its name on the roster). `ready`: everything is in the session's folder, uncommitted. `asks`: it
+  could not be done without the person, with why in `text`; nothing in their folder was changed.
+*/
+export type SwarmGather = {
+  state: "joining" | "sorting" | "ready" | "asks";
+  at: number;
+  /** Whose work it is about, by roster name. */
+  parts: string[];
+  /** The files two agents changed in the same place, while the lead sorts them out. */
+  files?: string[];
+  by?: string;
+  /** For `asks`: what stands in the way, in one or two plain sentences. */
+  text?: string;
+  /** For `ready`: how many files came in, and what was left out and why, for the answer. */
+  count?: number;
+  left?: { name: string; why: string }[];
 };
 
 /** Why a swarm waits for the person (the turn limit, a restart, or their own Stop), since when, and (for the limit) after how many turns it started by itself. */

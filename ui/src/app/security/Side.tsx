@@ -33,7 +33,7 @@ import { projectTint } from "../project-tint";
 import { FolderLabel, LineRow, ProjectTile } from "../SideCards";
 import { listArrows, MakerMark, SideSign, useWindowFocused } from "../SideList";
 import { hereIs, rowAgo, type RowSign } from "../side-folders.ts";
-import { limitWords, MARK_OF, markLabelOf, markStateOf, noPlan, prLine, prSaid, reviewHeld, seenAsk, sideStateOf, type MarkState, type SideState } from "../session-state";
+import { limitWords, MARK_OF, markLabelOf, markStateOf, noPlan, prLine, prSaid, reviewHeld, seenAsk, sideStateOf, waitsAnswer, type MarkState, type SideState } from "../session-state";
 import { useGlide } from "../glide";
 import { Late } from "../Late";
 import { PaneField } from "../Pane";
@@ -270,7 +270,7 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
   const live = (t: Thread, busy: string): { say: string[]; tone?: "warn" | "danger" } | null =>
     t.status === "running"
       ? { say: [busy] }
-      : t.status === "waiting" && !reviewHeld(t)
+      : waitsAnswer(t)
         ? { say: WAITS, tone: seenAsk(t, looking(t.id)) ? undefined : "warn" }
         : t.status === "limited"
           ? { say: [...(t.limit?.until ? [`${limitWords(t)}, back at ${clock(t.limit.until, now)}`] : []), limitWords(t), noPlan(t) ? "At its limit" : "Plan limit"], tone: "warn" }
@@ -370,7 +370,7 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
       : ready ? { say: ["Fix ready, review it", "Fix ready", "Ready"], tone: "warn" as const }
       : f?.fix?.state === "working" ? { say: ["Fixing"] }
       : { say: ["Stopped"] });
-    const seen = t.status === "waiting" && seenAsk(t, looking(t.id));
+    const seen = seenAsk(t, looking(t.id));
     // A fix that went in without a pull request has no mark of its own: it wears the ticked circle.
     const mark: MarkState = ready ? "needs" : !said && merged && markFor(t) !== "merged" ? "ready" : markFor(t);
     // Set aside, or stopped halfway: nothing on it is left to say or do. Its pull request, while it has one open, still is.

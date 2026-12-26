@@ -161,7 +161,10 @@ stacks and no word-for-word English: say it as a person would. Names of products
 | Bring back / Put away | Kembalikan / Arsipkan |
 | Star / Unstar | Beri bintang / Hapus bintang |
 | Fold / Unfold, Expand / Collapse, Show less, Show fewer | Lipat / Bentangkan, Bentangkan / Ciutkan, Ciutkan, Ciutkan |
+| The session's list (at the page's right, headed "On this session") / make it small | Daftar “Di sesi ini”, never "daftar sesi", which is the sidebar's / Kecilkan |
 | Side by side, open beside | Berdampingan, buka berdampingan |
+| Split right / Split down / one side of a split | Bagi ke kanan / Bagi ke bawah / sisi |
+| Edit icon / Link to this session / Fork | Ubah ikon / Link ke sesi ini / Fork |
 | Steer / Queue (button) | Arahkan / Antrekan |
 | Goal (set with /goal, or a swarm's) / goal (in a brief) | Target / tujuan |
 | Stash (a draft) / stash (git) | Simpan untuk nanti, draf tersimpan / stash |
@@ -187,8 +190,18 @@ stacks and no word-for-word English: say it as a person would. Names of products
 | English | Indonesian |
 |---|---|
 | Subagent / worker / coordinator / roster | Subagen / pekerja / koordinator / anggota |
+| An agent of a Swarm or a Teamwork, as you see it / its part | Agen / peran (never "pekerja", which is what an agent reads) |
+| Lead / Orchestrator / Auditor / Writer / Interviewer | Pemimpin / Orkestrator / Auditor / Penulis / Pewawancara |
+| The checker (the agent that checks a team's work) / the check | Pemeriksa / pemeriksaan |
+| asks you / waits / paused / finished / not needed / could not start (how an agent stands) | bertanya ke kamu / menunggu / dijeda / selesai / tidak diperlukan / gagal dimulai |
+| 1 asks you / Ready, 1 part left out (beside the team's name and in the list, where it is narrow) | 1 bertanya / Siap, tanpa 1 bagian |
+| Two work at once | Dua bekerja sekaligus (one alone: "Bekerja satu per satu") |
 | Swarm, Teamwork, Fusion, Workshop, Demo | sama (nama) |
 | Board / post (on the board, of a routine) / channel | Papan / kiriman / saluran |
+| Putting it together / Everything is ready / its work is ready | Menyatukan hasilnya / Semuanya siap / Hasil … siap |
+| To join edits / two edits that met | Menyatukan perubahan / perubahan yang bertabrakan |
+| Part (of the team's work) / left out | Bagian / tidak diikutkan |
+| A copy of its own (a worktree, of an agent) | Salinan sendiri |
 | Hibernate / parked / idle, standby | Hibernasikan / diparkir (in what an agent reads; to you "hibernasi", one word on one page) / siaga |
 | Explorer / Test runner / Exploration | Penjelajah / Penguji / Penjelajahan |
 | Builder / Planner / Refiner / Fixer / Reviser | Pembangun / Perencana / Penyempurna / Juru perbaikan / Perevisi |

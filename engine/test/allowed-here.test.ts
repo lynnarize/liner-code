@@ -1,5 +1,5 @@
 /*
-  What a session was allowed for good ("Allow npm test here", on an ask's card) is seen and taken back in the session's menus, as Allowed here (ui/src/app/Allowed.tsx). It was
+  What a session was allowed for good ("Allow npm test here", on an ask's card) is seen and taken back as Allowed here (ui/src/app/Allowed.tsx), on the session's own list and in the menus of its row. It was
   a list in the permissions menu until the owner had it taken out there (2026-12-25), and for a day nothing showed it at all. The engine's side, that a yes
   taken back is asked again, is grants.test.ts's.
 */
@@ -15,9 +15,9 @@ const part = (s: string, from: string, to = "\n}\n") => {
   return s.slice(a, s.indexOf(to, a));
 };
 
-test("Every menu of a session has what it no longer asks about: its ···, its row's in the sidebar, and a design's title and row, and the permissions menu doesn't", () => {
-  assert.match(part(src("SessionTop.tsx"), "export function SessionMore("), /\{reviewer\(close\)\}\s*<AllowedHere thread=\{thread\} close=\{close\} \/>/);
-  assert.match(src("Session.tsx"), /<SessionMore thread=\{thread\} /);
+test("What a session no longer asks about is on its list, in its row's menu in the sidebar, and in a design's title and row, and the permissions menu hasn't it", () => {
+  // Off the page's ··· menu since 2026-12-26: the list beside the chat has it, there only while there is something.
+  assert.match(part(src("OnSession.tsx"), "export function OnSession("), /\{allowed\.yeses\.length > 0 && \(\s*<Pop[\s\S]*?\{\(\) => <AllowedRows \{\.\.\.allowed\} \/>\}/);
   assert.match(part(src("Sidebar.tsx"), "function SessionMenu("), /<AllowedHere thread=\{t\} close=\{close\} \/>/);
   assert.match(part(src("design/DesignFace.tsx"), "function useMore("), /\{thread && <AllowedHere thread=\{thread\} close=\{close\} \/>\}/);
   assert.match(src("design/Drawer.tsx"), /\{sessions\.has\(mk\) && <AllowedHere key=\{mk\} thread=\{sessions\.get\(mk\)!\} close=\{close\} \/>\}/);
@@ -25,9 +25,13 @@ test("Every menu of a session has what it no longer asks about: its ···, its 
 });
 
 test("The row is there only while there is something, with how many at its end, and each yes is taken back by its own word, never by a press on its row", () => {
-  const row = part(src("Allowed.tsx"), "export function AllowedHere(");
-  assert.match(row, /if \(thread\.remote \|\| !yeses\.length\) return null;/);
-  assert.match(row, /<SubMenu title="Allowed here"[^\n]*value=\{yeses\.length\}/);
+  const all = src("Allowed.tsx");
+  const menu = part(all, "export function AllowedHere(");
+  assert.match(menu, /if \(!allowed\.yeses\.length\) return null;/);
+  assert.match(menu, /<SubMenu title="Allowed here"[^\n]*value=\{allowed\.yeses\.length\}/);
+  // The rows and the taking back are one part, for the menus and the list alike.
+  const row = part(all, "export function useAllowed(") + part(all, "export function AllowedRows(");
+  assert.match(row, /const yeses: Yes\[\] = thread\.remote \? \[\] :/, "another computer's session is answered here");
   // The saved ones show at once; the engine is asked for the one that isn't saved, and again as they change.
   assert.match(row, /const rules = read \?\? \{ grants: thread\.grants \?\? \[\], turn: false \};/);
   assert.match(row, /\}, \[thread\.id, thread\.status, saved\]\);/);

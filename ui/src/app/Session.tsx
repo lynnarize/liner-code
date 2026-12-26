@@ -1,18 +1,14 @@
 /*
-  An open session. Its top row (the redesign, 2026-12-22), --lc-top-row high with no rule under it: the session's title, which
-  opens its menu (rename, pin, move), then its project in grey; the mode, and the crew chip only while two or more agents work;
-  and at its right end who runs it when a bot does, ··· (SessionTop.tsx: the session details card, the terminal, the Reviewer)
-  and the panel's button. While the panel and the card are both away, "On this session" stands under that end with the panel's
-  five main surfaces (OnSession.tsx). Then the timeline and the composer, with one card over its box when something waits there:
+  An open session. Its top row (the redesign, 2026-12-22), --lc-top-row high with no rule under it: the session's own icon when it has
+  one, its title (a double-click or F2 renames it), then its project in grey; the mode; and at its right end who runs it when a bot does,
+  ··· (SessionTop.tsx: everything that acts on the session itself) and the panel's button. While the panel is away, "On this session"
+  stands under that end: the one list of what the session has, wide or folded to a rail (OnSession.tsx, session-list.ts); the chat steps
+  aside for it. Then the timeline and the composer, with one card over its box when something waits there:
   an ask, a tool that is signed out or no internet (StopCard.tsx), or a bot's work ready to land (LandCard.tsx).
   The row heads the thread's column only: the panel beside it is a full-height column of the paper with its own
   head row of tabs on the same line (Panel.tsx), and a 0.5px rule between them that is the resize grip. The full canvas
   gives the panel the paper under this row, and the panel's tabs, + and Back and Hide go into it (board 4 topic 1); so
   does a window too narrow for both, with the panel's own head row.
-  The details card (Env.tsx DetailsCard) is a pop-up under the row's right end (board 4 topic 2): it floats with the float
-  shadow and the chat steps left of it; Escape, a press in the chat or its toggle puts it away. Shown or hidden is one
-  choice for every session, kept across launches (pinned.ts). It shows whether or not the panel is open: since the Session
-  surface went from the panel (2026-11-27) the card is the one place for the session's details.
 */
 import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { isPair, isSwarm, makerOf, reviewOn, type Item, type Project, type ProjectScript, type Thread } from "@contracts";
@@ -24,7 +20,6 @@ import { EngineAway, getState, isCheckpoint, isPrompt, loadItems, rpc, useEngine
 import { bridge } from "./bridge";
 import { Composer, type Outgoing, type RunSettings } from "./Composer";
 import { AskDock, useDockAsk } from "./Ask";
-import { DetailsCard, EnvMenu } from "./Env";
 import { ShipCard } from "./Ship";
 import { I, ModelMark } from "./icons";
 import { computerOf, MirrorNote } from "./mirror";
@@ -35,7 +30,9 @@ import { myPicks, reviewerFor, savePick } from "./Agentic";
 import { Panel } from "./Panel";
 import { TopToggles } from "./Switcher";
 import { RunBy, SessionMore } from "./SessionTop";
-import { OnSession } from "./OnSession";
+import { OnSession, OnSessionRail, type ReviewerSay } from "./OnSession";
+import { listShape, onFoldList, roomOfPage, setListSmall, useListSmall, type PageRoom } from "./session-list";
+import { SessionIcon } from "./SessionIcon";
 import { StopCard, useStopCard } from "./StopCard";
 import { stopWords } from "./stop-card";
 import { LandCard } from "./LandCard";
@@ -61,14 +58,13 @@ import { toComposer as putInComposer } from "./Find";
 import { onOpenSurface, SideKeys } from "./TopBar";
 import { askPicker } from "./pr-pick";
 import { ModeChip } from "./Modes";
-import { MoveToProject } from "./MoveProject";
-import { TripRows, useTripCard } from "./TripCard";
-import { CrewChip, LoneStop, openAgents, pairOf, showTeam } from "./Crew";
-import { cardShows, panelMoved, setSessionPinned, showDetails, toggleDetails as toggleCard, useCardOver, useSessionPinned } from "./pinned";
+import { useTripCard } from "./TripCard";
+import { waitsAnswer } from "./session-state";
+import { openAgents, pairOf, showTeam } from "./Crew";
 import { anyModal, MODAL, settingsOver } from "./menu-keys";
 import { chatScrollKey } from "./composer-rules";
 import { LiveLine, Timeline } from "./Timeline";
-import { Disc, Held, MenuFoot, MenuNone, PanelHead, Pop, Row, Sep, ShowSidebar, SubMenu, usePresence } from "./ui";
+import { Disc, MenuFoot, MenuNone, PanelHead, Pop, Row, Sep, ShowSidebar, SubMenu, usePresence } from "./ui";
 import { EXIT_SLACK, MOTION } from "./motion.ts";
 import { partingOf } from "./glide";
 import { endRide, keepPressed, keepReading, rideBelow, watchFoot } from "./session-moves.ts";
@@ -83,9 +79,9 @@ type Props = {
   onNewAgent: () => void;
   onOpenSession: (id: string, tab?: Tab) => void;
   onRoutine: (id?: string) => void;
-  /** Opens another session beside this one (Open beside). */
-  onBeside?: () => void;
-  /** Beside another session: its header closes this side, and it keys only while it has focus. */
+  /** The page can hold a second session beside or under this one (App.tsx): its ··· menu offers both ways. */
+  splits?: boolean;
+  /** One of two on the page: its header closes this half, its list is the small rail, and it keys only while it has focus. */
   onCloseSide?: () => void;
   /** Whether the window's keys are this session's (false for the side you aren't in). */
   keys?: boolean;
@@ -138,7 +134,7 @@ const quoted = (words: string) => `${words.split("\n").map((l) => `> ${l}`).join
   Memoised: App hands it callbacks that keep one identity, so another session's news (its doing
   line, its status) redraws that session's row and not this one.
 */
-export const Session = memo(function Session({ thread, sidebar, onSidebar, onNewAgent, onOpenSession, onRoutine, onBeside, onCloseSide, keys = true, slot }: Props) {
+export const Session = memo(function Session({ thread, sidebar, onSidebar, onNewAgent, onOpenSession, onRoutine, splits, onCloseSide, keys = true, slot }: Props) {
   // Beside another session only the side you're in takes the window's keys.
   const keysOn = useRef(keys);
   keysOn.current = keys;
@@ -153,14 +149,16 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   const providers = useEngine((s) => s.providers);
   const project = useEngine((s) => s.projects.find((p) => p.id === thread.projectId));
   // A kept layout that names Linked pull requests, gone into Pull request's picker on 2026-11-25, has Pull request in its place.
-  // One that names Session, gone into the details card on 2026-11-27, loses it as it is read (dock.ts readDock).
+  // One that names Session, gone from the panel on 2026-11-27, loses it as it is read (dock.ts readDock).
   const [dock, setDockState] = useState<DockState>(() => replaceTab(keptDock(thread.id), "linked", "pr"));
-  // The session details card, from the first toggle at the top row's right end, its key, ⌘K and the title's menu: one
-  // choice for every session, kept across launches (pinned.ts).
-  const sessionOpen = useSessionPinned();
-  const setSessionOpen = setSessionPinned;
-  // The card asked for while the panel is open: it shows beside the panel until the panel next moves (pinned.ts).
-  const cardOver = useCardOver(thread.id);
+  /*
+    The list at the page's right: wide or its small rail, as you left it for every session, and the rail by itself in a half or a page too
+    narrow for the wide one (session-list.ts). `over`: the wide one laid over the page, where the page has room for the rail alone.
+  */
+  const small = useListSmall();
+  const half = Boolean(onCloseSide);
+  const [room, setRoom] = useState<PageRoom>(lastRoom);
+  const [over, setOver] = useState(false);
   const setDock = (d: DockState | ((d: DockState) => DockState)) =>
     setDockState((prev) => {
       const next = typeof d === "function" ? d(prev) : d;
@@ -204,18 +202,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
     the bottom panel and leaves the right panel be: the terminal is a drawer of its own, apart from the
     right panel.
   */
-  // Linked pull requests is Pull request with its picker open (pr-pick.ts). Session, asked for as a surface still, is the details card, wherever the panel stands.
-  const bring = (tab: Tab) => (tab === "terminal" ? setBelow(true) : tab === "session" ? showDetails({ session: thread.id }) : tab === "linked" ? (askPicker(thread.id), setDock((d) => openTab(d, "pr"))) : setDock((d) => openTab(d, tab)));
-  // The details toggle: the card, open or shut. One that stepped aside for the panel comes back beside it (pinned.ts).
-  const toggleDetails = () => toggleCard(dock.open, thread.id);
-  // The panel opening or closing ends an ask for the card over it, before the frame is drawn: the card never shows a
-  // moment beside a panel that just opened.
-  const panelWas = useRef(dock.open);
-  useLayoutEffect(() => {
-    if (panelWas.current === dock.open) return;
-    panelWas.current = dock.open;
-    panelMoved();
-  }, [dock.open]);
+  // Linked pull requests is Pull request with its picker open (pr-pick.ts). Session, asked for as a surface still, is the list.
+  const bring = (tab: Tab) => (tab === "terminal" ? setBelow(true) : tab === "session" ? openList() : tab === "linked" ? (askPicker(thread.id), setDock((d) => openTab(d, "pr"))) : setDock((d) => openTab(d, tab)));
   // The right panel's + (its guide) opens the Terminal below too, with the right panel as it was.
   const fromPanel = (d: DockState) => (paneOf(d, "terminal") >= 0 && paneOf(dock, "terminal") < 0 ? setBelow(true) : setDock(d));
   const [focus, setFocus] = useState<{ id: string; path?: string } | null>(null);
@@ -575,10 +563,10 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!keysOn.current) return;
-      // A mirror has no details card, panel or terminal here: each would act on this Mac, not the computer it runs on.
+      // A mirror has no list, panel or terminal here: each would act on this Mac, not the computer it runs on.
       if (thread.remote) return;
-      // The Session key (its id kept, so a binding of yours still works) is the details toggle: the card, wherever the panel stands.
-      if (is(e, "surface.session")) return void (e.preventDefault(), !e.repeat && toggleDetails());
+      // The Session key (its id kept, so a binding of yours still works) folds the list and opens it.
+      if (is(e, "surface.session")) return void (e.preventDefault(), !e.repeat && foldRef.current());
       // The panel's own key (⌥⌘\) is its toggle at the top row's right end, and Hide the panel in its head.
       if (is(e, "panel")) return void (e.preventDefault(), !e.repeat && setDock((d) => (d.open ? hideDock(d) : showDock(d))));
       const s = SURFACES.find((x) => is(e, `surface.${x.id}`));
@@ -588,7 +576,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
       if (s.id === "terminal") setBelow((b) => !b);
       // The Linked key opens Pull request with its picker open (pr-pick.ts), the project's pull requests in it.
       else if (s.id === "linked") !e.repeat && (askPicker(thread.id), setDock((d) => openTab(d, "pr")));
-      // The Agents key opens the agents popup from the header's chip, or the Agents surface where no chip shows (Crew.tsx openAgents).
+      // The Agents key opens the agents (Crew.tsx openAgents).
       else if (s.id === "agents") !e.repeat && openAgents(thread.id);
       // Held down, a key repeats: one press is one change, not a panel that flickers.
       else if (!e.repeat) setDock((d) => toggleTab(d, s.id));
@@ -596,6 +584,20 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  // F2 names the session you are in, as it names the row you are on in the list. A field, the terminal, a menu or a dialog that has the keyboard keeps its own F2.
+  useEffect(() => {
+    if (thread.remote) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "F2" || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat || e.defaultPrevented || !keysOn.current) return;
+      if (anyModal(document.querySelectorAll(MODAL)) || settingsOver(e.target, document)) return;
+      if (e.target instanceof Element && e.target !== document.body && (!body.current?.contains(e.target) || e.target.closest(".lc-panel, .lc-below, .lc-apptab"))) return;
+      e.preventDefault();
+      setRenaming(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [thread.id, thread.remote]);
 
   const send = async (m: { text: string; files: { name: string; data: string }[]; mode: "queue" | "steer"; once?: Outgoing["once"] }) => {
     try {
@@ -637,35 +639,67 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
 
   // The dock beside the thread, rather than over the whole paper.
   const beside = dock.open && !dock.full && !thread.remote;
-  // The card steps aside while the right panel is open and comes back as it closes (the person, 2026-12-15), unless it was
-  // asked for over the panel. A mirror has no details card: its branch, files and context are on its own computer.
-  const cardShown = cardShows({ pinned: sessionOpen, panel: dock.open, over: cardOver }) && !thread.remote;
-  // The details toggle is lit while the card shows, so stepped aside it reads as off and a press brings the card back.
-  const detailsOn = cardShown;
+  // A mirror has no list: its files, branch and agents are on its own computer. Under an app's own view, and beside the open panel, it steps aside.
+  const lists = !dock.open && !thread.remote && view === "chat";
+  const shape = lists ? listShape({ room, half, small }) : "none";
+  if (over && shape !== "rail") setOver(false);
+  /** The wide list, as « and ⌘K ask for it: over the page where the page has no room for it, and with the panel open in the panel's place. */
+  const openList = () => {
+    if (dock.open) setDock(hideDock);
+    if (half || room !== "wide") return void (room !== "tight" && setOver(true));
+    setListSmall(false);
+  };
+  const pressed = useRef(false);
+  const fold = () => {
+    // By its key or ⌘K with the keyboard in the list: what it was on goes with this shape, so it goes on on the other's arrow.
+    if (document.activeElement?.closest(".lc-on-at")) pressed.current = true;
+    if (over) return setOver(false);
+    if (shape === "list") return setListSmall(true);
+    openList();
+  };
+  const foldRef = useRef(fold);
+  foldRef.current = fold;
+  useEffect(() => onFoldList(() => (!keysOn.current || thread.remote ? false : (foldRef.current(), true))), [thread.remote]);
+  // » and « are each where the other was not: the keyboard goes on on the one that took the pressed one's place.
+  useEffect(() => {
+    if (!pressed.current) return;
+    pressed.current = false;
+    body.current?.querySelector<HTMLElement>(over || shape === "list" ? ".lc-on:not([data-closing]) .lc-on-fd" : ".lc-on-big")?.focus({ preventScroll: true });
+  }, [over, shape]);
+  // The page's own width says what fits, not the chat's, which the panel takes past it on its way. Read before the first frame is drawn.
+  useLayoutEffect(() => {
+    const el = body.current;
+    if (!el) return;
+    const read = () => el.clientWidth > 0 && setRoom((lastRoom = roomOfPage(el.clientWidth)));
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   /*
-    While the card is up the chat and the message box step left of it (the owner, 2026-12-05: it no longer hovers over the
-    chat), the room said on the thread as an attribute, never asked of it with :has() (app.css, .lc-thread[data-card]).
-    "on" is a card that was up as the session opened, so nothing slides each time one opens; "open" and "shut" are a
-    toggle seen here, and ease the chat over (the same rules).
+    While the list or the rail is up the chat and the message box step left of it, the room said on the thread as an attribute, never asked
+    of it with :has() (app.css, .lc-thread[data-card]). "on" is one that was up as the session opened, so nothing slides each time one
+    opens; "open" and "shut" are a change seen here, and ease the chat over (the same rules).
   */
-  // "On this session" stands in the card's place while neither the card nor the panel is up, and takes its own, smaller room.
-  const listed = !cardShown && !dock.open && !thread.remote && view === "chat" && !slot;
-  const roomOf = cardShown ? "card" : listed ? "list" : "";
-  const cardWas = useRef(roomOf);
-  const cardMoved = useRef(false);
-  if (cardWas.current !== roomOf) {
-    cardWas.current = roomOf;
-    cardMoved.current = true;
+  const roomOf = shape === "none" ? "" : shape;
+  const listWas = useRef(roomOf);
+  const listMoved = useRef(false);
+  // The first frames settle what fits this page: nothing was seen to move yet.
+  const settled = useRef(false);
+  useEffect(() => void (settled.current = true), []);
+  if (listWas.current !== roomOf) {
+    listWas.current = roomOf;
+    if (settled.current) listMoved.current = true;
   }
-  const cardRoom = roomOf ? (cardMoved.current ? "open" : "on") : cardMoved.current ? "shut" : undefined;
+  const cardRoom = roomOf ? (listMoved.current ? "open" : "on") : listMoved.current ? "shut" : undefined;
   // Whose room it is, or was until just now, so the chat eases back from the right one.
-  const roomLast = useRef<"card" | "list">("card");
+  const roomLast = useRef<"list" | "rail">("list");
   if (roomOf) roomLast.current = roomOf;
-  // The column is about to take a new width, drawn frame by frame as the panel or the card comes and goes: the place you were
+  // The column is about to take a new width, drawn frame by frame as the panel or the list comes and goes: the place you were
   // reading is read off the page as it still is, and kept there on the way.
   const widthKey = `${dock.open} ${dock.full} ${roomOf}`;
   const widthWas = useRef(widthKey);
-  /** The page's width, which is the chat's own with the panel away, as the panel or the card last moved. */
+  /** The page's width, which is the chat's own with the panel away, as the panel or the list last moved. */
   const pageW = useRef(0);
   if (widthWas.current !== widthKey) {
     widthWas.current = widthKey;
@@ -691,31 +725,52 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
     ro.observe(el);
     return () => (ro.disconnect(), reading.stop());
   }, []);
-  // The card fades where it stands, both ways: while the panel moves too, the thread's edge does, and the card with it if it hung from that.
-  const cardLife = usePresence(cardShown, MOTION.menuOut);
-  const listLife = usePresence(listed, MOTION.menuOut);
-  const cardAt = (cardLife.closing || leaving) && cardMoved.current && !(dock.open && cardShown) ? pageW.current : 0;
+  // Each fades where it stands, both ways: while the panel moves too, the thread's edge does, and the list with it if it hung from that.
+  const listLife = usePresence(shape === "list", MOTION.menuOut);
+  const railLife = usePresence(shape === "rail", MOTION.menuOut);
+  const overLife = usePresence(over, MOTION.menuOut);
   // The room the chat eases out of or back into is the one it has with the panel away, whatever width the column is on the way (app.css).
-  const roomAt = pageW.current && (leaving || (dock.open && !cardShown)) ? ({ "--lc-room-at": `${pageW.current}px` } as CSSProperties) : undefined;
+  const roomAt = pageW.current && (leaving || dock.open) ? ({ "--lc-room-at": `${pageW.current}px` } as CSSProperties) : undefined;
   /*
-    The details card is a pop-up (board 4 topic 2, the owner's choice) that stays: it floats under the top row's right end and
-    stays up while the person works in the chat, the panel or the message box (the person, 2026-12-12: "don't always auto
-    minimize when user click other area"), so a press elsewhere leaves it. Its toggle (the top row's button and ⇧⌘I) puts it
-    away, and so does Escape while focus is in it, after an open menu or dialog inside it has had that Escape. Escape in the
-    message box or anywhere else is theirs (stopping a turn, closing a menu). An Escape that ends a composition (an input
-    method's) is the input method's.
+    Laid over the page the list goes at a press elsewhere, and at Escape once a menu or a dialog it opened has had that Escape. What it
+    opened stands in the layer above the window, so a press there is its own.
   */
+  const overAt = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!cardShown) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.isComposing || e.defaultPrevented || !keysOn.current || anyModal(document.querySelectorAll(MODAL))) return;
-      if (!(e.target instanceof Element && e.target.closest(".lc-pin"))) return;
-      e.preventDefault();
-      setSessionOpen(false);
+    if (!over) return;
+    const onDown = (e: PointerEvent) => {
+      if (!(e.target instanceof Element) || overAt.current?.contains(e.target) || e.target.closest(".lc-layer, .lc-on-big, dialog")) return;
+      setOver(false);
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.isComposing || e.defaultPrevented || anyModal(document.querySelectorAll(MODAL)) || document.querySelector(".lc-layer.lc-pop-panel:not([data-closing])")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      pressed.current = true;
+      setOver(false);
+    };
+    window.addEventListener("pointerdown", onDown, true);
     window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [cardShown]);
+    return () => (window.removeEventListener("pointerdown", onDown, true), window.removeEventListener("keydown", onKey, true));
+  }, [over]);
+  const reviewer = useReviewer(thread);
+  /*
+    What is pinned under the head (Liner Security's problem, `slot.pin`) runs over the chat and the list's side alike, as tall as its words
+    make it: the list starts where the chat does, under it. The chat's own box says when that height changes, since it gets what is left.
+  */
+  const stageAt = useRef<HTMLDivElement>(null);
+  const pinned = Boolean(slot?.pin);
+  const [under, setUnder] = useState<number>();
+  useLayoutEffect(() => {
+    const el = stageAt.current;
+    if (!pinned || !el) return setUnder(undefined);
+    // Out of sight behind an app's own view it has no place, and nor has the list.
+    const read = () => el.offsetParent && setUnder(el.offsetTop);
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [pinned]);
   // Over the whole window the panel's head row goes into the top row (Switcher.tsx PanelTabs `into`): its two places there.
   const [tabsAt, setTabsAt] = useState<HTMLElement | null>(null);
   const [endAt, setEndAt] = useState<HTMLElement | null>(null);
@@ -833,6 +888,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                 defaultValue={thread.title}
                 aria-label="Session name"
                 autoFocus
+                // Its words are picked as it comes, so a new name takes their place as you type.
+                onFocus={(e) => e.target.select()}
                 onKeyDown={(e) => {
                   if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                   if (e.key === "Enter") (e.target as HTMLInputElement).blur();
@@ -844,40 +901,17 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                   setRenaming(false);
                 }}
               />
-            ) : project && thread.remote ? (
-              // A mirror's title opens nothing: its branch, folder, details and agents are on its own computer, not here.
-              <>
-                <h1 className="lc-title">{thread.title}</h1>
-                <Where project={project} />
-              </>
-            ) : project ? (
-              // The title is the menu's button: rename, pin, move, open beside. The project comes after it, in grey.
-              <>
-                <h1 className="l-sr-only">{slot?.title ?? thread.title}</h1>
-                <EnvMenu
-                  thread={slot?.title ? { ...thread, title: slot.title } : thread}
-                  onRename={() => setRenaming(true)}
-                  actions={(close) => (
-                    <>
-                      {/* Only what acts on the session itself. Where it works, its branch and its changes are the details card's alone
-                          (the first toggle at the row's right end), and its agents are that card's row and the panel's +. */}
-                      <Row title="Rename" icon={<I.edit size={16} />} onPick={() => (close(), setRenaming(true))} />
-                      <Row title={thread.pinned ? "Unpin" : "Pin"} icon={<I.pin size={16} />} onPick={() => (close(), void rpc("thread.update", { id: thread.id, pinned: !thread.pinned }).catch(fail))} />
-                      <MoveToProject t={thread} close={close} size={16} />
-                      <TripRows t={thread} close={close} size={16} />
-                      {onBeside && <Row title="Open beside" icon={<I.split size={16} />} onPick={() => (close(), onBeside())} />}
-                    </>
-                  )}
-                />
-                <Where project={project} />
-              </>
             ) : (
-              <h1 className="lc-title" key={thread.title} onDoubleClick={() => setRenaming(true)} title="Double-click to rename">
-                {slot?.title ?? thread.title}
-              </h1>
+              <>
+                {!slot && <SessionIcon thread={thread} size={17} />}
+                {/* A mirror is named on its own computer, not here. */}
+                <h1 className="lc-title" key={thread.title} onDoubleClick={thread.remote ? undefined : () => setRenaming(true)} title={thread.remote ? undefined : "Double-click to rename"}>
+                  {slot?.title ?? thread.title}
+                </h1>
+                {project && <Where project={project} />}
+              </>
             )}
             {!thread.remote && <ModeChip thread={thread} />}
-            {!thread.remote && <CrewChip thread={thread} />}
             {tabApps.length > 0 && (
               <div className="lc-views" role="tablist" aria-label="Session views">
                 {[{ id: "chat", name: "Chat", Icon: I.comment }, ...tabApps.map((a) => ({ id: a.id, name: a.name, Icon: appIcon(a.panel?.icon) }))].map((v) => (
@@ -893,11 +927,11 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
             <span className="lc-grow" data-drag />
             {/* Work of a group chat goes back to the group; any other bot's work says who runs it. */}
             {thread.work?.groupId ? <TalkChip thread={thread} /> : thread.work && <RunBy thread={thread} />}
-            {/* A mirror keeps none of these: the Reviewer, the details card, the terminal and the panel would all act on this Mac. */}
+            {/* A mirror keeps none of these: each would act on this Mac. In a half the rail holds the ways into the panel, so its button stays out. */}
             {!thread.remote && (
               <TopToggles
-                more={<SessionMore thread={thread} details={{ on: detailsOn, onToggle: toggleDetails }} below={below} onBelow={() => setBelow(!below)} reviewer={(close) => <ReviewerRow thread={thread} close={close} />} />}
-                panel={{ open: dock.open, onShow: () => setDock((d) => showDock(d)) }}
+                more={<SessionMore thread={thread} project={project} splits={splits} onRename={() => setRenaming(true)} onOpen={onOpenSession} reviewer={shape === "none" ? reviewer : undefined} />}
+                panel={half && shape === "rail" ? undefined : { open: dock.open, onShow: () => setDock((d) => showDock(d)) }}
               />
             )}
             {/* …and Back beside the chat and Hide the panel at its end, where Fill the window and Hide were. */}
@@ -909,32 +943,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
             )}
           </header>
           {slot?.pin}
-          {/*
-            The session details card, a pop-up under the top row's right end while its toggle is on and the panel is shut (or
-            the card was asked for over it; board 4 topic 2): it floats with the float shadow, and the chat and the message box step
-            left of it as far as the chat can stay 420 wide (app.css, .lc-thread[data-card]). It stays until its toggle or an
-            Escape inside it shuts it; a press in the chat, and a row that opens something else, leave it up. A Teamwork or a Swarm is not here: the Agents panel holds it.
-            An add-on's own view in the chat's place (a session view tab) hides it with the chat, as the stage did round it.
-          */}
-          <aside className="lc-pin" aria-label="Session details" hidden={view !== "chat"} data-in={cardMoved.current || undefined} data-closing={cardLife.closing || undefined} inert={cardLife.closing || undefined} data-at={cardAt ? "" : undefined} style={cardAt ? ({ "--lc-pin-at": `${cardAt}px` } as CSSProperties) : undefined}>
-            {cardLife.mounted && project && (
-              <Held hold={cardLife.closing}>
-                {cardLife.closing ? null : (
-                  <DetailsCard
-                    thread={thread}
-                    project={project}
-                    files={openFiles || wtChanges}
-                    lines={lines}
-                    onChanges={() => setDock((d) => openTab(d, "changes"))}
-                    onPr={() => setDock((d) => openTab(d, "pr"))}
-                    onAgents={() => openAgents(thread.id)}
-                    onTerminal={() => setBelow(true)}
-                  />
-                )}
-              </Held>
-            )}
-          </aside>
-          <div className="lc-stage" hidden={view !== "chat"}>
+          <div ref={stageAt} className="lc-stage" hidden={view !== "chat"}>
             <div ref={scroller} className="lc-scroll" style={roomAt}>
               <div ref={contentRef} className="lc-scroll-in">
                 {empty ? (
@@ -976,7 +985,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
             </div>
             <PromptMap prompts={prompts} scroller={scroller} />
           </div>
-          <Announcer status={thread.status} turns={thread.turns} who={pair?.lead ?? coder.name} held={thread.held} waits={Boolean(thread.problem?.waits)} />
+          <Announcer status={thread.status} turns={thread.turns} who={pair?.lead ?? coder.name} waits={Boolean(thread.problem?.waits)} asks={waitsAnswer(thread)} />
           {findLife.mounted && <FindBar root={contentRef} asked={finding} closing={findLife.closing} onClose={() => setFinding(0)} onMove={() => scroller.current && letGo(scroller.current)} />}
           {cite && (
             <button
@@ -1011,7 +1020,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
               </button>
             )}
             {/* A working turn's live line, pinned over the tray only while the turn's own first row is scrolled out of view (Timeline.tsx TurnLive). */}
-            {loaded && <LiveLine threadId={thread.id} end={<LoneStop thread={thread} />} />}
+            {loaded && <LiveLine threadId={thread.id} />}
             {/* A mirrored session runs on another computer: said over its box, with that computer asleep in amber (mirror.tsx). */}
             {thread.remote && <MirrorNote thread={thread} />}
             {thread.goal?.status === "active" && (
@@ -1048,9 +1057,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                   // The one card over the box: an ask waiting on you, else why the session can't go on, else a bot's work ready to land.
                   // Who the work waits on is the card at the chat's end now (Crew.tsx
                   // CrewCard), not a strip here (SPEC rule 6). What is to commit has no row over the box any more (the owner,
-                  // 2026-12-05): the details card's Changes row, the title menu, Changes' own foot and a typed ask reach it.
+                  // 2026-12-05): the list's Changes row, Changes' own foot and a typed ask reach it.
                   dock={asking ? <AskDock dock={asking} by={thread.work?.helper ? undefined : workBot} /> : tripCard ? tripCard : stop ? <StopCard thread={thread} card={stop} /> : thread.work ? <LandCard thread={thread} onLook={() => setDock((d) => openTab(d, "changes"))} onKeep={() => foot.current?.querySelector<HTMLTextAreaElement>("textarea")?.focus()} /> : undefined}
-                  // The line under the box: what the details card's Changes row and the panel's start page count, the same way.
                   facts={{ onPr: () => setDock((d) => openTab(d, "pr")) }}
                   mates={slot || thread.security || thread.remote ? undefined : { onHanded: (to) => toast(`Sent to ${andList(to.map((b) => b.name))}`, { description: "It answers in its own chat.", action: { label: "Open", onClick: () => window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id: to[0].threadId } })) } }) }}
                 />
@@ -1072,7 +1080,17 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
           )}
         </section>
         {/* Over the page and not in the chat's column, whose edge moves with the panel: it stands still while it comes and goes. */}
-        {listLife.mounted && <OnSession changes={openFiles || wtChanges} onOpen={bring} came={cardMoved.current} closing={listLife.closing} />}
+        {(listLife.mounted || railLife.mounted || overLife.mounted) && (
+          <div className="lc-on-at" data-below={belowAt === "up" || undefined} style={{ ...(under !== undefined ? { "--lc-on-top": `${under}px` } : {}), ...(belowAt === "up" && belowH ? { "--lc-below-h": `${belowH}px` } : {}) } as CSSProperties}>
+            {railLife.mounted && <OnSessionRail thread={thread} changes={openFiles || wtChanges} reviewer={reviewer} onOpen={bring} below={below} onBig={() => ((pressed.current = true), over ? setOver(false) : openList())} lit={over} came={listMoved.current} closing={railLife.closing} />}
+            {listLife.mounted && <OnSession thread={thread} changes={openFiles || wtChanges} reviewer={reviewer} onOpen={bring} below={below} onSmall={() => ((pressed.current = true), setListSmall(true))} came={listMoved.current} closing={listLife.closing} />}
+            {overLife.mounted && (
+              <div ref={overAt} className="lc-on-over" style={{ "--lc-on-foot": `${foot.current?.offsetHeight ?? 132}px` } as CSSProperties}>
+                <OnSession thread={thread} changes={openFiles || wtChanges} reviewer={reviewer} onOpen={(t) => (setOver(false), bring(t))} below={below} onSmall={() => ((pressed.current = true), setOver(false))} over came closing={overLife.closing} />
+              </div>
+            )}
+          </div>
+        )}
         {beside && <PanelGrip body={body} width={panelW} onWidth={setPanelW} onDrag={setResizing} />}
         {(dock.open || leaving) && !thread.remote && (
           <SessionPanel
@@ -1099,6 +1117,9 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
     </MarkdownLinks.Provider>
   );
 });
+
+/** How much room the last page had, so the next one opens with what fits it. */
+let lastRoom: PageRoom = "wide";
 
 /** The project a session works in, in grey after its title. */
 const Where = ({ project }: { project: Project }) => (
@@ -1246,38 +1267,38 @@ function PromptMap({ prompts, scroller }: { prompts: Item[]; scroller: RefObject
   It's written straight to the page, so speaking redraws nothing, and cleared after a while so it
   isn't read again when focus comes back.
 */
-function Announcer({ status, turns, who, held, waits }: { status: Thread["status"]; turns: number; who: string; held?: Thread["held"]; /** Cut as the internet went: the card over the box says so itself, and it is no problem of the agent's. */ waits?: boolean }) {
+function Announcer({ status, turns, who, waits, asks }: { status: Thread["status"]; turns: number; who: string; /** It waits on an answer, which its team's work can come to after the turn. */ asks: boolean; /** Cut as the internet went: the card over the box says so itself, and it is no problem of the agent's. */ waits?: boolean }) {
   const region = useRef<HTMLDivElement>(null);
-  const was = useRef({ status, turns });
+  const was = useRef({ status, turns, asks });
   const clear = useRef(0);
   useEffect(() => {
     const before = was.current;
-    was.current = { status, turns };
+    was.current = { status, turns, asks };
     const el = region.current;
-    if ((before.status === status && before.turns === turns) || !el) return;
+    if ((before.status === status && before.turns === turns && (before.asks || !asks)) || !el) return;
     // A short turn can start and end between two looks (a window out of sight looks less often): a new turn that ended counts too.
     const ran = before.status === "running" || turns > before.turns;
     const text =
-      status === "waiting" && held !== "review" ? `${who} needs you` : status === "error" ? (waits ? null : `${who} ran into a problem`) : status === "limited" ? `${who} hit its usage limit` : ran && (status === "idle" || status === "done") ? `${who} finished` : null;
+      asks ? `${who} needs you` : status === "error" ? (waits ? null : `${who} ran into a problem`) : status === "limited" ? `${who} hit its usage limit` : ran && (status === "idle" || status === "done") ? `${who} finished` : null;
     if (!text) return;
     window.clearTimeout(clear.current);
     // The same words twice count as new with a space after them.
     el.textContent = el.textContent === text ? `${text}\u00a0` : text;
     clear.current = window.setTimeout(() => (el.textContent = ""), 7000);
-  }, [status, turns, who]);
+  }, [status, turns, who, asks]);
   useEffect(() => () => window.clearTimeout(clear.current), []);
   // No role="status": a live region alone is read the same, without being taken for a status bar.
   return <div ref={region} className="l-sr-only" aria-live="polite" />;
 }
 
 /**
-  The Reviewer, a row of the top row's ··· menu: its last word on this session's changes (Reading, Passed, Blocked, the words
-  a turn's last line uses) at the row's end in its colour, else On, or Off when it doesn't read here. Pressed, its own menu
-  opens beside: read each change or not, for this session (thread.update's review), who reads (your pick for every session, or
-  Automatic), what it does, and the way to its settings. Its findings stay on each turn's last line. On, with nobody ready to
-  read (the menu's "Nobody ready", reviewerNow), it says so rather than promise a reading that won't come.
+  The Reviewer as its row on the session's list says it: its last word on this session's changes (Reading, Passed, Blocked, the words
+  a turn's last line uses) in its colour, else On, or Off when it doesn't read here. Pressed, its own menu opens beside: read each
+  change or not, for this session (thread.update's review), who reads (your pick for every session, or Automatic), what it does, and
+  the way to its settings. Its findings stay on each turn's last line. On, with nobody ready to read (the menu's "Nobody ready",
+  reviewerNow), it says so rather than promise a reading that won't come.
 */
-function ReviewerRow({ thread, close }: { thread: Thread; /** The ··· menu's own close: Settings opens over the page with no menu left on it. */ close: () => void }) {
+function useReviewer(thread: Thread): ReviewerSay {
   const settings = useEngine((s) => s.settings);
   const providers = useEngine((s) => s.providers);
   const agents = useEngine((s) => s.agents);
@@ -1287,11 +1308,7 @@ function ReviewerRow({ thread, close }: { thread: Thread; /** The ··· menu's 
   const state = v?.state === "checking" ? "checking" : !on ? "off" : v?.state ?? (nobody ? "nobody" : undefined);
   const word = state === "checking" ? "Reading" : state === "verified" ? "Passed" : state === "blocked" ? "Blocked" : state === "off" ? "Off" : state === "nobody" ? "Nobody ready" : "On";
   const tip = state === "checking" ? "The Reviewer is reading the changes" : state === "off" ? "The Reviewer doesn't read this session's changes" : state === "nobody" ? "Nobody else is ready to read changes yet: sign in to another tool, or pick one here" : v?.note && state ? v.note : "The Reviewer reads each change before it's yours";
-  return (
-    <SubMenu title="Reviewer" icon={<I.shield size={14} />} value={<span className="lc-rvw-word" data-state={state} title={tip}>{word}</span>} label={`Reviewer: ${word.toLowerCase()}. ${tip}. Change it`}>
-      {() => <ReviewerMenu thread={thread} on={on} close={close} />}
-    </SubMenu>
-  );
+  return { on, state, word, tip, menu: (close) => <ReviewerMenu thread={thread} on={on} close={close} /> };
 }
 
 /** Who reads this session's changes now: your pick, else the one Automatic finds; null when nobody is ready. The bar's word and its menu read it alike. */

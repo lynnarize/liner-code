@@ -818,7 +818,8 @@ export const useItemsWhere = (threadId: string | undefined, keep: (it: Item) => 
 
 /** Views for useItemsWhere. */
 export const isCheckpoint = (it: Item) => it.kind === "checkpoint";
-export const isPrompt = (it: Item) => it.kind === "user";
+/** A message of yours (or a bot's to the session): never a team's reports woken into its lead, which the chat says in a line of their own (SentBack.tsx). */
+export const isPrompt = (it: Item) => it.kind === "user" && !it.shown?.reports;
 export const isSubagent = (it: Item) => it.kind === "tool" && it.toolKind === "task";
 
 /** Lazily loads and subscribes to a thread's Liner-native Swarm snapshot while Swarm is enabled. */

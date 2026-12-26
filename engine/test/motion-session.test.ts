@@ -74,9 +74,9 @@ test("The chat's room and the panel's column share one clock and one curve, both
 test("On this session stands still while the panel moves: it is in the page's body, not in the chat's column, and fades both ways", () => {
   const session = src("Session.tsx");
   assert.ok(session.indexOf("<OnSession ") > session.indexOf("</section>"), "the list hangs from the chat's edge, which moves");
-  assert.match(session, /const listLife = usePresence\(listed, MOTION\.menuOut\);/);
+  assert.match(session, /const listLife = usePresence\(shape === "list", MOTION\.menuOut\);\s*const railLife = usePresence\(shape === "rail", MOTION\.menuOut\);/);
   assert.equal(value(app, ".lc-body", "position"), "relative");
-  assert.equal(value(page, ".lc-on[data-closing]", "opacity"), "0");
+  assert.match(page, /:is\(\.lc-on, \.lc-on-rail\)\[data-closing\] \{\s*opacity: 0;/);
 });
 
 test("The words you are reading keep their place while the chat changes width: the first block that starts in the view is held", () => {
@@ -223,29 +223,23 @@ test("While you are asked whether to undo to a message, what would go stands fai
   assert.ok(blocks(surfaces, '.lc-turn[data-cut="undo"] .lc-you > :not(.lc-you-un, .lc-you-more)').length > 0);
 });
 
-/* ---------- Find, Latest, the details card ---------- */
+/* ---------- Find, Latest, the session's list ---------- */
 
-test("Find, Latest and the details card fade out as they close, and Find gives the page and the keyboard back at the press", () => {
+test("Find and Latest fade out as they close, and Find gives the page and the keyboard back at the press", () => {
   const session = src("Session.tsx");
   assert.match(session, /const findLife = usePresence\(finding > 0 && view === "chat", MOTION\.menuOut\);/);
   assert.match(session, /const jumpLife = usePresence\(away, MOTION\.menuOut\);/);
   assert.equal(value(sheet("models.css"), ".lc-find[data-closing]", "opacity"), "0");
   assert.equal(value(app, ".lc-jump.l-glass[data-closing]", "opacity"), "0");
-  assert.equal(value(app, ".lc-pin[data-closing] > .lc-dcard", "opacity"), "0");
   const find = src("Find.tsx");
   assert.match(find, /useLayoutEffect\(\(\) => \{\s*if \(closing\) return;[\s\S]*?paint\(\)\?\.delete\("lc-find"\);[\s\S]*?\}, \[closing\]\);/, "the matches stay lit until the bar has faded");
 });
 
-test("The details card opens at its full height: the context's bar has its line before the tool has answered", () => {
-  // It came up 20px short and grew under the pointer as thread.info came back.
-  assert.match(fn(src("DetailsParts.tsx"), "CardContext"), /const ctx = info \? info\.context : \(kept\.get\(thread\.id\) \?\?/);
-});
-
-test("On this session takes its presses: the chat is drawn over what is beside it only while the details card is in it", () => {
+test("On this session takes its presses: the chat beside it is never drawn over it", () => {
   const css = src("app.css").replace(/\/\*[\s\S]*?\*\//g, "");
   const lifts = [...css.matchAll(/([^{}]*\.lc-body > \.lc-thread[^{}]*)\{([^{}]*)\}/g)].filter((m) => /z-index:/.test(m[2]) && /\[data-card/.test(m[1]));
-  assert.equal(lifts.length, 1);
-  assert.match(lifts[0][1], /\.lc-thread\[data-room="card"\]:is\(/, "the list's rows lie under the chat, which takes every press on them");
+  // The details card had the chat lifted while it was up (it stood in the chat's column); the list stands beside the chat.
+  assert.equal(lifts.length, 0, "the list's rows lie under the chat, which takes every press on them");
   assert.match(src("Models.tsx"), /listShown\(\{[^}]*pair: form \}\)/);
 });
 

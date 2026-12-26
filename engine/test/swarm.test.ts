@@ -1,11 +1,12 @@
 /*
   Liner-native Teamwork & Swarm tests: verifies universal tool gating, active process pooling,
   hibernation to 0 MB RAM, @mention wakeups, auto-post fallback, stateless resume/model swap,
-  deterministic stall detection, and isolated git worktree landing.
+  deterministic stall detection, and writers apart in git worktrees whose work comes together in the folder (more of that in
+  swarm-together.test.ts, and of the git work alone in swarm-gather.test.ts).
 */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
@@ -420,7 +421,7 @@ describe("Liner-native Teamwork and Swarm", () => {
     }
   });
 
-  it("Isolates write workers in git worktrees and lands their branch cleanly into the main checkout.", async () => {
+  it("Isolates write workers in git worktrees, and the lead has their work put in the folder, uncommitted; a worker can't.", async () => {
     const h = makeHarness({
       gitRepo: true,
       maxActive: 2,
@@ -437,32 +438,36 @@ describe("Liner-native Teamwork and Swarm", () => {
       assert.ok(member.branch?.startsWith("swarm/"));
 
       await waitFor(() => h.swarm.snapshot("th_swarm_1")!.members.find((m) => m.name === "writer")?.state === "hibernated");
-      // Main checkout is untouched until landing.
+      // The person's folder is untouched until the work comes together.
       assert.equal(existsSync(join(h.project, "feature.txt")), false);
+      assert.equal(memberOf(h.swarm, "writer")?.ready, true, "and it is said to be ready");
 
-      // The coordinator can't land it: merging into the person's checkout is the person's own press, as committing is.
-      const asked = await h.swarm.handleTool("th_swarm_1", undefined, "swarm_manage", { action: "land", name: "writer" });
-      assert.equal(asked.isError, true);
-      assert.match(asked.text, /Only the person merges a worktree/);
-      const helper = await h.swarm.handleTool("th_swarm_1", "writer", "swarm_manage", { action: "land", name: "writer" });
+      const helper = await h.swarm.handleTool("th_swarm_1", "writer", "swarm_manage", { action: "land" });
       assert.equal(helper.isError, true);
-      assert.equal(existsSync(join(h.project, "feature.txt")), false, "nothing was merged by an agent");
-      assert.equal(git(h.project, ["status", "--porcelain"]).trim(), "", "and nothing was committed there");
-      // Nor does the panel's Land merge while the session's own turn is editing the checkout.
+      assert.equal(existsSync(join(h.project, "feature.txt")), false, "a worker's own word puts nothing there");
+      // Nor does the person's Try again while the session's own turn is editing the folder.
       h.setCoordBusy(true);
-      await assert.rejects(h.swarm.landWorker("th_swarm_1", "writer"), /Wait for this session's turn to finish/);
-      h.setCoordBusy(false);
-
-      const { summary, snapshot } = await h.swarm.landWorker("th_swarm_1", "writer");
-      assert.match(summary, /Landed swarm\//);
+      await assert.rejects(h.swarm.gather("th_swarm_1"), /Wait for this session's turn to finish/);
+      const head = git(h.project, ["rev-parse", "HEAD"]);
+      // The lead does, from that turn.
+      const said = await h.swarm.handleTool("th_swarm_1", undefined, "swarm_manage", { action: "land" });
+      assert.equal(said.isError, undefined, said.text);
+      assert.match(said.text, /^The work of @writer is in the session's folder now, not committed \(1 file\)\./);
       assert.equal(readFileSync(join(h.project, "feature.txt"), "utf8"), "hello from swarm worktree\n");
-      assert.equal(snapshot.members.find((m) => m.name === "writer")?.landed, true);
+      assert.equal(git(h.project, ["rev-parse", "HEAD"]), head, "nothing is committed");
+      assert.equal(git(h.project, ["status", "--porcelain"]), "?? feature.txt");
+      assert.equal(memberOf(h.swarm, "writer")?.landed, true);
+      assert.equal(memberOf(h.swarm, "writer")?.ready, undefined);
+      assert.equal(existsSync(member.worktreePath!), false, "its worktree goes");
+      assert.equal(git(h.project, ["show", `${member.branch}:feature.txt`]), "hello from swarm worktree", "and its branch keeps the work");
+      const { state, count, parts } = h.swarm.snapshot("th_swarm_1")!.gather!;
+      assert.deepEqual({ state, count, parts }, { state: "ready", count: 1, parts: ["writer"] });
     } finally {
       h.swarm.dispose();
     }
   });
 
-  it("Lands a worker's changes on a computer whose git has no name and email, its commit and the merge both signed as Liner Code.", async () => {
+  it("Brings workers' changes together on a computer whose git has no name and email, each one's commit on its own branch signed as Liner Code.", async () => {
     const h = makeHarness({
       gitRepo: true,
       maxActive: 2,
@@ -483,11 +488,10 @@ describe("Liner-native Teamwork and Swarm", () => {
       git(h.project, ["config", "--unset", "user.email"]);
       for (const k of Object.keys(process.env)) if (/^GIT_(AUTHOR|COMMITTER)_/.test(k) || k === "EMAIL") delete process.env[k];
       Object.assign(process.env, { HOME: nobody, XDG_CONFIG_HOME: nobody, GIT_CONFIG_GLOBAL: join(nobody, "none"), GIT_CONFIG_SYSTEM: join(nobody, "gitconfig") });
-      for (const name of ["one", "two"]) await h.swarm.landWorker("th_swarm_1", name);
+      await h.swarm.gather("th_swarm_1");
       assert.equal(readFileSync(join(h.project, "one.txt"), "utf8") + readFileSync(join(h.project, "two.txt"), "utf8"), "work of one\nwork of two\n");
-      const who = git(h.project, ["log", "--format=%an <%ae>|%cn <%ce>|%s"]).trim().split("\n").filter((x) => !x.endsWith("Initial commit"));
-      assert.equal(who.length, 3, "two commits, and the merge of the second");
-      for (const x of who) assert.match(x, /^Liner Code <bots@liner\.local>\|Liner Code <bots@liner\.local>\|/);
+      assert.equal(git(h.project, ["log", "--format=%s"]), "Initial commit");
+      for (const name of ["one", "two"]) assert.equal(git(h.project, ["log", "-1", "--format=%an <%ae>|%cn <%ce>|%s", memberOf(h.swarm, name)!.branch!]), `Liner Code <bots@liner.local>|Liner Code <bots@liner.local>|Swarm @${name}: Writer`);
     } finally {
       for (const k of Object.keys(process.env)) if (!(k in kept)) delete process.env[k];
       Object.assign(process.env, kept);
@@ -1226,7 +1230,7 @@ describe("Swarm pauses, restarts and failures", () => {
       await h.swarm.addWorker(TID, { name: "a", workspace: "inherit", mode: "read", brief: "Do the files" });
       await waitFor(() => h.swarm.snapshot(TID)!.posts.some((p) => p.from === "a"));
       const post = h.swarm.snapshot(TID)!.posts.find((p) => p.from === "a")!;
-      assert.deepEqual([...post.to].sort(), ["a", "coordinator"]);
+      assert.deepEqual([...post.to].sort(), ["coordinator"]);
       assert.match(post.text, /next I will ask b to check \(b@example\.com\) the rest/);
       await sleep(80);
       assert.equal(bTurns, 1, "b was not run again");
@@ -2045,7 +2049,13 @@ describe("Swarm prompts", () => {
     assert.match(rules, /Answer a message that needs no team \(a short question, a follow-up, a one-line fix\) yourself/);
     assert.match(rules, /audit: true/);
     assert.match(rules, /ask before adding anyone/);
-    assert.doesNotMatch(rules, /skip/i);
+    assert.doesNotMatch(rules, /action: "skip"/);
+    // The team's work comes together by the app's hand and stays uncommitted, in both ways of working.
+    for (const said of [rules, swarmCoordinatorRules((t) => `mcp__liner__${t}`, "squad", 2, "swarm")]) {
+      assert.match(said, /Never commit or merge the workers' work yourself\. Once everyone is done and the check passed, call mcp__liner__swarm_manage\{action: "land"\}/);
+      assert.match(said, /say in your answer what was combined and what was left out and why/);
+      assert.match(said, /The person commits\./);
+    }
     assert.doesNotMatch(rules, /interviewer/i);
     assert.doesNotMatch(rules, /0 MB|hibernat|NEVER|MUST|END YOUR TURN/);
     assert.match(swarmCoordinatorRules((t) => t, "audit", 2, "teamwork"), /started as an audit: use the Review size/);
@@ -2476,7 +2486,7 @@ describe("Swarm auditors run where the work is", () => {
       await waitFor(() => Boolean(auditorTurn()));
       assert.equal(auditorTurn()!.cwd, w.worktreePath);
       assert.match(auditorTurn()!.prompt, new RegExp(`inside @w1's worktree .* on branch ${w.branch!.replace(/[/]/g, "\\/")}`));
-      assert.match(auditorTurn()!.prompt, /not in the session's main checkout until the person lands it/);
+      assert.match(auditorTurn()!.prompt, /not in the session's main checkout until the team's work is brought together/);
       assert.equal(memberOf(h.swarm, "auditor")?.auditOf, "w1");
     } finally {
       h.swarm.dispose();
@@ -2510,7 +2520,7 @@ describe("Swarm auditors run where the work is", () => {
         assert.ok(prompt.includes(`@${w.name}: branch ${w.branch}, worktree ${w.worktreePath}`), prompt);
       }
       assert.match(prompt, /not in this folder/);
-      assert.match(prompt, /expected for unlanded work and is not a failure/);
+      assert.match(prompt, /expected until then and is not a failure/);
       await waitFor(() => !busyOrQueued(h.swarm));
       assert.equal(memberOf(h.swarm, "auditor")?.auditOf, undefined);
     } finally {
@@ -2518,12 +2528,12 @@ describe("Swarm auditors run where the work is", () => {
     }
   });
 
-  it("An auditor whose named writer was already landed runs in the session checkout.", async () => {
+  it("An auditor whose named writer's work is in the folder already runs there.", async () => {
     const { h, auditorTurn, writer } = auditHarness();
     try {
       await writer("w1");
+      await h.swarm.gather(TID);
       const other = await writer("w2");
-      await h.swarm.landWorker(TID, "w1");
       await h.swarm.addWorker(TID, { name: "auditor", workspace: "inherit", mode: "read", audit: true, of: "w1", brief: "Audit w1" });
       await waitFor(() => Boolean(auditorTurn()));
       // Not w2's worktree, though it is the only one left: the auditor was named for w1, whose work is now in the checkout.
@@ -2553,7 +2563,7 @@ describe("Swarm auditors run where the work is", () => {
     }
   });
 
-  it("Landing a writer is refused while its auditor's turn is running, and works once it has ended.", async () => {
+  it("The work doesn't come together while an auditor's turn is running, nor can its writer be ended, and both work once it has ended.", async () => {
     const { h, auditorTurn, writer, hold } = auditHarness();
     let release!: () => void;
     hold(new Promise<void>((res) => (release = res)));
@@ -2561,14 +2571,15 @@ describe("Swarm auditors run where the work is", () => {
       await writer("w1");
       await h.swarm.addWorker(TID, { name: "auditor", workspace: "inherit", mode: "read", audit: true, of: "w1", brief: "Audit w1" });
       await waitFor(() => Boolean(auditorTurn()));
-      await assert.rejects(h.swarm.landWorker(TID, "w1"), /@auditor is auditing @w1's worktree right now/);
+      const said = await h.swarm.handleTool(TID, undefined, "swarm_manage", { action: "land" });
+      assert.equal(said.isError, true);
+      assert.match(said.text, /^@auditor is still at work\./);
       await assert.rejects(h.swarm.killWorker(TID, "w1"), /@auditor is auditing @w1's worktree right now/);
       assert.equal(memberOf(h.swarm, "w1")?.landed, undefined);
       release();
       await waitFor(() => !busyOrQueued(h.swarm));
       await sleep(20);
-      const { summary } = await h.swarm.landWorker(TID, "w1");
-      assert.match(summary, /Landed swarm\//);
+      await h.swarm.gather(TID);
       assert.equal(readFileSync(join(h.project, "w1.txt"), "utf8"), "work of w1\n");
     } finally {
       release?.();
@@ -2581,231 +2592,6 @@ describe("Swarm auditors run where the work is", () => {
     assert.match(rules, /audit: true, of: "<writer>"/);
     assert.match(rules, /With several writers, add one auditor per writer you want audited, or one without of, which is told every branch and path\./);
   });
-});
-
-describe("Swarm work not in the checkout yet", () => {
-  /** The notices that tell the person of unlanded work, in the order they were put. */
-  const unlandedNotices = (h: ReturnType<typeof makeHarness>) => [...h.items.values()].filter((it) => it.kind === "notice" && /not in your checkout yet/.test(it.text)).map((it) => (it as { text: string }).text);
-  /**
-    A team in a git repo whose coordinator's wakes run as turns that start and end. A worker named none-* changes nothing,
-    commit-* commits its file on its branch, slow-* waits for `release` first, and every other writes a file it leaves
-    uncommitted; each reports to the coordinator.
-  */
-  function landHarness(o: { home?: string; project?: string; enable?: boolean } = {}) {
-    let release!: () => void;
-    const gate = new Promise<void>((res) => (release = res));
-    const h = makeHarness({
-      gitRepo: true,
-      ...o,
-      onCoordinatorWake: (swarm) => coordinatorTurn(swarm),
-      onWorkerTurn: async ({ name, cwd, swarm }) => {
-        if (name.startsWith("slow")) await gate;
-        if (!name.startsWith("none")) writeFileSync(join(cwd, `${name}.txt`), `work of ${name}\n`);
-        if (name.startsWith("commit")) {
-          git(cwd, ["add", "-A"]);
-          git(cwd, ["commit", "-m", `Work of ${name}`]);
-        }
-        swarm.post(TID, { from: name, text: `@coordinator Finished ${name}.` });
-      },
-    });
-    h.settings.swarmAutoPost = false;
-    return { h, release };
-  }
-  const writer = async (h: ReturnType<typeof makeHarness>, name: string) => (await h.swarm.addWorker(TID, { name, workspace: "share", mode: "write", brief: `Write ${name}.txt` })).member;
-  /** Waits until nobody is at work and every check for unlanded work started by then has run. */
-  const settled = async (h: ReturnType<typeof makeHarness>) => {
-    await waitFor(() => !busyOrQueued(h.swarm));
-    for (let i = 0; i < 3; i++) {
-      await sleep(20);
-      await h.swarm.unlandedChecked(TID);
-    }
-  };
-
-  it("A team at rest with one changed, unlanded worktree puts one notice naming the worker and its branch.", async () => {
-    const { h } = landHarness();
-    try {
-      const w = await writer(h, "edit");
-      await settled(h);
-      assert.deepEqual(unlandedNotices(h), [`@edit's work is on branch ${w.branch}, not in your checkout yet. Land it from the Agents panel (Worktrees).`]);
-      const posts = h.swarm.snapshot(TID)!.posts;
-      assert.ok(!posts.some((p) => /not in your checkout yet/.test(p.text)), "nothing goes on the board");
-    } finally {
-      h.swarm.dispose();
-    }
-  });
-
-  it("The same unlanded work reached again when another coordinator turn ends adds no second notice.", async () => {
-    const { h } = landHarness();
-    try {
-      await writer(h, "edit");
-      await settled(h);
-      assert.equal(unlandedNotices(h).length, 1);
-      const wakes = h.coordWakes.length;
-      coordinatorTurn(h.swarm);
-      h.swarm.onCoordinatorTurn(TID, "working");
-      h.swarm.onCoordinatorTurn(TID, "waiting", true);
-      await settled(h);
-      assert.equal(unlandedNotices(h).length, 1);
-      assert.equal(h.coordWakes.length, wakes, "and the coordinator is not woken by it");
-    } finally {
-      h.swarm.dispose();
-    }
-  });
-
-  it("A worktree with no changes is not named, while one with uncommitted changes and one with commits are.", async () => {
-    const { h } = landHarness();
-    try {
-      await writer(h, "none");
-      await settled(h);
-      assert.deepEqual(unlandedNotices(h), [], "a team whose only worktree is unchanged is told nothing");
-      const a = await writer(h, "edit");
-      const b = await writer(h, "commit");
-      await settled(h);
-      assert.equal(git(b.worktreePath!, ["status", "--porcelain"]), "", "the committing worker left nothing uncommitted");
-      assert.deepEqual(unlandedNotices(h), [`Work not in your checkout yet: @edit (${a.branch}), @commit (${b.branch}). Land each from the Agents panel (Worktrees).`]);
-    } finally {
-      h.swarm.dispose();
-    }
-  });
-
-  it("After the person lands one of two unlanded worktrees a new notice names the one left, and once both are landed nothing more is said.", async () => {
-    const { h } = landHarness();
-    try {
-      const a = await writer(h, "edit-a");
-      const b = await writer(h, "edit-b");
-      await settled(h);
-      assert.deepEqual(unlandedNotices(h), [`Work not in your checkout yet: @edit-a (${a.branch}), @edit-b (${b.branch}). Land each from the Agents panel (Worktrees).`]);
-      await h.swarm.landWorker(TID, "edit-a");
-      await settled(h);
-      assert.equal(unlandedNotices(h).length, 2);
-      assert.equal(unlandedNotices(h)[1], `@edit-b's work is on branch ${b.branch}, not in your checkout yet. Land it from the Agents panel (Worktrees).`);
-      await h.swarm.landWorker(TID, "edit-b");
-      await settled(h);
-      coordinatorTurn(h.swarm);
-      await settled(h);
-      assert.equal(unlandedNotices(h).length, 2, "nothing more is said once all is landed");
-      const saved = JSON.parse(readFileSync(join(h.home, "swarms", TID, "state.json"), "utf8"));
-      assert.equal(saved.unlandedTold, undefined, "and the mark is cleared");
-    } finally {
-      h.swarm.dispose();
-    }
-  });
-
-  it("No unlanded-work notice is put while a worker is still at work, and one is once it has finished.", async () => {
-    const { h, release } = landHarness();
-    try {
-      const a = await writer(h, "edit");
-      const b = await writer(h, "slow");
-      await waitFor(() => memberOf(h.swarm, "edit")?.state === "hibernated" && memberOf(h.swarm, "slow")?.state === "working");
-      // A coordinator turn ending (the person's own message, say) while @slow still works.
-      coordinatorTurn(h.swarm);
-      await sleep(40);
-      await h.swarm.unlandedChecked(TID);
-      assert.deepEqual(unlandedNotices(h), []);
-      release();
-      await settled(h);
-      assert.deepEqual(unlandedNotices(h), [`Work not in your checkout yet: @edit (${a.branch}), @slow (${b.branch}). Land each from the Agents panel (Worktrees).`]);
-    } finally {
-      release();
-      h.swarm.dispose();
-    }
-  });
-
-  it("No unlanded-work notice is put while the team is paused at the turn limit, and one is once the person carries on.", async () => {
-    const { h } = landHarness();
-    h.swarm.selfTurnsMax = 1;
-    try {
-      const w = await writer(h, "edit");
-      await waitFor(() => h.swarm.snapshot(TID)!.paused?.reason === "limit");
-      await settled(h);
-      h.swarm.onCoordinatorTurn(TID, "waiting");
-      await settled(h);
-      assert.deepEqual(unlandedNotices(h), []);
-      h.swarm.resume(TID);
-      await settled(h);
-      assert.deepEqual(unlandedNotices(h), [`@edit's work is on branch ${w.branch}, not in your checkout yet. Land it from the Agents panel (Worktrees).`]);
-    } finally {
-      h.swarm.dispose();
-    }
-  });
-
-  it("A second manager on the same home after a restart does not repeat an unlanded-work notice already given.", async () => {
-    const { h: first } = landHarness();
-    await writer(first, "edit");
-    await settled(first);
-    assert.equal(unlandedNotices(first).length, 1);
-    first.swarm.dispose();
-
-    const { h: second } = landHarness({ home: first.home, project: first.project, enable: false });
-    try {
-      second.swarm.onCoordinatorTurn(TID, "working");
-      second.swarm.onCoordinatorTurn(TID, "waiting");
-      await settled(second);
-      assert.deepEqual(unlandedNotices(second), []);
-    } finally {
-      second.swarm.dispose();
-    }
-  });
-
-  for (const how of ["landed", "ended"] as const) {
-    it(`A worker ${how} after [done] and added again under its name on the same branch is told of when it leaves work there again.`, async () => {
-      // Each turn writes something new, so the second @w1 leaves work its branch doesn't hold yet.
-      let turns = 0;
-      const h = makeHarness({
-        gitRepo: true,
-        onCoordinatorWake: (swarm) => coordinatorTurn(swarm),
-        onWorkerTurn: async ({ name, cwd, swarm }) => {
-          writeFileSync(join(cwd, `${name}.txt`), `work ${++turns} of ${name}\n`);
-          swarm.post(TID, { from: name, text: `@coordinator Finished ${name}.` });
-        },
-      });
-      h.settings.swarmAutoPost = false;
-      try {
-        await writer(h, "w1");
-        await settled(h);
-        assert.equal(unlandedNotices(h).length, 1);
-        h.swarm.onCoordinatorTurn(TID, "working");
-        h.swarm.post(TID, { from: "coordinator", text: "[done] w1 ready to land" });
-        h.swarm.onCoordinatorTurn(TID, "waiting", true);
-        await settled(h);
-        if (how === "landed") await h.swarm.landWorker(TID, "w1");
-        h.swarm.onCoordinatorTurn(TID, "working");
-        await h.swarm.killWorker(TID, "w1");
-        const again = await writer(h, "w1");
-        h.swarm.onCoordinatorTurn(TID, "waiting", true);
-        await settled(h);
-        assert.deepEqual(unlandedNotices(h).slice(1), [`@w1's work is on branch ${again.branch}, not in your checkout yet. Land it from the Agents panel (Worktrees).`]);
-      } finally {
-        h.swarm.dispose();
-      }
-    });
-  }
-
-  for (const action of ["land", "kill"] as const) {
-    it(`A ${action} started right after a worker finishes does not emit a stale unlanded notice or keep stale unlandedTold.`, async () => {
-      const h = makeHarness({
-        gitRepo: true,
-        onWorkerTurn: async ({ name, cwd, swarm }) => {
-          writeFileSync(join(cwd, `${name}.txt`), `work of ${name}\n`);
-          swarm.post(TID, { from: name, text: `@coordinator Finished ${name}.` });
-        },
-      });
-      h.settings.swarmAutoPost = false;
-      try {
-        await writer(h, "edit");
-        await waitFor(() => memberOf(h.swarm, "edit")?.state === "hibernated");
-        // Immediately land or kill while checkUnlanded's background git calls are still in flight.
-        if (action === "land") await h.swarm.landWorker(TID, "edit");
-        else await h.swarm.killWorker(TID, "edit");
-        await settled(h);
-        assert.deepEqual(unlandedNotices(h), []);
-        const saved = JSON.parse(readFileSync(join(h.home, "swarms", TID, "state.json"), "utf8"));
-        assert.equal(saved.unlandedTold, undefined);
-      } finally {
-        h.swarm.dispose();
-      }
-    });
-  }
 });
 
 describe("Swarm switched while it is at work", () => {
@@ -2957,10 +2743,10 @@ describe("Landing a worker's worktree", () => {
     try {
       await h.swarm.addWorker("th_swarm_1", { name: "writer", workspace: "share", mode: "write", brief: "Add feature.txt" });
       await waitFor(() => h.swarm.snapshot("th_swarm_1")!.members.find((m) => m.name === "writer")?.state === "hibernated");
-      await h.swarm.landWorker("th_swarm_1", "writer");
+      await h.swarm.gather("th_swarm_1");
       assert.equal(readFileSync(join(project, "feature.txt"), "utf8"), "hello\n", "the work landed");
       assert.equal(existsSync(join(ran, "pre-commit")), false, "the worker's pre-commit didn't run at the commit landing makes");
-      assert.equal(existsSync(join(ran, "post-merge")), false, "nor its post-merge at the merge into the checkout");
+      assert.equal(existsSync(join(ran, "post-merge")), false, "nor its post-merge as the work comes in");
     } finally {
       h.swarm.dispose();
     }
@@ -3040,7 +2826,7 @@ describe("Swarm board posts and swaps that say what happened", () => {
   });
 });
 
-describe("Landing a worker never loses the person's own work", () => {
+describe("Bringing a worker's work in never loses the person's own", () => {
   /** A team in a git repo (set up further by `before`) whose one writer, @w, made `change` in its worktree and left it uncommitted. */
   async function worked(change: (wt: string) => void, o: { before?: (dir: string) => void; sub?: string } = {}) {
     const dir = tempDir("liner-swarm-land-");
@@ -3059,7 +2845,7 @@ describe("Landing a worker never loses the person's own work", () => {
     });
     const { member } = await h.swarm.addWorker(TID, { name: "w", workspace: "share", mode: "write", brief: "Do the work" });
     await waitFor(() => memberOf(h.swarm, "w")?.state === "hibernated");
-    await h.swarm.unlandedChecked(TID);
+    await h.swarm.gatherDone(TID);
     return { h, dir, wt: member.worktreePath! };
   }
   const commit = (dir: string, message: string) => {
@@ -3068,39 +2854,43 @@ describe("Landing a worker never loses the person's own work", () => {
   };
   const ignores = (text: string) => (dir: string) => writeFileSync(join(dir, ".gitignore"), text);
   const read = (...p: string[]) => readFileSync(join(...p), "utf8");
-  /** Land is refused with these words, and the folder's HEAD, its index and the worker's uncommitted work are as they were. */
+  /** It asks in these words, and the folder's HEAD, its files and the worker's uncommitted work are as they were. */
   async function refused({ h, dir, wt }: Awaited<ReturnType<typeof worked>>, words: string | RegExp) {
     const now = () => [git(dir, ["rev-parse", "HEAD"]), git(dir, ["status", "--porcelain", "--ignored"]), git(wt, ["rev-parse", "HEAD"]), git(wt, ["status", "--porcelain"])];
     const before = now();
-    await assert.rejects(h.swarm.landWorker(TID, "w"), (err: Error) => {
-      if (typeof words === "string") assert.equal(err.message, words);
-      else assert.match(err.message, words);
-      return true;
-    });
+    const { gather } = await h.swarm.gather(TID);
+    assert.equal(gather?.state, "asks");
+    if (typeof words === "string") assert.equal(gather!.text, words);
+    else assert.match(gather!.text!, words);
     assert.deepEqual(now(), before, "nothing changed in the folder or in the worktree");
     assert.equal(memberOf(h.swarm, "w")?.landed, undefined);
   }
+  /** Tried again, it comes in. */
+  async function comesIn({ h }: Awaited<ReturnType<typeof worked>>) {
+    const { gather } = await h.swarm.gather(TID);
+    assert.equal(gather?.state, "ready", gather?.text);
+  }
 
-  it("An ignored file of yours is never replaced by a worker's file of the same name: Land names it and changes nothing, and lands once it is moved.", async () => {
+  it("An ignored file of yours is never replaced by a worker's file of the same name: it is named and nothing changes, and the work comes in once it is moved.", async () => {
     const t = await worked((wt) => {
       writeFileSync(join(wt, ".gitignore"), "");
       writeFileSync(join(wt, ".env"), "THEIRS=1\n");
     }, { before: ignores(".env\n") });
     try {
       writeFileSync(join(t.dir, ".env"), "MINE=1\n");
-      await refused(t, "This session's folder has its own .env, which git doesn't track, and this work would replace it. Move it or rename it, then land. Nothing changed.");
+      await refused(t, "Your folder has its own .env, which git doesn't track, and this work would replace it. Move it or rename it, then press Try again. Nothing in your folder was changed.");
       assert.equal(read(t.dir, ".env"), "MINE=1\n");
       rmSync(join(t.dir, ".env"));
-      await t.h.swarm.landWorker(TID, "w");
+      await comesIn(t);
       assert.equal(read(t.dir, ".env"), "THEIRS=1\n");
     } finally {
       t.h.swarm.dispose();
     }
   });
 
-  it("A merge, a cherry-pick or a revert of your own open in the folder stops Land, which leaves it exactly as it was.", async () => {
+  it("A merge, a cherry-pick or a revert of your own open in the folder stops the work coming in, and is left exactly as it was.", async () => {
     const t = await worked((wt) => writeFileSync(join(wt, "w.txt"), "work\n"));
-    const words = (what: string) => `This session's folder is in the middle of a ${what}. Finish it or cancel it, then land. Nothing changed.`;
+    const words = (what: string) => `Your folder is in the middle of a ${what}. Finish it or cancel it, then press Try again. Nothing in your folder was changed.`;
     const tries = (...args: string[]) => assert.throws(() => execFileSync("git", args, { cwd: t.dir, stdio: "pipe" }));
     try {
       git(t.dir, ["checkout", "-q", "-b", "side"]);
@@ -3131,14 +2921,14 @@ describe("Landing a worker never loses the person's own work", () => {
       tries("revert", "--no-edit", "HEAD~1");
       await refused(t, words("revert"));
       git(t.dir, ["revert", "--abort"]);
-      await t.h.swarm.landWorker(TID, "w");
+      await comesIn(t);
       assert.equal(read(t.dir, "w.txt"), "work\n");
     } finally {
       t.h.swarm.dispose();
     }
   });
 
-  it("A rebase of your own open in the folder stops Land, and so does a folder on no branch, where the commit would belong to nothing.", async () => {
+  it("A rebase of your own open in the folder stops the work coming in, and so does a folder on no branch.", async () => {
     const t = await worked((wt) => writeFileSync(join(wt, "w.txt"), "work\n"));
     try {
       git(t.dir, ["checkout", "-q", "-b", "side"]);
@@ -3149,11 +2939,11 @@ describe("Landing a worker never loses the person's own work", () => {
       commit(t.dir, "main");
       for (const how of ["--merge", "--apply"]) {
         assert.throws(() => execFileSync("git", ["rebase", how, "side"], { cwd: t.dir, stdio: "pipe" }));
-        await refused(t, "This session's folder is in the middle of a rebase. Finish it or cancel it, then land. Nothing changed.");
+        await refused(t, "Your folder is in the middle of a rebase. Finish it or cancel it, then press Try again. Nothing in your folder was changed.");
         git(t.dir, ["rebase", "--abort"]);
       }
       git(t.dir, ["checkout", "-q", "--detach"]);
-      await refused(t, "This session's folder isn't on a branch now, so there is nowhere to land. Switch it to a branch first. Nothing changed.");
+      await refused(t, "Your folder isn't on a branch now. Switch it to one, then press Try again. Nothing in your folder was changed.");
     } finally {
       t.h.swarm.dispose();
     }
@@ -3166,7 +2956,7 @@ describe("Landing a worker never loses the person's own work", () => {
       writeFileSync(join(t.dir, ".gitignore"), ".env\n");
       commit(t.dir, "stop tracking .env");
       writeFileSync(join(t.dir, ".env"), "MINE=1\n");
-      await refused(t, /^This session's folder has its own \.env, which git doesn't track/);
+      await refused(t, /^Your folder has its own \.env, which git doesn't track/);
       assert.equal(read(t.dir, ".env"), "MINE=1\n");
     } finally {
       t.h.swarm.dispose();
@@ -3189,17 +2979,17 @@ describe("Landing a worker never loses the person's own work", () => {
     });
     try {
       writeFileSync(join(t.dir, "notes"), "mine\n");
-      await refused(t, /^This session's folder has its own notes, /);
+      await refused(t, /^Your folder has its own notes, /);
       rmSync(join(t.dir, "notes"));
       mkdirSync(join(t.dir, "out"));
       writeFileSync(join(t.dir, "out", "x.js"), "mine\n");
-      await refused(t, /^This session's folder has its own out, /);
+      await refused(t, /^Your folder has its own out\/x\.js, /);
       rmSync(join(t.dir, "out"), { recursive: true });
       // git tracks something in this one, and would take the whole folder away with your own file in it.
       writeFileSync(join(t.dir, "build", "cache"), "mine\n");
-      await refused(t, /^This session's folder has its own build\/cache, /);
+      await refused(t, /^Your folder has its own build\/cache, /);
       rmSync(join(t.dir, "build", "cache"));
-      await t.h.swarm.landWorker(TID, "w");
+      await comesIn(t);
       assert.equal(read(t.dir, "build"), "theirs\n");
     } finally {
       t.h.swarm.dispose();
@@ -3218,8 +3008,8 @@ describe("Landing a worker never loses the person's own work", () => {
       writeFileSync(join(t.dir, ".gitignore"), "new/local.txt\n");
       commit(t.dir, "rename");
       writeFileSync(join(t.dir, "new", "local.txt"), "mine\n");
-      // Only a merge tried aside knows this, so the worker's work is on its own branch by then; your folder is as it was.
-      await assert.rejects(t.h.swarm.landWorker(TID, "w"), /^Error: This session's folder has its own new\/local\.txt, /);
+      // Only a merge tried aside knows this.
+      await refused(t, /^Your folder has its own new\/local\.txt, /);
       assert.equal(read(t.dir, "new", "local.txt"), "mine\n");
       assert.equal(git(t.dir, ["status", "--porcelain"]), "");
     } finally {
@@ -3227,7 +3017,7 @@ describe("Landing a worker never loses the person's own work", () => {
     }
   });
 
-  it("Names are read as the disk reads them: a file of yours that differs only in case stops Land, and work that only changes a name's case lands.", async () => {
+  it("Names are read as the disk reads them: a file of yours that differs only in case stops the work coming in, and work that only changes a name's case comes in.", async () => {
     const t = await worked((wt) => {
       git(wt, ["mv", "a.txt", "A.txt"]);
       writeFileSync(join(wt, ".gitignore"), "");
@@ -3236,11 +3026,11 @@ describe("Landing a worker never loses the person's own work", () => {
     try {
       writeFileSync(join(t.dir, "Local.txt"), "mine\n");
       // Only a disk that doesn't tell Local.txt from local.txt would write over it.
-      if (existsSync(join(t.dir, "local.txt"))) await refused(t, /^This session's folder has its own local\.txt, /);
+      if (existsSync(join(t.dir, "local.txt"))) await refused(t, /^Your folder has its own local\.txt, /);
       assert.equal(read(t.dir, "Local.txt"), "mine\n");
       rmSync(join(t.dir, "Local.txt"));
-      await t.h.swarm.landWorker(TID, "w");
-      assert.match(git(t.dir, ["ls-files"]), /^A\.txt$/m);
+      await comesIn(t);
+      assert.ok(readdirSync(t.dir).includes("A.txt"));
     } finally {
       t.h.swarm.dispose();
     }
@@ -3262,32 +3052,32 @@ describe("Landing a worker never loses the person's own work", () => {
     });
     try {
       writeFileSync(join(t.dir, "app", ".env"), "mine\n");
-      await refused(t, /^This session's folder has its own app\/\.env, /);
+      await refused(t, /^Your folder has its own app\/\.env, /);
       rmSync(join(t.dir, "app", ".env"));
       writeFileSync(join(t.dir, "top.env"), "mine\n");
-      await refused(t, /^This session's folder has its own top\.env, /);
+      await refused(t, /^Your folder has its own top\.env, /);
       assert.equal(read(t.dir, "top.env"), "mine\n");
       rmSync(join(t.dir, "top.env"));
-      await t.h.swarm.landWorker(TID, "w");
+      await comesIn(t);
       assert.equal(read(t.dir, "app", "main.txt"), "two\n");
     } finally {
       t.h.swarm.dispose();
     }
   });
 
-  it("Work that moves a submodule doesn't land, as the commit it points to may be only in the worker's worktree.", async () => {
+  it("Work that moves a submodule doesn't come in, as the commit it points to may be only in the worker's worktree.", async () => {
     const t = await worked((wt) => {
       mkdirSync(join(wt, "lib"));
       git(wt, ["update-index", "--add", "--cacheinfo", `160000,${"1".repeat(40)},lib`]);
     });
     try {
-      await refused(t, "It changes lib, a separate repository inside your project (a submodule), and that change can't be brought over. It can't land. Nothing changed.");
+      await refused(t, "@w changed lib, a separate repository inside your project (a submodule), and that can't be brought over. Nothing in your folder was changed.");
     } finally {
       t.h.swarm.dispose();
     }
   });
 
-  it("A worktree its worker took off its own branch doesn't land as if it had, and stays with its work, until it is back on that branch.", async () => {
+  it("A worktree its worker took off its own branch doesn't come in as if it had, and stays with its work, until it is back on that branch.", async () => {
     const t = await worked((wt) => {
       git(wt, ["checkout", "-q", "--detach"]);
       writeFileSync(join(wt, "w.txt"), "work\n");
@@ -3295,26 +3085,26 @@ describe("Landing a worker never loses the person's own work", () => {
     });
     try {
       const { branch } = memberOf(t.h.swarm, "w")!;
-      await refused(t, `@w's worktree is on no branch, not on its own, ${branch}, so its work there wouldn't come along. Bring that work onto ${branch} in ${t.wt}, then land. Nothing changed.`);
+      await refused(t, `@w's worktree is on no branch, not on its own, ${branch}. Bring that work onto ${branch} in ${t.wt}, then press Try again. Nothing in your folder was changed.`);
       git(t.wt, ["checkout", "-q", "-b", "elsewhere"]);
-      await refused(t, `@w's worktree is on elsewhere, not on its own, ${branch}, so its work there wouldn't come along. Bring that work onto ${branch} in ${t.wt}, then land. Nothing changed.`);
+      await refused(t, `@w's worktree is on elsewhere, not on its own, ${branch}. Bring that work onto ${branch} in ${t.wt}, then press Try again. Nothing in your folder was changed.`);
       assert.equal(read(t.wt, "w.txt"), "work\n");
       git(t.wt, ["checkout", "-q", branch!]);
       git(t.wt, ["merge", "-q", "elsewhere"]);
-      await t.h.swarm.landWorker(TID, "w");
+      await comesIn(t);
       assert.equal(read(t.dir, "w.txt"), "work\n");
     } finally {
       t.h.swarm.dispose();
     }
   });
 
-  it("A worker's work that conflicts with yours is taken back, and changes of yours in other files stay.", async () => {
+  it("A worker's work that conflicts with yours doesn't come in, and changes of yours in other files stay.", async () => {
     const t = await worked((wt) => writeFileSync(join(wt, "a.txt"), "theirs\n"), { before: (dir) => writeFileSync(join(dir, "b.txt"), "one\n") });
     try {
       writeFileSync(join(t.dir, "a.txt"), "mine\n");
       commit(t.dir, "mine");
       writeFileSync(join(t.dir, "b.txt"), "not committed\n");
-      await assert.rejects(t.h.swarm.landWorker(TID, "w"), /Merge conflict landing/);
+      await refused(t, /^You and @w changed the same place in a\.txt\./);
       assert.ok(!existsSync(join(t.dir, ".git", "MERGE_HEAD")));
       assert.equal(read(t.dir, "a.txt"), "mine\n");
       assert.equal(read(t.dir, "b.txt"), "not committed\n");

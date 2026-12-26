@@ -4,7 +4,8 @@
   they can't disagree. No React and no alias imports here, so plain Node can test it (engine/test/session-state.test.ts).
 */
 import type { Thread } from "../../../contracts/src/index.ts";
-import { familyOf, isEndpoint, planWord, PROBLEM_WORDS, splitModel } from "../../../contracts/src/index.ts";
+import { familyOf, isEndpoint, planWord, PROBLEM_WORDS, splitModel, stillGoes, teamWaits } from "../../../contracts/src/index.ts";
+import { tr } from "./lang.ts";
 
 export type Bucket = "pinned" | "needs" | "working" | "open" | "snoozed" | "settled";
 
@@ -23,9 +24,9 @@ export function bucketOf(t: Thread, now = Date.now()): Bucket {
   if (t.status === "running") return "working";
   // Files changed and not committed don't wait on you: committing is yours to do or not
   // (only what asks, fails or hasn't been seen is marked).
-  const needs = (t.status === "waiting" && !reviewHeld(t)) || failed(t) || t.status === "limited" || (t.unread && !waitsForLine(t)) || t.turns === 0;
+  const needs = (t.status === "waiting" && !reviewHeld(t)) || teamWaits(t) || failed(t) || t.status === "limited" || (t.unread && !waitsForLine(t)) || t.turns === 0;
   // Agents it sent still at work in the background: it works, though its turn has ended.
-  return needs ? "needs" : t.agentsAtWork ? "working" : "open";
+  return needs ? "needs" : stillGoes(t) ? "working" : "open";
 }
 
 /**
@@ -37,15 +38,17 @@ export const waitsOnYou = (t: Thread, now = Date.now()) => bucketOf(t.pinned ? {
 export const waitsForLine = (t: Thread) => t.status === "error" && Boolean(t.problem?.waits);
 /** Ran into a problem that stays until someone does something. */
 const failed = (t: Thread) => t.status === "error" && !waitsForLine(t);
+/** Waits on an answer of yours: a question or a step to allow, or its team's work that can't come together without you. A problem and a plan's limit are said first, and a Reviewer block asks nothing. */
+export const waitsAnswer = (t: Thread) => t.status !== "error" && t.status !== "limited" && ((t.status === "waiting" && !reviewHeld(t)) || teamWaits(t));
 /** Asks you something: it waits on your answer, ran into a problem, or hit its plan's limit. A Reviewer block isn't asking (reviewHeld). */
-export const asksYou = (t: Thread) => (t.status === "waiting" && !reviewHeld(t)) || failed(t) || t.status === "limited";
+export const asksYou = (t: Thread) => (t.status === "waiting" && !reviewHeld(t)) || teamWaits(t) || failed(t) || t.status === "limited";
 /**
   Needs you, the same everywhere: the sidebar's live cards and Next session that needs you (the pill, the status headings,
   the Dock's count and the menu bar item count only what asks: statusKind). It asks you something, or it finished and you haven't
   read it. Not one that hasn't started, nor one put away (archived, snoozed, settled); a pinned one or
   one in your groups does. One answered while you were away whose agents still work is working until they're done.
 */
-export const needsYou = (t: Thread, now = Date.now()) => !t.archived && t.turns > 0 && waitsOnYou(t, now) && (asksYou(t) || !t.agentsAtWork);
+export const needsYou = (t: Thread, now = Date.now()) => !t.archived && t.turns > 0 && waitsOnYou(t, now) && (asksYou(t) || !stillGoes(t));
 /**
   A question you have seen and left open: it waits on your answer, and you have opened the session since it began to (the
   engine marks a session unread as it starts waiting, and opening it clears that). Grey once seen (the owner's ruling): its
@@ -55,7 +58,7 @@ export const needsYou = (t: Thread, now = Date.now()) => !t.archived && t.turns 
   `looking`: it is the open session in a focused window. It is being looked at, so it is seen already, though the engine's
   unread mark (set as it starts waiting) is still on its way to being cleared; without this its row would flash amber.
 */
-export const seenAsk = (t: Thread, looking = false) => t.status === "waiting" && !reviewHeld(t) && (!t.unread || looking);
+export const seenAsk = (t: Thread, looking = false) => waitsAnswer(t) && (!t.unread || looking);
 /**
   Needs you and is news to you: what a folded project's sign shows in amber. The session you are
   looking at (`looking`, as seenAsk) is news only for what looking doesn't clear: a problem, or its plan's limit.
@@ -79,7 +82,7 @@ export const whenAsleep = (test: (t: Thread) => boolean) => void (asleepTest = t
 export const asleepNow = (t: Thread) => Boolean(t.remote) && asleepTest(t);
 
 /** Works now, as By status, a folder and the top pill count it: its turn runs, or agents it sent still work and it asks you nothing; never a mirror whose computer sleeps. */
-export const worksNow = (t: Thread) => !asleepNow(t) && (t.status === "running" || (!asksYou(t) && Boolean(t.agentsAtWork)));
+export const worksNow = (t: Thread) => !asleepNow(t) && (t.status === "running" || (!asksYou(t) && stillGoes(t)));
 /**
   Which of By status's three a session sits under: Needs you (needsYou and it asks you something: a question, an approval,
   a problem or its plan's limit), else Working (worksNow), else Finished, where a finished session you haven't read leads
@@ -91,7 +94,7 @@ export const statusKind = (t: Thread, now = Date.now()): StatusKind => (needsYou
 
 /** The mark a session's row shows. `busy`: it works now (its turn runs, or agents it sent still do). A session not started yet is "new". */
 export const sideStateOf = (t: Thread, busy = t.status === "running"): SideState =>
-  busy ? "working" : waitsForLine(t) ? "done" : t.status === "error" ? "error" : t.status === "limited" ? "limited" : reviewHeld(t) ? "done" : t.status === "waiting" ? "needs" : t.turns === 0 ? "new" : "done";
+  busy ? "working" : waitsForLine(t) ? "done" : t.status === "error" ? "error" : t.status === "limited" ? "limited" : teamWaits(t) ? "needs" : reviewHeld(t) ? "done" : t.status === "waiting" ? "needs" : t.turns === 0 ? "new" : "done";
 
 /**
   The state mark's states (icons.tsx StateMark): the one mark for how a session, turn, agent, step, scan, design, add-on build or
@@ -138,8 +141,13 @@ export function markStateOf(t: Thread, o: { busy?: boolean; looking?: boolean; c
 /** The mark's words for a screen reader where MARK_WORD's would mislead: a pull request whose checks failed is a problem, but not one the agent ran into. */
 export const markLabelOf = (t: Thread, mark: MarkState) => (mark === "problem" && t.status !== "error" && t.pr?.checks?.state === "failed" ? "Checks failed" : undefined);
 
-/** What a session waits on you for, in its own words (Thread.asking, set by the engine), or the plain words for a session saved before it. */
-export const askWords = (t: Thread) => t.asking?.text || "Waits for your answer";
+/** The first sentence of what a team's work waits on you for, which has two or three (engine/src/swarm.ts): a row has room for what happened, and the session says what to do. */
+const teamAskWords = (text: string) => (/^([\s\S]+?)[.!](?=\s|$)/.exec(tr(text))?.[1] ?? tr(text)).trim();
+/**
+  What a session waits on you for, in its own words (Thread.asking, set by the engine), or the plain words for a session saved before
+  it. Its own question comes before its team's, whose work waits on until that is answered.
+*/
+export const askWords = (t: Thread) => (teamWaits(t) && (t.status !== "waiting" || reviewHeld(t)) ? teamAskWords(t.teamAsks!) : t.asking?.text || "Waits for your answer");
 
 /** Whether a session runs on something billed by use, with no plan to run out of: an API endpoint, or a model OpenCode runs on a key. */
 export const noPlan = (t: Pick<Thread, "agent">) => {

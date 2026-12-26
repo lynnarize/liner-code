@@ -13,12 +13,12 @@
   The mark is the line comment, two slanted strokes, the first in ink and the second in the accent, as the app icon,
   the website and its favicon have it.
 */
-import { useId, type CSSProperties, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import {
   AppWindowIcon, ArchiveIcon, ArrowBendUpRightIcon, ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowSquareOutIcon, ArrowUpIcon, ArrowUUpLeftIcon, ArrowsDownUpIcon, ArrowsInIcon, ArrowsOutIcon, ArticleIcon,
   BellIcon, BrowserIcon, CalendarBlankIcon, CameraIcon, CaretDoubleRightIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpDownIcon, CaretUpIcon, CardsThreeIcon, ChartBarHorizontalIcon, ChartBarIcon, ChatCircleDotsIcon, ChatCircleTextIcon, ChatIcon,
   CheckCircleIcon, CheckIcon, CircleHalfIcon, ClockCounterClockwiseIcon, ClockIcon, CloudIcon, CodeIcon, CopyIcon, CornersOutIcon, CpuIcon, CrosshairIcon, CubeIcon, CursorIcon, DeviceMobileIcon, DeviceTabletIcon, DotsSixVerticalIcon, DotsThreeIcon,
-  DownloadSimpleIcon, EyeIcon, FileIcon, FlaskIcon, FlowArrowIcon, FolderIcon, FolderOpenIcon, FolderPlusIcon, FunnelSimpleIcon, GaugeIcon, GearIcon, GitBranchIcon, GitCommitIcon, GitDiffIcon, GitForkIcon, GitMergeIcon, GitPullRequestIcon, GhostIcon, GlobeIcon, GridFourIcon,
+  DownloadSimpleIcon, EyeIcon, FileIcon, FlaskIcon, FlowArrowIcon, FolderIcon, FolderOpenIcon, FolderPlusIcon, FunnelSimpleIcon, GaugeIcon, GearIcon, GitBranchIcon, GitCommitIcon, GitForkIcon, GitMergeIcon, GitPullRequestIcon, GhostIcon, GlobeIcon, GridFourIcon,
   HandPalmIcon, HardDrivesIcon, HouseIcon, InfoIcon, KeyboardIcon, KeyIcon, LaptopIcon, LeafIcon, LightningIcon, LinkIcon, ListBulletsIcon, ListMagnifyingGlassIcon, LockIcon, MagnifyingGlassIcon, MinusIcon, MonitorIcon, MoonIcon,
   NotePencilIcon, NotepadIcon, NumberSquareOneIcon, PaperclipIcon, PasswordIcon, ParagraphIcon, PauseIcon, PenNibIcon, PencilSimpleIcon, PlanetIcon, PlayIcon, PlugIcon, PlusIcon, PowerIcon, PushPinIcon, PuzzlePieceIcon, QuestionIcon, RadioButtonIcon, RobotIcon, SealCheckIcon, ShapesIcon,
   ShieldCheckIcon, ShieldIcon, ShieldPlusIcon, ShieldSlashIcon, SidebarSimpleIcon, SkipForwardIcon, FastForwardIcon, SlidersHorizontalIcon, SparkleIcon, SquareSplitHorizontalIcon, SquareSplitVerticalIcon, SquaresFourIcon, StackIcon, StarIcon, StopIcon, TabsIcon, TagIcon,
@@ -29,7 +29,10 @@ import { ArrowBendUpLeftIcon, ArrowLineRightIcon, BrowsersIcon, EyeSlashIcon, Fo
 import { ClipboardTextIcon, QuotesIcon, ScissorsIcon, SelectionAllIcon } from "@phosphor-icons/react";
 import { CompassIcon, HammerIcon } from "@phosphor-icons/react";
 import { BookOpenIcon, BrainIcon, FilesIcon, IdentificationCardIcon, LightbulbIcon, MagicWandIcon, PlugsIcon, ShareNetworkIcon, ShuffleIcon } from "@phosphor-icons/react";
-import type { AgentGlyph } from "@contracts";
+import { BugIcon, ChartLineIcon, ClipboardIcon, HeartIcon, LifebuoyIcon, MapTrifoldIcon, PaletteIcon, RocketIcon, WavesIcon } from "@phosphor-icons/react";
+import { PlusMinusIcon } from "@phosphor-icons/react";
+import { ArrowUpRightIcon, CaretDoubleLeftIcon, CoffeeIcon, FileTextIcon } from "@phosphor-icons/react";
+import type { AgentGlyph, SessionIconName } from "@contracts";
 import { BRANDS, TINTS, type Brand } from "./brands";
 import type { MarkState } from "./session-state";
 export type { MarkState } from "./session-state";
@@ -55,6 +58,33 @@ const S = ({ size = 16, children, className, style, w = 1.5 }: P & { children: R
 const ph = (Glyph: PhosphorIcon, o: { weight?: IconWeight; mirrored?: boolean; flipped?: boolean; fallback?: number } = {}) => {
   const Icon = ({ size = o.fallback ?? 16, className, style }: P) => <Glyph size={size} weight={o.weight ?? WEIGHT} mirrored={o.mirrored} className={className} style={o.flipped ? { scale: "1 -1", ...style } : style} aria-hidden focusable={false} />;
   return Icon;
+};
+
+/** An icon with a second, smaller one set into its lower right corner, which is cut away for it so the two never touch: somewhere work goes on to. */
+const corner = (Glyph: PhosphorIcon, Sub: PhosphorIcon, o: { x: number; y: number; k: number; cx: number; cy: number; r: number }) =>
+  function Corner({ size = 16, className, style }: P) {
+    const cut = useId();
+    return (
+      <svg width={size} height={size} viewBox="0 0 256 256" fill="currentColor" className={className} style={style} aria-hidden focusable={false}>
+        <mask id={cut}>
+          <rect width="256" height="256" fill="#fff" />
+          <circle cx={o.cx} cy={o.cy} r={o.r} fill="#000" />
+        </mask>
+        <g mask={`url("#${cut}")`}>
+          <Glyph size={256} weight={WEIGHT} />
+        </g>
+        <g transform={`translate(${o.x} ${o.y}) scale(${o.k})`}>
+          <Sub size={256} weight="bold" />
+        </g>
+      </svg>
+    );
+  };
+
+/** The pictures a session's own icon can be (SessionIcon.tsx), by the names it is kept under (contracts/src/session-icon.ts). */
+export const SESSION_GLYPHS: Record<SessionIconName, (p: P) => ReactNode> = {
+  waves: ph(WavesIcon), compass: ph(CompassIcon), map: ph(MapTrifoldIcon), chart: ph(ChartLineIcon), bug: ph(BugIcon), flask: ph(FlaskIcon),
+  rocket: ph(RocketIcon), leaf: ph(LeafIcon), bolt: ph(LightningIcon), lifebuoy: ph(LifebuoyIcon), clipboard: ph(ClipboardIcon), book: ph(BookOpenIcon),
+  camera: ph(CameraIcon), palette: ph(PaletteIcon), wrench: ph(WrenchIcon), bell: ph(BellIcon), heart: ph(HeartIcon), star: ph(StarIcon),
 };
 
 export const I = {
@@ -86,6 +116,8 @@ export const I = {
   /** A panel along the foot: a window with its bar turned down to the foot. */
   panelBottom: ph(BrowserIcon, { flipped: true }),
   split: ph(SquareSplitHorizontalIcon),
+  /** The page split in two, one session over the other; `split` is one beside the other. */
+  splitDown: ph(SquareSplitVerticalIcon),
   /** A diff in one column, the mirror of `split`. */
   unified: ph(SquareSplitVerticalIcon),
   /** The Library: what your agents made, a stack of cards. */
@@ -107,7 +139,7 @@ export const I = {
   person: ph(UserIcon),
   /** Work sent off: a stem that branches to its agents. */
   fanout: ph(TreeStructureIcon),
-  changes: ph(GitDiffIcon),
+  changes: ph(PlusMinusIcon),
   branch: ph(GitBranchIcon),
   attach: ph(PaperclipIcon),
   /** Send sits in a filled button and is read at a glance, so it is drawn bolder than the rest. */
@@ -194,6 +226,18 @@ export const I = {
   ),
   /** Goes ahead on its own: two arrowheads. */
   auto: ph(CaretDoubleRightIcon),
+  /** The session's list folded to its small rail (`small`), and opened again (`big`): the way each press moves its edge. */
+  small: ph(CaretDoubleRightIcon),
+  big: ph(CaretDoubleLeftIcon),
+  /** Keeps this computer awake. */
+  coffee: ph(CoffeeIcon),
+  /** Goes on on another computer, and moves to another project. */
+  goOn: corner(CloudIcon, LaptopIcon, { x: 116, y: 108, k: 0.56, cx: 190, cy: 184, r: 74 }),
+  moveTo: corner(FolderIcon, ArrowUpRightIcon, { x: 128, y: 118, k: 0.5, cx: 196, cy: 188, r: 66 }),
+  /** Opens in another app. */
+  openIn: ph(ArrowUpRightIcon),
+  /** A whole conversation as one text. */
+  text: ph(FileTextIcon),
   /** The box's commands: a prompt in a window, apart from the open prompt of `terminal`. */
   slash: ph(TerminalWindowIcon),
   more: ph(DotsThreeIcon, { weight: "bold" }),
@@ -360,7 +404,7 @@ export const N = {
   routines: n(ClockCounterClockwiseIcon),
   settings: n(GearIcon),
   session: n(ArticleIcon),
-  changes: n(GitDiffIcon),
+  changes: n(PlusMinusIcon),
   folder: n(FolderIcon),
   globe: n(GlobeIcon),
   terminal: n(TerminalIcon),
@@ -463,31 +507,39 @@ export const MARK_WORD: Record<MarkState, string> = {
   the mark's own square so it lines up with the icons beside it. 14 is the board's (3px pixels a pixel apart, 11 across);
   the others keep every pixel and gap on a whole device pixel at 2x. A size off the set scales from 14.
 */
-const MARK_GRID: Record<number, [number, number]> = { 12: [2.5, 1], 14: [3, 1], 16: [3.5, 1], 20: [4.5, 1.5] };
+const MARK_GRID: Record<number, [number, number]> = { 12: [2.5, 1], 14: [3, 1], 16: [3, 1], 20: [4.5, 1.5] };
 const markGrid = (size: number): [number, number] => {
   if (MARK_GRID[size]) return MARK_GRID[size];
   return [Math.max(2, Math.round((size * 6) / 14) / 2), Math.max(1, Math.round((size * 2) / 14) / 2)];
 };
 
 /**
+  Puts a Working mark in step with every other: its pixels' animations count from the page's own start, not from when this one came.
+  Asked once as the mark comes, before it is drawn, and again when CSS starts them anew (a hidden list shown again): nothing runs in between.
+*/
+function inStep(mark: HTMLElement) {
+  for (const pixel of mark.children) for (const a of pixel.getAnimations()) if (a instanceof CSSAnimation && a.startTime !== 0) a.startTime = 0;
+}
+
+/**
   How anything stands, as one mark everywhere (session-state.ts MarkState): a compact 3×3 box of square
   pixels (line and dot, 2026-11-27), each state its own shape as well as its colour (board 2, 2026-12-04), so
-  colour is never the only difference. Working is three lit pixels travelling round the box in steps, in the
-  live blue, the rest of the box at rest: the one mark that moves. Needs you and every warning light all nine
+  colour is never the only difference. Working is the box twinkling: its pixels light up softly here and there, in
+  the ink (2026-12-26, in place of the blue light that went round it): the one mark that moves, and only a session at work has it. Needs you and every warning light all nine
   in amber; Failed is an × in red; finished and not opened is a cross in ink; Stopped is the middle row in
   grey; Finished is the box at rest, all nine faint in grey (2026-12-12, in place of the green tick: a step that
   passed is StepMark's tick, not this). Every state keeps all nine pixels: the ones a shape leaves out stay faint. The sidebar's rows, ⌘K, the Library and the turn's live line all
   draw this one part, so a state reads the same wherever it is. No tint by model. `brand` is still taken (the places that pass a model's mark need no change)
-  but no longer colours it, and nor does `tint`: a Working mark is the same blue wherever it is. Only a mark on a coloured chip (a Design frame's lead or sidekick tag)
+  but no longer colours it, and nor does `tint`: a Working mark is the same ink wherever it is. Only a mark on a coloured chip (a Design frame's lead or sidekick tag)
   takes the chip's own white, from app.css, so a dark dot never sits on the lead's colour. Checks is a light
   crossing corner to corner, in the progress yellow. A change of `state` plays across the dots, so keep the mark mounted and
   change the state (don't key it by its state). With a `label` it is an image that says its state;
-  without one it is decoration. `still` draws Working held: its top row lit in the same blue and nothing moving, for a
-  place that says a session works while another mark of the same session moves (the sidebar: its line under its card, and
-  the open session's card under the chat's live line). It is the still variant, not a moving mark put to sleep.
+  without one it is decoration. Every Working mark on screen moves together (inStep), so many of them read as one thing.
   Styles: app.css, the block headed "The state mark".
 */
-export function StateMark({ state, size = 14, label, tint, brand, className, still }: { state: MarkState; size?: number; label?: string; tint?: string; brand?: MarkKind; className?: string; still?: boolean }) {
+export function StateMark({ state, size = 14, label, tint, brand, className }: { state: MarkState; size?: number; label?: string; tint?: string; brand?: MarkKind; className?: string }) {
+  const el = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => (state === "working" && el.current ? inStep(el.current) : undefined), [state]);
   const [d, g] = markGrid(size);
   // `tint` is taken and dropped (RULING 5): who runs a model is said by its name, never by the mark's colour.
   void tint;
@@ -496,7 +548,7 @@ export function StateMark({ state, size = 14, label, tint, brand, className, sti
   // since it still waits. Its name stays for a screen reader where one is given.
   if (state === "seen") return label ? <span className="l-sr-only" data-s="seen" role="img" aria-label={label} /> : null;
   return (
-    <span className={className ? `lc-mk ${className}` : "lc-mk"} data-s={still && state === "working" ? "held" : state} data-brand={brand} style={style} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
+    <span ref={el} className={className ? `lc-mk ${className}` : "lc-mk"} data-s={state} onAnimationStart={state === "working" ? (e) => inStep(e.currentTarget) : undefined} data-brand={brand} style={style} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
       <i />
       <i />
       <i />
@@ -524,7 +576,7 @@ const STEP_SHAPE: Record<StepState, "tick" | "ring" | "cross" | "now"> = { waiti
   for a check that passed (a pull request's checks, a build's): its tick is green, where a step that is
   done keeps the grey one. `live` is for a row that is the only sign that something runs (a tool check,
   a commit being pushed, a scan between turns): there the step in work is the state mark's moving
-  Working box instead.
+  Working box instead. Never for an agent's row: its model's logo stands there, and nothing in it moves.
 */
 export function StepMark({ state, size = 16, label, tone, live, className }: { state: StepState; size?: number; label?: string; tone?: "ok"; live?: boolean; className?: string }) {
   const cls = [className ? `lc-stepmark ${className}` : "lc-stepmark", live ? "lc-mk-live" : ""].filter(Boolean).join(" ");

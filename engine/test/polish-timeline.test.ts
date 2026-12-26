@@ -254,7 +254,6 @@ test("The Plan card's head is 38, its rows 32, and a row's mark and words 8 apar
   assert.equal(one(crew, ".lc-ccard-h", "height"), "38px");
   assert.equal(one(crew, ".lc-ccard-r", "min-height"), "32px");
   assert.equal(one(crew, ".lc-ccard-r", "gap"), "8px");
-  assert.equal(one(crew, ".lc-ccard-more", "gap"), "8px");
 });
 
 test("Hover washes in the thread bleed 6 past the column on both sides with the words on its edge: the folded line and the step rows (CHAT-50)", () => {

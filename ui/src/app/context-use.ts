@@ -4,7 +4,7 @@
 */
 import type { ContextSource, ContextUse } from "../../../contracts/src/index.ts";
 
-export type ContextRow = { key: string; name: string; tokens: number; /** What it sums up, for its tip. */ of?: string };
+export type ContextRow = { key: string; name: string; tokens: number; /** What it sums up, each source as the tool counts it, for its tip. */ of?: { name: string; tokens: number }[] };
 
 const PARTS: { key: string; name: string; groups: ContextSource["group"][] }[] = [
   { key: "talk", name: "Conversation", groups: ["talk"] },
@@ -20,7 +20,7 @@ export function contextRows(c: ContextUse): { rows: ContextRow[]; known: boolean
   if (!c.sources?.length) return { rows: c.used > 0 ? [{ key: "used", name: "Used", tokens: c.used }] : [], known: false, free, pct };
   const rows = PARTS.map((p) => {
     const of = c.sources!.filter((s) => p.groups.includes(s.group));
-    return { key: p.key, name: p.name, tokens: of.reduce((n, s) => n + s.tokens, 0), of: of.map((s) => s.name).join(", ") };
+    return { key: p.key, name: p.name, tokens: of.reduce((n, s) => n + s.tokens, 0), of: of.map(({ name, tokens }) => ({ name, tokens })) };
   }).filter((r) => r.tokens > 0);
   return { rows, known: true, free, pct };
 }

@@ -29,7 +29,7 @@ const SURFACE_KEYS: [string, string, string][] = [
 ].filter(([id]) => ROUTINES_ON || id !== "routines") as [string, string, string][];
 
 /** What a surface key does where it no longer shows or hides a surface. */
-const SURFACE_SAID: Record<string, string> = { session: "Show or hide session details", agents: "Open the agents", linked: "Pull request, with the project's pull requests to pick from" };
+const SURFACE_SAID: Record<string, string> = { session: "Fold or open the session's list", agents: "Open the agents", linked: "Pull request, with the project's pull requests to pick from" };
 
 export const COMMANDS: Command[] = [
   { id: "new", label: "New (in Liner Design, a new design)", group: "Anywhere", keys: ["mod+n"] },
@@ -48,10 +48,12 @@ export const COMMANDS: Command[] = [
   { id: "focus.next", label: "Move to the next area: sidebar, thread, composer, panel", group: "Anywhere", keys: ["f6"] },
   { id: "focus.prev", label: "Move to the area before", group: "Anywhere", keys: ["shift+f6"] },
   { id: "find", label: "Find in the session, in Changes, or in a file", group: "In a session", keys: ["mod+f"], when: "session || review" },
+  // ⌘D, as terminals split; Liner Design has the same keys for Duplicate on its canvas, where no session splits.
+  { id: "split", label: "Split right: a second session beside this one", group: "In a session", keys: ["mod+d"], when: "session" },
   // ⌥⌘\: the sidebar's ⌘\ with ⌥, for the panel on the other side (board 4 topic 3); nothing else used it.
   { id: "panel", label: "Show or hide the panel", group: "In a session", keys: ["mod+alt+\\"], when: "session" },
   // Linked pull requests went into Pull request's picker (2026-11-25): its key keeps its id, so a binding of yours still works, and opens that.
-  // Session and Agents open popups now (SPEC rules 1 and 5), not surfaces: their keys say so. Agents opens the panel's surface when its chip isn't in the header.
+  // Session folds and opens the list at the page's right (OnSession.tsx), and Agents opens the agents: neither shows or hides a surface, and their keys say so.
   ...SURFACE_KEYS.map(([id, label, k]) => ({ id: `surface.${id}`, label: SURFACE_SAID[id] ?? `Show or hide ${label}`, group: "In a session", keys: [`mod+shift+${k}`], when: "session" })),
   { id: "stash", label: "Put the draft aside, or bring it back", group: "Writing a message", keys: ["mod+s"], when: "composer" },
   // ⌃ on a Mac too: ⌘⇧, and ⌘⇧. are taken in many apps, and nothing here held these. The picker needn't be open.
@@ -76,6 +78,7 @@ export const FIXED: { group: string; label: string; keys: string[] }[] = [
   { group: "When an agent asks", label: "Allow it, and the first thing it offers for the rest of the session", keys: [MOD, "Enter"] },
   { group: "When an agent asks", label: "Don't allow it: say what to do instead, or send it back", keys: ["Esc"] },
   { group: "When an agent asks", label: "Its answers by their letters, A first, while the keyboard is on the card", keys: ["A"] },
+  { group: "In a session", label: "Rename it", keys: ["F2"] },
   { group: "In the sessions list", label: "Move between sessions", keys: ["↑", "↓"] },
   { group: "In the sessions list", label: "Pin, snooze, settle", keys: ["P", "S", "D"] },
   { group: "In the sessions list", label: "Rename", keys: ["F2"] },

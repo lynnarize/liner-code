@@ -1,5 +1,5 @@
 /*
-  The editor's own mark in front of "Open in …" (the session details card and its list of editors): the app it opens is
+  The editor's own mark in front of "Open in …" (the page's ··· menu, Env.tsx OpenInRows): the app it opens is
   said by its drawing as well as its name. One drawing per editor the engine knows by id (engine/src/apps.ts); an editor
   with no drawing here keeps the pencil, a terminal the terminal's icon. Each fills the icon's 14px box and takes the
   row's own grey, as the icons round it do, but for one whose mark is its colour.

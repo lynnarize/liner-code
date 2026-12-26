@@ -331,6 +331,8 @@ export function Search({ open, onOpenChange, items, only, placeholder, here, onS
     feedback.play("tap", 6);
     // Closed first, so what opens takes the keyboard and isn't sent back to where you were.
     if (!item.keepOpen) onOpenChange(false);
+    // It goes on with another list (the sessions to open beside), where the words that found the row would find nothing.
+    else setQuery("");
     if (beside) item.onBeside!();
     else item.onSelect?.();
   };

@@ -35,7 +35,7 @@ import { Composer, type Outgoing, type RunSettings } from "../Composer";
 import { shownWords } from "../chat-cards.ts";
 import { useSpot } from "../use-spot";
 import { getState, isCheckpoint, loadItems, rpc, threadOf, useEngine, useItems, useItemsWhere } from "../engine";
-import { I, MARK_WORD, ModelMark, N, StateMark, StepMark, type MarkKind } from "../icons";
+import { I, ModelMark, N, StateMark, StepMark, type MarkKind } from "../icons";
 import { useGlide, type GlideOptions } from "../glide";
 import { MOTION } from "../motion.ts";
 import { Pop, Row, ShowSidebar, Unfold, usePresence } from "../ui";
@@ -861,7 +861,7 @@ function Voice({ ev }: { ev: Extract<SecurityItem, { type: "look" }> }) {
       </div>
       {ev.state === "running" ? (
         <p className="lsc-voice-wait">
-          <StateMark state="working" label={MARK_WORD.working} />
+          {/* Its tool's logo is in the head right over this, and it is an agent: only the scan's own row has the mark that moves. */}
           <span>Reading what the scan found</span>
         </p>
       ) : ev.state === "failed" ? (

@@ -288,7 +288,7 @@ function Hero({ o, open, loaded, scans, projects, picked, running }: { o: Securi
   const tone = loaded ? orbTone(worstSev) : "none";
   return (
     <section className="ls-card lo-hero" aria-label="How it stands">
-      <Orb tone={tone} live={running} label={!loaded ? undefined : !worstSev ? "Nothing open" : `Worst open problem: ${SEVERITY_LABEL[worstSev].toLowerCase()}`} />
+      <Orb tone={tone} label={!loaded ? undefined : !worstSev ? "Nothing open" : `Worst open problem: ${SEVERITY_LABEL[worstSev].toLowerCase()}`} />
       <div className="lo-hero-tx">
         {by && <span className="lo-hero-by">{`${whose} · ${by}`}</span>}
         <h2 className="lo-hero-h">{loaded ? say : " "}</h2>
@@ -566,7 +566,7 @@ function QuickChecks({ checks, projects, scans, open }: { checks: FreeCheckResul
   );
 }
 
-/** The scan that runs now, as one strip under the answer: its mark, what it scans and how far it is, a bar in the working yellow as
+/** The scan that runs now, as one strip under the answer: its mark, what it scans and how far it is, a bar in the grey of work as
     its progress (the areas of What to protect it has read), Open and Stop. */
 function Running({ s, projects }: { s: ScanRecord; projects: SecurityProject[] }) {
   const providers = useEngine((st) => st.providers);

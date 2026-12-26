@@ -582,8 +582,7 @@ export function DesignRow({ e, current, live, inView, looking, fix = 0, menu, wa
   // at is grey. Finished and not opened yet is news, not an ask: the facts stay, with its quiet mark after the name.
   const asks = Boolean(s && e.live && asksYou(s) && needsYou(s, now));
   const said = asks && s ? rowWords(s, { busy: busyNow, seenQ: mark === "seen", now }) : undefined;
-  // One moving mark a session: the open design's holds still (the live line over its box moves).
-  const sign = busyNow ? <SideMark state="working" size={12} still={current} label={s ? markLabelOf(s, mark) : undefined} /> : s && (asks || QUIET_MARKS.has(mark)) ? <SideMark state={mark} size={12} still label={markLabelOf(s, mark)} /> : null;
+  const sign = busyNow ? <SideMark state="working" size={16} label={s ? markLabelOf(s, mark) : undefined} /> : s && (asks || QUIET_MARKS.has(mark)) ? <SideMark state={mark} size={12} label={markLabelOf(s, mark)} /> : null;
   const renaming = menu.renaming === k;
   return (
     // A press on the row itself (⌘1 to ⌘9 click it, App.tsx) opens the design as a press on its name does.
@@ -701,8 +700,7 @@ function SideDesign({ e, flat, current, inView, looking, fix, menu, now }: { e: 
       ago={rowAgo(f.updated, now)}
       words={e.code ? "From Code" : line.text}
       tone={line.tone}
-      // One moving mark a session: the open design's holds still (the live line over its box moves).
-      sign={e.code ? <span className="lc-sign" aria-hidden><I.code size={14} /></span> : <SideSign state={line.sign} label={s && line.sign === mark ? markLabelOf(s, mark) : undefined} size={14} still={current} />}
+      sign={e.code ? <span className="lc-sign" aria-hidden><I.code size={14} /></span> : <SideSign state={line.sign} label={s && line.sign === mark ? markLabelOf(s, mark) : undefined} size={14} />}
       by={model ? <MakerMark model={model} /> : undefined}
       acts={
         renaming || e.code ? undefined : (

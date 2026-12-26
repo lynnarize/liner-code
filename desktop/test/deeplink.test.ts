@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { extractLaunchTarget, launchQuestion, parseDeepLink } from "../src/deeplink.ts";
+import { sessionLink } from "../../ui/src/app/session-link.ts";
 
 test("parseDeepLink parses liner-code thread and project URLs and rejects invalid ones", () => {
   assert.deepEqual(parseDeepLink("liner-code://thread/th_123"), { kind: "thread", id: "th_123" });
@@ -43,4 +45,24 @@ test("a link with a broken percent sign or a .. spelled half in percent codes is
   assert.equal(parseDeepLink("liner-code://open?path=/a/.%2E/b"), null);
   assert.equal(parseDeepLink("liner-code://open?path=C:%5Ca%5C..%5Cb"), null);
   assert.deepEqual(parseDeepLink("liner-code://open?path=%2Ftmp%2Fa..b"), { kind: "project", path: "/tmp/a..b", link: true });
+});
+
+test("Copy, Link to this session makes a link this app opens as that session, with nothing in it but the id", () => {
+  for (const id of ["th_123", "6f1c2d3e-aaaa-4bbb-8ccc-0123456789ab", "r-c1-th_9"]) assert.deepEqual(parseDeepLink(sessionLink(id)), { kind: "thread", id });
+  assert.equal(sessionLink("th_1"), "liner-code://session/th_1");
+});
+
+test("A session's link that brings anything besides the id is refused", () => {
+  for (const link of ["liner-code://session/th_1?send=rm", "liner-code://session/th_1#run", "liner-code://me:pw@session/th_1", "liner-code://session:80/th_1", "liner-code://session/th_1/fork", "liner-code://session/", "liner-code://session/a%2Fb", "liner-code://session/a%20b", `liner-code://session/${"a".repeat(129)}`]) assert.equal(parseDeepLink(link), null, link);
+});
+
+test("A session's link only shows that session: the page has no other use for it, waits for its sessions first, and stays where it is when it has none by that id", () => {
+  const main = readFileSync(new URL("../src/main.ts", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../../ui/src/app/App.tsx", import.meta.url), "utf8");
+  assert.match(main, /if \(target\.kind === "thread"\) return send\(`link:\$\{target\.id\}`\);/);
+  const at = app.indexOf("const openLink = ");
+  const open = app.slice(at, app.indexOf("\n  };", at));
+  assert.match(open, /if \(!s\.ready \|\| !s\.settings\.onboarded\) return void \(linkWaits\.current = id\);/);
+  assert.match(open, /openSession\(id\);\s*else toast\(/);
+  assert.doesNotMatch(open, /rpc\(|splitSession|setView/, "a link does more than show a session");
 });

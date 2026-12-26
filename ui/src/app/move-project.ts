@@ -1,5 +1,5 @@
 /*
-  Move to project, in a session's ··· menu in the sidebar and its title menu: which projects a session can move to, and
+  Move to project, in a session's menu in the sidebar and Move to… in its page's ··· menu: which projects a session can move to, and
   whether it can move at all, in the engine's own rules (api.ts thread.move), so the menu offers only what will work. No
   React and no alias imports, so plain Node can test it (engine/test/move-and-relocate.test.ts).
 */

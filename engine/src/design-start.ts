@@ -15,6 +15,7 @@
   to the new keys, then the records switch, and only then is the source taken away. Until the
   switch, an error undoes what was done and leaves the original as it was.
 */
+import { stillGoes } from "../../contracts/src/index.ts";
 import { createHash } from "node:crypto";
 import { closeSync, cpSync, fchmodSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync as realpath, renameSync, rmSync, statSync, utimesSync, writeFileSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
@@ -360,7 +361,7 @@ export async function attachDesign(h: StartHost, a: { projectId: string; to: { p
   if (source.kind !== "design") throw new Error("Only a design on its own can be built in a project; this one is in a project already.");
   const src = resolve(source.path);
   const sessions = () => store.threads.filter((t) => t.projectId === source.id);
-  const running = () => sessions().find((t) => h.busy(t.id) || (t.agentsAtWork ?? 0) > 0);
+  const running = () => sessions().find((t) => h.busy(t.id) || stillGoes(t));
   const busyNow = running();
   if (busyNow) throw new Error(`An agent is working in this design now (“${busyNow.title}”). Wait for it to finish, or stop it, then build it in a project.`);
 
@@ -683,7 +684,7 @@ const fileTrash = (home: string, cwd: string, slug: string) => join(home, "canva
 
 /** Who draws in a design file now: an agent's presence on it, or a session working there that was begun from it. */
 function drawer(h: StartHost, ctx: DesignCtx, project: Project, cwd: string, slug: string) {
-  const id = drawingIn(ctx, cwd, slug) ?? h.store.threads.find((t) => t.projectId === project.id && (h.busy(t.id) || (t.agentsAtWork ?? 0) > 0) && (project.kind === "design" || t.design?.file === slug))?.id;
+  const id = drawingIn(ctx, cwd, slug) ?? h.store.threads.find((t) => t.projectId === project.id && (h.busy(t.id) || stillGoes(t)) && (project.kind === "design" || t.design?.file === slug))?.id;
   return id ? h.store.threads.find((t) => t.id === id) : undefined;
 }
 

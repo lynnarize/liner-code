@@ -47,7 +47,7 @@ import { Outside } from "./outside-tools.ts";
 import { LinerMcp } from "./mcp-http.ts";
 import { Computers, type Door } from "./computers.ts";
 import { SshEnv } from "./ssh-env.ts";
-import { Awake } from "./awake.ts";
+import { Awake, worksHere } from "./awake.ts";
 import { dropMarks, firstLine, killLeft, linkHelpers, marksKept, secretsFrom, startedHere, sweepMarks, type Proc, takeSecrets, withPath } from "./exec.ts";
 import { devWaits } from "./providers/acp.ts";
 import { UsagePing, usageTarget } from "./usage-ping.ts";
@@ -330,7 +330,7 @@ const watcher = new Watcher(security, { listPrs: async () => ((await api.call("w
 watcher.start();
 // No idle sleep while a session or a routine run works. Not for another computer's mirror: it works there, and one left
 // running when that computer fell asleep would keep this Mac awake for good.
-const awake = new Awake(store, () => routines.busy || store.threads.some((t) => t.status === "running" && !t.remote));
+const awake = new Awake(store, () => routines.busy || worksHere(store.threads));
 // What an engine that died hard (a crash, a SIGKILL) left running, found by the markers in its folder, ends before anything here
 // starts again; the markers of an engine that still runs (another copy of the app) are left alone (exec.ts sweepMarks).
 const swept = sweepMarks().then(

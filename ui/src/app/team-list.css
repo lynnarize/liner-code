@@ -1,0 +1,787 @@
+/*
+  A team, wherever it is told: the foot of the session's list and its small rail (TeamList.tsx), the panel and the chat's card
+  (Crew.tsx). Sizes from the approved boards of 2026-12-26 (list.css); colours are the app's tokens. Work is grey; amber only
+  asks. No agent's row moves.
+*/
+
+/* ---------- One agent ---------- */
+/* Its model's logo in the column of the list's icons, its job, and under that who and how long. One column, so nothing is squeezed. */
+.lc-squad-job {
+  display: grid;
+  flex: none;
+  grid-template-columns: 16px minmax(0, 1fr);
+  column-gap: 14px;
+  align-items: start;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  line-height: 18px;
+  text-align: left;
+  color: var(--l-ink);
+}
+button.lc-squad-job {
+  cursor: pointer;
+}
+@media (hover: hover) {
+  button.lc-squad-job:hover {
+    background: var(--l-wash);
+  }
+}
+.lc-squad-sign {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 18px;
+  color: var(--l-ink);
+}
+.lc-squad-sign > .lc-mark {
+  fill: var(--lc-tint, currentColor);
+}
+.lc-squad-j {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
+.lc-squad-w {
+  display: flex;
+  grid-column: 2;
+  min-width: 0;
+  font-size: var(--lc-t-meta);
+  line-height: 17px;
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+  color: var(--l-ink-3);
+}
+/* A long name is cut; how long it has worked, and that it asks you, never are. */
+.lc-squad-w > span {
+  flex: none;
+}
+.lc-squad-w > span:first-child {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Not at work: the logo faint and the job a step down. Words say which it is. */
+.lc-squad-job:not([data-k="run"], [data-k="ask"]) > .lc-squad-sign {
+  opacity: 0.4;
+}
+.lc-squad-job:not([data-k="run"], [data-k="ask"]) > .lc-squad-j {
+  color: var(--l-ink-2);
+}
+/* It asks you: the one colour a row takes, and room for the question. */
+.lc-squad-job[data-k="ask"] > .lc-squad-sign {
+  color: var(--lc-amber);
+}
+.lc-squad-job[data-k="ask"] > .lc-squad-j {
+  -webkit-line-clamp: 2;
+}
+.lc-squad-job[data-k="ask"] > .lc-squad-w {
+  color: var(--l-warn-text);
+}
+.lc-squad-job[data-k="fail"] > .lc-squad-w {
+  color: var(--l-danger-text);
+}
+/* The panel's size. */
+.lc-squad-job[data-big] {
+  column-gap: 12px;
+  padding: 6px 8px;
+  border-radius: var(--lc-r-row);
+  font-size: 14px;
+  line-height: 20px;
+}
+.lc-squad-job[data-big] > .lc-squad-sign {
+  height: 20px;
+}
+.lc-squad-job[data-big] > .lc-squad-w {
+  font-size: var(--lc-t-meta);
+  line-height: 18px;
+}
+
+/* ---------- The bar ---------- */
+.lc-squad-bar {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  height: 3px;
+  margin: 3px 10px 7px 40px;
+}
+.lc-squad-bar > i {
+  flex: 1;
+  min-width: 0;
+  border-radius: 2px;
+  background: var(--l-wash-3);
+}
+.lc-squad-bar > i[data-k="tick"] {
+  background: var(--l-ink-2);
+}
+.lc-squad-bar > i[data-k="run"] {
+  background: color-mix(in oklab, var(--l-ink-3) 60%, transparent);
+}
+.lc-squad-bar > i[data-k="ask"] {
+  background: var(--lc-amber);
+}
+
+/* ---------- In the session's list ---------- */
+.lc-squad {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-width: 0;
+}
+/* A row as the list's own are: 28 high, a 16px icon, the words, its fact at the end. */
+.lc-squad-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  line-height: 18px;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--l-ink);
+  cursor: pointer;
+}
+.lc-squad-row > svg {
+  flex: none;
+  width: 16px;
+  color: var(--l-ink-3);
+}
+.lc-squad-row > span:not(.lc-mk) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lc-squad-row > em {
+  flex: none;
+  font-size: var(--lc-t-meta);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  color: var(--l-ink-3);
+}
+.lc-squad-row > em[data-asks] {
+  color: var(--l-warn-text);
+}
+@media (hover: hover) {
+  .lc-squad-row:hover {
+    background: var(--l-wash);
+  }
+}
+/* Everyone else, in one line that opens in place. */
+.lc-squad-rest {
+  color: var(--l-ink-3);
+}
+.lc-squad-rest > svg {
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
+}
+.lc-squad-rest[aria-expanded="true"] > svg {
+  rotate: 90deg;
+}
+/* Pause, Carry on and Stop: over the row's end as you point at it or reach it by the keyboard, and there to stay while the team is paused. */
+.lc-squad-hold {
+  position: relative;
+  min-width: 0;
+}
+.lc-squad-act {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  height: 24px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 12px;
+  /* Opaque, so what it lies over never shows through it. */
+  background: color-mix(in oklab, var(--l-ink) 11%, var(--lc-paper));
+  font: inherit;
+  font-size: var(--lc-t-meta);
+  line-height: 24px;
+  color: var(--l-ink);
+  opacity: 0;
+  cursor: pointer;
+}
+.lc-squad-hold:hover > .lc-squad-act,
+.lc-squad-act:focus-visible,
+.lc-squad-act[data-on] {
+  opacity: 1;
+}
+.lc-squad-hold:hover:has(> .lc-squad-act) > .lc-squad-row > em,
+.lc-squad-hold:has(> .lc-squad-act:is([data-on], :focus-visible)) > .lc-squad-row > em {
+  visibility: hidden;
+}
+/* What is ready, under Changes: news in green, a hand in amber when it asks, which has two lines for why. */
+.lc-squad-ready > svg {
+  color: var(--l-ok-text);
+}
+.lc-squad-ready[data-s="asks"] {
+  align-items: flex-start;
+  height: auto;
+  min-height: 28px;
+  padding-block: 5px;
+  white-space: normal;
+}
+.lc-squad-ready[data-s="asks"] > svg {
+  margin-top: 1px;
+  color: var(--lc-amber);
+}
+.lc-squad-ready[data-s="asks"] > span:not(.lc-mk) {
+  display: -webkit-box;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* ---------- In the small rail ---------- */
+.lc-squad-rail {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  min-height: 28px;
+  box-sizing: border-box;
+  padding: 0;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  color: var(--l-ink-2);
+}
+.lc-squad-rail:has(> b) {
+  padding: 6px 0 4px;
+}
+.lc-squad-rail > b {
+  margin-top: 1px;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.lc-squad-rail[data-open] {
+  background: var(--l-wash-2);
+  color: var(--l-ink);
+}
+@media (hover: hover) {
+  .lc-squad-rail:hover {
+    background: var(--l-wash-2);
+    color: var(--l-ink);
+  }
+}
+.lc-squad-rail[data-asks] {
+  color: var(--lc-amber);
+}
+.lc-squad-rail[data-asks] > b {
+  color: var(--l-warn-text);
+}
+
+/* ---------- In the panel ---------- */
+/* The team's views as words in the surface's bar, the one on screen in ink. */
+.lc-squad-views {
+  display: flex;
+  flex: none;
+  gap: 16px;
+  padding-left: 6px;
+}
+.lc-squad-views > button {
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--lc-r-tick);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  white-space: nowrap;
+  color: var(--l-ink-3);
+  cursor: pointer;
+}
+.lc-squad-views > button[aria-selected="true"] {
+  font-weight: 500;
+  color: var(--l-ink);
+}
+@media (hover: hover) {
+  .lc-squad-views > button:hover {
+    color: var(--l-ink);
+  }
+}
+/* A small pill with words (Pause, Add an agent, Change, Try again). */
+.lc-squad-pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: var(--lc-r-pill);
+  background: var(--l-wash-2);
+  font: inherit;
+  font-size: var(--lc-t-meta);
+  white-space: nowrap;
+  color: var(--l-ink);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .lc-squad-pill:hover:not(:disabled) {
+    background: var(--l-wash-3);
+  }
+}
+.lc-squad-pill:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.lc-squad-pill[data-ink],
+.lc-squad-pill[data-ink]:hover:not(:disabled) {
+  background: var(--l-ink);
+  color: var(--lc-paper);
+}
+/* In a narrow panel Pause is its sign alone, so the views keep their words. */
+.lc-squad-pause > svg {
+  display: none;
+}
+@container (max-width: 400px) {
+  .lc-squad-views {
+    gap: 14px;
+    padding-left: 4px;
+  }
+  .lc-squad-pause {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: var(--lc-r-row);
+    background: none;
+    color: var(--l-ink-3);
+  }
+  .lc-squad-pause > svg {
+    display: block;
+  }
+  .lc-squad-pause > span {
+    display: none;
+  }
+}
+/* Narrower still, with Carry on beside them, the views stand closer. */
+@container (max-width: 330px) {
+  .lc-squad-views {
+    gap: 10px;
+    padding-left: 2px;
+  }
+}
+/* Every view of a team scrolls in here: 10 in, and its rows 8 more, so words start 18 from the edge at any width. */
+.lc-squad-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: 14px 10px 16px;
+  overflow: hidden auto;
+}
+.lc-squad-body[data-list] {
+  padding-top: 4px;
+}
+.lc-squad-goal {
+  flex: none;
+  padding: 0 8px 8px;
+  font-size: var(--lc-t-ui);
+  line-height: 19px;
+  color: var(--l-ink-3);
+}
+.lc-squad-goal > b {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  color: var(--l-ink);
+}
+.lc-squad-goal > span {
+  display: block;
+}
+.lc-squad-body > .lc-squad-bar {
+  margin: 0 8px 2px;
+}
+.lc-squad-gh {
+  flex: none;
+  height: 28px;
+  margin: 6px 0 0;
+  padding: 0 8px;
+  font-size: var(--lc-t-meta);
+  font-weight: 400;
+  line-height: 28px;
+  color: var(--l-ink-3);
+}
+.lc-squad-hold > .lc-squad-job[data-big] + .lc-squad-act {
+  top: 8px;
+  right: 8px;
+}
+/* What stands under the groups of a plain crew: its tasks and its servers, on the rows' own edge. */
+.lc-squad-body > :is(.lc-cr-h, .lc-cr-task, .lc-cr-lanes, .lc-cr-events) {
+  flex: none;
+  margin-inline: 8px;
+}
+/* Its rows carry the inset themselves (pane.css). */
+.lc-squad-body > .lc-cr-events {
+  margin-inline: -8px;
+}
+.lc-squad-body > .lc-cr-bg {
+  flex: none;
+}
+
+/* The board: who, to whom, when, and what they said. */
+.lc-squad-post {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 10px;
+  padding: 10px 8px 11px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.lc-squad-post + .lc-squad-post,
+.lc-squad-part + .lc-squad-part {
+  box-shadow: inset 0 0.5px 0 var(--lc-hair);
+}
+.lc-squad-post > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--lc-t-ui);
+  white-space: nowrap;
+  color: var(--l-ink-3);
+}
+.lc-squad-post > span > svg {
+  flex: none;
+}
+.lc-squad-post > span > .lc-mark {
+  color: var(--l-ink);
+  fill: var(--lc-tint, currentColor);
+}
+.lc-squad-post b {
+  flex: none;
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-squad-post em {
+  min-width: 0;
+  overflow: hidden;
+  font-style: normal;
+  text-overflow: ellipsis;
+}
+.lc-squad-post > time {
+  font-size: var(--lc-t-meta);
+  font-variant-numeric: tabular-nums;
+  color: var(--l-ink-3);
+}
+.lc-squad-post > p {
+  grid-column: 1 / 3;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--l-ink-2);
+  -webkit-user-select: text;
+  user-select: text;
+}
+/* The field a view ends in: one line in a round box, as the message box is. */
+.lc-squad-say {
+  flex: none;
+  padding: 8px 12px 12px;
+}
+.lc-squad-say > .lc-sbox {
+  align-items: center;
+  min-height: 42px;
+  padding: 5px 5px 5px 16px;
+  border-radius: 21px;
+}
+.lc-squad-say > .lc-sbox > input {
+  font-size: 14px;
+}
+.lc-squad-say > .lc-sbox > .lc-send {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+}
+.lc-squad-say > p {
+  margin: 6px 6px 0;
+  font-size: var(--lc-t-meta);
+  line-height: 17px;
+  color: var(--l-ink-3);
+}
+
+/* What each one changed. */
+.lc-squad-part {
+  flex: none;
+  min-width: 0;
+  padding: 7px 0 10px;
+}
+.lc-squad-part > .lc-squad-job {
+  margin-bottom: 1px;
+}
+.lc-squad-files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lc-squad-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  height: 26px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: 12px / 18px var(--l-font-mono);
+  letter-spacing: 0;
+  text-align: left;
+  color: var(--l-ink-2);
+}
+button.lc-squad-file {
+  cursor: pointer;
+}
+@media (hover: hover) {
+  button.lc-squad-file:hover {
+    background: var(--l-wash);
+  }
+}
+.lc-squad-file > i {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  margin-right: 4px;
+  font-style: normal;
+  color: var(--l-ink-3);
+}
+.lc-squad-file > i > svg {
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
+}
+.lc-squad-file[aria-expanded="true"] > i > svg {
+  rotate: 90deg;
+}
+.lc-squad-file > span:not(.lc-lines) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-squad-file u {
+  margin-left: 8px;
+  color: var(--l-ink-3);
+  text-decoration: none;
+}
+.lc-squad-none {
+  margin: 0;
+  padding: 0 8px 0 36px;
+  font-size: var(--lc-t-meta);
+  line-height: 26px;
+  color: var(--l-ink-3);
+}
+/* How it comes together, over the parts. */
+.lc-squad-gather {
+  display: grid;
+  flex: none;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 2px 12px;
+  padding: 11px 8px 12px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--l-ink);
+}
+.lc-squad-gather + .lc-squad-part {
+  box-shadow: inset 0 0.5px 0 var(--lc-hair);
+}
+.lc-squad-gather > :is(svg, .lc-mk) {
+  margin-top: 2px;
+}
+.lc-squad-gather[data-s="ready"] > svg {
+  color: var(--l-ok-text);
+}
+.lc-squad-gather[data-s="asks"] > svg {
+  color: var(--lc-amber);
+}
+.lc-squad-gather > :is(p, ul, div) {
+  grid-column: 2;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.lc-squad-gather > p {
+  font-size: var(--lc-t-ui);
+  line-height: 19px;
+  color: var(--l-ink-3);
+}
+.lc-squad-gather > .lc-squad-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+/* One agent opened: its steps, the one it is on with the session's moving mark. */
+.lc-squad-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lc-squad-step {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  column-gap: 12px;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 8px;
+  font-size: var(--lc-t-ui);
+  line-height: 19px;
+  color: var(--l-ink-2);
+}
+.lc-squad-step > svg {
+  color: var(--l-ink-3);
+}
+.lc-squad-step[data-bad] > svg {
+  color: var(--l-danger-text);
+}
+.lc-squad-step > span:not(.lc-mk) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-squad-step[data-think] > span:not(.lc-mk) {
+  padding: 4px 0;
+  font-style: italic;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--l-ink-3);
+}
+.lc-squad-step code {
+  font: 12px / 18px var(--l-font-mono);
+  letter-spacing: 0;
+}
+.lc-squad-step > time {
+  font-size: var(--lc-t-meta);
+  font-variant-numeric: tabular-nums;
+  color: var(--l-ink-3);
+}
+.lc-squad-step[data-now] {
+  color: var(--l-ink);
+}
+.lc-squad-step[data-now] > .lc-mk {
+  color: var(--l-ink);
+}
+/* What it was asked, what it sent back, whom it sent, what it changed: under the steps, each its own part. */
+.lc-squad-more {
+  flex: none;
+  padding: 0 8px;
+}
+.lc-squad-fold {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  text-align: left;
+  color: var(--l-ink-3);
+  cursor: pointer;
+}
+.lc-squad-fold > svg {
+  width: 16px;
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
+}
+.lc-squad-fold[aria-expanded="true"] > svg {
+  rotate: 90deg;
+}
+.lc-squad-fold + .lc-unfold .lc-cr-brief {
+  padding: 0 0 8px 28px;
+}
+/* Whose model it runs on, at the bar's end: words, or the button that changes it. */
+.lc-squad-model {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  white-space: nowrap;
+  color: var(--l-ink-3);
+}
+.lc-squad-model > .lc-mark {
+  color: var(--l-ink);
+  fill: var(--lc-tint, currentColor);
+}
+@media (hover: hover) {
+  button.lc-squad-model:hover {
+    background: var(--l-wash);
+    color: var(--l-ink);
+  }
+}
+
+/* The foot: how many work at once, and the one thing to do about it. */
+.lc-squad-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: 0 10px 0 18px;
+  border-top: 0.5px solid var(--lc-hair);
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lc-squad-rest > svg,
+  .lc-squad-fold > svg,
+  .lc-squad-file > i > svg {
+    transition: none;
+  }
+}
+
+/* The form that adds an agent, on the rows' own edge. */
+.lc-squad-form {
+  display: grid;
+  flex: none;
+  gap: 8px;
+  padding: 4px 8px 8px;
+}
+.lc-squad-body > .lc-pop > .lc-pane-row {
+  width: 100%;
+  margin: 0;
+}
+.lc-squad-count {
+  margin: 0;
+}

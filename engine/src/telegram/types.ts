@@ -55,6 +55,8 @@ export type Writer = {
   knowledge(botId: string): BotKnowledge;
   /** Keeps an answer of the person's: from the press on an ask, or the Knowledge page. Throws in words. */
   saveAnswer(botId: string, p: { answer?: string; q: string; a: string }): { knowledge: BotKnowledge; id: string; /** The answer it wrote over, if any. */ before?: BotAnswer };
+  /** Whether words of the person's say something that isn't in what the bot knows for customers. `theirs`: what this customer wrote, which is no news. */
+  isNew(botId: string, text: string, theirs: readonly string[]): boolean;
   /** Takes back an answer just kept, or brings the older one back. Throws in words when it was changed since; nothing for one gone already. */
   takeBack(botId: string, kept: { id: string; q: string; a: string; before?: Pick<BotAnswer, "q" | "a" | "at"> }): void;
   /** A print of all a reply is written from but the customer's chat (the job, how it talks, its skills, the files and answers for customers): another one means it changed. */

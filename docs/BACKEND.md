@@ -445,6 +445,12 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   its own for 5 minutes in all, the person's press once or twice. `link.json`'s `worked` is when a poll last worked: more than a day
   between two puts one line in the bot's chat and on the phone, as Telegram keeps messages for a day. A line of a customer's keeps what it
   replies to (`about`, 300 characters), for the writing, the card and the phone.
+  What the person told a customer that is new to the bot (the answer to a `question`, or words `Writer.isNew` finds in no file and no answer;
+  written in Telegram itself, only the latter) is offered as `learn` on that ask, once (`offer`). Nothing is kept before `telegram.learn`
+  adds it, as offered or changed; the phone says beforehand that it remembers, and has Don't remember. Two things hold back what one
+  customer can cost, both in plain code: after `pacing.n` replies in `pacing.ms` the next waits and answers all that came (`paced`), and a flood
+  (`floods` in `customers.ts`: 15 messages with words in a minute, or the same one 5 times in 10) gets none for an hour (`flood` in their
+  file, why "many"). Behind them stand the day's 30 a customer and 400 a bot, and the bot's week.
   With `mode: "self"` a clean one goes with no card and shows in a `customersdone` item. `phone.ts` has the words and buttons of the
   owner's chat with the Telegram bot; one message an ask, put right whenever the ask changes, and tried again until Telegram takes it; one it refuses three times is left,
   and `Bot.telegram.phoneTrouble` says so until a message gets there.

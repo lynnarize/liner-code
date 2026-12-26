@@ -67,6 +67,8 @@ export async function rig(o: Opts = {}) {
     const t = bots.telegram;
     t.pauseMs = 40;
     t.pauseMostMs = 200;
+    // Many a test writes for one customer again and again; what that is held to has tests of its own (telegram-spam.test.ts).
+    t.pacing = { n: 1000, ms: 300_000 };
     t.sendMs = 400;
     t.phoneMs = 400;
     t.pace = { ...PACE, hold: 5, pollMs: 6000, first: 20, most: 80, taken: 120, held: 30, grace: 150 };
@@ -109,7 +111,9 @@ export async function rig(o: Opts = {}) {
       return r.cards(id).at(-1)!;
     },
     /** The person's press on a card. */
-    press: (id: string, a: CustomerAsk, p: { do?: "send" | "mine" | "again"; text?: string; remember?: boolean; v?: number } = {}) => r.call<null>("telegram.answer", { botId: id, ask: a.ask, v: a.v, do: "send", ...(p.do && p.do !== "send" ? {} : { text: a.draft }), ...p }),
+    press: (id: string, a: CustomerAsk, p: { do?: "send" | "mine" | "again"; text?: string; v?: number } = {}) => r.call<null>("telegram.answer", { botId: id, ask: a.ask, v: a.v, do: "send", ...(p.do && p.do !== "send" ? {} : { text: a.draft }), ...p }),
+    /** The person's press on "Add new knowledge?". */
+    learn: (id: string, a: CustomerAsk, p: { do?: "add" | "skip"; q?: string; a?: string } = {}) => r.call<null>("telegram.learn", { botId: id, ask: a.ask, do: "add", ...p }),
     /** What went to customers, in order. */
     sent: () => tg.of("sendMessage").filter((c) => c.params.chat_id !== tg.owner.id).map((c) => ({ to: c.params.chat_id as number, text: c.params.text as string })),
     /** What the owner has in their chat with the bot, from the bot. */

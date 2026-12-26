@@ -649,18 +649,27 @@ function speaksOf(reply: string, name: string): boolean {
 }
 
 /** Names every chat may have. */
-const KNOWN_NAMES = new Set("i i'm i'll i'd i've ok telegram whatsapp instagram english indonesian kak kakak ka bapak ibu pak bu mas mbak sis bro gan mr mrs ms dear hi hello halo hai rp idr usd eur gbp sgd myr jpy rm wa wib wita wit am pm jl jln jalan gang gg street road hp no rt rw cs pcs xl xxl cod dp po qris oke iya ya siap sip".split(" "));
+const KNOWN_NAMES = new Set("i i'm i'll i'd i've ok telegram whatsapp instagram english indonesian kak kakak ka bapak ibu pak bu mas mbak sis bro gan mr mrs ms dear hi hello halo hai rp idr usd eur gbp sgd myr jpy rm wa wib wita wit am pm jl jln jalan gang gg street road hp no rt rw cs pcs xl xxl cod dp po qris oke iya ya siap sip install download unduh update login".split(" "));
 /** One place in the shop's two languages. */
 const SAME_PLACE: Record<string, string> = { jawa: "java", java: "jawa", inggris: "english", singapura: "singapore", singapore: "singapura" };
+/** Whether a name written in one word stands in the knowledge in two: "TokoPedia" where it says "toko pedia". */
+const inTwo = (y: string, have: string) => y.length >= 6 && [...y].some((_, i) => i > 2 && i < y.length - 2 && have.includes(` ${y.slice(0, i)} ${y.slice(i)} `));
+/** Google's shop for apps by any of its names: "playstore" in an answer is the "Google Play Store" of a reply. */
+const PLAY_STORE = /(?<![\p{L}\p{N}])(?:google play ?store|google ?play|play ?store)(?![\p{L}\p{N}])/giu;
 /**
   Names in a reply that neither the knowledge nor this customer gave: another customer's, or a place or a brand nobody spoke of.
   Told by a capital inside a sentence, or after "kak". A text with a capital on many words (German's nouns, a title) tells nothing so.
 */
 function strangersIn(reply: string, own: string, have: string): string[] {
-  const text = reply.replace(/[’ʼ]/g, "'");
   const theirs = new Set(words(own));
+  const store = [...`${have}\n${own}`.matchAll(PLAY_STORE)].length > 0;
+  // One name in two words or in one is the same name ("Play Store", "playstore"): what is known either way is small here, as no name to look at.
+  const text = reply
+    .replace(/[’ʼ]/g, "'")
+    .replace(PLAY_STORE, (x) => (store ? x.toLowerCase() : x))
+    .replace(/(?<![\p{L}\p{N}'])(\p{Lu}[\p{L}\p{M}]+) (\p{Lu}[\p{L}\p{M}]+)(?![\p{L}\p{N}'])/gu, (x, a: string, b: string) => ((y) => (theirs.has(y) || have.includes(` ${y} `) ? x.toLowerCase() : x))(words(`${a}${b}`).join("")));
   // A day is looked at as a day.
-  const is = (x: string) => KNOWN_NAMES.has(x.toLowerCase()) || DAYS.some((d) => d.one.test(plainly(x))) || words(x).every((y) => theirs.has(y) || have.includes(` ${y} `) || (SAME_PLACE[y] !== undefined && (have.includes(` ${SAME_PLACE[y]} `) || theirs.has(SAME_PLACE[y]))));
+  const is = (x: string) => KNOWN_NAMES.has(x.toLowerCase()) || DAYS.some((d) => d.one.test(plainly(x))) || words(x).every((y) => theirs.has(y) || have.includes(` ${y} `) || inTwo(y, have) || (SAME_PLACE[y] !== undefined && (have.includes(` ${SAME_PLACE[y]} `) || theirs.has(SAME_PLACE[y]))));
   const all = text.match(/[\p{L}\p{M}']+/gu) ?? [];
   const named: string[] = [];
   for (const x of text.matchAll(/(?<=[\p{L}\p{N},;)"”'] |(?<![\p{L}])[Kk]ak )\p{Lu}[\p{L}\p{M}']+/gu)) if (!is(x[0])) named.push(x[0]);

@@ -197,7 +197,8 @@ function repoOf(cwd: string): Repo | undefined {
     return none;
   }
   const [git, common, top] = String(said.stdout ?? "").split("\n").filter(Boolean);
-  if (git === undefined && said.status !== null && !/not a git repository/i.test(String(said.stderr))) return { git: here, common: here, no: String(said.stderr).trim() };
+  // A worktree whose repository is gone is none either, which git 2.56 says in words of its own.
+  if (git === undefined && said.status !== null && !/not a git repository|gitfile does not point to a valid repository/i.test(String(said.stderr))) return { git: here, common: here, no: String(said.stderr).trim() };
   const found = git === undefined ? undefined : { git: resolve(here, git), common: resolve(here, common ?? git), ...(top ? { top } : {}) };
   if (repos.size > 500) repos.clear();
   repos.set(here, { at, set: setOf(found), found });

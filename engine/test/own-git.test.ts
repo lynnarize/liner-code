@@ -26,6 +26,8 @@ process.env.LINER_HOME = mkdtempSync(join(tmpdir(), "lc-own-git-home-"));
 // Nor this computer's own git settings, which may name git-lfs: a home with none, that a test can put some in.
 const home = mkdtempSync(join(tmpdir(), "lc-own-git-person-"));
 process.env.HOME = home;
+// Nor those git has for the whole computer: with git-lfs installed they name its long-running process too, which no stand-in here speaks.
+process.env.GIT_CONFIG_SYSTEM = "/dev/null";
 const who = { GIT_AUTHOR_NAME: "T", GIT_AUTHOR_EMAIL: "t@e.x", GIT_COMMITTER_NAME: "T", GIT_COMMITTER_EMAIL: "t@e.x" };
 /** The person's own git in a terminal, nothing switched off. */
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, env: { ...process.env, ...who }, encoding: "utf8" });
@@ -345,6 +347,17 @@ test("A folder git had no time to look at isn't taken for one with no repository
   }, (args) => (args[0] === "rev-parse" ? { status: null, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0), error: Object.assign(new Error("late"), { code: "ETIMEDOUT" }) } : undefined));
   await new Promise((r) => setTimeout(r, 3100));
   assert.deepEqual(filtersOut(dir), ["ev"], "and what it says a moment later counts");
+});
+
+test("A worktree whose repository is gone reads as a folder with none, in the words of an older git and of 2.56 alike, and nothing of it is held back", { skip: !mac }, async () => {
+  for (const words of ["fatal: not a git repository: (null)", "fatal: gitfile does not point to a valid repository: .git"]) {
+    const tree = realpathSync(mkdtempSync(join(tmpdir(), "lc-own-git-tree-")));
+    writeFileSync(join(tree, ".git"), `gitdir: ${join(tree, "gone/.git/worktrees/tree")}\n`);
+    await held(async () => {
+      assert.equal(unsureOf(tree), undefined, words);
+      assert.equal(programsOf(tree).print, "", words);
+    }, (args) => (args[0] === "rev-parse" ? { status: 128, stdout: Buffer.alloc(0), stderr: Buffer.from(`${words}\n`) } : undefined));
+  }
 });
 
 test("Every git the engine starts goes through run, the one place that leaves a repository's programs out, but for the few that name no repository's files", async () => {

@@ -9,7 +9,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import type { BotAnswer, BotTelegram, CustomerTry, KnownFile, TelegramNeeds } from "../../contracts/src/index.ts";
 import { addedWords, knowledgeLine, knownLine, tryWords } from "../../ui/src/app/bots/settings/kit-words.ts";
 import { onBotPart, onConnect, openBotPart, openConnect, takePart } from "../../ui/src/app/bots/telegram/open-part.ts";
-import { answersLine, asLink, canGoOn, isWhole, MODES, needWords, offersConnect, SAFE_SKILL, seenBy, stepAt, stepHead, stillWords, telegramLine, todos, told, tokenIn, troubleIn, wrongWith } from "../../ui/src/app/bots/telegram/telegram-words.ts";
+import { answersLine, asLink, canGoOn, isWhole, MODES, needWords, offersConnect, SAFE_SKILL, seenBy, stepAt, stepHead, stillWords, telegramLine, todos, told, tokenIn, troubleIn, wayWords, wrongWith } from "../../ui/src/app/bots/telegram/telegram-words.ts";
 import { helloSaver, typedHello } from "../../ui/src/app/bots/telegram/hello.ts";
 import { phoneOff } from "../src/telegram/phone.ts";
 import { BOT_ROLES, roleSkills } from "../../contracts/src/index.ts";
@@ -38,8 +38,10 @@ test("Next waits for what its step asks: the bot found the way that was picked, 
 });
 
 test("The steps say what to do in Telegram in the words the owner agreed to, with one control at most for each", () => {
-  assert.deepEqual([1, 2, 3, 4].map((s) => stepHead(s as 1, "account").title), ["Who do customers write to?", "Make a bot to work behind you", "Connect it to your account", "How it starts"]);
+  assert.deepEqual([1, 2, 3, 4].map((s) => stepHead(s as 1, "account").title), ["Who do customers write to?", "Make a bot to connect your account", "Connect it to your account", "How it starts"]);
   assert.deepEqual([2, 3].map((s) => stepHead(s as 2, "bot").title), ["Make your shop’s bot", "Say hello to it"]);
+  assert.equal(stepHead(2, "account").line, "Your account stays yours. The bot answers private chats only, never groups or channels, and replies go out from you.", "why a bot is made at all, for somebody who picked their own account");
+  assert.deepEqual([wayWords(tele({ way: "account" })), wayWords(tele({ way: "bot" }))], ["Your account · private chats only", "@yourshop_bot · private chats only"]);
   assert.deepEqual(todos(2, "account", "", "Kept in Vault on this Mac", false).map((t) => [t.name, t.line, t.act]), [
     ["Make a bot with @BotFather", "Send it /newbot and pick a name", "botfather"],
     ["Turn on Secretary Mode", "Send /mybots, your bot, Bot Settings", undefined],

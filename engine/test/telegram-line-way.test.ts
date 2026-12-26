@@ -393,3 +393,35 @@ test("Paused in the very moment a reply comes back, it doesn't go: the pause is 
     await r.end();
   }
 });
+
+test("Only private chats are answered, on the owner's account and at a separate bot: what stands in a group or a channel, or is changed there, is kept nowhere, shown to no model and gets no reply", async () => {
+  for (const way of ["account", "bot"] as const) {
+    const r = await rig();
+    try {
+      const b = await r.connected({ way });
+      const conn = way === "account" ? { business_connection_id: r.tg.shops[0].connections[0].id } : {};
+      const [fresh, edited] = way === "account" ? ["business_message", "edited_business_message"] : ["message", "edited_message"];
+      const mum = { id: 900001, is_bot: false, first_name: "Mum" };
+      // The last has the number of the person who writes, as a private chat does: what a chat is, Telegram says by its type.
+      const chats = [{ id: -100500, type: "supergroup", title: "Mums" }, { id: -500, type: "group", title: "Family" }, { id: -100700, type: "channel", title: "News" }, { id: mum.id, type: "group", title: "Odd" }];
+      chats.forEach((chat, i) => {
+        const m = { message_id: 7000 + i, date: Math.floor(Date.now() / 1000), chat, from: mum, text: `ELSEWHERE ${i}`, ...conn };
+        r.tg.push({ [fresh]: m });
+        r.tg.push({ [edited]: { ...m, edit_date: m.date + 1, text: `ELSEWHERE ${i} anew` } });
+      });
+      r.tg.push({ channel_post: { message_id: 7100, date: Math.floor(Date.now() / 1000), chat: chats[2], text: "ELSEWHERE post" } });
+      r.tg.say({ from: "Rina", way, text: "Is it ready?" });
+      const a = await r.card(b.id, (x) => x.name === "Rina");
+      await quiet();
+      assert.deepEqual([r.cards(b.id).map((x) => x.name), r.asked.length], [["Rina"], 1], `${way}: only the private chat has a reply written`);
+      assert.deepEqual(r.t["chatsOf"](b.id).ids(), [`${way === "account" ? "a" : "b"}${r.tg.person("Rina").id}`], `${way}: and only it is kept`);
+      assert.deepEqual(filesIn(r.home).filter((f) => f.text.includes("ELSEWHERE")).map((f) => f.path), []);
+      assert.ok(!JSON.stringify(r.asked).includes("ELSEWHERE"));
+      await r.press(b.id, a);
+      await r.card(b.id, (x) => x.state === "sent");
+      assert.deepEqual(r.sent().map((m) => m.to), [r.tg.person("Rina").id]);
+    } finally {
+      await r.end();
+    }
+  }
+});

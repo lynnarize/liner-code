@@ -142,7 +142,7 @@ function reasonWords(it: Why): string | undefined {
     case "yours":
       return `You were writing to ${who} yourself a moment ago`;
     case "many":
-      return `${who} wrote a lot today, so it stopped writing replies here`;
+      return `${who} sends a lot of messages, so it writes no replies here for now. That saves your tokens`;
     case "limit":
       return it.note ?? "Your plan, or its share of it this week, is used up, so it wrote no reply";
     case "failed":
@@ -172,6 +172,17 @@ export function tooLong(text: string): string | undefined {
   return over > 0 ? `Too long for one message in Telegram, by ${over} ${over === 1 ? "letter" : "letters"}` : undefined;
 }
 
+/** Behind how an ask ended, once what the person said there was added (LearnCard). */
+const ADDED = ", and added to its knowledge";
+/** Why what is offered to its knowledge has to be changed first: every customer may be told it. */
+export function checkWords(it: Pick<Ask, "name">, check: NonNullable<Ask["learn"]>["check"]): string | undefined {
+  const who = shortName(it.name);
+  if (check === "name") return `${who}’s name is in it. Any customer may be told this, so take it out first.`;
+  if (check === "theirs") return `This is about ${who}’s own order, number or address. Take that out first.`;
+  if (check === "day") return "It speaks of a day like tomorrow. Write the date instead.";
+  if (check === "date") return "It names a day with no month. Write the month too.";
+  return undefined;
+}
 /**
   The one line a settled card is, and its sign. Undefined while it is a card. A line says Sent only for an ask the engine has as
   sent: `sending` and `unsure` are cards.
@@ -180,12 +191,12 @@ export function settledWords(it: Ask): { text: string; sign: "check" | "clock" |
   const who = shortName(it.name);
   switch (it.state) {
     case "sent":
-      return { sign: "check", text: `Sent to ${who}${it.sent?.by === "phone" ? " from your phone" : ""}${it.kept ? ", and saved to its answers" : ""}` };
+      return { sign: "check", text: `Sent to ${who}${it.sent?.by === "phone" ? " from your phone" : ""}${it.kept ? ADDED : ""}` };
     case "mine":
       // After a send whose end nobody knows, the person said not to send it again.
-      return { sign: "check", text: it.sent ? `Not sent to ${who} again` : wayOf(it) === "bot" ? `Not answered: ${who}` : `You answer ${who} yourself` };
+      return { sign: "check", text: it.sent ? `Not sent to ${who} again` : wayOf(it) === "bot" ? `Not answered: ${who}` : `You answer ${who} yourself${it.kept ? ADDED : ""}` };
     case "answered":
-      return { sign: "check", text: `You answered ${who} in Telegram` };
+      return { sign: "check", text: `You answered ${who} in Telegram${it.kept ? ADDED : ""}` };
     case "late":
       return { sign: "clock", text: `Telegram takes no reply from here after 24 hours. Write to ${who} in Telegram` };
     case "replaced":
@@ -210,10 +221,10 @@ export function anyWaits(items: readonly Item[]): boolean {
 /**
   What is typed on a customer's card. It is kept by customer, not by card: when they write again a new ask takes the place of the old
   one, and the words come along to it. `v` and `ask`: the ones the person began under, or last wrote under; `said`: what the customer
-  had written then, and `of` the bot's reply then, as numbers (markOf). `open`: their words show, not the bot's. `keep`: Remember this, once it was turned.
+  had written then, and `of` the bot's reply then, as numbers (markOf). `open`: their words show, not the bot's.
   `older`: a newer message (`asked`) or a newer reply (`reply`) came since.
 */
-export type Typed = { ask: string; v: number; said: number; of: number; text: string; open: boolean; keep?: boolean; older?: "asked" | "reply"; at: number };
+export type Typed = { ask: string; v: number; said: number; of: number; text: string; open: boolean; older?: "asked" | "reply"; at: number };
 /** What a customer wrote, as a number that changes with it: more of theirs can join a card that is open already, and their words aren't kept with yours. */
 const markOf = (words: string) => [...words].reduce((n, c) => (n * 31 + c.codePointAt(0)!) >>> 0, 7);
 export const marks = (it: Pick<Ask, "said" | "media" | "draft">) => ({ said: markOf([it.said, ...(it.media ?? [])].join("\n")), of: markOf(it.draft ?? "") });
@@ -259,12 +270,12 @@ export function cardNow(it: Ask, typed: Typed | undefined, o: { pressed?: "send"
   const open = !it.tookBack && (it.draft === undefined || Boolean(typed?.open));
   const long = tooLong(text);
   const busy = Boolean(o.pressed || o.writes || o.held || it.state === "sending");
-  return { text, going, unsure, long, busy, field: open && it.state !== "sending" && !unsure, sends: !busy && !it.tookBack && Boolean(text.trim()) && !long, keep: it.draft === undefined && it.question && !it.tookBack ? (typed?.keep ?? true) : undefined };
+  return { text, going, unsure, long, busy, field: open && it.state !== "sending" && !unsure, sends: !busy && !it.tookBack && Boolean(text.trim()) && !long };
 }
 /** What a press sends to the engine: the `v` of the words on the card, and with Send those very words. */
 export const pressOf = (botId: string, it: Ask, typed: Typed | undefined, what: "send" | "mine" | "again"): RpcParams<"telegram.answer"> => {
-  const { text, keep } = cardNow(it, typed);
-  return { botId, ask: it.ask, v: it.v, do: what, ...(what === "send" ? { text, ...(keep ? { remember: true } : {}) } : {}) };
+  const { text } = cardNow(it, typed);
+  return { botId, ask: it.ask, v: it.v, do: what, ...(what === "send" ? { text } : {}) };
 };
 
 type Kept = Pick<Storage, "getItem" | "setItem">;

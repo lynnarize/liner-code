@@ -97,6 +97,7 @@ test("a key in words that go to a customer, to a commit or a pull request, or to
   const k = key(12);
   const calls: [RpcMethod, Record<string, unknown>, At["goes"]][] = [
     ["telegram.answer", { botId: "b", ask: "a", v: 1, do: "send", text: k }, "people"],
+    ["telegram.learn", { botId: "b", ask: "a", do: "add", q: "Where?", a: k }, "people"],
     ["telegram.update", { botId: "b", welcome: k }, "people"],
     ["git.commit", { threadId: "t", message: k }, "people"],
     ["pr.create", { threadId: "t", title: "Fix", body: k, draft: false }, "people"],

@@ -68,7 +68,7 @@ export type CustomerTopic = "plain" | "hello" | "refund" | "complaint" | "discou
   Why a reply waits for the person. `first`: everything is shown first. `topic`: always asked about (`topic`, and `more` for one in
   the person's words). `unknown`: it isn't in its knowledge. `media`: they sent something it can't see. `unsure`: the engine's checks
   found something in the reply that isn't in its knowledge (`odd`), or that shouldn't go out. `yours`: the person was writing there
-  themselves a moment ago. `many`: they wrote more than a day's replies, so none was written. `limit`: the bot's week, or its plan, is
+  themselves a moment ago. `many`: they wrote more than a day's replies, or flood the chat, so none was written. `limit`: the bot's week, or its plan, is
   used up, so none was written. `failed`: the model gave none.
 */
 export type CustomerWhy = "first" | "topic" | "unknown" | "media" | "unsure" | "yours" | "many" | "limit" | "failed";
@@ -111,7 +111,7 @@ export type CustomerAsk = {
   from?: CustomerSource[];
   /** What in the draft isn't in its knowledge, word for word: "8820011", "toko-lain.com". */
   odd?: string[];
-  /** What it doesn't know, as a question any customer could ask, with nothing about this one: what Remember this keeps the answer under. */
+  /** What it doesn't know, as a question any customer could ask, with nothing about this one: what an answer to it is offered to its knowledge under (`learn`). */
   question?: string;
   /** No reply was written, and why "first" says nothing of it: the bot is paused, or it writes none here (`answers` off, or this chat is left to the person). They can still answer from the card. */
   held?: "paused" | "off";
@@ -119,13 +119,20 @@ export type CustomerAsk = {
   note?: string;
   /** What was sent, and from where: there already while it is on its way (`sending`), and when nobody knows whether it arrived (`unsure`). */
   sent?: { text: string; at: number; by: "you" | "phone" };
-  /** The answer was kept under `question`: its id (BotAnswer). */
+  /** The answer was added to what it knows for customers: its id (BotAnswer). */
   kept?: string;
+  /** What the person told this customer is new to it: "Add new knowledge?", until they add it, in these words or their own, or put it away. */
+  learn?: CustomerLearn;
   /** Why the last Send didn't go, in a sentence. */
   trouble?: string;
   /** Until when Telegram takes a reply. */
   until: number;
 };
+/**
+  An answer offered to the bot's knowledge, as a question any customer could ask and what to tell them. `check`: why it isn't for everyone
+  as it stands: this customer's name is in it (`name`), something of theirs (`theirs`), or a day or a date that passes. It has to be changed first.
+*/
+export type CustomerLearn = { q: string; a: string; check?: "name" | "theirs" | "day" | "date" };
 export const ASK_SAID_MAX = 2000;
 /** The longest message Telegram takes. */
 export const TELEGRAM_TEXT_MAX = 4096;
@@ -204,11 +211,12 @@ export type TelegramRpc = {
   "telegram.chat": [{ botId: string; customer: string }, CustomerChat];
   "telegram.mine": [{ botId: string; customer: string; mine: boolean }, Customer[]];
   /**
-    The person's press on an ask. `v`: the words they saw. `send`: `text` as they left it, and with `remember` it is kept as an answer
-    too. `mine`: they answer in Telegram themselves, or, at the bot itself, it is left unanswered. `again`: write the reply anew. `undo`, at
+    The person's press on an ask. `v`: the words they saw. `send`: `text` as they left it. `mine`: they answer in Telegram themselves, or, at the bot itself, it is left unanswered. `again`: write the reply anew. `undo`, at
     the bot itself only: one put away with `mine` waits again as it was, unless something newer of that customer's stands.
   */
-  "telegram.answer": [{ botId: string; ask: string; v: number; do: "send" | "mine" | "again" | "undo"; text?: string; remember?: boolean }, null];
+  "telegram.answer": [{ botId: string; ask: string; v: number; do: "send" | "mine" | "again" | "undo"; text?: string }, null];
+  /** The person's press on "Add new knowledge?" (CustomerAsk.learn): it is added, as `q` and `a` or as it was offered, or not. */
+  "telegram.learn": [{ botId: string; ask: string; do: "add" | "skip"; q?: string; a?: string }, null];
   "telegram.try": [{ botId: string; text: string }, CustomerTry];
   "bots.knowledge": [{ id: string }, BotKnowledge];
   /** Whether a file of its is for customers. */

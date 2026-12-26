@@ -89,6 +89,7 @@ export const WAYS: { [M in RpcMethod]?: Way } = {
   "vault.update": { read: field("note"), goes: "kept" },
   "telegram.update": { read: (p) => [...field("welcome")(p).map((t) => ({ ...t, goes: "people" as const })), ...within("more")(p)], bot: "botId", goes: "kept" },
   "telegram.answer": { read: field("text"), goes: "people" },
+  "telegram.learn": { read: field("q", "a"), goes: "people" },
   "git.commit": { read: field("message"), goes: "people" },
   "pr.create": { read: field("title", "body"), goes: "people" },
   "worklists.comment": { read: field("body"), goes: "people" },

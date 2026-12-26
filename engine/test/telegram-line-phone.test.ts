@@ -362,7 +362,7 @@ test("The phone says why one came, in a line, and never speaks of an AI", () => 
     [{ draft: "D", why: "yours" }, /You were writing there a moment ago\.$/],
     [{ why: "topic", topic: "person" }, /They ask whether you are a bot\. That always comes to you\. What should I tell Rina\?$/],
     [{ why: "media", media: ["photo", "audio file"], said: "" }, /^Rina\n\(photo, audio file\)\n\nThey sent a photo and an audio file, which I can’t see\. What should I tell Rina\?$/],
-    [{ why: "many" }, /wrote a lot today, so I wrote no reply/],
+    [{ why: "many" }, /send a lot of messages, so I wrote no reply/],
     [{ why: "limit" }, /used up/],
     [{ why: "failed" }, /couldn’t write a reply/],
     [{ why: "first", held: "paused" }, /I’m paused, so I wrote no reply\. What should I tell Rina\?$/],

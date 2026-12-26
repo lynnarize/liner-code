@@ -31,7 +31,7 @@ export function canGoOn(step: Step, way: TelegramWay, t: Pick<BotTelegram, "need
 /** The pop-up's title and the line under it. */
 export function stepHead(step: Step, way: TelegramWay): { title: string; line: string } {
   if (step === 1) return { title: "Who do customers write to?", line: "You can change this later." };
-  if (step === 2) return way === "account" ? { title: "Make a bot to work behind you", line: "Free. Customers write to you, not to it." } : { title: "Make your shop’s bot", line: "Free, in a minute or two." };
+  if (step === 2) return way === "account" ? { title: "Make a bot to connect your account", line: "Your account stays yours. The bot answers private chats only, never groups or channels, and replies go out from you." } : { title: "Make your shop’s bot", line: "Free, in a minute or two." };
   if (step === 3) return way === "account" ? { title: "Connect it to your account", line: "Customers keep writing to you, in your normal chat." } : { title: "Say hello to it", line: "Then it’s ready for customers." };
   return { title: "How it starts", line: "You can change all of it later, in its settings." };
 }
@@ -114,8 +114,8 @@ export function troubleIn(t: Pick<BotTelegram, "trouble" | "username" | "way"> |
   return { as: "card", text: `Nothing customers write comes in, and nothing is sent. In Telegram, send @BotFather /mybots, pick @${t.username}, then API Token.` };
 }
 
-/** Who customers write to, under that name in the settings. */
-export const wayWords = (t: Pick<BotTelegram, "way" | "username">) => (t.way === "account" ? "Your Telegram account" : `@${t.username}`);
+/** Who customers write to, under that name in the settings, and that it is private chats alone: the engine takes nothing from a group or a channel (telegram.ts from). */
+export const wayWords = (t: Pick<BotTelegram, "way" | "username">) => (t.way === "account" ? "Your account · private chats only" : `@${t.username} · private chats only`);
 const TROUBLE_SHORT = { token: "Needs a new token", key: "Needs its token again", taken: "Another program reads its messages", net: "Can’t reach Telegram now", disk: "Can’t save messages" } as const;
 /** Telegram's row in the list of a bot's settings: only what is so now. */
 export function telegramLine(t: BotTelegram | undefined): string {

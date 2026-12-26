@@ -3,17 +3,19 @@
   the bots (bots.ts) that only the person decides.
 
   The main bot is one at most, and only the person's press makes one. It can suggest other bots (bot_propose), as a card kept in
-  its chat; the press on that card makes exactly the bots it shows, and no tool makes one. A press starts no turn: the bot
+  its chat; the press on that card makes exactly the bots it shows, and no tool makes one. One that fits a ready-made role
+  (contracts/src/bot-roles.ts) starts from it, with the job, skills and routine New bot would give it. A press starts no turn: the bot
   hears the answer with its next one (noteFor).
 
   A piece of work whose model needs the person's yes (BotTask.ask) waits in the line, and nothing starts it before
   bots.answerModel: not the line moving, not a restart, not the bot asking again under the same name.
 */
 import type { Bot, BotDraft, BotFace, BotPick, BotTask, Item, ProviderInfo, Thread } from "../../contracts/src/index.ts";
-import { alwaysOffered, asksOf, BOT_DRAFTS_MAX, BOT_JOB_MAX, BOT_NAME_MAX, BOT_NAME_TAKEN, BOT_SHAPES, BOT_TINTS, botNamed, botNameOf, checkPick, familyOf, isEndpoint, isOwnProject, MAIN_NAME, mainBot, maySuggest, ownPick, pickReady, pickWords, runsBots, samePlan, sameTool, strongerThan, strongPick, toolWord, usualPick } from "../../contracts/src/index.ts";
+import { alwaysOffered, asksOf, BOT_DRAFTS_MAX, BOT_JOB_MAX, BOT_NAME_MAX, BOT_NAME_TAKEN, BOT_ROLES, BOT_SHAPES, BOT_TINTS, botNamed, botNameOf, checkPick, familyOf, isEndpoint, isOwnProject, MAIN_NAME, mainBot, maySuggest, ownPick, pickReady, pickWords, roleOf, runsBots, samePlan, sameTool, strongerThan, strongPick, toolWord, usualPick } from "../../contracts/src/index.ts";
 import type { McpResult } from "./agent-tools.ts";
 import type { Bots, BotsRuntime } from "./bots.ts";
 import { INFO_ONLY } from "./bot-words.ts";
+import { say } from "./say.ts";
 import { uid, type Store } from "./store.ts";
 
 /** What a main bot looks after until the person gives it another job. */
@@ -127,18 +129,37 @@ export class BotMain {
     for (const raw of list) {
       const x = raw && typeof raw === "object" ? raw : {};
       const name = botNameOf(String(x.name ?? ""));
-      const job = String(x.job ?? "").trim();
+      const own = String(x.job ?? "").trim();
       if (!name || name.length > BOT_NAME_MAX) return fail(`Each bot needs a name of 1 to ${BOT_NAME_MAX} characters.`);
       if (botNamed(this.store.bots, name) || drafts.some((d) => d.name.toLowerCase() === name.toLowerCase())) return fail(`The name “${name}” is taken: give each bot one of its own.`);
+      const asked = String(x.role ?? "").trim().toLowerCase();
+      const role = roleOf(asked);
+      if (asked && asked !== "none" && !role) return fail(`There's no role “${asked.slice(0, 60)}”. Leave role out, or name one of: ${BOT_ROLES.map((r) => r.id).join(", ")}.`);
+      const meant = asked ? undefined : this.roleMeant(name, own);
+      if (meant) return fail(`Liner Code has a ready-made role for ${name}: ${meant.id} (${meant.line}). It brings a job, skills and a routine that a bot written from nothing doesn't have. Suggest it again with role "${meant.id}", and in job only what the person told you on top of it, or nothing. Only if the person wants something else than that role, give role "none".`);
+      // The role's job as New bot fills it in, in the app's language; what the person said on top comes after it, never in its place.
+      const base = role ? say(role.job, this.store.settings.language) : "";
+      const job = [base, own].filter(Boolean).join("\n\n");
+      if (role && job.length > BOT_JOB_MAX) return fail(`The ${role.id} role has a job of its own already: keep yours for ${name} to ${BOT_JOB_MAX - base.length - 2} characters, only what the person said on top of it, or leave it out: they can tell the new bot the rest in its chat.`);
       if (!job || job.length > BOT_JOB_MAX) return fail(`${name} needs a job, in up to ${BOT_JOB_MAX} characters.`);
       const agent = this.modelNamed(String(x.model ?? "").trim(), b);
       if (!agent) return fail(`There's no model “${String(x.model).slice(0, 60)}” a bot can run on. Leave model out, or name one of: ${this.modelNames(b)}.`);
-      drafts.push({ name, job, face: this.freeFace(drafts, x), agent, ...(agent === b.agent && b.effort ? { effort: b.effort } : {}), limit: x.reads_only === true ? "reads" : "shows" });
+      drafts.push({ name, job, face: this.freeFace(drafts, role ? { shape: x.shape ?? role.face.shape, colour: x.colour ?? role.face.tint } : x), agent, ...(agent === b.agent && b.effort ? { effort: b.effort } : {}), limit: x.reads_only === true ? "reads" : (role?.limit ?? "shows"), ...(role ? { role: role.id } : {}) });
     }
     for (const old of this.open(chat.id)) this.store.putItem(chat.id, { ...old, state: "declined", heard: true });
     this.store.putItem(chat.id, { kind: "botproposal", id: uid("it"), turn: chat.turns, at: Date.now(), drafts, state: "asking" });
     this.asks(b.id, true);
-    return text(`Shown to the person as a card; ${drafts.length === 1 ? "it is" : "they are"} made only if they press Make. You hear their answer with your next turn. Say in a sentence what ${drafts.length === 1 ? "it" : "they"} would do, then end your turn.`);
+    return text(`Shown to the person as a card; ${drafts.length === 1 ? "it is" : "they are"} made only if they press Make. You hear their answer with your next turn.${drafts.map((d) => (d.role ? ` ${d.name} starts from the ${d.role} role: ${roleOf(d.role)!.line}.${d.role === "telegram-support" ? " Once made, its own chat has a card that connects their Telegram, so don't ask how to reach it." : ""}` : "")).join("")} Say in a sentence what ${drafts.length === 1 ? "it" : "they"} would do, then end your turn.`);
+  }
+  /**
+    The ready-made role a suggestion that names none looks like: one of its name, or one that answers customers on Telegram. A small
+    model writes such a job itself, and the bot it makes has no skills and nothing to connect Telegram with.
+  */
+  private roleMeant(name: string, job: string) {
+    const key = name.toLowerCase();
+    const named = BOT_ROLES.find((r) => [r.name, say(r.name, this.store.settings.language)].some((n) => n.toLowerCase() === key));
+    const words = `${name} ${job}`;
+    return named ?? (/telegram/i.test(words) && /\b(?:customers?|support|pelanggan|pembeli)\b/i.test(words) ? roleOf("telegram-support") : undefined);
   }
   /** Whether a card of its suggestions waits, on the bot itself, so its row and Inbox know without reading its chat. */
   private asks(id: string, on: boolean) {
@@ -201,11 +222,12 @@ export class BotMain {
       if (botNamed(this.store.bots, d.name)) throw new Error(`${BOT_NAME_TAKEN.replace(/\.$/, "")}: ${d.name}. Leave it out, or rename the other one first.`);
       const pick = m.pick === undefined ? { agent: d.agent, ...(d.effort ? { effort: d.effort } : {}) } : checkPick(m.pick);
       if (!pickReady(pick, this.providers)) throw new Error(`${d.name}'s model isn't ready on this computer. Pick another one for it.`);
+      if (d.role !== undefined && !roleOf(d.role)) throw new Error(`${d.name}'s role isn't in this version of Liner Code. Leave it out.`);
       return { ...d, agent: pick.agent, effort: pick.effort };
     });
     if (new Set(make.map((m) => m.at)).size !== make.length) throw new Error("That card names a bot twice.");
     // No turn starts for them: each says hello when the person wakes it, or answers the first thing they write.
-    const made = rows.map((d) => this.bots.create({ name: d.name, job: d.job, face: d.face, agent: d.agent, ...(d.effort ? { effort: d.effort } : {}), limit: d.limit, hello: false }));
+    const made = rows.map((d) => this.bots.create({ name: d.name, job: d.job, face: d.face, agent: d.agent, ...(d.effort ? { effort: d.effort } : {}), limit: d.limit, hello: false, ...(d.role ? { role: d.role } : {}) }));
     this.store.putItem(chat.id, { ...item, state: "made", made: made.map((b) => b.id), madeNames: made.map((b) => b.name) });
     this.asks(chat.bot, false);
     return made;

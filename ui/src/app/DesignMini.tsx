@@ -17,7 +17,8 @@
 */
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DesignFile, DesignFrame, Item, Thread } from "@contracts";
-import { DESIGN_UNREADABLE } from "@contracts";
+import { DESIGN_UNREADABLE, paceName } from "@contracts";
+import { designBox } from "./browserFrame";
 import { SHIM } from "./Design";
 import { onStream, rpc, saidBy, useEngine } from "./engine";
 import { drawingOf, landOn } from "./face";
@@ -250,6 +251,7 @@ function Drawing({ doc, f, scale }: { doc: string; f: DesignFrame; scale: number
         slots[i] !== null ? (
           <iframe
             key={i}
+            name={paceName(f.w)}
             className="lc-dm-f"
             title={f.name}
             srcDoc={slots[i]!}
@@ -258,7 +260,8 @@ function Drawing({ doc, f, scale }: { doc: string; f: DesignFrame; scale: number
             tabIndex={-1}
             aria-hidden
             data-behind={i !== front || undefined}
-            style={{ width: f.w, height: f.h, transform: `scale(${scale})` }}
+            data-pace="small"
+            style={designBox(f.w, f.h, scale)}
             onLoad={() => {
               if (i === front || slots[i] !== want.current) return;
               setFront(i);

@@ -160,8 +160,8 @@ test("Import bots opens from its own event and from Search, and New bot sends th
 });
 
 test("A role with several skills shows them all without a scroll, each a row that unfolds its words, one at a time, and one skill is there whole", () => {
-  const form = ui("bots/NewBot.tsx");
-  const rows = form.slice(form.indexOf("function SkillRows("), form.indexOf("function Roles("));
+  const form = ui("bots/ComesWith.tsx");
+  const rows = form.slice(form.indexOf("function SkillRows("));
   assert.match(form, /const skills = roleSkills\(role, ASKED\);/, "every skill of the role in the app's language, not its first");
   assert.match(form, /const rows = open === "skill" && skills\.length > 1;/);
   assert.match(form, /\{open === "skill" && !rows && \(\s*<>\s*<b>\{role\.skill\.name\}<\/b>\s*<span>For when \{role\.skill\.when\}<\/span>\s*<p>\{role\.skill\.text\}<\/p>/, "one skill has no row to press");

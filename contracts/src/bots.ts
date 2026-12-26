@@ -460,10 +460,11 @@ export type BotAsk = {
 export const isSeat = (t: Pick<Thread, "seat">) => t.seat !== undefined;
 
 /**
-  One bot your main bot suggests (bot_propose), as its card shows it: all of it in the main bot's own words. Nothing is made
+  One bot your main bot suggests (bot_propose), as its card shows it: in the main bot's own words, or from a ready-made role
+  (`role`, bot-roles.ts), whose job stands in it and whose skills and routine come along as from New bot. Nothing is made
   before you press Make, which makes exactly what the card shows.
 */
-export type BotDraft = { name: string; job: string; face: BotFace; agent: string; effort?: string; limit: BotLimit };
+export type BotDraft = { name: string; job: string; face: BotFace; agent: string; effort?: string; limit: BotLimit; role?: string };
 /** The most bots one card suggests. */
 export const BOT_DRAFTS_MAX = 4;
 /** What your main bot is called until you say. */

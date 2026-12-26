@@ -7,7 +7,7 @@
 import { join } from "node:path";
 import { existsSync } from "node:fs";
 import type { BotSkill, BotTask, SkillDraft } from "../../contracts/src/index.ts";
-import { WORK_FILES_MAX, WORK_SKILLS_MAX } from "../../contracts/src/index.ts";
+import { BOT_ROLES, WORK_FILES_MAX, WORK_SKILLS_MAX } from "../../contracts/src/index.ts";
 import { botFiles, givenDir } from "./bot-files.ts";
 import type { Aside } from "./bot-memory.ts";
 import { botSkills } from "./bot-skills.ts";
@@ -75,8 +75,10 @@ export const talkLine = (talk: "detailed" | undefined) => (talk === "detailed" ?
 export const rememberLine = (n: string, own: boolean, asks = false) => `${own ? `- ${n} keeps a lasting fact the person tells you or your work proves, in one sentence.` : `- ${n} keeps a lasting fact, in one sentence, only when the person asks you in this chat to remember something.`} Never a key, a password or anything secret.${asks ? " A fact about the person themselves that isn't about the work: set personal, and Liner Code asks them first." : ""}`;
 /** The line on looking older words up. */
 export const recallLine = (n: string) => `- ${n} looks up older words of this chat and your notes. Use it when the person means something said before that you don't see here, before you ask them again. Only in a turn their own message or a routine of yours began, and nothing of that turn goes to another bot.`;
+/** The ready-made roles by their ids, for a bot that may suggest others: one written from nothing has no skills, and for Telegram nothing to connect it with. */
+export const rolesLine = `Liner Code has ready-made roles, each with a tried job, skills and a routine: ${BOT_ROLES.map((r) => r.id).join(", ")}. When one fits, give it as role instead of writing the job yourself. A bot for the person's customers on Telegram is always telegram-support.`;
 /** The line of a bot that isn't the main one and may suggest others. */
-export const proposeLine = (n: string) => `- ${n} suggests other bots, as a card. You can't make one: only the person's Make does. Suggest one only when they ask, or when a job outside yours comes back again and again.`;
+export const proposeLine = (n: string) => `- ${n} suggests other bots, as a card. You can't make one: only the person's Make does. Suggest one only when they ask, or when a job outside yours comes back again and again. ${rolesLine}`;
 /** The question that asks the person whether a fact about them may be kept. */
 export const keepQuestion = (fact: string) => `Remember this about you? “${fact}”`;
 export const KEEP_YES = "Remember it";

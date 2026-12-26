@@ -3446,6 +3446,7 @@
  "{0}'s home folder can't hold the tunnel's end.": "Folder home di {0} tidak bisa memuat ujung tunnel.",
  "{0}'s memory": "Ingatan {0}",
  "{0}'s model has no plan that starts a new week. Pick a time instead.": "Model {0} tidak punya paket yang memulai minggu baru. Pilih jam saja.",
+ "{0}'s role isn't in this version of Liner Code. Leave it out.": "Peran {0} tidak ada di versi Liner Code ini. Jangan sertakan bot itu.",
  "{0}'s model isn't ready on this computer. Pick another one for it.": "Model {0} belum siap di komputer ini. Pilih model lain untuknya.",
  "{0}'s plan is used up until {1}. It goes on then.": "Paket {0} habis sampai {1}. Pekerjaannya lanjut setelah itu.",
  "{0}'s plan is used up. It goes on when it opens again.": "Paket {0} habis. Pekerjaannya lanjut begitu paketnya bisa dipakai lagi.",

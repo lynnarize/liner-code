@@ -24,7 +24,7 @@ import { createServer, request, type IncomingMessage, type Server } from "node:h
 import { connect } from "node:net";
 import { brotliDecompressSync, gunzipSync, inflateRawSync, inflateSync } from "node:zlib";
 import { extname, join, relative, resolve, sep } from "node:path";
-import { COMPUTED, DESIGN_FRAME_STYLE, languageOf, type Language } from "../../contracts/src/index.ts";
+import { COMPUTED, DESIGN_FRAME_STYLE, languageOf, PACE, type Language } from "../../contracts/src/index.ts";
 import { FRAME_AGENT } from "./canvas.ts";
 import { outside } from "./exec.ts";
 import { say } from "./say.ts";
@@ -318,7 +318,7 @@ export class Proxies {
     const server = createServer((req, res) => {
       if (!addressed(server, req.headers.host)) return void res.writeHead(403).end();
       if (req.method !== "GET" && req.method !== "HEAD") return void res.writeHead(405).end();
-      if (req.url === PROBE_PATH) return void res.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" }).end(PROBE);
+      if (req.url === PROBE_PATH) return void res.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" }).end(PROBED);
       let rel: string;
       try {
         rel = decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname);
@@ -408,7 +408,7 @@ export class Proxies {
     const server = createServer((req, res) => {
       if (!addressed(server, req.headers.host)) return void res.writeHead(403).end();
       if (req.url === PROBE_PATH) {
-        res.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" }).end(PROBE);
+        res.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" }).end(PROBED);
         return;
       }
       if (req.url === FILL_PATH) return this.hand(target, req, res);
@@ -846,3 +846,6 @@ const PROBE = `(() => {
   });
   nav();
 })();`;
+
+/** What the probe's address answers with: how often the page may move first of all (contracts/src/pace.ts), then the probe. */
+const PROBED = `${PACE}\n${PROBE}`;

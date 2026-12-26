@@ -48,7 +48,7 @@ function Evidence({ f }: { f: Finding }) {
   return (
     <div className="ld-ck-ev" aria-label={`The frame at ${W} wide: what runs off the edge`} role="img">
       <div className="ld-ck-ev-in" style={{ width: (W - x0 + 36) * scale }}>
-        <iframe title="" tabIndex={-1} sandbox="allow-scripts" srcDoc={doc} width={W} height={frame.h} style={{ width: W, height: frame.h, transform: `scale(${scale}) translate(${-x0}px, ${-y0}px)` }} />
+        <iframe title="" tabIndex={-1} sandbox="allow-scripts" data-pace="small" srcDoc={doc} width={W} height={frame.h} style={{ width: W, height: frame.h, transform: `scale(${scale}) translate(${-x0}px, ${-y0}px)` }} />
         <i className="ld-ck-edge" style={{ left: (W - x0) * scale }} />
       </div>
     </div>

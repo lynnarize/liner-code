@@ -13,9 +13,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type TransitionEvent } from "react";
 import { createPortal } from "react-dom";
 import type { DesignInfo, DesignSize, Item, Thread } from "@contracts";
-import { DESIGN_FRAME_STYLE, DESIGNS_FOLDER } from "@contracts";
+import { DESIGN_FRAME_STYLE, DESIGNS_FOLDER, PACE, paceName } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "./bridge";
+import { designBox } from "./browserFrame";
 import { langOf, linesOf, tokensOf, Toks } from "./code";
 import { DesignMini, useSessionDesign } from "./DesignMini";
 import { getState, onStream, rpc, useEngine } from "./engine";
@@ -69,9 +70,10 @@ const noQuery = (url: string) => url.replace(/\?.*$/, "");
 /**
   A version drawn on its own (no origin of its own: it can't reach the app) can't use
   localStorage or sessionStorage, which throw there; a page that does gets ones that keep its
-  values for as long as it's open. Its own scrollbar doesn't show down the frame's edge.
+  values for as long as it's open. Its own scrollbar doesn't show down the frame's edge. First of all,
+  how often it may move (contracts/src/pace.ts).
 */
-export const SHIM = `<script>(()=>{const m=()=>{const s=new Map();return{getItem:k=>s.has(String(k))?s.get(String(k)):null,setItem:(k,v)=>void s.set(String(k),String(v)),removeItem:k=>void s.delete(String(k)),clear:()=>s.clear(),key:i=>[...s.keys()][i]??null,get length(){return s.size}}};for(const n of["localStorage","sessionStorage"]){try{void window[n].length}catch{try{Object.defineProperty(window,n,{value:m(),configurable:true})}catch{}}}})()</script>${DESIGN_FRAME_STYLE}`;
+export const SHIM = `<script>${PACE}</script><script>(()=>{const m=()=>{const s=new Map();return{getItem:k=>s.has(String(k))?s.get(String(k)):null,setItem:(k,v)=>void s.set(String(k),String(v)),removeItem:k=>void s.delete(String(k)),clear:()=>s.clear(),key:i=>[...s.keys()][i]??null,get length(){return s.size}}};for(const n of["localStorage","sessionStorage"]){try{void window[n].length}catch{try{Object.defineProperty(window,n,{value:m(),configurable:true})}catch{}}}})()</script>${DESIGN_FRAME_STYLE}`;
 export const withShim = (html: string) => (/<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + SHIM) : SHIM + html);
 
 /**
@@ -458,6 +460,21 @@ function OlderDesigns({ thread, items, agentName, visible, canvas }: { thread: T
   // A desktop design fills the canvas's height, under its margins and caption; a tablet or phone keeps its screen.
   const frameH = size === "desktop" && box.h ? Math.max(H, Math.floor((box.h - 110) / scale)) : H;
 
+  // The page is laid out at its new zoom at once, and only then glides there from the size it had, in step with its board
+  // (design.css .lc-dz-board, whose own time and curve it takes: none while the panel is dragged or with Reduce motion).
+  // The zoom itself is never eased: the page would lay out again, and its canvas be made anew, at every step of the way.
+  const drawn = useRef<HTMLDivElement>(null);
+  const was = useRef(0);
+  useLayoutEffect(() => {
+    const from = was.current;
+    was.current = box.w ? scale : 0;
+    const el = drawn.current;
+    if (!el?.parentElement || !from || !box.w || from === scale) return;
+    const cs = getComputedStyle(el.parentElement);
+    const ms = parseFloat(cs.transitionDuration) * 1000;
+    if (ms > 0) el.animate([{ transform: `scale(${from / scale})` }, { transform: "none" }], { duration: ms, easing: cs.transitionTimingFunction.split(/,(?![^(]*\))/)[0] });
+  }, [scale, box.w]);
+
   // Where the comment card sits: under the part, inside the stage, past its scroll.
   const card = useMemo(() => {
     const st = stage.current;
@@ -524,7 +541,7 @@ function OlderDesigns({ thread, items, agentName, visible, canvas }: { thread: T
   if (!latest) return <DesignStart thread={thread} />;
 
   const toks = view === "code" && codeNow ? tokensOf(linesOf(codeNow.html), langOf("design.html")) : [];
-  const frameStyle = { width: W, height: frameH, transform: scale === 1 ? undefined : `scale(${scale})`, colorScheme: scheme === "system" ? undefined : scheme };
+  const frameStyle = { ...designBox(W, frameH, scale), colorScheme: scheme === "system" ? undefined : scheme };
 
   const builtNote = built ? (built.version < latest.version ? `built v${built.version}, changed since` : `built v${built.version}`) : null;
 
@@ -660,13 +677,13 @@ function OlderDesigns({ thread, items, agentName, visible, canvas }: { thread: T
           <div ref={stage} className="lc-dz-stage" data-size={size}>
             <div className="lc-dz-wrap">
               <div className="lc-dz-board" style={{ width: evenTo(px(W * scale), box.w - WRAP_X), height: evenTo(px(frameH * scale), box.h - WRAP_Y) }}>
-                <div className="lc-dz-frame" style={frameStyle}>
+                <div ref={drawn} className="lc-dz-frame" style={frameStyle}>
                   {shownVersion ? (
                     oldHtml === null ? (
                       <span className="l-shimmer lc-dz-wait">Opening version {shownVersion.version}</span>
                     ) : (
                       // A version on its own: scripts run, but it has no origin, so it can't reach the app.
-                      <iframe key={`v${shownVersion.version}`} className="lc-dz-f" title={`${latest.title}, version ${shownVersion.version}`} srcDoc={withShim(oldHtml)} sandbox="allow-scripts allow-forms allow-modals" />
+                      <iframe key={`v${shownVersion.version}`} name={paceName(W)} className="lc-dz-f" title={`${latest.title}, version ${shownVersion.version}`} srcDoc={withShim(oldHtml)} sandbox="allow-scripts allow-forms allow-modals" />
                     )
                   ) : PLACE ? (
                     // Its live page is served on that server, where this window can't go; its versions, held as text, show.
@@ -678,6 +695,7 @@ function OlderDesigns({ thread, items, agentName, visible, canvas }: { thread: T
                           <iframe
                             key={`${i}:${slots[i]}`}
                             ref={i === front ? (el) => void (live.current = el) : undefined}
+                            name={paceName(W)}
                             className="lc-dz-f"
                             data-behind={i !== front || undefined}
                             title={i === front ? latest.title : `${latest.title}, as it's being edited`}
@@ -687,7 +705,12 @@ function OlderDesigns({ thread, items, agentName, visible, canvas }: { thread: T
                             tabIndex={i === front && visible ? 0 : -1}
                             aria-hidden={i !== front || undefined}
                             // Only the newest drawing comes to the front, never a stale one that loaded again.
-                            onLoad={() => void (slots[i] === wanted.current && setFront(i))}
+                            onLoad={() => {
+                              if (slots[i] !== wanted.current) return;
+                              setFront(i);
+                              // The drawing it takes the place of goes: a page drawn over many times kept two of itself, and two of its canvases.
+                              setSlots((s) => (i === 0 ? [s[0], null] : [null, s[1]]));
+                            }}
                           />
                         ) : null,
                       )}
@@ -831,7 +854,7 @@ export function DesignCard({ threadId, it }: { threadId: string; it: DesignItem 
           <div className="lc-dz-in-board" style={{ width: bw || "100%", height: bh || 240 }}>
             {html !== null && scale > 0 ? (
               // Drawn on its own, with no origin: it can't reach the app.
-              <iframe className="lc-dz-in-f" title={`${it.title}, version ${it.version}`} srcDoc={withShim(html)} sandbox="allow-scripts allow-forms" style={{ width: W, height: H, transform: `scale(${scale})` }} />
+              <iframe name={paceName(W)} className="lc-dz-in-f" title={`${it.title}, version ${it.version}`} srcDoc={withShim(html)} sandbox="allow-scripts allow-forms" style={designBox(W, H, scale)} />
             ) : broken ? (
               <span className="lc-quiet lc-dz-wait">This version can't be drawn: its file isn't there any more.</span>
             ) : (
@@ -880,7 +903,7 @@ export function DesignCard({ threadId, it }: { threadId: string; it: DesignItem 
         {html !== null && scale > 0 && (
           <span className="lc-dz-thumb-in" style={{ width: px(W * scale), height: px(H * scale) }}>
             {/* Drawn on its own, with no origin: it can't reach the app. */}
-            <iframe className="lc-dz-thumb-f" title={`${it.title}, version ${it.version}`} srcDoc={withShim(html)} sandbox="allow-scripts" tabIndex={-1} aria-hidden style={{ width: W, height: H, transform: `scale(${scale})` }} />
+            <iframe name={paceName(W)} className="lc-dz-thumb-f" title={`${it.title}, version ${it.version}`} srcDoc={withShim(html)} sandbox="allow-scripts" tabIndex={-1} aria-hidden data-pace="small" style={designBox(W, H, scale)} />
           </span>
         )}
       </button>
@@ -952,7 +975,7 @@ function FullView({ it, html, closing, onEnd, onOpen, onClose }: { it: DesignIte
       <div ref={stage} className="lc-dz-full-stage" onClick={(e) => e.target === e.currentTarget && onClose()}>
         {scale > 0 && (
           <div className="lc-dz-in-board" style={{ width: px(W * scale), height: px(H * scale) }}>
-            <iframe className="lc-dz-in-f" title={`${it.title}, version ${it.version}`} srcDoc={withShim(html)} sandbox="allow-scripts allow-forms allow-modals" style={{ width: W, height: H, transform: `scale(${scale})` }} />
+            <iframe name={paceName(W)} className="lc-dz-in-f" title={`${it.title}, version ${it.version}`} srcDoc={withShim(html)} sandbox="allow-scripts allow-forms allow-modals" style={designBox(W, H, scale)} />
           </div>
         )}
       </div>

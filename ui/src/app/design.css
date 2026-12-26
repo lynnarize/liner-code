@@ -78,12 +78,11 @@
   position: absolute;
   top: 0;
   left: 0;
+  /* A zoom step grows the page and its edge as one: Design.tsx glides it from the size it had, in its board's own time. */
   transform-origin: 0 0;
-  /* With its board, so a zoom step grows the page and its edge as one. */
-  transition: transform var(--lc-side-shut) var(--lc-ease-settle);
 }
 /* While the panel's edge is dragged both keep to it, rather than trail each new width. */
-.lc-session[data-resizing] :is(.lc-dz-board, .lc-dz-frame) {
+.lc-session[data-resizing] .lc-dz-board {
   transition: none;
 }
 .lc-dz-f {
@@ -402,8 +401,7 @@ html[data-native="mac"] .lc-dz-full-bar {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lc-dz-board,
-  .lc-dz-frame {
+  .lc-dz-board {
     transition: none;
   }
   .lc-dz-thumb-in {

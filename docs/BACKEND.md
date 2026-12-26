@@ -349,7 +349,9 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   `contracts/src/bot-models.ts`). One bot at most is `Bot.main`, made by the first-time page (`bots.create` with `main`) or
   by the person's press on another (`bots.makeMain`), and black and white while it is (`tintBefore` keeps its colour). Its
   chat's MCP server runs with `LINER_BOT=main` and has three tools more: `bot_name` (only in a turn with the person's own
-  words), `bot_propose` (a `botproposal` card; `bots.answerProposal`, the person's Make, makes the bots, all or none) and
+  words), `bot_propose` (a `botproposal` card; `bots.answerProposal`, the person's Make, makes the bots, all or none; a draft with
+  a `role` is made from that ready-made role as `bots.create` with `role` is, and one that looks like a role and names none is
+  sent back to the bot with the role's id) and
   `bot_projects` (a card where the person ticks `Bot.folders`, the projects it may start work in). A bot's first turn, its
   hello, is started only by the press that makes or wakes it (`bots.create`, `bots.hello`), never as the engine starts, and
   not while its tool isn't signed in; it can be given again while the chat holds only a hello that failed or was stopped

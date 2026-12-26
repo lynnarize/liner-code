@@ -165,10 +165,11 @@ test("A step that looks for the very word its title falls back on keeps it, and 
   assert.deepEqual(["Search files", "Search “files”", "Search for files", "Search turns", "Search the web for “something”"].map((s) => tw(s, 'Item.title<"tool">')), ["Cari file", "Cari “files”", "Cari files", "Cari turns", "Cari “something” di web"]);
 });
 
-test("Only what a person reads outside the window is said in the language by the engine: an agent, a log and another program get its English.", () => {
+test("Only what a person reads outside the window, and the job a ready-made role gives a bot, is said in the language by the engine: an agent, a log and another program get its English.", () => {
   const calls = filesIn("engine/src").filter((f) => /import \{[^}]*\bsay(?:In)?\b[^}]*\} from "(?:\.\.?\/)+say\.ts"/.test(readFileSync(f, "utf8"))).map((f) => f.slice(ROOT.length + 1).split("\\").join("/"));
-  // The pages a browser shows, and what the owner reads on their phone.
-  assert.deepEqual(calls.filter((f) => !f.startsWith("engine/src/telegram/")), ["engine/src/apps-composio/account.ts", "engine/src/instabox/oauth.ts", "engine/src/mcp-oauth.ts", "engine/src/proxy.ts"]);
+  // The pages a browser shows, and what the owner reads on their phone. In bot-main.ts a role's job and name alone: New bot saves the job in the language too.
+  assert.deepEqual([...readFileSync(join(ROOT, "engine/src/bot-main.ts"), "utf8").matchAll(/\bsay\(([\w.]+)/g)].map((m) => m[1]), ["role.job", "r.name"]);
+  assert.deepEqual(calls.filter((f) => !f.startsWith("engine/src/telegram/")), ["engine/src/apps-composio/account.ts", "engine/src/bot-main.ts", "engine/src/instabox/oauth.ts", "engine/src/mcp-oauth.ts", "engine/src/proxy.ts"]);
 });
 
 test("A gap of a sentence that two files have can hold what either puts there, and a sentence with an “@” in it is known in its field.", () => {

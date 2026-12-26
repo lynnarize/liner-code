@@ -37,6 +37,7 @@
  "@ui/src/app/settings/AgentTools.tsx": {
   "Sent {0}": "Dikirim {0}"
  },
+ "@{0} · private chats only": "@{0} · hanya chat pribadi",
  "@{0} is on your account, but it may not answer there. In Chat Automation, let it reply to messages.": "@{0} sudah ada di akun kamu, tapi tidak boleh menjawab di sana. Di Chat Automation, izinkan bot membalas pesan.",
  "@{0} shows you each reply": "@{0} menunjukkan setiap balasan ke kamu",
  "A customer": "Pelanggan",
@@ -101,7 +102,6 @@
  "First message to a new customer": "Pesan pertama untuk pelanggan baru",
  "Found @{0}": "@{0} ditemukan",
  "Free, in a minute or two.": "Gratis, hanya satu dua menit.",
- "Free. Customers write to you, not to it.": "Gratis. Pelanggan menulis ke kamu, bukan ke bot.",
  "From {0}": "Dari {0}",
  "Give it a name and a photo": "Beri nama dan foto",
  "Go on connecting Telegram": "Lanjut menghubungkan Telegram",
@@ -133,7 +133,7 @@
  "Leave the chat with {0} to me": "Serahkan chat dengan {0} ke saya",
  "Leave this chat to me": "Serahkan chat ini ke saya",
  "Let @{0} reply to messages, in Telegram’s Chat Automation.": "Izinkan @{0} membalas pesan, di Chat Automation di Telegram.",
- "Make a bot to work behind you": "Buat bot yang bekerja di belakang kamu",
+ "Make a bot to connect your account": "Buat bot untuk menghubungkan akun kamu",
  "Make a bot with @BotFather": "Buat bot dengan @BotFather",
  "Make your shop’s bot": "Buat bot toko kamu",
  "May not have arrived": "Mungkin tidak sampai",
@@ -261,6 +261,8 @@
  "You were writing to {0} yourself a moment ago": "Baru saja kamu sendiri yang menulis ke {0}",
  "You, {0}:": "Kamu, {0}:",
  "You: {0}": "Kamu: {0}",
+ "Your account · private chats only": "Akun kamu · hanya chat pribadi",
+ "Your account stays yours. The bot answers private chats only, never groups or channels, and replies go out from you.": "Akun kamu tetap milik kamu. Bot hanya menjawab chat pribadi, tidak pernah grup atau channel, dan balasannya terkirim dari kamu.",
  "Your Shop": "Toko Kamu",
  "Your Telegram account": "Akun Telegram kamu",
  "Your account": "Akun kamu",

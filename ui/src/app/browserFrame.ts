@@ -47,6 +47,17 @@ export function panelBox(zoom: number) {
   return { fit: 1, scale: zoom, style };
 }
 
+/**
+  A design's page, `w` by `h` of its own, drawn at `scale` (the Design tab, a design in the chat, the panel's small view of a
+  canvas): by zoom too, for the same reason. A moving design 1280 wide in the panel kept a canvas of eight million pixels for a
+  box of one, and took two thirds of the graphics chip.
+*/
+export function designBox(w: number, h: number, scale: number) {
+  const style: { width: number; height: number; zoom?: number } = { width: w, height: h };
+  if (scale !== 1) style.zoom = scale;
+  return style;
+}
+
 /** What a page pixel is drawn at, as the ··· menu says it: "100%", "39%". The Zoom row and Desktop's row say this, never the zoom alone. */
 export const scaleWord = (scale: number) => `${Math.round(scale * 100)}%`;
 

@@ -62,6 +62,7 @@ import { AppModelHost } from "./AppModel";
 import { startAgentBrowser } from "./agentBrowser";
 import { settledWords } from "./snooze";
 import { startDesigns } from "./Design";
+import { startPace } from "./pace";
 import { HiddenBrowsers } from "./Browser";
 import { is, matches, MENU_COMMANDS, pressed, shortcutOf } from "./keymap";
 import { currentTab, faceKept, getFace, getPlace, HOME_TAB, openTab as openDesignTab, setFace, setPlace, showTab, tabKey, toggleFace, useFace, usePlaceNow, useTabs, type Face } from "./face";
@@ -410,6 +411,8 @@ export function App() {
   }, [setupIs.n, setupIs.up, setupIs.over]);
 
   useEffect(() => startAgentBrowser(), []);
+  // How often the pages it shows may move, by whether you are at it.
+  useEffect(() => startPace(), []);
   useWindowStart();
   // Settings, Usage, the Library and the pages from the rail's foot, fetched while nothing else is going on, a moment after the app is up.
   useEffect(() => {

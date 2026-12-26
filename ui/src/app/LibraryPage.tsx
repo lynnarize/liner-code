@@ -9,6 +9,7 @@
 */
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { LaunchAsk, LibraryContent, LibraryItem } from "@contracts";
+import { paceName } from "@contracts";
 import { StreamedMarkdown } from "@liner/pro/ai-kit/streamed";
 import { toast } from "@liner/components/toast/toast";
 import { bridge, isNative } from "./bridge";
@@ -158,7 +159,7 @@ function SealedPage({ id, html, title, live }: { id: string; html: string; title
   const zoom = size.w ? size.w / 1280 : 0;
   return (
     <span ref={el} className="lc-lib-sealed">
-      {zoom > 0 && <iframe ref={frame} className="lc-lib-frame" title={title} sandbox="allow-scripts" srcDoc={doc} tabIndex={live ? undefined : -1} aria-hidden={live ? undefined : true} style={{ width: 1280, height: Math.ceil(size.h / zoom) || 800, zoom, pointerEvents: live ? undefined : "none" }} />}
+      {zoom > 0 && <iframe ref={frame} name={paceName(1280)} className="lc-lib-frame" title={title} sandbox="allow-scripts" srcDoc={doc} tabIndex={live ? undefined : -1} aria-hidden={live ? undefined : true} data-pace={live ? undefined : "small"} style={{ width: 1280, height: Math.ceil(size.h / zoom) || 800, zoom, pointerEvents: live ? undefined : "none" }} />}
     </span>
   );
 }

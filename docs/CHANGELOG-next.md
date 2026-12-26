@@ -224,3 +224,6 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - You can add your name in Settings › General. It shows at the foot of Settings and as your letter in the rail, and it stays on your computer.
 - The Agents step of the first-time setup is easier to read: each tool has one short line with whose account it uses and its version, and it no longer asks who works. New sessions start with what is ready, and Settings › General › Model changes it.
 - On Fireworks, a PDF you attach or an agent opens doesn't end the session or a bot's chat: you are told it can't be read there, and the work goes on.
+- Pages that move keep the Mac cooler. A design in the Design tab takes about a quarter of the graphics power it did, its card in the chat a third, and several moving frames on Liner Design's canvas less than half: each is drawn once a refresh, and a design in the tab or the chat only as large as you see it. On the canvas frames move at 30 a second, and at full speed in Play.
+- A page in the Browser moves at full speed while you are at it, and at 30 a second while its agent works, when another app is in front or after a minute without a touch. Point at the page and it is back at once.
+- A frame on Liner Design's canvas no longer comes up blank now and then when its page draws on a canvas as large as its window.

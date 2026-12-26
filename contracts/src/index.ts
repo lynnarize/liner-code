@@ -3170,6 +3170,7 @@ export * from "./lineup.ts";
 export * from "./model-names.ts";
 export * from "./tuning.ts";
 export * from "./panel.ts";
+export * from "./pace.ts";
 export * from "./dsh.ts";
 export * from "./design.ts";
 export * from "./security.ts";

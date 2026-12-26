@@ -92,3 +92,10 @@ test("a page at its own pixels is left as it is, and one zoomed in is drawn with
   assert.equal(into.page.w, BOX.width / 1.5);
   assert.ok(near(into.page.dpr, into.hostDpr * 1.5), String(into.page.dpr));
 });
+
+test("a design in the panel, zoomed by the box round its frame, lays out 1280 wide and keeps a canvas the size of that box", opts, () => {
+  const c = at("a design in its zoomed box");
+  assert.equal(c.page.w, 1280);
+  assert.ok(near(c.drawn[0], BOX.width, 0.005) && near(c.drawn[1], BOX.height, 0.005), `where a comment's card is put goes by it: ${c.drawn.join(" by ")}`);
+  assert.ok(overdraw(c) < 1.05, `a canvas ${c.page.canvas.join(" by ")} for a box ${c.drawn.join(" by ")} at ${c.hostDpr}x`);
+});

@@ -11,16 +11,18 @@
 */
 import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import type { DesignFrame } from "@contracts";
-import { COMPUTED } from "@contracts";
+import { COMPUTED, PACE } from "@contracts";
 import agent from "../../../../contracts/src/frame-agent.js?raw";
+import { paceAgain } from "../pace";
 import { attach, detach, reloading } from "./bridge";
 import { useLiveSrc } from "./Live";
 import { agentRedraw, getDesign, onDesignSwitch, useDesign } from "./store";
 
 // The computed properties come from contracts (COMPUTED) with the agent, so the two can't drift.
+// How often the page may move goes first (contracts/src/pace.ts), in the agent's own tag, so it is taken out of what is serialised with it.
 // With `key`, the agent's text is wrapped in a function that gets it as __linerKey (frame-agent.js keyPort), never a global a script of the page could read.
 const scriptOf = (settle?: Settle, rev?: number, key?: string, quiet?: boolean) =>
-  `<script data-liner-agent${rev !== undefined ? ` data-rev="${rev}"` : ""}>window.__linerComputed=${JSON.stringify(COMPUTED)};${settle ? `window.__linerSettle=${JSON.stringify(settle).replace(/</g, "\\u003c")};` : ""}${quiet ? "window.__linerQuiet=true;" : ""}${key ? `((__linerKey) => {\n${agent}\n})(${JSON.stringify(key)});` : agent}</script>`;
+  `<script data-liner-agent${rev !== undefined ? ` data-rev="${rev}"` : ""}>${PACE}window.__linerComputed=${JSON.stringify(COMPUTED)};${settle ? `window.__linerSettle=${JSON.stringify(settle).replace(/</g, "\\u003c")};` : ""}${quiet ? "window.__linerQuiet=true;" : ""}${key ? `((__linerKey) => {\n${agent}\n})(${JSON.stringify(key)});` : agent}</script>`;
 
 const WHITE = "\t\n\f\r ";
 /**
@@ -246,6 +248,9 @@ export const Frame = memo(function Frame({ frame, editing, live }: { frame: Desi
   // else, so the new document's "ready" can never arrive first and be taken for the old one's, and
   // the bridge knows the key the new document's agent sends its key port up with.
   useLayoutEffect(() => reloading(frame.id, made?.key), [doc, frame.url]);
+  // The canvas is for drawing, with every frame of the page on it at once: they move at the slower pace (pace.ts), and at every refresh in Play.
+  const slow = !live && !editing;
+  useLayoutEffect(() => paceAgain(el.current), [slow]);
   // A live frame is the page through the engine's proxy, with the frame agent (Live.tsx).
   const src = useLiveSrc(frame);
   return (
@@ -262,6 +267,7 @@ export const Frame = memo(function Frame({ frame, editing, live }: { frame: Desi
       height={frame.h}
       tabIndex={editing ? 0 : -1}
       data-live={live || undefined}
+      data-pace={slow ? "canvas" : undefined}
       style={{ width: frame.w, height: frame.h, pointerEvents: editing || live ? "auto" : "none" }}
     />
   );

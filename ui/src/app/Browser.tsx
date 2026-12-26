@@ -21,6 +21,7 @@ import { toast } from "@liner/components/toast/toast";
 import { bridge, isNative } from "./bridge";
 import { onAgentBrowser, Refused, useHiddenBrowsers } from "./agentBrowser";
 import { DESKTOP, frameBox, panelBox, scaleWord, widthUnseen } from "./browserFrame";
+import { paceAgain } from "./pace";
 import { rpc, useEngine } from "./engine";
 import { serverName } from "./bots/server-words";
 import { noPagesWords, PLACE } from "./place";
@@ -617,6 +618,9 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
   }, [target !== null]);
   // What a page pixel is drawn at (its zoom, times the fit), and the frame's size and zoom for it.
   const { fit, scale, style: box } = width === "panel" ? panelBox(zoom) : frameBox(w, zoom, room);
+  // While its session's agent works the page moves at the slower pace, unless you point at it (pace.ts).
+  const working = thread.status === "running";
+  useLayoutEffect(() => paceAgain(frame.current), [working]);
   // Offline from the ··· and from its chip in the top row alike.
   const setOff = (on: boolean) => {
     setOffline(on);
@@ -812,6 +816,7 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
               className="lc-br-frame"
               src={src}
               title="Page preview"
+              data-pace={working ? "work" : undefined}
               onLoad={onLoad}
               // A frame's color-scheme is what the page inside reads as prefers-color-scheme.
               style={{ ...box, colorScheme: scheme === "system" ? undefined : scheme }}

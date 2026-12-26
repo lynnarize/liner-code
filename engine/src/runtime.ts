@@ -21,7 +21,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
-import { ACCESS_NAMES, agentState, GROUPS_ON, isRemote, keptAnswers, membersOf, sameSender, stillGoes, castOf, clampSubagentMax, clampSwarmMax, doingOf, type DoingCall, nearestEffort, neverFast, pairLevel, rank, runsFast, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, isGoModel, isEndpoint, isPair, isSwarm, limitKey, limitPassed, picturesOf, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf, WRITING_GAP_MS, WRITING_MIN_S, CHARS_PER_TOKEN, speedOf, WAKE_FRESH_AFTER_MS, WAKE_FRESH_CONTEXT, WAKE_FRESH_TALK_MS, wakeTokens } from "../../contracts/src/index.ts";
+import { ACCESS_NAMES, agentState, GROUPS_ON, isRemote, keptAnswers, membersOf, sameSender, stillGoes, castOf, clampSubagentMax, clampSwarmMax, doingOf, type DoingCall, nearestEffort, neverFast, pairLevel, rank, runsFast, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, hostedName, isGoModel, isEndpoint, isPair, isSwarm, limitKey, limitPassed, picturesOf, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf, WRITING_GAP_MS, WRITING_MIN_S, CHARS_PER_TOKEN, speedOf, WAKE_FRESH_AFTER_MS, WAKE_FRESH_CONTEXT, WAKE_FRESH_TALK_MS, wakeTokens } from "../../contracts/src/index.ts";
 import { capture, changedPaths, changes, isRepo, PATCH } from "./checkpoints.ts";
 import { closesOnExit, holders, killTree, markFile, run, shellOf, spawn, THREAD_ENV } from "./exec.ts";
 import { testCommand, testSummary } from "./prflow.ts";
@@ -252,7 +252,7 @@ const COMPACT = /^\/compact\s*$/;
   What a model wrote for an agent (a bot's brief, a sidekick's, a subagent's), as its tool gets it: words, never one of the person's
   commands, which may run lines of a shell as it is read, with nobody asked. Antigravity finds a command anywhere in a prompt.
 */
-const onlyWords = (provider: ProviderId, text: string) => (familyOf(provider) === "antigravity" ? inertSlashes(text) : asWords(text));
+const onlyWords = (provider: ProviderId, text: string) => (familyOf(provider) === "antigravity" ? inertSlashes(text, false) : asWords(text));
 /**
   A /goal or /reviewer that waited in the queue: Liner Code's own commands, which go as they would
   have, not as words to the agent.
@@ -1447,7 +1447,7 @@ export class Runtime {
         .join("\n\n"),
       side: Boolean(t.sideOf),
       ...(chat ? { chat: true, ...(t.seat !== undefined ? { seat: true } : t.room !== undefined ? { room: true } : {}) } : {}),
-      ...(t.work && !chat ? { botWork: true } : {}),
+      ...(t.work && !chat ? { botWork: true, ...(bot ? { botId: bot.id } : {}) } : {}),
       ...(sidekick ? { sidekick: true } : {}),
       ...(swarmOn ? { swarm: true } : {}),
       ...(sealed ? { sealed: true } : {}),
@@ -6814,7 +6814,7 @@ const toolGone = (model: string, todo: string) => `${model} runs on a tool that 
 /** "codex:gpt-5.6-luna" → "GPT-5.6-Luna", for the lines the Reviewer writes. */
 function reviewerLabel(ref: string) {
   const { model } = splitModel(ref);
-  return model.replace(/^claude-/, "").replace(/-(\d+)-(\d+)$/, " $1.$2").replace(/^(.)/, (c) => c.toUpperCase()).replace(/^Gpt/, "GPT");
+  return hostedName(model) ?? model.replace(/^claude-/, "").replace(/-(\d+)-(\d+)$/, " $1.$2").replace(/^(.)/, (c) => c.toUpperCase()).replace(/^Gpt/, "GPT");
 }
 
 export type { Finding };

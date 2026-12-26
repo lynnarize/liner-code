@@ -58,6 +58,7 @@
   --lc-sw-off: var(--lc-pop-well);
   /* A logo that is black and white (brands.ts BLACK_WHITE), and the Effort track of its models: black here, white in the dark. */
   --lc-bw: oklch(0.12 0 0);
+  --lc-ember: #280016;
   --lc-r-box: 20px;
   /* The one-line message box, half its 52: a full round end, 10 round the + and Send inside it. */
   --lc-r-line: 26px;
@@ -280,6 +281,7 @@ html[data-action="ink"] {
   /* In the dark a track a step off its card was a white knob alone: 3:1 or more on a card and in a menu, on every canvas (canvas-colours.test.ts). */
   --lc-sw-off: color-mix(in oklab, var(--l-ink) 52%, var(--lc-float));
   --lc-bw: oklch(0.995 0 0);
+  --lc-ember: #ffffff;
   /* Each step is a share of the ink over the sheet, so a theme of your own has the same ladder: a card, a field and the
      message box 6, your bubble 10.5, what floats 11, a picked thing 12 and a control in a menu 16. */
   --lc-well: color-mix(in oklab, var(--l-ink) 6%, var(--lc-paper));

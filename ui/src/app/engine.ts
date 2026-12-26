@@ -6,7 +6,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { isAwake, whenAsleep } from "./session-state";
 import { NO_APPS, WAKE_RUNS_MAX } from "@contracts";
-import type { AddonInfo, AgentProfile, AppsStatus, Bot, BotAsk, BotFolder, BotGroup, BotHold, BotPlan, BotRoutine, BotServer, BotsPause, BotTalk, BotTask, BotWait, Computer, EngineEvent, Item, LibraryItem, MoveState, Project, ProviderInfo, Routine, RoutineRun, RpcErrorCode, RpcMethod, RpcParams, RpcResult, ServerBot, ServerLink, ServerRun, Settings, SidebarGroup, SwarmSnapshot, Thread, Trip, TripStray, ToolLimits, Updates, WakeRun } from "@contracts";
+import type { AddonInfo, AgentProfile, AppsStatus, Bot, BotAsk, BotFolder, BotGroup, BotHold, BotPlan, BotRoutine, BotServer, BotsPause, BotTalk, BotTask, BotWait, Computer, EngineEvent, InstaboxState, Item, LibraryItem, MoveState, Project, ProviderInfo, Routine, RoutineRun, RpcErrorCode, RpcMethod, RpcParams, RpcResult, ServerBot, ServerLink, ServerRun, Settings, SidebarGroup, SwarmSnapshot, Thread, Trip, TripStray, ToolLimits, Updates, WakeRun } from "@contracts";
 import { PLACE, placeBase } from "./place.ts";
 import { WAYS } from "./key-gate.ts";
 import { projectSaid } from "./no-project.ts";
@@ -115,6 +115,8 @@ export type EngineState = {
   tripStrays: TripStray[];
   /** Whether the Mac's engine answered its last servers.list, in a server's page (undefined before it first did). */
   macAnswers?: boolean;
+  /** Your Instabox account and the computers made there (contracts/src/instabox.ts), as the Mac's engine keeps them; unset until it said, or on an engine without it. */
+  instabox?: InstaboxState;
   /** The bots living on each server and what each is doing (servers.bots), for the rows of the bots that moved there. */
   serverBots: Record<string, ServerBot[]>;
 };
@@ -375,6 +377,7 @@ function apply(e: Numbered) {
       readLibrary();
       // This Mac's servers and moves, from its own engine; a server's page reads them on its own clock (watchMac).
       if (!PLACE) readServers();
+      if (!PLACE) readInstabox();
       return;
     }
     case "project":
@@ -508,6 +511,9 @@ function apply(e: Numbered) {
     case "servers":
       serversAt++;
       return set({ servers: e.servers, serverLinks: e.links });
+    case "instabox":
+      instaboxAt++;
+      return set({ instabox: e.state });
     case "server.run":
       return set({ serverRuns: { ...state.serverRuns, [e.run.id]: e.run } });
     case "server.move":
@@ -576,11 +582,23 @@ export function readServers(watching = Boolean(PLACE)) {
     () => {},
   );
 }
+let instaboxAt = 0;
+/** Reads Instabox's state from the Mac's own engine. `fresh`: it asks Instabox again now, which never wakes a computer. */
+export function readInstabox(fresh?: true) {
+  const asked = instaboxAt;
+  void rpcMac("instabox.state", fresh ? { fresh } : {}).then(
+    (r) => asked === instaboxAt && set({ instabox: r }),
+    () => {},
+  );
+}
+/** What a call to it answered with, taken at once: the event with the same may come a moment later. */
+export const takeInstabox = (r: InstaboxState) => (instaboxAt++, set({ instabox: r }), r);
 /** The Mac's events don't reach a server's page: its servers, links and moves are read every few seconds. */
 const WATCH_MAC_MS = 4000;
 function watchMac() {
-  readServers(true);
-  window.setInterval(() => readServers(true), WATCH_MAC_MS);
+  const read = () => (readServers(true), readInstabox());
+  read();
+  window.setInterval(read, WATCH_MAC_MS);
 }
 
 /** Reads the bots living on a server and what each is doing, for the Bots list (bots/server-bots.ts). */
@@ -624,6 +642,7 @@ function readLibrary() {
 /** Reads the event stream, reconnecting with a short backoff when the engine restarts or stops answering. */
 async function connect() {
   let wait = 300;
+  let first = true;
   for (;;) {
     // The engine writes at least a heartbeat every 15 seconds: three missed means it has stopped answering
     // (frozen, or the connection is half open), so the stream is dropped and the app says it's reconnecting
@@ -635,7 +654,10 @@ async function connect() {
     };
     listen();
     try {
-      const res = await fetch(`${base()}/events`, { headers: { "x-liner-token": token() }, signal: cut.signal });
+      // A server's page says once that the person opened it: a computer that sleeps until it is used is kept for that, never for a reconnect (engine/src/instabox/boxes.ts).
+      const opened = PLACE && first ? "?opened=1" : "";
+      first = false;
+      const res = await fetch(`${base()}/events${opened}`, { headers: { "x-liner-token": token() }, signal: cut.signal });
       if (!res.ok || !res.body) throw new Error(String(res.status));
       wait = 300;
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();

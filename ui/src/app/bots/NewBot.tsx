@@ -1,7 +1,7 @@
 /*
   New bot, in a small pop-up: its face large, then a name, a face (twelve bodies and twelve colours, each a radio group the
   arrows walk, or Shuffle; a bot being changed that has an older one finds its own first), what it thinks with (a model of a tool
-  bots can run on: Claude Code, Codex, OpenCode or an API endpoint of yours), and under Advanced its job, what it may do and, where you have a server, which of your computers it lives on
+  bots can run on: Claude Code, Codex, OpenCode, Antigravity CLI or an API endpoint of yours), and under Advanced its job, what it may do and, where you have a server, which of your computers it lives on
   (made there, its chat opens here with that computer's name beside it). Start from a role turns the same pop-up into the list of
   roles (contracts/src/bot-roles.ts); one picked fills the form in, and Comes with names what it brings, each to read whole: its
   job, its skill or skills, and a routine that arrives switched off. Enter in the name makes the bot, and its chat opens. With no job it asks
@@ -21,6 +21,9 @@ import { MOTION } from "../motion";
 import * as os from "../os";
 import { Dialog } from "../system";
 import { Unfold } from "../ui";
+import { BotsFree, useWarnBots, wakeServer } from "../settings/InstaboxParts";
+import { boxOf, homeNote, takesBots } from "../settings/instabox-words.ts";
+import { openBotPlaces } from "./places-nav";
 import { BotFace } from "./Face";
 import { hop } from "./face-greet";
 import { useSheetGrow } from "./leaving";
@@ -66,7 +69,12 @@ export function NewBot({ edit, onClose, onMade }: { edit?: Bot; onClose: () => v
   const links = useEngine((s) => s.serverLinks);
   // Where new bots live by default (Settings › Computers and devices), while that server can be reached; else here, and it is said.
   const wanted = useEngine((s) => (s.place || edit ? undefined : s.servers.find((x) => x.id === s.settings.newBotsOn)));
-  const [home, setHome] = useState(() => (wanted && getState().serverLinks[wanted.id]?.state === "connected" ? wanted.id : herePlace));
+  // One made at Instabox sleeps when nothing runs, and is woken for a new bot: its line being down doesn't rule it out.
+  const instabox = useEngine((s) => s.instabox);
+  const boxAt = (id: string) => boxOf(instabox, id);
+  const canGo = (id: string) => (boxAt(id) ? takesBots(boxAt(id)!) : links[id]?.state === "connected");
+  const [home, setHome] = useState(() => (wanted && canGo(wanted.id) ? wanted.id : herePlace));
+  const warn = useWarnBots(!edit && home !== herePlace ? home : undefined);
   const away = home !== herePlace;
   const there = servers.find((s) => s.id === home)?.name ?? "this Mac";
   const [tools, setTools] = useState<ServerTool[]>();
@@ -145,7 +153,7 @@ export function NewBot({ edit, onClose, onMade }: { edit?: Bot; onClose: () => v
   const go = () => {
     if (!can) return;
     setBusy(true);
-    const call = edit ? rpc("bots.update", { id: edit.id, name: name.trim(), face }) : rpcAt(home, "bots.create", { name: name.trim(), face, agent: `@${model}`, ...(job.trim() ? { job: job.trim() } : {}), limit, hello: true, ...(role ? { role: role.id } : {}) });
+    const call = edit ? rpc("bots.update", { id: edit.id, name: name.trim(), face }) : (away ? wakeServer(home) : Promise.resolve()).then(() => rpcAt(home, "bots.create", { name: name.trim(), face, agent: `@${model}`, ...(job.trim() ? { job: job.trim() } : {}), limit, hello: true, ...(role ? { role: role.id } : {}) }));
     void call.then(
       // Made on another computer it isn't among this one's bots: that computer's are read again, and its chat opens from there.
       (b) => (onClose(), away && !edit ? (home && readServerBots(home), goPlace(home, { kind: "bot", id: b.id })) : onMade(b.id)),
@@ -180,7 +188,7 @@ export function NewBot({ edit, onClose, onMade }: { edit?: Bot; onClose: () => v
       title={edit ? `Change ${edit.name}` : "New bot"}
       width={400}
       className="lc-newbot"
-      primary={{ label: edit ? "Save" : name.trim() && !taken ? `Make ${botNameOf(name)}` : "Make bot", onClick: go, disabled: !can }}
+      primary={{ label: edit ? "Save" : warn ? "Try it anyway" : name.trim() && !taken ? `Make ${botNameOf(name)}` : "Make bot", onClick: go, disabled: !can }}
     >
       <div ref={box} className="lc-nb">
         <div ref={big} className="lc-nb-big">
@@ -287,7 +295,7 @@ export function NewBot({ edit, onClose, onMade }: { edit?: Bot; onClose: () => v
             <button type="button" className="lc-nb-adv l-focus" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>
               <I.chevR size={12} className="lc-nb-chev" />
               <span>Advanced</span>
-              <span className="lc-nb-advn">{why ? why.words : away ? `it lives on ${there}` : wanted && links[wanted.id]?.state !== "connected" ? `it lives on ${os.here}: ${wanted.name} can't be reached` : role && job === role.job ? "its job is filled in from the role" : servers.length ? "its job, limits and computer" : "its job and what it may do"}</span>
+              <span className="lc-nb-advn">{why ? why.words : away ? `it lives on ${there}` : wanted && !canGo(wanted.id) ? `it lives on ${os.here}: ${wanted.name} can't be reached` : role && job === role.job ? "its job is filled in from the role" : servers.length ? "its job, limits and computer" : "its job and what it may do"}</span>
             </button>
             <Unfold open={advanced}>
               <div className="lc-nb-more">
@@ -320,9 +328,9 @@ export function NewBot({ edit, onClose, onMade }: { edit?: Bot; onClose: () => v
                       </p>
                     )}
                     <div className="lc-nb-lims" role="radiogroup" aria-labelledby="lc-nb-home">
-                      {[{ id: "", name: herePlace ? "This Mac" : os.Here, note: `Awake while the ${os.machine} is open` }, ...servers.map((s) => ({ id: s.id, name: s.name, note: links[s.id]?.state === "connected" || s.id === herePlace ? "Always awake" : "Can't be reached now" }))].map((p) => (
+                      {[{ id: "", name: herePlace ? "This Mac" : os.Here, note: `Awake while the ${os.machine} is open` }, ...servers.map((s) => ({ id: s.id, name: s.name, note: boxAt(s.id) ? homeNote(boxAt(s.id)!) : links[s.id]?.state === "connected" || s.id === herePlace ? "Always awake" : "Can't be reached now" }))].map((p) => (
                         <label key={p.id} className="lc-nb-lim">
-                          <input type="radio" className="l-focus" name="lc-nb-home" checked={home === p.id} disabled={Boolean(p.id) && p.id !== herePlace && links[p.id]?.state !== "connected"} onChange={() => setHome(p.id)} />
+                          <input type="radio" className="l-focus" name="lc-nb-home" checked={home === p.id} disabled={Boolean(p.id) && p.id !== herePlace && !canGo(p.id)} onChange={() => setHome(p.id)} />
                           <span className="lc-nb-lw">
                             <span>{p.name}</span>
                             <span className="lc-nb-ln">{p.note}</span>
@@ -334,6 +342,12 @@ export function NewBot({ edit, onClose, onMade }: { edit?: Bot; onClose: () => v
                 )}
               </div>
             </Unfold>
+            {/* Under Advanced and not in it: the default can be such a computer with nothing opened. */}
+            {warn && (
+              <div className="lc-nb-free">
+                <BotsFree onOwn={() => openBotPlaces({ add: true })} />
+              </div>
+            )}
           </>
         )}
       </div>

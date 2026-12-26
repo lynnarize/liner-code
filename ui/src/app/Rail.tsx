@@ -6,8 +6,9 @@
   pop-up over the page. Switched off in Settings › Bots, the Bots icon isn't there. Home and Bots wear a small blue
   dot while something finished there that you haven't opened; pointing at them opens nothing (the owner, 2026-12-23).
   Inbox wears one amber dot while anything needs you, a session or a bot; its name says how many. You are a circle with your
-  initial, and its menu holds a new version of the app, which puts a small dot on the circle until it goes in or you put it away,
-  then Settings, usage, your agent tools and Add-ons; last in it Help, with what's new and the keys, and Quit where the app can be quit.
+  initial, or a tile with the letter of the name you gave in Settings, and its menu holds a new version of the app, which puts a small
+  dot on it until it goes in or you put it away, then Settings, usage, your agent tools and Add-ons; last in it Help, with what's new
+  and the keys, and Quit where the app can be quit.
   Styles: rail.css (class prefix lc-rail-b, lc-rail).
 */
 import { useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
@@ -22,6 +23,7 @@ import { I, N } from "./icons";
 import { plural } from "./model";
 import { shortcutOf } from "./keymap";
 import * as os from "./os";
+import { initialOf } from "./person-name.ts";
 import { helpPage, inboxWords, PLACE_NAME, placeSays, railPlaces, type RailPlace } from "./rail-rules.ts";
 import { ContextMenu, Pop, Row, Sep, SubMenu } from "./ui";
 import { appNotice, updates } from "./Updates";
@@ -162,9 +164,10 @@ export function Rail(p: RailProps) {
   );
 }
 
-/** You: a circle with your initial (the name your computer gives), and the menu of what is yours rather than a session's. */
+/** You: a tile with the letter of your name (Settings › General), or without one a circle with the initial of the name your computer gives, and the menu of what is yours rather than a session's. */
 function You(p: Pick<RailProps, "onSettings" | "onAddons" | "onUsage">) {
-  const name = window.__LINER__?.user?.trim() ?? "";
+  const given = useEngine((s) => s.settings.name);
+  const name = given || (window.__LINER__?.user?.trim() ?? "");
   const update = useEngine((s) => s.updates);
   const on = useEngine((s) => updateModes(s.settings).app) !== "off";
   // A new Liner Code, ready or on its way in: a dot on the circle and a row in its menu, until it goes in or you put it away (until a newer one).
@@ -180,8 +183,8 @@ function You(p: Pick<RailProps, "onSettings" | "onAddons" | "onUsage">) {
         triggerAttrs={{ "data-name": name || "You", "data-hint": "settings" }}
         trigger={
           <>
-            <b className="lc-rail-mark" aria-hidden>
-              {name ? name[0].toUpperCase() : <N.you />}
+            <b className="lc-rail-mark" data-tile={given ? "" : undefined} aria-hidden>
+              {name ? initialOf(name) : <N.you />}
             </b>
             {fresh && <i className="lc-rail-dot" data-k="new" aria-hidden />}
           </>
@@ -249,7 +252,7 @@ function useDemoTaps() {
     if (taps.current.length < 6) return;
     taps.current = [];
     void rpc("settings.save", { showDemo: !showDemo });
-    toast(showDemo ? "The Demo is hidden" : "The Demo is on", { description: showDemo ? "Bring it back in Settings › About, or tap your circle at the foot of the rail six times." : "Demo run is in Who works on this, and the sample project on Home." });
+    toast(showDemo ? "The Demo is hidden" : "The Demo is on", { description: showDemo ? "Bring it back in Settings › About, or tap your button at the foot of the rail six times." : "Demo run is in Who works on this, and the sample project on Home." });
   };
 }
 

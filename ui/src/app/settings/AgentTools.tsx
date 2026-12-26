@@ -6,7 +6,7 @@
 */
 import { Suspense, lazy, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { BuiltinProvider, CheckTier, CustomModel, Endpoint, EndpointProtocol, ProviderInfo, RegistryAgent, Settings as EngineSettings, ToolAccount, ToolCheck, ToolCheckRow, ToolLimits } from "@contracts";
-import { ACCOUNT_HOME, ENDPOINT_TOOL, endpointKey, picturesGuess, toolPicturesKey, VOUCHER } from "@contracts";
+import { ACCOUNT_HOME, ENDPOINT_TOOL, endpointKey, hostedName, hostedNames, picturesGuess, toolPicturesKey, VOUCHER } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "../bridge";
 import { rpc, useEngine } from "../engine";
@@ -508,13 +508,15 @@ function EndpointModels({ e, all, p }: { e: Endpoint; all: Endpoint[]; p?: Provi
   // Back to the guess for every model you set: each switch sets a model, so a way back to the guesses sits under them.
   const guessAgain = () => save({ endpoints: all.map((x) => (x === e ? { ...e, pictures: undefined } : x)) });
   const q = query.trim().toLowerCase();
-  const found = q ? e.models.filter((m) => m.toLowerCase().includes(q)) : e.models;
+  // A hosted model by the name people know it by, its long id in the tooltip; any other by its id.
+  const names = new Map(hostedNames(e.models).map((name, i) => [e.models[i], name]));
+  const found = q ? e.models.filter((m) => `${names.get(m)} ${m}`.toLowerCase().includes(q)) : e.models;
   const shown = q ? found : found.slice(0, FIRST);
   const rest = q ? [] : found.slice(FIRST);
   const line = (m: string) => {
     const mine = e.pictures?.[m];
     const guess = picturesGuess(e.protocol, m);
-    return <ModelLine key={m} mark={`${pid}:${m}`} label={m} pics={mine ?? guess} which={mine === undefined ? "A guess from its name." : undefined} back={mine === undefined ? undefined : () => set(m, null)} onPics={(on) => set(m, on)} />;
+    return <ModelLine key={m} mark={`${pid}:${m}`} label={names.get(m) ?? m} title={names.get(m) === m ? undefined : m} pics={mine ?? guess} which={mine === undefined ? "A guess from its name." : undefined} back={mine === undefined ? undefined : () => set(m, null)} onPics={(on) => set(m, on)} />;
   };
   const differs = e.models.some((m) => e.pictures?.[m] !== undefined && e.pictures[m] !== picturesGuess(e.protocol, m));
   return (
@@ -525,8 +527,8 @@ function EndpointModels({ e, all, p }: { e: Endpoint; all: Endpoint[]; p?: Provi
       {shown.map(line)}
       <Unfold open={more && rest.length > 0} className="lc-st-unrows">{rest.map(line)}</Unfold>
       <UnfoldRows className="lc-st-unrows">{yours.map((c) => (
-        <ModelLine key={`c:${c.id}`} mark={`${pid}:${c.id}`} label={c.label || c.id} title={c.id} which="You added it.">
-          <SmallButton label={`Remove ${c.label || c.id}`} onClick={() => save({ customModels: custom.filter((x) => x !== c) })}>
+        <ModelLine key={`c:${c.id}`} mark={`${pid}:${c.id}`} label={c.label || hostedName(c.id) || c.id} title={c.id} which="You added it.">
+          <SmallButton label={`Remove ${c.label || hostedName(c.id) || c.id}`} onClick={() => save({ customModels: custom.filter((x) => x !== c) })}>
             Remove
           </SmallButton>
         </ModelLine>
@@ -577,7 +579,7 @@ function Working({ p, id, row, busy, onCheck }: { p?: ProviderInfo; id: string; 
 
 /** Words for how an endpoint is spoken to. */
 const PROTOCOLS: { value: EndpointProtocol; label: string; /** The tool it runs through. */ tool: string; note: string; url: string }[] = [
-  { value: "anthropic", label: "Anthropic Messages", tool: "Claude Code", note: "Runs through Claude Code. DeepSeek, Kimi, GLM and MiniMax have Anthropic-compatible addresses.", url: "https://api.deepseek.com/anthropic" },
+  { value: "anthropic", label: "Anthropic Messages", tool: "Claude Code", note: "Runs through Claude Code. DeepSeek, Kimi, GLM, MiniMax and Fireworks have Anthropic-compatible addresses.", url: "https://api.deepseek.com/anthropic" },
   { value: "responses", label: "OpenAI Responses", tool: "Codex", note: "Runs through Codex. OpenAI, OpenRouter, LM Studio and Ollama speak it.", url: "http://localhost:1234/v1" },
   { value: "chat", label: "OpenAI Chat Completions", tool: "OpenCode", note: "Runs through OpenCode: anything else OpenAI-compatible.", url: "https://api.example.com/v1" },
 ];
@@ -834,6 +836,7 @@ function ModelPage({ onDone }: { onDone: () => void }) {
   const [key, setKey] = useState("");
   const [models, setModels] = useState("");
   const [found, setFound] = useState<string[] | null>(null);
+  const [query, setQuery] = useState("");
   const [busy, setBusy] = useState<"find" | "add" | null>(null);
   const id = `api-${slug(label)}`;
   const clash = taken.some((e) => e.id === id);
@@ -844,6 +847,7 @@ function ModelPage({ onDone }: { onDone: () => void }) {
     try {
       const ids = await rpc("endpoint.models", { url: url.trim(), protocol, key: key.trim() || undefined });
       setFound(ids);
+      setQuery("");
       if (!ids.length) toast("It listed no models", { description: "Type the ones you use." });
     } catch (e) {
       fail(e);
@@ -851,6 +855,10 @@ function ModelPage({ onDone }: { onDone: () => void }) {
       setBusy(null);
     }
   };
+  // What it lists, by the names people know: a service of many has a field to find one with, and nothing it lists is left out.
+  const names = hostedNames(found ?? []);
+  const q = query.trim().toLowerCase();
+  const listing = (found ?? []).map((m, i) => ({ id: m, name: names[i] })).filter((m) => `${m.name} ${m.id}`.toLowerCase().includes(q));
   const pick = (m: string) => setModels((list.includes(m) ? list.filter((x) => x !== m) : [...list, m]).join("\n"));
   const add = async () => {
     if (!slug(label) || clash || !url.trim() || !list.length) return;
@@ -922,13 +930,15 @@ function ModelPage({ onDone }: { onDone: () => void }) {
           <textarea className="lc-input lc-mono" rows={2} value={models} onChange={(e) => setModels(e.target.value)} placeholder="Its model ids, as its docs give them" spellCheck={false} />
         </label>
         <Unfold open={Boolean(found?.length)} className="lc-st-form-w">
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }} role="group" aria-label="Models it lists">
-            {found?.slice(0, 40).map((m) => (
+          {(found?.length ?? 0) >= FINDS_FROM && <FindField value={query} onChange={setQuery} placeholder={`Find among ${found!.length} models`} label="Find a model" />}
+          <div className="lc-at-found" role="group" aria-label="Models it lists">
+            {listing.map((m) => (
               // Picked is the pressed plate, not ink: ink is the form's one action, Add endpoint.
-              <button key={m} type="button" className="lc-btn lc-st-pick" data-kind="plain" data-size="sm" aria-pressed={list.includes(m)} onClick={() => pick(m)}>
-                {m}
+              <button key={m.id} type="button" className="lc-btn lc-st-pick" data-kind="plain" data-size="sm" aria-pressed={list.includes(m.id)} title={m.name === m.id ? undefined : m.id} onClick={() => pick(m.id)}>
+                {m.name}
               </button>
             ))}
+            {found && !listing.length && <span className="lc-quiet">No model by that name</span>}
           </div>
         </Unfold>
       </div>

@@ -206,7 +206,7 @@ test("The answer can only name a model a bot can run on, and one that is ready h
     const bot = await sonnetBot(e);
     await work(e, bot, "chart", true);
     const taskId = taskOf(e, "chart").id;
-    await assert.rejects(async () => e.call("bots.answerModel", { taskId, pick: { agent: "@hermes:glm" } }), /Claude Code, Codex, OpenCode or an API endpoint/);
+    await assert.rejects(async () => e.call("bots.answerModel", { taskId, pick: { agent: "@hermes:glm" } }), /Claude Code, Codex, OpenCode, Antigravity CLI or an API endpoint/);
     await assert.rejects(async () => e.call("bots.answerModel", { taskId, pick: { agent: "@codex:gpt-5.5" } }), /isn't ready/);
     assert.ok(taskOf(e, "chart").ask, "and it still waits");
   } finally {

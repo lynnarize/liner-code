@@ -4,7 +4,7 @@
 
   "Stronger" is only what the tool itself says: Codex lists its models strongest first (codex.ts, catalog), Claude Code says what
   each costs and lists the one it recommends first, before the one it keeps for the hardest work, so there the dearer is the
-  stronger. Both list a model's effort levels lowest first. OpenCode lists the models of many makers in no such order, and an API
+  stronger. Both list a model's effort levels lowest first. OpenCode lists the models of many makers in no such order, Antigravity CLI says none of its list, and an API
   endpoint's are the ones you typed, so of theirs only one model's own effort levels compare: a price says what a model costs there,
   not what it can do. Two models of different tools, an older one Liner Code adds after the tool's own list, or one its tool doesn't
   list, can't be compared either, and whoever asks is told so (undefined): the engine then asks you, as it would for a stronger one.
@@ -117,14 +117,14 @@ export function pickWords(p: BotPick, providers: Providers, level: (label: strin
 /** The name of the tool a model runs on, as the person knows it: their own name for an endpoint or an account of theirs, where the list of tools has it. */
 export function toolWord(p: Pick<BotPick, "agent">, providers: Providers = []): string {
   const { provider } = refOf(p);
-  const base = { claude: "Claude Code", codex: "Codex", opencode: "OpenCode" }[familyOf(provider) as string];
+  const base = { claude: "Claude Code", codex: "Codex", opencode: "OpenCode", antigravity: "Antigravity CLI" }[familyOf(provider) as string];
   return (provider.includes(".") ? providers.find((x) => x.id === provider)?.label : undefined) ?? (isEndpoint(provider) ? undefined : base) ?? provider.replace(/^\w+\.(?:api-)?/, "");
 }
 /** Whether the tool's own list says which model is stronger (strongerThan), so a page may say whose order it goes by. */
 export const hasOrder = (p: Pick<BotPick, "agent">) => inOrder(refOf(p as BotPick).provider);
 
 /**
-  What a bot's model draws on, in words, for what is said when it runs out: "Claude plan", "ChatGPT plan", "Go plan". Undefined
+  What a bot's model draws on, in words, for what is said when it runs out: "Claude plan", "ChatGPT plan", "Google plan", "Go plan". Undefined
   where there is none to speak of: an API endpoint of yours, or a model OpenCode runs on a key, is billed by use, and what it can
   hit is its service's limit. `plan`: what the tool's own reading calls it, which an endpoint for a plan has too ("Go").
 */
@@ -132,7 +132,7 @@ export function planWord(agent: string, plan?: string): string | undefined {
   const { provider, model } = splitModel(agent.replace(/^@/, ""));
   if (isEndpoint(provider)) return plan ? `${plan} plan` : undefined;
   const tool = familyOf(provider);
-  return tool === "codex" ? "ChatGPT plan" : tool === "claude" ? "Claude plan" : isGoModel({ id: model }) ? "Go plan" : undefined;
+  return tool === "codex" ? "ChatGPT plan" : tool === "claude" ? "Claude plan" : tool === "antigravity" ? "Google plan" : isGoModel({ id: model }) ? "Go plan" : undefined;
 }
 /** What is said of a bot whose model can't answer for now: it is out of plan, or, with no plan to speak of, at its service's limit. */
 export const outWords = (agent?: string) => (!agent || planWord(agent) ? "out of plan" : "at its model's limit");

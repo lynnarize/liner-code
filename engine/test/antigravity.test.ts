@@ -757,6 +757,26 @@ test("antigravity: Read only's refusal ends agy's turn, so the timeline says so,
   assert.match(last, /^\(Last turn Liner Code refused your request to change src\/a\.ts: this session is Read only\./);
 });
 
+test("antigravity: a read or a tool Read only refuses is named as what it is, a read by its file, and the model isn't told it tried to change something", async () => {
+  const options = [{ optionId: "yes", kind: "allow_once" }, { optionId: "no", kind: "reject_once" }];
+  for (const [toolCall, said, told] of [
+    [{ toolCallId: "r1", kind: "read", title: "File /etc/hosts", locations: [{ path: "/etc/hosts" }], rawInput: { Path: "/etc/hosts" } }, "read /etc/hosts", "Go on without it, or ask the person for what you need from it."],
+    [{ toolCallId: "w1", kind: "other", title: "Run run_workflow", rawInput: {} }, "use run_workflow", "Don't try to change anything; say what you would change instead."],
+  ] as const) {
+    const fake = fakeAgy();
+    const env = envOf(fake, { FAKE_ASK: JSON.stringify({ method: "session/request_permission", params: { sessionId: "agy-1", options, toolCall } }) });
+    const s = antigravity.open(opts(env, { access: "read" }));
+    const r = recorder();
+    await s.turn("go", r.sink, new AbortController().signal);
+    env.FAKE_ASK = "";
+    await s.turn("well?", recorder().sink, new AbortController().signal);
+    s.close();
+    assert.ok(r.notices.includes(`This session only reads, so agy wasn't let ${said}, and that ended its turn.`), r.notices.join(" | "));
+    const last = String((fake.read().filter((m) => m.method === "session/prompt").at(-1)!.params!.prompt as { text: string }[])[0].text);
+    assert.ok(last.startsWith(`(Last turn Liner Code refused your request to ${said}: this session is Read only. ${told}`), last);
+  }
+});
+
 test("antigravity: resume before load where agy offers it; a loaded session's history isn't played onto the timeline", async () => {
   for (const resume of [true, false]) {
     const fake = fakeAgy();

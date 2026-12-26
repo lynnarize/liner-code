@@ -17,7 +17,7 @@ const coded: Computer = { ...base, id: "c2", name: "Grok Bot box", facts: { ...f
 
 test("A computer's page says how it is reached and the Liner Code it runs: over SSH by its target, or paired with a code and by which way in.", () => {
   const page = ui("settings/Computers.tsx");
-  assert.match(page, /\{target \? <FactRow title="Reached over SSH" [^\n]*<Mono>ssh \{target\}<\/Mono>\} \/> : <FactRow title="Paired with a code" note=\{reachSaid\(outside, reach\)\} \/>\}/);
+  assert.match(page, /target \? <FactRow title="Reached over SSH" [^\n]*<Mono>ssh \{target\}<\/Mono>\} \/> : <FactRow title="Paired with a code" note=\{reachSaid\(outside, reach\)\} \/>\}/);
   assert.match(page, /const version = c \? c\.facts\?\.version : server\?\.version;/);
   assert.match(page, /version && <FactRow title="Liner Code" note="What it runs\." fact=\{version\} \/>/, "no version before it is heard from");
 });
@@ -114,8 +114,9 @@ test("Home sends only the project and the words to an environment, and refuses o
   // `here` is this Mac, or in a server's window the server (bots step 5).
   assert.match(home, /const here = onServer \?\? os\.Here;/);
   assert.match(home, /const refused = homeRefusal\([^\n]*\);\s*setSay\(refused\);/);
-  assert.match(home, /<Row title="Add a computer" icon=\{<I\.plus size=\{16\} \/>\} onPick=\{\(\) => \(close\(\), addEnvironment\(\)\)\} \/>/);
-  assert.match(ui("settings/Computers.tsx"), /if \(!asked\) return;\s*sessionStorage\.removeItem\(ADD_ENV_KEY\);\s*setAdding\(\{ way: "ssh", \.\.\.\(asked === "1" \? \{\} : \{ target: asked, use: "sessions" as const \}\) \}\);/, "Settings opens with the dialog up when Home asked for it, on a computer that only has bots yet when it named one");
+  assert.match(home, /<Row title="Add a computer" icon=\{<I\.plus size=\{16\} \/>\} onPick=\{\(\) => \(close\(\), addComputer\(\)\)\} \/>/);
+  assert.match(home, /const addComputer = \(\) => window\.dispatchEvent\(new CustomEvent\("lc:open-settings", \{ detail: "add-computer" \}\)\);/, "no pop-up is asked for: the ways to add one are all in view");
+  assert.match(ui("settings/Computers.tsx"), /if \(!asked\) return;\s*sessionStorage\.removeItem\(ADD_ENV_KEY\);\s*setAdding\(\{ way: "ssh", target: asked, use: "sessions" \}\);/, "Settings opens with the dialog up only for a computer Home named, one that has only bots yet");
   // New sessions start on the computer Settings names, and one that is gone reads as this Mac.
   assert.match(home, /useState<string \| null>\(usual \?\? null\);/);
 });

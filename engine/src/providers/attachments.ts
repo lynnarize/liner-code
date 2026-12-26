@@ -11,6 +11,8 @@ const IMAGE: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg
 /** An image the models read, by its name: its media type, or nothing for any other file. */
 export const imageType = (path: string): string | undefined => IMAGE[extname(path).toLowerCase()];
 export const isPdf = (path: string) => extname(path).toLowerCase() === ".pdf";
+/** What you called a file you attached: it is saved as "<time>-name.pdf", a second one of the message as "<time>-1-name.pdf" (api.ts). */
+export const attachedName = (path: string) => basename(path).replace(/^[0-9a-z]{8,9}(?:-\d{1,2})?-/, "");
 
 /** What an image's bytes say it is, or nothing for anything else (an empty file, a page saved as .png). */
 export function imageKind(b: Buffer): string | undefined {

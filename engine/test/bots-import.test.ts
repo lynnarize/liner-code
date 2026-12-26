@@ -114,7 +114,7 @@ test("Nothing of a bot file is made by reading it; Import makes what was picked,
     assert.equal(e.store.bots.length, n);
     assert.deepEqual([r.bots[0].name, r.bots[0].was, r.bots[0].keys, r.bots[0].job], ["Pilot 2", "Pilot", ["MARKET_API_KEY"], "Needs MARKET_API_KEY."]);
     // A model it can't run on makes nothing, and the review still stands for another try.
-    await assert.rejects(e.call("bots.importMake", { id: r.id, picks: [0], agent: "@demo:x" }), /model of Claude Code, Codex, OpenCode or an API endpoint/);
+    await assert.rejects(e.call("bots.importMake", { id: r.id, picks: [0], agent: "@demo:x" }), /model of Claude Code, Codex, OpenCode, Antigravity CLI or an API endpoint/);
     assert.equal(e.store.bots.length, n);
     const made = await e.call<ImportedBot[]>("bots.importMake", { id: r.id, picks: [0], agent, zone: "Asia/Jakarta" });
     assert.deepEqual(made.map((x) => x.name), ["Pilot 2"]);

@@ -182,7 +182,7 @@ test("A move shows its four steps as the Mac saves them, with the step that stuc
   assert.match(card, /title=\{take\.title\} description=\{take\.description\}/);
   assert.match(card, /onConfirm=\{\(\) => \(setAsking\(false\), act\("servers\.takeBack"\)\)\}/);
   assert.match(ui("bots/BotChat.tsx"), /\{loaded && <MoveCard bot=\{bot\} \/>\}/);
-  assert.match(pop, /primary=\{\{ label: "Move", onClick: start, disabled: busy \|\| !plan\?\.can \}\}/);
+  assert.match(pop, /primary=\{\{ label: warn \? "Try it anyway" : "Move", onClick: start, disabled: busy \|\| !plan\?\.can \}\}/);
 });
 
 test("Land on a server pushes, a pushed piece says where it went with Land here on the Mac's engine, and a session left behind says where it is", () => {

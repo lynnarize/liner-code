@@ -1,7 +1,7 @@
 /*
   A model with its effort as one small chip that opens the app's picker: what a bot thinks with, what its sessions run on, and
   the model a piece of work waits to be told. Only models of a tool a bot can run on (contracts runsBots): Claude Code's, Codex's,
-  OpenCode's and your API endpoints'.
+  OpenCode's, Antigravity CLI's and your API endpoints'.
 */
 import type { ReactNode } from "react";
 import type { BotPick, ProviderInfo } from "@contracts";

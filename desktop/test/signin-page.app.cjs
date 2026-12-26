@@ -85,6 +85,8 @@ const engine = (req, res) => {
       setTimeout(() => res.setHeader("content-type", "application/json").end(JSON.stringify(typeof a === "string" ? { ok: false, error: a } : { ok: true, result: a })), 60);
     });
   }
+  // Nor is a bare ask for a page with no browser's name: a Liner Code open beside the tests asks every port on this Mac for one (surfaces.ts servesPage).
+  if (req.method === "GET" && req.url === "/" && !/Mozilla/.test(req.headers["user-agent"] ?? "")) return res.writeHead(404).end();
   // The shell's own word to the engine, whenever this computer is locked or goes on battery, is no page's: a page's says which browser it is.
   if (req.url !== "/rpc" || /Mozilla/.test(req.headers["user-agent"] ?? "")) mine.push({ method: req.method, url: req.url, headers: req.headers });
   if (req.url.startsWith("/apps/signed-in")) return res.writeHead(req.url.includes("made-up") ? 400 : 200, { "content-type": "text/html" }).end("<h1>You're signed in</h1>");

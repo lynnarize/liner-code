@@ -22,7 +22,7 @@
 */
 import { createHash, randomBytes } from "node:crypto";
 import type { Bot, Item, LoginAsk, Project, Risk, SecretAsk, Settings, Thread, UserShown, VaultAskFirst, VaultEntry, VaultKeyRow, VaultUse, VaultView } from "../../contracts/src/index.ts";
-import { HIDE_MIN, isRemote, takesSecrets, VAULT_ALL_MAX, VAULT_ENTRIES_MAX, VAULT_NOTE_MAX, takesNamed, VAULT_VALUE_MAX, vaultNameProblem } from "../../contracts/src/index.ts";
+import { HIDE_MIN, INSTABOX_KEY, isRemote, takesSecrets, VAULT_ALL_MAX, VAULT_ENTRIES_MAX, VAULT_NOTE_MAX, takesNamed, VAULT_VALUE_MAX, vaultNameProblem } from "../../contracts/src/index.ts";
 import { webhookOk } from "./mcp-webhook.ts";
 import { LINEAR_HOST } from "./worklists.ts";
 import { Box, type HandedKey, NotKept } from "./vault-box.ts";
@@ -38,6 +38,7 @@ type KeptToken = { botId: string; value: string };
 type Once = { name: string; value: string; until: number };
 
 const APPS_LABEL = "[Composio account]";
+const BOXES_LABEL = "[Instabox sign-in]";
 
 const USES_KEPT = 6;
 /** Uses are saved a moment after a turn starts, together. */
@@ -91,6 +92,8 @@ export class Vault {
   private tokensElsewhere: KeptToken[] = [];
   /** What opens the person's Composio account, whole as account.ts keeps it, and every secret part of it; on a server only the parts, to hide. */
   private apps: { kept?: unknown; secrets: string[] } = { secrets: [] };
+  /** The person's sign-in at Instabox (instabox/oauth.ts), kept as the one above is. */
+  private boxes: { kept?: unknown; secrets: string[] } = { secrets: [] };
   /** Values that were removed or replaced while this engine runs: a process may still print one. */
   private past: Known[] = [];
   private keys: Map<string, string> = new Map();
@@ -114,10 +117,11 @@ export class Vault {
     this.box = new Box(store.home, o.handed, o.off, o.keep);
     this.keyUses = new KeyUses({ home: store.home, keys: () => this.keys, settings: () => store.settings, noted: () => store.emit({ type: "vault" }) });
     this.logins = new Logins({ store, host: () => this.host, never: (t) => this.never(t), off: () => this.box.keeper === "off" || Boolean(this.box.locked), change: (work) => this.change(work), usedSoon: () => this.saveSoon(), hide: (s) => this.hide(s), canHide: (v) => this.canHide(v) });
-    const had = this.box.read() as { entries?: Kept[]; logins?: KeptLogin[]; tokens?: KeptToken[]; apps?: { kept?: unknown; secrets?: unknown } } | undefined;
+    const had = this.box.read() as { entries?: Kept[]; logins?: KeptLogin[]; tokens?: KeptToken[]; apps?: { kept?: unknown; secrets?: unknown }; boxes?: { kept?: unknown; secrets?: unknown } } | undefined;
     this.logins.load(had?.logins);
     this.tokens = (Array.isArray(had?.tokens) ? had.tokens : []).filter((t) => t && typeof t.botId === "string" && typeof t.value === "string");
     if (had?.apps?.kept) this.apps = { kept: had.apps.kept, secrets: (Array.isArray(had.apps.secrets) ? had.apps.secrets : []).filter((x): x is string => typeof x === "string") };
+    if (had?.boxes?.kept) this.boxes = { kept: had.boxes.kept, secrets: (Array.isArray(had.boxes.secrets) ? had.boxes.secrets : []).filter((x): x is string => typeof x === "string") };
     // One whose name isn't allowed any more stays: no session gets it (usable), but it is hidden as before, and its value isn't lost.
     this.kept = (Array.isArray(had?.entries) ? had.entries : []).filter((e) => e && typeof e.value === "string" && typeof e.name === "string");
     store.hider = this.hider;
@@ -160,6 +164,7 @@ export class Vault {
       ...this.logins.known(),
       ...[...this.tokens, ...this.tokensElsewhere].map((t) => ({ name: `[${this.tokenLabel(t.botId)}]`, value: t.value })),
       ...this.apps.secrets.map((value) => ({ name: APPS_LABEL, value })),
+      ...this.boxes.secrets.map((value) => ({ name: BOXES_LABEL, value })),
       ...[...this.once.values()].flat().map((o) => ({ name: o.name, value: o.value })),
       ...this.past,
       ...[...this.keys].filter(([, v]) => v.length >= KEY_HIDE_MIN).map(([k, v]) => ({ name: `[${this.labelOf(k)}]`, value: v })),
@@ -198,6 +203,7 @@ export class Vault {
     const [kind, id] = k.split(".");
     if (kind === "endpoint") return `${this.store.settings.endpoints?.find((e) => e.id === id)?.label ?? "Endpoint"} key`.replace(/[\]\n]/g, "");
     if (kind === "addon") return `${this.addonOf(id)?.name ?? id} key`.replace(/[\]\n]/g, "");
+    if (k === INSTABOX_KEY) return "Instabox key";
     if (k === "scm.linear") return "Linear key";
     if (k === "scm.bitbucket") return "Bitbucket app password";
     if (k === "mcp.webhook") return "Ping an app's secret";
@@ -210,7 +216,8 @@ export class Vault {
   private keyRows(): VaultKeyRow[] {
     const tokens = this.tokens.map((t): VaultKeyRow => ({ id: `telegram.${t.botId}`, label: this.tokenLabel(t.botId), kind: "service", what: "Answers customers on Telegram · goes only to api.telegram.org", place: "bots" }));
     const apps: VaultKeyRow[] = this.apps.kept ? [{ id: "composio", label: "Composio account", kind: "service", what: "Your bots' apps · goes only to composio.dev", place: "bots" }] : [];
-    return [...tokens, ...apps, ...[...this.keys.keys()].flatMap((k): VaultKeyRow[] => {
+    const boxes: VaultKeyRow[] = this.boxes.kept ? [{ id: INSTABOX_KEY, label: "Instabox account", kind: "service", what: "Your computers there · goes only to api.instabox.sh", place: "computers" }] : [];
+    return [...tokens, ...apps, ...boxes, ...[...this.keys.keys()].flatMap((k): VaultKeyRow[] => {
       const [kind, id] = k.split(".");
       const row = (r: Omit<VaultKeyRow, "id" | "label">) => [{ id: k, label: this.labelOf(k), ...r, ...(this.keyUses.of(k) ? { used: this.keyUses.of(k) } : {}) }];
       if (k === "anthropic") return row({ kind: "api", what: this.store.settings.claudeBilling === "key" ? "Claude Code" : "Claude Code, when you bill an API key", place: "tools" });
@@ -220,6 +227,7 @@ export class Vault {
         const a = this.addonOf(id);
         return a ? row({ kind: "service", what: `MCP server${a.host ? ` · for ${a.host}` : ""}`, place: "addons" }) : [];
       }
+      if (k === INSTABOX_KEY) return row({ kind: "service", what: "Your computers there · goes only to api.instabox.sh", place: "computers" });
       if (k === "scm.linear") return row({ kind: "service", what: `Issues · goes only to ${LINEAR_HOST}`, place: "source" });
       // Bitbucket's isn't sent anywhere yet, so no address is named.
       if (kind === "scm") return row({ kind: "service", what: "Pull requests and issues", place: "source" });
@@ -277,7 +285,7 @@ export class Vault {
   private save() {
     clearTimeout(this.saver);
     this.saver = undefined;
-    this.box.write({ entries: this.kept, logins: this.logins.kept, ...(this.tokens.length ? { tokens: this.tokens } : {}), ...(this.apps.kept ? { apps: this.apps } : {}) });
+    this.box.write({ entries: this.kept, logins: this.logins.kept, ...(this.tokens.length ? { tokens: this.tokens } : {}), ...(this.apps.kept ? { apps: this.apps } : {}), ...(this.boxes.kept ? { boxes: this.boxes } : {}) });
   }
   /** A change of the person's: saved first, and taken back whole when it can't be, so what the page says is what is on disk. */
   private change(work: () => void) {
@@ -468,6 +476,33 @@ export class Vault {
   private appsOver(was: string[], now: string[]) {
     const mine = (p: Known) => p.name === APPS_LABEL;
     this.past = [...this.past.filter((p) => !mine(p)), ...[...this.past.filter(mine), ...was.filter((s) => !now.includes(s)).map((value) => ({ name: APPS_LABEL, value }))].slice(-4)];
+  }
+
+  /* -------------------------------------------------------------- the person's sign-in at Instabox (instabox/oauth.ts) */
+
+  noBoxes(): string | undefined {
+    if (this.box.locked) return "Vault can't be opened, so there is nowhere safe for the sign-in. Look in Settings › Vault first.";
+    return this.box.keeper === "off" ? `Vault can't keep the sign-in on this computer. ${this.box.why ?? ""}`.trim() : undefined;
+  }
+  boxesKept(): unknown {
+    return this.boxes.kept;
+  }
+  /** Renewed every hour, as the one above. The pair it took the place of opens nothing, and stays hidden as long as this engine runs. */
+  keepBoxes(kept: unknown, secrets: string[]) {
+    this.canSave();
+    for (const s of secrets) this.canHide(s);
+    const was = this.boxes;
+    this.boxes = kept ? { kept, secrets } : { secrets: [] };
+    try {
+      if (kept || was.kept) this.save();
+    } catch (e) {
+      this.boxes = was;
+      throw e;
+    }
+    const mine = (p: Known) => p.name === BOXES_LABEL;
+    this.past = [...this.past.filter((p) => !mine(p)), ...[...this.past.filter(mine), ...was.secrets.filter((s) => !secrets.includes(s)).map((value) => ({ name: BOXES_LABEL, value }))].slice(-4)];
+    this.refresh();
+    if (Boolean(was.kept) !== Boolean(kept)) this.store.emit({ type: "vault" });
   }
 
   /* -------------------------------------------------------------- what a session gets */

@@ -19,7 +19,7 @@ export type WakeTool = { id: string; label: string; state: "ready" | "signin"; /
 export type MissingTool = { id: string; label: string; install?: string; /** What it needs first, where there is nothing to press for it (Windows without Node). */ why?: string };
 
 /**
-  The tools a bot can run on (Claude Code, Codex and OpenCode, your other accounts of them, and your API endpoints): those that are
+  The tools a bot can run on (Claude Code, Codex, OpenCode and Antigravity CLI, your other accounts of them, and your API endpoints): those that are
   here, ready or waiting for a sign-in, and the agent tools that aren't. Each wakes on the model your own sessions start with when
   it is that tool's, else on the tool's own default. A tool still being looked for is in neither list, nor is one whose copy here
   can't run a bot (runsBots) or an endpoint whose agent tool isn't here: that tool is the one to add.
@@ -34,7 +34,7 @@ export function wakeTools(providers: readonly ProviderInfo[], keys: readonly str
       const first = p.models.find((m) => m.isDefault) ?? p.models.find((m) => !m.legacy) ?? p.models[0];
       return { id: p.id, label: p.label, state: needsSignIn(p, keys) ? "signin" : "ready", login: p.login, model: start ?? (first ? `${p.id}:${first.id}` : undefined), ...(p.endpoint ? { note: p.endpoint } : {}) };
     });
-  const missing = mine.filter((p) => !p.available && !p.account && !isEndpoint(p.id)).map((p): MissingTool => ({ id: p.id, label: p.label, install: p.install, ...(p.install ? {} : { why: p.detail }) }));
+  const missing = mine.filter((p) => !p.available && p.supports?.bots !== false && !p.account && !isEndpoint(p.id)).map((p): MissingTool => ({ id: p.id, label: p.label, install: p.install, ...(p.install ? {} : { why: p.detail }) }));
   return { here, missing };
 }
 /** The tool picked as the page opens: the one your own sessions start on, else the first that is ready. */

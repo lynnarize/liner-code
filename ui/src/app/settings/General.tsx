@@ -1,9 +1,11 @@
 /*
-  Settings › General: the language and the first page, what a new session starts with, when it tells you, what it may spend, writing to an
+  Settings › General: the language, your name and the first page, what a new session starts with, when it tells you, what it may spend, writing to an
   agent, when finished sessions fold away, and the few shortcuts worth knowing with the way to all of them.
 */
+import { useRef } from "react";
 import { LANGUAGES, languageOf, ROUTINES_ON, startOf, type Access, type Language } from "@contracts";
 import { feedback } from "@liner/lib/feedback";
+import { serverName } from "../bots/server-words";
 import { useEngine } from "../engine";
 import { setEnterMode, useEnterMode, type EnterMode } from "../enter-mode.ts";
 import { chooseLanguage } from "../language";
@@ -16,7 +18,7 @@ import { useSetting } from "./defaults";
 import { FewKeys, Keyboard } from "./Keyboard";
 import { ChoiceRow, Row, Section, SettingChoice, SettingSwitch, SwitchRow } from "./parts";
 import { KEYBOARD_PAGE } from "./places";
-import { fail } from "./shared";
+import { fail, save } from "./shared";
 
 export function General({ open, onOpen, sound }: { open: string | null; onOpen: (id: string | null) => void; onSetup: () => void; sound: boolean }) {
   const enter = useEnterMode();
@@ -32,6 +34,7 @@ export function General({ open, onOpen, sound }: { open: string | null; onOpen: 
       <Section title="Basics" anchor="basics">
         {/* First, and each language in its own words: whoever can't read the one it is on finds it here. Every window loads again in the one picked (language.ts). */}
         <ChoiceRow title="Language" note="For the app and your bots." words="bahasa indonesia english inggris translate" value={languageOf(language)} options={LANGUAGES.map((l) => ({ value: l.id, label: l.name }))} onPick={(v) => void chooseLanguage(v as Language, { at: "settings" }).catch(fail)} />
+        <NameRow />
         <SettingChoice title="Liner opens in" note="The first page you see." words="open launch start design front end" keys="openIn" read={(s) => s.openIn ?? "code"} options={[{ value: "code", label: "Code" }, { value: "design", label: "Design" }, { value: "security", label: "Security" }]} />
       </Section>
       <Section title="New sessions" anchor="sessions">
@@ -71,6 +74,26 @@ export function General({ open, onOpen, sound }: { open: string | null; onOpen: 
       </Section>
       <FewKeys onAll={() => onOpen(KEYBOARD_PAGE)} />
     </>
+  );
+}
+
+/** What you are called: kept as you leave the field or press Enter, dropped by Escape, and none once it is emptied. The foot of Settings' list goes to it (Settings.tsx). */
+function NameRow() {
+  const name = useEngine((x) => x.settings.name ?? "");
+  // A server's page has that server's settings, and a name stays on the computer it was typed on.
+  const away = useEngine((x) => serverName(x) !== undefined);
+  const dropped = useRef(false);
+  const keep = (el: HTMLInputElement) => {
+    const said = el.value.trim();
+    if (dropped.current || said === name) el.value = name;
+    else save({ name: said });
+    dropped.current = false;
+  };
+  if (away) return null;
+  return (
+    <Row title="Your name" note={`Stays on ${os.here}.`} words="user name profile called account who i am workspace">
+      <input className="lc-input lc-st-name" data-your-name key={name} defaultValue={name} maxLength={60} placeholder="Add your name" aria-label="Your name" autoComplete="off" spellCheck={false} onBlur={(e) => keep(e.currentTarget)} onKeyDown={(e) => (e.key === "Enter" && !e.nativeEvent.isComposing ? e.currentTarget.blur() : e.key === "Escape" ? (e.preventDefault(), (dropped.current = true), e.currentTarget.blur()) : undefined)} />
+    </Row>
   );
 }
 

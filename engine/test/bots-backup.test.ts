@@ -390,7 +390,7 @@ test("Switch back now holds until the reset, the default in Settings is every bo
     assert.equal(r.chat().agent, OPUS);
     r.say(plan("claude", 96, WEDNESDAY + 3 * HOUR), plan("codex", 10));
     assert.equal(r.now().onBackup, undefined);
-    await assert.rejects(backup(r, "@hermes:kimi-k3"), /A backup is a model of Claude Code, Codex, OpenCode or an API endpoint/);
+    await assert.rejects(backup(r, "@hermes:kimi-k3"), /A backup is a model of Claude Code, Codex, OpenCode, Antigravity CLI or an API endpoint/);
     await assert.rejects(r.e.call("settings.save", { botBackup: "@demo:x" }), /A backup is a model/);
   } finally {
     r.done();

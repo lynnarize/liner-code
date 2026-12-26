@@ -19,7 +19,7 @@ import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { freemem } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { ComputerConfig, ComputerFacts } from "../../../contracts/src/computers.ts";
-import { ACCESS, ACCESS_NAMES, CodedError, ENDPOINT_TOOL, rpcErrorCode, type Access, type Endpoint, type Item, type ProblemKind, type Question, type Thread } from "../../../contracts/src/index.ts";
+import { ACCESS, ACCESS_NAMES, bareService, CodedError, ENDPOINT_TOOL, rpcErrorCode, type Access, type Endpoint, type Item, type ProblemKind, type Question, type Thread } from "../../../contracts/src/index.ts";
 import { problemOf } from "../problems.ts";
 import { took, WRAP_TEXT } from "./watch.ts";
 import { createApi } from "../api.ts";
@@ -274,7 +274,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       const r = relay.set(e.id, e.url, real);
       redactor.add(r.token);
       runtime.keys.set(endpointKey(e.id), r.token);
-      return { ...e, url: r.url };
+      // The relay's address says nothing of whose service it is, and what that service can't take goes by it.
+      return { ...e, url: r.url, ...(bareService(e) ? { bare: true } : {}) };
     });
     relay.keepOnly([...out.map((e) => e.id), ...(config?.opencodeGo && goKey ? [GO_PATH] : [])]);
     for (const k of [...runtime.keys.keys()]) if (k.startsWith("endpoint.") && !out.some((e) => endpointKey(e.id) === k)) runtime.keys.delete(k);

@@ -2,15 +2,16 @@
   Forget it anyway: a server that can't be reached, let go of for good (Where bots live, BotPlaces.tsx). What still runs there isn't
   known, so it says so, and for each bot of this Mac's that went there, or was on its way, the person picks what becomes of the copy
   here: it wakes, or it is deleted. The engine does nothing until each one has its pick (engine/src/servers.ts forgetAnyway).
+  The same is asked for a computer that was deleted at Instabox (`box`, from its page and its card): there nothing runs any more.
 */
 import { useState } from "react";
-import type { BotServer } from "@contracts";
+import type { BotServer, InstaboxBox } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpcMac, useEngine } from "../engine";
 import { Choice } from "../settings/LinerMcp";
 import { Dialog } from "../system";
 import { BotFace } from "./Face";
-import { forgetAnywayWords, moveGoes } from "./server-words";
+import { forgetAnywayWords, forgetGoneWords, moveGoes } from "./server-words";
 import { liveBots } from "./words";
 import "./server-page.css";
 
@@ -20,7 +21,7 @@ const PICKS: { value: Pick; label: string }[] = [
   { value: "delete", label: "Delete it here" },
 ];
 
-export function ForgetServer({ server, onClose }: { server: BotServer; onClose: () => void }) {
+export function ForgetServer({ server, box, onClose }: { server: BotServer; box?: InstaboxBox; onClose: () => void }) {
   const bots = useEngine((s) => s.bots);
   const moves = useEngine((s) => s.moves);
   const mine = liveBots(bots).filter((b) => b.lives?.on === server.id).map((b) => ({ id: b.id, name: b.name, face: b.face }));
@@ -33,13 +34,14 @@ export function ForgetServer({ server, onClose }: { server: BotServer; onClose: 
   const pickOf = (id: string): Pick => picks[id] ?? "here";
   const forget = () => {
     setBusy(true);
-    void rpcMac("servers.forget", { id: server.id, anyway: true, bots: Object.fromEntries(all.map((b) => [b.id, pickOf(b.id)])) }).then(
+    const kept = Object.fromEntries(all.map((b) => [b.id, pickOf(b.id)]));
+    void (box ? rpcMac("instabox.forget", { id: box.id, bots: kept }) : rpcMac("servers.forget", { id: server.id, anyway: true, bots: kept })).then(
       () => (onClose(), void toast(`${server.name} forgotten`)),
       (e: unknown) => (setBusy(false), void toast.error(e instanceof Error ? e.message : String(e))),
     );
   };
   return (
-    <Dialog onClose={onClose} title={`Forget ${server.name} anyway?`} description={forgetAnywayWords(server.name, all.length, made)} width={460} cancel="Keep it" primary={{ label: "Forget it anyway", onClick: forget, danger: true, disabled: busy }}>
+    <Dialog onClose={onClose} title={box ? `Forget ${box.name}?` : `Forget ${server.name} anyway?`} description={box ? forgetGoneWords(box.name, all.length, made) : forgetAnywayWords(server.name, all.length, made)} width={460} cancel="Keep it" primary={{ label: box ? "Forget it" : "Forget it anyway", onClick: forget, danger: true, disabled: busy }}>
       {all.length > 0 && (
         <ul className="lc-fgt">
           {all.length > 1 && (

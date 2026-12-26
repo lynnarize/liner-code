@@ -109,10 +109,11 @@ const THERE: Record<ServerTool["id"], { login: string; install: string }> = {
   whole, so nothing in it is read by the shell here. Windows runs it inside a line of its own quotes (desktop main.ts runInTerminal),
   where the far part's come out unpaired: so it has none of what cmd acts on (& | < > ^ %), and the sign-in after an install is an `if`. A target holds no quote or space (ssh-env.ts okTarget).
 */
-export function serverLine(target: string, tool: ServerTool["id"], what: "sign-in" | "install", windows: boolean): string {
+export function serverLine(target: string, tool: ServerTool["id"], what: "sign-in" | "install", windows: boolean, /** The start of the line up to the computer's name, as the engine gives it, for one the person's own ssh doesn't know (instabox.terminal). */ ssh?: string): string {
   const t = THERE[tool];
   const far = `export PATH=$HOME/.local/bin:$HOME/.liner-server/node/bin:$HOME/.npm-global/bin:/usr/local/bin:$PATH; ${what === "install" ? `if ${t.install}; then ${t.login}; fi` : t.login}`;
   const q = windows ? '"' : "'";
+  if (ssh) return `${ssh} ${q}${far}${q}`;
   return `ssh -t ${/^[A-Za-z0-9._@:-]+$/.test(target) ? target : `${q}${target}${q}`} ${q}${far}${q}`;
 }
 /** How many bots a server's memory holds at work, in its own count; or that it doesn't say. */
@@ -284,6 +285,12 @@ export function forgetAnywayWords(server: string, bots: number, made: readonly s
   const runs = `${server} can't be reached, so nothing there is stopped: if it still runs, ${made.length ? `${joinNames(made)} and any other bot on it go` : "its bots go"} on there.`;
   const back = bots ? ` ${bots === 1 ? "The copy here is" : "The copies here are"} from before ${bots === 1 ? "it" : "they"} moved. Pick what becomes of ${bots === 1 ? "it" : "each"}.` : "";
   return `${runs}${back} Add ${server} again later, and it is told to hold its copies of the bots that live here by then.`;
+}
+/** Forget, for an Instabox computer that was deleted there: nothing runs on it any more, so only what is here is to be settled. */
+export function forgetGoneWords(name: string, bots: number, made: readonly string[]): string {
+  const lost = made.length ? ` ${joinNames(made)} had no copy here and went with it.` : "";
+  const back = bots ? ` ${bots === 1 ? "The copy here is" : "The copies here are"} from before ${bots === 1 ? "it" : "they"} moved. Pick what becomes of ${bots === 1 ? "it" : "each"}.` : "";
+  return `${name} was deleted at Instabox, so nothing runs there any more.${lost}${back}`;
 }
 /** Why a server can't be forgotten yet, as the engine would say it (servers.ts forget): bots live there and it can be asked to give them back. */
 export const forgetFirst = (server: string, bots: readonly string[]) => `${joinNames(bots)} ${bots.length === 1 ? "lives" : "live"} on ${server}. Move ${bots.length === 1 ? "it" : "them"} to this Mac or delete ${bots.length === 1 ? "it" : "them"} there first.`;

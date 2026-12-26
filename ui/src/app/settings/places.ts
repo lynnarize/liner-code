@@ -54,7 +54,7 @@ export const PLACES: Place[] = [
     group: "",
     words: "",
     parts: [
-      { at: "basics", label: "Basics", words: "language bahasa indonesia english inggris translate translation opens open launch design security canvas front end" },
+      { at: "basics", label: "Basics", words: "your name user name profile language bahasa indonesia english inggris translate translation opens open launch design security canvas front end" },
       { at: "sessions", label: "New sessions", words: "start starts starting work style lead coder team model worktree checkout where they work permissions" },
       { at: "notifications", label: "Notifications", words: "notifications notify alert dock badge sound sounds feedback taskbar tray menu bar notification area tell me when a session needs me" },
       { at: "limits", label: "Limits", words: "budget spend spending limit usage carry on reset go on opencode go key sign-in limits hermes" },
@@ -188,7 +188,7 @@ export const PLACES: Place[] = [
         words: "environments environment computers computer other computer headless bot bot's computer grok bot server remote pair pairing code awake asleep sleeps mirror sessions elsewhere endpoints keys keep keys answer asks forget machine cloud your server vps linux where bots live new sessions run on new bots live on default where new start usual sessions from apps liner mcp ask me each time map where sessions run standby offline in use ssh",
         finds: [{ label: "Your computers", words: "environments environment map lines where sessions run server cloud vps sleep move computers headless standby offline" }],
       },
-      { at: "add", label: "Add a computer", words: "add a computer add environment ssh over ssh ssh config host user@host server servers devbox tunnel node pair pairing code cloud vps linux", finds: [{ label: "Your own server", words: "add a computer add environment ssh over ssh ssh config host user@host server servers devbox tunnel node vps linux" }] },
+      { at: "add", label: "Add a computer", words: "instabox add a computer add environment ssh over ssh ssh config host user@host server servers devbox tunnel node pair pairing code cloud vps linux", finds: [{ label: "Instabox", words: "instabox add a computer cloud computer in the cloud api key sign in connect make" }, { label: "Your own server", words: "add a computer add environment ssh over ssh ssh config host user@host server servers devbox tunnel node vps linux" }] },
     ],
   },
   {
@@ -279,6 +279,8 @@ export const MOVED: Record<string, { page: SettingsPage; at?: string }> = {
   // The model picker's + (Add a tool): Agent tools, at its Add more group.
   "add-tool": { page: "tools", at: "add" },
   computer: { page: "computers" },
+  // Home's Add a computer: at the ways there are to add one, for the person to pick among.
+  "add-computer": { page: "computers", at: "add" },
   headless: { page: "computers" },
   // Environments became Computers and devices: a link by any of its names lands there.
   environments: { page: "computers" },

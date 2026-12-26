@@ -65,7 +65,8 @@ html .lc-wel[data-over] {
   top: 12px;
   right: 12px;
   z-index: 3;
-  width: 152px;
+  /* "Bahasa Indonesia" whole. */
+  width: 172px;
 }
 
 /* ---------- A step ---------- */
@@ -324,37 +325,53 @@ html[data-theme="dark"] .lc-wel-tile {
   line-height: 17px;
   color: var(--l-ink-3);
 }
+/* A block, whatever it is drawn as: on an inline span none of this holds, and a long line ran on under what stands at the row's end. */
 .lc-wel-cut {
+  display: block;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* A row: a 24px tile, a name over one grey line, what you can do at its end; a hairline under it. */
+/* A row: a 28px tile, a name over one grey line, what you can do at its end; a hairline over it from where the words begin. The tile, the
+   words and the end are three columns the whole panel keeps: the tools, the ones not here, and the row under them. */
 .lc-wel-row {
-  display: flex;
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
-  min-height: 46px;
+  column-gap: 12px;
+  min-height: 52px;
   box-sizing: border-box;
-  padding: 4px 14px;
-  box-shadow: inset 0 -0.5px 0 var(--lc-hair);
+  padding: 7px 14px;
+}
+.lc-wel-row + .lc-wel-row::before,
+.lc-wel-gone:not(:first-child) > .lc-wel-row:first-child::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 54px;
+  height: 1px;
+  box-shadow: inset 0 0.5px 0 var(--lc-hair);
 }
 .lc-wel-ic {
   display: grid;
   flex: none;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   border-radius: var(--lc-r-row);
   background: var(--l-wash-2);
-  color: var(--l-ink-2);
+  color: var(--l-ink);
+}
+/* A tool's logo in its maker's colour, as in the model picker. */
+.lc-wel :is(.lc-wel-ic, .lc-wel-sd) > .lc-mark[data-brand] {
+  fill: var(--lc-tint, currentColor);
 }
 .lc-wel-rt {
   display: grid;
-  flex: 1;
-  gap: 1px;
   min-width: 0;
 }
 .lc-wel-title {
@@ -364,18 +381,14 @@ html[data-theme="dark"] .lc-wel-tile {
   min-width: 0;
   font-size: var(--lc-t-ui);
   font-weight: 500;
-  line-height: 19px;
+  line-height: 20px;
   color: var(--l-ink);
-}
-.lc-wel-row[data-off] .lc-wel-title,
-.lc-wel-gone .lc-wel-title {
-  color: var(--l-ink-2);
 }
 .lc-wel-end {
   display: flex;
-  flex: none;
   align-items: center;
-  gap: 6px;
+  justify-content: flex-end;
+  min-width: 76px;
 }
 .lc-wel-ok {
   display: inline-flex;
@@ -383,25 +396,30 @@ html[data-theme="dark"] .lc-wel-tile {
   align-items: center;
   gap: 5px;
   font-size: 12px;
-  color: var(--l-ok);
+  font-weight: 500;
+  color: var(--l-ok-text);
 }
-/* The tools this computer doesn't have, two to a line. */
-.lc-wel-gone {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 28px;
-  padding: 4px 14px;
-  box-shadow: inset 0 -0.5px 0 var(--lc-hair);
+/* Every button at a row's end is as wide as the next one, so they make one column. */
+.lc-wel-end > .lc-wel-tb {
+  justify-content: center;
+  min-width: 76px;
 }
-.lc-wel-gone > div {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  height: 38px;
+/* The tools this computer doesn't have: lower and in the second ink, so what is ready is read first. */
+.lc-wel-gone > .lc-wel-row {
+  min-height: 40px;
+  padding-block: 5px;
 }
-.lc-wel-gone .lc-wel-title {
-  flex: 1;
+.lc-wel-gone .lc-wel-ic {
+  background: none;
+}
+.lc-wel-gone .lc-wel-tb {
+  height: 26px;
+  font-size: 12px;
+  color: var(--l-ink-2);
+}
+.lc-wel-row[data-off] .lc-wel-title {
+  font-weight: 400;
+  color: var(--l-ink-2);
 }
 
 /* A row's action (Install, Sign in, Clone, Add a folder): one button per job, a wash 28 high, the field's height. */
@@ -575,61 +593,24 @@ html[data-theme="dark"] .lc-wel-tile {
 }
 
 /* ---------- Agents ---------- */
-/* Who works: what it means in one grey line, then the choice, in a track with the picked one on the panel's own colour. */
-.lc-wel-work {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 48px;
-  padding: 0 14px;
-  box-shadow:
-    inset 0 0.5px 0 var(--lc-hair),
-    inset 0 -0.5px 0 var(--lc-hair);
-}
-.lc-wel-work > b {
-  flex: none;
-  font-weight: 500;
-}
-.lc-wel-work > .lc-wel-line {
-  flex: 1;
-}
-.l-scope .lc-wel-work .l-seg {
-  --sg-h: 24px;
-  --sg-px: 10px;
-  --sg-fs: 12px;
-  --sg-r: 9px;
-  --sg-pad: 2px;
-  flex: none;
-  background: var(--l-wash-2);
-}
-.l-scope .lc-wel-work .l-seg .l-seg__track {
-  gap: 0;
-}
-.l-scope .lc-wel-work .l-seg :is(.l-seg__text, .l-seg__text-on) {
-  font-weight: 500;
-}
-.l-scope .lc-wel-work .l-seg .l-seg__opt {
-  color: var(--l-ink);
-}
-.l-scope .lc-wel-work .l-seg .l-seg__pill {
-  background: var(--lc-card);
-  box-shadow: none;
-}
+/* The row under the tools, on their columns: the key stands under their tiles, its words under their names, and Look again ends where they end. */
 .lc-wel-last {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  min-height: 40px;
+  min-height: 44px;
   padding-right: 6px;
+  box-shadow: inset 0 0.5px 0 var(--lc-hair);
 }
 .lc-wel-last > .lc-wel-more {
   flex: 1;
-  gap: 10px;
+  gap: 12px;
+  height: 44px;
 }
 .lc-wel-last > .lc-wel-more > span {
   display: grid;
   place-items: center;
-  width: 24px;
+  width: 28px;
 }
 /* An API key, typed in place: which maker, the field, Save. */
 .lc-wel-key {
@@ -637,7 +618,7 @@ html[data-theme="dark"] .lc-wel-tile {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 2px 14px 12px;
+  padding: 2px 14px 14px 54px;
 }
 /* Which maker: chips, 28 at the row corner with a 0.5px line; picked is ink, the second wash. */
 .lc-wel-pill {
@@ -825,6 +806,10 @@ html[data-theme="dark"] .lc-wel-tile {
   }
   .lc-wel-step:not([data-big]) > [data-foot] {
     margin-top: 14px;
+  }
+  .lc-wel-row {
+    min-height: 48px;
+    padding-block: 5px;
   }
 }
 

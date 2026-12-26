@@ -196,7 +196,8 @@ export function BotList({ current, onBot, onFirst, firstOn, now }: { current?: s
     if (b.lives) {
       const far = serverBots[b.lives.on]?.find((x) => x.id === ofRow(b.id).id);
       const at = far?.now;
-      const link = links[b.lives.on]?.state;
+      // Down on purpose (an Instabox computer nothing uses now) is no trouble to say.
+      const link = links[b.lives.on]?.resting ? undefined : links[b.lives.on]?.state;
       const line = frozenLine(b.lives, at, link === undefined ? undefined : link === "connected", moveStopped(moving, ofRow(b.id).id));
       return { ...base, text: rowSays(line), asks: Boolean(line.asks), plan: false, unread: Boolean(far?.unread) && !line.asks, state: nowFace(at), there: b.lives.state === "gone" ? b.lives.name : undefined };
     }

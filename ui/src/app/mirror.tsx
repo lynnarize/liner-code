@@ -5,7 +5,7 @@
 */
 import { useEffect, useState } from "react";
 import type { Computer, ProviderInfo, Thread } from "@contracts";
-import { splitModel } from "@contracts";
+import { hostedName, splitModel } from "@contracts";
 import { getState, useEngine } from "./engine";
 import { I, ModelMark, type MarkKind } from "./icons";
 import { accessOf, markOf, modelLabel, sourceMarkOf, toolMarkOf } from "./model";
@@ -71,7 +71,7 @@ export function mirrorModel(t: Pick<Thread, "agent" | "model">, providers: Provi
   const ref = t.agent.startsWith("@") ? t.agent.slice(1) : (t.model ?? "");
   const { provider, model } = splitModel(ref);
   const known = providers.find((p) => p.id === provider)?.models.some((m) => m.id === model);
-  const label = (known ? modelLabel(ref, providers) : model.split("/").pop()) || model || "Its own model";
+  const label = (known ? modelLabel(ref, providers) : (hostedName(model) ?? model.split("/").pop())) || model || "Its own model";
   const maker = ref ? markOf(ref) : "other";
   // markOf falls back on the tool's own mark (OpenCode), which says nothing of the model: the service in the id says more.
   const mark = maker !== "other" && maker !== toolMarkOf(provider) ? maker : sourceMarkOf(model.includes("/") ? model.split("/")[0] : provider);

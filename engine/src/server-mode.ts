@@ -211,9 +211,25 @@ export class ServerMode {
   busy() {
     return this.store.threads.filter((t) => this.runtime.isRunning(t.id)).length;
   }
+  /** Of those, the ones that really run: a turn that waits for the person's answer does nothing until it comes (instabox/boxes.ts lets its computer sleep). */
+  running() {
+    return this.store.threads.filter((t) => t.status !== "waiting" && this.runtime.isRunning(t.id)).length;
+  }
   /** Whether any turn runs now. */
   turning() {
     return this.busy() > 0;
+  }
+
+  /**
+    When a routine here is next due, for a computer that sleeps until something wakes it (instabox/boxes.ts). A check isn't counted: it
+    only looks, as often as every few minutes, and would keep such a computer awake for good. A plan's reset counts once its time is known.
+  */
+  nextWake(): number | undefined {
+    if (this.bots.pause.on) return undefined;
+    const awake = new Set(this.live().filter((b) => !b.paused).map((b) => b.id));
+    const times = this.store.botRoutines.flatMap((r) => (!r.on || r.stopped || !awake.has(r.botId) || r.when.kind === "check" || (r.when.kind === "reset" && !r.armed && !r.waiting) ? [] : [r.waiting?.until ?? r.nextAt ?? Infinity]));
+    const next = Math.min(...times);
+    return Number.isFinite(next) ? next : undefined;
   }
 
   /** server.facts: what this server is, and how it stands, for its card in Where bots live. */
@@ -245,7 +261,9 @@ export class ServerMode {
       tools: [tool("claude", "Claude Code", files.claude), tool("codex", "Codex", files.codex)],
       bots: this.live().length,
       busy: this.busy(),
+      running: this.running(),
       ...(this.restarting ? { restarting: true } : {}),
+      ...(this.nextWake() !== undefined ? { nextWake: this.nextWake() } : {}),
     };
   }
 

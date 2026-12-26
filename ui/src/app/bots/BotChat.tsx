@@ -18,7 +18,7 @@ import type { Bot, Item, Thread } from "@contracts";
 import { neverSpoke } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { useStickToBottom } from "@liner/pro/agents/agents";
-import { EngineAway, loadItems, rpc, useEngine, useItems } from "../engine";
+import { EngineAway, herePlace, loadItems, rpc, useEngine, useItems } from "../engine";
 import { askSpot } from "../message-spot.ts";
 import { useSpot } from "../use-spot";
 import { Composer } from "../Composer";
@@ -58,6 +58,8 @@ import { Thinking } from "./Thinking";
 import { TwiceCard } from "./TwiceCard";
 import { ServerChip } from "./ServerChip";
 import { serverName } from "./server-words";
+import { useBox } from "../settings/InstaboxParts";
+import { rests, sleeps } from "../settings/instabox-words.ts";
 import { QuickAsks } from "./settings/QuickAsks";
 import { SkillOffer } from "./settings/SkillOffer";
 import { hideQuiet, wakeLabels } from "./wake-words";
@@ -115,6 +117,8 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
   const project = useEngine((s) => s.projects.find((p) => p.id === chat.projectId));
   // In a server's page its name stands beside the bot's (ServerPage.tsx).
   const onServer = useEngine((s) => serverName(s));
+  // The Instabox computer this page's server is: it sleeps when nothing runs, and what is written here wakes it.
+  const box = useBox(herePlace || undefined);
   const tasks = useEngine((s) => s.botTasks);
   const threads = useEngine((s) => s.threads);
   const all = useItems(chat.id);
@@ -310,7 +314,7 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
             <button ref={pill} type="button" className="lc-bc-pill l-focus" aria-expanded={pageOpen && !talk} aria-controls="lc-botpage" title={pageOpen && !talk ? `Hide ${bot.name}'s profile` : `Show ${bot.name}'s profile`} onClick={() => beside("name")}>
               <BotFace face={bot.face} who={bot.id} state={state} size={20} />
               <span className="lc-bc-pn">{bot.name}</span>
-              {onServer && !bot.lives && <ServerChip name={onServer} />}
+              {onServer && !bot.lives && <ServerChip name={onServer} instabox={Boolean(box)} />}
             </button>
             <span className="lc-bc-side" data-end="" data-drag>
               <button type="button" className="lc-ib l-focus" aria-label={`More about ${bot.name}`} title="More" aria-haspopup="menu" aria-expanded={menu !== null} data-open={menu ? "" : undefined} onClick={(e) => { const under = e.currentTarget.getBoundingClientRect(); setMenu(menu ? null : { x: under.left, y: under.bottom, under }); }}>
@@ -365,6 +369,12 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
                 {loaded && !bot.lives && <PauseLine />}
                 {loaded && !bot.lives && <TwiceCard bot={bot} />}
                 {loaded && <MoveCard bot={bot} />}
+                {loaded && !bot.lives && box && sleeps(box) && (
+                  <p className="lc-bk-line" role="status">
+                    <I.snooze size={14} />
+                    {(rests(box) && box.why) || `${box.name} is asleep. It wakes when you write.`}
+                  </p>
+                )}
                 {loaded && !bot.lives && <TroubleCard key={`trouble:${bot.id}`} bot={bot} />}
               </div>
             </div>

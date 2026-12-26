@@ -70,6 +70,31 @@ export function sshArgs(target: string, remote: string[], before: string[] = [])
   return [...before, "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "RequestTTY=no", "--", target, ...remote];
 }
 
+/**
+  Computers reached another way than through the person's own SSH config (instabox/boxes.ts): each has a target of its own that no ssh
+  is given, and this says what ssh gets in its place. One of them may be asleep, and nothing here may wake it: `args` and `carry` fail
+  with why, in words, and a line that ended is not tried again by itself; whoever owns it opens it when there is something to do.
+*/
+export type SshRoute = {
+  owns(target: string): boolean;
+  /** What the person calls it, for every sentence here. */
+  nameOf(target: string): string;
+  /** ssh's arguments up to and including the destination. */
+  args(target: string): Promise<string[]>;
+  /** The line to it: a socket here that reaches one there ("to"), or a socket there that reaches a port here ("from"). */
+  carry(target: string, o: { way: "to"; here: string; far: string } | { way: "from"; here: number; far: string }): Promise<ChildProcess>;
+  /** A line to it ended, or couldn't be made. */
+  down(target: string): void;
+  /** Why it has no line now though nothing is wrong, in words. */
+  resting(target: string): string | undefined;
+};
+/** Why an ssh call to one of those failed. The person has no key, fingerprint or line in a terminal to put right there. */
+export function routeProblem(name: string, r: { code: number; stderr: string; missing?: boolean; timedOut?: boolean; why?: string }): SshProblem {
+  if (r.why) return { kind: "unreachable", message: r.why };
+  const p = problemOf(name, r);
+  return p.kind === "host-key" || p.kind === "key" ? { kind: "unreachable", message: `${name} didn't let Liner Code in over SSH. Try again in a moment.` } : { kind: p.kind, message: p.message };
+}
+
 /** A value in single quotes for sh: nothing in it is read by the shell. */
 export const shq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 /** A target as a line for the person to paste in a terminal: quoted when it has anything a shell reads ([ ] in zsh). */
@@ -388,7 +413,7 @@ export function pairScript(o: { code?: string; ownNode: boolean }) {
 
 /* ---------------------------------------------------------------- the class */
 
-type Exec = { code: number; stdout: string; stderr: string; missing?: boolean; timedOut?: boolean };
+type Exec = { code: number; stdout: string; stderr: string; missing?: boolean; timedOut?: boolean; /** ssh wasn't started: why, in words. */ why?: string };
 
 /** What the reach step learned, kept for the steps after it and for a run carried on with fetchNode. */
 type Probe = Record<string, string>;
@@ -440,6 +465,8 @@ export type SshEnvOptions = {
   forgetHoldMs?: number;
   /** Where Node is fetched from, and the SHA-256 to check, for a test's own server; nodejs.org and NODE_SHA256 otherwise. */
   nodeDist?: { url: string; sha256: Record<string, string> };
+  /** Computers reached another way than through the person's SSH config. */
+  route?: SshRoute;
 };
 
 /**
@@ -501,8 +528,19 @@ class Link {
       this.error = "Liner Code's door for environments isn't open.";
       return this.again();
     }
-    let err = "";
     const began = this.envs.now();
+    const route = this.envs.route(this.target);
+    if (route) {
+      const round = this.round;
+      return void route.carry(this.target, { way: "from", here: door, far: this.socket }).then(
+        (child) => (this.stopped || round !== this.round ? void child.kill("SIGTERM") : this.tend(child, began)),
+        (e: unknown) => {
+          if (this.stopped || round !== this.round) return;
+          this.error = e instanceof Error ? e.message : String(e);
+          this.again();
+        },
+      );
+    }
     let child: ChildProcess;
     try {
       // StreamLocalBindUnlink is said for any ssh that reads it; sshd goes by its own, so PREPARE has removed a stale socket.
@@ -513,6 +551,11 @@ class Link {
       this.error = e instanceof Error ? e.message : String(e);
       return this.again();
     }
+    this.tend(child, began);
+  }
+
+  private tend(child: ChildProcess, began: number) {
+    let err = "";
     this.child = child;
     this.startedAt = began;
     this.error = undefined;
@@ -521,7 +564,7 @@ class Link {
     child.on("close", () => {
       if (this.child !== child) return;
       this.child = undefined;
-      this.error = err === "missing" ? "There's no ssh on this Mac's PATH." : /forwarding failed/i.test(err) ? `The tunnel's end on ${this.target} couldn't be made: ${lastLine(err)}` : problemOf(this.target, { code: 255, stderr: err }).message;
+      this.error = err === "missing" ? "There's no ssh on this Mac's PATH." : /forwarding failed/i.test(err) ? `The tunnel's end on ${this.target} couldn't be made: ${lastLine(err)}` : this.envs.why(this.target, { code: 255, stderr: err }).message;
       if (this.stopped) return;
       // One that stayed up a while starts from the first wait again; one that keeps failing waits longer each time.
       if (this.envs.now() - began >= 60_000) this.delay = this.envs.retry.first;
@@ -531,6 +574,8 @@ class Link {
 
   private again() {
     if (this.stopped || !this.keep) return;
+    const route = this.envs.route(this.target);
+    if (route) return route.down(this.target);
     const wait = this.delay;
     this.delay = Math.min(this.delay * 2, this.envs.retry.max);
     this.timer = setTimeout(() => this.start(), wait);
@@ -572,6 +617,17 @@ export class SshEnv {
   }
   private home() {
     return this.env.HOME || "";
+  }
+  /** The other way to a target, where it has one. */
+  route(target: string): SshRoute | undefined {
+    return this.o.route?.owns(target) ? this.o.route : undefined;
+  }
+  /** What a target is called in a sentence. */
+  private called(target: string) {
+    return this.route(target)?.nameOf(target) ?? target;
+  }
+  why(target: string, r: { code: number; stderr: string; missing?: boolean; timedOut?: boolean; why?: string }): SshProblem {
+    return this.route(target) ? routeProblem(this.called(target), r) : problemOf(target, r);
   }
 
   /** The hosts of the person's SSH config. */
@@ -638,7 +694,8 @@ export class SshEnv {
 
   /** Each SSH environment's tunnel kept open from when the engine starts. */
   async start() {
-    const mine = this.o.computers.list().filter((c) => c.ssh);
+    // One reached another way gets its line as it is used (link).
+    const mine = this.o.computers.list().filter((c) => c.ssh && !this.route(c.ssh.target));
     if (!mine.length) return;
     await this.openDoor();
     for (const c of mine) this.keepLink(c.id, c.ssh!);
@@ -650,9 +707,10 @@ export class SshEnv {
   */
   async prepare(target: string, live?: Live): Promise<string | undefined> {
     const r = await this.exec(live, ["sh", "-s"], { input: PREPARE, ms: 30_000, target });
-    if (r.missing || r.code === 255 || r.code < 0) return problemOf(target, r).message;
+    if (r.missing || r.code === 255 || r.code < 0) return this.why(target, r).message;
     const said = saidOf(r.stdout);
-    return folderWhy(target, said.fail) ?? (r.code !== 0 || !said.ready ? folderWhy(target, "folder") : undefined);
+    const name = this.called(target);
+    return folderWhy(name, said.fail) ?? (r.code !== 0 || !said.ready ? folderWhy(name, "folder") : undefined);
   }
 
   private keepLink(id: string, via: SshVia, prepared = false) {
@@ -665,6 +723,34 @@ export class SshEnv {
     return l;
   }
 
+  /** The line to a computer reached another way, opened now that it is used, and let go of once nothing uses it. */
+  async link(id: string) {
+    const via = this.o.computers.list().find((c) => c.id === id)?.ssh;
+    if (!via) return;
+    await this.openDoor();
+    const l = this.links.get(id);
+    if (l && !l.stopped && !l.alive && l.error !== undefined) l.start();
+    else this.keepLink(id, via);
+  }
+  unlink(id: string) {
+    this.links.get(id)?.stop();
+    this.links.delete(id);
+    this.closeDoorIfIdle();
+  }
+  /** Whether the computer has called in through the line that is open now. */
+  heardFrom(id: string) {
+    const l = this.links.get(id);
+    const seen = this.o.computers.list().find((c) => c.id === id)?.seenAt;
+    return Boolean(l && !l.stopped && l.alive && seen !== undefined && seen >= l.startedAt && this.now() - seen < AWAKE_MS);
+  }
+  /** Liner headless started there again on the pairing it has, where the computer started afresh without it. */
+  async revive(id: string) {
+    const via = this.o.computers.list().find((c) => c.id === id)?.ssh;
+    if (!via || !this.links.get(id)?.alive) return;
+    const r = await this.exec(undefined, ["sh", "-s"], { input: ['if [ -x "$HOME/.liner-headless/node/bin/node" ]; then export PATH="$HOME/.liner-headless/node/bin:$PATH"; fi', pairScript({ ownNode: false })].join("\n"), ms: 60_000, target: via.target });
+    if (r.code !== 0) this.log(`${this.called(via.target)}: Liner Code didn't start there again (${r.why ?? (lastLine(r.stderr) || `exit ${r.code}`)}).`);
+  }
+
   /** How each SSH environment's tunnel stands, by computer id. */
   linkStates(): Record<string, SshLink> {
     const out: Record<string, SshLink> = {};
@@ -672,7 +758,9 @@ export class SshEnv {
     for (const c of this.o.computers.list()) {
       if (!c.ssh) continue;
       const l = this.links.get(c.id);
-      if (!l || l.stopped) out[c.id] = { state: "offline", error: "Not connected." };
+      const rests = !l?.alive ? this.route(c.ssh.target)?.resting(c.ssh.target) : undefined;
+      if (rests) out[c.id] = { state: "offline", error: rests, resting: true };
+      else if (!l || l.stopped) out[c.id] = { state: "offline", error: "Not connected." };
       else if (l.alive) {
         // Connected only on evidence: the computer heard from through this ssh, recently. ssh being up says nothing of that.
         const seen = c.seenAt;
@@ -708,7 +796,7 @@ export class SshEnv {
   private async cleanup(target: string, id: string) {
     if (this.quitting) return;
     const r = await this.exec(undefined, ["sh", "-s"], { input: cleanupScript(id), ms: 60_000, target });
-    if (r.code !== 0) this.log(`${target}: what Liner Code started there may still be there (${r.missing ? "no ssh" : lastLine(r.stderr) || `exit ${r.code}`}).`);
+    if (r.code !== 0) this.log(`${this.called(target)}: what Liner Code started there may still be there (${r.missing ? "no ssh" : lastLine(r.stderr) || `exit ${r.code}`}).`);
   }
 
   /** Every tunnel and run stopped, and the door closed: the engine is quitting. */
@@ -803,6 +891,11 @@ export class SshEnv {
   /** One ssh call for a run: its output, its exit, killed when the run is cancelled or after `ms`. */
   private exec(live: Live | undefined, remote: string[], o: { input?: string | Buffer; ms: number; target?: string }): Promise<Exec> {
     const target = o.target ?? live?.run.target ?? "";
+    const route = this.route(target);
+    if (route) return route.args(target).then((args) => (live?.cancelled ? { code: -1, stdout: "", stderr: "", why: "Stopped." } : this.spawned(live, [...args, ...remote], o)), (e: unknown) => ({ code: -1, stdout: "", stderr: "", why: e instanceof Error ? e.message : String(e) }));
+    return this.spawned(live, sshArgs(target, remote), o);
+  }
+  private spawned(live: Live | undefined, args: string[], o: { input?: string | Buffer; ms: number }): Promise<Exec> {
     return new Promise((resolve) => {
       let done = false;
       const finish = (r: Exec) => {
@@ -812,7 +905,7 @@ export class SshEnv {
         if (live) live.kids.delete(child);
         resolve(r);
       };
-      const child = spawn(this.sshBin, sshArgs(target, remote), { env: this.env, stdio: ["pipe", "pipe", "pipe"] });
+      const child = spawn(this.sshBin, args, { env: this.env, stdio: ["pipe", "pipe", "pipe"] });
       live?.kids.add(child);
       const out: Buffer[] = [];
       let outSize = 0;
@@ -838,7 +931,7 @@ export class SshEnv {
   private async script(live: Live, text: string, ms: number, input?: Buffer): Promise<Exec & { said: Record<string, string> }> {
     const r = input ? await this.exec(live, [UPLOAD], { input, ms }) : await this.exec(live, ["sh", "-s"], { input: text, ms });
     if (live.cancelled) throw stop("other", "Stopped.");
-    if (r.missing || r.code === 255 || r.code < 0) throw new Stop(problemOf(live.run.target, r));
+    if (r.missing || r.code === 255 || r.code < 0) throw new Stop(this.why(live.run.target, r));
     return { ...r, said: saidOf(r.stdout) };
   }
 
@@ -859,7 +952,7 @@ export class SshEnv {
     const run = live.run;
     const target = run.target;
     const at = (k: SshStepKey) => SSH_STEPS.indexOf(k) >= SSH_STEPS.indexOf(from);
-    const name = cleanName(target.includes("@") ? target.slice(target.lastIndexOf("@") + 1) : target, "Server").replace(/^\[|\]$/g, "");
+    const name = this.route(target)?.nameOf(target) ?? cleanName(target.includes("@") ? target.slice(target.lastIndexOf("@") + 1) : target, "Server").replace(/^\[|\]$/g, "");
     try {
       await this.openDoor();
       let already: Computer | undefined;
@@ -931,7 +1024,7 @@ export class SshEnv {
       live.tunnel?.stop();
       live.tunnel = undefined;
       this.unmake(live);
-      this.log(`${target}: ${run.problem.message}`);
+      this.log(`${this.called(target)}: ${run.problem.message}`);
     } finally {
       if (!live.cancelled) live.endedAt = this.now();
       this.closeDoorIfIdle();
@@ -941,11 +1034,11 @@ export class SshEnv {
   /** reach: what the server is. Linux and macOS on x64 or arm64 only, as headless runs there. */
   private async reach(live: Live): Promise<string> {
     const r = await this.script(live, PROBE, 30_000);
-    if (r.code !== 0 || !r.said.done) throw stop("other", `The check on ${live.run.target} didn't finish${lastLine(r.stderr) ? `: ${lastLine(r.stderr)}` : "."}`);
+    if (r.code !== 0 || !r.said.done) throw stop("other", `The check on ${this.called(live.run.target)} didn't finish${lastLine(r.stderr) ? `: ${lastLine(r.stderr)}` : "."}`);
     live.probe = r.said;
     const p = r.said;
-    if (!socketOf(p.home)) throw stop("other", `Liner Code can't put its tunnel's end in your home folder on ${live.run.target} (${(p.home || "none").slice(0, 60)}): it needs a plain path shorter than about 80 characters.`);
-    if (!platformOf(p.os, p.arch)) throw stop("platform", `Liner Code headless runs on Linux and macOS, on x64 or arm64. ${live.run.target} is ${[p.os || "an unknown system", p.arch].filter(Boolean).join(" ")}.`);
+    if (!socketOf(p.home)) throw stop("other", `Liner Code can't put its tunnel's end in your home folder on ${this.called(live.run.target)} (${(p.home || "none").slice(0, 60)}): it needs a plain path shorter than about 80 characters.`);
+    if (!platformOf(p.os, p.arch)) throw stop("platform", `Liner Code headless runs on Linux and macOS, on x64 or arm64. ${this.called(live.run.target)} is ${[p.os || "an unknown system", p.arch].filter(Boolean).join(" ")}.`);
     const system = p.name ? `${p.name.split(/\s+/)[0]}${p.release ? ` ${p.release}` : ""}` : p.os;
     const cores = Number(p.cores) > 0 ? `${Number(p.cores)} ${Number(p.cores) === 1 ? "core" : "cores"}` : "";
     const free = Number(p.free) > 0 ? `${(Number(p.free) / 1e9).toFixed(1)} GB free` : "";
@@ -967,17 +1060,17 @@ export class SshEnv {
     const platform = platformOf(p.os, p.arch)!;
     if (!live.fetchNode) {
       const had = p.node ? `Node ${short(p.node)}${p.npm ? "" : " without npm"}` : "no Node";
-      throw stop("node", `${live.run.target} has ${had}. Liner Code headless needs Node ${NODE_MAJOR} or newer, with npm.`);
+      throw stop("node", `${this.called(live.run.target)} has ${had}. Liner Code headless needs Node ${NODE_MAJOR} or newer, with npm.`);
     }
     const dist = this.o.nodeDist;
     const r = await this.script(live, fetchNodeScript(platform, dist ? { dist: dist.url, sha256: dist.sha256[platform] } : {}), 10 * 60_000);
     const fail = r.said.fail;
-    const folder = folderWhy(live.run.target, fail);
+    const folder = folderWhy(this.called(live.run.target), fail);
     if (folder) throw stop("other", folder);
-    if (fail === "fetcher") throw stop("other", `${live.run.target} has neither curl nor wget to fetch Node with. Install Node ${NODE_MAJOR} on the server, then try again.`);
-    if (fail === "download") throw stop("other", `${live.run.target} couldn't download Node from nodejs.org. Install Node ${NODE_MAJOR} on the server, then try again.`);
-    if (fail === "checksum") throw stop("other", `The Node ${live.run.target} downloaded isn't the one Liner Code expects, so it wasn't used.`);
-    if (r.code !== 0 || !newEnough(r.said.node)) throw stop("other", `Node didn't unpack on ${live.run.target}${lastLine(r.stderr) ? `: ${lastLine(r.stderr)}` : "."}`);
+    if (fail === "fetcher") throw stop("other", `${this.called(live.run.target)} has neither curl nor wget to fetch Node with. Install Node ${NODE_MAJOR} on the server, then try again.`);
+    if (fail === "download") throw stop("other", `${this.called(live.run.target)} couldn't download Node from nodejs.org. Install Node ${NODE_MAJOR} on the server, then try again.`);
+    if (fail === "checksum") throw stop("other", `The Node ${this.called(live.run.target)} downloaded isn't the one Liner Code expects, so it wasn't used.`);
+    if (r.code !== 0 || !newEnough(r.said.node)) throw stop("other", `Node didn't unpack on ${this.called(live.run.target)}${lastLine(r.stderr) ? `: ${lastLine(r.stderr)}` : "."}`);
     live.ownNode = true;
     p.ownnode = r.said.node;
     return `${short(r.said.node)} fetched`;
@@ -990,13 +1083,13 @@ export class SshEnv {
     const mb = `${(pack.bytes.length / 1e6).toFixed(1)} MB`;
     if (live.probe!.app === VERSION) return `${VERSION} · already there`;
     const up = await this.script(live, "", 10 * 60_000, pack.bytes);
-    if (up.code !== 0) throw stop("other", `The package didn't reach ${live.run.target}${lastLine(up.stderr) ? `: ${lastLine(up.stderr)}` : "."}`);
+    if (up.code !== 0) throw stop("other", `The package didn't reach ${this.called(live.run.target)}${lastLine(up.stderr) ? `: ${lastLine(up.stderr)}` : "."}`);
     const r = await this.script(live, installScript({ version: VERSION, sha256: pack.sha256, ownNode: Boolean(live.ownNode) }), 10 * 60_000);
-    const folder = folderWhy(live.run.target, r.said.fail);
+    const folder = folderWhy(this.called(live.run.target), r.said.fail);
     if (folder) throw stop("other", folder);
-    if (r.said.fail === "checksum") throw stop("other", `The package that reached ${live.run.target} isn't the one this Mac sent, so it wasn't installed.`);
-    if (r.said.fail === "npm") throw stop("other", `npm didn't install Liner Code headless on ${live.run.target}${lastLine(r.stderr) ? `: ${lastLine(r.stderr)}` : "."}`);
-    if (r.code !== 0 || !r.said.installed) throw stop("other", `Liner Code headless didn't install on ${live.run.target}${lastLine(r.stderr) ? `: ${lastLine(r.stderr)}` : "."}`);
+    if (r.said.fail === "checksum") throw stop("other", `The package that reached ${this.called(live.run.target)} isn't the one this Mac sent, so it wasn't installed.`);
+    if (r.said.fail === "npm") throw stop("other", `npm didn't install Liner Code headless on ${this.called(live.run.target)}${lastLine(r.stderr) ? `: ${lastLine(r.stderr)}` : "."}`);
+    if (r.code !== 0 || !r.said.installed) throw stop("other", `Liner Code headless didn't install on ${this.called(live.run.target)}${lastLine(r.stderr) ? `: ${lastLine(r.stderr)}` : "."}`);
     live.probe!.app = VERSION;
     return `${VERSION} · ${mb} · checksum matches`;
   }
@@ -1016,12 +1109,12 @@ export class SshEnv {
   */
   private async pair(live: Live, link: Link, code?: string): Promise<string> {
     const r = await this.script(live, pairScript({ ...(code ? { code } : {}), ownNode: Boolean(live.ownNode) }), 120_000);
-    if (r.said.fail === "tunnel") throw stop("unreachable", `Liner Code headless on ${live.run.target} couldn't reach this Mac through the SSH tunnel${link.alive || !link.error ? "." : `: ${link.error}`}`);
+    if (r.said.fail === "tunnel") throw stop("unreachable", `Liner Code headless on ${this.called(live.run.target)} couldn't reach this Mac through the SSH tunnel${link.alive || !link.error ? "." : `: ${link.error}`}`);
     const j = jsonOf(r.stdout);
-    if (r.code !== 0 || !j || j.ok !== true) throw stop("other", `Liner Code headless on ${live.run.target} didn't start${typeof j?.error === "string" ? `: ${j.error.slice(0, 200)}` : lastLine(r.stderr) ? `: ${lastLine(r.stderr)}` : "."}`);
+    if (r.code !== 0 || !j || j.ok !== true) throw stop("other", `Liner Code headless on ${this.called(live.run.target)} didn't start${typeof j?.error === "string" ? `: ${j.error.slice(0, 200)}` : lastLine(r.stderr) ? `: ${lastLine(r.stderr)}` : "."}`);
     const paired = (j.paired as { computerId?: unknown } | null | undefined)?.computerId;
     if (!code) return typeof paired === "string" ? paired : "";
-    if (typeof paired !== "string" || !this.o.computers.list().some((c) => c.id === paired)) throw stop("other", `${live.run.target} said it paired, but this Mac has no such computer.`);
+    if (typeof paired !== "string" || !this.o.computers.list().some((c) => c.id === paired)) throw stop("other", `${this.called(live.run.target)} said it paired, but this Mac has no such computer.`);
     return paired;
   }
 
@@ -1032,7 +1125,7 @@ export class SshEnv {
       if (live.cancelled) throw stop("other", "Stopped.");
       const seen = this.o.computers.list().find((c) => c.id === id)?.seenAt;
       if (link.alive && seen !== undefined && seen >= link.startedAt) return;
-      if (this.now() >= until || (!link.alive && link.error)) throw stop("unreachable", `Liner Code headless on ${live.run.target} paired, but hasn't called in through the SSH tunnel${link.error ? `: ${link.error}` : "."}`);
+      if (this.now() >= until || (!link.alive && link.error)) throw stop("unreachable", `Liner Code headless on ${this.called(live.run.target)} paired, but hasn't called in through the SSH tunnel${link.error ? `: ${link.error}` : "."}`);
       await new Promise((r) => setTimeout(r, 200));
     }
   }

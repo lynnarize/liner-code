@@ -9,7 +9,7 @@
 import { constants, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, type Dirent } from "node:fs";
 import { open as openFile, stat, writeFile, mkdir } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { dirname, isAbsolute, join, posix, resolve, sep, win32, type PlatformPath } from "node:path";
+import { dirname, isAbsolute, join, posix, relative, resolve, sep, win32, type PlatformPath } from "node:path";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import type { Access, AgentStep, CommandInfo, EffortInfo, ModelInfo, PlanEntry, ProviderId, ProviderInfo, Question, ToolKind } from "../../../contracts/src/index.ts";
 import { randomBytes } from "node:crypto";
@@ -26,6 +26,10 @@ import { imagePart } from "./attachments.ts";
 import { installOf, notInstalled, type Install } from "./install.ts";
 import { pickedParts } from "./picked.ts";
 import { goKeys, goUsage, hermesGoKey } from "./opencode-go.ts";
+import { AGY_BOT_CHECK, AGY_OWN_CHECK, AGY_BOTS_FROM, AGY_NOT_BARE, agyBotsHere, agyDir, agyNotes, agyReads, agySettings, AGY_OWN_FROM, begunHere, CHANGED, didNothing, inTurn, keptAs, laidStill, layChat, layOwn, layWork, loosened, neverRan, serverFrom, setAside, notHeld, running, turnedDown, unreadRules, type AgyLaid } from "./agy-chat.ts";
+import { asksToRead, commandStartsPrograms, inAny, inputStartsPrograms, realOf, startsPrograms } from "./agy-places.ts";
+import { agyUnfit, lookAtAgy, lookAtOwn, lookAtWork } from "./agy-check.ts";
+import { chatOnly } from "../bot-words.ts";
 import { commandOf as slashOf, openOpenCodeServer, opencodeModels, runsByItself, shellLineIn } from "./opencode-server.ts";
 import { askToTrust, heldFor, HERMES_HELD, OPENCODE_HELD, OPENCODE_STILL, ownFiles, projectWordsFor, type OwnTool } from "./project-files.ts";
 import { inertSlashes, LINER_WAIT_SEC, lookedFor, ResumeFailed, RunnerExited, saysOf, scrub, type OpenOptions, type Provider, type ProviderSession, type ToolUpdate, type TurnSink, type TurnText } from "./types.ts";
@@ -36,6 +40,8 @@ type Json = Record<string, unknown>;
 type Msg = { jsonrpc: "2.0"; id?: number | string; method?: string; params?: Json; result?: Json; error?: { code: number; message: string; data?: unknown } };
 /** How much of a tool's output the app gets, its end; the running output reaches it a few times a second. */
 const OUTPUT_MAX = 20000;
+/** The tools a bot's chat may have, a group chat's too: Liner Code's server offers each chat its own of them (liner-tools.ts toolsFor). */
+const CHAT_TOOLS = [...new Set([...OWN_CHAT_TOOL_NAMES, ...GROUP_TOOL_NAMES])];
 /** A compaction: the agent's own command, which it reads as one only with nothing in front of it. */
 const COMPACT = /^\/compact\s*$/;
 /** A command of the agent's that is its own compaction, however it writes the name. */
@@ -1072,9 +1078,9 @@ export const secretFile = (path: string, platform = process.platform) =>
   Where keys and sign-ins live, by a part of the path: a place of these, or a file in one, is never read unasked. The sign-ins of
   the tools Liner Code drives by their files, not their whole homes, which hold what agy and Hermes read of their own (plans,
   skills); a shell's history, where tokens get typed; a browser's cookies and saved logins; Liner Code's own keys (its /outside
-  door's, the dev build's engine token, the surfaces').
+  door's, the dev build's engine token, the surfaces'), and what agy keeps of bots' chats and work, whole (agy-chat.ts).
 */
-const CREDENTIAL = /(?:^|[\\/])(?:\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.docker|\.password-store|Keychains|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.pgpass|\.my\.cnf|\.terraformrc|id_(?:rsa|ed25519|ecdsa|dsa)[^\\/]*|[^\\/]*\.(?:pem|key|p12|pfx|keychain|keychain-db|kdbx))(?:[\\/]|$)|[\\/]\.config[\\/](?:gh|gcloud|op|hub|git[\\/]credentials|github-copilot)(?:[\\/]|$)|[\\/]\.codex[\\/](?:auth\.json$|shell_snapshots(?:[\\/]|$))|[\\/]\.claude\.json$|[\\/]\.claude[\\/]\.credentials\.json$|[\\/]opencode[\\/]auth\.json$|[\\/]\.hermes[\\/]auth\.json$|[\\/]\.gemini[\\/](?:oauth_creds|google_accounts|mcp-oauth-tokens)\.json$|[\\/]\.grok[\\/]user-settings\.json$|[\\/]\.cursor[\\/]cli-config\.json$|[\\/]\.liner-(?:code|server)[\\/](?:outside\.json|dev-token|surface-keys|mcp-apps\.json|computers\.json|keys\.json|pairing\.json|headless\.json|vault|servers|token|server-keys\.json|telegram-keys\.json|composio-keys\.json|bots[\\/][^\\/]+[\\/](?:telegram|apps\.json))(?:[\\/]|$)|[\\/]\.liner-headless(?:[\\/]|$)|^[\\/]proc[\\/][^\\/]+[\\/](?:task[\\/][^\\/]+[\\/])?(?:environ|cmdline|mem|maps)$|[\\/]\.(?:zsh|bash|sh|python|node_repl|psql|mysql|sqlite|irb|rediscli)_history$|[\\/]\.zhistory$|[\\/]fish_history$|[\\/]\.lesshst$|[\\/]cookies\.sqlite$|[\\/]Library[\\/]Cookies(?:[\\/]|$)|[\\/]Application Support[\\/].*[\\/](?:Cookies|Login Data)$/i;
+const CREDENTIAL = /(?:^|[\\/])(?:\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.docker|\.password-store|Keychains|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.pgpass|\.my\.cnf|\.terraformrc|id_(?:rsa|ed25519|ecdsa|dsa)[^\\/]*|[^\\/]*\.(?:pem|key|p12|pfx|keychain|keychain-db|kdbx))(?:[\\/]|$)|[\\/]\.config[\\/](?:gh|gcloud|op|hub|git[\\/]credentials|github-copilot)(?:[\\/]|$)|[\\/]\.codex[\\/](?:auth\.json$|shell_snapshots(?:[\\/]|$))|[\\/]\.claude\.json$|[\\/]\.claude[\\/]\.credentials\.json$|[\\/]opencode[\\/]auth\.json$|[\\/]\.hermes[\\/]auth\.json$|[\\/]\.gemini[\\/](?:oauth_creds|google_accounts|mcp-oauth-tokens)\.json$|[\\/]\.grok[\\/]user-settings\.json$|[\\/]\.cursor[\\/]cli-config\.json$|[\\/]\.liner-(?:code|server)[\\/](?:outside\.json|dev-token|surface-keys|mcp-apps\.json|computers\.json|keys\.json|pairing\.json|headless\.json|vault|servers|instabox|token|server-keys\.json|telegram-keys\.json|composio-keys\.json|agy|bots[\\/][^\\/]+[\\/](?:telegram|agy|apps\.json))(?:[\\/]|$)|[\\/]\.liner-headless(?:[\\/]|$)|^[\\/]proc[\\/][^\\/]+[\\/](?:task[\\/][^\\/]+[\\/])?(?:environ|cmdline|mem|maps)$|[\\/]\.(?:zsh|bash|sh|python|node_repl|psql|mysql|sqlite|irb|rediscli)_history$|[\\/]\.zhistory$|[\\/]fish_history$|[\\/]\.lesshst$|[\\/]cookies\.sqlite$|[\\/]Library[\\/]Cookies(?:[\\/]|$)|[\\/]Application Support[\\/].*[\\/](?:Cookies|Login Data)$/i;
 /**
   A key or a folder of them by its path alone: ~/.ssh, a .pem, a cloud's sign-in and the like (a .env file is risk.ts namesSecret's),
   Liner Code's own (linerKey), and a process's environment and memory under /proc, where a running engine's keys can be read.
@@ -1099,7 +1105,7 @@ function linerKey(path: string, paths: PlatformPath) {
   if (!home) return false;
   const rel = paths.relative(paths.resolve(home), paths.resolve(path));
   if (!stays(rel, paths)) return false;
-  return headlessHome(home, paths) || /^(?:outside\.json|dev-token|surface-keys|mcp-apps\.json|computers\.json|keys\.json|pairing\.json|headless\.json|vault|servers|token|server-keys\.json|telegram-keys\.json|composio-keys\.json|bots[\\/][^\\/]+[\\/](?:telegram|apps\.json))(?:[\\/]|$)/.test(rel);
+  return headlessHome(home, paths) || /^(?:outside\.json|dev-token|surface-keys|mcp-apps\.json|computers\.json|keys\.json|pairing\.json|headless\.json|vault|servers|instabox|token|server-keys\.json|telegram-keys\.json|composio-keys\.json|agy|bots[\\/][^\\/]+[\\/](?:telegram|agy|apps\.json))(?:[\\/]|$)/.test(rel);
 }
 
 /** A key, a password or a sign-in, as far as its path can tell: a .env file, a key folder or file, or a name that says secret. */
@@ -1701,6 +1707,9 @@ export function formContent(fields: ReturnType<typeof formFields>, answers: Reco
   return content;
 }
 
+/** A bot's chat opened on an agent that may not be the bot's: said in words, nothing sent, and its conversation let go. */
+class Unheld extends Error {}
+
 class AcpSession implements ProviderSession {
   /** Files you allowed this turn, which a write of them needn't ask about again. */
   private granted = new Set<string>();
@@ -1760,6 +1769,10 @@ class AcpSession implements ProviderSession {
   private levels: Partial<Record<Access, string>> | undefined;
   /** The person's checkout this session's worktree belongs to (checkoutOf), once looked for; null when it's none. */
   private checkout: string | null | undefined;
+  /** The conversations agy had notes on as its process started (agyNotes): one of those isn't a subagent's of this one. */
+  private noted = new Set<string>();
+  /** The steps it asked about this turn. */
+  private askedFor = new Set<string>();
   /** It has said this turn that Read only refused a step. */
   private readRefused = false;
   /** Liner Code said no to a step this turn (the level, a card, work past the turn): a cancel after it is the agent taking that no. */
@@ -1823,6 +1836,12 @@ class AcpSession implements ProviderSession {
   private compactCommand = false;
   /** This process has listed its commands (available_commands_update): what it lacks there it lacks. */
   private listedCommands = false;
+  /** The commands it listed, by name, for a bot's chat to know which agent runs (agy-chat.ts notHeld). */
+  private commandNames: string[] | undefined;
+  /** A bot's chat or a session of its work, as it was laid down for the process under way (AcpSpec.botsFrom, agy-chat.ts). */
+  private laid: AgyLaid | undefined;
+  /** What may be its service's no, held until what comes next tells it from the model's own words (AcpSpec.serviceSaid). */
+  private unsure: { said: string; key?: string } | undefined;
   /** What waits for the list to come (canCompact). */
   private onListed = new Set<() => void>();
   /** A mode it didn't switch to: tried again before the next prompt. */
@@ -1882,6 +1901,7 @@ class AcpSession implements ProviderSession {
     this.known = known;
     this.levels = known.levels;
     this.unasked = Boolean(known.unasked);
+    this.toldSession = Boolean(o.resume);
     this.named = Boolean(o.mcpName);
     this.server = o.mcpName ?? (known.tagged ? newServerName() : "liner");
     // Only an agent whose work ends with each turn can say it's settled (settledNow).
@@ -2026,11 +2046,23 @@ class AcpSession implements ProviderSession {
     });
   }
 
+  /**
+    Lets go of a conversation that may have begun with another agent, which it would keep: the next message begins another, with what was
+    said so far where the runtime was told of this one (ResumeFailed).
+  */
+  private forget() {
+    this.lost = this.toldSession ? this.o.resume : undefined;
+    this.o.resume = undefined;
+    this.session = undefined;
+  }
+  /** The runtime was told of this conversation, or gave it: it holds words that another has to hear. */
+  private toldSession: boolean;
+
   /** A session the agent opened anew, which knows nothing yet. */
   private fresh(id: string) {
     this.session = id;
     // Started again after its process ended, it loads this session rather than the one it opened with.
-    this.o.resume = id;
+    this.o.resume = this.o.chat ? keptAs(id) : id;
     this.spent = 0;
     this.counted = { input: 0, output: 0, reads: 0 };
     if (this.pid === "hermes") this.o.onHermesCounted?.({ ...this.counted });
@@ -2054,22 +2086,31 @@ class AcpSession implements ProviderSession {
     // too old for ACP, or an editor's launcher of the same name, never starts.
     const epoch = ++this.epoch;
     this.gating = true;
+    const start = async (path: string) => {
+      // Whether this very program keeps to the access level, looked at before the first session on it (agy-check.ts).
+      if (this.ownHere() || (this.known.bots && this.o.botWork)) await this.known.own?.look?.(path, this.o);
+      this.gating = false;
+      if (epoch !== this.epoch) throw new Error(`${bin} was closed while it started.`);
+      return this.handshake(this.spawnAt(path), path);
+    };
+    // A bot's folder is cleared at each start, so one start there waits for the other (agy-chat.ts inTurn).
+    const laid = this.known.bots && (this.o.chat || this.o.botWork) ? agyDir(this.o) : undefined;
     this.booting = this.known.gate(this.o.env).then(
-      (path) => {
-        this.gating = false;
-        if (epoch !== this.epoch) throw new Error(`${bin} was closed while it started.`);
-        return this.handshake(this.spawnAt(path), path);
-      },
-      (e) => {
-        this.gating = false;
-        throw e;
-      },
-    );
+      (path) => (laid ? inTurn(laid, () => start(path)) : start(path)),
+    ).catch((e) => {
+      this.gating = false;
+      throw e;
+    });
   }
 
   /** Starts the agent's process at `path`, in a process group of its own. */
   private spawnAt(path: string) {
-    const [bin, ...args] = this.cmd;
+    const [bin, ...own] = this.cmd;
+    // A bot's chat only talks (OpenOptions.chat): agy runs on folders of Liner Code's, which leave its own tools and all of the person's out.
+    // A bot's work runs on one as well, so its limit holds whatever the person lets agy do in a terminal.
+    this.laid = !this.known.bots ? undefined : this.o.chat ? layChat(this.o) : this.o.botWork ? layWork(this.o) : this.ownHere() ? layOwn(this.o) : undefined;
+    const args = [...own, ...(this.laid?.args ?? [])];
+    const cwd = this.laid?.cwd ?? this.o.cwd;
     // A name of its own for Liner Code's server in each process (AcpSpec.tagged): handed over in session/new, load or resume
     // (mcpServers), and told to the model at the process's first turn (turn).
     if (this.known.tagged && !this.named) this.server = newServerName();
@@ -2089,12 +2130,17 @@ class AcpSession implements ProviderSession {
     const o = this.o;
     const looks = o.access === "read" && Boolean(o.botWork || o.chat || o.scan || o.ephemeral || o.sidekick || o.swarm);
     const env = { ...this.o.env, ...this.o.secrets, ...stillGit(this.o.env, !looks, this.o.cwd), ...(this.holding.held ? heldEnv(this.ownTool()) : this.opencode && this.o.access !== "full" ? OPENCODE_STILL : {}), [RUN_ENV]: this.mark.value };
+    const held = this.agyHeld();
+    this.noted = new Set(held && existsSync(agyNotes(held)) ? readdirSync(agyNotes(held)) : []);
+    // Known for one of Liner Code's until its process is gone, so what a start right after finds of it isn't somebody else's.
+    const { laid } = this;
+    const ends = laid && (laid.own ? () => rmSync(laid.dir, { recursive: true, force: true }) : running(laid.dir, this.server));
     // Its session's marker too, for the Browser to know a dev server it starts as the session's (surfaces.ts).
     const thread = this.o.env[THREAD_ENV];
     const { stdio, done } = marking(["pipe", "pipe", "pipe"], [this.mark, ...(thread ? [threadMark(thread)] : [])]);
     let child: ChildProcessWithoutNullStreams;
     try {
-      child = spawn(path, args, { cwd: this.o.cwd, env, stdio: stdio as ["pipe", "pipe", "pipe"], detached: true }) as ChildProcessWithoutNullStreams;
+      child = spawn(path, args, { cwd, env, stdio: stdio as ["pipe", "pipe", "pipe"], detached: true }) as ChildProcessWithoutNullStreams;
     } finally {
       done();
     }
@@ -2113,6 +2159,7 @@ class AcpSession implements ProviderSession {
           p.reject(err);
         }
     };
+    if (ends) child.on("close", ends);
     // It didn't start (a project folder that's gone): without a listener this throws, and "close" never comes.
     let unstarted = "";
     child.on("error", (e) => (unstarted ||= existsSync(this.o.cwd) ? e.message : `${this.o.cwd} isn't there any more.`));
@@ -2165,11 +2212,22 @@ class AcpSession implements ProviderSession {
   */
   private sessionMeta() {
     if (!this.system) return {};
+    // A bot's chat is told what it is and its tools by the names they have in this process: agy takes a new prompt with each resume
+    // (seen from AGY_BOTS_FROM on, the first a chat runs on), so an edited job is what it goes by. Its tools go up front, as agy
+    // otherwise keeps them behind a file the chat can't read (below).
+    if (this.o.chat) return { _meta: { antigravity: { systemPrompt: { append: `${this.chatNames(this.o.soul)}\n\nYour tools' names start with mcp_${this.server}_ now. One named otherwise earlier in this conversation is gone.` }, eagerMcpServers: [this.server] } } };
     // Only what holds for the session's whole life: agy keeps the system prompt it started with across a resume, so the level
     // and the connections it has, which change, go in the conversation instead (turn), each time the model would be wrong.
     // No server name in it: agy keeps the system prompt a session first had across a resume, and the name is new in each process.
     const append = [this.known.endsWork ? standingNote(this.cmd[0], this.known.tagged ? "liner_<tag>" : this.server) : "", this.o.soul].filter(Boolean).join("\n\n");
-    return { _meta: { antigravity: { systemPrompt: { append } } } };
+    // From 1.5.26 agy offers a handed server's tools only through call_mcp_tool unless it is asked not to, and a call of one by the
+    // name the model is told here (mcp_<server>_<tool>) is then answered "unknown tool" (seen on 1.6.4). An older one ignores this.
+    return { _meta: { antigravity: { systemPrompt: { append }, ...(this.o.mcp ? { eagerMcpServers: [this.server] } : {}) } } };
+  }
+
+  /** A bot's words with its tools' names as this process has them: the runtime writes the server's as liner_<tag> (linerName). */
+  private chatNames(words: string) {
+    return words.replaceAll("liner_<tag>", this.server);
   }
 
   private handshake(child: ChildProcessWithoutNullStreams, path: string): Promise<void> {
@@ -2178,6 +2236,8 @@ class AcpSession implements ProviderSession {
     // A new process lists its own commands again.
     this.compactCommand = false;
     this.listedCommands = false;
+    this.commandNames = undefined;
+    const cwd = this.laid?.cwd ?? this.o.cwd;
     return (async () => {
       // Each step of the start has a time limit (HANDSHAKE_MS): an agent that is up and never answers would leave the turn on
       // Starting until Stop, and every message after it waiting behind it.
@@ -2188,9 +2248,10 @@ class AcpSession implements ProviderSession {
         // instead of its own edits with their diffs, so Antigravity isn't told so.
         // A command's output while it runs: codex-acp and claude-agent-acp send it only to a client that says this, in _meta
         // as here (TERMINAL_KEYS). Without it codex-acp keeps a command's output to itself until it ends.
+        // A bot's chat reads and writes nothing for it, and asks through bot_ask.
         // Suggested next messages: an agent sends prompt_suggestions_update only to a client that says it shows them (promptSuggestion),
         // and each costs the person's plan a request, so only a session with a message box of yours waiting says so (suggestsHere).
-        clientCapabilities: { fs: { readTextFile: true, writeTextFile: !this.known.noWrites }, terminal: false, elicitation: { form: {} }, ...(suggestsHere(this.o) ? { session: { promptSuggestions: {} } } : {}), _meta: { terminal_output: true } },
+        clientCapabilities: this.o.chat ? { fs: { readTextFile: false, writeTextFile: false }, terminal: false } : { fs: { readTextFile: true, writeTextFile: !this.known.noWrites }, terminal: false, elicitation: { form: {} }, ...(suggestsHere(this.o) ? { session: { promptSuggestions: {} } } : {}), _meta: { terminal_output: true } },
         clientInfo: { name: "liner-code", title: "Liner Code", version: VERSION },
       }, HANDSHAKE_MS);
       const caps = init.agentCapabilities as Json | undefined;
@@ -2208,8 +2269,10 @@ class AcpSession implements ProviderSession {
       const own = ((caps?._meta as Json | undefined)?.antigravity as Json | undefined)?.systemPrompt as Json | undefined;
       this.system = Boolean(this.known.systemPrompt && own?.append);
       let s: Json | null = null;
-      if (this.o.resume && (this.canResume || this.canLoad)) {
-        const params = { sessionId: this.o.resume, cwd: this.o.cwd, mcpServers: this.mcpServers(), ...this.sessionMeta() };
+      // A bot's chat goes on only with a conversation begun with this very agent, which it keeps for good (agy-chat.ts keptAs).
+      const from = this.o.chat && this.o.resume ? begunHere(this.o.resume) : this.o.resume;
+      if (from && (this.canResume || this.canLoad)) {
+        const params = { sessionId: from, cwd, mcpServers: this.mcpServers(), ...this.sessionMeta() };
         // One it refuses starts a new session below; one it never answers ends the start, as it would the new one's too.
         let ended = false;
         const unless = (e: unknown) => {
@@ -2237,11 +2300,11 @@ class AcpSession implements ProviderSession {
         // Hermes answers a resume of a session it no longer has by opening a new one, named only in its _meta, and refuses
         // every prompt to the old id after (acp_adapter/server.py, resume_session): that one is lost, and the new one is the session.
         const named = s && (typeof s.sessionId === "string" ? s.sessionId : (((s._meta as Json | undefined)?.hermes as Json | undefined)?.sessionProvenance as Json | undefined)?.acpSessionId);
-        if (s && typeof named === "string" && named && named !== this.o.resume) {
+        if (s && typeof named === "string" && named && named !== from) {
           this.lost = this.o.resume;
           this.fresh(named);
         } else if (s) {
-          this.session = this.o.resume;
+          this.session = from;
           this.spent = null;
           // Seed Hermes's cumulative session counter from load metadata or the thread's saved counter so the first resumed turn counts only its delta.
           const u = ((s.usage ?? (s._meta as Json | undefined)?.usage) as { inputTokens?: number; outputTokens?: number; cachedReadTokens?: number; totalTokens?: number; thoughtTokens?: number } | undefined);
@@ -2261,9 +2324,11 @@ class AcpSession implements ProviderSession {
         // A session it can't load (or an agent that loads none) starts knowing nothing: the runtime is told,
         // not left to think it resumed.
         if (this.o.resume) this.lost = this.o.resume;
-        s = await this.request("session/new", { cwd: this.o.cwd, mcpServers: this.mcpServers(), ...this.sessionMeta() }, HANDSHAKE_MS);
+        s = await this.request("session/new", { cwd, mcpServers: this.mcpServers(), ...this.sessionMeta() }, HANDSHAKE_MS);
         this.fresh(String(s.sessionId));
       }
+      // What it read as it opened that conversation is what Liner Code laid down, or it may have begun it with other tools.
+      if (this.laid && !laidStill(this.laid)) throw new Unheld(CHANGED);
       // The models it names as bases ("gemini-3.8-flash"), for reading its list of models by them (agyModels).
       const option = ((s.configOptions as Json[] | undefined) ?? []).find((c) => c.category === "model" || c.id === "model");
       if (option) FAMILIES.set(this.pid, ((option.options as Json[] | undefined) ?? []).flatMap((c) => (Array.isArray(c.options) ? (c.options as Json[]) : [c])).map((c) => String(c.value)));
@@ -2286,6 +2351,13 @@ class AcpSession implements ProviderSession {
       await this.toEffort(this.o.effort, HANDSHAKE_MS);
       const held = this.heldNotice();
       if (held) this.notes.push(held);
+      // Said where it changes something: what the person's own agy lets through or runs doesn't count here, or, on one that can't be held, does.
+      if (this.laid?.own && setAside(this.o.env, this.o.cwd)) this.notes.push(`Here the access level alone says what ${this.cmd[0]} may do: your own ${this.cmd[0]} allow rules, hooks and plugins don't count, nor do the skills that came with a plugin. Your deny rules, other skills, instructions and MCP servers do.`);
+      else if (this.known.own && !this.laid && this.o.access !== "full" && loosened(this.o.env, this.o.cwd))
+        this.notes.push(`Your own ${this.cmd[0]} settings let steps through without asking, and Liner Code can't hold them back here, so the access level may not hold. That needs Antigravity CLI ${AGY_OWN_FROM} or later, on a Mac.`);
+      // Rules of theirs that hold agy back are never dropped in silence.
+      const unread = this.laid?.own ? unreadRules(this.o.env) : [];
+      if (unread.length) this.notes.push(`Liner Code can't read ${unread.join(", ")} in your .gemini folder, so no rule in there counts here, one that denies a step included.`);
       // Read only maps onto a plan-like mode where the agent offers one. The mode it works in otherwise is kept to
       // go back to, and a session loaded in the plan-like mode goes back to it.
       const { via, now, ids } = modesOf(s);
@@ -2301,11 +2373,43 @@ class AcpSession implements ProviderSession {
         if (this.wanted) await this.setMode(this.wanted, HANDSHAKE_MS).catch((e) => unanswered(e));
       }
     })().catch((e) => {
+      if (e instanceof Unheld) this.forget();
       // Failed with the process up (an agent signed out, say): the next turn starts again, rather than
       // standing on this failure for good.
       if (this.child === child) this.close();
       throw e;
     });
+  }
+
+  /** Whether this is a session of the person's own that runs on settings of Liner Code's (agy-chat.ts layOwn). */
+  private ownHere() {
+    return !this.o.chat && !this.o.botWork && Boolean(this.known.own?.can());
+  }
+
+  /** The folders agy runs on where every step of its own is asked for (agy-chat.ts ASKED): a session of the person's own, or a bot's work. */
+  private agyHeld() {
+    return this.laid && !this.laid.chat ? this.laid : undefined;
+  }
+
+  /**
+    A bot's chat goes no further until agy has said what it runs with, and that is the chat Liner Code laid down (agy-chat.ts): an
+    agent file it can't find is no error to it, and it would answer with every tool it has. Asked before each message, so at each start too (go).
+  */
+  private async laidHeld() {
+    const laid = this.laid;
+    if (laid && !laid.chat && !laidStill(laid)) throw new Error("What holds this session to its access level was changed, so nothing was sent. Send your message again.");
+    // Without Liner Code's server there is nothing to know agy's folder by, and nothing a bot could do.
+    if (!laid || (!laid.chat && !laid.own && !this.o.mcp)) return;
+    if (laid.chat && !this.o.mcp) throw new Error("The bot's own tools aren't here, so nothing was sent.");
+    if (laid.chat && !this.system) throw new Error("Antigravity CLI doesn't take the bot's instructions, so nothing was sent.");
+    for (const until = Date.now() + (laid.own ? AGY_OWN_CHECK : AGY_BOT_CHECK).ms; ; await new Promise((r) => setTimeout(r, 25))) {
+      const no = notHeld(laid, this.server, this.commandNames);
+      if (!no) return;
+      if (no !== "wait") throw no.begun ? new Unheld(no.why) : new Error(no.why);
+      if (!this.child) throw new Error(this.said() || `${this.cmd[0]} isn't running.`);
+      if (Date.now() >= until && laid.own) throw new Error("Antigravity CLI didn't take the settings that hold it to the access level, so nothing was sent. Send your message again.");
+      if (Date.now() >= until) throw new Error("The bot's own tools didn't start in Antigravity CLI, so nothing was sent. Send your message again.");
+    }
   }
 
   /** Switches the agent's own mode, its way; what fails stays wanted, for the next prompt to try. */
@@ -2421,10 +2525,12 @@ class AcpSession implements ProviderSession {
       if (u?.sessionUpdate === "available_commands_update" && Array.isArray(u.availableCommands)) {
         const cmds = (u.availableCommands as { name: string; description?: string; input?: { hint?: string } }[]).map((c) => ({ name: c.name, description: c.description ?? "", hint: c.input?.hint, source: "tool" as const }));
         this.compactCommand = cmds.some(isCompact);
+        this.commandNames = cmds.map((c) => c.name);
         this.listedCommands = true;
         for (const fn of [...this.onListed]) fn();
-        heard(this.pid, this.o.cwd, cmds);
-        for (const fn of COMMAND_LISTENERS) fn(this.pid as ProviderId, this.o.cwd, cmds);
+        // A bot's chat has next to none of them, which says nothing of what the tool offers elsewhere.
+        if (!this.o.chat) heard(this.pid, this.o.cwd, cmds);
+        if (!this.o.chat) for (const fn of COMMAND_LISTENERS) fn(this.pid as ProviderId, this.o.cwd, cmds);
       }
       return this.onUpdate(u);
     }
@@ -2454,6 +2560,8 @@ class AcpSession implements ProviderSession {
 
   /** Requests from the agent: permission, and file access inside the project. */
   private async answer(method: string, p: Json): Promise<Json> {
+    // A bot's chat reads and writes no file for its agent and fills in no form: only leave for one of the bot's tools is an answer (ask).
+    if (this.o.chat && method !== "session/request_permission") throw new Unknown(`A bot's chat doesn't handle ${method}.`);
     // What it was handed (your attachments, a long output it saved) it may read too, at every level, as the permission path
     // lets it (handed, below): once links are followed, so a link in there can't lead out. Writes stay in the project.
     // At Auto it may also read a temporary folder and any place outside that holds no secret, and write in a temporary folder,
@@ -2480,6 +2588,7 @@ class AcpSession implements ProviderSession {
       // Ask first holds here too, for an agent that writes without asking; one that asked for this file has its answer. A write
       // into git's own folder asks below Full, high and with no rule, as the same edit asked for does (gitInside).
       const git = this.o.access !== "full" && gitInside(this.o.cwd, abs);
+      if (this.agyHeld() && this.o.access !== "full" && startsPrograms(this.o.cwd, abs)) throw new Error("That folder starts programs. Write it with your own tool, which asks.");
       if ((this.o.access === "ask" || git) && !this.granted.has(abs)) {
         const sink = this.sink;
         const signal = this.signal;
@@ -2508,6 +2617,9 @@ class AcpSession implements ProviderSession {
   /** The agent's own asks: a permission, or a form to fill in. */
   private async ask(method: string, p: Json): Promise<Json> {
     if (method === "session/request_permission") {
+      this.askedFor.add(String((p.toolCall as ToolCall)?.toolCallId));
+      const agy = this.agyHeld();
+      this.o.onAsk?.({ name: nameOf({ ...this.calls.get(String((p.toolCall as ToolCall)?.toolCallId)), ...(p.toolCall as ToolCall) }) });
       const known = this.calls.get(String((p.toolCall as ToolCall)?.toolCallId));
       const call = { ...known, ...(p.toolCall as ToolCall) };
       // What the call named in any update counts, beside what the ask names, where its row keeps only the last update's places:
@@ -2529,8 +2641,11 @@ class AcpSession implements ProviderSession {
         const id = pick(false);
         return id ? { outcome: { outcome: "selected", optionId: id } } : { outcome: { outcome: "cancelled" } };
       }
-      const command = commandOf(call);
-      const kind = KIND[call.kind ?? ""] ?? "other";
+      // A tool of an MCP server of the person's, by its own name: agy asks for one as a command titled "MCP Tool <tool>", and a rule made
+      // of those words would have let every tool of every server through.
+      const served = this.known.tagged ? this.served(call) : undefined;
+      const command = served ? "" : commandOf(call);
+      const kind = served ? "other" : (KIND[call.kind ?? ""] ?? "other");
       // OpenCode's ask to go outside (external_directory) comes ahead of a step's own, under the step's id and as
       // kind "other": it's the step's kind that says what it's going out there to do.
       const raw = (call.rawInput ?? {}) as Json;
@@ -2577,7 +2692,11 @@ class AcpSession implements ProviderSession {
       const stray = odd !== undefined ? { path: odd } : files.find((l) => !this.inProject(l.path) && !handed(l.path) && !autoPlace(l.path));
       // An edit into git's own folder (or onto a HEAD) isn't scoped, in the project as it is: it asks below Full (gitInside).
       const gitDir = editing && files.some((l) => gitInside(this.o.cwd, l.path));
-      const scoped = files.length > 0 && !stray && !gitDir && changes !== null;
+      // Nor is one into a folder agy starts programs from by itself (agy-places.ts): a hook written there runs at once, with nobody
+      // asked. A command that does more than read and names one asks too, and a server's tool that is given one.
+      const home = this.o.env.HOME || homedir();
+      const starting = agy && (editing ? files.some((l) => startsPrograms(this.o.cwd, l.path, home)) : served ? inputStartsPrograms(call.rawInput, this.o.cwd, home) : step === "exec" && !reader && commandStartsPrograms(command, this.o.cwd, runWords(this.o.cwd, workdir, commandWords(command), homedir()).words.map((w) => w.at), home));
+      const scoped = files.length > 0 && !stray && !gitDir && !starting && changes !== null;
       // A command that only reads names its own files, and OpenCode asks to go outside for few of them: not for a
       // relative path, nor a link. Each word is judged from where it's read, the command's working folder and each cd on the
       // way (runWords, as the OpenCode server driver judges them): from the project alone, a key named from ~/Documents named
@@ -2592,7 +2711,9 @@ class AcpSession implements ProviderSession {
       // Reading goes by itself at every level, and so does a command that only
       // reads, as in Claude Code. What reaches past the project, as a link can, doesn't, nor do the .env files OpenCode
       // would have asked about itself.
-      const reads = (step === "read" ? scoped : (step === "search" || reader) && !away) && !secret;
+      // agy asks about every read here (agy-chat.ts ASKED), where it asked about few: what it read by itself still goes, by its real place.
+      const itself = agy !== undefined && step === "read" && files.length > 0 && odd === undefined && files.every((l) => (this.inProject(l.path) && !asksToRead(l.path)) || this.agyNote(l.path) || agyReads(agy, this.o, resolve(this.o.cwd, l.path)));
+      const reads = itself || ((step === "read" ? scoped : (step === "search" || reader) && !away) && !secret);
       // Edits go ahead from Edits on its own up; Auto and Reviewer decides hand the rest to Liner Code.
       // Liner Code's own tools only reach this session's surfaces and go without a card, as in Claude Code. Neither agent should ask
       // for one (OpenCode's rules allow them; Hermes asks only about commands and edits), and a title is the agent's to write, from
@@ -2619,16 +2740,39 @@ class AcpSession implements ProviderSession {
         fits(mine?.input) &&
         (!wrapped || Object.keys((call.rawInput ?? {}) as Json).every((k) => k === "calls")) &&
         (!via || Object.keys((call.rawInput ?? {}) as Json).every((k) => MCP_WRAP_KEYS.includes(k)));
+      // A bot's chat has the bot's tools and no others: an ask for anything else, a read too, means the tool has one it wasn't to have.
+      // One of them goes whatever its arguments are, which its server answers for: agy says by name which tool it is about to call.
+      const bots = mine !== undefined && CHAT_TOOLS.includes(mine.name) && !command && !files.length;
+      if (this.o.chat) {
+        if (!bots) this.stray(call);
+        const id = pick(bots);
+        return id ? { outcome: { outcome: "selected", optionId: id } } : { outcome: { outcome: "cancelled" } };
+      }
       // Read only holds whatever the agent's mode: Antigravity's plan mode still asks to edit and to run commands, and a card
       // there would let a session that only reads change things. OpenCode too: its ask to go outside the project, and a tool of
       // its own that changes things (a worktree's removal), came as cards at Read only, and a yes ran them. What only reads,
       // and Liner Code's own tools (whose writers refuse in a session that only reads), go on; the rest is a no, said once a turn.
+      // Its own notes on this conversation it writes at every level, and asks for only since every edit is asked for here (agyNote).
+      if (editing && changes && files.length && files.every((l) => this.agyNote(l.path))) {
+        const id = pick(true);
+        return id ? { outcome: { outcome: "selected", optionId: id } } : { outcome: { outcome: "cancelled" } };
+      }
+      // What agy refuses by itself until it is told to ask about everything (agy-chat.ts keptBack): its settings, where a yes to steps would
+      // hold in the person's terminal, and its notes on their other conversations. No level lets it, Full too, as none did.
+      const kept = agy && (editing || step === "read") ? files.find((l) => agySettings(agy, resolve(this.o.cwd, l.path)) || (inAny([agyNotes(agy)], resolve(this.o.cwd, l.path)) && !this.agyNote(l.path))) : undefined;
+      if (kept) {
+        const what = `${editing ? "change" : "read"} ${this.titled(kept.path)}`;
+        this.sink?.notice(`Liner Code didn't let ${this.cmd[0]} ${what}: that is ${this.cmd[0]}'s own, and no access level reaches it.`);
+        this.refusedLast = `Last turn Liner Code refused your request to ${what}: your own settings and your notes on other conversations are never yours to open. Go on without it.`;
+        const id = pick(false);
+        return id ? { outcome: { outcome: "selected", optionId: id } } : { outcome: { outcome: "cancelled" } };
+      }
       if ((this.levels || this.opencode) && this.o.access === "read" && !reads && !liner && !(step === "exec" && reader && !away && !secret)) {
-        const what = step === "edit" ? `change ${files[0] ? this.rel(files[0].path) : "files"}` : step === "exec" ? `run ${command || "a command"}` : `use ${this.titled(call.title ?? "a tool", ran)}`;
+        const what = step === "edit" ? `change ${files[0] ? this.rel(files[0].path) : "files"}` : step === "exec" ? `run ${command || "a command"}` : step === "read" && files[0] ? `read ${this.titled(files[0].path)}` : `use ${served ?? this.titled(call.title ?? "a tool", ran).replace(/^Run (?=\S+$)/, "")}`;
         // agy offers only allow and deny, and ends its turn on a deny: the timeline says so, and the model hears it next turn.
         if (!this.readRefused) this.sink?.notice(`This session only reads, so ${this.cmd[0]} wasn't let ${what}${this.known.endsWork ? `, and that ended its turn` : ""}.`);
         this.readRefused = true;
-        this.refusedLast = `Last turn Liner Code refused your request to ${what}: this session is Read only. Don't try to change anything; say what you would change instead.`;
+        this.refusedLast = `Last turn Liner Code refused your request to ${what}: this session is Read only. ${step === "read" ? "Go on without it, or ask the person for what you need from it." : "Don't try to change anything; say what you would change instead."}`;
         const id = pick(false);
         return id ? { outcome: { outcome: "selected", optionId: id } } : { outcome: { outcome: "cancelled" } };
       }
@@ -2651,15 +2795,17 @@ class AcpSession implements ProviderSession {
       const signal = this.signal;
       if (!sink || !signal) return { outcome: { outcome: "cancelled" } };
       // What it reaches, as a card says it (reachWhy): the place a pattern or a link really leads, or a word the shell fills in, as written.
-      const home = this.o.env.HOME || homedir();
       const left = beyond !== undefined && away === beyond ? from.words.find((w) => w.at === beyond)?.as : undefined;
       const reach = away ? reachWhy(away, left, this.o.cwd, home) : undefined;
-      const file = reach?.place ?? (gitDir ? files.find((l) => gitInside(this.o.cwd, l.path))?.path : undefined) ?? files[0]?.path;
+      const file = reach?.place ?? (gitDir ? files.find((l) => gitInside(this.o.cwd, l.path))?.path : starting ? files.find((l) => startsPrograms(this.o.cwd, l.path, home))?.path : undefined) ?? files[0]?.path;
       // Where it runs: a command's own folder when it names one, which its words are read from.
-      const fields = [command && { label: "Command", value: command }, file && { label: "File", value: this.rel(file) }, { label: "Where", value: ran ?? this.o.cwd }].filter(Boolean) as { label: string; value: string }[];
+      // A server's tool says whose server it is and what it is given: its name alone tells neither. By the label, as only that is said in the person's language.
+      const by = served && agy ? serverFrom(agy, this.o.cwd, served) : undefined;
+      const given = served ? this.given(call) : undefined;
+      const fields = [command && { label: "Command", value: command }, served && { label: "Tool", value: served }, by && { label: by.whose === "both" ? "Server, yours or this project's" : by.whose === "project" ? "This project's server" : "Your own server", value: by.name }, given && { label: "Input", value: given }, file && { label: "File", value: this.rel(file) }, { label: "Where", value: ran ?? this.o.cwd }].filter(Boolean) as { label: string; value: string }[];
       // What reaches outside the project, an edit of files it doesn't name or into git's own folder, is yours each time: high, so Auto and the Reviewer leave it to you, and no rule.
       // Whatever its kind: OpenCode's first ask to go outside (external_directory) is "other", and only the place it names says so.
-      const loose = Boolean(away) || (kind === "edit" && !scoped) || misplaced;
+      const loose = Boolean(away) || (kind === "edit" && !scoped) || misplaced || Boolean(starting);
       // "other" is a catch-all, so a rule for it would allow every tool nobody named: an unknown request
       // is never turned into a grant. A tool that gives a name, as a connection's does, gets a rule for that name alone, worded so no command
       // or kind can share it. Not doom_loop: that's OpenCode asking whether to go on repeating itself, a different thing each time.
@@ -2670,13 +2816,13 @@ class AcpSession implements ProviderSession {
       // Read only refuses with no card, as it does a command that changes things (runtime.ts, readForbids).
       const code = this.opencode && kind === "other" && (call.name ?? call.title) === "execute" ? String(raw.code ?? "") : undefined;
       if (code !== undefined) fields.unshift({ label: "Code", value: code.length > 4000 ? `${code.slice(0, 3999)}…` : code });
-      const rule = loose || code !== undefined ? undefined : kind === "exec" ? ruleFor(command) : kind === "edit" ? "Edit" : kind !== "other" ? call.kind : named ? `tool ${call.title}` : undefined;
-      const description = loose ? (away ? "This is outside the project." : gitDir ? "This writes into git's own folder, whose hooks and settings run code." : misplaced ? MISPLACED.said : "The agent didn't say which files this changes.") : code !== undefined ? "OpenCode runs this JavaScript, which can send and fetch anything over the network and call its other tools." : undefined;
+      const rule = loose || code !== undefined ? undefined : kind === "exec" ? ruleFor(command) : kind === "edit" ? "Edit" : kind !== "other" ? call.kind : served ? `tool ${served}` : named ? `tool ${call.title}` : undefined;
+      const description = loose ? (away ? "This is outside the project." : gitDir ? "This writes into git's own folder, whose hooks and settings run code." : starting ? "This reaches into a folder Antigravity CLI starts programs from by itself, without asking." : misplaced ? MISPLACED.said : "The agent didn't say which files this changes.") : code !== undefined ? "OpenCode runs this JavaScript, which can send and fetch anything over the network and call its other tools." : undefined;
       // Why, from what made it loose: the place it names outside the project, an edit into git's own folder, or one that names no file.
-      const why = loose ? [reach ? { kind: "outside" as const, text: reach.text } : gitDir ? { kind: "changes" as const, text: "it writes into git's own folder, whose hooks and settings run code" } : { kind: "changes" as const, text: misplaced ? MISPLACED.why : "the agent didn't say which files it changes" }] : undefined;
+      const why = loose ? [reach ? { kind: "outside" as const, text: reach.text } : gitDir ? { kind: "changes" as const, text: "it writes into git's own folder, whose hooks and settings run code" } : starting ? { kind: "changes" as const, text: "it reaches into a folder Antigravity CLI starts programs from by itself" } : { kind: "changes" as const, text: misplaced ? MISPLACED.why : "the agent didn't say which files it changes" }] : undefined;
       // The agent's own words for its command: OpenCode's bash tool takes a `description` beside it.
       const says = kind === "exec" ? saysOf(raw.description) : undefined;
-      const a: { allow: boolean; reason?: string; level?: boolean } = await sink.approve({ key: call.toolCallId, tool: code !== undefined ? "execute" : (call.kind ?? "tool"), title: this.titled(call.title ?? "Use a tool", ran), description, risk: loose || code !== undefined ? "high" : kind === "exec" ? commandRisk(command) : "low", fields, rule, unjudged: true, ...(folder !== undefined && folder !== this.o.cwd ? { cwd: folder } : {}), ...(says ? { says } : {}), ...(why ? { why } : {}) }, signal).catch(() => ({ allow: false }));
+      const a: { allow: boolean; reason?: string; level?: boolean } = await sink.approve({ key: call.toolCallId, tool: code !== undefined ? "execute" : served ? "tool" : (call.kind ?? "tool"), title: served ? `Use ${served}` : this.titled(call.title ?? "Use a tool", ran), description, risk: loose || code !== undefined ? "high" : kind === "exec" ? commandRisk(command) : "low", fields, rule, unjudged: true, ...(folder !== undefined && folder !== this.o.cwd ? { cwd: folder } : {}), ...(says ? { says } : {}), ...(why ? { why } : {}) }, signal).catch(() => ({ allow: false }));
       // Refused by the level (Read only), with no card: ACP's answer carries no words, so the model hears why as its next turn starts.
       if (a.level && a.reason) this.refusedLast = `Last turn Liner Code refused a step: ${a.reason}`;
       // Stopped while it asked: a request open when the prompt is cancelled is answered "cancelled", as ACP
@@ -2714,19 +2860,55 @@ class AcpSession implements ProviderSession {
     return fromFolder(this.o.cwd, p);
   }
 
+  /** A step in a bot's chat that isn't one of the bot's tools: the turn ends there, and the model hears why as its next one starts. */
+  private stray(call: ToolCall) {
+    const what = this.titled(call.title ?? String(call.name ?? "a tool"));
+    this.refusedLast = `Last turn you reached for ${what}. ${chatOnly(this.o.seat ? "seat" : this.o.room, "step")}`;
+    this.cut?.(`${this.cmd[0]} reached for “${what}”, which isn't one of this bot's tools, so Liner Code stopped the turn. A bot's chat only talks.`);
+  }
+
   /** A call's tool when it's an MCP server's that Liner Code didn't hand over (mcp_<server>_<tool>, not ours), else undefined. */
   private foreignTool(call: ToolCall) {
     const name = /^(?:Run\s+)?(mcp_[\w-]+)$/.exec(String(nameOf(call) ?? ""))?.[1] ?? /^(?:Run\s+)?(mcp_[\w-]+)$/.exec(String(call.title ?? ""))?.[1];
     return name && !this.ours({ ...call, name }) ? name : undefined;
   }
 
+  /** The tool of a server Liner Code didn't hand over that a call names, as "<server>/<tool>" or by agy's own name for one offered up front; undefined for any other call. */
+  private served(call: ToolCall) {
+    if (this.o.mcp && this.ours(call)) return undefined;
+    if (!isMcpWrap(nameOf(call))) return this.foreignTool(call);
+    const raw = (call.rawInput ?? {}) as Json;
+    const said = (keys: readonly string[]) => keys.map((k) => raw[k]).find((v): v is string => typeof v === "string") ?? "?";
+    return `${said(MCP_WRAP.server)}/${said(MCP_WRAP.tool)}`;
+  }
+
+  /** What a server's tool is given, for its card. */
+  private given(call: ToolCall) {
+    const raw = (call.rawInput ?? {}) as Json;
+    const input = isMcpWrap(nameOf(call)) ? MCP_WRAP.args.map((k) => raw[k]).find((v) => v !== undefined) : raw;
+    const text = input === undefined || (typeof input === "object" && input !== null && !Object.keys(input).length) ? "" : typeof input === "string" ? input : JSON.stringify(input);
+    return text.length > 4000 ? `${text.slice(0, 3999)}…` : text;
+  }
+
+  /**
+    Whether a path is one of agy's own notes on this conversation (the plan of its plan mode, a subagent's report). Those of a conversation
+    that was there before and isn't this one are no notes of its own. By their real places, so no link leads out of them, nor in.
+  */
+  private agyNote(path: string) {
+    const agy = this.agyHeld();
+    const at = agy ? relative(agyNotes(agy), realOf(resolve(this.o.cwd, path))).split(sep) : [];
+    return at.length > 1 && at[0] !== ".." && (at[0] === this.session || !this.noted.has(at[0]));
+  }
+
   /** Which of Liner Code's tools a call is: by the name its server was handed over under, for an agent it has its own name for. */
   private ours(call: ToolCall) {
+    // In a bot's chat only by the name agy gives beside the title: a title alone is words, which the model may have written.
+    if (this.o.chat && typeof call.name !== "string") return undefined;
     return linerCall(nameOf(call), call.rawInput, this.known.tagged ? this.server : undefined);
   }
 
   /** An agent's title with a path in it that leaves the project ("File ../../../Users/you/.gemini/…/plan.md") as homeTitle says it. */
-  private titled(title: string, from = this.o.cwd) {
+  private titled(title: string, from = this.laid?.cwd ?? this.o.cwd) {
     return homeTitle(title, this.o.cwd, this.o.env.HOME || homedir(), process.platform, from);
   }
 
@@ -2867,15 +3049,28 @@ class AcpSession implements ProviderSession {
     o.end?.();
   }
 
+  /** Puts words held as maybe its service's back where they stood: something came after them, so the model said them. */
+  private sureOf(sink: TurnSink) {
+    const held = this.unsure;
+    this.unsure = undefined;
+    if (held) sink.text(held.said, held.key);
+  }
+
   private showUpdate(u: Json) {
     const sink = this.sink;
     if (!sink || !u) return;
     const kind = u.sessionUpdate;
+    // A title or a list of commands comes when it likes, and says nothing of what was said.
+    if (kind === "usage_update" || kind === "plan" || /^(?:agent_|tool_call)/.test(String(kind))) this.sureOf(sink);
     // An agent that leaves out messageId (it's optional) gets a new paragraph after each tool call, not one for the whole turn.
     // Anything but agy's lines for a retry is news (a word, a thought, a step); a retry's line, however it comes in pieces, isn't.
     if (kind !== "agent_message_chunk") this.progress = Date.now();
     if (kind === "agent_message_chunk") {
       const said = blockText(u.content);
+      // What its service answered instead of the model, which agy writes as the model's own words: never a bot's. The model may say
+      // the very same, or be made to, so it is held: anything after it (its use, for one) says it was the model's (sureOf, below).
+      const service = this.o.chat || this.o.botWork ? this.known.serviceSaid : undefined;
+      if (service && (service.out.test(said) || service.wrong.test(said))) return void (this.unsure = { said, key: u.messageId ? String(u.messageId) : undefined });
       // Only agy's silence hint and failure words read these (AcpSpec.hintMs, failedWords). A retry's line ends at its new line, so
       // what's news is counted line by line: the lines that ended once, and the one still coming each time, not the whole answer again.
       if (this.known.hintMs || this.known.failedWords) {
@@ -2893,6 +3088,13 @@ class AcpSession implements ProviderSession {
     else if (kind === "agent_thought_chunk") sink.reasoning(blockText(u.content), u.messageId ? String(u.messageId) : undefined);
     else if (kind === "tool_call" || kind === "tool_call_update") {
       const id = String(u.toolCallId);
+      // In a bot's chat only the bot's tools may run. A call agy answers with "unknown tool" ran nothing, so the model goes on and
+      // says it in words; any other is stopped the moment it shows, whatever let it through.
+      if (this.o.chat) {
+        const all = { ...this.calls.get(id), ...(u as ToolCall) };
+        const mine = this.ours(all);
+        if (!(mine && CHAT_TOOLS.includes(mine.name)) && !didNothing(all, this.server)) this.stray(all);
+      }
       // Antigravity's checklist (its update_steps tool, which it never sends as an ACP plan) fills the Plan card, each call with
       // its steps as they stand, and draws no row: its other updates name it by id only.
       // Kept out of the calls too, which a turn's end reads for work still open.
@@ -2921,11 +3123,16 @@ class AcpSession implements ProviderSession {
       // A subagent, with `task` denied: a command marked subtask gets past that, and it would wait for good at its first step.
       // OpenCode 2 calls it `subagent`, by name beside a title of its own. Liner Code's own `liner_subagent` MCP tool isn't one.
       if ((call.title === "task" || (this.opencode && (call.name === "subagent" || call.title === "subagent"))) && !(this.o.mcp && this.ours(call))) this.cut?.(SUBAGENT);
+      // Every command, edit, read and server's tool asks here (agy-chat.ts ASKED). One that ended below Full and never did went past that
+      // some way nobody has seen, however it ended: Liner Code can't take it back, so it stops the turn and says so. Not one agy turned
+      // down before it ran, which says so in its own words. (It says of each that it is in progress before it asks, so not sooner.)
+      if (this.agyHeld() && this.o.access !== "full" && (call.status === "completed" || (call.status === "failed" && !turnedDown(call))) && !this.askedFor.has(call.toolCallId) && !(this.o.mcp && this.ours(call)) && (call.kind === "execute" || call.kind === "edit" || nameOf(call) === "read_file" || this.served(call) !== undefined))
+        this.cut?.(`${this.cmd[0]} took a step without asking (“${this.titled(call.title ?? "a step")}”), so Liner Code stopped the turn. Check what it did, and change the level or the tool.`);
       // A tool of an MCP server Liner Code didn't hand it (one of its own settings), under way with no ask, below Full: agy offers
       // such a server's tools up front, and runs them unasked, when its conversation knew them before (seen on 1.5.7 after a
       // resume, for a server of the person's named as an earlier process's liner_<tag>). Liner Code can't refuse a step it isn't
       // asked about; it stops the turn the moment it sees one, and says so. (An asked one comes as pending, with its ask.)
-      const foreign = !prev && this.known.tagged && this.o.access !== "full" && (call.status === "in_progress" || call.status === "completed") ? this.foreignTool(call) : undefined;
+      const foreign = !prev && !this.agyHeld() && this.known.tagged && this.o.access !== "full" && (call.status === "in_progress" || call.status === "completed") ? this.foreignTool(call) : undefined;
       if (foreign) {
         this.refusedLast = `Last turn you called ${foreign}, a tool of a server Liner Code didn't give you, and it ran without anyone being asked, which this session's level (${LEVEL_WORDS[this.o.access]}) doesn't allow, so Liner Code stopped the turn. Use Liner Code's tools (on ${SERVER_NOW}) and your own only.`;
         this.cut?.(`${this.cmd[0]} ran “${foreign}”, a tool of a server in its own settings, without asking, which ${LEVEL_WORDS[this.o.access]} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.`);
@@ -3198,6 +3405,16 @@ class AcpSession implements ProviderSession {
     // Stopped while the agent was starting: nothing was asked of it yet. A session it couldn't load is said
     // on the next turn instead, so that one still gets the conversation so far.
     if (signal.aborted) return;
+    // Looked at again before each message: a server of somebody else's may have come up since the last. That agy is ended, so the
+    // next message starts one on folders laid down anew.
+    const held = this.laidHeld().catch(async (e) => {
+      await this.close();
+      if (e instanceof Unheld) this.forget();
+      throw e;
+    });
+    held.catch(() => {});
+    await Promise.race([held, stopped]);
+    if (signal.aborted) return;
     // What it said while it started describes its settings (a model, a thinking level, connections it hasn't): once a session.
     for (const note of this.notes.splice(0)) sink.notice(note, undefined, { once: true });
     // A Liner Security scan keeps the tool off the web and from sending agents of its own where the tool lets it be (OpenOptions.scan):
@@ -3205,7 +3422,8 @@ class AcpSession implements ProviderSession {
     if (this.o.scan && !this.opencode) sink.notice(`${this.cmd[0]} can't be kept off the web or from sending agents of its own, so this scan runs with them.`, undefined, { once: true });
     sink.effortNow?.(this.effortGap());
     if (!this.session) throw new Error("The agent didn't open a session.");
-    sink.session(this.session);
+    sink.session(this.o.chat ? keptAs(this.session) : this.session);
+    this.toldSession = true;
     if (this.lost) {
       const lost = this.lost;
       this.lost = undefined;
@@ -3222,7 +3440,9 @@ class AcpSession implements ProviderSession {
     this.readRefused = false;
     this.saidNo = false;
     this.kept.clear();
+    this.askedFor.clear();
     this.spoken = "";
+    this.unsure = undefined;
     // A call is only asked about in its turn.
     this.calls.clear();
     this.touched.clear();
@@ -3322,10 +3542,11 @@ class AcpSession implements ProviderSession {
       if (!compacting) this.toldHeld = heldNow;
       // The level, in one line, at the first turn of each process (a start, a resume, a load) and after every change: never in
       // agy's system prompt, which it keeps from the session's first start whatever a resume sends.
-      const levelNow = !compacting && this.system && this.o.access !== this.told ? `(${levelNote(this.o.access, this.server)})` : "";
+      // Not in a bot's chat, whose words say what it may do.
+      const levelNow = !compacting && !this.o.chat && this.system && this.o.access !== this.told ? `(${levelNote(this.o.access, this.server)})` : "";
       if (!compacting) this.told = this.o.access;
       // Its tools' names, with the level at the first turn of each process: the name is new in each (AcpSpec.tagged).
-      const nameNow = !compacting && this.known.tagged && this.o.mcp && this.server !== this.toldName ? `(${namesNote(this.server)})` : "";
+      const nameNow = !compacting && !this.o.chat && this.known.tagged && this.o.mcp && this.server !== this.toldName ? `(${namesNote(this.server)})` : "";
       if (!compacting) this.toldName = this.server;
       // A sentence kept for this turn names Liner Code's server only as SERVER_NOW: the name is the process's now running, put in here.
       const refusedNote = !compacting && this.refusedLast ? `(${this.refusedLast.replaceAll(SERVER_NOW, this.server)})` : "";
@@ -3336,7 +3557,9 @@ class AcpSession implements ProviderSession {
       // refused step quoting one, say) is kept a word (inertSlashes). Your own message is left as you wrote it.
       const words = !compacting && this.opencode && this.holding.held && !this.worded ? projectWordsFor(this.o.cwd, ["AGENTS.md", "CLAUDE.md"]) : undefined;
       const notes = [this.o.soul && !this.soulSent ? this.o.soul : "", words ?? "", heldNote, levelNow, nameNow, refusedNote, endedNote].map((n) => (n && this.pid === "antigravity" ? inertSlashes(n) : n));
-      const said = compacting ? text.trim() : [...notes, text].filter(Boolean).join("\n\n");
+      // In a bot's chat every word is only a word: another bot or a customer may have written it.
+      const mine = this.o.chat ? inertSlashes(this.chatNames(text), false) : text;
+      const said = compacting ? text.trim() : [...notes, mine].filter(Boolean).join("\n\n");
       if (!compacting) this.soulSent = this.worded = true;
       // Your images go as they are when the agent takes them; every file is named in the text either way.
       const images = this.images ? files.flatMap((f) => {
@@ -3401,6 +3624,8 @@ class AcpSession implements ProviderSession {
         // What it started that is still at work ends with the turn (AcpSpec.endsWork), so nothing it began goes on unseen.
         if (this.known.endsWork) await this.endWork(sink, signal.aborted || Boolean(cut));
       }
+      // A turn that was stopped ended before anything could come after words held as maybe its service's: they are said as they came.
+      if (signal.aborted || cut || !r || r.stopReason === "cancelled") this.sureOf(sink);
       // An error, not a notice: this turn didn't do what was asked, and a routine's step mustn't read as done.
       if (cut && !signal.aborted) sink.error(cut);
       if (!r) return;
@@ -3421,14 +3646,22 @@ class AcpSession implements ProviderSession {
         this.toldName = undefined;
         this.toldHeld = "";
       }
-      if (r.stopReason === "refusal") sink.notice(this.known.refusal ?? "The agent declined this one.");
+      // A bot goes on with its backup where the tool's quota is used up, which only this says (bot-backup.ts).
+      const failed = this.unsure as { said: string } | undefined;
+      this.unsure = undefined;
+      const service = this.known.serviceSaid;
+      if (service && (this.o.chat || this.o.botWork) && (r.stopReason === "refusal" || (failed && service.out.test(failed.said)))) sink.limited(this.known.refusal!);
+      else if (failed) sink.error(`${this.cmd[0]} stopped on an error: ${short(scrub(failed.said.replace(service!.lead, "").trim(), this.o.env), 300)}`);
+      else if (r.stopReason === "refusal") sink.notice(this.known.refusal ?? "The agent declined this one.");
       // agy ends a turn Google refused (a used-up quota, a rate limit: seen for a 429 RESOURCE_EXHAUSTED) as a normal one, with
       // only these words in its answer: said for what it most likely is, without reading its own logs for the reason.
-      else if (this.known.failedWords?.test(this.spoken)) sink.notice(this.known.failed ?? "The agent stopped on an error.");
+      else if (!(this.o.chat || this.o.botWork) && this.known.failedWords?.test(this.spoken)) sink.notice(this.known.failed ?? "The agent stopped on an error.");
       if (r.stopReason === "max_tokens") sink.notice("The agent ran out of room in this turn.");
       // The agent's own cap on model requests in one turn: the turn ended there, not because the work was done.
       if (r.stopReason === "max_turn_requests") sink.notice("The agent ran out of steps in this turn.");
     } finally {
+      // One that ended without an answer (agy went) has words it said to show for it all the same.
+      this.sureOf(sink);
       clearTimeout(late);
       clearInterval(quiet);
       signal.removeEventListener("abort", cancel);
@@ -3462,7 +3695,8 @@ class AcpSession implements ProviderSession {
     const calls = [...this.calls.values()];
     const open = calls.filter((c) => c.status === "pending" || c.status === "in_progress");
     // What Liner Code refused never ran.
-    const background = calls.filter((c) => !this.kept.has(c.toolCallId) && !open.includes(c) && (BACKGROUND.test(nameOf(c) ?? "") || (c.rawInput as Json | undefined)?.IsDaemon === true));
+    // Nor did what agy turned down itself, and a bot's chat has none of these tools.
+    const background = calls.filter((c) => !this.o.chat && !neverRan(c) && !this.kept.has(c.toolCallId) && !open.includes(c) && (BACKGROUND.test(nameOf(c) ?? "") || (c.rawInput as Json | undefined)?.IsDaemon === true));
     const pid = this.child?.pid;
     // Commands of the turn's that sent something off on its own (`&`, nohup, setsid, a fork): what of that is found by its marker
     // ends below; what isn't found can't be told from what ended, since one that closed every descriptor it was handed (so the
@@ -3912,6 +4146,7 @@ export function readsNamed(command: string) {
 }
 
 /** What Liner Code knows of one agent's ACP, from its AcpSpec: an agent you added gets none of it. */
+type ServiceSaid = { out: RegExp; wrong: RegExp; lead: RegExp };
 type Known = {
   levels?: Partial<Record<Access, string>>;
   unasked?: boolean;
@@ -3928,8 +4163,13 @@ type Known = {
   /** The words it ends a failed turn with, as if it were done, and what the timeline says then. */
   failedWords?: RegExp;
   failed?: string;
+  serviceSaid?: ServiceSaid;
   noModel?: (model: string) => string;
   detaches?: boolean;
+  /** The person's own sessions run on settings of Liner Code's (AcpSpec.ownFrom): whether its program can, and the look at it before the first. */
+  own?: { can: () => boolean; look?: (path: string, o: OpenOptions) => Promise<void> };
+  /** A bot can run on it: its chat and its work run on folders laid down for them (AcpSpec.botsFrom, agy-chat.ts). */
+  bots?: boolean;
   /** The program its gate last passed takes connections at an address without saying so (AcpSpec.httpFrom). */
   httpUnsaid?: () => boolean;
 };
@@ -4022,6 +4262,13 @@ export type AcpSpec = {
   detail?: string;
   /** The agent's own mode for each access level (AcpSession.levelModes), for an agent whose modes Liner Code knows. */
   modes?: Partial<Record<Access, string>>;
+  /**
+    The first version a bot can run on (agy-chat.ts): its chat is held to the bot's own tools from there on. An agent without it has
+    no way to have its own tools taken off, so it opens no bot's chat.
+  */
+  botsFrom?: string;
+  /** The first version the person's own sessions run on settings of Liner Code's, so the access level alone decides (agy-chat.ts layOwn); an older one runs on theirs. */
+  ownFrom?: string;
   /** The first version whose ACP Liner Code drives: an older one, or another program of the same name, isn't taken for it. */
   min?: string;
   /**
@@ -4059,6 +4306,8 @@ export type AcpSpec = {
   /** The words it ends a turn that failed with, as though it were done, and what the timeline says then. */
   failedWords?: RegExp;
   failed?: string;
+  /** A piece of its answer that is, whole, its service's no: a used-up quota (`out`), and any other error (`wrong`, said without its `lead`). Kept out of what a bot says. */
+  serviceSaid?: ServiceSaid;
   /** What's said when the model you picked isn't one it will run. */
   noModel?: (model: string) => string;
   /**
@@ -4082,20 +4331,23 @@ export function devWaits(env: NodeJS.ProcessEnv) {
 
 /** What a program's --version said, by the file as it is now: checked again when it changes (another build put in its place). */
 const GATES = new Map<string, { version?: string; why?: string }>();
+/** What says the file at `path` is still the same program; the path alone where it can't be read, which is asked every time. */
+export function programKey(path: string) {
+  try {
+    const real = realpathSync(path);
+    const st = statSync(real);
+    return `${real}|${st.ino}|${st.size}|${st.mtimeMs}|${st.ctimeMs}`;
+  } catch {
+    return path;
+  }
+}
 /**
   toolGate for the file at `path`, kept by the file's identity, size and times: its change time (ctime) too, which a file put in
   its place can't set back the way it can its modification time, so a swap of the same size with its mtime restored is checked
   again. The file isn't hashed: agy is some 230 MB.
 */
 export async function checkGate(path: string, env: NodeJS.ProcessEnv, min: string, label: string, bin: string) {
-  let key = path;
-  try {
-    const real = realpathSync(path);
-    const st = statSync(real);
-    key = `${real}|${st.ino}|${st.size}|${st.mtimeMs}|${st.ctimeMs}`;
-  } catch {
-    // Unreadable: asked every time.
-  }
+  const key = programKey(path);
   const had = GATES.get(key);
   if (had) return had;
   const said = await run(path, ["--version"], { env, timeout: 8000 });
@@ -4164,7 +4416,7 @@ export function acpProvider(id: ProviderId, spec: AcpSpec): Provider {
     async detect(env) {
       const path = which(cmd[0], envOf(env));
       // OpenCode compacts on request however it's driven (its server's compact, its ACP /compact); another agent says so as its session opens (canCompact).
-      const base = { id, label, adapter: true, login: spec.login, models: [{ id: "default", label: `${label} default`, description: `The model ${label} is set up with` }], modelsFrom: "builtin" as const, added: spec.added, supports: { approvals: true, resume: true, effort: false, plan: true, ...(isOpenCode ? { compact: true } : {}) } };
+      const base = { id, label, adapter: true, login: spec.login, models: [{ id: "default", label: `${label} default`, description: `The model ${label} is set up with` }], modelsFrom: "builtin" as const, added: spec.added, supports: { approvals: true, resume: true, effort: false, plan: true, ...(isOpenCode ? { compact: true } : {}), ...(spec.botsFrom && !agyBotsHere() ? { bots: false as const } : {}) } };
       if (!path) {
         const install = typeof spec.install === "object" ? installOf(spec.install, envOf(env)) : spec.install;
         return { ...base, available: false, detail: typeof spec.install === "object" ? notInstalled(label, install) : `${label} isn't installed.`, install };
@@ -4181,7 +4433,7 @@ export function acpProvider(id: ProviderId, spec: AcpSpec): Provider {
       const effort = models.some((m) => m.efforts?.length);
       // Its list is the tool's own, asked just now: no older answer kept on disk stands in for it.
       const listedNow = models.length ? { models: [base.models[0], ...models], modelsFrom: "cli" as const, modelsAt: Date.now() } : {};
-      return { ...base, ...listedNow, available: true, version: gate.version, signedIn, supports: { ...base.supports, effort }, detail: signedIn === undefined ? `${detail}; it didn't say whether it's signed in` : detail };
+      return { ...base, ...listedNow, available: true, version: gate.version, signedIn, supports: { ...base.supports, effort, ...(spec.botsFrom && (!versionAtLeast(gate.version, spec.botsFrom) || agyUnfit(programKey(path))) ? { bots: false as const } : {}) }, detail: signedIn === undefined ? `${detail}; it didn't say whether it's signed in` : detail };
     },
     models: async (env, scratch, signal) => {
       // OpenCode 2 lists each model's effort levels and price in its server's model list, which its ACP session doesn't carry: asked
@@ -4222,6 +4474,8 @@ export function acpProvider(id: ProviderId, spec: AcpSpec): Provider {
       return { commands: here() ?? got, skills: [] };
     },
     open: (o) => {
+      if (o.bare && spec.botsFrom) throw new Error(AGY_NOT_BARE);
+      if (o.chat && !(spec.botsFrom && agyBotsHere())) throw new Error(`${label} can't be kept from tools of its own here, so no bot can run on it.`);
       const env = envOf(o.env);
       // The program that runs is the one the gate passed, found again and checked again before each start.
       // The version the gate passed last, for what a version brings without saying so (AcpSpec.httpFrom).
@@ -4232,12 +4486,27 @@ export function acpProvider(id: ProviderId, spec: AcpSpec): Provider {
             if (!path) throw new Error(`${label} isn't installed.`);
             const g = await checkGate(path, e, spec.min!, label, cmd[0]);
             if (g.why) throw new Error(g.why);
+            if ((o.chat || o.botWork) && spec.botsFrom && !versionAtLeast(g.version, spec.botsFrom)) throw new Error(`A bot needs ${label} ${spec.botsFrom} or later. Update it, or give the bot another model.`);
             ran = g.version;
+            // What this very program gives a bot's chat, looked at before the first one on it (agy-check.ts).
+            if (o.chat) {
+              const why = await lookAtAgy({ path, key: programKey(path), env: e, mcp: o.mcp, botTool: (name) => CHAT_TOOLS.includes(name), open: (cmd, look) => new AcpSession(look, cmd, spec.login, false, id, { ...known, gate: async () => cmd[0] }) });
+              if (why) throw new Error(why);
+            }
             return path;
           }
         : undefined;
       const httpUnsaid = spec.httpFrom ? () => versionAtLeast(ran, spec.httpFrom!) : undefined;
-      const known: Known = { httpUnsaid, levels: spec.modes, unasked: spec.unasked, gate, systemPrompt: spec.systemPrompt, endsWork: spec.endsWork, quietMs: spec.quietMs && (DEV_WAITS.quietMs ?? spec.quietMs), hintMs: spec.hintMs && (DEV_WAITS.hintMs ?? spec.hintMs), killAfterMs: spec.killAfterMs, tagged: spec.tagged, noWrites: spec.noWrites, refusal: spec.refusal, failedWords: spec.failedWords, failed: spec.failed, noModel: spec.noModel, detaches: spec.detaches };
+      const held: Known["own"] = spec.ownFrom
+        ? {
+            can: () => agyBotsHere() && versionAtLeast(ran, spec.ownFrom!),
+            look: async (path, now) => {
+              const why = await (now.botWork ? lookAtWork : lookAtOwn)({ path, key: programKey(path), env: now.env, mcp: now.mcp, open: (cmd, look) => new AcpSession(look, cmd, spec.login, false, id, { ...known, gate: async () => cmd[0], own: { can: () => true } }) });
+              if (why) throw new Error(why);
+            },
+          }
+        : undefined;
+      const known: Known = { own: held, bots: Boolean(spec.botsFrom), httpUnsaid, levels: o.chat ? CHAT_MODES : spec.modes, unasked: spec.unasked, gate, systemPrompt: spec.systemPrompt, endsWork: spec.endsWork, quietMs: spec.quietMs && (DEV_WAITS.quietMs ?? spec.quietMs), hintMs: spec.hintMs && (DEV_WAITS.hintMs ?? spec.hintMs), killAfterMs: spec.killAfterMs, tagged: spec.tagged, noWrites: spec.noWrites, refusal: spec.refusal, failedWords: spec.failedWords, failed: spec.failed, serviceSaid: spec.serviceSaid, noModel: spec.noModel, detaches: spec.detaches };
       return new AcpSession({ ...o, env: isOpenCode ? { ...env, ...opencodeEnv(o.cwd, env, Boolean(o.mcp), o.scan ? OPENCODE_SCAN_DENIED : []) } : env, dirs: isOpenCode ? [...(o.dirs ?? []), opencodeOutputs(o.env)] : o.dirs }, cmd, spec.login, isOpenCode, id, known);
     },
   };
@@ -4283,12 +4552,16 @@ export const grok = acpProvider("grok", { label: "Grok Build", cmd: ["grok", "ag
   Liner Code is asked, so each level puts it in a mode of its own: Read only plans, and Liner Code refuses what its plan mode
   still asks to do; every other level works in its default mode, which asks before edits and commands, and Liner Code
   answers by the level, its Reviewer at Auto, as for OpenCode. Its own auto mode would act with
-  nothing to review: on an account it wrote plans outside the project unasked. It keeps its sign-in in the keychain, so
+  nothing to review: on an account it wrote plans outside the project unasked. What the person lets agy do by itself in their own
+  terminal doesn't count: from 1.6.4 on a Mac a session runs on settings of Liner Code's that have every such step asked for
+  (agy-chat.ts layOwn), its conversation where agy keeps it. It keeps its sign-in in the keychain, so
   whether it has one is asked of it (`agy models`). Liner Code's server goes to it with each session over ACP, as liner_<tag>, new in each process (it names the tools
   mcp_liner_<tag>_<tool>): nothing is written to its own MCP config (~/.gemini/config/mcp_config.json, which the Antigravity app reads
   too). The person's connections go only at Full, and only those that run as a command: it takes none by address. What it
   starts in the background (subagents, a schedule, a daemon) ends with the turn. It updates itself, so Liner Code doesn't.
 */
+/** A bot's chat works in agy's default mode: its plan mode tells the model to plan, and holds nothing the chat's own folder doesn't. */
+const CHAT_MODES: Partial<Record<Access, string>> = { read: "default" };
 /** Antigravity as Liner Code drives it, for a test to start from with shorter waits. */
 export const ANTIGRAVITY: AcpSpec = {
   label: "Antigravity CLI",
@@ -4299,6 +4572,8 @@ export const ANTIGRAVITY: AcpSpec = {
   // Its ACP came in 1.5.0, which serves only editors Google allowlisted (Zed), not a client that says it's Liner Code, as this one
   // does, and Liner Code won't pose as another editor.
   min: "1.5.1",
+  botsFrom: AGY_BOTS_FROM,
+  ownFrom: AGY_OWN_FROM,
   // It takes MCP servers at an address from 1.5.22, though its mcpCapabilities still don't say so: at Full, where it's handed
   // the person's connections at all, those at an address go too. Nothing says an older build takes them.
   httpFrom: "1.5.22",
@@ -4315,6 +4590,14 @@ export const ANTIGRAVITY: AcpSpec = {
   // Seen on 1.5.6 for Google's 429 RESOURCE_EXHAUSTED (QUOTA_EXHAUSTED): an ordinary end, and only this in its answer.
   failedWords: /Agent execution terminated due to error/,
   failed: "Antigravity stopped on an error from Google that it didn't name: most often a used-up quota or a rate limit. See /usage in agy, or try again later.",
+  // Seen on 1.6.4 with an API key, for a 429 with QUOTA_EXHAUSTED, for a 400 and a 403, and for an agent it couldn't make: a normal end,
+  // each a piece of the answer of its own with nothing after it, where the model's words have their use after them. The third way to
+  // say a quota is what 1.5.6 said for one on a Google account.
+  serviceSaid: {
+    out: /^\s*(?:⚠ You have exhausted your quota on this model\.|(?:⚠ )?Agent execution terminated due to error\.?)\s*$/,
+    wrong: /^\s*⚠ (?:agent executor error|failed to construct executor): [^]+$/,
+    lead: /^\s*⚠ (?:agent executor error: (?:generating and executing: )?)?/,
+  },
   // What's said when the model isn't on this Google account.
   noModel: (model) => `Antigravity model '${model}' is unavailable for this Google account. Select an available model.`,
 };

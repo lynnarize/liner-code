@@ -1,7 +1,7 @@
 /*
-  Settings as a pop-up over the app (Settings.tsx): the window dims, and one large sheet sits in the middle of it, 1160 by 740 at most and smaller
+  Settings as a pop-up over the app (Settings.tsx): the window dims, and one large sheet sits in the middle of it, 1160 by 800 at most and smaller
   with the window, never cut by it. The sheet is solid paper whatever is behind the window, as every overlay is. Down its left, on the ground: Find a setting,
-  then the places as 31px rows in grey-labelled groups, the open one's own groups under it on a thin line, and the last three places at the foot.
+  then the places as 31px rows in grey-labelled groups, the open one's own groups under it on a thin line, the last three places at the foot, and you under them.
   Its right: a bar 52 high with where you are, Restore defaults and the ×, then the page, which scrolls under it.
 */
 .lc-st-pop {
@@ -29,7 +29,7 @@
   display: grid;
   grid-template-columns: 236px minmax(0, 1fr);
   width: min(1160px, 100%);
-  height: min(740px, 100%);
+  height: min(800px, 100%);
   min-height: 0;
   overflow: hidden;
   /* The box's corner, as a dialog's and ⌘K's, so no dialog over it is rounder than the sheet. */
@@ -252,6 +252,70 @@
 .lc-st-subb[aria-current] {
   font-weight: 500;
   color: var(--l-ink);
+}
+
+/* You, under the places and always in view: your tile, your name over whose workspace it is, and a caret. */
+.lc-st-you {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  box-sizing: border-box;
+  margin: 2px 0 10px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--lc-r-field);
+  background: none;
+  font: inherit;
+  color: var(--l-ink);
+  text-align: left;
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+.lc-st-you > .lc-rail-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--lc-r-row);
+  font-size: var(--lc-t-title);
+}
+.lc-st-you > .lc-rail-mark[data-none] {
+  background: var(--l-wash-2);
+  color: var(--l-ink-3);
+}
+.lc-st-you > span {
+  flex: 1;
+  min-width: 0;
+}
+.lc-st-you > span > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-st-you > span > b {
+  font-size: var(--lc-t-read);
+  font-weight: 500;
+  line-height: 18px;
+}
+.lc-st-you > span > small {
+  font-size: var(--lc-t-meta);
+  line-height: 16px;
+  color: var(--l-ink-3);
+}
+.lc-st-you > svg {
+  flex: none;
+  color: var(--l-ink-3);
+}
+@media (hover: hover) {
+  .lc-st-you:hover {
+    background: color-mix(in oklab, var(--l-ink) var(--lc-pill-hover-on-ground), var(--lc-ground));
+  }
+}
+/* Your name's field, as wide as the boxed choices around it. */
+.lc-st-paper .lc-st-name {
+  width: 196px;
+  height: 30px;
 }
 
 /* ---------- The bar, and the page under it ---------- */

@@ -163,6 +163,10 @@ button.lc-nb-role {
 .lc-newbot .lc-nb-tint[data-on] .lc-nb-dot {
   box-shadow: 0 0 0 2px var(--lc-card), 0 0 0 3.5px var(--l-ink);
 }
+/* The warning about a computer made for coding sessions, where it is to live on one. */
+.lc-nb-free {
+  margin-top: 10px;
+}
 /* What it thinks with is a field: the whole of it opens the picker. */
 .lc-nb-with {
   display: flex;

@@ -17,7 +17,8 @@ permissions:
 jobs:
   check:
     runs-on: macos-latest
-    timeout-minutes: 45
+    # The engine's tests run one file at a time, over an hour on GitHub's Mac: 45 minutes cut them off.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
         with:

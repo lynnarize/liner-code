@@ -24,13 +24,14 @@ import { DISMISS_LABEL, SEVERITY_LABEL, eventText, familyOf, fixingNow, lookText
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "../bridge";
 import { useEngine } from "../engine";
+import { tw } from "../lang.ts";
 import { I, ModelMark, StateMark } from "../icons";
 import { agentOf, modelLabel, toolMarkOf } from "../model";
 import { ModelPicker } from "../Models";
-import { PICKER, pickCloses, pickerOut, pickSends } from "../picker";
+import { pickCloses, pickSends } from "../picker";
 import { SendBox } from "../Composer";
-import { PaneBody, PaneButton, PaneFoot, PaneHead, PaneTool, PaneWords, PANE_TOOL } from "../Pane";
-import { MenuFoot, PanelHead, Pop, Row, Sep } from "../ui";
+import { PaneBody, PaneButton, PaneFold, PaneFoot, PaneHead, PaneTool, PaneWords, PANE_TOOL } from "../Pane";
+import { MenuFoot, Pop, Row, SubMenu, Unfold } from "../ui";
 import { OverCard, OverFacts, OverHead, type OverFact } from "../PrOver";
 import { act, MOCK } from "./findings-data";
 import { panelActs, type PanelAct } from "./picks";
@@ -207,8 +208,9 @@ function Change({ change }: { change: NonNullable<FindingFixHow["change"]> }) {
   );
 }
 
+const NO_FOLDS: Set<string> = new Set();
 /** A folded row: its name and a quiet note at its end; open, what it holds under it. */
-function Fold({ title, note, open, onToggle, children }: { title: ReactNode; note?: ReactNode; open: boolean; onToggle: () => void; children: ReactNode }) {
+function Fold({ of, title, note, open, onToggle, children }: { /** The problem it is of: another's starts shut, with nothing folding away. */ of: string; title: ReactNode; note?: ReactNode; open: boolean; onToggle: () => void; children: ReactNode }) {
   return (
     <div className="lf-x-fold" data-open={open || undefined}>
       <button type="button" className="lf-x-frow l-focus" aria-expanded={open} onClick={onToggle}>
@@ -216,15 +218,20 @@ function Fold({ title, note, open, onToggle, children }: { title: ReactNode; not
         <span className="lf-x-ft">{title}</span>
         {note !== undefined && note !== "" && <span className="lf-x-fn">{note}</span>}
       </button>
-      {open && <div className="lf-x-fbody">{children}</div>}
+      <Unfold key={of} open={open}>
+        <div className="lf-x-fbody">{children}</div>
+      </Unfold>
     </div>
   );
 }
 
-/** How a fixed problem closed, from its last "fixed" event: "Fixed 2 days ago: the quick checks no longer find it." */
+/** The word a "fixed" event starts with, in the engine's English and in the window's language. */
+const FIXED_LEAD = "Fixed:";
+/** How a fixed problem closed, from its last "fixed" event: "Fixed 2 days ago: the quick checks no longer find it." The event is said whole in the window's language first, as what follows its first word is no sentence of its own. */
 function fixedWords(f: SecurityFinding) {
   const ev = [...f.activity].reverse().find((e) => e.kind === "fixed");
-  const how = ev ? eventText(ev).replace(/^Fixed:?\s*/i, "").replace(/\.$/, "") : f.fix?.state === "merged" ? "its fix was merged" : "";
+  const said = ev ? tw(eventText(ev)) : "";
+  const how = ev ? (said.startsWith(FIXED_LEAD) ? said.slice(FIXED_LEAD.length).trimStart() : said.replace(/^Fixed:?\s*/i, "")).replace(/\.$/, "") : f.fix?.state === "merged" ? "its fix was merged" : "";
   return `Fixed ${when(fixedAt(f))}${how ? `: ${how}` : ""}.`;
 }
 
@@ -245,12 +252,11 @@ export function SevChip({ severity }: { severity: Severity }) {
 }
 
 /**
-  Not a problem, with why: a reason marks it at once; Other asks for a note first, in the same menu, with a way back on top
-  and the note sent by Enter, or no note by the row under it (a menu holds rows, never buttons of its own). It is keyed by
-  the problem, so Next never carries one problem's note to the next. (Stored as "dismissed"; the name stays.)
+  Not a problem, with why: a reason marks it at once; Other asks for a note first, in a menu at its side, the note sent by Enter, or no note
+  by the row under it (a menu holds rows, never buttons of its own). It is keyed by the problem, so Next never carries one problem's
+  note to the next. (Stored as "dismissed"; the name stays.)
 */
 function Dismiss({ onDismiss }: { onDismiss: (r: DismissReason, note?: string) => void }) {
-  const [other, setOther] = useState(false);
   const [note, setNote] = useState("");
   return (
     <Pop
@@ -258,10 +264,9 @@ function Dismiss({ onDismiss }: { onDismiss: (r: DismissReason, note?: string) =
       menu
       side="top"
       align="start"
-      width={280}
       triggerClass="lc-pane-btn lf-x-dismiss"
-      // Shut by a click outside or Escape, it opens next time at its reasons, not on Other with the note left in it.
-      onOpenChange={(open) => !open && (setOther(false), setNote(""))}
+      // Shut by a click outside or Escape, it opens next time with no note left in it.
+      onOpenChange={(open) => !open && setNote("")}
       trigger={
         <>
           Not a problem
@@ -269,48 +274,38 @@ function Dismiss({ onDismiss }: { onDismiss: (r: DismissReason, note?: string) =
         </>
       }
     >
-      {(close) =>
-        other ? (
-          <>
-            <Row title="Back" icon={<I.chevL size={14} />} onPick={() => setOther(false)} />
-            <Sep />
-            <PanelHead>Why it isn't a problem</PanelHead>
-            <div className="lf-x-other">
-              <SendBox
-                value={note}
-                lines={3}
-                autoFocus
-                label="Why it isn't a problem"
-                placeholder="In a few words"
-                onChange={setNote}
-                onEscape={() => setOther(false)}
-                onSend={() => {
-                  close();
-                  setOther(false);
-                  onDismiss("other", note.trim() || undefined);
-                  setNote("");
-                }}
-              />
-            </div>
-            {/* The box sends only words, and the note was always optional: while it is empty, this row marks it without one. */}
-            {!note.trim() && (
+      {(close) => (
+        <>
+          {REASONS.filter((r) => r !== "other").map((r) => (
+            <Row key={r} title={DISMISS_LABEL[r]} onPick={() => (close(), onDismiss(r))} />
+          ))}
+          <SubMenu title={DISMISS_LABEL.other} label="Why it isn't a problem">
+            {(done) => (
               <>
-                <Sep />
-                <Row title="Mark it without a note" icon={<I.close size={14} />} onPick={() => (close(), setOther(false), onDismiss("other"), setNote(""))} />
+                <div className="lf-x-other">
+                  <SendBox
+                    value={note}
+                    lines={3}
+                    autoFocus
+                    label="Why it isn't a problem"
+                    placeholder="Why, in a few words"
+                    onChange={setNote}
+                    onEscape={done}
+                    onSend={() => {
+                      close();
+                      onDismiss("other", note.trim() || undefined);
+                      setNote("");
+                    }}
+                  />
+                </div>
+                {/* The box sends only words, and the note was always optional: while it is empty, this row marks it without one. */}
+                {!note.trim() && <Row title="Mark it without a note" onPick={() => (close(), onDismiss("other"), setNote(""))} />}
               </>
             )}
-          </>
-        ) : (
-          <>
-            <PanelHead>Why it isn't a problem</PanelHead>
-            {REASONS.map((r) => (
-              <Row key={r} title={DISMISS_LABEL[r]} opens={r === "other" ? "Why" : undefined} onPick={() => (r === "other" ? setOther(true) : (close(), onDismiss(r)))} />
-            ))}
-            <Sep />
-            <MenuFoot>The next scan won't raise it again.</MenuFoot>
-          </>
-        )
-      }
+          </SubMenu>
+          <MenuFoot>The next scan won't raise it again</MenuFoot>
+        </>
+      )}
     </Pop>
   );
 }
@@ -342,14 +337,12 @@ function FixAsk({ f, busy, onCancel, onStart }: { f: SecurityFinding; busy: bool
       }}
     >
       <div className="lf-x-ask-h">
-        <h3 ref={head} id={`lf-x-ask-${f.id}`} tabIndex={-1}>
+        <h3 ref={head} id={`lf-x-ask-${f.id}`} tabIndex={-1} data-back>
           Fix this problem?
         </h3>
         <span className="lc-grow" />
         <Pop
           label={`Who fixes it: ${w.name}. Pick another`}
-          width={PICKER.width}
-          out={pickerOut("end")}
           align="end"
           side="top"
           bare
@@ -404,9 +397,14 @@ export function FindingPanel({ finding: f, onClose, onPrev, onNext, place, proje
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   // Fix it asks first; the ask belongs to this problem only.
-  const [asking, setAsking] = useState(false);
+  const [askingOf, setAskingOf] = useState<string | null>(null);
+  const asking = askingOf === f.id;
+  const setAsking = (on: boolean) => setAskingOf(on ? f.id : null);
   // The folded rows open: How to see it yourself ("see"), the double-check ("look"), History and notes ("history").
-  const [folds, setFolds] = useState<Set<string>>(() => new Set());
+  // Kept with whose they are, so the next problem is simply there with its own shut: the last one's never fold away in it.
+  const [foldsOf, setFoldsOf] = useState<{ of: string; open: Set<string> }>(() => ({ of: f.id, open: new Set() }));
+  const folds = foldsOf.of === f.id ? foldsOf.open : NO_FOLDS;
+  const setFolds = (next: (s: Set<string>) => Set<string>) => setFoldsOf((s) => ({ of: f.id, open: next(s.of === f.id ? s.open : NO_FOLDS) }));
   const who = useWho();
   const fixer = useToolWords(useFixer(f.projectId));
   const tool = fixer.tool;
@@ -420,7 +418,7 @@ export function FindingPanel({ finding: f, onClose, onPrev, onNext, place, proje
     if (takeFixAsk(f.id)) askedFor.current = f.id;
     else if (askedFor.current !== f.id) askedFor.current = null;
     setAsking(askedFor.current === f.id && f.state === "open" && !fixingNow(f));
-    setFolds(new Set());
+    setFolds(() => new Set());
   }, [f.id]);
   // And with an empty note box: the panel stays up across Next, and Enter would add words meant for the last problem to this one.
   useEffect(() => setNote(""), [f.id]);
@@ -435,7 +433,7 @@ export function FindingPanel({ finding: f, onClose, onPrev, onNext, place, proje
   const fixing = fixingNow(f);
   const acts = panelActs(f);
   const leftFix = acts.quiet === "see-fix";
-  const fold = (key: string) => ({ open: folds.has(key), onToggle: () => setFolds((s) => (s.has(key) ? new Set([...s].filter((k) => k !== key)) : new Set([...s, key]))) });
+  const fold = (key: string) => ({ of: f.id, open: folds.has(key), onToggle: () => setFolds((s) => (s.has(key) ? new Set([...s].filter((k) => k !== key)) : new Set([...s, key]))) });
   // Only a file that stays inside the project's folder opens; anything else has no Open in your editor. The shell checks it again
   // against the project's folder as the engine has it, and never runs it (desktop/src/editor.ts).
   const open = (file: string) => {
@@ -457,7 +455,7 @@ export function FindingPanel({ finding: f, onClose, onPrev, onNext, place, proje
   const startFix = (agent: string) => run(act.fix(f.id, agent || undefined).then((t) => (setAsking(false), t ? goThread(t.id) : MOCK && toast("Mock: the fix session would open here."))));
   // The head's ···: only for a problem that lives on GitHub too.
   const more = f.url && (
-    <Pop label="More for this problem" menu align="end" width={220} triggerClass={PANE_TOOL} trigger={<I.more size={16} />}>
+    <Pop label="More for this problem" menu align="end" triggerClass={PANE_TOOL} trigger={<I.more size={16} />}>
       {(close) => <Row title="Open on GitHub" icon={<I.external size={14} />} onPick={() => (close(), bridge.openExternal(f.url!))} />}
     </Pop>
   );
@@ -468,7 +466,7 @@ export function FindingPanel({ finding: f, onClose, onPrev, onNext, place, proje
   // and Not sure only when the double-check said so (its fold says the rest of the double-check).
   const facts: (OverFact & { chips?: ReactNode })[] = [
     { name: "Severity", word: SEVERITY_LABEL[f.severity], chips: <SevChip severity={f.severity} /> },
-    { name: "Status", word: status, mark: status === "Fixing" ? <StateMark state="working" size={12} still /> : status === "Fix ready" ? <StateMark state="needs" size={12} still /> : status === "Fixed" ? <I.check size={12} /> : undefined, tone: status === "Fixed" ? "ok" : status === "Fix ready" ? "warn" : undefined },
+    { name: "Status", word: status, mark: status === "Fixing" ? <StateMark state="working" size={12} /> : status === "Fix ready" ? <StateMark state="needs" size={12} /> : status === "Fixed" ? <I.check size={12} /> : undefined, tone: status === "Fixed" ? "ok" : status === "Fix ready" ? "warn" : undefined },
     { name: "Found by", word: foundBy },
     { name: "Found", word: when(firstFound?.at ?? f.foundAt), mark: <I.clock size={12} /> },
     ...(f.look.state === "unconfirmed" ? [{ name: "Sure", word: "Not sure" }] : []),
@@ -645,7 +643,7 @@ export function FindingPanel({ finding: f, onClose, onPrev, onNext, place, proje
               <div className="lf-x-hist">
                 {[...f.activity].reverse().map((a, i) => {
                   const Icon = ACT_ICON[a.kind] ?? I.info;
-                  const text = eventText(a);
+                  const text = tw(eventText(a));
                   return (
                     <div key={i} className="lf-x-hrow" title={text}>
                       <Icon size={14} />
@@ -664,10 +662,13 @@ export function FindingPanel({ finding: f, onClose, onPrev, onNext, place, proje
       </PaneBody>
 
       {f.state === "open" ? (
-        asking ? (
-          <FixAsk key={f.id} f={f} busy={busy} onCancel={cancelAsk} onStart={startFix} />
-        ) : (
-          // Not a problem and Ask about it at the left, the one ink action at the right (board B): the frame's foot, its words' place left empty as the gap between them.
+        // The ask and the foot change places on one fold, so what is over them gives its room up and has it back smoothly.
+        <Fragment key={f.id}>
+          <PaneFold open={asking}>
+            <FixAsk f={f} busy={busy} onCancel={cancelAsk} onStart={startFix} />
+          </PaneFold>
+          {/* Not a problem and Ask about it at the left, the one ink action at the right (board B): the frame's foot, its words' place left empty as the gap between them. */}
+          <PaneFold open={!asking} still>
           <PaneFoot say={null} className="lf-x-foot">
             <Dismiss key={f.id} onDismiss={(r, note) => run(act.dismiss(f.id, r, note).then((n) => (toast(`Marked not a problem: ${DISMISS_LABEL[r].toLowerCase()}. The next scan won't raise it again.`), onActed?.(n))))} />
             <PaneButton disabled={busy} onClick={() => run(act.ask(f.id).then((t) => (t ? goThread(t.id) : MOCK && toast("Mock: a session to ask about it would open here."))))}>
@@ -683,7 +684,8 @@ export function FindingPanel({ finding: f, onClose, onPrev, onNext, place, proje
               </PaneButton>
             )}
           </PaneFoot>
-        )
+          </PaneFold>
+        </Fragment>
       ) : (
         <PaneFoot say={f.state === "dismissed" ? "The next scan won't raise it again." : "A scan that finds it again opens it again."}>
           {acts.quiet && <PaneButton onClick={() => goThread(f.fix?.threadId)}>{ACT_WORDS[acts.quiet]}</PaneButton>}

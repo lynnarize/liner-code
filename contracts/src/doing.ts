@@ -13,6 +13,7 @@
   What a session waits on you for (Thread.asking, askingOf) is said here too, by the same rules.
   Nothing here may use Node's or the browser's own objects: the engine and the interface both load it.
 */
+import { siteOf } from "./vault.ts";
 
 /** What doingOf reads of a tool call: the fields a timeline's tool row and a provider's update share. */
 export type DoingCall = { tool: string; toolKind: string; title: string; input?: string; path?: string };
@@ -64,8 +65,12 @@ const slashed = (p: string) => p.replace(/\\/g, "/");
 export const stepFileName = (p: string) => slashed(p).replace(/\/+$/, "").split("/").pop() || p;
 const baseName = stepFileName;
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
-/** A call's input as an object, when it is JSON; else nothing in it. */
+/**
+  A call's input as an object, when it is JSON; else nothing in it. Only what opens as one is read: a plain command (Codex's) fails as
+  JSON each time, and a long turn asks this of every step it has whenever one starts or ends.
+*/
 export const callInput = (c: Pick<DoingCall, "input">): Record<string, unknown> => {
+  if (!/^\s*\{/.test(c.input ?? "")) return {};
   try {
     const j = JSON.parse(c.input ?? "") as unknown;
     return j && typeof j === "object" && !Array.isArray(j) ? (j as Record<string, unknown>) : {};
@@ -112,7 +117,7 @@ export function cutDoing(text: string) {
   the…" without the "…"); one long word (a generated file name) gives way to the plainer words.
 */
 function said(verb: string, target: string | undefined, plainer: string) {
-  const t = target ? oneLine(target) : "";
+  const t = target && oneLine(target);
   if (!t) return plainer;
   const full = `${verb} ${t}`;
   if (full.length <= DOING_MAX) return full;
@@ -136,6 +141,9 @@ function fileOf(c: DoingCall, verb: RegExp) {
 /** The command a call ran: Claude Code reports its input as JSON, Codex and the rest as the command; "" when nothing names it. */
 export function callCommand(c: DoingCall) {
   const raw = c.input ?? "";
+  const plain = () => raw || (bare(c.title) ? "" : c.title.replace(/^Run\s+/, ""));
+  // As in callInput: most of them are the command itself, and never read as JSON.
+  if (!/^\s*[[{]/.test(raw)) return plain();
   try {
     const j = JSON.parse(raw) as { command?: unknown; cmd?: unknown };
     const v = j?.command ?? j?.cmd;
@@ -146,7 +154,7 @@ export function callCommand(c: DoingCall) {
   } catch {
     // the command itself
   }
-  return raw || (bare(c.title) ? "" : c.title.replace(/^Run\s+/, ""));
+  return plain();
 }
 
 /** A word after the program that is worth saying: a plain subcommand or script name, never a flag, a path, a value or anything long. */
@@ -487,7 +495,7 @@ function stepWords(calls: DoingCall[], c: DoingCall, names?: StepFrameNamer): st
 export const ASKING_MAX = 72;
 /** What askingOf reads of an ask: the fields an approval, a question and a plan to approve carry. */
 export type AskingItem =
-  | { kind: "approval"; tool: string; title: string; fields: { label: string; value: string }[]; addon?: { name: string } }
+  | { kind: "approval"; tool: string; title: string; fields: { label: string; value: string }[]; addon?: { name: string }; secret?: { name: string }; login?: { origin: string } }
   | { kind: "question"; questions: { question: string }[] }
   | { kind: "proposal"; title: string };
 
@@ -507,6 +515,8 @@ export function askingOf(it: AskingItem): string | undefined {
   }
   if (it.kind === "proposal") return "Approve its plan?";
   const asked = (words: string) => `${words}?`;
+  if (it.secret) return `Needs ${it.secret.name}`;
+  if (it.login) return `Sign in to ${siteOf(it.login.origin)}?`;
   if (it.addon) return asked(said("Add", safe(it.addon.name), "Add an add-on"));
   if (SERVER_TOOL.exec(it.tool)?.[1] === "start") return asked(said("Start", safe(serverOf({ tool: it.tool, toolKind: "exec", title: it.title })), "Start a server"));
   if (BROWSER_TOOL.test(it.tool)) return "Use the Browser?";

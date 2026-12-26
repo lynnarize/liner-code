@@ -97,7 +97,8 @@ export const isEnvName = (query: string) => /^[A-Z][A-Z0-9_]*$/.test(query);
 export function mentionAt(before: string): { start: number; query: string; kind: MentionKind } | null {
   const slash = /^\/([\w:.-]*)$/.exec(before);
   if (slash) return { start: 0, query: slash[1], kind: "/" };
-  const at = /(^|\s)([@$#])([\w./:-]*)$/.exec(before);
+  // A bot's name can have letters of any script, and stand in a bracket or a quote.
+  const at = /(^|\s)([@$#])([\w./:-]*)$/.exec(before) ?? /(^|[\s([{"'“‘«])(@)([\p{L}\p{M}\p{N}_./:-]*)$/u.exec(before);
   if (!at) return null;
   const kind = at[2] as MentionKind;
   if (kind === "$" && (isAmountQuery(at[3]) || isEnvName(at[3]))) return null;
@@ -166,6 +167,63 @@ export function pasteAttaches(o: { files: readonly { name: string }[]; plain: st
   const names = new Set(o.files.map((f) => f.name));
   if (lines.every((l) => names.has(l.trim()))) return true;
   return htmlIsOnlyImage(o.html);
+}
+
+/**
+  The one-line box (the redesign, 2026-12-22): in a session, a bot's chat and a group chat the box is one row 52 high, the +,
+  your words, who works, the permissions and Send, while what you wrote fits on it. Under BOX_MIN across, that row has no
+  room for words, so the box is tall: the words over the controls, as it is everywhere else.
+*/
+export const BOX_MIN = 480;
+/** The same for a bot's box, whose row is only the + and Send beside the words. */
+export const BOX_MIN_BOT = 300;
+/** The room the words keep on the one line, in px: the controls beside them give way before they are left with less (Composer.tsx useTrayFit). */
+export const BOX_WORDS = 200;
+/** What of the measured room is left free, in px: a caret's width, and what a canvas and the page may differ by over a line. */
+const BOX_SLACK = 6;
+/**
+  Whether the box is tall now. `was`: whether it was. Files, a queued message being edited or a narrow box make it tall
+  whatever is written; so do a new line and words wider than their room (`words` and `room` in px). Once tall it stays so
+  until it is empty again, so it never flips back and forth as you type and delete at the edge. A width or a room of 0 is
+  one not known yet (a hidden view) and decides nothing. `hint` is the message suggested in the empty box, which you read
+  before you take it: it is held to the same room (`words` is then its width), while the box's usual grey words never are.
+*/
+export function boxTall(was: boolean, o: { text: string; hint?: string; files: number; editing: boolean; width: number; words: number; room: number; bot?: boolean }): boolean {
+  if (o.files > 0 || o.editing) return true;
+  if (o.width > 0 && o.width < (o.bot ? BOX_MIN_BOT : BOX_MIN)) return true;
+  const shown = o.text || o.hint;
+  if (!shown) return false;
+  return (was && Boolean(o.text)) || /[\r\n]/.test(shown) || (o.room > 0 && o.words > o.room - BOX_SLACK);
+}
+
+type Turning = { dataset: Record<string, string | undefined>; offsetHeight: number; animate(frames: { height: string }[], o: { duration: number; easing: string }): { cancel(): void; onfinish: unknown; oncancel: unknown } };
+/**
+  The box's height on its way between one line and tall. While it moves the box is marked data-turning, which cuts what is
+  inside to it (app.css), the lists over it too, so the mark must never outlive the way: a way cut short says nothing when it
+  ends, so whoever stops it takes the mark off as well. One per box.
+*/
+export function boxTurn() {
+  let now: { box: Turning; way: ReturnType<Turning["animate"]> } | null = null;
+  const stop = () => {
+    const was = now;
+    now = null;
+    if (!was) return;
+    delete was.box.dataset.turning;
+    was.way.cancel();
+  };
+  /** From the height it had to the one it has now, which is read once a way still running is off it. */
+  const start = (box: Turning, from: number, easing: string) => {
+    stop();
+    const to = box.offsetHeight;
+    if (!from || Math.abs(to - from) < 1) return;
+    const way = box.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: to > from ? 200 : 160, easing });
+    box.dataset.turning = "";
+    now = { box, way };
+    way.onfinish = way.oncancel = () => {
+      if (now?.way === way) stop();
+    };
+  };
+  return { start, stop };
 }
 
 /** What a key pressed in the message box does to the chat above it. */

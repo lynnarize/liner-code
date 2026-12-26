@@ -67,6 +67,7 @@
    tab chip), the row corner, the open one filled; each with its × while you point at it or it is open. The list scrolls
    sideways rather than wrap. */
 .lc-ptabs {
+  position: relative;
   display: flex;
   flex: none;
   align-items: center;
@@ -85,6 +86,25 @@
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
+}
+/* With room for them all nothing is cut, so a tab on its way to a new place is seen whole. */
+.lc-ptabs-list:not([data-fade]) {
+  overflow: visible;
+}
+/* One closed fades where it stood, under those moving up over it, whose fills are whole for that moment so no two names mix. */
+:is(.lc-ptabs, .lc-top-tabs, .lc-terms) > [data-picture] {
+  z-index: 0;
+}
+:is(.lc-ptabs, .lc-top-tabs):has(> [data-picture]) > .lc-ptabs-list {
+  z-index: 1;
+}
+:is(.lc-ptabs, .lc-top-tabs, .lc-terms):has(> [data-picture]) :is(.lc-ptab, .lc-ptab-plus, .lc-terms-tab, .lc-terms-tabs > .lc-pane-tool):not([data-picture]) {
+  position: relative;
+  z-index: 1;
+  background-color: var(--lc-paper);
+}
+:is(.lc-ptabs, .lc-top-tabs, .lc-terms):has(> [data-picture]) :is(.lc-ptab, .lc-terms-tab)[data-on]:not([data-picture]) {
+  background: linear-gradient(var(--l-wash-2) 0 0), var(--lc-paper);
 }
 /* +, Fill the window and Hide the panel never shrink or scroll: only the tabs before them give way. */
 .lc-ptabs > :not(.lc-ptabs-list, .lc-grow) {
@@ -213,18 +233,10 @@
     color: var(--l-ink);
   }
 }
-/* A row that ends in its key (+'s, Switcher.tsx keyEnd) has its tick before the key (board 4 topic 3): the tick is the row's
-   state, the key how to get there. */
-.lc-row-end:has(> .lc-key-end) > .lc-row-on {
-  order: -1;
-}
 
-/* Open with nothing in it the head is +, Fill and Hide alone, with no rule under it: the start page reads as one sheet. */
+/* Open with nothing in it the head has no rule under it: the start page reads as one sheet. */
 .lc-ptabs[data-empty] {
   border-bottom-color: transparent;
-}
-.lc-ptabs-list[hidden] {
-  display: none;
 }
 
 /*
@@ -617,9 +629,6 @@
   grid-column: 1 / -1;
   gap: 6px;
 }
-.lc-addon-menu .lc-row small {
-  font-variant-numeric: tabular-nums;
-}
 
 /* The panel card's files, when you open them. */
 .lc-addon-files {
@@ -996,51 +1005,4 @@
 .lc-offer[data-state="replaced"],
 .lc-offer[data-state="dismissed"] {
   opacity: 0.75;
-}
-
-/* A session opened from the Wall: the way back, at the start of its header (Session.tsx). Here, not in wall.css, which loads with the Wall. */
-.lc-wallback {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-}
-.lc-wallback-b {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 8px 0 4px;
-  border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
-  color: var(--l-ink-2);
-  font: inherit;
-  font-size: 13px;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background 140ms ease;
-}
-@media (hover: hover) {
-  .lc-wallback-b:hover {
-    background: var(--lc-well);
-  }
-}
-.lc-wallback-n {
-  margin: 0 2px 0 4px;
-  font-size: 13px;
-  color: var(--l-ink-3);
-  white-space: nowrap;
-}
-.lc-wallback .lc-tb:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-@container lc-bar (max-width: 640px) {
-  .lc-wallback-n,
-  .lc-wallback .lc-tb,
-  .lc-wallback-b .lc-kbd {
-    display: none;
-  }
 }

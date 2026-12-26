@@ -117,7 +117,7 @@ export function startMcpHttp(o: HttpOptions): Promise<Listener> {
   };
 
   const unauthorized = (req: IncomingMessage, res: ServerResponse, given: boolean) =>
-    json(res, 401, rpcError(null, -32001, "Liner Code needs a key or a sign-in for this. Add the app in Liner Code › Settings › Liner MCP."), { "www-authenticate": `Bearer resource_metadata="${originOf(req)}/.well-known/oauth-protected-resource/mcp"${given ? ', error="invalid_token"' : ""}` });
+    json(res, 401, rpcError(null, -32001, "Liner Code needs a key or a sign-in for this. Add the app in Liner Code › Settings › MCP and add-ons."), { "www-authenticate": `Bearer resource_metadata="${originOf(req)}/.well-known/oauth-protected-resource/mcp"${given ? ', error="invalid_token"' : ""}` });
 
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
     if (!hostOk(req.headers.host)) return void res.writeHead(403).end("Forbidden");
@@ -283,6 +283,8 @@ export type LinerMcpOptions = {
   runsOnRef?: (threadId: string) => string | undefined;
   /** The Ping an app secret, from the keychain. */
   secret?: () => string | undefined;
+  /** That secret went out with a ping. */
+  secretSent?: () => void;
   tunnelDeps?: TunnelDeps;
   port?: number;
   log?: (line: string) => void;
@@ -310,7 +312,7 @@ export class LinerMcp {
     this.o = o;
     const { store, outside } = o;
     this.apps = new McpApps(store.home);
-    this.oauth = new McpOAuth(this.apps);
+    this.oauth = new McpOAuth(this.apps, undefined, () => store.settings.language);
     this.gate = new McpGate({
       apps: this.apps,
       runner: outside,
@@ -334,7 +336,7 @@ export class LinerMcp {
     };
     this.tunnel = new Tunnel(o.tunnelDeps ?? defaultDeps(o.env));
     this.tunnel.onChange = () => this.emit();
-    this.webhook = new Webhook({ url: () => store.settings.mcpWebhook, secret: () => o.secret?.(), log: o.log });
+    this.webhook = new Webhook({ url: () => store.settings.mcpWebhook, secret: () => o.secret?.(), sent: () => o.secretSent?.(), log: o.log });
     store.on((e) => this.webhook.hear(e));
   }
 
@@ -432,7 +434,7 @@ export class LinerMcp {
   /** A terminal agent's call over stdio: refused when you revoked it by name, else through the same gate. */
   callStdio(client: string | undefined, tool: string, args: Record<string, unknown>, gone?: AbortSignal): Promise<McpResult> {
     const app = this.apps.stdio(client ?? "");
-    if (app.blocked) return Promise.resolve({ content: [{ type: "text", text: "Liner Code turned this app away. It can be let in again in Settings › Liner MCP." }], isError: true });
+    if (app.blocked) return Promise.resolve({ content: [{ type: "text", text: "Liner Code turned this app away. It can be let in again in Settings › MCP and add-ons." }], isError: true });
     return this.gate.call(app, tool, args, { gone, waitMax: 240 });
   }
 
@@ -458,7 +460,7 @@ export class LinerMcp {
     if (!Object.hasOwn(MCP_KIND_NAMES, p.kind) || p.kind === "terminal") throw new Error("That isn't an app Liner can add with a key.");
     if (!MCP_LEVELS.includes(p.level)) throw new Error("That isn't a level.");
     // With apps kept out there's no address to give it, and a key made then would be one nobody can use yet.
-    if (!this.on || !this.port) throw new Error("Let other apps in first, in Settings › Liner MCP. Then add the app.");
+    if (!this.on || !this.port) throw new Error("Let other apps in first, in Settings › MCP and add-ons. Then add the app.");
     // Two of the same kind are told apart: Another app, Another app 2… unless you named it.
     const { app, key } = this.apps.create({ name: p.name?.trim() || this.apps.freeName(MCP_KIND_NAMES[p.kind]), kind: p.kind, level: p.level });
     return { app, key, url: this.tunnel.now.url ?? `http://127.0.0.1:${this.port}/mcp` };

@@ -1,0 +1,14 @@
+/* A field that finds in the list under it, on top of its card. */
+.lc-st-in {
+  padding: 12px 16px;
+}
+.lc-st-in input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-read);
+  color: var(--l-ink);
+}

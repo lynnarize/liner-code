@@ -145,54 +145,53 @@ test("the speed's pop-up weighs the last turn against that model's other turns t
   assert.deepEqual(speedInsight(store, "none", now), { models: s.models });
 });
 
-test("the plan ring is bare, its fill the only figure, and pressed opens a compact pop-up of the plan's windows under Usage and cost", () => {
+test("plan usage in the rail is a bare pie, its fill the only figure, and pressed opens a compact pop-up of the plans' windows with the way to Usage and cost", () => {
   const ring = read("ui/src/app/UsageRing.tsx");
   const css = read("ui/src/app/usage-ring.css");
-  assert.doesNotMatch(ring, /\{ring\.pct\}%/, "no percentage beside the ring");
-  // Since board Foot (2026-12-11) it stands at the sidebar's foot, the busiest window of every tool.
-  assert.match(ring, /<Pop label=\{`Usage and cost\. \$\{ring\.tip\}`\} tip=\{ring\.tip\}[^>]*width=\{300\}[^>]*trigger=\{<RingMark pct=\{ring\.pct\} size=\{16\} \/>\}>/, "pressed, it opens the limits pop-up, its share said in words on the tip");
-  assert.match(ring, /Usage and cost[\s\S]*?Open the page[\s\S]*?<I\.chevR/, "Usage and cost at its head, with the way to the whole page");
+  // (Your menu's Usage and cost row does say the share in figures: usageNow.)
+  assert.doesNotMatch(ring.slice(ring.indexOf("export function RailUsage"), ring.indexOf("/** The busiest window's share")), /\{ring\.pct\}%/, "a percentage beside the pie");
+  // It is one of the rail's icons since 2026-12-22, still the busiest window of every tool, and its pop-up opens beside the rail.
+  assert.match(ring, /<Pop label=\{`Plan usage\. \$\{ring\.tip\}`\} side="right" [^>]*trigger=\{<UsagePie pct=\{ring\.pct\} \/>\}>/, "pressed, it opens the limits pop-up, its share said in words on its name");
+  assert.match(ring, /<PopTitle>Plan usage<\/PopTitle>[\s\S]*?<Row title="Usage and cost"[^\n]*chevron/, "the way to the whole page is named for it, under the windows");
   assert.match(ring, /close\(\), window\.dispatchEvent\(new CustomEvent\("lc:usage"\)\)/);
-  assert.doesNotMatch(ring, /MenuFoot|lc-pop-foot/, "no foot");
-  // One line a window, never two: names give way with an ellipsis. Rows 32 high under a head row 38 (One card, 2026-12-14).
-  assert.match(css, /\.lc-lim-head,\n\.lc-lim-w \{[^}]*height: 32px;[^}]*white-space: nowrap;/);
-  assert.match(css, /\.lc-lim-head \{[^}]*height: 38px;/, "the head row isn't 38 high");
+  // A foot only where bots have moved to their backup, which is news.
+  assert.equal(ring.match(/<MenuFoot>/g)?.length, 1);
+  assert.match(ring, /\{bots && <MenuFoot>\{bots\}<\/MenuFoot>\}/);
+  // One line a window, never two: names give way with an ellipsis. 26 a line in four columns, so the bars of one tool stand under one another in the one pop-up's width.
+  assert.match(css, /\n\.lc-lim-w \{[^}]*height: 26px;[^}]*white-space: nowrap;/);
   assert.match(css, /\.lc-lim-n \{[^}]*text-overflow: ellipsis;/);
-  assert.match(css, /\.lc-lim-w\[data-level="warn"\] \.lc-lim-bar > \* \{\s*background: var\(--l-warn\);/, "amber from 80%");
+  assert.match(css, /\.lc-lim-w\[data-level="warn"\] \.lc-lim-bar > \* \{\s*background: var\(--lc-amber\);/, "amber from 80%");
 });
 
-test("the usage ring is drawn as Inbox and Settings are, at Phosphor's line in their ink, with colour only for warn and a limit used up", () => {
+test("plan usage is drawn as the rail's other icons are, in their line and ink, with colour only for warn and a limit used up", () => {
   const ring = read("ui/src/app/UsageRing.tsx");
   const css = read("ui/src/app/usage-ring.css");
-  const icons = read("ui/src/app/icons.tsx");
-  const mark = ring.slice(ring.indexOf("export function RingMark"), ring.indexOf("/** A window's name"));
-  assert.match(icons, /export const PH_LINE = 1;/, "Phosphor's regular line, 16 of its 256 units, is one unit on the 16 grid");
-  assert.match(mark, /viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth=\{PH_LINE\} strokeLinecap="round"/, "the neighbours' box and line, round ends, in the button's own ink");
-  assert.match(mark, /const r = 6;/, "Phosphor's circle, as wide as the glyphs beside it");
-  assert.match(mark, /className="lc-uring-track"/, "a faint full track under the arc");
-  assert.match(mark, /M 8 \$\{8 - r\} A/, "the arc starts at 12 o'clock");
-  assert.doesNotMatch(mark, /strokeDasharray|strokeDashoffset|strokeWidth="1\.75"/, "no dashes and no heavier line");
-  // The button is .lc-ib whole: no colour, size or wash of its own, so it rests, hovers and opens as its neighbours do.
-  assert.match(ring, /triggerClass="lc-ib lc-sb-fi lc-uring" triggerAttrs=\{\{ "data-level": limitLevel\(ring\.pct\) \}\}/);
-  assert.doesNotMatch(css, /\.lc-uring \{|\.lc-pick\.lc-uring|\.lc-uring\[data-high\]|\.lc-uring:hover|\.lc-uring\[data-open\]/, "the ring's button has a look of its own");
-  assert.match(css, /\.lc-uring-track \{\s*stroke-opacity: [\d.]+;\s*\}/);
-  assert.match(css, /\.lc-uring\[data-level="warn"\] \.lc-uring-arc \{\s*stroke: var\(--l-warn\);/);
-  assert.match(css, /\.lc-uring\[data-level="limit"\] \.lc-uring-arc \{\s*stroke: var\(--l-danger\);/);
+  const mark = ring.slice(ring.indexOf("export function UsagePie"), ring.indexOf("/** A window's name"));
+  // A pie in the rail since 2026-12-22, where a ring was: at 36 across a thin arc said little of how much is used.
+  assert.match(mark, /viewBox="0 0 256 256" fill="currentColor"/, "the icons' own grid");
+  assert.match(mark, /r="96" fill="none" stroke="currentColor" strokeWidth="16"/, "the icons' own circle at their own line");
+  assert.match(mark, /V \$\{128 - r\} A/, "the slice starts at 12 o'clock");
+  assert.doesNotMatch(mark, /strokeDasharray|strokeDashoffset/, "no dashes");
+  // The button is the rail's whole: no colour, size or wash of its own, so it rests, hovers and opens as its neighbours do.
+  assert.match(ring, /triggerClass="lc-rail-b lc-uring" triggerAttrs=\{\{ "data-name": ring\.tip, "data-level": limitLevel\(ring\.pct\) \}\}/);
+  assert.doesNotMatch(css, /\.lc-uring \{|\.lc-uring:hover|\.lc-uring\[data-open\]/, "its button has a look of its own");
+  assert.match(css, /\.lc-uring\[data-level="warn"\] \.lc-uring-arc \{\s*fill: var\(--lc-amber\);/);
+  assert.match(css, /\.lc-uring\[data-level="limit"\] \.lc-uring-arc \{\s*fill: var\(--l-danger\);/);
   const logic = read("ui/src/app/worklists-logic.ts");
   assert.match(logic, /export const limitLevel = \(pct: number\): "warn" \| "limit" \| undefined => \(pct >= 100 \? "limit" : pct >= LIMIT_HIGH \? "warn" : undefined\);/, "warn from 80%, limit at 100%, nothing while fine");
 });
 
-test("the usage pop-up shows each tool as its own group under its logo, its name and its plan as a small round chip", () => {
+test("the usage pop-up shows each tool as its own group under its logo, its name and its plan in small grey", () => {
   const ring = read("ui/src/app/UsageRing.tsx");
   const css = read("ui/src/app/usage-ring.css");
-  assert.match(ring, /<section key=\{`\$\{tool\.provider\}:\$\{tool\.models \?\? ""\}`\} className="lc-lim-group" aria-label=/, "a group a tool, named for a screen reader");
+  assert.match(ring, /<section className="lc-lim-group" aria-label=\{tool\.plan \? /, "a group a tool, named for a screen reader");
   assert.match(ring, /<ModelMark kind=\{markOf\(`\$\{tool\.provider\}:`\)\} size=\{16\} \/>\s*<span className="lc-lim-tool">\{tool\.label\}<\/span>/, "the tool's real logo at 16 before its name");
-  assert.match(ring, /<span className="lc-chip lc-lim-plan" data-size="sm">\s*\{tool\.plan\}/, "the plan as the small fact chip");
-  // The rule between groups is the pop-up's rule, painted 8 in from its sides (4 past its own 4), never under its corner.
-  assert.match(css, /\.lc-lim-group \+ \.lc-lim-group,[^{]*\{\s*background: linear-gradient\(var\(--lc-hair\) 0 0\) center top \/ calc\(100% - 8px\) 0\.5px no-repeat;/, "a rule between groups");
-  assert.match(css, /\.lc-lim-group \{[^}]*padding: 2px 0;/, "even padding in a group");
-  assert.match(css, /\.lc-lim-tool \{[^}]*font-weight: 500;[^}]*color: var\(--l-ink\);/, "the name in medium ink");
-  assert.match(css, /\.lc-lim-r \{[^}]*color: var\(--l-ink-4\);/, "the reset time in the lightest ink");
+  assert.match(ring, /\{tool\.plan && <small>\{tool\.plan\}<\/small>\}/, "the plan beside its name");
+  assert.match(css, /\.lc-lim-toolrow > small \{[^}]*color: var\(--l-ink-3\);/);
+  // A menu's rule parts one tool from the next (board PopCards, 2026-12-25), and the last from the spend.
+  assert.match(ring, /<\/section>\s*<Sep \/>/, "no rule between groups");
+  assert.match(css, /\.lc-lim-group \{[^}]*padding: 0 9px;/, "a group doesn't stand in as a row's words do");
+  assert.match(css, /\.lc-lim-r \{[^}]*color: var\(--l-ink-3\);/, "the reset time in grey");
 });
 
 test("a limit's bar is a solid thin track with a solid fill, never a row of dots, and only warn and limit colour it and its share", () => {
@@ -201,42 +200,34 @@ test("a limit's bar is a solid thin track with a solid fill, never a row of dots
   assert.doesNotMatch(ring, /lc-dotbar/, "the bar of dots is still drawn");
   assert.match(ring, /<span className="lc-lim-bar" role="meter" aria-valuemin=\{0\} aria-valuemax=\{100\} aria-valuenow=\{used\}/);
   assert.match(ring, /className="lc-lim-w" data-level=\{limitLevel\(used\)\}/);
-  assert.match(css, /\.lc-lim-bar \{[^}]*height: 4px;[^}]*border-radius: var\(--lc-r-pill\);[^}]*background: var\(--l-wash-3\);/, "a thin solid track, fully round");
-  assert.match(css, /\.lc-lim-bar > \* \{[^}]*border-radius: var\(--lc-r-pill\);[^}]*background: var\(--l-ink\);/, "a solid fill in ink while fine");
+  assert.match(css, /\.lc-lim-bar \{[^}]*height: 5px;[^}]*border-radius: var\(--lc-r-pill\);[^}]*background: var\(--l-wash-2\);/, "a thin solid track, fully round");
+  assert.match(css, /\.lc-lim-bar > \* \{[^}]*border-radius: var\(--lc-r-pill\);[^}]*background: var\(--l-ink-2\);/, "a solid fill in ink while fine");
   assert.match(css, /\.lc-lim-w\[data-level="limit"\] \.lc-lim-bar > \* \{\s*background: var\(--l-danger\);/, "red when used up");
-  assert.match(css, /\.lc-lim-w\[data-level="warn"\] \.lc-lim-p \{\s*color: var\(--l-warn-text\);/);
   assert.match(css, /\.lc-lim-w\[data-level="limit"\] \.lc-lim-p \{\s*color: var\(--l-danger-text\);/);
-  assert.match(css, /\.lc-lim-p \{[^}]*text-align: right;[^}]*font-variant-numeric: tabular-nums;[^}]*color: var\(--l-ink-2\);/, "the share right-aligned in figures of one width, ink while fine");
+  assert.match(css, /\.lc-lim-p \{[^}]*text-align: right;[^}]*font-variant-numeric: tabular-nums;/, "the share right-aligned in figures of one width");
   assert.doesNotMatch(css.slice(0, css.indexOf("/* The speed on the line")), /dotted|dashed|radial-gradient|repeating-/, "nothing dotted or dashed in the ring and its pop-up");
 });
 
-test("today's and this month's spend read as fact rows, a grey name in a fixed column and its figure in ink, under the head's rule, with no filled tile", () => {
+test("today's and this month's spend read as fact rows under a rule after the tools, the month beside its budget when one is set", () => {
   const ring = read("ui/src/app/UsageRing.tsx");
-  const css = read("ui/src/app/usage-ring.css");
-  assert.doesNotMatch(ring + css, /lc-lim-tile/, "the filled tiles are still there");
-  assert.match(ring, /<div className="lc-lim-fact">\s*<span className="lc-lim-fn">Today<\/span>\s*<b className="lc-lim-fv">\{spend \? money\(spend\.today\) : "…"\}<\/b>/);
-  assert.match(ring, /<span className="lc-lim-fn">This month<\/span>\s*<span className="lc-lim-fv">\s*<b>\{spend \? money\(spend\.month\) : "…"\}<\/b>\s*\{budget > 0 && <small> of \{money\(budget\)\}<\/small>\}/, "the month of the budget, when one is set");
-  assert.match(css, /\.lc-lim-spend \{[^}]*grid-template-columns: minmax\(0, 1fr\);/, "one fact a row");
-  assert.match(css, /\.lc-lim-spend,\n[^{]*\{\s*background: linear-gradient\(var\(--lc-hair\) 0 0\) center top \/ calc\(100% - 8px\) 0\.5px no-repeat;/, "no rule under the head, 8 in from the sides");
-  assert.match(css, /\.lc-lim-fact \{[^}]*grid-template-columns: 84px minmax\(0, 1fr\);[^}]*height: 32px;/, "the name isn't in a fixed column, or the row isn't 32 high");
-  assert.match(css, /\.lc-lim-fact \+ \.lc-lim-fact,[^{]*\{\s*background: linear-gradient\(var\(--lc-hair\) 0 0\) 10px top \/ calc\(100% - 20px\) 0\.5px no-repeat;/, "no rule between the facts from the words on");
-  // Only painted hairlines between them: no fill, and no mono figure.
-  assert.doesNotMatch(css.slice(css.indexOf(".lc-lim-spend {"), css.indexOf(".lc-lim-group {")), /background: (?!linear-gradient\(var\(--lc-hair\) 0 0\))|--l-font-mono/, "no fill and no mono figure");
-  assert.match(css, /\.lc-lim-fn \{[^}]*color: var\(--l-ink-3\);/, "the name isn't grey");
-  assert.match(css, /\.lc-lim-fv \{[^}]*font-variant-numeric: tabular-nums;[^}]*color: var\(--l-ink\);/, "the figure isn't in ink");
+  assert.match(ring, /<PopFact name="Today" value=\{spend \? money\(spend\.today\) : "…"\} \/>/);
+  assert.match(ring, /<PopFact name="This month" note=\{budget > 0 \? `of \$\{money\(budget\)\}` : undefined\} value=\{spend \? money\(spend\.month\) : "…"\} \/>/, "the month of the budget, when one is set");
+  // A fact is every pop-up's (ui.tsx PopFact): its figure at the row's end, in figures of one width.
+  assert.doesNotMatch(read("ui/src/app/usage-ring.css"), /\.lc-lim-(fact|spend|tile)/, "the spend has a look of its own");
+  assert.match(read("ui/src/app/app.css"), /\.lc-pop-fact > b \{[^}]*font-variant-numeric: tabular-nums;/);
 });
 
 test("the speed stands on the line, the ring gone to the sidebar's foot, with no dot of its own, and its pop-up has a verdict in place of a chart of turns", () => {
   const composer = read("ui/src/app/Composer.tsx");
   const speed = read("ui/src/app/Speed.tsx");
-  const under = composer.slice(composer.indexOf("const ctxPct = usage"), composer.indexOf("const ready = Boolean(text"));
-  const at = under.indexOf("<Speed thread={thread} model={model} />");
+  const under = composer.slice(composer.indexOf("const server = useEngine"), composer.indexOf("const ready = Boolean(text"));
+  const at = under.indexOf("<Speed thread={thread} model={modelNow} />");
   assert.ok(at > 0, "the speed is on the line");
   assert.doesNotMatch(under, /UsageRing/, "the ring moved to the sidebar's foot (board Foot)");
-  assert.match(under, /\{!mirrored && <Speed thread=\{thread\} model=\{model\} \/>\}/, "not on a session mirrored from another computer, whose records are there");
+  assert.match(under, /\{!mirrored && <Speed thread=\{thread\} model=\{modelNow\} \/>\}/, "not on a session mirrored from another computer, whose records are there");
   assert.doesNotMatch(speed, /lc-under-dot|l-ok\b/, "nothing but the figure moving says it's live");
   assert.match(speed, /trigger=\{<><I\.speed size=\{12\} \/><b>\{s\.tps\}<\/b>tok\/s<\/>\}/);
   assert.match(speed, /rpc\("usage\.speed", \{ threadId: thread\.id \}\)/);
-  for (const words of ["Faster than usual", "Slower than usual", "Its usual here:", "First word", "Whole turn", "tool runs too", "This session", "Your models, last 7 days", "Counted only while it was writing."]) assert.ok(speed.includes(words), `the pop-up lost "${words}"`);
+  for (const words of ["Faster than usual", "Slower than usual", "Not enough turns yet to know its usual", "First word", "Whole turn", "tool runs too", "This session", "Your models, last 7 days", "Counted only while it was writing."]) assert.ok(speed.includes(words), `the pop-up lost "${words}"`);
   assert.doesNotMatch(speed, /MenuFoot|<svg/, "no foot, and no chart");
 });

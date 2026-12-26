@@ -586,7 +586,7 @@ test("acp: a quoted path is one word, on any platform, and a login shell's scrip
   assert.deepEqual(commandWords(String.raw`cat "C:\Users\First Last\.ssh\config"`, "win32"), ["cat", String.raw`C:\Users\First Last\.ssh\config`]);
   assert.deepEqual(commandWords(`grep -n "a b" --file="c d/e" 'f g' -r`), ["grep", "-n", "a b", "--file=c d/e", "c d/e", "f g", "-r"]);
   assert.deepEqual(commandWords(`cat 'a b'/../c`), ["cat", "a b/../c"], "the parts of one word stay one word");
-  assert.deepEqual(commandWords("bash -lc 'head ../x'"), ["head", "../x"], "what `readsOnly` reads inside a login shell is read here too");
+  assert.deepEqual(commandWords("bash -lc 'head ../x'"), ["head", "../x"], "what `onlyReads` reads inside a login shell is read here too");
   assert.deepEqual(commandWords(`sh -c "cat 'a b'"`), ["cat", "a b"]);
   assert.deepEqual(commandWords("cat a.txt | head && ls b"), ["cat", "a.txt", "head", "ls", "b"]);
   const run = (command: string, access: Access) => acpStep({ kind: "execute", title: command, rawInput: { command } }, access, { cwd: root });
@@ -1077,7 +1077,8 @@ test("acp: Liner Code's own tools go by themselves by name, from the list that d
   const said = JSON.parse(opencodeAsks()) as Record<string, unknown>;
   assert.equal(said["liner_*"], undefined, "a wildcard would take in any server called liner_something");
   assert.ok(TOOLS.length > 10);
-  for (const { name } of TOOLS) assert.equal(said[`liner_${name}`], "allow", name);
+  // A bot's own tools never go by themselves here: only a bot's chat is given them, and it runs on Claude Code or Codex.
+  for (const { name } of TOOLS) assert.equal(said[`liner_${name}`], name.startsWith("bot_") || name.startsWith("group_") || name.startsWith("wake_") || name.startsWith("app_") ? undefined : "allow", name);
   assert.equal(said.liner_notes_ping, undefined);
   const none = JSON.parse(opencodeAsks({}, false)) as Record<string, unknown>;
   assert.ok(!Object.keys(none).some((k) => k.startsWith("liner_")), "without it the name could be anyone's");
@@ -1104,8 +1105,8 @@ test("acp: Liner Code's own tools go by themselves by name, from the list that d
   child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" })}\n`);
   const listed = JSON.parse(await reply) as { result: { tools: { name: string }[] } };
   child.kill();
-  // All of them but sidekick (a pair's lead: sidekick.test.ts), subagent (providers without native subagents: subagent.test.ts), the swarm_* board (Swarm sessions: swarm.test.ts) and Liner Security's (its sessions: security-scan.test.ts).
-  assert.deepEqual(listed.result.tools.map((t) => t.name), TOOLS.map((t) => t.name).filter((n) => n !== "sidekick" && n !== "subagent" && !n.startsWith("swarm_") && !n.startsWith("security_")));
+  // All of them but sidekick (a pair's lead: sidekick.test.ts), subagent (providers without native subagents: subagent.test.ts), the swarm_* board (Swarm sessions: swarm.test.ts), Liner Security's (its sessions: security-scan.test.ts), a bot's, its wakes' included (its chat: bots-tools.test.ts) and a group chat's (bots-groups-runtime.test.ts).
+  assert.deepEqual(listed.result.tools.map((t) => t.name), TOOLS.map((t) => t.name).filter((n) => n !== "sidekick" && n !== "subagent" && !n.startsWith("swarm_") && !n.startsWith("security_") && !n.startsWith("bot_") && !n.startsWith("group_") && !n.startsWith("wake_") && !n.startsWith("app_")));
 });
 
 test("acp: a name that only looks like Liner Code's isn't titled as one", async () => {

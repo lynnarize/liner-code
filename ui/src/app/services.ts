@@ -22,6 +22,9 @@ export const SERVICES: Service[] = [
   { id: "zhipu", label: "GLM (Zhipu, China)", protocol: "anthropic", url: "https://open.bigmodel.cn/api/anthropic", keys: "https://bigmodel.cn/usercenter/proj-mgmt/apikeys" },
   { id: "minimax", label: "MiniMax", protocol: "anthropic", url: "https://api.minimax.io/anthropic", keys: "https://platform.minimax.io" },
   { id: "minimax-cn", label: "MiniMax (China)", protocol: "anthropic", url: "https://api.minimaxi.com/anthropic", keys: "https://platform.minimaxi.com" },
+  // It hosts many makers' open models and speaks OpenAI's routes too, at /inference/v1; Messages is at /inference, as Claude Code
+  // adds the /v1/messages. One added through Chat Completions before this stays as it was saved.
+  { id: "fireworks", label: "Fireworks", protocol: "anthropic", url: "https://api.fireworks.ai/inference", keys: "https://app.fireworks.ai/settings/users/api-keys" },
   // It speaks OpenAI's routes too, but Messages at the bare host (Claude Code adds /v1/messages)
   // gives its models every tool Claude Code has. Its uncensored models are for security work you're
   // allowed to do; the service holds you to that, not Liner Code.
@@ -37,7 +40,6 @@ export const SERVICES: Service[] = [
   { id: "groq", label: "Groq", protocol: "chat", url: "https://api.groq.com/openai/v1", keys: "https://console.groq.com/keys" },
   { id: "mistral", label: "Mistral", protocol: "chat", url: "https://api.mistral.ai/v1", keys: "https://console.mistral.ai/api-keys" },
   { id: "together", label: "Together AI", protocol: "chat", url: "https://api.together.xyz/v1", keys: "https://api.together.ai/settings/api-keys" },
-  { id: "fireworks", label: "Fireworks", protocol: "chat", url: "https://api.fireworks.ai/inference/v1", keys: "https://fireworks.ai/account/api-keys" },
   { id: "siliconflow", label: "SiliconFlow", protocol: "chat", url: "https://api.siliconflow.cn/v1", keys: "https://cloud.siliconflow.cn/account/ak" },
   { id: "nvidia", label: "NVIDIA NIM", protocol: "chat", url: "https://integrate.api.nvidia.com/v1", keys: "https://build.nvidia.com/settings/api-keys" },
   { id: "ollama-cloud", label: "Ollama Cloud", protocol: "chat", url: "https://ollama.com/v1", keys: "https://ollama.com/settings/keys" },

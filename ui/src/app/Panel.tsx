@@ -26,9 +26,11 @@ import { SideChat } from "./SideChat";
 import { surfaceOf, type Tab } from "./Surfaces";
 import { PaneFrame } from "./Pane";
 import { PanelTabs } from "./Switcher";
+import { agentsName } from "./team-list.ts";
 import { PanelStart } from "./PanelStart";
 import { entering } from "./look";
 import { early, lazyAgain } from "./early";
+import { Late } from "./Late";
 import "./dock.css";
 // The terminal brings xterm.js; it loads the first time you open one.
 const TerminalSurface = lazyAgain(() => import("./Terminal").then((m) => m.TerminalSurface));
@@ -57,9 +59,11 @@ function preload() {
 }
 /** A surface's wait while its code arrives: the panel's own quiet line. */
 const waitFor = (what: string) => (
-  <div className="lc-diff-wait">
-    <span className="l-shimmer">{what}</span>
-  </div>
+  <Late>
+    <div className="lc-diff-wait">
+      <span className="l-shimmer">{what}</span>
+    </div>
+  </Late>
 );
 
 /*
@@ -131,7 +135,8 @@ export function Panel({
     }
     if (t.startsWith("app:")) return addons.find((x) => x.id === t.slice(4))?.name ?? "An add-on";
     if (t.startsWith("preview:")) return asks.find((x) => x.id === t.slice(8))?.addon?.name ?? "A preview";
-    return surfaceOf(t)?.label ?? t;
+    // The agents go by the mode the session works in: Swarm, Teamwork, else Agents.
+    return t === "agents" ? agentsName(thread) : (surfaceOf(t)?.label ?? t);
   };
   // Only surfaces you've opened mount; once mounted they stay while the panel holds them.
   const shown = dock.panes[dock.at]?.tab;
@@ -168,7 +173,7 @@ export function Panel({
     if (t === "agents") return <AgentsSurface thread={thread} />;
     if (t === "terminal")
       return (
-        <Suspense fallback={<div className="lc-diff-wait"><span className="l-shimmer">Opening a terminal</span></div>}>
+        <Suspense fallback={waitFor("Opening a terminal")}>
           <TerminalSurface thread={thread} visible={visible} />
         </Suspense>
       );

@@ -15,14 +15,15 @@
 */
 import { useEffect, useMemo, useState } from "react";
 import type { DismissReason, FreeCheckId, FreeCheckResult, ScanRecord, SecurityFinding, SecurityOverview, SecurityProject, Severity, SeverityCounts } from "@contracts";
-import { FREE_CHECK_LABEL, SEVERITIES, SECOND_LOOK_LABEL, noSeverities, problemGroup, scanName, shortOf } from "@contracts";
+import { FREE_CHECK_LABEL, SEVERITIES, SEVERITY_LABEL, SECOND_LOOK_LABEL, noSeverities, problemGroup, scanName, shortOf } from "@contracts";
 import { rpc, useEngine } from "../engine";
 import { toast } from "@liner/components/toast/toast";
 import { I, ModelMark, StateMark, StepMark } from "../icons";
 import { PaneNote } from "../Pane";
 import { agentOf, modelLabel, plural, providerLabel, shortName, toolMarkOf } from "../model";
 import { ProjectTile } from "../SideCards";
-import { Pop, Row } from "../ui";
+import { Pop, Row, Sep } from "../ui";
+import { ProjectRowMark } from "../ProjectMark";
 import { useSec } from "./data";
 import { OpenChart } from "./OpenChart";
 import { askToFix, Orb, orbTone, PageTop, SevBar, SevMark, toolName } from "./parts";
@@ -84,16 +85,17 @@ export function Overview({ sidebar, onSidebar }: { sidebar: boolean; onSidebar: 
     <div className="ls-page">
       <PageTop title="Overview" sidebar={sidebar} onSidebar={onSidebar}>
         {!firstVisit && (
-          <Pop label="Period" menu width={200} align="end" triggerClass="lo-cb l-focus" trigger={<><I.calendar size={14} />{`Last ${scope.days} days`}<I.chevD size={12} /></>}>
+          <Pop label="Period" menu align="end" triggerClass="lo-cb l-focus" trigger={<><I.calendar size={14} />{`Last ${scope.days} days`}<I.chevD size={12} /></>}>
             {(close) => PERIODS.map((d) => <Row key={d} title={`Last ${d} days`} on={d === scope.days} onPick={() => (close(), setSecurityScope({ days: d }))} />)}
           </Pop>
         )}
-        <Pop label="Project" menu width={240} align="end" triggerClass="lo-cb l-focus" trigger={<><span className="lc-strip-cap">{picked?.name ?? "All projects"}</span><I.chevD size={12} /></>}>
+        <Pop label="Project" menu align="end" triggerClass="lo-cb l-focus" trigger={<><span className="lc-strip-cap">{picked?.name ?? "All projects"}</span><I.chevD size={12} /></>}>
           {(close) => (
             <>
               <Row title="All projects" on={!scope.projectId} onPick={() => (close(), setSecurityScope({ projectId: undefined }))} />
+              <Sep />
               {(everyProject ? (projects ?? []) : (projects ?? []).filter((p) => pickable.includes(p) || p.projectId === scope.projectId)).map((p) => (
-                <Row key={p.projectId} title={p.name} on={p.projectId === scope.projectId} onPick={() => (close(), setSecurityScope({ projectId: p.projectId }))} />
+                <Row key={p.projectId} title={p.name} icon={<ProjectRowMark id={p.projectId} name={p.name} />} on={p.projectId === scope.projectId} onPick={() => (close(), setSecurityScope({ projectId: p.projectId }))} />
               ))}
               {/* Never-scanned folders wait behind one quiet row, so the menu stays short with many projects. */}
               {!everyProject && unscanned > 0 && <Row title={`${unscanned} not scanned yet`} note="Show them too" icon={<I.chevD size={16} />} onPick={() => setEveryProject(true)} />}
@@ -286,7 +288,7 @@ function Hero({ o, open, loaded, scans, projects, picked, running }: { o: Securi
   const tone = loaded ? orbTone(worstSev) : "none";
   return (
     <section className="ls-card lo-hero" aria-label="How it stands">
-      <Orb tone={tone} live={running} label={!loaded ? undefined : !worstSev ? "Nothing open" : `Worst open problem: ${worstSev}`} />
+      <Orb tone={tone} label={!loaded ? undefined : !worstSev ? "Nothing open" : `Worst open problem: ${SEVERITY_LABEL[worstSev].toLowerCase()}`} />
       <div className="lo-hero-tx">
         {by && <span className="lo-hero-by">{`${whose} · ${by}`}</span>}
         <h2 className="lo-hero-h">{loaded ? say : " "}</h2>
@@ -512,6 +514,9 @@ function CheckState({ r, name }: { r?: FreeCheckResult; name?: string }) {
   return <span className="lo-stt">{r.note || (r.state === "skipped" ? "Not checked" : "Didn't run")}</span>;
 }
 
+/** A scan by its name inside a sentence: one of Liner's own starts small, one named for a pull request or an issue as it is. */
+const ownScan = (s: ScanRecord) => (s.depth === "pr" || s.depth === "issue" ? scanName(s) : scanName(s).replace(/^./, (c) => c.toLowerCase()));
+
 /** The Quick checks card: the three checks and what each found last, when they ran (and with what), and Run again. */
 function QuickChecks({ checks, projects, scans, open }: { checks: FreeCheckResult[]; projects: SecurityProject[]; scans: ScanRecord[]; open: SecurityFinding[] }) {
   const [busy, setBusy] = useState(false);
@@ -519,7 +524,7 @@ function QuickChecks({ checks, projects, scans, open }: { checks: FreeCheckResul
   const run = projects.map((p) => p.checks).filter((c): c is NonNullable<SecurityProject["checks"]> => Boolean(c)).sort((a, b) => b.at - a.at)[0];
   const with_ = run?.scan ? scans.find((s) => s.id === run.scan) : undefined;
   // Run with a scan, it is said at that scan's time, as the answer's card and the sidebar say the scan's: one time, one rounding.
-  const ran = !run ? "Not run yet" : with_ && with_.depth !== "checks" ? `Ran with the ${scanName(with_).replace(/^(Full|Branch) scan/, (m) => m.toLowerCase())}, ${when(with_.finishedAt ?? with_.startedAt)}` : `Ran ${when(with_ ? (with_.finishedAt ?? with_.startedAt) : run.at)}`;
+  const ran = !run ? "Not run yet" : with_ && with_.depth !== "checks" ? `Ran with the ${ownScan(with_)}, ${when(with_.finishedAt ?? with_.startedAt)}` : `Ran ${when(with_ ? (with_.finishedAt ?? with_.startedAt) : run.at)}`;
   // One package with a known problem says its name ("1, lodash"): a package problem's short name is the package's (shortOf), never words parsed from its title.
   const pkg = open.filter((f) => f.source === "checks" && isPackage(f));
   const again = async () => {
@@ -561,7 +566,7 @@ function QuickChecks({ checks, projects, scans, open }: { checks: FreeCheckResul
   );
 }
 
-/** The scan that runs now, as one strip under the answer: its mark, what it scans and how far it is, the dither of dots as
+/** The scan that runs now, as one strip under the answer: its mark, what it scans and how far it is, a bar in the grey of work as
     its progress (the areas of What to protect it has read), Open and Stop. */
 function Running({ s, projects }: { s: ScanRecord; projects: SecurityProject[] }) {
   const providers = useEngine((st) => st.providers);
@@ -584,7 +589,7 @@ function Running({ s, projects }: { s: ScanRecord; projects: SecurityProject[] }
       </span>
       {areas > 0 && (
         <span className="lo-run-track" role="img" aria-label={`${read} of ${areas} areas read`}>
-          <span className="lc-ht lc-ht-fill lc-ht-prog" style={{ right: "auto", width: `${share * 100}%` }} />
+          <span className="lo-run-fill lc-live" style={{ width: `${share * 100}%` }} />
         </span>
       )}
       {s.threadId && (

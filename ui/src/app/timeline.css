@@ -109,17 +109,19 @@
 }
 
 /* ---------- Your prompts, at the thread's left edge ----------
-   One tick a prompt, spread 9px apart and squeezed to fit when there are many, centred on what
+   One tick a prompt, spread 9px apart and squeezed to fit when there are many, neighbours sharing one
+   once they would run together (prompt-at.ts), centred on what
    you can see of the conversation like the Rail on the right. The one you're reading under is
-   darker; the one you point at grows, its neighbours a little. */
+   darker; the one you point at grows, its neighbours a little. All of it stays in the 18px the chat
+   keeps clear at its edge, where the words begin wherever the page has no more room than that. */
 .lc-pmap {
   position: absolute;
   z-index: 5;
   top: calc((100% - var(--lc-dock-h, 0px)) / 2);
-  left: 4px;
+  left: 0;
   display: flex;
   flex-direction: column;
-  width: 26px;
+  width: 17px;
   height: min(calc(var(--n) * 9px), calc(100% - var(--lc-dock-h, 0px) - 96px));
   translate: 0 -50%;
   animation: lc-focus-in 200ms var(--l-ease-out) 160ms backwards;
@@ -139,8 +141,8 @@
   content: "";
   position: absolute;
   top: 50%;
-  left: 6px;
-  width: 12px;
+  left: 3px;
+  width: 10px;
   height: 2px;
   border-radius: 2px;
   background: var(--l-ink-5);
@@ -165,8 +167,8 @@
 .lc-pmap-tip {
   position: absolute;
   z-index: 1;
-  top: calc((var(--i) + 0.5) / var(--n) * 100%);
-  left: 30px;
+  top: calc((var(--i) + 0.5) / var(--ticks) * 100%);
+  left: 22px;
   display: grid;
   gap: 2px;
   width: max-content;
@@ -301,152 +303,6 @@
 }
 
 /* ---------- 0.2.7: the turn ---------- */
-/* What the turn changed: one of the chat's cards (board One card, 2026-12-14): the card fill and its 0.5px edge at the box's
-   20 corner, a head row 38 high with the count, the lines and Review, a rule 8 in from the sides, then a row a file, 32
-   high, with a rule between two from the words on. Nothing in it clips: a row's plate stands 6 in from the card's sides
-   and 6 over its foot, clear of the corner. */
-.lc-foot-row:has(> .lc-ledger) {
-  flex-wrap: wrap;
-}
-.lc-ledger {
-  display: flex;
-  flex: 1 1 100%;
-  flex-direction: column;
-  min-width: 0;
-  padding-bottom: 6px;
-  border-radius: var(--lc-r-box);
-  background: var(--lc-card);
-  box-shadow: var(--lc-card-ring);
-}
-.lc-ledger-h {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 38px;
-  margin-bottom: 4px;
-  padding: 0 6px 0 14px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--l-ink);
-}
-/* The rule under the head, 8 in from the card's sides so it never runs under the rounded corner. */
-.lc-ledger-h::after {
-  content: "";
-  position: absolute;
-  inset: auto 8px 0;
-  height: 0.5px;
-  background: var(--lc-hair);
-  pointer-events: none;
-}
-.lc-ledger-h > svg {
-  flex: none;
-  color: var(--l-ink-3);
-}
-.lc-ledger-h > b {
-  font-weight: 500;
-}
-.lc-ledger-h .lc-btn {
-  margin-left: 6px;
-}
-.lc-ledger .lc-lines {
-  font: 500 12px/1 var(--l-font-mono);
-  letter-spacing: 0;
-}
-.lc-ledger-r {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-  height: 32px;
-  box-sizing: border-box;
-  margin: 0 6px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
-  font: inherit;
-  font-size: 13px;
-  color: var(--l-ink);
-  text-align: left;
-}
-/* A row is a button only where its file can be opened (Timeline.tsx, onReview); a plain one has no hand and no plate. */
-button.lc-ledger-r {
-  cursor: pointer;
-}
-/* The rule between two rows starts at the words (the plate's 8 in), a painted 0.5px line: a 0.5px border draws a whole
-   pixel on a newer Chromium. A row's plate, when it has one, takes its place. */
-.lc-ledger-r + .lc-ledger-r {
-  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
-}
-/* The file's letter: M amber, A green, D red, R grey, on a tint of its colour. */
-.lc-ledger-badge {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 4px;
-  background: color-mix(in oklab, var(--l-warn) 16%, transparent);
-  color: var(--l-warn-text);
-  font: 600 var(--lc-t-tag)/1 var(--l-font-mono);
-  letter-spacing: 0;
-}
-.lc-ledger-badge[data-s="added"] {
-  background: color-mix(in oklab, var(--l-ok) 16%, transparent);
-  color: var(--l-ok-text);
-}
-.lc-ledger-badge[data-s="deleted"] {
-  background: color-mix(in oklab, var(--l-danger) 16%, transparent);
-  color: var(--l-danger-text);
-}
-.lc-ledger-badge[data-s="renamed"] {
-  background: var(--l-wash-2);
-  color: var(--l-ink-3);
-}
-.lc-ledger-p {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lc-ledger-dir {
-  color: var(--l-ink-3);
-}
-.lc-ledger-more {
-  flex: none;
-  margin: 0 14px;
-  padding: 6px 0 2px;
-  box-shadow: inset 0 0.5px 0 var(--lc-hair);
-  font-size: 12px;
-  color: var(--l-ink-3);
-}
-.lc-ledger-sq {
-  display: inline-flex;
-  flex: none;
-  gap: 2px;
-}
-.lc-ledger-sq > i {
-  width: 5px;
-  height: 5px;
-  border-radius: 1px;
-  background: var(--lc-g4);
-}
-.lc-ledger-sq > i[data-k="a"] {
-  background: var(--l-ok);
-}
-.lc-ledger-sq > i[data-k="d"] {
-  background: var(--l-danger);
-}
-@media (hover: hover) {
-  button.lc-ledger-r:hover {
-    background: var(--l-wash);
-  }
-}
-/* Each file's row opens Changes on it; the one Changes shows keeps the plate. */
-.lc-ledger-r[data-here] {
-  background: var(--l-wash);
-}
 /* The answer's end: Copy alone, at the column's left edge, its 16px icon on the text's edge (6 of its 28 taken back). */
 .lc-turn-end {
   display: flex;
@@ -460,7 +316,7 @@ button.lc-ledger-r {
    One line under the cards (SPEC rule 6, 2026-11-25): the working mark, the newest step, which slides
    up into place as the next one starts (Timeline.tsx, Slide), its time and a ›. Pressed, the steps so
    far open over it. It sits over the message box in every place a turn is shown (Session.tsx,
-   design/Chat.tsx, security/ScanSession.tsx, SideChat.tsx) and on the Wall's tiles. */
+   design/Chat.tsx, security/ScanSession.tsx, SideChat.tsx). */
 /* Line and dot (board Main): the one moving mark, the step's words in the second ink at 13px, the seconds dim, the arrow. */
 .lc-ll {
   display: grid;
@@ -542,19 +398,15 @@ button.lc-ledger-r {
   gap: 2px;
   margin-left: auto;
 }
-/* What it did so far, the folded line's tags at the row's end, so the row ends the same when the turn does. A Wall tile has
-   no room for them. */
+/* What it did so far, the folded line's tags at the row's end, so the row ends the same when the turn does. */
 .lc-ll-tags {
   margin-left: auto;
 }
 .lc-ll-tags ~ .lc-ll-end {
   margin-left: 0;
 }
-.lc-ll.lc-wt-ll .lc-ll-tags {
-  display: none;
-}
 /* In the turn (Timeline.tsx TurnLive) the steps so far open under the row, as the folded line's do. */
-.lc-ll[data-in-turn] > .lc-steps {
+.lc-ll[data-in-turn] .lc-steps {
   margin: 2px -6px 4px 7px;
 }
 /* Under the hairline: one step, in a box one line high that never grows. */
@@ -691,7 +543,7 @@ html[data-bg] .lc-thread-foot > .lc-ll {
 .lc-sum-chev {
   flex: none;
   color: var(--l-ink-4);
-  transition: rotate 160ms ease;
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
 }
 [aria-expanded="true"] > .lc-sum-chev {
   rotate: 90deg;

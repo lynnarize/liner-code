@@ -6,6 +6,7 @@
   not however it was created. A Specialist scan is sealed: Claude Code opens it with none of the person's settings,
   skills, plugins or MCP servers, and Liner's own server kept. Run with `npm test -w engine`.
 */
+import { testHome } from "./claude-sdk-stand-in.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
@@ -224,7 +225,7 @@ test("security: Claude Code opens a sealed session with none of your settings, s
   const sink = { text() {}, reasoning() {}, tool() {}, plan() {}, approve: async () => ({ allow: false }), ask: async () => null, propose: async () => ({ approve: false }), usage() {}, session() {}, notice() {}, error() {}, limited() {} } as unknown as TurnSink;
   const open = async (more: Partial<OpenOptions>) => {
     options = {};
-    const s = claude.open({ cwd: "/tmp", model: "claude-mythos-1", effort: "medium", access: "read", soul: "", guard: true, env: { PATH: "" }, mcp: { command: "node", args: ["mcp.js"], env: {} }, connections: [{ name: "notes", stdio: { command: "notes", args: [], env: {} } }], subagents: { explorer: { description: "x", prompt: "y" } }, ...more } as OpenOptions);
+    const s = claude.open({ home: testHome, cwd: "/tmp", model: "claude-mythos-1", effort: "medium", access: "read", soul: "", guard: true, env: { PATH: "" }, mcp: { command: "node", args: ["mcp.js"], env: {} }, connections: [{ name: "notes", stdio: { command: "notes", args: [], env: {} } }], subagents: { explorer: { description: "x", prompt: "y" } }, ...more } as OpenOptions);
     void s.turn("go", sink, new AbortController().signal).catch(() => {});
     for (let i = 0; i < 100 && !options.cwd; i++) await tick();
     s.close();
@@ -245,7 +246,7 @@ test("security: Claude Code opens a sealed session with none of your settings, s
     assert.ok(((await open({ scan: true, side: true })).disallowedTools as string[]).includes("Edit"), "a scan's side chat still writes nothing");
     const usual = await open({});
     assert.equal(usual.disallowedTools, undefined);
-    assert.deepEqual(usual.settingSources, ["user", "project", "local"]);
+    assert.deepEqual(usual.settingSources, ["user"], "a folder nobody trusted");
     assert.equal(usual.strictMcpConfig, undefined);
   } finally {
     sdk.query = saved;

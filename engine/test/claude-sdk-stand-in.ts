@@ -2,6 +2,9 @@
   A stand-in for the Claude Agent SDK's query(), and a sink that writes down what it's told, for the Claude Code driver tests that use it: each
   query is a Claude Code the test speaks for, frame by frame.
 */
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { Usage } from "../../contracts/src/index.ts";
 import { sdk } from "../src/providers/claude.ts";
@@ -13,19 +16,20 @@ export async function until(ok: () => boolean, what: string) {
   if (!ok()) throw new Error(`Timed out: ${what}`);
 }
 
-export type Stand = { sent: SDKUserMessage[]; emit: (m: unknown) => void; modes: string[]; options: Record<string, unknown>; moves: string[]; interrupts: number; stops: string[] };
-/** Replaces the SDK's query() until `restore`. `move` answers its backgroundTasks(), as Claude Code would (true by default). */
-export function standIn(move: (toolUseId: string, tries: number) => Promise<boolean> = async () => true) {
+export type Stand = { sent: SDKUserMessage[]; emit: (m: unknown) => void; modes: string[]; options: Record<string, unknown>; moves: string[]; interrupts: number; stops: string[]; flags: Record<string, unknown>[]; went: string[] };
+/** Replaces the SDK's query() until `restore`. `flags`: the flag settings it was given while it ran. `went`: those, the end of its input and its return, in the order they came. `move` answers its backgroundTasks(), as Claude Code would (true by default). */
+export function standIn(move: (toolUseId: string, tries: number) => Promise<boolean> = async () => true, takesFlags?: (f: Record<string, unknown>) => Promise<void>) {
   const made: Stand[] = [];
   const saved = sdk.query;
   sdk.query = (({ prompt, options }: { prompt: AsyncIterable<SDKUserMessage>; options: Record<string, unknown> }) => {
     const out: unknown[] = [];
     let wake: (() => void) | null = null;
     let ended = false;
-    const s: Stand = { sent: [], emit: (m) => (out.push(m), wake?.()), modes: [], options, moves: [], interrupts: 0, stops: [] };
+    const s: Stand = { sent: [], emit: (m) => (out.push(m), wake?.()), modes: [], options, moves: [], interrupts: 0, stops: [], flags: [], went: [] };
     made.push(s);
     void (async () => {
       for await (const m of prompt) s.sent.push(m);
+      s.went.push("input ended");
     })();
     return {
       async *[Symbol.asyncIterator]() {
@@ -40,7 +44,8 @@ export function standIn(move: (toolUseId: string, tries: number) => Promise<bool
       backgroundTasks: async (id: string) => (s.moves.push(id), move(id, s.moves.filter((x) => x === id).length)),
       setModel: async () => {},
       setPermissionMode: async (mode: string) => void s.modes.push(mode),
-      return: async () => ((ended = true), wake?.(), { done: true, value: undefined }),
+      ...(takesFlags ? { applyFlagSettings: async (f: Record<string, unknown>) => void (await takesFlags(f), s.flags.push(f), s.went.push(JSON.stringify(f))) } : {}),
+      return: async () => (s.went.push("returned"), (ended = true), wake?.(), { done: true, value: undefined }),
     };
   }) as unknown as typeof sdk.query;
   return { made, restore: () => (sdk.query = saved) };
@@ -73,7 +78,9 @@ export function recorder() {
   return { r, sink };
 }
 
-export const opts = (extra: Partial<OpenOptions> = {}): OpenOptions => ({ cwd: "/tmp", model: "claude-opus-5-5", effort: "medium", access: "edits", soul: "", guard: true, env: { PATH: "" }, ...extra });
+/** The data folder of the engines these tests stand for: a driver is always given one, and makes none up. */
+export const testHome = mkdtempSync(join(tmpdir(), "lc-stand-home-"));
+export const opts = (extra: Partial<OpenOptions> = {}): OpenOptions => ({ home: testHome, cwd: "/tmp", model: "claude-opus-5-5", effort: "medium", access: "edits", soul: "", guard: true, env: { PATH: "" }, ...extra });
 export const result = (extra: Record<string, unknown> = {}) => ({ type: "result", subtype: "success", is_error: false, result: "", num_turns: 1, duration_ms: 1, duration_api_ms: 1, stop_reason: null, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 }, modelUsage: {}, permission_denials: [], uuid: "r", session_id: "s", ...extra });
 /** A stream event of the main thread. */
 export const ev = (uuid: string, event: Record<string, unknown>) => ({ type: "stream_event", parent_tool_use_id: null, uuid, session_id: "s", event });

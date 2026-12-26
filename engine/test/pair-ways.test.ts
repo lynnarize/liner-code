@@ -16,7 +16,7 @@ import { emptyUsage, waysOf } from "../../contracts/src/index.ts";
 import { createApi, SOURCES_MAX } from "../src/api.ts";
 import { providers, Runtime } from "../src/runtime.ts";
 import type { Provider } from "../src/providers/types.ts";
-import { leadRules, pairShare, sidekickRules, tookBackOf } from "../src/sidekick.ts";
+import { knownWays, leadRules, pairShare, sidekickRules, tookBackOf } from "../src/sidekick.ts";
 import { Store } from "../src/store.ts";
 
 const OPUS = "claude:claude-opus-5-5";
@@ -275,6 +275,17 @@ test("thread.update: another sidekick without a word on the ways drops the last 
   assert.deepEqual(((await api.call("thread.update", { id: t.id, sidekick: LUNA })) as Thread).tuning, { brief: "exact" }, "the same sidekick again changes nothing");
   assert.deepEqual(((await api.call("thread.update", { id: t.id, sidekick: SONNET, tuning: { review: "all" } })) as Thread).tuning, { review: "all" }, "a word on the ways in the same call is the one kept");
   assert.deepEqual(((await api.call("thread.update", { id: t.id, sidekick: null })) as Thread).tuning, { review: "all" }, "leaving the pair keeps them");
+});
+
+test("settings.save: a class's ways are kept only where they differ from the class's own and are ways there are, the lead is told them, and Restore defaults unsets them", async () => {
+  const { api, store } = setup();
+  await api.call("settings.save", { classWays: { small: { brief: "scoped", explore: "none", review: "never", handOver: "asked" }, mid: { brief: "scoped" }, huge: { brief: "open" } } } as never);
+  assert.deepEqual(store.settings.classWays, { small: { brief: "scoped" } });
+  const known = knownWays({ classWays: { small: { brief: "scoped", takeBack: 9 } } } as never);
+  assert.match(leadRules("Luna", waysOf(OPUS, LUNA, known.settings)), /the files involved and the limits/);
+  await assert.rejects(api.call("settings.save", { classWays: "all" } as never), /classWays is a set/);
+  await api.call("settings.restore", { keys: ["classWays"] });
+  assert.equal(store.settings.classWays, undefined);
 });
 
 test("settings.save: classes, hand-over and the pair's effort are checked, and null clears them to unset", async () => {

@@ -13,9 +13,10 @@ import type { ScanRecord, SecurityFinding, SecurityProject } from "@contracts";
 import { FRAME_CHANGED, SEVERITIES, scanName } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "../bridge";
-import { rpc, useEngine } from "../engine";
+import { rpc, saidBy, useEngine } from "../engine";
 import { I, MARK_WORD, ModelMark, StepMark, type StepState } from "../icons";
 import { PaneField, PaneNote, PaneTool } from "../Pane";
+import { Unfold } from "../ui";
 import { modelLabel, plural, providerLabel, shortName, toolMarkOf } from "../model";
 import { ProjectTile } from "../SideCards";
 import { useSec } from "./data";
@@ -131,7 +132,7 @@ function ProjectRow({ p, open, onToggle }: { p: SecurityProject; open: boolean; 
             </span>
           </button>
         </span>
-        <span className="lo-td" role="cell">
+        <span className={never ? "lo-td lo-ell" : "lo-td"} role="cell">
           {never ? (
             <span className="lo-q">Never scanned</span>
           ) : (
@@ -157,14 +158,14 @@ function ProjectRow({ p, open, onToggle }: { p: SecurityProject; open: boolean; 
           <button type="button" className="lc-btn lo-scan l-focus" data-size="sm" aria-label={`Scan ${p.name}`} onClick={() => goSecurity({ kind: "start", projectId: p.projectId })}>
             Scan
           </button>
-          <span className="lo-chev" aria-hidden>{open ? <I.chevU size={14} /> : <I.chevD size={14} />}</span>
+          <span className="lo-chev" aria-hidden><I.chevD size={14} /></span>
         </span>
       </div>
-      {open && (
+      <Unfold open={open}>
         <div className="lo-tr-in" role="row">
           <Inside p={p} />
         </div>
-      )}
+      </Unfold>
     </div>
   );
 }
@@ -182,9 +183,9 @@ function Inside({ p }: { p: SecurityProject }) {
 
   // Who runs its scans: each reader once ("scans"), then the double-checks ("double-checks").
   const who = useMemo(() => {
-    const rows: { ref: string; what: string }[] = [];
-    for (const r of p.readers) if (r !== "free checks" && !rows.some((x) => x.ref === r)) rows.push({ ref: r, what: "scans" });
-    for (const s of p.scans) if (s.secondLook && !rows.some((x) => x.ref === s.secondLook)) rows.push({ ref: s.secondLook, what: "double-checks" });
+    const rows: { ref: string; word: string }[] = [];
+    for (const r of p.readers) if (r !== "free checks" && !rows.some((x) => x.ref === r)) rows.push({ ref: r, word: "scans" });
+    for (const s of p.scans) if (s.secondLook && !rows.some((x) => x.ref === s.secondLook)) rows.push({ ref: s.secondLook, word: "double-checks" });
     return rows;
   }, [p.readers, p.scans]);
 
@@ -217,7 +218,7 @@ function Inside({ p }: { p: SecurityProject }) {
     } catch (e) {
       // Changed since it was read: your text stays in the box, nothing is overwritten, and you choose. When the new text
       // can't be read, there is nothing to load over yours: the Save row stays, and the next Save is refused and reads again.
-      if (e instanceof Error && e.message.startsWith(FRAME_CHANGED)) return void rpc("security.model.text", { projectId: p.projectId }).then((r) => setMdTheirs({ text: r.text, rev: r.rev }), () => toast.error(`${p.threatModel.file} changed since you opened it and couldn't be read again`, { description: "Your text is still here, not saved." }));
+      if (saidBy(e).startsWith(FRAME_CHANGED)) return void rpc("security.model.text", { projectId: p.projectId }).then((r) => setMdTheirs({ text: r.text, rev: r.rev }), () => toast.error(`${p.threatModel.file} changed since you opened it and couldn't be read again`, { description: "Your text is still here, not saved." }));
       toast.error(e instanceof Error ? e.message : String(e));
     } finally {
       setMdSaving(false);
@@ -298,7 +299,7 @@ function Inside({ p }: { p: SecurityProject }) {
                   <ModelMark kind={toolMarkOf(ref.split(":")[0])} size={14} />
                   <span className="lo-ell">{model && toolName(model) !== tool ? `${tool} · ${model}` : tool}</span>
                 </span>
-                <span className="lo-q">{w.what}</span>
+                <span className="lo-q">{w.word}</span>
               </div>
             );
           })

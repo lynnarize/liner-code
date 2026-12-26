@@ -12,7 +12,9 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { McpAppKind, McpLevel, McpSignIn } from "../../contracts/src/mcp.ts";
 import { MCP_LEVELS } from "../../contracts/src/mcp.ts";
+import { languageOf, type Language } from "../../contracts/src/index.ts";
 import { cleanName, sha256, type McpApps } from "./mcp-apps.ts";
+import { say } from "./say.ts";
 
 const CODE_TTL = 60_000;
 /** How long a sign-in waits for you in the app. */
@@ -87,12 +89,12 @@ export type Reply = { status: number; headers?: Record<string, string>; json?: u
 
 const PAGE_HEADERS = { "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'", "x-frame-options": "DENY", "referrer-policy": "no-referrer" };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-/** The page the browser shows while you decide in the Liner app: it asks again every few seconds, with no script. */
-function page(title: string, body: string, refresh?: string): Reply {
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${refresh ? `<meta http-equiv="refresh" content="3;url=${esc(refresh)}">` : ""}<title>${esc(title)}</title><style>body{font:15px/1.5 -apple-system,system-ui,sans-serif;max-width:460px;margin:18vh auto;padding:0 20px;color:#222;background:#fafafa}@media(prefers-color-scheme:dark){body{color:#eee;background:#181818}}h1{font-size:18px;font-weight:600;margin:0 0 8px}p{margin:0;opacity:.75}</style></head><body><h1>${esc(title)}</h1><p>${esc(body)}</p></body></html>`;
+/** The page the browser shows while you decide in the Liner app, in the app's language: it asks again every few seconds, with no script. */
+function page(title: string, body: string, language: Language | undefined, refresh?: string): Reply {
+  const html = `<!doctype html><html lang="${languageOf(language)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${refresh ? `<meta http-equiv="refresh" content="3;url=${esc(refresh)}">` : ""}<title>${esc(say(title, language))}</title><style>body{font:15px/1.5 -apple-system,system-ui,sans-serif;max-width:460px;margin:18vh auto;padding:0 20px;color:#333338;background:#f3f3f4}@media(prefers-color-scheme:dark){body{color:#d0d0d4;background:#111113}}h1{font-size:18px;font-weight:600;margin:0 0 8px}p{margin:0;opacity:.75}</style></head><body><h1>${esc(say(title, language))}</h1><p>${esc(say(body, language))}</p></body></html>`;
   return { status: 200, headers: PAGE_HEADERS, html };
 }
-const errorPage = (body: string): Reply => ({ ...page("This sign-in can't go on", body), status: 400 });
+const errorPage = (body: string, language: Language | undefined): Reply => ({ ...page("This sign-in can't go on", body, language), status: 400 });
 const redirect = (to: string): Reply => ({ status: 302, headers: { location: to, "referrer-policy": "no-referrer" } });
 function withParams(uri: string, params: Record<string, string | undefined>) {
   const u = new URL(uri);
@@ -104,6 +106,7 @@ const tokenError = (error: string, description: string, status = 400): Reply => 
 export class McpOAuth {
   private apps: McpApps;
   private now: () => number;
+  private language: () => Language | undefined;
   private waiting = new Map<string, Waiting>();
   private codes = new Map<string, Code>();
   /** The app you picked in Add an app that signs in itself, and until when a sign-in is taken for it. */
@@ -120,9 +123,11 @@ export class McpOAuth {
   /** The sign-ins waiting for you changed: the app draws its cards again. */
   onChange: () => void = () => {};
 
-  constructor(apps: McpApps, now: () => number = Date.now) {
+  /** `language`: what its pages in the browser are written in (Settings › General). */
+  constructor(apps: McpApps, now: () => number = Date.now, language: () => Language | undefined = () => undefined) {
     this.apps = apps;
     this.now = now;
+    this.language = language;
   }
 
   private sign(body: string) {
@@ -197,8 +202,8 @@ export class McpOAuth {
     const pending = q.get("pending");
     if (pending !== null) {
       const w = this.waiting.get(pending);
-      if (!w) return errorPage("This sign-in ran out or was answered already. Start it again from the app.");
-      if (!w.decision) return page("Allow it in Liner Code", `${w.client.name} is waiting for you. Open Liner Code on your ${MACHINE} and choose what it may do on the card there; this page goes on by itself.`, `/authorize?pending=${encodeURIComponent(w.id)}`);
+      if (!w) return errorPage("This sign-in ran out or was answered already. Start it again from the app.", this.language());
+      if (!w.decision) return page("Allow it in Liner Code", `${w.client.name} is waiting for you. Open Liner Code on your ${MACHINE} and choose what it may do on the card there; this page goes on by itself.`, this.language(), `/authorize?pending=${encodeURIComponent(w.id)}`);
       this.waiting.delete(w.id);
       this.onChange();
       if (!w.decision.allow) return redirect(withParams(w.redirectUri, { error: "access_denied", state: w.state, iss: w.issuer }));
@@ -207,11 +212,11 @@ export class McpOAuth {
       return redirect(withParams(w.redirectUri, { code, state: w.state, iss: w.issuer }));
     }
     const expected = this.expected && this.expected.until > this.now() ? this.expected : null;
-    if (!expected) return errorPage("Liner Code isn't expecting a sign-in. Start this sign-in from Liner Code › Settings › Liner MCP › Add an app, then try again here.");
+    if (!expected) return errorPage("Liner Code isn't expecting a sign-in. Start this sign-in from Liner Code › Settings › MCP and add-ons › Add an app, then try again here.", this.language());
     const client = this.clientOf(q.get("client_id") ?? "");
-    if (!client) return errorPage("This sign-in names an app Liner Code doesn't know. Start it again from the app.");
+    if (!client) return errorPage("This sign-in names an app Liner Code doesn't know. Start it again from the app.", this.language());
     const redirectUri = q.get("redirect_uri") ?? "";
-    if (!client.redirects.some((r) => redirectMatches(r, redirectUri))) return errorPage("This sign-in would send you to an address the app didn't register.");
+    if (!client.redirects.some((r) => redirectMatches(r, redirectUri))) return errorPage("This sign-in would send you to an address the app didn't register.", this.language());
     const state = q.get("state") ?? undefined;
     const back = (error: string, description: string) => redirect(withParams(redirectUri, { error, error_description: description, state, iss: urls.issuer }));
     if (q.get("response_type") !== "code") return back("unsupported_response_type", "Only response_type=code is supported.");
@@ -219,8 +224,8 @@ export class McpOAuth {
     if (q.get("code_challenge_method") !== "S256" || !CHALLENGE.test(challenge)) return back("invalid_request", "PKCE with code_challenge_method=S256 is required.");
     const resource = q.get("resource");
     if (resource !== null && resource.replace(/\/+$/, "") !== urls.resource) return back("invalid_target", `This server only issues tokens for ${urls.resource}.`);
-    if ([...this.waiting.values()].filter((w) => !w.decision).length >= MAX_WAITING) return errorPage("Too many sign-ins are waiting in Liner Code already. Answer those first, then try again.");
-    if (this.full(this.made, CARD_RATE)) return errorPage("Too many sign-ins came in this minute. Wait a minute, then try again.");
+    if ([...this.waiting.values()].filter((w) => !w.decision).length >= MAX_WAITING) return errorPage("Too many sign-ins are waiting in Liner Code already. Answer those first, then try again.", this.language());
+    if (this.full(this.made, CARD_RATE)) return errorPage("Too many sign-ins came in this minute. Wait a minute, then try again.", this.language());
     this.made.push(this.now());
     const id = randomBytes(32).toString("base64url");
     this.waiting.set(id, { id, client, expect: expected.kind, redirectUri, challenge, state, issuer: urls.issuer, resource: urls.resource, at: this.now() });

@@ -10,7 +10,7 @@
 
 /** What the engine's state.get says of a session, as much as this needs. */
 /** `remote`: another computer's session, mirrored here (contracts/src/computers.ts). Quitting ends nothing of it, so it holds nothing. */
-export type Live = { id: string; title: string; status: string; archived?: boolean; agentsAtWork?: number; remote?: unknown };
+export type Live = { id: string; title: string; status: string; archived?: boolean; agentsAtWork?: number; teamGoes?: boolean; remote?: unknown };
 type Session = { id: string; title: string };
 /** What still keeps the app: sessions with a turn or agents going, and sessions that wait on you. */
 export type Left = { working: Session[]; waiting: Session[] };
@@ -126,7 +126,7 @@ export class QuitWhenDone {
   read(threads: Live[], now: number): Reading {
     this.answered();
     const live = threads.filter((t) => !t.archived && !t.remote);
-    const working = live.filter((t) => t.status === "running" || (t.agentsAtWork ?? 0) > 0);
+    const working = live.filter((t) => t.status === "running" || (t.agentsAtWork ?? 0) > 0 || t.teamGoes === true);
     for (const t of working) this.watched.add(t.id);
     const busy = new Set(working.map((t) => t.id));
     const waiting = live.filter((t) => t.status === "waiting" && !busy.has(t.id) && (this.watched.has(t.id) || this.unsure.has(t.id)));

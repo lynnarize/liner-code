@@ -3,34 +3,39 @@
   which bucket a session sits in, and the one line under its title.
 */
 import type { Access, AgentProfile, EffortInfo, FileChange, Item, ModelInfo, PairTuning, Project, ProviderInfo, Thread } from "@contracts";
-import { familyOf, listedHere, openCodeHasGo, splitModel } from "@contracts";
+import { familyOf, listedHere, openCodeHasGo, plainId, splitModel } from "@contracts";
 import { keptLevel, startLevel } from "./picker";
 import { shownName } from "./modelName";
 export { readable } from "./modelName";
 export { isGoModel, openCodeHasGo } from "@contracts";
 import type { MarkKind } from "./icons";
+import { locale, point, short } from "./lang.ts";
+import { hhmm, whenText } from "./when.ts";
 
-/** A permission level, by the one set of names every place that picks or shows one uses (the message box, a new agent, Settings). */
-export type AccessLevel = { id: Access; label: string; short: string; note: string };
+/**
+  A permission level, by the one set of names every place that picks or shows one uses (the message box, a new agent, Settings). `brief` is the line
+  under its name in a pop-up, which has room for about thirty letters; `note` says it whole, in that row's tooltip and where there is room.
+*/
+export type AccessLevel = { id: Access; label: string; short: string; brief: string; note: string };
 type Level = AccessLevel;
 /** The permissions you pick from: Auto (the default), Manual, Reviewer decides, and Full access last, apart. */
 export const ACCESS_LEVELS: Level[] = [
-  { id: "auto", label: "Auto", short: "Auto", note: "Lets routine steps through, asks about the rest." },
-  { id: "ask", label: "Manual", short: "Manual", note: "Always asks before making changes." },
-  { id: "review", label: "Reviewer decides", short: "Reviewer decides", note: "Another model approves routine steps for you." },
-  { id: "full", label: "Full access", short: "Full access", note: "Acts without asking. Commands that can't be undone still ask." },
+  { id: "auto", label: "Auto", short: "Auto", brief: "Routine steps go through", note: "Lets routine steps through, asks about the rest." },
+  { id: "ask", label: "Manual", short: "Manual", brief: "Asks before changes", note: "Always asks before making changes." },
+  { id: "review", label: "Reviewer decides", short: "Reviewer decides", brief: "Another model approves", note: "Another model approves routine steps for you." },
+  { id: "full", label: "Full access", short: "Full access", brief: "Asks if it can't be undone", note: "Acts without asking. Commands that can't be undone still ask." },
 ];
 /** Levels Liner sets itself: a side chat or a routine's run only reads. */
 const OWN_LEVELS: Level[] = [
-  { id: "read", label: "Read only", short: "Read only", note: "Reads and answers. Changes nothing." },
-  { id: "edits", label: "Edits on its own", short: "Edits on its own", note: "Edits files, asks before commands." },
+  { id: "read", label: "Read only", short: "Read only", brief: "Reads and answers only", note: "Reads and answers. Refuses edits and any command it can't tell only reads." },
+  { id: "edits", label: "Edits on its own", short: "Edits on its own", brief: "Asks before commands", note: "Edits files, asks before commands." },
 ];
 export const accessOf = (a: Access) => ACCESS_LEVELS.find((x) => x.id === a) ?? OWN_LEVELS.find((x) => x.id === a) ?? ACCESS_LEVELS[0];
 /** The permissions one of your agents can carry, by the same names: Read only, Manual, Edits on its own. */
 export const AGENT_LEVELS: Level[] = (["read", "ask", "edits"] as const).map(accessOf);
 
 /** Claude Code's extras sit after the levels, apart from them (picker.ts). */
-export { effortIn, effortParts, isExtraEffort, levelName } from "./picker";
+export { effortIn, effortParts, isExtraEffort, levelName, levelWord } from "./picker";
 
 /** A model as its tool reported it. */
 export function modelInfo(ref: string, providers: ProviderInfo[]): ModelInfo | undefined {
@@ -112,6 +117,7 @@ const SOURCES: [RegExp, MarkKind][] = [
   [/opencode/, "opencodezen"],
   [/openrouter/, "openrouter"],
   [/ollama/, "ollama"],
+  [/fireworks/, "fireworks"],
   [/anthropic|claude/, "claude"],
   [/openai|chatgpt/, "openai"],
   [/google|gemini|vertex/, "gemini"],
@@ -142,11 +148,14 @@ export function sourceMarkOf(name: string): MarkKind {
 /** The tool itself (Claude Code, Codex, OpenCode), by its provider: for the tool picker, apart from the model's maker. */
 export const toolMarkOf = (provider: string): MarkKind => TOOL_MARK[familyOf(provider as Parameters<typeof familyOf>[0])] ?? "other";
 
+/** The tool a model runs through, by its mark (Claude Code, Codex); an API endpoint shows its service's logo, as the picker's rail does. */
+export const toolMarkOn = (ref: string): MarkKind => (/\.api-/.test(splitModel(ref).provider) ? markOf(ref) : toolMarkOf(splitModel(ref).provider));
 export function markOf(ref: string): MarkKind {
   const { provider, model } = splitModel(ref);
   const family = familyOf(provider);
   if (family === "demo") return "demo";
-  const name = model.toLowerCase();
+  // Of a hosted id, the model's own part: the account it is under ("accounts/fireworks/…") isn't who made it.
+  const name = plainId(model).toLowerCase();
   for (const [re, kind] of MAKERS) if (re.test(name)) return kind;
   // An ACP agent you added says whose it is in its id ("acp.gemini").
   if (family === "acp") for (const [re, kind] of MAKERS) if (re.test(provider.slice(4))) return kind;
@@ -253,24 +262,18 @@ export type ModelChoice = ReturnType<typeof allModels>[number];
 export { bucketOf, reviewHeld, type Bucket } from "./session-state";
 
 /**
-  On the Wall: a session you've started that works, waits on you, or has finished and isn't settled
-  yet. Snoozed, settled and archived ones stay off it, and so do routines' runs.
+  Open work: a session you've started that works, waits on you, or has finished and isn't settled yet. Snoozed, settled and
+  archived ones are left out, and so are routines' runs and Liner Security's: the sidebar's pill and the hidden sidebar's dot count these.
 */
-export const onTheWall = (t: Thread, now = Date.now()) => !t.archived && !t.routine && !t.security && !t.done && t.turns > 0 && !(t.snoozedUntil && t.snoozedUntil > now);
-/**
-  What the Wall showed last, in its order, and the tile picked: a session opened from it says where
-  it is among them and steps to the one before or after, and coming back picks the tile you left.
-  Here rather than in Wall.tsx, which loads when you first open it.
-*/
-export const wallShown: { ids: string[]; picked: string | null } = { ids: [], picked: null };
+export const openWork = (t: Thread, now = Date.now()) => !t.archived && !t.routine && !t.security && !t.done && t.turns > 0 && !(t.snoozedUntil && t.snoozedUntil > now);
 
 /** "16:40" today, "Tue 09:00" this week, "Oct 3, 09:00" after. */
 export function clock(at: number, now = Date.now()) {
   const d = new Date(at);
-  const t = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const t = hhmm(at);
   if (new Date(now).toDateString() === d.toDateString()) return t;
-  if (at - now < 6 * 86400000 && at > now) return `${d.toLocaleDateString("en-GB", { weekday: "short" })} ${t}`;
-  return `${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })}, ${t}`;
+  if (at - now < 6 * 86400000 && at > now) return `${whenText(at, locale("en-GB"), { weekday: "short" })} ${t}`;
+  return `${whenText(at, locale("en-US"), { month: "short", day: "numeric" })}, ${t}`;
 }
 
 /** "now", "2m", "11m", "2h", "Tue", "Oct 3". */
@@ -279,10 +282,12 @@ export function ago(at: number, now = Date.now()) {
   if (s < 60) return "now";
   if (s < 3600) return `${Math.floor(s / 60)}m`;
   if (s < 86400) return `${Math.floor(s / 3600)}h`;
-  const d = new Date(at);
-  if (s < 6 * 86400) return d.toLocaleDateString("en-US", { weekday: "short" });
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  if (s < 6 * 86400) return whenText(at, locale("en-US"), { weekday: "short" });
+  return whenText(at, locale("en-US"), { month: "short", day: "numeric" });
 }
+
+/** The same as a sentence says it: "just now", "5m ago", "Tue". */
+export const agoSaid = (at: number, now = Date.now(), soon = "just now") => (now - at < 60_000 ? soon : now - at < 86400_000 ? `${ago(at, now)} ago` : ago(at, now));
 
 /** "2 hours ago", "yesterday", "3 days ago", "2 weeks ago". */
 export function since(at: number, now = Date.now()) {
@@ -299,7 +304,7 @@ export function since(at: number, now = Date.now()) {
 /** "3m 43s", "1m 12s", "18s", "1.4s". */
 export function duration(seconds?: number) {
   if (seconds === undefined) return "";
-  if (seconds < 9.95) return `${seconds.toFixed(1)}s`;
+  if (seconds < 9.95) return `${point(seconds.toFixed(1))}s`;
   // Rounded once, before it's split, so 119.6 seconds reads "2m 0s", not "1m 60s".
   const whole = Math.round(seconds);
   if (whole < 60) return `${whole}s`;
@@ -308,11 +313,11 @@ export function duration(seconds?: number) {
   return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m ${s}s`;
 }
 
-export const money = (n: number) => (n >= 100 ? `$${n.toFixed(0)}` : `$${n.toFixed(2)}`);
+export const money = (n: number) => (n >= 100 ? `$${n.toFixed(0)}` : `$${point(n.toFixed(2))}`);
 /** Dollars as typed, 0 for none: "1,50" is one and a half where a comma is the decimal point, not 150, and "1.234,56" is 1234.56. */
 export const dollars = (typed: string) => Math.max(0, Number(typed.trim().replace(/\.(?=.*,\d{1,2}$)/g, "").replace(/,(?=\d{1,2}$)/, ".").replace(/[^\d.]/g, "")) || 0);
 /** 152k, 7.5k, 1M, 1.2M: one decimal where it says something, none where it would be .0. */
-export const compact = (n: number) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${+(n / 1e3).toFixed(n >= 1e4 ? 0 : 1)}k` : `${n}`);
+export const compact = (n: number) => (n >= 1e6 ? short(+(n / 1e6).toFixed(1), "M") : n >= 1e3 ? short(+(n / 1e3).toFixed(n >= 1e4 ? 0 : 1), "k") : `${n}`);
 
 /**
   A thread's timeline, split into turns, in one pass. A turn that carries on the one before it
@@ -373,9 +378,12 @@ export function checkpointsOf(items: Item[]) {
 }
 
 export const sumLines = (files: { added: number; removed: number }[]) => files.reduce((s, f) => ({ added: s.added + f.added, removed: s.removed + f.removed }), { added: 0, removed: 0 });
-export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-/** The Code face's projects: every one but a design on its own (Project.kind "design"), which lives in Liner Design only. */
-export const codeProjects = (ps: Project[]) => ps.filter((p) => p.kind !== "design");
+export const plural = (n: number, one: string, many?: string) => (many === undefined ? `${n} ${one}${n === 1 ? "" : "s"}` : `${n} ${n === 1 ? one : many}`);
+/**
+  The Code face's projects: every one but a design on its own (Project.kind "design"), which lives in Liner Design only, and a
+  bot's hidden home (Project.kind "bot"), which no list shows.
+*/
+export const codeProjects = (ps: Project[]) => ps.filter((p) => !p.kind);
 /** The projects Code lists and starts sessions in: codeProjects without the folders Liner Security's Demo made for its sample (Project.demoFor). */
 export const listedProjects = (ps: Project[]) => codeProjects(ps).filter((p) => !p.demoFor);
 /**

@@ -152,8 +152,8 @@ Rules:
   - Exit 2 means an agent asks before acting. If the Mac answers asks, wait and run liner follow ID again.
   - Sessions start at the access the Mac set; --access may lower it, never raise it. Teamwork, Swarm and sidekicks are off.
   - With --repo, when the work is done push it as a branch yourself (git push origin NAME): the person reviews it as a PR.
-  - Endpoints, keys and which ones you may use are set on the Mac (Settings > Environments), never here.
-  - \`liner\` works on this computer. Liner MCP's liner_* tools reach the person's Mac, and the person decides in Settings › Environments where new sessions you start there run; when they run here they show in \`liner sessions\` too.`;
+  - Endpoints, keys and which ones you may use are set on the Mac (Settings > Computers and devices), never here.
+  - \`liner\` works on this computer. Liner MCP's liner_* tools reach the person's Mac, and the person decides in Settings › Computers and devices where new sessions you start there run; when they run here they show in \`liner sessions\` too.`;
 
 export const RUN_HELP = `liner run: start a session on this computer, and land a long run.
   liner run [--provider ENDPOINT] [--model ID] [--folder PATH] [--title T] [--access LEVEL] [--wait] "PROMPT"
@@ -385,7 +385,7 @@ function statusLines(s: Status): string[] {
       out.push(`  ${e.label} (${e.id}): ${!e.runner ? "needs Codex, not offered here" : r?.state === "ready" ? (p?.available ? "ready" : "found, not ready") : r?.state === "failed" ? `couldn't fetch ${e.runner}: ${r.error}` : `fetching ${e.runner}`}`);
     }
     if (s.opencodeGo) out.push(`  OpenCode Go: ${s.opencodeGo.note ?? (s.opencodeGo.models ? `ready, ${s.opencodeGo.models.length} models (${s.opencodeGo.models.slice(0, 4).join(", ")}${s.opencodeGo.models.length > 4 ? ", …" : ""})` : s.runners.opencode?.state === "failed" ? `couldn't fetch opencode: ${s.runners.opencode.error}` : "fetching opencode")}`);
-    if (!s.config.endpoints.length && !s.opencodeGo) out.push("No endpoints yet: turn one on for this computer on the Mac (Settings › Environments).");
+    if (!s.config.endpoints.length && !s.opencodeGo) out.push("No endpoints yet: turn one on for this computer on the Mac (Settings › Computers and devices).");
   } else out.push(`No config from the Mac yet${s.configError ? ` (${s.configError})` : ""}.`);
   return out;
 }
@@ -416,7 +416,7 @@ async function start(home: string, flags: Record<string, string | true>, io: Io,
     try {
       r = await door.pair({ code: pairCode.trim().toUpperCase(), name, facts });
     } catch (e) {
-      if (e instanceof DoorError && e.status >= 400 && e.status < 500) throw new Failure(`Your Mac refused the code: ${e.message} Ask for a new one in Liner Code (Settings › Environments).`, REFUSED);
+      if (e instanceof DoorError && e.status >= 400 && e.status < 500) throw new Failure(`Your Mac refused the code: ${e.message} Ask for a new one in Liner Code (Settings › Computers and devices).`, REFUSED);
       throw e;
     }
     if (!r?.computerId || !r?.key) throw new Failure("Your Mac's answer to the pairing had no key.");
@@ -429,7 +429,7 @@ async function start(home: string, flags: Record<string, string | true>, io: Io,
     writeJson(f.pairing, { to: door.to, computerId: r.computerId, key: r.key, name, pairedAt: Date.now() } satisfies Pairing);
   }
   const p = readPairing(home);
-  if (!p) throw new Failure("This computer isn't paired with a Mac. Run: liner start --pair CODE --to URL (the code and address come from Liner Code on your Mac, Settings › Environments).", REFUSED);
+  if (!p) throw new Failure("This computer isn't paired with a Mac. Run: liner start --pair CODE --to URL (the code and address come from Liner Code on your Mac, Settings › Computers and devices).", REFUSED);
   if (p.unpaired) throw new Failure(`Your Mac turned this computer's key away (${p.unpaired}). Pair again with a new code: liner start --pair CODE --to URL`, REFUSED);
 
   privateHome(home);

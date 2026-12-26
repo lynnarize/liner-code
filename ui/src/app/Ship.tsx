@@ -13,6 +13,8 @@ import { rpc } from "./engine";
 import { I, StepMark } from "./icons";
 import { PaneButton } from "./Pane";
 import { ago, plural } from "./model";
+import { EXIT_SLACK, MOTION } from "./motion";
+import { Unfold } from "./ui";
 import { pushCount, shipLive, shipWords } from "./ship-words";
 
 /** 0 the chip, 1 committing, 2 pushing, 3 pushed, 4 folded back into a chip. */
@@ -107,10 +109,10 @@ export async function ship(thread: Thread, commit: { message: string; paths?: st
   return committed;
 }
 
-/** Puts the card away: it fades, then goes. */
+/** Puts the card away: it folds, so what the chat has under it comes up with it, then goes. */
 function dismiss(id: string) {
   patch(id, { out: true });
-  setTimeout(() => put(id, null), 220);
+  setTimeout(() => put(id, null), MOTION.fold + EXIT_SLACK);
 }
 
 /** The commits as rows, newest first, with the one this made marked new until git names it. */
@@ -147,6 +149,7 @@ export function ShipCard({ thread }: { thread: Thread }) {
   const bars = Math.min(5, Math.max(1, Math.round(Math.log2(s.added + s.removed + 1))));
   const red = s.added + s.removed ? Math.round((s.removed / (s.added + s.removed)) * bars) : 0;
   return (
+    <Unfold open={!s.out}>
     <div className="lc-ship" data-p={s.stage} data-out={s.out || undefined} data-error={s.error ? "" : undefined} role="status" aria-live="polite">
       <div className="lc-ship-msg" aria-hidden={!live.msg}>
         <div>
@@ -284,5 +287,6 @@ export function ShipCard({ thread }: { thread: Thread }) {
         )}
       </div>
     </div>
+    </Unfold>
   );
 }

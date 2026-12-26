@@ -1,27 +1,27 @@
 /*
-  Settings › Source control & issues: how branches and merges go, where your code lives (each tool found on this Mac,
-  asked again with Look again), the issue trackers, and how commit messages and pull requests are written. The engine
-  asks the tools (engine/src/sourcecontrol.ts); only GitHub and Linear fill the Pull requests and Issues lists in this
+  Settings › Projects and git, Code hosts and Commits and pull requests: where your code lives, each host a row that says how it stands and opens a page of
+  its own (each tool found on this Mac, asked again with Look again), Linear beside them, and how commits, branches, merges and pull requests are
+  written. The engine asks the tools (engine/src/sourcecontrol.ts); only GitHub and Linear fill the Pull requests and Issues lists in this
   build, so the other hosts say so once they're found. A Bitbucket or Linear key goes to the keychain like a model's key,
   and the engine keeps it in memory: what comes back is a name or its last four characters, never the key.
 */
-import { useEffect, useState, type ReactNode } from "react";
-import type { ScmTool, ScmTokenId, Settings } from "@contracts";
+import { useContext, useEffect, useState, type ReactNode } from "react";
+import type { ScmTool, ScmTokenId } from "@contracts";
 import { hostOn, scmKey, scmSettings, trackerOn } from "@contracts";
-import { Select } from "@liner/components/select/select";
+import { tr } from "../lang.ts";
 import { toast } from "@liner/components/toast/toast";
-import { bridge } from "../bridge";
+import { bridge, keyRefused } from "../bridge";
 import { rpc, useEngine } from "../engine";
 import { I } from "../icons";
 import * as os from "../os";
 import { ScmIcon, SCM_NAME, type ScmMark } from "../scm-icons";
-import { LookAgain, NamedSwitch, Pop, Row as MenuRow } from "../ui";
+import { takeFocus, Unfold } from "../ui";
 import { TwoPress } from "../system";
-import { HostTile, Mono, Row, RowMore, Section, SubRow, Tag } from "./parts";
+import { useSetting } from "./defaults";
+import { ActionRow, CHOICE_W, ChoiceRow, FactRow, HostTile, Mono, OpenRow, Row, SearchIn, Section, SettingChoice, SettingSwitch, SmallButton, SwitchRow } from "./parts";
+import { BITBUCKET_PAGE, GITHUB_PAGE, GITLAB_PAGE, HOSTS_PAGE, LINEAR_PAGE } from "./places";
+import { fail, save } from "./shared";
 import "./source-control.css";
-
-const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
-const save = (patch: Partial<Settings>) => void rpc("settings.save", patch).catch(fail);
 
 /** A hint's `code` spans, as the engine writes them, drawn in mono. */
 function Hint({ text }: { text?: string }) {
@@ -33,67 +33,28 @@ function Hint({ text }: { text?: string }) {
   );
 }
 
-/** What a host's line says: how to get it, without the "Not found." its tag at the row's end already says. */
-const said = (t?: ScmTool) => (t && !t.found ? t.how?.replace(/^Not found\.\s*/, "") : t?.how);
-
-/**
-  A host's switch, or, once the look finds it isn't on this Mac, a quiet "Not found" where the switch was: a switch that
-  can't move read as a stray grey dot. Its line says how to get it, as Agent tools reads for a tool that isn't there.
-*/
-function HostSwitch({ t, name, checked, onChange }: { t?: ScmTool; name: string; checked: boolean; onChange: (on: boolean) => void }) {
-  if (t && !t.found) return <Tag>Not found</Tag>;
-  return <NamedSwitch name={name} disabled={!t?.found} checked={Boolean(t?.found) && checked} onCheckedChange={onChange} />;
-}
-
-/** A small menu in a row's end: the choice shown on its button, the others in a menu under it. */
-function Choice<T extends string | number>({ label, value, options, onPick, quiet }: { label: string; value: T; options: { value: T; label: string; note?: string }[]; onPick: (v: T) => void; quiet?: boolean }) {
-  const shown = options.find((o) => o.value === value) ?? options[0];
-  return (
-    <Pop label={label} menu align="end" width={240} triggerClass={quiet ? "lc-sc-quiet l-focus" : "lc-btn"} triggerAttrs={quiet ? { "aria-label": label } : { "data-kind": "plain", "data-size": "sm", "aria-label": label }} trigger={<>{shown.label}<I.chevD size={12} /></>}>
-      {(close) => (
-        <>
-          {options.map((o) => (
-            <MenuRow key={String(o.value)} title={o.label} note={o.note} keepNote={Boolean(o.note)} on={o.value === value} onPick={() => (close(), onPick(o.value))} />
-          ))}
-        </>
-      )}
-    </Pop>
-  );
-}
-
-const MERGES: { value: NonNullable<Settings["mergeMethod"]>; label: string }[] = [
-  { value: "squash", label: "Squash" },
-  { value: "merge", label: "Merge commit" },
-  { value: "rebase", label: "Rebase" },
-];
-const REFRESH: { value: number; label: string }[] = [
-  { value: 60, label: "Every minute while open" },
-  { value: 120, label: "Every 2 minutes while open" },
-  { value: 300, label: "Every 5 minutes while open" },
-  { value: 900, label: "Every 15 minutes while open" },
-  { value: 0, label: "Only when opened" },
-];
-const STYLES: { value: "repo" | "conventional" | "custom"; label: string; hint: string }[] = [
-  { value: "repo", label: "The repository's own", hint: "As its recent commits read" },
-  { value: "conventional", label: "Conventional Commits", hint: "feat: …, fix: …" },
-  { value: "custom", label: "Your own words", hint: "Say how, below" },
+const REFRESH: { value: string; label: string }[] = [
+  { value: "60", label: "Every minute" },
+  { value: "120", label: "Every 2 minutes" },
+  { value: "300", label: "Every 5 minutes" },
+  { value: "900", label: "Every 15 minutes" },
+  { value: "0", label: "Only when opened" },
 ];
 
-/** The hosts after Git and GitHub, each with the commands its row names. */
-const OTHERS: { id: Exclude<ScmTool["id"], "git" | "github" | "linear" | "bitbucket">; cmds: string }[] = [
-  { id: "gitlab", cmds: "glab" },
-  { id: "azure", cmds: "az" },
-  { id: "forgejo", cmds: "fj · tea" },
-  { id: "origin", cmds: "origin" },
-];
+/** The hosts Liner Code only finds and lists in this build, each with the commands it looks for. */
+const OTHERS = { gitlab: "glab", azure: "az", forgejo: "fj or tea", origin: "origin" } as const;
+type Other = keyof typeof OTHERS;
 
-/** A key field in a row, for Bitbucket's app password or Linear's API key: Save checks it with the engine first. */
+/** A key field in a row's end, for Bitbucket's app password or Linear's API key: Save checks it with the engine first. */
 function KeyField({ id, onDone }: { id: ScmTokenId; onDone: () => void }) {
   const [v, setV] = useState("");
   const [busy, setBusy] = useState(false);
   const go = async () => {
     const key = v.trim();
     if (!key || busy) return;
+    // On a server's window the key would reach the server's engine before the keychain refused it: refused first, here.
+    const no = keyRefused();
+    if (no) return fail(new Error(no));
     setBusy(true);
     try {
       // The engine takes it first (Linear's is checked with Linear), then the keychain keeps it for the next launch.
@@ -113,17 +74,12 @@ function KeyField({ id, onDone }: { id: ScmTokenId; onDone: () => void }) {
     }
   };
   return (
-    <span className="lc-sc-key">
-      <span className="lc-st-input">
-        <I.lock size={14} />
-        <input type="password" autoFocus value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => (e.key === "Enter" ? void go() : e.key === "Escape" ? onDone() : undefined)} placeholder={id === "linear" ? "lin_api_…" : "App password"} spellCheck={false} autoComplete="off" aria-label={id === "linear" ? "Linear API key" : "Bitbucket app password"} />
-      </span>
-      <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={onDone}>
-        Cancel
-      </button>
-      <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={!v.trim() || busy} onClick={() => void go()}>
+    <span className="lc-at-typed">
+      <input className="lc-input" type="password" ref={takeFocus} value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => (e.key === "Enter" ? void go() : e.key === "Escape" ? (e.preventDefault(), onDone()) : undefined)} placeholder={id === "linear" ? "lin_api_…" : "App password"} spellCheck={false} autoComplete="off" aria-label={id === "linear" ? "Linear API key" : "Bitbucket app password"} />
+      <SmallButton onClick={onDone}>Cancel</SmallButton>
+      <SmallButton main disabled={!v.trim() || busy} onClick={() => void go()}>
         {busy ? "Checking" : "Save"}
-      </button>
+      </SmallButton>
     </span>
   );
 }
@@ -154,172 +110,193 @@ function Account({ name }: { name: string }) {
   );
 }
 
-export function SourceControlPlace() {
-  const s = useEngine((x) => x.settings);
+/** The tools for code and issues as the engine finds them, read as the page opens and again when a key comes or goes. `look` asks each again. */
+function useScm() {
   const keys = useEngine((x) => x.keys);
-  const projects = useEngine((x) => x.projects).filter((p) => !p.kind && !p.demoFor);
   const [tools, setTools] = useState<ScmTool[] | null>(null);
   const [looking, setLooking] = useState(false);
-  const [openGh, setOpenGh] = useState(false);
-  const [keyFor, setKeyFor] = useState<ScmTokenId | null>(null);
-  const [prefix, setPrefix] = useState(s.branchPrefix);
-  const [words, setWords] = useState(s.commitInstructions ?? "");
-  useEffect(() => setPrefix(s.branchPrefix), [s.branchPrefix]);
-  useEffect(() => setWords(s.commitInstructions ?? ""), [s.commitInstructions]);
+  const [failed, setFailed] = useState<string | null>(null);
   const look = (force: boolean) => {
     setLooking(true);
     void rpc("sourcecontrol.scan", { force })
-      .then(setTools, fail)
+      .then((t) => (setTools(t), setFailed(null)))
+      .catch((e) => setFailed(e instanceof Error ? e.message : String(e)))
       .finally(() => setLooking(false));
   };
-  useEffect(() => look(false), []);
   // A key added or removed (here or in another window) is a tool to look at again.
   const keyed = keys.filter((k) => k.startsWith("scm.")).sort().join(",");
-  useEffect(() => {
-    if (tools) look(false);
-  }, [keyed]);
+  // A search draws this page too and asks nothing: the look runs each tool.
+  const searching = Boolean(useContext(SearchIn));
+  useEffect(() => void (!searching && look(false)), [keyed, searching]);
+  /** What a host's line says before anything is known of it: that it is asked, or that asking failed. */
+  const wait = failed && !looking ? "Couldn’t look." : "Looking…";
+  return { tools, looking, look, failed, wait, tool: (id: ScmTool["id"]) => tools?.find((t) => t.id === id) };
+}
+/** The way to look again. After a look that failed it says so, whole, and why; a host's page has it only then (`only`), as nothing else there says what to do. */
+function LookRow({ looking, look, failed, only }: Pick<ReturnType<typeof useScm>, "looking" | "look" | "failed"> & { only?: boolean }) {
+  if (only && !failed) return null;
+  return <ActionRow title={failed ? "Couldn’t look" : "Look again"} note={failed ? <span className="lc-st-whole" data-tone="warn" role="alert">{tr(failed)}</span> : "Asks each of them again."} words="refresh code hosts look again" action={looking ? "Looking" : failed ? "Look again" : "Look"} disabled={looking} onAct={() => look(true)} />;
+}
+/** Your own projects, and how many of them are on GitHub. */
+function useProjectCounts() {
+  const projects = useEngine((x) => x.projects).filter((p) => !p.kind && !p.demoFor);
+  return { all: projects.length, github: projects.filter((p) => p.remote).length };
+}
 
-  const c = scmSettings(s);
-  const tool = (id: ScmTool["id"]) => tools?.find((t) => t.id === id);
-  const onGithub = projects.filter((p) => p.remote).length;
-  const commitPrefix = () => {
-    const v = prefix.trim().replace(/\s+/g, "-");
-    const next = !v ? s.branchPrefix : v.endsWith("/") || v.endsWith("-") ? v : `${v}/`;
-    setPrefix(next);
-    if (next !== s.branchPrefix) save({ branchPrefix: next });
-  };
-  const head = (id: ScmMark, cmd: string, t?: ScmTool, tag?: ReactNode) => (
-    <>
-      {SCM_NAME[id]} {t?.found && t.version ? <Mono>{`${cmd} ${t.version}`}</Mono> : <Mono>{cmd}</Mono>}
-      {tag}
-    </>
-  );
-  const tile = (id: ScmMark, t?: ScmTool) => (
-    <HostTile mono on={t ? Boolean(t.found && t.signedIn !== false) : undefined} label={SCM_NAME[id]}>
-      <ScmIcon id={id} />
-    </HostTile>
-  );
-  const wait = !tools ? "Looking…" : undefined;
+const Mark = ({ id }: { id: ScmMark }) => (
+  <HostTile mono label={SCM_NAME[id]}>
+    <ScmIcon id={id} />
+  </HostTile>
+);
 
-  const gh = tool("github");
+/** Code hosts: each a row that opens its page. One that isn't set up has its button say so; Git itself is a row only while it is missing, or as a fact at the end. */
+export function HostsGroup({ onOpen }: { onOpen: (id: string) => void }) {
+  const s = useEngine((x) => x.settings);
+  const scm = useScm();
+  const { tools, wait, tool } = scm;
   const git = tool("git");
-  const bb = tool("bitbucket");
+  /** How a host stands, in a few words; its page says who is signed in and how to get it. */
+  const line = (t: ScmTool | undefined, on: boolean) => (!tools ? wait : !t?.found ? "Not set up." : t.signedIn === false ? "Signed out." : !on ? "Off." : t.signedIn ? "Signed in." : "Found.");
+  const host = (id: ScmMark, page: string, t: ScmTool | undefined, on: boolean, words: string) => {
+    const row = { lead: <Mark id={id} />, title: SCM_NAME[id], note: line(t, on), words };
+    return tools && !(t?.found && t.signedIn !== false) ? <ActionRow key={id} {...row} action="Set up" onAct={() => onOpen(page)} /> : <OpenRow key={id} {...row} to={page} onOpen={() => onOpen(page)} />;
+  };
   const lin = tool("linear");
-  const ghUsable = Boolean(gh?.found && gh.signedIn);
+  return (
+    <Section title="Code hosts" anchor="hosts">
+      {git && !git.found && <FactRow lead={<Mark id="git" />} title="Git is missing" note={<span className="lc-st-whole" data-tone="warn">Undo, worktrees and branches need it. <Hint text={tr(git.how)} /></span>} />}
+      {host("github", GITHUB_PAGE, tool("github"), hostOn(s, "github"), "gh source control pull requests issues refresh")}
+      {host("gitlab", GITLAB_PAGE, tool("gitlab"), hostOn(s, "gitlab"), "glab source control")}
+      {host("bitbucket", BITBUCKET_PAGE, tool("bitbucket"), true, "token app password source control")}
+      {lin?.signedIn ? <OpenRow lead={<Mark id="linear" />} title="Linear" note={trackerOn(s, "linear") ? "Its issues in your Inbox." : "Off."} to={LINEAR_PAGE} onOpen={() => onOpen(LINEAR_PAGE)} /> : <ActionRow lead={<Mark id="linear" />} title="Linear" note="Its issues in your Inbox." words="issue tracker key" action="Connect" onAct={() => onOpen(LINEAR_PAGE)} />}
+      <OpenRow lead={<HostTile><I.more size={18} /></HostTile>} title="More hosts" note="Azure DevOps, Forgejo and Origin." to={HOSTS_PAGE} onOpen={() => onOpen(HOSTS_PAGE)} />
+      {git?.found && <FactRow lead={<Mark id="git" />} title="Git" note="Undo, worktrees and branches need it." fact={git.version ? <Mono>{git.version}</Mono> : "In use"} />}
+      <LookRow {...scm} />
+    </Section>
+  );
+}
 
+/** GitHub's page: who gh is signed in as, whether Liner Code uses it, its issues, and how often its lists are read again. */
+export function GithubPage() {
+  const s = useEngine((x) => x.settings);
+  const scm = useScm();
+  const { tools, wait, tool } = scm;
+  const counts = useProjectCounts();
+  const gh = tool("github");
+  const ready = Boolean(gh?.found && gh.signedIn);
   return (
     <>
-      <Section title="Repositories">
-        <Row title="Keep the default branch pulled" note="Pulls when the checkout has no changes or commits of its own.">
-          <NamedSwitch name="Keep the default branch pulled" checked={s.autoPull === true} onCheckedChange={(autoPull) => save({ autoPull })} />
-        </Row>
-        <Row title="Branch names start with" note="For the branches of new worktrees and pull requests.">
-          <span className="lc-st-input lc-sc-prefix">
-            <input className="lc-mono" value={prefix} onChange={(e) => setPrefix(e.target.value)} onBlur={commitPrefix} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} spellCheck={false} aria-label="Branch names start with" />
-          </span>
-        </Row>
-        <Row title="Default merge method" note="What Merge does on a pull request.">
-          <span className="lc-st-sel lc-sc-sel">
-            <Select options={MERGES} value={c.mergeMethod} onValueChange={(v) => save({ mergeMethod: v as NonNullable<Settings["mergeMethod"]> })} placeholder="Merge method" />
-          </span>
-        </Row>
-      </Section>
-
-      <Section title="Where your code lives" end={<LookAgain looking={looking} onLook={() => look(true)} title="Ask each tool again" />}>
-        <Row lead={tile("git", git)} title={head("git", "git", git)} note={wait ?? (git?.found ? "Snapshots, worktrees and branches. Liner Code needs it, so it stays on." : <Hint text={said(git)} />)}>
-          {git && (git.found ? <Tag tone="ok">In use</Tag> : <Tag tone="warn">Missing</Tag>)}
-        </Row>
-        <Row lead={tile("github", gh)} title={head("github", "gh", gh)} note={wait ?? (ghUsable && gh?.account ? <Account name={gh.account} /> : <Hint text={said(gh)} />)}>
-          {gh?.found && (
-            <button type="button" className="lc-ib l-focus" aria-label={openGh ? "Hide GitHub's details" : "Show GitHub's details"} aria-expanded={openGh} onClick={() => setOpenGh(!openGh)}>
-              {openGh ? <I.chevU size={16} /> : <I.chevD size={16} />}
-            </button>
-          )}
-          <HostSwitch t={gh} name="Use GitHub" checked={hostOn(s, "github")} onChange={(on) => save({ hosts: { ...s.hosts, github: on } })} />
-        </Row>
-        {openGh && gh?.found && (
-          <RowMore>
-            <SubRow title="Projects on GitHub">{`${onGithub} of ${projects.length}`}</SubRow>
-            <SubRow title="Pull requests and issues refresh">
-              <Choice quiet label="Pull requests and issues refresh" value={REFRESH.some((r) => r.value === c.worklistRefresh) ? c.worklistRefresh : 120} options={REFRESH} onPick={(worklistRefresh) => save({ worklistRefresh })} />
-            </SubRow>
-            <SubRow title="Signed in through">
-              <Mono>gh auth login</Mono>
-            </SubRow>
-          </RowMore>
-        )}
-        {OTHERS.slice(0, 1).map(({ id, cmds }) => {
-          const t = tool(id);
-          return (
-            <Row key={id} lead={tile(id, t)} title={head(id, t?.found && id === "forgejo" ? (t.path?.split(/[\\/]/).pop() ?? cmds) : cmds, t)} note={wait ?? (t?.found && t.signedIn && t.account ? <span>Signed in as {t.account}. <Hint text={t.how} /></span> : <Hint text={said(t)} />)}>
-              <HostSwitch t={t} name={`Use ${SCM_NAME[id]}`} checked={hostOn(s, id)} onChange={(on) => save({ hosts: { ...s.hosts, [id]: on } })} />
-            </Row>
-          );
-        })}
-        <Row lead={tile("bitbucket", bb)} title={<>Bitbucket {bb?.signedIn ? <Mono>{bb.account ?? ""}</Mono> : <Tag>No token</Tag>}</>} note={keyFor === "bitbucket" ? undefined : bb?.signedIn ? <Hint text={bb.how} /> : "Kept in your keychain. Pull requests from Bitbucket come later."} below={keyFor === "bitbucket"}>
-          {keyFor === "bitbucket" ? (
-            <KeyField id="bitbucket" onDone={() => setKeyFor(null)} />
-          ) : bb?.signedIn ? (
-            <TwoPress size="sm" sure="Remove the key?" onConfirm={() => void forget("bitbucket")}>
-              Remove
-            </TwoPress>
-          ) : (
-            <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => setKeyFor("bitbucket")}>
-              Add a token
-            </button>
-          )}
-        </Row>
-        {OTHERS.slice(1).map(({ id, cmds }) => {
-          const t = tool(id);
-          return (
-            <Row key={id} lead={tile(id, t)} title={head(id, t?.found && id === "forgejo" ? (t.path?.split(/[\\/]/).pop() ?? cmds) : cmds, t)} note={wait ?? (t?.found && t.signedIn && t.account ? <span>Signed in as {t.account}. <Hint text={t.how} /></span> : <Hint text={said(t)} />)}>
-              <HostSwitch t={t} name={`Use ${SCM_NAME[id]}`} checked={hostOn(s, id)} onChange={(on) => save({ hosts: { ...s.hosts, [id]: on } })} />
-            </Row>
-          );
-        })}
-      </Section>
-
-      <Section title="Issues">
-        <Row lead={tile("github", gh)} title="GitHub Issues" note={ghUsable ? `Through the same gh sign-in, for the ${onGithub === 1 ? "1 project" : `${onGithub} projects`} on GitHub.` : "Through gh, once it's signed in."}>
-          {/* Without a signed-in gh there's nothing to switch on: a quiet word says what it waits for, as a host that isn't found does. */}
-          {gh && !ghUsable ? <Tag>{gh.found ? "Needs sign-in" : "Needs gh"}</Tag> : <NamedSwitch name="Use GitHub Issues" disabled={!ghUsable} checked={ghUsable && trackerOn(s, "github")} onCheckedChange={(on) => save({ trackers: { ...s.trackers, github: on } })} />}
-        </Row>
-        <Row lead={tile("linear", lin)} title={<>Linear {lin?.signedIn && <Mono>{lin.account ?? ""}</Mono>}</>} note={keyFor === "linear" ? undefined : lin?.signedIn ? "Your teams' issues, through the key you added. It goes to linear.app and nowhere else." : "A Linear team's issues, with a key you make in Linear. The key goes to linear.app and nowhere else."} below={keyFor === "linear"}>
-          {keyFor === "linear" ? (
-            <KeyField id="linear" onDone={() => setKeyFor(null)} />
-          ) : lin?.signedIn ? (
-            <>
-              <TwoPress size="sm" sure="Remove the key?" onConfirm={() => void forget("linear")}>
-                Remove
-              </TwoPress>
-              <NamedSwitch name="Use Linear" checked={trackerOn(s, "linear")} onCheckedChange={(on) => save({ trackers: { ...s.trackers, linear: on } })} />
-            </>
-          ) : (
-            <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => setKeyFor("linear")}>
-              Connect
-            </button>
-          )}
-        </Row>
-      </Section>
-
-      <Section title="Commits and pull requests">
-        <Row title="How commit messages are written" note="The agent that made the change writes the message, in this style.">
-          <span className="lc-st-sel">
-            <Select options={STYLES} value={c.commitStyle} onValueChange={(v) => save({ commitStyle: v as (typeof STYLES)[number]["value"] })} placeholder="Style" />
-          </span>
-        </Row>
-        {c.commitStyle === "custom" && (
-          <Row title="Your words" note="Told to the agent each time it writes a commit message." below>
-            <textarea className="lc-input lc-sc-words" rows={3} value={words} onChange={(e) => setWords(e.target.value)} onBlur={() => words !== (s.commitInstructions ?? "") && save({ commitInstructions: words })} placeholder="Start with the ticket number, then what changed." maxLength={2000} aria-label="How commit messages are written, in your words" />
-          </Row>
-        )}
-        <Row title="Follow pull request templates" note="A new pull request uses the repository's template when it has one.">
-          <NamedSwitch name="Follow pull request templates" checked={c.followPrTemplates} onCheckedChange={(followPrTemplates) => save({ followPrTemplates })} />
-        </Row>
-        <Row title="Scan new pull requests" note="A read-only Liner Security scan as one opens or gets new commits: one at a time, never a draft, at most 10 a day, while Liner Code is open. It costs tokens on your plan.">
-          <NamedSwitch name="Scan new pull requests" checked={c.scanNewPrs} onCheckedChange={(scanNewPrs) => save({ scanNewPrs })} />
-        </Row>
+      <Section>
+        <FactRow lead={<Mark id="github" />} title="GitHub" note={!tools ? wait : ready && gh?.account ? <Account name={gh.account} /> : <span className="lc-st-whole"><Hint text={tr(gh?.how)} /></span>} fact={gh?.found ? <Mono>{`gh ${gh.version ?? ""}`.trim()}</Mono> : undefined} />
+        <LookRow {...scm} only />
+        <ActionRow title={ready ? "Sign in again" : "Sign in"} note="With gh auth login, in the Terminal." action="Sign in" main={Boolean(gh?.found) && !ready} disabled={!gh?.found} onAct={() => bridge.runInTerminal("gh auth login")} />
+        <SwitchRow title="Use GitHub" note="For pull requests and issues." checked={Boolean(gh?.found) && hostOn(s, "github")} disabled={!gh?.found} off={!gh?.found} onChange={(on) => save({ hosts: { ...s.hosts, github: on } })} />
+        <SwitchRow title="Issues in your Inbox" note={ready ? "Through the same sign-in." : "Once gh is signed in."} checked={ready && trackerOn(s, "github")} disabled={!ready} off={!ready} onChange={(on) => save({ trackers: { ...s.trackers, github: on } })} />
+        <SettingChoice title="Refresh" note="Pull requests and issues, while open." keys="worklistRefresh" read={(x) => ((n) => (REFRESH.some((r) => r.value === n) ? n : "120"))(String(scmSettings(x).worklistRefresh))} write={(v) => ({ worklistRefresh: Number(v) })} options={REFRESH} />
+        <FactRow title="Projects on GitHub" note="Of the ones here." fact={`${counts.github} of ${counts.all}`} />
       </Section>
     </>
   );
+}
+
+/** One host Liner Code only finds: how it stands or how to get it, and whether to use it. */
+function OtherHost({ id, t, waiting }: { id: Other; t?: ScmTool; /** Nothing is known of it yet, and why. */ waiting?: string }) {
+  const s = useEngine((x) => x.settings);
+  const cmd = t?.found && id === "forgejo" ? (t.path?.split(/[\\/]/).pop() ?? OTHERS[id]) : OTHERS[id];
+  const how = <span className="lc-st-whole">{t?.found && t.signedIn && t.account ? <>Signed in as {t.account}. </> : null}<Hint text={tr(t?.how)} /></span>;
+  // One that isn't found has no switch to move: its line says how to get it.
+  if (waiting || !t?.found) return <FactRow lead={<Mark id={id} />} title={SCM_NAME[id]} note={waiting ?? how} fact={waiting ? undefined : <Mono>{cmd}</Mono>} />;
+  return <SwitchRow lead={<Mark id={id} />} title={<>{SCM_NAME[id]} <Mono>{[cmd, t.version].filter(Boolean).join(" ")}</Mono></>} note={how} checked={hostOn(s, id)} onChange={(on) => save({ hosts: { ...s.hosts, [id]: on } })} />;
+}
+/** GitLab's page, and the page of the hosts fewer people use. */
+export function OtherHostsPage({ ids }: { ids: Other[] }) {
+  const scm = useScm();
+  const { tools, wait, tool } = scm;
+  return (
+    <Section>
+      {ids.map((id) => (
+        <OtherHost key={id} id={id} t={tool(id)} waiting={tools ? undefined : wait} />
+      ))}
+      <LookRow {...scm} only />
+    </Section>
+  );
+}
+
+/** A host or tracker Liner Code reaches with a key of yours: the key, given or taken away, and what it is for. */
+export function KeyedPage({ id }: { id: ScmTokenId }) {
+  const s = useEngine((x) => x.settings);
+  const scm = useScm();
+  const { tools, wait, tool } = scm;
+  const [typing, setTyping] = useState(false);
+  const t = tool(id);
+  const linear = id === "linear";
+  const what: ReactNode = linear ? "Make one in Linear. It goes only to linear.app." : "An app password, kept in your keychain.";
+  return (
+    <Section>
+      <Row lead={<Mark id={id} />} title={linear ? "API key" : "App password"} note={!tools ? wait : t?.signedIn ? <>Saved. <Mono>{t.account ?? ""}</Mono></> : what}>
+        {typing ? (
+          <KeyField id={id} onDone={() => setTyping(false)} />
+        ) : t?.signedIn ? (
+          <TwoPress size="sm" sure="Remove the key?" onConfirm={() => void forget(id)}>
+            Remove
+          </TwoPress>
+        ) : (
+          <SmallButton main disabled={!tools} onClick={() => setTyping(true)}>
+            Add
+          </SmallButton>
+        )}
+      </Row>
+      <LookRow {...scm} only />
+      {linear ? (
+        <SwitchRow title="Use Linear" note="Your teams’ issues, in your Inbox." checked={Boolean(t?.signedIn) && trackerOn(s, "linear")} disabled={!t?.signedIn} off={!t?.signedIn} onChange={(on) => save({ trackers: { ...s.trackers, linear: on } })} />
+      ) : (
+        <FactRow title="Pull requests from Bitbucket" note={t?.signedIn ? <span className="lc-st-whole"><Hint text={tr(t.how)} /></span> : "They come later."} />
+      )}
+    </Section>
+  );
+}
+
+/** Commits and pull requests: how they are written, what Merge does, and what happens by itself. */
+export function CommitsGroup() {
+  const s = useEngine((x) => x.settings);
+  const c = scmSettings(s);
+  const [words, setWords] = useState(s.commitInstructions ?? "");
+  useEffect(() => setWords(s.commitInstructions ?? ""), [s.commitInstructions]);
+  return (
+    <Section title="Commits and pull requests" anchor="commits">
+      <SettingChoice title="Commit messages" note="How they are written." words="style conventional commits template" keys="commitStyle" read={(x) => scmSettings(x).commitStyle} options={[{ value: "repo", label: "Like the repository", hint: "As its recent commits read" }, { value: "conventional", label: "Conventional", hint: "feat: …, fix: …" }, { value: "custom", label: "Your own words…" }]} />
+      <Unfold open={c.commitStyle === "custom"} className="lc-st-unrows">
+        <Row title="Your words" note="Told to the agent for each commit." below>
+          <textarea className="lc-input lc-sc-words" rows={3} value={words} onChange={(e) => setWords(e.target.value)} onBlur={() => words !== (s.commitInstructions ?? "") && save({ commitInstructions: words })} placeholder="Start with the ticket number, then what changed." maxLength={2000} aria-label="How commit messages are written, in your words" />
+        </Row>
+      </Unfold>
+      <SettingChoice title="Merge" note="What the button does." words="default merge method pull request" keys="mergeMethod" read={(x) => scmSettings(x).mergeMethod} options={[{ value: "merge", label: "Merge commit" }, { value: "squash", label: "Squash" }, { value: "rebase", label: "Rebase" }]} />
+      <PrefixRow />
+      <SettingSwitch title="Pull request template" note="Use the repository’s." words="follow pull request templates" keys="followPrTemplates" read={(x) => scmSettings(x).followPrTemplates} />
+      <SettingSwitch title="Keep main up to date" note="Pulls while you have no changes." words="keep the default branch pulled fast-forward" keys="autoPull" read={(x) => x.autoPull === true} />
+      <SettingSwitch title="Scan new pull requests" note={c.scanNewPrs ? "Read-only, at most 10 a day. Uses your plan." : "Finds problems. Uses your plan."} words="security scan tokens" keys="scanNewPrs" read={(x) => scmSettings(x).scanNewPrs} />
+    </Section>
+  );
+}
+
+const OWN = "own…";
+/** What a new branch's name starts with: Liner's, the one you wrote, or another, typed in the box's place. It always ends in / or -. */
+function PrefixRow() {
+  const prefix = useSetting("branchPrefix", (s) => s.branchPrefix || "liner/");
+  const [typing, setTyping] = useState(false);
+  const row = { title: "Branch prefix", note: "For new branches.", words: "branch names start with worktree pull request" };
+  if (typing) {
+    const keep = (text: string) => {
+      const v = text.trim().replace(/\s+/g, "-");
+      setTyping(false);
+      const next = !v ? prefix.value : /[/-]$/.test(v) ? v : `${v}/`;
+      if (next !== prefix.value) prefix.set(next);
+    };
+    return (
+      <Row {...row}>
+        <input className="lc-input lc-mono lc-sc-prefix" style={{ width: CHOICE_W }} autoFocus onFocus={(e) => e.currentTarget.select()} defaultValue={prefix.value} spellCheck={false} aria-label="Branch names start with" onBlur={(e) => keep(e.target.value)} onKeyDown={(e) => (e.key === "Enter" ? e.currentTarget.blur() : e.key === "Escape" ? (e.preventDefault(), setTyping(false)) : undefined)} />
+      </Row>
+    );
+  }
+  return <ChoiceRow {...row} back={prefix.back} value={prefix.value} options={[...new Set(["liner/", prefix.value])].map((v) => ({ value: v, label: v })).concat({ value: OWN, label: "Your own…" })} onPick={(v) => (v === OWN ? setTyping(true) : prefix.set(v))} />;
 }

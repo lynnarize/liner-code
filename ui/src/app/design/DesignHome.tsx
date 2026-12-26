@@ -3,12 +3,12 @@
   "make it smaller your design so the chat box can be put in in middle but slightly top. and scrollable to bottom which
   reveal a full page all design"). It took Design Home's place and keeps all it could do. One scroller: the heading "What
   should we draw?" and the box a little above the middle of the first screen (680 wide), the ways to start under it as
-  chips, then every design, "Your designs" (Library.tsx), whose heading row holds at the top once scrolled to. The top row
+  tiles, then every design, "Your designs" (Library.tsx), whose heading row holds at the top once scrolled to. The top row
   says only "Library" (and Show the sidebar while it is hidden).
 
   The box is Code's (Composer.tsx). In its tray, after who works and how, where the design lives as a chip (on its own, by
   default; a project; another folder), then the lean and the loaded design skills while there are some, and what it is
-  drawn for when it isn't desktop and phone; the + menu holds those choices and who makes AI pictures. The chips under the
+  drawn for when it isn't desktop and phone; the + menu holds those choices and who makes AI pictures. The tiles under the
   box start it other ways: From a screenshot (a picture put in the box with an ask to redraw it), From the running app (its
   dev server's page on a canvas; it needs a project, picked there), From a brand or a site (an ask put in the box, Skills.tsx
   BrandStart for a brand), Pictures only (an ask put in the box) and Empty canvas. Sending makes the design (design.new),
@@ -18,19 +18,20 @@
   New design (the sidebar's, ⌘N) opens it at its top with the box focused; Library and All N designs open it scrolled to
   Your designs (library-nav.ts). Styles: library.css (class prefix ld-lib-).
 */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import type { DesignFile, DesignSize, Project } from "@contracts";
-import { DESIGNS_FOLDER } from "@contracts";
+import { DESIGNS_FOLDER, ideaCount } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { ChoiceChip, Composer, type PlusChoice, type RunSettings } from "../Composer";
 import { rpc, useEngine } from "../engine";
 import { openTab } from "../face";
 import { I } from "../icons";
-import { tileLetters } from "../letters";
-import { codeProjects } from "../model";
-import { projectTint } from "../project-tint";
-import { ProjectChooser } from "../Projects";
-import { MenuFoot, PanelHead, Pop, Row, Sep, ShowSidebar, SubMenu } from "../ui";
+import { agentOf, allModels, codeProjects } from "../model";
+import { IdeaArt, IdeaPrompt } from "./Ideas";
+import { startIcons } from "./icon-start";
+import { ProjectRowMark } from "../ProjectMark";
+import { ProjectQuickPick } from "../Projects";
+import { MenuFoot, PanelHead, Pop, PopSay, PopTitle, Row, Sep, ShowSidebar, SubMenu } from "../ui";
 import { HomeLive } from "./Live";
 import { PicturesPanel, usePicturesNow } from "./Pictures";
 import { D } from "./Rail";
@@ -103,51 +104,49 @@ function PlaceRows({ place, onPlace }: { place: string; onPlace: (id: string) =>
   const here = projects.find((p) => p.id === place);
   return (
     <>
-      <PanelHead>Where this design lives</PanelHead>
-      <Row title="On its own" note={`In ${DESIGNS_FOLDER}. No project needed`} icon={<I.folder size={16} />} on={!here} onPick={() => onPlace(OWN)} />
+      <Row title="On its own" note={`In ${DESIGNS_FOLDER}. No project needed, and you can move it into one later, when you want code.`} icon={<I.folder size={16} />} on={!here} onPick={() => onPlace(OWN)} />
       {projects.slice(0, 6).map((p) => (
-        <Row key={p.id} title={p.name} note="Beside its code, ready to build" icon={<I.folder size={16} />} on={p.id === place} onPick={() => onPlace(p.id)} />
+        <Row key={p.id} title={p.name} note="Beside its code, ready to build" icon={<ProjectRowMark id={p.id} name={p.name} />} on={p.id === place} onPick={() => onPlace(p.id)} />
       ))}
       <Sep />
-      <SubMenu title="Another folder" icon={<I.plus size={16} />} label="Another folder" width={400}>
-        {() => <ProjectChooser value={here?.id} onPick={(p) => onPlace(p.id)} />}
+      <SubMenu title="Another project" icon={<I.folderPlus size={16} />} label="Another project">
+        {() => <ProjectQuickPick value={here?.id} onPick={(p) => onPlace(p.id)} />}
       </SubMenu>
-      <MenuFoot>On its own is never a session in No project. You can move it into a project later, when you want code.</MenuFoot>
     </>
   );
 }
 
 /**
   Where this design lives: a chip in the box's tray after who works and how (board Library), the folder icon on its own, a
-  project's tile in a project. A menu in the app's one shape; Another folder opens the chooser to its side.
+  project's folder in its colour in a project. A menu in the app's one shape; Another folder opens the chooser to its side.
 */
 function PlaceChip({ place, onPlace }: { place: string; onPlace: (id: string) => void }) {
   const projects = codeProjects(useEngine((s) => s.projects));
   const here = projects.find((p) => p.id === place);
-  const icon = here ? <span className="lc-home-tile" style={{ "--lc-tile": projectTint(here.id) } as CSSProperties} aria-hidden>{tileLetters(here.name)}</span> : <I.folder size={14} />;
+  const icon = here ? <ProjectRowMark id={here.id} name={here.name} size={14} /> : <I.folder size={14} />;
   return (
-    <Pop label={`Where this design lives: ${here?.name ?? "on its own"}. Change it`} menu width={300} triggerClass="lc-seg-b ld-place" keep trigger={<>{icon}<span className="lc-chip-name">{here?.name ?? "On its own"}</span></>}>
+    <Pop label={`Where this design lives: ${here?.name ?? "on its own"}. Change it`} menu triggerClass="lc-seg-b ld-place" keep trigger={<>{icon}<span className="lc-chip-name">{here?.name ?? "On its own"}</span></>}>
       {(close) => <PlaceRows place={place} onPlace={(id) => (close(), onPlace(id))} />}
     </Pop>
   );
 }
 
 /**
-  The other ways to start, in the + menu's place once its "Start another way" row is pressed: an empty
-  canvas, and for a design in a project the running app on the canvas (its picker in the menu's place)
+  The other ways to start, beside the + menu's "Start another way" row: an empty
+  canvas, and for a design in a project the running app on the canvas (its picker beside its own row)
   and the code's components as parts (an ask put in the box); then Start with a brand (Skills.tsx).
 */
 function StartRows({ project, cwd, empty, seed, done }: { project?: Project; cwd: string; empty: () => void; seed: (text: string) => void; done: () => void }) {
-  const [live, setLive] = useState(false);
   const Brand = homeSlots.or;
-  if (live && project) return <HomeLive project={project} onOpen={async (file) => (done(), openTab({ projectId: project.id, file }))} onClose={() => setLive(false)} />;
   return (
     <>
       <Row title="An empty canvas" icon={<D.frame size={16} />} onPick={() => (done(), empty())} />
       {project && (
         <>
-          <Row title="The running app, live" note="A page of its dev server, on the canvas" icon={<I.globe size={16} />} onPick={() => setLive(true)} />
-          <Row title="Components in the code as parts" note="The ask goes in the box, to send with Send" icon={<I.file size={16} />} onPick={() => (done(), seed("Turn the components in the code into parts on the canvas: one frame per component, on the Parts page."))} />
+          <SubMenu title="The running app, live" note="A page of its dev server, on the canvas" icon={<I.page size={16} />} label="The running app, on the canvas">
+            {(shut) => <HomeLive project={project} onOpen={async (file) => (done(), openTab({ projectId: project.id, file }))} onClose={shut} />}
+          </SubMenu>
+          <Row title="The code's components" note="The ask goes in the box, to send with Send" icon={<I.file size={16} />} onPick={() => (done(), seed("Turn the components in the code into parts on the canvas: one frame per component, on the Parts page."))} />
         </>
       )}
       {Brand && cwd && <Brand cwd={cwd} done={done} />}
@@ -174,14 +173,14 @@ function useLean(cwd?: string) {
 }
 /** What the lean means here, in the + menu's place or under its chip. It's changed in the design's own column beside its canvas, not here. */
 const LeanNote = ({ name }: { name: string | null }) => (
-  <div className="ld-own-pop">
-    <PanelHead>{name ? `The lean: ${name}` : "No lean"}</PanelHead>
-    <p className="ld-note ld-own-note">
+  <>
+    <PopTitle>{name ? `The lean: ${name}` : "No lean"}</PopTitle>
+    <PopSay>
       {name
         ? "The design follows it: its colours, type and steps, and the rules it never breaks. Change it in the design's column, beside its canvas."
         : "Optional. The agent uses its own taste and any skills you load. Add a DESIGN.md from the design's column when you want rules it keeps to; nothing asks for one."}
-    </p>
-  </div>
+    </PopSay>
+  </>
 );
 /** The lean's swatches, as small as a mark. */
 const LeanMark = ({ name, sw }: { name: string | null; sw: string[] }) => (
@@ -205,42 +204,48 @@ function dropInto(root: HTMLElement | null, files: FileList | null) {
   in the box with an ask to redraw it; the running app on a canvas (a project picked first when the design has none); a
   brand (Skills.tsx BrandStart) or a site, as an ask in the box; pictures only, as an ask in the box; an empty canvas.
 */
-function Starts({ project, cwd, onPlace, empty, seed, attach }: { project?: Project; cwd: string; onPlace: (id: string) => void; empty: () => void; seed: (text: string) => void; attach: (files: FileList | null) => void }) {
+function Starts({ project, cwd, onPlace, empty, seed, attach, icons, onIcons }: { project?: Project; cwd: string; onPlace: (id: string) => void; empty: () => void; seed: (text: string) => void; attach: (files: FileList | null) => void; icons: boolean; onIcons: (active: boolean) => void }) {
   const projects = codeProjects(useEngine((s) => s.projects));
   const file = useRef<HTMLInputElement>(null);
   const Brand = homeSlots.or;
   return (
-    <div className="ld-lib-starts">
-      <button type="button" className="ld-lib-start l-focus" onClick={() => file.current?.click()}>
-        <I.camera size={14} />
-        From a screenshot
+    <div className="ld-lib-starts" role="group" aria-label="Start from an idea">
+      <div className="ld-idea-title">Start from an idea</div>
+      <button type="button" className="ld-lib-start l-focus" title="From a screenshot" onClick={() => file.current?.click()}>
+        <IdeaArt kind="capture" />
+        Screenshot
+      </button>
+      <button type="button" className="ld-lib-start l-focus" aria-label="Icon set" aria-pressed={icons} onClick={() => onIcons(!icons)}>
+        <IdeaArt kind="set" />
+        Icon set
+        <span className="ld-idea-new">New</span>
       </button>
       <input ref={file} type="file" accept="image/*" hidden onChange={(ev) => (seed("Redraw this screenshot as frames on the canvas, as close to it as you can, then say what you could not match."), attach(ev.target.files), (ev.target.value = ""))} />
-      <Pop label="From the running app: a page of its dev server on the canvas" width={320} triggerClass="ld-lib-start l-focus" trigger={<><I.globe size={14} />From the running app</>}>
+      <Pop label="From the running app: a page of its dev server on the canvas" triggerClass="ld-lib-start l-focus" trigger={<><IdeaArt kind="app" />Running app</>}>
         {(close) =>
           project ? (
             <HomeLive project={project} onOpen={async (f) => (close(), openTab({ projectId: project.id, file: f }))} onClose={close} />
           ) : (
-            <div className="ld-own-pop">
+            <>
               <PanelHead>Which project's app</PanelHead>
               {projects.slice(0, 6).map((p) => (
-                <Row key={p.id} title={p.name} note="The design lives beside its code" icon={<I.folder size={16} />} onPick={() => onPlace(p.id)} />
+                <Row key={p.id} title={p.name} note="The design lives beside its code" icon={<ProjectRowMark id={p.id} name={p.name} />} onPick={() => onPlace(p.id)} />
               ))}
               {!projects.length && <MenuFoot>The running app is a project's. Add one in Liner Code first.</MenuFoot>}
-            </div>
+            </>
           )
         }
       </Pop>
-      <Pop label="From a brand or a site" menu width={300} triggerClass="ld-lib-start l-focus" trigger={<><I.label size={14} />From a brand or a site</>}>
+      <Pop label="From a brand or a site" menu triggerClass="ld-lib-start l-focus" trigger={<><IdeaArt kind="brand" />Brand or site</>}>
         {(close) => (
           <>
-            {Brand && cwd && <Brand cwd={cwd} done={close} />}
+            {Brand && cwd && <Brand cwd={cwd} done={() => { close(); onIcons(false); }} />}
             <Row title="From a site" note="The ask goes in the box: add its address, then Send" icon={<I.globe size={16} />} onPick={() => (close(), seed("Start this design from a site: read the page at the address below, take its colours, type and voice, make a frame named “Brand / Board” (1280 × 800) from them, then write the DESIGN.md.\n\nThe site: "))} />
           </>
         )}
       </Pop>
       <button type="button" className="ld-lib-start l-focus" onClick={() => seed("Pictures only, no screens: make four AI pictures of ")}>
-        <D.picture size={14} />
+        <IdeaArt kind="picture" />
         Pictures only
       </button>
       <button type="button" className="ld-lib-start l-focus" onClick={empty}>
@@ -254,6 +259,8 @@ function Starts({ project, cwd, onPlace, empty, seed, attach }: { project?: Proj
 export function DesignHome({ sidebar, onSidebar, onNewAgent }: { sidebar: boolean; onSidebar: () => void; onNewAgent: () => void }) {
   const all = useEngine((s) => s.projects);
   const providers = useEngine((s) => s.providers);
+  const agents = useEngine((s) => s.agents);
+  const [icons, setIcons] = useState(false);
   const engineSettings = useEngine((s) => s.settings);
   const projects = useMemo(() => codeProjects(all), [all]);
   // On its own by default; a project picked here is kept for the next design.
@@ -290,9 +297,20 @@ export function DesignHome({ sidebar, onSidebar, onNewAgent }: { sidebar: boolea
   const start = async (m: { text: string; files: { name: string; data: string }[] }) => {
     const title = shortTitle(m.text);
     try {
+      if (icons) {
+        if (m.files.length) throw new Error("Describe the icons in words. Remove attached files or turn off Icon set.");
+        ideaCount(m.text);
+        const model = settings.model || agentOf(settings.agent, agents, providers).model;
+        if (!allModels(providers.filter((p) => p.id !== "demo" && p.signedIn !== false)).some((m) => m.ref === model)) throw new Error("Choose a signed-in model for your icon set.");
+        const topic = m.text.split(",")[0];
+        const { project: p, file } = await make((/\bicons?\b/i.test(topic) ? shortTitle(topic) : title) || "Icon set");
+        startIcons({ cwd: p.path, file: file.id, text: m.text, model, title: file.title });
+        openTab({ projectId: p.id, file: file.id, title: file.title });
+        return;
+      }
       const { project: p, file } = await make(title);
       // Its session, begun from it, in its own folder (never a worktree: the design file is there).
-      const t = await rpc("thread.create", { projectId: p.id, design: { file: file.id }, title: file.title, agent: settings.agent, sidekick: settings.sidekick, ...(settings.sidekick && settings.tuning ? { tuning: settings.tuning } : {}), model: settings.model, effort: settings.effort, access: settings.access, mode: "standard", worktree: false });
+      const t = await rpc("thread.create", { projectId: p.id, design: { file: file.id }, title: file.title, agent: settings.agent, sidekick: settings.sidekick, ...(settings.sidekick && settings.tuning ? { tuning: settings.tuning } : {}), model: settings.model, effort: settings.effort, effortAlone: settings.effortAlone, fast: settings.fast, access: settings.access, mode: "standard", worktree: false });
       openTab({ projectId: p.id, file: file.id, title: file.title, threadId: t.id });
       await rpc("thread.send", { id: t.id, text: m.text, files: m.files, design: { file: file.id } });
     } catch (e) {
@@ -327,7 +345,7 @@ export function DesignHome({ sidebar, onSidebar, onNewAgent }: { sidebar: boolea
   const choices: PlusChoice[] = [
     // Where it lives, always shown in the tray: it decides whether the design can be built, so it is never hidden in the menu.
     { key: "place", label: "Where it lives", icon: <I.folder size={14} />, value: project?.name ?? "On its own", body: (done) => <PlaceRows place={project ? place : OWN} onPlace={(id) => (setPlace(id), done())} />, chip: <PlaceChip place={project ? place : OWN} onPlace={setPlace} /> },
-    { key: "lean", label: "Lean", icon: <LeanMark {...lean} />, value: lean.name ?? "None", say: lean.name ?? "none", body: () => <LeanNote name={lean.name} />, chip: lean.name ? <Pop label={`Lean: ${lean.name}`} width={320} triggerClass="lc-seg-b ld-lean-chip" trigger={<><LeanMark {...lean} /><span className="lc-chip-name">{lean.name}</span></>}>{() => <LeanNote name={lean.name} />}</Pop> : undefined },
+    { key: "lean", label: "Lean", icon: <LeanMark {...lean} />, value: lean.name ?? "None", say: lean.name ?? "none", body: () => <LeanNote name={lean.name} />, chip: lean.name ? <Pop label={`Lean: ${lean.name}`} triggerClass="lc-seg-b ld-lean-chip" trigger={<><LeanMark {...lean} /><span className="lc-chip-name">{lean.name}</span></>}>{() => <LeanNote name={lean.name} />}</Pop> : undefined },
     ...(Skills && skillsCwd ? [{ key: "skills", label: "Design skills", icon: <I.sparkle size={14} />, value: <Skills.Value cwd={skillsCwd} />, body: (done: () => void) => <Skills.Rows cwd={skillsCwd} done={done} />, chip: <Skills.Chip cwd={skillsCwd} /> }] : []),
     { key: "size", label: "Drawn for", icon: <I.monitor size={14} />, value: sizeLabel, say: sizeLabel, body: (done) => SIZES.map((x) => <Row key={x.id} title={x.label} on={x.id === size} onPick={() => (setSize(x.id), done())} />), chip: size !== SIZES[0].id ? <ChoiceChip icon={<I.monitor size={14} />} label={sizeLabel} clear={{ label: `Back to ${SIZES[0].label.toLowerCase()}`, onClear: () => setSize(SIZES[0].id) }} /> : undefined },
     { key: "pictures", label: "AI pictures", icon: <D.picture size={14} />, value: pictures.name, say: pictures.name, body: () => <PicturesPanel home /> },
@@ -339,6 +357,10 @@ export function DesignHome({ sidebar, onSidebar, onNewAgent }: { sidebar: boolea
   const ask = useLibraryAsk();
   const count = useDesignCount();
   const page = useRef<HTMLDivElement>(null);
+  const toggleIcons = (active: boolean) => {
+    setIcons(active);
+    page.current?.querySelector<HTMLTextAreaElement>(".ld-lib-ask textarea")?.focus({ preventScroll: true });
+  };
   const head = useRef<HTMLElement>(null);
   const [want, setWant] = useState<LibraryAt | null>(() => (ask && Date.now() - ask.at < 2000 ? ask.to : null));
   const seen = useRef(ask?.at);
@@ -375,7 +397,7 @@ export function DesignHome({ sidebar, onSidebar, onNewAgent }: { sidebar: boolea
           <h1 className="ld-lib-h1">What should we draw?</h1>
           <Composer
             // A skill that fits what you typed: a head row inside the box's card, over the field.
-            top={Above && skillsCwd ? <Above cwd={skillsCwd} /> : undefined}
+            top={!icons && Above && skillsCwd ? <Above cwd={skillsCwd} /> : undefined}
             variant="home"
             draftKey="design-home"
             project={project ?? NOWHERE}
@@ -384,12 +406,14 @@ export function DesignHome({ sidebar, onSidebar, onNewAgent }: { sidebar: boolea
             onSend={start}
             onText={homeSlots.onText}
             onNewAgent={onNewAgent}
-            placeholder="A screen, a page, a brand, a set of pictures: say what to make"
+            placeholder={icons ? "Describe up to 12 icons" : "What do you want to create?"}
+            chips={<IdeaPrompt icons={icons} clear={() => toggleIcons(false)} />}
+            checkOff={icons}
             autoFocus
             seed={seed}
-            choices={choices}
+            choices={icons ? choices.slice(0, 1) : choices}
           />
-          <Starts project={project} cwd={skillsCwd} onPlace={setPlace} empty={() => void empty()} seed={(text) => setSeed({ text, at: Date.now() })} attach={(files) => dropInto(page.current?.querySelector(".ld-lib-ask") ?? null, files)} />
+          <Starts project={project} cwd={skillsCwd} onPlace={setPlace} icons={icons} onIcons={toggleIcons} empty={() => void empty()} seed={(text) => { setIcons(false); setSeed({ text, at: Date.now() }); }} attach={(files) => dropInto(page.current?.querySelector(".ld-lib-ask") ?? null, files)} />
           {count === 0 && <p className="ld-lib-first">Your designs will be here, each with a picture of its first frames.</p>}
         </div>
         <YourDesigns root={page} head={head} />

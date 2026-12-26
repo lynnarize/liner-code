@@ -13,6 +13,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Item, PanelAccess, PanelPlace, SessionMode, Thread } from "../../contracts/src/index.ts";
+import { ownRun } from "../../contracts/src/index.ts";
 import { accessWords, ADDON_ID, checkManifest, modelHostRefusal, readDraft, widerAccess, type Addons } from "./addons.ts";
 import { uid, writeAtomic, type Store } from "./store.ts";
 
@@ -128,7 +129,7 @@ export class Offers {
   */
   offer(threadId: string, args: Record<string, unknown>): string {
     const store = this.h.store;
-    if (store.settings.addonOffers === "never") throw new Error("The person turned this off: in Settings › Add-ons, agents may never offer add-ons. Answer as you would without one.");
+    if (store.settings.addonOffers === "never") throw new Error("The person turned this off: in Settings › MCP and add-ons, agents may never offer add-ons. Answer as you would without one.");
     if (this.h.readOnly(threadId)) throw new Error("This session is at Read only now (or it's a side chat), so it can't offer to make an app. Say what you'd make instead.");
     const name = String(args.name ?? "").trim();
     const brief = String(args.brief ?? "").trim();
@@ -139,7 +140,7 @@ export class Offers {
     // What it touches, checked as a panel's manifest is.
     const m = checkManifest({ apiVersion: 1, id: "offer", kind: "panel", name, place, access: args.access ?? {} });
     const access = (m as { access: PanelAccess }).access;
-    if (access.network && store.settings.addonNetwork === "never") throw new Error("The person set panels never to reach the internet (Settings › Add-ons): offer it without access.network.");
+    if (access.network && store.settings.addonNetwork === "never") throw new Error("The person set panels never to reach the internet (Settings › MCP and add-ons): offer it without access.network.");
     const modelHost = modelHostRefusal(access.network);
     if (modelHost) throw new Error(modelHost);
     const seed = Array.isArray(args.initialContent) ? args.initialContent.filter((x): x is string => typeof x === "string" && x.trim().length > 0).map((x) => x.trim().slice(0, 300)).slice(0, 40) : undefined;
@@ -193,7 +194,7 @@ export class Offers {
     const id = it.addon ?? idFor(it.name, (x) => Boolean(this.h.addons.get(x)));
     const o: Offer = { ...it, place: place ?? it.place, ...(words ? { custom: words } : { custom: undefined }), addon: id };
     // Making an add-on is Workshop's work, whatever mode the session that offered it is in: its guide and Liner 2.0 come with it.
-    const child = await this.h.createThread({ projectId: parent.projectId, agent: parent.agent, model: parent.model, title: `Make ${it.name}`, access: parent.access === "read" ? "edits" : parent.access, mode: "creator" });
+    const child = await this.h.createThread({ projectId: parent.projectId, agent: parent.agent, model: ownRun(parent).model, title: `Make ${it.name}`, access: parent.access === "read" ? "edits" : parent.access, mode: "creator" });
     this.making.set(child.id, { threadId, itemId: it.id, id, started: false });
     this.keep();
     store.putItem(threadId, { ...o, state: "creating", child: child.id, error: undefined });
@@ -234,11 +235,13 @@ export class Offers {
       const more = widerAccess(it.access, manifest.access);
       if (more.length) throw new Error(`It asks for more than the card said (${more.join("; ").toLowerCase()}), so it wasn't added.`);
       // The setting may have changed while it was being made.
-      if (manifest.access.network && store.settings.addonNetwork === "never") throw new Error(`It reaches ${manifest.access.network}, and panels may never reach the internet (Settings › Add-ons).`);
+      if (manifest.access.network && store.settings.addonNetwork === "never") throw new Error(`It reaches ${manifest.access.network}, and panels may never reach the internet (Settings › MCP and add-ons).`);
       const version = this.h.addons.install(manifest, { by: { agent: this.h.whoIs(t.id), threadId: t.id, title: t.title, at: Date.now() } }, files);
       store.putItem(m.threadId, { ...(store.item(m.threadId, m.itemId) as Offer), state: "installed", version, place: manifest.place, error: undefined });
     } catch (e) {
-      store.putItem(m.threadId, { ...(store.item(m.threadId, m.itemId) as Offer), state: "failed", error: e instanceof Error ? e.message.replace(/^The manifest isn't right:\s*/, "Its manifest isn't right: ") : String(e) });
+      const said = e instanceof Error ? e.message : String(e);
+      const odd = /^The manifest isn't right:\s*([\s\S]*)$/.exec(said)?.[1];
+      store.putItem(m.threadId, { ...(store.item(m.threadId, m.itemId) as Offer), state: "failed", error: odd === undefined ? said : `Its manifest isn't right: ${odd}` });
     }
   }
 }

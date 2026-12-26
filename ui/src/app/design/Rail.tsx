@@ -9,10 +9,11 @@ import { toast } from "@liner/components/toast/toast";
 import type { DesignSize } from "@contracts";
 import { AlignBottomIcon, AlignCenterHorizontalIcon, AlignCenterVerticalIcon, AlignLeftIcon, AlignRightIcon, AlignTopIcon, ArrowsHorizontalIcon, ArrowsVerticalIcon, HashIcon, ImageIcon, NavigationArrowIcon, RowsIcon, SquareIcon, TextTIcon, type Icon as PhosphorIcon } from "@phosphor-icons/react";
 import { I, WEIGHT } from "../icons";
-import { Pop, Row } from "../ui";
+import { Pop, Row, Sep } from "../ui";
 import { editText } from "./bridge";
 import { openLivePicker } from "./Live";
 import { PictureTool } from "./Pictures";
+import { openPanelTab } from "./panel/tabs";
 import { parentIn } from "./Canvas";
 import { design, getDesign, useDesign, type Tool } from "./store";
 import { SIZE_ICON, SIZE_NAME, sizeWords } from "./sizes";
@@ -92,7 +93,7 @@ export function Rail() {
         <I.hand size={16} />
       </Btn>
       <hr />
-      <Pop label="Frame: a new one, of a size" side="right" align="start" width={240} triggerClass="lc-tb" triggerAttrs={{ title: "Frame (F)", "aria-pressed": tool === "frame" }} trigger={<D.frame />} menu>
+      <Pop label="Frame: a new one, of a size" side="right" align="start" triggerClass="lc-tb" triggerAttrs={{ title: "Frame (F)", "aria-pressed": tool === "frame" }} trigger={<D.frame />} menu>
         {(close) => (
           <>
             {/* A size's value at the right end, as every menu shows a value (sizes.ts says them one way). */}
@@ -100,7 +101,8 @@ export function Rail() {
               <Row key={x} title={SIZE_NAME[x]} end={sizeWords(x)} icon={SIZE_ICON[x]} onPick={() => (close(), void design.addFrame(x))} />
             ))}
             <Row title="Custom" note="Draw it on the canvas" icon={<D.frame size={16} />} onPick={() => (close(), design.setTool("frame"))} />
-            <Row title="The running app, live" note="A page of its dev server" icon={<I.globe size={16} />} onPick={() => (close(), openLivePicker())} />
+            <Sep />
+            <Row title="The running app, live" note="A page of its dev server" icon={<I.page size={16} />} onPick={() => (close(), openLivePicker())} />
           </>
         )}
       </Pop>
@@ -111,6 +113,9 @@ export function Rail() {
         <D.text />
       </button>
       <PictureTool />
+      <button type="button" className="lc-tb l-focus" aria-label="Icon sets" title="Icon sets" onClick={() => openPanelTab("icons")}>
+        <I.blocks size={16} />
+      </button>
     </div>
   );
 }

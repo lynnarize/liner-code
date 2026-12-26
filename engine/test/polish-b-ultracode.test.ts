@@ -10,14 +10,6 @@ import { test } from "node:test";
 import { effortParts, effortShown, effortTrack, pressStop, releaseStop, stopKey, switchExtra, ultracodeOf } from "../../ui/src/app/picker.ts";
 
 const src = (file: string) => readFileSync(new URL(`../../ui/src/app/${file}`, import.meta.url), "utf8");
-const sheet = (file: string) => src(file).replace(/\/\*[\s\S]*?\*\//g, "");
-// Every block whose selector list holds exactly this selector, in file order: its declarations as text.
-const blocks = (css: string, selector: string) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1].split(/,(?![^()]*\))/).map((s) => s.trim().replace(/\s+/g, " ")).includes(selector)).map((m) => m[2]);
-const value = (block: string, property: string) => block.match(new RegExp(`(?:^|[;\\s])${property}:\\s*([^;]+);`))?.[1].trim();
-const one = (css: string, selector: string, property: string) => {
-  const found = blocks(css, selector).map((b) => value(b, property)).filter((v) => v !== undefined);
-  return found[found.length - 1];
-};
 // A function's source, from its head to the first line that closes it at the left edge.
 const fn = (code: string, head: string) => {
   const at = code.indexOf(head);
@@ -87,29 +79,17 @@ test("A place still holding Ultrathink shows the tool's own default with Ultraco
   assert.equal(effortShown(older, "ultrathink", undefined).extra, undefined, "the older model's Ultrathink shows on");
 });
 
-test("The Effort part and the foot's Effort line draw Ultracode as the picker's switch with the track, and say nothing of Ultrathink", () => {
+test("The Effort part draws Ultracode as the card's one kind of switch under the track, and says nothing of Ultrathink", () => {
   const models = src("Models.tsx");
-  for (const part of ["export function EffortPart(", "export function EffortLine("]) {
-    const body = fn(models, part);
-    assert.match(body, /const track = effortTrack\(list\);/, `${part} isn't the track of the model's own levels`);
-    assert.match(body, /const ultra = ultracodeOf\(list\);/, `${part} doesn't ask whether the model offers Ultracode`);
-    assert.match(body, /\{ultra && <UltracodeSwitch extra=\{ultra\} on=\{shown\.extra === ultra\.id\} before=\{before\.current\.level\}/, `${part} doesn't draw the Ultracode switch`);
-    // While it is on, the one line under the track says what Ultracode does.
-    assert.match(body, /levelSay\(level, shown\.extra \? ultra : undefined\)/, `${part}'s line doesn't say what Ultracode does`);
-  }
-  const sw = fn(models, "function UltracodeSwitch(");
-  assert.match(sw, /role="switch" aria-checked=\{on\}/, "the switch doesn't say whether it is on");
-  assert.match(sw, /data-rove/, "Up and Down in the card skip the switch");
-  assert.match(sw, /<span className="lc-pk-sw" data-on=\{on \|\| undefined\} aria-hidden \/>/, "it isn't the picker's own switch");
-  assert.match(sw, /onClick=\{\(\) => onPick\(switchExtra\(extra\.id, !on, before\)\)\}/);
+  const part = fn(models, "export function EffortPart(");
+  assert.match(part, /const track = effortTrack\(list\);/, "it isn't the track of the model's own levels");
+  assert.match(part, /const ultra = ultracodeOf\(list\);/, "it doesn't ask whether the model offers Ultracode");
+  assert.match(part, /\{ultra && <SwitchRow data-kind="ultracode" /, "it doesn't draw the Ultracode switch");
+  assert.match(part, /onFlip=\{\(on\) => onPick\(switchExtra\(ultra\.id, on, before\.current\.level\)\)\}/);
+  // While it is on, the Effort row's tooltip says what Ultracode does.
+  assert.match(part, /levelSay\(level, shown\.extra \? ultra : undefined\)/);
   assert.match(models, /ultracode: "Extra high, and it may run workflows"/);
   // Its comments may name it; its code and words don't.
   const code = models.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
   assert.doesNotMatch(code, /ultrathink|Thinks its hardest/i, "the picker still offers or describes Ultrathink");
-  const css = sheet("models.css");
-  assert.equal(one(css, ".lc-pk-ux", "height"), "24px", "the switch row isn't one compact row");
-  assert.equal(one(css, ".lc-pk-ux[data-line]", "padding-left"), "58px", "the foot's switch row doesn't start under the line of what the level does");
-  assert.equal(one(css, ".lc-pk-ux[data-keyed]", "padding-left"), "76px", "Fusion's switch row doesn't start under its keyed line");
-  assert.equal(one(css, ".lc-pk-sw", "width"), "26px");
-  assert.equal(one(css, ".lc-pk-sw", "height"), "16px");
 });

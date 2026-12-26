@@ -116,7 +116,7 @@ test("⌃Tab walks the open designs in the order the sidebar lists them", () => 
   const keys = span(tabs, "export function useTabKeys()", "\n}\n");
   assert.match(keys, /const listed = listOrder \? listOrder\.filter\(\(k\) => open\.includes\(k\)\) : \[\];\s*const ring = \[HOME_TAB, \.\.\.listed, \.\.\.open\.filter\(\(k\) => !listed\.includes\(k\)\)\];/);
   // The sidebar says its order, every design in Recent's sort (those past the rows that fit too), as it draws.
-  assert.match(drawer, /const listOrder = active\.map\(\(e\) => e\.k\)\.join\("\\n"\);\s*useEffect\(\(\) => setListOrder\(listOrder \? listOrder\.split\("\\n"\) : \[\]\), \[listOrder\]\);/);
+  assert.match(drawer, /const listOrder = \(byFolder \? inFolders\(active\)\.flatMap\(\(x\) => x\.entries\) : active\)\.map\(\(e\) => e\.k\)\.join\("\\n"\);\s*useEffect\(\(\) => setListOrder\(listOrder \? listOrder\.split\("\\n"\) : \[\]\), \[listOrder\]\);/);
 });
 
 test("A design opened from the sidebar has its project known first, so a project made a moment ago doesn't close its tab", () => {
@@ -140,10 +140,9 @@ test("What the board A change left untrue is gone: the old lists' rules, the ins
   assert.doesNotMatch(ui("design/ChecksTab.tsx"), /title="Checks are off"/);
   assert.match(ui("design/build-foot.ts"), /What the foot of the panel's Build tab offers/);
   assert.doesNotMatch(ui("design/Compare.tsx"), /the Build tab's button/);
-  // Liner Design's drawer sits under the places as Code's list does, its own header 8 under them: no 8 added on top.
-  const app = ui("app.css");
-  assert.equal(blocks(app, ".lc-sb > .lc-sb-tools + .lc-sb-design").length, 0, "the drawer still gets the Security body's margin");
-  assert.equal(blocks(app, '.lc-sb > .lc-sb-tools + .lc-sb-design:not([data-face="design"])').length, 1);
+  // Liner Design's list stands under its New design card as Code's stands under its own (the rail, 2026-12-22): 8 to the heading, said in its own sheet.
+  assert.equal(blocks(ui("app.css"), ".lc-sb > .lc-sb-tops + .lc-sb-design").length, 0, "a rule of the old top row is left over");
+  assert.match(ui("design/drawer.css"), /\.ld-dr > \.lc-sb-lrow \{\s*margin-top: 8px;/);
 });
 
 test("Liner Design's top row fits a 1000 and a 900 wide window with the sidebar open: the title keeps its first letters and words give way, never the buttons", () => {

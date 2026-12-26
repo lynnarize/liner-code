@@ -22,6 +22,7 @@ test("An ACP agent killed by a signal says the signal, not that it exited with n
 test("What Claude Code wrote on stderr is scrubbed before it joins the error a session keeps", () => {
   const claude = src("providers/claude.ts");
   assert.match(claude, /const said = this\.marks\.get\(q\)\?\.said\?\.trim\(\);/);
-  assert.match(claude, /stderr: \$\{scrub\(said\.slice\(-1000\), this\.o\.env\)\}/);
+  // The person's secrets go before it is cut to its last thousand letters, so half of one can't stay at the cut (vault-tools.test.ts).
+  assert.match(claude, /stderr: \$\{scrub\(this\.shown\(said\)\.slice\(-1000\), this\.o\.env\)\}/);
   assert.match(claude, /import \{[^}]*\bscrub\b[^}]*\} from "\.\/types\.ts";/);
 });

@@ -152,6 +152,13 @@ button.ld-tr:hover {
   color: var(--l-ink-3);
   cursor: pointer;
 }
+/* One arrow that turns as the row opens, in the time the rows under it take (Layers.tsx). */
+.ld-ly-tw > svg {
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
+}
+.ld-ly[aria-expanded="true"] > .ld-ly-tw > svg {
+  rotate: 90deg;
+}
 /* A frame's mark column, its facts at the end, and its ··· in the facts' place while you point at it (as a list row's acts take its end). */
 .ld-ly-mk {
   display: grid;
@@ -510,10 +517,26 @@ html[data-motion="quick"] .ld-face {
   width: calc(100% - 8px);
   margin: 2px 4px;
 }
-@container ld-cv (max-width: 760px) {
+@container ld-cv (max-width: 855px) {
   .ld-corner {
     top: 12px;
     bottom: auto;
+    animation-name: ld-corner-up;
+  }
+}
+/* In a small window the panel opening sends them from the canvas's foot to its top, and back: they fade in where they go. One keyframe
+   under two names, as a change of name is what plays it. */
+.ld-corner {
+  animation: ld-corner-down 160ms var(--lc-ease-out) backwards;
+}
+@keyframes ld-corner-down {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ld-corner-up {
+  from {
+    opacity: 0;
   }
 }
 .ld-num {
@@ -549,6 +572,18 @@ html[data-motion="quick"] .ld-face {
 }
 .ld-insp-col:has(> .ld-panel[data-wide]) {
   width: 520px;
+}
+/* Coming and going it moves as Code's panel does (panel/column.ts); made wider or narrower, it eases to the other width in step. */
+.ld-insp-col:not([data-to], [data-picture]) {
+  transition: width var(--lc-side-shut) var(--lc-ease-settle);
+}
+/* While it opens, its choices have their picks where they belong from the first frame. */
+.ld-insp-col[data-to] .l-seg * {
+  transition: none;
+}
+/* The box on the canvas takes its width beside the panel over the same time, rather than in one frame. */
+.ld-dock-in {
+  transition: width var(--lc-side-shut) var(--lc-ease-settle);
 }
 .ld-face {
   container: ld-face / inline-size;
@@ -950,7 +985,21 @@ html[data-motion="quick"] .ld-face {
   background: var(--lc-paper);
   box-shadow: var(--ld-pop);
   white-space: nowrap;
-  animation: l-swap-in 200ms var(--l-ease-out) backwards;
+}
+/* It and Ways' keep bar (ways.css) come over 120ms and go over 80, a fade alone: they stand by what you picked, and a pick is made
+   often. From pick to pick a bar is at its new place at once; it comes in only when nothing was picked before. */
+:is(.ld-say, .ld-way-keep) {
+  transition: opacity 120ms var(--lc-ease-out);
+}
+@starting-style {
+  :is(.ld-say, .ld-way-keep) {
+    opacity: 0;
+  }
+}
+:is(.ld-say, .ld-way-keep)[data-closing] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 80ms var(--lc-ease-in);
 }
 .ld-say-b {
   display: inline-flex;
@@ -1003,19 +1052,14 @@ html[data-motion="quick"] .ld-face {
 .ld-dock > * {
   pointer-events: auto;
 }
-/* 720 at most at rest, 560 beside the panel (board Main and Picked), and always clear of the corner chips at its sides. */
+/* 720 at most at rest, 560 beside the panel (board Main and Picked). Clear of the corner chips at its sides while they stand there;
+   in a narrower canvas they are at its top (above), and it keeps 560 while there is room for it. One line of widths with no step in
+   it: when the narrow canvas had a rule of its own, the panel opening squeezed the box to 436 and let it out again to 596. */
 .ld-dock-in {
-  width: min(720px, calc(100% - 296px));
+  width: min(720px, max(100% - 296px, min(560px, 100% - 32px)));
 }
 .ld-face[data-insp] .ld-dock-in {
-  width: min(560px, calc(100% - 296px));
-}
-/* In a narrow canvas the corner chips are at its top, so the dock may take the width. */
-@container ld-cv (max-width: 760px) {
-  .ld-dock-in,
-  .ld-face[data-insp] .ld-dock-in {
-    width: calc(100% - 32px);
-  }
+  width: min(560px, 100% - 32px);
 }
 /* Solid, not glass: a blur over the frames would redraw with each of theirs. The message box's one card (app.css .lc-tray,
    its rows inside it over the field) floating over the canvas's ground, so it carries what floats: the well's fill and the
@@ -1038,6 +1082,22 @@ html[data-motion="quick"] .ld-face {
 }
 .lc-chips:empty {
   display: none;
+}
+/* In a narrow window the panel lies over the canvas, and what stands under it moves out of its way over the same time. */
+.ld-dock:not([data-place]),
+.ld-corner-r {
+  transition: right var(--lc-side-shut) var(--lc-ease-settle);
+}
+/* What is picked on the canvas unrolls its row (Dock.tsx Chips): the row's own margins are inside the fold, so they go with it. */
+.lc-chips:has(> .lc-unfold) {
+  display: block;
+  margin: 0;
+}
+.ld-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: -4px 0 8px;
 }
 .ld-chip {
   display: inline-flex;
@@ -1081,7 +1141,6 @@ html[data-motion="quick"] .ld-face {
   margin-right: 2px;
 }
 @media (prefers-reduced-motion: reduce) {
-  .ld-say,
   .ld-face {
     animation: none;
   }
@@ -1132,12 +1191,6 @@ html[data-motion="quick"] .ld-face {
 }
 
 /* ---------- where a design lives: Home's place chip's panel, and Build in a project under the top row's ··· ---------- */
-.ld-own-pop {
-  padding: 4px 4px 8px;
-}
-.ld-own-note {
-  padding: 8px 10px 0;
-}
 /* ---------- an empty canvas: what to do first ---------- */
 .ld-hint {
   position: absolute;
@@ -1164,12 +1217,11 @@ html[data-motion="quick"] .ld-face {
   page) starts just past the lights, its centre on theirs. In full screen the lights' x is 0, so
   the row keeps its own 16px.
 */
-html[data-native="mac"] .ld-bar {
-  transition: padding 520ms var(--l-spring-smooth);
-}
-/* Quick motion: in step with the sidebar's column (app.css, "Motion: Full and Quick"). */
-html[data-motion="quick"][data-native="mac"] .ld-bar {
-  transition-duration: 180ms;
+/* At its start in step with the sidebar's column, as every top row (app.css); at its end with the panel, which in a narrow window lies over it. */
+html body .lc-app .ld-face .ld-bar {
+  transition:
+    padding-left var(--lc-list-ms) var(--lc-ease-settle),
+    padding-right var(--lc-side-shut) var(--lc-ease-settle);
 }
 /* The top row's traffic-light move from app.css, here for .ld-bar so Design's row clears the lights too. */
 html[data-native="mac"] .lc-app:not([data-sidebar]) .ld-bar {

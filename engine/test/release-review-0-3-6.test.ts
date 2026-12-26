@@ -34,7 +34,7 @@ test("A mirrored session's keys open no details card, panel or terminal on this 
   const from = session.search(/if \(!keysOn\.current\) return;\s*if \(thread\.remote\) return;\s*if \(is\(e, "surface\.session"\)\)/);
   assert.ok(from >= 0, "the surface keys still act for a mirror");
   assert.match(session, /data-panel=\{\(dock\.open && !thread\.remote\) \|\| undefined\}/, "a mirror still makes room for a panel it never draws");
-  assert.match(session, /\{below && !thread\.remote && \(\s*<div ref=\{entering\} className="lc-below"/, "a mirror still opens a terminal on this Mac");
+  assert.match(session, /\{belowAt !== "shut" && !thread\.remote && \(\s*<div className="lc-below"/, "a mirror still opens a terminal on this Mac");
 });
 
 test("Security's Archived rows bring a fix or a question back, rather than archive it again", () => {
@@ -50,14 +50,16 @@ test("A mirror whose computer sleeps rests in its sidebar row, with no moving ma
 });
 
 test("Escape on a rename doesn't drop the next name given to a computer or an app", () => {
-  assert.match(code("settings/Computers.tsx"), /title="Rename"[^\n]*setTimeout\(\(\) => \(\(dropped\.current = false\), setNaming\(c\.name\)\), 0\)/);
+  // A computer's name is a field on its page: Escape puts the name back, and the flag goes with that blur.
+  assert.match(code("settings/Computers.tsx"), /if \(dropped\.current \|\| !n\) el\.value = name;\s*else if \(n !== name\) onName\(n\);\s*dropped\.current = false;/);
   assert.match(code("settings/LinerMcp.tsx"), /title="Rename"[^\n]*setTimeout\(\(\) => \(\(dropped\.current = false\), setNaming\(a\.name\)\), 0\)/);
 });
 
-test("Add-ons in the sidebar comes back to the shelf from an add-on's own page", () => {
+test("Add-ons in your menu comes back to the shelf from an add-on's own page", () => {
   const app = code("App.tsx");
-  assert.match(app, /onAddons=\{\(\) => setView\(\{ kind: "addons", at: Date\.now\(\) \}\)\}/);
-  assert.match(app, /<AddonsPage key=\{view\.at\} /, "the page keeps the add-on open after a press on Add-ons");
+  assert.match(app, /const showAddons = \(\) => \{[\s\S]*?go\(\{ kind: "library", part: "addons", at: Date\.now\(\) \}\);/);
+  assert.match(app, /onAddons: showAddons,/);
+  assert.match(app, /<LibraryPage key=\{view\.at\} /, "the page keeps the add-on open after a press on Add-ons");
 });
 
 test("An agent's page has its content policy before anything it wrote, however its document starts", () => {

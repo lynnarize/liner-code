@@ -11,6 +11,7 @@ import { join } from "node:path";
 
 import { CodexServerSession } from "../src/providers/codex-server.ts";
 import type { OpenOptions, TurnSink } from "../src/providers/types.ts";
+import { besides } from "../src/providers/unsent.ts";
 import { noLeaks } from "./leaks.ts";
 
 // Every test ends with no process of its own still running (leaks.ts).
@@ -77,6 +78,29 @@ test("codex: a message Stop cut off before Codex recorded it goes in front of th
   assert.match(second, /Stop came before it reached you/);
   assert.match(second, /<earlier>\nFix the tide chart\n<\/earlier>\n\nand the tests too$/);
   assert.equal(third, "thanks", "carried once");
+});
+
+test("codex: a message given again after a Stop kept it from Codex is said once, and what was kept beside it still goes in front", async () => {
+  const { s, read, said } = codex(`if (m.method === "turn/start" && seen("turn/start") < 3) { send({ id: m.id, result: { turn: { id: "turn-" + seen("turn/start") } } }); continue; }`);
+  for (const [i, words] of ["Fix the tide chart", "Is it Friday?"].entries()) {
+    const stop = new AbortController();
+    const turn = s.turn(words, sink(), stop.signal, [], { own: words });
+    await until(() => read().filter((m) => m.method === "turn/start").length === i + 1, "the turn started");
+    await tick(40);
+    stop.abort();
+    await turn;
+  }
+  await s.turn("Is it Friday?\n\n(From Liner Code: it was paused.)", sink(), new AbortController().signal, [], { own: "Is it Friday?" });
+  s.close();
+  assert.match(said()[2], /<earlier>\nFix the tide chart\n<\/earlier>\n\nIs it Friday\?/);
+  assert.equal(said()[2].split("Is it Friday?").length, 2, "once");
+});
+
+test("What a Stop kept is carried beside other words only: not beside the same message, nor one that ends with it", () => {
+  assert.equal(besides("Fix it", "Fix it"), undefined);
+  assert.equal(besides("Look first\n\nFix it", "Fix it"), "Look first");
+  assert.equal(besides("Fix it", "Look first\n\nFix it"), undefined);
+  for (const [had, now] of [["Fix it", "Fix it all"], ["Do fix it", "fix it"], ["Fix it", undefined], [undefined, "Fix it"]] as const) assert.equal(besides(had, now), had);
 });
 
 test("codex: a message Codex recorded before the Stop isn't sent again", async () => {

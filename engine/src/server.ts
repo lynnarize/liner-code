@@ -10,12 +10,21 @@
                    frame alone: the token, made for this run, stands in for the app's (dsh-hosts.ts)
   - POST /promo/v1/chat/completions, GET /promo/v1/models  the promo's model, for OpenCode, with a
                    key made for this run: sent on to Liner Code's site with the voucher (promo.ts)
+  - POST /wake/<id>  a bot's wait ended by a command on this computer (bot-wakes.ts): the wait's own key, from its 0600 file, in
+                   x-liner-wake, stands in for the app's token; it wakes that one wait once, and nothing else
+  - GET  /apps/signed-in  the person's browser, back from signing in to Composio (apps-composio/account.ts): no token, as a browser
+                   opens it. It answers only while a sign-in waits, to that sign-in's own word, once, with one plain page
+  - ANY  /remote/<server id>/…  the window reaching one of the Mac's servers (servers.ts): with the app's token, passed on
+                   through that server's tunnel with the server's own token in its place, only to servers in the Mac's list
   - GET  /*        the built app, when there is one
   Every other request carries the token the shell made (x-liner-token), so other apps and web
   pages on this machine can't drive your agents.
+
+  A server's engine (LINER_SERVER, server-mode.ts) answers the same on a Unix socket in a 0700 folder of its home too, the only
+  thing the Mac's tunnel reaches. Requests there come from the Mac's engine, which names 127.0.0.1 as their Host.
 */
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { timingSafeEqual } from "node:crypto";
 import { PANEL_FRAME, checkConnections, panelFrame, rpcErrorCode, type EngineEvent, type Snapshot } from "../../contracts/src/index.ts";
@@ -36,22 +45,50 @@ type Check = { open(token: string): boolean; page(token: string): string | null;
 type Dsh = (token: string, rest: string, search: string, req: IncomingMessage, res: ServerResponse) => boolean;
 /** The promo's relay (promo.ts): `rest` is what follows /promo/v1. */
 type Promo = (rest: string, req: IncomingMessage, res: ServerResponse) => Promise<void>;
+/** A bot's waits (bot-wakes.ts): whether a key may wake a wait, as an HTTP status, asked before the body is read; then the wake. */
+type Wake = { knows(id: string, key: string): number; woke(id: string, said: string): number };
+/** The browser back from a sign-in at Composio: the page to show, or nothing while none waits. */
+type SignedIn = (q: URLSearchParams) => Promise<{ status: number; headers: Record<string, string>; html: string } | undefined>;
+/** The most a wait's command may send. */
+const WAKE_BYTES = 4096;
+/**
+  The window's request for one of the Mac's servers (servers.ts proxy), its token already checked here: `rest` is the path that
+  follows /remote/<id>/ (`rpc`, `events`), still escaped as it came; a query stays on req.url. It answers `res` itself.
+*/
+export type Remote = (req: IncomingMessage, res: ServerResponse, id: string, rest: string) => void;
+/** A Host a request through a server's socket may name: the Mac's engine passes 127.0.0.1 on, with its own port or none. */
+const SOCKET_HOST = /^(?:127\.0\.0\.1|localhost)(?::\d{1,5})?$/;
 
 /** How long the stream gathers lines before one write to each app: a token streamed is an event, and twenty sessions streaming are a thousand a second. */
 export const BATCH_MS = 16;
-/** What may wait unread for one app before it's let go: one that stopped reading (a frozen window) reconnects to a fresh snapshot instead of filling the engine's memory. */
+/**
+  What may wait unread for one app before it's let go: one that stopped reading (a frozen window) reconnects to a fresh snapshot
+  instead of filling the engine's memory. One big piece on its way (its own first snapshot) isn't counted against it.
+*/
 export const BEHIND_BYTES = 4 * 1024 * 1024;
 /** The most a panel check's report (twenty errors and blocked hosts kept) or one of its bridge calls may send: room for a storage.set of a panel's whole 1 MB (addons.ts STORAGE_MAX). */
 const CHECK_BYTES = 2 * 1024 * 1024;
 
 /** `alone`: the last app's event stream closed, so no window is open to let go of what it watched (a reload never says off). */
-export function startServer(o: { store: Store; api: Api; snapshot: () => Promise<Snapshot>; token: string; port: number; ui?: string; hooks?: Hooks; surface?: Surface; outside?: Outside; /** Whether a key is one of ours, asked before a call's body is read: a caller without one isn't worth 64 MB of reading. Unset: the call itself says. */ knows?: { surface(key: string): boolean; outside(key: string): boolean }; check?: Check; dsh?: Dsh; promo?: Promo; alone?: () => void }) {
+export function startServer(o: { store: Store; api: Api; snapshot: () => Promise<Snapshot>; token: string; port: number; ui?: string; hooks?: Hooks; surface?: Surface; outside?: Outside; /** Whether a key is one of ours, asked before a call's body is read: a caller without one isn't worth 64 MB of reading. Unset: the call itself says. */ knows?: { surface(key: string): boolean; outside(key: string): boolean }; check?: Check; dsh?: Dsh; promo?: Promo; wake?: Wake; signedIn?: SignedIn; alone?: () => void; /** A server's engine: the socket path it answers on too (server-mode.ts serverSocket, its folder 0700 and emptied already). */ socket?: string; /** The Mac's servers, reached at /remote/<id>/… (servers.ts). */ remote?: Remote }) {
   const { store, api, token } = o;
   const clients = new Set<ServerResponse>();
   /** Clients whose snapshot is being taken: what's sent meanwhile waits, numbered, until it's written. */
   const waiting = new Map<ServerResponse, { seq: number; line: string }[]>();
   /** Lines for each app since the last write, each whole and numbered as it was made, sent together every BATCH_MS. Gathered, never merged. */
   const out = new Map<ServerResponse, string[]>();
+  /**
+    The size of one piece on its way to an app that is big by itself (the first snapshot, a long session's items): the engine made it,
+    so it isn't what the app is behind by until it has left. One at a time, so an app that never reads is still let go.
+  */
+  const whole = new Map<ServerResponse, number>();
+  const put = (res: ServerResponse, text: string) => {
+    const size = Buffer.byteLength(text);
+    if (size < BEHIND_BYTES / 4 || whole.has(res)) return void res.write(text);
+    whole.set(res, size);
+    // As bytes: a socket counts what waits in it by a string's letters, which are fewer than its bytes.
+    res.write(Buffer.from(text), () => whole.delete(res));
+  };
   let batch: NodeJS.Timeout | undefined;
   const flush = () => {
     clearTimeout(batch);
@@ -60,14 +97,16 @@ export function startServer(o: { store: Store; api: Api; snapshot: () => Promise
       out.delete(res);
       if (res.destroyed) continue;
       // An app that has stopped reading: let go, so it comes back to a snapshot rather than the engine holding all it missed.
-      if (res.writableLength > BEHIND_BYTES) {
+      if (res.writableLength - (whole.get(res) ?? 0) > BEHIND_BYTES) {
         res.destroy();
         continue;
       }
-      res.write(lines.join(""));
+      put(res, lines.join(""));
     }
   };
   store.on((e: EngineEvent) => {
+    // A session of the person's Mac that goes on on this server is that Mac's to show (contracts/src/trips.ts).
+    if (e.type === "thread" && e.thread.guest) return;
     const line = `${JSON.stringify({ ...e, seq: store.seq })}\n`;
     for (const res of clients) {
       const held = waiting.get(res);
@@ -109,20 +148,24 @@ export function startServer(o: { store: Store; api: Api; snapshot: () => Promise
     return chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {};
   };
 
-  const server = createServer((req, res) => {
+  const answer = (socket: boolean) => (req: IncomingMessage, res: ServerResponse) => {
     // Whatever goes wrong below, the caller gets an answer: left alone, it would wait for good.
-    void handle(req, res).catch((e) => {
+    void handle(req, res, socket).catch((e) => {
       console.error("[server]", e);
       if (!res.headersSent) res.writeHead(500);
       res.end();
     });
-  });
+  };
+  const server = createServer(answer(false));
+  // A server's socket: no web page can reach it (a browser opens no Unix socket), only the Mac's engine through the tunnel, or
+  // the person's own account here, which can read the token file anyway.
+  const sock = o.socket ? createServer(answer(true)) : undefined;
 
-  const handle = async (req: IncomingMessage, res: ServerResponse) => {
+  const handle = async (req: IncomingMessage, res: ServerResponse, socket = false) => {
     const url = URL.parse(req.url ?? "/", "http://localhost");
     // "//" and the like aren't addresses at all.
     if (!url) return void res.writeHead(400).end("Bad request");
-    if (!addressed(req.headers.host)) return void res.writeHead(403).end("Forbidden");
+    if (socket ? !SOCKET_HOST.test(String(req.headers.host ?? "")) : !addressed(req.headers.host)) return void res.writeHead(403).end("Forbidden");
     if (url.pathname === "/events" || url.pathname === "/rpc") {
       if (!authed(req)) {
         res.writeHead(401).end("Unauthorized");
@@ -140,6 +183,7 @@ export function startServer(o: { store: Store; api: Api; snapshot: () => Promise
           const was = clients.delete(res);
           waiting.delete(res);
           out.delete(res);
+          whole.delete(res);
           // Once, as the last one goes: with two windows, one reloading keeps its count until both have closed.
           if (was && clients.size === 0) o.alone?.();
         };
@@ -152,7 +196,7 @@ export function startServer(o: { store: Store; api: Api; snapshot: () => Promise
           return void res.end();
         }
         if (res.destroyed) return drop();
-        res.write(`${JSON.stringify({ type: "hello", snapshot })}\n`);
+        put(res, `${JSON.stringify({ type: "hello", snapshot })}\n`);
         for (const x of waiting.get(res) ?? []) if (x.seq > (snapshot.seq ?? 0)) res.write(x.line);
         waiting.delete(res);
         // A heartbeat keeps the stream open and lets the app notice a dead engine.
@@ -172,6 +216,12 @@ export function startServer(o: { store: Store; api: Api; snapshot: () => Promise
         res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: false, error: e instanceof Error ? e.message : String(e), ...(code ? { code } : {}) }));
       }
       return;
+    }
+    // One of the Mac's servers, for the window: the app's token as for /rpc, then the servers pass it on to one in their list.
+    const remote = /^\/remote\/([\w-]{1,64})\/(.*)$/.exec(url.pathname);
+    if (remote && o.remote) {
+      if (!authed(req)) return void res.writeHead(401).end("Unauthorized");
+      return o.remote(req, res, remote[1], remote[2]);
     }
     if ((url.pathname === "/surface" || url.pathname === "/outside") && req.method === "POST") {
       const outside = url.pathname === "/outside";
@@ -233,6 +283,27 @@ export function startServer(o: { store: Store; api: Api; snapshot: () => Promise
       }
       return void res.writeHead(405).end();
     }
+    // A bot's wait, ended by its command: the wait's key first, then at most a few kilobytes of what the command said.
+    const wake = /^\/wake\/([\w-]{1,64})$/.exec(url.pathname);
+    if (wake && o.wake) {
+      if (req.method !== "POST") return void res.writeHead(405).end();
+      const status = o.wake.knows(wake[1], String(req.headers["x-liner-wake"] ?? ""));
+      if (status !== 200) return void res.writeHead(status).end();
+      const chunks: Buffer[] = [];
+      let size = 0;
+      for await (const c of req) {
+        size += (c as Buffer).length;
+        if (size > WAKE_BYTES) return void res.writeHead(413).end("That's too large to send.");
+        chunks.push(c as Buffer);
+      }
+      return void res.writeHead(o.wake.woke(wake[1], Buffer.concat(chunks).toString("utf8"))).end();
+    }
+    // Back from Composio's sign-in, in the person's browser. Never on a server's socket, whose browser isn't theirs.
+    if (url.pathname === "/apps/signed-in") {
+      const page = req.method === "GET" && !socket ? await o.signedIn?.(url.searchParams) : undefined;
+      if (!page) return void res.writeHead(404, { "cache-control": "no-store" }).end("Not found");
+      return void res.writeHead(page.status, page.headers).end(page.html);
+    }
     const hook = /^\/hooks\/r\/([\w-]+)$/.exec(url.pathname);
     if (hook && req.method === "POST" && o.hooks) {
       let payload: unknown = {};
@@ -283,8 +354,24 @@ export function startServer(o: { store: Store; api: Api; snapshot: () => Promise
     res.writeHead(404).end("Not found");
   };
 
+  const onSocket = new Promise<void>((done, fail) => {
+    if (!sock || !o.socket) return done();
+    const path = o.socket;
+    sock.once("error", fail);
+    sock.listen(path, () => {
+      // Only the person's own account may connect, whatever the folder's mode (it is 0700 too).
+      chmodSync(path, 0o600);
+      done();
+    });
+  });
   return new Promise<{ port: number; close: () => void; windows: () => number }>((resolve, reject) => {
-    server.once("listening", () => {
+    server.once("listening", async () => {
+      try {
+        await onSocket;
+      } catch (e) {
+        server.close();
+        return reject(e);
+      }
       const addr = server.address();
       resolve({
         port: typeof addr === "object" && addr ? addr.port : o.port,
@@ -294,6 +381,7 @@ export function startServer(o: { store: Store; api: Api; snapshot: () => Promise
           flush();
           for (const c of clients) c.end();
           server.close();
+          sock?.close();
         },
       });
     });

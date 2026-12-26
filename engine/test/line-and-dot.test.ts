@@ -26,13 +26,13 @@ test("The ground, the sheet, the inks and the lines take the board's values in t
   const dark = blocks(css, '[data-theme="dark"]').find((b) => value(b, "--l-bg"));
   const light = blocks(css, '[data-theme="light"]').find((b) => value(b, "--l-bg"));
   assert.ok(dark && light, "the look's colours are not set on Liner's own tokens for both themes");
-  assert.equal(value(dark, "--l-bg"), "#070708", "the dark ground is not near black");
-  assert.equal(value(dark, "--l-surface"), "#101012", "the dark sheet is not one step up from the ground");
+  assert.equal(value(dark, "--l-bg"), "#111113", "the dark ground is not the redesign's near black (2026-12-22)");
+  assert.equal(value(dark, "--l-surface"), "#1a1a1d", "the dark sheet is not one step up from the ground");
   assert.equal(value(dark, "--l-line"), "rgba(255, 255, 255, 0.07)");
   assert.equal(value(dark, "--l-line-2"), "rgba(255, 255, 255, 0.115)");
   // The light look is a cleaner text and background since 2026-11-27 (the owner's ask).
-  assert.equal(value(light, "--l-bg"), "#fafafa");
-  assert.equal(value(light, "--l-surface"), "#fcfcfc");
+  assert.equal(value(light, "--l-bg"), "#f3f3f4");
+  assert.equal(value(light, "--l-surface"), "#fdfdfd");
   assert.equal(value(light, "--l-line"), "rgba(24, 24, 27, 0.09)");
   // Softer inks since 2026-12-03 (the owner: the text burnt the eyes): the ink is no more than 13:1 on the sheet in either look.
   assert.equal(value(light, "--l-ink"), "#333338");
@@ -41,10 +41,10 @@ test("The ground, the sheet, the inks and the lines take the board's values in t
   assert.ok(contrast(value(dark, "--l-ink")!, value(dark, "--l-surface")!) <= 13, "the dark ink is brighter than 13:1 on the sheet");
   // Small words still read on the dark grounds after the softening.
   const darkInk4 = value(blocks(css, '[data-theme="dark"]').find((b) => value(b, "--l-ink-4")) ?? "", "--l-ink-4")!;
-  for (const g of ["#070708", "#101012"]) assert.ok(contrast(darkInk4, g) >= 4.5, `the dark fourth ink is ${contrast(darkInk4, g).toFixed(2)}:1 on ${g}`);
+  for (const g of ["#111113", "#1a1a1d"]) assert.ok(contrast(darkInk4, g) >= 4.5, `the dark fourth ink is ${contrast(darkInk4, g).toFixed(2)}:1 on ${g}`);
   // Over the desktop the wallpaper already takes contrast away, so the window seen through keeps the firmer inks.
-  assert.ok(has(css, 'html[data-bg="desktop"]:not([data-theme="dark"])', "--l-ink-2", "#3f3f46"), "the light see-through window has the softer second ink");
-  assert.ok(has(css, 'html[data-bg="desktop"][data-theme="dark"]', "--l-ink-2", "#c4c4c6"), "the dark see-through window has the softer second ink");
+  assert.ok(has(css, 'html[data-bg="desktop"]:not([data-theme="dark"])', "--l-ink-2", "#3b3b42"), "the light see-through window has the softer second ink");
+  assert.ok(has(css, 'html[data-bg="desktop"][data-theme="dark"]', "--l-ink-2", "#d2d2d4"), "the dark see-through window has the softer second ink");
   // The default action colour is Liner red, a lighter one in the dark; Appearance's choice still wins (html[data-action]).
   assert.ok(blocks(css, ":root").some((b) => value(b, "--lc-act") === "oklch(0.6 0.215 29)"), "the light action colour is not Liner red");
   assert.ok(blocks(css, '[data-theme="dark"]').some((b) => value(b, "--lc-act") === "oklch(0.66 0.205 31)"), "the dark action colour is not Liner red");
@@ -60,7 +60,8 @@ test("Everything but the sidebar is one sheet, inset 8 at the top, right and foo
   assert.ok(paper.some((b) => value(b, "border-radius") === "var(--lc-paper-r)"));
   assert.ok(paper.some((b) => value(b, "box-shadow") === "0 0 0 0.5px var(--lc-line2)"), "the sheet's edge is not one 0.5px ring");
   assert.ok(paper.every((b) => !/0 1px 2px|-?\d+px -?\d+px \d+px/.test(value(b, "box-shadow")?.replace("0 0 0 0.5px", "") ?? "")), "the sheet still casts a shadow");
-  assert.equal(blocks(css, 'html[data-native="mac"] .lc-app').length, 0, "the Mac app gives the sheet a corner of its own again");
+  // The Mac app says only how wide the hidden rail is there (the window's lights), nothing of the sheet.
+  for (const b of blocks(css, 'html[data-native="mac"] .lc-app')) assert.equal(b.replace(/--lc-rail-hid: [^;]+;/, "").trim(), "", "the Mac app gives the sheet a corner of its own again");
 });
 
 test("The corner tokens are 8 for a row and a field, 12 for a card and 16 for the Settings sheet, a button with words is round, and the sheet and cards use them", () => {
@@ -71,12 +72,13 @@ test("The corner tokens are 8 for a row and a field, 12 for a card and 16 for th
   assert.ok(has(css, ".lc-input", "border-radius", "var(--lc-r-field)"), "a field is not at the field corner");
 });
 
-test("Every rule in the shared sheet is 0.5px: no 1px line is drawn in the hair or line colours, and a menu's rule is half a pixel", () => {
+test("Every rule in the shared sheet is 0.5px: no 1px line is drawn in the hair or line colours, and a menu's rule is one hair, in from its edges", () => {
   const css = sheet("app.css");
-  const thick = css.match(/(?<![0-9.])1px (solid )?var\(--(lc-hair|l-line|l-line-2|lc-line|lc-line2)\)/g) ?? [];
+  // A Select's box, and the New agent dialog's two pickers drawn as one, are drawn as board PopBox has them, one whole pixel over a small shadow (2026-12-25): an edge, not a rule.
+  const thick = css.replace(/\.lc-(sel|ad-dd)\b[^{}]*\{[^{}]*\}/g, "").match(/(?<![0-9.])1px (solid )?var\(--(lc-hair|l-line|l-line-2|lc-line|lc-line2)\)/g) ?? [];
   assert.deepEqual(thick, [], "a 1px rule is left in app.css");
-  assert.ok(has(css, ".lc-sep", "height", "0.5px"), "a menu's separator is not 0.5px");
-  assert.ok(has(css, ".lc-pop-foot", "border-top", "0.5px solid var(--lc-line2)"), "a menu's foot line is not under a 0.5px rule");
+  // A menu's rule is a filled bar, drawn 1px in the hair colour since every pop-up took one shape (2026-12-25): it stands in from both edges, where half a pixel was lost.
+  assert.ok(has(css, ".lc-sep", "height", "1px") && has(css, ".lc-sep", "background", "var(--lc-hair)") && has(css, ".lc-sep", "margin", "6px 8px"), "a menu's separator is not one hair, 8 in");
   assert.ok(blocks(css, ":root").some((b) => value(b, "--lc-card-ring") === "0 0 0 0.5px var(--lc-line2)"), "a card's edge is not 0.5px");
 });
 
@@ -84,7 +86,7 @@ test("Every state mark is a compact 3x3 box of square pixels: Needs you and ever
   const icons = src("app/icons.tsx");
   const mark = icons.slice(icons.indexOf("export function StateMark("), icons.indexOf("export type StepState"));
   assert.equal((mark.match(/<i \/>/g) ?? []).length, 9, "the mark is not nine pixels");
-  assert.match(icons, /const MARK_GRID: Record<number, \[number, number\]> = \{ 12: \[2\.5, 1\], 14: \[3, 1\], 16: \[3\.5, 1\], 20: \[4\.5, 1\.5\] \};/, "the box is not compact (pixels a pixel apart)");
+  assert.match(icons, /const MARK_GRID: Record<number, \[number, number\]> = \{ 12: \[2\.5, 1\], 14: \[3, 1\], 16: \[3, 1\], 20: \[4\.5, 1\.5\] \};/, "the box is not compact (pixels a pixel apart)");
   assert.match(mark, /"--mk-box": `\$\{size\}px`/, "the box does not keep its square in its place");
   const css = sheet("app.css");
   assert.ok(has(css, ".lc-mk", "grid-template-columns", "repeat(3, var(--mk-d, 3px))"), "the mark is not three across");
@@ -105,19 +107,29 @@ test("Every state mark is a compact 3x3 box of square pixels: Needs you and ever
   assert.ok(blocks(css, '[data-theme="dark"]').some((b) => value(b, "--lc-blue") === "oklch(0.77 0.11 264)"), "the dark blue is not the board's");
 });
 
-test("Working lights three of the nine in the live blue and is the one mark that travels, a place at a time round the outer eight", () => {
+test("Working twinkles in the ink, a pixel here and a pixel there and never round the box, and is the one mark that moves", () => {
   const css = sheet("app.css");
-  assert.ok(has(css, '.lc-mk[data-s="working"]', "color", "var(--lc-blue)"));
+  assert.ok(has(css, '.lc-mk[data-s="working"]', "color", "var(--l-ink)"), "work has a colour again: only what asks you has one");
   const run = blocks(css, '.lc-mk[data-s="working"] > i')[0] ?? "";
-  assert.match(value(run, "animation") ?? "", /^lc-mk-run var\(--mk-loop\) step-end infinite$/, "Working does not step round the box");
-  const kf = /@keyframes lc-mk-run \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
-  const lit = [...kf.matchAll(/opacity: ([\d.]+);/g)].map((m) => Number(m[1]));
-  assert.equal(lit.filter((o) => o > 0.3).length, 3, "Working does not light three pixels at once (the light and its two-place tail)");
-  // The middle never lights, and the eight others each take their turn 150ms apart.
-  assert.ok(has(css, '.lc-mk[data-s="working"] > i:nth-child(5)', "animation", "none"));
-  for (const [n, d] of [[1, "-1.2s"], [2, "-1.05s"], [3, "-0.9s"], [6, "-0.75s"], [9, "-0.6s"], [8, "-0.45s"], [7, "-0.3s"], [4, "-0.15s"]] as const) assert.ok(has(css, `.lc-mk[data-s="working"] > i:nth-child(${n})`, "animation-delay", d), `pixel ${n} is out of the round`);
+  assert.equal(value(run, "animation"), "lc-mk-twinkle var(--mk-loop) infinite");
+  assert.ok(has(css, '.lc-mk[data-s="working"]', "--mk-loop", "2.7s"));
+  // Opacity and transform alone, so the compositor plays it and ten marks cost the page itself nothing.
+  const kf = /@keyframes lc-mk-twinkle \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
+  assert.deepEqual([...new Set([...kf.matchAll(/^    ([\w-]+):/gm)].map((m) => m[1]))].sort(), ["animation-timing-function", "opacity", "transform"]);
+  assert.match(kf, /22\.2222% \{\s*opacity: 0\.92;\s*transform: none;/);
+  assert.match(kf, /66\.6667%,\s*100% \{\s*opacity: 0\.2;\s*transform: scale\(var\(--mk-r\)\);/);
+  // All nine take part, each at its own moment; following the moments, the light never steps to the next place of the outer ring twice running.
+  const at = Array.from({ length: 9 }, (_, i) => Number(/^-([\d.]+)s$/.exec(value(blocks(css, `.lc-mk[data-s="working"] > i:nth-child(${i + 1})`)[0] ?? "", "animation-delay") ?? "")?.[1]));
+  assert.equal(new Set(at).size, 9, "two pixels light at the same moment, or one never does");
+  const order = [...at.keys()].sort((a, b) => at[b] - at[a]);
+  const ring = [0, 1, 2, 5, 8, 7, 6, 3];
+  const steps = order.map((x, i) => (ring.indexOf(order[(i + 1) % 9]) - ring.indexOf(x) + 8) % 8);
+  assert.ok(!steps.some((n, i) => ring.includes(order[i]) && (n === 1 || n === 7) && steps[(i + 1) % 9] === n), "the light goes round the box again");
+  // Whole steps of a twentieth of a second: 12 up, 24 down, and every delay a whole number of them, so all pixels change in the same frames.
+  assert.match(kf, /steps\(12\)[\s\S]*steps\(24\)/);
+  for (const d of at) assert.ok(Math.abs(d / 0.05 - Math.round(d / 0.05)) < 1e-6, `a delay of ${d}s is out of step`);
   // No other state of the mark loops but the checks' light, which is Working for a pull request's checks.
-  const loops = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /\.lc-mk\b/.test(m[1]) && /animation:[^;]*infinite/.test(m[2])).map((m) => m[1].trim());
+  const loops = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /\.lc-mk\b/.test(m[1]) && /animation:[^;]*infinite/.test(m[2])).map((m) => m[1].replace(/\/\*[\s\S]*?\*\//g, "").trim());
   assert.deepEqual(loops.sort(), ['.lc-mk[data-s="checks"] > i', '.lc-mk[data-s="working"] > i'], "another state of the mark loops");
 });
 
@@ -147,29 +159,31 @@ test("No stylesheet of the app fetches a font or anything else from the network,
   const main = src("main.tsx");
   const fonts = [...main.matchAll(/import "(@fontsource[^"]+)"/g)].map((m) => m[1].split("/").slice(0, 2).join("/"));
   assert.deepEqual([...new Set(fonts)].sort(), ["@fontsource-variable/inter", "@fontsource-variable/instrument-sans", "@fontsource/geist-mono"].sort(), "a font other than Inter, Instrument Sans and Geist Mono is loaded");
-  assert.ok(main.indexOf('import "./app/halftone.css"') > main.indexOf('import "./app/app.css"'), "the dots' sheet is not loaded after the app's");
 });
 
 test("The shell has no backdrop blur: the window, the sidebar, the sheet and every menu are solid", () => {
   const css = sheet("app.css");
-  for (const sel of [".lc-app", ".lc-side", ".lc-paper", ".lc-sb", ".lc-sb-blur", ".l-pop.lc-pop-panel"]) {
+  for (const sel of [".lc-app", ".lc-side", ".lc-paper", ".lc-sb", ".l-pop.lc-pop-panel"]) {
     for (const b of blocks(css, sel)) assert.ok(!/backdrop-filter:\s*(?!\s|none)/.test(b), `${sel} blurs what is behind it`);
   }
   assert.ok(has(css, ".l-pop.lc-pop-panel", "backdrop-filter", "none"), "a menu does not say it has no blur, so Liner's glass could come back");
   for (const t of ["--l-backdrop", "--l-frame-backdrop"]) assert.ok(blocks(css, ":root").some((b) => value(b, t) === "none"), `${t} is not off`);
-  assert.doesNotMatch(sheet("halftone.css"), /backdrop-filter|filter:\s*blur/, "the dots blur");
   assert.match(src("app/look.ts"), /composer: "solid"/, "the message box is glass by default");
 });
 
-test("The dots are in one sheet of their own and only measure: the fill of a track and the bar of dots, no card halftone and no dither", () => {
-  const css = sheet("halftone.css");
-  for (const sel of [".lc-ht", ".lc-ht-prog", ".lc-dotbar"]) assert.ok(blocks(css, sel).length, `${sel} is missing`);
-  // Round dots on a 4px grid, in the action colour unless the working yellow says otherwise.
-  assert.ok(has(css, ".lc-ht", "--lc-ht-c", "var(--lc-act)"));
-  assert.ok(has(css, ".lc-ht", "--lc-ht-s", "4px"));
-  assert.ok(blocks(css, ".lc-ht").some((b) => /radial-gradient\(circle/.test(b)), "the fill's dots are not round");
-  // The owner, 2026-12-04: no card carries dots behind its head, and the Effort track is solid.
-  assert.doesNotMatch(css, /\.lc-ht-(corner|soft|faint|big|blue|ok|warn|bad)\b|\.lc-dither/, "a card's halftone or the dither is back");
+test("No bar of the app is filled with dots: what is still running is one plain fill in the grey of work, which grows and does nothing else", () => {
+  // The owner, 2026-12-12: the dots go across the whole app. The last of them were a running lane's, a running scan's and the worst part of a split (2026-12-25).
+  const root = new URL("../../ui/src/app/", import.meta.url);
+  const files = (readdirSync(root, { recursive: true }) as string[]).filter((f) => /\.(tsx|css)$/.test(f));
+  for (const f of files) assert.doesNotMatch(readFileSync(new URL(f, root), "utf8"), /\blc-(ht|dotbar|dither)\b/, `${f} fills something with dots again`);
+  const css = sheet("app.css");
+  const live = blocks(css, ".lc-live");
+  // The mark beside it is what moves for a session at work, so the bar no longer breathes (2026-12-26).
+  assert.equal(value(live[0] ?? "", "background"), "color-mix(in oklab, var(--l-ink-3) 52%, var(--l-wash-2))");
+  assert.equal(value(live[0] ?? "", "transition"), "width 600ms var(--lc-ease-even)");
+  assert.doesNotMatch(css, /animation: lc-live|@keyframes lc-live/, "a bar moves of itself beside the one mark that should");
+  assert.match(src("app/security/Overview.tsx"), /lo-run-fill lc-live/, "a running scan has a live fill of its own");
+  assert.doesNotMatch(blocks(sheet("crew.css"), ".lc-cr-bar[data-live]").join(), /--lc-progress|animation/, "a running lane is in a colour, or moves");
   assert.doesNotMatch(src("app/Models.tsx"), /lc-dither|DITHER/, "the Effort fill is dotted again");
 });
 
@@ -226,12 +240,12 @@ test("Interface text holds to three weights, 400, 500 and 600, in the app's own 
   assert.ok(has(css, ".l-scope .l-seg .l-seg__text", "font-weight", "400") && has(css, ".l-scope .l-seg .l-seg__text-on", "font-weight", "500"), "the segmented control keeps Liner's 450 and 560");
 });
 
-test("The light grounds are nearly one tone: the sidebar and the sheet within two points of lightness, cards and menus white, and the words that must read still at 4.5:1", () => {
+test("The light look is two planes: the sidebar a grey two to four points of lightness under the sheet, cards and menus white, and the words that must read still at 4.5:1", () => {
   const css = sheet("app.css");
   const light = blocks(css, '[data-theme="light"]').find((b) => value(b, "--l-bg")) ?? "";
   const ground = value(light, "--l-bg")!, sheetHex = value(light, "--l-surface")!;
   const gap = Math.abs(lightness(sheetHex) - lightness(ground));
-  assert.ok(gap > 0 && gap <= 2, `the sidebar and the sheet are ${gap.toFixed(2)} points apart, not a near tone (they were #f0f0f1 and #fff, two blocks)`);
+  assert.ok(gap >= 2 && gap <= 4, `the sidebar and the sheet are ${gap.toFixed(2)} points apart: under two they are one tone (#fafafa and #fcfcfc), over four two blocks (#f0f0f1 and #fff)`);
   assert.equal(value(light, "--l-raised"), "#ffffff");
   const surfaces = blocks(css, ":root").find((b) => value(b, "--lc-well")) ?? "";
   for (const t of ["--lc-well", "--lc-card", "--lc-float"]) assert.equal(value(surfaces, t), "var(--l-raised)", `${t} is not white on the light sheet`);

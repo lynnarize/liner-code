@@ -47,6 +47,9 @@
   font-weight: 500;
   color: var(--l-ink-3);
   cursor: pointer;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
 }
 .lc-ibx-src[aria-pressed="true"] {
   background: var(--l-wash-2);
@@ -159,6 +162,10 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+/* A list you turn to is there: its tags don't each come into focus. */
+.lc-ibx-tags > .lc-badge {
+  animation: none;
 }
 .lc-ibx-tags:empty {
   display: none;
@@ -433,4 +440,357 @@
   .lc-ibx-none {
     display: none;
   }
+}
+
+/* ---------- What waits (InboxWaits.tsx; board SInbox) ---------- */
+/*
+  One column 720 wide in the page's middle: the tabs on its edge, then a card of rows with a rule between, and Earlier under it.
+  The tabs stand in the same place over Pull requests and Issues, whose list and detail take the page's whole width.
+*/
+.lc-iw-tabs {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  width: min(720px, 100% - 40px);
+  margin: 0 auto;
+  padding: 8px 0 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.lc-iw-tab {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--lc-r-pill);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  white-space: nowrap;
+  color: var(--l-ink-2);
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
+}
+/* The open tab's heavier name keeps its room in every tab, so picking one moves none of the others. */
+.lc-iw-tn {
+  display: inline-grid;
+}
+.lc-iw-tn::after {
+  content: attr(data-n) / "";
+  height: 0;
+  overflow: hidden;
+  font-weight: 500;
+  visibility: hidden;
+}
+/* The ring inside: the row of tabs scrolls on a narrow page, and would cut one that stands outside. */
+.lc-iw-tab:focus-visible {
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .lc-iw-tab:hover {
+    color: var(--l-ink);
+  }
+}
+/* Its fill is the pill behind the row (TabPill.tsx), which travels to the tab you pick. */
+.lc-iw-tabs {
+  --lc-tabpill: var(--l-wash-2);
+}
+.lc-iw-tab[aria-selected="true"] {
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-iw {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable both-edges;
+}
+.lc-iw-in {
+  width: min(720px, 100% - 40px);
+  margin: 0 auto;
+  padding: 1px 0 48px;
+}
+.lc-iw-none {
+  margin: 0;
+  padding: 6px 4px 20px;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+}
+.lc-iw-none > p {
+  margin: 0 0 10px;
+}
+.lc-iw-list:focus-visible {
+  outline: none;
+}
+.lc-iw-card {
+  margin: 0;
+  padding: 0;
+  border-radius: 16px;
+  background: var(--lc-card);
+  box-shadow: var(--lc-card-ring);
+  list-style: none;
+}
+/* Empty while its last row is folding away, and after. */
+.lc-iw-card:empty {
+  display: none;
+}
+.lc-iw-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+}
+.lc-iw-card > * + * {
+  box-shadow: inset 0 0.5px 0 var(--lc-hair);
+}
+.lc-iw-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 20px;
+  color: var(--l-ink-2);
+}
+.lc-iw-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+.lc-iw-body > .lc-unfold {
+  width: 100%;
+}
+/* The title is the row's way in: words, not a button to look at, whole and never cut, since they are what is asked. */
+.lc-iw-t {
+  max-width: 100%;
+  margin: 0 -4px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--lc-r-tag);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-read);
+  line-height: 20px;
+  text-align: left;
+  color: var(--l-ink);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+/* A command's own spaces are part of it. */
+.lc-iw-t > .lc-code {
+  white-space: pre-wrap;
+}
+@media (hover: hover) {
+  .lc-iw-t:hover {
+    text-decoration: underline;
+    text-decoration-color: var(--l-ink-4);
+    text-underline-offset: 3px;
+  }
+}
+.lc-iw-s {
+  max-width: 100%;
+  font-size: var(--lc-t-meta);
+  line-height: 18px;
+  color: var(--l-ink-3);
+  overflow-wrap: anywhere;
+}
+.lc-iw-s[data-tone="warn"] {
+  color: var(--l-warn-text, var(--l-warn));
+}
+.lc-iw-s[data-tone="danger"] {
+  color: var(--l-danger-text);
+}
+.lc-iw-w {
+  flex: none;
+  font-size: var(--lc-t-meta);
+  line-height: 20px;
+  color: var(--l-ink-4);
+  font-variant-numeric: tabular-nums;
+}
+/* An answered row stays where it was while you point at the list: its words step back, and its end says how it was answered. */
+.lc-iw-row[data-over] .lc-iw-body {
+  opacity: 0.6;
+}
+.lc-iw-row[data-over] .lc-iw-w {
+  color: var(--l-ink-2);
+}
+.lc-iw-row[data-seen] .lc-iw-mark {
+  opacity: 0.6;
+}
+.lc-iw-row[data-seen] .lc-iw-t {
+  color: var(--l-ink-3);
+}
+.lc-iw-row[data-seen] .lc-iw-s {
+  color: var(--l-ink-4);
+}
+.lc-iw-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  margin-top: 8px;
+}
+.lc-iw-ask > p,
+.lc-iw-ask > dl {
+  margin: 0;
+}
+.lc-iw-says {
+  font-size: var(--lc-t-ui);
+  line-height: 18px;
+  color: var(--l-ink-2);
+  overflow-wrap: anywhere;
+}
+/* The command whole: it wraps and never scrolls, so what a yes would run is all on screen. */
+.lc-iw-cmd {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--lc-r-field);
+  background: var(--lc-plate);
+  font-family: var(--l-font-mono);
+  font-size: var(--lc-t-meta);
+  line-height: 18px;
+  color: var(--l-ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lc-iw-ask[data-high] .lc-iw-cmd {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--l-danger) 45%, transparent);
+}
+.lc-iw-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--lc-t-meta);
+  line-height: 18px;
+}
+.lc-iw-facts > div {
+  display: flex;
+  gap: 8px;
+}
+.lc-iw-facts dt {
+  flex: none;
+  color: var(--l-ink-3);
+}
+.lc-iw-facts dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--l-ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lc-iw-why,
+.lc-iw-cant {
+  font-size: var(--lc-t-meta);
+  line-height: 18px;
+  color: var(--l-ink-3);
+  overflow-wrap: anywhere;
+}
+.lc-iw-why[data-high] {
+  color: var(--l-danger-text);
+}
+.lc-iw-cant {
+  flex: 1 1 100%;
+}
+.lc-iw-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 8px;
+}
+/* What says yes is ink with paper words, light and dark, as the board has it and a bot's chat already does (bots.css, .lc-gc-ask): a list of red buttons would shout. */
+.lc-btn.lc-iw-main {
+  background: var(--l-ink);
+  box-shadow: none;
+  color: var(--lc-paper);
+}
+.lc-iw-choices {
+  display: contents;
+}
+.lc-iw-choices > .lc-btn {
+  max-width: 100%;
+  height: auto;
+  min-height: 28px;
+  line-height: 18px;
+  white-space: normal;
+  text-align: left;
+}
+.lc-iw-choices > .lc-btn:has(> .lc-iw-ltr) {
+  padding: 4px 12px 4px 6px;
+}
+.lc-iw-ltr {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--lc-r-tick);
+  background: var(--lc-iw-tint, var(--l-ink-3));
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  color: #fff;
+}
+/* A bot's tint is made for white; a session's letters are on the grey ink, which is light in the dark look. */
+[data-theme="dark"] .lc-iw-choices:not([data-tint]) .lc-iw-ltr {
+  color: var(--lc-paper);
+}
+/* Answers that explain themselves stand one under another, each with its words after its name. */
+.lc-iw-choices[data-stacked] {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+}
+.lc-iw-choices[data-stacked] > .lc-btn {
+  justify-content: flex-start;
+  align-items: flex-start;
+  border-radius: var(--lc-r-card);
+}
+.lc-iw-choices[data-stacked] .lc-iw-cl {
+  flex: none;
+  max-width: 50%;
+}
+.lc-iw-choices small {
+  min-width: 0;
+  font-size: var(--lc-t-meta);
+  font-weight: 400;
+  color: var(--l-ink-3);
+}
+/* No height of its own, so it moves nothing: it hangs over the foot of what shows. */
+.lc-iw-fresh {
+  position: sticky;
+  z-index: 1;
+  bottom: 44px;
+  display: flex;
+  justify-content: center;
+  height: 0;
+  margin: 0;
+  pointer-events: none;
+}
+.lc-iw-fresh > span {
+  flex: none;
+  align-self: flex-start;
+  padding: 5px 12px;
+  border-radius: var(--lc-r-pill);
+  background: var(--lc-pill);
+  box-shadow: var(--lc-pill-shadow);
+  font-size: var(--lc-t-meta);
+  line-height: 18px;
+  color: var(--l-ink-2);
+}
+.lc-iw-early > h2 {
+  margin: 0;
+  padding: 16px 4px 8px;
+  font-size: var(--lc-t-meta);
+  font-weight: 400;
+  line-height: var(--lc-lh-meta);
+  color: var(--l-ink-3);
 }

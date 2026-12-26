@@ -3,15 +3,28 @@
   its preload puts on the page; in the older Swift shell (mac/), through a WebKit message handler,
   coming back through window.__linerReply. In a plain browser (dev, or before a shell) each call
   falls back to what the web can do, or does nothing.
+  A server's page (place.ts) runs in a frame of this Mac's window, which lends it the shell's own door for such a page (index.html):
+  the shell does there only what is on a short list of its own (desktop window-state.ts PAGE_CALLS), whatever this file asks. What
+  the shell would do on this Mac for the server (pick a folder for it, reveal or open a path it named, run a command in Terminal,
+  keep a key in the keychain) is refused here first, and says so.
 */
+import { toast } from "@liner/components/toast/toast";
+import { getState } from "./engine";
+import { goesOutside } from "./goes-outside.ts";
+import type { WordAct, WordsAsk } from "./words-menu.ts";
+import { keyRefusal, macOnlyWords, noPagesWords, onThisComputer, PLACE } from "./place.ts";
 type Handler = { postMessage(m: unknown): void };
 export type WindowState = { maximized: boolean; fullScreen: boolean; focused: boolean };
+/** How the sign-in page inside the window stands (desktop signin-page.ts): whose page is on screen (`host`), or that nobody can be named for it (`nameless`), and how it ended (`left`). `escape`: the person pressed Escape in it. Never its address. */
+export type SignInState = { id: number; host: string; nameless: boolean; loading: boolean; over: boolean; left?: "back" | "closed" | "google" | "failed"; escape?: true };
 type Shell = {
   platform: string;
   clear?: boolean;
   call(method: string, params?: Record<string, unknown>): Promise<unknown>;
   onCommand(fn: (name: string) => void): (() => void) | void;
   onWindowState?(fn: (state: WindowState) => void): () => void;
+  onSignIn?(fn: (state: SignInState) => void): () => void;
+  onWords?(fn: (ask: WordsAsk) => void): () => void;
 };
 declare global {
   interface Window {
@@ -24,6 +37,19 @@ declare global {
 const shell = () => window.linerShell;
 const webkit = () => window.webkit?.messageHandlers?.liner;
 export const isNative = () => Boolean(shell() || webkit());
+
+const placeName = () => {
+  const s = getState();
+  return s.servers.find((x) => x.id === PLACE)?.name ?? s.server?.name ?? "your server";
+};
+/** Why a key can't be kept from this page, in a server's (none on this Mac): said before any key leaves the page. */
+export const keyRefused = () => (PLACE ? keyRefusal(placeName()) : undefined);
+/** In a server's page: says the press opens on this Mac, not on the server, and answers true, so the call does nothing. */
+const onServer = () => {
+  if (!PLACE) return false;
+  toast(macOnlyWords(placeName()));
+  return true;
+};
 
 /**
   Installs the GitHub CLI and signs it in, in a terminal: Homebrew on a Mac, winget on Windows,
@@ -56,26 +82,48 @@ function call<T>(method: string, params: Record<string, unknown> = {}): Promise<
 export const bridge = {
   /** A folder picked in the system's open panel. */
   async pickFolder(): Promise<string | null> {
+    // A folder of this Mac means nothing to a server's engine.
+    if (onServer()) return null;
     if (isNative()) return call<string | null>("pickFolder");
     const p = window.prompt("The folder's full path");
     return p?.trim() || null;
   },
-  notify(title: string, body: string, threadId?: string) {
-    if (isNative()) return void call("notify", { title, body, threadId }).catch(() => {});
+  /** `own`: news this window alone heard, a server's page in it, and not what every window of the app hears (the shell listens to one of them for that). */
+  notify(title: string, body: string, threadId?: string, own?: boolean) {
+    if (isNative()) return void call("notify", { title, body, threadId, own }).catch(() => {});
     if ("Notification" in window && Notification.permission === "granted" && document.hidden) new Notification(title, { body });
+  },
+  /** Another window of the app can be opened: the desktop app alone, from a page of this Mac's, which a new window is too. */
+  opensWindows: () => Boolean(shell()) && !PLACE,
+  /** A bot's chat in a window of its own; that window comes forward when it is open already. */
+  botWindow: (bot: string, thread: string) => call<void>("botWindow", { bot, thread }),
+  /** From a bot's own window: the app's window comes forward and does this (desktop window-state.ts forMain lists what it may be). */
+  inMain(command: string) {
+    if (isNative()) void call("inMain", { command }).catch(() => {});
+  },
+  /** Closes this window, when it is a bot's own (BotWindow.tsx). */
+  closeWindow() {
+    if (isNative()) void call("closeWindow").catch(() => {});
+  },
+  /** The language of the words, for the shell's own: its menus, its dialogs and what the menu bar item says (desktop/src/lang.ts). */
+  language(language: string) {
+    if (isNative()) void call("language", { language }).catch(() => {});
   },
   badge(count: number) {
     if (isNative()) void call("badge", { count }).catch(() => {});
   },
-  /** The menu bar item: the sessions that work and the ones that need you; `running` also tells ⌘Q whether to ask first. */
-  status(s: { show: boolean; working: { id: string; title: string }[]; needs: { id: string; title: string; waiting: boolean }[]; running: number; asking: string[] }) {
+  /** The menu bar item: the sessions that work and the ones that need you; `running` also tells ⌘Q whether to ask first, and `keepAwake` whether the shell holds this computer awake meanwhile. */
+  status(s: { show: boolean; keepAwake: boolean; working: { id: string; title: string }[]; needs: { id: string; title: string; waiting: boolean }[]; running: number; asking: string[] }) {
     if (isNative()) void call("status", s).catch(() => {});
   },
   reveal(path: string) {
+    // A path a server named is the server's: on this Mac it is another file, or none.
+    if (onServer()) return;
     if (isNative()) void call("reveal", { path }).catch(() => {});
   },
   /** Opens the folder in an editor, a terminal or Finder. */
   openIn(path: string, app: "finder" | "terminal" | "editor") {
+    if (onServer()) return;
     if (isNative()) void call("openIn", { path, app }).catch(() => {});
   },
   /** Whether a file of a session can be opened in your editor: the Electron shell only (the Swift one and a browser can't). */
@@ -85,12 +133,22 @@ export const bridge = {
     session. The shell reads the folder from the engine and opens the file only when it sits inside it.
   */
   openFile(at: { threadId: string } | { projectId: string }, path: string): Promise<void> {
+    // The shell reads the folder from this Mac's engine, which has no such session: refused in words.
+    if (PLACE) return Promise.reject(new Error(macOnlyWords(placeName())));
     return call<void>("openFile", { ...at, path });
   },
   /** Runs a sign-in command in Terminal, where the tool can ask for what it needs. */
   runInTerminal(command: string) {
+    // A sign-in or an install run here would be this Mac's, never the server's.
+    if (onServer()) return;
     if (isNative()) return void call("runInTerminal", { command }).catch(() => {});
     void navigator.clipboard?.writeText(command);
+  },
+  /** The app icon can be picked: the Mac app in Electron, whose Dock wears it. */
+  dressesDock: () => shell()?.platform === "darwin",
+  /** The Dock icon's finish (app-icon.ts), after setting it to `icon` when one is given. */
+  appIcon(icon?: string): Promise<unknown> {
+    return call("appIcon", icon ? { icon } : {});
   },
   /** The menu bar's shortcuts, by command ("" takes one away), so they match yours. */
   setMenuKeys(keys: Record<string, string>) {
@@ -107,17 +165,52 @@ export const bridge = {
   snapshot(rect: { x: number; y: number; width: number; height: number }, size?: { width: number; height: number }): Promise<string> {
     return call<string>("snapshot", size ? { ...rect, outWidth: size.width, outHeight: size.height } : rect);
   },
-  /** A local page drawn in a window nobody sees, as a PNG in base64: the Browser's, when it's out of sight. */
-  shotUrl(url: string, width: number, height: number): Promise<string> {
-    return call<string>("shotUrl", { url, width, height });
+  /** A local page drawn in a window nobody sees, as a PNG in base64: the Browser's, when it's out of sight. `look`: with what all of it showed right before and right after. */
+  shotUrl(url: string, width: number, height: number, look = false): Promise<{ png: string; looks?: [unknown, unknown] }> {
+    return call<{ png: string; looks?: [unknown, unknown] }>("shotUrl", { url, width, height, look });
   },
   /** A page of this Mac drawn out of sight as tall as it is (a design, for its agent), with the errors it logged. */
   shotPage(url: string, width: number, height: number): Promise<{ png: string; errors: string[]; height: number }> {
     return call<{ png: string; errors: string[]; height: number }>("shotPage", { url, width, height });
   },
   openExternal(url: string) {
+    // The person's press on an address the server named: out by the window's own way (desktop outward.ts), and never to a page of this Mac's.
+    if (PLACE) return void (onThisComputer(url) ? toast(noPagesWords(placeName())) : /^(https?|mailto):/i.test(url) && window.open(url, "_blank", "noopener"));
     if (isNative()) return void call("openExternal", { url }).catch(() => {});
     window.open(url, "_blank", "noopener");
+  },
+  /**
+    A sign-in page of the web shown inside this window, over the place the app's page leaves for it (bots/apps/SignInFrame.tsx). The shell
+    holds it apart from everything of the app's; from here it is only opened, placed and closed. In the Electron shell alone, and never for
+    a server's page, whose sign-ins aren't this computer's.
+  */
+  signIn: {
+    can: () => Boolean(shell()?.onSignIn) && !PLACE,
+    open: (id: number, url: string, at: { x: number; y: number; width: number; height: number }) => call<void>("signInOpen", { id, url, at }),
+    place: (at: { x: number; y: number; width: number; height: number } | null) => void call("signInPlace", { at }).catch(() => {}),
+    back: () => void call("signInBack").catch(() => {}),
+    /** The keyboard into the page, or out of it; `out`: only that way. */
+    focus: (out = false) => void call("signInFocus", { out }).catch(() => {}),
+    close: () => void call("signInClose").catch(() => {}),
+    on: (fn: (state: SignInState) => void) => shell()?.onSignIn?.(fn) ?? (() => {}),
+  },
+  /**
+    The menu of a right-click on words or a field (WordsMenu.tsx): in the Electron shell the app's own page draws it, and the shell does
+    what was picked, once for each right-click it told of. A server's page keeps the system's menu, as a page in the Browser does.
+  */
+  words: {
+    on: (fn: (ask: WordsAsk) => void) => (PLACE ? undefined : shell()?.onWords?.(fn)) ?? (() => {}),
+    pick: (id: number, act: WordAct, at = 0) => void call("words", { id, act, at }).catch(() => {}),
+  },
+  /** This window comes to the front: something that was finished in the browser goes on here. */
+  comeForward() {
+    if (shell() && !PLACE) void call("comeForward").catch(() => {});
+  },
+  /** The page can quit the app: in the Electron shell alone; a browser's tab is closed by its own means. */
+  canQuit: () => Boolean(shell()),
+  /** Quits the app as ⌘Q does, which asks first while work is going. */
+  quit() {
+    if (shell()) void call("quit").catch(() => {});
   },
   /** Quits and opens Liner Code again (Start without add-ons). False where the shell can't, and nothing happens. */
   async relaunch() {
@@ -129,11 +222,14 @@ export const bridge = {
   },
   /** Keeps a key in the keychain; the engine gets it in memory only. */
   async keychainSet(account: string, key: string | null) {
+    // The keychain is this Mac's, and its engine takes the key from it: never while the page talks to a server.
+    const no = keyRefused();
+    if (no) throw new Error(no);
     if (isNative()) await call("keychainSet", { account, key });
   },
   /**
     The window's material: solid, or the whole window see-through to the desktop, crisp (clear)
-    or blurred (frost). `ground`: see-through, the page's ground as a CSS colour, which the
+    or blurred (frost). `ground`: the page's ground as a CSS colour, which the
     shell's boot screen paints at the next launch.
   */
   setMaterial(material: "solid" | "clear" | "frost", ground?: string) {
@@ -155,7 +251,8 @@ export const bridge = {
 // Keep one active subscription across hot module reloads so commands never fire twice.
 const prevOff = (window as { __linerCmdOff?: (() => void) | void }).__linerCmdOff;
 prevOff?.();
-(window as { __linerCmdOff?: (() => void) | void }).__linerCmdOff = window.linerShell?.onCommand((name) => window.dispatchEvent(new CustomEvent("liner:command", { detail: name })));
+// The menu's commands are the window's: a server's page in it hears none.
+if (!PLACE) (window as { __linerCmdOff?: (() => void) | void }).__linerCmdOff = window.linerShell?.onCommand((name) => window.dispatchEvent(new CustomEvent("liner:command", { detail: name })));
 
 /** Subscribes to native window maximize/fullscreen/focus transitions when running inside Electron. */
 export function onWindowState(fn: (state: WindowState) => void) {
@@ -217,12 +314,18 @@ export function ringsForKeys() {
   window.addEventListener("keydown", (e) => MOVES.has(e.key) && root.removeAttribute("data-pointer"), true);
 }
 
+/** Whether the keyboard moved the focus last, not a press. */
+export const byKeys = () => !document.documentElement.hasAttribute("data-pointer");
+
 /**
   In the app, a right-click on the page's chrome opens nothing: no browser menu over buttons,
   cards or the routine canvas. Text you selected and fields you type in keep Copy and Paste,
-  and anything with a menu of its own (a session row) has already handled the click.
+  and anything with a menu of its own (a session row) has already handled the click. A field you type in has its menu wherever it
+  stands: a row being renamed would open its own over the name, which closes and saves half-typed as the keyboard leaves it.
+  (Not the Terminal's hidden field, which its own code puts under the pointer.)
 */
 export function quietMenus() {
+  document.addEventListener("contextmenu", (e) => (e.target as Element | null)?.closest?.("input, textarea, [contenteditable=''], [contenteditable='true']") && !(e.target as Element).closest(".xterm") && e.stopPropagation(), true);
   if (!isNative()) return;
   document.addEventListener("contextmenu", (e) => {
     if (e.defaultPrevented) return;
@@ -232,3 +335,15 @@ export function quietMenus() {
     if (!editable && !selected) e.preventDefault();
   });
 }
+
+/*
+  A link of the app's own that opens outside (a chat's, a pull request's) goes by the bridge. The shell lets a page open the person's
+  browser only on their press in that page (desktop/src/outward.ts), and a link with no referrer doesn't say which page asked.
+*/
+if (typeof document !== "undefined")
+  document.addEventListener("click", (e) => {
+    const a = (e.target as Element | null)?.closest?.("a[target=_blank]") as HTMLAnchorElement | null;
+    if (!a || e.defaultPrevented || !isNative() || !goesOutside(a.href)) return;
+    e.preventDefault();
+    bridge.openExternal(a.href);
+  });

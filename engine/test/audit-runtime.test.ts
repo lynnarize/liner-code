@@ -2,6 +2,7 @@
   The turn loop, its log, its snapshots and its routines, each case from a defect found reading
   them, with fake agents and a fake gh. Run with `npm test -w engine`.
 */
+import { onlyReads } from "../src/reads.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -13,7 +14,7 @@ import { emptyUsage } from "../../contracts/src/index.ts";
 import { capture, diffFiles } from "../src/checkpoints.ts";
 import { jsonLines, run } from "../src/exec.ts";
 import { fixPrompt, parseFindings } from "../src/review.ts";
-import { commandRisk, readsOnly, ruleFor } from "../src/risk.ts";
+import { commandRisk, ruleFor } from "../src/risk.ts";
 import { handoff, providers, Runtime } from "../src/runtime.ts";
 import { Routines } from "../src/routines.ts";
 import type { OpenOptions, Provider, ProviderSession, TurnSink } from "../src/providers/types.ts";
@@ -815,8 +816,8 @@ test("diff card: one reply holds a shared budget, and a cut never splits an emoj
 /* Reading commands. */
 
 test("risk: a command named like a reader isn't one", () => {
-  for (const c of ["tree-sitter generate", "cat-file-writer x", "ls-rm src", "file-rename a b", "grep-replace a b", "sed-inplace x", "find-and-delete .", "rg-replace a b", "head-writer"]) assert.equal(readsOnly(c), false, c);
-  for (const c of ["ls", "cat a", "tree", "git ls-files", "git rev-parse HEAD"]) assert.equal(readsOnly(c), true, c);
+  for (const c of ["tree-sitter generate", "cat-file-writer x", "ls-rm src", "file-rename a b", "grep-replace a b", "sed-inplace x", "find-and-delete .", "rg-replace a b", "head-writer"]) assert.equal(onlyReads(c), false, c);
+  for (const c of ["ls", "cat a", "git ls-files", "git rev-parse HEAD"]) assert.equal(onlyReads(c), true, c);
 });
 
 test("risk: git's own options in front of a command don't hide what it does", () => {

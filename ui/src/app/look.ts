@@ -4,7 +4,9 @@
   the window) at launch, before Settings is ever opened.
 */
 import { useEffect, useState } from "react";
+import { FACE_STYLES, type FaceStyle } from "./bots/faces";
 import { bridge } from "./bridge";
+import { canvasOf, keptCanvas, type CanvasId, type LookSide } from "./canvas";
 import { clearTheme, inkOn, readThemes, varsOf } from "./themes";
 
 /**
@@ -24,9 +26,13 @@ import { clearTheme, inkOn, readThemes, varsOf } from "./themes";
   nothing. `sea` is the switch it replaced: a look saved with the sea off and no `home` reads as
   nothing, which is what Home has until you choose (the owner, 2026-12-06: no whale in either look by default).
   `homeIn`: whether it shows in both looks or only the dark or the light one.
+  `faces`: how bots' faces are drawn (bots/face-draw.ts), as a dark LED panel or a holographic
+  sticker; `facesMove`: whether they blink and run their dots (the system's Reduce motion stops them too); `facesBox`:
+  whether each stands in a rounded square of its bot's colour.
   `dots`: how your dots are drawn (DotLook), only what was chosen.
   `underFacts`: false hides the session's pull request from the line under its message box (on unless set); what it
   changed left that line for the header menu and the Changes panel (board Foot).
+  `canvas`: the colour of the left tab, the sheet and its boxes (canvas.ts), a pick for each look, only what was chosen.
 */
 export type Glass = "clear" | "tinted" | "solid";
 export type ActionColour = "red" | "accent" | "ink" | "own";
@@ -47,7 +53,7 @@ export type DotMove = "still" | "breathe" | "stir";
   `pic` goes up when the saved picture changes, so it's fetched again.
 */
 export type DotLook = { source: DotSource; words: string; prompt: string; style: DotStyle; tone: DotTone; ink: string; cell: number; light: number; fade: number; move: DotMove; focus: { x: number; y: number }; pic: number };
-export type Look = { theme: "light" | "dark" | "system"; accent: string; composer: Glass; designs: DesignsWhere; designsAuto: boolean; action: ActionColour; motion: Motion; custom?: string; accentColor?: string; actionColor?: string; background?: string; bgBlur?: number; bgShow?: number; bgFrost?: boolean; contrast?: number; sea?: boolean; home?: BehindHome; homeIn?: HomeIn; dots?: Partial<DotLook>; underFacts?: boolean; v?: number };
+export type Look = { theme: "light" | "dark" | "system"; accent: string; composer: Glass; designs: DesignsWhere; designsAuto: boolean; action: ActionColour; motion: Motion; custom?: string; accentColor?: string; actionColor?: string; background?: string; bgBlur?: number; bgShow?: number; bgFrost?: boolean; contrast?: number; sea?: boolean; home?: BehindHome; homeIn?: HomeIn; dots?: Partial<DotLook>; faces: FaceStyle; facesMove: boolean; facesBox: boolean; underFacts?: boolean; canvas?: Partial<Record<LookSide, CanvasId>>; v?: number };
 export const LOOK_KEY = "liner-code:look";
 const MOTIONS: Motion[] = ["full", "quick"];
 const HOMES: BehindHome[] = ["sea", "dots", "none"];
@@ -69,6 +75,8 @@ export const homeOf = (l: Look): BehindHome => oneOf(l.home, HOMES, l.sea === tr
 export const homeInOf = (l: Look): HomeIn => oneOf(l.homeIn, ["both", "dark", "light"], "both");
 /** Whether the look on the page now is the dark one (applyLook sets it, a theme of your own by its base). */
 export const darkNow = () => document.documentElement.dataset.theme === "dark";
+/** The look Liner's own colours are in, dark or light, as its Mode says. A theme of your own can stand over it with the other base. */
+export const sideOf = (l: Look): LookSide => (l.theme === "dark" || (l.theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light");
 /** What's behind Home in the look on the page now: nothing in a look `homeIn` leaves out. */
 export const homeShown = (l: Look): BehindHome => {
   const where = homeInOf(l);
@@ -117,13 +125,12 @@ function applyContrast(h: HTMLElement, l: Look) {
   const css = getComputedStyle(h);
   const sheet = css.getPropertyValue("--l-surface").trim();
   const dark = h.dataset.theme === "dark";
-  for (const k of TEXT_INKS) {
-    const ink = css.getPropertyValue(k).trim();
-    if (ink && sheet) h.style.setProperty(k, inkAt(ink, sheet, dark, c));
-  }
+  // All four are read before any is set: the fourth is the third by name on some canvases and over the desktop, and was mixed twice.
+  const inks = TEXT_INKS.map((k) => css.getPropertyValue(k).trim());
+  if (sheet) TEXT_INKS.forEach((k, i) => inks[i] && h.style.setProperty(k, inkAt(inks[i], sheet, dark, c)));
 }
 /* Line and dot (2026-11-27) has no blur anywhere, so the message box is solid unless you chose its glass. */
-export const LOOK_DEFAULT: Look = { theme: "system", accent: "blue", composer: "solid", designs: "panel", designsAuto: true, action: "red", motion: "quick" };
+export const LOOK_DEFAULT: Look = { theme: "system", accent: "blue", composer: "solid", designs: "panel", designsAuto: true, action: "red", motion: "quick", faces: "matrix", facesMove: true, facesBox: false };
 export const readLook = (): Look => {
   let saved: Partial<Look> & { v?: number } = {};
   try {
@@ -138,8 +145,14 @@ export const readLook = (): Look => {
   const look = { ...LOOK_DEFAULT, ...rest, v: 3 };
   // A look saved before there was a choice, or with a word this build doesn't know, moves as Quick.
   if (!MOTIONS.includes(look.motion)) look.motion = LOOK_DEFAULT.motion;
+  // The same for how bots' faces are drawn and whether they move.
+  look.faces = oneOf(look.faces, FACE_STYLES, LOOK_DEFAULT.faces);
+  if (typeof look.facesMove !== "boolean") look.facesMove = LOOK_DEFAULT.facesMove;
+  if (typeof look.facesBox !== "boolean") look.facesBox = LOOK_DEFAULT.facesBox;
   // Before the dots, the sea's switch was all there was: a look that turned it on keeps the sea; anything else has nothing behind Home.
   if (!HOMES.includes(look.home as BehindHome)) look.home = look.sea === true ? "sea" : "none";
+  // A canvas this build doesn't know is dropped, so that look has its first one.
+  look.canvas = keptCanvas(look);
   // The desktop's "Shows through" went to 75% before 0.2.8; past DESK_MAX it comes back to it.
   if (look.background === "desktop" && typeof look.bgShow === "number" && look.bgShow > DESK_MAX) look.bgShow = DESK_MAX;
   return look;
@@ -184,16 +197,22 @@ let painted = "";
 /** Puts a look on the page (and on the window, in the shell). */
 export function applyLook(l: Look) {
   const h = document.documentElement;
-  const dark = l.theme === "dark" || (l.theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
-  // A new theme or accent changes every colour at once. With each control's own fade it crossed
+  const dark = sideOf(l) === "dark";
+  // A new theme, canvas or accent changes every colour at once. With each control's own fade it crossed
   // the window in a hundred fades out of step, a flicker; it lands in one frame instead, with
   // transitions held while the new colours are worked out.
-  const colours = [dark, l.custom, l.accent, l.accentColor, l.action, l.actionColor, contrastOf(l)].join("|");
+  const canvas = canvasOf(l, sideOf(l)).id;
+  const colours = [dark, l.custom, canvas, l.accent, l.accentColor, l.action, l.actionColor, contrastOf(l)].join("|");
   const still = painted !== "" && colours !== painted;
   painted = colours;
   if (still) h.dataset.still = "";
   const own = l.custom ? readThemes().find((t) => t.id === l.custom) : undefined;
   h.dataset.theme = own ? own.base : dark ? "dark" : "light";
+  // The canvas is the stylesheet's (app.css): the first one of a look sets nothing, and neither does any while a theme of your own
+  // is on, whose colours it would stand over. Before the inks are read below, since each canvas has its own.
+  // (ui/index.html says the same before the first paint.)
+  if (own || canvas === "grey") delete h.dataset.canvas;
+  else h.dataset.canvas = canvas;
   h.dataset.accent = l.accent === "own" ? "blue" : l.accent;
   clearTheme(h);
   // One of your themes sets every colour it has; your own accent goes on top of Liner's.
@@ -204,6 +223,8 @@ export function applyLook(l: Look) {
   }
   h.dataset.composer = l.composer;
   h.dataset.motion = l.motion;
+  // Each bot's face in a rounded square of its colour (bots/bots.css): the stylesheet's alone, so no face is drawn again for it.
+  h.toggleAttribute("data-face-box", l.facesBox);
   // The main buttons' colour: red by default (app.css); your own goes on the page, with ink that reads on it.
   const action = l.action === "own" && !l.actionColor ? "red" : l.action;
   h.dataset.action = action;
@@ -234,7 +255,7 @@ export function applyLook(l: Look) {
   h.toggleAttribute("data-frost", desk && l.bgFrost === true);
   // Last, so the inks it mixes are the ones the theme and the desktop leave.
   applyContrast(h, l);
-  bridge.setMaterial(!desk ? "solid" : l.bgFrost === true ? "frost" : "clear", desk ? deskGround(l) : undefined);
+  bridge.setMaterial(!desk ? "solid" : l.bgFrost === true ? "frost" : "clear", desk ? deskGround(l) : getComputedStyle(h).getPropertyValue("--lc-ground").trim());
   // The backdrop behind the session follows along.
   window.dispatchEvent(new CustomEvent("lc:look", { detail: l }));
 }
@@ -287,12 +308,15 @@ export function updateLook(patch: Partial<Look>) {
   off (which would restyle the whole view), no endless spinner put out of step, no long animation
   that picks up half way. Not ended: what runs for ever, hints that wait or repeat on purpose
   (the state mark's dots, whose change of state is how a person reads it, as their light is; the
-  live line's newest step sliding in, which says the work moved on; a badge's pulse), timers,
+  live line's newest step sliding in, which says the work moved on; a badge's pulse, and a bot's face that waits for you), timers,
   which measure time, and the box travelling from Home into the session it started, with your
-  words after it (arrive.ts): that way is the answer to pressing Enter, so it plays, at half its length.
+  words after it (arrive.ts): that way is the answer to pressing Enter, so it plays, at half its length;
+  the panel's column, the terminal and the chat between them, which move only for a press on them (Session.tsx, session-moves.ts);
+  and the start of the page's top row while the lists hide or show, which goes with the page's edge (list-move.ts);
+  and what says it is arriving ([data-arriving]), the first-time setup's own way in.
 */
 const ENTER_MS = 700;
-const HINTS = ".lc-mk > i, .lc-ll-tick > *, .l-badge__dot, [data-timer], [data-travel], [data-arrive] .lc-you > p";
+const HINTS = ".lc-mk > i, .lc-ll-tick > *, .l-badge__dot, .lc-face > img[data-k=badge], [data-timer], [data-travel], [data-arrive] .lc-you > p, [data-arrive] .lc-bc-you > p, [data-arriving], .lc-body, .lc-scroll, .lc-thread-foot, .lc-below, .lc-app[data-lists] :is(.lc-top, .ld-bar)";
 const windows = new WeakMap<Element, { watch: MutationObserver; timer: number }>();
 
 /** Opens a view's entering window, from now. A callback ref as it is, or call it when the view changes. */
@@ -303,7 +327,17 @@ export function entering(el: Element | null) {
   const watch = open?.watch ?? new MutationObserver(() => settle(el));
   if (!open) watch.observe(el, { childList: true, subtree: true, attributes: true });
   windows.set(el, { watch, timer: window.setTimeout(() => (watch.disconnect(), windows.delete(el)), ENTER_MS) });
+  if (!open) for (const k of ["pointerdown", "keydown"]) el.addEventListener(k, () => opened(el), { once: true, capture: true });
   settle(el);
+}
+
+/** What you press in a view just opened is yours and moves as ever: its entering window ends there, or a fold pressed in the first moment snapped open. */
+function opened(el: Element) {
+  const open = windows.get(el);
+  if (!open) return;
+  clearTimeout(open.timer);
+  open.watch.disconnect();
+  windows.delete(el);
 }
 
 /** Ends what has started in a view: getAnimations works its styles out first, so what this frame starts is there. */

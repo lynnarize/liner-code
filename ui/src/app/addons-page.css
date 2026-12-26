@@ -1,11 +1,9 @@
 /*
-  Liner Code · the Add-ons page, laid out like a magazine: the newest add-on as the cover story, a shelf of
-  cards, ideas an agent can make, the other ways in; an add-on's story in the page's place; and the dialog
-  that adds one from GitHub or a folder, then shows its card.
+  Liner Code · the Add-ons page, in the Library's look (shelf.css draws the title, tabs, plates and rows): what this page adds
+  to them, an add-on's story in the page's place, and the dialog that adds one from GitHub or a folder, then shows its card.
 
-  Every cover is drawn here and nowhere else costs anything: the add-on's colour (--ao-t, its ink --ao-f),
-  two static dot patterns masked toward a corner, and a small window of plain boxes. No picture, no font,
-  no animation on the page past the one the page itself comes in with.
+  A plate holds a small window of plain boxes drawn here, with the add-on's colour (--ao-t, its ink --ao-f) only on its mark
+  and its lit place. No picture, no font, no pattern, and nothing on the page animates.
 */
 .lc-ao-page {
   position: relative;
@@ -15,17 +13,17 @@
   min-height: 0;
   overflow: auto;
 }
-/* A magazine's measure: wider than Settings' 760, so three cards stand side by side. */
+/* The story's measure, the shelf's (shelf.css .lc-shelf-col). */
 .lc-ao-col {
   display: flex;
   flex-direction: column;
-  gap: 44px;
+  gap: 32px;
   max-width: 1080px;
   margin: 0 auto;
   padding: 12px 40px 96px;
 }
-/* "+ Add one" and, past a pixel's gap, the other ways to add one, at the top row's end: the page's one action in the action
-   colour (.lc-btn accent, 28 high), split as the ask's Run it and its arrow are (surfaces.css .lc-dask-split). */
+/* "+ Add one" and, past a pixel's gap, the other ways to add one, at the title's right after the search: the page's one action
+   in the action colour (.lc-btn accent, 28 high), split as the ask's Run it and its arrow are (surfaces.css .lc-dask-split). */
 .lc-ao-split {
   display: inline-flex;
   flex: none;
@@ -45,80 +43,48 @@
 .lc-btn.lc-ao-split-more[data-open] {
   filter: brightness(1.08);
 }
+/* With nothing added: the one line under the title, where the tabs would be. */
+.lc-ao-lede {
+  max-width: 42em;
+  margin: 10px 0 0;
+  font-size: var(--lc-t-read);
+  line-height: var(--lc-lh-read);
+  color: var(--l-ink-3);
+}
 .lc-ao-banner {
-  margin: -12px 0 0;
+  margin: 24px 0 0;
   padding: 10px 14px;
   border-radius: var(--lc-r-card);
   background: var(--l-wash);
   font-size: 13px;
   color: var(--l-ink-2);
 }
+/* The ideas stand on outlined plates: they are not made yet. Their one line may take two. */
+.lc-ao-ideas .lc-shelf-stage {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--lc-hair);
+}
+.lc-ao-ideas .lc-shelf-sub {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
 
-/* ---------- A cover: the colour, its dots, and the small window ---------- */
-.lc-ao-cover {
-  position: relative;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  background: var(--ao-t);
-}
-/* Light dots coming in toward the far corner, dark ones settling in the near one: two fixed patterns, masked. */
-.lc-ao-cover::before,
-.lc-ao-cover::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.lc-ao-cover::before {
-  background: radial-gradient(circle, oklch(1 0 0 / 0.34) 1.15px, transparent 1.55px) 0 0 / 6px 6px;
-  mask: linear-gradient(115deg, transparent 18%, #000 92%);
-}
-.lc-ao-cover::after {
-  background: radial-gradient(circle, oklch(0 0 0 / 0.16) 1.15px, transparent 1.55px) 3px 3px / 6px 6px;
-  mask: radial-gradient(70% 90% at 0% 100%, #000, transparent 70%);
-}
-.lc-ao-cover > * {
-  position: relative;
-  z-index: 1;
-}
-.lc-ao-cover[data-size="card"] {
-  height: 156px;
-}
-.lc-ao-cover[data-size="strip"] {
-  justify-items: start;
-  align-items: end;
-  height: 112px;
-  padding: 16px;
-}
-.lc-ao-cover[data-size="hero"] {
-  min-height: 380px;
-  padding: 40px;
-}
-.lc-ao-cover[data-size="band"] {
-  height: 300px;
-  padding: 24px;
-  border-radius: 16px;
-}
-/* The window: the sidebar, the chat, and the panel, in plain boxes; the add-on's place ringed in its colour. */
-.lc-ao-win {
-  --ao-w: 196px;
+/* ---------- The window on a plate: the sidebar, the chat, and the panel, in plain boxes; the add-on's place ringed in its colour ---------- */
+.lc-shelf-float.lc-ao-win {
   display: flex;
   gap: 5px;
-  width: var(--ao-w);
+  width: 72%;
   aspect-ratio: 25 / 16;
   padding: 7px;
   border-radius: var(--lc-r-field);
   background: var(--lc-card);
-  box-shadow:
-    0 0 0 0.5px oklch(0 0 0 / 0.08),
-    0 18px 40px -18px oklch(0 0 0 / 0.45);
 }
-.lc-ao-cover[data-size="hero"] .lc-ao-win {
-  --ao-w: min(440px, 100%);
-}
-.lc-ao-cover[data-size="band"] .lc-ao-win {
-  --ao-w: 390px;
+.lc-shelf-float.lc-ao-win[data-big] {
+  width: min(460px, 80%);
+  gap: 8px;
+  padding: 10px;
 }
 .lc-ao-ws,
 .lc-ao-wc,
@@ -179,19 +145,20 @@
 }
 .lc-ao-wm {
   display: grid;
+  flex: none;
   place-items: center;
-  width: 18px;
-  height: 18px;
-  border-radius: var(--lc-r-tag);
-  background: var(--ao-t);
-  color: var(--ao-f);
-}
-.lc-ao-cover[data-size="card"] .lc-ao-wm {
   width: 14px;
   height: 14px;
   border-radius: 4px;
+  background: var(--ao-t);
+  color: var(--ao-f);
 }
-/* A white tile holding the add-on's coloured mark: flat on the page with the card's ring, no drop under it. */
+.lc-ao-win[data-big] .lc-ao-wm {
+  width: 20px;
+  height: 20px;
+  border-radius: var(--lc-r-tag);
+}
+/* A white tile holding the add-on's coloured mark, a row's small picture: flat on the page with the card's ring, no drop under it. */
 .lc-ao-tile {
   display: grid;
   flex: none;
@@ -211,23 +178,6 @@
   margin-left: 8px;
   vertical-align: middle;
 }
-
-/* ---------- The cover story ---------- */
-.lc-ao-hero {
-  display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-  overflow: hidden;
-  border-radius: 16px;
-  background: var(--lc-card);
-  box-shadow: var(--lc-card-ring);
-}
-.lc-ao-hero-tx {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  min-width: 0;
-  padding: 40px 40px 32px;
-}
 .lc-ao-kick {
   font-size: 11px;
   line-height: 16px;
@@ -236,100 +186,13 @@
   text-transform: uppercase;
   color: var(--l-ink-3);
 }
-.lc-ao-hero h2,
-.lc-ao-story-head h2 {
-  margin: 0;
-  font-size: 44px; /* off the type scale: a cover story's title, the page's one display size */
-  line-height: 1.04;
-  font-weight: 600;
-  letter-spacing: -0.03em;
-  color: var(--l-ink);
-  overflow-wrap: anywhere;
-}
-.lc-ao-deck {
-  margin: 0;
-  max-width: 30em;
-  font-size: 16px;
-  line-height: 25px;
-  color: var(--l-ink-2);
-}
-.lc-ao-deck[data-state="failed"] {
-  color: var(--l-danger-text);
-}
 .lc-ao-by {
   margin: 0;
   font-size: var(--lc-t-ui);
   line-height: var(--lc-lh-ui);
   color: var(--l-ink-3);
 }
-.lc-ao-do {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.lc-ao-hero-sw {
-  display: inline-flex;
-  margin-left: 4px;
-}
-.lc-ao-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: auto;
-  padding-top: 6px;
-}
-.lc-ao-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 10px;
-  border-radius: var(--lc-r-row);
-  background: var(--l-wash);
-  font-size: var(--lc-t-meta);
-  color: var(--l-ink-2);
-}
-.lc-ao-chip > svg {
-  color: var(--l-ink-3);
-}
-.lc-ao-hero[data-off] .lc-ao-cover,
-.lc-ao-card[data-off] .lc-ao-cover {
-  filter: saturate(0.4);
-}
-
-/* ---------- Sections: the shelf, the ideas, the other ways ---------- */
-.lc-ao-sh {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 32px;
-  margin-bottom: 16px;
-}
-.lc-ao-sh h2 {
-  margin: 0;
-  font-size: 20px;
-  line-height: 28px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-  color: var(--l-ink);
-}
-.lc-ao-n {
-  font-size: var(--lc-t-read);
-  color: var(--l-ink-3);
-}
-.lc-ao-lede {
-  max-width: 42em;
-  margin: -8px 0 18px;
-  font-size: var(--lc-t-read);
-  line-height: var(--lc-lh-read);
-  color: var(--l-ink-3);
-}
-.lc-ao-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 18px;
-}
+/* An approval card in the dialog (SourceCard, DshCard) keeps the card's face it had. */
 .lc-ao-card {
   display: flex;
   flex-direction: column;
@@ -338,49 +201,7 @@
   border-radius: var(--lc-r-card);
   background: var(--lc-card);
   box-shadow: var(--lc-card-ring);
-}
-.lc-ao-card-cover {
-  display: block;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-}
-.lc-ao-card-cover > .lc-ao-cover {
-  width: 100%;
-}
-.lc-ao-card-bd {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 6px;
-  padding: 14px 16px 16px;
-}
-.lc-ao-card-nm {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 24px;
-}
-.lc-ao-card-nm b,
-.lc-ao-card-t {
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  border-radius: var(--lc-r-tag);
-  background: none;
-  font: inherit;
-  font-size: var(--lc-t-read);
-  font-weight: 600;
-  letter-spacing: -0.01em;
   text-align: left;
-  color: var(--l-ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lc-ao-card-t {
-  cursor: pointer;
 }
 .lc-ao-card p {
   margin: 0;
@@ -388,163 +209,17 @@
   line-height: 20px;
   color: var(--l-ink-2);
 }
-.lc-ao-card[data-state="failed"] p {
-  color: var(--l-danger-text);
-}
 .lc-ao-card small {
   margin-top: auto;
   padding-top: 6px;
   font-size: var(--lc-t-meta);
   color: var(--l-ink-3);
 }
-@media (hover: hover) {
-  .lc-ao-card-cover:hover + .lc-ao-card-bd .lc-ao-card-t,
-  .lc-ao-card-t:hover {
-    text-decoration: underline;
-    text-decoration-color: var(--l-line-2);
-    text-underline-offset: 3px;
-  }
-}
-/* Make one with an agent: the shelf's last card, a dashed place for the next one. */
-.lc-ao-new {
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 8px;
-  min-height: 260px;
-  padding: 28px;
-  border: 1px dashed var(--l-line-2);
-  border-radius: var(--lc-r-card);
-  background: none;
-  font: inherit;
-  text-align: center;
-  color: var(--l-ink-2);
-  cursor: pointer;
-  transition: background 160ms ease;
-}
-.lc-ao-new > span {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: var(--lc-r-card);
-  background: var(--l-wash-2);
-  color: var(--l-ink);
-}
-.lc-ao-new b {
-  font-size: var(--lc-t-read);
-  font-weight: 600;
-  color: var(--l-ink);
-}
-.lc-ao-new small {
-  max-width: 18em;
-  font-size: var(--lc-t-ui);
-  line-height: var(--lc-lh-ui);
-  color: var(--l-ink-3);
-}
-@media (hover: hover) {
-  .lc-ao-new:hover {
-    background: var(--l-wash);
-  }
-}
-.lc-ao-go {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: auto;
-  padding-top: 8px;
-}
-.lc-ao-go > small {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lc-ao-go > .lc-btn {
-  flex: none;
-}
-/* The ideas' three shelves: a segmented well, the picked one raised on a white chip. */
-.lc-ao-tabs {
-  display: inline-flex;
-  gap: 2px;
-  padding: 3px;
-  border-radius: var(--lc-r-field);
-  background: var(--lc-recess);
-}
-.lc-ao-tabs > button {
-  height: 26px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--lc-r-tag);
-  background: none;
-  font: inherit;
-  font-size: var(--lc-t-ui);
-  color: var(--l-ink-3);
-  cursor: pointer;
-}
-.lc-ao-tabs > button[aria-selected="true"] {
-  background: var(--lc-card);
-  box-shadow: var(--lc-card-ring);
-  color: var(--l-ink);
-}
-.lc-ao-ways {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  overflow: hidden;
-  border-radius: var(--lc-r-card);
-  box-shadow: inset 0 0 0 0.5px var(--l-line-2);
-}
-.lc-ao-ways > button {
-  display: flex;
-  gap: 12px;
-  padding: 18px 20px;
-  border: 0;
-  background: none;
-  font: inherit;
-  text-align: left;
-  color: inherit;
-  cursor: pointer;
-  transition: background 160ms ease;
-}
-.lc-ao-ways > button + button {
-  box-shadow: inset 0.5px 0 0 var(--l-line-2);
-}
-.lc-ao-ways > button > span:first-child {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--lc-r-field);
-  background: var(--l-wash-2);
-  color: var(--l-ink);
-}
-.lc-ao-ways b {
-  display: block;
-  font-size: var(--lc-t-read);
-  font-weight: 600;
-  color: var(--l-ink);
-}
-.lc-ao-ways small {
-  display: block;
-  margin-top: 2px;
-  font-size: var(--lc-t-ui);
-  line-height: var(--lc-lh-ui);
-  color: var(--l-ink-3);
-}
-@media (hover: hover) {
-  .lc-ao-ways > button:hover {
-    background: var(--l-wash);
-  }
-}
-/* Removed, folded under the shelf's head: a tile gone grey, its line, and Bring it back. */
+/* Removed, folded under the tabs: a tile gone grey, its line, and Bring it back. */
 .lc-ao-removed {
   display: flex;
   flex-direction: column;
-  margin: -6px 0 16px;
+  margin: 16px 0 0;
 }
 .lc-ao-row {
   display: flex;
@@ -571,10 +246,22 @@
   opacity: 0.55;
   filter: grayscale(1);
 }
+.lc-shelf-tabs > .lc-ao-quiet > svg,
+.lc-ao-chev {
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
+}
+.lc-shelf-tabs > .lc-ao-quiet[aria-expanded="true"] > svg {
+  rotate: 180deg;
+}
 
 /* ---------- One add-on's story ---------- */
-.lc-ao-story {
-  gap: 32px;
+/* Its window on a quiet plate, as a thing opened in the Library stands. */
+.lc-ao-plate {
+  display: grid;
+  place-items: center;
+  height: 340px;
+  border-radius: var(--lc-r-box);
+  background: var(--lc-plate);
 }
 .lc-ao-story-head {
   display: flex;
@@ -588,8 +275,13 @@
   gap: 6px;
   min-width: 0;
 }
+/* The title at the page's size, the shelf's (shelf.css .lc-shelf-head > h1). */
 .lc-ao-story-head h2 {
-  font-size: 38px; /* off the type scale: the story's title, a step under the cover's */
+  margin: 0;
+  font: 600 var(--lc-t-display) / var(--lc-lh-display) var(--lc-font-name);
+  letter-spacing: -0.02em;
+  color: var(--l-ink);
+  overflow-wrap: anywhere;
 }
 .lc-ao-story-sw {
   display: inline-flex;
@@ -751,14 +443,10 @@
   text-decoration-color: currentColor;
 }
 
-/* A narrow window: the cover story and the story's facts stack under their words. */
+/* A narrow window: the story's facts stack under its words. */
 @media (max-width: 1080px) {
-  .lc-ao-hero,
   .lc-ao-story-cols {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .lc-ao-cover[data-size="hero"] {
-    min-height: 260px;
   }
   .lc-ao-scroll > .lc-ao-col {
     padding-inline: 24px;
@@ -768,13 +456,9 @@
   .lc-ao-story-head {
     flex-wrap: wrap;
   }
-  .lc-ao-cover[data-size="band"] .lc-ao-win {
-    --ao-w: 86%;
+  .lc-ao-plate {
+    height: 240px;
   }
-}
-
-.lc-ao-sh > .lc-ao-quiet[aria-expanded="true"] > svg {
-  transform: rotate(180deg);
 }
 
 /* ---------- From GitHub or a folder ---------- */
@@ -786,6 +470,13 @@
   flex-direction: column;
   gap: 16px;
   text-align: left;
+}
+/* The form's gap over what unrolls is part of what unrolls. */
+.lc-ao-from > .lc-ao-un {
+  margin-top: -16px;
+}
+.lc-ao-un > .lc-fold > div > p.lc-ao-about {
+  margin: 10px 0 0;
 }
 .lc-ao-from > p {
   margin: 0;
@@ -830,10 +521,9 @@
   color: var(--l-ink);
 }
 .lc-ao-quiet[aria-expanded="true"] > svg {
-  transform: rotate(90deg);
+  rotate: 90deg;
 }
-.lc-ao-from > p.lc-ao-about {
-  margin: -6px 0 0;
+.lc-ao-from p.lc-ao-about {
   font-size: 14px;
   line-height: 20px;
   color: var(--l-ink-2);
@@ -853,23 +543,8 @@
   margin-top: 2px;
   color: var(--l-warn);
 }
-.lc-btn.lc-ao-go {
-  justify-content: center;
-  height: 36px;
-  border-radius: var(--lc-r-field);
-  font-size: 14px;
-  font-weight: 500;
-}
-.lc-btn.lc-ao-go:disabled {
-  opacity: 1;
-  background: color-mix(in oklab, var(--l-ink) 28%, var(--lc-paper));
-  color: var(--lc-paper);
-}
 .lc-ao-make {
   align-self: center;
-}
-.lc-ao-card {
-  text-align: left;
 }
 /* A plugin that gets no folder to save to says why, in the warning's ink. */
 .lc-ao-cant {
@@ -890,7 +565,7 @@
 }
 .lc-ao-told > summary > svg {
   color: var(--l-ink-4);
-  transition: rotate 260ms var(--l-spring-smooth);
+  transition: rotate 160ms var(--lc-ease-settle);
 }
 .lc-ao-told[open] > summary > svg {
   rotate: 90deg;

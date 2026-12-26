@@ -40,7 +40,7 @@ const summaryOf = (html: string) => {
             <a class="announce" href={`/changelog/#v${site.version}`}>
               <span class="announce__left">
                 <span class="micro-tag">{site.version}</span>
-                <span>Security in plain words &amp; Design on the sheet</span>
+                <span>SSH environments, redrawn Design &amp; board Wall</span>
               </span>
               <span class="announce__right">
                 <span>Notes</span>
@@ -67,7 +67,7 @@ const summaryOf = (html: string) => {
             </ul>
           </div>
 
-          <div class="hero-stage">
+          <div class="hero-stage is-cycling" id="hero-stage" style="--cycle-ms: 5600ms;">
             <div class="stage-bar">
               <div class="face-tabs" role="group" aria-label="Switch app view">
                 <button type="button" class="face-tab" data-face="0" aria-pressed="true"><span class="idx">01</span><span>Code</span></button>
@@ -76,20 +76,29 @@ const summaryOf = (html: string) => {
               </div>
               <div class="stage-right">
                 <span class="stage-hint">PRESS 1 · 2 · 3</span>
-                <button type="button" class="stage-expand" id="stage-expand" title="Expand full-size screenshot">⤢</button>
+                <button type="button" class="stage-cycle-btn" id="stage-cycle" title="Pause auto-preview" aria-label="Pause auto-preview" aria-pressed="false">❚❚</button>
+                <button type="button" class="stage-expand" id="stage-expand" title="Expand full-resolution screenshot" aria-label="Expand full-resolution screenshot">⤢</button>
               </div>
             </div>
 
             <div class="stage-viewport" id="app-frame" title="Click to inspect full resolution">
               <div class="face-pane active" data-pane="0">
-                <Shot name="face-code" alt="Liner Code v0.3.5 running parallel agents under a four-step plan with the Agents panel beside it" priority widths={[800, 1200, 1600]} sizes="(max-width: 1040px) 100vw, 700px" />
+                <Shot name="face-code" alt="Liner Code v0.3.9 running parallel agents under a four-step plan with State mark on the line and the Agents panel beside it" priority widths={[1600, 2400]} sizes="(max-width: 1040px) 100vw, 1200px" />
               </div>
               <div class="face-pane" data-pane="1">
-                <Shot name="face-design" alt="Liner Design v0.3.5 showing seven Foreshore HTML frames on the sheet with Build and Checks in the top bar" widths={[800, 1200, 1600]} sizes="(max-width: 1040px) 100vw, 700px" />
+                <Shot name="face-design" alt="Liner Design v0.3.9 redrawn sheet showing Foreshore HTML frames with the short tool rail and Build controls" widths={[1600, 2400]} sizes="(max-width: 1040px) 100vw, 1200px" />
               </div>
               <div class="face-pane" data-pane="2">
-                <Shot name="face-security" alt="Liner Security v0.3.5 Overview in plain words with Fix it, 30-day trend line, and Codex double-check confirmations" widths={[800, 1200, 1600]} sizes="(max-width: 1040px) 100vw, 700px" />
+                <Shot name="face-security" alt="Liner Security v0.3.9 Overview in plain words with Fix it, 30-day trend line, and Codex double-check confirmations" widths={[1600, 2400]} sizes="(max-width: 1040px) 100vw, 1200px" />
               </div>
+            </div>
+
+            <div class="stage-foot">
+              <span class="stage-live">
+                <span class="stage-live-mark" aria-hidden="true"></span>
+                <span class="stage-live-text" id="stage-live-text">3 agents working · state mark on the line · 2 waiting</span>
+              </span>
+              <span class="stage-foot-meta">v{site.version} · LOSSLESS</span>
             </div>
           </div>
         </div>
@@ -256,28 +265,28 @@ Writing src/tides.test.js...
         </div>
 
         <div class="topo-cards">
-          <article class="topo-card">
+          <article class="topo-card" data-shot-reveal style="--shot-delay: 0ms;">
             <div>
               <h3>Teamwork &amp; Swarm</h3>
               <p>Coordinate parallel writers across any tool, each isolated in its own git worktree.</p>
             </div>
-            <div class="topo-thumb"><Shot name="c-team" alt="Active parallel agents status popover in Liner Code" /></div>
+            <div class="topo-thumb" data-zoom-shot="c-team" data-zoom-title="TEAMWORK & SWARM · ACTIVE PARALLEL AGENTS" title="Click to inspect full resolution"><Shot name="c-team" alt="Active parallel agents status popover in Liner Code v0.3.9" /></div>
           </article>
 
-          <article class="topo-card">
+          <article class="topo-card" data-shot-reveal style="--shot-delay: 90ms;">
             <div>
               <h3>Lead + Sidekick Fusion</h3>
               <p>The lead plans, delegates mechanical edits to a faster model, then reads the real diff.</p>
             </div>
-            <div class="topo-thumb"><Shot name="c-fusion" alt="Lead handing a bounded brief to its sidekick" /></div>
+            <div class="topo-thumb" data-zoom-shot="c-fusion" data-zoom-title="FUSION · LEAD HANDING A BOUNDED BRIEF TO ITS SIDEKICK" title="Click to inspect full resolution"><Shot name="c-fusion" alt="Lead handing a bounded brief to its sidekick in Liner Code v0.3.9" /></div>
           </article>
 
-          <article class="topo-card">
+          <article class="topo-card" data-shot-reveal style="--shot-delay: 180ms;">
             <div>
               <h3>The Wall (⌘⇧O)</h3>
               <p>Answer questions, approve commands, or steer every live session from one grid.</p>
             </div>
-            <div class="topo-thumb"><Shot name="c-wall" alt="Live permission ask tile on The Wall" /></div>
+            <div class="topo-thumb" data-zoom-shot="c-wall" data-zoom-title="THE WALL · LIVE PERMISSION ASK CARD" title="Click to inspect full resolution"><Shot name="c-wall" alt="Live permission ask tile on The Wall in Liner Code v0.3.9" /></div>
           </article>
         </div>
       </div>
@@ -300,7 +309,7 @@ Writing src/tides.test.js...
       <div class="rule-tick" style="margin-bottom: 24px;"></div>
 
       <div class="pillars-grid" data-reveal>
-        <article class="pillar">
+        <article class="pillar pillar--design is-cycling" id="design-pillar" style="--dcycle-ms: 4800ms;">
           <div class="pillar-head">
             <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px;">
               <p class="eyebrow" style="margin:0;"><span class="eyebrow-sq"></span><span>LINER DESIGN · ⌥⌘E</span></p>
@@ -314,10 +323,10 @@ Writing src/tides.test.js...
             <p style="margin:0; color:var(--muted);">Point at any element on canvas to revise it with an agent, tweak typography by hand in Style, and run local overflow and contrast checks for zero tokens.</p>
           </div>
 
-          <div class="pillar-stage" id="design-stage">
-            <div class="dtab-view dtab-view--canvas active" data-dview="point"><Shot name="design-point" alt="Liner Design v0.3.5 canvas showing Foreshore frames and Build controls" /></div>
-            <div class="dtab-view dtab-view--narrow" data-dview="style"><Shot name="f-d-style" alt="Liner Design Style inspector for size, fill, corners, and typography" /></div>
-            <div class="dtab-view dtab-view--narrow" data-dview="checks"><Shot name="f-d-checks" alt="Liner Design free local overflow and contrast checks panel" /></div>
+          <div class="pillar-stage" id="design-stage" data-shot-reveal>
+            <div class="dtab-view dtab-view--canvas active" data-dview="point" data-zoom-shot="design-point" data-zoom-title="LINER DESIGN v0.3.9 · LIVE HTML & CSS CANVAS" title="Click to inspect full resolution"><Shot name="design-point" alt="Liner Design v0.3.9 canvas showing Foreshore frames and Build controls" /></div>
+            <div class="dtab-view dtab-view--narrow" data-dview="style" data-zoom-shot="f-d-style" data-zoom-title="LINER DESIGN v0.3.9 · STYLE INSPECTOR" title="Click to inspect full resolution"><Shot name="f-d-style" alt="Liner Design v0.3.9 Style inspector for size, fill, corners, and typography" /></div>
+            <div class="dtab-view dtab-view--narrow" data-dview="checks" data-zoom-shot="f-d-checks" data-zoom-title="LINER DESIGN v0.3.9 · FREE LOCAL CHECKS" title="Click to inspect full resolution"><Shot name="f-d-checks" alt="Liner Design v0.3.9 free local overflow and contrast checks panel" /></div>
           </div>
         </article>
 
@@ -346,8 +355,8 @@ Writing src/tides.test.js...
             </a>
           </div>
 
-          <div class="sec-shot">
-            <img src="/shots/s-finding-dark.webp" alt="Liner Security v0.3.5 SQL injection problem detail with Double-checked confirmation" loading="lazy" decoding="async" />
+          <div class="sec-shot" data-shot-reveal style="--shot-delay: 110ms;" data-zoom-shot="s-finding" data-zoom-theme="dark" data-zoom-title="LINER SECURITY v0.3.9 · PROBLEM DETAIL" title="Click to inspect full resolution">
+            <img src="/shots/s-finding-dark.webp" alt="Liner Security v0.3.9 SQL injection problem detail with plain-words explanation" loading="lazy" decoding="async" />
           </div>
         </article>
       </div>
@@ -432,19 +441,12 @@ Writing src/tides.test.js...
     </div>
   </section>
 
-  <dialog class="lightbox" id="lightbox" aria-label="Full-size screenshot">
-    <div class="lb-head">
-      <span id="lb-title">01 CODE · PLANS, WORKTREES &amp; TURN DIFFS</span>
-      <button type="button" class="btn btn--sm btn--ghost" id="lb-close">Close [Esc]</button>
-    </div>
-    <div class="lb-body">
-      <img id="lb-img" src="/shots/face-code-dark.webp" alt="Expanded Liner Code screenshot" />
-    </div>
-  </dialog>
-
   <script is:inline slot="end" define:vars={{ version: site.version }}>
     (function () {
       var d = document.documentElement;
+      var reducedMotion = function () {
+        return matchMedia('(prefers-reduced-motion: reduce)').matches || d.dataset.motion === 'paused' || d.dataset.static === '1';
+      };
 
       // First-launch Home background-first presentation (shows 3D particle pattern first, then reveals Hero UI)
       if (d.classList.contains('hero-opening')) {
@@ -456,48 +458,143 @@ Writing src/tides.test.js...
         }, 1680);
       }
 
-      // Hero 3-face switcher + click-to-inspect lightbox
+      // Hero 3-face Grok-style auto-cycling directional showcase + Lightbox gallery
+      var heroStage = document.getElementById('hero-stage');
       var faceTabs = [].slice.call(document.querySelectorAll('.face-tab'));
       var facePanes = [].slice.call(document.querySelectorAll('.face-pane'));
+      var liveText = document.getElementById('stage-live-text');
+      var cycleBtn = document.getElementById('stage-cycle');
       var faceMeta = [
-        { shot: 'face-code', title: '01 CODE · PLANS, WORKTREES & TURN DIFFS' },
-        { shot: 'face-design', title: '02 DESIGN · LIVE HTML CANVAS & 0-TOKEN CHECKS' },
-        { shot: 'face-security', title: '03 SECURITY · READ-ONLY SCAN & DOUBLE-CHECK' }
+        { shot: 'face-code', title: '01 CODE · PARALLEL AGENTS, STATE MARK ON THE LINE & DIFFS', live: '3 agents working · state mark on the line · 2 waiting' },
+        { shot: 'face-design', title: '02 DESIGN · LIVE HTML & CSS SHEET, STYLE & 0-TOKEN CHECKS', live: '7 HTML frames · 10 free local checks · Build ready' },
+        { shot: 'face-security', title: '03 SECURITY · READ-ONLY SCAN & CODEX DOUBLE-CHECK', live: 'Read only · Codex double-checked · 1 high priority' }
       ];
       var activeFace = 0;
-      var lb = document.getElementById('lightbox');
-      var lbImg = document.getElementById('lb-img');
-      var lbTitle = document.getElementById('lb-title');
+      var HERO_MS = 5600;
+      var heroTimer = null;
+      var heroPaused = false;
+      var heroHovered = false;
+      var slb = document.getElementById('site-lightbox');
 
-      function syncLb() {
-        if (!lbImg || !lbTitle) return;
-        var dark = d.classList.contains('dark');
-        lbImg.src = '/shots/' + faceMeta[activeFace].shot + '-' + (dark ? 'dark' : 'light') + '.webp';
-        lbTitle.textContent = faceMeta[activeFace].title;
+      function openHeroLb() {
+        if (!window.__openShotLightbox) return;
+        window.__openShotLightbox({
+          shot: faceMeta[activeFace].shot,
+          title: faceMeta[activeFace].title,
+          onPrev: function () { setFace((activeFace + 2) % 3, -1, true); openHeroLb(); },
+          onNext: function () { setFace((activeFace + 1) % 3, 1, true); openHeroLb(); }
+        });
       }
-      function setFace(i) {
-        activeFace = Math.max(0, Math.min(2, i));
-        faceTabs.forEach(function (b, n) { b.setAttribute('aria-pressed', String(n === activeFace)); });
-        facePanes.forEach(function (p, n) { p.classList.toggle('active', n === activeFace); });
-        syncLb();
+
+      function restartTabSweep(tab) {
+        if (!tab) return;
+        tab.style.animation = 'none';
+        void tab.offsetWidth;
+        tab.style.animation = '';
       }
-      faceTabs.forEach(function (b) { b.addEventListener('click', function () { setFace(Number(b.getAttribute('data-face'))); }); });
+
+      function setFace(nextIdx, dirHint, fromUser) {
+        var prevIdx = activeFace;
+        nextIdx = ((nextIdx % 3) + 3) % 3;
+        var dir = dirHint || (nextIdx >= prevIdx ? 1 : -1);
+        activeFace = nextIdx;
+
+        faceTabs.forEach(function (b, n) {
+          var on = n === activeFace;
+          b.setAttribute('aria-pressed', String(on));
+          if (on) restartTabSweep(b);
+        });
+
+        facePanes.forEach(function (p, n) {
+          p.classList.remove('exit-left', 'exit-right');
+          if (n === activeFace) {
+            p.setAttribute('data-dir', dir > 0 ? 'next' : 'prev');
+            if (prevIdx !== nextIdx) void p.offsetWidth;
+            p.classList.add('active');
+          } else {
+            p.classList.remove('active');
+            if (n === prevIdx && prevIdx !== nextIdx) {
+              p.classList.add(dir > 0 ? 'exit-left' : 'exit-right');
+            }
+          }
+        });
+
+        if (liveText && faceMeta[activeFace]) {
+          liveText.classList.remove('is-swapping');
+          void liveText.offsetWidth;
+          liveText.textContent = faceMeta[activeFace].live;
+          liveText.classList.add('is-swapping');
+        }
+
+        if (fromUser) resetHeroCycle();
+      }
+
+      function syncHeroCycleState() {
+        var pausedNow = heroPaused || heroHovered || reducedMotion() || document.hidden || (slb && slb.open);
+        if (heroStage) {
+          heroStage.classList.toggle('is-paused', pausedNow);
+          heroStage.classList.toggle('is-cycling', !heroPaused && !reducedMotion());
+        }
+        if (cycleBtn) {
+          cycleBtn.textContent = heroPaused ? '▶' : '❚❚';
+          cycleBtn.setAttribute('aria-pressed', String(heroPaused));
+          cycleBtn.title = heroPaused ? 'Resume auto-preview' : 'Pause auto-preview';
+          cycleBtn.setAttribute('aria-label', cycleBtn.title);
+        }
+        clearInterval(heroTimer);
+        heroTimer = null;
+        if (!pausedNow) {
+          heroTimer = setInterval(function () { setFace(activeFace + 1, 1, false); }, HERO_MS);
+        }
+      }
+      function resetHeroCycle() {
+        if (heroStage) {
+          heroStage.classList.remove('is-cycling');
+          void heroStage.offsetWidth;
+        }
+        syncHeroCycleState();
+      }
+
+      faceTabs.forEach(function (b) {
+        b.addEventListener('click', function () {
+          var target = Number(b.getAttribute('data-face'));
+          setFace(target, target >= activeFace ? 1 : -1, true);
+        });
+      });
+      if (cycleBtn) {
+        cycleBtn.addEventListener('click', function () {
+          heroPaused = !heroPaused;
+          syncHeroCycleState();
+        });
+      }
+      if (heroStage) {
+        heroStage.addEventListener('mouseenter', function () { heroHovered = true; syncHeroCycleState(); });
+        heroStage.addEventListener('mouseleave', function () { heroHovered = false; syncHeroCycleState(); });
+        heroStage.addEventListener('focusin', function () { heroHovered = true; syncHeroCycleState(); });
+        heroStage.addEventListener('focusout', function (e) {
+          if (!heroStage.contains(e.relatedTarget)) { heroHovered = false; syncHeroCycleState(); }
+        });
+      }
       var qFace = new URLSearchParams(location.search).get('face');
-      if (qFace) setFace(Number(qFace));
+      if (qFace) { heroPaused = true; setFace(Number(qFace), 1, false); }
+      syncHeroCycleState();
+      window.addEventListener('liner-motion', syncHeroCycleState);
+      document.addEventListener('visibilitychange', syncHeroCycleState);
+      if (slb) slb.addEventListener('close', syncHeroCycleState);
+
       window.addEventListener('keydown', function (e) {
         if (e.metaKey || e.ctrlKey || e.altKey || /input|textarea/i.test(e.target.tagName)) return;
-        if (e.key >= '1' && e.key <= '3') setFace(Number(e.key) - 1);
+        if (e.key >= '1' && e.key <= '3') {
+          var target = Number(e.key) - 1;
+          setFace(target, target >= activeFace ? 1 : -1, true);
+          if (slb && slb.open) openHeroLb();
+        }
       });
+
       var appFrame = document.getElementById('app-frame');
       var expandBtn = document.getElementById('stage-expand');
-      if (lb && appFrame) {
-        var openLb = function () { syncLb(); lb.showModal(); };
-        appFrame.addEventListener('click', openLb);
-        if (expandBtn) expandBtn.addEventListener('click', openLb);
-        document.getElementById('lb-close').addEventListener('click', function () { lb.close(); });
-        lb.addEventListener('click', function (e) { if (e.target === lb) lb.close(); });
-        window.addEventListener('liner-theme', syncLb);
-      }
+      if (appFrame) appFrame.addEventListener('click', function () { openHeroLb(); syncHeroCycleState(); });
+      if (expandBtn) expandBtn.addEventListener('click', function () { openHeroLb(); syncHeroCycleState(); });
 
       // Section 2 Playable controls with crisp staggered feedback
       var approveBtn = document.getElementById('demo-approve-btn');
@@ -543,16 +640,77 @@ Writing src/tides.test.js...
         });
       }
 
-      // Section 4 Design tabs
+      // Section 4 Liner Design Grok-style IntersectionObserver auto-cycling showcase
+      var dPillar = document.getElementById('design-pillar');
       var dTabs = [].slice.call(document.querySelectorAll('.mini-tab'));
       var dViews = [].slice.call(document.querySelectorAll('.dtab-view'));
-      dTabs.forEach(function (b) {
-        b.addEventListener('click', function () {
-          var key = b.getAttribute('data-dtab');
-          dTabs.forEach(function (t) { t.setAttribute('aria-pressed', String(t === b)); });
-          dViews.forEach(function (v) { v.classList.toggle('active', v.getAttribute('data-dview') === key); });
+      var dKeys = ['point', 'style', 'checks'];
+      var dIndex = 0;
+      var dTimer = null;
+      var dInView = false;
+      var dHover = false;
+      var dManualPause = false;
+      var D_MS = 4800;
+
+      function setDTab(nextIdx, fromUser) {
+        var prevIdx = dIndex;
+        nextIdx = ((nextIdx % dKeys.length) + dKeys.length) % dKeys.length;
+        var dir = nextIdx >= prevIdx ? 1 : -1;
+        dIndex = nextIdx;
+        var key = dKeys[dIndex];
+
+        dTabs.forEach(function (t) {
+          var on = t.getAttribute('data-dtab') === key;
+          t.setAttribute('aria-pressed', String(on));
         });
+        dViews.forEach(function (v) {
+          v.classList.remove('exit-left', 'exit-right');
+          var vk = v.getAttribute('data-dview');
+          if (vk === key) {
+            v.classList.add('active');
+          } else {
+            v.classList.remove('active');
+            if (vk === dKeys[prevIdx] && prevIdx !== nextIdx) {
+              v.classList.add(dir > 0 ? 'exit-left' : 'exit-right');
+            }
+          }
+        });
+        if (fromUser) {
+          dManualPause = true;
+          syncDCycle();
+        }
+      }
+
+      function syncDCycle() {
+        var paused = !dInView || dHover || dManualPause || reducedMotion() || document.hidden;
+        if (dPillar) {
+          dPillar.classList.toggle('is-inview', dInView);
+          dPillar.classList.toggle('is-paused', paused);
+          dPillar.classList.toggle('is-cycling', dInView && !dManualPause && !reducedMotion());
+        }
+        clearInterval(dTimer);
+        dTimer = null;
+        if (!paused) {
+          dTimer = setInterval(function () { setDTab(dIndex + 1, false); }, D_MS);
+        }
+      }
+
+      dTabs.forEach(function (b, idx) {
+        b.addEventListener('click', function () { setDTab(idx, true); });
       });
+      if (dPillar) {
+        dPillar.addEventListener('mouseenter', function () { dHover = true; syncDCycle(); });
+        dPillar.addEventListener('mouseleave', function () { dHover = false; syncDCycle(); });
+        if ('IntersectionObserver' in window) {
+          var dIo = new IntersectionObserver(function (entries) {
+            dInView = entries[0] ? entries[0].isIntersecting : false;
+            syncDCycle();
+          }, { threshold: 0.25 });
+          dIo.observe(dPillar);
+        }
+        window.addEventListener('liner-motion', syncDCycle);
+        document.addEventListener('visibilitychange', syncDCycle);
+      }
 
       // Section 5 Install tabs + copy
       var cmds = {

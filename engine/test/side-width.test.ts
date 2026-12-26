@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CHAT_KEEPS, SIDE_DEFAULT, SIDE_KEY, SIDE_MAX, SIDE_MIN, sideClamp, sideMax, sideRead, sideStep, sideWrite } from "../../ui/src/app/side-width.ts";
+import { CHAT_KEEPS, RAIL_W, SIDE_DEFAULT, SIDE_KEY, SIDE_MAX, SIDE_MIN, sideClamp, sideMax, sideRead, sideStep, sideWrite } from "../../ui/src/app/side-width.ts";
 
 const read = (path: string) => readFileSync(new URL(`../../ui/src/app/${path}`, import.meta.url), "utf8");
 const css = read("app.css").replace(/\/\*[\s\S]*?\*\//g, "");
@@ -16,8 +16,10 @@ const store = (seed: Record<string, string> = {}) => {
   return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), m };
 };
 
-test("The sidebar goes from 224 to 420 and starts at 256, the stylesheet's own default", () => {
-  assert.equal(SIDE_DEFAULT, 256);
+test("The list goes from 224 to 420 and starts at 252, 304 with the rail, the stylesheet's own default", () => {
+  // The list stands beside a rail of 52 since 2026-12-22, and the width is the list's; it was the whole sidebar's, 256.
+  assert.equal(SIDE_DEFAULT + RAIL_W, 304);
+  assert.ok(css.includes(`--lc-rail: ${RAIL_W}px`));
   assert.equal(SIDE_MIN, 224);
   assert.equal(SIDE_MAX, 420);
   assert.ok(css.includes(`--lc-side: ${SIDE_DEFAULT}px`), "the stylesheet's default is not side-width.ts's");
@@ -26,14 +28,16 @@ test("The sidebar goes from 224 to 420 and starts at 256, the stylesheet's own d
   assert.equal(sideClamp(300.4, 1600), 300);
 });
 
-test("A narrow window keeps the chat its 640 but never takes the sidebar under its default", () => {
-  assert.equal(sideMax(1000), 1000 - CHAT_KEEPS);
-  assert.equal(sideMax(800), SIDE_DEFAULT, "a small window shrank the most below the default");
-  assert.equal(sideClamp(400, 1000), 360);
+test("A narrow window keeps the chat its 640 beside the rail and the list, down to the list's least", () => {
+  // The rail takes 52 of the window (2026-12-22), so a small window gives the list its least rather than its default.
+  assert.equal(sideMax(1000), 1000 - CHAT_KEEPS - RAIL_W);
+  assert.equal(sideMax(800), SIDE_MIN, "a small window took the list under its least");
+  assert.equal(sideMax(880), SIDE_MIN);
+  assert.equal(sideClamp(400, 1000), 308);
   // The stylesheet holds a kept width the same way, so a width kept from a wide screen gives way in a small window.
-  assert.ok(css.includes(`--lc-side-now: min(var(--lc-side), max(${SIDE_DEFAULT}px, 100vw - ${CHAT_KEEPS}px))`), "the drawn width is not held to the window as sideMax holds it");
-  assert.match(css, /\.lc-app\[data-sidebar\] \{\s*grid-template-columns: var\(--lc-side-now\)/, "the sidebar's column is not the held width");
-  assert.match(css, /\.lc-side > \.lc-sb \{\s*flex: none;\s*width: var\(--lc-side-now\)/, "the sidebar's body is not the held width");
+  assert.ok(css.includes(`--lc-side-now: min(var(--lc-side), max(${SIDE_MIN}px, 100vw - ${CHAT_KEEPS + RAIL_W}px))`), "the drawn width is not held to the window as sideMax holds it");
+  assert.match(css, /\.lc-app\[data-sidebar\] \{\s*--lc-left: calc\(var\(--lc-rail\) \+ var\(--lc-side-now\)\);/, "the page doesn't start at the held width");
+  assert.match(css, /\n\.lc-list \{[^}]*left: var\(--lc-rail\);\s*width: var\(--lc-side-now\);/, "the list's body is not the held width");
 });
 
 test("A kept width comes back, the default is forgotten, and anything that is not a width is ignored", () => {
@@ -68,16 +72,15 @@ test("The edge is on the shell, over the seam, and stops the column's glide whil
   assert.match(rail, /rail\.current\?\.parentElement/, "the edge does not find the shell through its own element");
   assert.match(rail, /role="separator"/);
   assert.match(rail, /onDoubleClick/, "a double-click no longer puts the default back");
-  assert.match(css, /\.lc-side-rail \{[^}]*left: calc\(var\(--lc-side-now\) - 4px\)/, "the edge is not centred on the seam");
-  assert.match(css, /\.lc-app\[data-sizing\] \{\s*transition: none;/, "the column glides behind the pointer while you drag");
+  assert.match(css, /\.lc-side-rail \{[^}]*left: calc\(var\(--lc-rail\) \+ var\(--lc-side-now\) - 4px\)/, "the edge is not centred on the seam");
+  assert.match(css, /\.lc-app\[data-sizing\],\s*\.lc-app\[data-sizing\] \.lc-wb \{\s*transition: none;/, "the column glides behind the pointer while you drag");
   assert.match(css, /\.lc-app:not\(\[data-sidebar\]\) \.lc-side-rail \{\s*display: none;/, "the edge stays with the sidebar hidden");
 });
 
-test("Pointing at a session's row fades its title under the buttons instead of cutting it short", () => {
-  // The old rule pushed the title's end in by the buttons' width, so "QA the app again, audit the app" read "QA the app again. …".
-  for (const m of css.matchAll(/([^{}]+)\{\s*margin-right: (18|42|66)px;\s*\}/g)) assert.match(m[1], /:not\(\[data-compact\]\)/, `a session row's title is still pushed in by ${m[2]}px`);
-  // On Code's flat rows the buttons are on the first line, so there the project's name fades, not the title.
-  assert.match(css, /:is\(\.lc-sl-row:not\(\[data-shape="flat"\]\) \.lc-sl-title, \.lc-sl-place\):not\(:has\(\.lc-sb-rename\)\) \{\s*--lc-acts-over: 14px;\s*mask-image: linear-gradient\(to left, transparent var\(--lc-acts-over\), #000 calc\(var\(--lc-acts-over\) \+ 24px\)\);/);
-  assert.match(css, /--lc-acts-over: 38px;/);
-  assert.match(css, /--lc-acts-over: 62px;/);
+test("Pointing at a session's row never cuts its title: its one button has the time's place, whose room the title never had", () => {
+  // The old rule pushed the title's end in by the buttons' width, so "QA the app again, audit the app" read "QA the app again. …". The time
+  // only stops showing under the pointer and keeps its room, so nothing there changes the words.
+  for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) if (/\.lc-sb-ln[^,]*:hover/.test(m[1]) && /\.lc-sb-ln-t/.test(m[1])) assert.doesNotMatch(m[2], /margin|padding|mask/, `"${m[1].trim()}" changes the title under the pointer`);
+  assert.match(css, /\) \.lc-sb-ln-at \{\s*opacity: 0;\s*transition-duration: 0s;\s*\}/);
+  for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) if (/\.lc-sb-ln-at/.test(m[1])) assert.doesNotMatch(m[2], /display: none/, `"${m[1].trim()}" gives the title the time's room`);
 });

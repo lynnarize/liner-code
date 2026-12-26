@@ -443,15 +443,17 @@ async function claudeAsks(access: Access, reqs: Record<string, ApprovalRequest>)
     let over = false;
     const sent = runtime.send("t", "go").then(() => void (over = true));
     const cards: string[] = [];
+    const why: Record<string, string[]> = {};
     while (!over) {
       await tick(5);
       for (const card of store.timeline("t").filter((x): x is Extract<Item, { kind: "approval" }> => x.kind === "approval" && x.state === "asking")) {
         cards.push(card.title);
+        why[card.title] = (card.why ?? []).map((w) => w.text);
         runtime.answer("t", card.id, false);
       }
     }
     await sent;
-    return { ran, cards };
+    return { ran, cards, why };
   } finally {
     providers.claude = saved;
   }
@@ -479,11 +481,28 @@ test("claude: at Auto a read with no secret and an edit in the temporary folder 
   // The tool's own Edit went ahead at Auto before this change wherever it pointed (Claude Code and Codex judge their own edits);
   // Auto was asked to ask less (the owner, 2026-11-29), so nothing may start asking that did not.
   assert.equal(auto.cards.length, 4, "each that didn't go ahead came to you");
+  assert.deepEqual(auto.why[reqs.readKey.title], ["Auto leaves reading a .env file or a key to you"], "its card says why it asks, not that Auto doesn't read");
   // Manual and Edits ask about all of them as they did.
   for (const access of ["ask", "edits"] as Access[]) {
     const out = await claudeAsks(access, { readHosts: reqs.readHosts, writeTemp: reqs.writeTemp, readKey: reqs.readKey, editHome: reqs.editHome });
     assert.deepEqual(out.ran, { readHosts: false, writeTemp: false, readKey: false, editHome: false }, access);
   }
+});
+
+test("a command that runs outside the project comes to you at Auto though its words name plain files, as its tool says where it runs; one in a folder of the project or a temporary one goes as before", async (t) => {
+  const home = scratchHome(t);
+  mkdirSync(join(home, "notes"));
+  const p = places();
+  const run = (command: string, cwd: string | undefined, unjudged = false): ApprovalRequest => ({ tool: "Bash", title: `Run ${command} in ${cwd}`, risk: "low", fields: [{ label: "Command", value: command }], rule: "x", unjudged, cwd });
+  const out = await claudeAsks("auto", {
+    readAway: run("cat diary.txt", join(home, "notes")),
+    writeAway: run("mkdir -p new", join(home, "notes"), true),
+    readAsBefore: run("cat diary.txt", undefined),
+    readInside: run("cat diary.txt", "."),
+    readTemp: run("cat out.txt", p.scratch),
+  });
+  assert.deepEqual(out.ran, { readAway: false, writeAway: false, readAsBefore: true, readInside: true, readTemp: true });
+  assert.equal(out.cards.length, 2, "both came to you");
 });
 
 /* ------------------------------------------- The ask itself ------------------------------------------- */
@@ -492,8 +511,10 @@ test("a high-risk session ask is a plain press, not a hold, and Enter answers it
   const src = (file: string) => readFileSync(new URL(`../../ui/src/app/${file}`, import.meta.url), "utf8");
   const ask = src("Ask.tsx");
   assert.doesNotMatch(ask, /HoldToConfirm|Hold to/, "the dock's ask holds nothing");
-  // The one main answer on the box is red since board 3 (topic 5), not the inverted ink.
-  assert.match(ask, /\{high \? \(\s*(?:\/\/[^\n]*\n\s*)*<button type="button" className="lc-btn l-focus" data-kind="accent" \{\.\.\.press\(\(\) => dock\.run\(\)\)\}>/, "high risk is the one red button");
+  // Its answers are one list since the redesign (2026-12-22): the first is a plain yes, once, and high risk has no arrow beside it.
+  assert.match(ask, /const answers: \(\(\) => void\)\[\] = \[\(\) => dock\.run\(\), /, "the first answer isn't a plain yes, once");
+  assert.match(ask, /\{!high && hasWays\(it\) \? \([\s\S]*?\) : \(\s*(?:\/\/[^\n]*\n\s*)*<button type="button" className="lc-btn l-focus" data-kind="accent" \{\.\.\.press\(answers\[0\]\)\}>/, "high risk isn't one plain main button");
+  assert.match(ask, /const one = !high && /, "high risk offers to allow it for the session");
   const timeline = src("Timeline.tsx");
   const card = timeline.slice(timeline.indexOf("function Approval("), timeline.indexOf("function Approval(") + 6000);
   assert.match(card, /hold=\{false\}/, "the timeline's card never holds, whatever its risk");

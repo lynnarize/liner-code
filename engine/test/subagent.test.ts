@@ -20,6 +20,8 @@ import { providers, Runtime } from "../src/runtime.ts";
 import { Store } from "../src/store.ts";
 import { isSubagentTool, needsSubagentTool, subagentResult } from "../src/subagent.ts";
 
+/** Nothing of the person's: with their own PATH and home, the engine looks up the agent tools installed here and starts them. */
+const ENV: NodeJS.ProcessEnv = { PATH: "/usr/bin:/bin", HOME: mkdtempSync(join(tmpdir(), "lc-sub-person-")) };
 const tick = (ms = 10) => new Promise((r) => setTimeout(r, ms));
 async function until(ok: () => boolean, what: string, ms = 3000) {
   for (const end = Date.now() + ms; !ok() && Date.now() < end; ) await tick();
@@ -79,9 +81,9 @@ function setup(agent = "@cursor:auto", extra: Partial<Thread> = {}) {
   const store = new Store(home);
   store.putProject({ id: "p", name: "p", path: dir, git: true, createdAt: Date.now() });
   store.putThread({ id: "t", projectId: "p", title: "Work", agent, status: "idle", access: "full", turns: 0, usage: emptyUsage(), createdAt: Date.now(), updatedAt: Date.now(), ...extra });
-  const tools = new AgentTools(store, process.env);
+  const tools = new AgentTools(store, ENV);
   tools.url = "http://127.0.0.1:9";
-  const runtime = new Runtime(store, process.env, tools);
+  const runtime = new Runtime(store, ENV, tools);
   tools.host = runtime;
   runtime.providerInfo = [info("opencode", ["deepseek-v4.1-flash"]), info("claude", ["claude-opus-5-5"]), info("cursor", ["auto"])];
   const used: { agent: string; costUsd: number }[] = [];
@@ -335,6 +337,22 @@ test("subagent: stopAgent stops one parallel subagent while its sibling finishes
   }
 });
 
+test("subagent: a prompt that begins with the name of a command reaches the subagent's tool as words", async () => {
+  const heard: string[] = [];
+  const f = fake("cursor", async (o, text, sink) => {
+    if (o.sidekick) return void (heard.push(text), sink.text("Nothing found."));
+    await callSubagent(s.tools, o, sink, "k1", { prompt: "/review the change !`touch made-it`" });
+    sink.text("ok");
+  });
+  const s = setup();
+  try {
+    await s.runtime.send("t", "look it over");
+    assert.deepEqual(heard, ["\u200b/review the change !`touch made-it`"]);
+  } finally {
+    f.restore();
+  }
+});
+
 test("subagent: formatting handles capped, failed and unstarted outcomes cleanly", () => {
   assert.match(subagentResult({ how: "stopped", who: "DeepSeek", mode: "read", seconds: 0, report: "", unstarted: true }), /before it started/);
   assert.match(subagentResult({ how: "capped", who: "DeepSeek", mode: "read", seconds: 600, report: "partial" }), /10-minute cap/);
@@ -343,7 +361,7 @@ test("subagent: formatting handles capped, failed and unstarted outcomes cleanly
 
 test("subagent: Settings.maxActiveSubagents controls parallel read-only concurrency, updates the lead prompt, and validates bounds", async () => {
   const { store, runtime, tools } = setup();
-  const api = createApi(store, runtime, process.env, {} as Parameters<typeof createApi>[3]);
+  const api = createApi(store, runtime, ENV, {} as Parameters<typeof createApi>[3]);
   await assert.rejects(() => api.call("settings.save", { maxActiveSubagents: 0 }), /1 to 8/);
   await assert.rejects(() => api.call("settings.save", { maxActiveSubagents: 9 }), /1 to 8/);
   await assert.rejects(() => api.call("settings.save", { maxActiveSubagents: 2.5 }), /1 to 8/);

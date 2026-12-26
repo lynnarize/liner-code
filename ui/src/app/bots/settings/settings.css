@@ -1,0 +1,709 @@
+/*
+  A bot's own settings in the panel beside its chat (BotSettings.tsx and the files here), the skill card and quick asks in its
+  chat, Share a copy, and Import bots. One row for all of them: a 28 slot for its icon, a name over a quiet line, and what it
+  does at its end. Cards are the panel's own (bots.css .lc-bp-card), a step tighter so a page of them reads as one list.
+*/
+/* The main button of the skill card is ink with paper words, as this panel's and its pop-ups' are (bots.css): red is Send's. */
+.lc-sko {
+  --lc-act: var(--l-ink);
+  --lc-act-ink: var(--lc-paper);
+}
+.l-scope .lc-bs .l-switch[data-on] {
+  background: var(--l-accent);
+}
+.lc-bs {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  font-size: var(--lc-t-ui);
+  line-height: var(--lc-lh-ui);
+  color: var(--l-ink);
+}
+.lc-bs-top {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 46px;
+  padding: 0 10px;
+}
+.lc-bs-top > h2 {
+  margin: 0;
+  font-size: var(--lc-t-read);
+  font-weight: 600;
+}
+.lc-bs-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  padding: 2px 14px 24px;
+  scrollbar-width: thin;
+}
+.lc-bs-part {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+/* A card that draws its own title, on a page that has that title already (BotRoutines.tsx): the title is for a screen reader, and
+   what stands beside it keeps its end of the row. */
+.lc-bs-own .lc-sf-sh {
+  justify-content: flex-end;
+}
+.lc-bs-own .lc-sf-sh > h3 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.lc-bs-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 6px 12px;
+}
+.lc-bs-who b {
+  font-weight: 600;
+}
+.lc-bs-card {
+  position: relative;
+  margin: 0 0 8px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--lc-r-menu);
+  background: var(--lc-card);
+  box-shadow: var(--lc-card-ring);
+  list-style: none;
+}
+.lc-bs-wait {
+  height: 52px;
+}
+.lc-bs-pad {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 12px 14px;
+}
+/* What unfolds in it brings the gap over it and takes it away again. */
+.lc-bs-pad > .lc-bs-more {
+  width: 100%;
+  transition: margin-top var(--lc-fold) var(--lc-ease-settle);
+}
+.lc-bs-pad > .lc-bs-more:not([data-open]) {
+  margin-top: -6px;
+}
+@starting-style {
+  .lc-bs-pad > .lc-bs-more[data-open] {
+    margin-top: -6px;
+  }
+}
+.lc-bs-pad > h3 {
+  margin: 0;
+  font-size: var(--lc-t-ui);
+  font-weight: 400;
+}
+.lc-bs-pad p {
+  margin: 0;
+}
+.lc-bs-home {
+  padding: 14px 10px;
+  text-align: center;
+}
+/* The part's own card heads: a small quiet name over its card, with what adds to it at the end. */
+.lc-bs-sl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  padding: 8px 4px 4px;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-bs-sl > :is(h3, label) {
+  flex: 1;
+  margin: 0;
+  font: inherit;
+}
+.lc-bs-sl [data-tone="warn"] {
+  color: var(--l-warn-text);
+}
+.lc-bs-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--lc-r-tag);
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.lc-bs-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 52px;
+  box-sizing: border-box;
+  padding: 6px 14px 6px 8px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+.lc-bs-row + .lc-bs-row {
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+button.lc-bs-row {
+  cursor: pointer;
+}
+/* A row that opens and holds a switch too: the words are the button, the switch its neighbour. */
+.lc-bs-two,
+.lc-bs-row:has(> .lc-bs-main) {
+  padding: 0 14px 0 0;
+}
+.lc-bs-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 6px 0 6px 8px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lc-bs-mem {
+  align-items: flex-start;
+  padding: 8px 8px 8px 14px;
+}
+.lc-bs-mem .lc-bs-nm {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.lc-bs-ic {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--l-ink-3);
+}
+.lc-bs-tx {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.lc-bs-nm {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A skill of a project's or of Liner's, read whole before it is switched on. */
+.lc-bs-found {
+  margin: 6px 4px 0;
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+}
+.lc-bs-form > .lc-bs-found + .lc-bs-ln {
+  margin: 0 4px 8px;
+}
+.lc-bs-words {
+  max-height: 420px;
+  padding: 10px 12px;
+  border-radius: var(--lc-r-row);
+  background: var(--l-wash);
+}
+.lc-bs-words pre {
+  margin: 0;
+  font-family: var(--l-mono, ui-monospace, "SF Mono", Menlo, monospace);
+  font-size: var(--lc-t-meta);
+  line-height: 18px;
+  color: var(--l-ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* A quiet line under a card, about what isn't in it. */
+.lc-bs-under {
+  margin: 0 4px 8px;
+}
+.lc-bs-find {
+  margin-bottom: 8px;
+}
+/* A key's name is its variable's, as Vault writes it. */
+.lc-bs-code {
+  font-family: var(--l-mono, ui-monospace, "SF Mono", Menlo, monospace);
+  font-size: var(--lc-t-meta);
+  line-height: 18px;
+}
+.lc-bs-ln {
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
+  color: var(--l-ink-3);
+}
+.lc-bs-row .lc-bs-ln {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+nav .lc-bs-ln {
+  white-space: nowrap;
+}
+.lc-bs-go {
+  flex: none;
+  color: var(--l-ink-3);
+}
+.lc-bs-ul {
+  padding: 2px;
+  border: 0;
+  border-radius: var(--lc-r-tick);
+  background: none;
+  font: inherit;
+  color: var(--l-ink-2);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.lc-bs-row > .lc-bs-ul {
+  font-size: var(--lc-t-meta);
+}
+@media (hover: hover) {
+  :is(button.lc-bs-row, .lc-bs-main, .lc-bs-chip):hover {
+    background-color: var(--l-wash);
+  }
+  :is(.lc-bs-act, .lc-bs-ul):hover {
+    color: var(--l-ink);
+  }
+}
+/* A quiet line on a soft ground: what a part is, or its last change. */
+.lc-bs-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  padding: 10px 12px;
+  border-radius: var(--lc-r-card);
+  background: var(--l-wash);
+  font-size: var(--lc-t-meta);
+  line-height: 18px;
+  color: var(--l-ink-2);
+}
+.lc-bs-note > svg {
+  flex: none;
+  color: var(--l-ink-3);
+}
+.lc-bs-note > span {
+  flex: 1;
+  min-width: 0;
+}
+.lc-bs-last {
+  padding: 8px 8px 8px 12px;
+}
+.lc-bs-in {
+  width: 100%;
+  box-sizing: border-box;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--lc-r-field);
+  background: var(--lc-field);
+  box-shadow: var(--lc-card-ring);
+  font: inherit;
+  color: var(--l-ink);
+}
+.lc-bs-area {
+  display: block;
+  height: auto;
+  padding: 8px 10px;
+  line-height: 19px;
+  resize: vertical;
+}
+/* Grows with its words where the browser can, so a job shows whole without a scroll inside a scroll. */
+.lc-bs-pad > .lc-bs-area {
+  field-sizing: content;
+  min-height: 60px;
+  max-height: 420px;
+}
+.lc-bs-area.lc-mono {
+  font-family: var(--l-mono, ui-monospace, "SF Mono", Menlo, monospace);
+  font-size: var(--lc-t-meta);
+  line-height: 18px;
+}
+.lc-bs-form {
+  display: flex;
+  flex-direction: column;
+}
+.lc-bs-l {
+  margin: 8px 4px 4px;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-bs-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 8px;
+}
+.lc-bs-err {
+  margin: 8px 4px 0;
+  font-size: var(--lc-t-meta);
+  line-height: 17px;
+  color: var(--l-danger-text, var(--l-danger));
+}
+.lc-bs-warn {
+  margin: 6px 0 0;
+  font-size: var(--lc-t-meta);
+  line-height: 17px;
+  color: var(--l-warn-text);
+}
+.lc-bs-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lc-bs-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 28px;
+  box-sizing: border-box;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--lc-r-pill);
+  background: none;
+  box-shadow: var(--lc-card-ring);
+  font: inherit;
+  font-size: var(--lc-t-meta);
+  line-height: 18px;
+  color: var(--l-ink-2);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.lc-bs-chip[aria-pressed="true"],
+.lc-bs-chip[aria-expanded="true"] {
+  background: var(--l-wash);
+  color: var(--l-ink);
+}
+.lc-bs-inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+.lc-bs-inline > .lc-bs-in {
+  flex: 1;
+  min-width: 0;
+}
+.lc-bs-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 6px;
+  padding: 16px 12px;
+  border-radius: var(--lc-r-card);
+  background: var(--l-wash);
+  color: var(--l-ink-2);
+  text-align: center;
+}
+.lc-bs-drop > svg {
+  color: var(--l-ink-3);
+}
+.lc-bs-drop > p {
+  margin: 0;
+}
+.lc-bs-drop .lc-bs-ul {
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-bs-drop[data-over] {
+  box-shadow: inset 0 0 0 1.5px var(--l-accent);
+}
+
+/* ---------- In the chat: a skill it offers, and quick asks ---------- */
+
+.lc-sko {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 560px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--lc-r-menu);
+}
+.lc-sko-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--lc-t-ui);
+}
+.lc-sko-h > svg {
+  flex: none;
+  color: var(--l-accent-text, var(--l-accent));
+}
+.lc-sko-h > h3 {
+  flex: none;
+  margin: 0;
+  font-size: inherit;
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-sko-n {
+  min-width: 0;
+  overflow: hidden;
+  padding-left: 6px;
+  color: var(--l-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-sko-w {
+  margin: -4px 0 0;
+  font-size: var(--lc-t-meta);
+  line-height: 17px;
+  color: var(--l-ink-3);
+  overflow-wrap: anywhere;
+}
+.lc-sko-t {
+  max-height: 420px;
+  padding: 10px 12px;
+  border-radius: var(--lc-r-row);
+  background: var(--l-wash);
+  font-size: var(--lc-t-meta);
+  line-height: 20px;
+  color: var(--l-ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lc-sko-t pre {
+  margin: 0;
+  font: inherit;
+  white-space: inherit;
+}
+.lc-sko-t > div > div {
+  display: flex;
+  gap: 8px;
+  margin: 0 -12px;
+  padding: 0 12px;
+}
+.lc-sko-t > div > [data-k="in"] {
+  background: color-mix(in oklab, var(--l-ok) 12%, transparent);
+  color: var(--l-ink);
+}
+.lc-sko-t > div > [data-k="out"] {
+  background: color-mix(in oklab, var(--l-danger) 10%, transparent);
+}
+.lc-sko-s {
+  flex: none;
+  width: 8px;
+  color: var(--l-ink-3);
+}
+.lc-sko-e {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lc-sko-a {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.lc-sko-done {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+/* The line of a card answered a moment ago comes in as the card folds away over it. */
+.lc-sko-done[data-came] {
+  animation: lc-fade 160ms ease 60ms backwards;
+}
+.lc-sko-done > svg {
+  flex: none;
+}
+.lc-qa {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px 0;
+}
+
+/* ---------- Share a copy ---------- */
+
+.lc-share-t {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.lc-share-b {
+  display: flex;
+  flex-direction: column;
+}
+.lc-share-h {
+  margin: 4px 0 6px;
+  font-size: var(--lc-t-meta);
+  font-weight: 400;
+  color: var(--l-ink-3);
+}
+.lc-share-f {
+  margin-top: 8px;
+}
+.lc-share-p {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 7px 6px;
+  border-radius: var(--lc-r-row);
+  cursor: pointer;
+}
+.lc-share-p[data-fixed] {
+  cursor: default;
+}
+.lc-share-p .lc-bs-nm,
+.lc-share-p .lc-bs-ln {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The one tick box of these pop-ups: ink, as a choice rather than an action. */
+.lc-tick {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 0;
+  accent-color: var(--l-ink-2);
+}
+.lc-share-b > .lc-bs-ln {
+  margin: 10px 0 0;
+}
+.lc-share-b > .lc-share-d {
+  margin: 6px 0 8px;
+}
+
+/* Words to read before a yes (Whole.tsx): they scroll when they are long, and say so. */
+.lc-whole {
+  position: relative;
+}
+.lc-whole-b {
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.lc-whole[data-more] > .lc-whole-b {
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 28px), rgba(0, 0, 0, 0.35));
+  mask-image: linear-gradient(#000 calc(100% - 28px), rgba(0, 0, 0, 0.35));
+}
+.lc-whole-n {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 2px 0;
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
+  color: var(--l-ink-3);
+}
+
+/* A Save in here is ink with paper words: the action red is for Send. */
+.lc-bs {
+  --lc-act: var(--l-ink);
+  --lc-act-ink: var(--lc-paper);
+}
+/* What needs a look, in the list of a bot's own files: amber words, as in the lists, and no coloured edge. */
+.lc-bs-ln[data-tone="warn"] {
+  color: var(--l-warn-text);
+}
+
+/* ---------- Telegram and Knowledge (Telegram.tsx, Knowledge.tsx), and the drop area in the pop-up that connects ---------- */
+
+.lc-tg .lc-bs-drop {
+  margin: 0;
+}
+/* A row of the settings page that picks (Telegram.tsx): its icon and its words stand under those of the rows beside it. */
+.lc-bs-card > [role="radiogroup"] > .lc-sf-way {
+  gap: 14px;
+}
+.lc-bs-card > [role="radiogroup"] + .lc-bs-row {
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+
+.lc-tg-rows .lc-bs-row {
+  min-height: 40px;
+  padding-left: 14px;
+}
+.lc-tg-rows .lc-ib {
+  margin-right: -6px;
+}
+.lc-tg-rows > .lc-unfold .lc-bs-row {
+  flex-wrap: wrap;
+  padding-block: 8px;
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+.lc-tg-rows > .lc-unfold + .lc-bs-row {
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+.lc-tg-again {
+  margin: 0 0 8px;
+}
+.lc-tg-end {
+  margin-top: 16px;
+}
+.lc-kn-a {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.lc-bs-card.lc-kn-try {
+  padding: 8px;
+}
+.lc-kn-ask {
+  position: relative;
+  display: flex;
+  margin: 0;
+}
+.lc-kn-ask > .lc-bs-in {
+  height: 36px;
+  padding-right: 38px;
+}
+.lc-kn-ask > .lc-ib {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+.lc-kn-ans {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 6px 4px;
+}
+.lc-kn-ans:empty {
+  display: none;
+}
+.lc-kn-ans > p {
+  margin: 0;
+  color: var(--l-ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lc-kn-ans > p[data-none] {
+  color: var(--l-ink-2);
+}
+.lc-kn-ans > .lc-bs-ln {
+  overflow-wrap: anywhere;
+}

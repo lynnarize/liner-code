@@ -91,12 +91,12 @@ export function SideChat({ thread, visible }: { thread: Thread; visible: boolean
       <PaneHead
         shows={
           side ? (
-            <Pop label={`${who.name} ${knows.toLowerCase()}. Catch up or start again`} menu width={260} triggerClass={PANE_PICK} trigger={<>{knows}<I.chevD size={12} /></>}>
+            <Pop label={`${who.name} ${knows.toLowerCase()}. Catch up or start again`} menu triggerClass={PANE_PICK} trigger={<>{knows}<I.chevD size={12} /></>}>
               {(close) => (
                 <>
                   {/* Both start it again from where the session is now: behind it, that is catching up. */}
-                  {behind > 0 ? <Row title="Catch up" icon={<I.refresh size={14} />} end={`To turn ${thread.turns}`} disabled={running} onPick={() => (close(), void again())} /> : <Row title="Start again" icon={<I.undo size={14} />} disabled={running} onPick={() => (close(), void again())} />}
-                  <MenuFoot>{running ? `Once ${who.name} has answered` : behind > 0 ? `Starts it again from turn ${thread.turns}, where the session is now` : "Starts it again from where the session is now"}</MenuFoot>
+                  {behind > 0 ? <Row title="Catch up" note={`Starts it again from turn ${thread.turns}, where the session is now`} icon={<I.refresh size={16} />} end={`To turn ${thread.turns}`} disabled={running} onPick={() => (close(), void again())} /> : <Row title="Start again" note="From where the session is now" icon={<I.undo size={16} />} disabled={running} onPick={() => (close(), void again())} />}
+                  {running && <MenuFoot>{`Once ${who.name} has answered`}</MenuFoot>}
                 </>
               )}
             </Pop>

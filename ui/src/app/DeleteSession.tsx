@@ -12,8 +12,8 @@ import { deleteAsk } from "./settings/asks";
 import { ConfirmDialog } from "./system";
 
 /**
-  The ask itself. `onGone` runs once the session is deleted or archived (the command menu steps off it). Either answer
-  closes it at once; Escape, the scrim, the × and Keep it fade it out.
+  The ask itself. `onGone` runs once the session is deleted or archived (the command menu steps off it). Either answer is
+  sent as it is pressed, and the dialog fades out as it does for Escape, the scrim, the × and Keep it.
 */
 export function DeleteSession({ thread, onClose, onGone }: { thread: Thread; onClose: () => void; onGone?: () => void }) {
   const said = deleteAsk(thread);
@@ -27,20 +27,20 @@ export function DeleteSession({ thread, onClose, onGone }: { thread: Thread; onC
           ? undefined
           : {
               label: "Archive instead",
-              onClick: () => {
-                onClose();
+              onClick: (done) => {
                 void rpc("thread.update", { id: thread.id, archived: true })
                   .then(() => onGone?.())
                   .catch(fail);
+                done();
               },
             }
       }
       onClose={onClose}
-      onConfirm={() => {
-        onClose();
+      onConfirm={(done) => {
         void rpc("thread.remove", { id: thread.id })
-          .then((r) => (onGone?.(), toast(`Deleted ${thread.title || "the session"}`, r?.kept ? { description: `Its worktree is kept: ${r.kept}` } : undefined)))
+          .then((r) => (onGone?.(), toast(thread.title ? `Deleted ${thread.title}` : "Deleted the session", r?.kept ? { description: `Its worktree is kept: ${r.kept}` } : undefined)))
           .catch(fail);
+        done();
       }}
     />
   );

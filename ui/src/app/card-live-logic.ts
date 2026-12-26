@@ -1,11 +1,11 @@
 /*
-  What a live session's card and its Wall tile read from the session's timeline, with no React and no alias imports, so
+  What a live session's card reads from the session's timeline, with no React and no alias imports, so
   plain Node can test it (engine/test/card-live.test.ts): which item it waits on, whether one press may answer it where
-  it shows (the one gate the Wall and the sidebar's cards share), the buttons that answer it, and its plan counted as
+  it shows (the one gate every card shares), the buttons that answer it, and its plan counted as
   steps. The hooks that load the timeline and send the answers are in card-live.ts.
 */
 import type { Item, McpAsk, RpcParams, Thread } from "../../../contracts/src/index.ts";
-import { isCommandAsk, NO_WORD, yesWord } from "./ask-words.ts";
+import { NO_WORD, PLAN_NO_WORD, YES_WORD } from "./ask-words.ts";
 
 type Ask = Extract<Item, { kind: "approval" }>;
 type Asked = Extract<Item, { kind: "question" }>;
@@ -22,7 +22,7 @@ export const isAskItem = (it: Item) => it.kind === "approval" || it.kind === "qu
 /*
   The last turn, as model.ts turnsOf groups the timeline (a turn that carries on the one before it, its mark's `part`, joins
   it), without grouping all of it: it finds where the last group starts, the newest turn whose first mark isn't a part, and
-  keeps what's from there on, turn by turn. The Wall's tile and the sidebar's card both read their asks from it, so an older
+  keeps what's from there on, turn by turn. The sidebar's card reads its asks from it, so an older
   turn's question left asking is never offered over what the session waits on now.
 */
 export function lastTurnOf(items: Item[]): Item[] {
@@ -39,7 +39,7 @@ export function lastTurnOf(items: Item[]): Item[] {
   return turns.filter((n) => n >= start).reverse().flatMap((n) => kept.filter((x) => x.turn === n));
 }
 
-/** The newest approval, question and plan still asking, in the items given (the Wall gives its last turn's). */
+/** The newest approval, question and plan still asking, in the items given (a card gives its last turn's). */
 export function asksOf(items: Item[]): Asks {
   return {
     ask: items.findLast((x): x is Ask => x.kind === "approval" && x.state === "asking"),
@@ -57,7 +57,7 @@ export function waitingOn(t: Thread, asks: Asks): Asks {
 }
 
 /** A step that's high risk is read whole in the session (its command, what can't be undone), and so is an add-on's install card: neither is answered from a card. */
-export const answersHere = (ask: Ask) => ask.risk !== "high" && !ask.addon;
+export const answersHere = (ask: Ask) => ask.risk !== "high" && !ask.addon && !ask.secret && !ask.login;
 
 /** Only a question asked alone is answered in one press; several open the session, as a high-risk step does. */
 export const aloneQuestion = (asked: Asked | undefined): Question | undefined => (asked?.questions.length === 1 ? asked.questions[0] : undefined);
@@ -70,7 +70,7 @@ export type CardCall = { method: "approval.answer"; params: RpcParams<"approval.
 /** A card's ask before its buttons are wired to the engine: the same shape as card-live.ts CardAsk, with each press as its call. */
 export type CardAskPlan = { itemId: string; kind: "approval" | "question" | "plan"; choices: { label: string; primary?: boolean; call: CardCall }[] } | null;
 
-/** A plan's yes, in the words of the plan docked on the message box (Timeline.tsx Proposal), where its Not this is NO_WORD too. */
+/** A plan's yes, in the words of the plan docked on the message box (Timeline.tsx Proposal), where its Not this is PLAN_NO_WORD too. */
 export const PLAN_YES = "Approve and start";
 
 /*
@@ -81,8 +81,8 @@ export const PLAN_YES = "Approve and start";
 export const planCall = (threadId: string, itemId: string, approve: boolean): CardCall => ({ method: "proposal.answer", params: { threadId, itemId, approve } });
 
 /*
-  The ask a card may answer in place, by the Wall's own gate, or null when it opens the session instead: an approval
-  that isn't high risk or an add-on's gives the chat's own pair (ask-words.ts: Run it or Allow, and Not this); a question asked alone gives its options, when it has one to
+  The ask a card may answer in place, by the cards' one gate, or null when it opens the session instead: an approval
+  that isn't high risk or an add-on's gives the chat's own pair (ask-words.ts: Allow and Don't allow); a question asked alone gives its options, when it has one to
   three; a plan the docked plan's own pair, Approve and start and Not this (the owner, 2026-12-05), its steps edited in the
   session. An add-on's own ask (Liner MCP's card, `appAsk`) and a session that doesn't wait give null.
 */
@@ -92,9 +92,9 @@ export function cardAskOf(t: Thread, items: Item[], appAsk?: McpAsk): CardAskPla
   if (ask) {
     if (!answersHere(ask)) return null;
     const call = (allow: boolean): CardCall => ({ method: "approval.answer", params: { threadId: t.id, itemId: ask.id, allow } });
-    return { itemId: ask.id, kind: "approval", choices: [{ label: yesWord(isCommandAsk(ask)), primary: true, call: call(true) }, { label: NO_WORD, call: call(false) }] };
+    return { itemId: ask.id, kind: "approval", choices: [{ label: YES_WORD, primary: true, call: call(true) }, { label: NO_WORD, call: call(false) }] };
   }
-  if (plan) return { itemId: plan.id, kind: "plan", choices: [{ label: PLAN_YES, primary: true, call: planCall(t.id, plan.id, true) }, { label: NO_WORD, call: planCall(t.id, plan.id, false) }] };
+  if (plan) return { itemId: plan.id, kind: "plan", choices: [{ label: PLAN_YES, primary: true, call: planCall(t.id, plan.id, true) }, { label: PLAN_NO_WORD, call: planCall(t.id, plan.id, false) }] };
   const q = aloneQuestion(question);
   if (!question || !q || !q.options.length || q.options.length > CARD_CHOICES) return null;
   return {

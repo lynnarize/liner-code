@@ -1,0 +1,17 @@
+/* A bot's own window (BotWindow.tsx): the page's sheet alone on the ground, the same gap round it on every side. */
+.lc-app.lc-solo {
+  --lc-left: 0px;
+  grid-template-columns: minmax(0, 1fr);
+  padding-left: var(--lc-gap);
+}
+/* The window's lights stand at the start of the chat's top row, so the row keeps their room and a long name gives way. */
+.lc-solo .lc-bc-top > .lc-bc-side:first-child {
+  min-width: max(0px, calc(var(--lc-lights-x, 0px) - 8px));
+}
+.lc-solo-wait {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+}

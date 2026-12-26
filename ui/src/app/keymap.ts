@@ -29,27 +29,31 @@ const SURFACE_KEYS: [string, string, string][] = [
 ].filter(([id]) => ROUTINES_ON || id !== "routines") as [string, string, string][];
 
 /** What a surface key does where it no longer shows or hides a surface. */
-const SURFACE_SAID: Record<string, string> = { session: "Show or hide session details", agents: "Open the agents", linked: "Pull request, with the project's pull requests to pick from" };
+const SURFACE_SAID: Record<string, string> = { session: "Fold or open the session's list", agents: "Open the agents", linked: "Pull request, with the project's pull requests to pick from" };
 
 export const COMMANDS: Command[] = [
-  { id: "new", label: "New chat (in Liner Design, a new design)", group: "Anywhere", keys: ["mod+n"] },
+  { id: "new", label: "New (in Liner Design, a new design)", group: "Anywhere", keys: ["mod+n"] },
   { id: "commands", label: "Command menu: sessions, projects, everything", group: "Anywhere", keys: ["mod+k"] },
   { id: "settings", label: "Settings", group: "Anywhere", keys: ["mod+,"] },
   { id: "sidebar", label: "Show or hide the sidebar", group: "Anywhere", keys: ["mod+\\"] },
   { id: "usage", label: "Usage and cost", group: "Anywhere", keys: ["mod+shift+u"] },
-  { id: "wall", label: "The Wall: every session at once, and back", group: "Anywhere", keys: ["mod+shift+o"] },
+  { id: "library", label: "Library: what your agents made, and back", group: "Anywhere", keys: ["mod+shift+o"] },
   { id: "open-project", label: "Add a project", group: "Anywhere", keys: ["mod+o"] },
   { id: "next-needs", label: "Next session that needs you", group: "Anywhere", keys: ["mod+alt+down"] },
+  // ⌥⌘P: ⌘⇧P is the session's Pull request, which works in a bot's chat's place too.
+  { id: "pause-bots", label: "Pause all bots, or resume them", group: "Anywhere", keys: ["mod+alt+p"] },
   // ⌥⌘E: ⌥⌘D is macOS's own (Dock hiding), ⌘⇧D is Changes; E is the Design surface's letter too.
   { id: "face", label: "Switch between Liner Code, Design and Security", group: "Anywhere", keys: ["mod+alt+e"] },
   // The window's areas: the sidebar, the thread, the composer, the panel.
   { id: "focus.next", label: "Move to the next area: sidebar, thread, composer, panel", group: "Anywhere", keys: ["f6"] },
   { id: "focus.prev", label: "Move to the area before", group: "Anywhere", keys: ["shift+f6"] },
   { id: "find", label: "Find in the session, in Changes, or in a file", group: "In a session", keys: ["mod+f"], when: "session || review" },
+  // ⌘D, as terminals split; Liner Design has the same keys for Duplicate on its canvas, where no session splits.
+  { id: "split", label: "Split right: a second session beside this one", group: "In a session", keys: ["mod+d"], when: "session" },
   // ⌥⌘\: the sidebar's ⌘\ with ⌥, for the panel on the other side (board 4 topic 3); nothing else used it.
   { id: "panel", label: "Show or hide the panel", group: "In a session", keys: ["mod+alt+\\"], when: "session" },
   // Linked pull requests went into Pull request's picker (2026-11-25): its key keeps its id, so a binding of yours still works, and opens that.
-  // Session and Agents open popups now (SPEC rules 1 and 5), not surfaces: their keys say so. Agents opens the panel's surface when its chip isn't in the header.
+  // Session folds and opens the list at the page's right (OnSession.tsx), and Agents opens the agents: neither shows or hides a surface, and their keys say so.
   ...SURFACE_KEYS.map(([id, label, k]) => ({ id: `surface.${id}`, label: SURFACE_SAID[id] ?? `Show or hide ${label}`, group: "In a session", keys: [`mod+shift+${k}`], when: "session" })),
   { id: "stash", label: "Put the draft aside, or bring it back", group: "Writing a message", keys: ["mod+s"], when: "composer" },
   // ⌃ on a Mac too: ⌘⇧, and ⌘⇧. are taken in many apps, and nothing here held these. The picker needn't be open.
@@ -70,28 +74,26 @@ export const FIXED: { group: string; label: string; keys: string[] }[] = [
   { group: "Writing a message", label: "A new line", keys: [mac ? "⇧" : "Shift", "Enter"] },
   { group: "Writing a message", label: "Your last messages", keys: ["↑", "↓"] },
   { group: "Writing a message", label: "Point at a file, a command, a skill", keys: ["@", "/", "$"] },
-  { group: "When an agent asks", label: "Run it, while the box is empty and you haven't typed for a moment", keys: ["Enter"] },
-  { group: "When an agent asks", label: "Run it, and don't ask again for the first thing it offers", keys: [MOD, "Enter"] },
-  { group: "When an agent asks", label: "Not this: say what to do instead, or send it back", keys: ["Esc"] },
+  { group: "When an agent asks", label: "Allow it, while the box is empty and you haven't typed for a moment", keys: ["Enter"] },
+  { group: "When an agent asks", label: "Allow it, and the first thing it offers for the rest of the session", keys: [MOD, "Enter"] },
+  { group: "When an agent asks", label: "Don't allow it: say what to do instead, or send it back", keys: ["Esc"] },
+  { group: "When an agent asks", label: "Its answers by their letters, A first, while the keyboard is on the card", keys: ["A"] },
+  { group: "In a session", label: "Rename it", keys: ["F2"] },
   { group: "In the sessions list", label: "Move between sessions", keys: ["↑", "↓"] },
   { group: "In the sessions list", label: "Pin, snooze, settle", keys: ["P", "S", "D"] },
   { group: "In the sessions list", label: "Rename", keys: ["F2"] },
   { group: "In Settings", label: "Back to sessions", keys: ["Esc"] },
   // The Mac app's File › Close Design, only while a design shows (desktop main.ts); Close Window is ⇧⌘W there.
   { group: "In Liner Design", label: "Close the design that shows: it stays in the sidebar", keys: [MOD, "W"] },
-  { group: "On the Wall", label: "Open the session on that tile", keys: ["1–9"] },
-  { group: "On the Wall", label: "Pick a tile", keys: ["←", "↑", "→", "↓"] },
-  { group: "On the Wall", label: "Open the picked tile", keys: ["Enter"] },
-  { group: "On the Wall", label: "Write to the picked tile: start typing", keys: ["A–Z"] },
-  { group: "On the Wall", label: "Back to where you were, and from a session opened on it, back to the Wall", keys: ["Esc"] },
+  { group: "In the Library", label: "Back to the list from a thing you opened", keys: ["Esc"] },
 ];
 
 let mine: KeyBinding[] = [];
 const listeners = new Set<() => void>();
 
-/** Your bindings, from the engine's settings. */
+/** Your bindings, from the engine's settings. A key you gave the old board of sessions (2026-12-15) goes to the Library, which has its key now. */
 export function setBindings(list: KeyBinding[] | undefined) {
-  mine = Array.isArray(list) ? list : [];
+  mine = Array.isArray(list) ? list.map((b) => (b && typeof b.command === "string" && /^-?wall$/.test(b.command) ? { ...b, command: b.command.replace("wall", "library") } : b)) : [];
   for (const f of listeners) f();
 }
 export const onBindings = (f: () => void) => (listeners.add(f), () => void listeners.delete(f));
@@ -249,5 +251,5 @@ export function readBindings(text: string): { list?: KeyBinding[]; error?: strin
 }
 
 /** Commands whose keys the Mac app's menu also holds, with their keys now (empty: none). */
-export const MENU_COMMANDS = ["new", "commands", "settings", "sidebar", "usage", "wall", "open-project", "next-needs", "focus.next", "focus.prev"];
+export const MENU_COMMANDS = ["new", "commands", "settings", "sidebar", "usage", "library", "open-project", "next-needs", "focus.next", "focus.prev"];
 export const menuKeys = () => Object.fromEntries(MENU_COMMANDS.map((id) => [id, bindingsOf(id)[0]?.key ?? ""]));

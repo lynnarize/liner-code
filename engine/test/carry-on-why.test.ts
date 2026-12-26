@@ -5,6 +5,7 @@
   to act on it; a turn's expected length comes from the session's last finished turns, else 30 days of yours, else nothing.
   Run with `npm test -w engine`.
 */
+import { testHome } from "./claude-sdk-stand-in.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
@@ -225,7 +226,7 @@ async function claudeTurn(say: (uuid: string) => unknown[]) {
   }) as unknown as typeof sdk.query;
   const told = { errors: [] as { message: string; why?: string }[], limits: [] as string[], notices: [] as string[], text: "" };
   const sink = { text: (d: string) => void (told.text += d), reasoning: () => {}, tool: () => {}, plan: () => {}, approve: async () => ({ allow: true }), ask: async () => null, propose: async () => ({ approve: true }), usage: () => {}, session: () => {}, notice: (t: string) => void told.notices.push(t), error: (message: string, o?: { why?: string }) => void told.errors.push({ message, why: o?.why }), limited: (m: string) => void told.limits.push(m), heard: () => {} } as unknown as TurnSink;
-  const opts: OpenOptions = { cwd: "/tmp", model: "claude-opus-5-5", effort: "medium", access: "edits", soul: "", guard: true, env: { PATH: "" } } as OpenOptions;
+  const opts: OpenOptions = { home: testHome, cwd: "/tmp", model: "claude-opus-5-5", effort: "medium", access: "edits", soul: "", guard: true, env: { PATH: "" } } as OpenOptions;
   try {
     const s = claudeTool.open(opts);
     const turn = s.turn("hello", sink, new AbortController().signal);

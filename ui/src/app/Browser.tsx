@@ -16,20 +16,25 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { LaunchAsk, LaunchServer, LocalServer, Thread } from "@contracts";
 import { ApprovalCard } from "@liner/pro/approval-card/approval-card";
+import { useFreshPress } from "./fresh-press";
 import { toast } from "@liner/components/toast/toast";
 import { bridge, isNative } from "./bridge";
-import { onAgentBrowser, useHiddenBrowsers } from "./agentBrowser";
+import { onAgentBrowser, Refused, useHiddenBrowsers } from "./agentBrowser";
 import { DESKTOP, frameBox, panelBox, scaleWord, widthUnseen } from "./browserFrame";
 import { rpc, useEngine } from "./engine";
+import { serverName } from "./bots/server-words";
+import { noPagesWords, PLACE } from "./place";
 import { I, StateMark } from "./icons";
 import { launchNote, useLaunch } from "./launch";
 import { SurfaceNote } from "./Surfaces";
-import { EnvLine, MenuFoot, PanelHead, Pop, Row, Sep, SubMenu } from "./ui";
-import { PANE_TOOL, PaneButton, PaneField, PaneHead, PaneTool } from "./Pane";
+import { EnvLine, MenuFoot, PanelHead, Pop, Row, Sep, SubMenu, usePresence } from "./ui";
+import { Over, PANE_TOOL, PaneButton, PaneDrawer, PaneField, PaneHead, PaneNote, PaneTool } from "./Pane";
+import { EXIT_SLACK, MOTION } from "./motion.ts";
 import { elsewhere, runningNote, serverValue, sessionPorts } from "./browser-list.ts";
 import { canBack, canForward, landed, landing, NO_TRAIL } from "./browser-trail.ts";
 import { ChoiceChip, SendBox } from "./Composer";
 import * as os from "./os";
+import { locale, tr } from "./lang.ts";
 
 /** A console line; `n` names it for good, so the list keys stay put as old lines drop off its top. */
 type Log = { level: string; text: string; at: number; n: number };
@@ -104,7 +109,21 @@ export function HiddenBrowsers() {
   );
 }
 
-export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; agentName: string; hidden?: boolean }) {
+/** In a server's page (place.ts), where a localhost page would be this Mac's: a plain line, and no frame. */
+function NoPages() {
+  const server = useEngine((s) => serverName(s)) ?? "this server";
+  return (
+    <PaneNote icon={<I.globe size={20} />} title={noPagesWords(server)}>
+      Agents there read their pages as text and go on.
+    </PaneNote>
+  );
+}
+
+export function BrowserSurface(p: { thread: Thread; agentName: string; hidden?: boolean }) {
+  return PLACE ? <NoPages /> : <LocalBrowser {...p} />;
+}
+
+function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName: string; hidden?: boolean }) {
   // v2: before it, the first open could remember any dev server on the Mac, even another app's.
   const key = `lc:browse:v2:${thread.projectId}`;
   const [ports, setPorts] = useState<LocalServer[] | null>(null);
@@ -122,6 +141,15 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
   const [address, setAddress] = useState("");
   // The panel's own width first: a page in a 500px panel reads as a page (board 4 topic 5); Desktop is one pick away.
   const [width, setWidth] = useState<Width>("panel");
+  // The page's box glides to a width you pick, and only then. While its edge is dragged, or the window's, it keeps to the
+  // panel frame for frame: eased towards each new width it trailed the drag, and the page inside was laid out too narrow or too wide.
+  const [easing, setEasing] = useState(0);
+  const pickWidth = (w: Width) => (setWidth(w), setEasing((n) => n + 1));
+  useEffect(() => {
+    if (!easing) return;
+    const t = window.setTimeout(() => setEasing(0), MOTION.fold + EXIT_SLACK);
+    return () => window.clearTimeout(t);
+  }, [easing]);
   const [offline, setOffline] = useState(false);
   const [picking, setPicking] = useState(false);
   // Where this server's page has been, so Back and Forward show only with somewhere to go (browser-trail.ts).
@@ -164,6 +192,8 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
   // The agent at the wheel: the page's answers it waits on, and the loads it waits for.
   const answers = useRef(new Map<string, (r: { ok: boolean; value?: unknown; error?: string }) => void>());
   const loads = useRef(new Set<() => void>());
+  /** The page whose sign-in form this Browser told the engine of last (its probe's name for it): the only one a login is typed into. */
+  const formSeen = useRef("");
   const where = target ? (target.port ?? `files:${thread.id}`) : null;
   const proxy = served && served.at === where ? served.url : null;
   const now = useRef({ target, logs, proxy, hidden });
@@ -318,15 +348,16 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
 
   // What an agent asks of the page, through the probe.
   useEffect(() => {
-    const page = (op: string, extra: Record<string, unknown> = {}) =>
+    // `to`: only a page of this origin hears it, for a login (below); anything else is asked of whatever the frame shows.
+    const page = (op: string, extra: Record<string, unknown> = {}, to = "*") =>
       new Promise<unknown>((resolve, reject) => {
         const reqId = Math.random().toString(36).slice(2);
         const timer = setTimeout(() => {
           answers.current.delete(reqId);
-          reject(new Error("The page didn't answer. Is its dev server running?"));
+          reject(new Refused("The page didn't answer. Is its dev server running?", "The page didn't answer. Is its dev server running?"));
         }, 8000);
         answers.current.set(reqId, (r) => (clearTimeout(timer), r.ok ? resolve(r.value) : reject(new Error(r.error))));
-        frame.current?.contentWindow?.postMessage({ __linerCmd: "agent", op, reqId, ...extra }, "*");
+        frame.current?.contentWindow?.postMessage({ ...extra, __linerCmd: "agent", op, reqId }, to);
       });
     const loaded = (ms: number) => new Promise<void>((resolve) => {
       const done = () => (clearTimeout(t), resolve());
@@ -346,7 +377,7 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
       if (!args.yours) setDriving(Date.now());
       if (op === "open") {
         const a = parseAddress(String(args.url ?? ""));
-        if (!a || "external" in a) throw new Error(`Only pages on ${os.here}: localhost:<port>/<path>, a port, or an HTML file in this session's folder.`);
+        if (!a || "external" in a) throw new Refused(`Only pages on this ${os.machine}: localhost:<port>/<path>, a port, or an HTML file in this session's folder.`, `Only pages on ${os.here}: localhost:<port>/<path>, a port, or an HTML file in this session's folder.`);
         // Asked afresh: the engine may have restarted since, with a new proxy for the port.
         const { url, path } = "file" in a ? await rpc("browser.files", { threadId: thread.id, path: a.file }) : { ...(await rpc("browser.proxy", { port: a.port })), path: a.path };
         const wait = loaded(15000);
@@ -360,6 +391,24 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
         return read();
       }
       if (op === "read") return read();
+      if (op === "shown") return page("shown", { tags: args.tags });
+      // A login of the person's (engine/src/vault-login.ts): which form the page has, then, after their yes, filling it. Asked only of a
+      // page of the server shown here, by its exact address, so one that went elsewhere hears nothing. The window never has the password:
+      // it passes a ticket the page fetches it with.
+      if (op === "form" || op === "fill") {
+        const { target: at, proxy: base } = now.current;
+        if (!at || !base) throw new Error("No page is open in the Browser. Open the sign-in page first.");
+        if (at.port === null) return { doc: "", path: at.path, part: null };
+        if (op === "form") {
+          const seen = (await page("form", { port: at.port }, new URL(base).origin)) as { doc: string };
+          formSeen.current = seen.doc;
+          return { ...seen, port: at.port };
+        }
+        // Another window of Liner Code has the page that was asked about: it answers (agent-tools.ts reply waits for it).
+        if (args.doc !== formSeen.current) throw new Error("That page isn't open in Liner Code here.");
+        if (args.port !== at.port) throw new Error("The Browser went to another server since the person said yes, so nothing was typed. Open the sign-in page again and ask once more.");
+        return page("fill", { doc: args.doc, path: args.path, ticket: args.ticket, port: at.port }, new URL(base).origin);
+      }
       if (op === "click" || op === "type" || op === "press") {
         // The agent's pointer glides to where it acts and pulses on a click.
         // A point on the page is known before the click; for a
@@ -390,9 +439,18 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
         // The page's own size, not what it's drawn at: zoomed out (Desktop in a narrow panel, a phone that doesn't fit),
         // the picture is still the page's pixels, so a point on it is the point browser_click takes.
         const own = { width: frame.current!.clientWidth || Math.round(f.width), height: frame.current!.clientHeight || Math.round(f.height) };
-        if (away) return bridge.shotUrl(base && at ? `${base}${at.path}` : frame.current!.src, own.width, own.height);
+        // Once a login was ever filled the engine asks for a look at all the page shows right before the picture and right after it (`look`),
+        // by this window in this one answer: each names the page it looked at, and the engine gives the picture only when they agree.
+        const look = args.look ? () => page("shown") : undefined;
+        const before = await look?.();
+        const port = at?.port ?? undefined;
+        if (away) {
+          const drawn = await bridge.shotUrl(base && at ? `${base}${at.path}` : frame.current!.src, own.width, own.height, Boolean(look));
+          return { png: drawn.png, port, ...(look ? { looks: [[before, await look()], ...(drawn.looks ? [drawn.looks] : [[{ cut: true }, { cut: true }]])] } : {}) };
+        }
         const drawnSmaller = Math.abs(f.width - own.width) > 1 || Math.abs(f.height - own.height) > 1;
-        return bridge.snapshot({ x: f.left, y: f.top, width: f.width, height: f.height }, drawnSmaller ? own : undefined);
+        const png = await bridge.snapshot({ x: f.left, y: f.top, width: f.width, height: f.height }, drawnSmaller ? own : undefined);
+        return { png, port, ...(look ? { looks: [[before, await look()]] } : {}) };
       }
       throw new Error(`The Browser can't ${op}.`);
     });
@@ -579,7 +637,7 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
     const below = f.top - s.top + (picked.rect.y + picked.rect.h) * scale + 8;
     const top = below + 150 > s.height ? Math.max(8, f.top - s.top + picked.rect.y * scale - 158) : below;
     setCard({ left, top });
-  }, [picked, scale, width, room]);
+  }, [picked, scale, width, room, easing]);
   // The agent's pointer, from page pixels to the stage's, past its scroll.
   const pointerAt = useMemo(() => {
     const st = stage.current;
@@ -588,6 +646,11 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
     const s = st.getBoundingClientRect();
     return { left: f.left - s.left + st.scrollLeft + pointer.x * scale, top: f.top - s.top + st.scrollTop + pointer.y * scale };
   }, [pointer, scale]);
+  // Let go of, it fades where it last stood.
+  const pointerLife = usePresence(pointerAt !== null, MOTION.menuOut);
+  const lastPointer = useRef(pointerAt);
+  if (pointerAt) lastPointer.current = pointerAt;
+  const drawnPointer = lastPointer.current;
 
   // What runs the page shown: the dot in the field, and the server ··· can stop.
   const up = target?.port != null && (shownServer ? shownServer.status === "running" : Boolean(own));
@@ -624,8 +687,7 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
             label="Address and servers"
             open={listOpen}
             onOpenChange={setListOpen}
-            width="within"
-            // The list is the field's width: kept within the field's holder, which is the field's own box with no padding.
+            // Hung from the field's own left edge, past the globe before the address.
             within={() => field.current?.parentElement ?? null}
             className="lc-br-addrpop"
             triggerClass="lc-br-addrb"
@@ -641,7 +703,7 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
                 pages={pages}
                 own={sessionPorts(ports, servers)}
                 others={elsewhere(ports)}
-                error={launch?.error}
+                error={tr(launch?.error)}
                 // Run closes the list: a run that needs a yes shows its card under where the list was.
                 onRun={(n, again) => (close(), void runServer(n, again))}
                 onStop={(n) => void stopServer(n)}
@@ -652,7 +714,7 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
             )}
           </Pop>
           {/* The message box's rule: a choice under the ··· that differs from its default shows as a chip you can cross off. Offline shows nowhere in the page, and a phone or tablet drawn smaller to fit looks like Desktop (browserFrame.ts widthUnseen); zoom and the theme show in the page. */}
-          {target && w !== null && widthUnseen(w, room) && <ChoiceChip className="lc-br-chip" icon={width === "phone" ? <I.device size={14} /> : <I.tablet size={14} />} label={width === "phone" ? "Phone" : "Tablet"} clear={{ label: "Back to the panel's width", onClear: () => setWidth("panel") }} />}
+          {target && w !== null && widthUnseen(w, room) && <ChoiceChip className="lc-br-chip" icon={width === "phone" ? <I.device size={14} /> : <I.tablet size={14} />} label={width === "phone" ? "Phone" : "Tablet"} clear={{ label: "Back to the panel's width", onClear: () => pickWidth("panel") }} />}
           {offline && <ChoiceChip className="lc-br-chip" icon={<I.offline size={14} />} label="Offline" clear={{ label: "Go back online", onClear: () => setOff(false) }} />}
         </PaneField>
       }
@@ -671,32 +733,26 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
             }}
           />
           {/* The rest under one ···, in the menu shape: open it in your browser, the page's width, theme and zoom as "Label  Value ›", offline, and stop its server. */}
-          <Pop label="More for the page" menu align="end" width={260} triggerClass={PANE_TOOL} disabled={!target} trigger={<I.more size={16} />}>
+          <Pop label="More for the page" menu align="end" triggerClass={PANE_TOOL} disabled={!target} trigger={<I.more size={16} />}>
             {(close) => (
               <>
                 <Row title="Open in your browser" icon={<I.external size={14} />} disabled={!target || (target.port === null && !proxy)} onPick={() => (close(), target && bridge.openExternal(target.port === null ? `${proxy}${target.path}` : `http://localhost:${target.port}${target.path}`))} />
                 <Sep />
                 {/* Each width with its size; one drawn smaller than its pixels says by how much, here and in Zoom, so no number in the menu is wrong. */}
-                <SubMenu title="Width" icon={<I.device size={14} />} value={fit < 1 ? `${WIDTH_WORD[width]} · ${scaleWord(scale)}` : WIDTH_WORD[width]} label="Page width" width={220}>
-                  {() => (["panel", "desktop", "tablet", "phone"] as const).map((v) => <Row key={v} title={WIDTH_WORD[v]} end={v === "panel" ? (room ? `${room}px` : undefined) : `${WIDTH[v] ?? DESKTOP}px`} on={width === v} onPick={() => (close(), setWidth(v))} />)}
+                <SubMenu title="Width" icon={<I.device size={14} />} value={fit < 1 ? `${WIDTH_WORD[width]} · ${scaleWord(scale)}` : WIDTH_WORD[width]} label="Page width">
+                  {() => (["panel", "desktop", "tablet", "phone"] as const).map((v) => <Row key={v} title={WIDTH_WORD[v]} end={v === "panel" ? (room ? String(room) : undefined) : String(WIDTH[v] ?? DESKTOP)} on={width === v} onPick={() => (close(), pickWidth(v))} />)}
                 </SubMenu>
-                <SubMenu title="Theme" icon={<I.contrast size={14} />} value={SCHEME_WORD[scheme]} label="Page theme" width={220}>
-                  {() => (
-                    <>
-                      {(["system", "light", "dark"] as const).map((v) => <Row key={v} title={SCHEME_WORD[v]} on={scheme === v} onPick={() => (close(), setScheme(v))} />)}
-                      <Sep />
-                      <MenuFoot>The page's prefers-color-scheme follows this</MenuFoot>
-                    </>
-                  )}
+                <SubMenu title="Theme" icon={<I.contrast size={14} />} value={SCHEME_WORD[scheme]} label="Page theme">
+                  {() => (["system", "light", "dark"] as const).map((v) => <Row key={v} title={SCHEME_WORD[v]} note="The page's prefers-color-scheme follows this" on={scheme === v} onPick={() => (close(), setScheme(v))} />)}
                 </SubMenu>
-                <SubMenu title="Zoom" icon={<I.search size={14} />} value={scaleWord(scale)} label="Page zoom" width={180}>
+                <SubMenu title="Zoom" icon={<I.search size={14} />} value={scaleWord(scale)} label="Page zoom">
                   {() => ZOOMS.map((z) => <Row key={z} title={`${Math.round(z * 100)}%`} on={zoom === z} onPick={() => (close(), setZoom(z))} />)}
                 </SubMenu>
-                <Row title="Offline" icon={<I.offline size={14} />} on={offline} onPick={() => (close(), setOff(!offline))} />
+                <Row title="Offline" icon={<I.offline size={16} />} sw={offline} onPick={() => setOff(!offline)} />
                 {stoppable && (
                   <>
                     <Sep />
-                    <Row title={shownServer && shownServer.status !== "stopped" ? `Stop ${shownServer.name}` : `Stop localhost:${own!.port}`} note={shownServer ? undefined : own?.process} icon={<I.stop size={14} />} red onPick={() => (close(), void stopIt())} />
+                    <Row title={shownServer && shownServer.status !== "stopped" ? `Stop ${shownServer.name}` : `Stop localhost:${own!.port}`} note={shownServer ? undefined : own?.process} icon={<I.stopped size={16} />} red onPick={() => (close(), void stopIt())} />
                   </>
                 )}
               </>
@@ -727,7 +783,7 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
           title={ports === null ? "Looking for a dev server" : "No dev server running in this session yet"}
           action={ports === null ? undefined : <PaneButton onClick={() => setListOpen(true)}>{servers.length ? "Run a dev server" : "Open a page"}</PaneButton>}
         >
-          {ports === null ? null : launch?.error ? launch.error : servers.length ? <>Run one of the dev servers in its .claude/launch.json, open a page, or type an address.</> : <>Start the dev server in the Terminal or ask {agentName} to build a page; plain HTML opens without one.</>}
+          {ports === null ? null : launch?.error ? tr(launch.error) : servers.length ? <>Run one of the dev servers in its .claude/launch.json, open a page, or type an address.</> : <>Start the dev server in the Terminal or ask {agentName} to build a page; plain HTML opens without one.</>}
         </SurfaceNote>
       </>
     );
@@ -736,13 +792,11 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
   return (
     <div className="lc-br">
       {head}
-      <div ref={stage} className="lc-br-stage" data-width={width}>
+      <div ref={stage} className="lc-br-stage" data-width={width} data-easing={easing > 0 || undefined}>
         {/* Over the page rather than in its place, so a No leaves it as it was. */}
-        {asked && (
-          <div className="lc-br-askover">
-            <RunAsk asked={asked} onYes={() => runServer(asked.name, asked.again, asked.ask.key)} onNo={() => setAsked(null)} />
-          </div>
-        )}
+        <Over plain open={asked !== null} className="lc-br-askover">
+          {asked && <RunAsk asked={asked} onYes={() => runServer(asked.name, asked.again, asked.ask.key)} onNo={() => setAsked(null)} />}
+        </Over>
         {shownServer && shownServer.status !== "running" ? (
           // Its server isn't up: why, and a press to run it again, in place of the proxy's "nothing answers".
           <ServerDown server={shownServer} pressing={pressing === shownServer.name} onRun={() => void runServer(shownServer.name)} />
@@ -769,42 +823,44 @@ export function BrowserSurface({ thread, agentName, hidden }: { thread: Thread; 
             {failed ? <span className="lc-quiet">{failed}</span> : <span className="l-shimmer">Opening {shown(target)}</span>}
           </div>
         )}
-        {pointerAt && pointer && (
-          <span className="lc-br-pointer" data-lit={pointerLit || undefined} style={{ transform: `translate3d(${pointerAt.left}px, ${pointerAt.top}px, 0)` }} aria-hidden>
-            {pointer.click && <span key={pointer.seq} className="lc-br-pointer-pulse" />}
+        {drawnPointer && pointerLife.mounted && (
+          <span className="lc-br-pointer" data-lit={pointerLit || undefined} data-closing={pointerLife.closing || undefined} style={{ transform: `translate3d(${drawnPointer.left}px, ${drawnPointer.top}px, 0)` }} aria-hidden>
+            {pointer?.click && <span key={pointer.seq} className="lc-br-pointer-pulse" />}
             <svg width="18" height="18" viewBox="0 0 18 18">
               <path d="M2.5 1.75 15 8.1l-5.6 1.45L6.9 15Z" />
             </svg>
           </span>
         )}
-        {picking && <span className="lc-br-hint l-glass">Point at an element and click it. Escape stops.</span>}
-        {driving > 0 && !picking && (
-          <span className="lc-br-hint lc-br-agent l-glass" role="status">
-            <StateMark state="working" size={12} />
-            {agentName} is using this page
-          </span>
-        )}
-        {picked && card && (
-          <div className="lc-br-ask l-glass" style={{ left: card.left, top: card.top }} role="dialog" aria-label={`Ask ${agentName} about this element`}>
-            <div className="lc-br-ask-h">
-              <span className="lc-code">{picked.selector}</span>
-              <span className="lc-quiet lc-br-ask-p">{picked.text ? `“${picked.text.slice(0, 48)}${picked.text.length > 48 ? "…" : ""}”` : picked.path}</span>
-              <button type="button" className="lc-ib l-focus" aria-label="Close" onClick={() => setPicked(null)}>
-                <I.close size={16} />
-              </button>
-            </div>
-            {/* The message box's field and Send, as the canvas's comment card has them: the element goes with your words. */}
-            <SendBox autoFocus value={question} onChange={setQuestion} label={`Ask ${agentName} about this. Sends the element and where it sits`} placeholder={`Ask ${agentName} about this`} onSend={() => void ask()} onEscape={() => setPicked(null)} />
-          </div>
-        )}
+        <Over plain open={picking} className="lc-br-hint l-glass">
+          Point at an element and click it. Escape stops.
+        </Over>
+        <Over plain open={driving > 0 && !picking} className="lc-br-hint lc-br-agent l-glass" role="status">
+          <StateMark state="working" size={12} />
+          {agentName} is using this page
+        </Over>
+        <Over open={Boolean(picked && card)} className="lc-br-ask l-glass" style={card ? { left: card.left, top: card.top } : undefined} role="dialog" aria-label={`Ask ${agentName} about this element`}>
+          {picked && (
+            <>
+              <div className="lc-br-ask-h">
+                <span className="lc-code">{picked.selector}</span>
+                <span className="lc-quiet lc-br-ask-p">{picked.text ? `“${picked.text.slice(0, 48)}${picked.text.length > 48 ? "…" : ""}”` : picked.path}</span>
+                <button type="button" className="lc-ib l-focus" aria-label="Close" onClick={() => setPicked(null)}>
+                  <I.close size={16} />
+                </button>
+              </div>
+              {/* The message box's field and Send, as the canvas's comment card has them: the element goes with your words. */}
+              <SendBox autoFocus value={question} onChange={setQuestion} label={`Ask ${agentName} about this. Sends the element and where it sits`} placeholder={`Ask ${agentName} about this`} onSend={() => void ask()} onEscape={() => setPicked(null)} />
+            </>
+          )}
+        </Over>
       </div>
       {/* The surface's foot is the Console's toggle: its name, its counts, its last line; its drawer opens upward, over the toggle. */}
       <div className="lc-br-console" data-open={consoleOpen || undefined}>
-        {consoleOpen && (
+        <PaneDrawer open={consoleOpen}>
           <div className="lc-br-logs" role="log" aria-label="Console">
             {logs.length === 0 ? <p className="lc-quiet">What the page logs shows up here.</p> : logs.map((l) => <LogLine key={l.n} l={l} />)}
           </div>
-        )}
+        </PaneDrawer>
         <button type="button" className="lc-br-console-h l-focus" aria-expanded={consoleOpen} onClick={() => setConsoleOpen((o) => !o)}>
           <I.chevU size={12} />
           <b>Console</b>
@@ -825,7 +881,7 @@ const SCHEME_WORD: Record<Scheme, string> = { system: "As the app", light: "Ligh
 const LogLine = memo(function LogLine({ l }: { l: Log }) {
   return (
     <div className="lc-br-log lc-mono" data-level={l.level}>
-      <time>{new Date(l.at).toLocaleTimeString("en-GB")}</time>
+      <time>{new Date(l.at).toLocaleTimeString(locale("en-GB"))}</time>
       <span>{l.text}</span>
     </div>
   );
@@ -840,10 +896,12 @@ const FIRST = "Shows what it runs first";
   High risk (such a variable, or a command that is) holds to run, as an add-on with a program
   holds to allow. `key` makes each ask its own card, so one the file changed under comes up afresh.
 */
-function RunAsk({ asked: { name, ask }, onYes, onNo }: { asked: { name: string; ask: LaunchAsk }; onYes: () => Promise<void>; onNo: () => void }) {
+export function RunAsk({ asked: { name, ask }, onYes, onNo }: { asked: { name: string; ask: LaunchAsk }; onYes: () => Promise<void>; onNo: () => void }) {
   const env = Object.entries(ask.env);
   const high = ask.risk === "high";
+  const fresh = useFreshPress(ask.key);
   return (
+    <div className="lc-br-run-fresh" {...fresh}>
     <ApprovalCard
       key={ask.key}
       className="lc-br-run-ask"
@@ -885,6 +943,7 @@ function RunAsk({ asked: { name, ask }, onYes, onNo }: { asked: { name: string; 
       approvedText={`Running ${name}`}
       deniedText="Not run"
     />
+    </div>
   );
 }
 
@@ -902,18 +961,20 @@ function AddressList({ address, setAddress, onGo, servers, pressing, pages, own,
   return (
     <>
       <form
-        className="lc-br-addrf"
         onSubmit={(e) => {
           e.preventDefault();
           onGo(address);
         }}
       >
-        <input className="lc-br-addr lc-mono" data-autofocus value={address} onChange={(e) => setAddress(e.target.value)} placeholder="5173, localhost:3000 or index.html" aria-label="Address" spellCheck={false} />
+        <label className="lc-pop-find">
+          <I.globe size={16} />
+          <input type="text" data-autofocus value={address} onChange={(e) => setAddress(e.target.value)} placeholder="A port, an address or a file" aria-label="Address" title="5173, localhost:3000 or index.html" spellCheck={false} />
+        </label>
       </form>
       {(own.length > 0 || none) && (
         <>
           <Sep />
-          <PanelHead>This session</PanelHead>
+          <PanelHead tip="Servers come from .claude/launch.json and what this session starts.">This session</PanelHead>
           {own.map((p) => (
             <Row key={p.port} title={`localhost:${p.port}`} icon={<I.globe size={14} />} end={p.process} onPick={() => onOpenPage({ port: p.port, path: "/" })} />
           ))}
@@ -923,12 +984,14 @@ function AddressList({ address, setAddress, onGo, servers, pressing, pages, own,
       {servers.length > 0 && (
         <>
           <Sep />
-          <PanelHead end={runningNote(servers)}>Dev servers</PanelHead>
+          <PanelHead end={runningNote(servers)} tip="From .claude/launch.json">
+            Dev servers
+          </PanelHead>
           {servers.map((s) => {
             const busy = pressing === s.name || pressing === "*";
             const note = launchNote(s);
             return (
-              <SubMenu key={s.name} title={s.name} icon={s.status === "starting" || busy ? <StateMark state="working" size={14} /> : <I.server size={14} />} value={serverValue(s)} label={s.name} width={240}>
+              <SubMenu key={s.name} title={s.name} icon={s.status === "starting" || busy ? <StateMark state="working" size={14} /> : <I.server size={14} />} value={serverValue(s)} label={s.name}>
                 {() => (
                   <>
                     {s.status === "running" && <Row title="Open its page" icon={<I.globe size={14} />} end={`:${s.at}`} onPick={() => onOpenServer(s)} />}
@@ -937,12 +1000,12 @@ function AddressList({ address, setAddress, onGo, servers, pressing, pages, own,
                     ) : (
                       <>
                         {s.status === "running" && <Row title="Restart" icon={<I.refresh size={14} />} note={s.ask ? FIRST : s.changed ? "With launch.json as it is now" : undefined} disabled={busy} onPick={() => onRun(s.name, true)} />}
-                        <Row title="Stop" icon={<I.stop size={14} />} red disabled={busy} onPick={() => onStop(s.name)} />
+                        <Sep />
+                        <Row title="Stop" icon={<I.stopped size={16} />} red disabled={busy} onPick={() => onStop(s.name)} />
                       </>
                     )}
                     {note && (
                       <>
-                        <Sep />
                         <MenuFoot>
                           <span title={s.ended?.tail?.slice(-6).join("\n")}>{note}</span>
                         </MenuFoot>
@@ -953,7 +1016,7 @@ function AddressList({ address, setAddress, onGo, servers, pressing, pages, own,
               </SubMenu>
             );
           })}
-          {running > 1 && <Row title="Stop all" icon={<I.stop size={14} />} red disabled={pressing === "*"} onPick={onStopAll} />}
+          {running > 1 && <Row title="Stop all" icon={<I.stopped size={16} />} red disabled={pressing === "*"} onPick={onStopAll} />}
         </>
       )}
       {pages.length > 0 && (
@@ -968,15 +1031,14 @@ function AddressList({ address, setAddress, onGo, servers, pressing, pages, own,
       {others.length > 0 && (
         <>
           <Sep />
-          <SubMenu title={`Other ports on ${os.here}`} icon={<I.globe size={14} />} value={others.length} label={`Other ports on ${os.here}`} width={280}>
+          <SubMenu title="Other ports" note={`What else listens on ${os.here}`} icon={<I.globe size={14} />} value={others.length} label={`Other ports on ${os.here}`}>
             {() =>
               others.map((p) => <Row key={p.port} title={`localhost:${p.port}`} icon={<I.globe size={14} />} end={p.process} onPick={() => onOpenPage({ port: p.port, path: "/" })} />)
             }
           </SubMenu>
         </>
       )}
-      <Sep />
-      <MenuFoot>{error ?? "Servers come from .claude/launch.json and what this session starts."}</MenuFoot>
+      {error && <MenuFoot>{error}</MenuFoot>}
     </>
   );
 }
@@ -989,7 +1051,7 @@ function ServerDown({ server: s, pressing, onRun }: { server: LaunchServer; pres
         <span className="l-shimmer">Starting {s.name}</span>
       </div>
     );
-  const why = s.asleep ? "It stopped while no session in this folder was on screen. It starts again in a moment." : (s.ended?.reason.split("\n")[0] ?? "It isn't running.");
+  const why = s.asleep ? "It stopped while no session in this folder was on screen. It starts again in a moment." : (tr(s.ended?.reason.split("\n")[0]) ?? "It isn't running.");
   return (
     <div className="lc-br-down">
       <I.server size={20} />

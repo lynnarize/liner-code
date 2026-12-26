@@ -1,6 +1,6 @@
 /*
   The Code face's faults found by the fresh review of the right-panel build (2026-11-25), each fixed: the logic in the
-  small pure files beside the components (menu-keys.ts, browser-trail.ts, commit-ask.ts, session-pop.ts, chat-cards.ts,
+  small pure files beside the components (menu-keys.ts, browser-trail.ts, session-pop.ts, chat-cards.ts,
   row-menu.ts) run here, and what lives only in a component or a stylesheet is read from its source as written.
   Run with `node --test engine/test/code-face-fixes.test.ts`.
 */
@@ -9,9 +9,8 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { backFromSide, FIRST_FOCUS, inText, movesRows } from "../../ui/src/app/menu-keys.ts";
 import { canBack, canForward, landed, landing, NO_TRAIL } from "../../ui/src/app/browser-trail.ts";
-import { ASK_KEPT_MS, askCommit, takeCommit } from "../../ui/src/app/commit-ask.ts";
 import { addFive } from "../../ui/src/app/session-pop.ts";
-import { agentsReach, crewCounts } from "../../ui/src/app/chat-cards.ts";
+import { agentsReach } from "../../ui/src/app/chat-cards.ts";
 import { stopShows } from "../../ui/src/app/row-menu.ts";
 
 const src = (file: string) => readFileSync(new URL(`../../ui/src/app/${file}`, import.meta.url), "utf8");
@@ -22,20 +21,16 @@ const value = (block: string, property: string) => block.match(new RegExp(`(?:^|
 // A stand-in for an element: `closest` answers for the selectors the element would match.
 const el = (matches: (selector: string) => boolean) => ({ closest: (s: string) => (matches(s) ? {} : null) });
 
-test("The agents popup left open when its chip went does not drop open by itself with the next chip", () => {
-  const crew = src("Crew.tsx");
-  const chip = crew.slice(crew.indexOf("function ChipPop("), crew.indexOf("export function CrewChip("));
-  assert.match(chip, /return \(\) => void \(chipsShown\.delete\(threadId\), popOpen\.delete\(threadId\)\);/, "the chip's cleanup keeps the popup's open state for the next chip");
-});
-
 test("A chat card's agents open the Agents surface in a Code session, open the session in Liner Code elsewhere, and are not buttons in a scan", () => {
   assert.equal(agentsReach(true, false), "panel");
   assert.equal(agentsReach(false, false), "code", "in Liner Design or a side chat the press does nothing");
   assert.equal(agentsReach(false, true), "none", "a scan's rows are buttons that can go nowhere");
   const crew = src("Crew.tsx");
   assert.match(crew, /agentsReach\(openSurface\(threadId, "agents"\), Boolean\(t\?\.security\)\) === "code"\) window\.dispatchEvent\(new CustomEvent\("lc:show-surface"/, "no way to the Code session where openSurface finds none");
-  assert.doesNotMatch(crew, /else \(showAgent\(threadId, null\), openSurface\(threadId, "agents"\)\)/, "openAgents still opens only a Code session's panel");
-  assert.equal((crew.match(/disabled=\{still/g) ?? []).length, 4, "a scan's card rows are still buttons");
+  assert.doesNotMatch(crew.replace(/agentsReach\(openSurface\(threadId, "agents"\)/, ""), /openSurface\(/, "something of a team's opens only a Code session's panel");
+  // The card's name and its folded line are dead in a scan, and its agents' rows are words (JobLine with nothing to open).
+  assert.equal((crew.match(/disabled=\{still/g) ?? []).length, 2);
+  assert.match(crew, /onOpen=\{!still && r\.item \? /, "a scan's card rows are still buttons");
   const app = src("App.tsx");
   assert.match(app, /window\.addEventListener\("lc:show-surface", surface\);/, "App doesn't hear a card's agents");
   assert.match(app, /const surface = \(e: Event\) => \{\s+const d = \(e as CustomEvent<\{ id: string; tab: Tab \}>\)\.detail;\s+openSession\(d\.id, d\.tab\);/);
@@ -78,7 +73,7 @@ test("Add $5 never sets a spend limit below what the session has spent", () => {
   assert.equal(addFive(10, 3), 15);
   assert.equal(addFive(10, 12.5), 17.5, "a limit already passed stays passed");
   assert.equal(addFive(0.1, 0.2), 5.2, "the sum is not rounded to cents");
-  assert.match(src("DetailsParts.tsx"), /update\(\{ spendLimit: addFive\(thread\.spendLimit, usage\?\.costUsd \?\? 0\) \}\)/);
+  assert.match(src("DetailsParts.tsx"), /update\(thread, \{ spendLimit: addFive\(thread\.spendLimit, thread\.usage\?\.costUsd \?\? 0\) \}\)/);
 });
 
 test("The Agents key opens the agents popup, and its name in Settings says so", () => {
@@ -123,14 +118,6 @@ test("The Browser keeps Back after a link back to the page before, and a replace
   assert.match(src("Browser.tsx"), /setTrail\(\(t\) => landed\(t, path, how, step\)\);/);
 });
 
-test("A commit asked for from the title menu that nobody takes in time does not open the form later", () => {
-  askCommit("late", "push", 1000);
-  assert.equal(takeCommit("late", 1000 + ASK_KEPT_MS + 1), undefined, "a greyed-out Commit button opened the form minutes later");
-  assert.equal(takeCommit("late", 1000), undefined, "the stale ask was kept after it was dropped");
-  askCommit("soon", "pr", 1000);
-  assert.equal(takeCommit("soon", 1000 + ASK_KEPT_MS), "pr", "an ask taken as Changes shows was dropped");
-});
-
 test("Run on a dev server closes the address list", () => {
   assert.match(src("Browser.tsx"), /onRun=\{\(n, again\) => \(close\(\), void runServer\(n, again\)\)\}/);
 });
@@ -155,22 +142,15 @@ test("Stop it in ⌘K and a row's menu shows while the session's turn waits on y
   assert.match(src("App.tsx"), /\.\.\.\(stopShows\(here\) \? \[\{ id: "stop", label: "Stop it"/, "⌘K's Stop it no longer follows the row menu's rule");
 });
 
-test("What this session no longer asks about forgets a grant only by the word at its row's end", () => {
-  const ask = src("Ask.tsx");
-  const rules = ask.slice(ask.indexOf("function Rules("), ask.indexOf("function Ways("));
-  assert.doesNotMatch(rules, /<Row[^>]*onPick=\{\(\) => forget/, "a press on the row itself still forgets a grant");
-  assert.match(rules, /<GrantRow key=\{`\$\{g\.kind\}:\$\{g\.label\}`\}[^\n]*word="Forget" onForget=\{\(\) => forget\(g\.kind, g\.label\)\} \/>/);
-  const row = ask.slice(ask.indexOf("function GrantRow("), ask.indexOf("function Rules("));
-  assert.match(row, /<div className="lc-row lc-dask-rule"/, "the grant's row is a button");
-  assert.equal((row.match(/<button/g) ?? []).length, 1, "more than the word is a button");
-});
-
-test("The title menu has no Multi-agent row and no Agents row: the details card's row and the Agents key open the agents; /teamwork and /swarm start a team", () => {
+test("The title menu has no Multi-agent row and no Agents row: the list's team row and the Agents key open the agents; /teamwork and /swarm start a team", () => {
   // Since 8ba917c a team starts only from the message box: no menu row turns one on.
   const session = src("Session.tsx");
   assert.doesNotMatch(session, /title="Start Teamwork"|title="Start Swarm"|"Swarm panel"|"Teamwork panel"|<MultiAgentRow/);
-  assert.doesNotMatch(session, /<Row title="Agents"/, "the title menu repeats the card's Agents row");
-  assert.match(session, /onAgents=\{\(\) => openAgents\(thread\.id\)\}/, "the card's Agents row doesn't open what the Agents key opens");
+  assert.doesNotMatch(session, /<Row title="Agents"/, "the title menu repeats the list's team row");
+  // The list's team row and the Agents key open the same place (2026-12-26).
+  assert.match(session, /s\.id === "agents"\) !e\.repeat && openAgents\(thread\.id\)/, "the Agents key opens nothing");
+  assert.match(src("TeamList.tsx"), /showTeamView\(thread\.id, "all"\)/);
+  assert.match(src("Crew.tsx"), /export function openAgents\(threadId: string\) \{\s*showTeamView\(threadId, "all"\);/, "the key opens another place than the row");
   assert.match(session, /\/\^\\\/\(teamwork\|swarm\)/, "/teamwork and /swarm no longer start a team");
   assert.doesNotMatch(src("DetailsParts.tsx"), /MultiAgentRow/, "the details card's Setup has a Multi-agent row again");
 });
@@ -186,7 +166,7 @@ test("Settings: a passed tool check is the green tick, and a picked endpoint mod
   const settings = src("settings/AgentTools.tsx");
   assert.match(settings, /tone=\{!running && c\.state === "passed" \? "ok" : undefined\}/);
   assert.doesNotMatch(settings, /data-kind=\{list\.includes\(m\) \? "ink" : "plain"\}/, "a picked model chip is still ink");
-  assert.match(settings, /className="lc-btn lc-st-pick" data-kind="plain" data-size="sm" aria-pressed=\{list\.includes\(m\)\}/);
+  assert.match(settings, /className="lc-btn lc-st-pick" data-kind="plain" data-size="sm" aria-pressed=\{list\.includes\(m\.id\)\}/);
   // Board 5 (picked is ink): the second wash, with no ring of its own.
   assert.equal(value(blocks(sheet("settings.css"), '.lc-btn.lc-st-pick[aria-pressed="true"]')[0] ?? "", "background"), "var(--l-wash-2)");
 });
@@ -199,17 +179,14 @@ test("The picture viewer is the one dialog, and Done is its way out", () => {
 });
 
 test("Words a person reads say message box, not composer", () => {
-  assert.match(src("Wall.tsx"), /Your words wait in its message box\./);
   assert.match(src("AddonsPage.tsx"), /"The message box, to put text in for you"/);
   assert.match(src("AddonsPage.tsx"), /"Put text in the message box, for you to send"/);
   assert.match(src("Addon.tsx"), /"can put text in the message box"/);
   assert.match(src("Addon.tsx"), /"put text in the message box for you"/);
-  for (const old of ["Your words wait in its composer.", "The composer, to put text in for you", "Put text in the composer, for you to send", "can put text in the composer", "put text in the composer for you"]) assert.ok(!["Wall.tsx", "AddonsPage.tsx", "Addon.tsx"].some((f) => src(f).includes(old)), `"${old}" is still shown`);
+  for (const old of ["The composer, to put text in for you", "Put text in the composer, for you to send", "can put text in the composer", "put text in the composer for you"]) assert.ok(!["AddonsPage.tsx", "Addon.tsx"].some((f) => src(f).includes(old)), `"${old}" is still shown`);
 });
 
-test("The crew card counts with crewCounts, and Surfaces holds no dead Viewed", () => {
-  assert.equal(crewCounts(2, 1), "2 working, 1 finished");
-  assert.match(src("Crew.tsx"), /const counts = crewCounts\(working\.length, done\);/);
+test("Surfaces holds no dead Viewed", () => {
   const surfaces = src("Surfaces.tsx");
   assert.doesNotMatch(surfaces, /export function Viewed\(/);
   assert.doesNotMatch(surfaces, /Pull request, Linked pull requests, Device/, "the header comment still names Linked pull requests as a surface");

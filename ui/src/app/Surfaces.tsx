@@ -2,8 +2,8 @@
   Surfaces beside a session. The right panel shows one at a time (dock.ts has its rules, Panel.tsx
   draws it): Changes and Agents, Browser, Design, Files, Pull request (its picker holds what Linked pull
   requests once listed, and the Linked key opens it), Device, Side chat, a routine's run, and the add-on
-  panels you have; the Terminal lives in the bottom panel. Session was one until 2026-11-27: the details card holds all it
-  showed now (Env.tsx DetailsCard), and its key opens the card. Each has a key (⌘⇧ and its letter) and a row in the panel's + (Switcher.tsx), and an open one a tab in
+  panels you have; the Terminal lives in the bottom panel. Session was one until 2026-11-27: what it
+  showed is on the page's own list now (OnSession.tsx), which its key folds and opens. Each has a key (⌘⇧ and its letter) and a row in the panel's + (Switcher.tsx), and an open one a tab in
   the panel's head row. A surface keeps its state while another shows, so a terminal keeps running and
   a page stays loaded, and each session keeps its own panel.
 */
@@ -13,7 +13,7 @@ import { closeWhere, emptyDock, readDock, type DockState, type DockTab } from ".
 import { useEngine } from "./engine";
 import { I } from "./icons";
 import { ago, plural, sumLines } from "./model";
-import { Lines, Pop, Row as PickRow, Sep } from "./ui";
+import { Pop, Row as PickRow, Sep } from "./ui";
 import "./surfaces.css";
 
 export type SurfaceId = "side" | "changes" | "agents" | "files" | "terminal" | "browser" | "design" | "pr" | "linked" | "device" | "routines";
@@ -253,7 +253,6 @@ export function TurnPicker({ cps, pick, turns, onPick }: { cps: Checkpoint[]; pi
   return (
     <Pop
       label="Pick a turn"
-      width={320}
       triggerClass="lc-turnpick"
       trigger={
         <>
@@ -265,19 +264,14 @@ export function TurnPicker({ cps, pick, turns, onPick }: { cps: Checkpoint[]; pi
     >
       {(close) => (
         <>
-          <PickRow title="All turns in this session" note="Everything since the first change, as the tree is now" on={pick === "all"} onPick={() => (onPick("all"), close())} />
-          <PickRow title="This branch against main" note="What a pull request from here would carry" on={pick === "branch"} onPick={() => (onPick("branch"), close())} />
+          <PickRow title="Every change" note="Everything since the first change, as the tree is now" on={pick === "all"} onPick={() => (onPick("all"), close())} />
+          <PickRow title="This branch" note="Against main: what a pull request from here would carry" on={pick === "branch"} onPick={() => (onPick("branch"), close())} />
           <Sep />
-          {[...cps].reverse().map((c) => (
-            <PickRow
-              key={c.id}
-              title={`Turn ${c.turn}`}
-              note={`${ago(c.at)} · ${plural(c.files.length, "file")}${c.reverted ? " · undone" : c.committed ? ` · committed ${c.committed}` : ""}`}
-              on={pick === c.id}
-              end={<Lines {...sumLines(c.files)} />}
-              onPick={() => (onPick(c.id), close())}
-            />
-          ))}
+          {/* The newest first; its row says how much, and the rest of it (when, its lines, what became of it) is its tooltip. */}
+          {[...cps].reverse().map((c) => {
+            const { added, removed } = sumLines(c.files);
+            return <PickRow key={c.id} title={`Turn ${c.turn}`} note={`${ago(c.at)} · +${added} −${removed}${c.reverted ? " · undone" : c.committed ? ` · committed ${c.committed}` : ""}`} on={pick === c.id} end={c.reverted ? "Undone" : plural(c.files.length, "file")} onPick={() => (onPick(c.id), close())} />;
+          })}
         </>
       )}
     </Pop>

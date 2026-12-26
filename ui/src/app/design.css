@@ -71,14 +71,20 @@
   border-radius: var(--lc-r-card);
   box-shadow: var(--lc-card-ring);
   transition:
-    width 420ms var(--l-spring-smooth),
-    height 420ms var(--l-spring-smooth);
+    width var(--lc-side-shut) var(--lc-ease-settle),
+    height var(--lc-side-shut) var(--lc-ease-settle);
 }
 .lc-dz-frame {
   position: absolute;
   top: 0;
   left: 0;
   transform-origin: 0 0;
+  /* With its board, so a zoom step grows the page and its edge as one. */
+  transition: transform var(--lc-side-shut) var(--lc-ease-settle);
+}
+/* While the panel's edge is dragged both keep to it, rather than trail each new width. */
+.lc-session[data-resizing] :is(.lc-dz-board, .lc-dz-frame) {
+  transition: none;
 }
 .lc-dz-f {
   position: absolute;
@@ -341,7 +347,17 @@
   display: flex;
   flex-direction: column;
   background: color-mix(in oklab, var(--lc-ground) 96%, transparent);
-  animation: lc-dz-full-in 260ms var(--l-ease-out) backwards;
+  transition: opacity var(--lc-sheet-in) var(--lc-ease-even);
+}
+@starting-style {
+  .lc-dz-full {
+    opacity: 0;
+  }
+}
+.lc-dz-full[data-closing] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--lc-sheet-out) var(--lc-ease-even);
 }
 @keyframes lc-dz-full-in {
   from {
@@ -386,12 +402,15 @@ html[data-native="mac"] .lc-dz-full-bar {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lc-dz-board {
+  .lc-dz-board,
+  .lc-dz-frame {
     transition: none;
   }
-  .lc-dz-thumb-in,
-  .lc-dz-full {
+  .lc-dz-thumb-in {
     animation: none;
+  }
+  .l-root.l-scope .lc-dz-full {
+    transition: opacity var(--lc-reduced) linear !important;
   }
 }
 

@@ -1,5 +1,5 @@
 /*
-  Settings › Archive (Archive.tsx), the approved board: the head with its find field and project menu, the filter chips, then
+  Settings › Maintenance › Archived sessions (Archive.tsx): the find field and project menu, the filter chips, then
   the list and the preview as two cards that fill the page's height, each scrolling inside itself. The cards are Settings'
   own (--lc-st-card, --lc-st-ring), so light and dark come with them. Below 640px of page the preview goes under the list and
   the page scrolls instead.
@@ -19,20 +19,17 @@
 }
 .lc-ar-head {
   display: flex;
-  align-items: flex-end;
+  flex: none;
+  align-items: center;
   gap: 10px;
-  margin: 0 0 14px;
-}
-.lc-ar-what {
-  flex: 1;
-  min-width: 0;
+  margin: 0;
+  padding: 18px 0 12px;
 }
 .lc-ar-find {
   display: flex;
-  flex: none;
+  flex: 1;
   align-items: center;
-  gap: 6px;
-  width: 240px;
+  gap: 8px;
   height: 30px;
   box-sizing: border-box;
   padding: 0 10px;
@@ -102,6 +99,9 @@
   white-space: nowrap;
   color: var(--l-ink-2);
   cursor: pointer;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
 }
 .lc-ar-chip small {
   font-size: 11px;
@@ -142,12 +142,12 @@
   background: var(--l-warn);
 }
 
-/* The two cards. The list is a little the wider; both fill what's left of the page's height. */
+/* The two cards, as wide as each other since the pop-up is 1000 (the preview's three buttons need the room); both fill what's left of the page's height. */
 .lc-ar-two {
   display: grid;
   flex: 1;
-  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
   min-height: 280px;
 }
 .lc-ar-card {
@@ -163,6 +163,7 @@
   flex-direction: column;
 }
 .lc-ar-list {
+  position: relative;
   flex: 1;
   min-height: 0;
   padding: 6px;
@@ -298,22 +299,30 @@
   box-shadow: 0 8px 24px oklch(0 0 0 / 0.18);
   font-weight: 500;
   color: #fff;
-  animation: lc-ar-bar-in 160ms var(--lc-ease-even) backwards;
+  transition:
+    opacity 160ms var(--lc-ease-out),
+    transform 160ms var(--lc-ease-out);
+}
+@starting-style {
+  .lc-ar-bar {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.lc-ar-bar[data-closing] {
+  opacity: 0;
+  transform: translateY(4px);
+  transition-duration: 120ms;
+  transition-timing-function: var(--lc-ease-in);
 }
 [data-theme="dark"] .lc-ar-bar {
   background: oklch(0.94 0.003 286);
   box-shadow: 0 8px 24px oklch(0 0 0 / 0.45);
   color: #1f1f23;
 }
-@keyframes lc-ar-bar-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .lc-ar-bar {
-    animation: none;
+    transition: none;
   }
 }
 .lc-btn.lc-ar-bar-back {
@@ -467,12 +476,29 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 5;
 }
+/* Mostly read before anyone sees it: the word for the wait flashed as you went down the list. */
+.lc-ar-last[data-wait] {
+  animation: lc-ar-wait 120ms ease-out 200ms backwards;
+}
+@keyframes lc-ar-wait {
+  from {
+    color: transparent;
+  }
+}
 .lc-ar-acts {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 8px;
-  margin-top: 16px;
+  gap: 4px;
+  /* What to do stays in sight at the card's foot while the rest scrolls behind it. */
+  position: sticky;
+  bottom: -18px;
+  margin: 6px 0 -18px;
+  padding: 10px 0 18px;
+  background: var(--lc-st-card);
+}
+.lc-ar-acts > .lc-btn {
+  padding: 0 10px;
 }
 .lc-btn.lc-ar-del {
   color: var(--l-danger-text);
@@ -488,20 +514,20 @@
   color: var(--l-ink-4);
 }
 
-/* A narrow page: the preview goes under the list, the list keeps a height of its own, and the page scrolls. */
-@container lc-st-page (max-width: 640px) {
-  .lc-st-paper .lc-st-col:has(> .lc-ar:not([data-empty])) {
-    height: auto;
-  }
+/* The find field and the project go under the title's line once the page is as narrow as the pop-up makes it. */
+@container lc-st-page (max-width: 800px) {
   .lc-ar-head {
     flex-wrap: wrap;
-  }
-  .lc-ar-what {
-    flex-basis: 100%;
   }
   .lc-ar-find {
     flex: 1;
     width: auto;
+  }
+}
+/* A narrow page: the preview goes under the list, the list keeps a height of its own, and the page scrolls. */
+@container lc-st-page (max-width: 640px) {
+  .lc-st-paper .lc-st-col:has(> .lc-ar:not([data-empty])) {
+    height: auto;
   }
   .lc-ar-two {
     grid-template-columns: minmax(0, 1fr);

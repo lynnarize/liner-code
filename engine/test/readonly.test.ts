@@ -5,6 +5,7 @@
   went to Read only is refused. And a call still running when you press Stop reads stopped, however its tool ends it.
   Run with `npm test -w engine`.
 */
+import { testHome } from "./claude-sdk-stand-in.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
@@ -208,7 +209,7 @@ test("claude code: Read only's refusal reaches the model in its own sentence, no
     return { async *[Symbol.asyncIterator]() {}, initializationResult: async () => ({}), interrupt: async () => {}, setPermissionMode: async () => {}, return: async () => ({ done: true, value: undefined }) };
   }) as unknown as typeof sdk.query;
   try {
-    const s = claude.open({ cwd: "/tmp", model: "claude-opus-5-5", effort: "medium", access: "read", soul: "", guard: true, env: { PATH: "" } } as OpenOptions);
+    const s = claude.open({ home: testHome, cwd: "/tmp", model: "claude-opus-5-5", effort: "medium", access: "read", soul: "", guard: true, env: { PATH: "" } } as OpenOptions);
     const sink = { text() {}, reasoning() {}, tool() {}, plan() {}, approve: async () => ({ allow: false, level: true, reason: "READ-ONLY-SENTENCE" }), ask: async () => null, propose: async () => ({ approve: false }), usage() {}, session() {}, notice() {}, error() {}, limited() {} } as unknown as TurnSink;
     void s.turn("go", sink, new AbortController().signal).catch(() => {});
     for (let i = 0; i < 100 && !options.canUseTool; i++) await tick();
@@ -274,5 +275,77 @@ test("read only through Claude Code's canUseTool, end to end in the runtime: its
       assert.equal(approvals(store).length, 2);
       assert.match(String(said[0].message), /^The user said no/);
     }
+  }
+});
+
+test("read only: a command that only reads never waits on a card: it goes where Auto would let a read go, and is refused where it names a key or reaches further, or isn't known to only read", async () => {
+  const { store, runtime } = rig("read");
+  const ask = (command: string): ApprovalRequest => ({ key: command, tool: "Bash", title: "Run it", risk: "low", fields: [{ label: "Command", value: command }] });
+  const cases: [ApprovalRequest, boolean][] = [[ask("awk '{print $1}' a.md"), true], [ask("[ -d src ] && ls src"), true], [ask("cat /etc/hosts | head -2"), true], [ask("cat .env"), false], [ask("cat ~/.ssh/id_rsa"), false], [ask("grep -rn x ~"), false], [ask("for f in a; do cat $f; done"), false], [ask("grep --save-config=x a b"), false]];
+  await withTool(
+    async (sink, signal) => Promise.all(cases.map(async ([req]) => (await sink.approve(req, signal)).allow)),
+    async (out) => {
+      await runtime.send("t", "go");
+      for (let i = 0; i < 100 && !out.got.length; i++) await tick();
+      assert.deepEqual(out.got[0], cases.map(([, ok]) => ok));
+      assert.equal(approvals(store).length, 0, "with no card for any");
+    },
+  );
+});
+
+test("read only: a level lowered with no turn open reaches what still runs for the session, and ends what can't be held to it", async () => {
+  const saved = providers.claude;
+  for (const holds of [true, false, undefined]) {
+    const { store, runtime } = rig("full");
+    const heard: Access[] = [];
+    let closed = 0;
+    providers.claude = { id: "claude", detect: async () => ({}) as never, open: () => ({ close: () => void closed++, ...(holds === undefined ? {} : { setAccess: async (a: Access) => (heard.push(a), holds) }), turn: async () => {} }) };
+    try {
+      await runtime.send("t", "go");
+      store.patchThread("t", { access: "read" });
+      await runtime.accessChanged("t", "full");
+      await tick(30);
+      assert.deepEqual(heard, holds === undefined ? [] : ["read"], "an agent it left in the background hears it at once");
+      assert.equal(closed, holds ? 0 : 1, "one that can't be held is closed, and what it left running with it");
+      assert.ok(!store.timeline("t").some((x) => x.kind === "notice" && /stopped/.test(x.text)), "no turn was stopped, so none is said to be");
+      store.patchThread("t", { access: "full" });
+      await runtime.accessChanged("t", "read");
+      assert.equal(heard.length, holds === undefined ? 0 : 1, "a higher level waits for the next turn");
+    } finally {
+      providers.claude = saved;
+    }
+  }
+});
+
+test("read only: a lowered level holds the session itself at once, whatever its helpers take, and one that never answers is ended", async () => {
+  const saved = providers.claude;
+  const { store, runtime } = rig("full");
+  runtime.levelMs = 60;
+  const heard: string[] = [];
+  const closed: string[] = [];
+  let silent = false;
+  providers.claude = { id: "claude", detect: async () => ({}) as never, open: () => ({ close: () => void closed.push("session"), setAccess: (a: Access) => (heard.push(`session ${a}`), silent ? new Promise<boolean>(() => {}) : Promise.resolve(true)), turn: async () => {} }) };
+  const abort = new AbortController();
+  const helper = { session: { setAccess: (a: Access) => (heard.push(`helper ${a}`), new Promise<boolean>(() => {})) }, abort };
+  const inside = runtime as unknown as { subagents: Map<string, Map<string, unknown>> };
+  try {
+    await runtime.send("t", "go");
+    inside.subagents.set("t", new Map([["one", helper]]));
+    store.patchThread("t", { access: "read" });
+    const down = runtime.accessChanged("t", "full");
+    assert.deepEqual(heard, ["session read", "helper read"], "in the same moment, the session first");
+    await down;
+    assert.equal(abort.signal.aborted, true, "the helper that never answered is ended");
+    assert.deepEqual(closed, []);
+    // The session's own tool that never answers goes too.
+    inside.subagents.delete("t");
+    silent = true;
+    store.patchThread("t", { access: "ask" });
+    await runtime.accessChanged("t", "full");
+    await tick(30);
+    assert.deepEqual(closed, ["session"]);
+  } finally {
+    providers.claude = saved;
+    await runtime.shutdown();
   }
 });

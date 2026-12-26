@@ -19,6 +19,22 @@ export const movesRows = (key: string, typing: boolean) => !typing && ROW_KEYS.i
 /** Whether a side menu goes back to the row it opened from for this key. */
 export const backFromSide = (key: string, typing: boolean) => key === "Escape" || (key === "ArrowLeft" && !typing);
 
+/**
+  Which of `names` typing goes to in a list, or -1: the next one after `from` that starts with what was typed. One letter goes on to the
+  next name that has it (typed again, the one after that); more of them may still be the name it is on.
+*/
+export function typedRow(names: string[], from: number, typed: string): number {
+  const said = typed.toLowerCase();
+  // The same letter again and again is that letter, not a name that starts "sss".
+  const same = said.length > 1 && [...said].every((c) => c === said[0]);
+  const want = same && !names.some((n) => n.toLowerCase().startsWith(said)) ? said[0] : said;
+  for (let n = want.length === 1 ? 1 : 0; n <= names.length; n++) {
+    const i = (Math.max(from, want.length === 1 ? -1 : 0) + n + names.length) % names.length;
+    if (names[i]?.toLowerCase().startsWith(want)) return i;
+  }
+  return -1;
+}
+
 /** What a side menu focuses as it opens: its text field when it has one (the chooser's find field), else its first row. A switch is not a text field. */
 export const FIRST_FOCUS = "input:not([type='checkbox']):not([type='radio']):not([type='range']):not(:disabled), textarea:not(:disabled), [data-autofocus]";
 
@@ -32,14 +48,15 @@ export const MODAL = "dialog[open], .l-pop.lc-layer, .lc-ao-sheet, [role='dialog
   Whether any of the elements found for MODAL holds the app's keys: one that shows, and is not one of the ask cards left
   over a page (the Browser's, the Device's, a design's comment), which stay up while you work round them. `hidden` on
   the element alone missed a card in a surface the panel had hidden, and the app's keys stayed off until you went back.
+  Nor the list beside the rail while it is put away: it waits as a pop-up (role="dialog", inert), and held every key but ⌘K.
 */
-export const anyModal = (found: Iterable<{ closest: (selector: string) => unknown; checkVisibility?: () => boolean }>) => [...found].some((el) => !el.closest(".lc-br-ask") && el.checkVisibility?.() !== false);
+export const anyModal = (found: Iterable<{ closest: (selector: string) => unknown; checkVisibility?: () => boolean }>) => [...found].some((el) => !el.closest(".lc-br-ask") && !el.closest("[inert]") && el.checkVisibility?.() !== false);
 /** The Settings sheet while it is up (Settings.tsx): one on its way out says data-closing. */
 const SHEET = ".lc-st-pop:not([data-closing]) .lc-st-sheet";
 /**
-  Whether a key belongs to the Settings sheet rather than the view under it (Liner Design's canvas, the Wall): pressed
+  Whether a key belongs to the Settings sheet rather than the view under it (Liner Design's canvas, the Library): pressed
   inside it, or pressed anywhere while it is open, focus on the page under it included. Settings is left out of MODAL so
   the app's own shortcuts work over it, but a view's keys (Esc, Delete, the tool letters, 1 to 9) would deselect or delete
-  layers, or leave the Wall, where you meant to close Settings. A sheet on its way out (data-closing) has let go already.
+  layers, or leave the Library, where you meant to close Settings. A sheet on its way out (data-closing) has let go already.
 */
 export const settingsOver = (target: unknown, doc: { querySelector: (selector: string) => unknown }) => Boolean((target as { closest?: (selector: string) => unknown } | null)?.closest?.(SHEET) || doc.querySelector(SHEET));

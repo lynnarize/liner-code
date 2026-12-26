@@ -9,8 +9,8 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { ProblemKind, Thread } from "../../contracts/src/index.ts";
 import { emptyUsage, PROBLEM_WORDS } from "../../contracts/src/index.ts";
-import { endWords, liveRow } from "../../ui/src/app/session-state.ts";
-import { saysPlace } from "../../ui/src/app/side-folders.ts";
+import { endWords } from "../../ui/src/app/session-state.ts";
+import { rowLine } from "../../ui/src/app/side-folders.ts";
 import { previewOf } from "../../ui/src/app/settings/archive-list.ts";
 import { KIND_WORDS } from "../src/problems.ts";
 
@@ -41,16 +41,17 @@ test("A limited session on a computer that tries again says when and which try, 
   assert.deepEqual(endWords(t({ status: "limited", retry: { at: 5, n: 1, of: 1, gaveUp: true } }), at), { text: "Limit hit, gave up after 1 try", tone: "warn" });
   assert.deepEqual(endWords(t({ status: "limited", limit: { message: "", until: 9, provider: "claude" } }), at), { text: "Hit its plan's limit, back at T9", tone: "warn" });
   assert.deepEqual(endWords(t({ status: "limited" }), at), { text: "Hit its plan's limit", tone: "warn" });
+  // An API endpoint has no plan: it is the model's own limit.
+  assert.equal(endWords(t({ status: "limited", agent: "@opencode.api-deepseek:deepseek-v4" }), at)!.text, "Hit its model's limit");
+  for (const agent of ["@opencode:opencode-go/kimi-k3", "@cursor:auto", "forge"]) assert.equal(endWords(t({ status: "limited", agent }), at)!.text, "Hit its plan's limit", agent);
 });
 
 test("A session whose turns came back empty says the model may be throttled, in amber, and not while a turn runs", () => {
   assert.deepEqual(endWords(t({ emptyTurns: 2 }), at), { text: "Came back empty: throttled?", tone: "warn" });
   assert.equal(endWords(t({ status: "running", emptyTurns: 2 }), at), undefined);
   assert.equal(endWords(t({ emptyTurns: 0 }), at), undefined);
-  // Its row keeps the words rather than saying where it runs, and reads as live, as a problem's or a limit's does.
-  assert.equal(saysPlace(t({ emptyTurns: 1 }), { text: "Came back empty: throttled?", tone: "warn" }, { busy: false }), false);
-  assert.equal(liveRow(t({ emptyTurns: 1 }), { busy: false }), true);
-  assert.equal(liveRow(t(), { busy: false }), false);
+  // Its row keeps the words and their amber, and reads as live, as a problem's or a limit's does.
+  assert.deepEqual(rowLine(t({ emptyTurns: 1 }), { text: "Came back empty: throttled?", tone: "warn" }, { busy: false, mark: "done", here: "This computer" }), { sign: "limit", text: "Came back empty: throttled?", tone: "warn" });
 });
 
 test("Every row's words fit the row at the sidebar's usual width", () => {
@@ -80,7 +81,8 @@ test("The failed turn's error adds its kind and exit code at the row's end, and 
   const tl = read("Timeline.tsx");
   // Only the session's latest turn, only while the session is in error from it, and only one place in that turn.
   assert.match(tl, /return t\?\.status === "error" \? t\.problem : undefined;/);
-  assert.match(tl, /const failed = problem && items\.some\(\(x\) => x\.turn === latestTurn\) \? failedAt\(items\) : undefined;/);
+  assert.match(tl, /const failed = problem && latest !== undefined \? failedAt\(items\) : undefined;/);
+  assert.match(tl, /latest=\{latestIn\(list, newest\)\}/, "every turn is told it is the latest");
   assert.match(tl, /return items\.findLast\(\(x\) => x\.kind === "error"\) \?\? items\.findLast\(\(x\) => x\.kind === "notice" && x\.text\.startsWith\("This turn failed \("\)\);/);
   assert.match(tl, /<ErrorText message=\{it\.message\} problem=\{it === failed \? problem : undefined\} \/>/);
   assert.match(tl, /<ErrorCard threadId=\{threadId\} it=\{it\} problem=\{it === failed \? problem : undefined\} \/>/);

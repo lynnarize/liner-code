@@ -1,0 +1,75 @@
+/* The four canvases to pick from (CanvasPick.tsx): four small windows in a row, each with its name under it. They are drawings of the
+   window at about a tenth of its size, so their corners are the drawing's own, off the app's scale, each a little under the one round it. */
+.lc-cvp {
+  --lc-cvp-r: 10px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  width: 100%;
+}
+.lc-cvp-t {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--lc-cvp-r);
+  background: none;
+  color: var(--l-ink-3);
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  cursor: pointer;
+}
+.lc-cvp-t[aria-checked="true"] {
+  color: var(--l-ink);
+}
+/* An outline for the picked one, so the 2px between it and the picture is whatever the pictures sit on. */
+.lc-cvp-pic {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 74px;
+  border-radius: var(--lc-cvp-r);
+  box-shadow: 0 0 0 0.5px var(--lc-line2);
+}
+.lc-cvp-t[aria-checked="true"] > .lc-cvp-pic {
+  outline: 2px solid var(--l-accent);
+  outline-offset: 2px;
+}
+/* The keyboard's ring goes round the name too, and clear of the picked one's, which it would run into. */
+.lc-cvp > .lc-cvp-t:focus-visible {
+  outline-offset: 6px;
+}
+.lc-cvp-lines {
+  position: absolute;
+  top: 16px;
+  left: 8px;
+  width: 15px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  box-shadow: 0 7px 0 currentColor, 0 14px 0 currentColor;
+}
+.lc-cvp-sheet {
+  position: absolute;
+  inset: 4px 4px 4px 31px;
+  border-radius: calc(var(--lc-cvp-r) - 3px);
+  box-shadow: 0 0 0 0.5px var(--lc-line2);
+}
+.lc-cvp-box {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  left: 10px;
+  height: 16px;
+  margin-top: -8px;
+  border-radius: calc(var(--lc-cvp-r) - 4px);
+  box-shadow: 0 0 0 0.5px var(--lc-line2);
+}
+@media (hover: hover) {
+  .lc-cvp-t:hover {
+    color: var(--l-ink);
+  }
+}

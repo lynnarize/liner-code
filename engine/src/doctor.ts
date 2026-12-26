@@ -116,7 +116,7 @@ export const CHECKS: Check[] = [
       const where = d.whereOf(c);
       if (c.info.available) return pass(where ? tilde(where) : c.info.detail);
       if (c.kind === "endpoint") return failed(`Install ${viaOf(c)} in Agent tools: this endpoint's models run through it.`);
-      return failed(c.info.install ? `Not installed. Install it with ${c.info.install}, then press Check again.` : `${c.info.detail ?? "Not found"}. Install it, then press Check again.`);
+      return failed(c.info.install ? `Not installed. Install it with ${c.info.install}, then press Check again.` : `${sentence(c.info.detail ?? "Not found")} Install it, then press Check again.`);
     },
   },
   {
@@ -726,7 +726,7 @@ export class Doctor {
       for (const level of ["read", "ask"] as const) {
         const r = out.levels[level];
         const said = { text: "" };
-        const session = tool.open({ cwd: dirs[level], model: TEST_MODEL, effort: "low", access: level as Access, soul: "", guard: true, ephemeral: true, env, mcp });
+        const session = tool.open({ home: this.deps.store.home, cwd: dirs[level], model: TEST_MODEL, effort: "low", access: level as Access, soul: "", guard: true, ephemeral: true, env, mcp });
         try {
           // Each call in a turn of its own: some tools end their turn when a step is refused.
           for (const step of ["write", "command"] as const) {
@@ -801,7 +801,8 @@ export class Doctor {
     };
     const started = Date.now();
     // No level: the tool's own default is one every model takes, where a fixed "low" fails a model that doesn't list it.
-    const session = p.open({ cwd: dir, model, effort: "", access: "read", soul: "", guard: true, ephemeral: true, env: this.deps.runtime.envFor(id) });
+    const session = p.open({ home: this.deps.store.home, cwd: dir, model, effort: "", access: "read", soul: "", guard: true, ephemeral: true, env: this.deps.runtime.envFor(id) });
+    this.deps.runtime.vault?.keyUses.keysGiven(id, undefined);
     try {
       await turnOf(session, prompt, sink);
     } catch (e) {
@@ -831,6 +832,7 @@ export class Doctor {
     const started = Date.now();
     const used = emptyUsage();
     try {
+      this.deps.runtime.vault?.keyUses.given(endpointKey(e.id));
       const r = await askEndpoint(e, this.keyOf(e), model, { system: "Answer in one word.", prompt: "Liner Code is checking that you work. Reply with the one word: ready", signal: AbortSignal.timeout(TURN_MS) });
       used.inputTokens = r.inputTokens;
       used.outputTokens = r.outputTokens;

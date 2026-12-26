@@ -1,0 +1,60 @@
+/* Settings › Liner plan (Plan.tsx): three cards side by side in the group's own card, the one you have now ringed in ink. */
+.lc-plan-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lc-plan-card {
+  display: flex;
+  flex-direction: column;
+  padding: 20px 20px 16px;
+  border-radius: var(--lc-r-card);
+  background: var(--lc-st-card);
+  box-shadow: 0 0 0 1px var(--lc-hair);
+}
+.lc-plan-card[data-on] {
+  box-shadow: 0 0 0 2px var(--l-ink);
+}
+.lc-plan-n {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--lc-t-read);
+}
+.lc-plan-n b {
+  font-weight: 600;
+  color: var(--l-ink);
+}
+.lc-plan-p {
+  margin: 14px 0 12px;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+}
+.lc-plan-p b {
+  margin-right: 2px;
+  font-size: var(--lc-t-display);
+  line-height: var(--lc-lh-display);
+  font-weight: 600;
+  color: var(--l-ink);
+}
+.lc-plan-h {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+  font-size: var(--lc-t-read);
+  line-height: 20px;
+  color: var(--l-ink-2);
+}
+.lc-plan-h svg {
+  flex: none;
+}
+@container lc-st-page (max-width: 600px) {
+  .lc-plan-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

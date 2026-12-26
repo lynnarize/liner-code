@@ -1,10 +1,10 @@
 /*
-  The sidebar's ⌘1 to ⌘9, shown only while you hold ⌘ (Ctrl off the Mac):
-  the key has to be held alone for a moment, so a quick ⌘C or ⌘K never flashes them, and
-  they go the moment it is let go. Every other place in the app keeps its keys to itself (Settings, Keyboard lists them).
+  The keys you see while you hold ⌘ (Ctrl off the Mac): ⌘1 to ⌘9 on the open list's rows, and the keys of the card on top of
+  it, Hide, Search and Settings on the buttons that do the same (each names its command in data-hint, a row of an open menu
+  too). The key has to be held alone for a moment, so a quick ⌘C or ⌘K never flashes them, and they go the moment it is let
+  go. Every other place in the app keeps its keys to itself (Settings, Keyboard lists them all).
 
-  The badges are drawn by the stylesheet from a data-jump on the rows App's ⌘1 to ⌘9 open (.lc-side [data-row]), so the
-  rows themselves are never drawn again for it, in every face's sidebar alike.
+  The badges are drawn by the stylesheet from a data-jump put on those rows and buttons, so nothing is drawn again for it.
 */
 
 // The keys' rules have no DOM in them, so the engine's tests read them from their own module (jump-keys.ts).
@@ -13,10 +13,10 @@ export { heldAlone, JUMP_WAIT, keepsHints };
 
 /**
   Watches the keyboard for the whole window and puts the badges on and off. `rows` gives the rows in ⌘1 to ⌘9's order,
-  `label` a row's keys in words, and `blocked` says when they mustn't show (an overlay has the keyboard, or a terminal,
+  `label` a row's keys in words, `named` a command's (none when you took its keys away), and `blocked` says when they mustn't show (an overlay has the keyboard, or a terminal,
   whose shell may take the key first). Returns the way to stop watching.
 */
-export function watchJumpHints(o: { mac: boolean; rows: () => HTMLElement[]; label: (n: number) => string; blocked: () => boolean }) {
+export function watchJumpHints(o: { mac: boolean; rows: () => HTMLElement[]; label: (n: number) => string; named: (id: string) => string; blocked: () => boolean }) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let shown: HTMLElement[] = [];
   // Once another key is pressed with it, the press was a shortcut: no badges until the key is let go and held again.
@@ -30,8 +30,14 @@ export function watchJumpHints(o: { mac: boolean; rows: () => HTMLElement[]; lab
   const show = () => {
     timer = undefined;
     if (o.blocked()) return;
-    shown = o.rows().slice(0, 9);
-    shown.forEach((r, i) => (r.dataset.jump = o.label(i + 1)));
+    const rows = o.rows().slice(0, 9);
+    rows.forEach((r, i) => (r.dataset.jump = o.label(i + 1)));
+    const named = [...document.querySelectorAll<HTMLElement>("[data-hint]")].filter((el) => {
+      const keys = o.named(el.dataset.hint ?? "");
+      if (keys) el.dataset.jump = keys;
+      return keys !== "";
+    });
+    shown = [...rows, ...named];
   };
   const down = (e: KeyboardEvent) => {
     if (!heldAlone(e, o.mac) || spent || !keepsHints(e.key)) {

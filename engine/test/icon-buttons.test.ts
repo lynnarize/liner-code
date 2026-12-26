@@ -1,7 +1,7 @@
 /*
   Icon buttons draw their icon at 16px across the app (the owner's ask, 2026-11-28): a button whose only
   content is an icon asks for `size={16}`, in every face, Settings, the panel, the session header, the message box, the
-  details card, the Wall and pop-ups. The size is asked for in the source, never shrunk by CSS, because the icon wrappers
+  details card, the Library and pop-ups. The size is asked for in the source, never shrunk by CSS, because the icon wrappers
   set the stroke from it (icons.tsx). A stylesheet can't say what a button holds, so this reads the .tsx sources.
   Run with `node --test engine/test/icon-buttons.test.ts`.
 */
@@ -30,7 +30,7 @@ const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }
 */
 const KEPT: [file: string, mark: string][] = [
   ["Composer.tsx", "aria-label={clear.label}"],
-  ["Composer.tsx", "aria-label={`Remove ${f.name}`}"],
+  ["Composer.tsx", "aria-label={`Remove ${file.name}`}"],
   ["design/Dock.tsx", "aria-label={`Leave ${nameOf(x.frame, x.node)} out`}"],
   // The same chip in the message box's picture mode (Pictures.tsx PictureAsk): its cross as small as the dock's.
   ["design/Pictures.tsx", "aria-label={`Leave ${name} out`}"],
@@ -43,27 +43,33 @@ const KEPT: [file: string, mark: string][] = [
   ["Pane.tsx", "lc-pane-fold"],
   ["Crew.tsx", "lc-ccard-fold"],
   ["design/Layers.tsx", "ld-ly-tw"],
-  ["DetailsParts.tsx", "lc-dc-chev"],
-  ["Env.tsx", 'className="lc-dr-end lc-dr-fold l-focus"'],
-  // The › after the Changes row's Commit, a chevron as the card's rows draw theirs at 14.
-  ["Env.tsx", "lc-dr-go"],
+  // The session's list folds and opens by a double arrow, smaller than the rows' own icons beside it (2026-12-26).
+  ["OnSession.tsx", "lc-on-fd"],
+  ["OnSession.tsx", "lc-on-big"],
   ["AddonsPage.tsx", "lc-ao-split-more"],
   ["Inbox.tsx", "lc-ibx-split-more"],
   ["Ask.tsx", "lc-dask-arrow"],
   ["Pane.tsx", "lc-pane-check"],
-  ["Models.tsx", "lc-mp-star"],
-  ["Models.tsx", "lc-pk-ib"],
+  ["Models.tsx", "lc-pk-star"],
   // Add a tool at the foot of the picker's rail: 14 as the tools' marks above it are (polish-composer's rail rule).
-  ["Models.tsx", "lc-pk-add"],
   ["Routines.tsx", 'aria-label="Open it on GitHub"'],
   // The Pull requests and Issues search's × in its 20px button (polish SHELL-07, 2026-12-04).
   ["worklists-parts.tsx", "lc-wl-clear"],
+  // New bot: the cross that takes a role off, in the 16px button on its chip (2026-12-22).
+  ["bots/NewBot.tsx", "lc-nb-rx"],
   // Buttons in a card are 24 with 14px icons (board 3 topic 5, 2026-12-05): a queued message's own and an error's Copy.
   ["Composer.tsx", 'aria-label="Move up" onClick={() => setQueue('],
   ["Composer.tsx", 'aria-label="Move down" onClick={() => setQueue('],
   ["Composer.tsx", 'title="Edit it in place"'],
   ["Composer.tsx", 'aria-label="Remove"'],
-  ["Timeline.tsx", 'aria-label="Copy the error"'],
+  // Settings (2026-12-25): the small arrow beside a name that puts it back, the caret at a row's end that opens its page, and a robot for each worker at once, a picture at 20.
+  ["settings/parts.tsx", "lc-st-back"],
+  ["Modes.tsx", "lc-st-link l-focus"],
+  ["settings/AgentTools.tsx", "lc-st-link l-focus"],
+  ["bots/apps/ComposioRow.tsx", "lc-st-link l-focus"],
+  ["Agentic.tsx", 'role="radio" className="l-focus"'],
+  // The one Copy button draws its icon and its tick at the size it is given, 16 unless said: an error's, in a card, asks for 14.
+  ["ui.tsx", "lc-ib lc-copy l-focus"],
 ];
 
 // An icon from the app's families (I, N, the Design rail's D) or one handed in as a component (`Icon`, `p.icon`).

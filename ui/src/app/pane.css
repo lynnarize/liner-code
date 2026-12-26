@@ -458,21 +458,86 @@ button.lc-pane-row,
     color: var(--l-ink);
   }
 }
-/* The one main action of a surface (board 1, the owner's choice 3): the red primary, not the inverted ink board 1 retired. */
+/* The one main action of a surface, in ink since 2026-12-23: the red is Send's alone. */
 .lc-pane-btn[data-ink] {
   padding: 0 12px;
-  background: var(--lc-act);
+  background: var(--l-ink);
   box-shadow: none;
   font-weight: 500;
-  color: var(--lc-act-ink);
+  color: var(--lc-paper);
 }
 @media (hover: hover) {
   .lc-pane-btn[data-ink]:hover:not(:disabled) {
-    background: color-mix(in oklab, var(--lc-act) 88%, var(--l-ink));
-    color: var(--lc-act-ink);
+    background: color-mix(in oklab, var(--l-ink) 88%, var(--lc-paper));
+    color: var(--lc-paper);
   }
 }
 .lc-pane-btn:disabled {
   opacity: 0.45;
   cursor: default;
+}
+
+/* ---------- Over a surface: a card, a hint, a bar of its own (Pane.tsx Over) ---------- */
+/* In and out as the app's menus go (app.css .lc-pop-panel): 4px and 96% to rest over 200ms, back to 96% over 140. One transition
+   both ways, never an animation, so closed halfway in it turns round from where it is. The .l-pop is for a card drawn in the
+   menus' look, whose own entrance (the library's) would play over this one. */
+.lc-over,
+.l-pop.lc-over {
+  animation: none;
+  transition:
+    opacity var(--lc-menu-in) var(--lc-ease-out),
+    transform var(--lc-menu-in) var(--lc-ease-out);
+}
+@starting-style {
+  .lc-over {
+    opacity: 0;
+  }
+  .lc-over:not([data-plain]) {
+    transform: translateY(4px) scale(0.96);
+  }
+}
+.lc-over[data-closing],
+.l-pop.lc-over[data-closing] {
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--lc-menu-out) var(--lc-ease-in),
+    transform var(--lc-menu-out) var(--lc-ease-in);
+}
+.lc-over[data-closing]:not([data-plain]) {
+  transform: scale(0.96);
+}
+
+/* ---------- What opens over a surface's foot (Pane.tsx PaneDrawer) ---------- */
+/* Standing, it is part of the foot. Moving, it lies over what is above, clipped at the foot's top edge, as tall as it will stand. */
+.lc-drawer,
+.lc-drawer > div {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.lc-drawer[data-moving] {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  bottom: 48px;
+  left: 0;
+  max-height: calc(40% - 48px);
+  overflow: clip;
+}
+.lc-drawer[data-moving] > div {
+  border-top: 0.5px solid var(--lc-hair);
+  background: var(--lc-paper);
+}
+
+/* Under Reduce motion what lies over the page only fades (app.css, at the end). body's two classes outrank foundation's rule. */
+@media (prefers-reduced-motion: reduce) {
+  .l-root.l-scope .lc-over:not([data-plain]) {
+    transform: none;
+  }
+  .l-root.l-scope .lc-over {
+    transition-property: opacity !important;
+    transition-duration: var(--lc-reduced) !important;
+    transition-timing-function: linear !important;
+  }
 }

@@ -51,10 +51,10 @@ test("With a session scrolled up, the chat fades out above the line under the bo
   assert.ok(clear >= 38, `over a picture the chat is masked out only ${clear}px from the foot`);
   // The same with the bottom panel open, where the foot stands on the panel's top line.
   const surfaces = sheet("surfaces.css");
-  const below = blocks(surfaces, "html:not([data-bg]) .lc-thread[data-below] .lc-stage::after")[0] ?? "";
+  const below = blocks(surfaces, "html:not([data-bg]) .lc-thread[data-below=\"up\"] .lc-stage::after")[0] ?? "";
   const belowSolid = Number.parseFloat(value(below, "height") ?? "0") - Number.parseFloat((value(below, "background") ?? "").match(/var\(--lc-paper\) (\d+)px/)?.[1] ?? "NaN");
   assert.ok(belowSolid >= 38, `with the bottom panel open the paper is solid for only ${belowSolid}px`);
-  const belowMask = one(surfaces, "html[data-bg] .lc-thread[data-below] .lc-scroll", "mask-image") ?? "";
+  const belowMask = one(surfaces, "html[data-bg] .lc-thread[data-below=\"up\"] .lc-scroll", "mask-image") ?? "";
   assert.ok(Number.parseFloat(belowMask.match(/transparent calc\(100% - (\d+)px\)\)$/)?.[1] ?? "0") >= 38, "over a picture with the bottom panel open the chat still shows under the box");
 });
 
@@ -85,9 +85,8 @@ test("Every pick in the review's list is ink: the second wash or the ink, never 
   assert.equal(one(ask, ".lc-appask-level[data-on]", "box-shadow"), "none");
   assert.equal(one(ask, ".lc-appask-level[data-on] > i", "box-shadow"), "inset 0 0 0 4px var(--l-ink)");
   const models = sheet("models.css");
-  assert.equal(one(models, ".lc-mp-row[data-on]", "background"), "var(--l-wash-2)");
-  assert.equal(one(models, ".lc-mp-row[data-hl]", "background"), "var(--l-wash)", "the row under the pointer looks picked");
-  assert.equal(one(models, ".lc-mp-row[data-on] .lc-mp-t b .lc-model", "color"), "var(--l-ink)");
+  // A model picked is told by its tick alone, as in every menu; the row the search's keys are on has the menus' own fill.
+  assert.equal(one(models, ".lc-pk-mrow[data-hl] > .lc-row", "background"), "var(--lc-menu-hl)", "the row the keys are on looks picked");
   const surfaces = sheet("surfaces.css");
   assert.equal(one(surfaces, ".lc-kb-rec[data-on]", "background"), "var(--l-wash-2)", "the key recorder is still a raised plate");
   assert.doesNotMatch(one(surfaces, ".lc-kb-rec[data-on]", "box-shadow") ?? "", /accent-soft/, "the recorder still has the accent's halo");
@@ -110,13 +109,14 @@ test("No rule fights another: the dead sheet head and foot are gone and each Set
   const app = sheet("app.css");
   for (const sel of [".lc-sheet-head", ".lc-sheet-head b", ".lc-sheet-head small", ".lc-sheet-foot"]) assert.equal(blocks(app, sel).length, 0, `${sel} is still in app.css`);
   const settings = sheet("settings.css");
-  for (const sel of [".lc-st-place", ".lc-st-place[aria-current]", ".lc-st-place-i svg", ".lc-st-head h1", ".lc-st-paper .lc-st-group > header h2", ".lc-st-place:not([aria-current]):hover"]) {
+  for (const sel of [".lc-st-place", ".lc-st-place[aria-current]", ".lc-st-place-i", ".lc-st-head h1", ".lc-st-paper .lc-st-group > header :is(h2, h3)", ".lc-st-place:not([aria-current]):hover"]) {
     assert.equal(blocks(settings, sel).length, 1, `${sel} is set by more than one rule`);
   }
-  assert.equal(one(settings, ".lc-st-place", "height"), "28px");
-  assert.equal(one(settings, ".lc-st-place", "font-weight"), "400");
-  assert.equal(one(settings, ".lc-st-head h1", "font-size"), "var(--lc-t-title)");
-  assert.equal(one(settings, ".lc-st-paper .lc-st-group > header h2", "font-size"), "13px");
+  // A place's row is 31 at 14, and a group's name 16 over its card (the approved boards of 2026-12-25).
+  assert.equal(one(settings, ".lc-st-place", "height"), "31px");
+  assert.equal(one(settings, ".lc-st-place", "font-size"), "var(--lc-t-read)");
+  assert.equal(one(settings, ".lc-st-head h1", "font-size"), "var(--lc-t-page)");
+  assert.equal(one(settings, ".lc-st-paper .lc-st-group > header :is(h2, h3)", "font-size"), "var(--lc-t-title)");
   // A design's row (since 2026-12-13 two lines, From Code said on its second) is set by one rule.
   assert.equal(blocks(sheet("design/drawer.css"), ".ld-dr-row").length, 1, "a design's row has two rules");
 });

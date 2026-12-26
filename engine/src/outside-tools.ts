@@ -9,7 +9,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Access, Item, SecurityFinding, Thread } from "../../contracts/src/index.ts";
+import type { Access, Item, Project, SecurityFinding, Thread } from "../../contracts/src/index.ts";
 import type { IssueItem, PrItem, WorklistResult } from "../../contracts/src/worklists.ts";
 import type { McpLevel } from "../../contracts/src/mcp.ts";
 import type { McpResult } from "./agent-tools.ts";
@@ -77,6 +77,9 @@ const unread = (r: WorklistResult<unknown>) => (r.unavailable.length ? `\nCouldn
 const serversChoice = (q: Extract<Item, { kind: "question" }>) => q.elicited === true && q.questions.some((x) => x.options.length > 0);
 const SERVERS_CHOICE = "That is a choice an MCP server asks through the session, which is in effect a permission: the person answers it in Liner Code.";
 
+/** Why an app can't write to a bot's work or answer it (Outside.botsWork). */
+const BOTS_WORK = "This session is work a bot started for the person. An app can read it and stop it, but not write to it or answer its questions: that counts as the person, who does it in Liner Code.";
+
 export class Outside {
   private key: string | null = null;
   private store: Store;
@@ -143,8 +146,9 @@ export class Outside {
     Another computer's sessions (computers.ts) are not an app's to see or reach: their mirrors and their project are left out,
     so nothing an app says can get to that computer through this Mac. They are the person's alone, in Liner Code.
   */
-  private theirs(p: { id: string; path: string }) {
-    return p.id.startsWith("pc_") && p.path.startsWith(join(this.store.home, "computers"));
+  private theirs(p: { id: string; path: string; kind?: Project["kind"] }) {
+    // A bot's home is the bot's alone too: no app lists it or starts a session there.
+    return (p.id.startsWith("pc_") && p.path.startsWith(join(this.store.home, "computers"))) || p.kind === "bot";
   }
 
   /**
@@ -165,11 +169,21 @@ export class Outside {
       return named === "mac" ? {} : { on: named };
     }
     // A fixed place: this Mac (also "ask" with no computer paired, and a computer since forgotten), or one computer.
-    if (named && (named === "mac" ? fixed !== undefined : named.id !== fixed?.id)) return { say: `The person set apps' sessions to run on ${nameOf(fixed)}; ask them to change it in Settings › Environments.`, error: true };
+    if (named && (named === "mac" ? fixed !== undefined : named.id !== fixed?.id)) return { say: `The person set apps' sessions to run on ${nameOf(fixed)}; ask them to change it in Settings › Computers and devices.`, error: true };
     return fixed ? { on: fixed } : {};
   }
 
+  /**
+    A bot's work while its bot is there: what is written in it counts as the person's (it settles a question, lifts the spending
+    cap, may change the work), so an app may read it and stop it but not write to it or answer it.
+  */
+  private botsWork(t: Thread) {
+    return Boolean(t.work && this.store.bots.some((b) => b.id === t.work!.botId && !b.retired));
+  }
+
   private mine(t: Thread, appId?: string) {
+    // A bot's own chat is the person's and the bot's: an app can't list it, read it, send to it or stop it.
+    if (t.bot !== undefined) return false;
     return !t.remote || Boolean(appId && t.startedBy?.appId === appId);
   }
 
@@ -309,6 +323,7 @@ export class Outside {
         }
         case "liner_send": {
           const t = this.thread(args.session, ctx.appId);
+          if (this.botsWork(t)) return fail(BOTS_WORK);
           const message = String(args.message ?? "");
           if (!message.trim()) return fail("Say what to tell the session, as message.");
           await this.api.call("thread.send", { id: t.id, text: message, mode: t.status === "running" ? "queue" : undefined });
@@ -338,6 +353,7 @@ export class Outside {
         }
         case "liner_answer": {
           const t = this.thread(args.session, ctx.appId);
+          if (this.botsWork(t)) return fail(BOTS_WORK);
           const answer = String(args.answer ?? "").trim();
           if (!answer) return fail("Say the answer, as answer.");
           // A question only: an approval (may it run this, edit that) is never an app's to answer.

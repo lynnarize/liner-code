@@ -1,0 +1,2190 @@
+/* Bots: their faces, their chat, their page, New bot and the work they start. Tokens and the one card look come from app.css. */
+
+/*
+  The face: pictures one over the next (Face.tsx), each with 6 of room round its 32 box for the shadow, the glow and the sparkle,
+  so each stands that far out past the face's own box. Only a picture's opacity or transform ever moves, never what is in it.
+*/
+.lc-face {
+  position: relative;
+  display: block;
+  flex: none;
+  pointer-events: none;
+  user-select: none;
+}
+/* The two that stand alone notice the mouse themselves (face-greet.ts); every other is part of what it belongs to. */
+.lc-ms-in > .lc-face,
+.lc-bc-fresh > .lc-face {
+  pointer-events: auto;
+}
+.lc-face > :is(img, i) {
+  position: absolute;
+  top: -18.75%;
+  left: -18.75%;
+  display: block;
+  width: 137.5%;
+  max-width: none;
+  height: 137.5%;
+}
+/*
+  Border around faces (Settings, Appearance; look.ts puts it on the page): a rounded square of the bot's colour, a quarter round,
+  a hair inside the face's own room, with the same face at four fifths of it. On its profile the face keeps its size and the
+  square of 76 stands round it. A group is one grey square.
+*/
+html[data-face-box] .lc-face[data-box] {
+  --lc-face-b: min(76px, calc(var(--lc-face-n) * 1px - 2px));
+  --lc-face-k: calc(var(--lc-face-b) * 0.8);
+}
+html[data-face-box] .lc-pf-who > .lc-face[data-box] {
+  --lc-face-b: 76px;
+  --lc-face-k: calc(var(--lc-face-n) * 1px);
+  margin: 8px 0;
+}
+html[data-face-box] .lc-face[data-box]::before,
+html[data-face-box] .lc-sb-bot-f:has(> .lc-gf)::before {
+  content: "";
+  position: absolute;
+  top: calc(50% - var(--lc-face-b) / 2);
+  left: calc(50% - var(--lc-face-b) / 2);
+  width: var(--lc-face-b);
+  height: var(--lc-face-b);
+  border-radius: calc(var(--lc-face-b) / 4);
+  background: color-mix(in oklab, var(--lc-face-c) 52%, white);
+  box-shadow: inset 0 0 0 0.5px rgb(24 24 27 / 0.18);
+}
+html[data-face-box][data-theme="dark"] .lc-face[data-box]::before {
+  background: color-mix(in oklab, var(--lc-face-c) 58%, #17171b);
+  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.2);
+}
+html[data-face-box] .lc-face[data-box] > img {
+  top: calc(50% - var(--lc-face-k) * 0.6875);
+  left: calc(50% - var(--lc-face-k) * 0.6875);
+  width: calc(var(--lc-face-k) * 1.375);
+  height: calc(var(--lc-face-k) * 1.375);
+}
+html[data-face-box] .lc-sb-bot-f:has(> .lc-gf) {
+  --lc-face-b: 32px;
+  position: relative;
+}
+html[data-face-box] .lc-sb-bot-f:has(> .lc-gf)::before {
+  background: #dfdfe3;
+}
+html[data-face-box][data-theme="dark"] .lc-sb-bot-f:has(> .lc-gf)::before {
+  background: #34343a;
+  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.2);
+}
+html[data-face-box] .lc-sb-bot-f > .lc-gf {
+  position: relative;
+  zoom: 0.76;
+}
+/* A group's faces overlap: a thin ring of what they sit on keeps them apart. */
+/* The eyes turn to the pointer and back (face-greet.ts); a blink is a transform, so the two never meet. */
+.lc-face > img[data-k="eyes"] {
+  transition: translate 160ms var(--l-ease-out);
+}
+.lc-face > i {
+  background: var(--lc-gf-ring, var(--lc-paper));
+  mask-repeat: no-repeat;
+  mask-size: 100% 100%;
+}
+/* Working: three dots run, for as long as the turn does. Needs you: the sparkle breathes three times as it comes and then stands, since
+   a bot can wait for hours and one that went on had the window drawn 60 times a second all that while. (Awake, it blinks:
+   face-look.ts.) These pictures are only there while faces move (face-draw.ts faceLayers), so with Faces move off, or under reduced
+   motion, there is nothing to animate. */
+@media (prefers-reduced-motion: no-preference) {
+  .lc-face > img:is([data-k="c1"], [data-k="c2"], [data-k="c3"]) {
+    animation: lc-face-dot 1.2s ease-in-out infinite;
+  }
+  .lc-face > img[data-k="c2"] {
+    animation-delay: 0.2s;
+  }
+  .lc-face > img[data-k="c3"] {
+    animation-delay: 0.4s;
+  }
+  .lc-face > img[data-k="badge"] {
+    animation: lc-face-ping 1.8s ease-in-out 3;
+  }
+}
+@keyframes lc-face-dot {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+@keyframes lc-face-ping {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+/* ---------- The chat (BotChat.tsx) ---------- */
+
+/* The chat and its page: the page is a column of 328 beside the chat while both fit, else a sheet over the chat's right side
+   (below), never a horizontal scroll. */
+.lc-botchat .lc-bc-body {
+  grid-template-columns: minmax(0px, 1fr) 0px;
+}
+.lc-botchat[data-page] .lc-bc-body {
+  grid-template-columns: minmax(0px, 1fr) 328px;
+}
+.lc-botchat .lc-bc-body > .lc-botpage {
+  grid-area: 1 / 2;
+}
+@container lc-session (max-width: 760px) {
+  .lc-botchat[data-page] .lc-bc-body {
+    position: relative;
+    grid-template-columns: minmax(0px, 1fr) 0px;
+  }
+  /* Out of the grid's 0-wide column, which an absolute grid child would take as its box. */
+  .lc-botchat .lc-bc-body > .lc-botpage {
+    grid-area: auto;
+    position: absolute;
+    z-index: 8;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(328px, 100%);
+    background: var(--lc-float);
+    box-shadow: var(--lc-float-shadow);
+  }
+}
+/*
+  A bot's own chat (.lc-onebot) moves its column as the code panel moves its own: 300 open and 240 shut on the settling curve, at Quick
+  as at Full, since it answers a press. What stands in it (BotChat.tsx: the profile, or what two bots said) is laid out at its full
+  width from the first frame, so the column uncovers it and nothing in it re-wraps; shut, it fades as its room closes.
+*/
+.lc-onebot[data-page] .lc-bc-body {
+  transition-duration: var(--lc-side-open);
+}
+.lc-bc-col {
+  display: grid;
+  grid-area: 1 / 2;
+  grid-template-rows: minmax(0, 1fr);
+  justify-self: start;
+  width: 340px;
+  min-height: 0;
+  transition: opacity var(--lc-card-fade) var(--lc-ease-out);
+}
+.lc-bc-col[data-closing] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--lc-panel-hide) var(--lc-ease-in);
+}
+/* In a narrow chat it is a sheet over the chat: out of the grid's 0-wide column, and in from the side it stands at. */
+@container lc-session (max-width: 760px) {
+  .lc-bc-col {
+    grid-area: auto;
+    position: absolute;
+    z-index: 8;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(340px, 100%);
+    background: var(--lc-float);
+    box-shadow: var(--lc-float-shadow);
+    transition:
+      opacity var(--lc-menu-in) var(--lc-ease-out),
+      translate var(--lc-menu-in) var(--lc-ease-out);
+  }
+  .lc-bc-col[data-closing] {
+    opacity: 0;
+    translate: 12px 0;
+    transition:
+      opacity var(--lc-menu-out) var(--lc-ease-in),
+      translate var(--lc-menu-out) var(--lc-ease-in);
+  }
+  @starting-style {
+    .lc-bc-col {
+      opacity: 0;
+      translate: 12px 0;
+    }
+  }
+}
+/* Under Reduce motion it only fades, over 100ms (app.css, "what still fades"); beside the chat it comes and goes at once. */
+@media (prefers-reduced-motion: reduce) {
+  .l-root.l-scope .lc-bc-col {
+    translate: none !important;
+    transition: opacity var(--lc-reduced) linear !important;
+  }
+}
+/* The top row: the pill in the middle, with the face and the name, that shows or hides the page. */
+.lc-bc-top {
+  justify-content: center;
+}
+.lc-bc-pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  height: 34px;
+  max-width: 260px;
+  padding: 0 14px 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--lc-pill);
+  box-shadow:
+    0 0 0 0.5px var(--lc-pill-ring),
+    0 4px 14px -4px rgb(0 0 0 / 0.14);
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  color: var(--l-ink);
+  cursor: pointer;
+}
+.lc-bc-pn {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-bc-pc {
+  flex: none;
+  color: var(--l-ink-3);
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
+}
+.lc-bc-pill[aria-expanded="true"] .lc-bc-pc {
+  rotate: 180deg;
+}
+/* An empty chat: its face, its name and its job, in the middle. */
+.lc-bc-fresh {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-top: 18vh;
+  text-align: center;
+  color: var(--l-ink-3);
+  font-size: var(--lc-t-ui);
+}
+.lc-bc-fresh > b {
+  margin-top: 6px;
+  font-size: var(--lc-t-title);
+  font-weight: 600;
+  color: var(--l-ink);
+}
+/* Your messages: bubbles at the right in the bot's own tint, white words. */
+.lc-bc-you {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.lc-bc-yb {
+  max-width: 76%;
+  margin: 0;
+  padding: 9px 14px;
+  /* A drawn shape: the small corner at the speaker's foot says who speaks. */
+  border-radius: 18px 18px 5px 18px;
+  background: var(--lc-bot-tint, var(--lc-bubble));
+  color: var(--lc-bot-mark, #fff);
+  font-size: var(--lc-text-chat);
+  line-height: var(--lc-line-chat);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* Its words: bubbles at the left in the stronger wash, which still reads in the dark look, the markdown inside as in any
+   session. Copy sits beside each one and shows on hover or focus, taking no room. */
+.lc-bc-say {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+.lc-bc-b1 {
+  width: fit-content;
+  max-width: 82%;
+  box-sizing: border-box;
+  padding: 9px 14px;
+  /* A drawn shape: the small corner at the speaker's foot says who speaks. */
+  border-radius: 18px 18px 18px 5px;
+  background: var(--lc-bot-b1);
+}
+.lc-botchat {
+  --lc-bot-b1: rgba(24, 24, 27, 0.075);
+}
+[data-theme="dark"] .lc-botchat {
+  --lc-bot-b1: rgba(255, 255, 255, 0.09);
+}
+.lc-bc-b1 > :first-child {
+  margin-top: 0;
+}
+.lc-bc-b1 > :last-child {
+  margin-bottom: 0;
+}
+.lc-bc-copy {
+  flex: none;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.lc-bc-say:hover .lc-bc-copy,
+.lc-bc-copy:focus-visible {
+  opacity: 1;
+}
+/* One rhythm for the whole chat: the turns step aside so every message, row and card is a sibling, 6 apart, and 14 where the
+   speaker changes (you, the bot, or a card or row). */
+.lc-botchat .lc-tl {
+  gap: 6px;
+}
+.lc-botchat .lc-turn {
+  display: contents;
+}
+/* Show earlier, over the first turn drawn (use-drawn.ts). */
+.lc-bc-earlier {
+  display: block;
+  margin: 0 auto 14px;
+}
+.lc-botchat .lc-blk:has(> .lc-bc-you) + .lc-blk:not(:has(> .lc-bc-you)),
+.lc-botchat .lc-blk:not(:has(> .lc-bc-you)) + .lc-blk:has(> .lc-bc-you),
+.lc-botchat .lc-blk:has(> .lc-bc-say) + .lc-blk:not(:has(> .lc-bc-say, > .lc-bc-you)),
+.lc-botchat .lc-blk:not(:has(> .lc-bc-say, > .lc-bc-you)) + .lc-blk:has(> .lc-bc-say) {
+  margin-top: 8px;
+}
+/* While it works: its face and "Thinking" where its next words will stand (Thinking.tsx), as tall as a one-line bubble, so the
+   reply takes the row's place and nothing under it moves. */
+.lc-bc-think {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  min-height: 40px;
+  font-size: var(--lc-t-read);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lc-bc-think {
+    animation: lc-bc-think 240ms ease both;
+  }
+}
+@keyframes lc-bc-think {
+  from {
+    opacity: 0;
+  }
+}
+.lc-botchat .lc-blk:has(> .lc-bc-say) + .lc-blk:has(> .lc-bc-think) {
+  margin-top: 2px;
+}
+/* A card that comes at the chat's end (what its work asks, a move, While you were away) fades in there, as a new message does. */
+@media (prefers-reduced-motion: no-preference) {
+  .lc-onebot .lc-scroll-in > :is(.lc-bk, .lc-sf-card, .lc-sf-away, .lc-mvc, .lc-tm-bar, .lc-tm-card) {
+    animation: lc-fade 160ms ease backwards;
+  }
+}
+/* The reply that takes the row's place stands there at once (Thinking.tsx puts data-took on it), one line high from its first
+   word; only its words fade. */
+@media (prefers-reduced-motion: no-preference) {
+  .lc-botchat .lc-blk[data-took] {
+    animation: none;
+  }
+}
+/* Before the row shows it takes no room, not even the gap. */
+.lc-botchat .lc-blk:empty {
+  display: none;
+}
+/* A part that was taken away, folding (leaving.tsx): its picture keeps its size and is uncovered less and less. */
+.lc-gone {
+  display: flow-root;
+  flex: none;
+  min-width: 0;
+  overflow: clip;
+  overflow-clip-margin: 2px;
+  list-style: none;
+}
+/* While a pop-up goes from one size to the next (leaving.tsx useGrow), what is in it is cut and gets no scrollbar. */
+[data-growing],
+[data-growing] > .lc-dlg-body,
+[data-growing] > .lc-env-body {
+  overflow: hidden;
+}
+/* A fold in a column that keeps its parts apart brings that gap and takes it away with it, so no step is left at its end
+   (settings/settings.css has the same for a bot's settings). */
+.lc-sf-card > .lc-unfold {
+  width: 100%;
+  transition: margin-top var(--lc-fold) var(--lc-ease-settle);
+}
+.lc-sf-card > .lc-unfold:not([data-open]) {
+  margin-top: -8px;
+}
+@starting-style {
+  .lc-sf-card > .lc-unfold[data-open] {
+    margin-top: -8px;
+  }
+}
+.lc-unfold .lc-sf-cmd {
+  display: block;
+}
+/* A day line between days, quiet and centred. */
+.lc-bc-day {
+  margin: 12px 0 6px;
+  text-align: center;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+/* A piece of work: one row in the one card look, its mark, the bot's face, its title and project, how it stands. */
+.lc-bc-work {
+  margin: 0;
+  max-width: 520px;
+}
+.lc-bc-wrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  box-sizing: border-box;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: var(--lc-r-box);
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+button.lc-bc-wrow {
+  cursor: pointer;
+}
+button.lc-bc-wrow:hover {
+  background: var(--l-wash);
+}
+.lc-bc-wt {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.lc-bc-wn {
+  overflow: hidden;
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  color: var(--l-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-bc-wp,
+.lc-bc-ws {
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+/* A long state ("After “List every README vs tides.js disagreement”, its own job") is cut first, at half the row at most, so
+   the title keeps its room; the whole of it is in the row's title and its label. */
+.lc-bc-ws {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-bc-wc {
+  flex: none;
+  color: var(--l-ink-3);
+}
+.lc-bc-wfoot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 8px 0 14px;
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+.lc-bc-wnote {
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+/* What came back: a card whose head says it came from the work, the words cut until Show all, its files and Open. */
+.lc-bc-res {
+  margin: 0;
+  max-width: 560px;
+}
+.lc-bc-rh {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 38px;
+  padding: 0 14px;
+  font-size: var(--lc-t-ui);
+  white-space: nowrap;
+}
+.lc-bc-rk,
+.lc-bc-rsep {
+  flex: none;
+  color: var(--l-ink-3);
+}
+.lc-bc-rt {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  color: var(--l-ink);
+  text-overflow: ellipsis;
+}
+.lc-bc-rs {
+  flex: none;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ok-text, var(--l-ink-3));
+}
+.lc-bc-rs:is([data-state="failed"], [data-state="gone"]) {
+  color: var(--l-danger-text, var(--l-ink-3));
+}
+.lc-bc-rs[data-state="stopped"] {
+  color: var(--l-ink-3);
+}
+.lc-bc-rb {
+  padding: 10px 14px 4px;
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+.lc-bc-rx {
+  font-size: var(--lc-t-read);
+  color: var(--l-ink-2);
+  overflow-wrap: anywhere;
+}
+.lc-bc-rx > .lc-md > :first-child {
+  margin-top: 0;
+}
+.lc-bc-rx > .lc-md > :last-child {
+  margin-bottom: 0;
+}
+/* Cut by height, its last lines fading out, until Show all. */
+.lc-bc-rx[data-cut] {
+  max-height: var(--lc-cut);
+  overflow: hidden;
+  mask-image: linear-gradient(#000 calc(100% - 48px), transparent);
+}
+.lc-bc-more {
+  margin: 4px 0 0;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+  cursor: pointer;
+}
+.lc-bc-more:hover {
+  color: var(--l-ink);
+}
+.lc-bc-rf {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 8px 0 14px;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-bc-rfiles {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+/* The bot changed its own job or memory: one quiet line with the new words and Undo. */
+.lc-bc-chg {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 0;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-2);
+}
+.lc-bc-ci {
+  flex: none;
+  margin-top: 4px;
+  color: var(--l-ink-3);
+}
+.lc-bc-ct {
+  flex: 1;
+  min-width: 0;
+  margin: 2px 0 0;
+  line-height: 20px;
+}
+.lc-bc-ck {
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-bc-chg[data-undone] .lc-bc-ct {
+  color: var(--l-ink-3);
+  text-decoration: line-through;
+  text-decoration-color: var(--l-ink-4);
+}
+.lc-bc-cu {
+  flex: none;
+  margin-top: 2px;
+  font-size: var(--lc-t-meta);
+  line-height: 20px;
+  color: var(--l-ink-3);
+}
+/* The box of a paused bot: one row that says so, with Turn on. */
+.lc-bot-paused {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 8px 0 16px;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-2);
+}
+.lc-bot-paused-t {
+  flex: 1;
+}
+/* In a chat Send and Stop take the chat's own colour for the action colour, and its mark for the ink on it: a bot's tint is made
+   for white, a group's is the ink, whose mark is the paper (below). Set as the two colours app.css paints every state with, so
+   ready, Stop, Stop with its clock and a hover can't differ, whatever action colour is picked in Settings. */
+.lc-botchat .lc-send {
+  --lc-act: var(--lc-bot-tint);
+  --lc-act-ink: var(--lc-bot-mark, #fff);
+}
+/* Nothing in a bot's or a group's chat is ringed in amber while it waits (the owner, 2026-12-23): an ask on the box, a key caught
+   in it, and an ask, a question, a plan or a limit in the chat have the plain ring of any card. A session's own keep theirs, and
+   so does the red of a step that can't be undone. */
+.lc-botchat .lc-composer:not([data-drag]) .lc-tray:has(> .lc-tray-head > :is(.lc-dask:not([data-high]), .lc-vcatch)) {
+  --lc-tray-ring: var(--lc-card-ring);
+}
+.lc-botchat .lc-tl :is(.lc-q, .lc-plan) > .lc-fcard,
+.lc-botchat .lc-appr-wrap .lc-appr .l-appr__card {
+  box-shadow: var(--lc-card-ring);
+}
+.lc-botchat .lc-limit {
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
+}
+/* Its question docked over the box: the question, its answers as pills, a small Skip. */
+.lc-bc-ask {
+  padding: 13px 14px 12px 16px;
+  background: linear-gradient(var(--lc-hair) 0 0) center bottom / calc(100% - 16px) 0.5px no-repeat;
+}
+.lc-bc-aq {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.lc-bc-aq > h3 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--lc-text-chat);
+  font-weight: 500;
+  line-height: 22px;
+  color: var(--l-ink);
+}
+.lc-bc-skip {
+  flex: none;
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+  cursor: pointer;
+}
+.lc-bc-skip:hover {
+  color: var(--l-ink);
+}
+.lc-bc-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 11px;
+}
+.lc-bc-pick {
+  height: 30px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--lc-pill);
+  box-shadow: 0 0 0 0.5px var(--lc-pill-ring);
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  color: var(--l-ink);
+  cursor: pointer;
+}
+.lc-bc-pick:hover {
+  background: var(--l-wash);
+}
+/* Its line says why it can't land and what to do, so it is read whole: an ask's own line is cut to one (surfaces.css). */
+.lc-bw-land .lc-dask-who {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+}
+/* Landed is said once, in its row, which is the box again: no amber edge. */
+.lc-tray:has(> .lc-tray-head > .lc-bw-land[data-done]) {
+  --lc-tray-ring: var(--lc-card-ring);
+}
+
+/* ---------- Its page (BotPage.tsx) ---------- */
+
+.lc-botpage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: linear-gradient(var(--lc-hair) 0 0) left top / 0.5px 100% no-repeat;
+}
+.lc-bp-x {
+  position: absolute;
+  z-index: 2;
+  top: 8px;
+  right: 10px;
+}
+/* The way into its own settings, across from the ×. */
+.lc-bp-gear {
+  position: absolute;
+  z-index: 2;
+  top: 8px;
+  left: 10px;
+}
+.lc-bp-scroll[hidden] {
+  display: none;
+}
+.lc-bp-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  padding: 40px 14px 24px;
+  scrollbar-width: thin;
+}
+.lc-bp-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 16px;
+  text-align: center;
+}
+.lc-bp-name {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 10px;
+  margin-left: 30px;
+}
+.lc-bp-name > h2 {
+  margin: 0;
+  font-size: var(--lc-t-page);
+  font-weight: 600;
+  line-height: var(--lc-lh-page);
+  color: var(--l-ink);
+  overflow-wrap: anywhere;
+}
+.lc-bp-job {
+  margin: 0;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-2);
+}
+.lc-bp-where {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 0;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-bp-seg {
+  margin: 0 auto 12px;
+}
+.lc-bp-card {
+  margin: 0 0 10px;
+  border-radius: var(--lc-r-box);
+  background: var(--lc-card);
+  box-shadow: var(--lc-card-ring);
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-2);
+}
+.lc-bp-ch {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 38px;
+  padding: 0 8px 0 14px;
+}
+.lc-bp-ch > h3 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-bp-text {
+  margin: 0;
+  padding: 2px 14px 10px;
+  font-size: var(--lc-t-read);
+  line-height: 1.5;
+  color: var(--l-ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lc-bp-none {
+  color: var(--l-ink-3);
+  font-size: var(--lc-t-ui);
+}
+.lc-bp-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  margin: 0;
+  padding: 0 8px 6px 14px;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-bp-foot > span {
+  flex: 1;
+}
+.lc-bp-hold {
+  display: block;
+  padding: 8px 14px 12px;
+  line-height: 1.45;
+}
+.lc-bp-edit {
+  padding: 0 10px 10px;
+}
+.lc-bp-field {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--lc-r-field);
+  background: var(--lc-field);
+  box-shadow: var(--lc-card-ring);
+  font: inherit;
+  font-size: var(--lc-t-read);
+  line-height: 1.5;
+  color: var(--l-ink);
+  resize: vertical;
+}
+.lc-bp-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 8px;
+}
+.lc-bp-rows {
+  margin: 0;
+  padding: 0 0 6px;
+  list-style: none;
+}
+.lc-bp-task {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 4px 14px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+button.lc-bp-task {
+  cursor: pointer;
+}
+button.lc-bp-task:hover {
+  background: var(--l-wash);
+}
+.lc-bp-tw {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.lc-bp-tn,
+.lc-bp-mt {
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink);
+  overflow-wrap: anywhere;
+}
+.lc-bp-tn {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-bp-ts {
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-bp-tc {
+  flex: none;
+  color: var(--l-ink-3);
+}
+.lc-bp-mem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 14px;
+}
+.lc-bp-mem[data-undone] .lc-bp-mt {
+  color: var(--l-ink-3);
+}
+.lc-bp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 10px 4px 14px;
+}
+.lc-bp-row + .lc-bp-row {
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+.lc-bp-rw {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.lc-bp-rk {
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink);
+}
+.lc-bp-rn {
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-bp-radios {
+  display: flex;
+  flex-direction: column;
+  padding: 0 6px;
+}
+.lc-bp-radio {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px;
+  border-radius: var(--lc-r-row);
+  cursor: pointer;
+}
+.lc-bp-radio:hover {
+  background: var(--l-wash);
+}
+.lc-bp-radio > input {
+  margin: 2px 0 0;
+  accent-color: var(--lc-bot-tint, var(--lc-act));
+}
+/* Delete: the card's last row, left aligned in the danger ink. */
+.lc-bp-del {
+  width: 100%;
+  border: 0;
+  border-radius: 0 0 var(--lc-r-box) var(--lc-r-box);
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  color: var(--l-danger-text, var(--l-danger));
+  text-align: left;
+  cursor: pointer;
+}
+.lc-bp-del:hover {
+  background-color: var(--l-wash);
+}
+.lc-bp-empty {
+  min-height: 60px;
+  padding: 12px 14px;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+}
+
+/* ---------- New bot (NewBot.tsx) ---------- */
+
+.lc-nb {
+  display: flex;
+  flex-direction: column;
+}
+/* Room over it: a sticker's edge and the glow stand a little past the face, and the dialog's body cuts what is over its top. */
+.lc-nb-big {
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 8px 0 14px;
+}
+.lc-nb-l {
+  margin: 10px 0 6px;
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-nb-in {
+  width: 100%;
+  box-sizing: border-box;
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--lc-r-field);
+  background: var(--lc-field);
+  box-shadow: var(--lc-card-ring);
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink);
+}
+.lc-nb-job {
+  height: auto;
+  padding: 8px 12px;
+  line-height: 1.45;
+  resize: vertical;
+}
+.lc-nb-hint {
+  margin: 6px 0 0;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-nb-hint[data-k="warn"] {
+  color: color-mix(in oklab, var(--l-warn) 62%, var(--l-ink));
+}
+.lc-nb-faces {
+  border-radius: var(--lc-r-box);
+  background: var(--lc-card);
+  box-shadow: var(--lc-card-ring);
+  padding: 8px;
+}
+/* Twelve in two rows of six; with an older face of its own first, thirteen in rows of seven. */
+.lc-nb-shapes {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 2px;
+  padding-bottom: 8px;
+}
+.lc-nb-shapes[data-n="13"] {
+  grid-template-columns: repeat(7, 1fr);
+}
+.lc-nb-shape,
+.lc-nb-tint {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 40px;
+  border-radius: var(--lc-r-row);
+  cursor: pointer;
+}
+.lc-nb-shape:hover,
+.lc-nb-tint:hover {
+  background: var(--l-wash);
+}
+.lc-nb-shape[data-on] {
+  background: var(--l-wash-2);
+  box-shadow: var(--lc-card-ring);
+}
+.lc-nb-shape:has(:focus-visible),
+.lc-nb-tint:has(:focus-visible),
+.lc-wb-face:has(:focus-visible) {
+  outline: 2px solid var(--l-accent);
+  outline-offset: 1px;
+}
+.lc-nb-tints {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  padding-top: 8px;
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 8px) 0.5px no-repeat;
+}
+.lc-nb-tint {
+  height: 32px;
+}
+.lc-nb-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  /* So ink's near black still shows its edge on a dark card. */
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
+}
+.lc-nb-tint[data-on] .lc-nb-dot {
+  box-shadow: 0 0 0 2px var(--lc-card), 0 0 0 3.5px var(--l-ink-2);
+}
+.lc-nb-box {
+  margin-top: 12px;
+  border-radius: var(--lc-r-box);
+  background: var(--lc-card);
+  box-shadow: var(--lc-card-ring);
+}
+.lc-nb-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 42px;
+  box-sizing: border-box;
+  padding: 0 10px 0 14px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+.lc-nb-row + .lc-nb-row {
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+.lc-nb-adv {
+  cursor: pointer;
+  border-radius: 0 0 var(--lc-r-box) var(--lc-r-box);
+}
+.lc-nb-rk {
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink);
+}
+.lc-nb-chev {
+  color: var(--l-ink-3);
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
+}
+.lc-nb-adv[aria-expanded="true"] .lc-nb-chev {
+  rotate: 180deg;
+}
+.lc-nb-more {
+  display: flex;
+  flex-direction: column;
+  padding: 0 14px 12px;
+}
+.lc-nb-lims {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lc-nb-lim {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px 0;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink);
+  cursor: pointer;
+}
+.lc-nb-lim > input {
+  margin: 2px 0 0;
+}
+.lc-nb-lw {
+  display: flex;
+  flex-direction: column;
+}
+.lc-nb-ln {
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-nb-none {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 10px 14px;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-2);
+}
+.lc-nb-none > p {
+  flex: 1;
+  margin: 0;
+}
+
+/* ---------- New, With bots (StartBots.tsx, Home.tsx) ---------- */
+
+.lc-wb-faces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 18px 0 0;
+  padding: 0 4px;
+}
+/* Sent: the faces go as the box leaves for the bot's chat, as Home's chips do (home.css). */
+.lc-wb-start > :is(.lc-wb-faces, .lc-wb-goes) {
+  transition: opacity var(--lc-arrive-head) var(--lc-ease-in);
+}
+.lc-wb-start[data-sending] > :is(.lc-wb-faces, .lc-wb-goes) {
+  opacity: 0;
+}
+.lc-wb-face {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 72px;
+  padding: 6px 0;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.lc-wb-face:hover {
+  background: var(--l-wash);
+}
+.lc-wb-fc {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+}
+.lc-wb-tick {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--l-ink);
+  box-shadow: 0 0 0 2px var(--lc-paper);
+  color: var(--lc-paper);
+}
+.lc-wb-plus {
+  border-radius: 50%;
+  background: var(--l-wash-2);
+  color: var(--l-ink-2);
+}
+.lc-wb-fn {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-wb-face[data-on] .lc-wb-fn {
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-wb-paused {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--l-ink-2);
+}
+.lc-wb-goes {
+  margin: 14px 0 0;
+  padding: 0 14px;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+}
+
+/* ---------- Its work's session (BotWork.tsx, Session.tsx) ---------- */
+
+/* The chip back to its chat: the Reviewer chip's look beside it (lc-pick lc-verdict), its own colour only. */
+.lc-bw-chip {
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--lc-r-pill);
+  background: var(--lc-pill);
+  box-shadow: var(--lc-pill-shadow);
+  font: inherit;
+  font-size: 13px;
+  color: var(--l-ink-2);
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+@media (hover: hover) {
+  .lc-bw-chip:not([data-still]):hover {
+    background: color-mix(in oklab, var(--l-ink) 5%, var(--lc-pill));
+  }
+}
+.lc-bw-chip[data-still] {
+  cursor: default;
+}
+/* A bot's brief at the start of its work: marked as the bot's, over the bubble. */
+.lc-you-asker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+/* The job changed while you edited it: the new words, shown before Save anyway. */
+.lc-bp-meanwhile {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: var(--lc-r-field);
+  background: color-mix(in oklab, var(--l-warn) 10%, transparent);
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-2);
+}
+.lc-bp-meanwhile > b {
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-bp-meanwhile > p {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+}
+.lc-bc-wait {
+  margin: 18vh 0 0;
+  text-align: center;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+}
+
+/* ---------- Group chats (GroupChat.tsx, BotList.tsx, StartBots.tsx) ---------- */
+
+/* A group's faces, up to three: its bots' faces and the helper's logo on a small paper disc, one over two in a row's slot (the
+   drawing's trio, placed by Face.tsx), or side by side, overlapping a little, in the name pill. A thin paper ring round each
+   keeps them apart where they overlap. */
+.lc-gf {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+.lc-gf-f {
+  display: block;
+  line-height: 0;
+}
+.lc-gf-h {
+  position: relative;
+  display: grid;
+  isolation: isolate;
+  place-items: center;
+  width: var(--lc-gf);
+  height: var(--lc-gf);
+}
+/* The disc and its ring are one shape under the logo, so both can be a wash over a ground, which a shadow's colour can't. */
+.lc-gf-h::before {
+  position: absolute;
+  z-index: -1;
+  inset: -1.5px;
+  border-radius: 50%;
+  background: var(--lc-gf-ring, var(--lc-paper));
+  content: "";
+}
+/* The ring is the surface the faces stand on, so it reads as a gap and never as an outline: a card, the name pill, and in the
+   sidebar the ground or the open row's plate. Under the pointer it takes the row's own two layers, the hover's wash over the rest. */
+.lc-bp-card .lc-gf {
+  --lc-gf-ring: var(--lc-card);
+}
+button.lc-bp-task:hover .lc-gf {
+  --lc-gf-ring: linear-gradient(var(--l-wash) 0 0), var(--lc-card);
+}
+.lc-sb-bot .lc-gf {
+  --lc-gf-ring: var(--lc-ground);
+}
+@media (hover: hover) {
+  .lc-sb-bot:hover .lc-gf {
+    --lc-gf-ring: linear-gradient(var(--l-wash) 0 0), var(--lc-ground);
+  }
+}
+.lc-sb-bot[aria-current] .lc-gf {
+  --lc-gf-ring: var(--lc-plate);
+}
+.lc-bc-pill .lc-gf {
+  --lc-gf-ring: var(--lc-pill);
+}
+.lc-gf[data-shape="trio"] {
+  width: calc(var(--lc-gf) * 26 / 15);
+  height: calc(var(--lc-gf) * 26 / 15);
+}
+.lc-gf[data-shape="trio"] > * {
+  position: absolute;
+}
+.lc-gf[data-shape="row"] > * + * {
+  margin-left: calc(var(--lc-gf) * -0.2);
+}
+
+/* Your words in a group are in ink: the chat is no one bot's, so no bot's tint. The ink is light in the dark look, so what stands
+   on it is the paper, never white. */
+.lc-groupchat {
+  --lc-bot-tint: var(--l-ink);
+  --lc-bot-mark: var(--lc-paper);
+}
+/* The name pill opens the group's menu: the bot's pill, its caret turning while the menu is open. */
+.lc-gc-pill {
+  max-width: 340px;
+}
+.lc-gc-pill[aria-expanded="true"] .lc-bc-pc {
+  rotate: 180deg;
+}
+/* Who speaks, over the first of the lead's words in a turn: its face, its name and "leads" in grey. */
+.lc-bc-say[data-head] {
+  flex-wrap: wrap;
+}
+.lc-gc-who {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 7px;
+  margin: 2px 0 2px 2px;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+}
+.lc-gc-who > b {
+  font-weight: 500;
+  color: var(--l-ink);
+}
+/* A quiet centred line: "You pressed Start.", "Stopped by you.", an earlier plan; the small face of the bot it is about before
+   it, Bring in after it when it says a bot isn't in the group, and a failure or a limit in the warning colour. */
+.lc-gc-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 8px;
+  margin: 6px 0;
+  text-align: center;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-gc-note[data-tone="warn"] {
+  color: var(--l-warn-text, var(--l-warn));
+}
+/* "To Keel" over a message you wrote to one bot with @. */
+.lc-gc-to {
+  margin-right: 4px;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+
+/* The plan card, "Who does what": a row each, face or logo, name over part, its state or x / Bring in at the right. */
+.lc-gc-plan {
+  margin: 0;
+}
+.lc-gc-ph {
+  margin: 0;
+  padding: 12px 16px 6px;
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-gc-rows {
+  margin: 0;
+  padding: 0 0 6px;
+  list-style: none;
+}
+.lc-gc-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 4px 10px 4px 16px;
+  background: linear-gradient(var(--lc-hair) 0 0) right top / calc(100% - 16px) 0.5px no-repeat;
+}
+.lc-gc-row[data-out] :is(.lc-gc-rf, .lc-gc-rt) {
+  opacity: 0.45;
+}
+.lc-gc-rf {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+}
+.lc-gc-rt {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.lc-gc-rn {
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink);
+}
+.lc-gc-rp {
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-2);
+  overflow-wrap: anywhere;
+}
+/* The same on the plan card: a long state is cut first, so the bot's name and part keep their room. */
+.lc-gc-rs {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 50%;
+  overflow: hidden;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-gc-rs[data-tone="warn"] {
+  color: var(--l-warn-text, var(--l-warn));
+}
+.lc-gc-x {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  color: var(--l-ink-3);
+}
+/* The helper's logo in a work row, where a bot's face would be. */
+.lc-bc-wh,
+.lc-bc-rw {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+}
+.lc-bc-rw {
+  width: 16px;
+}
+/* The asks' main buttons, Start and Go on, are ink with paper words in light and dark (the drawings' `btn ink`), not the
+   app's accent: the accent is for Land, which changes your folder. */
+.lc-gc-ask .lc-btn[data-kind="ink"] {
+  background: var(--l-ink);
+  box-shadow: none;
+  color: var(--lc-paper);
+}
+/* The ask at the box: its line reads whole (an ask's own is cut to one line, surfaces.css). */
+.lc-gc-ask .lc-dask-who {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+/* The group's menu: the name, who is in it, the count between bots, Stop or Go on, and End. */
+.lc-gc-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 10px 8px;
+}
+.lc-gc-ml {
+  margin: 4px 2px 0;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-gc-mem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 2px;
+}
+.lc-gc-hl {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+}
+.lc-gc-mt {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.lc-gc-mn {
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink);
+}
+.lc-gc-ms {
+  overflow: hidden;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Bring in a bot of yours, or the helper: a row of the menu's list, a plus where a face goes and the face at its end. */
+.lc-gc-add {
+  width: 100%;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lc-gc-add > .lc-gc-mn {
+  flex: 1;
+  min-width: 0;
+}
+.lc-gc-add > .lc-gc-hl {
+  color: var(--l-ink-3);
+}
+@media (hover: hover) {
+  .lc-gc-add:not(:disabled):hover {
+    background: var(--l-wash);
+  }
+}
+.lc-gc-mem > .lc-gc-mt {
+  flex: 1;
+}
+.lc-gc-count {
+  margin: 4px 2px 0;
+  padding-top: 10px;
+  background: linear-gradient(var(--lc-hair) 0 0) center top / 100% 0.5px no-repeat;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-2);
+}
+.lc-gc-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 2px 0;
+}
+
+/* New, With bots: each face a button that picks it; the first picked says "Leads" under its name, and a seventh is off. */
+.lc-wb-lead {
+  margin-top: -4px;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-wb-face[aria-disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+@media (hover: hover) {
+  .lc-wb-face[aria-disabled]:hover {
+    background: none;
+  }
+}
+.lc-wb-hc {
+  border-radius: 50%;
+  background: var(--l-wash);
+}
+
+/* A group's work: "Asked in Release 0.5", quiet and centred over its chat. */
+.lc-bw-asked {
+  margin: 0 0 10px;
+  text-align: center;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+
+/* ---------- Waking up: routines, waits, wakes and While you were away (BotRoutines.tsx, NewRoutine.tsx, ChatItems.tsx, AwayCard.tsx) ---------- */
+
+/* A routine's row on the page: the row opens it, its switch sits apart at the right so a press on one never does the other. */
+.lc-wr-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 10px;
+}
+.lc-wr-row > .lc-bp-task {
+  flex: 1;
+  min-width: 0;
+}
+.lc-wr-ic {
+  flex: none;
+  color: var(--l-ink-3);
+}
+.lc-wr-row[data-off] .lc-bp-tn {
+  color: var(--l-ink-3);
+}
+.lc-bp-ts [data-tone="warn"] {
+  color: var(--l-warn-text, var(--l-warn));
+}
+.lc-wr-wh {
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+/* What its wakes used this week: the words, a bar, and the cap to pick. */
+.lc-wr-week {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px 14px 10px;
+}
+.lc-wr-bar {
+  position: relative;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--l-wash-3);
+}
+.lc-wr-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--lc-bot-tint, var(--l-ink-4));
+}
+.lc-wr-bar[data-high] > i {
+  background: var(--l-warn);
+}
+.lc-wr-cap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.lc-wr-plan {
+  display: grid;
+  gap: 10px;
+  padding: 10px 14px 4px;
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+
+/* New routine: NewBot's fields and box, with a compact picker at each row's end. */
+.lc-wr-first {
+  margin-top: 0;
+}
+/* A time, a date or a number typed: the box the choices beside it are drawn in (app.css .lc-sel). */
+.lc-wr-sel {
+  width: 180px;
+  height: 30px;
+  box-sizing: border-box;
+  padding: 0 11px;
+  border: 0;
+  border-radius: var(--lc-r-field);
+  background: var(--lc-card);
+  box-shadow: inset 0 0 0 1px var(--lc-line2), 0 1px 2px rgba(0, 0, 0, 0.04);
+  font: inherit;
+  font-size: 14px;
+  color: var(--l-ink);
+}
+.lc-wr-cmd {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 14px;
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+.lc-wr-cmd .lc-nb-hint {
+  margin: 0;
+  line-height: 1.45;
+}
+.lc-wr-cmd code {
+  color: var(--l-ink);
+  overflow-wrap: anywhere;
+}
+.lc-wr-more {
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+.lc-wr-used {
+  margin: 0;
+  padding: 0 14px 12px;
+}
+.lc-wr-aside {
+  display: inline-flex;
+  gap: 6px;
+}
+
+/* A routine the bot offers: what it is, when, what it does and the command a check runs, then Add and No. */
+.lc-bc-offer,
+.lc-bc-bw {
+  margin: 0;
+  max-width: 560px;
+}
+.lc-bc-ob {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 14px;
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+.lc-bc-ot {
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-bc-ow {
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-bc-ox {
+  margin: 6px 0 0;
+  font-size: var(--lc-t-read);
+  line-height: 1.5;
+  color: var(--l-ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lc-bc-ocmd {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0 0;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-bc-ocmd > code,
+.lc-bc-wcmd > code {
+  padding: 6px 8px;
+  border-radius: var(--lc-r-row);
+  background: var(--l-wash);
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink);
+  overflow-wrap: anywhere;
+}
+.lc-bc-offer > .lc-bc-rf,
+.lc-bc-bw > .lc-bc-rf {
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+/* A wait: its state in quiet ink, not the done green of what came back. */
+.lc-bc-bw .lc-bc-rs {
+  color: var(--l-ink-3);
+}
+.lc-bc-wcmd {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 8px 8px 14px;
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+.lc-bc-wcmd > code {
+  flex: 1;
+  min-width: 0;
+}
+/* Over a turn it woke for by itself: a small quiet label, so the turn never reads as an answer to you. */
+.lc-bc-wake {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 2px;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-bc-wkt {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--l-ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* While you were away: the card at the chat's end, a lane of bars a bot over an hour scale, then the rows worth reading. */
+.lc-aw {
+  margin: 14px 0 4px;
+  max-width: 560px;
+}
+.lc-aw-h > b {
+  flex: none;
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-aw-h > .lc-ccard-ic {
+  margin: 0 2px 0 6px;
+}
+.lc-aw-when {
+  min-width: 0;
+  overflow: hidden;
+  margin-left: 4px;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-aw-body {
+  padding: 8px 0 4px;
+}
+.lc-aw-tok {
+  margin: 0;
+  padding: 0 14px 8px;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-aw-lanes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px 14px 10px;
+}
+.lc-aw-lane {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lc-aw-track,
+.lc-aw-scale {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.lc-aw-track {
+  height: 10px;
+  border-radius: 3px;
+  background: var(--l-wash);
+}
+.lc-aw-track > i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 3px;
+  border-radius: 2px;
+  background: var(--lc-aw-tint, var(--l-ink-4));
+}
+.lc-aw-track > i:is([data-state="quiet"], [data-state="skipped"]) {
+  opacity: 0.45;
+}
+.lc-aw-track > i:is([data-state="failed"], [data-state="stopped"]) {
+  background: var(--l-warn);
+}
+/* The hour scale lines up under the tracks: as far in as a face and its gap. */
+.lc-aw-scale {
+  height: 14px;
+  margin-left: 24px;
+  font-size: 11px;
+  color: var(--l-ink-3);
+}
+.lc-aw-scale > span {
+  position: absolute;
+  top: 0;
+  translate: -50% 0;
+  white-space: nowrap;
+}
+.lc-aw-rows {
+  margin: 0;
+  padding: 4px 0 2px;
+  list-style: none;
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+.lc-aw-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 42px;
+  box-sizing: border-box;
+  padding: 4px 14px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+button.lc-aw-row {
+  cursor: pointer;
+}
+button.lc-aw-row:hover {
+  background: var(--l-wash);
+}
+.lc-aw-ic {
+  flex: none;
+  color: var(--l-ink-3);
+}
+.lc-aw-ic[data-k="alert"] {
+  color: var(--l-warn-text, var(--l-warn));
+}
+.lc-aw-rw {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.lc-aw-rw > b {
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  color: var(--l-ink);
+  overflow-wrap: anywhere;
+}
+.lc-aw-rw > span {
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-aw-c {
+  flex: none;
+  color: var(--l-ink-3);
+}
+
+/* ---------- Your server (Places.tsx, BotPlaces.tsx, MoveBot.tsx) ---------- */
+
+/* A bot's home line: where it lives, a quiet button that opens Where bots live; under it the ways to move it, small ghost buttons. */
+.lc-bp-homeb {
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .lc-bp-homeb:hover {
+    color: var(--l-ink);
+  }
+}
+.lc-bp-moves {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  margin: 6px 0 0;
+}
+/* In place of the message box of a bot that lives on the other computer: one grey line, and Open there. */
+.lc-bc-lives {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  margin: 0;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+}
+.lc-bc-lives-b {
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  font-weight: 500;
+  color: var(--l-ink);
+  cursor: pointer;
+}
+/* A pushed piece of work's line, and what Land here said: the warning ink for a refusal. */
+.lc-bw-pushed .lc-bc-wnote[data-tone="warn"] {
+  color: var(--l-warn-text);
+}
+.lc-dask-acts.lc-bw-pushed {
+  gap: 8px;
+  font-size: var(--lc-t-meta);
+}
+
+/* Where bots live: a ringed card for each place, as the dialog's steps card is, a head row and then its bots and tools. */
+.lc-pl-back {
+  margin-left: -10px;
+}
+.lc-pl-card {
+  display: grid;
+  gap: 8px;
+  padding: 8px 8px 12px 14px;
+  border-radius: var(--lc-r-card);
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
+}
+.lc-pl-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 28px;
+  font-size: var(--lc-t-ui);
+}
+.lc-pl-h > b {
+  flex: none;
+  font-weight: 600;
+  color: var(--l-ink);
+}
+.lc-pl-i {
+  flex: none;
+  color: var(--l-ink-2);
+}
+.lc-pl-d {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-pl-faces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+.lc-pl-face {
+  display: inline-flex;
+}
+.lc-pl-none,
+.lc-pl-warn {
+  margin: 0;
+  font-size: var(--lc-t-meta);
+  line-height: 18px;
+  color: var(--l-ink-3);
+}
+.lc-pl-warn {
+  color: var(--l-warn-text);
+}
+.lc-pl-tools {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lc-pl-tools li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  font-size: var(--lc-t-ui);
+}
+.lc-pl-tools li + li {
+  box-shadow: inset 0 0.5px 0 var(--lc-hair);
+}
+.lc-pl-tn {
+  flex: none;
+  min-width: 108px;
+  color: var(--l-ink);
+}
+.lc-pl-tw {
+  min-width: 0;
+  color: var(--l-ink-3);
+}
+.lc-pl-tw[data-tone="warn"] {
+  color: var(--l-warn-text);
+}
+.lc-pl-cmd {
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--l-wash);
+  font: inherit;
+  color: var(--l-ink);
+  cursor: copy;
+}
+.lc-pl-cmd code {
+  font-family: var(--l-font-mono);
+  font-size: var(--lc-t-meta);
+}
+.lc-pl-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.lc-pl-add > .lc-btn {
+  flex: none;
+  margin-left: -10px;
+}
+
+/* The Move pop-up: who goes with their faces, then plain lines; a project's remote in grey, its problem in the warning ink. */
+.lc-mv {
+  display: grid;
+  gap: 10px;
+  font-size: var(--lc-t-ui);
+  line-height: 19px;
+  color: var(--l-ink-2);
+}
+.lc-mv p {
+  margin: 0;
+}
+.lc-mv-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lc-mv-who p {
+  color: var(--l-ink);
+}
+.lc-mv-faces {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+}
+.lc-mv-l[data-k="warn"],
+.lc-mv-o[data-k="warn"] {
+  color: var(--l-warn-text);
+}
+.lc-mv-projects ul {
+  display: grid;
+  margin: 6px 0 0;
+  padding: 0 12px;
+  border-radius: var(--lc-r-card);
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
+  list-style: none;
+}
+.lc-mv-projects li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 32px;
+}
+.lc-mv-projects li + li {
+  box-shadow: inset 0 0.5px 0 var(--lc-hair);
+}
+.lc-mv-projects b {
+  flex: none;
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-mv-o {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The main button of New routine and Move is ink with paper words, light and dark, as in the bots' other pop-ups (newbot.css) and
+   settings (settings/settings.css): the action red is for Send. */
+.lc-newroutine,
+.lc-movebot {
+  --lc-act: var(--l-ink);
+  --lc-act-ink: var(--lc-paper);
+}

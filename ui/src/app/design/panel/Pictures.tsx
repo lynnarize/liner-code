@@ -14,11 +14,12 @@ import type { PictureChange, PictureInfo } from "@contracts";
 import { bridge } from "../../bridge";
 import * as os from "../../os";
 import { I, ModelMark, StateMark } from "../../icons";
-import { ago, duration } from "../../model";
+import { agoSaid, duration } from "../../model";
 import { PaneButton, PaneNote, PaneRow, PaneRowIn, PaneTool } from "../../Pane";
 import { D, insert } from "../Rail";
 import { useLean } from "../lean";
-import { design, useDesign } from "../store";
+import { useDesign } from "../store";
+import { pickAndShow } from "../travel";
 import { addPictures, carriesFiles } from "../Drop";
 import { LOOKS, P, ProjectPictures, isPictureNode, makingHere, reloadPictures, changePicture, fromFile, fromProject, markOfPicture, modelFor, nameOf, pathOf, placePicture, srcFor, srcOf, stopMaking, useMaking, usePictureList, usePictureModels } from "../Pictures";
 
@@ -33,10 +34,7 @@ const CHANGES: { how: PictureChange; title: string; cant: string; note?: string 
 const HOW: Record<PictureChange, string> = { cutout: "Cut out", extend: "Extended", sharpen: "Sharpened", recolour: "Recoloured", set: "Set" };
 
 /** When, said plainly: "just now", "5m ago", "Mon", "Dec 3". */
-const when = (at: number) => {
-  const a = ago(at);
-  return a === "now" ? "just now" : /^\d+[mh]$/.test(a) ? `${a} ago` : a;
-};
+const when = (at: number) => agoSaid(at);
 
 /** What a tile says in its corner: its kind, what was done to it, or whose it is. */
 function kindOf(p: PictureInfo) {
@@ -82,7 +80,7 @@ export function PicturesTab() {
   const press = (x: PictureInfo) => {
     setChosen(x.path);
     const at = x.layers.find((l) => file?.frames.some((f) => f.id === l.frame));
-    if (at) design.select([{ frame: at.frame, node: at.id }]);
+    if (at) pickAndShow([{ frame: at.frame, node: at.id }]);
   };
   const inPicked = Boolean(p && into && p.layers.some((l) => l.frame === into.frame && l.id === into.node.id));
   // A change of the picture in the box picked goes in its place (one step to undo); any other waits in the grid, shown here.

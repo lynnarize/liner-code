@@ -4,16 +4,19 @@
   sandbox instead: read only, write inside the project, or full access. What's meant to ask first
   only reads here, and says so: nothing can ask, so nothing goes ahead unasked.
 */
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { Access, ModelInfo, PlanEntry, ProviderInfo } from "../../../contracts/src/index.ts";
+import type { Access, FastInfo, ModelInfo, PlanEntry, ProviderInfo } from "../../../contracts/src/index.ts";
 import { rank } from "../../../contracts/src/index.ts";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
-import { closesOnExit, jsonLines, killTree, marking, run, spawn, THREAD_ENV, threadMark, versionOf, which, withCodexPath } from "../exec.ts";
-import { codexAsk, codexConfigKey, codexEffort, codexMcp, codexModel, codexUnstarted, codexWhy, codexWindows, CodexServerSession, editTitle, isLimit, mcpTitle, reasoning, toml, webTitle, type CodexLimits } from "./codex-server.ts";
+import { closesOnExit, jsonLines, killTree, marking, run, spawn, tailLines, THREAD_ENV, threadMark, versionOf, which, withCodexPath } from "../exec.ts";
+import { codexAsk, codexConfigKey, codexEffort, codexMcp, codexModel, codexNoSnapshot, codexUnstarted, codexWhy, codexWindows, codexWords, CodexServerSession, editTitle, fastTiers, isLimit, mcpTitle, reasoning, standardSpeed, toml, webTitle, type CodexLimits } from "./codex-server.ts";
 import { imageType } from "./attachments.ts";
+import { CHAT_CONFIG, CODEX_CANT, serversOff } from "./codex-bare.ts";
+import { installOf, notInstalled } from "./install.ts";
 import { effortOf, skillsIn } from "./models.ts";
+import { askToTrust, codexProjects, heldFor } from "./project-files.ts";
 import { ResumeFailed, scrub, type OpenOptions, type Provider, type ProviderSession, type TurnSink } from "./types.ts";
 
 /**
@@ -45,16 +48,30 @@ type CodexItem = {
 };
 
 /** One model of `codex debug models`, as its catalog says it. */
-type CodexListed = { slug: string; display_name?: string; description?: string; visibility?: string; priority?: number; default_reasoning_level?: string; supported_reasoning_levels?: { effort: string; description?: string }[] };
+type CodexListed = { slug: string; display_name?: string; description?: string; visibility?: string; priority?: number; default_reasoning_level?: string; supported_reasoning_levels?: { effort: string; description?: string }[]; service_tiers?: { id?: unknown; name?: unknown; description?: unknown }[] };
 
 /**
   A model of Codex's catalog as the picker shows it: its effort levels are the ones Codex lists for it, in its order and words, and
   its default is Codex's own when that is one of them (a default it doesn't list would be a level the model doesn't take).
 */
-export function codexListed(m: CodexListed): ModelInfo {
+export function codexListed(m: CodexListed, plan = false): ModelInfo {
   const efforts = (m.supported_reasoning_levels ?? []).map((e) => effortOf(e.effort, e.description));
   const defaultEffort = efforts.some((e) => e.id === m.default_reasoning_level) ? m.default_reasoning_level : undefined;
-  return { id: m.slug, label: m.display_name ?? m.slug, description: m.description ?? "", efforts, defaultEffort };
+  const fast = codexFast(m, plan);
+  return { id: m.slug, label: m.display_name ?? m.slug, description: m.description ?? "", efforts, defaultEffort, ...(fast ? { fast } : {}) };
+}
+
+/**
+  The tier Codex calls Fast among those it lists for a model (`service_tiers`, 0.159.3 and 0.180.0), with its own words; none when it lists none, and
+  no other tier is taken for it. On a ChatGPT plan (`plan`) it uses the plan faster where Codex says it uses more ("2x speed,
+  increased usage"; a model whose tier says only "1.5x speed" uses no more). With an API key, or a sign-in Codex doesn't name, the
+  tokens are billed at the tier's own dearer price, whatever its words say.
+*/
+function codexFast(m: CodexListed, plan: boolean): FastInfo | undefined {
+  const tier = (Array.isArray(m.service_tiers) ? m.service_tiers : []).find((x) => typeof x?.id === "string" && x.id && typeof x.name === "string" && /^fast$/i.test(x.name.trim()));
+  if (!tier) return undefined;
+  const description = typeof tier.description === "string" ? tier.description.trim() : "";
+  return { id: tier.id as string, ...(description ? { description } : {}), cost: !plan ? "extra" : /usage/i.test(description) || !description ? "plan" : "none" };
 }
 
 /** The models this Codex sign-in can use, from its own catalog. */
@@ -62,11 +79,31 @@ async function catalog(bin: string, env: NodeJS.ProcessEnv) {
   const r = await run(bin, ["debug", "models"], { env, timeout: 20000 });
   try {
     const d = JSON.parse(r.stdout) as { models: CodexListed[] };
-    return d.models.filter((m) => m.visibility === "list").sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
+    // Its first priority is 1, the most capable (codex-cli 0.179.0): the list reads strongest first, which "stronger" goes by
+    // (contracts bot-models.ts). One with none stands last.
+    return d.models.filter((m) => m.visibility === "list").sort((a, b) => (a.priority ?? Infinity) - (b.priority ?? Infinity) || 0);
   } catch {
     return [];
   }
 }
+
+/**
+  The sign-in each look at Codex saw, by its home: its auth.json as the disk has it (when it was written and how long it is, never what
+  is in it) and when. Codex is looked at as the app starts and after a few settings, so a move from ChatGPT to an API key in a
+  terminal could go unseen for as long as the app is open, and a Fast that used the plan would be billed with nobody told.
+*/
+const signIns = new Map<string, { file: string | undefined; at: number }>();
+const codexHome = (env: NodeJS.ProcessEnv) => env.CODEX_HOME || join(env.HOME || homedir(), ".codex");
+const signInFile = (env: NodeJS.ProcessEnv) => {
+  try {
+    const f = statSync(join(codexHome(env), "auth.json"));
+    return `${f.mtimeMs}:${f.size}:${f.ino}`;
+  } catch {
+    return undefined;
+  }
+};
+/** With no such file (a sign-in kept in the system's keychain, a key in the environment) a change can't be seen, so a look is good for this long. */
+export const LOOK_GOOD_MS = 5 * 60_000;
 
 /** Codex's errors come as JSON inside a string; this keeps the sentence a person reads. */
 function readable(message: string) {
@@ -75,6 +112,16 @@ function readable(message: string) {
     return v.error?.message ?? v.message ?? message;
   } catch {
     return message;
+  }
+}
+
+/** The person's MCP servers by the names their config.toml has them under, for `codex exec`, which has nothing to ask them of. */
+function ownServers(env: NodeJS.ProcessEnv): Record<string, unknown> {
+  try {
+    const text = readFileSync(join(env.CODEX_HOME || join(env.HOME || homedir(), ".codex"), "config.toml"), "utf8");
+    return Object.fromEntries([...text.matchAll(/^\s*\[\s*mcp_servers\s*\.\s*(?:"([^"\n]+)"|'([^'\n]+)'|([\w-]+))\s*[\].]/gm)].map((m) => [m[1] ?? m[2] ?? m[3], {}]).filter(([n]) => n !== "liner"));
+  } catch {
+    return {};
   }
 }
 
@@ -93,12 +140,18 @@ class CodexSession implements ProviderSession {
     this.thread = o.resume;
   }
 
-  turn(text: string, sink: TurnSink, signal: AbortSignal, files: string[] = []) {
+  async turn(text: string, sink: TurnSink, signal: AbortSignal, files: string[] = []) {
     // Stopped already: the signal won't say so again, and nothing could stop this.
-    if (signal.aborted) return Promise.resolve();
+    if (signal.aborted) return;
     const o = this.o;
     const bin = which("codex", o.env);
-    if (!bin) return Promise.reject(new Error("Codex isn't installed."));
+    if (!bin) throw new Error("Codex isn't installed.");
+    // Through exec it can't be kept from its own tools (codex-bare.ts).
+    if (o.bare) throw new Error(CODEX_CANT);
+    // The project's own Codex files wait below Full for the person to trust the folder, as on the app server (project-files.ts).
+    await Promise.race([askToTrust("codex", o, sink, signal), new Promise<void>((r) => signal.addEventListener("abort", () => r(), { once: true }))]);
+    if (signal.aborted) return;
+    const held = heldFor(o.cwd, o.access);
     if (CANT_ASK.has(o.access) && this.told !== o.access) {
       this.told = o.access;
       sink.notice("This Codex can't stop to ask, so this session only reads. Update Codex to let it ask, or choose Edits to let it write.");
@@ -111,19 +164,30 @@ class CodexSession implements ProviderSession {
     const effort = codexEffort(o.effort);
     const model = codexModel(o.model);
     if (effort) common.push("-c", `model_reasoning_effort="${effort}"`);
+    // Fast is a word of each run here. Off, a tier config.toml sets is taken off (codex-server.ts standardSpeed).
+    common.push(...(o.fast ? ["-c", `service_tier=${JSON.stringify(o.fast)}`] : standardSpeed(o.env)));
     if (model) common.push("-m", model);
-    if (o.soul) common.push("-c", `developer_instructions=${JSON.stringify(o.soul)}`);
+    const told = [o.soul, held ? codexWords(o.cwd, o.env) : ""].filter(Boolean).join("\n\n");
+    if (told) common.push("-c", `developer_instructions=${JSON.stringify(told)}`);
     // Liner Code's own tools (the Browser, designs) and an API endpoint's model provider, as the
     // app server gets them.
     // Your connections don't come this way: settings go on `codex exec`'s command line, where their keys could be read. The app server takes them.
+    // None of the person's own servers, apps, plugins or Codex's memory in a bot's chat, as on the app server. Ahead of Liner Code's:
+    // a table given after them would take their place.
+    if (o.chat) for (const [k, v] of Object.entries({ ...CHAT_CONFIG, ...serversOff({ mcp_servers: ownServers(o.env) }) })) common.push("-c", `${k}=${toml(v)}`);
     common.push(...execMcp(o));
     // A sidekick sends no agents of its own, as on the app server; a Liner Security scan reads the project and nothing else: no
     // agents of its own, no web search either (OpenOptions.scan).
-    if (o.sidekick || o.scan) common.push("-c", "agents.enabled=false", "-c", "features.multi_agent=false");
+    // A bot's chat only talks (OpenOptions.chat): no agents of its own either, and no shell, as on Claude Code.
+    if (o.sidekick || o.scan || o.chat) common.push("-c", "agents.enabled=false", "-c", "features.multi_agent=false");
+    if (o.chat) common.push("-c", "features.shell_tool=false", "-c", "features.unified_exec=false", "-c", "features.view_image=false", "-c", "features.sleep_tool=false");
+
     // Codex's own goals off, as on the app server: an active goal would keep exec working past the turn's end, where nothing shows it.
     common.push("-c", "features.goals=false");
-    if (o.scan) common.push("-c", `web_search="disabled"`);
-    for (const [k, v] of Object.entries(o.config ?? {})) common.push("-c", `${k}=${toml(v)}`);
+    // Nor in a bot's chat, which only talks.
+    if (o.scan || o.chat) common.push("-c", `web_search="disabled"`);
+    for (const [k, v] of Object.entries({ ...o.config, ...codexNoSnapshot(o.secrets) })) common.push("-c", `${k}=${toml(v)}`);
+    common.push("-c", `projects=${toml(codexProjects(o.cwd, held, o.env))}`);
     const args = this.thread ? ["exec", "resume", ...common, this.thread, "-"] : ["exec", ...common, ...(o.ephemeral ? ["--ephemeral"] : []), "-C", o.cwd, "-"];
     return new Promise<void>((resolve, reject) => {
       // Its session's marker, as codex-server.ts hands it.
@@ -131,7 +195,7 @@ class CodexSession implements ProviderSession {
       const { stdio, done } = marking(["pipe", "pipe", "pipe"], thread ? [threadMark(thread)] : []);
       let child: ChildProcessWithoutNullStreams;
       try {
-        child = spawn(bin, args, { cwd: o.cwd, env: withCodexPath(bin, o.env), stdio: stdio as ["pipe", "pipe", "pipe"] }) as ChildProcessWithoutNullStreams;
+        child = spawn(bin, args, { cwd: o.cwd, env: withCodexPath(bin, { ...o.env, ...o.secrets }), stdio: stdio as ["pipe", "pipe", "pipe"] }) as ChildProcessWithoutNullStreams;
       } finally {
         done();
       }
@@ -154,7 +218,7 @@ class CodexSession implements ProviderSession {
       child.stdin.end(text);
       closesOnExit(child);
       child.stderr.setEncoding("utf8");
-      child.stderr.on("data", (d: string) => (err = (err + d).slice(-4000)));
+      child.stderr.on("data", (d: string) => (err = tailLines(err + d, 4000)));
       const onItem = (it: CodexItem, phase: "started" | "updated" | "completed") => {
         const done = phase === "completed";
         if (!started.has(it.id)) started.set(it.id, Date.now());
@@ -239,7 +303,7 @@ class CodexSession implements ProviderSession {
     });
   }
 
-  async update(o: Pick<OpenOptions, "model" | "effort" | "access">) {
+  async update(o: Pick<OpenOptions, "model" | "effort" | "access" | "fast">) {
     Object.assign(this.o, o);
     return true;
   }
@@ -283,9 +347,15 @@ export const codex: Provider = {
   id: "codex",
   async detect(env): Promise<ProviderInfo> {
     const path = which("codex", env);
+    // Before it is asked, so a sign-in that changes meanwhile reads as changed after.
+    signIns.set(codexHome(env), { file: signInFile(env), at: Date.now() });
     const configured = configuredModel(env);
     const base = { id: "codex" as const, label: "Codex CLI", adapter: true, login: "codex login", supports: { approvals: false, resume: true, effort: true, plan: true, compact: false } };
-    if (!path) return { ...base, models: [], available: false, detail: "Codex isn't installed.", install: "npm install -g @openai/codex && codex login" };
+    if (!path) {
+      // Told not to ask, or its script stops at "Start Codex now?".
+      const install = installOf({ npm: "@openai/codex", script: "curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh", dir: ".local/bin", then: "codex login" }, env);
+      return { ...base, models: [], available: false, detail: notInstalled("Codex", install), install };
+    }
     const [version, listed, server, status] = await Promise.all([versionOf(path, env), catalog(path, env), run(path, ["app-server", "--help"], { env, timeout: 15000 }), run(path, ["login", "status"], { env, timeout: 15000 })]);
     // "Logged in using ChatGPT" / "Not logged in"; an OpenAI key in the environment works too.
     const answer = `${status.stdout}${status.stderr}`;
@@ -296,15 +366,23 @@ export const codex: Provider = {
     const appServer = appServers.get(path) === true;
     // The models that reason get summaries asked for on each turn.
     for (const m of listed) if (m.supported_reasoning_levels?.length) reasoning.add(m.slug);
-    const models: ModelInfo[] = listed.map(codexListed);
+    // Signed in with ChatGPT the plan pays; "Logged in using an API key", or a key in the environment, bills by the token.
+    const plan = signedIn === true && /logged in using chatgpt/i.test(answer);
+    const models: ModelInfo[] = listed.map((m) => codexListed(m, plan));
+    for (const m of models) if (m.fast) fastTiers.set(m.id, m.fast.id);
     const usable = !configured || models.some((m) => m.id === configured);
-    // The configured model goes first when this sign-in can use it; otherwise the catalog's own order.
-    if (configured && usable) models.sort((a, b) => Number(b.id === configured) - Number(a.id === configured));
     if (!models.length) models.push({ id: "default", label: configured ?? "Configured model", description: "What ~/.codex/config.toml sets" });
-    if (models[0]) models[0].isDefault = true;
-    const detail = usable ? "Uses your Codex sign-in. Runs in Codex's sandbox; it can't stop to ask." : `Your config.toml picks ${configured}, which this sign-in can't use. Liner Code uses ${models[0].label} instead.`;
+    // The configured model is the default when this sign-in can use it, else the catalog's first. The order stays the catalog's own.
+    const first = (configured && usable && models.find((m) => m.id === configured)) || models[0];
+    first.isDefault = true;
+    const detail = usable ? "Uses your Codex sign-in. Runs in Codex's sandbox; it can't stop to ask." : `Your config.toml picks ${configured}, which this sign-in can't use. Liner Code uses ${first.label} instead.`;
     const said = appServer ? detail.replace(" Runs in Codex's sandbox; it can't stop to ask.", " Asks before it acts, through its app server.") : detail;
     return { ...base, supports: { ...base.supports, approvals: appServer, compact: appServer }, models, modelsFrom: listed.length ? ("cli" as const) : ("builtin" as const), modelsAt: Date.now(), available: true, version, signedIn, detail: signedIn === false ? "Not signed in: run codex login, or add an OpenAI key" : said };
+  },
+  signInMoved(env) {
+    const saw = signIns.get(codexHome(env));
+    const file = signInFile(env);
+    return Boolean(saw) && (saw!.file !== file || (file === undefined && Date.now() - saw!.at > LOOK_GOOD_MS));
   },
   // Only the app server has a start to do ahead (CodexServerSession.warm); exec starts a process per turn.
   warms: (env) => appServerFor(env),

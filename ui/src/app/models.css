@@ -2,22 +2,6 @@
   Liner Code · The model panel, outside the composer as in it: a search, the who panel's rows
   (app.css, .lc-who-row), and what a search finds, one line a model with where it comes from.
 */
-/* As tall as its rows, up to --lc-mp-max; the list under the search scrolls past that. */
-.lc-mp {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-  min-height: 0;
-  max-height: var(--lc-mp-max, 320px);
-}
-.lc-mp > * {
-  flex: none;
-}
-.lc-mp > :is(.lc-who-scroll, .lc-mp-list, .lc-mp) {
-  flex: 0 1 auto;
-  min-height: 0;
-}
 .lc-mp-find {
   display: flex;
   flex: none;
@@ -46,100 +30,6 @@
   font-size: 13px;
   color: var(--l-ink);
 }
-.lc-mp-list {
-  flex: 1;
-  min-height: 0;
-  margin: calc(var(--lc-ring) * -1);
-  padding: var(--lc-ring);
-  overflow: auto;
-  /* A row the keyboard scrolls to stops a ring's width in from the edge, so its ring isn't cut off. */
-  scroll-padding: var(--lc-ring);
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-}
-.lc-mp-row + .lc-mp-row {
-  margin-top: 2px;
-}
-.lc-mp-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  border-radius: var(--lc-r-row);
-  transition: background 120ms ease;
-}
-/* The row under the pointer takes the wash and the picked one the second wash in ink, as every pick does (.lc-choice, the
-   owner's choice 3); the accent is for focus alone. */
-.lc-mp-row[data-hl] {
-  background: var(--l-wash);
-}
-.lc-mp-row[data-on] {
-  background: var(--l-wash-2);
-}
-.lc-mp-row[data-also]::before {
-  content: "";
-  position: absolute;
-  left: 2px;
-  top: 8px;
-  bottom: 8px;
-  width: 3px;
-  border-radius: 2px;
-  background: var(--l-accent);
-}
-/* Found from every tool: one line a row, where it comes from at its end, as the who panel's rows read. */
-.lc-mp-pick {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  min-height: 32px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
-  text-align: left;
-  cursor: pointer;
-}
-.lc-mp-t {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-}
-.lc-mp-t b {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  font-weight: 400;
-}
-.lc-mp-t b .lc-model {
-  overflow: hidden;
-  font-size: 13px;
-  color: var(--l-ink);
-  text-overflow: ellipsis;
-}
-.lc-mp-row[data-on] .lc-mp-t b .lc-model {
-  color: var(--l-ink);
-}
-/* A model's row in All models, with its star at its end. */
-.lc-who-mrow {
-  display: flex;
-  flex: none;
-  align-items: center;
-  min-width: 0;
-}
-.lc-who-mrow > .lc-who-row {
-  flex: 1;
-  min-width: 0;
-}
-.lc-mp-from {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  color: var(--l-ink-3);
-}
 /* A word on a model or a command (Default, Liner Code): a pill, as a count is. */
 .lc-mp-def {
   flex: none;
@@ -151,39 +41,6 @@
   line-height: 17px;
   color: var(--l-ink-3);
 }
-.lc-mp-star {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  margin-right: 4px;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--l-ink-4);
-  opacity: 0;
-  cursor: pointer;
-  transition:
-    opacity 140ms ease,
-    color 140ms ease;
-}
-.lc-mp-row:hover .lc-mp-star,
-.lc-mp-row[data-hl] .lc-mp-star,
-.lc-who-mrow:hover .lc-mp-star,
-.lc-who-mrow:focus-within .lc-mp-star,
-.lc-mp-star[data-on],
-.lc-mp-star:focus-visible {
-  opacity: 1;
-}
-.lc-mp-star[data-on] {
-  color: var(--l-warn);
-}
-.lc-mp-none {
-  margin: 10px;
-  font-size: 13px;
-}
 .lc-mp-foot {
   flex: none;
   padding: 6px 4px 0;
@@ -191,62 +48,21 @@
   line-height: 17px;
   color: var(--l-ink-3);
 }
-@media (prefers-reduced-motion: reduce) {
-  .lc-mp-row {
-    transition: none;
-  }
-}
 .lc-st-src {
   flex-basis: 100%;
   font-size: 12px;
 }
 
-/* Choosing a project: tabs, a search, and the list. */
-.lc-pc {
-  display: grid;
-  gap: 6px;
-  padding: 4px;
-}
-.lc-pc-find {
-  margin: 0;
-}
-.lc-pc-list {
-  display: grid;
-  align-content: start;
-  gap: 2px;
-  max-height: calc(340px + var(--lc-ring) * 2);
-  min-height: calc(120px + var(--lc-ring) * 2);
-  margin: calc(var(--lc-ring) * -1);
-  padding: var(--lc-ring);
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-}
-.lc-pc-list .lc-row-t b {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-.lc-pc-clone {
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: var(--l-accent-soft);
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--l-accent-text);
-}
-/* GitHub not ready: the one empty state (PaneNote), its two buttons side by side, the ink one last. */
-.lc-pc-list > .lc-panel-empty {
-  padding: 20px 16px 24px;
-}
-.lc-pc-acts {
-  display: flex;
-  gap: 6px;
+/* A private repository's lock, after its name. */
+.lc-pc .lc-row-t b > svg {
+  display: inline;
+  margin-left: 5px;
+  color: var(--l-ink-3);
 }
 /* A scan or GitHub that failed says so in a line of its own, in the warning's colour: no box. */
 .lc-pc-warn {
   margin: 0;
-  padding: 4px 8px;
+  padding: 4px 9px;
   font-size: var(--lc-t-meta);
   line-height: var(--lc-lh-meta);
   color: var(--l-warn-text);
@@ -257,14 +73,6 @@
 .lc-rb-warn {
   color: var(--l-warn-text);
   background: color-mix(in oklab, var(--l-warn) 8%, transparent);
-}
-.lc-pc-list .lc-row-t small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lc-pc-list .lc-row-t {
-  min-width: 0;
 }
 
 /* Find in a thread or a diff. */
@@ -282,7 +90,18 @@
   padding: 0 4px 0 12px;
   border-radius: var(--lc-r-field);
   color: var(--l-ink-3);
-  animation: l-pop-in 200ms var(--l-ease-enter) backwards;
+  transition: opacity var(--lc-menu-in) var(--lc-ease-out);
+}
+@starting-style {
+  .lc-find {
+    opacity: 0;
+  }
+}
+/* Shut, it fades: its matches and the keyboard have left it already (Find.tsx). */
+.lc-find[data-closing] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--lc-menu-out) var(--lc-ease-in);
 }
 .lc-find input {
   flex: 1;
@@ -352,9 +171,6 @@
   border-radius: var(--lc-r-tag);
   object-fit: cover;
 }
-.lc-stash-t {
-  color: var(--l-ink);
-}
 @media (prefers-reduced-motion: reduce) {
   .lc-find,
   .lc-cite {
@@ -394,46 +210,32 @@
     0 0 0 4px var(--l-accent-soft);
 }
 
-/* ---------- 0.2.7, second pass: a menu's rows at 13 regular, the picked one at 500 (app.css says why) ---------- */
-.lc-mp-row[data-on] .lc-mp-t b {
-  font-weight: 500;
-}
-
 /*
-  The model picker (Models.tsx ModelPicker; sizes in picker.ts PICKER): one card 340 wide and 400 high in the menu shape
-  (the menu's fill and float shadow, no blur), a 37px rail of tools with a hairline at its right, then the list: the Find
-  row with the tool's plan and its sources' chip at its end, the pinned rows, the models (the only part that scrolls),
-  the foot about the model picked, and the foot row (Older versions, Fusion's switch). Inside a menu or a dialog (no
-  `data-side`) the same parts are drawn flat, the list as wide as the place, with no foot. Its rows, labels, search line,
-  chips and corners are the app's lean menu's (app.css .lc-row, .lc-pop-head, .l-pop.lc-pop-panel): 28px rows 8 in, 8
-  between their parts, the menu row's corner (12, 4 in from the card's 16), the app's text size at 400, so the picker reads as every other menu. Its icons are
-  14 throughout, the rail's marks and Find's too. The card keeps one height whatever the tool; its list scrolls inside it.
+  The model picker (Models.tsx ModelPicker; its one size in picker.ts PICKER): a card 320 wide and 400 high in the pop-up shape, the
+  same in every state, so nothing in it grows, shrinks or moves as a tool, a list or Fusion comes and goes. A rail of 32px
+  buttons with a line at its right, your agents and Add a tool at its foot; then Find, the models (the only part that scrolls), what goes with
+  the model picked, and Older versions and Fusion last. Its rows are the menus' own (app.css .lc-row), a little closer to their
+  edges, since the rail takes some of the width. In a dialog or a menu's side the same parts fill the place, with no card of their own.
 */
-/* The card's one height: 400, or less where the bare Pop holding it was given less room on either side of its chip (--lc-pop-room, ui.tsx). */
 .lc-pk {
-  /* A small control's corner in the picker (a chip, a segment, a 24 button): the row corner. */
-  --lc-pk-r: var(--lc-r-row);
-  /* A row's corner and its hover plate's: drawn flat in a dialog, a list row's 8; floating, 4 in from the card's 16, 12. */
-  --lc-pk-row: var(--lc-r-row);
-  --lc-pk-tall: min(var(--lc-pk-h, 400px), calc(100vh - 96px), var(--lc-pop-room, 100vh));
   display: grid;
-  grid-template-columns: 37px minmax(0, 1fr);
-  align-items: start;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0 4px;
+  box-sizing: border-box;
+  height: var(--lc-pk-h, 400px);
   min-width: 0;
-  font-size: var(--lc-text);
+  font-size: 14px;
   font-weight: 400;
+  line-height: 20px;
   text-align: left;
 }
-/* Drawn flat in a menu, its rows are a menu's: 12, 4 in from the menu's 16. */
-.lc-pop-panel .lc-pk {
-  --lc-pk-row: var(--lc-r-menu-row);
-}
-/* The one card: the rail and the list side by side with no gap, one fill, one shadow; the cards draw lighter icons, as a menu does. */
+/* The card. Only a window with less room than it needs makes it lower, never what it shows (--lc-pop-room, ui.tsx Pop). */
 .lc-pk[data-side] {
-  --lc-pk-row: var(--lc-r-menu-row);
   --lc-stroke: var(--lc-menu-stroke);
-  width: 340px;
-  overflow: hidden;
+  width: min(var(--lc-pick-w), calc(100vw - 20px));
+  height: min(var(--lc-pk-h, 400px), calc(100vh - 24px), var(--lc-pop-room, 100vh));
+  padding: 5px;
   border-radius: var(--lc-r-menu);
   background: var(--lc-float);
   box-shadow: var(--lc-float-shadow);
@@ -441,64 +243,42 @@
 .lc-pk-under {
   grid-column: 1 / -1;
 }
-/* With a line over the card and rows under it (Who checks), the list gives up their height (--lc-pk-more, measured), so the whole card still fits its room. */
-.lc-pk[data-more] {
-  --lc-pk-tall: min(var(--lc-pk-h, 400px), calc(100vh - 96px - var(--lc-pk-more)), calc(var(--lc-pop-room, 100vh) - var(--lc-pk-more)));
-}
-/* A line over the whole card (Who checks #131, and how many models it offers): 12px grey, the place's name first and the count at its end. */
-.lc-pk-cap {
-  display: flex;
+.lc-pk .lc-row {
   gap: 8px;
-  padding: 4px 8px 6px;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--l-ink-3);
-  white-space: nowrap;
+  padding-inline: 7px;
 }
-/* Rows pinned under the whole card, past the foot: a hairline over them, a menu row's 28 each. */
-.lc-pk-pins {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding-top: 4px;
-  margin-top: 4px;
-  box-shadow: inset 0 0.5px 0 var(--lc-line2);
+.lc-pk .lc-sep {
+  flex: none;
+  margin-inline: 7px;
 }
-/* Add a tool, the rail's last button: at the rail's foot in the card, after the tools in a menu. */
-.lc-pk[data-side] .lc-pk-add {
-  margin-top: auto;
-}
-/* The rail: one 28px square button a tool, its 14px mark bare; the tool whose models show is on the second wash with its
-   mark in ink (as a pressed icon button, app.css .lc-ib[aria-pressed]), which a hover's first wash stays under. */
+/* The rail: as tall as the card, its line at the right. The tools scroll by themselves when there are many; its foot stays. */
 .lc-pk-rail {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  box-sizing: border-box;
-  width: 37px;
-  max-height: var(--lc-pk-tall);
-  padding: 4px;
+  gap: 2px;
+  min-height: 0;
+  padding-right: 4px;
+  box-shadow: inset -1px 0 0 var(--lc-hair);
+}
+.lc-pk-tools {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
   overflow: hidden auto;
+  overscroll-behavior: contain;
   scrollbar-width: none;
-}
-/* In the card the rail runs its whole height, the hairline at its right parting it from the list: as tall as the list, or
-   as its own tools where the list is shorter, so a short list never leaves an empty column under it. */
-.lc-pk[data-side] .lc-pk-rail {
-  align-self: stretch;
-  box-shadow: inset -0.5px 0 0 var(--lc-line2);
-}
-.lc-pk:not([data-side]) .lc-pk-rail {
-  padding: 0;
 }
 .lc-pk-tool {
   display: grid;
   flex: none;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: 0;
-  border-radius: var(--lc-r-row);
+  border-radius: var(--lc-r-menu-row);
   background: none;
   color: var(--l-ink-2);
   cursor: pointer;
@@ -508,298 +288,118 @@
   background: var(--l-wash-2);
   color: var(--l-ink);
 }
-/* The hairline between the tools and the places under them (your agents). */
-.lc-pk-rail-rule {
-  flex: none;
-  height: 0.5px;
-  margin: 3px 4px;
-  background: var(--l-line);
-}
-/* A place whose list holds the pick (one of your agents is picked): a small dot at its corner, in ink. */
+/* Your agents holds the pick: its icon in full ink while the rail shows a tool. */
 .lc-pk-tool[data-on] {
-  position: relative;
-}
-.lc-pk-tool[data-on]::after {
-  content: "";
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--l-ink);
+  color: var(--l-ink);
 }
 .lc-pk-tool[data-off] {
   color: var(--l-ink-4);
-}
-/* In the picker every mark is drawn in its maker's own colour (brands.ts TINTS), a maker drawn in black keeping the ink; a tool not signed in stays grey. */
-.lc-pk .lc-mark[data-brand] {
-  fill: var(--lc-tint, currentColor);
-}
-.lc-pk-tool[data-off] .lc-mark[data-brand] {
-  fill: currentColor;
 }
 @media (hover: hover) {
   .lc-pk-tool:hover:not([aria-pressed="true"]) {
     background: var(--l-wash);
   }
 }
-/* The list: as tall as its rows, up to the card's height, its parts in a column, only its middle scrolling. */
+/* The list's column: its parts in a stack, only the middle one scrolling, the last ones at the card's foot whatever is over them. */
 .lc-pk-mid {
   display: flex;
   flex-direction: column;
-  box-sizing: border-box;
-  max-height: var(--lc-pk-tall);
   min-width: 0;
+  min-height: 0;
   overflow: hidden;
-}
-.lc-pk:not([data-side]) .lc-pk-mid {
-  box-shadow: inset 0.5px 0 0 var(--l-line);
-}
-/*
-  The card stands still: one height whatever the tool, not as tall as its rows, so moving along the rail from a tool with
-  three models to one with thirty never resizes it under the pointer (the owner's ask, 2026-12-05). 400 sits between the
-  two: a short list leaves room under its rows, a long one scrolls, and the picked model's foot keeps its place at the bottom.
-*/
-.lc-pk[data-side] .lc-pk-mid {
-  height: var(--lc-pk-tall);
 }
 .lc-pk-mid > * {
   flex: none;
 }
-/* The one find line every picker has, a hairline under it (the project pickers take it too, at their own size). */
-.lc-pk-top {
+/* What stands over the list (a way back, Find) and the line under it, 3 below as the drawing has it. */
+.lc-pk :is(.lc-pk-top, .lc-pk-pin) > .lc-sep {
+  margin-top: 3px;
+}
+/* Find: a row's shape with the field in it, the sources' chip at its end. Its caret says it has the keyboard, with no ring round it. */
+.lc-pk-find {
   display: flex;
-  align-items: center;
-  height: 32px;
-  padding: 0 6px;
-  box-shadow: inset 0 -0.5px 0 var(--lc-line2);
-}
-/* A search field in the picker takes the focus when its list opens: its caret says so, with no ring round it. */
-.lc-pk .lc-mp-find:focus-within {
-  background: var(--l-wash-2);
-  box-shadow: none;
-}
-.lc-pk-top .lc-mp-find {
-  flex: 1;
-  margin: 0;
-  background: none;
-}
-.lc-pk-top .lc-mp-find:focus-within {
-  background: none;
-  box-shadow: none;
-}
-/* In the model picker the Find row keeps the search line's 32 (above); the tool's plan and its sources' chip follow the field, 8 apart as a row's parts. */
-.lc-pk .lc-pk-top {
-  gap: 8px;
-  color: var(--l-ink-3);
-}
-/* A list of a caller's in the list's place: the back arrow first, then its Find or its title. */
-.lc-pk .lc-pk-top[data-in] {
-  gap: 4px;
-}
-/* A place's list (your agents): its name alone, over its rows' icons (the list's 4 and a row's 8 in). */
-.lc-pk-top[data-place] {
-  padding: 0 12px;
-}
-.lc-pk-top-t {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--l-ink);
-}
-.lc-pk .lc-pk-top .lc-mp-find {
-  min-width: 0;
-}
-/*
-  A pinned row's word (Automatic) never shrinks; what it means now follows at the row's end, cut with an ellipsis: a
-  plain block, since an ellipsis can't cut text in a flex box (it was clipped mid-letter).
-*/
-.lc-who-row-t.lc-pk-word {
-  flex: none;
-}
-.lc-pk-pair {
-  display: block;
-  flex: 0 1 auto;
-  min-width: 0;
-  margin-left: auto;
-  overflow: hidden;
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--l-ink-3);
-}
-.lc-pk-pin {
-  display: flex;
-  flex-direction: column;
-  padding: 4px;
-  box-shadow: inset 0 -0.5px 0 var(--lc-line2);
-}
-/* The tool's plan at the Find row's end: its name in 12px with a green dot while the tool is signed in. */
-.lc-pk-plan {
-  display: inline-flex;
-  flex: none;
   align-items: center;
   gap: 6px;
-  padding-right: 4px;
-  font-size: 12px;
-  white-space: nowrap;
+  height: 32px;
+  padding: 0 7px;
 }
-.lc-pk-on {
-  width: 6px;
-  height: 6px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--l-ok);
+.lc-pk-find > label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  cursor: text;
 }
-/* The sources' chip: one 24px chip naming the choice (All, Zen, Go), which opens the sources as a list in place; a menu row's 6 corner and 8 in. */
+.lc-pk-find input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  font: inherit;
+  text-overflow: ellipsis;
+  color: var(--l-ink);
+}
+.lc-pk-find input::placeholder {
+  color: var(--l-ink-3);
+  opacity: 1;
+}
+/* The sources' chip: the source the list is narrowed to, or All and how many that is. */
 .lc-pk-chip {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 8px;
+  gap: 3px;
+  max-width: 96px;
+  height: 22px;
+  padding: 0 5px 0 7px;
   border: 0;
-  border-radius: var(--lc-pk-r);
-  background: none;
-  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
+  border-radius: var(--lc-r-row);
+  background: var(--l-wash-2);
   font: inherit;
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: var(--l-ink-2);
   cursor: pointer;
 }
-.lc-pk-chip > b {
-  font-weight: 500;
-  color: var(--l-ink);
-}
-.lc-pk-chip > svg {
-  color: var(--l-ink-3);
-}
-.lc-pk-chip.lc-pk-srcchip {
-  flex: 0 1 auto;
-  min-width: 0;
-}
-.lc-pk-srcchip > b {
-  min-width: 0;
+.lc-pk-chip > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* The hover plate (below) is placed in it, and scrolls with the rows. */
+.lc-pk-chip > svg {
+  flex: none;
+}
+/* The line straight under the list stands on its last row, with no gap over it: a long list keeps those pixels. */
+.lc-pk-det > .lc-pk-fade > .lc-sep:first-child,
+.lc-pk-scroll + .lc-pk-foot > .lc-sep:first-child {
+  margin-top: 0;
+}
+/* The list takes what room the rest leaves, two rows and a half at least: short of that, what goes with the pick scrolls instead. */
 .lc-pk-scroll {
-  position: relative;
-  display: flex;
-  /*
-    Short of room, the list gives way first, down to its three rows, and only then the foot: shrink is shared by size, so a
-    long list of a tool with many models shrinking at 1 beside the foot took its Effort line away with it.
-  */
-  flex: 1 100000 auto;
-  flex-direction: column;
-  /* Three 28px rows at least, and the 4 it stands in from each edge, whatever the foot under it holds. */
-  min-height: 92px;
-  padding: 4px;
+  flex: 1 100000 0;
+  min-height: 80px;
   overflow: hidden auto;
   scroll-padding: var(--lc-ring);
   overscroll-behavior: contain;
-  scrollbar-width: thin;
+  scrollbar-width: none;
 }
-.lc-pk-scroll > *,
-.lc-pk-models > * {
-  flex: none;
+.lc-pk-scroll::-webkit-scrollbar {
+  display: none;
 }
-.lc-pk-scroll > .lc-mp {
-  max-height: none;
+/* More below than shows: the last row fades, as no scrollbar says it. */
+.lc-pk-scroll[data-more] {
+  mask-image: linear-gradient(#000 calc(100% - 16px), rgb(0 0 0 / 0.18));
 }
-.lc-pk-models {
-  display: flex;
-  flex-direction: column;
+/* A focus ring is cut by what scrolls, so a row in the list is lit by its fill, as the keyboard's row is in every menu. */
+.lc-pk-scroll .lc-row:focus-visible {
+  outline-offset: -2px;
 }
-/* "Starred" over the starred, or a list of a caller's own name over its rows: a menu's label, 12px grey, 22 high (app.css .lc-pop-head). No maker is named so: the marks say it. */
-.lc-pk-lab {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  min-height: 26px;
-  padding: 0 10px;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--l-ink-3);
-}
-/* The hairline between one maker's models and the next's, edge to edge as a menu's (board Menus' .sep), 4 above and below. */
-.lc-pk-rule {
-  flex: none;
-  height: 0.5px;
-  margin: 4px -4px;
-  background: var(--lc-line2);
-}
-/*
-  Every row in the picker is the lean menu's row (app.css .lc-row): 28 high, 8 in, 8 between its parts, the menu row's corner, the
-  app's text size at 400, the rows touching. The pinned rows, the foot's, your agents, the lists opened in place and what
-  a search finds take it as the models do.
-*/
-.lc-pk .lc-who-row,
-.lc-pk .lc-who-opt {
-  gap: 8px;
-  min-height: 28px;
-  padding: 0 8px;
-  border-radius: var(--lc-pk-row);
-  font-size: var(--lc-text);
-  font-weight: 400;
-}
-.lc-pk .lc-mp-pick {
-  gap: 8px;
-  min-height: 28px;
-  padding: 0 8px;
-  border-radius: var(--lc-pk-row);
-}
-.lc-pk .lc-mp-row {
-  border-radius: var(--lc-pk-row);
-}
-/* Found, but refused by the place (the sidekick's while Fusion is on): grey, its word where its tool would be. */
-.lc-mp-row[data-off] .lc-mp-pick {
-  cursor: default;
-}
-.lc-mp-row[data-off] .lc-mp-t b .lc-model {
-  color: var(--l-ink-3);
-}
-/*
-  The list's one hover plate (Models.tsx HoverPlate): it slides to the row the mouse is on in 160ms and fades in and out
-  in 120ms, under the rows, so a picked row's own plate still shows over it. The rows in the list don't light themselves.
-*/
-.lc-pk-scroll .lc-who-row,
-.lc-pk-scroll .lc-who-mrow {
-  position: relative;
-}
-.lc-pk-plate {
-  position: absolute;
-  top: 0;
-  left: 0;
-  border-radius: var(--lc-pk-row);
-  background: var(--lc-menu-hl);
-  opacity: 0;
-  pointer-events: none;
-  transition:
-    transform 160ms var(--l-ease-out),
-    height 160ms var(--l-ease-out),
-    width 160ms var(--l-ease-out),
-    opacity 120ms ease;
-}
-.lc-pk-plate[data-on] {
-  opacity: 1;
-}
-@media (hover: hover) {
-  .lc-pk-scroll .lc-who-row:not(:disabled):hover {
-    background: none;
-  }
-  .lc-pk-scroll .lc-who-row[data-on]:not(:disabled):hover {
-    background: var(--lc-menu-hl);
-  }
-}
-/* What fades in afresh: a tool's models when the rail turns to it, and the foot's words when the pick turns to another model. */
+/* What fades in afresh: a tool's models when the rail turns to it, and what goes with the pick when that turns to another model. */
 .lc-pk-fade {
   animation: lc-pk-in 180ms var(--l-ease-out) both;
 }
@@ -813,464 +413,176 @@
   .lc-pk-fade {
     animation: none;
   }
-  .lc-pk-plate {
-    transition: none;
-  }
 }
-.lc-pk .lc-mp-row + .lc-mp-row {
-  margin-top: 0;
-}
-/* A model's row: the menu row's 28, its maker's mark, the name, how hard in grey after it, the tick last. */
-.lc-who-row.lc-pk-row {
-  height: 28px;
-  white-space: nowrap;
-}
-.lc-pk-row[data-on] {
-  background: var(--lc-menu-hl);
-}
-/* The sidekick's row while Fusion is on: grey, its word at its end, no pointer to say it picks. */
-.lc-pk-row[data-off] {
+/* "Starred" over the starred, or a place's name where Find was (`data-head`, a row high): a group's name, 13 grey. */
+.lc-pk-lab {
+  display: flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 7px;
+  font-size: 13px;
   color: var(--l-ink-3);
+}
+.lc-pk-lab[data-head] {
+  height: 32px;
+}
+/* The marks are in their makers' colours (the owner, 2026-12-25: not muted); one known only in black stands in full ink. */
+.lc-pk .lc-row-tick > .lc-mark {
+  color: var(--l-ink);
+}
+.lc-pk .lc-row:not([data-off]) .lc-row-tick > .lc-mark[data-brand],
+.lc-pk-tool:not([data-off]) > .lc-mark[data-brand] {
+  color: var(--l-ink);
+  fill: var(--lc-tint, currentColor);
+}
+/* A value at a row's end gives way to the name, down to a few letters; what it cut is in its tooltip (ui.tsx saidWhole). */
+.lc-pk .lc-row-end {
+  flex: 0 100000 auto;
+  gap: 8px;
+  min-width: 0;
+  max-width: 120px;
+}
+/* A tick, a switch or a › with no value before it never gives way, whatever the words beside it take. */
+.lc-pk .lc-row-end:not(:has(> .lc-row-v)) {
+  flex: none;
+}
+/* Fusion's two strokes are one icon here, as grey as the rest of its column. */
+.lc-pk .lc-row-tick path[stroke="var(--lc-act)"] {
+  stroke: currentColor;
+}
+.lc-pk .lc-row-v {
+  color: var(--l-ink-3);
+}
+.lc-pk .lc-row-end > :not(.lc-row-v) {
+  flex: none;
+}
+/* The tool's own default runs, none picked: its word quieter. */
+.lc-pk .lc-row-end[data-own] .lc-row-v {
+  color: var(--l-ink-4);
+}
+/* A row the place won't pick (the lead among the sidekicks): grey whole, its word at its end, no fill under the pointer. */
+.lc-pk .lc-row[data-off] {
   cursor: default;
 }
+.lc-pk .lc-row[data-off] :is(.lc-row-t, .lc-row-tick, .lc-row-tick > .lc-mark, .lc-row-v) {
+  color: var(--l-ink-4);
+}
 @media (hover: hover) {
-  .lc-pk-scroll .lc-pk-row[data-off]:hover {
+  .lc-pk .lc-row[data-off]:hover {
     background: none;
   }
 }
-/* How hard a row's model works, in grey right after its name (board Menus). */
-.lc-pk-eff {
-  flex: none;
-  color: var(--l-ink-3);
-}
-/* The name has first call on the room, cut only when alone it doesn't fit beside the mark and the tick (14 each, two 8 gaps); what follows it is pushed to the row's end. */
-.lc-pk-row > .lc-who-row-t {
-  flex: 0 1 auto;
-}
-.lc-pk-row > .lc-who-row-t + :not(.lc-pk-eff),
-.lc-pk-row > .lc-pk-eff + *,
-.lc-pk-end {
-  margin-left: auto;
-}
-/* A word the place says of a row (Who checks' Default), 12px grey at the row's end before the tick. */
-.lc-pk-endw {
-  flex: none;
-  font-size: 12px;
-  color: var(--l-ink-3);
-}
-.lc-pk-tick {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 14px;
-  color: var(--l-ink);
-}
-/* A starred model's place among your stars, where the tick would be: 12px grey. */
-.lc-pk-tick[data-fav] {
-  width: auto;
-  min-width: 14px;
-  font-size: 12px;
-  color: var(--l-ink-3);
-  font-variant-numeric: tabular-nums;
-}
-.lc-pk-row[data-also] .lc-pk-tick {
+/* A model added to compare: the tick a step quieter than the one picked. */
+.lc-pk .lc-row[data-also]:not([data-on]) .lc-row-on {
   color: var(--l-ink-4);
 }
-.lc-pk-note {
-  box-shadow: inset 0 0.5px 0 var(--lc-line2);
+/* A model's row and its star: the star stands over the row's end while the row is pointed at or has the keyboard, before the tick where there is one. */
+.lc-pk-mrow {
+  position: relative;
 }
-/*
-  The foot (Models.tsx ModelFoot, or Fusion's pair): what the place has picked, under a hairline, 4 in as a menu is. Its
-  first line a menu row's 28 (the mark, the name in 500, where it runs, the star), then 24px lines (Effort and its track,
-  the extras), and Fusion's Sidekick and How it works as menu rows.
-*/
-.lc-pk-det {
-  display: flex;
-  flex-direction: column;
-  padding: 4px;
-  box-shadow: inset 0 0.5px 0 var(--lc-line2);
+.lc-pk-mrow[data-hl] > .lc-row {
+  background: var(--lc-menu-hl);
 }
-/*
-  Short of room (a Pop given less than the card's height), the foot is what gives way, scrolling inside itself: the list
-  keeps three rows at least (below) and the foot row at the very bottom is never cut.
-*/
-.lc-pk-mid > .lc-pk-det {
-  flex: 0 1 auto;
-  min-height: 0;
-  overflow: hidden auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-}
-.lc-pk-det-in {
-  display: flex;
-  flex-direction: column;
-}
-.lc-pk-det-in > * {
-  flex: none;
-}
-/* How it works never shrinks; the grey note after it gives way, ending in an ellipsis (a plain block, since an ellipsis can't cut a flex box). */
-.lc-pk-note-n {
-  display: block;
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: none;
-  margin-left: auto;
-}
-/* The foot's head: a menu row's 28 with the name at a row's size in 500, as a menu's head has it. */
-.lc-pk-sh {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 28px;
-  padding: 0 0 0 8px;
-  font-weight: 500;
-  color: var(--l-ink);
-}
-.lc-pk-sh > svg {
-  flex: none;
-}
-/* The name keeps room for about eight letters before its ellipsis, whatever follows it. */
-.lc-pk-sh-t {
-  flex: 1;
-  min-width: 8ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lc-pk-sh-by {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 50%;
-  overflow: hidden;
-  font-size: 12px;
-  font-weight: 400;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--l-ink-3);
-}
-/* A model's sources, where it has several: small chips, the one that runs it pressed. Two at most (picker.ts sourcesAsChip); they give way before the star, which is never cut. */
-.lc-pk-seg {
-  display: flex;
-  flex: 0 1 auto;
-  gap: 1px;
-  min-width: 0;
-  overflow: hidden;
-}
-.lc-pk-sh > .lc-pk-ib,
-.lc-pk-sh > .lc-pk-chip {
-  flex: none;
-}
-.lc-pk-segb {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--lc-pk-r);
-  background: none;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--l-ink-3);
-  cursor: pointer;
-}
-.lc-pk-segb[aria-pressed="true"] {
-  background: var(--lc-plate);
-  font-weight: 500;
-  color: var(--l-ink);
-}
-.lc-pk-segb .lc-mark[data-brand] {
-  fill: currentColor;
-}
-/* A 24px icon button with a row's 6 corner: the foot's star, the back arrow before a caller's list. */
-.lc-pk-ib {
+.lc-pk-star {
+  position: absolute;
+  top: 4px;
+  right: 4px;
   display: grid;
-  flex: none;
   place-items: center;
   width: 24px;
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: var(--lc-pk-r);
-  background: none;
-  color: var(--l-ink-2);
-  cursor: pointer;
-}
-.lc-pk-back {
-  color: var(--l-ink-3);
-}
-@media (hover: hover) {
-  .lc-pk-chip:hover,
-  .lc-pk-ib:hover,
-  .lc-pk-segb:hover:not([aria-pressed="true"]) {
-    background: var(--l-wash-2);
-  }
-}
-.lc-pk-ib[aria-pressed="true"] {
-  color: var(--l-warn);
-}
-/* A Fusion line's name (Lead, Effort, Sidekick) before its pick: 58 wide as the pair's card had it, 12px grey. How it works
-   is one of these names too, at its own width, its note at the row's end. */
-.lc-pk-k {
-  flex: none;
-  width: 58px;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--l-ink-3);
-}
-.lc-pk-k.lc-pk-how {
-  width: auto;
-}
-/* Fusion's two models read alike: the sidekick's name at the lead's 500. */
-.lc-who-row-t.lc-pk-name {
-  font-weight: 500;
-}
-/* Every line of Fusion's card is a menu row's 28, its Effort lines too (a single model's foot keeps its 24 lines). */
-.lc-pk-det[data-pair] .lc-pk-fl {
-  min-height: 28px;
-}
-/* The foot's Effort line (board 3 topic 4): 28 high, its label 12px grey as the app's card facts, the track, the level at
-   the right in the ink at 13/500 (grey and plain for the tool's own default); then one grey line of what the level does,
-   under the track. */
-.lc-pk-fl {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 28px;
-  padding: 0 8px;
-  font-size: 12px;
-  color: var(--l-ink-3);
-}
-.lc-pk-fl-say {
-  margin: 0 0 4px;
-  padding: 0 8px 0 58px;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--l-ink-3);
-}
-.lc-pk-fl-say[data-keyed] {
-  padding-left: 76px;
-}
-.lc-pk-fl-say:empty {
-  display: none;
-}
-.lc-pk-esay {
-  margin: -4px 8px 4px;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--l-ink-3);
-}
-/*
-  Claude Code's Ultracode with the track (Models.tsx UltracodeSwitch): one compact row 24 high under the line of what the
-  level does, its name in the same 12px grey from where that line starts, and the picker's switch at the right, under the
-  level's word. The whole row is the switch, as Fusion's is, with no plate of its own.
-*/
-.lc-pk-ux {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  height: 24px;
-  margin: 0 0 4px;
-  padding: 0 8px;
-  border: 0;
   border-radius: var(--lc-r-row);
   background: none;
-  font: inherit;
-  font-size: 12px;
-  text-align: left;
   color: var(--l-ink-3);
+  opacity: 0;
+  pointer-events: none;
   cursor: pointer;
 }
-.lc-pk-ux[data-line] {
-  padding-left: 58px;
+.lc-pk-mrow:has(> .lc-row .lc-row-on) > .lc-pk-star {
+  right: 24px;
 }
-.lc-pk-ux[data-keyed] {
-  padding-left: 76px;
+.lc-pk-mrow:focus-within > .lc-pk-star {
+  opacity: 1;
+  pointer-events: auto;
 }
-.lc-pk-ux-t {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* It gets its room from the name's far end, or from before the value (the tool a found model runs in), which stays in sight; the tick never moves. */
+.lc-pk-mrow:focus-within .lc-row:not(:has(.lc-row-v)) > .lc-row-t,
+.lc-pk-mrow:focus-within .lc-row-v {
+  margin-right: 20px;
 }
-/* A whole-pixel width, as the level's column is rounded to one (Models.tsx EffortLine), so the track starts and ends on whole pixels. */
-.lc-pk-fl-l {
-  flex: none;
-  width: 40px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/*
-  Every one of the model's level names stacked in one cell, only the one it runs at seen: the widest sets the column's width,
-  so the track never changes width when the level's name does (Low to Extra high), and no name is cut.
-*/
-.lc-pk-fl-now {
-  display: inline-grid;
-  flex: none;
-  justify-items: end;
-  white-space: nowrap;
-  font-size: 13px;
-  font-weight: 500;
-  text-align: right;
-  color: var(--l-ink);
-}
-.lc-pk-fl-now[data-own] {
-  font-weight: 400;
-  color: var(--l-ink-3);
-}
-.lc-pk-fl-now > span {
-  grid-area: 1 / 1;
-}
-.lc-pk-fl-now > span:not([data-now]) {
-  visibility: hidden;
-}
-/* Bold or not, a name takes the same width: the hidden ones are measured at the bolder weight too. */
-.lc-pk-fl-now > span {
-  font-weight: 500;
-}
-.lc-pk-fl-now[data-own] > span[data-now] {
-  font-weight: 400;
-}
-/* The foot row at the card's very bottom: Older versions with its count, and Fusion's switch at the right. */
-.lc-pk-foot {
-  display: flex;
-  gap: 2px;
-  padding: 4px;
-  box-shadow: inset 0 0.5px 0 var(--lc-line2);
-}
-.lc-pk-foot > .lc-who-row {
-  flex: 1 1 0;
-  width: auto;
-  min-width: 0;
-}
-/* Its count as a menu row's end reads (app.css .lc-row-end): the row's size, grey. */
-.lc-pk-foot > .lc-who-row > .lc-who-row-n {
-  font-size: var(--lc-text);
-  font-variant-numeric: tabular-nums;
-}
-/* Fusion's switch (board Menus): its mark, its name and the app's switch; the row is the button, with no plate while on. */
-.lc-pk-foot > .lc-pk-fzrow {
-  flex: none;
-  margin-left: auto;
-}
-.lc-pk-fzrow > .lc-who-row-t {
-  flex: none;
-}
-.lc-pk-fzrow > svg {
-  color: var(--l-ink);
-}
-/* The switch drawn as the app's (26 by 16, the control fill off, the accent on, a plain white thumb). */
-.lc-pk-sw {
-  position: relative;
-  flex: none;
-  width: 26px;
-  height: 16px;
-  border-radius: 999px;
-  background: var(--lc-g4);
-  transition: background-color 160ms ease;
-}
-.lc-pk-sw::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 0.5px 1.5px rgb(0 0 0 / 0.35);
-  transition: translate 160ms var(--l-ease-out);
-}
-.lc-pk-sw[data-on] {
-  background: var(--lc-act);
-}
-.lc-pk-sw[data-on]::after {
-  translate: 10px 0;
-}
-@media (prefers-reduced-motion: reduce) {
-  .lc-pk-sw,
-  .lc-pk-sw::after {
-    transition: none;
+@media (hover: hover) {
+  .lc-pk-mrow:hover > .lc-pk-star {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .lc-pk-mrow:hover .lc-row:not(:has(.lc-row-v)) > .lc-row-t,
+  .lc-pk-mrow:hover .lc-row-v {
+    margin-right: 20px;
+  }
+  .lc-pk-star:hover {
+    background: var(--l-wash-2);
+    color: var(--l-ink);
   }
 }
-/* A list of a caller's in the list's place (Fusion's sidekick, how the pair works). */
-.lc-pk-own > * {
-  flex: none;
+.lc-pk-star[data-on] {
+  color: var(--l-ink-2);
 }
-.lc-pk-own {
-  display: flex;
-  flex-direction: column;
-}
-/*
-  The Effort head, one line as the card's other lines read: the label, whose levels they are in a lighter grey ("from
-  Claude Code"), and the level it runs at at the right, never cut. Short of room, whose levels goes whole rather than cut
-  to "from Cl…": it wraps onto a second line the head's one line hides (its sentence stays on the head's tooltip).
-*/
-.lc-pk-eh {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 2px 8px 4px;
+/* Words in the list's place: none found, no agents yet, who else gets the ask. */
+.lc-pk-say {
+  margin: 0;
+  padding: 6px 7px 5px;
   font-size: 12px;
-  line-height: 20px;
+  line-height: 16px;
   color: var(--l-ink-3);
 }
-.lc-pk-eh-l {
-  display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  column-gap: 6px;
-  min-width: 0;
-  height: 20px;
-  overflow: hidden;
+/* What goes with the pick: it scrolls inside itself in a window too low for all of it, and the foot under it is never cut. */
+.lc-pk-mid > .lc-pk-det {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
 }
-.lc-pk-eh-l > b {
-  overflow: hidden;
-  font-weight: 400;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--l-ink-3);
+/* What Fast costs, said in the list's place before it is first on. */
+.lc-pk-told {
+  padding: 2px 7px 0;
 }
-.lc-pk-eh-by {
-  flex: none;
-  font-size: 11px;
-  white-space: nowrap;
-  color: var(--l-ink-4);
+.lc-pk-told > p {
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--l-ink-2);
 }
-.lc-pk-eh-now {
-  flex: none;
-  overflow: hidden;
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.lc-pk-told > p:first-child {
   color: var(--l-ink);
 }
-.lc-pk-eh-now[data-own] {
-  font-weight: 400;
-  color: var(--l-ink-3);
+.lc-pk-acts {
+  display: flex;
+  gap: 6px;
+  padding-top: 4px;
+}
+/* Effort alone, as a chip opens it in Settings, a new agent or a scan. */
+.lc-pk-only > .lc-pk-slide {
+  margin-inline: 9px;
 }
 /*
-  Effort's track (board 3 topic 4, the owner's choice 5: today's solid slider holding every level): one round track 20
-  high, a stop a level of the model's own, the lowest at its start and the highest at its end (Ultracode is a switch beside it). The round
-  white knob (16, 2 in, flat: no shadow or bevel) stands on the level it runs at; the fill is solid accent, and it runs 2px
-  past the knob's far side, so its round end is a half circle just outside the knob and the accent melts into it.
+  Effort's track: 20 high, a stop a level of the model's own, the lowest at its start and the highest at its end (Ultracode is a
+  switch under it). The round white knob stands on the level it runs at; the fill is in the maker's colour (--lc-pk-paint), and it
+  runs 2px past the knob's far side, so its round end is a half circle just outside the knob. A 4px dot marks every level.
   The fill is as wide as the track and the knob is its child at its right end, so the two move as one by transform alone:
   for a level at share f of the travel the fill is moved left by (1 - f) of the travel (the track less 20), and the track
   clips what goes off its start. Nothing is resized or cut while it moves, so it can't jitter. With no level picked the
-  fill is moved wholly off, so it slides in and out. Every stop keeps a faint dot (2 by 2), drawn under the fill, so the
-  dots ahead of the knob show how far it can go. One move of 320ms; none while a drag follows the pointer; Reduce motion
+  fill is moved wholly off, so it slides in and out. One move of 320ms; none while a drag follows the pointer; Reduce motion
   stops it.
 */
 .lc-pk-slide {
   position: relative;
   display: flex;
   flex: none;
-  height: 20px;
-  margin: 0 8px 8px;
+  height: var(--lc-pk-track, 20px);
+  margin: 1px 7px 5px;
   border-radius: 999px;
   background: var(--l-wash-2);
   overflow: hidden;
@@ -1283,9 +595,9 @@
   inset: 0;
   display: block;
   border-radius: 999px;
-  background: var(--lc-act);
+  background: var(--lc-pk-paint, var(--l-accent));
   pointer-events: none;
-  transform: translateX(calc((var(--lc-pk-fill, 0) - 1) * (100% - 20px)));
+  transform: translateX(calc((var(--lc-pk-fill, 0) - 1) * (100% - var(--lc-pk-track, 20px))));
   transition: transform 320ms var(--l-ease-out);
   will-change: transform;
 }
@@ -1296,56 +608,53 @@
 .lc-pk-slide[data-drag] .lc-pk-slide-fill {
   transition: none;
 }
-/* A stop is the part of the track nearest it, so the end stops take half a step each; its tick is placed on the track itself. */
+/* A stop is the part of the track nearest it, so the end stops take half a step each; it holds the level's name for the pointer. */
 .lc-pk-slide-stop {
   flex: 1 1 0;
 }
-/* Not a lone stop's: one level alone keeps the whole track, and half a share of it would leave its tick in the middle. */
+/* Not a lone stop's: one level alone keeps the whole track. */
 .lc-pk-slide-stop[data-half] {
   flex-grow: 0.5;
-}
-.lc-pk-slide-stop::after {
-  content: "";
-  position: absolute;
-  top: 9px;
-  left: calc(9px + var(--lc-pk-at, 0.5) * (100% - 20px));
-  width: 2px;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--l-ink-3);
-  pointer-events: none;
 }
 .lc-pk-slide-knob {
   position: absolute;
   top: 2px;
   right: 2px;
-  width: 16px;
-  height: 16px;
+  width: calc(var(--lc-pk-track, 20px) - 4px);
+  height: calc(var(--lc-pk-track, 20px) - 4px);
   border-radius: 50%;
   background: oklch(0.995 0 0);
   pointer-events: none;
+}
+/* A level's dot, at the place the knob's centre has for it: it never moves, only takes the other colour as the fill passes. */
+.lc-pk-slide-dot {
+  position: absolute;
+  top: calc(50% - 2px);
+  left: calc(var(--lc-pk-track, 20px) / 2 - 2px + var(--lc-pk-at, 0) * (100% - var(--lc-pk-track, 20px)));
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--l-ink-3);
+  pointer-events: none;
+  transition: background-color 200ms var(--l-ease-out);
+}
+.lc-pk-slide-dot[data-on] {
+  background: oklch(0.995 0 0 / 0.85);
+}
+/* A black and white maker's track fills white in the dark, so what stands on it is black there. */
+[data-theme="dark"] .lc-pk-slide[data-bw] :is(.lc-pk-slide-knob, .lc-pk-slide-dot[data-on]) {
+  background: oklch(0.12 0 0);
+}
+.lc-pk-slide-dot[data-under] {
+  background: transparent;
 }
 @media (prefers-reduced-motion: reduce) {
   .lc-pk-slide-fill {
     transition: none;
   }
-}
-.lc-pk-ef {
-  display: flex;
-  flex-direction: column;
-  margin-bottom: 4px;
-}
-/* In the foot the track takes the line's room between its label and its level, at the app's one track size. */
-.lc-pk-fl .lc-pk-slide {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-}
-.lc-pk-none {
-  margin: 4px 8px 8px;
-  font-size: var(--lc-text);
-  line-height: 18px;
-  color: var(--l-ink-3);
+  .lc-pk-slide-dot {
+    transition: none;
+  }
 }
 
 /*
@@ -1360,6 +669,8 @@
 .l-root .l-cmd::backdrop {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+  animation: none;
+  transition: opacity var(--lc-sheet-in) var(--lc-ease-even);
 }
 .l-root .l-cmd__panel {
   --lc-stroke: var(--lc-menu-stroke);
@@ -1369,21 +680,43 @@
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   box-shadow: var(--lc-float-shadow);
-  /* A dialog's timing (app.css, .lc-sheet): in over 225ms, a fade and 4px; out over 160 on the same curve, which is as long as Liner keeps it for. */
-  animation: lc-cmd-in var(--lc-sheet-in) var(--lc-ease-even) both;
+  /* A dialog's timing (app.css, .lc-sheet): in over 225ms, a fade and 4px; out over 160 on the same curve, which is as long as
+     Search.tsx keeps it for. Transitions, so ⌘K pressed again half way either way turns it round from where it is. */
+  animation: none;
+  transition:
+    opacity var(--lc-sheet-in) var(--lc-ease-even),
+    transform var(--lc-sheet-in) var(--lc-ease-even);
 }
-.l-root .l-cmd[data-closing] .l-cmd__panel {
-  animation: lc-cmd-out var(--lc-sheet-out) var(--lc-ease-even) both;
-}
-@keyframes lc-cmd-in {
-  from {
+@starting-style {
+  .l-root .l-cmd[open] .l-cmd__panel {
     opacity: 0;
     transform: translateY(-4px);
   }
-}
-@keyframes lc-cmd-out {
-  to {
+  .l-root .l-cmd[open]::backdrop {
     opacity: 0;
+  }
+}
+.l-root .l-cmd[data-closing] .l-cmd__panel,
+.l-root .l-cmd[data-closing]::backdrop {
+  opacity: 0;
+  animation: none;
+  transition-duration: var(--lc-sheet-out);
+}
+/* The list is its new height soon enough to be still by the next letter. */
+.l-root .l-cmd__list {
+  transition: height var(--lc-menu-out) var(--lc-ease-settle);
+}
+@media (prefers-reduced-motion: reduce) {
+  .l-root .l-cmd__list {
+    transition: none;
+  }
+  /* Only the fade, as every dialog then. */
+  .l-root.l-scope .l-cmd .l-cmd__panel {
+    transform: none;
+    transition: opacity var(--lc-reduced) linear !important;
+  }
+  .l-root.l-scope .l-cmd::backdrop {
+    transition: opacity var(--lc-reduced) linear;
   }
 }
 .l-root .l-cmd__field {
@@ -1435,6 +768,8 @@
   right: 4px;
   border-radius: var(--lc-r-menu-row);
   background: var(--lc-menu-hl);
+  /* On the row in the frame the key is pressed, as the lit row of every menu: gliding, a held arrow left it behind. */
+  transition: none;
 }
 .l-root .l-cmd__group + .l-cmd__group {
   margin-top: 0;

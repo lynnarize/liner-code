@@ -4,6 +4,7 @@
   had drifted apart in order and in name; this is the one they read. No React here, so plain Node can test it
   (engine/test/polish-settings.test.ts).
 */
+import { andList, orList } from "../list-words.ts";
 
 export type AgentToolId = "claude" | "codex" | "opencode" | "hermes" | "cursor" | "grok" | "antigravity";
 
@@ -21,10 +22,8 @@ export const AGENT_TOOLS: readonly { id: AgentToolId; name: string; beta?: boole
   { id: "antigravity", name: "Antigravity CLI", beta: true },
 ];
 
-/** "Claude Code, Codex CLI and Hermes". */
-export const andList = (xs: readonly string[]) => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
-/** "Claude Code, Codex CLI or Hermes". */
-export const orList = (xs: readonly string[]) => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} or ${xs[xs.length - 1]}`);
+/** "Claude Code, Codex CLI and Hermes", and "Claude Code, Codex CLI or Hermes". */
+export { andList, orList };
 
 /** Every agent tool by name, in a sentence. Each of them takes MCP servers (Liner's own and your connections), so a note about connections names them all. */
 export const ALL_TOOLS = andList(AGENT_TOOLS.map((t) => t.name));

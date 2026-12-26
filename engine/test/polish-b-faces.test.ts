@@ -178,17 +178,14 @@ test("Problems has three tabs, Open, Fixed and Not a problem, and a Fixing chip 
 
 /* ---------- Topic 4: Security's sidebar and search sit where the other faces put them (FACES-20, 31, 32) ---------- */
 
-test("Row 1 starts something in every face and The Wall is row 2 in all three; Start a scan wears the shield with a plus", () => {
-  const side = read("Sidebar.tsx");
-  const branch = span(side, "{faceBody ? (", ") : (");
-  assert.doesNotMatch(code(branch), /face === "design" && places/, "Liner Security still has no Wall");
-  assert.match(side, /\{onAddons && face !== "security" && \(/, "Add-ons shows in Liner Security, which the board leaves out");
-  assert.match(side, /security: <N\.shieldPlus size=\{14\} \/>/, "Start a scan still wears Overview's shield");
-  assert.match(read("icons.tsx"), /shieldPlus: n\(ShieldPlusIcon\)/);
-  // ⌘N in Liner Design opens Design Home, as New design does: nothing is made until you send.
-  assert.match(read("App.tsx"), /getFace\(\) === "design" \? \(setSettings\(false\), openLibrary\("top"\)\)/);
-  // While the Wall shows in Liner Security, its list lights nothing.
-  assert.match(read("App.tsx"), /<SecuritySide away=\{view\.kind !== "home" && view\.kind !== "session"\} \/>/);
+test("Every list's card starts that place's own thing, the Library is a press away from all of them, and Security's list is dark while another page is up", () => {
+  // The rail (2026-12-22): a card on each list, and the Library in the rail beside every one of them.
+  assert.match(read("rail-rules.ts"), /NEW_NAME: Record<RailPlace, string> = \{ code: "New session", bots: "New bot", design: "New design", security: "New check" \};/);
+  assert.match(read("Rail.tsx"), /key: "library"/);
+  // ⌘N in Liner Design's list opens Design Home, as New design does: nothing is made until you send.
+  assert.match(read("App.tsx"), /if \(at === "design"\) openLibrary\("top"\);\s*else void import\("\.\/security\/store"\)\.then\(\(m\) => m\.goSecurity\(\{ kind: "start" \}\)\);/);
+  // While the Library, or a session, shows beside Security's list, it lights nothing.
+  assert.match(read("App.tsx"), /<SecuritySide away=\{face !== "security" \|\| !keptOnFaceChange\(view\.kind\)\} \/>/);
   assert.match(read("security/Side.tsx"), /const on = \(kind: SecurityPage\["kind"\]\) => \(!away && page\.kind === kind \? "page" : undefined\);/);
 });
 
@@ -219,7 +216,7 @@ test("Start a scan's picked card and tool are the second wash with an ink radio,
 
 test("A finished scan's result card follows its words, as Code ends a turn with its cards after the answer", () => {
   const s = read("security/ScanSession.tsx");
-  const done = span(s, '<div className="lc-tl lsc-done">', "</div>\n                  ) : null}");
+  const done = span(s, 'className="lc-tl lsc-done">', "</div>\n                  ) : null}");
   const at = (x: string) => done.indexOf(x);
   assert.ok(at("<Worked ") < at("<Closing ") && at("<Closing ") < at("<Result "), "the result card comes before the scan's words");
   assert.ok(at("<Voice ") < at("<Result "), "the result card comes before the double-check's words");

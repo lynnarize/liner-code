@@ -6,7 +6,7 @@
   until you answer here; the engine refuses it after ten minutes (engine/src/mcp-apps.ts, mcp-oauth.ts).
   It stands above the message box and above the scans' dock (ScanDock writes its height as --lc-scan-dock).
 */
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { McpAsk, McpLevel, McpSignIn } from "@contracts";
 import { MCP_KIND_NAMES, MCP_LEVEL_NAMES, mcpTrustWords } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
@@ -14,8 +14,12 @@ import { rpc } from "./engine";
 import { useMcpCards } from "./mcp-cards";
 import { ModelMark } from "./icons";
 import { ago, markOf } from "./model";
+import { projectSaid } from "./no-project";
 import { NamedSwitch } from "./ui";
 import { AppLogo } from "./settings/LinerMcp";
+import { useFreshPress } from "./fresh-press";
+import { makeStack } from "./arrive";
+import { MOTION } from "./motion";
 import "./app-ask.css";
 
 const GAP = 16;
@@ -29,8 +33,11 @@ type Place = { bottom: number; right: number; width?: number };
 */
 function usePlace(any: boolean) {
   const [at, setAt] = useState<Place>({ bottom: GAP, right: GAP });
-  useEffect(() => {
-    if (!any) return;
+  // Whether it stands where it belongs: from then on it glides as the box under it grows, but the first card comes in there and
+  // doesn't fly up to it from the window's foot.
+  const [stands, setStands] = useState(false);
+  useLayoutEffect(() => {
+    if (!any) return setStands(false);
     const place = () => {
       const c = [...document.querySelectorAll<HTMLElement>(".lc-composer")].find((x) => x.getBoundingClientRect().width > 0);
       const r = c?.getBoundingClientRect();
@@ -44,18 +51,26 @@ function usePlace(any: boolean) {
     for (const el of document.querySelectorAll<HTMLElement>(".lc-composer")) ro?.observe(el);
     window.addEventListener("resize", place);
     const t = window.setInterval(place, 1000);
-    return () => (ro?.disconnect(), window.removeEventListener("resize", place), clearInterval(t));
+    const frame = requestAnimationFrame(() => setStands(true));
+    return () => (cancelAnimationFrame(frame), ro?.disconnect(), window.removeEventListener("resize", place), clearInterval(t));
   }, [any]);
-  return at;
+  return { ...at, stands };
 }
 
 export function AppAsk() {
   const { asks, signIns } = useMcpCards();
   const any = asks.length + signIns.length > 0;
   const at = usePlace(any);
-  if (!any) return null;
+  // One answered fades where it stood and the ones over it come down into its room; the place stays for that, empty and saying nothing.
+  const place = useRef<HTMLDivElement>(null);
+  const [stack] = useState(makeStack);
+  const ids = [...signIns, ...asks].map((x) => x.id).join(" ");
+  useLayoutEffect(() => {
+    const el = place.current;
+    if (el) stack.pass(el, el.querySelectorAll<HTMLElement>(":scope > .lc-appask-card:not([data-picture])"), { went: () => true, fade: MOTION.menuOut });
+  }, [ids]);
   return (
-    <div className="lc-appask" style={{ bottom: `max(${at.bottom}px, calc(var(--lc-scan-dock, 0px) + 10px))`, right: at.right, ...(at.width ? { width: at.width } : {}) }} role="region" aria-label="Apps waiting on you">
+    <div ref={place} className="lc-appask" data-stands={at.stands || undefined} style={{ bottom: `max(${at.bottom}px, calc(var(--lc-scan-dock, 0px) + 10px))`, right: at.right, ...(at.width ? { width: at.width } : {}) }} role={any ? "region" : undefined} aria-label={any ? "Apps waiting on you" : undefined}>
       {signIns.map((s) => (
         <SignInCard key={s.id} s={s} />
       ))}
@@ -67,6 +82,7 @@ export function AppAsk() {
 }
 
 function AskCard({ a }: { a: McpAsk }) {
+  const fresh = useFreshPress(a.id);
   const [trust, setTrust] = useState(false);
   const [busy, setBusy] = useState(false);
   const answer = (allow: boolean) => {
@@ -74,7 +90,7 @@ function AskCard({ a }: { a: McpAsk }) {
     void rpc("mcp.decide", { id: a.id, allow, trust: allow && trust }).catch((e) => (setBusy(false), fail(e)));
   };
   return (
-    <section className="lc-appask-card" aria-label={`${a.appName} asks first`}>
+    <section {...fresh} className="lc-appask-card" aria-label={`${a.appName} asks first`}>
       <header>
         <span className="lc-appask-logo">
           <AppLogo kind={a.appKind} size={16} />
@@ -88,7 +104,7 @@ function AskCard({ a }: { a: McpAsk }) {
           {a.project && (
             <>
               <dt>Project</dt>
-              <dd>{a.project}</dd>
+              <dd>{projectSaid(a.project)}</dd>
             </>
           )}
           {a.runsOn && (
@@ -134,6 +150,7 @@ function AskCard({ a }: { a: McpAsk }) {
 const LEVEL_NOTE: Record<McpLevel, string> = { read: "Reads sessions, pull requests, issues and findings", ask: "Starts and messages sessions once you allow each here", trusted: "The same without asking, never at Full access" };
 
 function SignInCard({ s }: { s: McpSignIn }) {
+  const fresh = useFreshPress(s.id);
   const [level, setLevel] = useState<McpLevel>("read");
   const [busy, setBusy] = useState(false);
   const answer = (allow: boolean) => {
@@ -143,7 +160,7 @@ function SignInCard({ s }: { s: McpSignIn }) {
       .catch((e) => (setBusy(false), fail(e)));
   };
   return (
-    <section className="lc-appask-card" aria-label={`An app calling itself ${s.clientName} wants to connect`}>
+    <section {...fresh} className="lc-appask-card" aria-label={`An app calling itself ${s.clientName} wants to connect`}>
       <header>
         {/* No logo: the name is only what the app calls itself, and anyone can call themselves Claude. */}
         <span className="lc-appask-logo">

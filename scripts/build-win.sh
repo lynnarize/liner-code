@@ -45,15 +45,19 @@ echo "→ Packing Liner headless"
 npm run headless:pack >/dev/null
 mkdir -p "$STAGE/headless"
 cp "dist/liner-code-headless-$VERSION.tgz" "$STAGE/headless/liner-code-headless.tgz"
+# Liner Code's engine for your own server, which this app sends there over SSH (engine/src/servers.ts, serverPackage): packed
+# for this version and put beside the engine as server/liner-code-server.tgz.
+echo "→ Packing the server engine"
+npm run server:pack >/dev/null
+mkdir -p "$STAGE/server"
+cp "dist/liner-code-server-$VERSION.tgz" "$STAGE/server/liner-code-server.tgz"
 cat > "$STAGE/package.json" <<JSON
 { "name": "liner-code", "productName": "Liner Code", "version": "$VERSION", "type": "module", "main": "desktop/dist/main.cjs", "liner": { "releases": "$REPO" } }
 JSON
 
-echo "→ Drawing the icon"
-ICONSET="$ROOT/build/AppIcon.iconset"
-rm -rf "$ICONSET"
-swift scripts/make-icon.swift "$ICONSET" >/dev/null
-node scripts/make-ico.ts "$ICONSET" "$ROOT/build/AppIcon.ico"
+echo "→ Making the icon"
+mkdir -p "$ROOT/build"
+node scripts/make-ico.ts docs/brand/bend/AppIcon.iconset "$ROOT/build/AppIcon.ico"
 
 echo "→ Gathering the licences"
 RES="$ROOT/build/licences-win"

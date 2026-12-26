@@ -14,14 +14,15 @@ import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "./engine";
 import { I, StateMark } from "./icons";
 import type { Outgoing, RunSettings } from "./Composer";
-import { DraftMemory } from "./precheck-state";
+import { DraftMemory, likeSession, sayWait } from "./precheck-state";
+import { afterStart } from "./arrive";
 import "./precheck.css";
 
 /** Opens a session, as the app's own lc:open-session does (Addon.tsx openSession), without bringing the add-on code along. */
 const openSession = (id: string) => window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id } }));
 
 /** How the composer sends for an action: the fast model for this message, somewhere else instead (`said`: the box's own words, before skills were named), or past the check. */
-export type SendHow = { once?: string; to?: (m: Outgoing, said: string) => Promise<void>; checked?: boolean };
+export type SendHow = { once?: string; to?: (m: Outgoing, said: string) => Promise<void>; checked?: boolean; /** Past the catch of a key in the words: the person pressed Send anyway (VaultCatch.tsx). */ keys?: true };
 
 type Env = {
   variant: "home" | "session";
@@ -48,12 +49,26 @@ const HOLD_MS = 3600;
 /** The draft as one key: a draft is the same while its words are, whatever the spaces round them. */
 const keyOf = (text: string) => text.trim();
 
+/** Whether the row shows for a reading under way (`on`), and the way to put it away at once (Send pressed past it). What the reading found takes its place at once. */
+function useSaid(on: boolean, answered: boolean): [boolean, () => void] {
+  const [said, setSaid] = useState(false);
+  const since = useRef(0);
+  useEffect(() => {
+    if (answered) return setSaid(false);
+    if (on === said) return;
+    const t = setTimeout(() => ((since.current = performance.now()), setSaid(on)), sayWait(on, performance.now() - since.current));
+    return () => clearTimeout(t);
+  }, [on, said, answered]);
+  return [said && !answered, () => setSaid(false)];
+}
+
 export function usePrecheck(env: Env) {
   const { variant, project, thread, settings, off, busy, files, text } = env;
   const on = useEngine((s) => s.settings.precheck !== false);
   const worktrees = useEngine((s) => s.settings.worktrees);
   const [found, setFound] = useState<Precheck | null>(null);
-  const [holding, setHolding] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [holding, putAway] = useSaid(reading, found !== null);
   // What's closed on this draft, and the words the Send check read (precheck-state.ts).
   const memory = useRef(new DraftMemory()).current;
   // The Send check under way, and whether a second Send went past it.
@@ -61,6 +76,9 @@ export function usePrecheck(env: Env) {
   const draft = keyOf(text);
   const envRef = useRef(env);
   envRef.current = env;
+  // Whether its box is still on screen: a session started from it opens only then (arrive.ts afterStart).
+  const here = useRef(true);
+  useEffect(() => ((here.current = true), () => void (here.current = false)), []);
 
   memory.see(draft);
   const live = on && !off && !thread?.sideOf && !thread?.routine && thread?.mode !== "creator" && !thread?.design && project.kind !== "design";
@@ -99,19 +117,20 @@ export function usePrecheck(env: Env) {
     if (!live || variant !== "session" || !thread || busy || !draft || draft.startsWith("/")) return true;
     if (pending.current) {
       pending.current.passed = true;
-      setHolding(false);
+      setReading(false);
+      putAway();
       return true;
     }
     if (memory.passes(draft)) return true;
     const mine = { draft, passed: false };
     pending.current = mine;
-    setHolding(true);
+    setReading(true);
     let p: Precheck | null = null;
     try {
       p = await Promise.race([rpc("precheck.send", { threadId: thread.id, text: draft }).catch(() => null), new Promise<null>((ok) => setTimeout(() => ok(null), HOLD_MS))]);
     } finally {
       if (pending.current === mine) pending.current = null;
-      setHolding(false);
+      setReading(false);
     }
     memory.read(draft);
     // Sent already by a second Send; or the words changed while it read.
@@ -138,24 +157,25 @@ export function usePrecheck(env: Env) {
     throw e;
   };
 
-  /** "Start a new session": one like this one (its tool, model, effort, access, mode), with the draft as its first message. */
+  /** "Start a new session": one like this one (its tool, model, effort, Fast, access, mode), with the draft as its first message. */
   const elsewhere = async (m: Outgoing) => {
     if (!thread) return;
     let t: Thread;
     try {
-      t = await rpc("thread.create", { projectId: project.id, agent: thread.agent, sidekick: thread.sidekick, model: thread.model, effort: thread.effort, access: thread.access, review: thread.review, mode: thread.mode, ...(thread.sidekick && thread.tuning ? { tuning: thread.tuning } : {}), worktree: Boolean(worktrees && project.git) });
+      t = await rpc("thread.create", { projectId: project.id, ...likeSession(thread), worktree: Boolean(worktrees && project.git) });
       await rpc("thread.send", { id: t.id, text: m.text, files: m.files });
     } catch (e) {
       return told(e);
     }
-    openSession(t.id);
+    if (afterStart({ here: here.current, quietly: false }) === "open") openSession(t.id);
+    else toast("Started in the background", { description: "It's in the sidebar.", action: { label: "Open", onClick: () => openSession(t.id) }, duration: 6000 });
   };
 
   /** "Split into N sessions": one session per task, each in a worktree of its own from the same commit (engine: precheck.split), the tasks read from the box's words as they are now. */
   const split = async (text: string) => {
     let r: { made: Thread[]; left: string[]; why?: string };
     try {
-      r = await rpc("precheck.split", { projectId: project.id, threadId: variant === "session" ? thread?.id : undefined, text, agent: settings.agent, sidekick: settings.sidekick, model: settings.model, effort: settings.effort, access: settings.access, mode: env.mode ?? thread?.mode, ...(settings.sidekick && settings.tuning ? { tuning: settings.tuning } : {}), review: settings.review });
+      r = await rpc("precheck.split", { projectId: project.id, threadId: variant === "session" ? thread?.id : undefined, text, agent: settings.agent, sidekick: settings.sidekick, model: settings.model, effort: settings.effort, effortAlone: settings.effortAlone, fast: settings.fast, access: settings.access, mode: env.mode ?? thread?.mode, ...(settings.sidekick && settings.tuning ? { tuning: settings.tuning } : {}), review: settings.review });
     } catch (e) {
       return told(e);
     }
@@ -186,7 +206,8 @@ export function usePrecheck(env: Env) {
       <StateMark state="working" size={14} />
       <span className="lc-trow-t">Reading whether this belongs here</span>
       <span className="lc-grow" />
-      <span className="lc-pcheck-key">Send again to send now</span>
+      {/* Read already, the row only stays to be read itself: there is nothing left to press for. */}
+      {reading && <span className="lc-pcheck-key">Send again to send now</span>}
     </div>
   ) : found ? (
     <div className="lc-pcheck-box" role="status" aria-live="polite">

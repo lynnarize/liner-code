@@ -47,7 +47,7 @@ test("Over the whole window the panel's tabs and + go into the session's top row
   const session = app("Session.tsx");
   assert.match(session, /const wide = dock\.open && dock\.full;/);
   assert.match(session, /\{wide && <span ref=\{setTabsAt\} className="lc-top-tabs" \/>\}\s*<span className="lc-grow" data-drag \/>/, "the tabs' place isn't after the title, before the row's own spacer");
-  assert.match(session, /<TopToggles [^\n]*\/>\}?\s*\{\/\*[^\n]*\*\/\}\s*\{wide && <span ref=\{setEndAt\} className="lc-top-end" \/>\}/, "Back and Hide's place isn't after the three toggles");
+  assert.match(session, /<TopToggles\s[\s\S]*?\/>\s*\)\}\s*\{\/\*[^\n]*\*\/\}\s*\{wide && <span ref=\{setEndAt\} className="lc-top-end" \/>\}/, "Back and Hide's place isn't after the row's own buttons");
   assert.match(session, /head=\{wide && tabsAt && endAt \? \{ tabs: tabsAt, end: endAt \} : null\}/);
   assert.match(app("Panel.tsx"), /<PanelTabs [^\n]*into=\{head\} \/>/);
   const css = app("app.css");
@@ -62,44 +62,13 @@ test("Over the whole window the panel's tabs and + go into the session's top row
   assert.equal(value(rule(css, ".lc-session[data-wide] .lc-body > .lc-panel"), "margin-top"), "var(--lc-head)");
 });
 
-test("Over the whole window the top row's three toggles stay in reach and the details card still floats under its toggle, over the panel", () => {
+test("Over the whole window the top row stays in reach, over the panel, and the rest of the chat steps away", () => {
   const css = app("app.css");
-  assert.match(css, /\n\.lc-session\[data-wide\] \.lc-thread > :not\(\.lc-top\):not\(\.lc-pin\) \{\s*visibility: hidden;/, "the details card steps away with the chat over the whole window");
+  assert.match(css, /\n\.lc-session\[data-wide\] \.lc-thread > :not\(\.lc-top\) \{\s*visibility: hidden;/, "the chat stays in sight under the panel");
   const over = rule(css, ".lc-session[data-wide] .lc-body > .lc-thread");
   assert.ok(css.includes(".lc-session[data-wide] .lc-body > .lc-thread {\n  z-index: 3;\n  pointer-events: none;\n}"), "the thread is not drawn over the panel, or takes presses meant for the panel");
   assert.ok(over.length > 0);
   assert.equal(value(rule(css, ".lc-session[data-wide] .lc-thread > .lc-top"), "pointer-events"), "auto", "the top row takes no presses over the whole window");
-});
-
-/* ---------- Topic 2: the details card floats ---------- */
-
-test("The details card floats with the float shadow, and the chat and the message box step left of it by the thread's word", () => {
-  const css = app("app.css");
-  const card = rule(css, ".lc-dcard");
-  assert.equal(value(card, "box-shadow"), "var(--lc-float-shadow)");
-  assert.equal(value(card, "background"), "var(--lc-float)");
-  assert.equal(value(card, "border-radius"), "var(--lc-r-menu)");
-  // The old gutter is not back; since 2026-12-05 the chat steps left of it by data-card (polish-b-session-card.test.ts).
-  assert.doesNotMatch(css, /data-pinned|--lc-pin-gutter|--lc-pin-shift/);
-  assert.doesNotMatch(app("Session.tsx"), /data-pinned=/);
-  assert.match(app("Session.tsx"), /data-card=\{cardRoom\}/);
-  // Its column starts under the top row and keeps the message box clear at its end, at every width.
-  const pin = rule(css, ".lc-pin");
-  assert.equal(value(pin, "top"), "var(--lc-head)");
-  assert.equal(value(pin, "padding"), "6px 10px calc(var(--lc-dock-h, 132px) + 12px)");
-  assert.equal(value(pin, "pointer-events"), "none", "the column round the card takes presses meant for the chat");
-});
-
-test("Escape inside the details card or its toggle put it away, and Escape is left to an open menu or a dialog first", () => {
-  const session = app("Session.tsx");
-  const effect = span(session, "  useEffect(() => {\n    if (!cardShown) return;", "}, [cardShown]);");
-  // Since 2026-12-12 a press in the chat leaves the card up (popup-stays.test.ts).
-  assert.match(effect, /if \(e\.key !== "Escape" \|\| e\.isComposing \|\| e\.defaultPrevented \|\| !keysOn\.current \|\| anyModal\(document\.querySelectorAll\(MODAL\)\)\) return;/, "Escape closes the card over a menu or a dialog, or after something else took it");
-  assert.match(effect, /if \(!\(e\.target instanceof Element && e\.target\.closest\("\.lc-pin"\)\)\) return;/, "Escape outside the card, in a shell or the message box, closes the card");
-  assert.match(session, /const toggleDetails = \(\) => toggleCard\(dock\.open, thread\.id\);/, "its toggle doesn't put it away");
-  // The card is the thread's own child, before the stage that steps away over the whole window.
-  const thread = span(session, '<section ref={threadRef} className="lc-thread"', "</section>");
-  assert.ok(thread.indexOf('<aside className="lc-pin"') >= 0 && thread.indexOf('<aside className="lc-pin"') < thread.indexOf('<div className="lc-stage"'));
 });
 
 /* ---------- Topic 3: the start page is the + menu laid open ---------- */
@@ -127,10 +96,9 @@ test("The start page lists what + lists in its order, with More laid open, and e
   assert.match(start, /\{r\.key && keys\(`surface\.\$\{r\.key\}`\) && \(\s*<span className="lc-start-key" aria-hidden>\s*\{keys\(`surface\.\$\{r\.key\}`\)\}/, "a row doesn't end in its key");
 });
 
-test("+ says Open in the panel over the start page's rows, each surface ending in its key with its tick before it, New side chat is the bubble in both, and + itself is Open a tab", () => {
+test("+ opens on the start page's rows, each surface ending in its key with its tick after it, New side chat is the bubble in both, and + itself is Open a tab", () => {
   const sw = app("Switcher.tsx");
   const list = span(sw, "function SurfaceList(", "function Listens(");
-  assert.match(list, /<PanelHead>Open in the panel<\/PanelHead>/);
   assert.match(list, /end=\{keyEnd\(id\)\}/, "a surface's row doesn't end in its key");
   assert.match(list, /<Row title="New side chat" icon=\{<SIDE_ICON size=\{14\} \/>\}[^\n]*end=\{keyEnd\("side"\)\}/);
   assert.match(list, /<Row title="New terminal" icon=\{<I\.terminal size=\{14\} \/>\} end=\{keyEnd\("terminal"\)\}/);
@@ -138,7 +106,8 @@ test("+ says Open in the panel over the start page's rows, each surface ending i
   assert.match(app("PanelStart.tsx"), /const ICON: Record<string, \(p: \{ size\?: number \}\) => ReactNode> = \{ side: SIDE_ICON, terminal: I\.terminal \};/, "the start page draws New side chat with another icon than +");
   assert.match(sw, /<Pop label="Open a tab" menu[^\n]*triggerAttrs=\{\{ title: "Open a tab" \}\}/);
   assert.match(sw, /export const keyEnd = \(id: string\) => \{\s*const k = keys\(`surface\.\$\{id\}`\);\s*return k \? \(\s*<span className="lc-key-end">\s*<Kbd>\{k\}<\/Kbd>/);
-  assert.match(app("dock.css"), /\n\.lc-row-end:has\(> \.lc-key-end\) > \.lc-row-on \{\s*order: -1;/, "the tick comes after the key");
+  // The tick ends every picked row, a keyed one too: one column to look down (every pop-up in one shape, 2026-12-25).
+  assert.doesNotMatch(app("dock.css"), /\.lc-row-on \{\s*order:/, "the tick comes before the key");
 });
 
 test("The panel has a key of its own, ⌥⌘\\, that nothing else uses, matched by the key's place since ⌥ makes it «, and Show and Hide the panel name it", () => {
@@ -189,20 +158,26 @@ test("Every empty note in the panel starts on one line, 38% down the surface's r
   assert.equal(value(rule(app("pane.css"), ".lc-pane-btn"), "box-shadow"), "var(--lc-pill-shadow)");
 });
 
-test("A surface's one main action is the red primary, not the inverted ink board 1 retired", () => {
+test("A surface's one main action is ink in a panel and on Security's pages, and in Settings it takes the action colour, as its switches do", () => {
+  // It was the red primary until 2026-12-23.
   const b = rule(app("pane.css"), ".lc-pane-btn[data-ink]");
-  assert.equal(value(b, "background"), "var(--lc-act)");
-  assert.equal(value(b, "color"), "var(--lc-act-ink)");
+  assert.equal(value(b, "background"), "var(--l-ink)");
+  assert.equal(value(b, "color"), "var(--lc-paper)");
+  // Security sets the colour on its buttons, never on a page: a message box there keeps its red Send.
+  assert.match(app("security/security.css"), /:is\(\.ls-page, \.lf-x, \.lsc-scan, \.lsc-found\) \.lc-btn:is\([^{]*\) \{\s*--lc-act: var\(--l-ink\);/);
+  // The approved boards of 2026-12-25 draw Settings' one main button in the action colour.
+  assert.doesNotMatch(app("settings.css"), /--lc-act:/);
+  assert.match(app("settings/parts.tsx"), /data-kind=\{danger \? "danger" : main \? "accent" : "box"\}/);
 });
 
-test("Agents' tasks name who took each in plain grey words, on This session's left edge", () => {
+test("Agents' tasks name who took each in plain grey words, on the agents' own left edge", () => {
   const crew = app("crew.css");
   const own = rule(crew, ".lc-cr-own");
   assert.equal(value(own, "background"), undefined, "the role is still a chip");
   assert.equal(value(own, "border-radius"), undefined);
   assert.equal(value(own, "color"), "var(--l-ink-3)");
-  // This session's PaneRows sit 8 out and 8 in, so their icons are on the column's edge; a task's icon is there too.
-  assert.equal(value(rule(crew, ".lc-cr .lc-pane-row"), "margin"), "0 -8px");
+  // The agents' rows are 8 in from the panel's column, where a task's icon is too (2026-12-26).
+  assert.match(app("team-list.css"), /\.lc-squad-body > :is\(\.lc-cr-h, \.lc-cr-task, [^)]*\) \{\s*flex: none;\s*margin-inline: 8px;/);
   assert.equal(value(rule(crew, ".lc-cr-task"), "padding"), "0");
   assert.equal(value(rule(crew, ".lc-cr-task"), "min-height"), "30px");
 });
@@ -299,7 +274,7 @@ test("The address list puts this session's servers first, says when none listens
   assert.deepEqual(sessionPorts(ports, [{ status: "stopped", at: 4000 }]).map((p) => p.port), [5173, 4000, 9229]);
   assert.deepEqual(elsewhere(ports).map((p) => p.port), [3000]);
   const list = span(app("Browser.tsx"), "function AddressList(", "function ServerDown(");
-  const order = ["<PanelHead>This session</PanelHead>", 'title="No server listening yet"', "Dev servers</PanelHead>", "<PanelHead>Pages in this folder</PanelHead>", "<SubMenu title={`Other ports on ${os.here}`}", '"Servers come from .claude/launch.json and what this session starts."'];
+  const order = ['tip="Servers come from .claude/launch.json and what this session starts.">This session</PanelHead>', 'title="No server listening yet"', "Dev servers\n", "<PanelHead>Pages in this folder</PanelHead>", '<SubMenu title="Other ports"'];
   order.reduce((was, s) => {
     const i = list.indexOf(s);
     assert.ok(i > was, `${s} is out of place in the address list`);

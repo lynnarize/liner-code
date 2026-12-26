@@ -7,8 +7,9 @@
 */
 import { useEffect, useId, useRef, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
 import { I } from "./icons";
-import { closeSheet, openSheet } from "./sheet";
-import { useConfirm } from "./ui";
+import { closeSheet, openSheet, useSheetParting } from "./sheet";
+import { POP_W } from "./menu-place";
+import { AskWords, useConfirm } from "./ui";
 
 export { Tag, type TagTone } from "./ui";
 
@@ -28,7 +29,7 @@ export function ChipFace({ icon, count, caret, children }: { icon?: ReactNode; c
 }
 
 /**
-  The one chip (board 2 topic 5): a small choice about what you see, Home's pickers, a list's filters, The Wall's tabs.
+  The one chip (board 2 topic 5): a small choice about what you see, Home's pickers, a list's filters.
   28 high, 13 at 400 in the second ink, 8 at its sides, the row corner; no fill at rest, the wash under the pointer, the
   second wash when it is open or picked (`on`, or the aria-selected a tab sets). `icon` 14, `caret` 12, `count` in the
   fourth ink after the words. Every other button attribute passes through (role="tab" and aria-selected for a tab).
@@ -88,8 +89,18 @@ export function PageHead({ title, count, lead, children, className, plain }: { t
   );
 }
 
-/** A dialog's main button: its words, what it does, and whether it is the danger kind (a delete) rather than the action colour. */
-export type DialogAction = { label: ReactNode; onClick: () => void; disabled?: boolean; danger?: boolean };
+/**
+  Closes the dialog the button is in with the fade Cancel has, then calls the dialog's `onClose`, and then `then`: the step that
+  takes the page under it away (back to the list a thing was removed from), which waits until the scrim has gone.
+*/
+export type Done = (then?: () => void) => void;
+/**
+  A dialog's main button: its words, what it does, and whether it is the danger kind (a delete) rather than the action colour.
+  `onClick` is handed `done`. Call it at once where the thing can be sent off (`(done) => (send(), done())`), or once it worked
+  where a failure must keep the form (`(done) => void save().then(() => done(), fail)`), and don't call `onClose` as well. After
+  `done` the button takes no second press. One that ignores `done` works as it always has.
+*/
+export type DialogAction = { label: ReactNode; onClick: (done: Done) => void; disabled?: boolean; danger?: boolean };
 
 /**
   The one dialog (board 5 topic 1): the card corner (12; the Settings sheet alone keeps 16), on the one scrim. Its head is
@@ -102,22 +113,37 @@ export type DialogAction = { label: ReactNode; onClick: () => void; disabled?: b
   all fade it out and then call `onClose`, which should stop rendering it or set `open` false. Setting `open` false from
   outside fades it out too. `width` is its width at most (440 unless said), less in a narrow window. `locked` holds it
   open while what it started is under way (sessions on their way in): Escape, the scrim, the × and Cancel do nothing then.
+  The main button closes it through `done` (DialogAction), and so can anything in `actions`, `aside` or the body given as a function (Enter in its last field).
+  A caller that simply stops drawing it is covered too: a picture of it finishes the fade over a page that is live already.
 */
-export function Dialog({ open = true, onClose, title, description, children, summary, aside, primary, cancel, actions, width = 440, locked, className }: { open?: boolean; onClose: () => void; title: ReactNode; description?: ReactNode; children?: ReactNode; summary?: ReactNode; aside?: ReactNode; primary?: DialogAction; cancel?: ReactNode; actions?: ReactNode; width?: number; locked?: boolean; className?: string }) {
+export function Dialog({ open = true, onClose, title, description, children, summary, aside, primary, cancel, actions, width = 440, locked, className }: { open?: boolean; onClose: () => void; title: ReactNode; description?: ReactNode; children?: ReactNode | ((done: Done) => ReactNode); summary?: ReactNode; aside?: ReactNode | ((done: Done) => ReactNode); primary?: DialogAction; cancel?: ReactNode; actions?: ReactNode | ((done: Done) => ReactNode); width?: number; locked?: boolean; className?: string }) {
   const ref = useRef<HTMLDialogElement>(null);
   // A press that starts on the scrim and ends on it, not a drag out of a field that lets go over it.
   const pressedOutside = useRef(false);
   const id = useId();
   // Set while the dialog closes by our own hand, so its close event is known from one the browser makes by itself.
   const ours = useRef(false);
+  // Set once `done` was called, so a second press or Enter during the fade doesn't do the thing twice.
+  const doing = useRef(false);
+  useSheetParting(ref);
   useEffect(() => {
     if (!open) return void ((ours.current = true), closeSheet(ref.current));
     ours.current = false;
     openSheet(ref.current);
+    doing.current = false;
     // The modal gives the focus to its first control, the ×; a confirm hands it to its safe button instead (data-autofocus).
     ref.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
   }, [open]);
   const leave = () => !locked && ((ours.current = true), closeSheet(ref.current, onClose));
+  // The thing is done: the same way out, `locked` or not, since what held it open has ended.
+  const done: Done = (then) => {
+    const d = ref.current;
+    doing.current = true;
+    // Already leaving by Cancel or Escape: that exit calls onClose, and the step after it still has to follow.
+    if (d?.hasAttribute("data-closing")) return void (then && d.addEventListener("close", () => then(), { once: true }));
+    ours.current = true;
+    closeSheet(d, () => (onClose(), then?.()));
+  };
   // A second Escape soon after one we held back closes the dialog without asking (the browser's rule against pages that trap
   // Escape), and nothing of ours runs: a locked dialog opens again at once, any other is told it is closed.
   const closedByBrowser = () => {
@@ -153,17 +179,17 @@ export function Dialog({ open = true, onClose, title, description, children, sum
             <I.close size={16} />
           </button>
         </div>
-        {children && <div className="lc-dlg-body">{children}</div>}
+        {children && <div className="lc-dlg-body">{typeof children === "function" ? children(done) : children}</div>}
         <div className="lc-dlg-foot">
-          {aside ?? <span className="lc-dlg-sum">{summary}</span>}
+          {(typeof aside === "function" ? aside(done) : aside) ?? <span className="lc-dlg-sum">{summary}</span>}
           <span className="lc-grow" />
-          {actions ?? (
+          {(typeof actions === "function" ? actions(done) : actions) ?? (
             <>
               <button type="button" className="lc-btn" data-kind="ghost" data-size="lg" data-autofocus={primary?.danger || undefined} onClick={leave}>
                 {cancel ?? (primary ? "Cancel" : "Close")}
               </button>
               {primary && (
-                <button type="button" className="lc-btn" data-kind={primary.danger ? "danger" : "accent"} data-size="lg" disabled={primary.disabled} onClick={primary.onClick}>
+                <button type="button" className="lc-btn" data-kind={primary.danger ? "danger" : "accent"} data-size="lg" disabled={primary.disabled} onClick={() => !doing.current && primary.onClick(done)}>
                   {primary.label}
                 </button>
               )}
@@ -176,13 +202,13 @@ export function Dialog({ open = true, onClose, title, description, children, sum
 }
 
 /**
-  The small dialog for a delete that can't be undone (the owner's choice 2): a session's Delete, Archive's Delete, a
+  The small card for a delete that can't be undone, in the pop-ups' one shape and width in the middle of the window, over the scrim (the owner's choice 2): a session's Delete, Archive's Delete, a
   project's Remove, which deletes its sessions. The one dialog with no body: its title asks ("Delete “Fix the tide
   time”?"), its line says what goes and what stays, Cancel is the safe way and has the focus (`keep`, "Keep it" unless
   said), and the danger button does it (`confirm`, "Delete for good"). `instead` is a gentler way at the foot's left
-  ("Archive instead"). Anything you can get back asks with TwoPress instead.
+  ("Archive instead"). Both are handed `done` (DialogAction), which closes it with Cancel's fade. Anything you can get back asks with TwoPress instead.
 */
-export function ConfirmDialog({ open = true, title, description, confirm = "Delete for good", keep = "Keep it", instead, onConfirm, onClose }: { open?: boolean; title: ReactNode; description: ReactNode; confirm?: ReactNode; keep?: ReactNode; instead?: { label: ReactNode; onClick: () => void }; onConfirm: () => void; onClose: () => void }) {
+export function ConfirmDialog({ open = true, title, description, confirm = "Delete for good", keep = "Keep it", instead, onConfirm, onClose }: { open?: boolean; title: ReactNode; description: ReactNode; confirm?: ReactNode; keep?: ReactNode; instead?: { label: ReactNode; onClick: (done: Done) => void }; onConfirm: (done: Done) => void; onClose: () => void }) {
   return (
     <Dialog
       open={open}
@@ -190,14 +216,16 @@ export function ConfirmDialog({ open = true, title, description, confirm = "Dele
       title={title}
       description={description}
       className="lc-cfm"
+      width={POP_W}
       cancel={keep}
       primary={{ label: confirm, onClick: onConfirm, danger: true }}
       aside={
-        instead && (
-          <button type="button" className="lc-btn lc-cfm-instead" data-kind="ghost" data-size="lg" onClick={instead.onClick}>
+        instead &&
+        ((done) => (
+          <button type="button" className="lc-btn lc-cfm-instead" data-kind="ghost" data-size="lg" onClick={() => instead.onClick(done)}>
             {instead.label}
           </button>
-        )
+        ))
       }
     />
   );
@@ -226,7 +254,7 @@ export function TwoPress({ sure, onConfirm, children, size, kind = "ghost", icon
       onClick={() => c.press(onConfirm)}
     >
       {!c.asked && icon}
-      {c.asked ? sure : children}
+      <AskWords asked={c.asked}>{c.asked ? sure : children}</AskWords>
     </button>
   );
 }

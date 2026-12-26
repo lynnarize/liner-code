@@ -17,16 +17,12 @@ const span = (s: string, from: string, to: string) => {
   return s.slice(a, b < 0 ? undefined : b);
 };
 
-test("Home's headline is the board's words in the name's face, with nothing drawn above it", () => {
+test("Home has no headline to look at: its pickers, its box and its chips say what it is, and a screen reader hears one heading", () => {
+  // Board SHome (2026-12-22) took the headline and the switch beside it out, over the owner's words of 2026-11-27; what the box
+  // is for is its own grey words.
   const home = app("Home.tsx");
-  const head = span(home, '<div className="lc-home-head">', "</h1>");
-  // It asks for a folder only while there is none (No project): the chip under it names the one picked (polish, SHELL-17).
-  assert.match(head, /What are we making\?\{project\.name === NO_PROJECT && <> <span>Pick a folder, say it plainly\.<\/span><\/>\}/);
-  // Nothing before the headline in its block: no icon, no mark, no picture.
-  const before = head.slice(0, head.indexOf("<h1"));
-  assert.doesNotMatch(before, /<I\.|<svg|Mark|<img|lc-ht/, "something is drawn above the headline");
-  const css = app("app.css");
-  assert.match(span(css, ".lc-home-h {", "}"), /font: 600 28px\/1\.15 var\(--lc-font-name\)/, "the headline isn't Instrument Sans 28/600");
+  assert.match(home, /<h1 className="l-sr-only">\{botsOn \? "New, with your bots" : "New session"\}<\/h1>/);
+  assert.doesNotMatch(home, /What are we making|lc-home-h"|Segmented/);
 });
 
 test("Home has no Runs on row", () => {
@@ -58,7 +54,9 @@ test("Closing Home's import banner keeps it away until a session it hasn't offer
   // By which sessions it offered, never by time: a Claude Code session still going on moves on every turn.
   assert.match(banner, /const fresh_ = c\.theirs\.filter\(\(x\) => !shut\.has\(keyOf\(x\)\)\);/, "the banner isn't kept away by the sessions it offered");
   assert.doesNotMatch(banner, /x\.at > shut/, "a session that moves on brings the closed banner back");
-  assert.match(banner, /if \(!fresh_\.length && !open\) return null;/);
+  // Kept away, it fades from its place before it goes (usePresence), and the pop-up holds the part up while it is open.
+  assert.match(banner, /usePresence\(fresh_\.length > 0, MOTION\.menuOut\)/);
+  assert.match(banner, /if \(!life\.mounted && !open\) return null;/);
   assert.match(banner, /localStorage\.setItem\(SHUT, JSON\.stringify\(ones\)\)/, "closing doesn't keep the sessions it offered");
 });
 
@@ -105,18 +103,10 @@ test("Turned off, the sidebar's Carry on is not mounted, so it reads nothing and
   assert.doesNotMatch(app("Sidebar.tsx"), /rpc\("sessions\.recent"/, "the sidebar still reads the tools' sessions itself");
 });
 
-test("Settings has one switch for Carry on, on by default, where Home's other choices are", () => {
-  const settings = app("Settings.tsx");
-  const field = span(settings, "function CarryOnField()", "\n}\n");
-  assert.match(field, /const on = useEngine\(\(x\) => carryOnOn\(x\.settings\)\);/);
-  assert.match(field, /<NamedSwitch name="Show Carry on on Home" checked=\{on\} onCheckedChange=\{\(carryOn\) => save\(\{ carryOn \}\)\} \/>/);
-  assert.match(span(settings, '<Group title="Home"', "</Group>"), /<CarryOnField \/>/, "the switch isn't in Appearance's Home group");
-});
-
-test("On The Wall no tile carries dots in its corner, whatever state it is in", () => {
-  const wall = app("Wall.tsx");
-  assert.doesNotMatch(wall, /lc-ht|DOTS_OF/, "a tile carries dots again");
-  assert.doesNotMatch(app("wall.css"), /\.lc-ht\b/, "the tile's dots keep a rule");
+test("Settings has one switch for the import offer on Home, on by default and kept by the engine, in Appearance", () => {
+  const settings = app("settings/Appearance.tsx");
+  assert.match(settings, /<SettingSwitch title="Import offer on Home" note="[^"]+" words="carry on [^"]*" keys="carryOn" read=\{carryOnOn\} \/>/);
+  assert.equal(settings.match(/carryOn\b/g)?.length, 1);
 });
 
 /** The body of the first rule whose selector list is exactly `selector`. */
@@ -140,15 +130,12 @@ test("Everything Home shows sits above whatever is behind it, its words straight
   }
 });
 
-test("Settings' column of places is wide enough for Source control & issues with its New tag", () => {
+// The longest names ("Computers and devices", "Agents and modes") carry no tag: the approved boards' 236 holds them.
+test("Settings' column of places is wide enough for the longest place, and a long name never carries a tag", () => {
   const css = app("settings.css");
   const cols = [...css.matchAll(/grid-template-columns: (\d+)px minmax\(0, 1fr\);/g)].map((m) => Number(m[1]));
-  assert.ok(cols.at(-1)! >= 248, `the column is ${cols.at(-1)}px, and the longest place is cut short`);
-});
-
-test("On The Wall each column's head draws the state mark of what it holds, and no card draws one of its own", () => {
-  const wall = app("Wall.tsx");
-  assert.match(wall, /const COLUMN_MARK = \{ needs: "needs", working: "working", done: "done" \} as const;/);
-  assert.match(wall, /<h2 className="lc-wall-ch">\s*<StateMark state=\{COLUMN_MARK\[c\.kind\]\} \/>/, "a column's head lost its mark");
-  assert.doesNotMatch(wall, /lc-wt-mark|<SideMark /, "a card draws a mark of its own beside its column's");
+  assert.equal(cols[0], 236, `the column is ${cols[0]}px, and the longest place is cut short`);
+  // Only a small window has a narrower one.
+  assert.match(css, /@media \(max-width: 860px\) \{\s*\.lc-st-sheet \{\s*grid-template-columns: 200px/);
+  for (const m of app("settings/places.ts").matchAll(/label: "([^"]+)",\s*group: "[^"]*",\s*tag: /g)) assert.ok(m[1].length <= 12, `${m[1]} and its tag don't fit the column`);
 });

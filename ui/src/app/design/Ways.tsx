@@ -14,15 +14,16 @@
   starts the ask in the dock; Drop the others keeps the picked take beside the original.
   "3 more like this" on a picture box asks its maker for more takes instead (Pictures.tsx moreTakes).
 */
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import type { DesignFrame, FrameBy, LeanTokens, Thread } from "@contracts";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type TransitionEvent } from "react";
+import type { DesignFrame, FrameBy, LeanTokens, Thread, UserShown } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { getState, loadItems, rpc, useEngine, useHoldItems } from "../engine";
 import { I, MARK_WORD, ModelMark, StateMark } from "../icons";
+import { orList } from "../list-words";
 import { duration, markOf, modelLabel, money, plural } from "../model";
-import { ContextMenu, PanelHead, Row } from "../ui";
+import { ContextMenu, PanelHead, Row, usePresence } from "../ui";
 import { countFor, fixerName, leanSeen, useChecksOn } from "./checks";
-import { sayBar, useInCanvas } from "./SayBar";
+import { BAR_OUT, sayBar, useInCanvas } from "./SayBar";
 import { design, getDesign, onCanvasEvent, selectionOf, useDesign } from "./store";
 import { useTrayInk } from "./tray-ink";
 import "./ways.css";
@@ -170,7 +171,7 @@ async function threeHere(frame: string, node?: string) {
   const about = node ? ` Start from ${getDesign().node?.id === node ? `“${getDesign().node!.name}”` : "the element"} (data-l ${node}) in it.` : "";
   const text = `Draw 3 more ways of “${f.name}” (frames/${f.id}.html), one into each of these new frames, which start as copies of it: ${paths}.${about} ${RULES}`;
   const sel = selectionOf({ ...getDesign(), sel: [{ frame: f.id }, ...ids.map((id) => ({ frame: id }))], node: undefined });
-  const shown = { text: `Draw 3 more ways of ${f.name}`, chips: [{ kind: "frame" as const, label: f.name }] };
+  const shown: UserShown = { text: `Draw 3 more ways of ${f.name}`, chips: [{ kind: "frame", label: f.name }] };
   await rpc("thread.send", { id: t.id, text, mode: "queue", design: { file: s.file.id, ...(sel ? { sel } : {}) }, shown }).catch((e: Error) => toast.error(e.message));
 }
 
@@ -264,7 +265,8 @@ async function onePerTool(frame: string, tools: { ref: string; name: string }[])
     try {
       const sel = isOpen(at) ? selectionOf({ ...getDesign(), sel: [{ frame: f.id }, { frame: id }], node: undefined }) : { file, frames: [f.id, id], nodes: [] };
       const text = `Draw another way of “${f.name}” (frames/${f.id}.html) into frames/${id}.html, which starts as a copy of it. Change only that one file. ${RULES}`;
-      await rpc("thread.send", { id: session, text, mode: "queue", design: { file, ...(sel ? { sel } : {}) }, shown: { text: `Draw another way of ${f.name}`, chips: [{ kind: "frame", label: f.name }] } });
+      const shown: UserShown = { text: `Draw another way of ${f.name}`, chips: [{ kind: "frame", label: f.name }] };
+      await rpc("thread.send", { id: session, text, mode: "queue", design: { file, ...(sel ? { sel } : {}) }, shown });
     } catch (e) {
       await takeAway(at, id);
       made.pop();
@@ -348,15 +350,15 @@ function MoreMenu() {
     void fn().catch((e: Error) => toast.error(e.message));
   };
   return (
-    <ContextMenu at={m?.at ?? null} label="3 more like this" width={300} onClose={() => setMenu(null)}>
+    <ContextMenu at={m?.at ?? null} label="3 more like this" onClose={() => setMenu(null)}>
       {() =>
         m && (
           <>
-            <PanelHead>3 more like this, each in its own frame beside it</PanelHead>
+            <PanelHead tip="Each in its own frame beside it">3 more like this</PanelHead>
             <Row title={`Three takes by ${who}`} note="One message, three new frames" icon={<I.layers size={16} />} onPick={() => go(() => threeHere(m.frame, m.node))} />
             <Row
-              title={tools.length ? `One each by ${tools.map((t) => t.name).join(", ")}` : "One each by your other tools"}
-              note={mock ? "Not on the sample canvas" : tools.length ? "One after another, each in a session here that asks before edits" : tools.unready.length ? `Sign in to ${tools.unready.slice(0, 3).join(" or ")} in Settings › Agent tools` : "Set up another tool in Settings › Agent tools"}
+              title="One each by your tools"
+              note={mock ? "Not on the sample canvas" : tools.length ? `${tools.map((t) => t.name).join(", ")}: one after another, each in a session here that asks before edits` : tools.unready.length ? `Sign in to ${orList(tools.unready.slice(0, 3))} in Settings › Agent tools` : "Set up another tool in Settings › Agent tools"}
               icon={<I.fanout size={16} />}
               disabled={mock || !tools.length}
               onPick={() => go(() => onePerTool(m.frame, tools))}
@@ -439,7 +441,7 @@ export function WaysOver({ frames, boxOf }: { frames: DesignFrame[]; boxOf: BoxO
                 </div>
               );
             })}
-            {picked && <KeepBar way={w} picked={picked} box={boxOf(picked)} />}
+            <KeepBars way={w} picked={picked} boxOf={boxOf} />
           </div>
         );
       })}
@@ -447,13 +449,21 @@ export function WaysOver({ frames, boxOf }: { frames: DesignFrame[]; boxOf: BoxO
   );
 }
 
-function KeepBar({ way, picked, box }: { way: Way; picked: DesignFrame; box: { left: number; top: number; width: number; height: number } }) {
+/** The keep bar comes and goes as the say bar does, in whose place it stands (SayBar.tsx). */
+function KeepBars({ way, picked, boxOf }: { way: Way; picked?: DesignFrame; boxOf: BoxOf }) {
+  const life = usePresence(Boolean(picked), BAR_OUT);
+  const last = useRef(picked);
+  if (picked) last.current = picked;
+  return life.mounted && last.current ? <KeepBar way={way} picked={last.current} box={boxOf(last.current)} closing={life.closing} onEnd={life.onEnd} /> : null;
+}
+
+function KeepBar({ way, picked, box, closing, onEnd }: { way: Way; picked: DesignFrame; box: { left: number; top: number; width: number; height: number }; closing: boolean; onEnd: (e: TransitionEvent) => void }) {
   const [mixing, setMixing] = useState<{ x: number; y: number } | null>(null);
   const others = [...way.takes, ...(way.orig ? [way.orig] : [])].filter((f) => f.id !== picked.id);
   // Kept inside what of the canvas can be seen, as the say bar is: above the takes when the dock is in the way.
   const { ref, style } = useInCanvas(box.left, box.top + box.height + 34, box.top - 30, "start");
   return (
-    <div ref={ref} className="ld-way-keep" data-ld-ui style={style} onPointerDown={(e) => e.stopPropagation()}>
+    <div ref={ref} className="ld-way-keep" data-ld-ui data-closing={closing || undefined} inert={closing || undefined} style={style} onPointerDown={(e) => e.stopPropagation()} onTransitionEnd={onEnd}>
       <button type="button" className="ld-say-b l-focus" data-strong onClick={() => void keep(way, picked)}>
         <I.check size={14} />
         Keep this one
@@ -468,7 +478,7 @@ function KeepBar({ way, picked, box }: { way: Way; picked: DesignFrame; box: { l
       <button type="button" className="ld-say-b l-focus" onClick={() => void dropOthers(way, picked)}>
         Drop the others
       </button>
-      <ContextMenu at={mixing} label="Mix with" width={260} onClose={() => setMixing(null)}>
+      <ContextMenu at={mixing} label="Mix with" onClose={() => setMixing(null)}>
         {(close) => (
           <>
             <PanelHead>Mix this one with</PanelHead>
@@ -579,7 +589,7 @@ export function WaysRow() {
       <span className="lc-grow" />
       {picked && (
         <button type="button" className="lc-btn lc-trow-commit l-focus" data-kind={ink ? "ink" : "ghost"} onClick={() => void keep(w, picked)}>
-          Keep {names.size > 1 ? `${byOf(picked)?.name}'s` : "this one"}
+          {names.size > 1 ? `Keep ${byOf(picked)?.name}'s` : "Keep this one"}
         </button>
       )}
     </div>

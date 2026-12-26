@@ -1,5 +1,5 @@
 /*
-  Packs the PNGs make-icon.swift draws into a Windows .ico: one PNG per size, 16 to 256, which every
+  Packs an iconset's PNGs (docs/brand/bend/AppIcon.iconset) into a Windows .ico: one PNG per size, 16 to 256, which every
   Windows since Vista reads as they are.
     node scripts/make-ico.ts <iconset folder> <out.ico>
 */

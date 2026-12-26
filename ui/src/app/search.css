@@ -1,0 +1,40 @@
+/*
+  What ⌘K's search (Search.tsx) adds to the command menu's look (models.css, "Search and commands"): the words that matched are
+  heavier rather than tinted, and a row's end holds a bot's small face before where the row is, never more than a third of it.
+*/
+.l-root .l-cmd .l-cmd__label mark {
+  border-radius: 0;
+  background: none;
+  font-weight: 600;
+  color: inherit;
+}
+.l-root .l-cmd .l-cmd__search {
+  display: grid;
+  place-items: center;
+}
+.l-root .l-cmd .lc-find-end {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  max-width: 34%;
+}
+.lc-find-end > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-find-who {
+  display: grid;
+  flex: none;
+}
+/* A bot's face is a picture, not a line icon: it keeps its own size. */
+.l-root .l-cmd__icon:has(> .lc-face) {
+  overflow: visible;
+}
+.l-root .l-cmd .lc-find-wait {
+  font-weight: 400;
+  color: var(--l-ink-3);
+  /* Only for a wait there really is: most answers come before these words, and they flashed between two letters. */
+  animation: lc-fade 140ms ease-out 200ms backwards;
+}

@@ -17,6 +17,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObje
 import type { CodeDesignInfo, DesignFileInfo } from "@contracts";
 import { DESIGNS_FOLDER } from "@contracts";
 import { useTabs } from "../face";
+import { useGlide } from "../glide";
 import { I, N } from "../icons";
 import { plural } from "../model";
 import * as os from "../os";
@@ -170,10 +171,10 @@ function Card({ e, live, menu, watch }: { e: Entry; live: boolean; menu: ReturnT
       <div role="button" tabIndex={0} className="ld-lib-pick l-focus" title={code ? `${f.title}, drawn in a Code session: open it here` : f.title} onClick={open} onDoubleClick={() => !code && menu.setRenaming(k)} onKeyDown={(ev) => ev.target === ev.currentTarget && (ev.key === "F2" && !code ? (ev.preventDefault(), menu.setRenaming(k)) : (ev.key === "Enter" || ev.key === " ") && (ev.preventDefault(), open()))}>
         <span className="ld-lib-cover">
           {code ? <CodeCover c={code} live={live} /> : onlyPictures ? <PicturesCover cover={cover} f={f} live={live} /> : <FramesCover cover={cover} live={live} empty={!f.unreadable && (!f.thumb || (cover !== undefined && !cover.pages.length))} />}
-          {/* At work: a small tag on the cover. Its mark holds still: the sidebar's row is the one that moves. */}
+          {/* At work: a small tag on the cover, its mark in step with the sidebar's row. */}
           {busy && (
             <span className="ld-lib-tag">
-              <SideMark state="working" size={12} still />
+              <SideMark state="working" size={12} />
               Drawing
             </span>
           )}
@@ -217,6 +218,13 @@ export function YourDesigns({ root, head }: { root: RefObject<HTMLDivElement | n
   const items = entries.filter((e) => keeps[filter](e) && (!q || e.f.title.toLowerCase().includes(q.toLowerCase()))).sort(bySort(sort));
   // The cards in view hold their covers, in the list's order, MAX_COVERS at most.
   const live = new Set(items.filter((e) => inView.has(e.k)).slice(0, MAX_COVERS).map((e) => e.k));
+  // One settled, deleted, brought back or made: the rest glide to their new places. Another filter, order or look is another list, there at once.
+  const grid = useRef<HTMLDivElement>(null);
+  useGlide(
+    () => grid.current,
+    () => ({ pick: ":scope > [data-dr]", key: (el) => el.dataset.dr, view: [filter, sort, look, q].join("|"), scroller: root.current, went: {} }),
+    [items.map((e) => e.k).join("|"), filter, sort, look, q],
+  );
   if (list === null || !entries.length) return null;
 
   const designs = entries.filter((e) => !e.code);
@@ -248,28 +256,28 @@ export function YourDesigns({ root, head }: { root: RefObject<HTMLDivElement | n
         <button type="button" className="lc-ib l-focus" aria-label="Find a design" title="Find a design by its name" aria-pressed={searching} onMouseDown={(ev) => ev.preventDefault()} onClick={() => (setSearching(!searching), setQ(""))}>
           <N.search size={16} />
         </button>
-        <Pop label="Sort the designs" menu align="end" width={200} triggerClass="lc-ib" triggerAttrs={{ title: "Sort" }} trigger={<I.sort size={16} />}>
+        <Pop label="Sort the designs" menu align="end" triggerClass="lc-ib" triggerAttrs={{ title: "Sort" }} trigger={<I.sort size={16} />}>
           {(close) => (
-            <div className="lc-sb-menu lc-sl-menu">
-              <Row title="Last changed" keepIcon on={sort === "changed"} onPick={() => (close(), setSort("changed"))} />
-              <Row title="Name" keepIcon on={sort === "name"} onPick={() => (close(), setSort("name"))} />
-            </div>
+            <>
+              <Row title="Last changed" on={sort === "changed"} onPick={() => (close(), setSort("changed"))} />
+              <Row title="Name" on={sort === "name"} onPick={() => (close(), setSort("name"))} />
+            </>
           )}
         </Pop>
         <button type="button" className="lc-ib l-focus" aria-label={look === "cards" ? "Show as rows" : "Show as cards"} title={look === "cards" ? "Show as rows" : "Show as cards"} onClick={() => setLook(look === "cards" ? "rows" : "cards")}>
-          {look === "cards" ? <I.list size={16} /> : <N.wall size={16} />}
+          {look === "cards" ? <I.list size={16} /> : <N.tiles size={16} />}
         </button>
       </div>
       {!items.length ? (
         <p className="ld-lib-none">{q ? "No design has that in its name." : filter === "pictures" ? "No design has pictures yet." : filter === "project" ? "No design is in a project yet." : filter === "own" ? "Every design is in a project." : "Nothing here."}</p>
       ) : look === "cards" ? (
-        <div className="ld-lib-cards">
+        <div ref={grid} className="ld-lib-cards">
           {items.map((e) => (
             <Card key={e.k} e={e} live={live.has(e.k)} menu={menu} watch={watch} />
           ))}
         </div>
       ) : (
-        <div className="ld-lib-rows">
+        <div ref={grid} className="ld-lib-rows">
           {items.map((e) => (
             <div key={e.k} ref={watch} data-dr={e.k}>
               <DesignRow e={e} current={e.k === at} live={live.has(e.k)} inView={inView.has(e.k)} looking={focused && e.k === at} menu={menu} now={now} />

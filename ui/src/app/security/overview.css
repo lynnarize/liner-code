@@ -121,6 +121,12 @@
   background: var(--l-wash-2);
 }
 
+.lo-run-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+}
+
 /* A count after a bar of severities; quiet at 0. */
 .lo-pf {
   display: flex;
@@ -268,6 +274,13 @@
   color: var(--l-ink);
   cursor: pointer;
 }
+/* A scan's name is longer in Indonesian, and the project's has room to give. Where that isn't enough it takes a second line, which the row's height holds. */
+.lo-tr:lang(id) > .lo-ell {
+  white-space: normal;
+}
+.lo-tr:lang(id) {
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1.8fr) minmax(0, 1.2fr) minmax(0, 0.8fr) 92px;
+}
 .lo-th {
   min-height: 34px;
   font-size: 12px;
@@ -354,6 +367,12 @@
   height: 28px;
   color: var(--l-ink-3);
 }
+.lo-chev > svg {
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
+}
+.lo-tr-wrap[data-open] .lo-chev > svg {
+  rotate: 180deg;
+}
 .lo-tr-in {
   padding: 8px 10px 10px;
 }
@@ -374,6 +393,9 @@
 @container lo-col (max-width: 720px) {
   .lo-tr {
     grid-template-columns: minmax(0, 2fr) minmax(0, 1.1fr) minmax(0, 1.3fr) 92px;
+  }
+  .lo-tr:lang(id) {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.1fr) minmax(0, 1.8fr) 92px;
   }
   .lo-td-tm,
   .lo-td-fc {
@@ -834,7 +856,7 @@
   gap: 12px;
 }
 /* The project's tile is the app's one (SideCards.tsx ProjectTile, 16), level with the name's line. */
-.lo-pj > .lc-crumb-tile {
+.lo-pj > :is(.lc-crumb-tile, .lc-pmark) {
   align-self: flex-start;
   margin-top: 2px;
 }

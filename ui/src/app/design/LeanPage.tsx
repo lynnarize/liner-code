@@ -7,7 +7,7 @@
   offers, and what in this design file is off the lean, each with one press to bring it back.
 */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { Lean, Project, Thread } from "@contracts";
+import type { Lean, Project, Thread, UserShown } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { pairOf } from "../Crew";
 import { rpc, useEngine } from "../engine";
@@ -76,7 +76,8 @@ function LeanPage({ thread, project, sidebar, onSidebar }: { thread?: Thread; pr
       // A design with no session yet gets it now, begun from this design.
       const id = thread?.id ?? (await design.session());
       if (!id) return;
-      await rpc("thread.send", { id, text, files: [], ...(file ? { design: { file: file.id } } : {}), ...(shown ? { shown: { text: shown } } : {}) });
+      const line: UserShown | undefined = shown ? { text: shown } : undefined;
+      await rpc("thread.send", { id, text, files: [], ...(file ? { design: { file: file.id } } : {}), ...(line ? { shown: line } : {}) });
       toast(`Asked ${who} ${said}. The turn is in the dock.`, { duration: 3000 });
       closeLean();
     } catch (e) {
@@ -135,13 +136,13 @@ function SkillTiles({ cwd }: { cwd?: string }) {
         <b>Skills</b>
         <span className="ld-lp-note">Know-how the agent loads with the lean. Where a skill and DESIGN.md disagree, DESIGN.md wins.</span>
         <span className="lc-grow" />
-        <Pop label="Find more skills" width={360} align="end" triggerClass="lc-pb ld-lp-q" trigger={<>Find more</>} menu>
+        <Pop label="Find more skills" align="end" triggerClass="lc-pb ld-lp-q" trigger={<>Find more</>} menu>
           {() => (
             <>
               {others.map((s) => (
-                <Row key={s.name} title={<span className="ld-lp-mono">/{s.name}</span>} note={s.description} on={loaded.includes(s.name)} disabled={!hasFile} onPick={() => setSkill(s.name, !loaded.includes(s.name))} />
+                <Row key={s.name} title={`/${s.name}`} note={s.description} sw={loaded.includes(s.name)} disabled={!hasFile} onPick={() => setSkill(s.name, !loaded.includes(s.name))} />
               ))}
-              {!others.length && <Row title="No other skills on this Mac" note="Skills are SKILL.md files in ~/.claude/skills, ~/.codex/skills or the project's .claude/skills" keepNote disabled />}
+              {!others.length && <Row title="No other skills here" note="Skills are SKILL.md files in ~/.claude/skills, ~/.codex/skills or the project's .claude/skills" keepNote disabled />}
             </>
           )}
         </Pop>
@@ -345,11 +346,11 @@ function Sources({ lean, onAsk, onSeed }: { lean: Lean | null; onAsk: (text: str
           {ownFile && <I.check size={14} />}
           DESIGN.md in the project
         </button>
-        <Pop label="A built-in lean" width={280} triggerClass="ld-lp-chip" triggerAttrs={{ "aria-pressed": builtin }} trigger={<>{builtin && <I.check size={14} />}A built-in</>} menu>
+        <Pop label="A built-in lean" triggerClass="ld-lp-chip" triggerAttrs={{ "aria-pressed": builtin }} trigger={<>{builtin && <I.check size={14} />}A built-in</>} menu>
           {(close) => <Row title="Liner 2.0" note="Liner Code's own look: flat surfaces, hairlines, one accent" on={builtin} disabled={!file} onPick={() => (close(), file && void switchTo({ skills: file.lean.skills, builtin: "liner-2" }))} />}
         </Pop>
         {/* Not a second box: the ask goes into the dock's own, the caret after "https://" for the address, and its Send sends it. */}
-        <button type="button" className="ld-lp-chip l-focus" title="Puts the ask in the box under the canvas: add the site's address, then Send" onClick={() => void onSeed(`Read this site and write the project's DESIGN.md from its look: its colours, type, spacing and corners. ${SECTIONS}\n\nThe site: https://`)}>
+        <button type="button" className="ld-lp-chip l-focus" title="Puts the ask in the box under the canvas: add the site's address, then Send" onClick={() => void onSeed("Read this site and write the project's DESIGN.md from its look: its colours, type, spacing and corners. Give it a section for each: colour (each colour's name and hex value), type (the styles with their sizes, as “Body 15”), space (the steps as one list, as “4, 8, 12, 16”), shape (the corners) and “## Never” (the rules it never breaks). Keep it short and plain.\n\nThe site: https://")}>
           From a site
         </button>
         <button type="button" className="ld-lp-chip l-focus" onClick={() => void onAsk(`Read this project's code for its look (its CSS, theme, tokens and components) and write DESIGN.md from it. ${SECTIONS}`, "to write DESIGN.md from your code", "Write DESIGN.md from this project's code")}>

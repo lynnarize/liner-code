@@ -4,6 +4,7 @@
   turn that sent it, however many turns later, and is written to disk as it changes how it stands,
   not at each step. Each test failed before its fix. Run with `npm test -w engine`.
 */
+import { testHome } from "./claude-sdk-stand-in.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync } from "node:fs";
@@ -214,7 +215,7 @@ function recorder() {
   return { r, sink };
 }
 
-const opts = (extra: Partial<OpenOptions> = {}): OpenOptions => ({ cwd: "/tmp", model: "claude-opus-5-5", effort: "medium", access: "edits", soul: "", guard: true, env: { PATH: "" }, ...extra });
+const opts = (extra: Partial<OpenOptions> = {}): OpenOptions => ({ home: testHome, cwd: "/tmp", model: "claude-opus-5-5", effort: "medium", access: "edits", soul: "", guard: true, env: { PATH: "" }, ...extra });
 const result = (extra: Record<string, unknown> = {}) => ({ type: "result", subtype: "success", is_error: false, result: "", num_turns: 1, duration_ms: 1, duration_api_ms: 1, stop_reason: null, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 }, modelUsage: {}, permission_denials: [], uuid: "r", session_id: "s", ...extra });
 /** An Agent call the way 2.1.319 runs it by default: started in the background, its call returning at once. */
 const launch = (q: Stand, n: number) => {

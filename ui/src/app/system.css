@@ -327,7 +327,42 @@ span.lc-chip[data-size="sm"]:not(.lc-home-chip):hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A gentler way at a confirm's left ("Archive instead"): its words line up with the title's. */
-.lc-cfm-instead {
-  margin-left: -14px;
+/* A confirm (system.tsx ConfirmDialog) is a pop-up that says something (app.css .lc-pop-title, .lc-pop-say, .lc-pop-acts): its shape, its
+   title at 14, its words in grey, and two small buttons at the right, the one that deletes in the danger's ink on a wash. Cancel, Escape
+   and the scrim all leave it, so it has no cross. A gentler way ("Archive instead") stands on a line of its own over them. */
+.lc-cfm > .lc-dlg-frame {
+  padding: 5px;
+  border-radius: var(--lc-r-menu);
+}
+.lc-cfm .lc-dlg-x {
+  display: none;
+}
+.lc-cfm .lc-dlg-head {
+  padding: 6px 9px 8px;
+}
+.lc-cfm .lc-dlg-t {
+  font-size: 14px;
+  line-height: 20px;
+}
+.lc-cfm .lc-dlg-d {
+  color: var(--l-ink-3);
+  font-size: 12px;
+  line-height: 17px;
+}
+.lc-cfm .lc-dlg-foot {
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 1px 4px 4px;
+  background: none;
+}
+.lc-cfm .lc-dlg-foot > .lc-btn {
+  height: 26px;
+  padding: 0 11px;
+}
+.lc-cfm .lc-dlg-foot > .lc-btn[data-kind="danger"] {
+  background: var(--l-wash-2);
+  color: var(--l-danger-text);
+}
+.lc-cfm .lc-dlg-foot:has(> .lc-cfm-instead) > .lc-grow {
+  flex-basis: 100%;
 }

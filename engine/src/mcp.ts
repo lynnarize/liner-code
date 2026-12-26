@@ -6,7 +6,8 @@
 */
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
-import { SECURITY_ENV, toolsFor } from "./liner-tools.ts";
+import { BOT_ENV, SECURITY_ENV, toolsFor } from "./liner-tools.ts";
+import { LESS_ENV } from "./bot-kit-tools.ts";
 import { VERSION } from "./version.ts";
 
 const url = process.env.LINER_SURFACE_URL ?? "";
@@ -19,6 +20,8 @@ const key = (() => {
     return "";
   }
 })();
+/** The tools of its kind this bot isn't offered (bot-kit-tools.ts lessFor); empty for every other session. */
+const less = (process.env[LESS_ENV] ?? "").split(",").filter(Boolean);
 type Msg = { jsonrpc: "2.0"; id?: number | string; method?: string; params?: Record<string, unknown> };
 
 const send = (m: Record<string, unknown>) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...m })}\n`);
@@ -74,10 +77,11 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         protocolVersion: String(m.params?.protocolVersion ?? "2025-06-18"),
         capabilities: { tools: {} },
         serverInfo: { name: "liner", title: "Liner Code", version: VERSION },
-        instructions: `Liner Code's own surfaces. Use the browser tools to check a web app you changed on its dev server, the device tools for an iOS app in the simulator, show_page to show a chart or table instead of describing it, and design_show for a screen, page or prototype you design. On Liner Design's canvas (a message that starts with "## Design"), each frame is one HTML file in .liner/designs/<file>/frames/: read design_files first, draw with design_frame or your own file tools, change one part with design_node, look with design_shot, and record a build with design_built. ${process.env[SECURITY_ENV] === "scan" ? "In this Liner Security scan (Read only), report each problem you find with security_report_finding, never by editing a file. " : ""}To connect a service through MCP for every agent tool, or to make a panel or small app inside Liner Code, read liner_inspect, then ask with addon_install.`,
+        // A bot's chat is offered only its own tools (liner-tools.ts toolsFor), so it is told only of those.
+        instructions: process.env[BOT_ENV] === "room" ? "Your tools as the lead of a group chat in Liner Code: group_plan shows the person your plan as a card, and nothing starts until they press Start; group_status says where the work stands; group_ask asks another bot of the group in words; bot_ask asks the person a choice." : process.env[BOT_ENV] === "seat" ? "Your tools as a bot in a group chat in Liner Code: group_ask asks another bot of the group in words, and group_status says who is in it and where the work stands." : process.env[BOT_ENV] === "main" && !less.includes("bot_name") ? "Your own tools as the person's main bot in Liner Code: bot_work starts work in one of their projects, bot_status says where it stands, bot_job and bot_remember keep your job and what you learned, bot_forget takes a line back, bot_ask asks the person a choice, bot_name takes the name they gave you, bot_propose suggests other bots on a card only they can say yes to, bot_projects shows the projects you may work in, bot_routine offers a routine and bot_wait sets a wait a command ends, bot_message writes to another of the person's bots and bot_plan shows the person a plan for several of them, which only their Start begins; in a turn you woke for by yourself, wake_quiet says there is nothing new and wake_failed says why you couldn't." : process.env[BOT_ENV] === "1" || process.env[BOT_ENV] === "main" ? "Your own tools as a bot in Liner Code: bot_work starts work in one of the person's projects, bot_status says where it stands, bot_job and bot_remember keep your job and what you learned, bot_forget takes a line back, bot_ask asks the person a choice, bot_skill and bot_file read a skill or a file the person gave you, bot_recall looks up older words of this chat, bot_suggest offers a skill, bot_routine offers a routine and bot_wait sets a wait a command ends; in a turn you woke for by yourself, wake_quiet says there is nothing new and wake_failed says why you couldn't." : `Liner Code's own surfaces. Use the browser tools to check a web app you changed on its dev server, the device tools for an iOS app in the simulator, show_page to show a chart or table instead of describing it, and design_show for a screen, page or prototype you design. On Liner Design's canvas (a message that starts with "## Design"), each frame is one HTML file in .liner/designs/<file>/frames/: read design_files first, draw with design_frame or your own file tools, change one part with design_node, look with design_shot, and record a build with design_built. ${process.env[SECURITY_ENV] === "scan" ? "In this Liner Security scan (Read only), report each problem you find with security_report_finding, never by editing a file. " : ""}To connect a service through MCP for every agent tool, or to make a panel or small app inside Liner Code, read liner_inspect, then ask with addon_install.`,
       },
     });
-  } else if (m.method === "tools/list") send({ id: m.id, result: { tools: toolsFor(process.env) } });
+  } else if (m.method === "tools/list") send({ id: m.id, result: { tools: toolsFor(process.env).filter((t) => !less.includes(t.name)) } });
   else if (m.method === "tools/call") {
     const token = (m.params?._meta as { progressToken?: string | number } | undefined)?.progressToken;
     const id = m.id;

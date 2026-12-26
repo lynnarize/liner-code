@@ -7,6 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { backTo } from "../../ui/src/app/settings/look-back.ts";
 
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
 const look = strip(readFileSync(new URL("../../ui/src/app/look.ts", import.meta.url), "utf8"));
@@ -18,6 +19,10 @@ test("A look that never chose what's behind Home has nothing there", () => {
 });
 
 test("Restore defaults in Appearance puts nothing behind Home", () => {
-  assert.match(settings, /sea: undefined, home: "none", homeIn: undefined/);
+  assert.match(settings, /part\(\{ now: readLook, set: wear, first: \(was\) => backTo\(was, LOOK_DEFAULT\) \}\)/);
+  // What the look starts with says nothing of Home, which reads as nothing behind it.
+  assert.doesNotMatch(look.match(/export const LOOK_DEFAULT: Look = \{[^}]*\}/)![0], /home|sea/);
+  type L = { accent: string; home?: string; sea?: boolean; accentColor?: string };
+  assert.deepEqual(backTo<L>({ home: "sea", sea: true, accent: "teal" }, { accent: "blue" }), { accent: "blue" });
   assert.doesNotMatch(settings, /home: "sea"/);
 });

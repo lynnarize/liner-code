@@ -15,7 +15,7 @@ import { I, StateMark, StepMark } from "./icons";
 import { plural } from "./model";
 import { PaneBody, PaneButton, PaneFoot, PaneRow, PaneSection } from "./Pane";
 import { bridge } from "./bridge";
-import { Lines } from "./ui";
+import { Lines, Unfold } from "./ui";
 
 const BUSY: PrStage[] = ["creating", "checking", "resolving", "testing", "merging"];
 const STATE: Record<PrCheck["state"], string> = { queued: "Queued", running: "Running", passed: "Passed", failed: "Failed" };
@@ -304,9 +304,9 @@ export function PrCard({ title, branch, base = "main", agent, diff, start, varia
           <button type="button" className="lc-prc-sum l-focus" data-done={settled || undefined} aria-expanded={!settled || showFix} onClick={() => setShowFix((s) => !s)}>
             {settled ? <I.check size={14} /> : <I.alert size={14} />}
             {settled ? `${plural(conflicts.length, "conflict")} resolved` : `${plural(conflicts.length, "conflict")} in ${plural(files.length, "file")}`}
-            <span className="lc-prc-aside">{settled ? showFix ? <I.chevD size={14} /> : <I.chevR size={14} /> : `${conflicts.length - open} of ${conflicts.length} resolved`}</span>
+            <span className="lc-prc-aside">{settled ? <I.chevR size={14} className="lc-sum-chev" /> : `${conflicts.length - open} of ${conflicts.length} resolved`}</span>
           </button>
-          {(!settled || showFix) && (
+          <Unfold open={!settled || showFix}>
             <ul className="lc-prc-hunks">
               {conflicts.map((k) => (
                 <li key={k.id} data-done={k.resolved !== undefined || undefined} data-active={k.active || undefined}>
@@ -330,7 +330,7 @@ export function PrCard({ title, branch, base = "main", agent, diff, start, varia
                 </li>
               ))}
             </ul>
-          )}
+          </Unfold>
         </div>
       )}
       {checks.length > 0 && (

@@ -1,14 +1,4 @@
-/* Settings › Source control & issues (SourceControl.tsx): the few pieces the shared rows (settings/parts.tsx) don't draw. */
-
-/* The merge method's menu, narrower than the shared one: its words are short. */
-.lc-sc-sel {
-  width: 160px;
-}
-
-/* The branch prefix, as wide as the board's field. */
-.lc-sc-prefix input {
-  width: 128px;
-}
+/* Settings › Projects and git, Code hosts and Commits (SourceControl.tsx): the few pieces the shared rows (settings/parts.tsx) don't draw. */
 
 /* gh's account, blurred until clicked: a capture or a shared screen shouldn't show it by accident. */
 .lc-sc-blur {
@@ -27,37 +17,9 @@
   filter: blur(3px);
 }
 
-/* A quiet choice in a sub-row: its words and a chevron, no button around them. */
-.lc-sc-quiet {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 4px;
-  border: 0;
-  border-radius: var(--lc-r-tag);
-  background: none;
-  font: inherit;
-  color: var(--l-ink-3);
-  cursor: pointer;
-}
-.lc-sc-quiet:hover {
-  color: var(--l-ink-2);
-  background: var(--l-wash);
-}
-
-/* A key being added: its field, Cancel and Save, in the row's place under its words. */
-.lc-sc-key {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.lc-sc-key .lc-st-input {
-  flex: 1;
-  min-width: 220px;
-}
-.lc-sc-key .lc-st-input input {
-  width: 100%;
+/* The branch prefix being typed, in the box its choice stood in. */
+.lc-sc-prefix {
+  height: 30px;
 }
 
 /* Your words for commit messages. */
@@ -65,6 +27,6 @@
   width: 100%;
   min-height: 68px;
   resize: vertical;
-  font-size: 13px;
+  font-size: var(--lc-t-ui);
   line-height: 1.45;
 }

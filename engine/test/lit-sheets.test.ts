@@ -75,7 +75,7 @@ test("A step that passed keeps the green tick of the step mark, so only a finish
 test("What you press with words is a round pill with a 0.5px ring and a 1px drop in both looks, a coloured button keeps its colour and takes only the round shape, and a fact is a round chip", () => {
   const css = sheet("app.css");
   assert.ok(css.includes("--lc-r-pill: 999px;"));
-  for (const [look, fill, ring, drop] of [[":root", "#ffffff", "rgba(24, 24, 27, 0.14)", "rgba(0, 0, 0, 0.05)"], ['[data-theme="dark"]', "#1a1a1d", "rgba(255, 255, 255, 0.13)", "rgba(0, 0, 0, 0.32)"]] as const) {
+  for (const [look, fill, ring, drop] of [[":root", "#ffffff", "rgba(24, 24, 27, 0.14)", "rgba(0, 0, 0, 0.05)"], ['[data-theme="dark"]', "var(--lc-card)", "rgba(255, 255, 255, 0.13)", "rgba(0, 0, 0, 0.32)"]] as const) {
     const body = rules(css, look).join("\n");
     assert.equal(value(body, "--lc-pill"), fill, `${look} pill fill`);
     assert.equal(value(body, "--lc-pill-ring"), ring, `${look} pill ring`);
@@ -117,17 +117,19 @@ test("The sheet carries no corner light and no lit top edge on any page, in eith
   assert.ok(rules(css, "html:not([data-bg]) .lc-thread .lc-stage::before").some((b) => value(b, "background") === "linear-gradient(var(--lc-paper), transparent)"), "the thread's top fade is not the plain paper");
 });
 
-test("A menu names its groups with a grey label 26 high, its rows are 30, the pick is a check in the second ink at the row's end, and where a session works is one named group", () => {
+test("A menu names its groups with a grey label 28 high, its rows are 32, the pick is a check in the second ink at the row's end, and where a session works starts with this computer", () => {
   const css = sheet("app.css");
   const head = rules(css, ".lc-pop-head")[0];
-  assert.equal(value(head, "min-height"), "26px");
-  assert.equal(value(head, "padding"), "0 10px");
-  assert.equal(value(head, "font-size"), "12px");
+  assert.equal(value(head, "min-height"), "28px");
+  assert.equal(value(head, "padding"), "0 9px");
+  assert.equal(value(head, "font-size"), "13px");
   assert.equal(value(head, "color"), "var(--l-ink-4)");
-  assert.equal(value(rules(css, ".l-pop.lc-pop-panel .lc-row")[0], "min-height"), "30px");
+  // One height for a row wherever it stands (it was 28, and 30 in a menu).
+  assert.equal(value(rules(css, ".lc-row")[0], "min-height"), "32px");
+  assert.equal(rules(css, ".l-pop.lc-pop-panel .lc-row").length, 0, "a menu's rows have a second size");
   assert.equal(value(rules(css, ".lc-row-end > .lc-row-on")[0], "color"), "var(--l-ink-2)");
   assert.ok(rules(css, ".lc-row[data-on]").some((b) => value(b, "background") === "none"), "a picked row takes a fill as well as its check");
   const home = src("app/Home.tsx");
-  const where = home.slice(home.indexOf("function WhereChip("), home.indexOf("function BranchChip("));
-  assert.match(where, /<PanelHead>\{os\.Here\}<\/PanelHead>\s*<Row title="This checkout"/);
+  // Its chip names the group already, so its menu opens on the computer itself (it was named Run on, over the same rows).
+  assert.match(home.slice(home.indexOf("function RunOn(")), /<>\s*<Row title=\{here\}/);
 });

@@ -1070,6 +1070,7 @@ test("A paused computer doesn't spend a limited session's tries: waking long aft
 test("liner run keeps --wrap-after (3 hours unless said) and --stop-after on the session, and refuses a duration it can't read", async () => {
   const w = await paired("guard");
   try {
+    await until(() => w.daemons[0].runners.states.get("opencode")?.state === "ready", 5000, "OpenCode found");
     const r = await w.cli("run", "--wrap-after", "90m", "--stop-after", "4h", "--json", "Write the report");
     assert.equal(r.code, 0, r.out.join("\n"));
     const id = String(lines(r.out)[0].id);
@@ -1199,11 +1200,13 @@ test("--stop-after counts the turn the wrap-up starts in place of the one it end
       d.store.patchThread(id, { status: "running", turns: d.store.thread(id).turns + 1 });
     }) as never;
     working(d, w.home, "th_long");
-    d.store.patchThread("th_long", { guard: { wrapMs: 300, stopMs: 400 } });
+    // A second between the two: closer, a busy computer looks once for both, and stops it with no wrap-up at all.
+    d.store.patchThread("th_long", { guard: { wrapMs: 1500, stopMs: 2500 } });
     running.add("th_long");
     await until_(() => d.store.timeline("th_long").some((x) => x.kind === "error"), "the stop");
     assert.ok(restartedAt > 0, "the wrap-up ended the turn and started the next");
-    assert.ok(Date.now() - restartedAt < 280, `stopped ${Date.now() - restartedAt} ms into the new turn: the run's time went on counting`);
+    // About 1000 as it is, and 2500 were the new turn given a time of its own.
+    assert.ok(Date.now() - restartedAt < 2000, `stopped ${Date.now() - restartedAt} ms into the new turn: the run's time went on counting`);
     assert.match((d.store.timeline("th_long").find((x) => x.kind === "error") as { message: string }).message, /past its --stop-after/);
   } finally {
     await w.down();

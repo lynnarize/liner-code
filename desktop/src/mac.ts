@@ -4,6 +4,7 @@
   worked out from where the shell puts them, and there's no tap.
 */
 import { join } from "node:path";
+import type { SleepAddon } from "./sleep.ts";
 
 export type Rect = { x: number; y: number; width: number; height: number };
 
@@ -12,7 +13,7 @@ type Mac = {
   lights(handle: Buffer): { x: number; y: number } | undefined;
   haptic(): void;
   quietWritingBadge(): void;
-};
+} & SleepAddon;
 
 export const mac: Mac | null = (() => {
   if (process.platform !== "darwin") return null;

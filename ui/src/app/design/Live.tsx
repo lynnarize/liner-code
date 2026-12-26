@@ -23,8 +23,8 @@ import { getState, rpc, useEngine } from "../engine";
 import { I } from "../icons";
 import { useLaunch } from "../launch";
 import { agentOf } from "../model";
-import { MenuFoot, PanelHead, Row, Sep, SubMenu } from "../ui";
-import { PaneButton } from "../Pane";
+import { MenuNone, PanelHead, PopActs, PopSay, Row, Sep, SubMenu } from "../ui";
+import { Over } from "../Pane";
 import { SIZE_ICON, SIZE_NAME, sizeWords } from "./sizes";
 import { frames } from "./bridge";
 import { askAgent, shownAsk, useBuilds } from "./BuildTab";
@@ -423,54 +423,63 @@ function Picker({ threadId, onPut, onClose }: { threadId?: string; onPut: (port:
   // The app's one menu shape, with the Browser's own rows and words: "Dev servers · 1 running", a server and its port or
   // "Not running ›" (its › runs it), and the grey foot line saying where the servers come from.
   return (
-    <div className="ld-lpick">
-      <PanelHead end={ports !== null && list.length ? (running ? `${running} running` : "None running") : undefined}>Dev servers</PanelHead>
+    <>
+      <PanelHead end={ports !== null && list.length ? (running ? `${running} running` : "None running") : undefined} tip="Servers come from .claude/launch.json">
+        Dev servers
+      </PanelHead>
       {ports === null ? (
-        <p className="ld-lpick-n l-shimmer">Looking for servers</p>
+        <MenuNone busy>Looking for servers</MenuNone>
       ) : !list.length ? (
-        <p className="ld-lpick-n">No dev server runs for this folder. Start one in the Terminal or the Browser panel, or add it to .claude/launch.json.</p>
+        <MenuNone>No dev server runs for this folder. Start one in the Terminal or the Browser panel, or add it to .claude/launch.json.</MenuNone>
       ) : (
         list.map((c) =>
           c.port ? (
             <Row key={c.key} title={c.name} icon={<I.server size={16} />} end={`:${c.port}`} on={chosen?.key === c.key} onPick={() => setPick(c.key)} />
           ) : c.launch ? (
-            <SubMenu key={c.key} title={c.name} icon={<I.server size={16} />} value={c.launch.status === "starting" ? "Starting" : "Not running"} label={`${c.name}: run it`} width={220}>
+            <SubMenu key={c.key} title={c.name} icon={<I.server size={16} />} value={c.launch.status === "starting" ? "Starting" : "Not running"} label={`${c.name}: run it`}>
               {(done) => <Row title="Run" note={c.launch!.problem} icon={<I.play size={16} />} disabled={busy || Boolean(c.launch!.problem) || c.launch!.status === "starting"} onPick={() => (done(), void run(c.launch!.name))} />}
             </SubMenu>
           ) : null,
         )
       )}
-      {asked && (
-        <div className="ld-lpick-ask">
-          <span>From .claude/launch.json, this runs:</span>
-          <code>{asked.ask.command}</code>
-          <div className="ld-lpick-go">
-            <PaneButton onClick={() => setAsked(null)}>Not now</PaneButton>
-            <PaneButton ink disabled={busy} onClick={() => void run(asked.name, asked.ask.key)}>
-              Run it
-            </PaneButton>
-          </div>
-        </div>
-      )}
+      {asked && <RunAsked command={asked.ask.command} busy={busy} onNo={() => setAsked(null)} onYes={() => void run(asked.name, asked.ask.key)} />}
       <Sep />
-      <label className="ld-lpick-f">
-        <span>Page</span>
-        <input className="ld-lpick-in" value={path} spellCheck={false} onChange={(e) => setPath(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void put()} aria-label="The page's path" />
+      <label className="lc-pop-find" title="The page's path">
+        <I.globe size={16} />
+        <input type="text" value={path} spellCheck={false} onChange={(e) => setPath(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void put()} aria-label="The page's path" />
       </label>
-      <PanelHead>Widths</PanelHead>
       {(["desktop", "phone"] as const).map((k) => (
-        <Row key={k} title={SIZE_NAME[k]} icon={SIZE_ICON[k]} end={sizeWords(k)} on={sizes.includes(k)} onPick={() => toggle(k)} />
+        <Row key={k} title={SIZE_NAME[k]} note={sizeWords(k)} icon={SIZE_ICON[k]} sw={sizes.includes(k)} onPick={() => toggle(k)} />
       ))}
-      <div className="ld-lpick-go">
-        <PaneButton onClick={onClose}>Cancel</PaneButton>
-        <PaneButton ink disabled={busy || !chosen?.port || !sizes.length} onClick={() => void put()}>
-          Put it on the canvas
-        </PaneButton>
-      </div>
-      <MenuFoot>Servers come from .claude/launch.json</MenuFoot>
-    </div>
+      <PopActs>
+        <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={onClose}>
+          Cancel
+        </button>
+        <button type="button" className="lc-btn" data-kind="accent" data-size="sm" title="Put it on the canvas" disabled={busy || !chosen?.port || !sizes.length} onClick={() => void put()}>
+          Add it
+        </button>
+      </PopActs>
+    </>
   );
 }
+
+/** What a server of the folder's launch.json would run, read before it runs, with a yes and a no. */
+const RunAsked = ({ command, busy, onNo, onYes }: { command: string; busy?: boolean; onNo: () => void; onYes: () => void }) => (
+  <>
+    <PopSay>
+      From .claude/launch.json, this runs:
+      <code className="ld-lpick-c">{command}</code>
+    </PopSay>
+    <PopActs>
+      <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={onNo}>
+        Not now
+      </button>
+      <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={busy} onClick={onYes}>
+        Run it
+      </button>
+    </PopActs>
+  </>
+);
 
 // The Frame tool's menu (and the server's rows in the title's menu) open the picker in the top row's place.
 let pickerOpen = false;
@@ -536,45 +545,31 @@ export function useLiveServer(): { rows: ((close: () => void) => ReactNode) | nu
   const rows = port
     ? (close: () => void) => (
         <>
-          <PanelHead end={up ? "Running" : "Not running"}>
+          <PanelHead end={up ? "Running" : "Not running"} tip="Servers come from .claude/launch.json">
             {name} :{port}
           </PanelHead>
-          <Row title="Put another page on the canvas" icon={<I.plus size={16} />} onPick={() => (close(), openLivePicker())} />
+          <Row title="Another of its pages" note="On the canvas, live" icon={<I.plus size={16} />} onPick={() => (close(), openLivePicker())} />
           {server ? (
             <>
               <Row title={server.status === "running" ? "Restart" : "Run"} note={server.changed ? "launch.json changed" : undefined} icon={<I.refresh size={16} />} onPick={() => (close(), void restart())} />
-              <Row title="Stop" icon={<I.stop size={16} />} red disabled={server.status === "stopped"} onPick={() => (close(), void stop())} />
+              <Row title="Stop" icon={<I.stopped size={16} />} red disabled={server.status === "stopped"} onPick={() => (close(), void stop())} />
             </>
           ) : local?.owner ? (
-            <Row title="Stop" note={local.process} icon={<I.stop size={16} />} red onPick={() => (close(), void stop())} />
+            <Row title="Stop" note={local.process} icon={<I.stopped size={16} />} red onPick={() => (close(), void stop())} />
           ) : (
             <Row title="Started outside this session" note="Stop it where it runs" keepNote disabled />
           )}
-          <MenuFoot>Servers come from .claude/launch.json</MenuFoot>
         </>
       )
     : null;
   const floats = (
     <>
-      {asked && (
-        <div className="l-pop lc-pop-panel ld-lpick-float" role="dialog" aria-label="Restart the server">
-          <div className="ld-lpick-ask">
-            <span>From .claude/launch.json, this runs:</span>
-            <code>{asked.ask.command}</code>
-            <div className="ld-lpick-go">
-              <PaneButton onClick={() => setAsked(null)}>Not now</PaneButton>
-              <PaneButton ink onClick={() => void restart(asked.ask.key)}>
-                Run it
-              </PaneButton>
-            </div>
-          </div>
-        </div>
-      )}
-      {open && cwd && (
-        <div className="l-pop lc-pop-panel ld-lpick-float" role="dialog" aria-label="Put the running app on the canvas">
-          <Picker threadId={threadId} onPut={put} onClose={() => openLivePicker(false)} />
-        </div>
-      )}
+      <Over open={asked !== null} className="l-pop lc-pop-panel ld-lpick-float" role="dialog" aria-label="Restart the server">
+        {asked && <RunAsked command={asked.ask.command} onNo={() => setAsked(null)} onYes={() => void restart(asked.ask.key)} />}
+      </Over>
+      <Over open={Boolean(open && cwd)} className="l-pop lc-pop-panel ld-lpick-float" role="dialog" aria-label="Put the running app on the canvas">
+        <Picker threadId={threadId} onPut={put} onClose={() => openLivePicker(false)} />
+      </Over>
     </>
   );
   return { rows, floats };

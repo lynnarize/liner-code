@@ -6,6 +6,7 @@
   attachments go to the model, results that failed say why, and sessions carry on by themselves
   after a restart or when a limit resets. Run with `npm test -w engine`.
 */
+import { testHome } from "./claude-sdk-stand-in.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -257,6 +258,8 @@ test("after a restart: a turn cut off mid-way carries on by itself, at most thre
     const before = session({ status: "running", turns: 1, providerSession: "claude:s1" }, home);
     before.store.putItem("t", { kind: "user", id: "u1", turn: 1, at: 1, text: "build it" });
     before.store.putItem("t", { kind: "turn", id: "m1", turn: 1, at: 1, agent: "forge", model: "claude:claude-opus-5-5", status: "running" });
+    // It had begun: one cut before it said or did anything is given its message again (bots-restart-one-turn.test.ts).
+    before.store.putItem("t", { kind: "text", id: "w1", turn: 1, at: 2, text: "I look at the build first.", streaming: false });
     before.store.flush();
     before.runtime.shutdown();
     // The engine starts again: the store reads the turn as stopped, and nobody stopped it.
@@ -372,7 +375,7 @@ function recorder() {
   return { r, sink };
 }
 
-const opts = (extra: Partial<OpenOptions> = {}): OpenOptions => ({ cwd: "/tmp", model: "claude-opus-5-5", effort: "medium", access: "edits", soul: "", guard: true, env: { PATH: "" }, ...extra });
+const opts = (extra: Partial<OpenOptions> = {}): OpenOptions => ({ home: testHome, cwd: "/tmp", model: "claude-opus-5-5", effort: "medium", access: "edits", soul: "", guard: true, env: { PATH: "" }, ...extra });
 const text = (uuid: string, t: string) => [
   { type: "stream_event", parent_tool_use_id: null, uuid, session_id: "s", event: { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } } },
   { type: "stream_event", parent_tool_use_id: null, uuid, session_id: "s", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: t } } },

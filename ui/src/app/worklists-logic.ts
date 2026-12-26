@@ -7,6 +7,7 @@
   is:draft, is:mine. Words match the title, the number, the project, the branch and the author.
 */
 import type { IssueItem, LimitWindow, PrCheck, PrItem, ToolLimits } from "../../../contracts/src/index.ts";
+import { locale, tr } from "./lang.ts";
 
 export type Search = { words: string[]; labels: string[]; authors: string[]; draft: boolean; mine: boolean };
 
@@ -142,7 +143,7 @@ export function listEmptyWords({ noun, nouns = `${noun}s`, query, total, state, 
     const hidden = total === 0 ? undefined : total === 1 ? `The one ${word ? `${word} ` : ""}${noun} is hidden by this search.` : `All ${total} ${word ? `${word} ` : ""}${nouns} are hidden by this search.`;
     return { title: `No ${noun} matches “${q}”`, line: hidden };
   }
-  if (total > 0 || project || unread) return { title: `No ${word ? `${word} ` : ""}${nouns}${project ? " in this project" : ""}` };
+  if (total > 0 || project || unread) return { title: project ? (word ? `No ${word} ${nouns} in this project` : `No ${nouns} in this project`) : word ? `No ${word} ${nouns}` : `No ${nouns}` };
   return { title: `No ${nouns} in your projects`, line: from };
 }
 
@@ -297,7 +298,7 @@ export function spanWord(w: LimitWindow) {
   if (w.minutes && w.minutes <= 1440) return `${Math.round(w.minutes / 60)}-hour`;
   if (w.kind === "weekly" || w.minutes === 10080) return "weekly";
   if (w.kind === "monthly") return "monthly";
-  return w.label.replace(/ window$/i, "").toLowerCase();
+  return tr(w.label, "LimitWindow.label").replace(/ window$/i, "").toLowerCase();
 }
 
 /**
@@ -380,7 +381,7 @@ export function inboxTags(it: InboxItem): InboxTag[] {
     if (p.state === "draft") out.push({ text: "Draft", tone: "muted" });
     if (p.state === "merged") out.push({ text: "Merged", tone: "merged" });
     if (p.state === "closed") out.push({ text: "Closed", tone: "danger" });
-    out.push({ text: `+${p.additions.toLocaleString("en-US")} −${p.deletions.toLocaleString("en-US")}`, tone: "neutral" });
+    out.push({ text: `+${p.additions.toLocaleString(locale("en-US"))} −${p.deletions.toLocaleString(locale("en-US"))}`, tone: "neutral" });
     const c = checksSaid(p.checks);
     const n = c?.tone === "bad" ? (p.checks?.failed ?? 0) : 0;
     if (c && p.state !== "merged" && p.state !== "closed") out.push(c.tone === "bad" ? { text: `${n} ${n === 1 ? "check" : "checks"} failing`, tone: "danger" } : c.tone === "ok" ? { text: "Checks passed", tone: "ok" } : { text: c.short, tone: "neutral" });

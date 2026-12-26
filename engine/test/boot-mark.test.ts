@@ -1,33 +1,35 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { ARM, BLUE, CREASE, FAR } from "../../ui/src/app/bend-fold.ts";
 
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
-// The ribbon's two shapes as site/public/brand/logo-duotone.svg draws them.
-const L = "M17.6 12H22.9A2.6 2.6 0 0 1 25.5 14.6V40A1.5 1.5 0 0 0 27 41.5H46.4A2.6 2.6 0 0 1 49 44.1V49.4A2.6 2.6 0 0 1 46.4 52H18A3 3 0 0 1 15 49V14.6A2.6 2.6 0 0 1 17.6 12Z";
-const bar = 'x="30.5" y="12" width="10.5" height="40" rx="2.6"';
 
-test("While the app starts, both boot screens show the slanted ribbon mark coming in and breathing, not the words Starting the engine", () => {
-  const brand = read("site/public/brand/logo-duotone.svg");
-  assert.ok(brand.includes(L) && brand.includes(bar), "the brand mark has changed: draw the boot screens' mark from it again");
-
+test("While the app starts, both boot screens show Liner's mark coming in once and breathing, not the words Starting the engine", () => {
   const main = read("desktop/src/main.ts");
   const page = main.slice(main.indexOf("const bootPage"), main.indexOf("</html>`;", main.indexOf("const bootPage")));
-  assert.ok(page.includes(L) && page.includes(bar), "the shell's boot page doesn't draw the ribbon");
+  // The brand's folds in its own blue, in both looks, from the back to the front.
+  const folds = [[FAR, BLUE.back], [ARM, BLUE.main], [CREASE, BLUE.crease]].map(([d, fill]) => page.indexOf(`d="${d}" fill="${fill}"`));
+  assert.ok(folds.every((at) => at > 0) && folds[0] < folds[1] && folds[1] < folds[2], "the shell's boot page doesn't draw the mark as the brand has it");
+  assert.doesNotMatch(page, /prefers-color-scheme/, "the mark changes its blue with the look");
   assert.doesNotMatch(page, />Starting the engine</, "the shell's boot page still shows the words");
-  for (const k of ["rise", "drop", "breathe"]) assert.match(page, new RegExp(`@keyframes ${k}\\{`), `the shell's mark has no ${k}`);
-  assert.match(page, /prefers-reduced-motion:reduce\)\{path,rect\{animation:none\}/, "the shell's mark moves under Reduce motion");
+  assert.match(page, /role="status" aria-label="Starting the engine"/);
+  for (const k of ["rise", "breathe"]) assert.match(page, new RegExp(`@keyframes ${k}\\{`), `the shell's mark has no ${k}`);
+  assert.match(page, /prefers-reduced-motion:reduce\)\{svg,\.far\{animation:none\}/, "the shell's mark moves under Reduce motion");
 
   const app = read("ui/src/app/App.tsx");
   const boot = app.slice(app.indexOf("function Boot("), app.indexOf("\n}\n", app.indexOf("function Boot(")));
-  assert.ok(boot.includes(L) && boot.includes(bar), "the page's boot screen doesn't draw the ribbon");
+  assert.match(boot, /<path className="lc-boot-far" d=\{FAR\} fill=\{BLUE\.back\} \/>\s*<path d=\{ARM\} fill=\{BLUE\.main\} \/>\s*<path d=\{CREASE\} fill=\{BLUE\.crease\} \/>/, "the page's boot screen doesn't draw the mark");
+  assert.match(boot, /<span className="lc-boot-wm"[^>]*>\s*Liner Code\s*<\/span>/, "the name over it went");
   assert.doesNotMatch(boot, /l-shimmer/, "the page's boot screen still shows a line of words");
-  assert.match(boot, /role="status" aria-label=\{label\}/, "a screen reader no longer hears what the app is doing");
+  assert.equal(boot.match(/role="status" aria-label=\{label\}/g)?.length, 2, "a screen reader no longer hears what the app is doing");
 
   const css = read("ui/src/app/app.css");
-  assert.match(css, /\.lc-boot-mark \{[^}]*top: calc\(50% \+ 24px\)/, "the page's mark isn't where the shell's is, so it jumps");
-  assert.match(page, /top:calc\(50% \+ 24px\)/, "the shell's mark isn't where the page's is, so it jumps");
-  assert.match(css, /\.lc-boot-bar \{[^}]*lc-mark-breathe 1\.8s ease-in-out 800ms infinite alternate/, "the blue stroke doesn't breathe while the app waits");
-  assert.match(css, /html\[data-shell="electron"\] \.lc-boot-l,/, "in the shell the page brings the mark in a second time");
-  assert.match(css, /\.lc-boot-l,\n  \.lc-boot-bar \{\n    animation: none !important;/, "the page's mark moves under Reduce motion");
+  assert.match(css, /\.lc-boot-mark \{[^}]*top: calc\(50% \+ 24px\);[^}]*width: 30px;\s*height: 30px;/, "the page's mark isn't where the shell's is, so it jumps");
+  assert.match(page, /top:calc\(50% \+ 24px\);left:50%;width:30px;height:30px/, "the shell's mark isn't where the page's is, so it jumps");
+  assert.match(css, /\.lc-boot-mark \{[^}]*lc-mark-rise 420ms var\(--lc-ease-settle\) backwards/, "it doesn't come in once, or comes in on a curve that springs");
+  assert.match(page, /animation:rise 420ms cubic-bezier\(\.2,0,0,1\) backwards/);
+  assert.match(css, /\.lc-boot-far \{[^}]*lc-mark-breathe 1\.8s ease-in-out 420ms infinite alternate/, "the far arm doesn't breathe while the app waits");
+  assert.match(css, /html\[data-shell="electron"\] \.lc-boot-mark,/, "in the shell the page brings the mark in a second time");
+  assert.match(css, /\.lc-boot-mark,\n  \.lc-boot-far \{\n    animation: none !important;/, "the page's mark moves under Reduce motion");
 });

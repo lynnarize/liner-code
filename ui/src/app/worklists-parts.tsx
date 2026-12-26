@@ -11,8 +11,10 @@ import { targetKey } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { getState, onStream, rpc, subscribe, useEngine } from "./engine";
 import { I } from "./icons";
+import { tr } from "./lang.ts";
 import { codeProjects, since } from "./model";
-import { PanelHead, Pop, Row, Sep } from "./ui";
+import { projectSaid } from "./no-project";
+import { copyText, PanelHead, Pop, Row, saidCopied, Sep } from "./ui";
 import { ChipFace, Empty } from "./system";
 import { openSession } from "./Addon";
 import { avatarOf, headShaOf, labelColor, prStart } from "./worklists-logic";
@@ -48,16 +50,16 @@ export function Label({ name, color }: { name: string; color?: string }) {
 export type Choice<T extends string> = { value: T; label: string };
 
 /** The one chip (board 2 topic 5) that opens a short menu of choices, its pick ticked: All projects, Open. Quiet until it is open: a filter is a choice about what you see, not a button. */
-export function ChoiceChip<T extends string>({ label, value, choices, onPick, width = 220 }: { label: string; value: T; choices: Choice<T>[]; onPick: (v: T) => void; width?: number }) {
+export function ChoiceChip<T extends string>({ label, value, choices, onPick }: { label: string; value: T; choices: Choice<T>[]; onPick: (v: T) => void }) {
   const now = choices.find((c) => c.value === value) ?? choices[0];
   return (
-    <Pop label={`${label}: ${now.label}`} menu width={width} triggerClass="lc-chip lc-wl-chip" trigger={<ChipFace caret><span className="lc-wl-chip-t">{now.label}</span></ChipFace>}>
+    <Pop label={`${label}: ${now.label}`} menu triggerClass="lc-chip lc-wl-chip" trigger={<ChipFace caret><span className="lc-wl-chip-t">{now.label}</span></ChipFace>}>
       {(close) => (
-        <div className="lc-sb-menu">
+        <>
           {choices.map((c) => (
-            <Row key={c.value} title={c.label} keepIcon on={c.value === value} onPick={() => (close(), onPick(c.value))} />
+            <Row key={c.value} title={c.label} on={c.value === value} onPick={() => (close(), onPick(c.value))} />
           ))}
-        </div>
+        </>
       )}
     </Pop>
   );
@@ -130,21 +132,21 @@ export function Toolbar<S extends string, O extends string>({ field, q, onQ, pla
           </button>
         )}
       </label>
-      <ChoiceChip label="Which projects" value={project} choices={projects} onPick={onProject} width={240} />
-      {state !== undefined && states && onState && <ChoiceChip label="Which ones" value={state} choices={states} onPick={onState} width={180} />}
-      <Pop label="Sort and filter" menu align="end" width={230} triggerClass="lc-ib lc-wl-ib" trigger={<I.filter size={16} />}>
+      <ChoiceChip label="Which projects" value={project} choices={projects} onPick={onProject} />
+      {state !== undefined && states && onState && <ChoiceChip label="Which ones" value={state} choices={states} onPick={onState} />}
+      <Pop label="Sort and filter" menu align="end" triggerClass="lc-ib lc-wl-ib" trigger={<I.filter size={16} />}>
         {(close) => (
-          <div className="lc-sb-menu">
-            <PanelHead>Sort by</PanelHead>
+          <>
             {(Object.keys(sorts) as O[]).map((o) => (
-              <Row key={o} title={sorts[o]} keepIcon on={o === sort} onPick={() => (close(), onSort(o))} />
+              <Row key={o} title={sorts[o]} on={o === sort} onPick={() => (close(), onSort(o))} />
             ))}
             <Sep />
+            {/* Each is a word in the search, which its tooltip gives, so the switch and the words you type say the same. */}
             <PanelHead>Show only</PanelHead>
             {filters.map((f) => (
-              <Row key={f.word} title={f.label} end={<span className="lc-mono lc-quiet">{f.word}</span>} keepIcon on={has(f.word)} onPick={() => (close(), toggle(f.word))} />
+              <Row key={f.word} title={f.label} note={f.word} sw={has(f.word)} onPick={() => toggle(f.word)} />
             ))}
-          </div>
+          </>
         )}
       </Pop>
       {onLook && (
@@ -171,7 +173,8 @@ export const GroupHead = ({ name, count }: { name: string; count: number }) => (
 export function listKeys(e: React.KeyboardEvent<HTMLElement>) {
   if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-  const rows = [...e.currentTarget.querySelectorAll<HTMLElement>("[data-pick]")];
+  // A row folding away is still in the page, out of reach.
+  const rows = [...e.currentTarget.querySelectorAll<HTMLElement>("[data-pick]")].filter((x) => !x.closest("[inert]"));
   const at = rows.indexOf(document.activeElement as HTMLElement);
   const to = rows[at < 0 ? (e.key === "ArrowDown" ? 0 : rows.length - 1) : at + (e.key === "ArrowDown" ? 1 : -1)];
   if (!to) return;
@@ -214,10 +217,10 @@ export function Unavailable({ list }: { list: { projectId: string; project: stri
         <p key={u.projectId}>
           <I.info size={14} />
           <span>
-            <b>{u.project}</b> {u.why}
+            <b>{projectSaid(u.project)}</b> {tr(u.why)}
           </span>
           <button type="button" className="lc-wl-link l-focus" onClick={() => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "source" }))}>
-            Settings › Source control
+            Settings › Projects and git
           </button>
         </p>
       ))}
@@ -233,10 +236,7 @@ export function Body({ text }: { text?: string }) {
 
 /** Copies a link, and says so. */
 export const copyLink = (url: string) =>
-  void navigator.clipboard.writeText(url).then(
-    () => toast("Copied the link"),
-    () => toast.error("Couldn't copy the link"),
-  );
+  void copyText(url).then((ok) => ok && saidCopied("Copied the link"));
 
 /* ---------- Security, from Liner Security's scans of a target ---------- */
 

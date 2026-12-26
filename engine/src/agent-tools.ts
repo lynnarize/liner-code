@@ -18,20 +18,28 @@ import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import type { Vault } from "./vault.ts";
+import { unmarked } from "./vault-hide.ts";
+import type { FormSeen } from "./vault-login.ts";
 import type { AgentBrowserOp, AddonInfo, Item, PanelManifest, PanelPlace, ProviderInfo, Risk, Thread } from "../../contracts/src/index.ts";
-import { addonKey, panelDocument } from "../../contracts/src/index.ts";
+import { addonKey, GROUPS_ON, maySuggest, panelDocument } from "../../contracts/src/index.ts";
 import { accessWords, ADDON_GUIDE, modelHostRefusal, readDraft, sizeWords, type Addons, type PanelFiles } from "./addons.ts";
 import { CHECK_THEME, panelCall, refusal, type PanelEnv, type PanelMethod, type PanelWhere } from "./panels.ts";
 import { topicText, TOPICS, type Topic } from "./creator.ts";
 import type { Offers } from "./offers.ts";
 import { DESIGN_FRAME, keepOutOfGit, sizeOf, type DesignItem, type Designs } from "./designs.ts";
 import { run } from "./exec.ts";
-import { commandLine, launchRisk, riskyEnv, shownEnv, type Launcher } from "./launch.ts";
+import { commandLine, launchRisk, LINE_SHOWN, riskyEnv, shownEnv, type Launcher } from "./launch.ts";
 import { devices, pagePath, readFile, screenshot } from "./surfaces.ts";
 import { remember, searchSessions } from "./memory.ts";
-import { uid, type Store } from "./store.ts";
+import { heldRead, uid, type Store } from "./store.ts";
 import { script } from "./paths.ts";
-import { PAIR_ENV, SECURITY_ENV, SUBAGENT_ENV, SWARM_ENV } from "./liner-tools.ts";
+import { BOT_ENV, PAIR_ENV, READS_ENV, SECURITY_ENV, SUBAGENT_ENV, SWARM_ENV, writes } from "./liner-tools.ts";
+import { GROUP_TOOL_NAMES, SEAT_TOOL_NAMES } from "./bot-tools.ts";
+import { OWN_CHAT_TOOL_NAMES } from "./bot-wake-tools.ts";
+import { LESS_ENV, lessFor } from "./bot-kit-tools.ts";
+import type { Bots } from "./bots.ts";
+import { GROUPS_OFF } from "./groups-off.ts";
 import { AS_SIDEKICK, sidekickTitle } from "./sidekick.ts";
 import { subagentTitle } from "./subagent.ts";
 import { AS_SWARM, parseSwarmTarget } from "./swarm.ts";
@@ -70,6 +78,8 @@ export function linerTitle(tool: string, input: unknown): string {
       return `Press ${s(a.key)}${Number(a.times) > 1 ? ` ${Math.min(20, Number(a.times))} times` : ""} in the Browser`;
     case "browser_type":
       return `Type into ${/^\d+$/.test(s(a.target)) ? `field ${s(a.target)}` : `“${s(a.target)}”`} in the Browser`;
+    case "browser_login":
+      return "Ask to sign in on the page in the Browser";
     case "browser_screenshot":
       return "Look at the Browser";
     case "server_start":
@@ -92,6 +102,8 @@ export function linerTitle(tool: string, input: unknown): string {
       return `Show the design ${s(a.title) ? `“${s(a.title)}”` : s(a.path) || ""}`.trim();
     case "memory_add":
       return `Remember: ${s(a.fact)}`;
+    case "secret_ask":
+      return `Ask for ${s(a.name).trim() || "its secrets"}`;
     case "sessions_search":
       return `Search earlier sessions for “${s(a.query)}”`;
     case "machine_load":
@@ -121,6 +133,50 @@ export function linerTitle(tool: string, input: unknown): string {
       return raw.channel ? `Post to #${s(raw.channel)}` : "Post to the swarm board";
     case "swarm_read":
       return raw.status ? "Check swarm status" : "Read the swarm board";
+    case "bot_work":
+      return `Start work: ${s(raw.title) || s(raw.id) || "a piece of work"}`;
+    case "bot_status":
+      return "Look at its work";
+    case "bot_job":
+      return "Save its job";
+    case "bot_remember":
+      return `Remember: ${s(raw.fact)}`;
+    case "bot_forget":
+      return `Forget: ${s(raw.fact)}`;
+    case "bot_ask":
+      return `Ask: ${s(raw.question)}`;
+    case "bot_routine":
+      return `Offer a routine: ${s(raw.title) || "a routine"}`;
+    case "bot_name":
+      return "Take its name";
+    case "bot_propose":
+      return "Suggest bots";
+    case "bot_projects":
+      return "Show your projects";
+    case "bot_message":
+      return s(raw.to) ? `Write to ${s(raw.to).replace(/^@/, "")}` : "Write to another bot";
+    case "bot_plan":
+      return s(raw.project) ? `Show a plan for ${s(raw.project)}` : "Show a plan";
+    case "bot_wait":
+      return `Wait for ${s(raw.for) || "something"}`;
+    case "bot_skill":
+      return `Read its skill: ${s(raw.name)}`;
+    case "bot_recall":
+      return `Look up: ${s(raw.words)}`;
+    case "bot_suggest":
+      return `Offer a skill: ${s(raw.name) || "a skill"}`;
+    case "bot_file":
+      return `Read ${s(raw.name) || "a file you gave it"}`;
+    case "wake_quiet":
+      return "Nothing new";
+    case "wake_failed":
+      return `Couldn't do it: ${s(raw.reason)}`;
+    case "group_plan":
+      return "Show the plan";
+    case "group_ask":
+      return s(raw.to) ? `Ask ${s(raw.to).replace(/^@/, "")}` : "Ask another bot";
+    case "group_status":
+      return "Look at the group's work";
     default:
       for (const m of DESIGN) {
         const title = m.titleOf(tool, raw);
@@ -178,10 +234,10 @@ function repeats(a: Record<string, unknown>) {
 /** An HTML file rather than a server: "index.html", "games/snake.html", its full path, or a file:// link. */
 export const isPage = (url: string) => /^file:\/\//i.test(url.trim()) || /\.html?(?:[?#].*)?$/i.test(url.trim());
 
-/** An HTML page's title and visible text, without running it. */
-function pageText(html: string) {
+/** An HTML page's title and visible text, without running it. `hide` takes known values out before the text is cut to size. */
+function pageText(html: string, hide: (s: string) => string) {
   const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1]?.trim() ?? "";
-  const body = html
+  const text = html
     .replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, "")
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/g, " ")
@@ -189,12 +245,16 @@ function pageText(html: string) {
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 8000);
+    .trim();
+  const body = hide(text).slice(0, 8000);
   return `${title || "untitled"}\n\n${body || "(No text in the HTML; the page likely renders with scripts. Open the session in Liner Code to see it run.)"}`;
 }
 
-type PageRead = { url: string; title: string; text: string; controls: { n: number; tag: string; label: string; value?: string }[]; canvases?: { selector: string; width: number; height: number; shown: string }[]; errors?: string[]; port?: number };
+type PageRead = { url: string; title: string; text: string; controls: { n: number; tag: string; label: string; value?: string }[]; canvases?: { selector: string; width: number; height: number; shown: string }[]; errors?: string[]; port?: number; /** A field of it still has the password Liner Code filled (proxy.ts). */ holds?: boolean; /** A login was filled into this page, or was on its way: from then on it takes only targets Liner Code listed. */ filled?: boolean; /** The page's own name for itself, made new with each load. */ doc?: string; /** The window that answered (ui agentBrowser.ts). */ by?: string };
+/** What an agent was last told of a session's page: which page and window, and each thing it listed, by the words it was told. */
+type Told = { doc?: string; by?: string; filled: boolean; controls: { n: number; tag: string; label: string }[]; canvases: string[] };
+/** One look at all a page shows (proxy.ts `shown`, the shell's lookAt), for the check round a picture. */
+type Look = { doc?: string; holds?: boolean; cut?: boolean; blind?: boolean; filled?: boolean; text: string };
 
 /** A page as the agent reads it. */
 function described(r: PageRead) {
@@ -202,6 +262,29 @@ function described(r: PageRead) {
   const errors = r.errors?.length ? `\n\nConsole errors:\n${r.errors.slice(-10).join("\n")}` : "\n\nConsole: no errors.";
   const canvases = r.canvases?.length ? `\n\nCanvases (click points on them with x and y in their own pixels, or press keys):\n${r.canvases.map((c) => `${c.selector}: ${c.width}×${c.height}, shown at ${c.shown}`).join("\n")}` : "";
   return `${r.port ? `localhost:${r.port}${r.url}` : r.url.slice(1) || "index.html"} · ${r.title || "untitled"}\n\n${r.text || "(no text)"}\n\nControls:\n${controls}${canvases}${errors}`;
+}
+
+/** A page still on the form Liner Code filled a login into: where it is and what can be pressed, nothing it shows. */
+function kept(r: PageRead) {
+  const listed = r.controls.map((c) => `${c.n}. ${c.tag} ${c.label ? `"${c.label}"` : ""}`);
+  return `${r.port ? `localhost:${r.port}` : ""}${r.url} · ${r.title || "untitled"}\n\nThe page still has the password Liner Code filled for the person, so its text, its fields and its console are kept from you until it has moved on.\n\nWhat you can press or type into, by its number or its name here (nothing else is taken as a target on this page):\n${listed.join("\n") || "(nothing)"}\n\nIf it stays on the form after you pressed its button, the site didn't take the login, or wants a code or a captcha: ask the person to look at the Browser.`;
+}
+/** What a picture of the page is answered with while it would show the password, or might. */
+const NO_PICTURE_NOW = "No picture of this page now: it holds or shows a password from the person's Vault, or has a part Liner Code can't look into. browser_read says what is there. Once the page has moved on from the form, look again.";
+/** What a target that wasn't listed is answered with on a page a login was filled into: the same words whatever is on the page. */
+const NAME_IT = "This page was given a login, or has a value from the person's Vault in it, so a target here is only what Liner Code listed for you: a number from browser_read's list, or a name exactly as it stands there in quotes, like 3 or \"Sign in\" (the number where two have one name). Selectors and other words aren't taken until the Browser is on another page. Read the page for its list.";
+
+/** The target an agent gave, found in what it was told: a number, a listed name, or the whole line. Never looked for in the page. */
+function listedAs(told: Told | undefined, target: string): { n: number } | { canvas: number } | undefined {
+  const t = target.trim();
+  const n = /^(\d+)(?:\.\s.*)?$/s.exec(t)?.[1];
+  if (n) return told?.controls.some((c) => c.n === Number(n)) ? { n: Number(n) } : undefined;
+  const canvas = told?.canvases.indexOf(t) ?? -1;
+  if (canvas >= 0) return { canvas };
+  const line = /^([a-z0-9]+(?:\[[\w-]+\])?)?\s*"(.*)"$/is.exec(t);
+  const [tag, name] = line ? [line[1]?.toLowerCase(), line[2]] : [undefined, t];
+  const hits = told?.controls.filter((c) => c.label && c.label.toLowerCase() === name.toLowerCase() && (!tag || c.tag === tag || c.tag.startsWith(`${tag}[`))) ?? [];
+  return hits.length === 1 ? { n: hits[0].n } : undefined;
 }
 
 /**
@@ -279,6 +362,12 @@ export class AgentTools {
   private keys = new Map<string, string>();
   /** Where each key is kept for its MCP server to read: a file only this user can read, under Liner Code's folder (which the plugin sandbox may not read). */
   private keyFiles = new Map<string, string>();
+  /** Set on a server's engine: no window shows its pages yet, so an agent hears it at once, in words NOT_HERE reads, and its page is read as text. */
+  noBrowser?: string;
+  /** How long an answer that says the session isn't open there waits for a window that has it. For tests to shorten. */
+  lateMs = 8000;
+  /** What each session's agent was last told of its page (told). */
+  private lastTold = new Map<string, Told>();
   private waiting = new Map<string, { resolve: (v: unknown) => void; reject: (e: Error) => void; late?: NodeJS.Timeout }>();
   /** Where the engine listens, set once its server is up. */
   url = "";
@@ -301,6 +390,10 @@ export class AgentTools {
   host?: AddonHost;
   /** "Make it an app" cards, and the background sessions that make them. */
   offers?: Offers;
+  /** Bots (bots.ts): a bot's chat calls its own tools (bot-tools.ts) through them. */
+  bots?: Pick<Bots, "call"> & Partial<Pick<Bots, "groupsOn" | "holds">> & { apps?: { readonly offered: boolean } };
+  /** Vault (vault.ts): secret_ask, and known values out of what agents hand Liner Code to keep and out of what its tools answer. */
+  vault?: Pick<Vault, "ask" | "hider"> & Partial<Pick<Vault, "logins">>;
   /** The dev servers of the sessions' launch.json files. */
   launch?: Launcher;
   /** Panels whose card is up: the draft exactly as asked about, which the preview draws and Add it installs. */
@@ -322,7 +415,7 @@ export class AgentTools {
     `pair`: it's a pair's lead, offered `sidekick` too. `sidekick`: it's that pair's sidekick, with
     a key of its own, so a call it makes is told apart from the lead's (it may not hand work on).
   */
-  serverFor(threadId: string, o: { pair?: boolean; sidekick?: boolean; subagent?: boolean; swarm?: "coordinator" | "orchestrator" | "worker"; swarmWorker?: string } = {}): { command: string; args: string[]; env: Record<string, string>; key: string } | null {
+  serverFor(threadId: string, o: { pair?: boolean; sidekick?: boolean; subagent?: boolean; swarm?: "coordinator" | "orchestrator" | "worker"; swarmWorker?: string; bot?: boolean } = {}): { command: string; args: string[]; env: Record<string, string>; key: string } | null {
     if (!this.url) return null;
     const isSubSwarm = o.swarm === "worker" || o.swarm === "orchestrator";
     const who = isSubSwarm && o.swarmWorker ? `${threadId}${AS_SWARM}${o.swarmWorker}` : o.sidekick ? `${threadId}${AS_SIDEKICK}` : threadId;
@@ -350,7 +443,18 @@ export class AgentTools {
     const held = this.store.threads?.find((t) => t.id === threadId);
     const tag = held?.security;
     const level = !tag ? undefined : tag.kind !== "scan" ? "read" : tag.scan && !held?.sideOf ? "scan" : "scan-read";
-    return { command: process.execPath, args: [script("mcp")], env: { ...electron, LINER_SURFACE_URL: `${this.url}/surface`, LINER_SURFACE_KEY_FILE: keyFile, ...(o.pair && !o.sidekick && !isSubSwarm ? { [PAIR_ENV]: "1" } : {}), ...(o.subagent && !o.sidekick && !isSubSwarm ? { [SUBAGENT_ENV]: "1" } : {}), ...(o.swarm ? { [SWARM_ENV]: o.swarm } : {}), ...(level && !isSubSwarm ? { [SECURITY_ENV]: level } : {}) }, key };
+    // A bot's own chat is offered its tools and nothing else of Liner's, told by the thread too, so a caller that forgot to say
+    // so can't hand it the rest.
+    // A group chat it leads (Thread.room) is offered the group's tools instead, and a member's seat in a group (Thread.seat) only
+    // the seat's, told by the thread alone. While group chats are switched off, both are offered none.
+    // What its own settings leave out goes beside it by name (bot-kit-tools.ts lessFor), which only takes away.
+    const own = held?.bot === undefined || (held.room ?? held.seat) !== undefined ? undefined : this.store.bots?.find((b) => b.id === held.bot);
+    if (o.bot || held?.bot !== undefined) return { command: process.execPath, args: [script("mcp")], env: { ...electron, LINER_SURFACE_URL: `${this.url}/surface`, LINER_SURFACE_KEY_FILE: keyFile, [BOT_ENV]: (held?.seat ?? held?.room) !== undefined && !this.groupsOn ? "off" : held?.seat !== undefined ? "seat" : held?.room !== undefined ? "room" : own && (own.main || maySuggest(own)) ? "main" : "1", ...(own ? { [LESS_ENV]: lessFor(own, this.store.settings?.botDefaults, this.bots?.apps?.offered).join(",") } : {}) }, key };
+    return { command: process.execPath, args: [script("mcp")], env: { ...electron, LINER_SURFACE_URL: `${this.url}/surface`, LINER_SURFACE_KEY_FILE: keyFile, ...(o.pair && !o.sidekick && !isSubSwarm ? { [PAIR_ENV]: "1" } : {}), ...(o.subagent && !o.sidekick && !isSubSwarm ? { [SUBAGENT_ENV]: "1" } : {}), ...(o.swarm ? { [SWARM_ENV]: o.swarm } : {}), ...(level && !isSubSwarm ? { [SECURITY_ENV]: level } : {}), ...(held && (held.sideOf || heldRead(held)) ? { [READS_ENV]: "1" } : {}) }, key };
+  }
+
+  private get groupsOn() {
+    return this.bots?.groupsOn ?? GROUPS_ON;
   }
 
   threadOf(key: string) {
@@ -394,7 +498,7 @@ export class AgentTools {
         if (this.waiting.get(id) !== w) return;
         this.waiting.delete(id);
         w.reject(new Error(error));
-      }, 8000);
+      }, this.lateMs);
       return;
     }
     clearTimeout(w.late);
@@ -403,7 +507,24 @@ export class AgentTools {
     else w.reject(new Error(error || "The Browser couldn't do that."));
   }
 
-  private browser<T>(threadId: string, op: AgentBrowserOp, args: Record<string, unknown>, wait = 25000): Promise<T> {
+  /**
+    One request to the session's Browser. More than one window may have the session open: the one that answered last is asked again
+    (`by`), so what an agent is told of a page, does there and sees of it is one page's. Opening a page is asked of all of them.
+  */
+  private async browser<T>(threadId: string, op: AgentBrowserOp, args: Record<string, unknown>, wait = 25000): Promise<T> {
+    const by = op === "open" || op === "shot" ? undefined : this.lastTold.get(threadId)?.by;
+    try {
+      return await this.asked<T>(threadId, op, by ? { ...args, by } : args, wait);
+    } catch (e) {
+      // That window was closed, or left the session: whichever has it now.
+      if (!by || !NOT_HERE.test(String(e)) || op === "fill") throw e;
+      delete this.lastTold.get(threadId)!.by;
+      return this.asked<T>(threadId, op, args, wait);
+    }
+  }
+
+  private asked<T>(threadId: string, op: AgentBrowserOp, args: Record<string, unknown>, wait: number): Promise<T> {
+    if (this.noBrowser) return Promise.reject(new Error(this.noBrowser));
     const id = uid("ab");
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -418,18 +539,73 @@ export class AgentTools {
     });
   }
 
+  /**
+    A page as the agent is told of it. Known values go out before anything is cut to size, so none is left in part at a cut; and a page
+    that still holds a filled password is told as `kept`.
+  */
+  private told(threadId: string, r: PageRead): string {
+    const c = this.vault?.hider.deep(r, true) ?? r;
+    const controls = (c.controls ?? []).map((x) => ({ ...x, label: this.short(x.label ?? "", 80), ...(x.value ? { value: this.short(x.value, 80) } : {}) }));
+    const had = this.lastTold.get(threadId);
+    this.lastTold.set(threadId, { doc: r.doc, by: r.by, filled: Boolean(r.filled || (had?.filled && had.doc !== undefined && had.doc === r.doc)), controls: controls.map(({ n, tag, label }) => ({ n, tag, label })), canvases: r.holds ? [] : (c.canvases ?? []).map((x) => x.selector) });
+    if (r.holds) return kept({ ...c, controls });
+    return described({ ...c, text: this.short(c.text ?? "", 12000), controls, ...(c.errors ? { errors: c.errors.map((e) => this.short(e, 2000)) } : {}) });
+  }
+
+  /** Text as an agent may have it (vault-hide.ts `whole`), for what is cut or searched after. */
+  private hidden = (s: string): string => this.vault?.hider.text(s, true) ?? s;
+  /** The same, cut to size (vault-hide.ts `short`). */
+  private short = (s: string, most: number): string => this.vault?.hider.short(s, most) ?? s.slice(0, most);
+
+  /**
+    What to act on, for the page. On a page a login was filled into, only what Liner Code listed itself is a target, found here in what
+    the agent was told and never in the page: whether a selector or a word matches would tell the password a letter at a time. The same
+    goes for any page that has a value Vault hides somewhere in it (its text, a field, a tag), which is looked at first while there is
+    any. The page keeps the rule too (proxy.ts `on`).
+  */
+  private async aimed<A extends { target?: string }>(threadId: string, args: A): Promise<Record<string, unknown>> {
+    const { target, ...rest } = args;
+    if (target === undefined) return rest;
+    const told = this.lastTold.get(threadId);
+    let only = Boolean(told?.filled);
+    if (!only && this.vault?.hider.on && !/^\d+$/.test(target.trim())) {
+      const s = await this.browser<Look>(threadId, "shown", { tags: true });
+      only = Boolean(s.filled || s.holds || s.cut || this.vault.hider.holds(String(s.text ?? "")));
+    }
+    if (!only) return { ...rest, target };
+    const at = listedAs(told, target);
+    if (!at || !told?.doc) throw new Error(NAME_IT);
+    return { ...rest, ...at, doc: told.doc };
+  }
+
+  /**
+    A picture of the page. Once a login was ever filled, the window that takes it looks through all the page shows right before and right
+    after, in the one request, and names the page each time: a picture is given only when both looks were of the same page, and neither
+    found a field that holds a password, one shown as text, more than could be looked through, or, on a site a login was filled on, a
+    part that can't be looked into (another site's frame).
+  */
+  private async picture(threadId: string): Promise<string | undefined> {
+    const logins = this.vault?.logins;
+    const look = Boolean(logins?.used);
+    const r = await this.browser<string | { png: string; port?: number; looks?: [Look, Look][] }>(threadId, "screenshot", look ? { look } : {});
+    const { png, looks, port } = typeof r === "string" ? { png: r, looks: undefined, port: undefined } : r;
+    if (!look) return png;
+    const clean = (s: Look) => !s.holds && !s.cut && !(s.blind && (s.filled || logins!.filledOn(port))) && !logins!.shows(String(s.text ?? ""));
+    return looks?.length && looks.every(([a, b]) => a.doc !== undefined && a.doc === b.doc && clean(a) && clean(b)) ? png : undefined;
+  }
+
   /** Without the window: the page fetched straight from the dev server, or read from the session's folder, as text. */
   private async fetched(threadId: string, url: string): Promise<string> {
     const m = /^(?:https?:\/\/)?(?:localhost|127\.0\.0\.1|\[::1\])?:?(\d{2,5})(\/.*)?$/i.exec(url.trim());
     const root = this.cwdOf(threadId);
     if (!m && isPage(url) && root) {
       const path = pagePath(root, url).replace(/[?#].*$/, "");
-      return `${path.slice(1)} · ${pageText(readFile(root, path.slice(1)).text)}\n\n(Read from the file; the session isn't open in Liner Code, so its scripts didn't run, and clicking and typing need it open.)`;
+      return `${path.slice(1)} · ${pageText(readFile(root, path.slice(1)).text, this.hidden)}\n\n(Read from the file; the session isn't open in Liner Code, so its scripts didn't run, and clicking and typing need it open.)`;
     }
     if (!m) throw new Error("Only pages on this Mac: localhost:<port>/<path>, or an HTML file in this session's folder.");
     // localhost, as servesPage() reads it: Node tries ::1 and 127.0.0.1, and Vite on a Mac listens on ::1 alone.
     const r = await fetch(`http://localhost:${m[1]}${m[2] || "/"}`, { signal: AbortSignal.timeout(10000) });
-    return `localhost:${m[1]}${m[2] || "/"} answered ${r.status} · ${pageText(await r.text())}\n\n(Read from the server; the session isn't open in Liner Code, so clicking and typing need it open.)`;
+    return `localhost:${m[1]}${m[2] || "/"} answered ${r.status} · ${pageText(await r.text(), this.hidden)}\n\n(Read from the server; the session isn't open in Liner Code, so clicking and typing need it open.)`;
   }
 
 
@@ -439,6 +615,9 @@ export class AgentTools {
     const parsed = parseSwarmTarget(threadId);
     const sidekick = !parsed.worker && threadId.endsWith(AS_SIDEKICK);
     const own = parsed.worker ? parsed.threadId : sidekick ? threadId.slice(0, -AS_SIDEKICK.length) : threadId;
+    // What an agent gives Liner Code to keep or pass on (a memory, a brief, a page) goes without a known value in it. What it does in
+    // the Browser, on a device or with files and drawings is taken as it is: there the words are the work.
+    if (this.vault && !/^(?:browser|device|design|addon|server)_/.test(tool)) args = this.vault.hider.deep(args, true);
     let sees = true;
     try {
       sees = this.host?.seesPictures?.(own, sidekick) ?? true;
@@ -447,9 +626,32 @@ export class AgentTools {
     }
     // A security scan (its side chats and forks too) only reads: Liner's tools that run or reach things aren't for it.
     if (this.store.threads?.find((t) => t.id === own)?.security?.kind === "scan" && !tool.startsWith("security_") && tool !== "sidekick") return { content: [{ type: "text", text: `${tool} isn't used in a security scan: it only reads, with your own reading tools and Liner's security tools.` }], isError: true };
-    const r = await this.answer(threadId, tool, args, gone, sees);
+    // A bot's own chat only talks: its own tools and none of Liner's others. Its tools are for its chat alone: a session it
+    // started (or any other) can't start work, change a job or keep a memory through them.
+    // A group chat (Thread.room) is offered the group's tools and nothing else, bot_ask its one tool shared with a bot's own chat.
+    const held = this.store.threads?.find((t) => t.id === own);
+    const chat = held?.bot !== undefined;
+    const seat = chat && held?.seat !== undefined;
+    const room = chat && !seat && held?.room !== undefined;
+    const botTool = OWN_CHAT_TOOL_NAMES.includes(tool) || GROUP_TOOL_NAMES.includes(tool);
+    if ((seat || room) && !this.groupsOn) return fail(GROUPS_OFF);
+    if (seat && !SEAT_TOOL_NAMES.includes(tool)) return fail(`${tool} isn't used here: in a group you only talk, and can ask another bot (group_ask) or see where the work stands (group_status).`);
+    if (room && !GROUP_TOOL_NAMES.includes(tool)) return fail(`${tool} isn't used in a group chat: it only talks, and work starts from a plan the person starts (group_plan).`);
+    if (chat && !room && !seat && !OWN_CHAT_TOOL_NAMES.includes(tool)) return fail(`${tool} isn't used in a bot's chat: it only talks, and starts work in a project with bot_work.`);
+    if (botTool && (!chat || sidekick || parsed.worker)) return fail(`${tool} is only for a bot, in its own chat.`);
+    if (botTool) {
+      if (!this.bots) return fail("Bots aren't available here.");
+      return this.clean(await this.bots.call(own, tool, args, gone));
+    }
+    // Two bots at work in the Browser would change each other's pages: the second waits its turn (bot-holds.ts).
+    const held2 = tool.startsWith("browser_") ? await this.bots?.holds?.browser(own, gone) : undefined;
+    if (held2) return text(held2);
+    const r = this.clean(await this.answer(threadId, tool, args, gone, sees).finally(() => tool.startsWith("browser_") && this.bots?.holds?.done(own)));
     return sees ? r : wordsOnly(r);
   }
+
+  /** What a tool of Liner Code's answers, without a known value: a server's log or a page in the Browser may show one. */
+  private clean = (r: McpResult): McpResult => this.vault?.hider.deep(r, true) ?? r;
 
   private async answer(threadId: string, tool: string, args: Record<string, unknown>, gone: AbortSignal | undefined, sees: boolean): Promise<McpResult> {
     const parsed = parseSwarmTarget(threadId);
@@ -458,6 +660,8 @@ export class AgentTools {
     if (swarmWorker) threadId = parsed.threadId;
     else if (sidekick) threadId = threadId.slice(0, -AS_SIDEKICK.length);
     try {
+      // The rest that write refuse in words of their own, below.
+      if (/^(?:browser|server|device|secret)_/.test(tool) && writes(tool) && this.host?.readOnly(threadId)) return fail(`This session only reads (Read only, or a side chat), so ${tool} is refused: looking (browser_read, browser_screenshot, server_logs) still works. Say what you'd do; the person can raise the level.`);
       switch (tool) {
         case "swarm_manage":
         case "swarm_post":
@@ -485,28 +689,29 @@ export class AgentTools {
           const url = urlOf(args);
           if (!url) return fail("Say which page, as url: localhost:5173/settings, a port, or an HTML file in this folder (index.html).");
           try {
-            return text(described(await this.browser<PageRead>(threadId, "open", { url })));
+            return text(this.told(threadId, await this.browser<PageRead>(threadId, "open", { url })));
           } catch (e) {
             if (/window didn't answer/.test(String(e)) || NOT_HERE.test(String(e))) return text(await this.fetched(threadId, url));
             throw e;
           }
         }
         case "browser_read":
-          return text(described(await this.browser<PageRead>(threadId, "read", {})));
+          return text(this.told(threadId, await this.browser<PageRead>(threadId, "read", {})));
         case "browser_click":
-          return text(described(await this.browser<PageRead>(threadId, "click", clickOf(args))));
+          return text(this.told(threadId, await this.browser<PageRead>(threadId, "click", await this.aimed(threadId, clickOf(args)))));
         case "browser_press": {
           const key = String(args.key ?? "").trim();
           if (!key) return fail("Say which key, as key: Space, Enter, ArrowUp, a letter…");
           const t = args.target ?? args.selector;
-          return text(described(await this.browser<PageRead>(threadId, "press", { key, ...(t ? { target: String(t) } : {}), ...repeats(args) })));
+          return text(this.told(threadId, await this.browser<PageRead>(threadId, "press", await this.aimed(threadId, { key, ...(t ? { target: String(t) } : {}), ...repeats(args) }))));
         }
         case "browser_type":
-          return text(described(await this.browser<PageRead>(threadId, "type", { target: targetOf(args), text: String(args.text ?? args.value ?? ""), submit: Boolean(args.submit) })));
+          return text(this.told(threadId, await this.browser<PageRead>(threadId, "type", await this.aimed(threadId, { target: targetOf(args), text: String(args.text ?? args.value ?? ""), submit: Boolean(args.submit) }))));
         case "browser_screenshot": {
           // In words for a model that takes no pictures: the page's text, its controls and console errors.
-          if (!sees) return text(`${described(await this.browser<PageRead>(threadId, "read", {}))}\n\n${NO_PICTURE}`);
-          const png = await this.browser<string>(threadId, "screenshot", {});
+          if (!sees) return text(`${this.told(threadId, await this.browser<PageRead>(threadId, "read", {}))}\n\n${NO_PICTURE}`);
+          const png = await this.picture(threadId);
+          if (png === undefined) return fail(NO_PICTURE_NOW);
           return { content: [{ type: "image", data: png, mimeType: "image/png" }] };
         }
         case "server_start":
@@ -526,7 +731,9 @@ export class AgentTools {
           launch.entry(threadId, name);
           const log = launch.logs(threadId, name);
           const search = String(args.search ?? "").trim().toLowerCase();
-          const picked = log.lines.filter((l) => (!search || l.toLowerCase().includes(search)) && (!args.errors || ERRORISH.test(l)));
+          // Known values out first, then the search, the count and the cut: whether a search finds a line would tell a value a letter at a time.
+          const all = log.lines.length ? this.hidden(log.lines.join("\n")).split("\n").map((l) => this.short(l, LINE_SHOWN)) : [];
+          const picked = all.filter((l) => (!search || unmarked(l).toLowerCase().includes(search)) && (!args.errors || ERRORISH.test(unmarked(l))));
           const lines = picked.slice(-Math.max(1, Math.min(200, Math.round(Number(args.lines) || 50))));
           const head = log.running ? `${name} is running.` : log.ended ? `${name} isn't running: ${log.ended}.` : `${name} hasn't run since Liner Code started.`;
           return text(`${head}\n\n${lines.length ? lines.join("\n") : log.lines.length ? "(No lines match.)" : "(No output.)"}`);
@@ -553,6 +760,38 @@ export class AgentTools {
           const r = remember(this.store.home, t.projectId, String(args.fact ?? ""));
           return text(r.added ? `Saved. This project's memory holds ${r.facts.length} ${r.facts.length === 1 ? "fact" : "facts"}; new sessions start with them.` : "That's already in this project's memory.");
         }
+        case "secret_ask": {
+          if (swarmWorker) return fail("Ask your lead for it: a worker of a team gets no secrets of its own.");
+          if (!this.vault) return fail("Vault isn't available here. Tell the person which variable you need, so they can set it themselves.");
+          const r = await this.vault.ask(threadId, args);
+          return r.isError ? fail(r.text) : text(r.text);
+        }
+        case "browser_login": {
+          if (swarmWorker) return fail("Ask your lead for it: a worker of a team signs in nowhere.");
+          if (!this.vault?.logins) return fail("Vault isn't available here. The person can sign in themselves, in the Browser.");
+          const ownPort = Number(URL.parse(this.url)?.port) || undefined;
+          const r = await this.vault.logins.ask(threadId, args, {
+            form: async () => {
+              const seen = await this.browser<FormSeen & { by?: string }>(threadId, "form", {});
+              // The window that told of the form is the one that fills it, when the agent has been told of no page yet.
+              if (!this.lastTold.has(threadId)) this.lastTold.set(threadId, { doc: seen.doc, by: seen.by, filled: false, controls: [], canvases: [] });
+              return seen;
+            },
+            fill: (p) => {
+              // From here the page takes only listed targets, whatever it answers; a page nothing was told of yet has no list.
+              const had = this.lastTold.get(threadId);
+              this.lastTold.set(threadId, had && had.doc === p.doc ? { ...had, filled: true } : { doc: p.doc, by: had?.by, filled: true, controls: [], canvases: [] });
+              return this.browser<{ user: boolean; password: boolean }>(threadId, "fill", p);
+            },
+            readOnly: () => this.host?.readOnly(threadId) ?? false,
+            ...(ownPort ? { ownPort } : {}),
+            ...(gone ? { gone } : {}),
+          });
+          if (r.isError) return fail(r.text);
+          // With the page as it stands, so the form's button has a number and a name to press it by.
+          const now = await this.browser<PageRead>(threadId, "read", {}).then((p) => `\n\n${this.told(threadId, p)}`, () => "");
+          return text(`${r.text}${now}`);
+        }
         case "sessions_search": {
           const t = this.store.thread(threadId);
           const hits = searchSessions(this.store, t.projectId, String(args.query ?? ""), { skip: threadId });
@@ -570,6 +809,8 @@ export class AgentTools {
         }
         case "design_show": {
           if (!this.designs) return fail("Designs aren't available in this session.");
+          // It writes the page to the project's .liner/designs, as design_frame does.
+          if (this.host?.readOnly(threadId)) return fail("This session only reads (Read only, or a side chat), so it can't draw a design. Say what you'd draw instead.");
           const opt = (v: unknown) => (v === undefined || v === null || String(v).trim() === "" ? undefined : String(v));
           const size = opt(args.size) === undefined ? undefined : sizeOf(String(args.size).trim().toLowerCase());
           if (opt(args.size) !== undefined && !size) return fail("size is desktop, tablet or phone.");
@@ -695,7 +936,7 @@ export class AgentTools {
     const moved = port !== up.port ? ` (its port ${up.port} was taken, so it moved)` : "";
     const said = `${name} is ${up.status === "starting" ? "starting, and not answering yet," : "running"} on localhost:${port}${moved}, from .claude/launch.json. Liner Code stops it when no session in this folder needs it; don't start it from your shell as well.`;
     try {
-      return text(`${said}\n\nIn the Browser now:\n${described(await this.browser<PageRead>(threadId, "open", { url: `localhost:${port}` }))}`);
+      return text(`${said}\n\nIn the Browser now:\n${this.told(threadId, await this.browser<PageRead>(threadId, "open", { url: `localhost:${port}` }))}`);
     } catch (err) {
       if (/window didn't answer/.test(String(err)) || NOT_HERE.test(String(err))) return text(`${said}\n\n${await this.fetched(threadId, `localhost:${port}`).catch((x) => `(It didn't answer a request: ${x instanceof Error ? x.message : String(x)})`)}`);
       return text(`${said}\n\n(The Browser couldn't open it: ${err instanceof Error ? err.message : String(err)})`);
@@ -710,7 +951,7 @@ export class AgentTools {
   /** Why this session's agent can't add an add-on now, if it can't. */
   private refusal(threadId: string) {
     if (!this.addons || !this.host) return "Add-ons aren't available in this session.";
-    if (this.store.settings.addonOffers === "never") return "The person turned this off: in Settings › Add-ons, agents may never offer add-ons. Nothing was added. They can still add one by hand there.";
+    if (this.store.settings.addonOffers === "never") return "The person turned this off: in Settings › MCP and add-ons, agents may never offer add-ons. Nothing was added. They can still add one by hand there.";
     if (this.host.readOnly(threadId)) return "This session only reads (Read only, or a side chat), so it can't add or remove an add-on. Say what you'd add; the person can ask for it in a session that makes changes.";
     return null;
   }
@@ -798,7 +1039,7 @@ export class AgentTools {
     if (it.kind === "approval" && it.addon) this.store.putItem(threadId, { ...it, addon: { ...it.addon, scope, version } });
     const where = scope === "project" ? `${project.name} only` : "every project";
     const missing = (manifest.secrets ?? []).filter((k) => !host.keys.has(addonKey(manifest.id, k.name))).map((k) => k.name);
-    const keyNote = missing.length ? ` The person left ${missing.join(", ")} empty, so calls that need ${missing.length === 1 ? "it" : "them"} may fail until they add ${missing.length === 1 ? "it" : "them"} in Settings › Add-ons.` : manifest.secrets?.length ? " The person typed its keys on the card; you never see them." : "";
+    const keyNote = missing.length ? ` The person left ${missing.join(", ")} empty, so calls that need ${missing.length === 1 ? "it" : "them"} may fail until they add ${missing.length === 1 ? "it" : "them"} in Settings › MCP and add-ons.` : manifest.secrets?.length ? " The person typed its keys on the card; you never see them." : "";
     const now = (await host.relink()).get(threadId) === "now";
     const mine = host.toolOf(threadId);
     if (now) return text(`applied: ${manifest.name} (v${version}) is added for ${where}, and its tools are in this session now${mine.family === "claude" ? ` as mcp__${manifest.id}__<tool>` : ""}. Every other agent tool gets it too.${keyNote}`);
@@ -821,7 +1062,7 @@ export class AgentTools {
     // Set to another project, it doesn't show here: that asks, as a new one would.
     const here = !have?.project || have.project === project.id;
     if (live && here && next.version === have.version) return text(`applied: ${m.name} is already in as v${have.version}, exactly as this draft is. Nothing to ask.`);
-    if (m.access.network && this.store.settings.addonNetwork === "never") return fail(`The person set panels never to reach the internet (Settings › Add-ons), so ${m.name} can't have access.network. Make it work without: whatever it needs from elsewhere goes in its own files. Nothing was added.`);
+    if (m.access.network && this.store.settings.addonNetwork === "never") return fail(`The person set panels never to reach the internet (Settings › MCP and add-ons), so ${m.name} can't have access.network. Make it work without: whatever it needs from elsewhere goes in its own files. Nothing was added.`);
     const modelHost = modelHostRefusal(m.access.network);
     if (modelHost) return fail(`${modelHost} Nothing was added.`);
     const ask = addons.panelAsk(m, path, project, files);
@@ -1034,7 +1275,7 @@ const img=new Image();img.alt="";img.style.display="none";img.src=at+"/settle";d
     const { answer } = this.host!.askLiner(threadId, {
       tool: ADDON_TOOL,
       title: `Remove ${have.name}`,
-      description: have.panel ? `Takes ${have.name} out of Liner Code. Its files, versions and storage are kept, so it can be restored in Settings › Add-ons.` : `Takes ${have.name} away from every agent tool. It stays in the add-ons, so it can be restored in Settings › Add-ons.`,
+      description: have.panel ? `Takes ${have.name} out of Liner Code. Its files, versions and storage are kept, so it can be restored in Settings › MCP and add-ons.` : `Takes ${have.name} away from every agent tool. It stays in the add-ons, so it can be restored in Settings › MCP and add-ons.`,
       risk: "low",
       fields: [
         { label: have.panel ? "Touches" : "Server", value: have.reaches },
@@ -1045,7 +1286,7 @@ const img=new Image();img.alt="";img.style.display="none";img.src=at+"/settle";d
     if (!r.allow) return text(`denied: the person said no to removing ${have.name}${r.reason ? `, and said: “${r.reason}”` : ""}. It stays.`);
     this.addons!.update(id, { removed: true });
     const now = (await this.host!.relink()).get(threadId) === "now";
-    return text(`removed: ${have.name} is gone from every agent tool${now ? ", this session included" : "; this session lets go of it from its next turn"}. The person can restore it in Settings › Add-ons.`);
+    return text(`removed: ${have.name} is gone from every agent tool${now ? ", this session included" : "; this session lets go of it from its next turn"}. The person can restore it in Settings › MCP and add-ons.`);
   }
 
   /** A page drawn out of sight by the app at this size: its picture, console errors and full height (Liner Design's frames). */

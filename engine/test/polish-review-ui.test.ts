@@ -1,6 +1,6 @@
 /*
   The UI logic a fresh review of the polish pass found wanting (2026-12-04): Behind Home's preview and its pictures, the
-  sidebar's held order, The Wall's ask words and pick ring, one count for Needs you, the commit row, the Reviewer's switch,
+  sidebar's held order, one count for Needs you, the commit row, the Reviewer's switch,
   the design canvas's measuring, ⌘K, and the words and sizes the lead ruled on. Read from the source as written, and by
   what the pure parts do. Run with `node --test engine/test/polish-review-ui.test.ts`.
 */
@@ -85,37 +85,21 @@ test("Behind Home says that a drawn picture is kept even without Done", () => {
   assert.doesNotMatch(panel, /Then it's a picture like any other\./);
 });
 
-/* ---------- The sidebar, The Wall, the counts ---------- */
+/* ---------- The sidebar and the counts ---------- */
 
-test("The sidebar's held order settles when another face's body takes the list's place, as its pointerleave never comes", () => {
+test("A list's held order never outlives it: opening another place takes the list out of the page, its hold and timers with it", () => {
+  // Before the rail (2026-12-22) the list stayed mounted under another face's body, and had to be told its pointer had gone.
   const side = code("Sidebar.tsx");
-  assert.match(side, /useEffect\(\(\) => \{\s*over\.current = false;\s*settle\(\);\s*\}, \[Boolean\(faceBody\)\]\);/);
-});
-
-test("The Wall's approval says Run it, Allow and Not this by the chat's and the sidebar cards' own rule, not by a list of tool names", () => {
-  const wall = code("Wall.tsx");
-  assert.match(wall, /import \{ isCommandAsk, NO_WORD, yesWord \} from "\.\/ask-words";/);
-  assert.match(wall, /const shell = ask \? isCommandAsk\(ask\) : false;/);
-  assert.doesNotMatch(wall, /ask\.tool === "Bash"/, "The Wall still decides from tool names");
-  assert.match(wall, /\{yesWord\(shell\)\}/);
-  assert.match(wall, /\{NO_WORD\}/);
-  assert.doesNotMatch(wall, /\{shell \? "Run it" : "Allow"\}/);
-});
-
-test("The Wall shows its pick ring for keys the Wall itself takes, not for typing in a field or pressing a shortcut", () => {
-  const wall = code("Wall.tsx");
-  const onKey = between(wall, "const onKey = (e: KeyboardEvent) => {", 'if (e.key === "Escape") return void');
-  const ring = onKey.indexOf("setKeys(true)");
-  assert.ok(ring >= 0, "the pick ring is never shown");
-  assert.ok(ring > onKey.indexOf('t?.closest("input, textarea, select'), "typing in a field shows the pick ring");
-  assert.ok(ring > onKey.indexOf("if (e.metaKey || e.ctrlKey || e.altKey) return;"), "a shortcut shows the pick ring");
+  assert.match(side, /place === "code" \? \(\s*<SessionList /);
+  assert.match(side, /useEffect\(\(\) => \(\) => window\.clearTimeout\(holdTimer\.current\), \[\]\);/);
 });
 
 test("The Dock badge and the menu bar item count what the sidebar's pill counts: a finished session you haven't read is news, not a need", () => {
   const app = code("App.tsx");
-  assert.match(app, /const needs = threads\.filter\(\(t\) => statusKind\(t\) === "needs"\)\.length;/);
-  assert.match(app, /needs: live\.filter\(\(t\) => statusKind\(t\) === "needs"\)\.map\(/);
-  assert.doesNotMatch(between(app, "const needs = threads", "useEffect(() => bridge.status("), /needsYou\(/, "the Dock or the tray still counts news as a need");
+  assert.match(app, /useEffect\(\(\) => bridge\.badge\(badgeOn \? railNeeds : 0\), \[railNeeds, badgeOn\]\);/);
+  // What the tray lists is rail-rules.ts trayOf's, which rail.test.ts runs.
+  assert.match(app, /\.\.\.trayOf\(\{ threads, sides, chats, asking: askingBots, there \}\)/);
+  assert.match(src("rail-rules.ts"), /live\.filter\(\(t\) => statusKind\(t\) === "needs"\), \.\.\.s\.asking\]\.map\(/, "the tray still counts news as a need");
   // What the two tests say of one finished session not yet read: the Dock now follows the pill's.
   const news = thread({ status: "done", unread: true });
   assert.equal(needsYou(news), true);
@@ -123,19 +107,6 @@ test("The Dock badge and the menu bar item count what the sidebar's pill counts:
   assert.equal(statusKind(thread({ status: "waiting", unread: true })), "needs");
   // The sidebar's note no longer says The Wall counts Liner Security's sessions.
   assert.doesNotMatch(src("Sidebar.tsx"), /Liner Security's too: The Wall, the Dock and the tray count them\./);
-});
-
-/* ---------- The details card, the Reviewer ---------- */
-
-test("The details card shows Commit and Push only when they can act", () => {
-  const env = code("Env.tsx");
-  assert.match(env, /const commitShows = \(files: number, then: Then, ahead: number\) => files > 0 \|\| then === "pr" \|\| \(then === "push" && ahead > 0\);/);
-  const card = fn(env, "export function DetailsCard(");
-  assert.match(card, /const step = files === 0 && project\.git && commitShows\(files, then, ahead\);/, "the card offers a Push with nothing to push, or a Commit with nothing to commit");
-  assert.doesNotMatch(card, /then === "commit"\}/, "the card still draws a Commit it can't press");
-  // What the card knows of the branch, asked again as it can change.
-  assert.match(card, /rpc\("git\.status", \{ projectId: project\.id, threadId: thread\.id \}\)\.then\(\(g\) => live && setAhead\(g\.ahead\)/);
-  assert.match(card, /\}, \[thread\.id, thread\.turns, running, files === 0, pushed\]\);/);
 });
 
 /* ---------- Liner Design ---------- */
@@ -167,12 +138,13 @@ test("A design tab's unused mark is gone, with the imports only it used", () => 
 /* ---------- ⌘K, and the ask and the message box ---------- */
 
 test("⌘K lists Recent sessions only while nothing is typed: a session that matches a search is under Sessions", () => {
-  const app = code("App.tsx");
-  assert.match(app, /const recent = asked \? \[\] : threads\.filter\(/);
-  assert.match(src("App.tsx"), /With nothing typed, the five sessions last at work come first under Recent sessions/);
+  // The sessions are the search's own since 2026-12-23 (Search.tsx).
+  const search = code("Search.tsx");
+  assert.match(search, /if \(typed\) return \[\.\.\.own\.map\(\(t\) => row\(t, "Sessions"\)\)/);
+  assert.match(search, /recent\.map\(\(t\) => row\(t, "Recent sessions"\)\)/);
 });
 
-test("⌘K's Delete this session opens the small dialog every Delete asks in, and the panel still hears its pages come and go", () => {
+test("⌘K's Delete this session opens the small dialog every Delete asks in", () => {
   // Board 5 topic 6: the ask is DeleteSession.tsx (system.tsx ConfirmDialog), not a page of ⌘K, so nothing marks the panel.
   const app = code("App.tsx");
   assert.match(app, /const DELETE_ASK = "Delete this session";/);
@@ -181,8 +153,8 @@ test("⌘K's Delete this session opens the small dialog every Delete asks in, an
   // Its close hands the focus back too (polish-b-review-ui.test.ts).
   assert.match(app, /\{deleting && <DeleteSession thread=\{deleting\} onClose=\{deleteAsked\} onGone=\{\(\) => leave\(deleting\.id\)\} \/>\}/);
   assert.doesNotMatch(app, /data-delete-ask/);
-  assert.match(app, /const panel = document\.querySelector<HTMLElement>\("\.l-cmd \.l-cmd__panel"\);/);
-  assert.match(app, /mo\.observe\(field, \{ childList: true \}\);/);
+  // The search holds what is typed itself, so nothing watches its page from outside.
+  assert.doesNotMatch(app, /new MutationObserver\([\s\S]{0,80}l-cmd__/);
 });
 
 test("The ask and the message box don't import each other: the access levels' icons are a leaf of their own", () => {
@@ -198,16 +170,16 @@ test("The ask and the message box don't import each other: the access levels' ic
 /* ---------- The lead's rulings ---------- */
 
 test("Agents at work are counted in one wording everywhere: N agents working, and 1 agent working", () => {
-  assert.match(code("Composer.tsx"), /\{plural\(working, "agent"\)\} working\n/);
+  // The line under the message box counted them too until 2026-12-26: the list on the session has the team.
   assert.doesNotMatch(code("Composer.tsx"), /"works" : "work"/);
   assert.match(code("SideList.tsx"), /return \{ text: `\$\{plural\(agents, "agent"\)\} working` \};/);
-  assert.match(code("Wall.tsx"), /`\$\{plural\(t\.agentsAtWork \?\? 0, "agent"\)\} working in the background`/);
-  assert.match(code("Crew.tsx"), /\(working \? `\$\{plural\(working, "agent"\)\} working` : "Nobody works now"\)/);
-  for (const file of ["Composer.tsx", "SideList.tsx", "Wall.tsx", "Crew.tsx", "Sidebar.tsx", "Timeline.tsx", "Env.tsx"]) assert.doesNotMatch(code(file), /"agent"\)\}( still)? at work/, `${file} says "at work"`);
+  for (const file of ["Composer.tsx", "SideList.tsx", "Crew.tsx", "Sidebar.tsx", "Timeline.tsx", "Env.tsx"]) assert.doesNotMatch(code(file), /"agent"\)\}( still)? at work/, `${file} says "at work"`);
 });
 
-test("Home's and Liner Design's choices in the + menu hand it 14px icons, the size its rows draw", () => {
-  assert.match(code("Home.tsx"), /label: "Mode",\s*icon: <I\.code size=\{14\} \/>,/);
+test("Liner Design's choices in the + menu hand it 14px icons, the size its rows draw, and Home's mode is picked over the box, not in the + as well", () => {
+  // One home for each choice: Home's mode went from the + menu to its first picker (board SHome, 2026-12-22).
+  assert.doesNotMatch(code("Home.tsx"), /label: "Mode"|choices=\{/);
+  assert.match(code("Home.tsx"), /<ModeRows value=\{/);
   const dock = between(code("design/Dock.tsx"), "const choices: PlusChoice[] = [", "];");
   const home = between(code("design/DesignHome.tsx"), "const choices: PlusChoice[] = [", "];");
   for (const [name, list] of [["design/Dock.tsx", dock], ["design/DesignHome.tsx", home]] as const) {

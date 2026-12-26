@@ -1,0 +1,48 @@
+/* A running time as a stopwatch's wheels (Clock.tsx). A digit's window is one digit wide and one line high, so the words beside it never move;
+   its edges fade, as a wheel turns away from you there. The roll is a quarter of a second at each second and the wheel then stands: transform
+   alone, so between two seconds nothing is drawn. */
+.lc-clk {
+  position: relative;
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+}
+.lc-clk-w {
+  user-select: none;
+}
+.lc-clk-d {
+  display: inline-block;
+  width: 1ch;
+  height: 1lh;
+  overflow: hidden;
+  vertical-align: top;
+  mask: linear-gradient(transparent, #000 24%, #000 76%, transparent);
+}
+/* The strip: the last digit over this one, 2px in from the window's edges, resting on this one. */
+.lc-clk-d > i {
+  display: block;
+  margin-top: 2px;
+  font-style: normal;
+}
+.lc-clk-d > i > u {
+  display: block;
+  height: calc(1lh - 4px);
+  line-height: calc(1lh - 4px);
+  text-align: center;
+  text-decoration: none;
+}
+.lc-clk-d > i[data-turn] {
+  transform: translateY(-50%);
+  animation: lc-clk-turn 240ms cubic-bezier(0.77, 0, 0.175, 1);
+}
+@keyframes lc-clk-turn {
+  from {
+    transform: none;
+  }
+}
+/* With less motion asked for the digit changes in its place. */
+@media (prefers-reduced-motion: reduce) {
+  .lc-clk-d > i[data-turn] {
+    animation: none;
+  }
+}

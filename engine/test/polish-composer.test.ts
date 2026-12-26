@@ -40,7 +40,7 @@ test("The message box sits flat on the sheet: the card's fill and its 0.5px ring
   // One card (2026-12-14): the tray is the card; the field and its controls (.lc-card) are its last part, 16 in.
   assert.equal(value(blocks(css, ".lc-tray")[0], "background"), "var(--lc-card)", "the box isn't the card's fill");
   assert.equal(value(blocks(css, ".lc-tray")[0], "box-shadow"), "var(--lc-tray-ring, var(--lc-card-ring))", "the box has a shadow, not just its ring");
-  assert.equal(value(blocks(css, ".lc-card")[0], "padding"), "12px 8px 8px 16px", "the box's words don't start 16 in");
+  assert.equal(value(blocks(css, ".lc-card")[0], "padding"), "12px 10px 10px 16px", "the box's words don't start 16 in");
   for (const sel of [".lc-tray", ".lc-card"]) assert.equal(value(blocks(css, sel)[0], "backdrop-filter"), undefined, "the box blurs what is under it by default");
   // Glass is the person's own choice (Settings › Appearance): only its Tinted and Clear looks see through.
   for (const [sel, body] of [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => [m[1].trim(), m[2]] as const)) {
@@ -74,7 +74,7 @@ test("Send is 28 square at the row corner with no bevel or glow: quiet and aria-
 test("Steer is offered only while the running tool can take a message mid-turn, and in Steer the box says what Steer does", () => {
   const composer = code("Composer.tsx");
   assert.match(composer, /const canSteer = turning && Boolean\(thread\?\.steers\);/, "the box offers Steer whatever the tool");
-  assert.match(composer, /const steerNote = !editing && canSteer && \(/, "the Queue and Steer switch shows for a tool that can't steer");
+  assert.match(composer, /const steerNote = !bot && !editing && !handed\.length && canSteer && \(/, "the Queue and Steer switch shows for a tool that can't steer");
   assert.match(composer, /onSend=\{\(\) => void send\(enterMode\)\}/, "Send steers into a tool that can't take it");
   assert.match(composer, /"Write to steer: read at the turn's next step"/, "in Steer the box doesn't say what Steer does");
   // The switch is a 28 track holding 24 buttons, as the app's segmented controls are.
@@ -185,7 +185,7 @@ test("A queued steer the tool couldn't take says so on its row, an edited row is
   const composer = code("Composer.tsx");
   assert.match(composer, /\{q\.unsteered && \(\s*<span className="lc-queued-why"[^>]*>\s*\{toolName\} can't take a message mid-turn: queued\s*<\/span>/, "the row doesn't say why the steer waits");
   assert.doesNotMatch(composer, /lc-queued-tag|>Editing</, "a queued message being edited is announced twice");
-  assert.match(composer, /\{\(!busy \|\| thread\?\.steers\) && \(\s*<button type="button" className="lc-btn l-focus" data-size="sm" title=\{busy \? "Steer it into this turn now" : "Send it now"\} onClick=\{\(\) => sendNow\(q\)\}>\s*Send now/, "Send now isn't the app's small button, or offers a steer the tool can't take");
+  assert.match(composer, /\{!\(busy && q\.once\) && \(!busy \|\| thread\?\.steers\) && !q\.offline && !thread\?\.lives && \(\s*<button type="button" className="lc-btn l-focus" data-size="sm" title=\{busy \? "Steer it into this turn now" : "Send it now"\} onClick=\{\(\) => sendNow\(q\)\}>\s*Send now/, "Send now isn't the app's small button, or offers a steer the tool can't take");
   const css = sheet("app.css");
   // A head row inside the box's card since One card (2026-12-14): a wash on the row would poke out past the card's corner, so
   // the row being edited keeps the card's fill, its words go fainter (they are in the box now) and its Edit stays pressed.
@@ -213,16 +213,18 @@ test("The rows over the field are parts of the box's card at 13px, with no corne
 test("The ask has no Say something else, shows its arrow only when there is a way to say yes for longer, and its answers are the app's 28 buttons on the box's text edge", () => {
   const ask = code("Ask.tsx");
   assert.doesNotMatch(ask, /Say something else|lc-dask-say/, "the ask repeats what the box under it says");
-  assert.match(ask, /export const hasWays = \(it: Ask\) => Boolean\(it\.grants\?\.length\) \|\| offersTurn\(it\);/);
-  // The don't-ask-again button may stand before it since One card put the main answer last (2026-12-14).
-  assert.match(ask, /\) : hasWays\(it\) \? \(\s*<>\s*(?:\{one && \([\s\S]*?\)\}\s*)?(?:\{\/\*[^]*?\*\/\}\s*)?<span className="lc-dask-split">/, "the arrow shows with nothing to offer but Run it again");
+  // One grant has a button of its own that says it all, so the arrow is for what the buttons don't say: this turn, several, a skill's folder.
+  assert.match(ask, /export const hasWays = \(it: Ask\) => offersTurn\(it\) \|\| \(it\.grants\?\.length \?\? 0\) > 1 \|\| Boolean\(it\.grants\?\.some\(\(g\) => g\.kind === "skill"\)\);/);
+  assert.match(ask, /\{!high && hasWays\(it\) \? \(\s*<span className="lc-dask-split">/, "the arrow shows with nothing to offer but Allow again");
   const ways = ask.slice(ask.indexOf("function Ways("), ask.indexOf("export const hasWays"));
   assert.doesNotMatch(ways, /no longer asks about|<Sep \/>/, "the ask's menu still holds what the session no longer asks about");
   const dock = ask.slice(ask.indexOf("export function AskDock("));
   assert.doesNotMatch(dock, /lc-dask-run|lc-dask-ghost/, "an answer has a look of its own");
-  // The one main answer on the box is red since board 3 (topic 5), not the inverted ink.
-  assert.equal((dock.match(/className="lc-btn l-focus" data-kind="accent"/g) ?? []).length, 4, "Run it, Allow, Push and Send it back aren't the one red button");
-  assert.match(dock, /className="lc-btn l-focus" data-kind="plain" onClick=\{\(\) => \(dock\.setMode\("back"\), dock\.box\.current\?\.focus\(\)\)\}>\s*Not this/);
+  // One main answer each way: Allow (with its arrow or alone) while you choose, Send it back while you write.
+  assert.equal((dock.match(/className="lc-btn l-focus" data-kind="accent"/g) ?? []).length, 3, "Allow and Send it back aren't the one main button");
+  // No is one press since the redesign, with the box's words if there are any; writing in the box still sends it back with them.
+  assert.match(dock, /data-kind="plain" \{\.\.\.press\(answers\[no\]\)\}>\s*\{letter\(no\)\}\s*\{NO_WORD\}/);
+  assert.match(dock, /, dock\.sendBack\];/, "Don't allow isn't the last answer, or drops the box's words");
   assert.match(dock, /triggerClass="lc-btn lc-dask-arrow" triggerAttrs=\{\{ "data-kind": "accent" \}\}/, "the arrow isn't the red button's other half");
   const css = sheet("surfaces.css");
   assert.equal(one(css, ".lc-dask-top", "padding"), "12px 16px 4px", "the ask's head isn't on the box's text edge");
@@ -235,14 +237,11 @@ test("The ask has no Say something else, shows its arrow only when there is a wa
   assert.equal(one(sheet("security/scan.css"), ".lsc-ask > .lc-dask-h", "padding"), "2px 16px 6px");
 });
 
-test("What this session no longer asks about opens from the access menu, beside the levels its grants are exceptions to", () => {
+test("The access menu holds the levels and nothing else, in a session as on Home", () => {
   const composer = code("Composer.tsx");
-  assert.match(composer, /import \{ Rules, type BoxAsk \} from "\.\/Ask";/);
-  const menu = composer.slice(composer.indexOf("function AccessMenu("));
-  assert.match(menu.slice(0, menu.indexOf("\n}\n")), /<Rules threadId=\{threadId\} back="Back to the permissions"[\s\S]*<Row title="What this session no longer asks about"/);
-  assert.match(composer, /<AccessMenu threadId=\{variant === "session" \? thread\?\.id : undefined\}>/, "Home's box offers a session's grants");
-  // In the menu's place, not a menu's item: its Forget is a plain button.
-  assert.doesNotMatch(code("Ask.tsx"), /lc-dask-forget l-focus" role="menuitem"/);
+  // The owner, 2026-12-25: no list of what the session was let do, and no line that counts the keys.
+  assert.doesNotMatch(composer, /AccessMenu|picks a level while this is open/, "the access menu has rows besides the levels again");
+  assert.match(composer, /\{\(close\) => \(\s*<PermissionRows levels=\{picks\} apart=\{full\}/);
 });
 
 test("Each access level keeps one icon everywhere, Manual's lock and the Reviewer's shield, bare at 14 in the menu and on the ask's line", () => {
@@ -259,42 +258,40 @@ test("Each access level keeps one icon everywhere, Manual's lock and the Reviewe
   assert.equal(blocks(sheet("app.css"), ".lc-perm-tile").length, 0);
 });
 
-test("The access menu shows each keyed level's number, keeps the tick in a column of its own, and gives Full access a line of what it does", () => {
+test("The access menu shows each keyed level's number, ends the picked one in its tick, and gives Full access a line of what it does", () => {
   const composer = code("Composer.tsx");
-  const rows = composer.slice(composer.indexOf("export function PermissionRows("), composer.indexOf("function AccessMenu("));
-  assert.match(rows, /\{levels\.length > 1 && <span className="lc-perm-k" aria-hidden>\{i \+ 1\}<\/span>\}/, "a level doesn't show its key");
-  assert.equal((rows.match(/\{tick\((l|apart)\.id\)\}/g) ?? []).length, 2, "a row draws its tick in its own place");
-  assert.match(rows, /<b>\{apart\.label\}<\/b>\s*<small>\{noteOf\(apart\)\}<\/small>/, "Full access says nothing of what it does");
+  const from = composer.indexOf("export function PermissionRows(");
+  const rows = composer.slice(from, composer.indexOf("\n}\n", from));
+  // Every level, Full access too, is the one row: its line under its name, its key and its tick at its end.
+  assert.match(rows, /const row = \(l: AccessLevel, key\?: string\) => \{[\s\S]*note=\{noteOf\(l\)\}[^\n]*keepNote end=\{key\} on=\{value === l\.id\}/);
+  assert.match(rows, /String\(i \+ 1\)/, "a level doesn't show its key");
+  assert.match(rows, /\{apart && row\(apart\)\}/, "Full access says nothing of what it does");
   assert.doesNotMatch(rows, /Enable/);
-  assert.match(rows, /<MenuFoot>\{`1 to \$\{levels\.length\} picks a level while this is open`\}<\/MenuFoot>/);
-  const css = sheet("app.css");
-  assert.equal(one(css, ".lc-perm-r", "grid-template-columns"), "14px minmax(0, 1fr) auto 16px", "the tick's column comes and goes");
-  assert.equal(one(css, ".lc-perm-tick", "grid-column"), "4");
-  assert.equal(one(css, ".lc-perm-r", "border-radius"), "var(--lc-r-row)");
 });
 
 /* The box's menus and chips. */
 
-test("The + menu and the / and @ lists are one menu shape: the menu corner, rows at the menu row's corner lit as every menu's are, 14px icons 8 from the words, all starting on the box's edge", () => {
+test("The + menu and the / and @ lists are one menu shape: the menu corner, rows at the menu row's corner lit as every menu's are, 16px icons 9 from the words, all starting on the box's edge", () => {
   const css = sheet("app.css");
-  // A row is 8 alone; in a menu, 4 in from its 16, a menu row's 12 (One card, 2026-12-14).
+  // A row is 8 alone and in a menu (every pop-up in one shape, 2026-12-25).
   assert.equal(one(css, ".lc-row", "border-radius"), "var(--lc-r-row)", "a row isn't at the row corner");
-  assert.equal(one(css, ".l-pop.lc-pop-panel .lc-row", "border-radius"), "var(--lc-r-menu-row)", "a menu row isn't 12 inside the menu's 16");
+  assert.equal(blocks(css, ".l-pop.lc-pop-panel .lc-row").length, 0, "a menu's rows have a look of their own");
   assert.equal(one(css, ".lc-mention", "border-radius"), "var(--lc-r-menu)");
   assert.equal(one(css, ".lc-mention", "left"), "0", "the list stands in from the box's edge");
   assert.equal(one(css, ".lc-mention", "max-width"), "100%");
-  assert.equal(one(sheet("surfaces.css"), '.lc-mention[aria-label="Commands"]', "right"), "0");
-  assert.equal(one(css, ".lc-mention-row", "border-radius"), "var(--lc-r-menu-row)");
-  assert.equal(one(css, ".lc-mention-row", "gap"), "8px");
-  assert.equal(one(css, ".lc-mention-row > svg", "width"), "14px");
-  assert.equal(one(css, ".lc-mention-row > svg", "color"), "var(--lc-icon)", "the list's icons aren't the menus' grey");
+  assert.equal(one(css, ".lc-mention", "width"), "var(--lc-pop-w)", "the lists have a width of their own");
+  // Its rows are the menus' own row (OptionRow, ui.tsx), so their corner, gap and icon are said once.
+  assert.match(code("ui.tsx"), /role="option"[^\n]*className="lc-row lc-mention-row"/);
+  assert.equal(one(css, ".lc-row", "gap"), "9px");
+  assert.equal(one(css, ".lc-row-tick > svg", "width"), "16px");
+  assert.equal(one(css, ".lc-row-tick", "color"), "var(--lc-icon)", "the list's icons aren't the menus' grey");
   // One lit row in every menu (the review round, 2026-12-04): the menu's highlight, not the second wash a picked thing wears.
   assert.equal(one(css, '.lc-mention-row[aria-selected="true"]', "background"), "var(--lc-menu-hl)");
   assert.equal(blocks(css, ".lc-plus-menu .lc-row:focus-visible").length + blocks(css, ".lc-plus-menu .lc-row:hover:not([data-danger]):not(:disabled)").length, 0, "the + menu lights its rows apart from every other menu");
   assert.equal(one(css, ".lc-row:focus-visible", "background"), "var(--lc-menu-hl)");
-  assert.equal(one(sheet("surfaces.css"), '.lc-mention-row[data-kind="@"] .lc-mention-n', "font-size"), "13px", "a file's name is smaller than the menu rows'");
+  assert.equal(blocks(sheet("surfaces.css"), '.lc-mention-row[data-kind="@"] .lc-mention-n').length, 0, "a file's name has a size of its own");
   const composer = code("Composer.tsx");
-  assert.match(composer, /width=\{272\} out=\{8\} triggerClass="lc-plus-b"/, "the + menu starts at the +, 8 in from the box's edge");
+  assert.match(composer, /out=\{10\} triggerClass="lc-plus-b"/, "the + menu starts at the +, 10 in from the box's edge");
   // The list opens with its first row lit.
   assert.equal((composer.match(/setHl\(0\);/g) ?? []).length >= 3, true);
 });
@@ -321,49 +318,38 @@ test("Where the session runs reads as words under the box, starting on its text 
   assert.equal(one(css, ".lc-under-u", "padding"), "0 6px 0 0", "where it runs is inset as a button is");
   assert.equal(one(css, ".lc-under-u", "border-radius"), undefined, "where it runs has a button's corner");
   assert.equal(one(css, ".lc-under-b", "padding"), "0 6px");
-  assert.match(code("Composer.tsx"), /<span className="lc-under-u" title=\{thread\.worktree/, "where it runs became a button");
+  assert.match(code("Composer.tsx"), /<span className="lc-under-at" title=\{thread\.lives \? [^{}]*\{thread\.lives\.name\}[^:]*: thread\.worktree/, "where it runs became a button");
 });
 
 /* The model picker. */
 
-test("The model picker shows the tool picked on the second wash, has 28px square rail buttons and 14px icons, and is only as tall as its rows", () => {
+test("The model picker shows the tool picked on the second wash, has 32px square rail buttons and 16px icons, as its rows have", () => {
   const css = sheet("models.css");
-  assert.equal(one(css, ".lc-pk-tool", "width"), "28px");
-  assert.equal(one(css, ".lc-pk-tool", "height"), "28px");
-  assert.equal(one(css, ".lc-pk-tool", "border-radius"), "var(--lc-r-row)");
+  assert.equal(one(css, ".lc-pk-tool", "width"), "32px");
+  assert.equal(one(css, ".lc-pk-tool", "height"), "32px");
+  assert.equal(one(css, ".lc-pk-tool", "border-radius"), "var(--lc-r-menu-row)");
   assert.equal(one(css, '.lc-pk-tool[aria-pressed="true"]', "background"), "var(--l-wash-2)", "the tool picked is on the card's own fill");
   assert.equal(one(css, '.lc-pk-tool[aria-pressed="true"]', "color"), "var(--l-ink)");
   assert.equal(one(css, '.lc-pk-tool:hover:not([aria-pressed="true"])', "background"), "var(--l-wash)", "a hover is louder than the pick");
-  assert.equal(one(css, ".lc-pk-mid", "height"), undefined, "the list keeps one height whatever it holds");
-  assert.equal(one(css, ".lc-pk-mid", "max-height"), "var(--lc-pk-tall)");
-  assert.equal(one(css, ".lc-pk[data-side] .lc-pk-rail", "height"), undefined, "the rail holds the card at its full height");
-  assert.equal(one(css, ".lc-pk", "--lc-pk-r"), "var(--lc-r-row)");
   const models = code("Models.tsx");
-  const rail = models.slice(models.indexOf("function ToolRail("), models.indexOf("function ToolRail(") + 2000);
-  assert.doesNotMatch(rail, /size=\{16\}/, "a rail mark is drawn at 16");
-  assert.match(models, /label=\{tool \? `Find in \$\{tool\.label\}` : "Find a model"\} icon=\{14\} autoFocus/, "Find's icon is 16");
-  const composer = code("Composer.tsx");
-  assert.match(composer, /icon: <I\.agents size=\{14\} \/>,\s*on: agentsOn,/);
-  assert.match(composer, /\{way === "demo" && <I\.check size=\{14\} className="lc-who-tick" \/>\}/, "the Demo run's tick is 16");
+  const rail = models.slice(models.indexOf("function ToolRail("), models.indexOf("export function openAddTool("));
+  assert.doesNotMatch(rail, /size=\{1[0-5]\}/, "a rail mark is smaller than the rest");
+  assert.match(models, /label=\{over \? "Find a model" : stepped \? "Find" : tool \? `Find in \$\{tool\.label\.replace\(\/ CLI\$\/, ""\)\}` : "Find a model"\}/, "Find doesn't name the rail's tool");
 });
 
 test("Your agents in the picker is a list of its own with no back row and no search: the rail is its way back", () => {
   const models = code("Models.tsx");
   assert.match(models, /else if \(placeOpen\) body = placeOpen\.body;/);
   assert.doesNotMatch(models, /<BackRow name=\{placeOpen\.label\}/, "your agents has a way back besides the rail");
-  assert.match(models, /\) : placeOpen \? \(\s*(?:\/\/[^\n]*\n\s*)*<div className="lc-pk-top" data-place>\s*<span className="lc-pk-top-t">\{placeOpen\.label\}<\/span>/, "your agents has Find over it");
+  assert.match(models, /\{placeOpen && \(\s*<div className="lc-pk-top">\s*<div className="lc-pk-lab" data-head>\{placeOpen\.label\}<\/div>/, "your agents doesn't say what it is");
+  assert.match(models, /const finds = !opened && !placeOpen && !form;/, "your agents has Find over it");
 });
 
-test("Fusion's card names both models at 500, labels every line in the small grey and draws every line 28 high; an empty session shows the chosen model's mark", () => {
+test("Fusion's rows are the menus' own, each naming its model at its end; an empty session shows the chosen model's mark", () => {
   const composer = code("Composer.tsx");
-  assert.match(composer, /<span className="lc-who-row-t lc-pk-name">\{label\(side\)\}<\/span>/);
-  assert.match(composer, /<span className="lc-pk-k lc-pk-how">How it works<\/span>/, "How it works is a label of its own look");
-  const css = sheet("models.css");
-  assert.equal(one(css, ".lc-who-row-t.lc-pk-name", "font-weight"), "500");
-  assert.equal(one(css, ".lc-pk-k", "font-size"), "12px");
-  assert.equal(one(css, ".lc-pk-k", "color"), "var(--l-ink-3)");
-  assert.equal(one(css, ".lc-pk-det[data-pair] .lc-pk-fl", "min-height"), "28px", "Fusion's effort lines are shorter than its rows");
-  assert.match(code("Models.tsx"), /className="lc-pk-det" data-pair=\{details !== undefined \|\| undefined\}/);
+  assert.match(composer, /title="Lead" value=\{leadName\}/);
+  assert.match(composer, /title="Sidekick" value=\{label\(side\)\}/);
+  assert.match(code("Models.tsx"), /<button ref=\{ref\} type="button" className="lc-row l-focus"/, "the card draws a row of its own shape");
   const fresh = code("Session.tsx").slice(code("Session.tsx").indexOf('<div className="lc-fresh">'));
   assert.match(fresh.slice(0, 600), /thread\.agent\.startsWith\("@"\) \? \(\s*<span className="lc-disc"[^>]*>\s*<ModelMark kind=\{markOf\(coder\.model\)\} size=\{20\} \/>/, "an empty session shows a glyph, not the model's mark");
 });

@@ -26,18 +26,25 @@ export function scrub(text: string, env: NodeJS.ProcessEnv = process.env) {
     .replace(/\b(?:sk-[A-Za-z0-9][A-Za-z0-9_-]{7,}|ghp_[A-Za-z0-9]+|xox[a-zA-Z]-[A-Za-z0-9-]+)\b/g, "[redacted]");
 }
 
+/** Text no person typed, as a prompt: one that starts with "/" would run a command of its tool's or the person's, so a zero-width space ahead of it keeps it just words. */
+export const asWords = (text: string) => (/^\s*\//.test(text) ? `\u200b${text}` : text);
+
 /** Folders at the top of a disk: a word naming one is a path, never an agent's command. */
 const ROOT_FOLDERS = new Set(["tmp", "etc", "usr", "var", "opt", "bin", "sbin", "lib", "dev", "home", "root", "srv", "mnt", "proc", "sys", "private", "Users", "Applications", "Library", "System", "Volumes"]);
 /** A shell command whose next word is a path ("ls /tmp", "cd /build"), so that word is one too. */
 const PATH_BEFORE = /(?:^|[\s`$(])(?:sudo\s+)?(?:ls|cd|pushd|cat|less|head|tail|rm|rmdir|mkdir|cp|mv|ln|touch|chmod|chown|stat|du|df|find|tree|file|open|grep|rg)(?:\s+-[\w-]+)*\s+$/;
+/** What a search is for, as its step's title says it. The very word its title has when nothing names the search ("Search files") goes in quotes, since the window says that one in the language of the app, and never what an agent looked for. */
+export const lookedFor = (query: string, nothing: string) => (!query ? nothing : query === nothing ? `“${query}”` : query);
 /**
   Text Liner Code writes for Antigravity, made safe to send: agy runs a command it knows found anywhere in a prompt, not only at
   its start, so a "/review" quoted in an earlier answer would run. A word joiner after the slash keeps it a word to the model.
   Only a word that starts with one slash: a path (/src/app.ts, two slashes) is left as it is, and so is a one-part path that is
   plainly one (/tmp, or what a shell command names: "ls /build"), which a command copied from the note must still reach.
+  `paths` false: words a bot, a model or a customer wrote, where a shell command in front makes no path of a command ("ls /plan" ran
+  it, on the real one). No folder at the top of a disk is a command of agy's.
 */
-export const inertSlashes = (text: string) =>
-  text.replace(/(?<=^|\s)\/([^\s/]+)(?=\s|$)/g, (word, name: string, at: number) => (ROOT_FOLDERS.has(name.replace(/[.,;:!?)`'"]+$/, "")) || PATH_BEFORE.test(text.slice(Math.max(0, at - 60), at)) ? word : `/\u2060${name}`));
+export const inertSlashes = (text: string, paths = true) =>
+  text.replace(/(?<=^|\s)\/([^\s/]+)(?=\s|$)/g, (word, name: string, at: number) => (ROOT_FOLDERS.has(name.replace(/[.,;:!?)`'"]+$/, "")) || (paths && PATH_BEFORE.test(text.slice(Math.max(0, at - 60), at))) ? word : `/\u2060${name}`));
 
 export type ToolUpdate = {
   /** The provider's id for the call, so later updates find it. */
@@ -87,6 +94,12 @@ export type ApprovalRequest = {
     its name): the only asks a headless computer whose bot may answer lets through by itself (Runtime.botAnswer).
   */
   web?: "web search" | "web fetch";
+  /** A step of the tool's own that changes things though it is no edit and no command, as its driver knows it: Read only refuses it with no card (runtime.ts readForbids). */
+  changes?: true;
+  /** Its command runs behind the system's wall (wall.ts), which refuses every write whatever git starts. */
+  walled?: true;
+  /** The folder the step runs in, where it isn't the session's: an agent's shell keeps the folder an earlier step went to. */
+  cwd?: string;
 };
 
 /** The agent's words for a step as the card shows them: one line, trimmed, at most 140 characters. None when it said nothing. */
@@ -136,8 +149,8 @@ export type TurnSink = {
   notice(text: string, key?: string, o?: { stop?: boolean; once?: boolean }): void;
   /** The thinking level the tool really runs the model at, when it isn't the one set; undefined when it is (Thread.effortNow). */
   effortNow?(level: string | undefined): void;
-  /** `why`: the provider refused the request, or is overloaded or down (ErrorWhy), so another tool may get round it. */
-  error(message: string, o?: { why?: ErrorWhy }): void;
+  /** `why`: the provider refused the request, or is overloaded or down (ErrorWhy), so another tool may get round it. `status`: what its API answered with, where the tool says. */
+  error(message: string, o?: { why?: ErrorWhy; status?: number }): void;
   /** The tool's plan ran out of usage; `until` is when its window reopens, if it said. */
   limited(message: string, until?: number): void;
   /** One of the plan's windows, as the tool reported it mid-turn (Claude Code's rate limit events). */
@@ -159,6 +172,11 @@ export type TurnSink = {
 export type WakeTurn = {
   /** What woke it, in a few words ("a background task finished"). */
   why?: string;
+  /**
+    It answers a message of yours, sent into its last turn just as that ended: the turn carries your words (Runtime.personSpoke), and
+    nothing says why it runs.
+  */
+  answers?: boolean;
   /** False once a turn of yours took its messages in, so there's nothing left to run. */
   pending(): boolean;
   /** Writes the tool's own turn into `sink`; resolves when it ends. Stopping `signal` stops it. */
@@ -189,11 +207,23 @@ export class RunnerExited extends Error {
 export type OpenOptions = {
   /** The tool as the picker knows it, when it isn't the tool itself ("claude.api-deepseek": an endpoint through Claude Code): its agents' models are named under it. */
   provider?: string;
+  /** The engine's data folder, as it was given (Store.home): where a driver keeps files of its own for the session. Claude Code's needs it (wall.ts) and never makes one up. */
+  home?: string;
   cwd: string;
   model: string;
   effort: Effort;
+  /**
+    The tool's own faster way of running `model`, by the id its listing gave it (contracts' FastInfo): you turned Fast on in this
+    session. Unset is off, and only the lead's session of a thread is ever given one: a driver whose tool keeps a way it was once
+    given, or has one set in its own settings, takes it off then (codex-server.ts).
+  */
+  fast?: string;
   access: Access;
   soul: string;
+  /** `resume` was last told other words than `soul`, or nobody knows which: a tool that keeps a conversation's first instructions (Codex) has to be told. */
+  retold?: true;
+  /** Such a tool has `soul` now: as its conversation began, or told since. */
+  onTold?: () => void;
   /** The provider session to continue, when this thread already has one. */
   resume?: string;
   /** Continue from `resume` in a new session of its own, leaving the original as it was. */
@@ -222,6 +252,28 @@ export type OpenOptions = {
   scan?: boolean;
   /** A side chat beside a session: read only, and it answers rather than plans. */
   side?: boolean;
+  /**
+    A bot's own chat (Thread.bot): it only talks, at Read only, with Liner Code's bot tools. No edits, plan mode, shell, agents of
+    its own, schedules or worktrees, and it asks through bot_ask rather than its tool's own question (Claude Code, Codex).
+  */
+  chat?: boolean;
+  /**
+    With `chat` and `ephemeral`: only a model, for a stranger's words (Runtime.apart), on a tool that can't be `plain`. None of Liner
+    Code's tools, and nothing of the person's reaches it: no MCP servers, plugins, skills, memory or instructions of theirs, nor who
+    the person is. Codex tells it nothing of the computer either; OpenCode still names the folder it runs in and its temporary one,
+    the platform and the date, so the folder is an empty one named for nobody. A driver that can't hold to that refuses it (Codex, OpenCode).
+  */
+  bare?: boolean;
+  /** With `chat`: a group chat the bot leads (Thread.room), whose work starts from a plan the person starts, not from bot_work. */
+  room?: boolean;
+  /** With `chat`: a bot's seat in a group it doesn't lead (Thread.seat), which only answers in words. */
+  seat?: boolean;
+  /** A session of a bot's work (Thread.work, a group's helper's too): an ordinary session, with none of the tool's own schedules, wakes, memory or reminders, as Liner Code keeps those for a bot. */
+  botWork?: boolean;
+  /** With `botWork`: the bot it is for, while Liner Code still has it: a tool that keeps a folder for a bot's work keeps it with the bot (agy-chat.ts). */
+  botId?: string;
+  /** Told of each step the tool asks leave for, before it is answered: only the look at an Antigravity CLI program sets it (agy-check.ts). */
+  onAsk?: (step: { name?: string }) => void;
   /** A pair's sidekick: it works the lead's briefs, and sends no agents of its own. */
   sidekick?: boolean;
   /** Liner-native Swarm / Teamwork session or worker: suppresses the provider's own subagent tools so all delegation flows through Liner's Teamwork tree. */
@@ -234,8 +286,24 @@ export type OpenOptions = {
   subagents?: Record<string, { description: string; prompt: string; tools?: string[]; model?: string }>;
   /** Auto can't run here (Claude Code through another maker's API, whose safety check runs only with Anthropic): it runs as Edits on its own, with Liner Code letting routine commands through. */
   noAuto?: boolean;
+  /**
+    The service takes only words, pictures and the tool's own calls: a PDF in the conversation is refused, and so is every message after it,
+    and it has no web search. Claude Code then reads no PDF and isn't offered its web search.
+  */
+  bareApi?: boolean;
   /** PATH and friends, from the shell that launched the app. */
   env: NodeJS.ProcessEnv;
+  /**
+    The person's secrets this session may have (vault.ts varsFor), by variable: for the environment of the commands its tool runs,
+    never for a command line, a prompt or a log. Kept apart from `env`, so a driver that shares one process between sessions gives
+    each its own. A driver that ignores it hands none on.
+  */
+  secrets?: Record<string, string>;
+  /**
+    Known values out of a text (vault-hide.ts). The store cleans whatever it is handed; a driver that cuts a text short asks this
+    first, as a value cut in two is one the store can't know.
+  */
+  hide?: (text: string) => string;
   /** Liner Code's own tools for this session (its Browser, the Simulator, pages), as an MCP server on stdio. */
   /** `key`: the session's key itself, for a caller inside the engine (the Demo). The tool's MCP server reads it from the file `env` names; it is never put in an environment or on a command line. */
   mcp?: { command: string; args: string[]; env: Record<string, string>; key?: string };
@@ -286,7 +354,9 @@ export interface ProviderSession {
   /** A word for one agent it sent off, read at that agent's next step. False if it couldn't take it. */
   steerAgent?(taskId: string, text: string): boolean | Promise<boolean>;
   /** Settings changed between turns. Return false to be reopened instead. */
-  update?(o: Pick<OpenOptions, "model" | "effort" | "access">): Promise<boolean>;
+  update?(o: Pick<OpenOptions, "model" | "effort" | "access" | "fast">): Promise<boolean>;
+  /** You switched Fast off: the tool is told now, not at the next turn, so nothing it does before that is at it. The turn's own update() stands either way. */
+  fastOff?(): Promise<void>;
   /** Something update() took and couldn't apply yet: the runtime calls it again next turn, rather than counting it as done. */
   owes?(): boolean;
   /**
@@ -296,11 +366,15 @@ export interface ProviderSession {
     is held to a lower level by being stopped, and takes a higher one from its next turn.
   */
   setAccess?(access: Access): Promise<boolean | string>;
+  /** Whether what it was started with no longer holds though none of its settings changed: the runtime closes it before the next turn, which opens it again, resuming. */
+  outdated?(): boolean;
   /**
     The connections changed: take them in now, even mid-turn, where the tool can. A session without
     this (or that answers false) is reopened for its next turn, resuming where it was.
   */
   connect?(connections: Connection[]): Promise<boolean>;
+  /** The person's secrets it may have now (OpenOptions.secrets, all of them): true where its next command has them, with nothing started again. */
+  secrets?(vars: Record<string, string>): Promise<boolean>;
   /** What fills the context now, by the tool's own count; null when it can't say. */
   context?(): Promise<ContextUse | null>;
   /**
@@ -318,6 +392,11 @@ export interface ProviderSession {
     false where it can't tell: never closed for idleness.
   */
   settled?(): boolean | Promise<boolean>;
+  /**
+    Whether something it started runs in the background now, which its close would end: asked before a session goes on on another
+    computer (Runtime.cutBetween), where that couldn't follow. Unset counts as yes.
+  */
+  leftRunning?(): Promise<string[]>;
   /** Whether this session handles `/compact` natively rather than treating it as a plain chat message; a promise where it must ask its tool first (acp.ts). */
   canCompact?(signal?: AbortSignal): boolean | Promise<boolean>;
   /** Ends the tool's process and what it started, whatever is in flight; a promise where ending all of it takes a moment (acp.ts). */
@@ -341,6 +420,8 @@ export interface Provider {
     cut to fit it. Unset or null: it waits as long as Liner Code asks.
   */
   toolWait?(env: NodeJS.ProcessEnv): number | null;
+  /** Whether its sign-in may have changed since it was last looked at (detect), so what Fast costs on it may have too: asked before a turn that would run in Fast, which looks again first. */
+  signInMoved?(env: NodeJS.ProcessEnv): boolean;
   /**
     Whether a session of this tool opens ahead of a message (ProviderSession.warm does the work), asked before anything is opened:
     a tool that can't isn't opened, or closed, for nothing (Runtime.warm). Unset: it can't.

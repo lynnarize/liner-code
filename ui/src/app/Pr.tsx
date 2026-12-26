@@ -15,17 +15,20 @@ import { PR_TEST_TOOL, WRITER_CANCELLED, type Item, type PrInfo, type PrPicture,
 import type { PrAgent, PrCheck, PrCommit, PrConflict, PrEvent, PrStage } from "@liner/pro/pr-flow/pr-flow";
 import { toast } from "@liner/components/toast/toast";
 import { bridge, ghInstall } from "./bridge";
-import { getState, isCheckpoint, rpc, subscribe, useEngine, useItemsWhere } from "./engine";
+import { getState, isCheckpoint, rpc, saidBy, subscribe, useEngine, useItemsWhere } from "./engine";
 import { I, ModelMark, StepMark } from "./icons";
+import { tr } from "./lang.ts";
+import { andList as names } from "./list-words";
 import { agentOf, checkpointsOf, duration, markOf, plural, sumLines } from "./model";
 import { PrCard } from "./PrCard";
 import { PrOverview, type OverFact } from "./PrOver";
 import { branchFact, branchFactOfPr, checksFact, checksOfCard, checksOfPr, firstParagraph, reviewerFact, type OverCheck, type Tone } from "./pr-over.ts";
 import "./pr-over.css";
 import { SurfaceNote } from "./Surfaces";
-import { Lines, MenuFoot, PanelHead, Pop, Row, Sep } from "./ui";
+import { Lines, MenuFind, MenuNone, MenuScroll, PanelHead, Pop, Row, Sep } from "./ui";
 import { PANE_PICK, PaneBody, PaneButton, PaneCheck, PaneFoot, PaneHead, PaneRow, PaneSection, PaneTool } from "./Pane";
 import { onPicker, pickerLists, prActions, prWord, takePicker } from "./pr-pick";
+import { gitAgo } from "./when.ts";
 import * as os from "./os";
 
 /** "failed": the question itself failed, which says nothing about the project. */
@@ -68,13 +71,13 @@ function GhNote({ gh, detail, onRetry }: { gh: Gh; detail?: string; onRetry?: ()
           </span>
         }
       >
-        {detail ?? "The GitHub CLI is installed but not signed in."}
+        {tr(detail) ?? "The GitHub CLI is installed but not signed in."}
       </SurfaceNote>
     );
   if (gh === "failed")
     return (
       <SurfaceNote icon={<I.pr size={20} />} title="GitHub didn't answer" action={again()}>
-        {detail}
+        {tr(detail)}
       </SurfaceNote>
     );
   return (
@@ -95,7 +98,6 @@ const pause = (ms: number, signal: AbortSignal) =>
   });
 /** The session's reviews, for the Overview's Reviewer card: only they, so the surface doesn't redraw with every word of a reply. */
 const isReview = (it: Item) => it.kind === "review";
-const names = (list: string[]) => (list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}` : (list[0] ?? ""));
 
 type Emit = (e: PrEvent) => void;
 type Tool = Extract<Item, { kind: "tool" }>;
@@ -161,7 +163,7 @@ async function testFirst(o: { threadId: string; itemId: string; agentName: strin
     }
     if (r.state === "failed") {
       // The tile is narrow: what failed; the note says the rest.
-      set({ id: "local", label, state: "failed", result: r.summary.split(",")[0], detail });
+      set({ id: "local", label, state: "failed", result: tr(r.summary, "PrTestResult.summary").split(",")[0], detail });
       emit({ type: "message", text: `\`${r.command}\` failed on ${os.here}: ${r.summary}. Nothing was pushed. ${o.agentName} can fix it; then open it again.` });
       emit({ type: "status", text: "" });
       emit({ type: "stage", stage: "idle" });
@@ -197,7 +199,7 @@ function sessionPrAgent(o: { thread: Thread; agentName: string; fields: () => { 
     const [st, pic] = await Promise.all([rpc("pr.status", { threadId }), rpc("pr.picture", { threadId })]);
     last = pic;
     const mine: PrCommit[] = (st.pr?.commits.length ? st.pr.commits : pic.branchCommits).map((c) => ({ id: c.sha, title: c.title, lane: "branch", hash: c.sha.slice(0, 7) }));
-    const theirs: PrCommit[] = pic.baseCommits.map((c) => ({ id: `base-${c.sha}`, title: c.title, lane: "base", hash: c.sha, who: c.who, when: c.when }));
+    const theirs: PrCommit[] = pic.baseCommits.map((c) => ({ id: `base-${c.sha}`, title: c.title, lane: "base", hash: c.sha, who: c.who, when: gitAgo(c.when) }));
     emit({ type: "commits", commits: [...mine, ...theirs] });
     return { st, pic };
   };
@@ -308,7 +310,7 @@ function sessionPrAgent(o: { thread: Thread; agentName: string; fields: () => { 
           try {
             d = await untilStopped(rpc("pr.draft", { threadId }), signal);
           } catch (e) {
-            if (!(e instanceof Error && e.message === WRITER_CANCELLED)) throw e;
+            if (saidBy(e) !== WRITER_CANCELLED) throw e;
             emit({ type: "status", text: "" });
             emit({ type: "stage", stage: "idle" });
             return;
@@ -333,7 +335,7 @@ function sessionPrAgent(o: { thread: Thread; agentName: string; fields: () => { 
       emit({ type: "stage", stage: "resolving" });
       emit({ type: "status", text: `Asking ${o.agentName} to bring ${pic.base} in` });
       const files = [...new Set(pic.conflicts.map((k) => k.file))];
-      await rpc("thread.send", { id: threadId, text: `\`${pic.branch}\` conflicts with \`${pic.base}\`${files.length ? ` in ${names(files)}` : ""}. Bring ${pic.base} into it, resolve the conflicts keeping what both sides meant, run the tests and push.`, mode: o.thread.status === "running" ? "queue" : undefined });
+      await rpc("thread.send", { id: threadId, text: `\`${pic.branch}\` conflicts with \`${pic.base}\`${files.length ? ` in ${files.join(", ")}` : ""}. Bring ${pic.base} into it, resolve the conflicts keeping what both sides meant, run the tests and push.`, mode: o.thread.status === "running" ? "queue" : undefined });
       const was = pic.conflicts;
       for (;;) {
         await pause(o.seen() ? 8000 : 25000, signal);
@@ -434,7 +436,7 @@ export function PrSurface({ thread, agentName, visible, onOpenSession }: { threa
       setBody(r.body);
     } catch (e) {
       // Stopped (the card closed, or a newer ask took its place): nothing went wrong.
-      if (n === asking.current && !(e instanceof Error && e.message === WRITER_CANCELLED)) toast.error(e instanceof Error ? e.message : String(e));
+      if (n === asking.current && saidBy(e) !== WRITER_CANCELLED) toast.error(e instanceof Error ? e.message : String(e));
     } finally {
       if (n === asking.current) {
         out.current = null;
@@ -508,31 +510,32 @@ export function PrSurface({ thread, agentName, visible, onOpenSession }: { threa
 
   /** The head's "#N ⌄": this session's pull request and the project's others (pr-pick.ts). */
   const picker = (number?: number) => (
-    <Pop label="Pull requests in this project" menu width={340} triggerClass={PANE_PICK} open={picking} onOpenChange={(o) => (setPicking(o), o || setFind(""))} trigger={<>{other !== null ? `#${other}` : number ? `#${number}` : "This branch"}<I.chevD size={12} /></>}>
+    <Pop label="Pull requests in this project" menu triggerClass={PANE_PICK} open={picking} onOpenChange={(o) => (setPicking(o), o || setFind(""))} trigger={<>{other !== null ? `#${other}` : number ? `#${number}` : "This branch"}<I.chevD size={12} /></>}>
       {(close) => (
-        <div className="lc-pr-pick">
-          <PanelHead>Pull requests in {project ?? "this project"}</PanelHead>
-          <input className="lc-pr-find" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a pull request" aria-label="Find a pull request" />
-          <Sep />
-          <PanelHead>This session</PanelHead>
+        <>
+          <MenuFind label="Find a pull request" value={find} onChange={setFind} />
           {(!find || lists.mine || (number && String(number).startsWith(find.replace(/^#/, "")))) && (
             <Row title={number ? <PrRowTitle number={number} title={pr?.title ?? thread.title} /> : "This branch, not opened yet"} on={other === null} onPick={() => (setOther(null), close())} />
           )}
           <Sep />
-          <PanelHead end={list?.gh === "ready" && lists.open ? `${lists.open} open` : undefined}>Others</PanelHead>
+          <PanelHead end={list?.gh === "ready" && lists.open ? `${lists.open} open` : undefined} tip={`Pull requests in ${project ?? "this project"}`}>
+            Others
+          </PanelHead>
           {!list ? (
-            <MenuFoot>Asking GitHub</MenuFoot>
+            <MenuNone busy>Asking GitHub</MenuNone>
           ) : list.gh !== "ready" ? (
-            <MenuFoot>{list.detail ?? "GitHub didn't answer"}</MenuFoot>
+            <MenuNone>{tr(list.detail) ?? "GitHub didn't answer"}</MenuNone>
           ) : lists.others.length === 0 ? (
-            <MenuFoot>{find ? "None of them match" : "No other pull request in this project"}</MenuFoot>
+            <MenuNone>{find ? "None of them match" : "No other pull request in this project"}</MenuNone>
           ) : (
-            lists.others.map((p) => {
+            <MenuScroll label="Other pull requests">
+            {lists.others.map((p) => {
               const w = prWord(p);
               return <Row key={p.number} title={<PrRowTitle number={p.number} title={p.title} />} end={<span className="lc-pr-word" data-tone={w.tone}>{w.word}</span>} on={other === p.number || undefined} onPick={() => (setOther(p.number), close())} />;
-            })
+            })}
+            </MenuScroll>
           )}
-        </div>
+        </>
       )}
     </Pop>
   );

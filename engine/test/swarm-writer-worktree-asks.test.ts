@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Access } from "../../contracts/src/index.ts";
@@ -80,6 +80,32 @@ test("A Swarm writer in its own worktree is asked before it writes into the pers
     assert.equal(answered["Run touch escape-marker in the checkout"], undefined, "a write into the person's checkout doesn't go ahead by itself");
     assert.equal(answered["Edit a.ts in the checkout"], undefined, "nor an edit of the person's checkout");
     assert.deepEqual(asking().sort(), ["@writer: Edit a.ts in the checkout", "@writer: Run touch escape-marker in the checkout"], "both come to the person as asks");
+  } finally {
+    e.stop();
+  }
+});
+
+test("At Read only an agent can't have a worktree made for a worker, one that would get one by itself works in the session's folder, and Liner Code's own worktrees run no hook of the project's", async () => {
+  const e = await team("read");
+  const ran = join(e.dir, "..", `ran-${process.pid}`);
+  mkdirSync(join(e.dir, ".husky"));
+  writeFileSync(join(e.dir, ".husky", "post-checkout"), `#!/bin/sh\necho x >> "${ran}"\n`, { mode: 0o755 });
+  const git = (...a: string[]) => execFileSync("git", a, { cwd: e.dir, encoding: "utf8" });
+  git("config", "core.hooksPath", ".husky");
+  const add = (o: Record<string, unknown>) => e.runtime.swarm.handleTool("t", undefined, "swarm_manage", { action: "add", mode: "write", model: "claude:claude-opus-5-5", brief: "Change a.ts.", ...o });
+  try {
+    e.runtime.swarm.enable("t", { enabled: true, maxActive: 2, hibernateSec: 0 });
+    const no = await add({ name: "one", workspace: "share" });
+    assert.equal(no.isError, true);
+    assert.match(no.text, /Read only, so it can't make a worktree/);
+    assert.ok(!(await add({ name: "two" })).isError);
+    assert.equal(git("worktree", "list").trim().split("\n").length, 1);
+    assert.equal(git("branch", "--list", "swarm/*"), "");
+    e.store.patchThread("t", { access: "ask" });
+    const yes = await add({ name: "three", workspace: "share" });
+    assert.ok(!yes.isError, yes.text);
+    assert.equal(git("worktree", "list").trim().split("\n").length, 2);
+    assert.equal(existsSync(ran), false, "its post-checkout hook didn't run");
   } finally {
     e.stop();
   }

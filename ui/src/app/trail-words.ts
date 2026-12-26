@@ -47,6 +47,9 @@ export const stepsEdited = (edit: PlanStep[] | null, parsed: PlanStep[]) =>
 
 /** Words that end a command said after "run" in an error, or show there was none ("run again"). */
 const NOT_COMMAND = "with|in|then|to|and|or|first|again|it|the|a|an|this|that|from|for|on|so|if|when|before|after|once|now";
+/** The same after "jalankan", for an error said in Indonesian. What is run stands there as often in plain words, so only a program Liner names there is taken for one. */
+const RUNS_ID = "claude|codex|opencode|hermes|gh|glab|git|npm|npx|brew|curl|liner|chmod|ssh|tailscale|ollama";
+const NOT_COMMAND_ID = "di|dari|ke|lalu|dan|atau|dulu|untuk|kalau|jika|supaya|dengan|lagi|sekali|yang|ini|itu";
 /**
   What an error says you could type or look for: anything a tool put in backticks; a command after "run" (two words at
   least, to the words that end it: "with", "in a terminal", "then", a comma or a full stop); a NAME=value setting; a path
@@ -56,6 +59,7 @@ const CODE_IN_ERROR = new RegExp(
   [
     "`([^`\\n]+)`",
     `(?<=\\b[Rr]un )((?!(?:${NOT_COMMAND})\\b)[a-z][\\w.-]*(?: (?!(?:${NOT_COMMAND})\\b)[\\w@.:/~+=-]+)+)`,
+    `(?<=\\b[Jj]alankan )((?:${RUNS_ID})(?: (?!(?:${NOT_COMMAND_ID})\\b)[\\w@.:/~+=-]+)+)`,
     "\\b([A-Z][A-Z0-9_]{2,}=[^\\s,;`]+)",
     "((?:~|(?<![\\w:/.~])\\/[\\w.@+-]+)(?:\\/[\\w.@+-]+)+\\/?)",
   ].join("|"),
@@ -68,7 +72,7 @@ export function errorRuns(message: string): { text: string; code?: boolean }[] {
   for (const m of message.matchAll(CODE_IN_ERROR)) {
     // In backticks the code is what's between them; found in the words, it is the match less a stop or comma at its end.
     const ticked = m[1] !== undefined;
-    const code = ticked ? m[1] : (m[2] ?? m[3] ?? m[4] ?? "").replace(/[.,:;]+$/, "");
+    const code = ticked ? m[1] : (m[2] ?? m[3] ?? m[4] ?? m[5] ?? "").replace(/[.,:;]+$/, "");
     if (!code.trim()) continue;
     if (m.index > at) runs.push({ text: message.slice(at, m.index) });
     runs.push({ text: code, code: true });

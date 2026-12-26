@@ -6,6 +6,7 @@
 */
 import { useSyncExternalStore } from "react";
 import type { Item } from "@contracts";
+import { isRailPlace, type RailPlace } from "./rail-rules.ts";
 import "./face.css";
 
 export type Face = "code" | "design" | "security";
@@ -29,7 +30,9 @@ export const faceKept = () => kept;
 const listeners = new Set<() => void>();
 
 export const getFace = () => face;
+/** Shows a face, and its list with it: whoever asks for a face by name (⌥⌘E, ⌘K, Liner opens in, a card) means its page and its list. */
 export function setFace(next: Face) {
+  setPlace(next);
   try {
     sessionStorage.setItem(KEY, next);
   } catch {
@@ -46,6 +49,38 @@ export const subscribeFace = (fn: () => void) => {
   return () => void listeners.delete(fn);
 };
 export const useFace = () => useSyncExternalStore(subscribeFace, getFace);
+
+/*
+  Which list stands beside the rail (Rail.tsx), kept per window as the face is. It is not the page: pressing an icon of the rail
+  changes the list alone and leaves the page, while opening something sets both (App.tsx go), so the lit icon and the list
+  agree with the page from there on.
+*/
+const PLACE_KEY = "liner.place";
+let place: RailPlace = (() => {
+  try {
+    const was = sessionStorage.getItem(PLACE_KEY);
+    return isRailPlace(was) ? was : face;
+  } catch {
+    return face;
+  }
+})();
+const placeFns = new Set<() => void>();
+export const getPlace = () => place;
+export function setPlace(next: RailPlace) {
+  if (place === next) return;
+  place = next;
+  try {
+    sessionStorage.setItem(PLACE_KEY, next);
+  } catch {
+    // a window without storage keeps the list until it closes
+  }
+  for (const l of placeFns) l();
+}
+export const usePlaceNow = () =>
+  useSyncExternalStore(
+    (fn) => (placeFns.add(fn), () => void placeFns.delete(fn)),
+    getPlace,
+  );
 
 /*
   The Design face's tabs: Home, then one per open design (a design file of a project, a design on

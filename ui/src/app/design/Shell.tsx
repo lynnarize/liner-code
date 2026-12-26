@@ -4,9 +4,10 @@
   It also tells the store who makes the session of a design that has none yet (session.ts), for
   the asks that don't come from the dock (a fix, an AI picture, the lean).
 */
-import { memo, useEffect } from "react";
+import { memo, useEffect, useLayoutEffect } from "react";
 import { useEngine } from "../engine";
 import { closeTab, tabKey, useTabs } from "../face";
+import { entering } from "../look";
 import { DesignFace } from "./DesignFace";
 import { DesignHome } from "./DesignHome";
 import { freshProject, makeSession, sessionOf } from "./session";
@@ -34,6 +35,9 @@ export const DesignShell = memo(function DesignShell({ sidebar, onSidebar, onNew
     return () => setSessionMaker(undefined);
   }, [at, project?.id]);
 
+  // Its first page is there in its first frame at Quick, as a session is (look.ts). An open design has a rule of its own (design-face.css).
+  const home = !tab || !project;
+  useLayoutEffect(() => (home ? entering(document.querySelector(".lc-paper")) : undefined), [home]);
   if (!tab || !project) return <DesignHome sidebar={sidebar} onSidebar={onSidebar} onNewAgent={onNewAgent} />;
   return <DesignFace key={at} tab={tab} project={project} thread={sessionOf(tab, threads)} sidebar={sidebar} onSidebar={onSidebar} />;
 });

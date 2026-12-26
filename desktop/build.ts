@@ -10,6 +10,8 @@ import { existsSync, mkdirSync, realpathSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { filesIn } from "../ui/lang/collect.ts";
+import { esbuildWords } from "../ui/lang/transform.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dist = join(here, "dist");
@@ -27,6 +29,8 @@ await build({
   format: "cjs",
   target: "node24",
   external: ["electron"],
+  // The shell's words, and those of what it shares with the engine, go through the Indonesian dictionary as the app's do.
+  plugins: [esbuildWords({ plain: join(here, "src/lang.ts"), table: join(here, "src/lang-table.ts"), files: filesIn("desktop/src", "contracts/src") })],
   logLevel: "warning",
 });
 
@@ -42,5 +46,5 @@ function buildAddon() {
     console.warn("! No Node-API headers beside this Node (set LINER_NODE_HEADERS): the shell runs without its Mac addon, so the window stays solid and the Desktop (see-through) background is not offered.");
     return;
   }
-  execFileSync("xcrun", ["clang++", "-std=c++20", "-ObjC++", "-fobjc-arc", "-O2", "-bundle", "-undefined", "dynamic_lookup", "-mmacosx-version-min=12.0", "-DNAPI_VERSION=8", `-I${headers}`, "-framework", "AppKit", src, "-o", out], { stdio: "inherit" });
+  execFileSync("xcrun", ["clang++", "-std=c++20", "-ObjC++", "-fobjc-arc", "-O2", "-bundle", "-undefined", "dynamic_lookup", "-mmacosx-version-min=12.0", "-DNAPI_VERSION=8", `-I${headers}`, "-framework", "AppKit", "-framework", "IOKit", src, "-o", out], { stdio: "inherit" });
 }

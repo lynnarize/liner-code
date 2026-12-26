@@ -8,12 +8,12 @@
 */
 import { useMemo, useState, type KeyboardEvent } from "react";
 import type { ScanReaderChoice, ScanSummary, ScanTarget } from "@contracts";
-import { targetName } from "@contracts";
+import { SEVERITY_LABEL, targetName } from "@contracts";
 import { useEngine } from "../engine";
 import { I, ModelMark, StateMark } from "../icons";
-import { modelLabel, toolMarkOf } from "../model";
-import { ModelPicker, rove, type InList } from "../Models";
-import { PICKER, pickCloses, pickerOut, pickSends } from "../picker";
+import { levelWord, modelLabel, toolMarkOf } from "../model";
+import { CardRow, ModelPicker, rove, SwitchRow, type InList } from "../Models";
+import { pickCloses, pickSends } from "../picker";
 import { Pop } from "../ui";
 import { dockScan, levelFor, lookOn, pickedReader, setLevel, setLookOn, setPickedReader, startTargetScan, useReaders, useScanSummary } from "./target-store";
 import { hiddenModel, lookTool, scanAsk, shownReader, specialEnd, tickedRef, whoTools, type Shown } from "./who-checks";
@@ -24,7 +24,7 @@ export { startTargetScan, useScanSummary } from "./target-store";
 /** What a finished scan found, in a few words: "1 high · 1 low", "Clean", "Real · medium", "Not real". */
 export function summaryWords(s: ScanSummary, kind: ScanTarget["kind"]): { words: string; found: boolean; worst?: "high" | "medium" | "low" } {
   if (kind === "issue" && s.verdict) {
-    if (s.verdict === "real") return { words: `Real${s.severity ? ` · ${s.severity === "critical" ? "critical" : s.severity}` : ""}`, found: true, worst: s.severity === "low" ? "low" : s.severity === "medium" ? "medium" : "high" };
+    if (s.verdict === "real") return { words: `Real${s.severity ? ` · ${SEVERITY_LABEL[s.severity].toLowerCase()}` : ""}`, found: true, worst: s.severity === "low" ? "low" : s.severity === "medium" ? "medium" : "high" };
     return { words: s.verdict === "not-real" ? "Not real" : "Couldn't tell", found: false };
   }
   const parts = [s.high && `${s.high} high`, s.medium && `${s.medium} medium`, s.low && `${s.low} low`].filter(Boolean) as string[];
@@ -38,8 +38,6 @@ const named = (r: ScanReaderChoice) => r.label.replace(/\s+CLI\b/g, "");
 const markOf = (tool?: string) => (!tool || tool === "other" ? "other" : tool === "demo" ? "demo" : toolMarkOf(tool));
 /** Levels a scan can't run at: Ultracode lets the model run workflows, which a scan denies. */
 const SCAN_LEAVES = ["ultracode"];
-/** The list's height in the card, under its head line and over the rows pinned under it (Specialist scan, Double-check). */
-const WHO_HEIGHT = 340;
 
 export function ScanChip(p: { target: ScanTarget; verb?: "Scan" | "Check" }) {
   const verb = p.verb ?? (p.target.kind === "issue" ? "Check" : "Scan");
@@ -74,15 +72,13 @@ export function ScanChip(p: { target: ScanTarget; verb?: "Scan" | "Check" }) {
   const ask = scanAsk(reader, levelFor);
   return (
     <span className="lst-split" data-again={again || undefined} title={again ? (s!.state === "failed" ? "The last scan didn't finish" : "The last scan was stopped") : undefined}>
-      <button type="button" className="lst-run l-focus" disabled={readers !== null && !reader} onClick={() => void startTargetScan(p.target, ask.reader, ask.effort)} aria-label={`${verb} ${name}${reader ? ` with ${readerName}${ask.effort ? `, ${ask.effort}` : ""}` : ""}`}>
+      <button type="button" className="lst-run l-focus" disabled={readers !== null && !reader} onClick={() => void startTargetScan(p.target, ask.reader, ask.effort)} aria-label={`${verb} ${name}${reader ? ` with ${readerName}${ask.effort ? `, ${levelWord(ask.effort)}` : ""}` : ""}`}>
         <I.shield size={14} />
         {verb}
       </button>
       <Pop
         label={who}
         align="end"
-        width={PICKER.width}
-        out={pickerOut("end")}
         bare
         triggerClass="lst-who"
         trigger={
@@ -127,16 +123,9 @@ function WhoChecks({ who, projectId, readers, shown, onClose }: { who: string; p
         body: (
           <div role="radiogroup" aria-label="Specialist scan">
             {specials.map((r) => (
-              <button key={r.id} type="button" role="radio" aria-checked={r.id === pickedSpecial} className="lc-who-row l-focus" data-rove data-on={r.id === pickedSpecial || undefined} onClick={() => (setPickedReader(projectId, r.id), setSpecial(false))}>
-                <ModelMark kind={markOf(r.brand)} size={14} />
-                <span className="lc-who-row-t">{named(r)}</span>
-                {r.note && <span className="lc-pk-endw">{r.note}</span>}
-                <span className="lc-pk-tick" aria-hidden>
-                  {r.id === pickedSpecial && <I.check size={14} />}
-                </span>
-              </button>
+              <CardRow key={r.id} role="radio" aria-checked={r.id === pickedSpecial} icon={<ModelMark kind={markOf(r.brand)} size={16} />} title={named(r)} note={r.note} on={r.id === pickedSpecial} onClick={() => (setPickedReader(projectId, r.id), setSpecial(false))} />
             ))}
-            <p className="lst-wc-say">It runs alone: none of your skills, plugins or add-ons load into it.</p>
+            <p className="lc-pk-say">It runs alone: none of your skills, plugins or add-ons load into it.</p>
           </div>
         ),
       }
@@ -144,25 +133,12 @@ function WhoChecks({ who, projectId, readers, shown, onClose }: { who: string; p
   const under = (
     <div className="lst-wc" onKeyDown={(e: KeyboardEvent<HTMLElement>) => rove(e)}>
       {specials.length > 0 && (
-        <button type="button" className="lc-who-row l-focus" data-rove data-on={pickedSpecial ? true : undefined} aria-haspopup="true" aria-expanded={special} onClick={() => setSpecial(!special)}>
-          <I.shield size={14} />
-          <span className="lc-who-row-t lc-pk-word">Specialist scan</span>
-          <span className="lst-tag">Professional</span>
-          <span className="lst-wc-end">{specialEnd(specials, pickedSpecial)}</span>
-          <I.chevR size={12} />
-        </button>
+        <CardRow icon={<I.shield size={16} />} title="Specialist scan" value={specialEnd(specials, pickedSpecial)} on={Boolean(pickedSpecial)} opens aria-haspopup="true" aria-expanded={special} tip="A professional's security model, alone with the project" onClick={() => setSpecial(!special)} />
       )}
       {look && (
-        <button type="button" className="lc-who-row l-focus" data-rove aria-pressed={on} title={on ? "Another maker's model double-checks what it finds. Press to check without it." : "Off for checks from this window. Press to turn it on."} onClick={() => setLookOn(!on)}>
-          <I.eye size={14} />
-          <span className="lc-who-row-t lc-pk-word">Double-check</span>
-          <span className="lst-wc-end">{on ? (lookBy ?? "None ready") : "Off"}</span>
-          <span className="lc-pk-tick" aria-hidden>
-            {on && <I.check size={14} />}
-          </span>
-        </button>
+        <SwitchRow icon={<I.eye size={16} />} title="Double-check" note={on ? (lookBy ?? "None ready") : undefined} on={on} tip={on ? "Another maker's model double-checks what it finds. Press to check without it." : "Off for checks from this window. Press to turn it on."} onFlip={setLookOn} />
       )}
-      <p className="lst-wc-foot">It only reads. Picked here: this project's next checks. Default in Settings.</p>
+      <p className="lc-pk-say">It only reads. For this project's next checks.</p>
     </div>
   );
   if (readers === null) return <p className="lst-mlab">Looking for your tools…</p>;
@@ -173,17 +149,13 @@ function WhoChecks({ who, projectId, readers, shown, onClose }: { who: string; p
       hide={hiddenModel}
       autoFocus
       side="foot"
-      height={WHO_HEIGHT}
       effort={{ of: levelFor, held: () => true, pick: (ref, id) => setLevel(ref, id), leave: SCAN_LEAVES }}
       endOf={(ref) => (ref === defRef ? "Default" : undefined)}
       inList={specialList}
       head={(n) => (
-        <>
-          <div className="lst-mlab">{who}</div>
-          <span className="lst-wc-count">
-            {plural(n.models, "model")} in {plural(n.tools, "tool")}
-          </span>
-        </>
+        <div className="lc-pk-lab" title={`${plural(n.models, "model")} in ${plural(n.tools, "tool")}`}>
+          {who}
+        </div>
       )}
       under={under}
       onClose={onClose}

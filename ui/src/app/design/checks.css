@@ -163,7 +163,7 @@
   z-index: 3;
   pointer-events: auto;
 }
-.ld-ck-spot:has([aria-expanded="true"]) {
+.ld-ck-spot:has([aria-expanded="true"], .ld-ck-spot-list) {
   z-index: 7;
 }
 /* The list of a folded spot: the app's menu shape (ui.tsx Row inside), on the paper. */
@@ -178,6 +178,9 @@
   border-radius: var(--lc-r-card);
   background: var(--lc-float, var(--lc-paper));
   box-shadow: var(--ld-pop);
+}
+.ld-ck-spot-list > [role="menu"] {
+  display: grid;
 }
 .ld-ck-spot-list .ld-ck-n {
   min-width: 14px;

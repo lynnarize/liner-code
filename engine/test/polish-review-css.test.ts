@@ -24,8 +24,6 @@ const selectors = (list: string) => {
 const rules = (css: string) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ list: selectors(m[1]), body: m[2] }));
 // Every block whose selector list holds this selector, in file order: its declarations as text.
 const blocks = (css: string, selector: string) => rules(css).filter((r) => r.list.includes(selector)).map((r) => r.body);
-// Blocks written for this selector alone, not as one of a list.
-const alone = (css: string, selector: string) => rules(css).filter((r) => r.list.length === 1 && r.list[0] === selector).map((r) => r.body);
 const value = (block: string, property: string) => block.match(new RegExp(`(?:^|[;\\s])${property}:\\s*([^;]+);`))?.[1].trim().replace(/\s+/g, " ");
 // The value that draws: the last block's that sets it.
 const one = (css: string, selector: string, property: string) => blocks(css, selector).map((b) => value(b, property)).filter((v) => v !== undefined).at(-1);
@@ -37,14 +35,14 @@ const px = (v: string | undefined) => {
 test("Every menu lights the row you point at or reach by keyboard with the menu's highlight, and a picked level has no plate", () => {
   const app = sheet("app.css");
   assert.equal(one(app, ".lc-row:focus-visible", "background"), "var(--lc-menu-hl)");
-  assert.equal(one(app, ".lc-row:hover:not([data-danger]):not(:disabled)", "background"), "var(--lc-menu-hl)");
+  // Not a fact drawn in a row's shape (data-still): there is nothing to press in it.
+  assert.equal(one(app, ".lc-row:hover:not([data-danger], [data-still]):not(:disabled)", "background"), "var(--lc-menu-hl)");
   // The + menu has no lit row of its own: a second wash there made the box's pop-ups light at another strength.
   assert.equal(blocks(app, ".lc-plus-menu .lc-row:focus-visible").length + blocks(app, ".lc-plus-menu .lc-row:hover:not([data-danger]):not(:disabled)").length, 0, "the + menu lights its rows on the second wash");
   assert.equal(one(app, '.lc-mention-row[aria-selected="true"]', "background"), "var(--lc-menu-hl)", "the / and @ lists light their row on the second wash");
-  assert.equal(one(app, ".lc-sl-menu .lc-row:hover:not(:disabled)", "background"), "var(--lc-menu-hl)", "the sidebar heading's menu lights its rows on the second wash");
-  assert.equal(one(app, ".lc-sl-menu .lc-row:focus-visible", "background"), "var(--lc-menu-hl)");
-  // The Permissions menu's picked level is marked by its tick and its weight, as every menu's picked row is.
-  assert.equal(one(app, ".lc-perm-r[data-on]", "background"), undefined, "the picked level sits on a plate");
+  assert.equal(blocks(app, ".lc-sl-menu .lc-row:hover:not(:disabled)").length + blocks(app, ".lc-sl-menu .lc-row:focus-visible").length, 0, "the sidebar heading's menu lights its rows apart from every other menu");
+  // The Permissions menu's picked level is marked by its tick, as every menu's picked row is.
+  assert.equal(one(app, ".lc-row[data-on]", "background"), "none", "the picked level sits on a plate");
   // The Clear × in a worklist's search is a quiet control: the quieter wash.
   assert.equal(one(sheet("worklists.css"), ".lc-wl-clear:hover", "background"), "var(--l-wash)");
 });
@@ -66,7 +64,6 @@ test("The panel's and the bottom terminal's tabs are the app's one tab chip: 28 
   const chip = { height: one(security, ".ls-sg", "height"), padding: one(security, ".ls-sg", "padding"), gap: one(security, ".ls-sg", "gap"), "font-size": one(security, ".ls-sg", "font-size") };
   assert.deepEqual(chip, { height: "28px", padding: "0 10px", gap: "6px", "font-size": "13px" });
   const dock = sheet("dock.css");
-  // The Wall's tabs are the one chip since board 2 topic 5 (system.tsx Chip, 28 at 13/400): polish-b-pages.test.ts holds them.
   for (const [css, sel] of [[dock, ".lc-ptab-b"]] as const) {
     for (const [prop, want] of Object.entries(chip)) assert.equal(one(css, sel, prop), want, `${sel}'s ${prop} isn't the tab chip's`);
   }
@@ -110,10 +107,9 @@ test("A row's button is 24 with a 14px icon everywhere, the floating picked bar'
   assert.equal(one(app, ".lc-sb-bulk .lc-sb-a > svg", "width"), "16px");
   assert.match(src("app/security/Findings.tsx"), /<div className="lc-sb-bulk l-glass lf-bulk"[\s\S]*?aria-label="Let go of them"/, "Findings' Let go of them is not in the bar the rule sizes");
   // A Pop's trigger sits inside its .lc-pop, so only a descendant rule reaches it.
-  for (const acts of [".lc-sb-ln-acts", ".lc-sb-fd-acts"]) {
-    assert.equal(blocks(app, `${acts} > button`).length, 0, `${acts} reaches only the buttons that aren't a menu's trigger`);
-    assert.equal(one(app, `${acts} .lc-sb-a`, "color"), "var(--l-ink-2)");
-  }
+  // The button's one ink is its own (.lc-sb-a) since the rail (2026-12-22), in a row and on a project's name alike.
+  for (const acts of [".lc-sb-ln-acts", ".lc-sb-fd-acts"]) assert.equal(blocks(app, `${acts} > button`).length, 0, `${acts} reaches only the buttons that aren't a menu's trigger`);
+  assert.equal(one(app, ".lc-sb-a", "color"), "var(--l-ink-3)");
   assert.doesNotMatch(src("app/SideList.tsx"), /28px on a folder/, "SideList's note still sizes a folder's buttons 28");
 });
 
@@ -128,10 +124,9 @@ test("A segmented control's picked part is flat on the second wash, with no rais
 
 test("A Select in a Settings form rings as the text field beside it does, so a form has one focus ring", () => {
   const app = sheet("app.css");
-  // Board 5: one ring for a row, a form and a dialog alike, the text field's, so there is no outset Settings ring left to win.
-  const form = ":is(.lc-st-c, .lc-st-form, .lc-mem-add, .lc-dlg) .l-select .l-in-box:focus-visible";
-  assert.equal(one(app, form, "box-shadow"), one(app, ".lc-input:focus", "box-shadow"));
-  assert.equal(blocks(app, ":is(.lc-st-c, .lc-st-form, .lc-mem-add) .l-select .l-in-box:focus-visible").length, 0, "the outset Settings ring is still written");
+  // Board 5: one ring for a row, a form and a dialog alike, the text field's. It is the box's own (Select.tsx), so no place can write another.
+  assert.equal(one(app, ".lc-sel:not([data-plain]):focus-visible", "box-shadow")?.replace(/\s+/g, " "), one(app, ".lc-input:focus", "box-shadow")?.replace(/\s+/g, " "));
+  assert.doesNotMatch(app, /\.l-select\b/, "the library's select is styled again");
 });
 
 test("The panel's design Zoom sits flat in its own strip: no fill, no ring, no float shadow", () => {
@@ -165,28 +160,7 @@ test("An answer's table is drawn as its code blocks are, its rule draws on a 1x 
   assert.deepEqual([one(app, `${md} h4`, "font-size"), one(app, `${md} h4`, "font-weight")], ["14px", "600"]);
 });
 
-test("The Wall's rules are each written once with the values that drew, and the leftovers of earlier rounds are gone", () => {
-  const wall = sheet("wall.css");
-  for (const sel of [".lc-wt", ".lc-wt-head", ".lc-wt-title", ".lc-wt-sub", ".lc-wt-ask", ".lc-wt-cmd", ".lc-wt-chip", ".lc-wt-chip:hover:not(:disabled)", ".lc-wt-lead-line", ".lc-wt-acts", ".lc-wt-bar"]) {
-    assert.equal(alone(wall, sel).length, 1, `${sel} is written ${alone(wall, sel).length} times`);
-  }
-  // The tile grid and its parts are gone with the board (2026-12-15): no row sizing, no fade over a scroll, no points or file rows.
-  for (const gone of [".lc-wall-grid", ".lc-wt-body", ".lc-wt-body::before", ".lc-wt-foot", ".lc-wt-points > li", ".lc-wt-files > li", ".lc-wt-mark"]) assert.equal(blocks(wall, gone).length, 0, `${gone} is still drawn`);
-  assert.doesNotMatch(wall, /--lc-wall-row/);
-  // The board's values: three equal columns 12 apart, cards 8 apart, a card 10 by 12 inside at the card corner with the half-pixel ring.
-  // The board and its cards are written twice: wide, and stacked under about 900 of width, where the board scrolls as one.
-  assert.equal(alone(wall, ".lc-wall-board").length, 2);
-  assert.equal(value(alone(wall, ".lc-wall-board")[0], "grid-template-columns"), "repeat(3, minmax(0, 1fr))");
-  assert.equal(value(alone(wall, ".lc-wall-board")[1], "grid-template-columns"), "minmax(0, 1fr)");
-  assert.match(wall, /@container lc-wall \(max-width: 900px\) \{\s*\.lc-wall-board \{/);
-  assert.equal(one(wall, ".lc-wall-board", "gap"), "12px");
-  assert.equal(one(wall, ".lc-wall-cards", "gap"), "8px");
-  assert.equal(one(wall, ".lc-wt", "padding"), "10px 12px");
-  assert.equal(one(wall, ".lc-wt", "border-radius"), "var(--lc-r-card)");
-  assert.equal(one(wall, ".lc-wt", "box-shadow"), "0 0 0 0.5px var(--lc-line2)");
-  assert.equal(value(alone(wall, ".lc-wt")[0], "animation"), "lc-wt-in 200ms var(--l-ease-out) backwards");
-  assert.equal(one(wall, ".lc-wt-chip", "height"), "24px");
-  assert.equal(one(wall, ".lc-wt-bar", "height"), "2px");
+test("Every scrollbar is the thin one but the shell's, and the leftovers of earlier rounds are gone", () => {
   // The global rule makes every scrollbar thin: only the shell's own viewport, which xterm styles, still says so.
   const thin = rules(sheet("surfaces.css")).filter((r) => value(r.body, "scrollbar-width") === "thin").map((r) => r.list.join(", "));
   assert.deepEqual(thin, [".lc-term-box .xterm-viewport"]);
@@ -203,21 +177,18 @@ test("The Wall's rules are each written once with the values that drew, and the 
 test("Off-scale corners, rings, sizes and greys come back to the scale", () => {
   const app = sheet("app.css");
   assert.equal(one(app, ".lc-under-b", "border-radius"), "var(--lc-r-row)");
-  assert.equal(one(app, ".lc-pop-panel:has(> .lc-sl-menu)", "border-radius"), "var(--lc-r-menu)", "the sidebar heading's menu has a corner of its own");
-  assert.equal(one(app, ".lc-sl-menu .lc-row", "gap"), "8px", "the heading menu's icons sit further from their names than every menu's");
-  // A key field and a Settings select are the one field now (board 5 topic 2): the wash and an inset 0.5px line, as .lc-input.
-  for (const sel of [".lc-keyin-f", ":is(.lc-st-c, .lc-st-form, .lc-mem-add, .lc-dlg) .l-select .l-in-box"]) assert.equal(one(app, sel, "box-shadow"), one(app, ".lc-input", "box-shadow"), `${sel} isn't drawn as the one field`);
+  // The lists' menus have no rule of their own to be off the scale by: they are the one pop-up (2026-12-25).
+  assert.equal(blocks(app, ".lc-sl-menu .lc-row").length, 0);
+  // A key field is the one field (board 5 topic 2): the wash and an inset 0.5px line, as .lc-input. A Select is a box of its own look (board PopBox).
+  assert.equal(one(app, ".lc-sel:not([data-plain])", "border-radius"), one(app, ".lc-input", "border-radius"), "a Select's corner isn't the field's");
   // One strength for a button that can't be pressed now.
   assert.equal(one(app, ".lc-ib:disabled", "opacity"), "0.45");
   assert.equal(one(app, ".lc-btn:disabled", "opacity"), "0.45");
   assert.equal(one(sheet("pane.css"), ".lc-pane-tool:disabled", "opacity"), "0.45");
-  assert.equal(one(app, ".lc-dr-fold", "color"), "var(--lc-icon-faint)", "the editors' ˅ is not a menu icon's grey");
   assert.equal(one(app, ".lc-sbox", "border-radius"), "var(--lc-r-field)");
   assert.equal(one(sheet("surfaces.css"), ".lc-files-tree .l-tree__row", "gap"), one(sheet("pane.css"), ".lc-pane-row", "gap"), "a Files row's parts sit closer than a panel row's");
   assert.equal(one(sheet("crew.css"), ".lc-cr-h", "font-size"), "13px");
   assert.equal(one(sheet("pane.css"), ".lc-pane-lab", "font-size"), "13px");
-  const crew = sheet("crew.css");
-  for (const sel of [".lc-ccard-rb", ".lc-ccard-more"]) assert.equal(one(crew, sel, "height"), one(crew, ".lc-ccard-r", "min-height"), `${sel} is shorter than the row it fills`);
   // Add one and the ask's Run it are one split: a pixel apart, a 26px arrow half with its chevron in the middle.
   const addons = sheet("addons-page.css");
   const surfaces = sheet("surfaces.css");
@@ -242,7 +213,9 @@ test("Nothing that sits in the page lifts: the line ask, editing a message, a ba
   }
   // Editing in place rings only while you write in it; the line ask's field (the shared box) wears its own ring.
   assert.equal(one(surfaces, ".lc-you-edit:focus-within", "box-shadow"), one(sheet("app.css"), ".lc-sbox:focus-within", "box-shadow"));
-  assert.match(src("app/Review.tsx"), /<div className="lc-rv-ask">[\s\S]*?<SendBox /);
+  // The card is LineAsk's, and both views put the shared box in it.
+  assert.match(src("app/Review.tsx"), /<div ref=\{me\} className="lc-rv-ask">/);
+  assert.equal(src("app/Review.tsx").match(/<LineAsk [\s\S]*?<SendBox /g)?.length, 2);
   const app = sheet("app.css");
   const hover = '.lc-bgs-t:not([data-on], [aria-disabled="true"]):hover';
   assert.equal(blocks(app, hover).length, 0, "a background tile lifts on a shadow as you point at it");

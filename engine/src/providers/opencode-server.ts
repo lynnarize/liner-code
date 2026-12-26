@@ -14,7 +14,7 @@
   `opencode acp` cleanly on first open.
 */
 import { createHash, randomBytes } from "node:crypto";
-import { mkdirSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -22,14 +22,22 @@ import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import type { Access, AgentStep, ApprovalWhy, ModelInfo, Question, ToolKind } from "../../../contracts/src/index.ts";
 import { ACCESS_NAMES } from "../../../contracts/src/index.ts";
 import { linerTitle } from "../agent-tools.ts";
-import { below, endAll, killTree, marked, markFile, marking, processes, RUN_ENV, spawn, THREAD_ENV, which, type Mark, type Proc } from "../exec.ts";
+import { below, endAll, killTree, marked, markFile, marking, processes, RUN_ENV, spawn, stillGit, tailLines, THREAD_ENV, which, type Mark, type Proc } from "../exec.ts";
+import { GROUP_TOOL_NAMES } from "../bot-tools.ts";
+import { OWN_CHAT_TOOL_NAMES } from "../bot-wake-tools.ts";
+import { chatOnly } from "../bot-words.ts";
 import { PAIR_ENV, SECURITY_ENV, SUBAGENT_ENV, SWARM_ENV, TOOLS } from "../liner-tools.ts";
-import { commandRisk, isDestructive, namesSecret, readsOnly, ruleFor } from "../risk.ts";
-import { CANCEL_MS, namesKeys, checkoutOf, commandWords, followsLinks, fromFolder, gitInside, heardCommands, inFolder, jsonc, linerCall, listsNames, OPENCODE_SAVED_OFF, OPENCODE_SAVED_ON, opencodeOwn, opencodeSavedOn, policiesIn, savedApprovalsOn, outsideWord, plainOutput, readableOutside, readsNamed, reachWhy, RENAMED, runWords, secretFile, tempPlace } from "./acp.ts";
+import { USAGE_STATUS } from "../problems.ts";
+import { STUCK_MS } from "../../../contracts/src/index.ts";
+import { commandRisk, isDestructive, namesSecret, ruleFor } from "../risk.ts";
+import { onlyReads } from "../reads.ts";
+import { CANCEL_MS, namesKeys, checkoutOf, commandWords, followsLinks, fromFolder, gitInside, heardCommands, inFolder, jsonc, linerCall, listsNames, OPENCODE_SAVED_OFF, OPENCODE_SAVED_ON, opencodeFiles, opencodeOwn, opencodeRead, opencodeSavedOn, policiesIn, savedApprovalsOn, outsideWord, plainOutput, readableOutside, readsNamed, reachWhy, MISPLACED, RENAMED, runsFrom, runWords, secretFile, tempPlace } from "./acp.ts";
 import { OPENCODE_LIST, opencodeApiIn, opencodeModelList } from "./models.ts";
-import { LINER_WAIT_SEC, ResumeFailed, RunnerExited, scrub, type OpenOptions, type ProviderSession, type ToolUpdate, type TurnSink, type TurnText } from "./types.ts";
-import { moreUnsent, withUnsent, within } from "./unsent.ts";
+import { LINER_WAIT_SEC, lookedFor, ResumeFailed, RunnerExited, scrub, type OpenOptions, type ProviderSession, type ToolUpdate, type TurnSink, type TurnText } from "./types.ts";
+import { besides, moreUnsent, withUnsent, within } from "./unsent.ts";
+import { imageType } from "./attachments.ts";
 import { picked } from "./picked.ts";
+import { askToTrust, heldFor, OPENCODE_HELD, OPENCODE_STILL, ownFiles, ownPrint, projectWordsFor } from "./project-files.ts";
 
 type Json = Record<string, unknown>;
 type PermRule = { action: string; resource: string; effect: "allow" | "deny" | "ask" };
@@ -47,6 +55,8 @@ type OpenCodeAgent = {
   callNames: Map<string, string>;
   said: string;
   sink: TurnSink;
+  /** When its row was last sent. */
+  paintedAt?: number;
 };
 
 /** How long `opencode serve` has to print its listening address and answer `/api/info`. */
@@ -70,10 +80,69 @@ const REPORT_MAX = 6_000;
 
 /** OpenCode's read-only note/metadata tools that run without prompting. */
 const OPENCODE_NOTES = ["list", "lsp", "question", "skill", "todowrite"];
-/** OpenCode 2's built-in tools that mutate external state without asking; always denied. */
-const OPENCODE_UNASKED = ["opencode?worktree_*", "opencode?worktree_create", "opencode?worktree_remove", "worktree_*", "opencode?session_move", "opencode?schedule_*", "opencode?artifact_*", "opencode?watch_*"];
+/**
+  OpenCode 2's built-in tools that mutate external state without asking; always denied. 2.6.6 calls its schedules `automation_*`:
+  one was made at Read only with no ask, and ran its prompt by itself (seen). Its tools that make, write to and stop other
+  sessions of its own ask nothing either, and what those did showed nowhere in Liner Code. The schedules' tools are named one by
+  one (all six of 2.6.6's, with a dot or an underscore): an MCP server of the person's whose name begins with "automation" lost
+  every tool of its own to a wildcard. One called exactly "automation" still loses a tool of its own by any of the six names,
+  which OpenCode gives the same name as its own.
+*/
+const OPENCODE_UNASKED = ["cd", "opencode?worktree_*", "opencode?worktree_create", "opencode?worktree_remove", "worktree_*", "opencode?session?*", ...["create", "update", "list", "pause", "resume", "delete"].map((t) => `automation?${t}`), "opencode?schedule_*", "opencode?artifact_*", "opencode?watch_*"];
 /** OpenCode tools denied during a read-only security scan. */
 const OPENCODE_SCAN_DENIED = ["webfetch", "websearch", "codesearch"];
+
+/**
+  The two agents Liner Code adds to OpenCode's own, in the settings it hands the server (daemonConfigContent). A bot's chat runs
+  as the first: with every tool denied by the agent too, and never as the person's default agent, whose "plan" tells the model it
+  is in plan mode. A bot's work runs as the second only where that default is "plan": nobody is there to switch it.
+*/
+const BOT_AGENT = "liner-bot";
+const WORK_AGENT = "liner-work";
+/** What a stranger's words are answered by (OpenOptions.bare): no tool, and words of its own in place of OpenCode's on being a coding agent. */
+const BARE_AGENT = "liner-apart";
+/** What OpenCode lists a bot's chat as among the person's sessions: with a name given, it doesn't ask the model for one. */
+const BOT_TITLE = "A bot's chat in Liner Code";
+type Refused = { type?: string; message?: string; status?: number; retryAfterMs?: number; response?: { body?: string } };
+/** OpenCode's names for a plan, a balance or a free allowance that has run out (2.6.6): Go's windows, a workspace's budget, free models, a ChatGPT sign-in's, and any provider's quota or unpaid balance (a 402). */
+const OUT_OF_USAGE = /^provider\.(?:quota|go-limit|go-active|free-limit|budget-limit|model-budget-limit|chatgpt-limit|chatgpt-workspace-limit)$/;
+/**
+  What a provider's refusal says of your usage. `out`: it has run out, which another plan or key gets round; Zen says so of an
+  empty balance with a 401, which OpenCode takes for a sign-in. `busy`: the model's own maker can't answer now, though it comes as
+  a 429 too ("Upstream request failed"), so nothing of yours ran out. Undefined: any other error. Words count only with a status a
+  provider refuses usage with: the body of a request it couldn't read may quote yours, which can speak of insufficient funds.
+*/
+export function refusal(e: Refused | undefined): "out" | "busy" | undefined {
+  const said = `${e?.message ?? ""}\n${e?.response?.body ?? ""}`;
+  if (OUT_OF_USAGE.test(e?.type ?? "") || (USAGE_STATUS.includes(e?.status ?? 0) && /\bCreditsError\b|\binsufficient[_ ](?:balance|credits?|funds|quota)\b/i.test(said))) return "out";
+  if (e?.status !== 429) return undefined;
+  return /\bupstream\b|\boverloaded\b|\bat capacity\b/i.test(said) ? "busy" : "out";
+}
+/** The longest wait of OpenCode's before its next try that a turn sits out. */
+const RETRY_WAIT_MAX = 10 * 60_000;
+/** A bot's turn sits out less: past STUCK_MS with nothing said it is stopped as stuck, where out of usage goes on with the bot's backup. */
+export const BOT_RETRY_WAIT_MAX = STUCK_MS - 60_000;
+/** The events that end what the root session runs. */
+const EXECUTION_OVER = new Set(["session.execution.succeeded", "session.execution.failed", "session.execution.interrupted"]);
+/**
+  What keeps ~/.claude/CLAUDE.md out of a bot's chat, which OpenCode reads where the person has no AGENTS.md of OpenCode's own
+  (2.6.6, seen): a bot's chat gets the person's file for the tool it runs on, never another tool's. It is read as a server starts,
+  for every session on it, so bots' chats go on a server of their own (poolKeyFor) and every other session keeps that file.
+  The second is Liner Code's own word for that server (daemonConfigContent), as the person may have set the first themselves.
+*/
+const CHAT_ENV = { OPENCODE_DISABLE_CLAUDE_CODE_PROMPT: "1", LINER_OPENCODE_CHAT: "1" };
+/** The same for a model that is only a model (OpenOptions.bare), on a server of its own again: nothing of ~/.claude, its skills too. */
+const BARE_ENV = { OPENCODE_DISABLE_CLAUDE_CODE: "1", OPENCODE_DISABLE_CLAUDE_CODE_PROMPT: "1", LINER_OPENCODE_CHAT: "bare" };
+/**
+  Policies that keep the MCP servers of the person's own settings off the server for bots' chats, which can use none of them: OpenCode
+  started them all again for each bot's folder. Liner Code's own come in as it runs, by names of its own (mcpServerName). Written in
+  the older of the two forms 2.6.6 reads, `mcp:` under integration.use, for the OpenCode 2 before it.
+*/
+const CHAT_POLICIES = [{ action: "integration.use", resource: "mcp:*", effect: "deny" }, { action: "integration.use", resource: "mcp:liner_*", effect: "allow" }];
+/** And what keeps the rest of the person's from a model that is only a model, wherever it is named: MCP servers, skills and plugins. */
+const BARE_POLICIES = [{ action: "mcp.use", resource: "*", effect: "deny" }, { action: "skill.use", resource: "*", effect: "deny" }, { action: "plugin.use", resource: "*", effect: "deny" }];
+/** How long a bot's chat waits for its tools to come up, in ms: without them it could do nothing it says. A test shortens it. */
+export const OPENCODE_BOT_TOOLS = { ms: 20_000 };
 
 const ACTION_KIND: Record<string, ToolKind> = {
   read: "read",
@@ -94,12 +163,54 @@ const ACTION_KIND: Record<string, ToolKind> = {
   subagent: "task",
 };
 
+/** The tools a bot's chat may have, a group chat's too: Liner Code's server offers each chat its own of them (liner-tools.ts toolsFor). */
+const CHAT_TOOLS = [...new Set([...OWN_CHAT_TOOL_NAMES, ...GROUP_TOOL_NAMES])];
+
 const COMPACT = /^\/compact\s*$/;
 /** "/name args" as a command and its arguments. */
 export function commandOf(text: string): { name: string; text: string } | undefined {
   const m = /^\/(\S+)(?:\s+([\s\S]*))?$/.exec(text.trim());
   return m ? { name: m[1], text: m[2] ?? "" } : undefined;
 }
+/** A line of a command's template that OpenCode runs in a shell as it reads the command. */
+const SHELL_LINE = /!`([^`]+)`/;
+/**
+  A command's template as OpenCode fills it in before it runs the shell lines in it (2.6.6, seen): its arguments by number, the
+  highest number taking all that are left, or all of them for $ARGUMENTS, or put after it where it names none. So a shell line in
+  the words after a command's name runs as one in the command does.
+*/
+function filledIn(template: string, args: string): string {
+  const words = (args.match(/\[Image\s+\d+\]|"[^"]*"|'[^']*'|[^\s"']+/gi) ?? []).map((w) => w.replace(/^["']|["']$/g, ""));
+  const last = Math.max(0, ...[...template.matchAll(/\$([1-9]\d*)/g)].map((m) => Number(m[1])));
+  const filled = template.replace(/\$(?:ARGUMENTS|([1-9]\d*))/g, (_, n?: string) => (n === undefined ? args : Number(n) === last ? words.slice(last - 1).join(" ") : (words[Number(n) - 1] ?? "")));
+  return !last && !template.includes("$ARGUMENTS") && args.trim() ? `${filled}\n\n${args}` : filled;
+}
+/**
+  The first shell line OpenCode would run as it reads `command`, from what it read its settings from (its own entries, or those of
+  the disk): a command of the person's or the project's, in a settings file or a file of its own. Undefined for one with none, and
+  for a command found in neither: OpenCode's own, a plugin's or a server's, which it doesn't read this way (seen for its own).
+*/
+export function shellLineIn(command: { name: string; text: string }, entries: Json[]): string | undefined {
+  const templates = entries.flatMap((e) => {
+    const info = (e.info ?? {}) as Json;
+    if (e.type === "document") return [info.command, info.commands].flatMap((c) => ((c as Json | undefined)?.[command.name] as Json | undefined)?.template ?? []);
+    if (e.type !== "directory" || typeof e.path !== "string") return [];
+    return ["command", "commands"].flatMap((f) => {
+      try {
+        return [readFileSync(join(e.path as string, f, `${command.name}.md`), "utf8")];
+      } catch {
+        return [];
+      }
+    });
+  });
+  for (const t of templates) {
+    const line = typeof t === "string" ? (SHELL_LINE.exec(t) ?? SHELL_LINE.exec(filledIn(t, command.text))) : null;
+    if (line) return line[1];
+  }
+  return undefined;
+}
+/** Why such a command isn't sent. */
+export const runsByItself = (name: string, line: string) => `/${name} runs a command by itself as OpenCode reads it (${short(line)}), and this session is Read only, so nothing was sent.`;
 /** A count of tokens as the timeline says it: 23k. */
 const kTokens = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 /** What one step of OpenCode's put in the model's context, from its `tokens` (input leaves out the cache it read and wrote). */
@@ -111,8 +222,11 @@ const opencodeOutputs = (env: NodeJS.ProcessEnv) => join(env.XDG_DATA_HOME || jo
 
 /** Thrown when the installed `opencode` binary does not speak the V2 `/api/*` HTTP server API. */
 export class NoV2Server extends Error {
-  constructor(message: string) {
+  /** It started and answered without that API: too old, where any other failure to start says nothing of its age. */
+  readonly old: boolean;
+  constructor(message: string, old = false) {
     super(message);
+    this.old = old;
     this.name = "NoV2Server";
   }
 }
@@ -191,11 +305,15 @@ export function stripLeadingCd(command: string, cwd: string): string {
   - Code Mode (`execute*`) and unasked mutators (`OPENCODE_UNASKED`) are always denied.
   - Native in-process `subagent*` / `task*` are allowed on normal sessions (child permissions route
     back through the shared SSE stream) and denied on sidekicks, side chats, and sealed scans.
+  - A bot's chat (`chat`) gets the bot's own tools and nothing else at all.
   - `yours`: the permission rules of your own OpenCode settings (acp.ts opencodeOwn). Their denies come along after
     the leading ask, as the ACP driver's opencodeRules carries them: a session's rules are the last OpenCode reads, so
     that ask would bury a deny of yours otherwise (2.3.2 ran `bash: deny` at Full). Your allows don't: the level decides.
 */
-export function opencodeSessionRules(o: Pick<OpenOptions, "sidekick" | "side" | "scan" | "sealed" | "swarm">, serverName?: string, yours: Json = {}, addons: { others: string[]; mine: string[] } = { others: [], mine: [] }): PermRule[] {
+export function opencodeSessionRules(o: Pick<OpenOptions, "sidekick" | "side" | "scan" | "sealed" | "swarm" | "chat">, serverName?: string, yours: Json = {}, addons: { others: string[]; mine: string[] } = { others: [], mine: [] }): PermRule[] {
+  // A bot's chat only talks (OpenOptions.chat): everything denied, which takes each tool out of what the model is given (2.6.6: one
+  // called all the same answers "No tool named"), but the bot's tools of Liner Code's own server, by name. No rule of yours opens more.
+  if (o.chat) return [{ action: "*", resource: "*", effect: "deny" }, ...(serverName ? CHAT_TOOLS.map((t): PermRule => ({ action: `${serverName}_${t}`, resource: "*", effect: "allow" })) : [])];
   // Everything denied but what you named, as you said it, with what you named coming to the access level.
   const shut = yours["*"] === "deny";
   const rules: PermRule[] = [
@@ -215,6 +333,11 @@ export function opencodeSessionRules(o: Pick<OpenOptions, "sidekick" | "side" | 
   rules.push({ action: "subagent*", resource: "*", effect: subEffect });
   return rules;
 }
+
+/** Said where the OpenCode here can't run a bot's chat. */
+const NO_BOT_CHAT = "This OpenCode can't run a bot's chat: that takes OpenCode 2 or later. Update OpenCode, or pick another model for the bot.";
+/** A bot's tools by the names its server gives them here: its words name them `liner_<tool>`, and a model calls what it is told. */
+const chatNames = (words: string, serverName: string | undefined) => (serverName ? words.replace(/\bliner_([a-z_]+)/g, (word, tool: string) => (CHAT_TOOLS.includes(tool) ? `${serverName}_${tool}` : word)) : words);
 
 /** A session on OpenCode's default model: none named, or "default". */
 const isDefault = (model?: string) => !(model ?? "").trim() || (model ?? "").trim() === "default";
@@ -312,7 +435,39 @@ export function daemonConfigContent(env: NodeJS.ProcessEnv): string {
     "execute*": "deny",
     ...Object.fromEntries(OPENCODE_UNASKED.map((n) => [n, "deny"])),
   };
-  return JSON.stringify({ ...base, permission, policies: [...(Array.isArray(base.policies) ? base.policies : []), OPENCODE_SAVED_OFF] });
+  const agent = {
+    ...(base.agent && typeof base.agent === "object" && !Array.isArray(base.agent) ? (base.agent as Json) : {}),
+    [BOT_AGENT]: { mode: "primary", hidden: true, description: "A bot's chat in Liner Code, which only talks", permission: { "*": "deny" } },
+    [WORK_AGENT]: { mode: "primary", hidden: true, description: "A piece of a bot's work in Liner Code" },
+    [BARE_AGENT]: { mode: "primary", hidden: true, description: "One reply for Liner Code, by a model with no tools", prompt: "You write one answer, from what you are given here alone.", permission: { "*": "deny" } },
+  };
+  const chats = env.LINER_OPENCODE_CHAT === "1" ? CHAT_POLICIES : env.LINER_OPENCODE_CHAT === "bare" ? BARE_POLICIES : [];
+  return JSON.stringify({ ...base, agent, permission, policies: [...(Array.isArray(base.policies) ? base.policies : []), ...chats, OPENCODE_SAVED_OFF] });
+}
+
+/**
+  What a server for models that are only models starts with (OpenOptions.bare). OpenCode 2.6.6 has no switch for the person's own
+  AGENTS.md or the files their settings name as instructions, and both are read from its settings folder: this server's is an empty
+  one of Liner Code's, and of the person's settings it is handed only which providers there are and how they are reached. Their
+  sign-ins are in OpenCode's data folder, which stays where it is.
+*/
+export function bareEnv(env: NodeJS.ProcessEnv, home: string): NodeJS.ProcessEnv {
+  const global = join(env.XDG_CONFIG_HOME || join(env.HOME || homedir(), ".config"), "opencode");
+  const folder = join(home, "apart", "opencode");
+  mkdirSync(join(folder, "opencode"), { recursive: true, mode: 0o700 });
+  // Whatever turned up there would be read as the person's own words.
+  for (const f of ["AGENTS.md", "config.json", "opencode.json", "opencode.jsonc"]) rmSync(join(folder, "opencode", f), { force: true });
+  const handed = env.OPENCODE_CONFIG_CONTENT ? jsonc(env.OPENCODE_CONFIG_CONTENT) : null;
+  const all = [...opencodeFiles(folder, env), ...(handed ? [handed] : [])];
+  const of = (k: string) => Object.assign({}, ...all.map((c) => (c[k] && typeof c[k] === "object" && !Array.isArray(c[k]) ? c[k] : {}))) as Json;
+  const provider = of("provider");
+  const providers = of("providers");
+  const last = Object.fromEntries(["model", "enabled_providers", "disabled_providers"].flatMap((k) => all.filter((c) => c[k] !== undefined).slice(-1).map((c) => [k, c[k]])));
+  const content = JSON.stringify({ ...last, ...(Object.keys(provider).length ? { provider } : {}), ...(Object.keys(providers).length ? { providers } : {}) })
+    // A key kept in a file is named from the folder the settings were in.
+    .replace(/\{file:(?![/~])(?:\.\/)?/g, () => `{file:${JSON.stringify(`${global}/`).slice(1, -1)}`);
+  const { OPENCODE_CONFIG: _file, OPENCODE_CONFIG_DIR: _dir, ...rest } = env;
+  return { ...rest, XDG_CONFIG_HOME: folder, OPENCODE_CONFIG_CONTENT: content };
 }
 
 /**
@@ -336,11 +491,12 @@ export function mcpServerName(o: Pick<OpenOptions, "env" | "mcp" | "sidekick" | 
 /** The highest of some risks: a compound command is as risky as its riskiest part. */
 const highest = (risks: ReturnType<typeof commandRisk>[]) => (risks.includes("high") ? "high" : risks.includes("medium") ? "medium" : "low");
 
-/** Stable pool key so sessions with the same OpenCode binary and provider/auth config share one daemon. */
-function poolKeyFor(bin: string, env: NodeJS.ProcessEnv): string {
+/** Stable pool key so sessions with the same OpenCode binary and provider/auth config share one daemon; `print`, of the project's own files, where it runs them. */
+function poolKeyFor(bin: string, env: NodeJS.ProcessEnv, print = ""): string {
   const h = createHash("sha256");
   h.update(bin);
-  for (const k of ["HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "OPENCODE_CONFIG_CONTENT", "OPENCODE_AUTH_CONTENT", "OPENCODE_API_KEY", "LINER_ENDPOINT_KEY", "OPENCODE_DB"]) {
+  h.update(`\0${print}`);
+  for (const k of ["HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "OPENCODE_CONFIG_CONTENT", "OPENCODE_AUTH_CONTENT", "OPENCODE_API_KEY", "LINER_ENDPOINT_KEY", "OPENCODE_DB", ...Object.keys(OPENCODE_HELD), ...Object.keys(BARE_ENV)]) {
     h.update("\0");
     h.update(k);
     h.update("=");
@@ -469,8 +625,18 @@ export class OpenCodeDaemon {
     return new OpenCodeDaemon(clean, password, null);
   }
 
-  /** Spawns a headless `opencode serve --port 0 --hostname 127.0.0.1` daemon and verifies its V2 `/api/info`. */
-  static async spawn(bin: string, env: NodeJS.ProcessEnv, onDead?: () => void, signal?: AbortSignal): Promise<OpenCodeDaemon> {
+  /** The start under way, which the next one waits for: every server opens the one database, and makes or updates it as it starts. Two at once on a new one ended the second (2.6.6: "Failed to execute statement", seen as a bot's chat opened beside the model list's server). */
+  private static starting: Promise<unknown> = Promise.resolve();
+  /** Spawns a headless `opencode serve --port 0 --hostname 127.0.0.1` daemon and verifies its V2 `/api/info`, once any other start is over. */
+  static spawn(bin: string, env: NodeJS.ProcessEnv, onDead?: () => void, signal?: AbortSignal): Promise<OpenCodeDaemon> {
+    const before = this.starting;
+    // One called off as it waits doesn't wait on.
+    const stopped = new Promise<void>((ok) => (signal?.aborted ? ok() : signal?.addEventListener("abort", () => ok(), { once: true })));
+    const going = Promise.race([before, stopped]).then(() => this.start(bin, env, onDead, signal));
+    this.starting = Promise.allSettled([before, going]);
+    return going;
+  }
+  private static async start(bin: string, env: NodeJS.ProcessEnv, onDead?: () => void, signal?: AbortSignal): Promise<OpenCodeDaemon> {
     if (signal?.aborted) throw new Error("Stopped before opencode serve started.");
     const password = randomBytes(24).toString("hex");
     // Marked as an ACP agent's process is (acp.ts spawnAt): in its environment, and as a file in this engine's folder it and
@@ -480,6 +646,8 @@ export class OpenCodeDaemon {
     const shared = Object.fromEntries(Object.entries(env).filter(([k]) => !PASSWORDS.includes(k) && !SESSION_VARS.includes(k)));
     const childEnv: NodeJS.ProcessEnv = {
       ...shared,
+      // The server looks at a project's git state by itself, at any level: no program its settings name to watch files, no index written.
+      ...stillGit(shared, true),
       // OPENCODE_PASSWORD, which 2.x reads first, in its stdio mode, which takes it out of its own environment before it starts
       // anything, so no command an agent runs inherits it (2.3.2: cli serve; its own `opencode acp` starts its server so). With
       // OPENCODE_SERVER_PASSWORD and the plain mode, every command had it, and one used it to reach the server's /api/session.
@@ -500,14 +668,14 @@ export class OpenCodeDaemon {
     }
     let out = "";
     /** The end of what it printed, keys and your home taken out (scrub), for an error that says why it didn't start. */
-    const said = () => scrub(out.slice(-300), { ...env, ...childEnv });
+    const said = () => scrub(tailLines(out.trim(), 2000).split("\n").slice(-3).join("\n"), { ...env, ...childEnv });
     let url = "";
     try {
       url = await new Promise<string>((resolveUrl, rejectUrl) => {
         const timer = setTimeout(() => rejectUrl(new NoV2Server(`opencode serve didn't start in ${Math.round(START_MS / 1000)}s: ${said()}`)), START_MS);
         const onData = (chunk: Buffer) => {
           out += chunk.toString("utf8");
-          if (out.length > 16_000) out = out.slice(-16_000);
+          out = tailLines(out, 16_000);
           const m = /https?:\/\/127\.0\.0\.1:\d+/.exec(out);
           if (m) {
             clearTimeout(timer);
@@ -525,7 +693,7 @@ export class OpenCodeDaemon {
       const r = await fetch(`${url}/api/info`, { headers: { authorization: auth, accept: "application/json" }, signal: AbortSignal.timeout(5000), redirect: "error" });
       const bodyText = await r.text().catch(() => "");
       const info = (() => { try { return r.ok ? JSON.parse(bodyText) : null; } catch { return null; } })();
-      if (!info || typeof info !== "object" || !("version" in info)) throw new NoV2Server(`opencode serve doesn't expose V2 /api/info (status ${r.status}, body: ${bodyText.slice(0, 120)}).`);
+      if (!info || typeof info !== "object" || !("version" in info)) throw new NoV2Server(`opencode serve doesn't expose V2 /api/info (status ${r.status}, body: ${bodyText.slice(0, 120)}).`, true);
       // What it printed goes into errors a session keeps (Thread.problem), so keys and your home are taken out first, as acp.ts does.
       return new OpenCodeDaemon(url, password, child, onDead, mark, () => scrub(out, { ...env, ...childEnv }));
     } catch (e) {
@@ -852,6 +1020,8 @@ export class OpenCodeDaemon {
     if (!sid) return;
     // Whether a turn's message reached the agent is its session's to hear even after a Stop, when it matters most (sent).
     if ((type === "session.inbox.delivered" || type === "session.inbox.cancelled") && typeof data.inboxID === "string") this.sessions.get(sid)?.inboxSaid(data.inboxID, type === "session.inbox.delivered");
+    // The end of a run that was stopped is no end of the turn open now, whichever comes first (stopRun).
+    if (EXECUTION_OVER.has(type) && this.sessions.get(sid)?.stoppedRunOver()) return;
     if (this.isStopping(sid)) {
       this.suppressStopped(sid, type, data);
       return;
@@ -867,16 +1037,30 @@ export class OpenCodeDaemon {
     }
   }
 
+  /**
+    Interrupts what a session runs. The answer says whether a run was under way (2.6.6: `interrupted`), and that run's own word of
+    its end comes after it on the event stream, up to 650 ms later (seen), when a turn may be open that it says nothing of: it ended
+    your next message with no answer. The session is told to wait for that word (OpenCodeServerSession.stoppedRunOver).
+  */
+  async stopRun(sid: string, signal?: AbortSignal) {
+    const s = this.sessions.get(sid);
+    const [heard, due] = [s?.runsOver ?? 0, s?.stoppedRuns ?? 0];
+    const r = await this.request<{ interrupted?: unknown; data?: { interrupted?: unknown } }>("POST", `/api/session/${encodeURIComponent(sid)}/interrupt`, undefined, signal);
+    // Heard already, where more runs said they were over meanwhile than were still to say so.
+    if (s && s.runsOver - heard <= due && (r.data?.interrupted ?? r.data?.data?.interrupted) === true) s.stoppedRuns++;
+    return r;
+  }
+
   /** Stops any late inbox wake-up or stray permission on a session Liner Code already stopped or closed. */
   private suppressStopped(sid: string, type: string, data: Json) {
     if (type === "permission.asked") {
       const reqId = String(data.id ?? "");
       if (reqId) void this.request("POST", `/api/session/${encodeURIComponent(sid)}/permission/${encodeURIComponent(reqId)}/reply`, { decision: "reject", message: "The session was stopped." }).catch(() => {});
-      void this.request("POST", `/api/session/${encodeURIComponent(sid)}/interrupt`).catch(() => {});
+      void this.stopRun(sid).catch(() => {});
       return;
     }
     if (type === "session.execution.started" || type === "session.inbox.enqueued" || (type === "session.status" && (data.status as Json | undefined)?.type === "busy")) {
-      void this.request("POST", `/api/session/${encodeURIComponent(sid)}/interrupt`).catch(() => {});
+      void this.stopRun(sid).catch(() => {});
     }
   }
 
@@ -1022,8 +1206,8 @@ export async function opencodeModels(path: string, env: NodeJS.ProcessEnv, scrat
 }
 
 /** Acquires (or spawns) the shared `OpenCodeDaemon` for `bin` and `env`; `own` says a session of OpenCode itself asks, not an API endpoint's. */
-export function sharedOpenCodeDaemon(bin: string, env: NodeJS.ProcessEnv, own = false): Promise<OpenCodeDaemon> {
-  const key = poolKeyFor(bin, env);
+export function sharedOpenCodeDaemon(bin: string, env: NodeJS.ProcessEnv, own = false, print = ""): Promise<OpenCodeDaemon> {
+  const key = poolKeyFor(bin, env, print);
   const existing = DAEMONS.get(key);
   if (existing) {
     // One being checked after an unanswered Stop (doubt) is handed out once it has answered, or a new one once it's ended.
@@ -1031,7 +1215,7 @@ export function sharedOpenCodeDaemon(bin: string, env: NodeJS.ProcessEnv, own = 
       await d.settled();
       if (d.alive) return (d.own ||= own), d;
       if (DAEMONS.get(key) === existing) DAEMONS.delete(key);
-      return sharedOpenCodeDaemon(bin, env, own);
+      return sharedOpenCodeDaemon(bin, env, own, print);
     });
   }
   const starting = OpenCodeDaemon.spawn(bin, env, () => {
@@ -1063,7 +1247,9 @@ export class OpenCodeServerSession implements ProviderSession {
   private model: string;
   private effort: string;
   private daemon: OpenCodeDaemon | null = null;
-  private getDaemon: () => Promise<OpenCodeDaemon>;
+  private getDaemon: (held: boolean, print: string) => Promise<OpenCodeDaemon>;
+  /** Whether the server it's on reads nothing of the project's own files (project-files.ts), whether there were any as it went there, and a print of the ones it runs. */
+  private own = { held: false, some: false, print: "" };
   private fallbackOpen?: (o: OpenOptions) => ProviderSession;
   private fallback: ProviderSession | null = null;
   private sessionID: string | undefined;
@@ -1110,6 +1296,9 @@ export class OpenCodeServerSession implements ProviderSession {
   private compactKey: string | null = null;
   /** Whether the root session started anything this turn (an execution, an inbox item): a command that starts nothing sends no event that ends its turn. */
   private begun = false;
+  /** How many runs of the root session have said they are over, and how many that were stopped have yet to (OpenCodeDaemon.stopRun). */
+  runsOver = 0;
+  stoppedRuns = 0;
   /**
     The message the last turn sent, until OpenCode delivers it to the agent (`session.inbox.delivered`) or drops it
     (`session.inbox.cancelled`, as a Stop takes what's queued): a Stop that comes first can leave the agent never having it.
@@ -1125,16 +1314,23 @@ export class OpenCodeServerSession implements ProviderSession {
     (interruptTree), and one it takes off goes in front of your next message like any other you sent that never arrived.
   */
   private steered = new Map<string, string>();
+  /** Steers whose reply hasn't come yet, and the inbox items heard delivered meanwhile, which may be theirs. */
+  private steering = 0;
+  private landed = new Set<string>();
   /** Inbox items heard cancelled before a steer's reply named them (the newest 50). */
   private cancelled = new Set<string>();
   /** The person's checkout this session's worktree belongs to (checkoutOf), once looked for; null when it's none. */
   private checkout: string | null | undefined;
+  /** A turn OpenCode began by itself that nobody runs yet (ownStart): its events so far, each with the subagent it is of. */
+  private woke: { events: [type: string, data: Json, child: string | undefined][] } | null = null;
+  /** Whether a command of its went to the background, whose end wakes it. */
+  private left = false;
   /** Settle window in ms after subagents finish (shortened in tests). */
   settleMs = 1500;
   /** Interval in ms between active-turn reconciliation checks (shortened in tests). */
   reconcileMs = 8_000;
 
-  constructor(o: OpenOptions, getDaemon: () => Promise<OpenCodeDaemon>, fallbackOpen?: (o: OpenOptions) => ProviderSession) {
+  constructor(o: OpenOptions, getDaemon: (held: boolean, print: string) => Promise<OpenCodeDaemon>, fallbackOpen?: (o: OpenOptions) => ProviderSession) {
     this.o = o;
     this.access = o.access;
     this.model = o.model;
@@ -1147,44 +1343,76 @@ export class OpenCodeServerSession implements ProviderSession {
   // whatever OpenCode started and left running (a dev server). It can't tell that apart, as its ACP driver can't, so the
   // runtime never closes it for idleness (Runtime.idleCheck).
 
-  private async ensureReady(sink: TurnSink): Promise<OpenCodeDaemon | null> {
+  private async ensureReady(): Promise<OpenCodeDaemon | null> {
     if (this.fallback) return null;
-    if (this.daemon?.alive && this.sessionID) return this.daemon;
-    // Its server ended under it (hung after a Stop, or crashed): the conversation is in OpenCode's database, so a new server
-    // resumes it, with this session's tools and environment handed to that one again.
-    if (this.daemon && this.sessionID) {
-      if (this.serverName) this.daemon.releaseMcp(this.serverName);
-      this.o = { ...this.o, resume: this.sessionID, fork: undefined };
-      this.sessionID = undefined;
-      this.serverName = undefined;
-      this.registeredMcps.clear();
-      for (const name of this.heldAddons) this.daemon.releaseAddon(this.o.cwd, name);
-      this.heldAddons.clear();
-      this.toldServer = false;
-    }
+    // OpenCode reads a project's own files as its server first looks at the folder, so a session goes on a server that leaves them
+    // out until the person trusts the project, and moves when that changes. To run them can wait for its agents; to hold them can't.
+    // One that runs them keeps to those it started with (OPENCODE_STILL), so changed ones that may run are another server's.
+    const held = heldFor(this.o.cwd, this.access);
+    const own = { held, some: ownFiles("opencode", this.o.cwd).length > 0, print: held ? "" : ownPrint("opencode", this.o.cwd) };
+    const moves = own.held && !this.own.held ? this.own.some || own.some : !own.held && (own.print !== this.own.print || (this.own.held && own.some)) && !this.hasRunningChildren();
+    if (this.daemon?.alive && this.sessionID && !moves) return this.daemon;
+    // Its server ended under it (hung after a Stop, or crashed), or it moves to another: the conversation is in OpenCode's database,
+    // so that server resumes it, with this session's tools and environment handed to that one again.
+    if (this.daemon && this.sessionID) this.leave(this.daemon);
     let d: OpenCodeDaemon;
     try {
-      d = await this.getDaemon();
+      d = await this.getDaemon(own.held, own.print);
     } catch (e) {
-      if (e instanceof NoV2Server && this.fallbackOpen) {
+      // An ACP session can't be held to a chat that only talks, so a bot's never falls back to one.
+      if (e instanceof NoV2Server && this.o.chat) throw new Error(e.old ? `${NO_BOT_CHAT} (${e.message})` : `OpenCode's server didn't start, which a bot's chat runs on: ${e.message}`);
+      if (e instanceof NoV2Server && this.fallbackOpen && !this.closed) {
         this.fallback = this.fallbackOpen(this.o);
         return null;
       }
       throw e;
     }
     this.daemon = d;
+    this.own = own;
     // Held until this session is on it: closing the last session a minute before arms its idle timer, which could end it
     // while this one's Liner tools connect, and the first message failed with "OpenCode server closed."
     d.hold();
+    this.settingUp = true;
     try {
-      return await this.setUp(d, sink);
+      if (!this.closed) await this.setUp(d);
+      return d;
     } finally {
+      this.settingUp = false;
+      // Closed as it was set up, its turn stopped meanwhile: close() left it to this. One left on the server counts as at work there,
+      // so the server would never end.
+      if (this.closed) {
+        if (this.o.bare && this.sessionID) void d.request("DELETE", `/api/session/${encodeURIComponent(this.sessionID)}`, undefined, AbortSignal.timeout(5000)).catch(() => {});
+        this.leave(d);
+      }
       d.release();
     }
   }
 
+  /** Takes this session off its server, for the next turn to put it on one again, resuming. */
+  private leave(d: OpenCodeDaemon) {
+    if (this.serverName && d.releaseMcp(this.serverName) && d.alive) void d.request("DELETE", `/api/experimental/mcp/${encodeURIComponent(this.serverName)}?location[directory]=${encodeURIComponent(this.o.cwd)}`, undefined, AbortSignal.timeout(5000)).catch(() => {});
+    if (d.alive && this.sessionID) d.unregister(this.sessionID);
+    this.o = { ...this.o, resume: this.sessionID, fork: undefined };
+    this.sessionID = undefined;
+    this.serverName = undefined;
+    this.registeredMcps.clear();
+    for (const name of this.heldAddons) d.releaseAddon(this.o.cwd, name);
+    this.heldAddons.clear();
+    this.toldServer = false;
+    // What the server it leaves had yet to say is never heard on the next.
+    this.stoppedRuns = 0;
+  }
+
+  /** A run of this session is over: whether it was one that was stopped, whose end isn't the open turn's. */
+  stoppedRunOver(): boolean {
+    this.runsOver++;
+    if (!this.stoppedRuns) return false;
+    this.stoppedRuns--;
+    return true;
+  }
+
   /** Puts this session on its server: its Liner tools and add-ons, the session itself (new, resumed or forked), its environment. */
-  private async setUp(d: OpenCodeDaemon, sink: TurnSink): Promise<OpenCodeDaemon> {
+  private async setUp(d: OpenCodeDaemon): Promise<OpenCodeDaemon> {
     await d.waitSse();
 
     // OpenCode v2 scopes runtime MCP servers by `location[directory]`; without it, servers register on the daemon's cwd instead of the project folder.
@@ -1193,6 +1421,7 @@ export class OpenCodeServerSession implements ProviderSession {
     // Register per-session Liner MCP server under a tag scoped to this thread/worker + tool kit so sessions on the shared daemon never cross-talk and resumed sessions match their saved permissions.
     if (this.o.mcp && !this.serverName) {
       const name = mcpServerName(this.o);
+      let up = false;
       const r = await d
         .request(
           "PUT",
@@ -1213,13 +1442,21 @@ export class OpenCodeServerSession implements ProviderSession {
         this.registeredMcps.add(name);
         d.holdMcp(name);
         // `PUT /api/experimental/mcp/:name` connects asynchronously ("pending" -> "connected"); wait briefly so tools are live before the first prompt.
-        for (let i = 0; i < 20; i++) {
+        const tries = this.o.chat ? Math.ceil(OPENCODE_BOT_TOOLS.ms / 150) : 20;
+        for (let i = 0; i < tries && !this.closed; i++) {
           const st = await d.request<{ data?: { name?: string; status?: { status?: string } }[] }>("GET", `/api/mcp?${locQuery}`, undefined, AbortSignal.timeout(3_000)).catch(() => null);
           if (!st || st.status !== 200 || !Array.isArray(st.data?.data)) break;
           const entry = st.data.data.find((x) => x.name === name);
-          if (!entry || entry.status?.status === "connected" || entry.status?.status === "failed") break;
+          up = entry?.status?.status === "connected";
+          if (!entry || up || entry.status?.status === "failed") break;
           await new Promise((res) => setTimeout(res, 150));
         }
+      }
+      // A bot with none of its tools could start no work, ask nothing and keep nothing, and would say it did: the turn says so instead.
+      if (this.o.chat && !up) {
+        if (this.serverName && d.releaseMcp(this.serverName)) void d.request("DELETE", `/api/experimental/mcp/${encodeURIComponent(this.serverName)}?${locQuery}`, undefined, AbortSignal.timeout(5000)).catch(() => {});
+        this.serverName = undefined;
+        throw new Error("The bot's own tools didn't start in OpenCode, so nothing was sent. Send your message again.");
       }
     }
 
@@ -1246,6 +1483,7 @@ export class OpenCodeServerSession implements ProviderSession {
 
     const rules = this.rules();
     const modelRef = parseModelRef(this.model, this.effort);
+    const agent = await this.agentFor(d, locQuery);
 
     if (this.o.resume && this.o.fork) {
       const r = await d.request<{ data?: { id?: string } }>("POST", `/api/session/${encodeURIComponent(this.o.resume)}/fork`, {});
@@ -1283,6 +1521,8 @@ export class OpenCodeServerSession implements ProviderSession {
       const r = await d.request<{ data?: { id?: string } }>("POST", "/api/session", {
         location: { directory: this.o.cwd },
         ...(modelRef ? { model: modelRef } : {}),
+        ...(agent ? { agent } : {}),
+        ...(this.o.chat ? { title: BOT_TITLE } : {}),
         permissions: rules,
       });
       if (r.status < 200 || r.status >= 300 || !r.data?.data?.id) throw new Error(`OpenCode couldn't create session (${r.status}): ${r.text.slice(0, 200)}`);
@@ -1292,18 +1532,37 @@ export class OpenCodeServerSession implements ProviderSession {
     // This session's own environment for the commands it runs, before anything runs (sessionEnv).
     await this.giveEnv(d, this.sessionID);
     d.register(this.sessionID, this);
-    sink.session(this.sessionID);
 
     // Attach soul + per-session Liner MCP tool naming note as a durable instruction entry.
-    const serverNote = this.serverName
+    // A bot's chat is told its tools by those very names (chatNames).
+    const serverNote = this.serverName && !this.o.chat
       ? `Liner Code's tools are on the MCP server ${this.serverName} now: call each as ${this.serverName}_<tool> (for example ${this.serverName}_swarm_manage, ${this.serverName}_swarm_post, ${this.serverName}_swarm_read, ${this.serverName}_browser_open).`
       : "";
-    const instructions = [this.o.soul?.trim(), serverNote].filter(Boolean).join("\n\n");
+    // Its instructions are words, which a server that leaves out the project's files doesn't read: told here, by the names OpenCode reads.
+    const words = this.own.held ? projectWordsFor(this.o.cwd, ["AGENTS.md", "CLAUDE.md"]) : undefined;
+    const instructions = [this.o.chat ? chatNames(this.o.soul.trim(), this.serverName) : this.o.soul?.trim(), words, serverNote].filter(Boolean).join("\n\n");
     if (instructions) {
-      await d.request("PUT", `/api/experimental/session/${encodeURIComponent(this.sessionID)}/instructions/entries/liner`, { value: instructions }).catch(() => {});
+      const told = await d.request("PUT", `/api/experimental/session/${encodeURIComponent(this.sessionID)}/instructions/entries/liner`, { value: instructions }).catch(() => null);
+      // A bot that wasn't told who it is and what it may do isn't one: its turn doesn't go.
+      if (this.o.chat && !(told && told.status >= 200 && told.status < 300)) {
+        this.leave(d);
+        throw new Error("OpenCode didn't take the bot's instructions, so nothing was sent. Send your message again.");
+      }
     }
 
     return d;
+  }
+
+  /**
+    The agent of OpenCode's a new session runs as, where the person's default isn't the one: a bot's chat always has its own, and a
+    bot's work one that isn't in plan mode (OpenCode lists the default first). Any other session has the person's.
+  */
+  private async agentFor(d: OpenCodeDaemon, locQuery: string): Promise<string | undefined> {
+    if (this.o.chat) return this.o.bare ? BARE_AGENT : BOT_AGENT;
+    if (!this.o.botWork) return undefined;
+    const r = await d.request<{ data?: { id?: unknown; mode?: unknown; hidden?: unknown }[] }>("GET", `/api/agent?${locQuery}`, undefined, AbortSignal.timeout(5000)).catch(() => null);
+    const list = r?.status === 200 && Array.isArray(r.data?.data) ? r.data.data : [];
+    return list.find((a) => a?.mode !== "subagent" && a?.hidden !== true)?.id === "plan" ? WORK_AGENT : undefined;
   }
 
   /**
@@ -1312,31 +1571,75 @@ export class OpenCodeServerSession implements ProviderSession {
     is judged from your files and the settings Liner Code handed it, as the ACP driver judges them.
   */
   private async savedOn(d: OpenCodeDaemon): Promise<boolean> {
-    const r = await d.request<unknown>("GET", `/api/config?location[directory]=${encodeURIComponent(this.o.cwd)}`, undefined, AbortSignal.timeout(5000)).catch(() => null);
-    const body = r?.status === 200 ? r.data : undefined;
-    const entries = Array.isArray(body) ? body : Array.isArray((body as Json | undefined)?.data) ? ((body as Json).data as unknown[]) : undefined;
+    const entries = await this.settingsOf(d);
     if (!entries) return opencodeSavedOn(this.o.cwd, { ...this.o.env, OPENCODE_CONFIG_CONTENT: daemonConfigContent(this.o.env) });
     return savedApprovalsOn(entries.flatMap((e) => (e && typeof e === "object" && (e as Json).type === "document" ? [policiesIn(((e as Json).info ?? {}) as Json)] : [])));
   }
 
+  /** What the server read its settings from for this folder, lowest priority first (`GET /api/config`): documents with what they say, and folders by their path. Undefined from one that won't say. */
+  private async settingsOf(d: OpenCodeDaemon): Promise<unknown[] | undefined> {
+    const r = await d.request<unknown>("GET", `/api/config?location[directory]=${encodeURIComponent(this.o.cwd)}`, undefined, AbortSignal.timeout(5000)).catch(() => null);
+    const body = r?.status === 200 ? r.data : undefined;
+    return Array.isArray(body) ? body : Array.isArray((body as Json | undefined)?.data) ? ((body as Json).data as unknown[]) : undefined;
+  }
+
+  /** The first shell line OpenCode would run by itself as it reads a command (shellLineIn), by the settings it says it read, else by the files here. */
+  private async shellLineOf(d: OpenCodeDaemon, command: { name: string; text: string }): Promise<string | undefined> {
+    const entries = (await this.settingsOf(d)) ?? opencodeRead(this.o.cwd, { ...this.o.env, OPENCODE_CONFIG_CONTENT: daemonConfigContent(this.o.env) });
+    return shellLineIn(command, entries.filter((e): e is Json => e !== null && typeof e === "object"));
+  }
+
+  /** This session going on its server (ensureReady), kept past a Stop: the next turn waits for it. */
+  private readying: Promise<OpenCodeDaemon | null> | null = null;
+  /** Whether it is being put there now (setUp). */
+  private settingUp = false;
+
   async turn(text: string, sink: TurnSink, signal: AbortSignal, attached?: string[], said: TurnText = {}): Promise<void> {
     if (this.closed) throw new Error("This OpenCode session was closed.");
+    if (!this.fallback && !signal.aborted) await Promise.race([askToTrust("opencode", { ...this.o, access: this.access }, sink, signal), new Promise<void>((r) => signal.addEventListener("abort", () => r(), { once: true }))]);
+    const stopped = new Promise<void>((r) => (signal.aborted ? r() : signal.addEventListener("abort", () => r(), { once: true })));
+    if (this.fallback && !this.readying) return this.fallback.turn(text, sink, signal, attached, said);
+    // One a Stop left on its way is waited for rather than begun again beside it. That it couldn't be resumed is this turn's to
+    // hear; anything else that went wrong with it is tried again.
+    const left = this.readying;
+    // Stopped while it waited on a card, or before anything: nothing starts for it.
+    const ready = signal.aborted ? null : left ? left.then(() => this.ensureReady(), (e: unknown) => (e instanceof ResumeFailed ? Promise.reject(e) : this.ensureReady())) : this.ensureReady();
+    if (ready) {
+      this.readying = ready;
+      ready.catch(() => {});
+      await Promise.race([ready.catch(() => {}), stopped]);
+    }
+    // Stopped while OpenCode was starting: nothing was asked of it yet, so your message goes with the next one. A "/word" may be one of its commands, which is no word to keep.
+    if (!ready || signal.aborted) {
+      if (said.own !== undefined && !COMPACT.test(text) && !COMPACT.test(said.own) && (this.o.chat || !commandOf(text))) this.unsent = moreUnsent(besides(this.unsent, said.own), said.own);
+      return;
+    }
+    this.readying = null;
     // A resume that starts over sends the conversation so far, which has the message OpenCode never got: it isn't carried as well.
-    const d = await this.ensureReady(sink).catch((e: unknown) => {
+    const d = await ready.catch((e: unknown) => {
       if (e instanceof ResumeFailed) this.unsent = undefined;
       throw e;
     });
-    if (!d) return this.fallback!.turn(text, sink, signal, attached, said);
+    if (this.closed) throw new Error("This OpenCode session was closed.");
+    if (!d) {
+      // An OpenCode with no server of this kind goes on over ACP, with what a Stop kept from it as it started.
+      const had = besides(said.own !== undefined ? this.unsent : undefined, said.own);
+      if (said.own !== undefined) this.unsent = undefined;
+      return this.fallback!.turn(withUnsent(had, text), sink, signal, attached, had ? { ...said, own: moreUnsent(had, said.own!) } : said);
+    }
     // Below Full each step has to reach Liner Code as an ask; with your settings putting saved approvals back, one OpenCode saved
     // would go by itself, so the turn doesn't run rather than seem to hold a level it can't.
     if (this.access !== "full" && (await this.savedOn(d))) throw new Error(OPENCODE_SAVED_ON);
     const sid = this.sessionID!;
-    const stopped = new Promise<void>((r) => (signal.aborted ? r() : signal.addEventListener("abort", () => r(), { once: true })));
     // "/name args" naming one of the folder's commands runs it (POST /api/session/:id/command) rather than going to the model
     // as words, as OpenCode's own app does. Only a bare one: one
     // with files goes as a message. A "/word" OpenCode doesn't know goes as a message too.
-    const asked = !attached?.length && !COMPACT.test(text) ? commandOf(text) : undefined;
+    // In a bot's chat a "/word" is only words: a command of the person's may run a shell line as it is read, with no tool called.
+    const asked = !attached?.length && !COMPACT.test(text) && !this.o.chat ? commandOf(text) : undefined;
     const command = asked && !signal.aborted && (await this.commandNames(d, asked.name, stopped)).has(asked.name) ? asked : undefined;
+    // Where nothing may run, a command OpenCode would run a shell line of as it reads it isn't sent: it runs it with no ask Liner Code could refuse.
+    const line = command && !signal.aborted && (this.access === "read" || this.o.side || this.o.scan) ? await this.shellLineOf(d, command) : undefined;
+    if (line !== undefined && !signal.aborted) return sink.notice(runsByItself(command!.name, line));
     // Words for the model, not a /compact or a command.
     const plain = !command && !COMPACT.test(text);
     // Your own words in them, as the runtime says them (not what Liner Code wrote around them): only they are kept when
@@ -1346,59 +1649,26 @@ export class OpenCodeServerSession implements ProviderSession {
     // just after the Stop. One still unknown is taken as delivered, as it may yet be.
     if (this.sent) await within(this.sent.known, 1500, stopped);
     if (this.sent) this.settle(this.sent, false);
+    // It began a turn by itself that nobody ran yet (ownStart): what it said shows with yours, and it ends there. What woke it is
+    // in the conversation already, so the agent reads it with your message.
+    const woke = this.woke;
+    this.woke = null;
+    if (woke && !woke.events.some(([type, , child]) => !child && EXECUTION_OVER.has(type))) await this.interruptTree(d, sid).catch(() => {});
     // Stopped before it began: nothing of a turn is set up, since the cleanup below runs only for a turn that starts. Nothing
     // was sent either, so your message goes with the next one.
     if (signal.aborted) {
-      if (own !== undefined) this.unsent = moreUnsent(this.unsent, own);
+      if (own !== undefined) this.unsent = moreUnsent(besides(this.unsent, own), own);
       return;
     }
-    d.clearStopping(sid);
-    this.sink = sink;
-    this.signal = signal;
-    this.readRefused = false;
-    this.parentBusy = true;
-    this.begun = false;
-    this.rootIdleMisses = 0;
-    this.lastEventAt = Date.now();
-    clearTimeout(this.settleTimer);
-    this.settleTimer = undefined;
-    clearInterval(this.reconcileTimer);
-    this.reconcileTimer = undefined;
-    this.calls.clear();
-    // A subagent an earlier turn ran has ended (a turn can't end while one runs, and Stop stops them): kept, it made every
-    // later turn wait out the settle window for a `<subagent>` wake it can't send, and a Stop mark it again. Its row stays drawn.
-    for (const [id, a] of this.agents) if (a.status !== "running") this.agents.delete(id);
-
-    const files = (attached ?? []).map((p) => ({ uri: pathToFileURL(resolve(this.o.cwd, p)).href }));
-    // Stop ends the turn once the server has answered its interrupt, which ends the execution and its commands (one that ignores
-    // signals too), as the ACP driver waits for its cancel. A server that never answers is hung (frozen, wedged): it's asked
-    // whether it answers at all, and ended if not (doubt), so the next message gets a new one that resumes the conversation,
-    // where it used to wait on it for good, and every OpenCode session with it. The runtime gives up on the turn at 15 seconds
-    // (Runtime.untilStopped) and closes this, which asks too (close); this waits a little longer, for a caller that doesn't.
-    const onAbort = () => {
-      this.unanswered = true;
-      this.interruptTree(d, sid, CANCEL_MS + 500).then(
-        () => {
-          this.unanswered = false;
-          this.finishTurn();
-        },
-        async () => {
-          await d.doubt(Math.min(3000, Math.max(100, CANCEL_MS)));
-          if (!d.alive && this.done) this.sink?.notice(`OpenCode hadn't stopped ${Math.round(CANCEL_MS / 1000)} seconds after Stop, so Liner Code ended it. It picks up again on your next message.`);
-          this.finishTurn();
-        },
-      );
-    };
-    signal.addEventListener("abort", onAbort, { once: true });
-
-    if (this.reconcileMs > 0) {
-      this.reconcileTimer = setInterval(() => void this.reconcile(false), this.reconcileMs);
-      this.reconcileTimer.unref?.();
-    }
+    // Named only as something goes to it: one named and then stopped, closed or failed before that would be picked up again as if it knew the conversation.
+    sink.session(sid);
+    const over = this.begin(d, sid, sink, signal);
+    for (const [type, data, child] of woke?.events ?? []) if (/^session\.(?:text|reasoning|tool|usage)\./.test(type)) this.onEvent(type, data, child);
+    const files = this.handed(attached);
 
     // A message of yours OpenCode never got goes in front of this one, and is kept again if this one doesn't reach it either.
-    const carried = own !== undefined ? this.unsent : undefined;
-    const words = withUnsent(carried, text);
+    const carried = own !== undefined ? besides(this.unsent, own) : undefined;
+    const words = withUnsent(carried, this.o.chat ? chatNames(text, this.serverName) : text);
     // The swarm's tool names go with words for the model, never as a command's arguments: a command leaves them for the next message.
     const promptText =
       this.o.swarm && this.serverName && !this.toldServer && plain
@@ -1448,9 +1718,58 @@ export class OpenCodeServerSession implements ProviderSession {
         );
       });
     } finally {
-      signal.removeEventListener("abort", onAbort);
       // A turn that ended without a Stop had your message, or failed where you saw it: only a stopped one is left to its inbox to say.
       if (sent && !signal.aborted) this.settle(sent, false);
+      over();
+    }
+  }
+
+  /** Opens a turn on this session: where its events go from now, a Stop that ends it, and a look now and then for an event that got lost. What it returns closes it. */
+  private begin(d: OpenCodeDaemon, sid: string, sink: TurnSink, signal: AbortSignal): () => void {
+    d.clearStopping(sid);
+    this.sink = sink;
+    this.signal = signal;
+    this.readRefused = false;
+    this.parentBusy = true;
+    this.begun = false;
+    this.rootIdleMisses = 0;
+    this.lastEventAt = Date.now();
+    clearTimeout(this.settleTimer);
+    this.settleTimer = undefined;
+    clearInterval(this.reconcileTimer);
+    this.reconcileTimer = undefined;
+    this.calls.clear();
+    // A subagent an earlier turn ran has ended (a turn can't end while one runs, and Stop stops them): kept, it made every
+    // later turn wait out the settle window for a `<subagent>` wake it can't send, and a Stop mark it again. Its row stays drawn.
+    for (const [id, a] of this.agents) if (a.status !== "running") this.agents.delete(id);
+
+    // Stop ends the turn once the server has answered its interrupt, which ends the execution and its commands (one that ignores
+    // signals too), as the ACP driver waits for its cancel. A server that never answers is hung (frozen, wedged): it's asked
+    // whether it answers at all, and ended if not (doubt), so the next message gets a new one that resumes the conversation,
+    // where it used to wait on it for good, and every OpenCode session with it. The runtime gives up on the turn at 15 seconds
+    // (Runtime.untilStopped) and closes this, which asks too (close); this waits a little longer, for a caller that doesn't.
+    const onAbort = () => {
+      this.unanswered = true;
+      this.interruptTree(d, sid, CANCEL_MS + 500).then(
+        () => {
+          this.unanswered = false;
+          this.finishTurn();
+        },
+        async () => {
+          await d.doubt(Math.min(3000, Math.max(100, CANCEL_MS)));
+          if (!d.alive && this.done) this.sink?.notice(`OpenCode hadn't stopped ${Math.round(CANCEL_MS / 1000)} seconds after Stop, so Liner Code ended it. It picks up again on your next message.`);
+          this.finishTurn();
+        },
+      );
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+
+    if (this.reconcileMs > 0) {
+      this.reconcileTimer = setInterval(() => void this.reconcile(false), this.reconcileMs);
+      this.reconcileTimer.unref?.();
+    }
+    return () => {
+      signal.removeEventListener("abort", onAbort);
       clearTimeout(this.settleTimer);
       this.settleTimer = undefined;
       clearInterval(this.reconcileTimer);
@@ -1460,7 +1779,45 @@ export class OpenCodeServerSession implements ProviderSession {
       this.signal = null;
       this.done = null;
       this.fail = null;
-    }
+    };
+  }
+
+  /**
+    OpenCode began a turn by itself with none of Liner Code's open: a command it left in the background ended, say, and it goes on about
+    that (2.6.6: one wrote a file after its turn had ended, and nothing showed it). The runtime runs it as a turn of its own, on
+    the timeline and at the session's level; until then its events wait here, its asks too. With nobody to run it, it is stopped, and
+    in a bot's chat too, unless it answers a message of yours: one sent into a turn just as that ended starts a run of its own, and
+    stopped there it stood in the chat as sent and was never answered.
+  */
+  private ownStart(d: OpenCodeDaemon, sid: string, data: Json) {
+    const stop = () => void this.interruptTree(d, sid).catch(() => {});
+    const answers = this.steering > 0 || this.steered.size > 0;
+    if (!this.o.wake || (this.o.chat && !answers)) return stop();
+    const w: NonNullable<OpenCodeServerSession["woke"]> = { events: [["session.execution.started", data, undefined]] };
+    this.woke = w;
+    this.o.wake({
+      ...(answers ? { answers } : this.left ? { why: "a command it left in the background ended" } : {}),
+      pending: () => this.woke === w,
+      run: async (sink, signal) => {
+        if (this.woke !== w || this.sink || signal.aborted) return;
+        this.woke = null;
+        const over = this.begin(d, sid, sink, signal);
+        try {
+          await new Promise<void>((done, fail) => {
+            this.done = done;
+            this.fail = fail;
+            for (const [type, x, child] of w.events) this.onEvent(type, x, child);
+          });
+        } finally {
+          over();
+        }
+      },
+      cancel: () => {
+        if (this.woke !== w) return;
+        this.woke = null;
+        stop();
+      },
+    });
   }
 
   /**
@@ -1542,6 +1899,7 @@ export class OpenCodeServerSession implements ProviderSession {
       if (!delivered) this.unsent = moreUnsent(this.unsent, steer);
       return;
     }
+    if (delivered && this.steering) this.landed.add(id);
     if (!delivered) {
       this.cancelled.add(id);
       if (this.cancelled.size > 50) this.cancelled.delete(this.cancelled.values().next().value!);
@@ -1586,27 +1944,42 @@ export class OpenCodeServerSession implements ProviderSession {
     return (await this.windows).get(model);
   }
 
+  /** Your attachments as OpenCode takes them. In a bot's chat only the pictures: a text file's words are in the message already (attachments.ts attachedText). */
+  private handed(attached: string[] | undefined) {
+    return (attached ?? []).filter((p) => !this.o.chat || imageType(p)).map((p) => ({ uri: pathToFileURL(resolve(this.o.cwd, p)).href }));
+  }
+
   async steer(text: string, attached?: string[]): Promise<boolean> {
     if (this.fallback) return Boolean(await this.fallback.steer?.(text, attached));
     if (!this.daemon?.alive || !this.sessionID || !text.trim()) return false;
-    const files = (attached ?? []).map((p) => ({ uri: pathToFileURL(resolve(this.o.cwd, p)).href }));
+    const files = this.handed(attached);
+    this.steering++;
     const r = await this.daemon.request("POST", `/api/session/${encodeURIComponent(this.sessionID)}/prompt`, { text: text.trim(), ...(files.length ? { files } : {}), delivery: "steer" }).catch(() => null);
     const ok = Boolean(r && r.status >= 200 && r.status < 300);
     // Its inbox id, to know whether OpenCode got it before a Stop (inboxSaid); a reply that comes after its cancelling still counts.
     const id = ok ? (r!.data as { data?: { id?: unknown } } | undefined)?.data?.id : undefined;
     if (typeof id === "string") {
       if (this.cancelled.delete(id)) this.unsent = moreUnsent(this.unsent, text.trim());
-      else {
+      else if (!this.landed.has(id)) {
         this.steered.set(id, text.trim());
         if (this.steered.size > 50) this.steered.delete(this.steered.keys().next().value!);
       }
     }
+    if (--this.steering === 0) this.landed.clear();
     return ok;
   }
 
   async update(u: Pick<OpenOptions, "model" | "effort" | "access">): Promise<boolean> {
+    // One a Stop left on its way takes the change once it is there, or it would be made as it was asked for before.
+    await this.readying?.catch(() => {});
     if (this.fallback) return Boolean(await this.fallback.update?.(u));
+    const moved = (u.access === "read") !== (this.access === "read");
     this.access = u.access;
+    // Its commands' environment goes by the level (sessionEnv); one that couldn't be changed opens again.
+    if (moved && this.daemon?.alive && this.sessionID) {
+      const d = this.daemon;
+      if ((await Promise.all([this.sessionID, ...this.agents.keys()].map((id) => this.giveEnv(d, id))))[0] !== true) return false;
+    }
     const modelChanged = u.model !== this.model || u.effort !== this.effort;
     this.model = u.model;
     this.effort = u.effort;
@@ -1678,7 +2051,7 @@ export class OpenCodeServerSession implements ProviderSession {
     return Boolean(r && r.status >= 200 && r.status < 300);
   }
 
-  close(): void {
+  close(): void | Promise<void> {
     if (this.closed) return;
     this.closed = true;
     if (this.fallback) {
@@ -1691,13 +2064,18 @@ export class OpenCodeServerSession implements ProviderSession {
     this.settleTimer = undefined;
     clearInterval(this.reconcileTimer);
     this.reconcileTimer = undefined;
+    // Still being set up: what it has on the server goes as that ends (ensureReady), once. Waited for, a while at most: the next
+    // session of this thread brings a tool server of the same name, which this one leaving would take away with its own.
+    if (this.settingUp) return within((this.readying ?? Promise.resolve()).catch(() => {}), 10_000, new Promise(() => {}));
     if (d?.alive && sid) {
       // An interrupt it doesn't answer, or a Stop it never answered, says it may be hung: it's asked, and ended if so (doubt).
       const wait = Math.min(3000, Math.max(100, CANCEL_MS));
-      if (this.sink || this.hasRunningChildren()) this.interruptTree(d, sid, CANCEL_MS).catch(() => d.doubt(wait));
+      if (this.sink || this.woke || this.hasRunningChildren()) this.interruptTree(d, sid, CANCEL_MS).catch(() => d.doubt(wait));
       // Its server goes when no other open session holds the same name (the same session opened again, say).
       if (this.serverName && d.releaseMcp(this.serverName)) void d.request("DELETE", `/api/experimental/mcp/${encodeURIComponent(this.serverName)}?location[directory]=${encodeURIComponent(this.o.cwd)}`, undefined, AbortSignal.timeout(5000)).catch(() => {});
       d.unregister(sid);
+      // A stranger's words aren't left among the person's own OpenCode sessions (OpenOptions.bare).
+      if (this.o.bare) void d.request("DELETE", `/api/session/${encodeURIComponent(sid)}`, undefined, AbortSignal.timeout(5000)).catch(() => {});
       if (this.unanswered) void d.doubt(wait);
     }
     // Its add-ons go with the last session in the folder that holds them, so none stays for a session that has them switched off.
@@ -1716,6 +2094,11 @@ export class OpenCodeServerSession implements ProviderSession {
   private sessionEnv(d: OpenCodeDaemon): Record<string, string> {
     const vars: Record<string, string> = {};
     for (const [k, v] of Object.entries(this.o.env)) if (typeof v === "string" && !PASSWORDS.includes(k)) vars[k] = v;
+    // The person's secrets go to this session's commands alone, never into the server's own environment, which every session's share.
+    Object.assign(vars, this.o.secrets);
+    // Git told what it must not start where it only looks (exec.ts, stillGit), all of it at Read only alone: hooks and signing are
+    // off there, and a commit of yours at another level has them. Given again as the level changes (update).
+    Object.assign(vars, stillGit(this.o.env, this.access !== "read", this.o.cwd));
     if (d.runValue) vars[RUN_ENV] = d.runValue;
     return vars;
   }
@@ -1737,11 +2120,24 @@ export class OpenCodeServerSession implements ProviderSession {
     await d.request("POST", `${at}/interrupt`).catch(() => null);
   }
 
-  private giveEnv(d: OpenCodeDaemon, sessionID: string): Promise<void> {
+  private giveEnv(d: OpenCodeDaemon, sessionID: string): Promise<boolean> {
     return d.request("PUT", `/api/session/${encodeURIComponent(sessionID)}/environment`, { variables: this.sessionEnv(d) }, AbortSignal.timeout(5000)).then(
-      () => undefined,
-      () => undefined,
+      (r) => r.status >= 200 && r.status < 300,
+      () => false,
     );
+  }
+
+  /** A text about to be cut short, without the person's secrets: half of one is one nothing after this would know. */
+  private shown = (s: string) => this.o.hide?.(s) ?? s;
+
+  /** The person's secrets as they are now: the session's environment is replaced whole, so one taken away goes too. Its subagents' as well. */
+  async secrets(vars: Record<string, string>) {
+    this.o.secrets = vars;
+    const d = this.daemon;
+    if (!d?.alive || !this.sessionID) return true;
+    const given = await this.giveEnv(d, this.sessionID);
+    for (const id of this.agents.keys()) void this.giveEnv(d, id);
+    return given;
   }
 
   /**
@@ -1753,7 +2149,7 @@ export class OpenCodeServerSession implements ProviderSession {
     const kids = [...this.agents.keys()];
     d.markStopping(sid, kids);
     // The root's answer is what a Stop waits for; with a limit, since a hung server answers nothing.
-    const asked = d.request("POST", `/api/session/${encodeURIComponent(sid)}/interrupt`, undefined, AbortSignal.timeout(ms));
+    const asked = d.stopRun(sid, AbortSignal.timeout(ms));
     for (const a of this.agents.values()) {
       if (a.status === "running") {
         a.status = "stopped";
@@ -1779,6 +2175,8 @@ export class OpenCodeServerSession implements ProviderSession {
     an open turn so a dropped or out-of-order SSE event can never leave a turn stuck forever.
   */
   async reconcile(afterReconnect = false): Promise<void> {
+    // The end of a stopped run may have been said while the stream was down: waited for still, it would take the next turn's.
+    if (afterReconnect) this.stoppedRuns = 0;
     if (this.reconciling || !this.sink || !this.daemon?.alive || !this.sessionID) return;
     this.reconciling = true;
     const d = this.daemon;
@@ -1886,6 +2284,7 @@ export class OpenCodeServerSession implements ProviderSession {
   }
 
   onDaemonLost(how?: RunnerExited) {
+    this.woke = null;
     // Ended after a Stop it never answered (doubt): the turn ends as stopped, not as a failure.
     if (this.signal?.aborted) this.finishTurn();
     else this.failTurn(how ?? new Error("OpenCode server exited unexpectedly."));
@@ -1945,6 +2344,8 @@ export class OpenCodeServerSession implements ProviderSession {
       this.inputs.set(data.id, data.input as Json);
       if (this.inputs.size > 300) this.inputs.delete(this.inputs.keys().next().value!);
     }
+    if (!this.sink && this.woke) return void this.woke.events.push([type, data, childID]);
+    if (!this.sink && !childID && type === "session.execution.started" && !this.closed && this.daemon?.alive && this.sessionID) return this.ownStart(this.daemon, this.sessionID, data);
     if (type === "permission.asked") {
       void this.handlePermission(data, childID);
       return;
@@ -1988,6 +2389,24 @@ export class OpenCodeServerSession implements ProviderSession {
         }
         break;
       }
+      // 2.6.6 says its retries here. A provider that names a time hours off has run out, whatever it calls it: OpenCode would sit
+      // silent in the turn, trying again every 15 minutes (seen), so the turn ends as out of usage, and the provider's time is kept.
+      case "session.retry.scheduled": {
+        const err = data.error as Refused | undefined;
+        const at = new Date(data.at as string | number).getTime();
+        const d = this.daemon;
+        const sid = this.sessionID;
+        const wait = at - Date.now();
+        const minutes = Math.round(wait / 60_000);
+        if (d && sid && wait > (this.o.chat || this.o.botWork ? BOT_RETRY_WAIT_MAX : RETRY_WAIT_MAX) && refusal(err) === "out") {
+          sink.limited(err?.message || "The provider has no usage left.", err?.retryAfterMs ? Date.now() + err.retryAfterMs : at);
+          void this.interruptTree(d, sid).catch(() => {}).finally(() => this.finishTurn());
+        }
+        // A wait of minutes is said at the first try too: nothing else comes from OpenCode meanwhile.
+        else if (wait > 60_000) sink.notice(`OpenCode waits ${minutes} minute${minutes === 1 ? "" : "s"} before it tries again${err?.message ? `: ${short(err.message, 120)}` : ""}`, "opencode-retry");
+        else if (Number(data.attempt) >= 2 && err?.message) sink.notice(`OpenCode is retrying (attempt ${Number(data.attempt)}): ${short(err.message, 120)}`, "opencode-retry");
+        break;
+      }
       case "session.text.delta": {
         if (typeof data.delta === "string" && data.delta) sink.text(data.delta, typeof data.assistantMessageID === "string" ? data.assistantMessageID : undefined);
         break;
@@ -2022,7 +2441,7 @@ export class OpenCodeServerSession implements ProviderSession {
         const meta = data.metadata as Json | undefined;
         // Link OpenCode's native `subagent` tool call description/prompt to its spawned child row.
         if (typeof meta?.sessionID === "string") this.linkChildFromCall(meta.sessionID, rec);
-        const out = typeof meta?.output === "string" ? plainOutput(meta.output) : "";
+        const out = typeof meta?.output === "string" ? this.shown(plainOutput(meta.output)) : "";
         if (out) rec.output = out.length > OUTPUT_MAX ? `…${out.slice(-OUTPUT_MAX)}` : out;
         this.emitTool(id, "running");
         break;
@@ -2032,7 +2451,8 @@ export class OpenCodeServerSession implements ProviderSession {
         const name = typeof data.name === "string" ? data.name : typeof data.tool === "string" ? data.tool : undefined;
         const rec = this.calls.get(id) ?? { name: name ?? "tool", output: "", started: Date.now() };
         if (name && rec.name === "tool") rec.name = name;
-        const txt = plainOutput(toolContentText(data.content));
+        const txt = this.shown(plainOutput(toolContentText(data.content)));
+        if (/^(?:bash|shell)$/i.test(rec.name) && /^Command moved to the background\b/i.test(txt)) this.left = true;
         if (txt) rec.output = txt.length > OUTPUT_MAX ? `…${txt.slice(-OUTPUT_MAX)}` : txt;
         // When OpenCode's native background subagent call returns "(sessionID: ses_...)", link its metadata to the child row instead of emitting a duplicate row.
         const sidMatch = /sessionID:\s*(ses_[a-zA-Z0-9_-]+)/.exec(txt);
@@ -2047,7 +2467,7 @@ export class OpenCodeServerSession implements ProviderSession {
         const rec = this.calls.get(id) ?? { name: name ?? "tool", output: "", started: Date.now() };
         if (name && rec.name === "tool") rec.name = name;
         const err = (data.error as Json | undefined)?.message;
-        const txt = plainOutput(toolContentText(data.content) || String(err ?? ""));
+        const txt = this.shown(plainOutput(toolContentText(data.content) || String(err ?? "")));
         if (txt) rec.output = txt.length > OUTPUT_MAX ? `…${txt.slice(-OUTPUT_MAX)}` : txt;
         this.calls.set(id, rec);
         this.emitTool(id, "failed");
@@ -2117,10 +2537,14 @@ export class OpenCodeServerSession implements ProviderSession {
       }
       case "session.execution.failed": {
         this.parentBusy = false;
-        const err = data.error as { message?: string; status?: number; retryAfterMs?: number } | undefined;
+        const err = data.error as Refused | undefined;
         const msg = err?.message || "OpenCode stopped with an error.";
-        if (err?.status === 429) sink.limited?.(msg, err.retryAfterMs ? Date.now() + err.retryAfterMs : undefined);
-        else sink.error(msg);
+        const how = refusal(err);
+        // A model with nothing more to say after its steps ended its turn, as on the other tools: a bot that woke and had nothing to tell
+        // does so each time. OpenCode asks it twice more for words and calls the silence a failure (2.6.6, seen). With no step at all it is one.
+        if (/^Response remained empty/i.test(msg) && this.calls.size) return this.finishTurn();
+        if (how === "out") sink.limited(msg, err?.retryAfterMs ? Date.now() + err.retryAfterMs : undefined);
+        else sink.error(msg, { ...(how === "busy" ? { why: "overloaded" } : {}), ...(err?.status ? { status: err.status } : {}) });
         this.finishTurn();
         break;
       }
@@ -2153,9 +2577,13 @@ export class OpenCodeServerSession implements ProviderSession {
       case "session.text.delta": {
         if (typeof data.delta === "string") {
           a.said += data.delta;
-          if (a.said.length > REPORT_MAX * 2) a.said = a.said.slice(-REPORT_MAX);
-          a.agent.now = "Writing its report";
-          this.paintAgent(a);
+          if (a.said.length > REPORT_MAX * 2) a.said = this.shown(a.said).slice(-REPORT_MAX);
+          // Its row is sent as that begins, not for every word, which it doesn't show; then now and then, so that it is heard to be at work.
+          const now = "Writing its report";
+          if (a.agent.now !== now || Date.now() - (a.paintedAt ?? 0) > 10_000) {
+            a.agent.now = now;
+            this.paintAgent(a);
+          }
         }
         break;
       }
@@ -2264,12 +2692,13 @@ export class OpenCodeServerSession implements ProviderSession {
     a.agent.state = state;
     a.agent.now = undefined;
     const report = a.said.trim();
-    if (report) a.agent.report = report.length > REPORT_MAX ? `…${report.slice(-REPORT_MAX)}` : report;
+    if (report) a.agent.report = report.length > REPORT_MAX ? `…${this.shown(report).slice(-REPORT_MAX)}` : report;
     this.paintAgent(a);
     this.maybeFinish();
   }
 
   private paintAgent(a: OpenCodeAgent) {
+    a.paintedAt = Date.now();
     a.sink.tool({
       key: a.key,
       tool: "subagent",
@@ -2291,7 +2720,7 @@ export class OpenCodeServerSession implements ProviderSession {
       if (low === "read") return `Read ${rel}`;
       if (low === "edit" || low === "write" || low === "patch") return `Edit ${rel}`;
     }
-    if ((low === "grep" || low === "glob") && typeof input?.pattern === "string") return `Search ${short(input.pattern, 50)}`;
+    if ((low === "grep" || low === "glob") && typeof input?.pattern === "string") return `Search ${short(lookedFor(input.pattern, "files"), 50)}`;
     if ((low === "task" || low === "subagent") && typeof input?.description === "string") return `Subagent: ${short(input.description, 60)}`;
     return name;
   }
@@ -2361,6 +2790,18 @@ export class OpenCodeServerSession implements ProviderSession {
     }
 
     const action = String(data.action ?? "");
+    // A bot's chat has no tool that asks: should one turn up all the same, it gets nothing through, whatever the level would let by.
+    if (this.o.chat) {
+      await reply("reject", chatOnly(this.o.seat ? "seat" : this.o.room, "step"));
+      return;
+    }
+    // OpenCode's own worktree tools ask as an edit of the folder, which Edits and Auto let by: 2.6.6 took away the copy a bot's work
+    // was in (seen). Liner Code makes and removes a session's copies, so theirs never go, whatever they ask as.
+    const asker = String((data.source as Json | undefined)?.id ?? "");
+    if (/^opencode[^a-z]?worktree/i.test((childID ? this.agents.get(childID)?.callNames.get(asker) : undefined) ?? this.calls.get(asker)?.name ?? "")) {
+      await reply("reject", "Liner Code makes and removes the copies sessions work in, so OpenCode's worktree tools aren't used here. Work in the folder you are in.");
+      return;
+    }
     const low = action.toLowerCase();
     const resources = Array.isArray(data.resources) ? data.resources.map(String) : [];
     const meta = (data.metadata && typeof data.metadata === "object" ? data.metadata : {}) as Json;
@@ -2376,8 +2817,16 @@ export class OpenCodeServerSession implements ProviderSession {
     const parts = shell ? resources.map((r) => r.trim()).filter((r) => r && r !== "*") : [];
     const command = whole || parts.join("\n");
     const judged = shell ? [...new Set([command, ...parts])].filter(Boolean) : [];
-    const reader = kind === "exec" && judged.length > 0 && judged.every((c) => readsOnly(c));
     const dirs = [...(this.o.dirs ?? []), opencodeOutputs(this.o.env)];
+    // Whether it only reads is judged from the folder it runs in, which only its call's own event names: `git diff` in a bare
+    // repository a clone brought starts what its settings name. With that event missed the folder isn't known, and it isn't a read;
+    // nor is one at Read only from a folder outside the project (through a link in it OpenCode 2.6.6 asks nothing of its own, seen).
+    const folder = input ? runsFrom(this.o.cwd, input.workdir, this.o.env.HOME || homedir()) : undefined;
+    const inside = folder !== undefined && (inFolder(this.o.cwd, folder) || dirs.some((dir) => inFolder(dir, folder)));
+    const readsThere = (c: string) => folder !== undefined && (this.access !== "read" || inside) && onlyReads(c, folder);
+    const reader = kind === "exec" && judged.length > 0 && judged.every(readsThere);
+    // One that would only read in the project and isn't known to where it runs: yours each time, or Auto would take it for a read.
+    const misplaced = kind === "exec" && !reader && judged.length > 0 && judged.every((c) => onlyReads(c, this.o.cwd));
     const metaPath = typeof meta.path === "string" ? meta.path : typeof meta.filePath === "string" ? meta.filePath : undefined;
     // A search's resource is what it looks for, not a place: OpenCode 2.4.2's grep and glob ask with the pattern (`/api/v1`,
     // `// TODO`) and the folder they search as `metadata.path`, whose reach outside the project came as its own
@@ -2395,13 +2844,13 @@ export class OpenCodeServerSession implements ProviderSession {
     const callName = (childID ? this.agents.get(childID)?.callNames.get(callID) : undefined) ?? this.calls.get(callID)?.name ?? "";
     const step: ToolKind = low === "external_directory" ? (ACTION_KIND[callName.toLowerCase()] ?? "other") : kind;
     const stepCommand = low === "external_directory" && step === "exec" ? String(this.inputs.get(callID)?.command ?? "").trim() : "";
-    const readish = step === "read" || step === "search" || (kind === "exec" ? reader : Boolean(stepCommand) && readsOnly(stepCommand));
-    const names = kind === "exec" ? reader && judged.every(listsNames) : Boolean(stepCommand) && readsOnly(stepCommand) && listsNames(stepCommand);
+    const readish = step === "read" || step === "search" || (kind === "exec" ? reader : Boolean(stepCommand) && readsThere(stepCommand));
+    const names = kind === "exec" ? reader && judged.every(listsNames) : Boolean(stepCommand) && readsThere(stepCommand) && listsNames(stepCommand);
     // The call's working folder is where a command runs, not what it reads: when it reads only what it names (readsNamed), the
     // folder is only listed, and its words are judged from there below, as the ACP driver judges them. One that reads its folder
     // whole with none named (a recursive grep, rg, find, git) reads it, and a folder under home asks.
-    const ran = typeof input?.workdir === "string" && input.workdir.trim() ? resolve(this.o.cwd, input.workdir.trim().replace(/^~(?=$|[\\/])/, this.o.env.HOME || homedir())) : undefined;
-    const byName = (kind === "exec" ? reader && judged.every(readsNamed) : Boolean(stepCommand) && readsOnly(stepCommand) && readsNamed(stepCommand));
+    const ran = input?.workdir ? folder : undefined;
+    const byName = (kind === "exec" ? reader && judged.every(readsNamed) : Boolean(stepCommand) && readsThere(stepCommand) && readsNamed(stepCommand));
     const runsIn = (p: string) => ran !== undefined && resolve(this.o.cwd, p.replace(/[\\/]\*+$/, "")) === ran;
     const autoPlace = (p: string) => auto && (readish ? tempPlace(p, this.o.cwd, false) || readableOutside(p, this.o.cwd, process.platform, undefined, undefined, names || (byName && runsIn(p))) : this.scratch(p));
     const stray = paths.find((p) => !inFolder(this.o.cwd, p) && !handed(p) && !autoPlace(p));
@@ -2421,7 +2870,9 @@ export class OpenCodeServerSession implements ProviderSession {
     const extDirs = low === "external_directory" ? [...new Set([...resources.filter((r) => r && r !== "*"), ...(meta.parentDir !== undefined ? [String(meta.parentDir)] : [])])] : [];
     const extAuto = auto && extDirs.length > 0 && (["read", "search", "edit", "exec"].includes(step) ? extDirs.every((p) => autoPlace(p)) : extDirs.every((p) => this.scratch(p)));
     const extHanded = (Boolean(extDir) && handed(extDir)) || extAuto;
-    const away = stray ?? beyond ?? (extDir && !extHanded ? extDir : undefined);
+    // Through a link in the project the command runs outside it, and no ask of OpenCode's said so.
+    const slipped = reader && ran !== undefined && !inside && fromFolder(this.o.cwd, ran) !== ran && !autoPlace(ran) ? ran : undefined;
+    const away = stray ?? beyond ?? (extDir && !extHanded ? extDir : undefined) ?? slipped;
     // A command that names a .env file, a key or a folder of them (risk.ts namesSecret, acp.ts namesKeys) is never a free read
     // either, as the runtime judges one for every other tool: what it prints goes to the model. Judged on the command's own
     // ask; the reach outside that comes ahead of it goes as before, so the card names the command and the key it reads.
@@ -2459,7 +2910,7 @@ export class OpenCodeServerSession implements ProviderSession {
     const file = (away ? reachWhy(away, left, this.o.cwd, this.o.env.HOME || homedir()).place : undefined) ?? (gitDir ? paths.find((p) => gitInside(this.o.cwd, p)) : undefined) ?? paths[0];
     const asked = web ? resources.find((r) => r && r !== "*") : undefined;
     const fields = [command && { label: "Command", value: command }, asked && { label: low === "websearch" ? "Query" : "Address", value: asked }, file && { label: "File", value: fromFolder(this.o.cwd, file) }, { label: "Where", value: this.o.cwd }].filter(Boolean) as { label: string; value: string }[];
-    const loose = Boolean(away) || (kind === "edit" && !scoped);
+    const loose = Boolean(away) || (kind === "edit" && !scoped) || misplaced;
     const rule = loose || low === "execute" ? undefined : kind === "exec" ? ruleFor(command) : kind === "edit" ? "Edit" : kind !== "other" ? low : /^[\w.:-]+$/.test(action) ? `tool ${action}` : undefined;
     const risk = loose || low === "execute" || secret || gitDir ? "high" : kind === "exec" ? highest(judged.map((c) => commandRisk(c))) : kind === "edit" ? "medium" : "low";
     const baseTitle = kind === "exec" ? `Run ${short(stripLeadingCd(command, this.o.cwd), 70)}` : kind === "edit" && file ? `Edit ${fromFolder(this.o.cwd, file)}` : this.askTitle(low, action, extDir || file, resources, data.message);
@@ -2468,7 +2919,7 @@ export class OpenCodeServerSession implements ProviderSession {
     // folder, an edit naming no file), then a key or a .env file it names. A high card with no reason showed only the danger tone.
     const reach = away ? reachWhy(away, left, this.o.cwd, this.o.env.HOME || homedir()) : undefined;
     const why: ApprovalWhy[] = [];
-    if (loose) why.push(reach ? { kind: "outside", text: reach.text } : gitDir ? { kind: "changes", text: "it writes into git's own folder, whose hooks and settings run code" } : { kind: "changes", text: "the agent didn't say which files it changes" });
+    if (loose) why.push(reach ? { kind: "outside", text: reach.text } : gitDir ? { kind: "changes", text: "it writes into git's own folder, whose hooks and settings run code" } : { kind: "changes", text: misplaced ? MISPLACED.why : "the agent didn't say which files it changes" });
     if (secret) why.push({ kind: "level", text: kind === "exec" ? `${ACCESS_NAMES[this.access]} leaves a command that names ${judged.some((c) => namesSecret(c)) ? "a .env file" : "a key or a folder of them"} to you` : `${ACCESS_NAMES[this.access]} leaves reading a .env file or a key to you` });
 
     this.pendingAsks++;
@@ -2476,7 +2927,7 @@ export class OpenCodeServerSession implements ProviderSession {
       // OpenCode's own web tools ask as exactly `websearch` and `webfetch`; an MCP server's tools ask as `server_tool`, so no
       // server's tool is taken for them, whatever it's called.
       const builtin = action === "websearch" ? "web search" : action === "webfetch" ? "web fetch" : undefined;
-      const ans = await sink.approve({ tool: kind === "edit" ? "edit" : low === "execute" ? "execute" : action, title, risk, fields, rule, unjudged: true, ...(why.length ? { why } : {}), ...(builtin ? { web: builtin } : {}) }, signal);
+      const ans = await sink.approve({ tool: kind === "edit" ? "edit" : low === "execute" ? "execute" : action, title, risk, fields, rule, unjudged: true, ...(folder !== undefined && folder !== this.o.cwd ? { cwd: folder } : {}), ...(why.length ? { why } : {}), ...(builtin ? { web: builtin } : {}) }, signal);
       await reply(ans.allow ? "once" : "reject", ans.reason);
     } catch {
       await reply("reject", "Cancelled.");
@@ -2500,9 +2951,9 @@ export class OpenCodeServerSession implements ProviderSession {
     const first = resources.find((r) => r && r !== "*");
     if (low === "read" && path) return `Read ${short(where(path), 70)}`;
     if (low === "external_directory" && path) return `Reach ${short(where(path), 60)}, outside the project`;
-    if ((low === "glob" || low === "grep" || low === "list") && first) return `Search ${short(first, 60)}`;
+    if ((low === "glob" || low === "grep" || low === "list") && first) return `Search ${short(lookedFor(first, "files"), 60)}`;
     if (low === "webfetch" && first) return `Fetch ${short(first, 70)}`;
-    if (low === "websearch" && first) return `Search the web for ${short(first, 50)}`;
+    if (low === "websearch" && first) return `Search the web for ${short(lookedFor(first, "something"), 50)}`;
     if (typeof message === "string" && message.trim()) return short(message, 70);
     return first ? `${action}: ${short(first.includes("/") ? where(first) : first, 60)}` : action;
   }
@@ -2529,6 +2980,8 @@ export class OpenCodeServerSession implements ProviderSession {
     const at = `/api/session/${encodeURIComponent(targetSession)}/form/${encodeURIComponent(formId)}`;
     // Without a message OpenCode ends the step, which only a Stop means; a skip lets the turn go on, as the card says.
     const cancel = (message?: string) => d.request("DELETE", `${at}${message ? `?message=${encodeURIComponent(message)}` : ""}`).catch(() => {});
+    // A bot asks the person with bot_ask, whose card waits for days; no question of OpenCode's own holds its turn.
+    if (this.o.chat) return void (await cancel(`Ask the person with ${chatNames("liner_bot_ask", this.serverName)} instead.`));
     // A field the card can't ask (a link to open, a hidden one, one that hangs on another) isn't answered with a guess.
     const odd = fields.find((f) => (f.type !== undefined && f.type !== "string" && f.type !== "multiselect") || f.hidden === true || (Array.isArray(f.when) && f.when.length > 0));
     if (odd) {
@@ -2602,14 +3055,17 @@ export class OpenCodeServerSession implements ProviderSession {
   automatically when `LINER_OPENCODE_ACP=1` is set or the installed binary lacks the V2 HTTP API.
 */
 export function openOpenCodeServer(o: OpenOptions, fallbackOpen: (o: OpenOptions) => ProviderSession): ProviderSession {
-  if (o.env.LINER_OPENCODE_ACP === "1") return fallbackOpen(o);
+  if (o.env.LINER_OPENCODE_ACP === "1") {
+    if (o.chat) throw new Error(NO_BOT_CHAT);
+    return fallbackOpen(o);
+  }
   return new OpenCodeServerSession(
     o,
-    () => {
+    (held, print) => {
       const bin = which("opencode", o.env);
       if (!bin) throw new NoV2Server("opencode isn't installed.");
       // An API endpoint through OpenCode names itself (`provider`): its server lists that endpoint's models, not OpenCode's.
-      return sharedOpenCodeDaemon(bin, o.env, !o.provider);
+      return sharedOpenCodeDaemon(bin, { ...(o.bare ? bareEnv(o.env, o.home ?? o.cwd) : o.env), ...(held ? OPENCODE_HELD : OPENCODE_STILL), ...(o.bare ? BARE_ENV : o.chat ? CHAT_ENV : {}) }, !o.provider, print);
     },
     fallbackOpen,
   );

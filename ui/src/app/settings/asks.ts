@@ -1,6 +1,5 @@
 /*
-  What Settings' confirms say. Worktrees' Clean up is two presses in place (confirm.ts holds when a press asks and when it
-  acts) and names what it takes on its second press. What can't be undone asks in the small dialog (system.tsx
+  What Settings' confirms say. What can't be undone asks in the small dialog (system.tsx
   ConfirmDialog, the owner's choice 2): a project's Remove, which deletes its sessions, and a session's Delete
   (DeleteSession.tsx), each naming what goes. No React here, so plain Node can test it (engine/test/polish-settings.test.ts,
   engine/test/polish-b-settings.test.ts).
@@ -31,6 +30,3 @@ export const deleteAsk = (t: { title?: string; worktree?: unknown }) => ({
 
 /** The toast once it's done: what went, and that the folder stayed. */
 export const removedToast = (name: string, sessions: number) => ({ title: `Removed ${name}`, description: sessions ? `${count(sessions, "session")} deleted with it. Its folder stays.` : "Its folder stays." });
-
-/** Clean up's words: "Clean up", and once pressed and counted, the worktrees it removes ("Remove 3 worktrees"). */
-export const cleanLabel = (armed: number | null) => (armed ? `Remove ${count(armed, "worktree")}` : "Clean up");

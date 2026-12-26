@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { LaunchServer } from "@contracts";
 import { onStream, rpc, threadOf, useEngine } from "./engine";
+import { tr } from "./lang.ts";
 
 export type LaunchList = { servers: LaunchServer[]; file: boolean; error?: string };
 
@@ -67,6 +68,6 @@ export function launchNote(s: LaunchServer): string | undefined {
   if (s.status === "starting") return "Starting";
   if (s.status === "running") return s.changed ? "launch.json changed: restart to use it" : undefined;
   if (s.asleep) return "Stopped while you were away";
-  if (s.ended?.failed) return s.ended.reason.split("\n")[0];
+  if (s.ended?.failed) return tr(s.ended.reason.split("\n")[0]);
   return undefined;
 }

@@ -1,0 +1,612 @@
+/*
+  What keeps bots in hand: the strip while all are paused, the cards for a stuck turn, a wait and a reached cap, the lines for the
+  backup model and what Liner saw (Safety.tsx); Thinks with and its backup list (ThinksWith.tsx); the routines, limits and New
+  routine's rows (BotRoutines.tsx, NewRoutine.tsx); and While you were away (AwayCard.tsx). A label over a card, one card a part,
+  a hair between its rows. A card that waits on the person has the plain ring of the others; amber is for words that warn.
+*/
+
+/* ---------- In the chat ---------- */
+
+.lc-sf-pause {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 10px auto 4px;
+  padding: 6px 6px 6px 12px;
+  border-radius: 19px;
+  background: var(--l-wash);
+  font-size: var(--lc-t-meta);
+  line-height: 17px;
+  color: var(--l-ink-2);
+}
+.lc-sf-pause > svg {
+  flex: none;
+  color: var(--l-ink-3);
+}
+.lc-sf-pause > .lc-btn {
+  flex: none;
+  border-radius: 999px;
+}
+
+.lc-sf-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 560px;
+  box-sizing: border-box;
+  margin: 8px 0 4px;
+  padding: 12px 14px 12px 16px;
+  border-radius: 18px;
+  background: var(--lc-card);
+  box-shadow: var(--lc-card-ring);
+}
+.lc-sf-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink);
+}
+.lc-sf-h > svg {
+  flex: none;
+  color: var(--l-ink-2);
+}
+.lc-sf-h > b {
+  font-weight: 500;
+}
+.lc-sf-side {
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-sf-t {
+  margin: 0;
+  font-size: var(--lc-t-ui);
+  line-height: 19px;
+  color: var(--l-ink-2);
+  overflow-wrap: anywhere;
+}
+.lc-sf-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.lc-sf-acts > .lc-btn,
+.lc-sf-end > .lc-btn {
+  border-radius: 999px;
+}
+.lc-sf-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+  cursor: pointer;
+}
+.lc-sf-link:hover {
+  color: var(--l-ink);
+}
+.lc-sf-link > svg[data-open] {
+  rotate: 90deg;
+}
+.lc-sf-cmd {
+  padding: 7px 10px;
+  border-radius: var(--lc-r-row);
+  background: var(--l-wash);
+  font-size: var(--lc-t-meta);
+  line-height: 18px;
+  color: var(--l-ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The move to the backup and back: one quiet centred line, as a day line is. */
+.lc-sf-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 10px 0;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-sf-model {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--l-ink-2);
+}
+
+.lc-sf-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 2px 0 6px;
+  padding: 0 6px;
+  font-size: var(--lc-t-meta);
+  line-height: 17px;
+  color: var(--l-warn-text, var(--l-warn));
+}
+.lc-sf-facts > svg {
+  flex: none;
+}
+.lc-sf-facts > .lc-sf-link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.lc-sf-said {
+  color: var(--l-ink-3);
+}
+/* Inside what came back, on its card's own margin. */
+.lc-bc-res > .lc-sf-facts {
+  margin: 0;
+  padding: 8px 14px;
+}
+
+/* The main button of a card is ink with paper words, light and dark: the action red is for Send. */
+.lc-sf-card .lc-btn[data-kind="ink"] {
+  background: var(--l-ink);
+  color: var(--lc-paper);
+}
+.lc-sf-card .lc-btn[data-kind="ink"]:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--l-ink) 88%, var(--lc-paper));
+}
+
+/* ---------- On the page: a label, then its card ---------- */
+
+.lc-sf-sec {
+  margin: 0 0 14px;
+}
+.lc-sf-sec > h3,
+.lc-sf-sh > h3 {
+  margin: 0;
+  padding: 0 4px 7px;
+  font-size: var(--lc-t-meta);
+  font-weight: 400;
+  color: var(--l-ink-3);
+}
+.lc-sf-sh {
+  display: flex;
+  align-items: baseline;
+}
+.lc-sf-sh > h3 {
+  flex: 1;
+}
+/* In the profile its parts stand as far apart as the page's own (.lc-pf-h): the label brings the gap, the card none. */
+.lc-pf .lc-sf-sec {
+  margin: 0;
+}
+.lc-pf .lc-sf-sec > h3,
+.lc-pf .lc-sf-sh {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 12px 4px 4px;
+}
+.lc-pf .lc-sf-sh > h3 {
+  padding: 0;
+}
+.lc-sf-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--lc-r-tag);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+  cursor: pointer;
+}
+.lc-sf-new:hover {
+  background: var(--l-wash);
+  color: var(--l-ink);
+}
+.lc-sf-box {
+  padding: 5px 12px 13px 14px;
+  border-radius: 16px;
+  background: var(--lc-card);
+  box-shadow: var(--lc-card-ring);
+}
+.lc-sf-box[data-rows] {
+  overflow: hidden;
+  padding: 0;
+}
+.lc-sf-box + .lc-sf-box {
+  margin-top: 8px;
+}
+.lc-sf-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+}
+.lc-sf-rw {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.lc-sf-rk {
+  font-size: var(--lc-t-ui);
+  line-height: 18px;
+  color: var(--l-ink);
+}
+.lc-sf-rn,
+.lc-sf-pct {
+  font-size: var(--lc-t-meta);
+  line-height: 16px;
+  color: var(--l-ink-3);
+}
+.lc-sf-rn[data-use] {
+  color: var(--l-accent-text, var(--l-accent));
+}
+.lc-sf-pct {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.lc-sf-pct[data-tone="warn"] {
+  color: var(--l-warn-text, var(--l-warn));
+}
+.lc-sf-bar {
+  display: block;
+  height: 4px;
+  margin: 3px 2px 0 0;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--l-wash-3);
+}
+.lc-sf-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--l-accent);
+}
+.lc-sf-end {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+.lc-sf-none {
+  padding: 12px 14px;
+}
+
+/* The backup's list. */
+.lc-sf-picks {
+  display: flex;
+  flex-direction: column;
+}
+.lc-sf-plist {
+  max-height: 300px;
+  overflow-y: auto;
+}
+.lc-sf-ph,
+.lc-sf-pn {
+  display: block;
+  padding: 7px 10px 5px;
+  font-size: var(--lc-t-meta);
+  line-height: 16px;
+  color: var(--l-ink-3);
+}
+.lc-sf-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  color: var(--l-ink);
+  text-align: left;
+  cursor: pointer;
+}
+.lc-sf-pick:is(:hover, [aria-checked="true"]) {
+  background: var(--l-wash);
+}
+.lc-sf-pick > svg {
+  flex: none;
+  color: var(--l-ink-2);
+}
+.lc-sf-pi {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  color: var(--l-ink-2);
+}
+.lc-sf-pt {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  font-size: var(--lc-t-ui);
+  line-height: 18px;
+}
+.lc-sf-pt > span + span {
+  font-size: var(--lc-t-meta);
+  line-height: 16px;
+  color: var(--l-ink-3);
+}
+
+/* Routines: 52 a row, a hair between. */
+.lc-sf-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lc-sf-rows > li + li {
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 28px) 0.5px no-repeat;
+}
+.lc-sf-rows .lc-bp-task {
+  min-height: 52px;
+}
+.lc-sf-ic {
+  display: grid;
+}
+.lc-sf-rt .lc-btn,
+.lc-sf-test > .lc-btn {
+  flex: none;
+  border-radius: 999px;
+}
+.lc-sf-rt[data-off] .lc-bp-tn {
+  color: var(--l-ink-3);
+}
+.lc-sf-why {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 0 10px 12px 40px;
+}
+.lc-sf-why > p {
+  flex: 1;
+  min-width: 0;
+  margin: 4px 0 0;
+  font-size: var(--lc-t-meta);
+  line-height: 17px;
+  color: var(--l-ink-2);
+  overflow-wrap: anywhere;
+}
+
+/* The plan, shared out. */
+.lc-sf-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px 14px;
+}
+.lc-sf-plan > p {
+  margin: 0;
+  font-size: var(--lc-t-meta);
+  line-height: 17px;
+  color: var(--l-ink-3);
+}
+.lc-sf-pu {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink);
+}
+.lc-sf-pu > span + span {
+  color: var(--l-ink-3);
+}
+.lc-sf-shares {
+  position: relative;
+  display: flex;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--l-wash-3);
+}
+.lc-sf-shares > i {
+  display: block;
+  height: 100%;
+}
+.lc-sf-shares > i:first-child {
+  border-radius: 999px 0 0 999px;
+}
+.lc-sf-shares > i[data-you],
+.lc-sf-you {
+  background: var(--l-ink-4);
+}
+.lc-sf-shares > b {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  left: 90%;
+  width: 1.5px;
+  border-radius: 1px;
+  background: var(--l-ink-2);
+}
+.lc-sf-who {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lc-sf-who > li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-2);
+}
+.lc-sf-who > li > span:last-child {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--l-ink-3);
+}
+.lc-sf-you {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+.lc-sf-box.lc-wr-week {
+  gap: 9px;
+  padding: 8px 14px 12px;
+}
+.lc-sf-box .lc-wr-cap {
+  gap: 10px;
+  min-height: 38px;
+  margin: 0;
+}
+
+/* ---------- New routine ---------- */
+
+/* A label sits on its box as it does on a field. */
+.lc-newroutine .lc-nb-l + .lc-nb-box {
+  margin-top: 0;
+}
+/* Longer than the window, the form scrolls: its boxes keep their height rather than give way to each other. */
+.lc-newroutine .lc-rt > * {
+  flex: none;
+}
+
+.lc-sf-ways {
+  margin-top: 0;
+  overflow: hidden;
+}
+.lc-sf-way {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 14px;
+  cursor: pointer;
+}
+.lc-sf-way + .lc-sf-way {
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 28px) 0.5px no-repeat;
+}
+.lc-sf-way:hover {
+  background-color: var(--l-wash);
+}
+.lc-sf-way:has(:focus-visible) {
+  outline: 2px solid var(--l-accent);
+  outline-offset: -3px;
+  border-radius: var(--lc-r-card);
+}
+.lc-sf-way > .lc-wr-ic {
+  display: grid;
+}
+.lc-sf-way > svg {
+  flex: none;
+  color: var(--l-ink-2);
+}
+.lc-sf-num {
+  width: 96px;
+}
+.lc-sf-every {
+  padding-block: 9px;
+}
+.lc-sf-every .lc-bp-ts {
+  line-height: 17px;
+}
+.lc-sf-test {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 9px 9px 9px 14px;
+  border-radius: 16px;
+  background: var(--l-wash);
+  font-size: var(--lc-t-meta);
+  line-height: 17px;
+  color: var(--l-ink-2);
+}
+.lc-sf-test > svg {
+  flex: none;
+  color: var(--l-ink-3);
+}
+.lc-sf-test > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- While you were away ---------- */
+
+.lc-sf-away {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 560px;
+  box-sizing: border-box;
+  margin: 14px 0 4px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: var(--lc-card);
+  box-shadow: var(--lc-card-ring);
+}
+.lc-sf-away .lc-aw-h {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  margin-right: -6px;
+}
+.lc-sf-away .lc-aw-h > b {
+  font-size: var(--lc-t-read);
+}
+.lc-sf-away .lc-aw-lanes {
+  gap: 8px;
+  padding: 6px 0 14px;
+}
+.lc-sf-away .lc-aw-n {
+  flex: none;
+  width: 44px;
+  overflow: hidden;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-sf-away .lc-aw-track,
+.lc-sf-away .lc-aw-track > i {
+  border-radius: 999px;
+}
+.lc-sf-away .lc-aw-track > i {
+  min-width: 5px;
+}
+/* The hours line up under the tracks: as far in as a face, its name and their gaps. */
+.lc-sf-away .lc-aw-scale {
+  margin-left: 76px;
+}
+.lc-sf-away .lc-aw-rows {
+  padding: 6px 0;
+  background-size: 100% 0.5px;
+}
+.lc-sf-away .lc-aw-row {
+  min-height: 50px;
+  margin-inline: -6px;
+  width: calc(100% + 12px);
+  padding: 6px;
+  border-radius: var(--lc-r-row);
+}
+.lc-sf-away .lc-aw-rw > b {
+  font-weight: 400;
+}
+.lc-sf-away .lc-aw-rw > span[data-tone="warn"] {
+  color: var(--l-warn-text, var(--l-warn));
+}
+.lc-sf-away .lc-aw-tok {
+  padding: 8px 0 0;
+  background: linear-gradient(var(--lc-hair) 0 0) center top / 100% 0.5px no-repeat;
+}

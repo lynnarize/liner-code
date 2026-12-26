@@ -128,8 +128,8 @@ test("While a part works, the live line says what it is thinking and its open li
   assert.ok(/<span className="lc-wk-r">\{thought\.sentence\}<\/span>/.test(live), "the thought's last sentence isn't on the line in the quiet style");
   assert.ok(/const list = rows;/.test(live), "the list the head opens still leaves the thoughts out");
   assert.ok(/if \(!n && !newest\)/.test(live), "thinking before the first step shows the clock alone, without its words");
-  // Whole seconds once a second since 2026-11-26 (tenths at ten a second were the busiest thing on screen); still only its own text.
-  assert.ok(/<Tick text=\{secs\} \/>/.test(live), "the clock no longer redraws only its own text");
+  // Whole seconds once a second since 2026-11-26 (tenths at ten a second were the busiest thing on screen), on a stopwatch's wheels since 2026-12-26; still only itself.
+  assert.ok(/<Clock since=\{from\} running \/>/.test(live), "the clock no longer redraws only itself");
 });
 
 /* 7. Dead code */
@@ -169,18 +169,10 @@ test("Settings says what a new session really starts with when the saved model's
   assert.ok(/^Fusion: claude-opus-5-5 leads/.test(said), `Settings doesn't say what Home starts instead: ${said}`);
   assert.ok(/gpt-6\.1-sol, waits until its tool is ready/.test(said), "the note doesn't say the saved model's tool isn't ready");
   assert.equal(startSaid({ start: "@codex:gpt-6.1-sol" }, [claude, codex], label), "gpt-6.1-sol alone.", "a ready saved model isn't what starts");
-  // Since board 5 General shows only what starts and a › to Fusion and review, where the pick lives; it reads the start as Home does.
-  assert.ok(/const real = startOf\(s, providers\);/.test(span(app("Settings.tsx"), "function General(")), "Settings doesn't read the start the way Home does");
-});
-
-/* 11. The Wall's step count */
-
-test("A working card on The Wall says its plan's count once, at the live line's end, and no count of steps anywhere else", () => {
-  const wall = app("Wall.tsx");
-  assert.ok(/<LiveLine threadId=\{t\.id\} items=\{items\} className="lc-wt-ll" end=\{steps && <span className="lc-wt-step l-num">\{steps\.text\}<\/span>\} \/>/.test(wall), "the count isn't at the live line's end");
-  assert.ok(!/this turn`/.test(wall), "the card still says a count of steps of its own");
-  // The live line's own clock and › go on a card (wall.css), so the line says the count once.
-  assert.ok(/\.lc-wt-ll :is\(\.lc-sum-chev, \.lc-ll-clock\) \{\s*display: none;/.test(app("wall.css")));
+  // General has the pick itself, reads the start as Home does, and says these words where the saved model isn't what starts.
+  const row = app("settings/General.tsx").split("function StartRow(")[1];
+  assert.ok(/const real = startOf\(settings, providers\);/.test(row), "Settings doesn't read the start the way Home does");
+  assert.ok(/settings\.start\?\.startsWith\("@"\) && settings\.start !== real\?\.agent/.test(row) && /\{startSaid\(settings, providers, /.test(row), "Settings doesn't say that the saved model waits");
 });
 
 /* 12. Archive's empty words */
@@ -194,7 +186,7 @@ test("Settings' empty Archive says a session's row archives, before the command 
 
 test("No engine selector in the app hands back a fresh [] or {} as its fallback, so a page never loops on its own snapshot", () => {
   // useSyncExternalStore reads the selector again and again; a new [] each read is a new snapshot each time, and React gives up.
-  for (const file of ["Settings.tsx", "Models.tsx", "Usage.tsx", "Setup.tsx", "AddonsPage.tsx", "AppModel.tsx", "Session.tsx", "Composer.tsx"]) {
+  for (const file of ["Settings.tsx", "settings/General.tsx", "settings/Appearance.tsx", "settings/Agents.tsx", "settings/Permissions.tsx", "settings/Addons.tsx", "settings/Worktrees.tsx", "settings/About.tsx", "settings/AppUpdates.tsx", "settings/Keyboard.tsx", "settings/Computers.tsx", "settings/Projects.tsx", "settings/Maintenance.tsx", "Models.tsx", "Usage.tsx", "Setup.tsx", "AddonsPage.tsx", "AppModel.tsx", "Session.tsx", "Composer.tsx"]) {
     const fresh = app(file).match(/useEngine\(\(\w+\) => [^;\n]*\?\? (\[\]|\{\})\)/g) ?? [];
     assert.deepEqual(fresh, [], `${file} has a selector whose fallback is made anew on every read`);
   }

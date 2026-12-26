@@ -1,0 +1,389 @@
+/*
+  Settings › Appearance (Appearance.tsx): the small Liner window pinned on top, the windows its choices are drawn as, colours and sliders. The drawings are
+  of the app at a small size, so their corners are the drawing's own, off the app's scale.
+*/
+
+/* ---------- The window as it looks now ---------- */
+/* It stays under the bar while the page scrolls, on the page's own paper, so nothing shows past it. */
+.lc-st-stick {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  margin: 0 -8px;
+  padding: 18px 8px 6px;
+  background: var(--lc-paper);
+}
+.lc-st-stick + .lc-st-group.lc-st-group {
+  padding-top: 14px;
+}
+/* On a short window it scrolls away with the page: pinned it would leave no room for what it shows. */
+@media (max-height: 640px) {
+  .lc-st-stick {
+    position: static;
+  }
+}
+.lc-lkp {
+  position: relative;
+  height: 206px;
+  overflow: hidden;
+  border-radius: var(--lc-r-card);
+  background: linear-gradient(150deg, #9fb7d8, #d9c3b8) center / cover;
+}
+[data-theme="dark"] .lc-lkp:not([style]) {
+  background-image: linear-gradient(150deg, #33455f, #5c463c);
+}
+.lc-lkp-win {
+  position: absolute;
+  top: 20px;
+  right: 0;
+  left: 0;
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  width: min(660px, 100% - 40px);
+  height: 260px;
+  margin: 0 auto;
+  overflow: hidden;
+  border-radius: 12px 12px 0 0;
+  background: var(--lc-ground);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.22);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--l-ink);
+}
+.lc-lkp-side {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 36px 10px 0;
+}
+.lc-lkp-lights {
+  position: absolute;
+  top: 14px;
+  left: 10px;
+  display: flex;
+  gap: 4px;
+}
+.lc-lkp-lights > i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff5f57;
+}
+.lc-lkp-lights > i:nth-child(2) {
+  background: #febc2e;
+}
+.lc-lkp-lights > i:nth-child(3) {
+  background: #28c840;
+}
+.lc-lkp-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 26px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border-radius: var(--lc-r-row);
+  white-space: nowrap;
+}
+.lc-lkp-row[data-on] {
+  background: color-mix(in oklab, var(--l-ink) 9%, transparent);
+  font-weight: 500;
+}
+.lc-lkp-row[data-on] + .lc-lkp-row + .lc-lkp-row {
+  margin-top: 6px;
+}
+.lc-lkp-paper {
+  position: relative;
+  margin: 8px 8px 0 0;
+  overflow: hidden;
+  border-radius: 9px 9px 0 0;
+  background: var(--lc-paper);
+  box-shadow: 0 0 0 0.5px var(--lc-line2);
+}
+.lc-lkp-pic {
+  position: absolute;
+  inset: -12px;
+  background-position: center;
+  background-size: cover;
+}
+.lc-lkp-sea {
+  position: absolute;
+  right: 0;
+  bottom: 128px;
+  left: 0;
+  width: 100%;
+  height: 32px;
+  color: var(--l-ink-3);
+  opacity: 0.5;
+}
+.lc-lkp-word {
+  position: absolute;
+  right: 0;
+  bottom: 132px;
+  left: 0;
+  font: 600 24px/1 var(--l-font-mono); /* off the type scale: a drawing */
+  letter-spacing: 4px;
+  text-align: center;
+  color: var(--l-ink-3);
+  opacity: 0.35;
+}
+.lc-lkp-you {
+  position: absolute;
+  top: 26px;
+  right: 26px;
+  padding: 7px 12px;
+  border-radius: var(--lc-r-menu);
+  background: var(--lc-bubble);
+}
+.lc-lkp-said {
+  position: absolute;
+  top: 72px;
+  left: 28px;
+  line-height: 19px;
+}
+.lc-lkp-said > b {
+  font-weight: 400;
+  color: var(--l-accent);
+}
+.lc-lkp-box {
+  position: absolute;
+  right: 26px;
+  bottom: 84px;
+  left: 28px;
+  display: flex;
+  align-items: center;
+  height: 40px;
+  box-sizing: border-box;
+  padding: 0 7px 0 15px;
+  border-radius: 20px;
+  background: var(--lc-card);
+  box-shadow: 0 0 0 0.5px var(--l-line-strong);
+  color: var(--l-ink-3);
+}
+.lc-lkp[data-glass="tinted"] .lc-lkp-box {
+  background: color-mix(in oklab, var(--lc-card) 70%, transparent);
+}
+.lc-lkp[data-glass="clear"] .lc-lkp-box {
+  background: transparent;
+}
+.lc-lkp-box > b {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--lc-act);
+  color: var(--lc-act-ink);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lc-lkp-win,
+  .lc-lkp-paper,
+  .lc-lkp-box > b {
+    transition: background-color 200ms ease;
+  }
+}
+
+/* ---------- What the choices are drawn as ---------- */
+/* Two sets of tiles beside each other in one picture, their widths by how many each has. */
+.lc-st-pics2 {
+  display: grid;
+  grid-template-columns: 3fr 4fr;
+  gap: 30px;
+}
+.lc-st-pics2[data-even] {
+  grid-template-columns: 1fr 1fr;
+  margin-bottom: 20px;
+}
+@container lc-st-page (max-width: 640px) {
+  .lc-st-pics2,
+  .lc-st-pics2[data-even] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+}
+.lc-lkm {
+  position: absolute;
+  inset: 0;
+}
+/* System is a light window whose right half is the dark one. */
+.lc-lkm[data-half] {
+  clip-path: inset(0 0 0 50%);
+}
+.lc-lkm-lines {
+  position: absolute;
+  top: 16px;
+  left: 9%;
+  width: 14%;
+  height: 3px;
+  border-radius: 2px;
+  background: currentColor;
+  box-shadow: 0 7px 0 currentColor, 0 14px 0 currentColor;
+}
+.lc-lkm-sheet {
+  position: absolute;
+  inset: 9px 0 0 30%;
+  /* The drawing's own corner. */
+  border-radius: 6px 0 0 0;
+  box-shadow: 0 0 0 0.5px rgba(120, 120, 130, 0.35);
+}
+.lc-lkm-box {
+  position: absolute;
+  right: 12%;
+  bottom: 10px;
+  left: 14%;
+  height: 11px;
+  /* The drawing's own corner. */
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px currentColor;
+}
+.lc-st-tilef > .lc-lkp-sea {
+  bottom: 0;
+  height: 46%;
+  opacity: 1;
+}
+.lc-lkm-word {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 600 22px/1 var(--l-font-mono); /* off the type scale: a drawing */
+  letter-spacing: 2px;
+  color: var(--l-ink-3);
+}
+/* The message box over a few lines of the thread, and how much of them shows through it. */
+.lc-lkm-glass {
+  position: absolute;
+  inset: 0;
+}
+.lc-lkm-glass::before {
+  content: "";
+  position: absolute;
+  top: 14px;
+  right: 20%;
+  left: 12%;
+  height: 3px;
+  background: var(--lc-line2);
+  box-shadow: 0 9px 0 var(--lc-line2), 0 18px 0 var(--lc-line2), 0 27px 0 var(--lc-line2), 0 36px 0 var(--lc-line2);
+}
+.lc-lkm-glass > i {
+  position: absolute;
+  right: 14%;
+  bottom: 11px;
+  left: 14%;
+  height: 24px;
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px var(--l-line-strong);
+}
+.lc-lkm-glass[data-glass="tinted"] > i {
+  background: color-mix(in oklab, var(--lc-card) 72%, transparent);
+}
+.lc-lkm-glass[data-glass="solid"] > i {
+  background: var(--lc-card);
+}
+.lc-lkm-faces {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  height: 100%;
+  background: var(--l-wash);
+}
+.lc-st-photo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: lc-bg-in 400ms var(--l-ease-out) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-st-photo {
+    animation: none;
+  }
+}
+/* Desktop: a wallpaper seen through the window; where it can't be picked, why. */
+.lc-st-desk {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: 0 10px;
+  background: linear-gradient(150deg, #9fb7d8, #d9c3b8);
+  font-size: var(--lc-t-tag);
+  line-height: var(--lc-lh-tag);
+  text-align: center;
+  color: #333338;
+}
+.lc-st-addpic {
+  position: relative;
+}
+.lc-st-addpic > .lc-st-tilef {
+  display: grid;
+  place-items: center;
+  color: var(--l-ink-3);
+}
+.lc-st-addpic > input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: 0;
+  cursor: pointer;
+}
+.lc-st-addpic[data-busy] {
+  pointer-events: none;
+  opacity: 0.6;
+}
+
+/* ---------- Colours and sliders ---------- */
+.lc-st-paper .lc-swatches {
+  gap: 9px;
+}
+.lc-st-paper .lc-swatch {
+  width: 24px;
+  height: 24px;
+}
+/* A colour of your own: a round of every colour, which opens the system's picker. */
+.lc-st-paper .lc-swatch.lc-swatch-add {
+  position: relative;
+  overflow: hidden;
+  background: conic-gradient(from 90deg, #e5484d, #dd7a1f, #d9c21f, #3f9d57, #149c94, #297cef, #7c5cf0, #d9508a, #e5484d);
+}
+.lc-swatch-add > input {
+  position: absolute;
+  inset: -8px;
+  width: 40px;
+  height: 40px;
+  opacity: 0;
+  cursor: pointer;
+}
+/* A thick bar filled in ink up to its knob. */
+.lc-st-range {
+  --knob: var(--lc-card);
+  appearance: none;
+  display: block;
+  width: 220px;
+  height: 20px;
+  margin: 0;
+  /* The drawing's own corner. */
+  border-radius: 10px;
+  background: linear-gradient(to right, var(--l-ink) calc(10px + (100% - 20px) * var(--p)), var(--l-wash-2) 0);
+  cursor: pointer;
+}
+.lc-st-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at center, var(--knob) 7.6px, var(--l-ink) 8.4px);
+}
+.lc-st-range:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--l-accent) 60%, transparent);
+  outline-offset: 2px;
+}
+.lc-st-rangev {
+  width: 44px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--l-ink-2);
+}

@@ -27,6 +27,7 @@ import { compareOn, openCompare } from "./Compare";
 import { pendingCount, sendToCode } from "./Live";
 import { blankHtml, design, getDesign, isGone, subscribeDesign, useDesign } from "./store";
 import { useInkClaim } from "./tray-ink";
+import { pickAndShow } from "./travel";
 import "./build.css";
 import { showInspectorTab } from "./inspect/slots";
 // Asking for a panel tab is slots.ts's and panel/tabs.ts's; said here too for what imported it from here. Not panel/tabs.ts
@@ -336,7 +337,7 @@ const getBuilds = () => builds;
 */
 function ScreenRow({ f, screen, name }: { f: DesignFrame; screen: boolean; name: string }) {
   return (
-    <Pop label={`${f.name}: a screen of the app, or not for code`} menu align="start" width={240} triggerClass={`${PANE_ROW} l-focus`} trigger={<PaneRowIn value={screen ? "Screen" : "Not for code"} quiet opens>{name}</PaneRowIn>}>
+    <Pop label={`${f.name}: a screen of the app, or not for code`} menu align="start" triggerClass={`${PANE_ROW} l-focus`} trigger={<PaneRowIn value={screen ? "Screen" : "Not for code"} quiet opens>{name}</PaneRowIn>}>
       {(close) => (
         <>
           <Row title="A screen of the app" note="Build makes it into code" on={screen} onPick={() => (close(), screen || void setScreen(f, true))} />
@@ -361,7 +362,7 @@ function BuildRow({ f, b, g, on }: { f: DesignFrame; b?: FrameBuild; g: Group; o
           {g === "step" ? <I.check size={14} /> : g === "code" ? <I.back size={14} /> : <I.minus size={14} />}
         </span>
       )}
-      <button type="button" className="ld-bl-pick l-focus" aria-pressed={on} title={`Show ${f.name} on the canvas and what changes`} onClick={() => design.select([{ frame: f.id }])}>
+      <button type="button" className="ld-bl-pick l-focus" aria-pressed={on} title={`Show ${f.name} on the canvas and what changes`} onClick={() => pickAndShow([{ frame: f.id }])}>
         <span className="ld-bl-t">
           <span className="ld-bl-n">{f.name}</span>
           {where && <span className="ld-bl-f">{where}</span>}

@@ -1,7 +1,7 @@
 /*
-  Faults found in the review of the app before 0.3.2: the inspector looping on a frame, the Wall's Review queue missing
-  open pull requests, a team turned off by one press, a bulk Dismiss reaching findings out of sight, a question's own words
-  coming back twice, split view's Previous, Next and line asks finding nothing, a Browser ask card holding the app's keys,
+  Faults found in the review of the app before 0.3.2: the inspector looping on a frame, a team turned off by one press,
+  a bulk Dismiss reaching findings out of sight, a question's own words coming back twice, split view's Previous, Next
+  and line asks finding nothing, a Browser ask card holding the app's keys,
   Mark unread undone at once, a dragged queued message dropping its id in the box, and pages Liner Design's keyboard
   couldn't reach. The deciding part is run as a pure function where one could be pulled out; the wiring in the
   components is read from the source as written (precedent: reviewed-faults.test.ts).
@@ -12,8 +12,6 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import type { Thread } from "../../contracts/src/index.ts";
-import { needsReview } from "../../ui/src/app/session-state.ts";
 import { answerOf, OTHER, seedOf } from "../../ui/src/app/question-seed.ts";
 import { pickedToAct } from "../../ui/src/app/security/picks.ts";
 import { anyModal } from "../../ui/src/app/menu-keys.ts";
@@ -60,13 +58,6 @@ test("Every Liner Design selector hands back the same value while nothing change
   assert.deepEqual(fresh, [], "a selector builds a fresh array or object on every read");
 });
 
-test("The Wall's Review queue counts a session whose pull request is open, as gh says it", () => {
-  const t = { archived: false, done: false, status: "idle", toReview: 0, pr: { number: 4, url: "u", state: "OPEN" } } as unknown as Thread;
-  assert.equal(needsReview(t), true, "an open pull request is not in the Review queue");
-  assert.equal(needsReview({ ...t, pr: { ...t.pr!, state: "MERGED" } }), false);
-  assert.equal(needsReview({ ...t, pr: undefined }), false);
-});
-
 test("Nothing in the details card (which took the Session surface's rows) turns a running team off on one press: the Multi-agent row went, and the team card's Turn it off asks first", () => {
   // The row that asked before Off is gone with Multi-agent (8ba917c); no row of the card may stop the team in its place.
   for (const f of ["DetailsParts.tsx", "Env.tsx"]) assert.doesNotMatch(app(f), /swarm\.enable|MultiAgentRow/, `${f} turns a team on or off again`);
@@ -109,14 +100,17 @@ test("Split view's Previous and Next and its line asks find what CodeDiff draws"
   assert.equal(SPLIT_CHANGE, ".l-cdiff__pair[data-change]", "Previous and Next look for rows CodeDiff never draws");
   assert.equal(SPLIT_LINE, ".l-cdiff__pair > .l-cdiff__line:last-child > .l-cdiff__n", "a line ask looks for numbers CodeDiff never draws, or takes the old file's");
   const review = app("Review.tsx");
-  assert.match(review, /querySelectorAll<HTMLElement>\(SPLIT_CHANGE\)/);
+  // And, where there is no room for two sides, CodeDiff's one column, whose changes start on a line.
+  assert.match(review, /querySelectorAll<HTMLElement>\(`\$\{SPLIT_CHANGE\}, \.l-cdiff__line\[data-change\]`\)/);
   assert.match(review, /closest<HTMLElement>\(SPLIT_LINE\)/);
 });
 
 test("An ask card left in the Browser, the Device or the design, or one in a hidden surface, doesn't hold the app's keys", () => {
-  const el = (o: { ask?: boolean; shows?: boolean }) => ({ closest: (s: string) => (o.ask && s === ".lc-br-ask" ? {} : null), checkVisibility: () => o.shows !== false });
+  const el = (o: { ask?: boolean; shows?: boolean; away?: boolean }) => ({ closest: (s: string) => ((o.ask && s === ".lc-br-ask") || (o.away && s === "[inert]") ? {} : null), checkVisibility: () => o.shows !== false });
   assert.equal(anyModal([el({ ask: true })]), false, "a Browser ask card blocks every shortcut");
   assert.equal(anyModal([el({ shows: false })]), false, "a dialog in a hidden surface blocks every shortcut");
+  // The list beside the rail, hidden, waits as an inert pop-up that still "shows" by its box: Command \\ hid it and could never bring it back.
+  assert.equal(anyModal([el({ away: true })]), false, "a part that is put away blocks every shortcut");
   assert.equal(anyModal([el({})]), true, "an open popup no longer holds the keys");
   assert.equal(anyModal([]), false);
   assert.match(app("App.tsx"), /const hasOpenModal = \(\) => anyModal\(document\.querySelectorAll\(MODAL\)\);/);
@@ -171,24 +165,26 @@ test("A draft's kept files aren't let go by the empty box that opens before they
   draftRead("d1");
   assert.equal(draftSaves("d1", []), true, "the last file taken out is still kept");
   const composer = app("Composer.tsx");
-  assert.match(composer, /if \(draftSaves\(draftKey, files\)\) void saveDraftFiles\(draftKey, files, MAX_DRAFTS\);/);
+  assert.match(composer, /useEffect\(\(\) => keepFiles\(draftKey, files\), \[files, draftKey\]\);/);
+  assert.match(composer, /if \(draftSaves\(key, files\)\) void saveDraftFiles\(key, files, MAX_DRAFTS\);/);
   assert.match(composer, /draftRead\(draftKey\);/);
 });
 
 test("Ending a Swarm worker from its ··· asks once more, as turning the team off does", () => {
   const crew = app("Crew.tsx");
-  assert.doesNotMatch(crew, /<Row title="End worker"/, "End worker ends a worker on one press");
-  assert.match(crew, /<ConfirmRow title="End worker" sure=\{`End @\$\{m\.name\}: it stops for good`\}[^\n]*onConfirm=\{\(\) => \(close\(\), void rpc\("swarm\.killWorker", \{ threadId: thread\.id, name: m\.name \}\)\.catch\(fail\)\)\}/);
+  assert.doesNotMatch(crew, /<Row title="End (worker|it)"/, "End worker ends a worker on one press");
+  assert.match(crew, /<ConfirmRow title="End it"[^\n]* sure=\{`End \$\{name\}: it stops for good`\}[^\n]*onConfirm=\{\(\) => \(close\(\), press\(`killWorker:[^`]*`, \(\) => rpc\("swarm\.killWorker", \{ threadId: thread\.id, name: m\.name \}\)/);
 });
 
-test("A permission rule's × asks before it removes the rule, so a stray click can't drop a deny", () => {
-  const matrix = span(app("Settings.tsx"), "function PermissionMatrix(", "function Safety(");
-  assert.doesNotMatch(matrix, /onClick=\{\(\) => onSave\(rules\.filter/, "the × removes the rule on one press");
-  assert.match(matrix, /const step = confirmPress\(sure\?\.key === key \? sure\.at : null, now\);/, "the × doesn't go through the app's two-press confirm");
-  assert.match(matrix, /if \(step === "ask"\) return setSure\(\{ key, at: now \}\);\s*if \(step === "wait"\) return;/);
-  assert.match(matrix, /onBlur=\{\(\) => setSure\(null\)\}/, "the ask stays armed after the focus leaves it");
-  assert.match(matrix, /setTimeout\(\(\) => setSure\(null\), CONFIRM_LAPSE\)/, "the ask stays red long after it lapsed");
-  assert.match(matrix, /"Remove it"/);
+test("Removing a permission rule asks before it goes, so a stray press can't drop a deny", () => {
+  const rules = span(app("settings/Permissions.tsx"), "function Rules(", "function Safety(");
+  // Remove, in the rule's own list, only turns the row into its question, which says what goes without the rule.
+  assert.match(rules, /onPick=\{\(v\) => \(v === REMOVE \? setSure\(key\) : put\(/, "Remove takes the rule out on one press");
+  assert.match(rules, /if \(sure === key\)\s*return \(\s*<ActionRow/);
+  assert.match(rules, /action="Remove it"\s*danger\s*asked\s*onBlur=\{\(\) => setSure\(null\)\}/, "the ask stays armed after the focus leaves it");
+  assert.match(rules, /setTimeout\(\(\) => setSure\(null\), CONFIRM_LAPSE\)/, "the ask stays red long after it lapsed");
+  assert.match(rules, /Without it, the level alone decides, and this may go ahead\./);
+  assert.equal(rules.match(/list\.filter\(\(_, j\) => j !== i\)/g)?.length, 1, "a rule goes another way too");
 });
 
 test("A page's rename, delete or new page answered after you moved to another design leaves that design alone", () => {

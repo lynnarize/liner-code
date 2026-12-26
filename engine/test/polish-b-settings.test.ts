@@ -52,8 +52,8 @@ test("Every pop-up in the app is the one dialog, and none is still Liner's own w
   assert.match(src("settings/LinerMcp.tsx"), /<Dialog onClose=\{closed\} width=\{620\} className="lc-mcp-add" title="Add an app"/);
   assert.doesNotMatch(src("settings/LinerMcp.tsx"), /className="lc-sheet lc-mcp-add"/);
   // Connect a service is drawn by its form, so its Add it sits in the dialog's foot.
-  assert.match(src("AddonsPage.tsx"), /<AddByHand dialog onDone=\{\(\) => setAdding\(null\)\} \/>/);
-  assert.match(span(src("Settings.tsx"), "export function AddByHand(", "/* ---------------------------------- Projects"), /if \(dialog\)\s*return \(\s*<Dialog[\s\S]*?title="Connect a service"[\s\S]*?primary=\{\{ label: busy \? "Adding" : "Add it"/);
+  assert.match(src("AddonsPage.tsx"), /<AddByHand onDone=\{\(\) => setAdding\(null\)\} \/>/);
+  assert.match(src("settings/Addons.tsx").slice(src("settings/Addons.tsx").indexOf("export function AddByHand(")), /return \(\s*<Dialog[\s\S]*?title="Connect a service"[\s\S]*?primary=\{\{ label: busy \? "Adding" : "Add it"/);
 });
 
 test("Import sessions starts at its title like every dialog: no picture over it, and Bring in is the foot's primary, never a full-width bar", () => {
@@ -76,7 +76,7 @@ test("A dialog shown from inside Settings keeps its 16 title: the groups' headin
     const css = sheet(file);
     assert.equal(blocks(css, ".lc-st-paper .lc-st-group h2").length + blocks(css, ".lc-st-group h2").length, 0, `${file} still sizes every h2 in a group, the mode guide's title too`);
   }
-  assert.equal(one(sheet("settings.css"), ".lc-st-paper .lc-st-group > header h2", "font-size"), "13px");
+  assert.equal(one(sheet("settings.css"), ".lc-st-paper .lc-st-group > header :is(h2, h3)", "font-size"), "var(--lc-t-title)");
   // The mode guide's title is the dialog's (16), and nothing in it outranks it: its headings 14, its words 13.
   assert.equal(one(sheet("system.css"), ".lc-dlg-t", "font-size"), "var(--lc-t-title)");
   const modes = sheet("modes.css");
@@ -87,26 +87,22 @@ test("A dialog shown from inside Settings keeps its 16 title: the groups' headin
 
 /* ---------- 2. One height, one field ---------- */
 
-test("Anything with words in a Settings row is 28 high and a form's fields are 32, all in the one field's look with its ring only while typed in", () => {
+test("Anything with words in a Settings row is 30 high, a boxed choice and a small button alike, and a form's fields are in the one field's look with its ring only while typed in", () => {
   const app = sheet("app.css");
   const settings = sheet("settings.css");
   assert.equal(one(app, ".lc-input", "height"), "28px", "the shared field is still 30");
   assert.equal(one(app, ".lc-input[data-size=\"lg\"]", "height"), "32px");
   assert.equal(one(app, ".lc-dlg-body .lc-input", "height"), "32px", "a field in a dialog isn't a form's 32");
   assert.equal(one(sheet("surfaces.css"), ".lc-st-form .lc-input", "height"), "32px", "a form's field is still 34");
-  assert.equal(one(settings, ".lc-st-c .lc-btn[data-size=\"sm\"]", "height"), "28px", "a row's small button is still 24");
-  assert.equal(one(settings, ".lc-st-paper .lc-mpop", "height"), "28px", "the model pick is still 30");
-  assert.equal(one(settings, ".lc-st-paper .lc-kb-rec", "height"), "28px", "the key recorder is still 30");
-  const select = ":is(.lc-st-c, .lc-st-form, .lc-mem-add, .lc-dlg) .l-select .l-in-box";
-  assert.equal(one(app, select, "--i-h"), "28px");
-  assert.equal(one(app, ".lc-dlg .l-select .l-in-box", "--i-h"), "32px");
+  for (const sel of [".lc-st-c .lc-btn[data-size=\"sm\"]", ".lc-st-paper .lc-btn.lc-st-btn", ".lc-st-paper :is(.lc-st-modelpick, .lc-st-c) .lc-mpop", ".lc-st-amount .lc-input"]) assert.equal(one(settings, sel, "height"), "30px", `${sel} is another height`);
+  assert.equal(one(app, ".lc-sel:not([data-plain])", "height"), "30px", "a boxed choice is another height");
   // One field: the wash, a 0.5px line, the field corner; the ring only on :focus or :focus-within.
-  for (const sel of [".lc-st-input", ".lc-keyin-f", ".lc-ad-in", ".lc-ad-dd", select]) {
+  for (const sel of [".lc-st-input", ".lc-ad-in"]) {
     assert.equal(one(app, sel, "background"), "var(--l-wash)", `${sel} isn't on the wash`);
     assert.equal(one(app, sel, "box-shadow"), "inset 0 0 0 0.5px var(--lc-line2)", `${sel} rests with a ring that isn't the field's line`);
     assert.equal(one(app, sel, "border-radius"), "var(--lc-r-field)", `${sel} isn't at the field corner`);
   }
-  for (const sel of [".lc-st-input:focus-within", ".lc-keyin-f:focus-within", ".lc-input:focus"]) assert.equal(one(app, sel, "box-shadow"), FIELD_RING, `${sel} isn't the field's ring`);
+  for (const sel of [".lc-st-input:focus-within", ".lc-input:focus"]) assert.equal(one(app, sel, "box-shadow"), FIELD_RING, `${sel} isn't the field's ring`);
   assert.equal(one(app, ".lc-st-input", "height"), "28px");
   // Setup's key field rests as a field too, instead of always wearing the ring.
   const setup = sheet("setup.css");
@@ -114,20 +110,15 @@ test("Anything with words in a Settings row is 28 high and a form's fields are 3
   assert.equal(one(setup, ".lc-wel-keyf:focus-within", "box-shadow"), FIELD_RING);
 });
 
-test("Text contrast and the backdrop's sliders are a compact slider in a row: a 4 track, a 14 thumb and the value at its end, with no label repeated inside", () => {
-  const css = sheet("settings.css");
-  assert.equal(one(css, ".lc-st-c .l-slider__bar", "height"), "16px", "the slider is still a 42 box");
-  assert.equal(one(css, ".lc-st-c .l-slider__bar", "background"), "none");
-  assert.equal(one(css, ".lc-st-c .l-slider__bar::before", "height"), "4px");
-  assert.equal(one(css, ".lc-st-c .l-slider__fill", "height"), "4px");
-  assert.equal(one(css, ".lc-st-c .l-slider__fill", "background"), "var(--l-ink-3)");
-  assert.equal(one(css, ".lc-st-c .l-slider__edge", "width"), "14px", "the slider has no thumb");
-  assert.equal(one(css, ".lc-st-c .l-slider__edge", "opacity"), "1");
-  assert.equal(one(css, ".lc-st-c .l-slider__label", "clip-path"), "inset(50%)", "the row's title is still repeated inside the bar");
-  assert.equal(one(css, ".lc-st-c .l-slider__value", "font-variant-numeric"), "tabular-nums");
-  // All three are in Settings rows, where the compact look reaches them.
-  const settings = src("Settings.tsx");
-  for (const label of ["Text contrast", "Blur", "Shows through"]) assert.match(settings, new RegExp(`<Slider label="${label}"`));
+test("Text contrast and the backdrop's sliders are one thick bar filled in ink up to its knob, with the value beside it, and each is named for its row", () => {
+  const css = sheet("settings/appearance.css");
+  assert.equal(one(css, ".lc-st-range", "height"), "20px");
+  assert.equal(one(css, ".lc-st-range", "width"), "220px");
+  assert.equal(one(css, ".lc-st-range::-webkit-slider-thumb", "width"), "20px");
+  assert.equal(one(css, ".lc-st-rangev", "font-variant-numeric"), "tabular-nums");
+  const settings = src("settings/Appearance.tsx");
+  assert.match(settings, /<input type="range" className="lc-st-range" [^\n]*aria-label=\{typeof row\.title === "string" \? row\.title : undefined\} aria-valuetext=/);
+  for (const label of ["Text contrast", "Blur", "Shows through"]) assert.match(settings, new RegExp(`<SliderRow (?:key="[\\w-]+" )?title="${label}"`));
 });
 
 /* ---------- 3. Picked is ink ---------- */
@@ -146,10 +137,10 @@ test("A pick is ink everywhere in Settings and its dialogs: picture cards, backg
   assert.equal(one(sheet("settings.css"), ".lc-btn.lc-st-pick[aria-pressed=\"true\"]", "background"), "var(--l-wash-2)");
   assert.equal(one(sheet("setup.css"), ".lc-wel-pill[data-on]", "background"), "var(--l-wash-2)");
   // The red stays for the switch and the one main button: no inverted ink button and no outline left in these screens.
-  for (const file of ["Settings.tsx", "settings/AgentTools.tsx", "settings/SourceControl.tsx", "settings/LinerMcp.tsx", "Projects.tsx", "Setup.tsx", "AgentDialog.tsx", "CarryOn.tsx", "AppModel.tsx", "Modes.tsx"]) {
+  for (const file of ["Settings.tsx", "settings/General.tsx", "settings/Appearance.tsx", "settings/Agents.tsx", "settings/Permissions.tsx", "settings/Addons.tsx", "settings/Worktrees.tsx", "settings/About.tsx", "settings/AppUpdates.tsx", "settings/Keyboard.tsx", "settings/AgentTools.tsx", "settings/SourceControl.tsx", "settings/LinerMcp.tsx", "Projects.tsx", "Setup.tsx", "AgentDialog.tsx", "CarryOn.tsx", "AppModel.tsx", "Modes.tsx"]) {
     assert.doesNotMatch(src(file), /data-kind="(?:ink|primary|outline)"|"data-kind": "(?:ink|primary)"/, `${file} still has an inverted ink or outline button`);
   }
-  assert.match(src("Setup.tsx"), /data-kind="accent" disabled=\{busy\} onClick=\{\(\) => void go\(\)\}>\s*\{starting \?\? \(adds\.count/, "Start is not Setup's one main button");
+  assert.match(src("Setup.tsx"), /className="lc-btn" data-kind="accent" data-size="lg" disabled=\{busy\} [^\n]*onClick=\{next\}>\s*\{words\}/, "the way on is not Setup's one main button");
 });
 
 /* ---------- 4. One tag ---------- */
@@ -157,33 +148,29 @@ test("A pick is ink everywhere in Settings and its dialogs: picture cards, backg
 test("Settings' tags are the app's one tag, New shows once per feature, and the default mode says Default in a muted tag", () => {
   assert.match(src("settings/parts.tsx"), /export \{ Tag \} from "\.\.\/ui";/, "Settings still draws a tag of its own");
   assert.equal(sheet("settings.css").match(/\.lc-st-tag/g)?.length ?? 0, 0, "the old tag's rules are still written");
-  // New stays on the nav (Source control & issues, Liner MCP, Computers, Maintenance), on Home and on Ping, and nowhere else in Settings.
+  // New is in the list for what just arrived (Vault, Bots), and nowhere else in Settings.
   assert.deepEqual(
-    (src("settings/places.ts").match(/\{ id: "(\w+)"[^}]*fresh: true/g) ?? []).map((m) => m.match(/id: "(\w+)"/)![1]),
-    ["source", "mcp", "computers", "maintenance"],
+    (src("settings/places.ts").match(/id: "(\w+)"[^}]*tag: "new"/g) ?? []).map((m) => m.match(/id: "(\w+)"/)![1]),
+    ["vault", "bots"],
   );
-  assert.match(src("Settings.tsx"), /<Group title="Home" tag=\{<New \/>\}>/);
-  assert.match(src("settings/LinerMcp.tsx"), /Ping an app when a session needs you <Tag tone="new">New<\/Tag>/);
-  assert.equal(src("settings/LinerMcp.tsx").match(/tone="new"/g)?.length, 1, "From the internet still says New");
+  assert.doesNotMatch(src("settings/Appearance.tsx"), /<New \/>|tone="new"/, "Appearance says New of something a year old");
+  assert.doesNotMatch(src("settings/LinerMcp.tsx"), /tone="new"/, "an app's row still says New");
   assert.doesNotMatch(src("settings/SourceControl.tsx"), /tone="new"/, "Linear or Scan new pull requests still says New");
   assert.doesNotMatch(src("AgentDialog.tsx"), /lc-ad-new/, "a field in New agent still says New");
-  assert.match(src("Modes.tsx"), /<Tag tone=\{isDefault \? "muted" : "neutral"\}>\{isDefault \? "Default" : badge\}<\/Tag>/);
+  assert.match(src("Modes.tsx"), /\{isDefault \? <span className="lc-st-fact">Default<\/span> : <SmallButton [^\n]*>Make default<\/SmallButton>\}/, "the default mode says so in grey, where the others have their button");
 });
 
 /* ---------- 5. One home per setting ---------- */
 
-test("General shows what new sessions start with and where they work, with a › to the one page that changes each", () => {
-  const general = span(src("Settings.tsx"), "function General(", "function PictureCards");
-  assert.doesNotMatch(general, /<StartPick|<Segmented[^>]*value=\{s\.worktrees/, "General still has its own control for a setting another page holds");
-  assert.match(general, /aria-label=\{`New sessions start with \$\{starts\}\. Change it in Fusion and review`\} onClick=\{\(\) => go\("fusion"\)\}/);
-  assert.match(general, /aria-label=\{`New sessions work in \$\{where\.toLowerCase\(\)\}\. Change it in Worktrees`\} onClick=\{\(\) => go\("worktrees"\)\}/);
-  assert.match(general, /<Field title="New sessions start with" note="Who works on a new session, and whether a sidekick helps\.">/);
-  assert.match(general, /const starts = !real \? "None ready" : real\.sidekick \? "Fusion" : shortName/);
-  // Fusion keeps the pick and Worktrees the switch.
-  assert.match(src("Agentic.tsx"), /<StartPick value=\{start\} onPick=\{\(v\) => save\(\{ start: v \}\)\} \/>/);
-  assert.match(span(src("Settings.tsx"), "function Git("), /<Field title="Start new sessions in a worktree" note="Each gets a branch and folder of its own\.">/);
-  // The value reads in the second ink and its › in the third, as the board's link rows.
-  assert.equal(one(sheet("app.css"), ".lc-st-link", "color"), "var(--l-ink-2)");
+test("General has the pick of what new sessions start with, where they work and what they may do, each the same setting the page that explains it changes", () => {
+  const general = src("settings/General.tsx");
+  assert.match(general, /<StartPick value=\{start\.value \?\? \(real\?\.sidekick \? "pair" : "best"\)\} onPick=\{\(v\) => start\.set\(v\)\} \/>/);
+  assert.match(general, /const start = useSetting\("start", /);
+  assert.match(general, /<SettingChoice title="Works in" [^\n]*keys="worktrees" /);
+  assert.match(general, /title="Permissions" [^\n]*keys="defaultAccess" /);
+  // One setting, so two controls can never disagree: neither page keeps it anywhere but the engine.
+  assert.match(src("settings/Permissions.tsx"), /useSetting\("defaultAccess", \(s\) => s\.defaultAccess\)/);
+  assert.doesNotMatch(general, /useState/);
 });
 
 /* ---------- 6. Confirming ---------- */
@@ -207,58 +194,63 @@ test("A project's Remove and a session's Delete ask in the small dialog, naming 
   assert.match(span(src("settings/Projects.tsx"), "function ProjectPage(", "function worktreeRules("), /<ConfirmDialog\s+\{\.\.\.removeAsk\(/);
 });
 
-test("What you can get back asks with two presses in place: a key, an agent, a worktree's clean-up", () => {
+test("What you can get back asks with two presses in place, a key and an agent, and a clean-up asks in the small dialog", () => {
   const sc = src("settings/SourceControl.tsx");
   assert.doesNotMatch(sc, /SureButton/);
-  assert.equal(sc.match(/<TwoPress size="sm" sure="Remove the key\?"/g)?.length, 2);
+  assert.equal(sc.match(/<TwoPress size="sm" sure="Remove the key\?"/g)?.length, 1, "Bitbucket's and Linear's keys are one page (KeyedPage)");
   assert.match(src("AgentDialog.tsx"), /<TwoPress size="lg" sure=\{`Remove \$\{agent\.name\}\?`\}/);
-  assert.match(span(src("Settings.tsx"), "function Git("), /confirmPress\(clean \? clean\.at : null/);
+  // The worktrees a clean-up takes are asked about in the small dialog, which says how many and what stays.
+  assert.match(src("settings/Maintenance.tsx"), /\{asking && room && <ConfirmDialog \{\.\.\.freeAsk\(room\)\}/);
 });
 
 /* ---------- 7. The smaller things ---------- */
 
-test("Only the place you're on is heavier, and a page's title is the scale's 16", () => {
+// The open place is told by its plate and its icon's ink, not by a heavier name.
+test("The place you're on is on a plate at the others' weight, the group you're at under it is in ink, and a page's own title is the scale's 20", () => {
   const css = sheet("settings.css");
-  assert.equal(one(css, ".lc-st-place", "font-weight"), "400", "every place is still 500");
-  assert.equal(one(css, ".lc-st-place[aria-current]", "font-weight"), "500");
-  assert.equal(one(css, ".lc-st-place[aria-current]", "color"), "var(--l-ink)");
-  assert.equal(one(css, ".lc-st-place:not([aria-current]):hover", "color"), "var(--l-ink-2)", "a hovered place still darkens like the open one");
-  assert.equal(one(css, ".lc-st-head h1", "font-size"), "var(--lc-t-title)", "the page title is still 22");
+  assert.equal(one(css, ".lc-st-place[aria-current]", "font-weight"), undefined);
+  assert.match(one(css, ".lc-st-place[aria-current]", "background") ?? "", /--lc-pill-current-on-ground/);
+  assert.match(one(css, ".lc-st-place:not([aria-current]):hover", "background") ?? "", /--lc-pill-hover-on-ground/, "a hovered place still looks like the open one");
+  assert.equal(one(css, ".lc-st-place[aria-current] .lc-st-place-i", "color"), "var(--l-ink)");
+  assert.equal(one(css, ".lc-st-subb", "color"), "var(--l-ink-3)");
+  assert.equal(one(css, ".lc-st-subb[aria-current]", "color"), "var(--l-ink)");
+  assert.equal(one(css, ".lc-st-head h1", "font-size"), "var(--lc-t-page)", "the page title is off the scale");
 });
 
-test("Settings' type sits on the scale: no 11.5, 12.5, 13.5 or 14.5, the boxes' roles in sentence case, a mode card's name 13", () => {
+test("Settings' type sits on the scale: no 11.5, 12.5, 13.5 or 14.5, and a picture's cards read as rows do", () => {
   for (const file of ["settings.css", "agentic.css", "settings/liner-mcp.css", "settings/agent-tools.css", "modes.css"]) assert.doesNotMatch(sheet(file), /font-size: 1[1-4]\.5px/, `${file} still has a size off the scale`);
-  assert.equal(blocks(sheet("agentic.css"), ".lc-ag .lc-st-box-k").length, 0, "Fusion's box roles are still in capitals");
-  assert.equal(one(sheet("settings.css"), ".lc-st-box-k", "font-size"), "var(--lc-t-meta)");
-  assert.equal(one(sheet("settings.css"), ".lc-st-box-h > b", "font-weight"), "500");
-  assert.equal(one(sheet("modes.css"), ".lc-mode-card > header > b", "font-size"), "var(--lc-t-ui)");
+  // The cards of Fusion's three and of the ways to add a computer: the name as a row's, the line under it as a row's line.
+  assert.equal(one(sheet("settings/pictures.css"), ".lc-node > b", "font-size"), "var(--lc-t-read)");
+  assert.equal(one(sheet("settings/pictures.css"), ".lc-node > small", "font-size"), "var(--lc-t-ui)");
 });
 
-test("Source control's logos are drawn in one ink, so the found dot is the only colour in the column", () => {
+test("Source control's logos are drawn in one ink, with no dot on them", () => {
   assert.match(src("settings/parts.tsx"), /data-mono=\{mono \|\| undefined\}/);
-  assert.match(src("settings/SourceControl.tsx"), /<HostTile mono on=/);
+  assert.match(src("settings/SourceControl.tsx"), /<HostTile mono label=/);
   const css = sheet("settings.css");
   assert.equal(one(css, ".lc-st-tile[data-mono] > svg :is(path, circle, rect, polygon, ellipse)[fill]:not([fill=\"none\"])", "fill"), "currentColor");
   assert.equal(one(css, ".lc-st-tile[data-mono] > svg :is(path, circle, rect, polygon, ellipse)[stroke]:not([stroke=\"none\"])", "stroke"), "currentColor");
-  // The dot itself keeps its green.
-  assert.equal(one(css, ".lc-st-dot[data-on]", "background"), "var(--l-ok)");
+  // How a host stands is said in its line: no dot on its logo.
+  assert.equal(blocks(css, ".lc-st-dot").length, 0);
 });
 
 test("There is one tooltip look, and a button whose words already show drops its system tooltip", () => {
   const app = sheet("app.css");
-  assert.equal(one(app, ".l-tip.l-glass", "background"), one(app, ".lc-tip", "background"), "Liner's tooltip is still an ink pill");
+  // Ink with the paper's words in both looks (board PopCards, 2026-12-25), so a tip is never taken for a menu; it needs no shadow to stand off the page.
+  assert.equal(one(app, ".lc-tip", "background"), "var(--l-ink)");
+  assert.equal(one(app, ".lc-tip", "color"), "var(--lc-paper)");
+  assert.equal(one(app, ".l-tip.l-glass", "background"), one(app, ".lc-tip", "background"), "Liner's tooltip has a look of its own");
+  assert.equal(one(app, ".l-tip.l-glass", "color"), one(app, ".lc-tip", "color"));
   assert.equal(one(app, ".l-tip.l-glass", "border-radius"), "var(--lc-r-row)");
-  assert.equal(one(app, ".l-tip.l-glass", "box-shadow"), "var(--lc-float-shadow)");
-  assert.equal(one(app, ".l-tip.l-glass", "font-size"), "12px");
+  assert.equal(one(app, ".l-tip.l-glass", "box-shadow"), "none");
+  assert.equal(one(app, ".l-tip.l-glass", "font-size"), one(app, ".lc-tip", "font-size"));
   assert.match(src("Tips.tsx"), /if \(title !== null && !iconOnly\(b\) && sameWords\(splitTip\(title\)\.words, b\.textContent \?\? ""\)\) return void b\.removeAttribute\("title"\), null;/);
 });
 
 test("An empty Settings card is the app's one empty state, read as a row with its action at the right", () => {
-  assert.match(src("settings/LinerMcp.tsx"), /<Empty align="left" title="No apps yet"/);
-  assert.match(src("settings/AgentTools.tsx"), /<Empty align="left" title=\{`No agent tool on \$\{os\.here\} yet`\}/);
-  const settings = src("Settings.tsx");
-  for (const title of ["No connections yet", "No panels yet"]) assert.match(settings, new RegExp(`<Empty align="left" title="${title}"`));
-  assert.match(src("settings/Projects.tsx"), /<Empty align="left" title="No projects yet"/);
+  // A list that ends in a row that adds to it (a tool, a project, a service, an app) says enough by that row; panels, which only an agent makes, say so.
+  for (const [file, add] of [["settings/AgentTools.tsx", "Model from an API key"], ["settings/Projects.tsx", "Add a project"], ["settings/Addons.tsx", "Connect a service"], ["settings/LinerMcp.tsx", "Add an app"]]) assert.ok(src(file).includes(`title="${add}"`), `${file} has no row that adds one`);
+  assert.match(src("settings/Addons.tsx"), /<FactRow title="No panels yet" note="Ask an agent to make you one\." \/>/);
   assert.match(src("settings/Archive.tsx"), /<Empty icon=\{<I\.box size=\{16\} \/>\} title="Nothing archived"/);
   const css = sheet("settings.css");
   assert.equal(one(css, ".lc-st-paper .lc-st-card > .lc-empty", "grid-template-columns"), "minmax(0, 1fr) auto");
@@ -267,11 +259,12 @@ test("An empty Settings card is the app's one empty state, read as a row with it
 
 test("Agent tools and Setup have one button per job: a wash 28 button for a row's action, and no pill buttons", () => {
   const at = src("settings/AgentTools.tsx");
-  assert.doesNotMatch(at, /className="lc-btn" data-kind="ghost" data-size="sm" onClick=\{\(\) => setAdding\(/, "a row's Add is still a bare ghost");
-  assert.match(at, /<Pop label="Install a tool" menu align="end" width=\{260\} triggerClass="lc-btn" triggerAttrs=\{\{ "data-kind": "plain", "data-size": "sm" \}\}/);
+  // Every button in a row is Settings' own small one (parts.tsx SmallButton), one a tool: Sign in, Install or none.
+  assert.doesNotMatch(at, /className="lc-btn"/, "a row still has a button of another kind");
+  assert.match(at, /<SmallButton label=\{`Install \$\{label\}, in the Terminal`\} onClick=\{\(\) => bridge\.runInTerminal\(install\)\}>\s*Install/);
   const setup = sheet("setup.css");
   assert.equal(one(setup, ".lc-wel-tb", "height"), "28px", "Setup's row action is still 24");
   assert.equal(one(setup, ".lc-wel-tb", "background"), "var(--l-wash-2)");
   assert.equal(one(setup, ".lc-wel-pill", "border-radius"), "var(--lc-r-row)", "Setup still has pill buttons");
-  assert.equal(one(setup, ".lc-wel-clone input", "background"), "var(--l-wash)", "the clone field isn't the one field");
+  assert.equal(one(setup, ".lc-wel-extras input", "background"), "var(--l-wash)", "the clone field isn't the one field");
 });

@@ -33,6 +33,8 @@ export function webhookOk(raw: unknown): URL | null {
 export type WebhookOptions = {
   url: () => string | undefined;
   secret: () => string | undefined;
+  /** The secret went out with a post: when it last did shows in Vault. */
+  sent?: () => void;
   fetch?: typeof fetch;
   request?: typeof httpsRequest;
   /** Waits before the second and third tries. */
@@ -115,6 +117,7 @@ export class Webhook {
         if (ips.some(privateIp)) return (say(`[mcp] Ping an app: ${u.host} leads to this computer or a private network, so nothing was sent`), false);
         if (!ips.length) throw new Error("not found");
         const headers = { "content-type": "application/json", ...(secret ? { authorization: `Bearer ${secret}` } : {}) };
+        if (secret) this.o.sent?.();
         const ok = this.o.fetch
           ? (await this.o.fetch(u.toString(), { method: "POST", headers, body, redirect: "error", signal: AbortSignal.timeout(10_000) })).ok
           : await postHttps(u, ips, headers, body, AbortSignal.timeout(10_000), this.o.request);

@@ -1,12 +1,12 @@
 /*
-  Settings › Archive (the approved board, 2026-12-11): the sessions you put away, to find one, look inside it and bring it
-  back. Its own head (the title, its line, a find field and the project menu), filter chips by how each ended, then two
+  Settings › Maintenance › Archived sessions, a page of its own inside that place: the sessions you put away, to find one, look inside it and bring it
+  back. A find field and the project menu, filter chips by how each ended, then two
   cards side by side: the list, grouped by when each was archived, and a preview of the one picked. A row's box ticks it
   for acting on many (a dark bar at the list's foot); hovering a row trades its age for Bring back. ↑ ↓ move the pick, Space
   ticks it, Enter opens it. The reading of it all is settings/archive-list.ts, so plain Node tests it. Below 640px the
   preview goes under the list.
 */
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { Item, Thread } from "@contracts";
 import { splitModel } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
@@ -16,7 +16,8 @@ import { I, ModelMark } from "../icons";
 import { agentOf, ago, markOf, modelLabel, plural } from "../model";
 import { SideMark } from "../SideList";
 import { ConfirmDialog, Empty } from "../system";
-import { Pop, Row, Sep } from "../ui";
+import { Pop, Row, Sep, usePresence } from "../ui";
+import { useGlide } from "../glide";
 import * as os from "../os";
 import { archivedAt, archivedOf, countsOf, deleteManyAsk, ENDING_WORDS, endingOf, ENDINGS, FILTER_WORDS, foundOf, groupsOf, keepPick, previewOf, stamp, stepPick, type Ending } from "./archive-list";
 import "./archive.css";
@@ -25,10 +26,12 @@ const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String
 /** The mark each ending draws, the sidebar's own (icons.tsx StateMark). */
 const MARK: Record<Ending, "done" | "problem" | "limit" | "stopped"> = { finished: "done", problem: "problem", limit: "limit", stopped: "stopped" };
 const TONE: Record<Ending, string | undefined> = { finished: undefined, problem: "danger", limit: "warn", stopped: undefined };
+/** How long the selection's bar takes to go (archive.css .lc-ar-bar). */
+const BAR_OUT_MS = 120;
 /** The timelines read for the preview, by session: an archived session doesn't change, so one read stays good while Settings is open. */
 const read = new Map<string, Item[]>();
 
-export function ArchivePlace({ heading, onOpen }: { heading: RefObject<HTMLHeadingElement | null>; onOpen?: (threadId: string) => void }) {
+export function ArchivePlace({ onOpen }: { onOpen?: (threadId: string) => void }) {
   const threads = useEngine((x) => x.threads);
   const projects = useEngine((x) => x.projects);
   const agents = useEngine((x) => x.agents);
@@ -58,6 +61,13 @@ export function ArchivePlace({ heading, onOpen }: { heading: RefObject<HTMLHeadi
   // What the bar acts on: ticked rows that are shown. One hidden by the find field or a filter stays ticked for when it shows
   // again, but Bring back and Delete never reach a session the person can't see.
   const tickedShown = all.filter((t) => ticked.has(t.id) && ids.includes(t.id));
+  // Let go of (the ticks cleared, or what they were on brought back or deleted), the bar fades with the count it had.
+  const bar = usePresence(tickedShown.length > 0, BAR_OUT_MS);
+  const lastTicked = useRef(0);
+  if (tickedShown.length) lastTicked.current = tickedShown.length;
+  // A session that leaves fades where it stood and the rest closes up, so you see which one went. Another filter, project or search is another list.
+  const view = `${ending}|${project ?? ""}|${query}|${said.query}`;
+  useGlide(() => list.current, () => ({ pick: "[data-id], [data-head]", key: (el) => (el.dataset.id ? `row:${el.dataset.id}` : `head:${el.dataset.head}`), view, scroller: list.current, went: {} }), [ids.join(), view]);
   const pick = all.find((t) => t.id === picked);
 
   // Words said are looked for in each project that has archived sessions (or the one picked), once typing pauses.
@@ -138,18 +148,9 @@ export function ArchivePlace({ heading, onOpen }: { heading: RefObject<HTMLHeadi
     }
   };
 
-  const head = (
-    <div className="lc-ar-what">
-      <h1 ref={heading} tabIndex={-1}>
-        Archive
-      </h1>
-      <p>Sessions you put away. Find one, look inside it, bring it back.</p>
-    </div>
-  );
   if (!all.length)
     return (
       <div className="lc-ar" data-empty>
-        <header className="lc-st-head lc-ar-head">{head}</header>
         <Empty icon={<I.box size={16} />} title="Nothing archived" line={`Archive a session from its row's ··· or the command menu (${os.mod}K) to put it away without deleting it.`} />
       </div>
     );
@@ -162,8 +163,7 @@ export function ArchivePlace({ heading, onOpen }: { heading: RefObject<HTMLHeadi
 
   return (
     <div className="lc-ar">
-      <header className="lc-st-head lc-ar-head">
-        {head}
+      <header className="lc-ar-head">
         <label className="lc-ar-find">
           <I.search size={14} />
           <input
@@ -174,7 +174,7 @@ export function ArchivePlace({ heading, onOpen }: { heading: RefObject<HTMLHeadi
             aria-label="Find in Archive"
           />
         </label>
-        <Pop label="Which project" menu align="end" width={240} triggerClass="lc-ar-proj" trigger={<>{project ? (projects.find((x) => x.id === project)?.name ?? "No project") : "All projects"}<I.chevD size={12} /></>}>
+        <Pop label="Which project" menu align="end" triggerClass="lc-ar-proj" trigger={<>{project ? (projects.find((x) => x.id === project)?.name ?? "No project") : "All projects"}<I.chevD size={12} /></>}>
           {(close) => (
             <>
               <Row title="All projects" on={!project} onPick={() => (close(), setProject(undefined))} />
@@ -208,7 +208,7 @@ export function ArchivePlace({ heading, onOpen }: { heading: RefObject<HTMLHeadi
           <div ref={list} className="lc-ar-list" role="listbox" aria-label="Archived sessions" aria-multiselectable onKeyDown={onKey}>
             {groups.map((g) => (
               <div key={g.name} role="group" aria-label={g.name}>
-                <div className="lc-ar-when" aria-hidden>
+                <div className="lc-ar-when" data-head={g.name} aria-hidden>
                   {g.name}
                 </div>
                 {g.rows.map((t) => {
@@ -228,7 +228,7 @@ export function ArchivePlace({ heading, onOpen }: { heading: RefObject<HTMLHeadi
                     >
                       {/* A box for the pointer alone: the row says it is ticked (aria-selected), and Space ticks the one picked. */}
                       <span className="lc-ar-cb" data-on={on || undefined} aria-hidden onClick={(ev) => (ev.stopPropagation(), tick(t.id))}>
-                        {on && <I.check size={10} />}
+                        <I.check size={10} />
                       </span>
                       <SideMark state={MARK[e]} />
                       <span className="lc-ar-words">
@@ -254,9 +254,9 @@ export function ArchivePlace({ heading, onOpen }: { heading: RefObject<HTMLHeadi
             ))}
             {!groups.length && <p className="lc-ar-none">Nothing in Archive matches that.</p>}
           </div>
-          {tickedShown.length > 0 && (
-            <div className="lc-ar-bar" role="toolbar" aria-label="Selected sessions">
-              <span>{tickedShown.length} selected</span>
+          {bar.mounted && (
+            <div className="lc-ar-bar" role="toolbar" aria-label="Selected sessions" data-closing={bar.closing || undefined} inert={bar.closing} onTransitionEnd={bar.onEnd}>
+              <span>{lastTicked.current} selected</span>
               <span className="lc-grow" />
               <button type="button" className="lc-btn lc-ar-bar-back" onClick={() => bringBack(tickedShown)}>
                 Bring back
@@ -309,7 +309,7 @@ export function ArchivePlace({ heading, onOpen }: { heading: RefObject<HTMLHeadi
                 </div>
               </dl>
               <div className="lc-ar-lastlabel">Last from the agent</div>
-              <p className="lc-ar-last">{p.last || "Reading…"}</p>
+              <p className="lc-ar-last" data-wait={!p.last || undefined}>{p.last || "Reading…"}</p>
               <span className="lc-grow" />
               <div className="lc-ar-acts">
                 <button type="button" className="lc-btn" data-kind="primary" onClick={() => bringBack([pick])}>

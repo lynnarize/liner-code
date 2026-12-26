@@ -1,211 +1,168 @@
 /*
-  Settings › Fusion and review: the start's card, the three boxes, Review, and Fine-tuning's folds, in the shared parts'
-  look (settings.css). What is here is the page's own: its pickers' plates, the boxes' small-caps roles and a Reviewer
-  gone quiet, and the classes inside the first fold, each a row that opens to its models as chips. Prefix lc-ag-.
+  Settings › Agents and modes, its pictures: Fusion's three with an arrow from each to the next, the table of what each class of
+  sidekick gets, and how many work at once as so many robots. The one card of a picture (.lc-node) is in settings/pictures.css.
 */
-/* The page's parts sit as every Settings page's do: each group brings its own 28 above it (settings.css). */
-.lc-ag {
+.lc-fus {
   display: grid;
-  container: lc-ag / inline-size;
+  grid-template-columns: minmax(0, 1fr) 64px minmax(0, 1fr) 64px minmax(0, 1fr);
+  align-items: center;
 }
-
-/* Every model picker on the page is a quiet plate ("Automatic ⌄"), with no ring until you reach for it. */
-.lc-ag .lc-mpop {
-  height: 28px;
-  padding: 0 7px 0 10px;
-  border-radius: var(--lc-r-row);
-  background: color-mix(in oklab, var(--l-ink) 6%, transparent);
-  box-shadow: none;
-  font-size: 12px;
-  transition: background 140ms ease;
+.lc-fus-to {
+  justify-self: center;
+  color: var(--l-ink-3);
 }
-.lc-ag .lc-mpop[data-open] {
-  background: var(--l-wash-2);
-  box-shadow: none;
+/* A model's pick in a card: the same box as in a row, as wide as its name. */
+.lc-node > .lc-pop {
+  max-width: 100%;
 }
-@media (hover: hover) {
-  .lc-ag .lc-mpop:hover {
-    background: var(--l-wash-2);
-  }
-}
-.lc-ag .lc-mpop > svg {
-  color: var(--l-ink-4);
-}
-.lc-ag-who {
-  display: inline-flex;
+.lc-st-paper .lc-node .lc-mpop {
+  display: flex;
   align-items: center;
   gap: 6px;
-  min-width: 0;
-}
-.lc-ag-who b {
-  font-weight: 500;
-}
-.lc-ag-who .lc-quiet {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/*
-  A row the Reviewer's switch turned off keeps its place, its words and controls quiet until it's back on. Quiet is
-  the notes' grey, not a fade: these still work (a pick made while it's off holds), and faded to 0.55 their words fell
-  to 2.3:1. Settings' own fade of the title (settings.css) gives way here.
-*/
-.lc-ag .lc-st-row[data-off] .lc-st-t {
-  opacity: 1;
-}
-.lc-ag .lc-st-row[data-off] :is(.lc-st-t b, .lc-mpop, .lc-ag-who b, .l-seg__opt) {
-  color: var(--l-ink-3);
-}
-
-/* The boxes' roles in sentence case at 12/500 (board 5: the only capitals in the app went). Off, the Reviewer's box goes grey. */
-.lc-ag .lc-st-box:has(> .lc-st-box-k > [data-ag-off]) :is(.lc-st-box-h, .lc-mpop) {
-  color: var(--l-ink-3);
-}
-.lc-ag .lc-st-box:has(> .lc-st-box-k > [data-ag-off]) .lc-st-tile {
-  opacity: 0.6;
-}
-/* "Both automatic" sits under the boxes at their right, only while you've picked the lead or the sidekick. */
-.lc-ag-both {
-  display: flex;
-  justify-content: flex-end;
-  margin: 0;
-}
-
-/*
-  How the lead briefs each model: a class a row (its name, what the lead does with it, a count, a chevron at the right
-  that turns as it opens) and, opened, your models in it as chips over its four ways. "Not placed yet" has its name in
-  amber and opens on its Place them.
-*/
-/* Its rules are a fold's (settings.css): a 1px line scaled to half, which a 1x screen still draws. */
-.lc-ag-classes > * + * {
-  position: relative;
-}
-.lc-ag-classes > * + *::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  right: -16px;
-  left: -28px;
-  height: 1px;
-  background: var(--lc-hair);
-  transform: scaleY(0.5);
-  transform-origin: top;
-  pointer-events: none;
-}
-.lc-ag-cls-h {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 48px;
+  max-width: 100%;
+  height: 30px;
   box-sizing: border-box;
-  padding: 8px 0;
-  border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
-  font: inherit;
-  text-align: left;
+  margin-top: 12px;
+  padding: 0 8px 0 11px;
+  border-radius: var(--lc-r-field);
+  background: var(--lc-card);
+  box-shadow: var(--lc-st-edge);
+  font-size: var(--lc-t-read);
   color: var(--l-ink);
 }
-button.lc-ag-cls-h {
-  cursor: pointer;
-}
-button.lc-ag-cls-h:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 1.5px var(--l-accent);
-}
-.lc-ag-cls-h > .lc-st-t {
-  flex: 1;
-}
-.lc-ag-cls[data-warn] .lc-ag-cls-h > .lc-st-t b {
-  color: var(--l-warn);
-}
-.lc-ag-cls-chev {
-  flex: none;
-  color: var(--l-ink-4);
-  transition: rotate var(--lc-fold) var(--lc-ease-settle);
-}
-.lc-ag-cls[data-open] .lc-ag-cls-chev {
-  rotate: 90deg;
-}
-@media (hover: hover) {
-  button.lc-ag-cls-h:hover .lc-ag-cls-chev {
-    color: var(--l-ink-2);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .lc-ag-cls-chev {
-    transition: none;
-  }
-}
-.lc-ag-cls-in {
-  padding: 2px 0 14px;
-}
-/* Its four ways, a quiet line of four under the chips; two by two when the page is narrow. */
-.lc-ag-ways {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px 14px;
-  margin: 10px 0 0;
-}
-@container lc-ag (max-width: 560px) {
-  .lc-ag-ways {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-.lc-ag-ways dt {
-  font-size: 12px;
-  color: var(--l-ink-4);
-}
-.lc-ag-ways dd {
-  margin: 0;
-  font-size: 12px;
-  color: var(--l-ink-2);
-}
-.lc-ag-models {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px;
-  min-height: 22px;
-  font-size: 12px;
-}
-/* A model as a chip, which opens a small menu that moves it; one you moved carries the accent's dot. */
-.lc-ag .lc-ag-mchip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 22px;
-  max-width: 100%;
-  padding: 0 8px 0 6px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--lc-well);
-  box-shadow: none;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--l-ink-2);
-  cursor: pointer;
-  transition: background 140ms ease;
-}
-.lc-ag-mchip > span {
+.lc-st-paper .lc-node .lc-mpop > :first-child {
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
+  font-size: inherit;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.lc-ag-mchip[data-own]::after {
-  content: "";
+.lc-st-paper .lc-node .lc-mpop svg {
   flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--l-accent);
 }
-.lc-ag .lc-ag-mchip[data-open] {
+@container lc-st-page (max-width: 640px) {
+  .lc-fus {
+    grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr) 24px minmax(0, 1fr);
+  }
+}
+
+/* What each class gets: a line a thing, a column a class, each cell its own choice. */
+.lc-st-paper .lc-brt-p {
+  padding: 4px 16px 8px;
+}
+.lc-brt {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--lc-t-read);
+  line-height: 20px;
+}
+.lc-brt :is(th, td) {
+  height: 46px;
+  padding: 0;
+  text-align: left;
+  vertical-align: middle;
+}
+.lc-brt thead > tr > td {
+  width: 200px;
+}
+.lc-brt thead th {
+  font-weight: 600;
+  color: var(--l-ink);
+}
+.lc-brt tbody > tr > * {
+  border-top: 0.5px solid var(--lc-hair);
+}
+.lc-brt tbody th {
+  font-weight: 400;
+  color: var(--l-ink);
+}
+.lc-brt tbody th > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.lc-brt .lc-selw {
+  display: flex;
+  margin-left: -8px;
+}
+.lc-brt .lc-brt-c {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  box-shadow: none;
+  font: inherit;
+  color: var(--l-ink-2);
+  cursor: pointer;
+}
+.lc-brt .lc-brt-c > .lc-sel-v {
+  flex: 0 1 auto;
+}
+.lc-brt .lc-brt-c > svg {
+  color: var(--l-ink-3);
+}
+.lc-brt .lc-brt-c[aria-expanded="true"] {
   background: var(--l-wash-2);
+  color: var(--l-ink);
 }
 @media (hover: hover) {
-  .lc-ag .lc-ag-mchip:hover {
+  .lc-brt .lc-brt-c:hover {
+    background: var(--l-wash);
+    color: var(--l-ink);
+  }
+}
+@container lc-st-page (max-width: 640px) {
+  .lc-brt thead > tr > td {
+    width: 132px;
+  }
+}
+
+/* How many at once: a robot each, dim past the number. */
+.lc-crw {
+  display: flex;
+  gap: 2px;
+}
+.lc-crw > button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  color: var(--l-ink-3);
+  opacity: 0.45;
+  cursor: pointer;
+  transition:
+    opacity 140ms ease,
+    color 140ms ease;
+}
+.lc-crw > button[data-on] {
+  color: var(--l-ink);
+  opacity: 1;
+}
+@media (hover: hover) {
+  .lc-crw > button:hover {
     background: var(--l-wash-2);
   }
+}
+.lc-crw-n {
+  width: 18px;
+  font-size: var(--lc-t-read);
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Models by class: each row stands in a wrapper that says which model it is, so its focus can follow it to another class. */
+.lc-ag-mrow > .lc-st-row {
+  border-radius: inherit;
 }

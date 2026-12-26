@@ -21,11 +21,14 @@ import { DISMISS_LABEL, SECOND_LOOK_LABEL, SEVERITIES, SEVERITY_LABEL, SOURCE_LA
 import { Segmented } from "@liner/components/segmented/segmented";
 import { toast } from "@liner/components/toast/toast";
 import { rpc } from "../engine";
+import { andList as and } from "../list-words";
 import { plural } from "../model";
 import { I, StateMark } from "../icons";
 import { Chip } from "../system";
 import { PaneCheck, PaneNote } from "../Pane";
-import { MenuFoot, PanelHead, Pop, Row, Sep, SubMenu, Tag } from "../ui";
+import { useGlide } from "../glide";
+import { MenuFoot, Pop, Row, Sep, SubMenu, Tag, Unfold } from "../ui";
+import { ProjectRowMark } from "../ProjectMark";
 import { OverCard, OverFacts, type OverFact } from "../PrOver";
 import { FindingPanel, SevChip } from "./FindingPanel";
 import { act, inTab, MOCK, tabFilter, tabOf, useFindings, type ProblemsTab } from "./findings-data";
@@ -114,7 +117,6 @@ const SOURCES = Object.keys(SOURCE_LABEL) as FindingSource[];
 const LOOKS = (["confirmed", "unconfirmed", "none"] as SecondLookState[]).map((value) => ({ value, label: SECOND_LOOK_LABEL[value] }));
 const rank = (s: Severity) => SEVERITIES.indexOf(s);
 const baseName = (file: string) => file.split("/").pop() || file;
-const and = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
 /** The footnote: where the open problems came from, in one sentence. */
 function cameFrom(list: SecurityFinding[]) {
@@ -149,8 +151,8 @@ function RowChips({ f, common }: { f: SecurityFinding; common?: FindingSource })
   const chips: ReactNode[] = [];
   if (f.state === "fixed") chips.push(<Tag key="s">Fixed {when(fixedAt(f))}</Tag>);
   else if (f.state === "dismissed") chips.push(<Tag key="s">{f.dismissed ? DISMISS_LABEL[f.dismissed.reason] : "Not a problem"}</Tag>);
-  else if (f.fix?.state === "ready") chips.push(<Tag key="s" tone="warn"><StateMark state="needs" size={12} still />Fix ready</Tag>);
-  else if (f.fix?.state === "working") chips.push(<Tag key="s"><StateMark state="working" size={12} still />Fixing</Tag>);
+  else if (f.fix?.state === "ready") chips.push(<Tag key="s" tone="warn"><StateMark state="needs" size={12} />Fix ready</Tag>);
+  else if (f.fix?.state === "working") chips.push(<Tag key="s"><StateMark state="working" size={12} />Fixing</Tag>);
   if (f.look.state === "confirmed") chips.push(<Tag key="l" tone="ok"><I.check size={12} />Double-checked</Tag>);
   else if (f.look.state === "unconfirmed") chips.push(<Tag key="l">Not sure</Tag>);
   if (common && f.source !== common) chips.push(<Tag key="f" tone="muted">{SOURCE_SHORT[f.source]}</Tag>);
@@ -176,15 +178,16 @@ function pageFacts(open: SecurityFinding[]): (OverFact & { chips?: ReactNode })[
 }
 
 /** One part of the Filter menu that takes several (where from, how bad, the double-check): a row with what it holds at its end, its choices to the side, staying open while you pick. */
-function Several<T extends string>({ title, icon, value, options, onChange }: { title: string; icon: ReactNode; value: T[]; options: { value: T; label: string }[]; onChange: (v: T[]) => void }) {
+function Several<T extends string>({ title, icon, value, options, onChange }: { title: string; icon: ReactNode; value: T[]; options: { value: T; label: string; mark?: ReactNode }[]; onChange: (v: T[]) => void }) {
   const picked = options.filter((o) => value.includes(o.value));
   return (
     <SubMenu title={title} icon={icon} value={!picked.length ? "Any" : picked.length === 1 ? picked[0].label : `${picked.length} picked`} label={title}>
       {() => (
         <>
           <Row title="Any" on={!picked.length} onPick={() => onChange([])} />
+          <Sep />
           {options.map((o) => (
-            <Row key={o.value} title={o.label} on={value.includes(o.value)} onPick={() => onChange(value.includes(o.value) ? value.filter((v) => v !== o.value) : [...value, o.value])} />
+            <Row key={o.value} title={o.label} icon={o.mark} on={value.includes(o.value)} onPick={() => onChange(value.includes(o.value) ? value.filter((v) => v !== o.value) : [...value, o.value])} />
           ))}
         </>
       )}
@@ -222,7 +225,6 @@ function Import({ source, projectId, projects }: { source: "github" | "sarif"; p
           label={`Import into: ${targetName ?? "Pick a project"}`}
           menu
           align="end"
-          width={220}
           triggerClass="ls-chip l-focus"
           trigger={
             <>
@@ -231,7 +233,7 @@ function Import({ source, projectId, projects }: { source: "github" | "sarif"; p
             </>
           }
         >
-          {(close) => projects.map((p) => <Row key={p.id} title={p.name} on={p.id === targetId} onPick={() => (close(), setLocalProject(p.id))} />)}
+          {(close) => projects.map((p) => <Row key={p.id} title={p.name} icon={<ProjectRowMark id={p.id} name={p.name} />} on={p.id === targetId} onPick={() => (close(), setLocalProject(p.id))} />)}
         </Pop>
       )}
       {source === "github" ? (
@@ -265,6 +267,17 @@ function ProblemsHead({ title, children }: { title: string; children?: ReactNode
   return (
     <div className="lf-head">
       <h1 className="lc-pov-title">{title}</h1>
+      {children}
+    </div>
+  );
+}
+
+/** One severity's rows: the rest close up over one that leaves, which fades where it stood. Each group follows its own, since a group that moves takes its rows with it. */
+function Rows({ label, ids, view, children }: { label: string; ids: string; view: string; children: ReactNode }) {
+  const list = useRef<HTMLDivElement>(null);
+  useGlide(() => list.current, () => ({ pick: ".lf-li", key: (el) => el.querySelector<HTMLElement>("[data-id]")?.dataset.id, view, went: {} }), [ids, view]);
+  return (
+    <div ref={list} role="list" aria-label={label}>
       {children}
     </div>
   );
@@ -391,6 +404,13 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
   }, [Boolean(open)]);
 
   const listRef = useRef<HTMLDivElement>(null);
+  // Another tab, filter or search is another list, there at once; a problem that leaves this one (marked, fixed, opened again) lets the rest close up.
+  const listView = [tab, scan, scope.projectId, query, sources, sevs, looks].map((x) => String(x ?? "")).join("|");
+  useGlide(
+    () => listRef.current,
+    () => ({ pick: ".lf-grp", key: (el) => el.getAttribute("aria-label")?.split(",")[0], view: listView, scroller: listRef.current?.closest<HTMLElement>(".ls-scroll") }),
+    [shown.map((f) => f.id).join("|"), listView],
+  );
   const focusRow = (id: string) => listRef.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: false });
   const onListKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key) || !shown.length) return;
@@ -451,7 +471,6 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
                 label={`Project: ${picked?.name ?? "All projects"}. Pick another`}
                 menu
                 align="start"
-                width={240}
                 triggerClass="lf-proj l-focus"
                 trigger={
                   <>
@@ -464,8 +483,9 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
                 {(close) => (
                   <>
                     <Row title="All projects" on={!scope.projectId} onPick={() => (close(), setSecurityScope({ projectId: undefined }))} />
+                    {projects.length > 0 && <Sep />}
                     {projects.map((p) => (
-                      <Row key={p.id} title={p.name} on={p.id === scope.projectId} onPick={() => (close(), setSecurityScope({ projectId: p.id }))} />
+                      <Row key={p.id} title={p.name} icon={<ProjectRowMark id={p.id} name={p.name} />} on={p.id === scope.projectId} onPick={() => (close(), setSecurityScope({ projectId: p.id }))} />
                     ))}
                   </>
                 )}
@@ -496,7 +516,7 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
                 <Chip
                   className="lf-fixing"
                   on={tab === "fixing"}
-                  icon={<StateMark state={(list ?? []).some((f) => fixingNow(f) && f.fix?.state === "ready") ? "needs" : "working"} size={12} still />}
+                  icon={<StateMark state={(list ?? []).some((f) => fixingNow(f) && f.fix?.state === "ready") ? "needs" : "working"} size={12} />}
                   count={tabCounts.fixing}
                   aria-pressed={tab === "fixing"}
                   title={tab === "fixing" ? "Only the ones being fixed: show every open problem" : "Show only the open problems being fixed"}
@@ -529,7 +549,6 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
                   label={filters ? `Filter: ${filters} on` : "Filter"}
                   menu
                   align="end"
-                  width={260}
                   triggerClass="lc-btn lf-filter l-focus"
                   triggerAttrs={{ "data-kind": "plain", "data-size": "sm", "data-on": filters ? "" : undefined }}
                   trigger={
@@ -542,9 +561,8 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
                 >
                   {(close) => (
                     <>
-                      <PanelHead>Show only</PanelHead>
                       <Several title="Where from" icon={<I.inbox size={14} />} value={sources} options={SOURCES.map((s) => ({ value: s, label: SOURCE_LABEL[s] }))} onChange={setSources} />
-                      <Several title="How bad" icon={<I.alert size={14} />} value={sevs} options={SEVERITIES.map((s) => ({ value: s, label: SEVERITY_LABEL[s] }))} onChange={setSevs} />
+                      <Several title="How bad" icon={<I.alert size={14} />} value={sevs} options={SEVERITIES.map((s) => ({ value: s, label: SEVERITY_LABEL[s], mark: <SevSquare severity={s} /> }))} onChange={setSevs} />
                       <Several title="Double-check" icon={<I.settle size={14} />} value={looks} options={LOOKS} onChange={setLooks} />
                       <Sep />
                       <SubMenu title="Order" icon={<I.sort size={14} />} value={ORDERS.find((x) => x.value === order)!.label} label="Order">
@@ -590,15 +608,14 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
             </div>
 
             {/* Several picked: one bar for them all, drawn as the sidebar's own (lc-sb-bulk), its one action in ink. */}
-            {pickedShown > 0 && (
+            <Unfold open={pickedShown > 0}>
               <div className="lc-sb-bulk l-glass lf-bulk" role="toolbar" aria-label={`${plural(pickedShown, "problem")} picked`}>
                 <span className="lc-sb-bulk-n">{pickedShown} picked</span>
                 <span className="lc-grow" />
                 {tab === "open" || tab === "fixing" ? (
-                  <Pop label="Mark the picked problems not a problem, and say why" menu align="end" width={240} triggerClass="lc-btn l-focus" triggerAttrs={{ "data-kind": "ink", "data-size": "sm" }} disabled={bulkBusy} trigger="Not a problem">
+                  <Pop label="Mark the picked problems not a problem, and say why" menu align="end" triggerClass="lc-btn l-focus" triggerAttrs={{ "data-kind": "ink", "data-size": "sm" }} disabled={bulkBusy} trigger="Not a problem">
                     {(close) => (
                       <>
-                        <PanelHead>Why they aren't problems</PanelHead>
                         {(Object.keys(DISMISS_LABEL) as DismissReason[]).map((reason) => (
                           <Row
                             key={reason}
@@ -609,6 +626,7 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
                             }}
                           />
                         ))}
+                        <MenuFoot>The next scan won't raise them again</MenuFoot>
                       </>
                     )}
                   </Pop>
@@ -621,7 +639,7 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
                   <I.close size={16} />
                 </button>
               </div>
-            )}
+            </Unfold>
 
             {bring && <Import source={bring} projectId={scope.projectId} projects={projects} />}
 
@@ -642,7 +660,7 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
                 {groups.map((g) => (
                   // A card per severity: its mark, its word and its count in the head, then its rows ruled one from the next.
                   <OverCard key={g.sev} label={`${SEVERITY_LABEL[g.sev]}, ${g.items.length}`} className="lf-card lf-grp" mark={<SevSquare severity={g.sev} />} title={SEVERITY_LABEL[g.sev]} meta={g.items.length}>
-                    <div role="list" aria-label={`${SEVERITY_LABEL[g.sev]} problems`}>
+                    <Rows label={`${SEVERITY_LABEL[g.sev]} problems`} ids={g.items.map((f) => f.id).join("|")} view={listView}>
                       {g.items.map((f) => {
                         const where = f.file ? `${baseName(f.file)}${f.line ? `:${f.line}` : ""}` : "";
                         const project = named ? projectOf(f.projectId)?.name : "";
@@ -674,7 +692,7 @@ export function Findings({ sidebar, onSidebar, finding, source }: { sidebar: boo
                           </div>
                         );
                       })}
-                    </div>
+                    </Rows>
                   </OverCard>
                 ))}
               </div>

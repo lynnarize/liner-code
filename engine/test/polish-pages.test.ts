@@ -1,7 +1,7 @@
 /*
-  The polish build of 2026-12-04, Home, The Wall, Pull requests, Issues, Add-ons and the session's header (the audit's
+  The polish build of 2026-12-04, Home, Pull requests, Issues, Add-ons and the session's header (the audit's
   SHELL findings): what Behind Home and the first-time card do, what keeps the sea and the dots off Home's words, the
-  lists' counts and words, the title menu's rows, the Reviewer's word, and the Wall's pick. Read from the source as
+  lists' counts and words, the title menu's rows, and the Reviewer's word. Read from the source as
   written, as the other UI tests are, and the small logic run as it is. Run with
   `node --test engine/test/polish-pages.test.ts`.
 */
@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { headCount, prWhere } from "../../ui/src/app/worklists-logic.ts";
-import { parentHint } from "../../ui/src/app/path-hint.ts";
+import { parentHint, sharedNames } from "../../ui/src/app/path-hint.ts";
 
 const src = (file: string) => readFileSync(new URL(`../../ui/src/app/${file}`, import.meta.url), "utf8");
 const sheet = (file: string) => src(file).replace(/\/\*[\s\S]*?\*\//g, "");
@@ -55,15 +55,16 @@ test("Behind Home is a preview: Escape, × and a press outside put back what was
   assert.match(panel, /className="lc-bh-x l-focus"[^>]*onClick=\{cancel\}/, "× closes without putting back what was there");
   assert.match(panel, /data-size="sm" disabled=\{keepingShown\} onClick=\{done\}>\s*\{keepingShown \? <span className="l-shimmer">Keeping it…<\/span> : "Done"\}/, "Done doesn't keep the choice");
   assert.doesNotMatch(panel, /onClick=\{onClose\}/, "a way out of the panel still keeps whatever was changed");
-  // A press outside the panel, but not in a toast or a dialog over the page, is a cancel; so is the panel going without Done.
+  // A press outside the panel, but not in a toast, a menu or a dialog over the page, is a cancel; so is the panel going without Done.
   assert.match(panel, /document\.addEventListener\("pointerdown", down, true\)/);
-  assert.match(panel, /at\.closest\("\.lc-bh, \.l-toaster, dialog, \[role='dialog'\]"\)\) cancelNow\.current\(\)/);
+  assert.match(panel, /at\.closest\("\.lc-bh, \.l-toaster, \.lc-layer, dialog, \[role='dialog'\]"\)\) cancelNow\.current\(\)/);
   assert.match(panel, /useEffect\(\(\) => \(\) => void \(kept\.current \|\| keeping\.current \|\| putBack\(\)\), \[\]\);/);
 });
 
 test("Home's words never sit on a full picture: the dots' calm takes in the headline and is as calm as the fade, in both looks", () => {
   const dots = src("Dots.tsx");
-  assert.match(dots, /export const HOME_WORDS = "\.lc-home-h, \.lc-home-top, \.lc-ask-h, \.lc-home-compose, \.lc-noproj";/, "the headline is left out of the calm zone");
+  // The New session page has no headline and its pickers are in the box's own part (home.css), so the box and the ask to add a project are its words.
+  assert.match(dots, /export const HOME_WORDS = "\.lc-ask-h, \.lc-home-compose, \.lc-noproj";/, "the box and its pickers are left out of the calm zone");
   assert.match(span(dots, "const measureBox = () => {", "\n  };"), /home\.querySelectorAll\(HOME_WORDS\)/);
   assert.match(dots, /const calmOf = \(o: Pick<Draw, "paper" \| "fade">\) => Math\.min\(CALM\[o\.paper\], 1 - o\.fade \/ 100\);/, "the calm zone doesn't follow Fades under the box");
   // In the dark too the layer is thinned under the words as a whole (soften), not dot by dot: dimmed dots still filled every cell.
@@ -101,13 +102,12 @@ test("The whale's water shows at 15% under the headline, the chips and the box, 
   assert.match(keep, /window\.addEventListener\("resize", measure\);/);
 });
 
-test("Home asks for a folder only when there is none, and its chips start on the edge of the words in the box", () => {
-  const head = span(src("Home.tsx"), '<h1 className="lc-home-h">', "</h1>");
-  assert.match(head, /What are we making\?\{project\.name === NO_PROJECT && <> <span>Pick a folder, say it plainly\.<\/span><\/>\}/, "the headline asks for a folder that is already picked");
-  const css = sheet("app.css");
-  // Under the box since 2026-12-14 (motion-arrive.test.ts): in by 8, so with the chip's own 8 the first tile is 16 from the box's edge.
-  assert.ok(has(css, ".lc-home-compose > .lc-home-top", "margin", "6px 0 0"), "the chip row isn't 6 under the box");
-  assert.ok(has(css, ".lc-home-compose > .lc-home-top", "padding", "0 8px"));
+test("Home's pickers stand over the box on the edge of its words, and say No project where a folder isn't picked", () => {
+  // Over the box since the New session page (board SHome, 2026-12-22); they were under it, below a headline that asked for a folder.
+  const css = sheet("home.css");
+  assert.ok(has(css, ".lc-home-pick", "padding", "0 8px"), "with the chip's own 8 the first mark isn't 16 in, as the words in the box are");
+  assert.ok(has(css, ".lc-home-pick", "margin", "0 0 8px"));
+  assert.match(src("Home.tsx"), /<span className="lc-home-cap">\{project\.name\}<\/span>/);
 });
 
 test("The project picker's hint is the folder above the project's, or nothing when it says the name again", () => {
@@ -116,7 +116,10 @@ test("The project picker's hint is the folder above the project's, or nothing wh
   assert.equal(parentHint("foreshore", "~/foreshore/foreshore"), undefined, "the hint repeats the name");
   assert.equal(parentHint("root", "/root"), undefined, "a folder at the top has nothing above it worth saying");
   assert.equal(parentHint("app", "C:\\work\\app"), "C:\\work");
-  assert.match(src("Projects.tsx"), /which=\{parentHint\(p\.name, tilde\(p\.path\)\)\} whichPath/, "the picker still shows the whole path, cut from the left");
+  assert.deepEqual([...sharedNames([{ id: "a", name: "shop" }, { id: "b", name: "docs" }, { id: "c", name: "shop" }])], ["a", "c"]);
+  assert.equal(sharedNames([{ id: "a", name: "shop" }, { id: "b", name: "docs" }]).size, 0, "a name of its own is given its folder too");
+  // Said beside a name only where another project has it too; every row's tooltip has the whole path (2026-12-25).
+  assert.match(src("Projects.tsx"), /which=\{shared\.has\(p\.id\) \? parentHint\(p\.name, tilde\(p\.path\)\) \?\? tilde\(p\.path\) : undefined\} whichPath note=\{tilde\(p\.path\)\}/, "the picker still shows the whole path, cut from the left");
 });
 
 test("Pull requests and Issues count the whole list in their head, and a search that hides it all says so and offers to clear", () => {
@@ -124,9 +127,11 @@ test("Pull requests and Issues count the whole list in their head, and a search 
   assert.equal(headCount([{ projectId: "a" }, { projectId: "a" }], "open", 1), "2 open in 1 project · 1 match");
   assert.equal(headCount([{ projectId: "a" }], "open"), "1 open in 1 project", "a list with no search says only how many");
   assert.equal(headCount([], "open", 0), "Nothing open");
-  // Pull requests and Issues are one Inbox since 2026-12-11: its kinds count what the search left, beside their names.
+  // Pull requests and Issues are two of the Inbox's tabs since 2026-12-22. A tab's number is what waits in it (inbox-list.test.ts),
+  // so what a search left is counted by the list's own group heads.
   const page = src("Inbox.tsx");
-  assert.match(page, /\{ value: "all", label: "All", count: loaded \? counts\.all : undefined \}/, "Inbox doesn't count what the search left");
+  assert.match(page, /const items = useMemo\(\(\) => matched\.filter\(\(i\) => i\.kind === kind\), \[matched, kind\]\);\s*const groups = useMemo\(\(\) => groupInbox\(items, sort\), \[items, sort\]\);/);
+  assert.match(page, /<GroupHead name=\{g\.name\} count=\{g\.items\.length\} \/>/, "Inbox doesn't count what the search left");
   assert.match(page, /const matched = useMemo\(\(\) => all\.filter\(\(it\) => \(!from \|\| sourceOf\(it\) === from\) && inboxMatches\(it, search\)\)/);
   // The one empty state since board 2 topic 4, its button Clear the search (polish-b-pages.test.ts holds its words).
   assert.ok(page.includes("onClear={q.trim() ? clear : undefined}"), "Inbox's empty note can't clear the search");
@@ -161,76 +166,38 @@ test("Inbox says Check for pull requests and issues alike, and its split half as
   const chip = src("security/ScanChip.tsx");
   assert.match(chip, /const who = `Who \$\{verb === "Check" \? "checks" : "scans"\} \$\{name\}`;/);
   assert.match(chip, /label=\{who\}/, "the split half still says Who scans on a Check");
-  assert.match(chip, /<div className="lst-mlab">\{who\}<\/div>/);
+  assert.match(chip, />\s*\{who\}\s*<\//, "its card doesn't name what it asks");
 });
 
-test("Add-ons' two actions sit centred on one line, and Add one is the app's 28px main button", () => {
+test("Add-ons' one action sits centred on the head's line, and Add one is the app's 28px main button", () => {
   const page = src("AddonsPage.tsx");
-  // In the one page header's row since board 2 topic 3, which centres them; Add one in the action colour (board 1).
-  const acts = span(page, '<PageHead title="Add-ons"', "</PageHead>");
-  assert.match(acts, /<LookAgain size="md" looking=\{looking\} onLook=\{refresh\} \/>/);
+  // At the Library head's right since 2026-12-15 (shelf.css .lc-shelf-head centres them); Add one in the action colour (board 1).
+  // Look again went into its menu, so the split is the one action left on the line.
+  const acts = span(page, "<Shelf", "<ShelfTabs");
   assert.match(acts, /<button type="button" className="lc-btn l-focus" data-kind="accent" onClick=\{\(\) => setAdding\("source"\)\}>/, "Add one is not an .lc-btn main button");
   assert.match(acts, /triggerClass="lc-btn lc-ao-split-more" triggerAttrs=\{\{ "data-kind": "accent" \}\}/);
   const css = sheet("addons-page.css");
-  assert.ok(has(sheet("system.css"), ".lc-phead-end", "align-items", "center"), "the actions aren't centred on one line");
+  assert.ok(has(sheet("shelf.css"), ".lc-shelf-head", "align-items", "center"), "the actions aren't centred on one line");
   assert.ok(has(css, ".lc-ao-split > button:first-child", "border-radius", "var(--lc-r-pill) 0 0 var(--lc-r-pill)"));
   assert.ok(has(css, ".lc-btn.lc-ao-split-more", "border-radius", "0 var(--lc-r-pill) var(--lc-r-pill) 0"));
   assert.equal(blocks(css, ".lc-ao-split > button").length, 0, "Add one is still drawn 36 high by a rule of its own");
 });
 
-test("The session's title menu holds only the session's own rows, touching; Push shows only with something to push, in the details card", () => {
-  const env = src("Env.tsx");
-  const main = span(env, "export function EnvMenu(", "\n}\n");
-  assert.match(main, /\{\(close\) => <div className="lc-envp">\{actions\(close\)\}<\/div>\}/, "the menu draws more than the rows it is handed");
-  assert.doesNotMatch(main, /EnvPanel|This Mac|Open in|commit/i, "where it works is in the title menu again");
-  // One test for what follows a commit: commitShows.
-  assert.match(env, /const commitShows = \(files: number, then: Then, ahead: number\) => files > 0 \|\| then === "pr" \|\| \(then === "push" && ahead > 0\);/);
-  assert.match(env, /const step = files === 0 && project\.git && commitShows\(files, then, ahead\);/, "Push shows with nothing to push");
-  assert.doesNotMatch(env, /Nothing to commit/);
-  assert.ok(has(sheet("app.css"), ".lc-envp", "gap", "0"), "the title menu's rows stand apart");
-});
-
-test("With nobody ready to read, the bar's Reviewer says so, without its shield, by the menu's own test, as a small round pill 24 high", () => {
+test("With nobody ready to read, the Reviewer's row on the session's list says so, by its own menu's test", () => {
   const session = src("Session.tsx");
-  const sw = span(session, "function ReviewerSwitch(", "\n}\n");
-  assert.match(sw, /const nobody = on && !reviewerNow\(thread, myPicks\(settings\), agents, providers\)\.now;/, "the bar doesn't ask who reads");
-  assert.match(sw, /state === "nobody" \? "Reviewer: nobody ready"/);
-  assert.match(sw, /\{state !== "off" && state !== "nobody" && <I\.shield size=\{14\} \/>\}/, "the shield promises a reading nobody will do");
-  assert.match(span(session, "function ReviewerMenu(", "\n}\n"), /const \{ lead, writers, now \} = reviewerNow\(thread, picks, agents, providers\);/, "the menu's Nobody ready reads another test than the bar");
-  const css = sheet("app.css");
-  assert.ok(has(css, ".lc-pick.lc-rvw", "height", "24px"), "the Reviewer is not the small button's 24");
-  assert.ok(has(css, ".lc-pick.lc-rvw", "border-radius", "var(--lc-r-pill)") && has(css, ".lc-pick.lc-rvw", "box-shadow", "var(--lc-pill-shadow)"), "the Reviewer is not a pill");
-  assert.match(css, /\.lc-rvw:is\(\[data-state="off"\], \[data-state="nobody"\]\) \{\s*color: var\(--l-ink-3\);/, "nobody ready doesn't read as quietly as off");
-  assert.ok(has(css, ".lc-rvw > span", "white-space", "nowrap"), "the Reviewer's words wrap in a narrow bar");
+  const sw = span(session, "function useReviewer(", "\n}\n");
+  assert.match(sw, /const nobody = on && !reviewerNow\(thread, myPicks\(settings\), agents, providers\)\.now;/, "the row doesn't ask who reads");
+  // A row of the session's list since 2026-12-26 (it was in the ··· menu): its word stands at the row's end.
+  assert.match(sw, /state === "nobody" \? "Nobody ready"/);
+  assert.match(src("OnSession.tsx"), /<em className="lc-rvw-word" data-state=\{reviewer\.state\}>\s*\{reviewer\.word\}/, "the row doesn't end in the Reviewer's last word");
+  assert.match(span(session, "function ReviewerMenu(", "\n}\n"), /const \{ lead, writers, now \} = reviewerNow\(thread, picks, agents, providers\);/, "the menu's Nobody ready reads another test than the row");
+  // Grey, as Off is: amber is for what waits on you.
+  assert.doesNotMatch(sheet("session-page.css"), /\.lc-rvw-word\[data-state="nobody"\]/, "nobody ready doesn't read as quietly as off");
 });
 
-test("In a narrow header the project keeps its width, up to 160, and the title takes the ellipsis", () => {
-  const css = sheet("app.css");
-  assert.ok(has(css, ".lc-crumb", "flex", "none"), "the project gives way before the title");
-  assert.ok(has(css, ".lc-crumb", "max-width", "160px"));
-});
-
-test("The Wall rings its pick a step stronger only once keys are used on it, and its rules are each written once", () => {
-  const css = sheet("wall.css");
-  for (const sel of [".lc-wt:hover", ".lc-wt-head", ".lc-wt-ask"]) assert.equal(blocks(css, sel).length, 1, `${sel} is written ${blocks(css, sel).length} times`);
-  assert.equal(blocks(css, ".lc-wt[data-picked]").length, 0, "the pick is drawn whether or not keys were used");
-  const picked = blocks(css, ".lc-wall[data-keys] .lc-wt[data-picked]");
-  assert.equal(picked.length, 1);
-  assert.equal(value(picked[0], "box-shadow"), "0 0 0 1px color-mix(in oklab, var(--l-ink) 28%, transparent)", "the pick's ring is not a step stronger than a card's");
-  // The card's number shows only while the keyboard drives the Wall.
-  assert.ok(has(css, ".lc-wt-n", "display", "none"));
-  assert.ok(has(css, ".lc-wall[data-keys] .lc-wt-n", "display", "inline"), "the card's number never shows for the keyboard");
-  assert.equal(blocks(css, ".lc-wall-tab").length, 0);
-  const wall = src("Wall.tsx");
-  assert.match(wall, /<div className="lc-wall" data-keys=\{keys \|\| undefined\} onPointerDown=\{\(\) => setKeys\(false\)\}>/, "a press of the pointer doesn't put the pick's ring away");
-  // Only for keys the Wall itself takes: after a field's keys and a shortcut have gone their way (review round, 2026-12-04).
-  assert.match(span(wall, "if (e.metaKey || e.ctrlKey || e.altKey) return;", 'if (e.key === "Escape") return void'), /setKeys\(true\)/, "a key on the Wall doesn't bring the pick's ring");
-});
-
-test("A Wall card that waits shows what it waits on and no live line, and one the Reviewer holds is a finished card with Review", () => {
-  const wall = src("Wall.tsx");
-  assert.match(wall, /const waits = Boolean\(ask \|\| question \|\| plan\) \|\| \(t\.status === "waiting" && !reviewHeld\(t\)\);/);
-  assert.match(wall, /\{col === "working" && !waits && \(/, "a waiting card still has a live line");
-  assert.match(wall, /\{col === "done" && !waits && t\.status !== "error" && t\.status !== "limited" && \(/);
-  assert.match(wall, /\{t\.status === "waiting" && !reviewHeld\(t\) && !ask && !question && !plan && \(/, "a session the Reviewer holds is drawn as if it asked you something");
+test("In a narrow header the title keeps its width and the project after it takes the ellipsis", () => {
+  // The project came first and kept its width until the redesign (2026-12-22), whose row starts with the title.
+  const css = sheet("session-page.css");
+  assert.ok(has(css, ".lc-top-pj", "flex", "0 9999 auto"), "the title gives way before the project");
+  assert.ok(has(css, ".lc-top-pj", "text-overflow", "ellipsis"));
 });

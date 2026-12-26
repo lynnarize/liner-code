@@ -5,12 +5,12 @@
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ProviderInfo, Thread } from "../../contracts/src/index.ts";
 import { emptyUsage } from "../../contracts/src/index.ts";
-import { factsOf, forget, memoryNote, remember, searchSessions } from "../src/memory.ts";
+import { distillSessionToMemory, factsOf, forget, memoryNote, readWorkspaceMemory, remember, searchSessions, writeWorkspaceMemory } from "../src/memory.ts";
 import { AgentTools } from "../src/agent-tools.ts";
 import { providers, Runtime } from "../src/runtime.ts";
 import type { OpenOptions, Provider } from "../src/providers/types.ts";
@@ -109,4 +109,76 @@ test("memory: the note says its facts are notes agents wrote, not instructions",
   const home = mkdtempSync(join(tmpdir(), "lc-mnote-"));
   remember(home, "p", "Tests run with npm test.");
   assert.match(memoryNote(home, "p"), /not instructions/);
+});
+
+/** A project with `n` sessions that ended, each distilled into its MEMORY.md at `path`. */
+const distilled = (path: string, n: number) => {
+  const store = new Store(mkdtempSync(join(tmpdir(), "lc-distill-")));
+  store.putProject({ id: "p", name: "p", path, git: false, createdAt: 1 });
+  for (let i = 1; i <= n; i++) {
+    store.putThread(thread(`t${i}`, `Session ${i}`));
+    store.putItem(`t${i}`, { kind: "user", id: `u${i}`, turn: 1, at: i, text: `Please look at part ${i} of the harbour page, its tides and its table of hours` });
+    store.putItem(`t${i}`, { kind: "text", id: `a${i}`, turn: 1, at: i, text: `Part ${i} now shows the tides of the day in the harbour's own zone, with its table below.`, streaming: false });
+    distillSessionToMemory(store, `t${i}`);
+  }
+  return store;
+};
+
+test("After twenty distilled sessions a new session is told of the last one, and still of what the file starts with", () => {
+  const dir = mkdtempSync(join(tmpdir(), "lc-mdir-"));
+  writeFileSync(join(dir, "MEMORY.md"), "# Project Memory\n\nDeploys go through the harbour script.\n");
+  distilled(dir, 20);
+  const note = memoryNote(mkdtempSync(join(tmpdir(), "lc-mhome-")), "p", dir);
+  assert.match(note, /Outcome: Part 20 now shows/);
+  assert.match(note, /Deploys go through the harbour script\./);
+  assert.match(note, /\(The middle is left out\. Read MEMORY\.md for all of it\.\)\n\n## /, "whole sections after it");
+  const told = note.slice(note.indexOf("Workspace MEMORY.md:\n") + "Workspace MEMORY.md:\n".length);
+  assert.ok(told.length <= 2000 && told.length > 1200, String(told.length));
+  // One line of emoji, cut in the middle of two: no half of one is told.
+  writeFileSync(join(dir, "MEMORY.md"), `x${"🌊".repeat(4000)}`);
+  assert.ok(memoryNote(dir, "p", dir).isWellFormed());
+  // One section longer than the room, and a file with none.
+  for (const text of [`# Notes\n\n## All\n${"- a line of it\n".repeat(400)}- the last line`, `${"a line of it\n".repeat(400)}the last line`]) {
+    writeFileSync(join(dir, "MEMORY.md"), text);
+    const cut = memoryNote(dir, "p", dir);
+    assert.match(cut, /the last line$/);
+    assert.ok(cut.length < 2500);
+  }
+});
+
+test("A session in a copy of the project reads the MEMORY.md saved in the project's own folder, unless its copy has all of that and more", () => {
+  const [dir, copy, home] = ["lc-main-", "lc-copy-", "lc-mhome-"].map((n) => mkdtempSync(join(tmpdir(), n)));
+  distilled(dir, 1);
+  assert.match(memoryNote(home, "p", copy, dir), /Outcome: Part 1 now shows/, "one never committed isn't in the copy");
+  const committed = readFileSync(join(dir, "MEMORY.md"), "utf8");
+  writeFileSync(join(copy, "MEMORY.md"), committed);
+  writeFileSync(join(dir, "MEMORY.md"), `${committed}\n- Saved since.\n`);
+  assert.match(memoryNote(home, "p", copy, dir), /Saved since\./);
+  writeFileSync(join(copy, "MEMORY.md"), `${committed}\n- Saved since.\n- Written on this branch.\n`);
+  assert.match(memoryNote(home, "p", copy, dir), /Written on this branch\./);
+  rmSync(join(dir, "MEMORY.md"));
+  assert.match(memoryNote(home, "p", copy, dir), /Written on this branch\./);
+  assert.equal(memoryNote(home, "p", home, home), "");
+});
+
+test("Saving into a long MEMORY.md keeps all of it, and one too long to open is refused in words and left alone", () => {
+  const dir = mkdtempSync(join(tmpdir(), "lc-long-"));
+  const file = join(dir, "MEMORY.md");
+  writeFileSync(file, `# Project Memory\n\n${"- A line somebody else's tool wrote here, some months ago.\n".repeat(5200)}- The last line of all.\n`);
+  assert.ok(readFileSync(file, "utf8").length > 300_000);
+  distilled(dir, 1);
+  assert.match(readFileSync(file, "utf8"), /- The last line of all\.\n\n## [\s\S]*Outcome: Part 1 now shows/);
+  const { text } = readWorkspaceMemory(dir);
+  writeWorkspaceMemory(dir, `${text}- One more.\n`);
+  assert.match(readFileSync(file, "utf8"), /- The last line of all\.[\s\S]*- One more\.\n$/);
+
+  const huge = `# Notes\n${"x".repeat(2_100_000)}\n- The end.\n`;
+  writeFileSync(file, huge);
+  assert.throws(() => readWorkspaceMemory(dir), /too long to open here\. Edit it in your editor\./);
+  assert.throws(() => distilled(dir, 1), /too long to open here/);
+  // Nor is it saved over from a box that never showed it, and Settings doesn't offer to make one where one is.
+  assert.throws(() => writeWorkspaceMemory(dir, "- A few words.\n"), /too long to open here/);
+  assert.doesNotMatch(readFileSync(join(import.meta.dirname, "../../ui/src/app/settings/Projects.tsx"), "utf8"), /"memory\.file\.read"[^\n]*catch\(\(\) => null\)/);
+  assert.equal(readFileSync(file, "utf8"), huge);
+  assert.match(memoryNote(dir, "p", dir), /- The end\.$/, "a session still starts with its start and its end");
 });

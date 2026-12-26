@@ -143,10 +143,13 @@ test("Liner Design's tools, top row and corner chips: the rail 36 wide with 30 h
   assert.doesNotMatch(src("app/design/ChecksTab.tsx"), /ld-ck-chip/, "the checks still have a chip in the top row");
 });
 
-test("The intro's picture shows the foot's real switch, Code, Design and Security, and its open point is never a sunken well", () => {
+test("The intro's picture shows the way to Design the app really has, and its open point is never a sunken well", () => {
   const intro = src("app/design/Intro.tsx");
-  for (const face of ["Code", "Design", "Security"]) assert.match(intro, new RegExp(`<b[^>]*>[\\s\\S]{0,160}?${face}`), `the picture's switch has no ${face} row`);
+  // The rail since 2026-12-22, which took the place of the foot's menu of faces: its four places, the third one, Design, lit.
+  const rail = intro.slice(intro.indexOf('<div className="ld-in-sw">'), intro.indexOf("</div>", intro.indexOf('<div className="ld-in-sw">')));
+  assert.deepEqual([...rail.matchAll(/<b( className="on")?>/g)].map((m) => Boolean(m[1])), [false, false, true, false], "the picture's rail isn't Home, Bots, Design, Security with Design lit");
   const css = sheet("app/design/intro.css");
+  assert.equal(value(one(css, ".ld-in-sw::before"), "translate"), "0 44px", "the lit plate rests on another place than Design");
   // Its base is the plate a picked point wears (builder T's ruling for the same rule, SETTINGS-45); never the well that read as a hole.
   assert.notEqual(value(one(css, '.ld-in-pt[data-auto][aria-pressed="true"]'), "background"), "var(--lc-well)");
   assert.equal(value(blocks(css, ".ld-in-prog")[0], "background"), "var(--l-wash)", "the progress over the open point is a darker plate");
@@ -202,8 +205,10 @@ test("The Design and Security list menus use Code's words, Recent or Active, Arc
   assert.match(drawer, /<Row title="Every design" note="In the Library" icon=\{<N\.library size=\{16\} \/>\} keepIcon/);
   assert.match(drawer, /<Row title="Filter designs" icon=\{<N\.search size=\{16\} \/>\} keepIcon/);
   const side = src("app/security/Side.tsx");
-  assert.match(side, /<Row title="Active scans and fixes" icon=\{<I\.list size=\{16\} \/>\} keepIcon on onPick=\{close\} \/>/, "Security's first row is a bare Active with no icon");
+  assert.match(side, /<Row title="Active scans and fixes" icon=\{<I\.list size=\{16\} \/>\} keepIcon on=\{!inProblems\}/, "the scans' row is a bare Active with no icon");
   assert.match(side, /<Row title="Archived" icon=\{<I\.box size=\{16\} \/>\} keepIcon/);
+  // The list is the open problems since 2026-12-23, and the scans and fixes are its menu's second row.
+  assert.match(side, /<Row title="Open problems" icon=\{<N\.findings size=\{16\} \/>\} keepIcon on=\{inProblems\}/);
   assert.match(side, /<Row title="Filter scans and fixes" icon=\{<N\.search size=\{16\} \/>\} keepIcon/);
 });
 
@@ -239,7 +244,7 @@ test("The Problems tabs count what Filter and the find field leave, so a tab's n
 test("A scan's row is lit while Problems shows only what it found, and the page's title names the scan", () => {
   const side = src("app/security/Side.tsx");
   assert.match(side, /const current = opened\(s\.threadId\) \|\| shownScan === s\.id;/, "the scan's row is never lit on its Problems page");
-  assert.match(side, /<ProblemsNav current=\{shownScan \? undefined : on\("findings"\)\}/, "Problems stays lit beside the scan's row");
+  assert.match(side, /<ProblemsNav current=\{shownScan \|\| problemItems\.some\(\(x\) => x\.current\) \? undefined : on\("findings"\)\}/, "Problems stays lit beside the scan's row, or the problem's");
   assert.match(src("app/security/Findings.tsx"), /title=\{scan && scanRec \? `\$\{scanName\(scanRec\)\} · Problems` : "Problems"\}/);
 });
 
@@ -259,7 +264,7 @@ test("Security's titles are the Code face's: the shared page title, and a scan's
   // Since the polish build's second phase the shared .lc-title is 13/500 on the type tokens, and Security sets nothing of its own on it.
   assert.equal(blocks(sheet("app/security/security.css"), ".ls-top .lc-title").length, 0, "Security's page titles keep a size of their own");
   const scan = src("app/security/ScanSession.tsx");
-  assert.match(scan, /<span className="lc-crumb-tile" style=\{\{ "--lc-tile": projectTint\(project\.id\) \} as CSSProperties\}>\{tileLetters\(project\.name\)\}<\/span>/, "the scan's crumb has no project tile");
+  assert.match(scan, /<ProjectMark id=\{project\.id\} name=\{project\.name\} className="lc-crumb-tile" open \/>/, "the scan's crumb has no project folder");
   assert.match(scan, /className="lc-tt-pop" triggerClass="lc-tt" trigger=\{<><span className="lc-title">\{name\}<\/span><I\.caret size=\{16\} \/><\/>\}/, "the scan's title is no pick");
   assert.match(scan, /\{isScan && finished && <Row title="Scan again"/, "Scan again is not in the title's menu");
   assert.doesNotMatch(scan, /More for this scan/, "a ··· beside the title still holds what its menu holds");
@@ -283,7 +288,7 @@ test("Every row action in Security has the one wash look, never filled on one ro
 test("A problem's status is the app's one tag on its row, as the Inbox's rows carry theirs, and the severity tag is the app's one tag at 18, 11/500 on the tag corner", () => {
   // Since the lit sheets (2026-12-12) a row's states are the Inbox's tags (ui.tsx Tag), a fix ready in the warn tone, with no word look of their own.
   assert.equal(blocks(sheet("app/security/findings.css"), ".lf-chip").length, 0, "a problem's status still has a look of its own");
-  assert.match(src("app/security/Findings.tsx"), /<Tag key="s" tone="warn"><StateMark state="needs" size=\{12\} still \/>Fix ready<\/Tag>/);
+  assert.match(src("app/security/Findings.tsx"), /<Tag key="s" tone="warn"><StateMark state="needs" size=\{12\} \/>Fix ready<\/Tag>/);
   const sev = one(sheet("app/security/security.css"), ".ls-sev");
   assert.equal(value(sev, "height"), "18px");
   assert.equal(value(sev, "font-size"), "var(--lc-t-tag)");

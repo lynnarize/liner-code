@@ -17,7 +17,7 @@ test("No menu row, ask button, session card or plain tip in the app names a key"
   const files = ["Sidebar.tsx", "Composer.tsx", "Ask.tsx", "Session.tsx", "Terminal.tsx", "security/Questions.tsx", "design/Tabs.tsx", "design/Layers.tsx", "design/DesignFace.tsx", "design/Intro.tsx"];
   // Liner Design's Play banner is the other: board 6 (FACES-12) approved its Esc key cap beside Stop, as the way out of Play
   // isn't on the canvas while a press runs the screen. Only that one cap is let through.
-  const playCap = /(<div className="ld-scrub ld-play"[\s\S]*?)<kbd className="ld-kc">esc<\/kbd>/;
+  const playCap = /(<Over plain open=\{play\} className="ld-scrub ld-play"[\s\S]*?)<kbd className="ld-kc">esc<\/kbd>/;
   for (const f of files) {
     const src = read(f).replace(/\/\*[\s\S]*?\*\/|\{\/\*[\s\S]*?\*\/\}|\/\/[^\n]*/g, "").replace(f === "design/DesignFace.tsx" ? playCap : /$^/, "$1");
     assert.doesNotMatch(src, /<kbd|<Kbd/, `${f} draws a key`);
@@ -31,12 +31,15 @@ test("No menu row, ask button, session card or plain tip in the app names a key"
   assert.doesNotMatch(read("Composer.tsx"), /Queue for next turn \(Enter\)|\(\$\{os\.mod\}\$\{os\.shift\}Enter\)/, "the queue's buttons name their keys");
 });
 
-test("The panel toggles keep their keys in their tips", () => {
+test("The panel's button keeps its key in its tip", () => {
   const sw = read("Switcher.tsx");
-  assert.match(sw, /title=\{tip\(details\.on \? "Hide session details" : "Show session details", "surface\.session"\)\}/, "session details lost its key");
-  assert.match(sw, /title=\{tip\(below \? "Hide the terminal" : "Show the terminal", "surface\.terminal"\)\}/, "the terminal's toggle lost its key");
-  // Its words say how many need you while any do (board 2, SHELL-14), and the key still follows them.
-  assert.match(read("ui.tsx"), /title=\{key \? `\$\{name\} \(\$\{key\}\)` : name\}/, "Show the sidebar lost its key");
+  assert.match(sw, /title=\{tip\("Show the panel", "panel"\)\}/, "the panel's button lost its key");
+  // The ··· menu names the two keys the approved drawing has in it (2026-12-26), Split right's and Rename's, and no other. The session's list
+  // shows a row's key only while the row is pointed at or reached.
+  assert.deepEqual([...read("SessionTop.tsx").matchAll(/<Row title="([^"]+)"[^\n]* end=\{?(?:keys\(|"F2")/g)].map((m) => m[1]), ["Split right", "Rename"], "another row of the session's menu names a key");
+  assert.match(read("session-page.css"), /\n\.lc-on-k \{\s*display: none;/, "the session's list shows every key at once");
+  // One button shows and hides the list since the rail (2026-12-22), wherever it stands, and names its key both ways.
+  assert.match(read("Sidebar.tsx"), /title=\{`\$\{p\.shown \? "Hide" : "Show"\} the sidebar \(\$\{os\.keys\(shortcutOf\("sidebar"\)/, "Show the sidebar lost its key");
   // Shown, on with nothing picked, and off each say so, and each names the key.
   // The inspector is the right panel's Design tab since the redraw (2026-12-13): the button is the panel's.
   assert.match(read("design/DesignFace.tsx"), /title=\{inspShown \? `Hide the panel: it stays away until you show it \(\$\{os\.keys\("mod\+alt\+i"\)\}\)` : inspOff \? `Panel off: show it, and on a pick \(\$\{os\.keys\("mod\+alt\+i"\)\}\)` : `Show the panel: it comes in on a pick \(\$\{os\.keys\("mod\+alt\+i"\)\}\)`\}/, "the panel's toggle lost its key");
@@ -55,13 +58,14 @@ test("⌘ held alone counts for the sidebar's jump badges, and any other key wit
   assert.equal(JUMP_WAIT, 200, "the wait isn't 200 ms");
 });
 
-test("The badges go on the rows ⌘1 to ⌘9 open, take the row end's place, and are kept from overlays and terminals", () => {
+test("The badges go on the rows ⌘1 to ⌘9 open, take the time's place, and are kept from overlays and terminals", () => {
   const app = read("App.tsx");
-  assert.match(app, /const sidebarRows = \(\) => \[\.\.\.document\.querySelectorAll<HTMLElement>\("\.lc-side \[data-row\]"\)\];/);
-  assert.match(app, /watchJumpHints\(\{ mac: os\.macKeys, rows: sidebarRows, label: \(n\) => os\.keys\(`mod\+\$\{n\}`\), blocked: \(\) => hasOpenModal\(\) \|\| Boolean\(document\.activeElement\?\.closest\("\.xterm"\)\) \}\)/, "the badges aren't on ⌘1 to ⌘9's rows, or show over an overlay or a terminal");
-  const css = read("app.css");
-  assert.match(css, /\.lc-side \[data-jump\]::after \{\s*content: attr\(data-jump\);/, "nothing draws the badge");
-  assert.match(css, /\.lc-side \[data-jump\] :is\(\.lc-sl-at, \.lc-sl-ago\),\s*\.lc-side \[data-jump\] > \.lc-sl-acts \{\s*visibility: hidden;/, "the badge is drawn over the row's mark, time or actions");
+  // The open list's rows, whichever place it is (the rail, 2026-12-22): a bot's and a group's have no data-row (rail.test.ts).
+  assert.match(app, /const sidebarRows = \(\) => \[\.\.\.document\.querySelectorAll<HTMLElement>\("\.lc-list :is/);
+  assert.match(app, /watchJumpHints\(\{ mac: os\.macKeys, rows: sidebarRows, label: \(n\) => os\.keys\(`mod\+\$\{n\}`\), named: hintKeys, blocked: \(\) => hasOpenModal\(\) \|\| Boolean\(document\.activeElement\?\.closest\("\.xterm"\)\) \}\)/, "the badges aren't on ⌘1 to ⌘9's rows, or show over an overlay or a terminal");
+  const css = read("rail.css");
+  assert.match(css, /\.lc-app \[data-jump\]::after,\s*\.lc-pop-panel \[data-jump\]::after \{\s*content: attr\(data-jump\);/, "nothing draws the badge");
+  assert.match(css, /\.lc-app \.lc-sb-ln\[data-jump\] :is\(\.lc-sb-ln-at, \.lc-sb-ln-acts\),[^{]*\{\s*visibility: hidden;/, "the badge is drawn over the row's time or actions");
   const hints = read("jump-hints.ts");
   // The window's watcher takes its rules from the module the tests run, so the two can't drift apart.
   assert.match(hints, /import \{ heldAlone, JUMP_WAIT, keepsHints \} from "\.\/jump-keys\.ts";/);

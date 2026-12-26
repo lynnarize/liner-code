@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { PassThrough } from "node:stream";
-import { emptyUsage } from "../../contracts/src/index.ts";
+import { bareService, emptyUsage, type Endpoint } from "../../contracts/src/index.ts";
 import { startDaemon, redactWrites, type Daemon } from "../src/headless/daemon.ts";
 import { writeJson } from "../src/headless/home.ts";
 import { Redactor } from "../src/headless/redact.ts";
@@ -84,17 +84,17 @@ test("The relay sends a call that shows its token on with the real key in the sa
 });
 
 /** A daemon paired with a fake door whose endpoint is the fake API and whose Go key goes to the fake API too; on `root`, a home an earlier one left. */
-async function daemon(name: string, up: { url: string }, root = temp(name)) {
+async function daemon(name: string, up: { url: string }, root = temp(name), more: Endpoint[] = []) {
   const home = join(root, "home");
   const opencode = join(root, "bin", "opencode");
   mkdirSync(join(root, "bin"), { recursive: true });
   writeFileSync(opencode, '#!/bin/sh\ncase "$1" in --version) echo "2.4.3";; *) exit 1;; esac\n');
   chmodSync(opencode, 0o755);
-  const door = await fakeDoor({ config: { endpoints: [{ id: "e1", label: "Tide Chat", url: up.url, protocol: "chat", models: ["tide-1"] }], keys: { "endpoint.e1": "sk-real-endpoint-key", "opencode-go": "go-real-plan-key" }, opencodeGo: true } });
+  const door = await fakeDoor({ config: { endpoints: [{ id: "e1", label: "Tide Chat", url: up.url, protocol: "chat", models: ["tide-1"] }, ...more], keys: { "endpoint.e1": "sk-real-endpoint-key", ...Object.fromEntries(more.map((e) => [`endpoint.${e.id}`, "fw-real-endpoint-key"])), "opencode-go": "go-real-plan-key" }, opencodeGo: true } });
   writeJson(join(home, "pairing.json"), { to: door.url, computerId: "cmp_test", key: door.key, name: "Bot's computer", pairedAt: 1 });
   const env: NodeJS.ProcessEnv = { PATH: "/usr/bin:/bin", HOME: root, LINER_HOME: home, LINER_BIN_OPENCODE: opencode };
   const d: Daemon = await startDaemon({ home, env, goApi: up.url, npm: async () => ({ code: 1, stderr: "" }), waits: { min: 30, max: 200, gather: 10 } });
-  await until(() => d.keys.has("endpoint.e1") && d.store.settings.endpoints?.length === 1, 5000, "the config");
+  await until(() => d.keys.has("endpoint.e1") && d.store.settings.endpoints?.length === 1 + more.length, 5000, "the config");
   return { root, home, door, d, env };
 }
 
@@ -132,6 +132,20 @@ test("The engine is given relay tokens, never the endpoints' or Go's real keys, 
     assert.notEqual(auth["opencode-go"].key, "go-real-plan-key");
     await fetch(`${w.d.relay.url}${GO_PATH}/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${auth["opencode-go"].key}` }, body: "{}" }).then((r) => r.text());
     assert.equal(up.got.at(-1)!.headers.authorization, "Bearer go-real-plan-key");
+  } finally {
+    await w.d.quit();
+    await w.door.close();
+    await up.close();
+  }
+});
+
+test("An endpoint handed on behind the relay's address still says that its service takes no PDF and has no web search", async () => {
+  const up = await upstream();
+  const w = await daemon("bare", up, undefined, [{ id: "fw", label: "Fireworks", url: "https://api.fireworks.ai/inference/v1", protocol: "chat", models: ["glm-latest"] }]);
+  try {
+    const [plain, fw] = w.d.store.settings.endpoints!;
+    assert.ok(fw.url.startsWith(`${w.d.relay.url}/e/`), "its address says nothing of whose it is");
+    assert.deepEqual([bareService(plain), bareService(fw)], [false, true]);
   } finally {
     await w.d.quit();
     await w.door.close();

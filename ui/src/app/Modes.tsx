@@ -5,17 +5,20 @@
   is one of your named agents, laid over whichever model the session runs: named agents are only ever
   a way to give a model instructions.
 
-  Here: the rows Home's + menu opens, the chip beside a session's title, Settings › Modes,
+  Here: the rows Home's + menu opens, the chip beside a session's title, Modes in Settings,
   and the one way into a Workshop session from anywhere.
 */
-import { useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { AgentProfile, SessionMode, Thread } from "@contracts";
 import { BUILTIN_MODES, modeName, startOf } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { openSession } from "./Addon";
 import { getState, rpc, useEngine } from "./engine";
 import { Glyph, I } from "./icons";
-import { Row, Sep, Tag } from "./ui";
+import { ActionRow, Row as SettingRow, Section, SmallButton } from "./settings/parts";
+import { copyText, Row, Sep } from "./ui";
+import { freshen } from "./arrive";
+import { MOTION } from "./motion";
 import { Chip, Dialog } from "./system";
 import "./modes.css";
 
@@ -41,7 +44,7 @@ const customs = (agents: AgentProfile[]) => agents.filter((a) => a.id !== "demo"
 export async function startCreator(o: { projectId?: string; text?: string; title?: string }) {
   try {
     const { projects, settings, providers } = getState();
-    const projectId = o.projectId ?? projects.find((p) => p.agent !== "demo" && p.kind !== "design")?.id ?? (await rpc("project.scratch", {})).id;
+    const projectId = o.projectId ?? projects.find((p) => p.agent !== "demo" && !p.kind)?.id ?? (await rpc("project.scratch", {})).id;
     // Who works starts as Settings say a new session starts: a pair, the best model or the fast one.
     const start = startOf(settings, providers);
     const t = await rpc("thread.create", { projectId, mode: "creator", ...(start ? { agent: start.agent, sidekick: start.sidekick } : {}), ...(o.title ? { title: o.title } : {}) });
@@ -62,7 +65,7 @@ export async function startCreator(o: { projectId?: string; text?: string; title
 export function ModeRows({ value, onPick, done }: { value: SessionMode; onPick: (m: SessionMode) => void; done: () => void }) {
   const agents = useEngine((s) => s.agents);
   return (
-    <div className="lc-mode-menu">
+    <>
       {BUILTIN_MODES.map((m) => (
         <Row key={m.id} keepIcon icon={<ModeIcon mode={m.id} agents={agents} size={16} />} title={m.name} note={m.id === "creator" ? "Add connections, panels and apps to Liner Code" : "Everyday work on your code"} on={value === m.id} onPick={() => (onPick(m.id), done())} />
       ))}
@@ -71,7 +74,7 @@ export function ModeRows({ value, onPick, done }: { value: SessionMode; onPick: 
       ))}
       <Sep />
       <Row icon={<I.sliders size={16} />} title="Modes in Settings…" onPick={() => (done(), window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "modes" })))} />
-    </div>
+    </>
   );
 }
 
@@ -89,11 +92,23 @@ export function ModeChip({ thread }: { thread: Thread }) {
 
 type Guide = { intro: string; details: { h: string; p: string }[]; examples: { h: string; ask: string; expect: string }[] };
 
-/** A mode's guide, opened from its card, on the one dialog (system.tsx): Mode details, or How to use with tasks to copy, picked by two chips. */
-function GuideDialog({ name, guide, tab, onTab, onClose }: { name: string; guide: Guide; tab: "details" | "how"; onTab: (t: "details" | "how") => void; onClose: () => void }) {
+/** A mode's guide, opened from its row, on the one dialog (system.tsx): Mode details, or How to use with tasks to copy, picked by two chips. */
+function GuideDialog({ name, guide, tab, onTab, onClose, onEdit }: { name: string; guide: Guide; tab: "details" | "how"; onTab: (t: "details" | "how") => void; onClose: () => void; /** One of yours: the way to change it. */ onEdit?: () => void }) {
   const [copied, setCopied] = useState<string | null>(null);
+  // It says Copied for a moment and is ready to be pressed again, as every Copy is.
+  useEffect(() => {
+    if (!copied) return;
+    const t = window.setTimeout(() => setCopied(null), MOTION.copied);
+    return () => window.clearTimeout(t);
+  }, [copied]);
+  const panel = useRef<HTMLDivElement>(null);
+  const tabWas = useRef(tab);
+  useLayoutEffect(() => {
+    if (tabWas.current !== tab) freshen([...(panel.current?.children ?? [])]);
+    tabWas.current = tab;
+  }, [tab]);
   return (
-    <Dialog onClose={onClose} title={name} description={guide.intro} width={600} className="lc-mode-guide">
+    <Dialog onClose={onClose} title={name} description={guide.intro} width={600} className="lc-mode-guide" cancel={onEdit && "Close"} primary={onEdit && { label: "Edit", onClick: (done) => done(onEdit) }}>
       <div className="lc-mode-tabs" role="tablist" aria-label="Guide sections">
         <Chip role="tab" aria-selected={tab === "details"} on={tab === "details"} onClick={() => onTab("details")}>
           Mode details
@@ -102,7 +117,7 @@ function GuideDialog({ name, guide, tab, onTab, onClose }: { name: string; guide
           How to use
         </Chip>
       </div>
-      <div className="lc-mode-guide-body" role="tabpanel">
+      <div ref={panel} className="lc-mode-guide-body" role="tabpanel">
         {tab === "details"
           ? guide.details.map((d) => (
               <section key={d.h}>
@@ -120,12 +135,7 @@ function GuideDialog({ name, guide, tab, onTab, onClose }: { name: string; guide
                     className="lc-mode-example l-focus"
                     aria-label={`Copy the example task: ${x.h}`}
                     data-copied={copied === x.h || undefined}
-                    onClick={() =>
-                      void navigator.clipboard
-                        .writeText(x.ask)
-                        .then(() => setCopied(x.h))
-                        .catch(() => toast.error("Couldn't copy it"))
-                    }
+                    onClick={() => void copyText(x.ask).then((ok) => ok && setCopied(x.h))}
                   >
                     <I.notes size={12} />
                     <span data-say="idle">Example task</span>
@@ -142,96 +152,71 @@ function GuideDialog({ name, guide, tab, onTab, onClose }: { name: string; guide
 }
 
 /**
-  One mode's card: its name, badge, what it's for; Mode details and How to use open its guide; "Make
-  default" at its foot makes it the default for new sessions. Every card is a plain card: the default one
-  says so in its badge, as quietly as the others say Built-in. Only a mode of yours shows its id, the name
-  of its file; a built-in one's (Workshop's is still `creator`) means nothing to you.
+  One mode's row: its icon, its name and what it is for, and Make default, or that it is. A press on the row opens its guide: Mode details, How to
+  use and, for one of yours, Edit.
 */
-function ModeCard({ id, name, badge, blurb, guide, isDefault, onDefault, showId, end }: { id: string; name: string; badge: string; blurb: string; guide: Guide; isDefault: boolean; onDefault: () => void; showId?: boolean; end?: ReactNode }) {
+function ModeRow({ id, name, note, icon, guide, isDefault, onDefault, onEdit }: { id: SessionMode; name: string; note: string; icon: ReactNode; guide: Guide; isDefault: boolean; onDefault: () => void; onEdit?: () => void }) {
   const [open, setOpen] = useState<"details" | "how" | null>(null);
   return (
-    <article className="lc-mode-card" data-default={isDefault || undefined} aria-label={name}>
-      <header>
-        <b>{name}</b>
-        <Tag tone={isDefault ? "muted" : "neutral"}>{isDefault ? "Default" : badge}</Tag>
-        {showId && <code>{id}</code>}
-      </header>
-      <p>{blurb}</p>
-      <footer>
-        <button type="button" className="lc-mode-link l-focus" onClick={() => setOpen("details")}>
-          Mode details
+    <>
+      <SettingRow title={name} note={note} lead={icon} words={`mode details how to use make default ${id}`}>
+        {isDefault ? <span className="lc-st-fact">Default</span> : <SmallButton label={`Make ${name} the default for new sessions`} onClick={onDefault}>Make default</SmallButton>}
+        <button type="button" className="lc-st-link l-focus" data-row aria-label={`About ${name}`} aria-haspopup="dialog" onClick={() => setOpen("details")}>
+          <I.chevR size={14} />
         </button>
-        <button type="button" className="lc-mode-link l-focus" onClick={() => setOpen("how")}>
-          How to use
-        </button>
-        {end}
-        <span className="lc-grow" />
-        {!isDefault && (
-          <button type="button" className="lc-mode-link l-focus" aria-label={`Make ${name} the default for new sessions`} onClick={onDefault}>
-            Make default
-          </button>
-        )}
-      </footer>
-      {open && <GuideDialog name={name} guide={guide} tab={open} onTab={setOpen} onClose={() => setOpen(null)} />}
-    </article>
+      </SettingRow>
+      {open && <GuideDialog name={name} guide={guide} tab={open} onTab={setOpen} onClose={() => setOpen(null)} onEdit={onEdit} />}
+    </>
   );
 }
 
-/** Settings › Modes: the built-in ones, yours, and a way to make one with the agent. */
+/** What a built-in mode is for, in a row's few words; its guide says the rest. */
+const BUILTIN_SAID: Record<"standard" | "creator", string> = { standard: "Code, files and commands.", creator: "Builds panels and apps for Liner." };
+
+/** Settings › Agents and modes, Modes: the built-in ones, yours (each of your agents, laid over whichever model you pick), and a way to make one with the agent. */
 export function ModesPlace({ onAgent, onClose }: { onAgent: (agent?: AgentProfile) => void; onClose: () => void }) {
   const agents = useEngine((s) => s.agents);
-  const current = useEngine((s) => s.settings.defaultMode ?? "standard");
+  const now = useEngine((s): SessionMode => s.settings.defaultMode ?? "standard");
+  // Said once it is kept: a save that failed says only that it failed.
   const setDefault = (m: SessionMode) => void rpc("settings.save", { defaultMode: m }).then(() => toast(`${modeName(m, agents)} is the new task default`)).catch(fail);
-  const mine = customs(agents);
   return (
-    <div className="lc-modes">
-      <span className="lc-modes-k">Built-in</span>
-      <div className="lc-modes-grid">
-        {BUILTIN_MODES.map((m) => (
-          <ModeCard key={m.id} id={m.id} name={m.name} badge="Built-in" blurb={m.blurb} guide={m} isDefault={current === m.id} onDefault={() => setDefault(m.id)} />
-        ))}
-      </div>
-      <span className="lc-modes-k">Custom</span>
-      {mine.length > 0 && (
-        <div className="lc-modes-grid">
-          {mine.map((a) => (
-            <ModeCard
-              key={a.id}
-              id={`agent:${a.id}`}
-              name={a.name}
-              badge="Custom"
-              blurb={a.role || a.soul.split("\n")[0] || "Instructions of your own."}
-              guide={{
-                intro: `Pick ${a.name} beside the project when you start a session. The model is still yours to choose.`,
-                details: [
-                  { h: "What it gives the model", p: `Its instructions${a.skills?.length ? `, ${a.skills.length} skill${a.skills.length === 1 ? "" : "s"}` : ""}${a.contextFiles?.length ? ` and ${a.contextFiles.length} context file${a.contextFiles.length === 1 ? "" : "s"}` : ""}, on top of whichever model the session runs. It's one of your agents in Settings › Agents and modes, where you change them.` },
-                  { h: "Its instructions", p: a.soul.length > 900 ? `${a.soul.slice(0, 900)}…` : a.soul || "None yet." },
-                ],
-                examples: [{ h: "Start one", ask: `In ${a.name} mode: `, expect: "A session that works the way its instructions say. Safety still decides what it may do." }],
-              }}
-              isDefault={current === `agent:${a.id}`}
-              onDefault={() => setDefault(`agent:${a.id}`)}
-              showId
-              end={
-                <button type="button" className="lc-mode-link l-focus" onClick={() => onAgent(a)}>
-                  Edit
-                </button>
-              }
-            />
-          ))}
-        </div>
-      )}
-      <button
-        type="button"
-        className="lc-modes-make l-focus"
-        onClick={() => {
+    <Section title="Modes" anchor="modes">
+      {BUILTIN_MODES.map((m) => (
+        <ModeRow key={m.id} id={m.id} name={m.name} note={BUILTIN_SAID[m.id as "standard" | "creator"] ?? m.blurb} icon={<ModeIcon mode={m.id} agents={agents} size={18} />} guide={{ ...m, details: [{ h: "What it is for", p: m.blurb }, ...m.details] }} isDefault={now === m.id} onDefault={() => setDefault(m.id)} />
+      ))}
+      {customs(agents).map((a) => (
+        <ModeRow
+          key={a.id}
+          id={`agent:${a.id}`}
+          name={a.name}
+          note="Its instructions, on any model."
+          icon={<ModeIcon mode={`agent:${a.id}`} agents={agents} size={18} />}
+          guide={{
+            intro: `Pick ${a.name} beside the project when you start a session. The model is still yours to choose.`,
+            details: [
+              ...(a.role ? [{ h: "What it is for", p: a.role }] : []),
+              { h: "What it gives the model", p: `Its instructions${a.skills?.length ? `, ${a.skills.length} skill${a.skills.length === 1 ? "" : "s"}` : ""}${a.contextFiles?.length ? ` and ${a.contextFiles.length} context file${a.contextFiles.length === 1 ? "" : "s"}` : ""}, on top of whichever model the session runs. It's one of your agents in Settings › Agents and modes, where you change them.` },
+              { h: "Its instructions", p: a.soul.length > 900 ? `${a.soul.slice(0, 900)}…` : a.soul || "None yet." },
+              { h: "Its id", p: `agent:${a.id}` },
+            ],
+            examples: [{ h: "Start one", ask: `In ${a.name} mode: `, expect: "A session that works the way its instructions say. Permissions still decide what it may do." }],
+          }}
+          isDefault={now === `agent:${a.id}`}
+          onDefault={() => setDefault(`agent:${a.id}`)}
+          onEdit={() => onAgent(a)}
+        />
+      ))}
+      <ActionRow
+        title="Your own mode"
+        note="An agent helps you write it."
+        words="let the agent help me make one custom"
+        lead={<I.plus size={18} />}
+        action="Make one"
+        onAct={() => {
           onClose();
           void startCreator({ title: "Make a mode", text: "Help me make a mode of my own for Liner Code. Ask me what it's for and how the model should work in it, then add it with mode_add." });
         }}
-      >
-        <I.plus size={14} />
-        Let the agent help me make one
-      </button>
-    </div>
+      />
+    </Section>
   );
 }

@@ -3,6 +3,7 @@
   own word, what OpenCode is told, what a tool returns to a model that takes none), Claude Code's Auto through another maker's API
   (it runs as Edits on its own), and Codex keeping Liner Code's tools in the model's first list. Run with `npm test -w engine`.
 */
+import { testHome } from "./claude-sdk-stand-in.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
@@ -174,7 +175,7 @@ function recorder() {
   const sink: TurnSink = { text: () => {}, reasoning: () => {}, tool: () => {}, plan: () => {}, approve: async () => ({ allow: true }), ask: async () => null, propose: async () => ({ approve: true }), usage: () => {}, session: () => {}, notice: (t) => void notices.push(t), error: () => {}, limited: () => {} };
   return { notices, sink };
 }
-const opts = (extra: Partial<OpenOptions> = {}): OpenOptions => ({ cwd: "/tmp", model: "deepseek-chat", effort: "medium", access: "auto", soul: "", guard: true, env: { PATH: "" }, ...extra });
+const opts = (extra: Partial<OpenOptions> = {}): OpenOptions => ({ home: testHome, cwd: "/tmp", model: "deepseek-chat", effort: "medium", access: "auto", soul: "", guard: true, env: { PATH: "" }, ...extra });
 const done = (s: Stand) => s.emit({ type: "result", subtype: "success", is_error: false, result: "", num_turns: 1, duration_ms: 1, duration_api_ms: 1, stop_reason: null, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 }, modelUsage: {}, permission_denials: [], uuid: "r", session_id: "s" });
 
 test("auto: Claude Code through an API endpoint opens at Auto as Edits on its own, changes to Auto the same, and so after a plan is approved", async () => {

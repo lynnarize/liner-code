@@ -11,6 +11,7 @@
   falls back to the first line of its reply.
 */
 import { CANVAS_TOOL, FRAME_FILE, callInput, type Item, type Lean } from "../../../../contracts/src/index.ts";
+import { andList } from "../list-words.ts";
 
 type Tool = Extract<Item, { kind: "tool" }>;
 type Mark = Extract<Item, { kind: "turn" }>;
@@ -88,8 +89,7 @@ export function turnSaid(items: readonly Item[], name: (frame: string) => string
   if (drew.size) parts.push(one(drew) ?? counted(drew.size, "frame"));
   if (changed.size) parts.push(drew.size ? `changed ${changed.size === 1 ? (one(changed) ?? "one") : (NUMBER[changed.size] ?? changed.size)}` : (one(changed) ?? counted(changed.size, "frame")));
   if (pictures) parts.push(`${parts.length ? "made" : "Made"} ${counted(pictures, "picture")}`);
-  // "a and b", "a, b and c".
-  const list = parts.length > 2 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts.join(" and ");
+  const list = andList(parts);
   const words = drew.size ? `Drew ${list}` : changed.size ? `Changed ${list}` : pictures ? list : undefined;
   return { turn, running, status: marks.at(-1)?.status, words, seconds: seconds || undefined };
 }

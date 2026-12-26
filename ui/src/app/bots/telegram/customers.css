@@ -1,0 +1,477 @@
+/* A bot's customers on Telegram: the cards in its chat (CustomerCard.tsx, CustomersDone.tsx) and the Customers tab of its profile
+   (CustomersTab.tsx, CustomerChat.tsx). The cards are the chat's own (settings.css, bot-page.css), the rows the profile's;
+   only what a customer adds is here, on names of its own, so neither changes the other's look. Class prefix lc-cu-. */
+
+/* A customer's circle: white on six colours that all read at 4.5:1, theirs by their id. */
+.lc-cu-av {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #3d6fa8;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+}
+.lc-cu-av[data-h="1"] {
+  background: #a3527c;
+}
+.lc-cu-av[data-h="2"] {
+  background: #3d6fa8;
+}
+.lc-cu-av[data-h="3"] {
+  background: #8a5fb0;
+}
+.lc-cu-av[data-h="4"] {
+  background: #9a6227;
+}
+.lc-cu-av[data-h="5"] {
+  background: #4c7a45;
+}
+.lc-cu-av[data-h="6"] {
+  background: #28755f;
+}
+
+/* ---------- One who waits, on a card ----------
+   It has the plain ring of every card (the owner, 2026-12-23): its live buttons say that it waits. */
+.lc-cu {
+  outline: none;
+}
+.lc-cu[data-asking]:focus-visible {
+  box-shadow:
+    var(--lc-card-ring),
+    0 0 0 2px var(--l-accent);
+}
+.lc-onebot .lc-blk:has(> :is(.lc-cu, .lc-cu-dids)):not(:first-child),
+.lc-onebot .lc-blk:has(> :is(.lc-cu, .lc-cu-dids)) + .lc-blk:has(> .lc-cu-line) {
+  margin-top: 12px;
+}
+/* An old card whose place a new one took draws nothing, and takes no room. */
+.lc-onebot .lc-blk:is(:empty, :has(> .l-sr-only:only-child)) {
+  display: none;
+}
+.lc-cu > .lc-cu-h {
+  min-width: 0;
+}
+.lc-cu > .lc-cu-h > h3 {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.lc-cu-h > .lc-cu-when {
+  flex: none;
+}
+.lc-cu-who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--lc-r-pill, 999px);
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lc-cu-who > bdi {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-cu-who:hover:not(:disabled) > bdi {
+  text-decoration: underline;
+  text-decoration-color: var(--l-ink-4);
+  text-underline-offset: 3px;
+}
+.lc-cu-said {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.lc-cu-q {
+  width: 100%;
+  font-size: var(--lc-text-chat, 14px);
+  line-height: var(--lc-line-chat, 22px);
+  color: var(--l-ink);
+}
+.lc-cu-q > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+}
+.lc-cu-q[data-cut] {
+  max-height: 178px;
+  overflow: hidden;
+  mask-image: linear-gradient(#000 calc(100% - 36px), transparent);
+}
+.lc-cu-q[data-growing] {
+  overflow: hidden;
+}
+.lc-cu-all {
+  font-size: var(--lc-t-meta);
+}
+.lc-cu-lab {
+  margin-bottom: -6px;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+/* The words that go, whole and as they are: never cut, and with their own line breaks. */
+.lc-cu-draft {
+  padding: 10px 12px;
+  border-radius: var(--lc-r-row);
+  background: var(--l-wash);
+  font-size: var(--lc-text-chat, 14px);
+  line-height: var(--lc-line-chat, 22px);
+  color: var(--l-ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.lc-cu > .lc-cu-area {
+  field-sizing: content;
+  max-height: 320px;
+  padding: 10px 12px;
+  font-size: var(--lc-text-chat, 14px);
+  line-height: var(--lc-line-chat, 22px);
+  overflow-wrap: anywhere;
+  resize: none;
+}
+.lc-cu > .lc-cu-area[rows="2"] {
+  min-height: 64px;
+}
+.lc-cu > .lc-cu-area[rows="3"] {
+  min-height: 86px;
+}
+.lc-cu-src {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: -2px 0 0;
+  font-size: var(--lc-t-meta);
+  line-height: 16px;
+  color: var(--l-ink-3);
+}
+.lc-cu-src > svg {
+  flex: none;
+  margin-top: 1px;
+}
+.lc-cu-src > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* What their message replies to: enough of it to know it by, and the whole on hover. */
+.lc-cu-note.lc-cu-about {
+  align-items: flex-start;
+}
+.lc-cu-about > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.lc-cu-about > span {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.lc-cu-src[data-tone="warn"] {
+  color: var(--l-warn-text);
+}
+.lc-cu-err {
+  margin: 0;
+}
+.lc-cu-keep {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-2);
+}
+/* What unfolds under the buttons brings its gap along. */
+.lc-cu-under:not([data-open]) {
+  margin-top: -10px;
+}
+.lc-cu-under {
+  transition: margin-top var(--lc-fold) var(--lc-ease-settle);
+}
+/* Settled: one quiet line. */
+.lc-cu-line {
+  padding: 2px 4px;
+}
+.lc-cu-line > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lc-cu-line > .lc-cu-ul {
+  flex: none;
+  font-size: inherit;
+}
+
+/* An answer it kept (ChatItems.tsx KeptAnswer): the question on the line, what customers will get under it. */
+.lc-cu-kept {
+  align-items: flex-start;
+}
+.lc-cu-kept > svg {
+  margin-top: 1px;
+}
+.lc-cu-kept > p {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+/* Its button has 2 of room over its word. */
+.lc-cu-kept > .lc-cu-ul {
+  margin-block: -2px;
+}
+.lc-cu-ka {
+  display: block;
+  color: var(--l-ink-2);
+}
+
+/* ---------- Those it answered by itself ---------- */
+.lc-cu-dids {
+  overflow: hidden;
+}
+.lc-cu-dids > .lc-cu-did:last-child {
+  padding-bottom: 14px;
+}
+.lc-cu-did {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 14px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lc-cu-dids :not(.lc-bk-h, .lc-cu-src) + .lc-cu-did {
+  background: linear-gradient(var(--lc-hair) 0 0) center top / 100% 0.5px no-repeat;
+}
+.lc-cu-did:disabled,
+.lc-cu-who:disabled {
+  cursor: default;
+}
+.lc-cu-did:hover:not(:disabled) {
+  background-color: var(--l-wash);
+}
+.lc-cu-did .lc-cu-av {
+  margin-top: 1px;
+}
+.lc-cu-dt {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  line-height: 18px;
+}
+.lc-cu-dq,
+.lc-cu-da {
+  overflow-wrap: anywhere;
+}
+/* What they wrote is there to know which it was; the reply that went is shown whole. */
+.lc-cu-dq {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--l-ink-3);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.lc-cu-da {
+  white-space: pre-wrap;
+}
+.lc-cu-dt .lc-cu-src {
+  margin-top: 2px;
+}
+.lc-cu-rest {
+  padding: 2px 14px 8px;
+}
+
+/* ---------- The Customers tab ---------- */
+.lc-cu-wait {
+  height: 120px;
+}
+.lc-cu-none > p {
+  margin: 0 0 10px;
+}
+.lc-cu-older {
+  justify-content: center;
+  margin-top: 6px;
+  border-radius: var(--lc-r-row);
+}
+
+/* One customer's chat */
+.lc-cu-conv {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 4px;
+}
+/* The way back stays in reach in a long chat, under the profile's own two buttons. Once it holds there, what goes by over it is covered. */
+.lc-cu-ch {
+  position: sticky;
+  z-index: 1;
+  /* From the scroller's own padding of 50 (bot-page.css .lc-pf-scroll): 42 under the panel's edge. */
+  top: -8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  margin: 0 0 2px;
+  padding: 2px 0;
+  background: var(--lc-cu-ground);
+  color: var(--l-ink);
+  container-type: scroll-state;
+}
+.lc-cu-conv {
+  --lc-cu-ground: var(--lc-paper);
+}
+@container scroll-state(stuck: top) {
+  .lc-cu-ch::before {
+    position: absolute;
+    z-index: -1;
+    inset: -50px 0 calc(100% - 1px);
+    background: var(--lc-cu-ground);
+    content: "";
+  }
+}
+/* Over the chat, in a narrow window, the profile has the ground of what floats (bots.css). */
+@container lc-session (max-width: 760px) {
+  .lc-cu-conv {
+    --lc-cu-ground: var(--lc-float);
+  }
+}
+.lc-cu-ch > .lc-ib {
+  margin-left: -8px;
+}
+.lc-cu-ch > h3 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--lc-t-ui);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-cu-day {
+  margin: 10px 0 4px;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+  text-align: center;
+}
+.lc-cu-m {
+  align-self: flex-start;
+  max-width: 84%;
+  box-sizing: border-box;
+  max-height: 480px;
+  overflow: hidden auto;
+  padding: 8px 12px;
+  border-radius: 16px;
+  background: var(--l-wash-2);
+  font-size: var(--lc-t-ui);
+  line-height: 19px;
+  color: var(--l-ink);
+  user-select: text;
+}
+.lc-cu-m[data-me] {
+  align-self: flex-end;
+  background: var(--lc-bot-tint, #28755f);
+  color: var(--lc-bot-mark, #fff);
+}
+.lc-cu-mt {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lc-cu-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  opacity: 0.75;
+}
+.lc-cu-note + .lc-cu-mt {
+  margin-top: 4px;
+}
+.lc-cu-m[data-gone] {
+  background: none;
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
+  color: var(--l-ink-3);
+}
+.lc-cu-by {
+  align-self: flex-start;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-cu-by[data-me] {
+  align-self: flex-end;
+}
+/* They wait: that, and the way to their card, at the foot of their chat. */
+.lc-cu-waits {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 10px 0 0;
+  padding: 0 4px;
+  font-size: var(--lc-t-ui);
+  color: var(--l-warn-text);
+}
+/* What is left of connecting, over the list or in its place. */
+.lc-cu-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0 4px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--lc-card);
+  box-shadow: var(--lc-card-ring);
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink);
+}
+.lc-cu-left > p {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.lc-cu-left b {
+  font-weight: 500;
+}
+.lc-cu-left span {
+  font-size: var(--lc-t-meta);
+  line-height: 16px;
+  color: var(--l-ink-3);
+}
+.lc-cu-left > .lc-btn {
+  flex: none;
+}
+.lc-cu-mine {
+  margin-top: 10px;
+}
+.lc-cu-mine > .lc-cu-mr {
+  padding-left: 14px;
+}
+.l-scope .lc-cu-mine .l-switch[data-on] {
+  background: var(--l-accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-cu-under {
+    transition: none;
+  }
+}

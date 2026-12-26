@@ -80,7 +80,7 @@ g.Image = class {
 const STUBS: Record<string, string> = {
   react: "export const useSyncExternalStore = () => undefined;",
   "@liner/components/toast/toast": "export const toast = Object.assign((...a) => globalThis.__ui.toast(...a), { error: (...a) => globalThis.__ui.toast('error', ...a) });",
-  "../engine": "export class EngineAway extends Error {}\nexport const rpc = (m, p) => globalThis.__ui.rpc(m, p);\nexport const getState = () => ({ connected: true, threads: [], items: {} });\nexport const onStream = () => () => {};\nexport const subscribe = () => () => {};",
+  "../engine": "export class EngineAway extends Error {}\nexport const saidBy = (e) => (e instanceof Error ? e.message : String(e));\nexport const rpc = (m, p) => globalThis.__ui.rpc(m, p);\nexport const getState = () => ({ connected: true, threads: [], items: {} });\nexport const onStream = () => () => {};\nexport const subscribe = () => () => {};",
   "../model": "export const agentOf = () => undefined;",
   "./bridge": "export const frames = { apply: async () => true, hit: async () => null, read: async () => undefined };\nexport const lockEditing = () => {};",
   "../face": "let f = 'design';\nexport const getFace = () => f;\nexport const setFace = (x) => void (f = x);\nexport const subscribeFace = () => () => {};",

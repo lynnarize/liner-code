@@ -98,6 +98,8 @@ export type ComputersOptions = {
   pack?: string | null;
   /** MIRROR_BYTES and MIRROR_THREADS; a test lowers them. */
   caps?: { bytes?: number; threads?: number };
+  /** Something the person did, or a session they started, waits for a computer: one that sleeps until it is used is woken for it (instabox/boxes.ts). */
+  waits?: (id: string) => void;
   log?: (line: string) => void;
 };
 
@@ -276,7 +278,7 @@ export class Computers {
   /** A one-time code for the bot, and the message you send it: refused while the listener is off, as nothing could reach it. */
   pair(name?: string): ComputerPairing {
     const door = this.o.door();
-    if (!door.on || !door.port) throw new Error("Let apps outside Liner Code in first, in Settings › Liner MCP. The other computer reaches this Mac through it.");
+    if (!door.on || !door.port) throw new Error("Let apps outside Liner Code in first, in Settings › MCP and add-ons. The other computer reaches this Mac through it.");
     const now = this.now();
     const wanted = cleanName(name, "");
     const shownCode = this.pairCode(wanted);
@@ -404,6 +406,7 @@ export class Computers {
     // Apps' sessions went there: they come back to this Mac rather than to a computer that's gone.
     // Asked each time with no computer left to name: this Mac, as asking would only ever say.
     if (store.settings.appSessionsOn === id || (store.settings.appSessionsOn === "ask" && !this.data.computers.length)) store.setSettings({ appSessionsOn: "mac" });
+    if (store.settings.newSessionsOn === id) store.setSettings({ newSessionsOn: undefined });
     this.save();
     this.emit();
   }
@@ -515,7 +518,13 @@ export class Computers {
     c.inbox.push({ ...cmd, at: this.now() });
     this.save();
     this.waiters.get(c.id)?.();
+    // A setting waits for the next time it is awake, and a stop has nothing to stop there while it isn't.
+    if (cmd.kind !== "config" && cmd.kind !== "forget" && cmd.kind !== "stop") this.o.waits?.(c.id);
     return null;
+  }
+  /** Whether something of the person's still waits for a computer. */
+  pending(id: string) {
+    return this.data.computers.find((c) => c.id === id)?.inbox.some((x) => x.kind !== "config" && x.kind !== "forget" && x.kind !== "stop") ?? false;
   }
 
   /**
@@ -691,7 +700,7 @@ export class Computers {
     if (had && was === JSON.stringify(next)) return had;
     // Finished, failed or asking where it was working: news until you open it, as a session of this Mac's is.
     const news = !had || (had.status === "running" && status !== "running");
-    const keep: Partial<Thread> = had ? { startedBy: had.startedBy, pinned: had.pinned, snoozedUntil: had.snoozedUntil, done: had.done, group: had.group, archived: had.archived, archivedAt: had.archivedAt, unread: had.unread || news } : { unread: true };
+    const keep: Partial<Thread> = had ? { startedBy: had.startedBy, pinned: had.pinned, snoozedUntil: had.snoozedUntil, done: had.done, group: had.group, icon: had.icon, archived: had.archived, archivedAt: had.archivedAt, unread: had.unread || news } : { unread: true };
     const created = had?.createdAt ?? Math.min(num(t.createdAt) ?? now, now);
     const mirrored = { id, projectId: c.projectId, ...pick, ...keep, remote: { computerId: c.id, threadId: t.id }, createdAt: created, updatedAt: now } as Thread;
     for (const k of Object.keys(mirrored) as (keyof Thread)[]) if (mirrored[k] === undefined) delete mirrored[k];
@@ -747,7 +756,7 @@ export class Computers {
       if (method !== "GET") return answer(res, 405, { error: "Fetch it with a GET." }, { allow: "GET" });
       if (this.limited("pair", PAIR_RATE)) return answer(res, 429, { error: "Too many tries. Wait a minute." });
       const held = this.codes.get(plainCode(decodeURIComponent(byCode[1])));
-      if (!held || held.expiresAt <= this.now()) return answer(res, 403, { error: "That code isn't right, or it has run out. Make a new one in Liner Code › Settings › Environments." });
+      if (!held || held.expiresAt <= this.now()) return answer(res, 403, { error: "That code isn't right, or it has run out. Make a new one in Liner Code › Settings › Computers and devices." });
       return this.sendPack(res);
     }
     if (rest === "/pair") {
@@ -772,7 +781,7 @@ export class Computers {
         }
         return answer(res, 200, { ok: true });
       }
-      return answer(res, 401, { error: "This computer isn't paired with Liner Code here, or it was forgotten. Pair it again with a new code from Settings › Environments." }, { "www-authenticate": "Bearer" });
+      return answer(res, 401, { error: "This computer isn't paired with Liner Code here, or it was forgotten. Pair it again with a new code from Settings › Computers and devices." }, { "www-authenticate": "Bearer" });
     }
     if (this.limited(c.id, COMPUTER_RATE)) return answer(res, 429, { error: `More than ${COMPUTER_RATE} calls in a minute. Wait a moment.` });
     // A push is heard from once it's kept, so the app reads what it said of itself with it.
@@ -848,7 +857,7 @@ export class Computers {
     const held = this.codes.get(code);
     if (!held || held.expiresAt <= now) {
       if (held) this.codes.delete(code);
-      return answer(res, 403, { error: "That code isn't right, or it has run out. Make a new one in Liner Code › Settings › Environments." });
+      return answer(res, 403, { error: "That code isn't right, or it has run out. Make a new one in Liner Code › Settings › Computers and devices." });
     }
     // Used once, whatever comes of it.
     this.codes.delete(code);

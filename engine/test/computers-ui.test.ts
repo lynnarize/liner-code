@@ -1,6 +1,7 @@
-// Settings › Environments and the mirrored sessions in the app (ui/src/app/settings/Computers.tsx, ui/src/app/mirror.tsx): read from
+// Settings › Computers and devices and the mirrored sessions in the app (ui/src/app/settings/Computers.tsx, ui/src/app/mirror.tsx): read from
 // the source as written, as the other ui tests do.
 import { test } from "node:test";
+import { oneEach } from "../../ui/src/app/settings/environments.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -22,45 +23,65 @@ test("A mirrored session's chat says over its box that it runs on that computer,
   assert.match(ui("Session.tsx"), /\{thread\.remote && <MirrorNote thread=\{thread\} \/>\}/);
   assert.match(ui("mirror.css"), /\.lc-mirror-sleep \{[^}]*color: var\(--l-warn-text\);/);
   // The line under its box names that computer with a server, not this Mac.
-  assert.match(ui("Composer.tsx"), /\{thread\.remote \? \([\s\S]*?<I\.server size=\{12\} \/>\s*<span className="lc-under-t">\{computerOf\(thread\)\?\.name\}<\/span>/);
+  assert.match(ui("Composer.tsx"), /\{thread\.remote \? \([\s\S]*?<I\.server size=\{14\} \/>\s*<span className="lc-under-t">\{computerOf\(thread\)\?\.name\}<\/span>/);
 });
 
-test("Settings › Environments shows This Mac, then your environments with Add environment, then the map of where sessions run, and says where apps' sessions run.", () => {
-  assert.doesNotMatch(page, /useState<"map" \| "list">/, "one list, not a Map | List switch");
-  assert.match(page, /<Section title=\{os\.Here\}>\s*<Row lead=\{[^}]*<I\.laptop size=\{16\} \/>[^}]*\}[^>]*title=\{os\.Here\} note="Sessions run here unless you pick another place under the message box\." \/>/);
-  assert.doesNotMatch(page, /NamedSwitch[^\n]*os\.Here/, "This Mac has no switch");
-  assert.match(page, /title="Your environments"[\s\S]*?<I\.plus size=\{13\} \/>\s*Add environment/);
-  assert.match(page, /\{adding && <AddEnvironment onClose=\{\(\) => setAdding\(false\)\} onOpenEnv=\{openEnv\} \/>\}/);
-  assert.match(page, /<Row title="No environments yet" note="Add your own server over SSH, or pair a bot's computer with a code\." \/>/);
-  assert.match(page, /Liner Code on \{os\.here\}/);
-  for (const w of ["In use", "Standby", "Offline"]) assert.match(page, new RegExp(`"${w}"`));
-  assert.match(page, /plural\(list\.length, "machine"\)/);
-  assert.match(page, /reach === "tailscale" \? "Funnel" : reach === "cloudflare" \? "Cloudflare" : reach === "own" \? "own address"/);
-  assert.match(page, /Sessions apps start through Liner MCP run on/);
-  assert.match(page, /Pick the bot's computer to keep its work off \$\{os\.here\}\./);
-  assert.match(page, /rpc\("settings\.save", \{ appSessionsOn \}\)/);
-  assert.match(page, /first && on === undefined &&/, "the offer shows only until something is picked");
+// A picture since 2026-12-25 (the approved boards): a card for This Mac, the computers sessions run on, and the servers where bots live.
+test("Settings › Computers and devices has a card for This Mac, then one for each other computer, then Add one; under it where new ones go; and then the ways to add one.", () => {
+  const map = page.slice(page.indexOf("function Map("), page.indexOf("function ByHand("));
+  assert.ok(map.indexOf("name={os.Here}") > 0 && map.indexOf("name={os.Here}") < map.indexOf("m.machines.map("), "This Mac, then the others");
+  assert.match(page, /const machines: Machine\[\] = withBoxes\(oneEach\(list, servers\), boxes\)\.map\(/, "a machine that has both is one card (oneEach)");
+  assert.match(map, /onClick=\{\(\) => onOpen\(x\.id\)\}/, "a card opens its computer's page");
+  assert.match(map, /\{m\.machines\.length < 2 && \(/, "with three on it the picture is full");
+  assert.match(page, /const dialog = adding && <AddEnvironment start=\{adding\.way\} target=\{adding\.target\} use=\{adding\.use\} onClose=\{\(\) => setAdding\(null\)\} onOpenEnv=\{\(id\) => onOpen\(id\)\} \/>;/);
+  // The ways to add one, each opening the pop-up on its own way.
+  const ways = page.slice(page.indexOf('<Section title="Add a computer" anchor="add">'), page.indexOf("/** One way to add a computer, as a card"));
+  assert.match(ways, /onClick=\{\(\) => setAdding\(\{ way: "ssh" \}\)\}>\s*Add over SSH/);
+  assert.match(ways, /onClick=\{\(\) => setAdding\(\{ way: "code" \}\)\}>\s*Or pair with a code/);
+  // What isn't built is said to be to come, with nothing to press and no request behind it; no phone and no account yet. Liner Cloud never shows as a card in the picture.
+  assert.doesNotMatch(ways, /Make me a server/, "Instabox stands there now (instabox-ui.test.ts)");
+  assert.match(ways, /name="Instabox" note=/);
+  assert.match(ways, /name="Liner Cloud" note="Nothing to set up">\s*<Tag tone="muted">Soon<\/Tag>/);
+  assert.doesNotMatch(ways, /rpc\(|fetch\(/);
+  assert.doesNotMatch(map, /name="Liner Cloud"/);
+  assert.doesNotMatch(page, /Add a device/);
 });
 
-test("An environment's row opens its settings on a press, and one added over SSH says how it is reached there and has no bot to answer asks.", () => {
-  assert.match(page, /className="lc-env-main l-focus" aria-expanded=\{open\}[^>]*onClick=\{onOpen\}/);
-  assert.match(page, /\{open && \(\s*<RowMore>/);
-  assert.match(page, /\{c\.ssh && \(\s*<SubRow title=\{<Said t="Reached over SSH"/);
-  assert.match(page, /\{!c\.ssh && \(\s*<SubRow title=\{<Said t="Let the bot answer asks"/);
-  assert.match(page, /<span>\{reachLine\(c\)\}<\/span>/);
-  assert.match(page, /\{behind && \(/, "an older Liner Code than this Mac's offers Update");
+test("Where new sessions, new bots and other apps' sessions go is picked under the picture, each only while there is another place for it, and nothing Automatic shows before it works.", () => {
+  const hand = page.slice(page.indexOf("function ByHand("), page.indexOf("/** How a computer paired with a code reaches"));
+  assert.match(hand, /\{list\.length > 0 && <ChoiceRow title="New sessions"/);
+  assert.match(hand, /\{hasBots && servers\.length > 0 && <ChoiceRow title="New bots"/, "with no bot, or nowhere but here, there is nothing to pick");
+  assert.match(hand, /\{list\.length > 0 && <ChoiceRow title="From other apps"/);
+  assert.match(hand, /useSetting\("appSessionsOn", /);
+  assert.match(hand, /asked === undefined \? "Not picked yet, so they run here\."/, "said until something is picked");
+  // One that was picked and is gone reads as this Mac, as the engine reads it.
+  assert.match(hand, /list\.some\(\(c\) => c\.id === s\.newSessionsOn\) \? s\.newSessionsOn! : ""/);
+  assert.match(hand, /servers\.some\(\(c\) => c\.id === s\.newBotsOn\) \? s\.newBotsOn! : ""/);
 });
 
-test("Add environment is a dialog of its own in the one-card shape, and closing it while a run goes stops that run.", () => {
+test("A computer's page says how it is reached; one added over SSH has no bot to answer asks, and one behind this Mac's Liner Code offers the way to update it.", () => {
+  assert.match(page, /\{!c\.ssh && <SwitchRow title="Let the bot answer asks"/);
+  assert.match(page, /\{c && isBehind\(version, here\) \? <ActionRow [^\n]*copy\("liner update"/, "an older Liner Code than this Mac's offers Update");
+  assert.match(page, /const gone = Boolean\(open\) && !machine;\s*useEffect\(\(\) => \{\s*if \(gone\) onOpen\(null\);/, "one forgotten while its page is open goes back to the picture");
+  // Forget says what that computer was given, on its second press alone, with the way out first.
+  assert.match(page, /\{sure !== null \? \(\s*<Row title=\{`Forget \$\{c\.name\}\?`\} note=\{<span className="lc-st-whole" role="alert">[^\n]*\{heldLine\}<\/span>\}>\s*<SmallButton onClick=\{\(\) => setSure\(null\)\}>Keep it<\/SmallButton>/);
+  // A key seen from two places is on its card and on its page.
+  assert.match(page, /wrong=\{twice \? "Look at its key" : /);
+  assert.match(page, /\{twice > 0 && <ActionRow title="Its key was used twice"/);
+});
+
+test("Add a computer is a pop-up of its own, and closing it or turning to another way while a run goes stops that run.", () => {
   const dlg = ui("settings/AddEnvironment.tsx");
   const css = ui("settings/environments.css");
-  assert.match(dlg, /<h2 id=\{`\$\{id\}-t`\}>Add an environment<\/h2>\s*<span className="lc-env-head-d">Another computer your sessions can run on<\/span>/);
-  assert.match(css, /\.lc-sheet\.lc-env-dlg \{\s*width: min\(600px/);
-  assert.match(css, /\.lc-env-head \{[^}]*height: 44px;/);
-  assert.match(dlg, /role="radiogroup"/);
-  assert.match(dlg, /title="Over SSH" note="For your own server\. Liner Code sets it up and pairs by itself\."/);
-  assert.match(dlg, /useState<Way>\("ssh"\)/, "Over SSH is first and picked");
-  assert.match(dlg, /const leave = \(then\?: \(\) => void\) => \{\s*if \(live\.current\) void rpc\("environments\.cancel", \{ runId: live\.current \}\)/);
+  assert.match(dlg, /<h2 id=\{`\$\{id\}-t`\}>Add a computer<\/h2>/);
+  assert.match(css, /\.lc-sheet\.lc-add-dlg \{\s*width: min\(520px/);
+  assert.match(css, /\.lc-add-dlg \.lc-env-head \{[^}]*height: 52px;/);
+  assert.match(dlg, /<Segmented<Way> size="sm" value=\{way\} onValueChange=\{\(v\) => \(stop\(\), setWay\(v\)\)\}/);
+  assert.match(dlg, /start = "ssh"/, "Over SSH is first and picked");
+  assert.match(dlg, /const leave = \(then\?: \(\) => void\) => \{\s*stop\(\);/);
+  const stop = dlg.slice(dlg.indexOf("const stop = () => {"), dlg.indexOf("useEffect(() => {\n    openSheet"));
+  assert.match(stop, /if \(live\.current\) void rpc\("environments\.cancel", \{ runId: live\.current \}\)/);
+  assert.match(stop, /if \(server\.current\) void rpcMac\("servers\.cancel", \{ runId: server\.current \}\)/, "a server's run for bots goes on unseen");
   assert.match(dlg, /const RUN_EVERY_MS = 400;/);
   assert.match(dlg, /if \(r\.computerId \|\| r\.problem\) \{\s*clearInterval\(t\);/, "the run is read until it paired or stopped");
   assert.match(dlg, /a === "fetch" \? void start\(target!, true\)/, "Fetch Node carries on with fetchNode");
@@ -71,18 +92,19 @@ test("Add environment is a dialog of its own in the one-card shape, and closing 
   assert.match(dlg, /The other computer reaches \{os\.here\} through Liner MCP, so let apps outside Liner Code in first\./);
 });
 
-test("A line on the map is offline while that computer sleeps or can't be reached, whatever its sessions last said, else in use while one runs or waits, else standby.", () => {
-  assert.match(page, /const lineOf = \(c: Computer, link: SshLink \| undefined, threads: Thread\[\], now: number\): LineState => lineState\(envState\(c, link, workingOn\(c\.id, threads\), now\)\);/);
+test("The way to a computer is still and grey while it sleeps or can't be reached, and moves only while something works there and motion is wanted.", () => {
+  assert.match(page, /computer\) \? envState|m\.computer \? envState\(m\.computer, links\[m\.id\], working, now\) : serverState\(/);
   const css = ui("settings/computers.css");
-  assert.match(css, /path\[data-state="use"\][^{]*\{\s*stroke: var\(--l-ok\);/);
-  assert.match(css, /path\[data-state="off"\][^{]*\{\s*stroke-dasharray: 4 4;/);
+  assert.match(css, /\.lc-map-w\[data-state="off"\] > i \{\s*background: var\(--l-ink-4\);/);
+  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{\s*:root:not\(\[data-motion="quick"\]\) \.lc-map-w\[data-state="use"\] > i \{\s*animation:/);
+  assert.equal((css.match(/animation:/g) ?? []).length, 1);
 });
 
-test("With OpenCode Go on and no endpoints, the computer's row says none were given and never that it can't work.", () => {
-  assert.match(page, /c\.opencodeGo \? <Said t="No API endpoints given to it"/);
+test("With OpenCode Go on and no endpoints, a computer's page offers more models and never says that it can't work.", () => {
+  assert.match(page, /\{!endpoints\.length && <OpenRow title="No API endpoints yet" note=\{c\.opencodeGo \? "Add one to give it more models\." : /);
 });
 
-test("A mirror whose computer sleeps is not live anywhere: it doesn't work, the Wall doesn't count it as working, and its row says Asleep.", async () => {
+test("A mirror whose computer sleeps is not live anywhere: it doesn't work, By status doesn't count it as working, and its row says Asleep.", async () => {
   const s = await import("../../ui/src/app/session-state.ts");
   const base = { id: "r", projectId: "p", title: "r", agent: "@opencode:opencode-go/hy4-flash-free", status: "running", access: "ask", turns: 1, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, costUsd: 0 }, createdAt: 1, updatedAt: 1 } as never as import("../../contracts/src/index.ts").Thread;
   const mirror = { ...base, remote: { computerId: "c1", threadId: "t1" } };
@@ -90,11 +112,10 @@ test("A mirror whose computer sleeps is not live anywhere: it doesn't work, the 
   s.whenAsleep(() => sleeping);
   assert.equal(s.worksNow(mirror), false);
   assert.equal(s.statusKind(mirror), "done");
-  assert.notEqual(s.wallKind(mirror), "working");
   assert.equal(s.worksNow(base), true, "a session of this Mac's is never asleep");
   sleeping = false;
   assert.equal(s.worksNow(mirror), true, "awake, its running turn is live again");
-  assert.equal(s.wallKind(mirror), "working");
+  assert.equal(s.statusKind(mirror), "working");
   s.whenAsleep(() => false);
   assert.match(ui("SideList.tsx"), /if \(t\.status === "running" && asleepNow\(t\)\) return \{ text: "Asleep" \};/);
   // The store answers it from the computers it holds; one not known yet is left as it says.
@@ -105,27 +126,51 @@ test("A mirror's message box has a plain chip for the model as its computer runs
   const composer = ui("Composer.tsx");
   assert.match(composer, /\{mirrored && thread \? \(\s*\/\/[^\n]*\n\s*<MirrorChip thread=\{thread\} \/>\s*\) : remoteWho \? \([\s\S]*?\) : \(\s*<>\s*\{plus\}/);
   assert.match(composer, /if \(mirrored\) return void toast\("Files can't go to another computer"/);
-  assert.match(composer, /\{warn && !mirrored && \(/, "a mirror's full context opens a pop-up with Compact, which that computer's context can't take");
+  // Its context is shown and opens nothing: Compact is that computer's to press (ContextPop.tsx `still`).
+  assert.match(composer, /<ContextPill thread=\{thread\} model=\{modelNow\} still=\{mirrored\} \/>/);
+  assert.match(ui("ContextPop.tsx"), /if \(still\)\s*return \(\s*<span /, "a mirror's context opens a pop-up with Compact, which that computer's context can't take");
   // The model: this Mac's label when it knows it, else the last part of its id; the maker's mark, else the service in the id, else the cube.
-  assert.match(mirror, /const label = \(known \? modelLabel\(ref, providers\) : model\.split\("\/"\)\.pop\(\)\) \|\| model \|\| "Its own model";/);
+  assert.match(mirror, /const label = \(known \? modelLabel\(ref, providers\) : \(hostedName\(model\) \?\? model\.split\("\/"\)\.pop\(\)\)\) \|\| model \|\| "Its own model";/);
   assert.match(mirror, /const mark = maker !== "other" && maker !== toolMarkOf\(provider\) \? maker : sourceMarkOf\(model\.includes\("\/"\) \? model\.split\("\/"\)\[0\] : provider\);/);
   assert.match(mirror, /<span className="lc-mirror-chip-w">· on \{where\}<\/span>/);
   assert.match(mirror, /\{thread\.access && <span className="lc-mirror-chip-w">· \{accessOf\(thread\.access\)\.label\}<\/span>\}/);
 });
 
-test("A mirror's chat says to message it on its computer, and its header keeps no Reviewer, details, terminal, panel or title menu.", () => {
+test("A mirror's chat says to message it on its computer, and it keeps no list, no panel and no menu that would act on this Mac.", () => {
   const session = ui("Session.tsx");
   assert.match(session, /const placeholder = elsewhere \? `Message this session on \$\{elsewhere\}`/);
-  assert.match(session, /\{!thread\.remote && <ReviewerSwitch thread=\{thread\} \/>\}/);
-  assert.match(session, /\{!thread\.remote && <TopToggles /);
-  assert.match(session, /\) : project && thread\.remote \? \(/, "its title is plain, not the menu");
-  assert.match(session, /const cardShown = cardShows\(\{[^}]*\}\) && !thread\.remote;/);
+  // The ··· menu is inside the toggles a mirror doesn't have, and the Reviewer, the terminal and the rest are on a list it doesn't have.
+  assert.match(session, /\{!thread\.remote && \(\s*<TopToggles\s*more=\{<SessionMore /);
+  assert.match(session, /const lists = [^\n]*!thread\.remote/, "a mirror lists surfaces that would act on this Mac");
+  assert.match(session, /onDoubleClick=\{thread\.remote \? undefined : /, "its title can be changed here");
   assert.match(session, /\{\(dock\.open \|\| leaving\) && !thread\.remote && \(/);
 });
 
-test("While a computer is paired, apps' sessions can also be asked about each time, last in the choices, and the one-time offer has all three.", () => {
-  assert.match(page, /\.\.\.\(list\.length \? \[\{ value: "ask", label: "Ask me each time" \}\] : \[\]\)\]/, "Ask me each time comes after the computers, only while one is paired");
-  assert.match(page, /"The bot asks you in its chat where each session should run\."/);
-  assert.match(page, /Run them on \{first\.name\}[\s\S]*?Ask me each time[\s\S]*?Keep \{os\.here\}/);
-  assert.match(page, /onClick=\{\(\) => pick\("ask"\)\}/);
+test("While a computer is paired, apps' sessions can also be asked about each time, last in the choices.", () => {
+  assert.match(page, /\.\.\.list\.map\(\(c\) => \(\{ value: c\.id, label: c\.name \}\)\), \{ value: "ask", label: "Ask me each time" \}\]/);
+  assert.match(page, /apps\.value === "ask" \? "The bot asks you in its chat\."/);
+});
+
+test("What a computer is for is asked only of someone with bots or a server, so nobody else hears of bots there.", () => {
+  const dlg = ui("settings/AddEnvironment.tsx");
+  assert.match(dlg, /const canBots = useEngine\(\(x\) => liveBots\(x\.bots\)\.length > 0 \|\| x\.servers\.length > 0\) \|\| bots === true;/);
+  assert.match(dlg, /const forBots = asked === "bots" \|\| \(canBots && \(use === "bots" \|\| \(use === "both" && then !== null\)\)\);/);
+  assert.match(dlg, /\{way === "ssh" && canBots && !target && !then && \(/);
+  assert.match(dlg, /useState<ComputerFor>\(asked \?\? \(bots \? "bots" : "both"\)\)/, "one computer for both, for someone with bots");
+  assert.match(dlg, /onReady=\{canBots && use === "both" && !target \? setThen : undefined\}/, "with no bots it is for sessions, and says no more");
+  // Import bots › Another computer of yours opens it for the computer your bots are on: that press asked for bots. Settings and Home don't.
+  assert.doesNotMatch(page, /<AddEnvironment[^>]* bots/);
+  assert.match(ui("bots/ImportComputer.tsx"), /<AddEnvironment bots /);
+});
+
+test("A computer your sessions run on and a server your bots live on are one row when ssh reaches both the same way.", () => {
+  const c = (id: string, target?: string) => ({ id, ...(target ? { ssh: { target } } : {}) });
+  const s = (id: string, target: string) => ({ id, target });
+  assert.deepEqual(oneEach([c("a", "harbor"), c("b"), c("d", "dock")], [s("1", "lab"), s("2", "Harbor")]).map((r) => [r.computer?.id, r.server?.id]), [["a", "2"], ["b", undefined], ["d", undefined], [undefined, "1"]]);
+  assert.deepEqual(oneEach([c("a", "harbor"), c("b", "harbor")], [s("1", "harbor")]).map((r) => [r.computer?.id, r.server?.id]), [["a", "1"], ["b", undefined]], "a server is on one row, never two");
+});
+
+test("A server's bots are handled in Where bots live, which its page opens, so nothing about them is set in two places.", () => {
+  assert.match(page, /<OpenRow title="Where bots live"[^\n]*onOpen=\{\(\) => openBotPlaces\(\)\} \/>/);
+  assert.doesNotMatch(page, /servers\.(forget|update)/);
 });

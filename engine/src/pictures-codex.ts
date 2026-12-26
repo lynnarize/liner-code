@@ -18,7 +18,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { closesOnExit, jsonLines, killTree, outside, spawn, which, withCodexPath } from "./exec.ts";
 import { keyPlaces, keepsKeys } from "./providers/codex-keys.ts";
-import { isLimit } from "./providers/codex-server.ts";
+import { isLimit, standardSpeed } from "./providers/codex-server.ts";
 import { crc32 } from "node:zlib";
 import { scrub } from "./providers/types.ts";
 
@@ -84,7 +84,7 @@ const tomlQuoted = (v: unknown): string => (v && typeof v === "object" && !Array
   sandbox can close places to reading (codex-keys.ts keepsKeys), its commands go under codexPictureProfile instead of the
   workspace-write sandbox, which reads the whole disk.
 */
-export function codexPictureArgs(o: { dir: string; attach?: string; profile?: Record<string, string> }): string[] {
+export function codexPictureArgs(o: { dir: string; attach?: string; profile?: Record<string, string>; env?: NodeJS.ProcessEnv }): string[] {
   const sandbox = o.profile
     ? ["-c", `permissions.${CODEX_PICTURES_PROFILE}=${tomlQuoted({ filesystem: o.profile })}`, "-c", `default_permissions="${CODEX_PICTURES_PROFILE}"`]
     : ["-c", `sandbox_mode="workspace-write"`, "-c", "sandbox_workspace_write.exclude_tmpdir_env_var=true", "-c", "sandbox_workspace_write.exclude_slash_tmp=true"];
@@ -126,6 +126,8 @@ export function codexPictureArgs(o: { dir: string; attach?: string; profile?: Re
     "features.image_generation=true",
     "-c",
     `model_reasoning_effort="low"`,
+    // Never at a faster tier config.toml sets: no switch of Liner's turned it on for a picture.
+    ...(o.env ? standardSpeed(o.env) : []),
     "-",
   ];
 }
@@ -316,7 +318,7 @@ export async function codexPictures(o: { bin: string; env: NodeJS.ProcessEnv; pr
       writeFileSync(join(dir, attach), o.attach.bytes, { flag: "wx" });
     }
     const profiled = o.profile ?? keepsKeys();
-    const args = codexPictureArgs({ dir, ...(attach ? { attach: join(dir, attach) } : {}), ...(profiled ? { profile: codexPictureProfile({ dir, env: o.env, bin: o.bin }) } : {}) });
+    const args = codexPictureArgs({ dir, env: o.env, ...(attach ? { attach: join(dir, attach) } : {}), ...(profiled ? { profile: codexPictureProfile({ dir, env: o.env, bin: o.bin }) } : {}) });
     const text = codexPicturePrompt({ prompt: o.prompt, n: o.n, size: o.size, ...(attach ? { attach } : {}) });
     const reported = new Set<string>();
 

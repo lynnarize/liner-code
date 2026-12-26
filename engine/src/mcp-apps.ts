@@ -387,7 +387,7 @@ export class McpGate {
     const level = this.levelOf(live);
     if (!mcpLevelAtLeast(level, def.level)) {
       this.log(live, tool, "refused: level");
-      return fail(`${live.name} may only read (${MCP_LEVEL_NAMES[level]}). The person can let it do more in Liner Code › Settings › Liner MCP.`);
+      return fail(`${live.name} may only read (${MCP_LEVEL_NAMES[level]}). The person can let it do more in Liner Code › Settings › MCP and add-ons.`);
     }
     this.o.apps.touch(live.id, tool);
     const startedBy = { appId: live.id, name: live.name, kind: live.kind };

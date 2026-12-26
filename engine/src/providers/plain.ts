@@ -10,6 +10,7 @@
   status alone: the service's own words may echo part of the key.
 */
 import type { Endpoint } from "../../../contracts/src/index.ts";
+import { goSession } from "./opencode-go.ts";
 
 /** What a model is told before an app's own instructions, whichever way it's asked. */
 export const PLAIN_SOUL =
@@ -19,6 +20,16 @@ export const PLAIN_SOUL =
 const MAX_OUT = 8192;
 
 export type PlainAnswer = { text: string; inputTokens: number; outputTokens: number };
+/** A service's refusal, with the status it answered. `wait`: how long it asked for, in ms, if it said. */
+export class PlainRefused extends Error {
+  readonly status: number;
+  readonly wait: number | undefined;
+  constructor(message: string, status: number, wait?: number) {
+    super(message);
+    this.status = status;
+    this.wait = wait;
+  }
+}
 
 /** Asks an endpoint's model once, the answer's pieces to `onText` as they come. */
 export async function askEndpoint(e: Endpoint, key: string | undefined, model: string, o: { system: string; prompt: string; signal: AbortSignal; onText?: (t: string) => void }): Promise<PlainAnswer> {
@@ -35,7 +46,7 @@ export async function askEndpoint(e: Endpoint, key: string | undefined, model: s
         : [`${base}/chat/completions`, { model, messages: [{ role: "system", content: o.system }, { role: "user", content: o.prompt }], max_tokens: MAX_OUT, stream: true, stream_options: { include_usage: true } }];
   let r: Response;
   try {
-    r = await fetch(at, { method: "POST", headers: { "content-type": "application/json", accept: "text/event-stream", ...(e.protocol === "anthropic" ? { "anthropic-version": "2023-06-01" } : {}), ...auth }, body: JSON.stringify(body), signal: o.signal, redirect: "error" });
+    r = await fetch(at, { method: "POST", headers: { "content-type": "application/json", accept: "text/event-stream", ...(e.protocol === "anthropic" ? { "anthropic-version": "2023-06-01" } : {}), ...goSession(base, undefined), ...auth }, body: JSON.stringify(body), signal: o.signal, redirect: "error" });
   } catch (err) {
     if (o.signal.aborted) throw new Error("Stopped.");
     throw new Error(`${host} didn't answer${why(err)}`);
@@ -50,8 +61,9 @@ export async function askEndpoint(e: Endpoint, key: string | undefined, model: s
         return said.slice(0, 200);
       }
     })();
-    if (r.status === 401 || r.status === 403) throw new Error(`${host} answered ${r.status}: check its key in Settings.`);
-    throw new Error(`${host} answered ${r.status}${msg ? `: ${clean(msg).slice(0, 200)}` : "."}`);
+    if (r.status === 401 || r.status === 403) throw new PlainRefused(`${host} answered ${r.status}: check its key in Settings.`, r.status);
+    const wait = Number(r.headers.get("retry-after"));
+    throw new PlainRefused(`${host} answered ${r.status}${msg ? `: ${clean(msg).slice(0, 200)}` : "."}`, r.status, wait > 0 ? wait * 1000 : undefined);
   }
   const out: PlainAnswer = { text: "", inputTokens: 0, outputTokens: 0 };
   const put = (t: unknown) => {

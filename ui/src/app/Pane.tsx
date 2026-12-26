@@ -25,11 +25,14 @@
   PaneHead is then the 44px head it always was, with no Full canvas and no Close unless it is handed
   `onClose`, so the same surface can be drawn in the panel, the full canvas and a popup.
 */
-import { createContext, forwardRef, useContext, useEffect, useLayoutEffect, useState, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode, type Ref } from "react";
+import { createContext, forwardRef, useContext, useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode, type Ref, type RefObject } from "react";
 import { cx } from "@liner/lib/hooks";
+import { prefersReducedMotion } from "@liner/lib/spring";
+import { partingOf } from "./glide";
 import { I } from "./icons";
 import { wordRead, wordWrite } from "./kept.ts";
-import { Lines } from "./ui";
+import { EASE_IN, MOTION, SETTLE } from "./motion.ts";
+import { Held, Lines, usePresence } from "./ui";
 import "./pane.css";
 
 /** What the panel tells a surface's head: its name, whether it fills the paper, and the panel's Full canvas and Close. */
@@ -268,11 +271,118 @@ export function PaneFile({ path, status, lines, fold, onOpen, children, classNam
   );
 }
 
+/** Asked for again while it closes, a part is the same one still: its field (or its heading, `data-back`), which lost the focus as it began to go, has it back. */
+function useFieldBack(me: RefObject<HTMLElement | null>, open: boolean, closing: boolean) {
+  const left = useRef(false);
+  useLayoutEffect(() => {
+    if (open && left.current) me.current?.querySelector<HTMLElement>("[data-back], input, textarea")?.focus({ preventScroll: true });
+    left.current = closing;
+  }, [open]);
+}
+
+/**
+  Something of a surface's own that lies over it and is no menu (an ask card on a page, a hint, a bar on the canvas): it comes
+  and goes as the app's menus do (pane.css .lc-over), and closing it shows what it last held, where it stood, and takes no
+  press. `plain`: a fade alone, for what fills its place (a scrim, a whole page) or stands centred on it. Its own class gives
+  its place and look. `boxRef` is the box itself, for one that is measured.
+*/
+export function Over({ open, plain, boxRef, className, style, children, ...rest }: { open: boolean; plain?: boolean; boxRef?: RefObject<HTMLDivElement | null>; children?: ReactNode } & Omit<HTMLAttributes<HTMLDivElement>, "children">) {
+  const life = usePresence(open, MOTION.menuOut);
+  const own = useRef<HTMLDivElement>(null);
+  const me = boxRef ?? own;
+  useFieldBack(me, open, life.closing);
+  const at = useRef(style);
+  if (open) at.current = style;
+  if (!life.mounted) return null;
+  return (
+    <div {...rest} ref={me} className={cx("lc-over", className)} style={at.current} data-plain={plain || undefined} data-closing={life.closing || undefined} inert={life.closing || rest.inert || undefined} aria-hidden={life.closing || undefined} onTransitionEnd={life.onEnd}>
+      <Held hold={life.closing}>{life.closing ? null : children}</Held>
+    </div>
+  );
+}
+
+/** ui.tsx's Parting for a part that fills its place, or stands centred on it: taken away by its owner while it shows, a picture of it fades there and nothing shrinks. Drawn inside it. */
+export function Fades({ of, ms = MOTION.menuOut }: { of: RefObject<HTMLElement | null>; ms?: number }) {
+  const el = useRef<HTMLElement | null>(null);
+  useEffect(() => void (el.current = of.current), []);
+  useLayoutEffect(
+    () => () => {
+      const into = el.current?.parentElement;
+      if (el.current && into) partingOf(el.current, ms, { into, put: (picture) => picture });
+    },
+    [],
+  );
+  return null;
+}
+
+/**
+  What opens over a surface's foot (the Browser's console, the Device's log). It slides up from behind the foot over what is
+  above, and only once it stands does it take its room from it, under itself, so nothing is seen to jump; shut, the room goes
+  back first and it slides away. A page above it is laid out once each way, not on every frame of the move.
+*/
+export function PaneDrawer({ open, children }: { open: boolean; children: ReactNode }) {
+  const life = usePresence(open, MOTION.fold);
+  const me = useRef<HTMLDivElement>(null);
+  // There as the surface opens, it is simply there; and under Reduce motion nothing slides.
+  const [moving, setMoving] = useState(false);
+  const [was, setWas] = useState(open);
+  if (was !== open) {
+    setWas(open);
+    setMoving(!prefersReducedMotion());
+  }
+  const run = useRef<Animation | null>(null);
+  useLayoutEffect(() => {
+    const el = me.current;
+    if (!moving || !el) return;
+    // Turned round halfway, it goes on from where it is.
+    const now = run.current?.playState === "running" ? getComputedStyle(el).translate : open ? "0 100%" : "0 0";
+    run.current?.cancel();
+    const a = el.animate([{ translate: now }, { translate: open ? "0 0" : "0 100%" }], { duration: open ? MOTION.fold : MOTION.sheetOut, easing: open ? SETTLE : EASE_IN, fill: "forwards" });
+    run.current = a;
+    a.onfinish = () => {
+      setMoving(false);
+      if (open) a.cancel();
+      else life.onEnd({ target: el, currentTarget: el });
+    };
+  }, [open, moving]);
+  if (!life.mounted || (life.closing && !moving)) return null;
+  return (
+    <div className="lc-drawer" data-moving={moving || undefined} inert={life.closing || undefined} aria-hidden={life.closing || undefined}>
+      <div ref={me}>
+        <Held hold={life.closing}>{life.closing ? null : children}</Held>
+      </div>
+    </div>
+  );
+}
+
+/**
+  Something that opens under what was pressed in a list (a comment box on a line, a question just asked): it unrolls as it is
+  put there and folds away before it goes, on the app's fold (app.css .lc-unfold). `still`: it was there already, so it is
+  simply open. ui.tsx's Unfold is for a part whose place is always there; this one's place comes and goes with it.
+*/
+export function PaneFold({ open, still = false, children }: { open: boolean; still?: boolean; children: ReactNode }) {
+  const life = usePresence(open, MOTION.fold);
+  const there = useRef(still);
+  if (!open) there.current = false;
+  const me = useRef<HTMLDivElement>(null);
+  useFieldBack(me, open, life.closing);
+  if (!life.mounted) return null;
+  return (
+    <div ref={me} className="lc-unfold" data-open={open || undefined} data-still={there.current || undefined}>
+      <div className="lc-fold">
+        <div inert={life.closing || undefined} aria-hidden={life.closing || undefined}>
+          <Held hold={life.closing}>{life.closing ? null : children}</Held>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** A bare tick box (Changes' Viewed): its name only in its tooltip and for a screen reader. */
 export function PaneCheck({ checked, label, onChange }: { checked: boolean; label: string; onChange: (checked: boolean) => void }) {
   return (
     <button type="button" role="checkbox" className="lc-pane-check l-focus" aria-checked={checked} aria-label={label} title={label} onClick={() => onChange(!checked)}>
-      {checked && <I.check size={12} />}
+      <I.check size={12} />
     </button>
   );
 }

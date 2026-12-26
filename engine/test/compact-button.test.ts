@@ -50,7 +50,11 @@ test("The message box presses Compact through the details card's guarded press, 
   // Since 2026-12-06 the line under the box has no Compact of its own: the nearly-full context's pop-up holds the card's Context, Compact and all.
   const under = box.slice(box.indexOf("const under = "), box.indexOf("const ready = Boolean(text"));
   assert.doesNotMatch(under, /compactNow|compactBtn/, "the line under the box still has a Compact of its own");
-  assert.match(under, /\{\(\) => <ContextPop thread=\{thread\} \/>\}/, "the context's pop-up isn't the way to Compact");
-  assert.match(box.slice(box.indexOf("function ContextPop(")), /<CardContext thread=\{thread\} info=\{info\} \/>/);
+  // The redesign (2026-12-22) gives the context a pill and a pop-up of its own (ContextPop.tsx), pressed through the same guard.
+  assert.match(under, /<ContextPill thread=\{thread\} model=\{modelNow\} still=\{mirrored\} \/>/, "the context's pop-up isn't the way to Compact");
+  const pop = source("ContextPop.tsx");
+  assert.match(pop, /const \{ compacting, compactNow \} = useCompact\(thread\);/, "the pop-up sends /compact without the guard");
+  assert.match(pop, /disabled=\{running \|\| compacting \|\| !info \|\| use\.used <= 0\}/, "Compact now can be pressed in a turn, or twice, or with nothing to sum up");
+  assert.match(pop, /compactsOn\(info\.provider\)/, "Compact now shows on a tool that can't");
   assert.match(source("DetailsParts.tsx"), /export function useCompact\(thread: Thread \| undefined\)/);
 });

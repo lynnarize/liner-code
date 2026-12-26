@@ -25,6 +25,8 @@ const probe = (navigationApi = true) => {
     document: { title: "A" },
     history: { pushState() {}, replaceState() {}, back() {}, forward() {} },
     fetch() {},
+    Response: { prototype: {} },
+    Element: { prototype: {} },
     XMLHttpRequest: Object.assign(function () {}, { prototype: { send() {} } }),
     addEventListener: (k: string, f: (e: unknown) => void) => void (on[k] ??= []).push(f),
     removeEventListener() {},

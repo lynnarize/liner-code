@@ -4,7 +4,7 @@
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { claude, waits } from "../src/providers/claude.ts";
+import { claude, sdk, waits } from "../src/providers/claude.ts";
 import { opts, recorder, result, standIn, tick, until } from "./claude-sdk-stand-in.ts";
 
 const bash = (id: string, input: Record<string, unknown> = { command: "npm test" }) => ({ type: "assistant", parent_tool_use_id: null, uuid: `a-${id}`, session_id: "s", message: { id: `m-${id}`, model: "claude-opus-5-5", content: [{ type: "tool_use", id, name: "Bash", input }] } });
@@ -146,6 +146,124 @@ test("Stop after a steer stops the command and never moves it to the background"
       restore();
     }
   }));
+
+test("A steer still waiting for a subagent to move isn't sent once Stop is pressed", () =>
+  quick(async () => {
+    let moved!: (ok: boolean) => void;
+    const { made, restore } = standIn(() => new Promise<boolean>((r) => (moved = r)));
+    try {
+      const s = claude.open(opts());
+      const { sink } = recorder();
+      const stop = new AbortController();
+      const turn = s.turn("delete the old files", sink, stop.signal);
+      await until(() => made[0]?.sent.length === 1, "your message went");
+      const q = made[0];
+      const call = (id: string, name: string, input: Record<string, unknown>) => ({ type: "assistant", parent_tool_use_id: null, uuid: `a-${id}`, session_id: "s", message: { id: `m-${id}`, model: "claude-opus-5-5", content: [{ type: "tool_use", id, name, input }] } });
+      // A subagent beside a call that can't be moved, so the steer waits for the subagent.
+      q.emit(call("agent", "Agent", { description: "Look round", prompt: "Look round", subagent_type: "general-purpose" }));
+      q.emit(call("page", "WebFetch", { url: "https://example.com", prompt: "read it" }));
+      q.emit({ type: "system", subtype: "task_started", task_id: "k1", tool_use_id: "agent", description: "Look round", task_type: "local_agent", uuid: "t1", session_id: "s" });
+      await tick(5);
+      const steered = Promise.resolve(s.steer!("and the backups"));
+      await until(() => q.moves.length === 1, "the subagent is asked to move");
+      stop.abort();
+      await tick(5);
+      moved(true);
+      assert.equal(await steered, false, "the message stays with you");
+      assert.equal(q.sent.length, 1, "and Claude Code never hears it");
+      q.emit(result({ user_message_uuids: [q.sent[0].uuid], terminal_reason: "aborted_tools" }));
+      await turn;
+      s.close();
+    } finally {
+      restore();
+    }
+  }));
+
+/** The stand-in with some of a Claude Code's own answers in place of its. */
+function standInWith(answers: Record<string, unknown>) {
+  const stand = standIn();
+  const query = sdk.query;
+  sdk.query = ((x: Parameters<typeof query>[0]) => Object.assign(query(x), answers)) as typeof sdk.query;
+  return stand;
+}
+const words = (m: { message: { content: unknown } }) => (typeof m.message.content === "string" ? m.message.content : (m.message.content as { text?: string }[]).map((c) => c.text ?? "").join("\n"));
+
+test("A steer Claude Code hasn't read as you press Stop is taken back, so it starts nothing by itself, and goes in front of your next message, once", () =>
+  quick(async () => {
+    const asked: unknown[] = [];
+    // As 2.1.357 answers: what it took back, by id.
+    const { made, restore } = standInWith({ interrupt: async (o?: { cancelQueued?: boolean }) => (asked.push(o), { still_queued: [], ...(o?.cancelQueued ? { cancelled: made[0].sent.slice(2).map((m) => m.uuid) } : {}) }) });
+    try {
+      const s = claude.open(opts());
+      const { sink } = recorder();
+      const stop = new AbortController();
+      const turn = s.turn("run the tests", sink, stop.signal, [], { own: "run the tests" });
+      await until(() => made[0]?.sent.length === 1, "your message went");
+      const q = made[0];
+      q.emit({ type: "system", subtype: "init", session_id: "s", uuid: "i" });
+      q.emit(bash("tests"));
+      await tick(5);
+      // The first is read before Stop, the second isn't.
+      assert.equal(s.steer!("in the api folder"), true);
+      assert.equal(s.steer!("and then lint"), true);
+      await until(() => q.sent.length === 3, "the steers went");
+      stop.abort();
+      await until(() => asked.length === 1, "Stop asks");
+      q.emit(result({ user_message_uuids: [q.sent[0].uuid, q.sent[1].uuid], terminal_reason: "aborted_tools" }));
+      await turn;
+      assert.deepEqual(asked, [{ cancelQueued: true }]);
+      assert.equal(await s.settled!(), false, "closed for idleness now, it would forget them");
+      const say = async (text: string) => {
+        const n = q.sent.length;
+        const going = s.turn(text, sink, new AbortController().signal, [], { own: text });
+        await until(() => q.sent.length === n + 1, `${text} went`);
+        q.emit(result({ user_message_uuids: [q.sent[n].uuid] }));
+        await going;
+        return words(q.sent[n]);
+      };
+      assert.equal(await say("/context"), "/context", "nothing goes in front of a command");
+      assert.match(await say("only the unit tests"), /<earlier>\nand then lint\n<\/earlier>\n\nonly the unit tests$/);
+      assert.equal(await say("thanks"), "thanks");
+      assert.equal(await s.settled!(), true);
+      // A Stop with no steer waiting asks for nothing more than before.
+      const again = new AbortController();
+      const last = s.turn("one more", sink, again.signal, [], { own: "one more" });
+      await until(() => q.sent.length === 7, "it went");
+      again.abort();
+      q.emit(result({ user_message_uuids: [q.sent[6].uuid], terminal_reason: "aborted_streaming" }));
+      await last;
+      assert.deepEqual(asked, [{ cancelQueued: true }, undefined]);
+      s.close();
+    } finally {
+      restore();
+    }
+  }));
+
+test("A message stopped while Claude Code was still starting goes in front of your next one, once", async () => {
+  let up!: () => void;
+  const started = new Promise<object>((r) => (up = () => r({})));
+  const { made, restore } = standInWith({ initializationResult: () => started });
+  try {
+    const s = claude.open(opts({ resume: "s-1" }));
+    const { sink } = recorder();
+    const stop = new AbortController();
+    const first = s.turn("Rename the module", sink, stop.signal, [], { own: "Rename the module" });
+    await until(() => made.length === 1, "it starts");
+    stop.abort();
+    await first;
+    assert.equal(made[0].sent.length, 0, "it was given nothing");
+    up();
+    const second = s.turn("and its tests", sink, new AbortController().signal, [], { own: "and its tests" });
+    await until(() => made.at(-1)!.sent.length === 1, "your message went");
+    const q = made.at(-1)!;
+    assert.match(words(q.sent[0]), /<earlier>\nRename the module\n<\/earlier>\n\nand its tests$/);
+    q.emit(result({ user_message_uuids: [q.sent[0].uuid] }));
+    await second;
+    s.close();
+  } finally {
+    restore();
+  }
+});
 
 test("A command already running in the background is never moved for a steer", () =>
   quick(async () => {

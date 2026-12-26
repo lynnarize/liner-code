@@ -21,13 +21,18 @@ import { bridge, isNative } from "../bridge";
 import { rpc, useEngine } from "../engine";
 import { I, ModelMark } from "../icons";
 import { EffortPick, ModelPicker, ModelPop } from "../Models";
-import { PICKER, pickCloses, pickerOut, pickSends } from "../picker";
+import { pickCloses, pickSends } from "../picker";
 import { agentOf, effortIn, effortsFor, levelName, markOf, modelLabel, plural, toolMarkOf } from "../model";
 import { PaneNote } from "../Pane";
-import { LookAgain, Pop, Row, Sep } from "../ui";
+import { useGlide, type GlideOptions } from "../glide";
+import { LookAgain, Pop, Row, Sep, Unfold } from "../ui";
+import { sharedNames } from "../path-hint";
+import { ProjectRowMark } from "../ProjectMark";
 import { OnOff, PageTop, toolName } from "./parts";
 import { mockChoices, mockMode } from "./scan-mock";
 import { addSecurityFolder, goSecurity, getSecurityScope, useSecurity, useSecurityProjects } from "./store";
+import { locale, tr } from "../lang.ts";
+import { andList } from "../list-words";
 import "./scan.css";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
@@ -36,7 +41,7 @@ const STOPS = [5, 10, 15, 30, 60];
 /** Effort levels a scan can't run: Ultracode brings workflows, which a scan denies (claude.ts SCAN_DENIED). */
 const SCAN_LEAVES = ["ultracode"];
 /** "12 Nov". */
-const dayOf = (at: number) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+const dayOf = (at: number) => new Date(at).toLocaleDateString(locale("en-GB"), { day: "numeric", month: "short" });
 /** The boxes in the board's order: the everyday one first, the free one last. */
 const ORDER: ScanDepth[] = ["branch", "project", "checks"];
 
@@ -69,6 +74,12 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
   const choices = asked.data && project && asked.data.projectId === project.id ? (import.meta.env.DEV && (mock === "c" || mock === "c2") ? mockChoices(asked.data, mock) : asked.data) : null;
 
   const [depth, setDepth] = useState<ScanDepth>("branch");
+  // Quick checks need no reader, so Who scans it and More options leave the page: the button under them glides up into their place, or down for them.
+  const col = useRef<HTMLDivElement>(null);
+  const parts = (still = false): GlideOptions => ({ pick: ":scope > *", key: (el) => el.getAttribute("aria-labelledby") ?? (el.className || (el.previousElementSibling ? "go" : "head")), scroller: col.current?.parentElement, still, came: { wait: 120 } });
+  const glide = useGlide(() => col.current, () => parts(), [depth === "checks"]);
+  /** Read afresh first: More options may have opened, or the window changed, since. */
+  const pickDepth = (d: ScanDepth) => (glide.pass(col.current, parts(true)), setDepth(d));
   const [who, setWho] = useState<"own" | "specialist">("own");
   const [agent, setAgent] = useState<string>("");
   const [source, setSource] = useState<string | undefined>();
@@ -318,11 +329,11 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
   // More options, folded: what they are set to, in one grey line.
   const moreSays = [checking ? `Double-check with ${lookName}` : "No double-check", stops ? `stops after ${stops} min` : "no time limit", levelRow && `effort ${levelName(levelRow.label)}`].filter(Boolean).join(" · ");
 
+  const shared = sharedNames(projects);
   const projectMenu = (
     <Pop
       label={`Scan ${project.name}: the project to scan. Change it`}
       menu
-      width={280}
       triggerClass="lsc-h1 l-focus"
       trigger={
         <>
@@ -331,14 +342,12 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
         </>
       }
     >
-      {(close) => projects.map((p) => <Row key={p.id} title={p.name} which={p.path} whichPath on={p.id === project.id} onPick={() => (close(), setPicked(p.id))} />)}
+      {(close) => projects.map((p) => <Row key={p.id} title={p.name} which={shared.has(p.id) ? p.path : undefined} whichPath note={p.path} icon={<ProjectRowMark id={p.id} name={p.name} />} on={p.id === project.id} onPick={() => (close(), setPicked(p.id))} />)}
     </Pop>
   );
   const ownPick = (
     <Pop
       label={`Who scans it: ${ownName}. Change it`}
-      width={PICKER.width}
-      out={pickerOut("start")}
       bare
       triggerClass="lsc-change l-focus"
       trigger={
@@ -356,7 +365,7 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
     <div className="ls-page">
       <PageTop title="Start a scan" sidebar={sidebar} onSidebar={onSidebar} />
       <div className="ls-scroll">
-        <div className="lsc-start">
+        <div ref={col} className="lsc-start">
           <div>
             <h1 className="lsc-h1-wrap">{projectMenu}</h1>
             <p className="lsc-sub">A scan only reads your code. It never changes a file; fixing is a separate step, one problem at a time.</p>
@@ -371,7 +380,7 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
                 ORDER.map((d) => {
                   const b = boxes[d];
                   if (!b) return null;
-                  return <Option key={d} on={depth === d} off={b.off} onPick={() => setDepth(d)} title={b.title} note={b.note} foot={b.foot} />;
+                  return <Option key={d} on={depth === d} off={b.off} onPick={() => pickDepth(d)} title={b.title} note={b.note} foot={b.foot} />;
                 })
               ) : (
                 <div className="lsc-wait">{asked.error ?? <span className="l-shimmer">Reading the project</span>}</div>
@@ -403,14 +412,14 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
                     mark={<ModelMark kind={markOf(src.ref)} size={14} />}
                     name={src.label}
                     tag="Specialist scan"
-                    note={`${src.via.replace(/\s+CLI\b/g, "")}, ${srcPlan.words}. Runs alone, read only`}
+                    note={`${tr(src.via, "SpecialistSource.via").replace(/\s+CLI\b/g, "")}, ${srcPlan.words}. Runs alone, read only`}
                     end={
                       // One panel of rows, as every model is picked, however many security models your tools list.
-                      <Pop label={`The security model: ${src.label}. Change it`} menu align="end" width={340} triggerClass="lsc-change l-focus" trigger={<>Change<I.chevD size={12} /></>}>
+                      <Pop label={`The security model: ${src.label}. Change it`} menu align="end" triggerClass="lsc-change l-focus" trigger={<>Change<I.chevD size={12} /></>}>
                         {(close) => (
                           <>
                             {specialist.map((s) => (
-                              <Row key={s.id} title={s.label} icon={<ModelMark kind={markOf(s.ref)} size={14} />} which={s.via.replace(/\s+CLI\b/g, "")} on={special && src.id === s.id} onPick={() => (use(s), close())} />
+                              <Row key={s.id} title={s.label} icon={<ModelMark kind={markOf(s.ref)} size={14} />} which={tr(s.via, "SpecialistSource.via").replace(/\s+CLI\b/g, "")} on={special && src.id === s.id} onPick={() => (use(s), close())} />
                             ))}
                             <Sep />
                             <Row title="Add an API endpoint" note="Settings › Agent tools: add an endpoint, then mark it as a security model" icon={<I.plus size={14} />} onPick={() => (close(), addEndpoint())} />
@@ -424,7 +433,7 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
               {choices && !specialist.length && (
                 <p className="lsc-quiet-line">
                   <I.shield size={14} />
-                  <span>{signedOut.length ? `Specialist scan: ${signedOut.map(toolName).join(" and ")} ${signedOut.length === 1 ? "lists" : "list"} a security model only once you sign in.` : "Specialist scan: none of your tools lists a security model yet."}</span>
+                  <span>{signedOut.length ? `Specialist scan: ${andList(signedOut.map(toolName))} ${signedOut.length === 1 ? "lists" : "list"} a security model only once you sign in.` : "Specialist scan: none of your tools lists a security model yet."}</span>
                   {signingIn && <span>Finish in Terminal; it looks again when you're back.</span>}
                   {!signingIn && lookedAt && !looking && <span>Looked just now.</span>}
                   {/* The app's own small buttons: its one Look again (ui.tsx), and Sign in and Add as its ghost buttons. */}
@@ -452,7 +461,7 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
                 <span className="lc-grow" />
                 <I.chevD size={14} className="lsc-more-cv" />
               </button>
-              {more && (
+              <Unfold open={more}>
                 <div className="lsc-more-b">
                   <div className="lsc-kvr">
                     <span className="lsc-k">Double-check</span>
@@ -466,7 +475,6 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
                     <Pop
                       label={stops ? `Stop after ${stops} minutes. Change it` : "No time limit. Change it"}
                       menu
-                      width={180}
                       triggerClass="lsc-cb l-focus"
                       trigger={
                         <>
@@ -511,7 +519,7 @@ export function StartScan({ sidebar, onSidebar, projectId }: { sidebar: boolean;
                     )}
                   </div>
                 </div>
-              )}
+              </Unfold>
             </section>
           )}
 

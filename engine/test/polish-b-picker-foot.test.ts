@@ -10,12 +10,9 @@ import { test } from "node:test";
 const css = readFileSync(new URL("../../ui/src/app/models.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 const rule = (selector: string) => css.match(new RegExp(`(?:^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
 
-test("Short of room, the model list gives way before the picked model's foot, so a long list never cuts the Effort line", () => {
-  const flex = rule(".lc-pk-scroll").match(/flex:\s*([^;]+);/)?.[1].trim().split(/\s+/) ?? [];
-  const listShrink = Number(flex[1]);
-  const footFlex = rule(".lc-pk-mid > .lc-pk-det").match(/flex:\s*([^;]+);/)?.[1].trim().split(/\s+/) ?? [];
-  const footShrink = Number(footFlex[1]);
-  // Shrink is shared by flex-shrink × size: a list ten times the foot's height must still take nearly all of it.
-  assert.ok(listShrink >= 100 * footShrink, `the list shrinks at ${listShrink} beside the foot's ${footShrink}, so the foot loses height while the list is still long`);
-  assert.match(rule(".lc-pk-scroll"), /min-height:\s*92px;/, "the list no longer keeps its three rows when the foot needs the room");
+test("The model list gives way before what goes with the picked model, so a long list never cuts its Effort", () => {
+  // The list takes what the rest leaves (a basis of 0) and gives way first; what goes with the pick keeps its height, and scrolls only once the list is down to two rows and a half.
+  assert.match(rule(".lc-pk-scroll"), /flex:\s*1 100000 0;/);
+  assert.match(rule(".lc-pk-mid > .lc-pk-det"), /flex:\s*0 1 auto;/);
+  assert.match(rule(".lc-pk-scroll"), /min-height:\s*80px;/, "the list can be pushed to nothing");
 });

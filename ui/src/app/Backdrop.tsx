@@ -11,6 +11,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { rpc, useEngine } from "./engine";
 import { onDesktop, readLook, type Look } from "./look";
+import { samePicture } from "./motion.ts";
 
 const urls = new Map<string, Promise<string | null>>();
 let ownVersion = 0;
@@ -86,10 +87,17 @@ export function Scene() {
   return null;
 }
 
+/** The picture shown last, by its URL. The page is drawn anew between Home, a session and the rest, and its backdrop with it. */
+let drawn: string | null = null;
+
 /** Behind the session: the picture, blurred, under a wash of the ground. */
 export function Backdrop() {
   const look = useLook();
   const url = useBackgroundUrl(look.background);
+  const [last] = useState(() => drawn);
+  useEffect(() => {
+    if (url) drawn = url;
+  }, [url]);
   if (!url) return null;
-  return <div className="lc-bg" aria-hidden style={{ "--lc-bg": `url("${url}")`, "--lc-bg-blur": `${look.bgBlur ?? 28}px`, "--lc-bg-show": String(look.bgShow ?? 0.45) } as CSSProperties} />;
+  return <div className="lc-bg" data-still={samePicture(last, url) || undefined} aria-hidden style={{ "--lc-bg": `url("${url}")`, "--lc-bg-blur": `${look.bgBlur ?? 28}px`, "--lc-bg-show": String(look.bgShow ?? 0.45) } as CSSProperties} />;
 }

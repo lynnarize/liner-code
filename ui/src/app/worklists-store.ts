@@ -12,7 +12,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import type { IssueItem, PrItem, WorklistQuery, WorklistResult } from "@contracts";
 import { scmSettings } from "@contracts";
 import { rpc, useEngine } from "./engine";
-import { inboxDot } from "./worklists-logic";
+import { inboxDot, inboxIssue, inboxPr } from "./worklists-logic";
 
 let prs: PrItem[] | null = null;
 let issues: IssueItem[] | null = null;
@@ -41,6 +41,9 @@ export function keepIssues(items: IssueItem[], q: WorklistQuery) {
   issues = items;
   tell();
 }
+
+/** The open lists as last read, for Inbox to open on: the dot was worked out from them, so what lit it is there at once. `whole`: both were read in this window. */
+export const keptOpen = () => ({ pr: (prs ?? []).map(inboxPr), issue: (issues ?? []).map(inboxIssue), whole: prs !== null && issues !== null });
 
 /** Inbox was opened: from now on the sidebar may read the lists on its own. */
 export function markInboxSeen() {

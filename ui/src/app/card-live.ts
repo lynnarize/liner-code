@@ -1,6 +1,6 @@
 /*
-  What a live session's card in the sidebar reads from its timeline: the ask one press answers. The rules are the Wall's
-  (card-live-logic.ts, where plain Node tests them), so a card and a tile answer the same asks the same way. A card reads a
+  What a live session's card in the sidebar reads from its timeline: the ask one press answers. The rules are in
+  card-live-logic.ts, where plain Node tests them, so every card answers the same asks the same way. A card reads a
   timeline only while it waits on you (a waiting session streams nothing), so a sidebar of live sessions holds a handful of
   timelines, and lets each go (engine.ts holdItems) once its card is gone or has nothing more to ask. A working card's plan
   steps come on its thread (Thread.steps, counted by the engine), so a working session's streamed words never reach it.
@@ -27,7 +27,7 @@ function useLoaded(id: string | undefined) {
 }
 
 // The sidebar's cards' answers, by item (card-live-logic.ts answerLedger): a second press on any card for the same item, while
-// one is on its way or after the engine took it, sends nothing. The Wall's tiles send their own and are not counted here.
+// one is on its way or after the engine took it, sends nothing.
 const ledger = answerLedger();
 
 /** Whether a card's buttons for this item stay off: its answer is on its way, or taken and not yet off the stream. */
@@ -36,7 +36,7 @@ export const answerHeld = (itemId: string) => ledger.held(itemId);
 /** One press's call, sent as the chat sends it: a plan's through proposal.answer, as the plan docked on the box sends it (Ask.tsx). */
 const sendCall = (call: CardCall) => (call.method === "approval.answer" ? rpc("approval.answer", call.params) : call.method === "question.answer" ? rpc("question.answer", call.params) : rpc("proposal.answer", call.params));
 
-/** Sends one press's answer. A refusal is said as the Wall says it, in a toast, and never thrown into the card that pressed it. */
+/** Sends one press's answer. A refusal is said in a toast, and never thrown into the card that pressed it. */
 function answer(call: CardCall): Promise<void> {
   return ledger.send(call.params.itemId, () =>
     sendCall(call).then(
@@ -46,7 +46,7 @@ function answer(call: CardCall): Promise<void> {
   );
 }
 
-/** The ask a waiting session's card may answer in place, by the Wall's gate; null otherwise, and then its timeline isn't read. */
+/** The ask a waiting session's card may answer in place, by the cards' gate; null otherwise, and then its timeline isn't read. */
 export function useCardAsk(t: Thread, appAsk?: McpAsk): CardAsk {
   // An add-on's ask is answered on Liner MCP's card, so the session's own timeline has nothing for this card.
   const id = t.status === "waiting" && !appAsk ? t.id : undefined;

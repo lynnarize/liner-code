@@ -10,7 +10,7 @@ import { test } from "node:test";
 import type { Thread } from "../../contracts/src/index.ts";
 import { emptyUsage } from "../../contracts/src/index.ts";
 import { markStateOf } from "../../ui/src/app/session-state.ts";
-import { QUIET_MARKS, stopOf } from "../../ui/src/app/side-folders.ts";
+import { QUIET_MARKS } from "../../ui/src/app/side-folders.ts";
 import { CONFIRM_LAPSE, confirmPress } from "../../ui/src/app/confirm.ts";
 
 const src = (file: string) => readFileSync(new URL(`../../ui/src/${file}`, import.meta.url), "utf8");
@@ -24,21 +24,21 @@ const one = (css: string, selector: string, property: string) => {
 };
 const t = (more: Partial<Thread> = {}): Thread => ({ id: "t", projectId: "p", title: "Work", agent: "forge", status: "done", access: "edits", turns: 1, usage: emptyUsage(), createdAt: 1, updatedAt: 1, ...more });
 
-test("The corner tokens follow board 1 and One card: a box 20, a menu 16 with its rows at 12, a field 8 like the button beside it, a tag 6 and a tick 4", () => {
+test("The corner tokens follow board 1 and One card: a box 20, a menu 14 with its rows at 8, a field 8 like the button beside it, a tag 6 and a tick 4", () => {
   const css = sheet("app.css");
   const root = blocks(css, ":root").find((b) => value(b, "--lc-r-row")) ?? "";
-  // One card (2026-12-14): what is as wide as the message box is 20, a menu 16 with its rows 4 in at 12.
+  // One card (2026-12-14): what is as wide as the message box is 20. Every pop-up in one shape (2026-12-25): 14, its rows 5 in at 8.
   assert.equal(value(root, "--lc-r-box"), "20px");
-  assert.equal(value(root, "--lc-r-menu"), "16px");
-  assert.equal(value(root, "--lc-r-menu-row"), "12px");
+  assert.equal(value(root, "--lc-r-menu"), "14px");
+  assert.equal(value(root, "--lc-r-menu-row"), "8px");
   assert.equal(value(root, "--lc-r-row"), "8px");
   assert.equal(value(root, "--lc-r-field"), "8px");
   assert.equal(value(root, "--lc-r-card"), "12px");
   assert.equal(value(root, "--lc-r-sheet"), "16px");
   assert.equal(value(root, "--lc-r-tag"), "6px");
   assert.equal(value(root, "--lc-r-tick"), "4px");
-  // The lean menu keeps its 4px inset round its 28 rows at the row corner.
-  assert.ok(blocks(css, ".l-pop.lc-pop-panel").some((b) => value(b, "border-radius") === "var(--lc-r-menu)" && value(b, "padding") === "4px"));
+  // The menu keeps its 5px inset round its 32 rows at the row corner.
+  assert.ok(blocks(css, ".l-pop.lc-pop-panel").some((b) => value(b, "border-radius") === "var(--lc-r-menu)" && value(b, "padding") === "5px"));
 });
 
 test("A row or a tooltip never takes the menu's 16: ⌘K's rows and highlight sit at a menu row's 12, 4 in from its edge, and the start page's rows and both tooltips at the row corner", () => {
@@ -92,24 +92,23 @@ test("A stopped session wears its own Stopped mark, read or not, wherever its wo
   assert.equal(markStateOf(t({ stopped: true, status: "error" })), "problem");
   assert.equal(markStateOf(t({ unread: true })), "fresh");
   assert.equal(markStateOf(t()), "done");
-  // A quiet row shows it as its stop, so a stopped session never reads as Finished.
+  // A row's sign is its own for it (the rail, 2026-12-22), so a stopped session never reads as Finished.
   assert.ok(QUIET_MARKS.has("stopped"));
-  assert.equal(stopOf({ card: false, mark: "stopped", left: false }), "mark");
+  assert.match(src("app/SideList.tsx"), /stopped: I\.stopped,/);
   assert.match(src("app/icons.tsx"), /\n {2}stopped: "Stopped",\n/, "the mark has no words for a screen reader");
 });
 
-test("Each state is its own shape: needs you all nine in amber, working three going round in the live blue, failed an × in red, unread a cross in ink, stopped the middle row in grey", () => {
+test("Each state is its own shape: needs you all nine in amber, working all nine twinkling in the ink, failed an × in red, unread a cross in ink, stopped the middle row in grey", () => {
   const css = sheet("app.css");
   assert.match(css, /\.lc-mk:is\(\[data-s="needs"\], \[data-s="limit"\]\) > i,\s*\.lc-mk\[data-s="problem"\] > i:nth-child\(odd\),\s*\.lc-mk\[data-s="stopped"\] > i:is\(:nth-child\(4\), :nth-child\(5\), :nth-child\(6\)\),/, "the lit pixels are not one shape per state");
   assert.equal(one(css, '.lc-mk[data-s="problem"]', "color"), "var(--l-danger)");
-  assert.equal(one(css, '.lc-mk[data-s="working"]', "color"), "var(--lc-blue)", "working is not in the live blue");
-  assert.equal(one(css, '.lc-mk[data-s="held"]', "color"), "var(--lc-blue)", "working held is not in the live blue");
+  assert.equal(one(css, '.lc-mk[data-s="working"]', "color"), "var(--l-ink)", "working is not in the ink");
   assert.equal(one(css, '.lc-mk[data-s="fresh"]', "color"), "var(--l-ink-2)", "finished and unread is not in ink");
   assert.equal(one(css, '.lc-mk[data-s="stopped"]', "color"), "var(--l-ink-3)", "stopped is not grey");
   // The pixels a shape leaves out stay faint, so the box still reads as a box; failed no longer lights all nine.
   assert.match(css, /\.lc-mk\[data-s="problem"\] > i:nth-child\(even\),\s*\.lc-mk\[data-s="stopped"\] > i:is\(:nth-child\(1\), :nth-child\(2\), :nth-child\(3\), :nth-child\(7\), :nth-child\(8\), :nth-child\(9\)\),[^{]*\{\s*opacity: 0\.24;/);
   assert.doesNotMatch(css, /\[data-s="problem"\]\) > i/, "failed still lights all nine with needs you");
-  // The live blue is the board's, in both looks.
+  // A link's blue is the board's, in both looks.
   assert.ok(blocks(css, '[data-theme="dark"]').some((b) => value(b, "--lc-blue") === "oklch(0.77 0.11 264)"));
 });
 

@@ -4,7 +4,7 @@
   page's own text is never rewritten, and the current one scrolls into view. What isn't the page's text
   (a terminal's scrollback, drawn by xterm) hands in its own `search`: it counts the matches and shows one.
 */
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { prefersReducedMotion } from "@liner/lib/spring";
 import { I } from "./icons";
 import "./models.css";
@@ -44,7 +44,7 @@ function rangesIn(root: HTMLElement, query: string) {
 /** Matches that aren't the page's text: `count` finds them for a query, `show` brings the i-th into view. */
 export type FindSearch = { count: (query: string) => number; show: (i: number) => void };
 
-export function FindBar({ root, search, onClose, label = "Find in this session", onQuery, onMove, asked }: { root?: RefObject<HTMLElement | null>; /** Instead of `root`'s text. */ search?: FindSearch; onClose: () => void; label?: string; onQuery?: (q: string) => void; /** The current match is about to be scrolled to. */ onMove?: () => void; asked?: number }) {
+export function FindBar({ root, search, onClose, label = "Find in this session", onQuery, onMove, asked, closing }: { root?: RefObject<HTMLElement | null>; /** Instead of `root`'s text. */ search?: FindSearch; onClose: () => void; label?: string; onQuery?: (q: string) => void; /** The current match is about to be scrolled to. */ onMove?: () => void; asked?: number; /** Shut and fading out: its matches are off the page and the keyboard is back where it was already. */ closing?: boolean }) {
   const [query, setQuery] = useState("");
   const [at, setAt] = useState(0);
   const [count, setCount] = useState(0);
@@ -60,24 +60,33 @@ export function FindBar({ root, search, onClose, label = "Find in this session",
   // The element carrying MARK, to take it off again when Find closes.
   const marked = useRef<HTMLElement | null>(null);
   // Into the field when it opens, and again each time ⌘F asks while it's open (`asked` counts them).
-  useEffect(() => {
-    field.current?.focus();
-    field.current?.select();
-  }, [asked]);
-  // Closed, the keys go back where they were, unless you've gone somewhere else meanwhile.
+  // Where the keyboard was before that, kept again when Find is opened while it still fades.
   const before = useRef(document.activeElement);
+  const was = useRef(closing);
+  if (was.current && !closing) before.current = document.activeElement;
+  was.current = closing;
   useEffect(() => {
-    const was = before.current;
+    if (closing) return;
+    field.current?.focus({ preventScroll: true });
+    field.current?.select();
+  }, [asked, closing]);
+  // Closed, the matches go and the keys go back where they were at once, unless you've gone somewhere else meanwhile.
+  useLayoutEffect(() => {
+    if (closing) return;
+    // The bar's own field and buttons count as nowhere: it is on its way out.
+    const bar = field.current?.parentElement;
     return () => {
+      const was = before.current;
       paint()?.delete("lc-find");
       paint()?.delete("lc-find-on");
       marked.current?.removeAttribute(MARK);
       marked.current = null;
-      if (document.activeElement === document.body && was instanceof HTMLElement && was.isConnected) was.focus({ preventScroll: true });
+      if ((document.activeElement === document.body || bar?.contains(document.activeElement)) && was instanceof HTMLElement && was.isConnected) was.focus({ preventScroll: true });
     };
-  }, []);
+  }, [closing]);
   // Matches again as you type, and as the thread grows.
   useEffect(() => {
+    if (closing) return;
     onQuery?.(query);
     const run = () => {
       const el = root?.current;
@@ -109,8 +118,9 @@ export function FindBar({ root, search, onClose, label = "Find in this session",
       window.clearTimeout(later);
       grown.disconnect();
     };
-  }, [query]);
+  }, [query, closing]);
   useEffect(() => {
+    if (closing) return;
     if (search) {
       const asked = go.current;
       go.current = false;
@@ -140,7 +150,7 @@ export function FindBar({ root, search, onClose, label = "Find in this session",
     setPass((p) => p + 1);
   };
   return (
-    <div className="lc-find l-glass" role="search" aria-label={label}>
+    <div className="lc-find l-glass" role="search" aria-label={label} data-closing={closing || undefined} inert={closing || undefined}>
       <I.search size={14} />
       <input
         ref={field}

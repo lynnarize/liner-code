@@ -6,7 +6,7 @@
   except OpenCode Zen's and OpenCode Go's, which are OpenCode's own (github.com/anomalyco/opencode,
   MIT). `letters` stand in where a logo can't be drawn, as for Antigravity.
 */
-export type Brand = "claude" | "openai" | "gemini" | "grok" | "deepseek" | "qwen" | "mistral" | "meta" | "kimi" | "glm" | "minimax" | "mimo" | "nvidia" | "claudecode" | "codex" | "cursor" | "antigravity" | "opencode" | "opencodezen" | "opencodego" | "hermes" | "ollama" | "openrouter";
+export type Brand = "claude" | "openai" | "gemini" | "grok" | "deepseek" | "qwen" | "mistral" | "meta" | "kimi" | "glm" | "minimax" | "mimo" | "nvidia" | "claudecode" | "codex" | "cursor" | "antigravity" | "opencode" | "opencodezen" | "opencodego" | "hermes" | "ollama" | "openrouter" | "fireworks";
 
 export const BRANDS: Record<Brand, { name: string; letters: string; paths: string[] }> = {
   claude: {
@@ -168,13 +168,22 @@ export const BRANDS: Record<Brand, { name: string; letters: string; paths: strin
       "M18.654 3.87a5.087 5.087 0 110 10.174L23.7 19.09c.64.641.187 1.737-.72 1.737H8.48a8.479 8.479 0 010-16.958h10.175zM8.479 7.26a5.087 5.087 0 100 10.176 5.087 5.087 0 000-10.175z",
     ],
   },
+  fireworks: {
+    name: "Fireworks",
+    letters: "Fw",
+    paths: [
+      "M14.8 5l-2.801 6.795L9.195 5H7.397l3.072 7.428a1.64 1.64 0 003.038.002L16.598 5H14.8zm1.196 10.352l5.124-5.244-.699-1.669-5.596 5.739a1.664 1.664 0 00-.343 1.807 1.642 1.642 0 001.516 1.012L16 17l8-.02-.699-1.669-7.303.041h-.002zM2.88 10.104l.699-1.669 5.596 5.739c.468.479.603 1.189.343 1.807a1.643 1.643 0 01-1.516 1.012l-8-.018-.002.002.699-1.669 7.303.042-5.122-5.246z",
+    ],
+  },
 };
 
+/** The colour of a logo that is black and white: whichever of the two stands out in the look the app is in (app.css). */
+export const BLACK_WHITE = "var(--lc-bw)";
 /**
   Each logo's own colour, where its maker draws it in one: the picker draws its marks in these, so a list of models reads
   by who made them at a glance, and its Effort pill fills in the colour of the model it is for. Gemini's is its gradient,
-  from its top left to its bottom right. A maker that draws its logo in black (OpenAI, xAI, Cursor, the OpenCode marks,
-  Ollama) has none, and keeps the current ink; the pill then takes the app's accent.
+  from its top left to its bottom right. A maker whose logo is black and white (OpenAI since ChatGPT's green went, xAI, Cursor,
+  Ollama, OpenCode, Hermes) has just that, never grey: black in the light look and white in the dark (app.css --lc-bw).
 */
 export const TINTS: Partial<Record<Brand, string | string[]>> = {
   claude: "#D97757",
@@ -189,4 +198,22 @@ export const TINTS: Partial<Record<Brand, string | string[]>> = {
   mimo: "#FF6900",
   nvidia: "#76B900",
   openrouter: "#6566F1",
+  // Its own logo files: a near-black red it calls Ember on light, white on dark (app.css --lc-ember). The purple is its older one.
+  fireworks: "var(--lc-ember)",
+  openai: BLACK_WHITE,
+  codex: BLACK_WHITE,
+  grok: BLACK_WHITE,
+  cursor: BLACK_WHITE,
+  ollama: BLACK_WHITE,
+  kimi: "#1783FF",
+  antigravity: "#4285F4",
+  opencode: BLACK_WHITE,
+  opencodezen: BLACK_WHITE,
+  opencodego: BLACK_WHITE,
+  hermes: BLACK_WHITE,
+};
+/** A maker's colour as a CSS background, for a fill beside its logo (the Effort track): Gemini's runs along it. */
+export const paintOf = (brand: string): string | undefined => {
+  const tint = TINTS[brand as Brand];
+  return Array.isArray(tint) ? `linear-gradient(90deg, ${tint.join(", ")})` : tint;
 };

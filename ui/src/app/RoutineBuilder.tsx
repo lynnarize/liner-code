@@ -389,7 +389,6 @@ export function RoutineBuilder({ id, projectId, onClose, onOpenRun }: { id?: str
         <Badge tone={draft.on ? "ok" : "neutral"}>{draft.on ? "On" : "Draft"}</Badge>
         <Pop
           label="The project it runs in"
-          width={420}
           triggerClass="lc-pb lc-rb-proj"
           trigger={
             <>

@@ -25,9 +25,9 @@ test("Changes keeps a failed diff said, in the panel and the full canvas alike",
   // The docked Changes is Review now (Panel.tsx mounts it in both places).
   assert.ok(/<Review thread=\{thread\}/.test(span(app("Panel.tsx"), 'if (t === "changes")', 'if (t === "agents")')), "the docked Changes is not Review, so these checks read the wrong face");
   const changes = span(app("Review.tsx"), "export function Review(", "One file of the diff");
-  assert.ok(/setDiffErr\(/.test(changes), "Changes keeps no failed state for its diff read");
+  assert.ok(/err: diffErr/.test(changes), "Changes keeps no failed state for its diff read");
   assert.ok(changes.includes(`title="The changes didn't open"`), "a failed diff is not said");
-  assert.ok(/setDiffErr\(e instanceof Error \? e\.message : String\(e\)\)/.test(changes), "the failure keeps the engine's words");
+  assert.ok(/err: e instanceof Error \? e\.message : String\(e\)/.test(changes), "the failure keeps the engine's words");
   assert.ok(/Reading the changes/.test(changes), "the wait while the diff reads is gone");
 });
 
@@ -43,8 +43,7 @@ test("Changes keeps its turn picker when a diff fails, so another turn is one pr
 test("Settings' memory and rules editors say a failed read instead of empty or gone", () => {
   const editors = span(app("settings/Projects.tsx"), "function MemoryEditor(", "function RulesForm(");
   assert.ok(count(editors, /role="alert"/g) >= 2, "both editors say the failure with role=alert");
-  // The retry is the one Look again control (ui.tsx LookAgain), as every list's.
-  assert.ok(count(editors, /<LookAgain onLook=/g) >= 2, "both editors offer a Look again retry");
+  assert.ok(count(editors, /action="Look again" onAct=/g) >= 2, "both editors offer a Look again retry");
   assert.ok(!/\.catch\(\(\) => setFacts\(\[\]\)\)/.test(editors), "memory.list still answers a failure with empty facts");
   assert.ok(!/\.catch\(\(\) => setRules\(null\)\)/.test(editors), "project.rules still answers a failure by vanishing the field");
 });
@@ -79,7 +78,7 @@ test("The design list's relist failure is said, not an endless shimmer", () => {
 });
 
 test("the by-hand manifest form says why Add it is grey", () => {
-  const hand = span(app("Settings.tsx"), "export function AddByHand(", "/* ---------------------------------- Projects");
+  const hand = span(app("settings/Addons.tsx"), "export function AddByHand(", "\n}\n");
   assert.ok(/role="alert"/.test(hand), "the parse failure is not said");
   assert.ok(hand.includes("That isn't JSON yet"), "no words that name the problem");
   assert.ok(/aria-invalid/.test(hand) && /aria-describedby/.test(hand), "the textarea does not carry the failure for a screen reader");
@@ -87,7 +86,7 @@ test("the by-hand manifest form says why Add it is grey", () => {
 
 test("the by-hand manifest form says a manifest is an object when the JSON is null, a number or a list", () => {
   // JSON.parse("null") succeeds, and reading its id then threw: the line said "That isn't JSON yet: Cannot read properties of null".
-  const hand = span(app("Settings.tsx"), "export function AddByHand(", "/* ---------------------------------- Projects");
+  const hand = span(app("settings/Addons.tsx"), "export function AddByHand(", "\n}\n");
   const parse = span(hand, "JSON.parse(text)", "}, [text]);");
   assert.ok(hand.includes("A manifest is a JSON object"), "valid JSON that isn't an object is not said as such");
   const check = parse.search(/Array\.isArray\(m\)/);
@@ -116,7 +115,7 @@ test("the by-hand manifest form names a JSON fault in whole words, with where it
   assert.equal(fault('{"id": "x",}'), "Expected double-quoted property name (line 1, column 12)");
   assert.equal(fault("{"), "Expected property name or '}' (line 1, column 2)");
   assert.equal(fault(""), "Unexpected end of JSON input");
-  const hand = app("Settings.tsx");
+  const hand = app("settings/Addons.tsx");
   assert.ok(hand.includes("That isn't JSON yet: ${jsonFault("), "the form does not name the fault through jsonFault");
 });
 
@@ -124,17 +123,18 @@ test("one agent at work is said once, by the live line, not also by the card at 
   const crew = app("Crew.tsx");
   // The strip over the message box is gone (SPEC rule 6, 2026-11-25): the crew's card at the chat's end took its place.
   assert.ok(!/export function CrewStrip\(/.test(crew), "the strip over the message box is back");
-  const card = span(crew, "function CrewCardOf(", "/** A card's head");
-  // Exactly one agent while the turn runs: the card is not drawn (the crew chip's rule, two or more).
+  // Exactly one agent while the turn runs: the card is not drawn (team-list.ts cardShows; team-list.test.ts runs it).
   assert.match(crew, /const lone = \(thread: Thread, working: Tool\[\]\) => working\.length === 1 && thread\.status === "running";/);
-  assert.match(card, /if \(!crew \|\| !working\.length \|\| lone\(thread, working\)\) return null;/, "the card still shows for one agent");
-  // Its Stop, same words, at the live line's end.
+  assert.match(crew, /if \(!team \|\| !cardShows\(team, thread\.status === "running"\)\) return null;/, "the card still shows for one agent");
+  // Its Stop at the live line's end, where nothing beside the chat has one (one-mark-and-clock.test.ts).
   const stop = span(crew, "export function LoneStop(", "/* ---------- the Agents surface");
   assert.match(stop, /stopAll\(thread\.id, working\)/);
   assert.match(stop, /stopWord\(working, /);
-  assert.match(app("Session.tsx"), /<LiveLine threadId=\{thread\.id\} end=\{<LoneStop thread=\{thread\} \/>\} \/>/, "the session's live line has no Stop for its one agent");
+  assert.match(app("Timeline.tsx"), /end=\{<TurnStop threadId=\{threadId\} \/>\}/, "the live line has no Stop for its one agent");
+  // Its row in the session's list stops it too (2026-12-26), since the page's own live line has no Stop any more.
+  assert.match(app("TeamList.tsx"), /onStop=\{plain && r\.stops \? \(\) => stopAgents\(thread\.id, \[r\.item!\]\) : undefined\}/);
   // The live line's newest step says what that agent is doing, in the trail's words.
-  assert.match(app("Timeline.tsx"), /verb=\{`\$\{isSidekick\(agent\) \? "Sidekick" : agentName\(agent\)\} · \$\{agent\.agent\.now\}`\}/, "the newest step doesn't say what the agent is doing");
+  assert.match(app("Timeline.tsx"), /verb=\{`\$\{isSidekick\(agent\) \? "Sidekick" : agentName\(agent\)\} · \$\{agentNow\(agent\)\}`\}/, "the newest step doesn't say what the agent is doing");
 });
 
 test("a step's mark has the dots only while it runs: finished is a tick, waiting an empty ring, failed a red cross (board Marks, choice B)", () => {
@@ -147,19 +147,19 @@ test("a step's mark has the dots only while it runs: finished is a tick, waiting
   const css = app("app.css");
   assert.match(css, /\.lc-mk\[data-step="tick"\] \{\s*color: var\(--l-ink-4\);/, "a finished step's tick isn't in the fourth ink");
   assert.match(css, /\.lc-mk\[data-step="cross"\] \{\s*color: var\(--l-danger\);/, "a failed step's cross isn't in the danger colour");
-  // Working is three lit pixels travelling round the box, the rest of the box at rest under them (line and dot's 27 November notes), in the live blue since board 2, whoever's model it is.
+  // Working twinkles in the ink since 2026-12-26 (board Mark, A), whoever's model it is: work is grey, and only what asks you has a colour.
   // No holder tints it either (RULING 5): only a mark on a coloured chip takes the chip's white (app.css).
-  assert.match(css, /\.lc-mk\[data-s="working"\] \{\s*--mk-loop: 1\.2s;\s*color: var\(--lc-blue\);/, "working isn't in the live blue");
+  assert.match(css, /\.lc-mk\[data-s="working"\] \{\s*--mk-loop: 2\.7s;\s*--mk-r: 0\.8;\s*color: var\(--l-ink\);/, "working isn't in the ink");
   assert.ok(!/\.lc-mk\[data-s="working"\][^{]*data-brand/.test(css), "working is tinted by its model again");
-  assert.match(css, /\.lc-mk\[data-s="working"\] > i \{\s*opacity: 0\.22;/, "working's box isn't at rest under its light");
+  assert.match(css, /\.lc-mk\[data-s="working"\] > i \{\s*opacity: 0\.2;/, "working's box isn't at rest under its light");
 });
 
-test("What moves while something runs is in colour: Working in the live blue and Checks in a yellow of their own, light and dark, apart from Needs you's amber", () => {
+test("Work is grey: Working is in the ink, a pull request's checks keep a yellow of their own, light and dark, and amber is Needs you's alone", () => {
   const css = app("app.css");
   const light = /:root \{[\s\S]*?--lc-progress: (oklch\([^)]*\));/.exec(css);
   const dark = /\[data-theme="dark"\] \{[^}]*?--lc-progress: (oklch\([^)]*\));/.exec(css);
   assert.ok(light && dark, "the progress yellow isn't set for both looks");
-  assert.match(css, /\.lc-mk\[data-s="working"\] \{\s*--mk-loop: [\d.]+s;\s*color: var\(--lc-blue\);/, "working is not in the live blue");
+  assert.match(css, /\.lc-mk\[data-s="working"\] \{\s*--mk-loop: [\d.]+s;\s*--mk-r: [\d.]+;\s*color: var\(--l-ink\);/, "working is not in the ink");
   assert.match(css, /\.lc-mk\[data-s="checks"\] \{\s*--mk-loop: [\d.]+s;\s*color: var\(--lc-progress\);/, "checks is still grey");
   assert.match(css, /\.lc-mk:is\(\[data-s="needs"\], \[data-s="limit"\]\) \{\s*color: var\(--l-warn\);/, "Needs you lost its amber");
 });

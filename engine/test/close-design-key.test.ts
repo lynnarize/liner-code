@@ -1,6 +1,6 @@
 /*
-  ⌘W in Liner Design (File › Close Design) closes the design that shows, and only while it shows: The Wall and Add-ons are
-  places in Liner Design's sidebar now, and Settings can lie over the face, and on any of them the design is behind, out of
+  ⌘W in Liner Design (File › Close Design) closes the design that shows, and only while it shows: Add-ons is a
+  place in Liner Design's sidebar, the Library opens by its key, and Settings can lie over the face, and on any of them the design is behind, out of
   sight. There ⌘W must stay Close Window, never close a tab nobody sees (ui/src/app/face-pages.ts designOnScreen). Run with
   `node --test engine/test/close-design-key.test.ts`.
 */
@@ -17,10 +17,10 @@ test("A design is on screen in Liner Design's own page, on a design's tab, with 
   assert.equal(designOnScreen("design", { kind: "session" }, at("p1::f1")), true);
 });
 
-test("Design Home, another face, the Wall, Add-ons or Settings over it is no design on screen", () => {
+test("Design Home, another face, the Library, Add-ons or Settings over it is no design on screen", () => {
   assert.equal(designOnScreen("design", { kind: "home" }, at("home")), false, "Design Home has no design to close");
   assert.equal(designOnScreen("code", { kind: "home" }, at("p1::f1")), false, "Liner Code keeps ⌘W as Close Window");
-  assert.equal(designOnScreen("design", { kind: "wall" }, at("p1::f1")), false, "the Wall, opened from Liner Design's sidebar, hides the design");
+  assert.equal(designOnScreen("design", { kind: "library" }, at("p1::f1")), false, "the Library, opened by its key from Liner Design, hides the design");
   assert.equal(designOnScreen("design", { kind: "addons" }, at("p1::f1")), false, "Add-ons hides the design");
   assert.equal(designOnScreen("design", { kind: "home" }, at("p1::f1", true)), false, "Settings over the face hides the design");
 });

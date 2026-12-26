@@ -23,12 +23,11 @@ test("Nothing in the Plan card moves: the step in work is the still ring, never 
   assert.doesNotMatch(plan, /<StateMark/, "the plan draws a 3x3 box");
   // No dots behind the head while a step is in work (the owner, 2026-12-04).
   assert.doesNotMatch(plan, /lc-ht/, "the plan carries dots again");
-  // No rule of the card or its rows animates or transitions.
+  // No rule of the card or its rows animates or transitions, but for the fold's arrow, which turns with the fold you press (2026-12-23).
   const crew = sheet("crew.css");
-  const card = [...crew.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /\.lc-(?:ccard|cards)\b/.test(m[1]) && !/:hover|lc-ccard-(?:rb|more|act|name)/.test(m[1]));
+  const card = [...crew.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /\.lc-(?:ccard|cards)\b/.test(m[1]) && !/:hover|lc-ccard-(?:rb|more|act|name|chev)/.test(m[1]));
   assert.ok(card.length > 5, "the plan card's rules are gone");
   for (const m of card) assert.doesNotMatch(m[2], /animation|transition/, `${m[1].trim()} moves`);
-  assert.doesNotMatch(sheet("halftone.css"), /animation|transition/, "the halftone moves");
 });
 
 test("The Plan card is one of the chat's cards: the card fill, a 0.5px edge at the box's 20 corner, a head of 38 and rows of 32 under a hairline that starts at the words", () => {
@@ -44,7 +43,8 @@ test("The Plan card is one of the chat's cards: the card fill, a 0.5px edge at t
   assert.equal(one(crew, ".lc-ccard-r", "min-height"), "32px");
   // The rule under the head is 8 in from the card's sides, a row's rule starts at its words (the body's 14, and 22 a level
   // in a team's tree): painted 0.5px lines, since a 0.5px border draws a whole pixel on a newer Chromium (CHAT-55).
-  assert.equal(one(crew, ".lc-ccard-h + *", "background"), "linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat");
+  // On the list itself and not on the fold round it, which has its own top edge while it opens (2026-12-23).
+  assert.equal(one(crew, ".lc-ccard-h + .lc-unfold > .lc-fold > div > :first-child", "background"), "linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat");
   assert.equal(one(crew, ".lc-ccard-rows", "padding"), "8px 14px 12px");
   assert.equal(one(crew, ".lc-ccard-r + .lc-ccard-r", "background"), "linear-gradient(var(--lc-hair) 0 0) right top / calc(100% - var(--d) * 22px) 0.5px no-repeat");
   // Done in grey, the step in work in ink.
@@ -52,11 +52,11 @@ test("The Plan card is one of the chat's cards: the card fill, a 0.5px edge at t
   assert.match(blocks(crew, '.lc-ccard-r[data-s="working"] .lc-ccard-t').join(""), /color: var\(--l-ink\)/);
 });
 
-test("Your message is a bubble on the right in a grey of its own (#ebebed in the light look) with a 0.5px edge and its corner small where it points at you, at most 84% wide", () => {
+test("Your message is a bubble on the right in a grey of its own (#f0f0f0 in the light look) with a 0.5px edge and its corner small where it points at you, at most 84% wide", () => {
   const css = sheet("app.css");
   assert.equal(one(css, ".lc-you p", "max-width"), "84%");
   assert.equal(one(css, ".lc-you p", "background"), "var(--lc-bubble)");
-  assert.ok(blocks(css, ":root").some((b) => value(b, "--lc-bubble") === "color-mix(in oklab, var(--l-ink) 7.5%, var(--lc-paper))"), "the light bubble is not a grey a step under the sheet");
+  assert.ok(blocks(css, ":root").some((b) => value(b, "--lc-bubble") === "color-mix(in oklab, var(--l-ink) 6%, var(--lc-paper))"), "the light bubble is not a grey a step under the sheet");
   // The cards' ring since the polish audit (CHAT-42): its own was a lighter one.
   assert.equal(one(css, ".lc-you p", "box-shadow"), "var(--lc-card-ring)");
   assert.equal(one(css, ".lc-you p", "border-radius"), "var(--lc-r-card) var(--lc-r-card) 4px var(--lc-r-card)");
@@ -106,56 +106,51 @@ test("A finished stretch of work folds to one line with a hairline under it, and
   assert.equal(one(css, ".lc-badge.lc-trail-tag", "border-radius"), undefined);
 });
 
-test("Changed files are one bordered card: a head with the count, the lines and Review, then a row a file with its letter, its folder in grey and five bars", () => {
+test("Changed files are quiet rows, a tick and what was done to each in words with its lines at the end, and over several files a last row that opens them all", () => {
+  // They were one bordered card with letters and five bars until the redesign (2026-12-22), whose chat has rows and no boxes.
   const foot = fn(src("Timeline.tsx"), "TurnFoot");
-  assert.match(foot, /<b>\{plural\(cp\.files\.length, "file"\)\} changed<\/b>/);
-  assert.match(foot, /data-size="sm" onClick=\{\(\) => onReview\(all \? "all" : cp\.id\)\}>\s*Review/, "the card has no Review button");
-  assert.match(foot, /className="lc-ledger-badge" data-s=\{f\.status\}/);
-  assert.match(foot, /<span className="lc-ledger-dir">/);
-  assert.match(foot, /\[0, 1, 2, 3, 4\]\.map/, "the five bars are gone");
-  const css = sheet("timeline.css");
-  assert.equal(one(css, ".lc-ledger", "box-shadow"), "var(--lc-card-ring)");
-  // One of the chat's cards since "One card" (2026-12-14): the box's 20 corner, a head of 38, and nothing clipping its ring;
-  // a row's plate stands 6 in from the sides and its rule starts at the words, 14 in.
-  assert.equal(one(css, ".lc-ledger", "border-radius"), "var(--lc-r-box)");
-  assert.equal(one(css, ".lc-ledger", "overflow"), undefined, "the changed files clip their ring again");
-  assert.equal(one(css, ".lc-ledger-h", "height"), "38px");
-  assert.equal(one(css, ".lc-ledger-r", "margin"), "0 6px");
-  assert.equal(one(css, ".lc-ledger-r + .lc-ledger-r", "background"), "linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat");
-  assert.equal(one(css, ".lc-ledger-sq > i", "width"), "5px");
-  // Nothing else draws the old ruled lines over the card.
-  assert.equal(blocks(sheet("app.css"), ".lc-ledger").length, 0, "app.css still rules the changed files above and below");
+  assert.match(foot, /<section className="lc-did" aria-label="What this turn changed">/);
+  assert.match(foot, /\{FILE_STATUS\[f\.status\]\} \{f\.path\}/, "a file's row doesn't say what was done to it");
+  assert.match(foot, /className="lc-did-r l-focus" aria-label=\{`Open \$\{f\.path\} \$\{where\}`\}[^\n]*onClick=\{\(\) => onReview\(all \? "all" : cp\.id, f\.path\)\}/, "a file's row doesn't open it in Changes");
+  assert.match(foot, /className="lc-did-r lc-did-all l-focus" onClick=\{\(\) => onReview\(all \? "all" : cp\.id\)\}/, "nothing opens the whole turn's changes");
+  assert.match(foot, /cp\.files\.length > 6 \? `Review all/, "files past the sixth aren't counted anywhere");
+  assert.doesNotMatch(foot, /lc-ledger|\[0, 1, 2, 3, 4\]/, "the card and its bars are half there");
+  for (const f of ["timeline.css", "app.css"]) assert.equal(blocks(sheet(f), ".lc-ledger").length, 0, `${f} still draws the old card`);
+  const css = sheet("session-page.css");
+  assert.equal(one(css, ".lc-did-r", "border"), "0");
+  assert.equal(one(css, ".lc-did-r", "background"), "none");
+  // In a security fix that is ready its own card is the one next step.
+  assert.match(css, /\.lsf-fix:has\(\.lsf-card\[data-ready\]\) \.lc-did-all \{\s*display: none;/);
 });
 
-test("A hand-over and a switch to another tool are one centred grey line between two hairlines", () => {
-  const crew = sheet("crew.css");
+test("A switch to another tool is one centred grey line between two hairlines, and it is the only such line: what agents sent back is not", () => {
   const app = sheet("app.css");
-  for (const [css, sel] of [[crew, ".lc-hand-h::before"], [app, ".lc-switched-h::before"]] as const) {
-    assert.equal(one(css, sel, "height"), "0.5px", `${sel} isn't a hairline`);
-    assert.equal(one(css, sel, "background"), "var(--lc-line2)");
-  }
-  assert.equal(one(crew, ".lc-hand-h", "font-size"), "12px");
+  assert.equal(one(app, ".lc-switched-h::before", "height"), "0.5px", "it isn't a hairline");
+  assert.equal(one(app, ".lc-switched-h::before", "background"), "var(--lc-line2)");
+  assert.doesNotMatch(sheet("sent-back.css"), /::before|::after|justify-content: center/);
   assert.equal(one(app, ".lc-switched-h", "font-size"), "12px");
 });
 
-test("The ask on the message box is drawn as the board's: the card's amber edge and no dots, the red button last at the foot row's right end and the box under it the way to say something else", () => {
+test("The ask is a card of its own over the message box with an amber edge, its answers from the left with the main one first, and the box under it the way to say something else", () => {
   const ask = src("Ask.tsx");
   // A command's ask is CommandAsk since a plan docks there too (AskDock draws one or the other).
   const dock = fn(ask, "CommandAsk");
   assert.doesNotMatch(dock, /lc-ht/, "the ask carries dots again");
   // Since the 2026-12-04 polish the box's own words ("Or tell Demo what to do instead") are the one way to say something else.
   assert.doesNotMatch(dock, /Say something else/);
-  // In the choosing row the red button (Run it with its arrow, or at high risk a plain press since the hold went) comes after
-  // Not this, at the foot row's right end: the one main action on the box is red since board 3 (topic 5), and since "One
-  // card" (2026-12-14) the main one is last. The ask has no corner or edge of its own: the box's card waits in amber round it.
+  // The redesign's order (2026-12-22): Allow, Allow it for this session, Don't allow, then where to say why. It was the reverse.
   const acts = dock.slice(dock.lastIndexOf('<div className="lc-dask-acts">'));
-  assert.ok(acts.indexOf("lc-dask-split") > acts.indexOf("Not this") && acts.indexOf('className="lc-btn l-focus" data-kind="accent" {...press(() => dock.run())}') > acts.indexOf("Not this"), "the red button isn't last");
+  const order = ["press(answers[0])", "press(answers[1])", "press(answers[no])", "or say why in the box"].map((w) => acts.indexOf(w));
+  assert.ok(order.every((i, k) => i > 0 && (k === 0 || i > order[k - 1])), "the answers aren't yes, yes for the session, no, then the box");
+  // In a session it stands apart from the box, with an edge of its own; where it is still a row of the box (a bot's chat, Liner Design) it has none.
   const css = sheet("surfaces.css");
   assert.equal(one(css, ".lc-dask", "border-radius"), undefined, "the ask draws a corner of its own inside the card");
   assert.equal(one(css, ".lc-dask", "box-shadow"), undefined, "the ask draws an edge of its own inside the card");
   assert.match(sheet("app.css"), /\.lc-tray:has\(> \.lc-tray-head > \.lc-dask\) \{\s*--lc-tray-ring: 0 0 0 0\.5px color-mix\(in oklab, var\(--l-warn\) 45%, var\(--lc-line2\)\);/, "the box's card doesn't take the amber edge while an ask waits");
-  // The other answers are the app's plain buttons; the Security question card's Skip is the neutral pill without .lc-btn (lit sheets, 2026-12-12; it was outlined).
-  assert.match(acts, /className="lc-btn l-focus" data-kind="plain" onClick=\{\(\) => \(dock\.setMode\("back"\)[^\n]*\n\s*Not this/, "Not this isn't a plain button");
+  const page = sheet("session-page.css");
+  assert.match(one(page, ".lc-dock > .lc-dask", "box-shadow") ?? "", /var\(--l-warn\)/, "the card's edge isn't amber");
+  assert.match(one(page, ".lc-dock > .lc-dask[data-high]", "box-shadow") ?? "", /var\(--l-danger\)/, "what can't be undone has no red edge");
+  assert.match(src("Composer.tsx"), /<DockPlace dock=\{dock\} ask=\{ask\} \/>\}\s*<div className="lc-tray"/, "the card isn't over the box");
   assert.equal(one(css, ".lc-dask-ghost", "box-shadow"), "var(--lc-pill-shadow)", "the question card's Skip isn't the neutral pill");
   // No other kind of ask in the chat carries dots either: questions, the plan's go-ahead and app asks.
   const tl = src("Timeline.tsx");
@@ -166,19 +161,16 @@ test("The ask on the message box is drawn as the board's: the card's amber edge 
 
 test("A command's ask says why it came to you and where it runs both while you choose and while you write what to do instead", () => {
   const dock = fn(src("Ask.tsx"), "CommandAsk");
-  // The facts are drawn once and placed in both modes: the one-card build had dropped them from the send-back mode.
-  const facts = dock.slice(dock.indexOf("const facts = "), dock.indexOf("return (", dock.indexOf("const facts = ")));
-  assert.match(facts, /className="lc-dask-facts"[\s\S]*data-kind=\{high \? "bad" : "why"\}[\s\S]*<RunsIn path=\{where\.value\}/, "the facts no longer hold the reason (red when high) and the folder");
-  const view = dock.slice(dock.indexOf("return ("));
-  assert.doesNotMatch(view, /className="lc-dask-facts"/, "the facts are written out again in one mode instead of shared");
-  const back = view.slice(0, view.indexOf("<div className=\"lc-dask-acts\">", view.indexOf("mode === \"back\" ? (")) + 1);
-  assert.match(back, /\{mode === "back" && facts\}/, "the send-back mode doesn't say why it came to you or where it runs");
-  const choose = view.slice(view.lastIndexOf('<div className="lc-dask-acts">'));
-  assert.match(choose, /^<div className="lc-dask-acts">\s*\{facts\}/, "the choosing row doesn't open with the facts");
+  // Drawn once, in the card's body, which both ways of answering share: only the row of answers changes with the mode.
+  const body = dock.slice(dock.indexOf('<div className="lc-dask-body">'), dock.indexOf('{mode === "back" ? ('));
+  assert.match(body, /\{\(why \|\| where\) && \(\s*<div className="lc-dask-facts">[\s\S]*data-kind=\{high \? "bad" : "why"\}[\s\S]*<RunsIn path=\{where\.value\}/, "the facts no longer hold the reason (red when high) and the folder");
+  assert.doesNotMatch(body, /mode ===/, "the facts show in one mode only");
+  assert.equal((dock.match(/className="lc-dask-facts"/g) ?? []).length, 1, "the facts are written out twice");
 });
 
-test("No ask card's head carries a state mark, and what the card holds starts at the box's 16px text edge, with the waiting said in words", () => {
-  // The owner circled the amber mark before "Demo asks to run a command" and wrote "remove this": the edge says it waits.
+test("No card that asks has the needs-you mark at its head: its amber edge says so, and what the card holds starts at the box's 16px text edge, with the waiting said in words", () => {
+  // The owner circled the amber mark before "Demo asks to run a command" and wrote "remove this" (2026-12-14). The redesign's
+  // board of the ask (SAsk, 2026-12-21) drew one again; the owner's own words stand, and the card's amber edge says it.
   const heads = [
     ["Ask.tsx", fn(src("Ask.tsx"), "CommandAsk")],
     ["security/Questions.tsx", src("security/Questions.tsx")],

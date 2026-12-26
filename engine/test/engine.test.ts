@@ -515,6 +515,11 @@ test("codex: a command wrapped in a login shell reads as the command", async () 
   assert.equal(unwrap(`/bin/zsh -lc "npm test"`), "npm test");
   assert.equal(unwrap(`bash -lc 'printf "%s" hi'`), `printf "%s" hi`);
   assert.equal(unwrap("git status"), "git status");
+  // Both kinds of quotes, or a `!`: Codex quotes it in pieces.
+  assert.equal(unwrap(String.raw`/bin/zsh -lc "echo \"it's\" \$HOME"'! done'`), `echo "it's" $HOME! done`);
+  assert.equal(unwrap(String.raw`bash -lc 'it'\''s'`), "it's");
+  assert.equal(unwrap(String.raw`/bin/zsh -lc 'printf "a\nb"'`), String.raw`printf "a\nb"`);
+  assert.equal(unwrap("/bin/zsh -lc 'a' b"), "/bin/zsh -lc 'a' b", "more than its script is left as it came");
   assert.ok(isLimit({ codexErrorInfo: "usageLimitExceeded" }));
   assert.ok(isLimit({ message: "You've hit your usage limit. Try again at 4pm." }));
   assert.ok(!isLimit({ message: "Network error" }));

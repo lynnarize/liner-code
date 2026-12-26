@@ -43,71 +43,71 @@ test("A row's note that tells it from another of the same name stays in sight at
   // The rows that differ only by what the note says.
   // The full chooser's projects and Mac repositories, and Home's quick pick.
   assert.equal(code("Projects.tsx").match(/which=\{/g)?.length, 3, "same-named projects can't be told apart by path or remote");
-  assert.match(code("security/StartScan.tsx"), /<Row key=\{p\.id\} title=\{p\.name\} which=\{p\.path\} whichPath/, "a scan's projects can't be told apart by path");
-  assert.equal(code("AgentDialog.tsx").match(/which=\{(shortPath\()?x\.path/g)?.length, 2, "skills of one name can't be told apart by path");
+  assert.match(code("security/StartScan.tsx"), /<Row key=\{p\.id\} title=\{p\.name\} which=\{shared\.has\(p\.id\) \? p\.path : undefined\} whichPath/, "a scan's projects can't be told apart by path");
+  assert.equal(code("AgentDialog.tsx").match(/which=\{shared\.(yours|project)\.has\(x\.path \?\? ""\) \? (shortPath\()?x\.path/g)?.length, 2, "skills of one name can't be told apart by path");
   // The copies are rows of the panel's Versions tab since the redraw (2026-12-13): their frames and time are the row's value.
   assert.match(code("design/Versions.tsx"), /value=\{`\$\{v\.frames\}/, "a design's copies can't be told apart by their frames");
-  assert.match(code("design/Pictures.tsx"), /which=\{p\} whichPath/, "pictures of one name can't be told apart by folder");
+  // A picture's row is its path itself, cut from its start.
+  assert.match(code("design/Pictures.tsx"), /<Row key=\{p\} title=\{p\} path note=\{p\}/, "pictures of one name can't be told apart by folder");
 });
 
-test("A tool of several sources shows them as one chip at the Find row's end, which opens them as a list in place", () => {
+test("A tool of several sources shows them as one chip at the Find row's end with how many models that is, which opens them as a list in place", () => {
   const models = code("Models.tsx");
-  // The row of buttons doesn't fit beside Find, so the chip is the switch however many sources there are.
-  assert.match(models, /\{ends && stepped && \(\s*<button type="button" className="lc-pk-chip lc-pk-srcchip/, "no chip stands for the sources");
-  assert.doesNotMatch(models, /className="lc-pk-src"|switchAsChip/, "the sources are still a row of buttons for two");
-  assert.doesNotMatch(read("picker.ts"), /switchAsChip|SWITCH_BUTTONS/, "the rule for buttons or a chip is left with nothing using it");
+  assert.match(models, /\{plain && tool && stepped && \(\s*<button type="button" className="lc-pk-chip l-focus" data-view="sources"/, "no chip stands for the sources");
+  assert.match(models, /sourceChip\(source === null \? null : sourceName\(source\), count\)/, "the chip doesn't count the models");
   assert.match(models, /view === "sources" && tool/, "the chip opens no list of sources in place");
+  assert.match(models, /title=\{sourceName\(s\)\} value=\{listOf\(s\)\.count\}/, "a source doesn't say how many of the tool's models are its");
   const css = sheet("models.css");
-  assert.equal(value(blocks(css, ".lc-pk-chip.lc-pk-srcchip")[0] ?? "", "min-width"), "0");
-  assert.equal(value(blocks(css, ".lc-pk-chip")[0], "height"), "24px");
-  assert.equal(value(blocks(css, ".lc-pk-chip")[0], "border-radius"), "var(--lc-pk-r)", "the chip's corner isn't the picker's rows'");
+  assert.equal(value(blocks(css, ".lc-pk-chip > span")[0] ?? "", "text-overflow"), "ellipsis", "a long source's name runs out of the chip");
+  assert.equal(value(blocks(css, ".lc-pk-chip")[0], "height"), "22px");
 });
-test("A row offered by several sources is starred and unstarred by all its ids, the foot's star pressed as the list's Starred has it", () => {
+test("A row offered by several sources is starred and unstarred by all its ids, in the list and in what Find finds", () => {
   const models = code("Models.tsx");
   assert.doesNotMatch(models, /star\((m|r\.pick)\.ref\)/, "a star still acts on one id of a row several sources offer");
-  assert.match(body(models, "export function StarButton("), /const fav = refs\.some\(\(r\) => favs\.includes\(r\)\);[\s\S]*star\(refs\)/, "the foot's star isn't the row's");
-  assert.match(body(models, "function ModelFoot("), /<StarButton refs=\{row\.offers\.map\(\(x\) => x\.ref\)\} \/>/, "the foot stars one id of its model");
-  assert.match(body(models, "export function ModelPicker("), /starred: \(m\) => favs\.includes\(m\.ref\)/);
+  const picker = body(models, "export function ModelPicker(");
+  assert.match(picker, /star=\{\{ on: isStarred\(r\), toggle: \(byKey\) => \(\(starring\.current = byKey \? nameOf\(r\.pick\) : null\), star\(\(rowsAll\.find\(\(x\) => x\.key === r\.key\) \?\? r\)\.offers\.map\(\(x\) => x\.ref\)\)\) \}\}/, "a row stars one id of its model");
+  assert.match(picker, /starred: \(m\) => favs\.includes\(m\.ref\)/);
+  assert.match(body(models, "export function ModelSearch("), /onStar=\{\(\) => star\(r\.offers\.map\(\(x\) => x\.ref\)\)\}/);
 });
-test("The foot shows the model picked and never the one pointed at, so nothing in the picker follows the pointer but the hover plate", () => {
+test("What stands under the list is about the model picked and never the one pointed at, and only beside its own tool's models", () => {
   const models = code("Models.tsx");
   const picker = body(models, "export function ModelPicker(");
-  assert.match(picker, /const shownKey = withFoot \? footOf\(value, runs, details !== undefined\) : null;/, "the foot doesn't follow the pick");
-  assert.doesNotMatch(picker, /onPointerOver|onPointerLeave|onFocus=|aimOf|point\(/, "the foot turns to a row pointed at or focused");
-  assert.doesNotMatch(models, /\bDwell\b|aimAt|settle\(|DWELL_MS|useEasedHeight|overCard|data-aim|onLit|cardKey/, "the pointer's dwell is left behind");
-  assert.doesNotMatch(read("picker.ts"), /DWELL_MS|export function settle|cardKey/, "the dwell's rules are left with nothing using them");
-  // A tool pressed on the rail changes the list, never the foot.
-  assert.match(picker, /const pickTool = \(id: string\) => \(leaveCallerList\(callerList\), setToolId\(id\), setView\(""\), setQuery\(""\)\);/);
+  assert.match(picker, /const shownKey = side === "foot" \? footOf\(value, runs\) : null;/, "it doesn't follow the pick");
+  assert.doesNotMatch(picker, /onPointerOver|onPointerLeave|onFocus=|aimOf|point\(/, "it turns to a row pointed at or focused");
+  // Another tool's list with this model's effort under it would read as that tool's.
+  assert.match(picker, /const shownHere = shownRow !== undefined && \(form \|\| \(Boolean\(tool\) && \(tabOfModel\(shownRow\.pick\.ref\) \?\? shownRow\.pick\.providerId\) === tool!\.id\)\);/);
+  // A tool pressed on the rail changes the list alone; with Fusion on it shows that tool's models to lead.
+  assert.match(picker, /const pickTool = \(id: string\) => \(leaveCallerList\(inList\), setToolId\(id\), setView\(""\), setQuery\(""\), setLeading\(paired\)\);/);
 });
-test("The arrow keys reach every row of the picker and Right goes into its foot, Left and Escape there coming back to the row it left", () => {
+test("The arrow keys reach every row of the picker and Right goes under the list, Left and Escape there coming back to the row it left", () => {
   assert.match(code("Session.tsx"), /first=\{<Row title="Automatic" rove /, "the Reviewer's Automatic is skipped by Up and Down");
   assert.match(body(code("ui.tsx"), "export function Row("), /data-rove=\{rove \|\| undefined\}/, "a Row can't be one the arrows walk");
   const models = code("Models.tsx");
-  assert.match(body(models, "export function StarButton("), /className="lc-pk-ib l-focus" data-rove/, "the foot's star is skipped by Up and Down");
-  assert.match(body(models, "function ModelFoot("), /className="lc-pk-segb l-focus" data-rove aria-pressed=\{x\.ref === m\.ref\}/, "the foot's sources are skipped, or don't say which runs it");
+  // Every row and switch of the card is a CardRow, and every CardRow is one the arrows walk.
+  assert.match(body(models, "export function CardRow("), /className="lc-row l-focus" data-rove /, "a row of the card is skipped by Up and Down");
+  assert.match(body(models, "export function SwitchRow("), /<CardRow role="switch" aria-checked=\{on\}/, "a switch is skipped, or doesn't say it is on");
   const picker = body(models, "export function ModelPicker(");
-  assert.match(picker, /det\.current\?\.querySelector<HTMLElement>\("\[data-rove\]:not\(:disabled\)"\)/, "Right doesn't go to the foot's first control");
+  assert.match(picker, /det\.current\?\.querySelector<HTMLElement>\("\[data-rove\]:not\(:disabled\)"\)/, "Right doesn't go to the first control under the list");
   assert.match(picker, /leftRow\.current = from;/, "the row Right left from isn't kept for the way back");
-  assert.match(picker, /if \(det\.current\?\.contains\(t\)\) \(e\.preventDefault\(\), backFromFoot\(\)\);/, "Escape in the foot closes the picker instead of coming back to the row");
-  assert.match(picker, /if \(e\.key === "ArrowLeft" && !typing\) \(e\.preventDefault\(\), backFromFoot\(\)\);/, "Left in the foot doesn't come back to the row");
-  // The list's walk leaves the foot to its own keys.
-  assert.match(picker, /else rove\(e, mid\.current, det\.current\);/, "Up and Down in the list run on into the foot");
+  assert.match(picker, /if \(det\.current\?\.contains\(t\)\) \(e\.preventDefault\(\), backFromFoot\(\)\);/, "Escape there closes the picker instead of coming back to the row");
+  assert.match(picker, /if \(e\.key === "ArrowLeft" && !typing\) \(e\.preventDefault\(\), backFromFoot\(\)\);/, "Left there doesn't come back to the row");
+  assert.match(picker, /else rove\(e, mid\.current, det\.current\);/, "Up and Down in the list run on under it");
+  // Left goes to the tool that is pressed, not to the rail's first.
+  assert.match(picker, /const toRail = \(\) => \(rail\.current\?\.querySelector<HTMLElement>\("\[aria-pressed='true'\]"\) \?\? /);
 });
-test("The picker draws no price: no row, no search result, no source, no foot and no pair says what a model costs", () => {
+test("The picker draws no price: no row, no search result, no source, nothing under the list and no pair says what a model costs", () => {
   const models = code("Models.tsx");
-  assert.doesNotMatch(models, /price|isFree|lc-pk-from|FromSaid|fromWords/, "the picker still draws a price or a row's sources");
-  const row = body(models, "export function ModelRow(");
-  assert.match(row, /<ModelMark kind=\{markOf\(id\)\} size=\{14\} \/>\s*<span className="lc-who-row-t">\{label\}<\/span>/, "a row isn't the mark and the name");
-  const picker = read("picker.ts");
-  assert.doesNotMatch(picker, /priceSaid|isFree|sourcesInOrder/, "a price's words are left with nothing using them");
-  const composer = code("Composer.tsx");
-  assert.doesNotMatch(composer, /PairCost|CostMini|costScale|pairCostOf|costOf/, "Fusion still draws its cost");
+  assert.doesNotMatch(models, /\.price|isFree|FromSaid|fromWords/, "the picker draws a price");
+  assert.match(body(models, "export function ModelRow("), /icon=\{<ModelMark kind=\{markOf\(id\)\} size=\{16\} \/>\}\s*title=\{label\}/, "a row isn't the mark and the name");
+  assert.doesNotMatch(read("picker.ts"), /priceSaid|isFree|sourcesInOrder/, "a price's words are left with nothing using them");
+  assert.doesNotMatch(code("Composer.tsx"), /PairCost|CostMini|costScale|pairCostOf|costOf/, "Fusion still draws its cost");
   assert.throws(() => read("PairCost.tsx"), "the pair's cost drawing is left with nothing using it");
-  const css = sheet("models.css");
-  assert.doesNotMatch(css, /lc-pk-price|lc-pk-from|lc-pk-runs|lc-pk-meter/, "the price's look is left in the sheet");
   assert.doesNotMatch(sheet("app.css"), /\.lc-cost/, "the pair's cost look is left in the sheet");
-  // The name has first call on the room left: it shrinks only once nothing else on the row can.
-  assert.equal(value(blocks(css, ".lc-pk-row > .lc-who-row-t")[0] ?? "", "flex"), "0 1 auto");
+  // The name has first call on the row: what stands at its end gives way to it, but never the tick, the switch or the ›.
+  const css = sheet("models.css");
+  assert.equal(value(blocks(css, ".lc-pk .lc-row-end")[0] ?? "", "flex"), "0 100000 auto");
+  assert.equal(value(blocks(css, ".lc-pk .lc-row-end > :not(.lc-row-v)")[0] ?? "", "flex"), "none");
+  assert.equal(value(blocks(css, ".lc-pk .lc-row-end:not(:has(> .lc-row-v))")[0] ?? "", "flex"), "none", "a tick beside words that wrap is cut");
 });
 test("The source switch's choice is written through contracts' Settings from the latest value, and nothing dead is left of the old picker", () => {
   const models = code("Models.tsx");
@@ -115,48 +115,64 @@ test("The source switch's choice is written through contracts' Settings from the
   assert.match(models, /const writeSources = sourceWriter\(/, "a choice is written from the value one render saw");
   assert.doesNotMatch(models, /modelsOfTool/, "modelsOfTool is left with nothing using it");
   assert.doesNotMatch(sheet("models.css"), /lc-who-line\b/, ".lc-who-line is left with nothing using it");
-  assert.match(body(models, "export function ModelPicker("), /older\.length > 0 && \(/);
+  assert.match(body(models, "export function ModelPicker("), /const olderFoot = plain && !extra && !olderIn;/, "Older versions stands where its tool's list doesn't, or twice");
   assert.doesNotMatch(models, /rowsAll\.length/, "the tool's count counts what the source switch leaves out");
 });
 
-test("The picker's card is never taller than the room its bare Pop was given, only the models' part giving way", () => {
+test("The picker's card keeps its one size whatever it shows, and only a window with less room than that makes it lower", () => {
   const ui = code("ui.tsx");
-  assert.match(ui, /panelSide\(\{ h, below, above, prefer, keep, keepMin: KEEP_MIN, whole \}\)/, "a Pop's side isn't chosen by panelSide");
-  assert.match(ui, /within, bare, out\);/, "a bare Pop isn't placed as a whole panel");
+  assert.match(ui, /panelSide\(\{ h, below, above, prefer, keep, keepMin: KEEP_MIN, whole, least: says === "all" \? h : says \? Number\(says\) : undefined \}\)/, "a Pop's side isn't chosen by panelSide");
   assert.match(ui, /\.\.\.\(at\.max !== undefined \? \{ "--lc-pop-room": `\$\{at\.max\}px` \}/, "the room isn't handed to the picker's card");
   assert.match(ui, /p\.style\.removeProperty\("--lc-pop-room"\)/, "the card is measured at the room it was fitted to");
   const css = sheet("models.css");
-  assert.equal(value(blocks(css, ".lc-pk")[0], "--lc-pk-tall"), "min(var(--lc-pk-h, 400px), calc(100vh - 96px), var(--lc-pop-room, 100vh))", "the card keeps 400 whatever room it was given");
-  // The list hugs its rows up to that room since the 2026-12-04 polish (CHAT-22); the rail runs the card's height, whichever is taller.
-  assert.equal(value(blocks(css, ".lc-pk-mid")[0], "max-height"), "var(--lc-pk-tall)");
-  assert.equal(value(blocks(css, ".lc-pk[data-side] .lc-pk-rail")[0], "align-self"), "stretch", "the rail doesn't run the card's height");
-  assert.equal(value(blocks(css, ".lc-pk-rail")[0], "max-height"), "var(--lc-pk-tall)");
-  assert.equal(value(blocks(css, ".lc-pk-scroll")[0], "flex"), "1 100000 auto", "the models' part doesn't give way before the foot does");
+  const card = blocks(css, ".lc-pk[data-side]");
+  assert.equal(card.length, 1);
+  assert.equal(value(card[0], "height"), "min(var(--lc-pk-h, 400px), calc(100vh - 24px), var(--lc-pop-room, 100vh))");
+  assert.equal(value(card[0], "width"), "min(var(--lc-pick-w), calc(100vw - 20px))", "the card has another width than the picker's one");
+  const picker = body(code("Models.tsx"), "export function ModelPicker(");
+  // It asks for all of its height wherever it opens, so it slides rather than being fitted beside its chip.
+  assert.match(picker, /data-least=\{side \? "all" : undefined\} style=\{\{ "--lc-pk-h": `\$\{side \? PICKER\.height : \(height \?\? PICKER\.height - 10\)\}px` \}/, "a caller or a state can size the card");
+  assert.doesNotMatch(css, /data-fits|--lc-pk-keep|--lc-pk-more|--lc-pk-tall/, "a state's own height is left in the sheet");
+  // Its height is shared out inside: the list gives way first, down to two rows and a half, then what goes with the pick scrolls, and the last rows are never cut.
+  assert.equal(value(blocks(css, ".lc-pk-scroll")[0], "flex"), "1 100000 0");
+  assert.equal(value(blocks(css, ".lc-pk-scroll")[0], "min-height"), "80px");
+  assert.equal(value(blocks(css, ".lc-pk-mid > .lc-pk-det")[0], "flex"), "0 1 auto");
+  assert.equal(value(blocks(css, ".lc-pk-mid > .lc-pk-det")[0], "overflow"), "hidden auto");
+  assert.equal(value(blocks(css, ".lc-pk-mid > *")[0], "flex"), "none");
 });
-test("The Effort head is one line: the label, whose levels they are going whole when there is no room, and the level at the right, never cut", () => {
+
+test("The card's fixed parts leave the list Starred and five whole rows for OpenCode with its effort and sources, and four for a Claude model with both switches", () => {
   const css = sheet("models.css");
-  const head = blocks(css, ".lc-pk-eh")[0];
-  assert.equal(value(head, "flex-direction"), undefined, "the head is a column of two lines again");
-  assert.equal(value(head, "align-items"), "center");
-  // Whose levels wraps onto a line the head hides, rather than being cut to "from Cl…".
-  const left = blocks(css, ".lc-pk-eh-l")[0];
-  assert.equal(value(left, "flex-wrap"), "wrap", "whose levels is cut mid-word instead of going whole");
-  assert.equal(value(left, "height"), "20px");
-  assert.equal(value(left, "overflow"), "hidden");
-  assert.equal(value(blocks(css, ".lc-pk-eh-by")[0], "flex"), "none");
-  assert.equal(value(blocks(css, ".lc-pk-eh-by")[0], "white-space"), "nowrap");
-  assert.equal(value(blocks(css, ".lc-pk-eh-now")[0], "flex"), "none", "the level is cut");
-  assert.equal(value(blocks(css, ".lc-pk-eh-now")[0], "font-weight"), "500");
-  assert.equal(value(blocks(css, ".lc-pk-eh-now[data-own]")[0], "color"), "var(--l-ink-3)", "the tool's own default isn't in the third ink");
+  const app = sheet("app.css");
+  const px = (block: string, property: string, at = 0) => Number(value(block, property)?.split(/\s+/)[at].replace("px", ""));
+  const rowHigh = px(blocks(app, ".lc-row")[0], "min-height");
+  const sep = blocks(app, ".lc-sep")[0];
+  const gap = px(sep, "margin");
+  const line = px(sep, "height") + gap * 2;
+  const label = px(blocks(css, ".lc-pk-lab")[0], "height");
+  const slide = blocks(css, ".lc-pk-slide")[0];
+  const track = 20 + px(slide, "margin") + px(slide, "margin", 2);
+  // The line straight under the list has no gap over it, and Find's has 3.
+  assert.equal(value(blocks(css, ".lc-pk-det > .lc-pk-fade > .lc-sep:first-child")[0] ?? "", "margin-top"), "0");
+  const inside = 400 - 2 * px(blocks(css, ".lc-pk[data-side]")[0], "padding");
+  const top = rowHigh + line - gap + 3;
+  const openCode = inside - top - (line - gap + 2 * rowHigh + track) - (line + rowHigh);
+  assert.ok(openCode >= label + line + 5 * rowHigh, `OpenCode's list has ${openCode}px, not Starred and five whole rows`);
+  // Effort, Ultracode, and Fast with its line (46), over Older versions and Fusion.
+  const claude = inside - top - (line - gap + 2 * rowHigh + track + 46) - (line + 2 * rowHigh);
+  assert.ok(claude >= 4 * rowHigh, `a Claude model with both switches leaves the list ${claude}px, not four whole rows`);
+  // A model with nothing to set has no part, and no line, of its own there.
+  const picker = body(code("Models.tsx"), "export function ModelPicker(");
+  assert.match(picker, /const under1 = side === "foot" && plain && !extra && shownHere && says && level;/);
+  assert.match(code("Composer.tsx"), /detEnd=\{once\?\.offered && way !== "demo" \? <OnceSwitch/);
+});
+test("Effort is one row with the level it runs at at its end, whose levels they are and what this one does in its tooltip", () => {
   const part = body(code("Models.tsx"), "export function EffortPart(");
-  assert.match(part, /<span className="lc-pk-eh-l">\s*<b>\{label\}<\/b>\s*\{tool && <span className="lc-pk-eh-by">from \{tool\}<\/span>\}\s*<\/span>\s*<span className="lc-pk-eh-now" data-own=\{!level \|\| undefined\}>\s*\{name\}/, "the head isn't the label, whose levels, then the level");
   assert.match(part, /const name = level \? levelName\(level\.label\) : "Its own default";/);
-  assert.match(part, /Its own default until you pick one/, "the head's tooltip lost its ending while the tool's own default runs");
-  // What the level does is one grey line under the track (board 3 topic 4), Ultracode's words while it is on; the old extras' rows are gone.
-  assert.match(part, /<p className="lc-pk-esay">\{levelSay\(level, shown\.extra \? ultra : undefined\)\}<\/p>/);
-  assert.equal(blocks(css, ".lc-pk-xr-t > span").length, 0, "the extras' switch rows are still drawn");
-  // How it works › The lead's effort uses the same part.
-  assert.match(code("Composer.tsx"), /<EffortPart list=\{efforts\.list\} [^\n]*label="The lead's effort"/);
+  assert.match(part, /<div className="lc-row" data-still title=\{\[does, tool && `The levels as \$\{tool\} lists them`\]\.filter\(Boolean\)\.join\("\. "\)\}>/, "nothing says whose levels they are, or what this one does");
+  assert.match(part, /const does = levelSay\(level, shown\.extra \? ultra : undefined\);/, "the tooltip doesn't say what Ultracode does while it is on");
+  assert.match(part, /<span className="lc-row-end" data-own=\{\(!level && !peeked\) \|\| undefined\}>/, "the tool's own default reads as a level picked");
+  assert.match(code("Models.tsx"), /"Its default until you pick one"/);
 });
 
 test("Effort is one slider of the model's own levels with no shared list of levels, Ultracode a switch beside it, and no radio list of levels is left", () => {
@@ -178,30 +194,26 @@ test("Effort is one slider of the model's own levels with no shared list of leve
   // Ultracode is the picker's own switch row, not the old extras' rows.
   assert.doesNotMatch(part, /NamedSwitch|lc-pk-xr/, "the old extras' rows are back beside the track");
   // No list of the app's own levels, and no radio rows of levels anywhere the picker is used.
-  for (const f of ["Models.tsx", "Composer.tsx", "AgentDialog.tsx", "Agentic.tsx", "Settings.tsx", "security/StartScan.tsx"]) {
+  for (const f of ["Models.tsx", "Composer.tsx", "AgentDialog.tsx", "Agentic.tsx", "Settings.tsx", "settings/General.tsx", "settings/Appearance.tsx", "settings/Agents.tsx", "settings/Permissions.tsx", "settings/Addons.tsx", "settings/Worktrees.tsx", "settings/About.tsx", "settings/AppUpdates.tsx", "settings/Keyboard.tsx", "security/StartScan.tsx"]) {
     const text = code(f);
     assert.doesNotMatch(text, /EffortRows|EffortHead\b/, `${f} still draws the old list of levels`);
     assert.doesNotMatch(text, /"(low|medium|high|xhigh|max)",\s*"(low|medium|high|xhigh|max)"/, `${f} keeps a list of levels of its own`);
   }
   assert.doesNotMatch(models, /role="radiogroup" aria-label=\{label\}/, "a radio list of levels is left");
   assert.doesNotMatch(sheet("models.css"), /\.lc-pk-def\b/, ".lc-pk-def is left with nothing using it");
-  // The foot's Effort line is the same slider of the model's own levels, drawn 18 high with a 14px knob 2 in.
-  assert.match(body(models, "function ModelFoot("), /<EffortLine list=\{list\}/, "the foot doesn't hold the model's Effort");
-  // A model of none says it runs at its own default, with no track (Fusion's keyed lines leave it out).
-  assert.match(body(models, "export function EffortLine("), /const track = effortTrack\(list\);[\s\S]*if \(!track\.length\)\s*return keyed \? null : \([\s\S]*Its own default[\s\S]*<EffortSlider levels=\{track\}/, "the foot's Effort isn't the model's own levels, or draws a track for a model of none");
+  // One Effort part for the card, a pair's lead and the chips that open it alone.
+  assert.match(body(models, "function ModelUnder("), /<EffortPart list=\{list\}/, "the card doesn't hold the model's Effort");
+  assert.match(body(models, "export function EffortPick("), /<EffortPart list=\{list\}/);
+  // A model of none has no row and no track; a chip that would open nothing says why.
+  assert.match(part, /\{track\.length > 0 && \(/, "a track is drawn for a model of none");
+  assert.match(models, /disabled=\{!list\.length\} triggerAttrs=\{list\.length \? undefined : \{ title: noLevels\(tool, all\.said\) \}\}/);
   assert.doesNotMatch(models, /view === "effort"|effortOf/, "the narrow form's Effort view is left behind");
-  const foot = sheet("models.css");
-  // One track size in the app: the foot's is the 24px track EffortPart draws elsewhere, with nothing of its own but its room on the line.
-  const footTrack = [...foot.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /\.lc-pk-fl [^,{]*(lc-pk-slide|lc-dither)/.test(m[1]));
-  assert.deepEqual(footTrack.map((m) => m[1].trim()), [".lc-pk-fl .lc-pk-slide"], "the foot's track has a size or motion of its own again");
-  assert.equal(value(footTrack[0][2], "height"), undefined, "the foot's track has a height of its own again");
-  assert.doesNotMatch(foot, /100% - 18px|right: 9px/, "the 18px track's maths is left behind");
   // The fill moves only as decoration: Reduce motion stops it.
   assert.match(sheet("models.css"), /@media \(prefers-reduced-motion: reduce\) \{\s*\.lc-pk-slide-fill \{\s*transition: none;/);
   const css = sheet("models.css");
   // The owner's track (board 3 topic 4, the owner's choice 5): today's solid slider, round, 20 high; the fill solid accent,
   // running on round the knob to end as a half circle 2px outside it; a round white knob 16 across, 2 in.
-  assert.equal(value(blocks(css, ".lc-pk-slide")[0], "height"), "20px");
+  assert.equal(value(blocks(css, ".lc-pk-slide")[0], "height"), "var(--lc-pk-track, 20px)");
   assert.equal(value(blocks(css, ".lc-pk-slide")[0], "border-radius"), "999px", "the track isn't round");
   assert.match(slider, /<span className="lc-pk-slide-fill" aria-hidden>\s*<span className="lc-pk-slide-knob" \/>\s*<\/span>/, "the fill holds more than its knob, or is dotted again");
   assert.doesNotMatch(models, /lc-dither|DITHER/, "the fill is dotted again");
@@ -209,23 +221,23 @@ test("Effort is one slider of the model's own levels with no shared list of leve
   assert.doesNotMatch(slider, /\{at >= 0 && /, "the fill or the knob pops in and out instead of sliding");
   assert.equal(value(blocks(css, ".lc-pk-slide[data-empty] .lc-pk-slide-fill")[0] ?? "", "transform"), "translateX(-100%)", "an empty track still shows a fill");
   // The knob is the fill's child at its right end, so the two are one moving thing.
-  assert.doesNotMatch(slider, /--lc-pk-tint/, "the fill takes the model's maker's colour again, not the one accent");
+  // The owner, 2026-12-25: a colour for each model's maker, not muted. One known only in black takes the accent.
+  assert.match(slider, /paint \? \{ "--lc-pk-paint": paint \} : \{\}/, "the fill has no colour of its maker's");
   assert.doesNotMatch(models, /lc-pk-slide-dots|const DOTS|lc-pk-slide-ascii|const RAMP/, "an older fill is left behind");
   const fill = blocks(css, ".lc-pk-slide-fill")[0];
   // The knob's centre travels from 10 to the width less 10; the fill, as wide as the track, is moved so its end is 2px past the knob.
-  assert.equal(value(fill, "transform"), "translateX(calc((var(--lc-pk-fill, 0) - 1) * (100% - 20px)))", "the fill doesn't end as a half circle just outside the knob");
-  assert.equal(value(fill, "background"), "var(--lc-act)", "the fill isn't the solid accent");
+  assert.equal(value(fill, "transform"), "translateX(calc((var(--lc-pk-fill, 0) - 1) * (100% - var(--lc-pk-track, 20px))))", "the fill doesn't end as a half circle just outside the knob");
+  assert.equal(value(fill, "background"), "var(--lc-pk-paint, var(--l-accent))", "the fill is muted again");
   const knob = blocks(css, ".lc-pk-slide-knob")[0];
   assert.equal(value(knob, "right"), "2px", "the knob isn't at the fill's end, 2 in");
-  assert.equal(value(knob, "width"), "16px");
-  assert.equal(value(knob, "height"), "16px");
+  assert.equal(value(knob, "width"), "calc(var(--lc-pk-track, 20px) - 4px)");
+  assert.equal(value(knob, "height"), "calc(var(--lc-pk-track, 20px) - 4px)");
   assert.equal(value(knob, "border-radius"), "50%", "the knob isn't round");
   assert.equal(value(fill, "border-radius"), "999px", "the fill isn't round");
-  // Every stop's dot (2 by 2 since board 3) is always drawn, under the fill (which comes after the stops), so none appears or goes on its own.
-  assert.doesNotMatch(slider, /data-tick/, "a tick still comes and goes with the level");
-  assert.ok(slider.indexOf('className="lc-pk-slide-stop"') < slider.indexOf('className="lc-pk-slide-fill"'), "the fill is drawn under the ticks");
-  assert.equal(value(blocks(css, ".lc-pk-slide-stop::after")[0], "width"), "2px");
-  assert.equal(value(blocks(css, ".lc-pk-slide-stop::after")[0], "height"), "2px");
+  // A dot at every level (the owner, 2026-12-25), where the knob's centre stands for it, and pointing at one names it in the row.
+  assert.match(slider, /\{levels\.map\(\(e, i\) => \(\s*<span key=\{e\.id\} className="lc-pk-slide-dot"/, "the levels have to be guessed again");
+  assert.equal(value(blocks(css, ".lc-pk-slide-dot")[0] ?? "", "left"), "calc(var(--lc-pk-track, 20px) / 2 - 2px + var(--lc-pk-at, 0) * (100% - var(--lc-pk-track, 20px)))", "a dot isn't where the knob stops");
+  assert.match(models, /\{peeked \? levelName\(peeked\.label\) : level \? name : "Default"\}/, "a dot pointed at isn't named");
 });
 
 test("The Effort track moves its fill and knob by transform alone, in one 320ms move and none while dragged, never animating a width, a left or a cut", () => {
@@ -244,50 +256,72 @@ test("The Effort track moves its fill and knob by transform alone, in one 320ms 
   assert.doesNotMatch(fill, /clip-path|mask/, "the fill is cut or masked again as it moves");
 });
 
-test("Fusion is a switch at the card's very bottom beside Older versions, and while it is on the foot is the pair: Lead, Effort, Sidekick and How it works", () => {
-  // Board B: no Fusion row pinned under Find, no card under a side card, no cost.
-  const composer = code("Composer.tsx");
-  const panel = body(composer, "function WhoPanel(");
-  assert.doesNotMatch(panel, /data-way="pair"|const fusionRow|first=\{solo \? undefined : fusionRow\}|Enable Fusion|lc-pk-sidek/, "Fusion is still a row under Find, or its old card");
-  assert.match(panel, /<button type="button" role="switch" aria-checked=\{own\} className="lc-who-row lc-pk-fzrow l-focus"[^\n]*title=\{own \|\| freshSide \? "The lead plans, decides and reviews\. The sidekick does the work the lead hands it\." : "Needs two different models ready"\}[^\n]*>\s*<FusionMark size=\{14\} \/>\s*<span className="lc-who-row-t">Fusion<\/span>\s*<span className="lc-pk-sw" data-on=\{own \|\| undefined\} aria-hidden \/>/, "the switch isn't Fusion's mark, its name and a switch, with what it does as its tooltip");
+test("Fusion is a switch at the card's very bottom, and while it is on the pair stands in the list's place: Lead, Effort, its switches, Sidekick and How it works", () => {
+  const panel = body(code("Composer.tsx"), "function WhoPanel(");
+  assert.match(panel, /const fusionSwitch = <SwitchRow data-kind="fusion" icon=\{<I\.fusion size=\{16\} \/>\} title="Fusion" on=\{own\} disabled=\{!own && !freshSide\} tip=\{own \|\| freshSide \? "The lead plans, decides and reviews\. The sidekick does the work the lead hands it\." : "Needs two different models ready"\}/, "the switch isn't Fusion's mark, its name and a switch, with what it does as its tooltip");
   assert.match(panel, /footEnd=\{solo \|\| way === "demo" \? undefined : fusionSwitch\}/, "the Fusion switch is offered in a side chat or for the Demo run");
-  assert.match(panel, /details=\{solo \? undefined : pairBlock\}/, "the foot isn't the pair while Fusion is on");
+  assert.match(panel, /details=\{solo \? undefined : pairBlock\}/, "the card isn't the pair's while Fusion is on");
   const pair = panel.slice(panel.indexOf("const pairBlock ="), panel.indexOf("let pairList"));
-  assert.match(pair, /own && lead && side \?/, "the pair shows while Fusion is off");
-  assert.match(pair, /<span className="lc-pk-k">Lead<\/span>/);
-  assert.doesNotMatch(pair.slice(0, pair.indexOf("<EffortLine")), /<button/, "the lead is a button: the list above picks it");
-  assert.match(pair, /<EffortLine list=\{efforts\.list\} [^\n]*label="Effort" say="The lead's effort" keyed/, "the lead's effort isn't the foot's Effort line");
-  // Since 2026-12-12 the Sidekick line opens a pop-up of its own, the whole picker (sidekick-pop.test.ts).
-  assert.match(pair, /\{sideChooser\(side\)\}/, "the sidekick's row doesn't open its chooser");
-  // How it works is labelled as Lead and Sidekick are since the 2026-12-04 polish (CHAT-37).
-  assert.match(pair, /<span className="lc-pk-k lc-pk-how">How it works<\/span>/);
-  // How the pair works opens in the list's place, the Find row turning to a back arrow and its title.
-  assert.match(panel, /title: "How Fusion works here",\s*onBack: shut,/, "how the pair works has no way back");
+  assert.match(pair, /own && lead && side\s*\?/, "the pair shows while Fusion is off");
+  const order = ['title="Lead"', "{level}", "<Sep />", 'title="Sidekick"', 'title="How it works"'];
+  let at = -1;
+  for (const o of order) {
+    const i = pair.indexOf(o);
+    assert.ok(i > at, `${o} is not where the pair has it`);
+    at = i;
+  }
+  // The list and the pair at once left each too little room (the owner, 2026-12-23): the lead is picked behind its row.
+  assert.match(pair, /title="Lead" value=\{leadName\} opens data-view="lead" [^\n]*onClick=\{toLead\}/, "the lead's row doesn't open the models");
+  const card = body(code("Models.tsx"), "export function ModelPicker(");
+  assert.match(card, /const form = paired && !leading && !view && !inList;/);
+  assert.match(card, /else if \(form\) body = <div role="group" aria-label="Fusion">\{details!\(toLead, level\)\}<\/div>;/);
+  assert.match(card, /const finds = !opened && !placeOpen && !form;/, "Find stands over the pair, with nothing to find among");
+  // How the pair works opens in the list's place, with a way back on top.
+  assert.match(panel, /title: "How it works",\s*onBack: shut,/, "how the pair works has no way back");
   assert.match(panel, /inList=\{solo \? undefined : pairList\}/);
+  assert.match(card, /<BackRow name=\{over\.title\} onBack=\{over\.onBack\} \/>/);
+  // The card's last rows: Older versions with its count, then the caller's switch.
+  assert.match(card, /\{olderFoot && olderRow\}\s*\{!over && footEnd\}/, "Fusion isn't the card's last row");
+});
+
+test("With Fusion on Ultracode is off and grey and says why, and turning Fusion on and off hands the lead's level through the rules that bring it back", () => {
+  const part = body(code("Models.tsx"), "export function EffortPart(");
+  assert.match(part, /note=\{pair \? ultraOff : /);
+  assert.match(part, /on=\{!pair && shown\.extra === ultra\.id\} disabled=\{pair\}/, "Ultracode can be on, or pressed, in a pair");
+  assert.match(part, /effortShown\(list, pair && value \? pairLevel\(value\) : value, fallback, held\)/, "a pair saved with Ultracode shows it on");
+  const panel = body(code("Composer.tsx"), "function WhoPanel(");
+  assert.match(panel, /pair: own,/);
+  // Its level is kept and given back on the way out, by one rule for every way a pair begins or ends (pair-level.test.ts).
+  // Kept with the session, so it comes back in another window or after a restart.
+  assert.match(code("Session.tsx"), /if \("effortAlone" in patch\) p\.effortAlone = patch\.effortAlone \?\? null;/);
+});
+
+test("Fast is a switch only where the model's tool lists it, billed extra is said before it is first on, and the chip says while it is on", () => {
   const models = code("Models.tsx");
+  const under = body(models, "function ModelUnder(");
+  assert.match(under, /const quick = fast \? fastOf\(m\.ref, providers\) : undefined;/);
+  assert.match(under, /\{quick && <SwitchRow data-kind="fast" /, "a model whose tool lists no Fast has a switch");
+  assert.match(under, /next && quick\.cost === "extra" && !told\?\.includes\(m\.providerId\) \? onSay\(\) : fast!\.flip\(m\.ref, next\)/, "it goes on billed without a word");
   const picker = body(models, "export function ModelPicker(");
-  assert.match(picker, /if \(inList\) body = inList\.body;/, "a caller's list doesn't take the list's place");
-  assert.match(picker, /<button type="button" className="lc-pk-ib lc-pk-back l-focus" aria-label=\{`Back from \$\{inList\.title\}`\}/, "the Find row doesn't turn to a back arrow");
-  // At the foot row: Older versions with its count and no chevron, then the caller's switch.
-  const foot = picker.slice(picker.indexOf('<div className="lc-pk-foot">'));
-  assert.match(foot, /<span className="lc-who-row-n">\{older\.length\}<\/span>\s*<\/button>\s*\)\}\s*\{footEnd\}/, "Older versions keeps its chevron, or the switch isn't at its right");
-  // The switch is drawn as the app's: the control fill off, the accent on.
-  const css = sheet("models.css");
-  assert.equal(value(blocks(css, ".lc-pk-sw")[0], "background"), "var(--lc-g4)");
-  assert.equal(value(blocks(css, ".lc-pk-sw[data-on]")[0], "background"), "var(--lc-act)");
-  assert.equal(value(blocks(css, ".lc-pk-foot > .lc-pk-fzrow")[0] ?? "", "margin-left"), "auto", "with no older versions the switch doesn't stand at the right");
-  // StartPick's pinned Fusion choice (Settings) keeps its pair cut with an ellipsis.
-  assert.match(models, /<span className="lc-pk-pair" title=\{c\.note\}>/, "a pinned choice's note is clipped mid-letter");
+  // Kept as said first, then turned on: the engine sends none until it is.
+  assert.match(picker, /rpc\("settings\.save", \{ fastTold: [^\n]*\)\s*\.then\(\(\) => fast\?\.flip\(sayFast\.ref, true\)\)/);
+  // The keyboard waits on Not now, so a second Enter never turns on what is billed.
+  assert.match(picker, /v === "fast" \? mid\.current\?\.querySelector<HTMLElement>\('\.lc-pk-acts \[data-kind="ghost"\]'\)/);
+  const composer = code("Composer.tsx");
+  assert.match(composer, /fast=\{!aside && !\(thread && neverFast\(thread\)\)\}/, "a side chat, a bot's work or a scan is offered Fast");
+  assert.match(composer, /<span className="lc-who-fast" title="Fast is on">/);
+  assert.match(composer, /return runsFast\(\{ fast, provider, model: [^\n]*, told \}\) !== undefined;/, "the switch shows by another rule than the engine sends by");
+  for (const f of ["Session.tsx", "design/Dock.tsx"]) assert.match(code(f), /if \("fast" in patch\) p\.fast = patch\.fast \?\? null;/, `${f} drops the switch`);
 });
 
 test("With Fusion on the sidekick's row is grey, says Sidekick at its end and does not pick, and a key's pick of it is refused with the toast", () => {
   const composer = code("Composer.tsx");
-  assert.match(body(composer, "function WhoPanel("), /refuse=\{own && settings\.sidekick \? \(ref\) => \(ref === settings\.sidekick \? "Sidekick" : undefined\) : undefined\}/, "the sidekick's row isn't refused while Fusion is on");
+  assert.match(body(composer, "function WhoPanel("), /refuse=\{own && settings\.sidekick \? \(ref\) => \(ref === settings\.sidekick \? "Sidekick" : undefined\) : once\?\.on \? \(ref\) => \(splitModel\(ref\)\.provider !== once\.tool \? OTHER_TOOL : undefined\) : undefined\}/, "the sidekick's row isn't refused while Fusion is on");
   const row = body(code("Models.tsx"), "export function ModelRow(");
   assert.match(row, /data-off=\{refused \? true : undefined\}/);
   assert.match(row, /aria-disabled=\{refused \? true : undefined\}/, "the refused row doesn't say it is unavailable");
   assert.match(row, /onClick=\{\(e\) => pressPicks\(Boolean\(refused\), e\.detail === 0\) && onPick\(/, "a click on the refused row picks it");
-  assert.match(row, /\{refused && <span className="lc-pk-eff lc-pk-end">\{refused\}<\/span>\}/, "the refused row doesn't say why at its end");
+  assert.match(row, /value=\{refused \?\? end\}/, "the refused row doesn't say why at its end");
   // A key's pick goes on to the panel, which says why with the toast it always gave.
   const one = composer.slice(composer.indexOf("const pickOne = "), composer.indexOf("const pickAgent = "));
   assert.match(one, /if \(sidekickAsLead\(ref\)\) return;/);
@@ -306,7 +340,7 @@ test("A click on a model picks it and leaves the one card open, while Enter or a
   assert.match(code("security/StartScan.tsx"), /pickCloses\(how\) && close\(\)/, "a scan's picker closes on every pick");
   // The picker says how a pick came: a row's Enter comes as a click of detail 0, and a row already picked says so.
   assert.match(body(models, "export function ModelRow("), /onPick\(id, clickHow\(e\.detail, e\.shiftKey\)\)/);
-  assert.match(body(models, "export function ModelPicker("), /onPick=\{\(ref, how\) => onPick\(ref, \{ \.\.\.how, again: on \}\)\}/, "a row already picked doesn't say so");
+  assert.match(body(models, "export function ModelPicker("), /onPick=\{\(ref, how\) => \(onPick\(ref, \{ \.\.\.how, again: Boolean\(value && r\.offers\.some\(\(m\) => m\.ref === value\)\) \}\), paired && toPair\(\)\)\}/, "a row already picked doesn't say so, or a new lead doesn't come back to the pair");
   assert.match(body(models, "export function ModelSearch("), /onPick\(rows\[hl\]\.pick\.ref, \{ shiftKey: e\.shiftKey, key: true, again: isOn\(rows\[hl\]\) \}\)/, "Enter in Find isn't a key's pick");
 });
 test("With a sidekick on, the message box shows one chip, Fusion with its two strokes, and never two models", () => {
@@ -321,77 +355,67 @@ test("With a sidekick on, the message box shows one chip, Fusion with its two st
   assert.match(fz, /<path d="M3\.45 13\.05 7\.05 2\.95" stroke="currentColor" \/>\s*<path d="M8\.95 13\.05 12\.55 2\.95" stroke="var\(--lc-act\)" \/>/, "Fusion's mark isn't the two strokes, the second in the accent");
 });
 
-test("The rail and the cards start on one line, and a hairline parts the models' scroll from the foot rows", () => {
+test("The rail stands at the card's left with a line at its right, its tools scrolling when there are many while your agents and Add a tool stay at its foot", () => {
   const css = sheet("models.css");
-  assert.equal(value(blocks(css, ".lc-pk")[0], "align-items"), "start", "the rail and the cards don't share their top");
-  for (const sel of [".lc-pk-rail", ".lc-pk-mid", ".lc-pk-side"]) for (const b of blocks(css, sel)) assert.equal(value(b, "margin-top") ?? value(b, "margin"), undefined, `${sel} is moved off the shared top`);
-  assert.equal(value(blocks(css, ".lc-pk-foot")[0], "box-shadow"), "inset 0 0.5px 0 var(--lc-line2)", "nothing parts the scroll from the foot rows");
-  assert.equal(value(blocks(css, ".lc-pk-scroll")[0], "min-height"), "92px", "short of room the list can be pushed to nothing");
+  assert.equal(value(blocks(css, ".lc-pk-rail")[0], "box-shadow"), "inset -1px 0 0 var(--lc-hair)", "nothing parts the rail from the list");
+  assert.equal(value(blocks(css, ".lc-pk-tools")[0], "flex"), "1 1 0", "many tools push the rail's foot out of the card");
+  assert.equal(value(blocks(css, ".lc-pk-tools")[0], "overflow"), "hidden auto");
+  const rail = body(code("Models.tsx"), "function ToolRail(");
+  const tools = rail.slice(rail.indexOf('<div className="lc-pk-tools">'), rail.indexOf("</div>"));
+  assert.match(tools, /tools\.map/);
+  assert.doesNotMatch(tools, /places\.map|lc-pk-add/, "your agents or Add a tool scrolls away with the tools");
 });
 
-test("Short of room the foot gives way and scrolls inside itself, the list keeps three rows and the foot row is never cut", () => {
-  const css = sheet("models.css");
-  // A Pop given less than about 300px (Claude Code leading a pair, a 143px pair block) pushed the list to nothing and cut the Fusion row.
-  const det = blocks(css, ".lc-pk-mid > .lc-pk-det")[0] ?? "";
-  assert.equal(value(det, "flex"), "0 1 auto", "the foot doesn't give way");
-  assert.equal(value(det, "min-height"), "0");
-  assert.equal(value(det, "overflow"), "hidden auto", "the foot is cut instead of scrolling");
-  // Three menu rows (28) and the 4 the list stands in at its top and foot.
-  assert.equal(value(blocks(css, ".lc-pk-scroll")[0], "min-height"), "92px", "the list doesn't keep three rows");
-  assert.equal(value(blocks(css, ".lc-pk-scroll")[0], "padding"), "4px");
-  assert.equal(value(blocks(css, ".lc-pk-mid > *")[0], "flex"), "none", "the foot row gives way");
-  assert.equal(blocks(css, ".lc-pk-mid > .lc-pk-foot").length, 0, "the foot row is let shrink");
-});
 
-test("The foot's first line keeps its star and eight letters of the name whatever the sources, three or more being one chip that opens them in place", () => {
-  const css = sheet("models.css");
-  assert.equal(value(blocks(css, ".lc-pk-sh-t")[0], "min-width"), "8ch", "the name can shrink to nothing");
-  assert.equal(value(blocks(css, ".lc-pk-seg")[0], "flex"), "0 1 auto", "the source chips push the star out");
-  assert.equal(value(blocks(css, ".lc-pk-sh > .lc-pk-ib")[0] ?? "", "flex"), "none", "the star can be cut");
+
+test("A model several sources offer has a Runs from row naming the one that runs it, which opens them in place", () => {
   const models = code("Models.tsx");
-  assert.match(body(models, "function ModelFoot("), /\{sourcesAsChip\(row\.offers\.length\) \? \(\s*<button type="button" className="lc-pk-chip lc-pk-srcchip l-focus" data-rove data-view="runs"/, "three sources or more are not one chip");
+  assert.match(body(models, "function ModelUnder("), /\{row\.offers\.length > 1 && <CardRow icon=\{<I\.layers size=\{16\} \/>\} title="Runs from" value=\{shortSource\(sourceOf\(m\), toolLabel\)\} opens data-view="runs"/);
   const picker = body(models, "export function ModelPicker(");
-  assert.match(picker, /view === "runs" && shownRow\s*\? \{\s*title: "Where it runs from",\s*onBack: leave,/, "the chip opens no list of sources in place");
+  assert.match(picker, /view === "runs" && shownRow\s*\? \{\s*title: "Runs from",\s*onBack: leave,/, "the row opens no list of sources in place");
   assert.match(picker, /onClick=\{\(\) => \(pickSource\(x\.ref\), leave\(\)\)\}/);
+  // In OpenCode the source is who bills, so the only one is said too, as a fact with nothing to press.
+  const under = body(models, "function ModelUnder(");
+  assert.match(under, /\{onlySource\(row, providers\) && \(\s*<div className="lc-row" data-still data-view="from"[\s\S]*?<b>Runs from<\/b>[\s\S]*?\{shortSource\(sourceOf\(m\), toolLabel\)\}/, "a model of one source doesn't say who bills it");
+  assert.match(body(models, "const onlySource ="), /row\.offers\.length === 1 && src !== "" && src !== /);
+  assert.match(picker, /const says = shownRow && \(shownRow\.offers\.length > 1 \|\| onlySource\(shownRow, providers\) \|\|/, "with no levels and no switch the source isn't said");
 });
 
-test("The Effort line's label and level column are whole pixels wide and the column fits the model's widest level, so nothing is cut and the knob stays sharp", () => {
-  const css = sheet("models.css");
-  assert.equal(value(blocks(css, ".lc-pk-fl-l")[0], "width"), "40px", "the label leaves the track on a fraction of a pixel");
-  assert.equal(value(blocks(css, ".lc-pk-fl-now")[0], "display"), "inline-grid", "the level names aren't stacked, so the widest can't set the width");
-  assert.equal(value(blocks(css, ".lc-pk-fl-now > span")[0], "grid-area"), "1 / 1");
-  assert.equal(value(blocks(css, ".lc-pk-fl-now > span:not([data-now])")[0], "visibility"), "hidden");
-  const line = body(code("Models.tsx"), "export function EffortLine(");
-  assert.match(line, /const names = levelNames\(track\);/, "the column doesn't hold every level's name");
-  assert.match(line, /el\.style\.width = `\$\{Math\.ceil\(el\.getBoundingClientRect\(\)\.width\)\}px`;/, "the column's width isn't rounded to a whole pixel");
-  assert.doesNotMatch(css, /\.lc-pk-fl-now \{[^}]*width: 52px/, "the column is a fixed width that cuts Extra high");
+test("Starring a model by a key keeps the keyboard on its star as the row moves, and the chip says Fast while any of the models compared runs in it", () => {
+  const models = code("Models.tsx");
+  assert.match(body(models, "function StarredRow("), /onClick=\{\(e\) => onStar\(e\.detail === 0\)\}/);
+  const picker = body(models, "export function ModelPicker(");
+  assert.match(picker, /starring\.current = byKey \? nameOf\(r\.pick\) : null/);
+  assert.match(picker, /if \(mid\.current\?\.contains\(document\.activeElement\)\) return;[\s\S]*?row\?\.querySelector<HTMLElement>\("\.lc-pk-star"\) \?\? [\s\S]*?\}, \[favs\.join\("\\n"\)\]\);/, "the keyboard falls to the page");
+  assert.match(code("Composer.tsx"), /\[model, \.\.\.compare\]\.some\(\(m\) => fastOn\(settings\.fast, m, providers, fastTold\)\)/);
+  assert.match(code("Home.tsx"), /rpc\("compare\.start", \{[^\n]*fast: settings\.fast \}\)/, "a comparison goes without what the card shows");
 });
 
-test("Fusion turned off or on closes a list it had open in the list's place and clears its Find, and its Lead's star stars every source's id", () => {
+
+
+test("Fusion turned off or on closes a list it had open in the list's place and clears its Find", () => {
   const panel = body(code("Composer.tsx"), "function WhoPanel(");
-  // The sidekick's list and its Find left the list's place on 2026-12-12 for a pop-up of their own (sidekick-pop.test.ts).
   assert.match(panel, /const closeLists = \(\) => setOpen\(""\);/);
   assert.match(panel, /const fusionOn = \(\) => \{\s*if \(solo \|\| own \|\| !freshSide\) return;\s*closeLists\(\);/, "turning Fusion on brings back the list left open");
   assert.match(panel, /const fusionOff = \(\) => \{\s*closeLists\(\);/, "turning Fusion off leaves the list open");
-  assert.match(panel, /<StarButton refs=\{offerRefs\(lead\.slice\(1\), providers\)\} \/>/, "the lead's star stars one source's id of its model");
-  assert.match(panel, /howNote\(CLASS_TAG\[ways\.cls\], changed\)/, "How it works cuts its count");
+  assert.match(panel, /value=\{howWord\(CLASS_WORD\[ways\.cls\], changed\)\}/, "How it works doesn't say whose ways they are");
   assert.match(panel, /runs=\{way === "demo" \? undefined : runs\}/, "the foot isn't the model the session runs");
 });
 
 test("While a list is open in place, a press on a rail tool or a place closes it first, and Find's results refuse the sidekick as the list does", () => {
   const picker = body(code("Models.tsx"), "export function ModelPicker(");
   // Whole, not one step back: from a line's choices one step is the lines, which still stand in the list's place.
-  assert.match(picker, /const pickTool = \(id: string\) => \(leaveCallerList\(callerList\), /, "a tool pressed leaves the caller's list open");
-  assert.match(picker, /onPlace=\{\(id\) => \(callerList \? \(leaveCallerList\(callerList\), enter\(id\)\)/, "a place pressed leaves the caller's list open");
+  assert.match(picker, /const pickTool = \(id: string\) => \(leaveCallerList\(inList\), /, "a tool pressed leaves the caller's list open");
+  assert.match(picker, /onPlace=\{\(id\) => \(leaveCallerList\(inList\), /, "a place pressed leaves the caller's list open");
   const who = body(code("Composer.tsx"), "function WhoPanel(");
   const lists = who.slice(who.indexOf("let pairList"), who.indexOf("const freshSide"));
-  // Two since 2026-12-12: how the pair works and one line's choices; the sidekick is picked in a pop-up of its own.
+  // How the pair works and one line's choices; who helps is the whole picker again (sidekick-pop.test.ts).
   assert.equal((lists.match(/onBack: /g) ?? []).length, 2);
   assert.equal((lists.match(/onClose: \(\) => closeLists\(\)/g) ?? []).length, 2, "a list of Fusion's has no way to be left whole");
   assert.match(picker, /<ModelSearch [^\n]*refuse=\{refuse\}/, "Find's results pick the sidekick");
   const search = body(code("Models.tsx"), "export function ModelSearch(");
   assert.match(search, /pressPicks\(Boolean\(refused\), e\.detail === 0\)/);
-  assert.match(search, /\{refused \?\? r\.pick\.provider\}/);
+  assert.match(search, /value=\{refused \?\? m\.provider\}/);
 });
 
 test("Every place gives Effort the word it stores, never one resolved to the tool's default, and says which card holds it, so another model's level carried over is picked by a press", () => {
@@ -400,7 +424,7 @@ test("Every place gives Effort the word it stores, never one resolved to the too
   assert.match(hook, /of: \(\) => settings\.effort,\s*held: \(ref\) => ref === runs,/, "the session picker hands every card the session's level resolved for it, marked as chosen there");
   assert.doesNotMatch(hook, /effortIn\(/, "the session picker resolves the stored word before Effort sees it");
   const models = code("Models.tsx");
-  assert.match(models, /<EffortLine list=\{list\} fallback=\{fallback\} value=\{effort\.of\(m\.ref\)\} held=\{effort\.held\?\.\(m\.ref\) \?\? true\}/, "the foot doesn't say whether the model holds the effort");
+  assert.match(models, /<EffortPart list=\{list\} fallback=\{every\.fallback\} value=\{effort\.of\(m\.ref\)\} held=\{effort\.held\?\.\(m\.ref\) \?\? true\}/, "the card doesn't say whether the model holds the effort");
   const pick = body(models, "export function EffortPick(");
   assert.match(pick, /<EffortPart list=\{list\} fallback=\{fallback\} value=\{value\} held=\{held\}/, "EffortPick hands Effort the level resolved to the tool's default, so it reads as chosen");
   const dialog = code("AgentDialog.tsx");
@@ -409,21 +433,22 @@ test("Every place gives Effort the word it stores, never one resolved to the too
   assert.match(dialog, /<EffortPick modelRef=\{model\} value=\{effortHere\(model\)\} held=\{holds\(model\)\}/);
 });
 
-test("The pair in the foot is always the session's own and hands the lead's Effort its stored word", () => {
+test("The pair in the card is always the session's own, and a level pressed there is the session's effort by its stored word", () => {
   const composer = code("Composer.tsx");
-  assert.match(composer, /<EffortLine list=\{efforts\.list\} fallback=\{efforts\.fallback\} value=\{settings\.effort\} [^\n]*onPick=\{\(id\) => onSettings\(\{ effort: id \}\)\}/, "the pair's Effort resolves the stored word or doesn't set the session's effort");
+  // The pair draws the picker's own Effort, handed in as `level`, so there is one way a level is read and set.
+  assert.match(composer, /\? \(toLead: \(\) => void, level: ReactNode\) => \(/);
+  assert.match(composer, /pick: \(ref, id\) => \{\s*if \(ref === runs\) return onSettings\(\{ effort: id \}\);/);
   assert.doesNotMatch(composer, /pickFusion|mineOn|fusionCard/, "another tool's would-be pair is still drawn");
 });
-test("Fusion's How it works picks the lead's effort with the same slider and switches as Fusion's card, not a list of levels of its own", () => {
+test("How Fusion works holds the pair's own ways alone: the lead's effort is with the pair itself and nowhere twice", () => {
   const composer = code("Composer.tsx");
-  assert.match(composer, /line === "effort" && \(\s*<>\s*<EffortPart list=\{efforts\.list\} fallback=\{efforts\.fallback\} value=\{settings\.effort\} label="The lead's effort"[^\n]*onPick=\{\(id\) => pickLine\("effort", id\)\} \/>/, "How it works › The lead's effort isn't the shared Effort part");
-  assert.doesNotMatch(composer, /effortParts\(efforts\.list\)\.levels\.map/, "How it works keeps its own list of effort levels");
+  assert.doesNotMatch(composer, /line === "effort"|<EffortPart/, "the lead's effort is set in two places of one card");
   assert.doesNotMatch(composer, /EFFORT_NOTES/, "the old list's notes are left with nothing using them");
 });
 
 test("Settings' lead effort saves the tool's own default as no word, so pressing the chosen level again or Delete is saved and not refused", () => {
   const agentic = code("Agentic.tsx");
-  assert.match(agentic, /<EffortPick modelRef=\{c\.lead\} value=\{settings\.pairEffort \?\? ""\} label="The lead's effort" onChange=\{\(v\) => save\(\{ pairEffort: settingLevel\(v\) \?\? UNSET \}\)\} \/>/, "Settings' lead effort sends \"\", which settings.save refuses");
+  assert.match(agentic, /<EffortPick modelRef=\{c\.lead\} value=\{effort\.value\} label="The lead's effort" leave=\{\["ultracode"\]\} onChange=\{\(v\) => save\(\{ pairEffort: settingLevel\(v\) \?\? UNSET \}\)\} \/>/, "Settings' lead effort sends \"\", which settings.save refuses");
 });
 
 test("The Effort knob is white in both looks and flat, with no shadow or bevel (board 3 topic 4)", () => {
@@ -432,49 +457,33 @@ test("The Effort knob is white in both looks and flat, with no shadow or bevel (
   assert.equal(value(knob, "box-shadow"), undefined, "the knob is bevelled again");
 });
 
-test("In the picker the marks are in their makers' colours, a row's corner follows the card's, and the hover plate and the fades move instead of jumping", () => {
+test("The card's marks are in their makers' colours wherever it opens, a tool not signed in quieter, its corner is every pop-up's, and what changes fades instead of jumping", () => {
   const css = sheet("models.css");
-  // Colour only in the picker, only on a logo (a stroke icon such as the cube would fill solid), and grey for a tool not signed in.
-  assert.equal(value(blocks(css, ".lc-pk .lc-mark[data-brand]")[0] ?? "", "fill"), "var(--lc-tint, currentColor)", "the picker's marks aren't in their makers' colours");
-  assert.equal(value(blocks(css, ".lc-pk-tool[data-off] .lc-mark[data-brand]")[0] ?? "", "fill"), "currentColor", "a tool not signed in is drawn in colour");
-  assert.equal(blocks(css, ".lc-pk .lc-mark").length, 0, "a stroke icon in the picker is filled solid");
+  assert.equal(value(blocks(css, ".lc-pk .lc-row-tick > .lc-mark")[0] ?? "", "color"), "var(--l-ink)");
+  assert.equal(value(blocks(css, ".lc-pk-tool[data-off]")[0] ?? "", "color"), "var(--l-ink-4)", "a tool not signed in reads as the others");
+  for (const sel of [".lc-pk .lc-row:not([data-off]) .lc-row-tick > .lc-mark[data-brand]", ".lc-pk-tool:not([data-off]) > .lc-mark[data-brand]"]) assert.equal(value(blocks(css, sel)[0] ?? "", "fill"), "var(--lc-tint, currentColor)", `${sel} is muted again`);
+  // The sidebar and the bots' chips still have them.
   assert.match(code("icons.tsx"), /"--lc-tint": typeof tint === "string" \? tint : `url\("#\$\{cut\}"\)`/, "a mark doesn't carry its colour, or Gemini's gradient");
-  const brands = read("brands.ts");
-  assert.match(brands, /claude: "#D97757"/);
-  assert.match(brands, /gemini: \[/, "Gemini isn't its gradient");
-  assert.doesNotMatch(brands, /\n  (openai|grok|cursor|opencode|ollama): "#/, "a maker drawn in black is given a colour");
-  // A small control keeps the row token; a row and its plate 4 in from the card's 16 take the menu row's 12 (One card,
-  // 2026-12-14), and a list row's 8 where the picker is drawn flat in a dialog.
-  assert.equal(value(blocks(css, ".lc-pk")[0] ?? "", "--lc-pk-r"), "var(--lc-r-row)", "a small control's corner isn't the row's");
-  assert.equal(value(blocks(css, ".lc-pk")[0] ?? "", "--lc-pk-row"), "var(--lc-r-row)", "a row drawn flat isn't a list row's 8");
-  assert.equal(value(blocks(css, ".lc-pk[data-side]")[0] ?? "", "--lc-pk-row"), "var(--lc-r-menu-row)", "a row in the card isn't 12 inside the 16");
-  assert.equal(value(blocks(css, ".lc-pk .lc-who-row")[0], "border-radius"), "var(--lc-pk-row)");
-  assert.equal(value(blocks(css, ".lc-pk-plate")[0], "border-radius"), "var(--lc-pk-row)");
-  assert.equal(value(blocks(css, ".lc-pk-ib")[0], "border-radius"), "var(--lc-pk-r)");
-  assert.equal(value(blocks(css, ".lc-pk[data-side]")[0] ?? "", "border-radius"), "var(--lc-r-menu)", "the card isn't in the menu shape");
-  // One plate slides under the rows; the rows in the list don't light themselves.
-  const models = code("Models.tsx");
-  const picker = body(models, "export function ModelPicker(");
-  assert.match(picker, /<HoverPlate within=\{scroll\} reset=/, "the list has no sliding plate");
-  assert.match(value(blocks(css, ".lc-pk-plate")[0], "transition") ?? "", /transform 160ms/);
-  assert.equal(value(blocks(css, ".lc-pk-scroll .lc-who-row:not(:disabled):hover")[0] ?? "", "background"), "none", "a row lights itself under the plate");
-  // The foot's words fade in afresh when the pick turns to another model, and Reduce motion stops the fades and the plate.
-  assert.match(picker, /<div key=\{details !== undefined \? "pair" : \(shownRow\?\.key \?\? ""\)\} className="lc-pk-det-in lc-pk-fade">/, "the foot jumps to another model");
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.lc-pk-fade \{\s*animation: none;\s*\}\s*\.lc-pk-plate \{\s*transition: none;/);
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.lc-pk-sw,\s*\.lc-pk-sw::after \{\s*transition: none;/);
+  assert.match(read("brands.ts"), /claude: "#D97757"/);
+  // ChatGPT's logo is black and white now (the owner, 2026-12-25), and never grey: black in the light look, white in the dark, its track too.
+  for (const b of ["openai", "codex", "grok", "cursor", "ollama", "opencode", "opencodezen", "opencodego", "hermes"]) assert.match(read("brands.ts"), new RegExp(`\\n  ${b}: BLACK_WHITE,`), `${b} has a colour its maker doesn't use`);
+  assert.deepEqual([...sheet("app.css").matchAll(/--lc-bw: ([^;]+);/g)].map((m) => m[1]), ["oklch(0.12 0 0)", "oklch(0.995 0 0)"]);
+  assert.match(css, /\[data-theme="dark"\] \.lc-pk-slide\[data-bw\] :is\(\.lc-pk-slide-knob, \.lc-pk-slide-dot\[data-on\]\) \{\s*background: oklch\(0\.12 0 0\);/, "a white knob is lost on a white track in the dark");
+  assert.equal(value(blocks(css, ".lc-pk[data-side]")[0] ?? "", "border-radius"), "var(--lc-r-menu)", "the card isn't in the pop-up shape");
+  const picker = body(code("Models.tsx"), "export function ModelPicker(");
+  assert.match(picker, /<div key=\{shownRow\?\.key \?\? ""\} className="lc-pk-fade">/, "what goes with the pick jumps to another model");
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.lc-pk-fade \{\s*animation: none;/);
 });
-test("Your agents is a place on the picker's rail under the tools, not a row at the list's foot, so the models keep the card's height", () => {
+test("Your agents is a place at the foot of the picker's rail, not a row of the list, and says when it holds the pick", () => {
   const models = code("Models.tsx");
   const rail = body(models, "function ToolRail(");
-  assert.match(rail, /\{places\.length > 0 && <span className="lc-pk-rail-rule" role="presentation" \/>\}/, "nothing parts the tools from the places");
-  assert.match(rail, /className="lc-pk-tool l-focus" data-view=\{p\.id\} data-on=\{p\.on \|\| undefined\} aria-pressed=\{open === p\.id\}/, "a place isn't a rail button pressed while its list is open");
+  assert.match(rail, /className="lc-pk-tool l-focus" data-view=\{p\.id\} data-on=\{p\.on \|\| undefined\} aria-pressed=\{open === p\.id\} aria-haspopup="true" aria-label=\{p\.on \? `\$\{say\}, picked` : say\}/, "a place isn't a rail button pressed while its list is open");
   const picker = body(models, "export function ModelPicker(");
-  assert.match(picker, /<ToolRail tools=\{tools\} extras=\{railExtras\} places=\{places\} on=\{placeOpen \? "" :/, "a tool stays pressed while a place's list shows");
-  assert.match(picker, /const hasFoot = older\.length > 0 \|\| Boolean\(footEnd\);/, "the foot row still holds the places");
+  assert.match(picker, /<ToolRail tools=\{tools\} extras=\{railExtras\} places=\{places\} on=\{placeOpen \|\| form \|\| inList \? "" :/, "a tool stays pressed while a place's list or the pair shows");
   assert.doesNotMatch(picker, /\{places\.map\(\(p\) => \(\s*<button key=\{p\.id\} type="button" className="lc-who-row/, "a place is still a row at the foot");
   // Escape out of a place's list goes back to its rail button.
   assert.match(picker, /rail\.current\?\.querySelector<HTMLElement>\(`\[data-view="\$\{was\}"\]`\)/);
-  assert.equal(value(blocks(sheet("models.css"), ".lc-pk-tool[data-on]::after")[0] ?? "", "border-radius"), "50%", "a place that holds the pick has no dot");
+  assert.equal(value(blocks(sheet("models.css"), ".lc-pk-tool[data-on]")[0] ?? "", "color"), "var(--l-ink)", "a place that holds the pick reads as any other");
 });
 
 test("Liner's mark in the app is the line comment, two slanted strokes with the second in the accent, and the two turns are gone", () => {
@@ -483,11 +492,11 @@ test("Liner's mark in the app is the line comment, two slanted strokes with the 
   assert.match(icons, /markMono: \(p: P\) => <S \{\.\.\.p\} w=\{2\}>/);
   assert.doesNotMatch(icons, /\bturn(Mono)?: \(p: P\)/, "the two turns are still drawn");
   for (const f of ["AppModel.tsx", "Crew.tsx", "AddonsPage.tsx", "Home.tsx", "Addon.tsx", "Pr.tsx", "Page.tsx", "Models.tsx", "Composer.tsx"]) assert.doesNotMatch(code(f), /\bI\.turn(Mono)?\b/, `${f} still uses the two turns`);
-  // Run from source, the Dock gets the app icon's PNGs, the slanted ribbon, which are there.
+  // The app icon is Bend since 2026-12-22 (the brand's own files, docs/brand/bend): run from source, the Dock gets its PNGs, which are
+  // there. Which one, and that a packaged app on macOS 26 is left alone, is desktop/test/app-icon.test.ts's.
   const main = readFileSync(new URL("../../desktop/src/main.ts", import.meta.url), "utf8");
-  assert.match(main, /"docs\/brand\/ribbon", `liner-code-icon-\$\{look\}\.png`/, "the Dock isn't given the ribbon when run from source");
-  assert.match(main, /const ownDockIcon = isMac && \(!app\.isPackaged \|\|/, "run from source on macOS 26 and later, the Dock keeps Electron's icon");
-  for (const look of ["light", "dark"]) assert.ok(readFileSync(new URL(`../../docs/brand/ribbon/liner-code-icon-${look}.png`, import.meta.url)).length > 1000, `the ${look} icon is missing`);
+  assert.match(main, /"docs\/brand\/bend", `bend-\$\{finish\}\.png`/, "the Dock isn't given the app's icon when run from source");
+  for (const finish of ["white", "sky", "cobalt", "dark"]) assert.ok(readFileSync(new URL(`../../docs/brand/bend/bend-${finish}.png`, import.meta.url)).length > 1000, `the ${finish} icon is missing`);
 });
 
 test("Picking an effort level on a model's card leaves the picker open, whether the model is the session's or another one it then picks", () => {
@@ -513,19 +522,14 @@ test("With Fusion on, the sidekick's model is refused as the lead the same way w
   assert.doesNotMatch(hook, /close\(\)|shut\(\)/, "an effort pick closes the picker");
 });
 
-test("A list that shows something else starts at its top, and the hover plate left at an old row's place can't hold it taller than its rows", () => {
-  // OpenCode's long list scrolled down, then the Demo pressed: the plate stayed translated to row 40 at that row's size, an
-  // absolute box inside the scroller that kept its scroll height, so the short list showed blank until scrolled up.
-  const models = code("Models.tsx");
-  const plate = body(models, "function HoverPlate(");
-  const reset = plate.slice(plate.indexOf("useLayoutEffect(() => {"));
-  assert.match(reset, /if \(within\.current\) within\.current\.scrollTop = 0;/, "the list keeps its old scroll when it shows something else");
-  for (const prop of ["transform", "width", "height"]) assert.match(reset, new RegExp(`el\\.style\\.${prop} = "";`), `the put-away plate keeps its ${prop}, holding the scroll area tall`);
-  assert.match(reset, /\}, \[reset\]\);/);
-  const picker = body(models, "export function ModelPicker(");
-  assert.match(picker, /const shownList = listShown\(\{ tool: toolId, view, finding: Boolean\(query\.trim\(\)\), source, inList: inList\?\.title \}\);/, "what counts as another list isn't picker.ts listShown");
-  assert.match(picker, /<HoverPlate within=\{scroll\} reset=\{shownList\} \/>/);
-  // Put away, the plate has no size of its own to hold anything open.
-  const css = sheet("models.css");
-  for (const prop of ["width", "height", "min-height", "min-width"]) assert.equal(value(blocks(css, ".lc-pk-plate")[0], prop), undefined, `the plate has a ${prop} of its own`);
+test("A list that shows something else starts at its top, so a short list after a long one scrolled down never shows blank", () => {
+  const picker = body(code("Models.tsx"), "export function ModelPicker(");
+  assert.match(picker, /useLayoutEffect\(\(\) => \{\s*if \(scroll\.current\) scroll\.current\.scrollTop = 0;\s*\}, \[shownList\]\);/, "another list keeps the last one's scroll");
+  assert.match(picker, /const shownList = listShown\(\{ tool: toolId, view, finding: Boolean\(query\.trim\(\)\), source, inList: inList\?\.title, pair: form \}\);/);
+  // A row given the keyboard back in it (Older versions, at a long list's end) is brought into sight, and so is the pick when a row comes under the list.
+  assert.match(picker, /if \(to && scroll\.current\?\.contains\(to\)\) to\.scrollIntoView\(\{ block: "nearest" \}\);/);
+  assert.match(picker, /if \(extraRow\) pickedRow\(\)\?\.scrollIntoView\(\{ block: "nearest" \}\);/);
+  // No scrollbar is drawn, so the last row fades while there is more below it.
+  assert.match(picker, /data-more=\{more \|\| undefined\} onScroll=\{measure\}/);
+  assert.match(value(blocks(sheet("models.css"), ".lc-pk-scroll[data-more]")[0] ?? "", "mask-image") ?? "", /^linear-gradient/);
 });

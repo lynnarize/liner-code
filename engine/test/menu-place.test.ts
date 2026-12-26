@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { EDGE, GAP, panelLeft, panelSide, sideMenuLeft, WHOLE_MIN, placeMenu, TOP_ROW } from "../../ui/src/app/menu-place.ts";
-import { PICKER, pickerOut } from "../../ui/src/app/picker.ts";
+import { PICKER } from "../../ui/src/app/picker.ts";
 
 const vw = 1200;
 const vh = 800;
@@ -96,13 +96,16 @@ test("The model picker goes under its chip first: whole when it fits, fitted whi
   assert.equal(tall.below, 515);
   assert.deepEqual(panelSide({ h: 476, ...tall, prefer: "bottom", keep: true, keepMin: 260, whole: true }), { side: "bottom" });
   // Fair room below, more above: still below, fitted, as the owner asked.
-  assert.deepEqual(panelSide({ h: 476, below: 300, above: 400, prefer: "bottom", whole: true }), { side: "bottom", max: 300 });
+  assert.deepEqual(panelSide({ h: 476, below: 350, above: 400, prefer: "bottom", whole: true }), { side: "bottom", max: 350 });
   assert.deepEqual(panelSide({ h: 476, below: WHOLE_MIN, above: 700, prefer: "top", whole: true }), { side: "bottom", max: WHOLE_MIN }, "whatever side its place prefers");
   // In a session the box is at the window's foot: no fair room below, so it opens above.
   assert.deepEqual(panelSide({ h: 476, below: 20, above: 700, prefer: "top", whole: true }), { side: "top" });
-  assert.deepEqual(panelSide({ h: 476, below: WHOLE_MIN - 1, above: 300, prefer: "bottom", whole: true }), { side: "top", max: 300 });
-  // Little room either way: the side with more, and exactly that room.
-  assert.deepEqual(panelSide({ h: 476, below: 60, above: 40, prefer: "bottom", whole: true }), { side: "bottom", max: 60 });
+  assert.deepEqual(panelSide({ h: 476, below: WHOLE_MIN - 1, above: 400, prefer: "bottom", whole: true }), { side: "top", max: 400 });
+  // Too little on both sides (a chip low in a pop-up): it slides over the chip at the height it needs, and is never squeezed.
+  assert.deepEqual(panelSide({ h: 476, below: 229, above: 300, prefer: "bottom", whole: true }), { side: "bottom", max: WHOLE_MIN, slide: true });
+  // What must show whole (Fusion's rows) counts as all of its height, and takes the side where it fits.
+  assert.deepEqual(panelSide({ h: 415, below: 341, above: 300, prefer: "bottom", whole: true, least: 415 }), { side: "bottom", max: 415, slide: true });
+  assert.deepEqual(panelSide({ h: 282, below: 341, above: 300, prefer: "bottom", whole: true, least: 282 }), { side: "bottom" });
 });
 
 
@@ -116,20 +119,21 @@ test("The model picker hung below Home's chip stays inside the window sideways, 
   assert.ok(left + 636 <= 1200 - EDGE, "the picker runs past the window's right edge");
 });
 
-test("The model picker's list, not its rail, stands over the chip, and the card slides left only as far as the window makes it", () => {
+test("The model card stands on its chip's own edge as every pop-up does, and slides left only as far as the window makes it", () => {
   const chip = { left: 1001, right: 1073, width: 72 };
-  const listLeft = (left: number) => left + PICKER.rail;
-  // Hung by its right (a model's chip): nothing hangs past the chip, the card's right edge on the chip's.
-  assert.equal(pickerOut("end"), 0);
-  assert.equal(panelLeft("end", chip, PICKER.width, EDGE, 1440 - EDGE, pickerOut("end")), chip.right - PICKER.width);
-  // Hung by its left (the message box's who chip, a field in a dialog): the list starts on the chip's left edge, the rail before it.
+  assert.equal(panelLeft("end", chip, PICKER.width, EDGE, 1440 - EDGE), chip.right - PICKER.width);
   const field = { left: 400, right: 640, width: 240 };
-  assert.equal(listLeft(panelLeft("start", field, PICKER.width, EDGE, 1440 - EDGE, pickerOut("start"))), field.left);
-  // A field at the window's left edge keeps the rail inside.
-  assert.equal(panelLeft("start", { left: 20, right: 200, width: 180 }, PICKER.width, EDGE, 1440 - EDGE, pickerOut("start")), EDGE);
+  assert.equal(panelLeft("start", field, PICKER.width, EDGE, 1440 - EDGE), field.left);
   // A window with no room past the chip: the card slides left by what is missing and no more.
-  const tight = panelLeft("start", { left: 1000, right: 1072, width: 72 }, PICKER.width, EDGE, 1100 - EDGE, pickerOut("start"));
+  const tight = panelLeft("start", { left: 1000, right: 1072, width: 72 }, PICKER.width, EDGE, 1100 - EDGE);
   assert.equal(tight + PICKER.width, 1100 - EDGE);
+});
+
+test("The model card is never fitted to the room beside its chip: with less than its 400 on both sides it slides over the chip whole", () => {
+  const h = PICKER.height;
+  assert.deepEqual(panelSide({ h, below: 420, above: 100, prefer: "top", whole: true, least: h }), { side: "bottom" });
+  assert.deepEqual(panelSide({ h, below: 365, above: 420, prefer: "bottom", whole: true, least: h }), { side: "top" }, "it was squeezed under its chip");
+  assert.deepEqual(panelSide({ h, below: 365, above: 360, prefer: "bottom", whole: true, least: h }), { side: "bottom", max: h, slide: true });
 });
 
 test("A side menu opens to the right of its menu while the window has room there, and to the left only when it has not", () => {
@@ -147,7 +151,7 @@ test("A panel whose parts are swapped for others is placed again for them, so Pe
   const usePlace = ui.slice(ui.indexOf("function usePlace("), ui.indexOf("/** Rows inside a menu are its items"));
   // Every part is watched for its size, not only the one it opened with, and watched again once the parts change.
   assert.match(usePlace, /for \(const c of panel\.current\?\.children \?\? \[\]\) ro\?\.observe\(c\);/);
-  assert.match(usePlace, /new MutationObserver\(\(\) => panel\.current\?\.hasAttribute\("data-closing"\) \|\| \(watch\(\), place\(\)\)\)/);
+  assert.match(usePlace, /new MutationObserver\(\(\) => panel\.current\?\.hasAttribute\("data-closing"\) \|\| \(watch\(\), flushSync\(place\)\)\)/);
   // Only the panel's own parts: rows changing deeper in (a long list scrolling) would put that list back at its top.
   assert.match(usePlace, /mo\?\.observe\(panel\.current, \{ childList: true \}\);/);
   assert.match(usePlace, /mo\?\.disconnect\(\);/);

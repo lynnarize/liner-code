@@ -13,7 +13,10 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type RefObject } from "react";
 import { readableFrame, type DesignFile, type Item, type Thread } from "@contracts";
 import { useItems, useItemsWhere } from "../engine";
+import { prefersReducedMotion } from "@liner/lib/spring";
 import { isDockable, isDockPlan } from "../Ask";
+import { partingOf } from "../glide";
+import { MOTION } from "../motion.ts";
 import { I, StateMark } from "../icons";
 import { duration } from "../model";
 import { FrameNames, LiveLine, Timeline, type FrameNamer, type Mark } from "../Timeline";
@@ -418,6 +421,15 @@ function DockOnCanvas({ host }: { host: HTMLDivElement }) {
   // Drawn anew as the Chat tab closes, so it says itself that a kept copy shown leaves it out of reach (Versions.tsx).
   const old = useDesign((s) => s.scrub !== undefined);
   useDockFit(ref);
+  // The chat opening takes the box to the panel's foot, and closing it brings it back: it fades out of the one place and into the other.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (!prefersReducedMotion()) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: "ease-out" });
+    return () => {
+      if (el.parentElement) partingOf(el, MOTION.menuOut, { into: el.parentElement, put: (picture) => picture });
+    };
+  }, []);
   return (
     <div ref={ref} className="ld-dock" data-chat="min" inert={old || undefined}>
       <div className="ld-dock-in">

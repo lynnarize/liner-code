@@ -49,7 +49,7 @@ test("Security says how bad in the board's colours: High red, Medium amber, Low 
   assert.doesNotMatch(read("security/parts.tsx"), /\{p\.value\}\s*<\/i>/, "a split's part still prints its count inside it");
 });
 
-test("The Overview answers first in one card, To do and a 384 column of Projects and Quick checks under it, and the dither as a running scan's progress", () => {
+test("The Overview answers first in one card, To do and a 384 column of Projects and Quick checks under it, and a plain bar as a running scan's progress", () => {
   // Board A in plain words (2026-12-02): the three-column grid of boxes, the corner halftone and the 60px count gave way to one card that answers first.
   const css = sheet("security/overview.css");
   assert.equal(blocks(css, ".lo-grid").length, 0, "the old three-column grid of boxes is still there");
@@ -62,7 +62,7 @@ test("The Overview answers first in one card, To do and a 384 column of Projects
   assert.match(tsx, /<section className="ls-card lo-hero" aria-label="How it stands">/, "the Overview doesn't open with the answer's card");
   assert.match(tsx, /<Hero [^>]*\/>[\s\S]*<ToDo [^>]*\/>[\s\S]*<ProjectsCard [^>]*\/>[\s\S]*<QuickChecks [^>]*\/>/, "the cards are not in the board's order: the answer, To do, Projects, Quick checks");
   assert.doesNotMatch(tsx, /lc-ht-corner/, "the corner halftone is still drawn");
-  assert.match(tsx, /<span className="lc-ht lc-ht-fill lc-ht-prog"/, "a running scan's progress is not the dither of dots");
+  assert.match(tsx, /<span className="lo-run-fill lc-live" style=\{\{ width:/, "a running scan's progress is not the one live fill");
   // The quick checks' rows say how each stands with the marks: a tick, the amber box, a ring.
   assert.match(tsx, /state="needs"/);
   assert.match(tsx, /<StepMark state="done"/);
@@ -100,7 +100,7 @@ test("Design's tools are an upright rail on the canvas's left edge, the panel ru
   const face = read("design/DesignFace.tsx");
   const row = face.slice(face.indexOf("function TopRow("), face.indexOf("/** Under an empty canvas"));
   assert.ok(!row.includes("<RailPart />"), "the tools are still in the top row");
-  const main = face.slice(face.indexOf('<div className="ld-cv">'), face.indexOf("<EmptyHint />"));
+  const main = face.slice(face.indexOf('<div className="ld-cv"'), face.indexOf("<EmptyHint />"));
   assert.ok(main.includes("<RailPart />"), "the tools don't float on the canvas");
   const css = sheet("design/design-face.css");
   const rail = blocks(css, ".ld-rail")[0];
@@ -110,7 +110,7 @@ test("Design's tools are an upright rail on the canvas's left edge, the panel ru
   // A fitted design starts past the rail, so neither the say bar nor a frame's name sits under it.
   assert.match(read("design/Canvas.tsx"), /x: 70 \+ RAIL_W \+/, "a fit lays the design under the rail");
   // The panel is beside the canvas's column, not under its top row: the row is the column's own.
-  assert.ok(face.indexOf("<TopRow ") > face.indexOf('<div className="ld-col">') && face.indexOf('<div className="ld-insp-col">') > face.indexOf("<TopRow "), "the top row still runs over the panel");
+  assert.ok(face.indexOf("<TopRow ") > face.indexOf('<div className="ld-col">') && face.indexOf("<PanelCol>") > face.indexOf("<TopRow "), "the top row still runs over the panel");
   assert.equal(value(blocks(css, ".ld-bar")[0], "grid-template-columns"), undefined, "the row still centres something between its ends");
   // The panel's tab row is Code's (dock.css .lc-ptabs), not a strip of the inspector's own, and ends in the panel's button.
   const panel = read("design/panel/Panel.tsx");
@@ -142,7 +142,7 @@ test("A picture's words are asked for in the message box, with the box's own Sen
 test("Design's top row says where you are as Code's does, and Build is a quiet pill at its right end, which opens the panel's Build tab", () => {
   const face = read("design/DesignFace.tsx");
   const row = face.slice(face.indexOf("function TopRow("), face.indexOf("/** Under an empty canvas"));
-  assert.match(row, /<span className="lc-crumb ld-crumb" aria-hidden>\s*<span className="lc-crumb-tile" style=\{\{ "--lc-tile": projectTint\(project\.id\) \} as CSSProperties\}>\{tileOf\(project\.name\)\}<\/span>\s*<span className="lc-crumb-pj">\{project\.name\}<\/span>\s*<span className="lc-crumb-sl">\/<\/span>/, "the row has no project tile, name and slash before the design's name");
+  assert.match(row, /<span className="lc-crumb ld-crumb" aria-hidden>\s*<ProjectMark id=\{project\.id\} name=\{project\.name\} className="lc-crumb-tile" open \/>\s*<span className="lc-crumb-pj">\{project\.name\}<\/span>\s*<span className="lc-crumb-sl">\/<\/span>/, "the row has no project folder, name and slash before the design's name");
   assert.ok(row.indexOf("lc-crumb ld-crumb") < row.indexOf("<TabTitle more={more.rows} />"), "the crumb is not before the design's name");
   assert.ok(row.includes("<TopBuild />"), "Build is not in the row");
   const build = read("design/BuildTab.tsx");
@@ -156,7 +156,7 @@ test("Design's top row says where you are as Code's does, and Build is a quiet p
   assert.equal(value(pill, "border-radius"), "999px", "Build is not a pill");
   assert.equal(value(pill, "background"), "var(--l-wash)", "Build is not quiet");
   assert.equal(value(blocks(css, ".ld-bar .ld-top-cmp")[0], "display"), "none", "Compare is still a button in the row");
-  assert.match(face.slice(face.indexOf("function useMore("), face.indexOf("function TopRow(")), /title=\{comparing \? "Stop comparing" : "Compare with the running app"\}/, "the title's menu has no Compare");
+  assert.match(face.slice(face.indexOf("function useMore("), face.indexOf("function TopRow(")), /title=\{comparing \? "Stop comparing" : "Compare with the app"\}/, "the title's menu has no Compare");
   // Build opens its tab, whose foot has the one action that sends: nothing goes to the agent from two places.
   assert.doesNotMatch(top, /askAgent\(/, "the top row's Build sends to the agent itself, beside the foot's");
   // No hairline under the row.
@@ -191,17 +191,7 @@ test("Design's sidebar rows are the Code sidebar's place rows, the lean is a row
   assert.match(skills, /more \$\{rest === 1 \? "skill" : "skills"\}/, "the rest of the skills are not counted as 'N more skills'");
 });
 
-test("A session's row in the Design and Security sidebars is the shared compact row, whose actions take the mark's and the time's place", () => {
-  for (const file of ["design/Tabs.tsx", "design/DesignHome.tsx", "security/Side.tsx"]) {
-    const tsx = read(file);
-    for (const m of tsx.matchAll(/<SideRow\b[\s\S]*?\/>/g)) if (/acts=/.test(m[0])) assert.match(m[0], /\bcompact\b/, `${file} has a row with actions that is not the compact row`);
-  }
-  // The shared row hides its mark and time while its actions show (app.css, the sidebar builder's), so they never sit on them; the
-  // keyboard's reveal is :focus-visible since 2026-11-28, so a row you clicked doesn't keep them up.
-  assert.match(sheet("app.css"), /\.lc-sl-row\[data-compact\]:is\(:hover, :has\(:focus-visible\)\):has\(> \.lc-sl-acts\), [^{]*\) :is\(\.lc-sl-mark, \.lc-sl-ago\) \{\s*display: none;/, "the shared row no longer makes room for its actions");
-  // None of the two faces' sheets brings a row's mark back while its actions show.
-  for (const file of faceSheets()) assert.doesNotMatch(sheet(file), /\.lc-sl-acts[^{]*\.lc-sl-(mark|ago)/, `${file} styles a row's mark against its actions`);
-});
+// The shared compact row went with the rail (2026-12-22): Security's rows are Code's own (SideCards.tsx LineRow), whose button takes the sign's place (rail.test.ts).
 
 test("The faces' other pages keep the look: Design's Lean page and a scan's question sit in their frames, and the Found panel and Projects are drawn as the Finding board", () => {
   assert.equal(value(blocks(sheet("design/lean-page.css"), ".ld-lp")[0], "border-radius"), "var(--lc-paper-r, 12px)", "the Lean page's square corners show past the sheet's round ones");

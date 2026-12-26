@@ -27,7 +27,7 @@ const input = (o: Partial<StartInput> = {}): StartInput => ({
   ...o,
 });
 
-test("The panel open with no tabs draws the start page, with no tabs and no rule under its head", () => {
+test("The panel open with nothing in it draws the start page, with none of its names lit and no rule under its head", () => {
   const open = dock.showDock(dock.emptyDock());
   assert.equal(dock.isEmptyOpen(open), true, "the panel's toggle on nothing doesn't leave it open and empty");
   assert.equal(open.panes.length, 0, "the panel opened on a surface by itself");
@@ -35,11 +35,12 @@ test("The panel open with no tabs draws the start page, with no tabs and no rule
   assert.match(panel, /\{all\.length === 0 && <PanelStart /, "the panel with nothing in it draws no start page");
   assert.match(panel, /<aside ref=\{box\} className="lc-panel"[^>]*>\s*<PanelTabs /, "the head row isn't first");
   const sw = read("Switcher.tsx");
-  assert.match(sw, /<div className="lc-ptabs" data-empty=\{tabs\.length === 0 \|\| undefined\}>/, "the head doesn't know it is empty");
-  assert.match(sw, /className="lc-ptabs-list" role="tablist" hidden=\{tabs\.length === 0\}/, "an empty tab list still shows");
+  assert.match(sw, /<div className="lc-ptabs" data-empty=\{open\.length === 0 \|\| undefined\}>/, "the head doesn't know it is empty");
+  // Its five main surfaces are always named since the redesign (2026-12-22), so the list never goes.
+  assert.match(sw, /const tabs: Tab\[\] = \[\.\.\.PANEL_FIRST, \.\.\.open\.filter\(/);
+  assert.doesNotMatch(sw, /className="lc-ptabs-list" role="tablist" hidden=/, "an empty panel's head names nothing");
   const css = read("dock.css");
   assert.match(css, /\n\.lc-ptabs\[data-empty\] \{\s*border-bottom-color: transparent;\s*\}/, "the hairline stays under an empty panel's head");
-  assert.match(css, /\n\.lc-ptabs-list\[hidden\] \{\s*display: none;\s*\}/);
   // The head keeps +, Fill the window and Hide the panel.
   const head = sw.slice(sw.indexOf("export function PanelTabs("), sw.indexOf("function SurfaceMenu("));
   assert.match(head, /"Fill the window"[\s\S]*aria-label="Hide the panel"[\s\S]*<SurfaceMenu [\s\S]*\{fill\}\s*\{hide\}/);
@@ -114,8 +115,8 @@ test("In this session is left out with nothing, and lists agents, a pull request
   const done = startPage(input({ now: { agents: true, pr: false, canvas: false, device: false }, thread: {}, worked: 3 })).session[0];
   assert.deepEqual([done.note, done.fusion, done.end, done.name], [undefined, false, { kind: "agents", n: 3, working: false }, "Agents, Subagents, 3 worked"]);
   const swarm = startPage(input({ now: { agents: true, pr: false, canvas: false, device: false }, thread: { sidekick: "x", swarm: { enabled: true, mode: "swarm" } as never } })).session[0];
-  assert.deepEqual([swarm.name, swarm.fusion], ["Agents, Swarm", false]);
-  assert.equal(startPage(input({ now: { agents: true, pr: false, canvas: false, device: false }, thread: { swarm: { enabled: true } as never } })).session[0].name, "Agents, Teamwork");
+  assert.deepEqual([swarm.name, swarm.fusion], ["Swarm", false]);
+  assert.equal(startPage(input({ now: { agents: true, pr: false, canvas: false, device: false }, thread: { swarm: { enabled: true } as never } })).session[0].name, "Teamwork");
   // Pull request: its number, its state in its colour.
   const pr = startPage(input({ now: { agents: false, pr: true, canvas: false, device: false }, thread: { pr: { number: 412, url: "u", state: "OPEN", checks: { state: "passed" } } } })).session[0];
   assert.deepEqual([pr.title, pr.note, pr.end], ["Pull request", "#412", { kind: "pr", word: "Checks pass", tone: "ok" }]);
@@ -171,11 +172,15 @@ test("The start page's rules have no shadow, blur, animation or transition, and 
   assert.match(css, /\n\.lc-start-g \+ \.lc-start-g \{\s*margin-top: 12px;/);
 });
 
-test("The start page asks the engine nothing the details card and + don't already ask", () => {
+test("The start page counts the agents at work in words alone: the moving mark is a session's", () => {
+  assert.doesNotMatch(read("PanelStart.tsx"), /StepMark|StateMark/);
+});
+
+test("The start page asks the engine nothing the session's list and + don't already ask", () => {
   const start = read("PanelStart.tsx");
   const asks = [...start.matchAll(/rpc\("([\w.]+)"/g)].map((m) => m[1]);
   assert.deepEqual(asks, ["ports.list"], "the start page asks something of its own");
-  assert.match(read("Env.tsx"), /rpc\("ports\.list", \{ threadId: thread\.id \}\)/, "the details card no longer asks ports.list");
+  assert.match(read("OnSession.tsx"), /rpc\("ports\.list", \{ threadId: thread\.id \}\)/, "the session's list no longer asks ports.list");
   // A running simulator comes from +'s own look.
   assert.match(start, /const device = useBooted\(\);/);
   assert.match(read("Switcher.tsx"), /export function useBooted\(\) \{[\s\S]*?rpc\("device\.list", \{\}\)/);

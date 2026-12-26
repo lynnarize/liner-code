@@ -119,7 +119,8 @@ test("a session whose worktree is gone gets it back, on its branch, when it's op
   await call("worktrees.clean", { projectId: "p" });
   assert.ok(!existsSync(root));
   await call("thread.update", { id: t.id, archived: false });
-  for (let i = 0; i < 100 && !existsSync(join(root, "b.txt")); i++) await new Promise((ok) => setTimeout(ok, 20));
+  // Git makes the file before it writes it, so its text is waited for, not its name alone.
+  for (let i = 0; i < 100 && !(existsSync(join(root, "b.txt")) && readFileSync(join(root, "b.txt"), "utf8")); i++) await new Promise((ok) => setTimeout(ok, 20));
   assert.equal(readFileSync(join(root, "b.txt"), "utf8"), "on the branch\n");
   assert.equal((await git(root, "rev-parse", "--abbrev-ref", "HEAD")).trim(), t.worktree!.branch);
   assert.ok(store.timeline(t.id).some((x) => x.kind === "notice" && /worktree was gone/.test(x.text)));

@@ -1,79 +1,90 @@
 /*
-  Add an environment (Settings › Environments, and Home's place chip through it): one dialog in the one-card shape, a head
-  row with its name and what it is for, then two ways to pick from. Over SSH lists the hosts in your SSH config (or takes
-  user@host) and, once one is picked, shows this Mac setting it up step by step (environments.add, then environments.run
-  read a few times a second) until it is paired or a problem stops it, with the one fix that problem has. With a code is
-  the pairing the page had before, moved in here: a one-time code and the message for a bot, its time left, and the wait
-  for the other computer to call. The engine does the work (engine/src/ssh-env.ts, computers.ts); the words are
+  Add a computer (Settings › Computers and devices, and Home's place chip for one that has only bots yet): a pop-up of its own with two ways to pick
+  from. Over SSH lists the hosts in your SSH config (or takes user@host) and, once one is picked, shows this Mac setting it up
+  step by step until it is paired or a problem stops it, with the one fix that problem has. With bots, it first asks what the
+  computer is for: your sessions (environments.add and environments.run, read a few times a second), bots, who live there and
+  carry on with this Mac closed (bots/BotPlaces.tsx AddServer, the same steps for a whole Liner Code of its own), or both, one
+  after the other on the same computer. With a code is
+  the pairing for a computer SSH can't reach: a one-time code and the message for a bot, its time left, and the wait for the
+  other computer to call. The engine does the work (engine/src/ssh-env.ts, servers.ts, computers.ts); the words are
   environments.ts's, so a test can read them.
 */
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import type { Computer, ComputerPairing, SshHost, SshRun } from "@contracts";
 import { PACKAGE_PATH, SSH_STEPS } from "@contracts";
+import { Segmented } from "@liner/components/segmented/segmented";
 import { toast } from "@liner/components/toast/toast";
-import { rpc, useEngine } from "../engine";
+import { AddServer } from "../bots/BotPlaces";
+import { liveBots } from "../bots/words";
+import { rpc, rpcMac, useEngine } from "../engine";
 import { I, StepMark } from "../icons";
 import { accessOf } from "../model";
 import * as os from "../os";
-import { closeSheet, openSheet } from "../sheet";
+import { closeSheet, openSheet, useSheetParting } from "../sheet";
+import { copyText, saidCopied } from "../ui";
 import { useNow } from "./LinerMcp";
-import { commandLine, hostLine, lostRun, pickerHosts, problemWords, reachHow, resumed, stepWords, typedTarget, type ProblemAct } from "./environments.ts";
+import { type ComputerFor, commandLine, hostLine, lostRun, pickerHosts, problemWords, reachHow, resumed, stepNote, stepWords, typedTarget, type ProblemAct } from "./environments.ts";
+import { RunFoot, RunSteps } from "./RunSteps";
 import "./liner-mcp.css";
 import "./environments.css";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
-const copy = (text: string, said = "Copied") => void navigator.clipboard.writeText(text).then(() => toast(said));
+const copy = (text: string, said?: string) => void copyText(text).then((ok) => ok && saidCopied(said));
 const openPlace = (place: string) => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: place }));
 /** How often a run is read while it goes. */
 const RUN_EVERY_MS = 400;
 
-type Way = "ssh" | "code";
+/** How it is added, and what a computer added over SSH is for. */
+export type Way = "ssh" | "code";
 
 /**
   The dialog. `onOpenEnv` opens an environment's own settings on the page (the Done panel's Change); `onClose` runs once it
-  has faded out, and the browser gives the focus back to what opened it (the Add environment button).
+  has faded out, and the browser gives the focus back to what opened it (the Add a computer button). `start` is the way it opens on.
+  `bots`: opened for a computer whose bots come here (Import bots), so it is for bots unless the person says otherwise.
+  `target`: a computer already in the list that gets its other part (`use`), set up at once with nothing to pick.
 */
-export function AddEnvironment({ onClose, onOpenEnv }: { onClose: () => void; onOpenEnv: (id: string) => void }) {
+export function AddEnvironment({ onClose, onOpenEnv, start = "ssh", bots, target, use: asked }: { onClose: () => void; onOpenEnv: (id: string) => void; start?: Way; bots?: true; target?: string; use?: "sessions" | "bots" }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
-  const [way, setWay] = useState<Way>("ssh");
-  // The run under way, so closing the dialog can stop it.
+  const [way, setWay] = useState<Way>(start);
+  // What it is for is asked only of someone with bots, or with a server already: bots are never pushed on anyone else.
+  const canBots = useEngine((x) => liveBots(x.bots).length > 0 || x.servers.length > 0) || bots === true;
+  const [use, setUse] = useState<ComputerFor>(asked ?? (bots ? "bots" : "both"));
+  // For both, sessions come first; then the same computer gets the part where bots live.
+  const [then, setThen] = useState<string | null>(null);
+  const forBots = asked === "bots" || (canBots && (use === "bots" || (use === "both" && then !== null)));
+  // The run under way, so closing the dialog can stop it: an environment's, or a server's for bots (this Mac's own engine's).
   const live = useRef<string | null>(null);
+  const server = useRef<string | null>(null);
+  const stop = () => {
+    if (live.current) void rpc("environments.cancel", { runId: live.current }).catch(() => {});
+    if (server.current) void rpcMac("servers.cancel", { runId: server.current }).catch(() => {});
+    live.current = null;
+    server.current = null;
+  };
   useEffect(() => {
     openSheet(ref.current);
-    return () => {
-      if (live.current) void rpc("environments.cancel", { runId: live.current }).catch(() => {});
-    };
+    return stop;
   }, []);
+  useSheetParting(ref);
   // Set while it closes by our own hand, so the close event that follows isn't taken for one the browser made by itself.
   const ours = useRef(false);
   const leave = (then?: () => void) => {
-    if (live.current) void rpc("environments.cancel", { runId: live.current }).catch(() => {});
-    live.current = null;
+    stop();
     ours.current = true;
     closeSheet(ref.current, () => (onClose(), then?.()));
   };
   // A second Escape soon after one held back closes the dialog without asking: then it is told here, and a run stops.
   const closedByBrowser = () => {
     if (ours.current) return void (ours.current = false);
-    if (live.current) void rpc("environments.cancel", { runId: live.current }).catch(() => {});
-    live.current = null;
+    stop();
     onClose();
   };
   const pressedOutside = useRef(false);
-  // The two ways are a radio pair: the arrows move between them, as any radio group's do.
-  const ways = useRef<(HTMLButtonElement | null)[]>([]);
-  const arrows = (e: KeyboardEvent) => {
-    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
-    e.preventDefault();
-    const next: Way = way === "ssh" ? "code" : "ssh";
-    setWay(next);
-    ways.current[next === "ssh" ? 0 : 1]?.focus();
-  };
   return (
     <dialog
       ref={ref}
-      className="lc-sheet lc-env-dlg"
+      className="lc-sheet lc-env-dlg lc-add-dlg"
       aria-labelledby={`${id}-t`}
       onClose={closedByBrowser}
       onCancel={(e) => (e.preventDefault(), leave())}
@@ -82,34 +93,32 @@ export function AddEnvironment({ onClose, onOpenEnv }: { onClose: () => void; on
     >
       <div className="lc-sheet-frame lc-env-frame">
         <div className="lc-env-head">
-          <h2 id={`${id}-t`}>Add an environment</h2>
-          <span className="lc-env-head-d">Another computer your sessions can run on</span>
+          <h2 id={`${id}-t`}>Add a computer</h2>
           <span className="lc-grow" />
           <button type="button" className="lc-ib l-focus" aria-label="Close" onClick={() => leave()}>
             <I.close size={16} />
           </button>
         </div>
         <div className="lc-env-body">
-          <div className="lc-env-ways" role="radiogroup" aria-label="How to add it" onKeyDown={arrows}>
-            <WayCard at={0} refs={ways} on={way === "ssh"} onPick={() => setWay("ssh")} icon={<I.terminal size={16} />} title="Over SSH" note="For your own server. Liner Code sets it up and pairs by itself." />
-            <WayCard at={1} refs={ways} on={way === "code"} onPick={() => setWay("code")} icon={<I.key size={16} />} title="With a code" note={`For a bot's computer, or one you can't reach over SSH.`} />
-          </div>
-          {way === "ssh" ? <OverSsh live={live} onOpenEnv={(c) => leave(() => onOpenEnv(c))} onDone={() => leave()} /> : <WithCode onPaired={(c) => leave(() => toast.success(`${c.name} paired`, { description: "Its sessions show in the sidebar under its name." }))} />}
+          {!target && !then && <Segmented<Way> size="sm" value={way} onValueChange={(v) => (stop(), setWay(v))} options={[{ value: "ssh", label: "Over SSH" }, { value: "code", label: "With a code" }]} aria-label="How to add it" />}
+          {way === "ssh" && canBots && !target && !then && (
+            <div className="lc-env-for">
+              <span className="lc-env-label">What it's for</span>
+              <Segmented<ComputerFor> size="sm" value={use} onValueChange={(v) => (stop(), setUse(v))} options={[{ value: "both", label: "Sessions and bots" }, { value: "sessions", label: "Your sessions" }, { value: "bots", label: "Bots" }]} aria-label="What it's for" />
+              <p className="lc-env-hint">{use === "bots" ? `Bots live there and carry on with ${os.here} closed.` : use === "both" ? `You pick it for a session, bots can live there, and both carry on with ${os.here} closed.` : "You pick it under the message box when you start a session."}</p>
+            </div>
+          )}
+          {then && <p className="lc-env-hint" role="status">Your sessions can run on {then} now. Next, the part where bots live.</p>}
+          {way === "code" ? (
+            <WithCode onPaired={(c) => leave(() => toast.success(`${c.name} paired`, { description: "Its sessions show in the sidebar under its name." }))} />
+          ) : forBots ? (
+            <AddServer key={then ?? "pick"} live={server} target={then ?? target} bringing={bots} onDone={() => leave()} onCancel={() => leave()} />
+          ) : (
+            <OverSsh live={live} target={target} onReady={canBots && use === "both" && !target ? setThen : undefined} onOpenEnv={(c) => leave(() => onOpenEnv(c))} onDone={() => leave()} onCancel={() => leave()} />
+          )}
         </div>
       </div>
     </dialog>
-  );
-}
-
-function WayCard({ at, refs, on, onPick, icon, title, note }: { at: number; refs: { current: (HTMLButtonElement | null)[] }; on: boolean; onPick: () => void; icon: ReactNode; title: string; note: string }) {
-  return (
-    <button ref={(el) => void (refs.current[at] = el)} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} className="lc-env-way l-focus" data-on={on || undefined} onClick={onPick}>
-      <span className="lc-env-way-i">{icon}</span>
-      <span className="lc-env-way-t">
-        <b>{title}</b>
-        <small>{note}</small>
-      </span>
-    </button>
   );
 }
 
@@ -117,7 +126,7 @@ function WayCard({ at, refs, on, onPick, icon, title, note }: { at: number; refs
   Over SSH: the hosts to pick from, then the run. A run is read until it has the computer it paired or a problem; a problem
   offers its one fix (try again, fetch Node) or a way back to the hosts.
 */
-function OverSsh({ live, onOpenEnv, onDone }: { live: { current: string | null }; onOpenEnv: (id: string) => void; onDone: () => void }) {
+function OverSsh({ live, target: first, onReady, onOpenEnv, onDone, onCancel }: { /** Started with at once. */ target?: string; /** Takes over once the computer is ready for sessions, with its target. */ onReady?: (target: string) => void; live: { current: string | null }; onOpenEnv: (id: string) => void; onDone: () => void; onCancel: () => void }) {
   const list = useEngine((x) => x.computers);
   const [hosts, setHosts] = useState<SshHost[] | null>(null);
   const [query, setQuery] = useState("");
@@ -146,6 +155,15 @@ function OverSsh({ live, onOpenEnv, onDone }: { live: { current: string | null }
       live.current = null;
     };
   }, []);
+  useEffect(() => {
+    // A moment later, so a view made twice while developing starts one run, not two.
+    const t = first ? window.setTimeout(() => void start(first), 0) : 0;
+    return () => clearTimeout(t);
+  }, []);
+  const ready = run?.computerId;
+  useEffect(() => {
+    if (ready && target) onReady?.(target);
+  }, [ready]);
   const start = async (t: string, fetchNode = false) => {
     setTarget(t);
     // Carried on, the steps already done stay on screen and the one that stopped is in work again; a new run starts blank.
@@ -206,7 +224,7 @@ function OverSsh({ live, onOpenEnv, onDone }: { live: { current: string | null }
     return (
       <div className="lc-env-pick" onKeyDown={keys}>
         <label className="lc-env-label" htmlFor="lc-env-q">
-          Server
+          Computer
         </label>
         <span className="lc-env-field">
           <I.search size={14} />
@@ -229,38 +247,38 @@ function OverSsh({ live, onOpenEnv, onDone }: { live: { current: string | null }
         </span>
         {hosts === null ? null : shown.length ? (
           <div className="lc-env-hosts" role="list">
-            {shown.map((h, i) => (
+            {shown.map((h) => (
               <button key={h.alias} type="button" role="listitem" className="lc-env-host l-focus" onClick={() => void start(h.alias)}>
                 <I.server size={16} />
                 <b>{h.alias}</b>
                 <span className="lc-env-host-l">{hostLine(h)}</span>
-                <span className="lc-grow" />
-                {i < 9 && <kbd className="lc-env-kbd">{i + 1}</kbd>}
               </button>
             ))}
           </div>
         ) : (
           <p className="lc-env-none">{query.trim() ? "No host in your SSH config by that name. Press Enter to use it as typed." : "No hosts in your SSH config yet. Type user@host."}</p>
         )}
-        <p className="lc-env-hint">Liner Code signs in with the keys your SSH already uses. It never asks for a server's password, and opens no port on the server. The keys of your API endpoints go to it over SSH; change which under May use.</p>
+        <p className="lc-env-hint">Liner Code signs in with the keys your SSH already uses. It never asks for a server's password, and opens no port on the server. The keys of your API endpoints go to it over SSH; change which on its page.</p>
       </div>
     );
   }
 
-  const steps = SSH_STEPS.map((key, i) => run?.steps.find((s) => s.key === key) ?? { key, state: !run && i === 0 ? ("working" as const) : ("waiting" as const) });
   const shownTarget = run?.target || target;
+  const steps = SSH_STEPS.map((key, i) => run?.steps.find((s) => s.key === key) ?? { key, state: !run && i === 0 ? ("working" as const) : ("waiting" as const) }).map((s) => ({ key: s.key, state: s.state, title: stepWords(s.key, shownTarget, s.state), note: stepNote(s.key, s.state, s.fact) }));
   const problem = run?.problem ? problemWords(run.problem, shownTarget) : null;
+  const host = hosts?.find((h) => h.alias === target);
   return (
     <>
-      <div className="lc-env-steps" role="list" aria-label={`Adding ${shownTarget}`}>
-        {steps.map((s) => (
-          <div key={s.key} role="listitem" className="lc-env-step" data-state={s.state}>
-            <StepMark state={s.state} size={16} live={s.state === "working"} />
-            <span className="lc-env-step-t">{stepWords(s.key, shownTarget)}</span>
-            {s.state === "done" && s.fact && <span className="lc-env-step-f">{s.fact}</span>}
-          </div>
-        ))}
+      <div className="lc-env-pick">
+        <span className="lc-env-label">Computer</span>
+        <span className="lc-env-field" data-still>
+          <I.server size={14} />
+          <b>{shownTarget}</b>
+          {host && <span className="lc-env-host-l">{hostLine(host)}</span>}
+        </span>
       </div>
+      <RunSteps label={`Adding ${shownTarget}`} steps={steps} />
+      {!problem && !run?.computerId && <RunFoot steps={steps} onCancel={onCancel} />}
       {problem && (
         <div className="lc-env-panel" role="alert">
           <b>{problem.title}</b>
@@ -277,7 +295,7 @@ function OverSsh({ live, onOpenEnv, onDone }: { live: { current: string | null }
           </div>
         </div>
       )}
-      {run?.computerId && <Ready id={run.computerId} target={shownTarget} list={list} onChange={onOpenEnv} onAnother={back} onDone={onDone} />}
+      {run?.computerId && !onReady && <Ready id={run.computerId} target={shownTarget} list={list} onChange={onOpenEnv} onAnother={back} onDone={onDone} />}
     </>
   );
 }

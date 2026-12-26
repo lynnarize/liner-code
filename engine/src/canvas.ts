@@ -561,7 +561,8 @@ export function lookFile(cwd: string, slug: string): DesignFile {
     try {
       raw = JSON.parse(readFileSync(index, "utf8"));
     } catch {
-      throw new Error(`${DESIGN_UNREADABLE} ${CANVAS_DIR}/${slug}/design.json can't be read (it isn't whole JSON), so nothing is written to it.`);
+      const unread = `${CANVAS_DIR}/${slug}/design.json can't be read (it isn't whole JSON), so nothing is written to it.`;
+      throw new Error(`${DESIGN_UNREADABLE} ${unread}`);
     }
   }
   const file = normal(raw, slug);
@@ -641,7 +642,8 @@ function unreadable(ctx: DesignCtx, cwd: string, slug: string, bytes: Buffer) {
     }
   });
   const back = earlier ? ` Bring this back (Versions, in the session “${earlier.title}”) has an earlier copy: put it back, or fix the file.` : " Liner Code has no earlier copy of it, and has left the broken file as it is: fix it by hand.";
-  return `${DESIGN_UNREADABLE} ${CANVAS_DIR}/${slug}/design.json can't be read (it isn't whole JSON), so nothing is written to it; a copy of it as it is now is kept at ${keep}.${back}`;
+  const unread = `${CANVAS_DIR}/${slug}/design.json can't be read (it isn't whole JSON), so nothing is written to it; a copy of it as it is now is kept at ${keep}.`;
+  return `${DESIGN_UNREADABLE} ${unread}${back}`;
 }
 
 function writeIndex(st: State, cwd: string, file: DesignFile) {
@@ -649,6 +651,16 @@ function writeIndex(st: State, cwd: string, file: DesignFile) {
   const { pictures: _engines, ...rest } = file;
   const onDisk = { ...rest, frames: rest.frames.map(({ missing: _gone, ...f }) => f) };
   writeOwn(st, inDesign(designDir(cwd, file.id), "design.json"), `${JSON.stringify(onDisk, null, 2)}\n`);
+}
+
+/** Whether a frame's file has anything drawn in it: one element in its body is enough (as ui/src/app/design/Drawer.tsx blank). */
+function drawnIn(dir: string, path: string) {
+  try {
+    return /<body[^>]*>[\s\S]*?<[a-z]/i.test(readFileSync(inDesign(dir, path), "utf8").replace(/<script\b[\s\S]*?<\/script>/gi, ""));
+  } catch {
+    // Gone, or a link out of the folder (inDesign refuses it): nothing of this design is drawn there.
+    return false;
+  }
 }
 
 /** The design files of a folder, newest first. With `peek` (the Code face's small view), each is read with lookFile: nothing adopted, made or kept. */
@@ -662,7 +674,7 @@ export function listFiles(ctx: DesignCtx, cwd: string, peek = false): DesignFile
     try {
       const file = peek ? lookFile(cwd, slug) : readFile(ctx, cwd, slug);
       const times = [join(dir, "design.json"), ...file.frames.filter((f) => f.kind === "drawn").map((f) => join(dir, framePath(f)))].map((p) => statSync(p, { throwIfNoEntry: false })?.mtimeMs ?? 0);
-      out.push({ id: slug, title: file.title, frames: file.frames.length, updated: Math.round(Math.max(...times)), ...(file.frames[0] ? { thumb: file.frames[0].id } : {}) });
+      out.push({ id: slug, title: file.title, frames: file.frames.length, updated: Math.round(Math.max(...times)), ...(file.frames[0] ? { thumb: file.frames[0].id } : {}), ...(peek && !file.frames.some((f) => f.kind !== "drawn" || drawnIn(dir, framePath(f))) ? { empty: true as const } : {}) });
     } catch (e) {
       // A design file whose index can't be read is listed as such, never as absent; one that leads through a link is left out.
       const said = e instanceof Error ? e.message : String(e);
@@ -1614,7 +1626,8 @@ async function slowCopy(from: string, to: string, earlier: string[] = []) {
         continue;
       }
       if (!s.isFile()) continue;
-      if (r.startsWith("assets/")) {
+      // A style edit can change a set without changing its length or the filesystem's timestamp.
+      if (r.startsWith("assets/") && !/^assets\/icons-.*\.json$/.test(r)) {
         let linked = false;
         for (const c of earlier) {
           const e = await lstat(join(c, r)).catch(() => null);

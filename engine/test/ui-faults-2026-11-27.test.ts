@@ -1,5 +1,5 @@
 /*
-  Faults a checker found in the app on 2026-11-27: a scan card holding every shortcut, Design and the Wall acting on keys
+  Faults a checker found in the app on 2026-11-27: a scan card holding every shortcut, Design and the Library acting on keys
   meant for Settings over them, the inspector throwing on a text layer under a lean with families only, the Files tree
   losing the keyboard after a refresh, a team showing old state after a reconnect, an unhandled rejection from the
   wallpaper, a project picture with a space in its name drawn as nothing, and Look again's spinner that never stopped.
@@ -34,23 +34,23 @@ test("A scan card left open is not a dialog, so the app's shortcuts go on workin
   assert.equal(keys.anyModal([]), false);
 });
 
-test("Design and the Wall leave a key alone while the Settings sheet is open over them, wherever the focus is", () => {
+test("Design and the Library leave a key alone while the Settings sheet is open over them, wherever the focus is", () => {
   const over = (keys as Record<string, unknown>).settingsOver as ((target: unknown, doc: unknown) => boolean) | undefined;
   assert.equal(typeof over, "function", "menu-keys.ts has no guard for keys while Settings is open");
   // The sheet as Settings.tsx draws it: .lc-st-sheet in .lc-st-pop, which says data-closing while it goes.
   const sheet = (s: string, closing = false) => /\.lc-st-sheet$/.test(s) && (!closing || !/\[data-closing\]/.test(s));
   const doc = (open: boolean, closing = false) => ({ querySelector: (s: string) => (open && sheet(s, closing) ? {} : null) });
   const el = (inSheet: boolean) => ({ closest: (s: string) => (inSheet && sheet(s) ? {} : null) });
-  assert.equal(over!(el(true), doc(true)), true, "a key pressed inside Settings deletes layers or leaves the Wall");
+  assert.equal(over!(el(true), doc(true)), true, "a key pressed inside Settings deletes layers or leaves a thing in the Library");
   assert.equal(over!(null, doc(true)), true, "a key with the focus on the page under Settings deletes layers");
   assert.equal(over!(el(false), doc(true)), true);
-  assert.equal(over!(el(false), doc(false)), false, "with Settings shut the canvas and the Wall lose their keys");
+  assert.equal(over!(el(false), doc(false)), false, "with Settings shut the canvas and the Library lose their keys");
   assert.equal(over!(null, doc(false)), false);
   assert.equal(over!(null, doc(true, true)), false, "a sheet on its way out still keeps the canvas's keys from it");
   const face = span(app("design/DesignFace.tsx"), "const onKey = (e: KeyboardEvent) => {", "const s = getDesign();");
   assert.match(face, /settingsOver\(e\.target, document\)/, "the canvas acts on keys meant for Settings");
-  const wall = span(app("Wall.tsx"), "const onKey = (e: KeyboardEvent) => {", "const { ids, pick, cols, open, onBack } = live.current;");
-  assert.match(wall, /settingsOver\(e\.target, document\)/, "the Wall acts on keys meant for Settings");
+  const lib = span(app("LibraryPage.tsx"), "const onKey = (e: KeyboardEvent) => {", "onBack();");
+  assert.match(lib, /settingsOver\(e\.target, document\)/, "the Library acts on keys meant for Settings");
   // Settings itself is still left out of MODAL, so ⌘, ⌘N and ⌘K go on working over it.
   assert.match(keys.MODAL, /\[role='dialog'\]:not\(\.lc-st-sheet\)/);
 });
@@ -118,19 +118,4 @@ test("A project picture whose path has spaces or quotes is put in as a quoted CS
   const pictures = app("design/Pictures.tsx");
   assert.match(pictures, /"background-image": cssUrl\(url\)/);
   assert.doesNotMatch(pictures, /`url\(\$\{url\}\)`/, "a picture is still put in as an unquoted url");
-});
-
-test("Look again's spinner stops when its own ask ends, even after the card asked again meanwhile", () => {
-  const look = span(app("Env.tsx"), "const look = (again = false) => {", "useEffect(() => look()");
-  assert.match(look, /if \(again\) \(spin\.current = n\), setLooking\(true\);/, "the spinner is not tied to the ask that started it");
-  assert.match(look, /\.finally\(\(\) => n === spin\.current && setLooking\(false\)\)/, "a newer ask from the card leaves the spinner going for good");
-  assert.match(app("Env.tsx"), /const spin = useRef\(0\);/);
-});
-
-test("Escape on a scan card in a session opened from the Wall stays with the card rather than going back to the Wall", () => {
-  const src = app("App.tsx");
-  const at = src.indexOf('setView({ kind: "wall" })');
-  assert.ok(at > 0, "the Escape back to the Wall is not where it was");
-  const guard = src.slice(Math.max(0, at - 600), at);
-  assert.match(guard, /\[role='dialog'\][^"]*\.lst-card/, "the scan card was a dialog and Escape on it stayed with it; as a region it needs naming");
 });

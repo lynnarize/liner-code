@@ -29,7 +29,9 @@
     "win": "bash scripts/build-win.sh",
     "release": "bash scripts/release.sh",
     "headless:pack": "node scripts/headless-pack.ts",
+    "server:pack": "node scripts/server-pack.ts",
     "sync-liner": "bash scripts/sync-liner.sh",
+    "words": "node ui/lang/words.ts",
     "test": "npm test -w engine && npm test -w desktop"
   },
   "engines": {

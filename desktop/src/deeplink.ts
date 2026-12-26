@@ -28,7 +28,9 @@ export function parseDeepLink(raw: string): LaunchTarget | null {
   } catch {
     return null;
   }
-  if ((host === "thread" || host === "session") && segs.length === 1 && segs[0] && /^[\w-]{1,128}$/.test(segs[0])) {
+  // A session's link is its id and nothing else: one that brings a query, a login, a port or a # with it isn't one the app made.
+  const bare = !u.search && !u.hash && !u.username && !u.password && !u.port;
+  if (bare && (host === "thread" || host === "session") && segs.length === 1 && segs[0] && /^[\w-]{1,128}$/.test(segs[0])) {
     return { kind: "thread", id: segs[0] };
   }
   if (host === "open" || host === "project") {

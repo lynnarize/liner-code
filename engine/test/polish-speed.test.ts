@@ -83,7 +83,16 @@ test("The whale draws nothing while the window isn't the one in use, and moves a
   assert.match(sea, /new MutationObserver\(\(\) => \{\s*if \(raf \|\| timer\) return;\s*readInks\(\);\s*paint\(\);/);
 });
 
-test("The details card asks nothing of the thread with :has(), looked at again for every line an answer adds: the thread says it by an attribute", () => {
+test("Dots that breathe draw nothing while the window isn't the one in use, and breathe again when it is", () => {
+  const dots = src("app/Dots.tsx");
+  assert.match(dots, /const FRAME_MS = 1000 \/ 15;/, "a window not in use has a rate of its own again");
+  assert.match(dots, /const awake = \(\) => !document\.hidden && document\.hasFocus\(\);/);
+  assert.match(dots, /if \(timer \|\| raf \|\| !awake\(\) \|\| !d \|\| moveOf\(d\) === "still"\) return;/, "the next frame is asked for while nobody uses the window");
+  assert.match(dots, /const onVisible = \(\) => \(awake\(\) \? kick\(\) : pause\(\)\);/);
+  for (const [on, name] of [["window", "focus"], ["window", "blur"], ["document", "visibilitychange"]]) for (const how of ["add", "remove"]) assert.ok(dots.includes(`${on}.${how}EventListener("${name}", onVisible)`), `${how} ${name} is missing`);
+});
+
+test("The session's list asks nothing of the thread with :has(), looked at again for every line an answer adds: the thread says it by an attribute", () => {
   const css = src("app/app.css").replace(/\/\*[\s\S]*?\*\//g, "");
   // A :has() on the thread was matched again on every element added anywhere in it, and now and then restyled the whole chat.
   assert.doesNotMatch(css, /\.lc-thread:has\(/, "a rule still asks the thread with :has()");
@@ -92,15 +101,16 @@ test("The details card asks nothing of the thread with :has(), looked at again f
   assert.doesNotMatch(css, /:has\([^)]*\.lc-(pin|dcard)/, "a rule asks with :has() whether the card is up");
   const session = src("app/Session.tsx");
   assert.match(session, /data-card=\{cardRoom\}/, "the thread doesn't say the card is up");
-  assert.match(session, /<aside className="lc-pin"[^>]*>\s*\{cardShown && project && \(/, "the card is drawn on another condition than its toggle's");
 });
 
 test("Pages Home and a session don't draw stay out of the first script, and Inbox is fetched at idle so its first open doesn't wait", () => {
   const app = src("app/App.tsx");
-  for (const page of ["Settings", "Usage", "Wall", "AddonsPage", "AgentDialog", "Inbox", "Routines", "RoutineBuilder", "Compare", "design/Shell", "security/Shell", "security/Side"]) {
+  for (const page of ["Settings", "Usage", "LibraryPage", "AgentDialog", "Inbox", "Routines", "RoutineBuilder", "Compare", "design/Shell", "security/Shell", "security/Side"]) {
     assert.doesNotMatch(app, new RegExp(`^import [^;]* from "\\./${page.replace("/", "\\/")}(\\.tsx)?";`, "m"), `${page} is imported with launch`);
+    // (Add-ons come with the Library, whose half they are.)
     assert.match(app, new RegExp(`import\\("\\./${page.replace("/", "\\/")}"\\)`), `${page} is not loaded apart`);
   }
+  assert.doesNotMatch(app, /^import [^;]* from "\.\/AddonsPage/m, "Add-ons are imported with launch");
   const idle = /requestIdleCallback[\s\S]*?Promise\.all\(\[([^\]]*)\]\)/.exec(app)?.[1] ?? "";
-  for (const s of ["SettingsScreen", "UsageScreen", "WallScreen", "AddonsScreen", "AgentScreen", "InboxScreen"]) assert.ok(idle.includes(`${s}.fetch()`), `${s} isn't fetched at idle`);
+  for (const s of ["SettingsScreen", "UsageScreen", "LibraryScreen", "AgentScreen", "InboxScreen"]) assert.ok(idle.includes(`${s}.fetch()`), `${s} isn't fetched at idle`);
 });

@@ -6,6 +6,7 @@ import { execFile, execFileSync, spawn as nodeSpawn, type ChildProcess } from "n
 import { accessSync, closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, delimiter, dirname, extname, isAbsolute, join, sep } from "node:path";
+import { askedAhead, noHooks, ownGit, withSettings, type Whose } from "./own-git.ts";
 
 const win = process.platform === "win32";
 
@@ -210,7 +211,7 @@ export function linkHelpers(dir: string, env: NodeJS.ProcessEnv, helpers = HELPE
 /** "cursor-agent" → "LINER_BIN_CURSOR_AGENT". */
 export const binVar = (cmd: string) => `LINER_BIN_${cmd.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`;
 
-export type Secrets = { token?: string; keys: Record<string, string> };
+export type Secrets = { token?: string; keys: Record<string, string>; vault?: { key?: string; why?: string; fresh?: true } };
 
 /**
   The engine's token and the keys from the keychain, taken out of `env`. Everything the engine
@@ -237,7 +238,10 @@ export function secretsFrom(line: string | null): Secrets {
   try {
     const v = JSON.parse(line ?? "") as { token?: unknown; keys?: unknown };
     const keys = v.keys && typeof v.keys === "object" ? Object.fromEntries(Object.entries(v.keys).filter((e): e is [string, string] => typeof e[1] === "string")) : {};
-    return { token: typeof v.token === "string" && v.token ? v.token : undefined, keys };
+    // The key Vault's file is sealed under, why there is none, or that none was needed yet (vault-box.ts): the shell always says one of them.
+    const said = (v as { vault?: { key?: unknown; why?: unknown; fresh?: unknown } }).vault;
+    const vault = said && typeof said === "object" ? { ...(typeof said.key === "string" ? { key: said.key } : {}), ...(typeof said.why === "string" ? { why: said.why } : {}), ...(said.fresh === true ? { fresh: true as const } : {}) } : undefined;
+    return { token: typeof v.token === "string" && v.token ? v.token : undefined, keys, ...(vault ? { vault } : {}) };
   } catch {
     return { token: undefined, keys: {} };
   }
@@ -267,12 +271,48 @@ export function firstLine(stream: NodeJS.ReadableStream): Promise<string | null>
 
 export type RunResult = { code: number; stdout: string; stderr: string };
 
-/** Runs a command to the end and collects its output. Never throws on a non-zero exit. `verbatim`: shellOf's arguments, passed to cmd.exe as they are. */
-export function run(cmd: string, args: string[], o: { cwd?: string; env?: NodeJS.ProcessEnv; input?: string; timeout?: number; maxBuffer?: number; onOutput?: (chunk: string) => void; verbatim?: boolean; signal?: AbortSignal } = {}): Promise<RunResult> {
+/**
+  What git is told where it only looks, for an agent's shell at Read only (wall.ts). No program a repository's settings name to watch
+  its files (core.fsmonitor), no index written back by a command that only reads, after which a hook of the repository's runs
+  (post-index-change): both ran on a plain `git status` and `git diff` (2.55, seen). No hooks at all, no program that checks a
+  signature, which `git log` runs where the settings or a saved format ask for one, and nothing fetched that a partial clone left out,
+  which starts the remote's own program. No pager, in either: core.pager and pager.<command> name a program too, and git asks
+  GIT_PAGER first. Added after any settings the environment gives git already.
+  `commits`: for git that may be asked to change things too, an agent's at a higher level or the person's own press (run): its hooks
+  run, a commit is signed, a missing object is fetched, and a diff leaves out files that only look changed (autoRefreshIndex false
+  shows them, empty). A diff driver or a filter the repository's own .git/config names isn't switched off by either; what Liner Code's
+  own git leaves out is own-git.ts's. `cwd`: the folder it runs in, whose settings may name hooks (git 2.54), which are switched off
+  one by one where all are.
+*/
+export function stillGit(env: NodeJS.ProcessEnv, commits = false, cwd?: string): Record<string, string> {
+  const set: [string, string][] = [["core.fsmonitor", "false"]];
+  if (!commits) set.push(["diff.autoRefreshIndex", "false"], ["log.showSignature", "false"], ...noHooks(cwd, env), ["gpg.program", "false"], ["gpg.x509.program", "false"], ["gpg.ssh.program", "false"]);
+  return { GIT_OPTIONAL_LOCKS: "0", GIT_PAGER: "cat", ...(commits ? {} : { GIT_NO_LAZY_FETCH: "1" }), ...withSettings(env, set) };
+}
+
+/**
+  Runs a command to the end and collects its output. Never throws on a non-zero exit. `verbatim`: shellOf's arguments, passed to cmd.exe
+  as they are. Every git goes through ownGit here (own-git.ts), and gh, which starts git: no hook, filter or other program a repository
+  names runs from Liner Code's own git unless `git` says the person pressed for it. What it names is asked of git first, without holding
+  the engine meanwhile (askedAhead); once that is known the command starts at once.
+*/
+export function run(cmd: string, given: string[], o: RunOptions = {}): Promise<RunResult> {
+  const wait = startsGit(cmd) && o.git !== "pressed" ? askedAhead(o.cwd) : undefined;
+  return wait ? wait.then(() => started(cmd, given, o)) : started(cmd, given, o);
+}
+type RunOptions = { cwd?: string; env?: NodeJS.ProcessEnv; input?: string; timeout?: number; maxBuffer?: number; onOutput?: (chunk: string) => void; verbatim?: boolean; signal?: AbortSignal; git?: Whose };
+const startsGit = (cmd: string) => cmd === "git" || /^gh(?:\.exe)?$/i.test(basename(cmd));
+function started(cmd: string, given: string[], o: RunOptions): Promise<RunResult> {
   // On Windows a .cmd shim starts what it names, and no console window flashes up (see launch).
-  const l = win && !o.verbatim ? launch(cmd, args, o.env ?? process.env) : { cmd, args, shell: false };
+  const gits = startsGit(cmd);
+  const still = gits ? { ...(o.env ?? process.env), ...stillGit(o.env ?? process.env, true) } : (o.env ?? process.env);
+  const own = gits ? ownGit(cmd === "git" ? given : [], still, o.cwd, o.git) : undefined;
+  const env = own?.env ?? still;
+  if (own?.no) return Promise.resolve({ code: 128, stdout: "", stderr: own.no });
+  const args = cmd === "git" ? own!.args : given;
+  const l = win && !o.verbatim ? launch(cmd, args, env) : { cmd, args, shell: false };
   return new Promise((resolve) => {
-    const child = execFile(l.cmd, l.args, { cwd: o.cwd, env: o.env ?? process.env, timeout: o.timeout ?? 30000, maxBuffer: o.maxBuffer ?? 32 * 1024 * 1024, encoding: "utf8", ...(o.signal ? { signal: o.signal } : {}), ...(win ? { windowsHide: true, windowsVerbatimArguments: Boolean(o.verbatim), ...(l.shell ? { shell: true } : {}) } : {}) }, (err, stdout, stderr) => {
+    const child = execFile(l.cmd, l.args, { cwd: o.cwd, env, timeout: o.timeout ?? 30000, maxBuffer: o.maxBuffer ?? 32 * 1024 * 1024, encoding: "utf8", ...(o.signal ? { signal: o.signal } : {}), ...(win ? { windowsHide: true, windowsVerbatimArguments: Boolean(o.verbatim), ...(l.shell ? { shell: true } : {}) } : {}) }, (err, stdout, stderr) => {
       const code = err ? (typeof (err as NodeJS.ErrnoException & { code?: unknown }).code === "number" ? ((err as unknown as { code: number }).code) : 1) : 0;
       // One that never started (a folder that's gone), or was cut off, printed nothing: what happened is in `err`.
       resolve({ code, stdout: stdout ?? "", stderr: stderr || (err && typeof (err as { code?: unknown }).code !== "number" ? String(err.message) : "") });
@@ -284,6 +324,56 @@ export function run(cmd: string, args: string[], o: { cwd?: string; env?: NodeJS
       child.stdin?.on("error", () => {});
       child.stdin?.end(o.input);
     }
+  });
+}
+
+/**
+  Runs a command to the end in a process group of its own and collects its output, for at most `timeout`. Past it (or past
+  `maxBuffer`) the group is stopped and it ends failed, whatever it left behind: with run, a child sent to the background
+  that holds the pipes keeps the end from ever coming. Once the command has exited, what it left behind is stopped too, so
+  nothing of it outlives its time. Never throws.
+*/
+export function runBounded(cmd: string, args: string[], o: { cwd?: string; env?: NodeJS.ProcessEnv; timeout: number; maxBuffer?: number }): Promise<RunResult> {
+  return new Promise((resolve) => {
+    const max = o.maxBuffer ?? 4 * 1024 * 1024;
+    let stdout = "";
+    let stderr = "";
+    let done = false;
+    let child: ChildProcess;
+    try {
+      child = spawn(cmd, args, { cwd: o.cwd, env: o.env ?? process.env, stdio: ["ignore", "pipe", "pipe"], detached: !win });
+    } catch (e) {
+      return resolve({ code: 1, stdout: "", stderr: e instanceof Error ? e.message : String(e) });
+    }
+    const finish = (r: RunResult, cut: boolean) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (cut) killTree(child);
+      else if (!win && child.pid) {
+        // What it left running in its group: the group leader has exited, so only those are there.
+        try {
+          process.kill(-child.pid, "SIGKILL");
+        } catch {
+          // nothing was left
+        }
+      }
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      resolve(r);
+    };
+    const timer = setTimeout(() => finish({ code: 124, stdout, stderr: "it ran past its limit and was stopped" }, true), o.timeout);
+    const take = (which: "out" | "err") => (d: string) => {
+      if (which === "out") stdout += d;
+      else stderr += d;
+      if (stdout.length + stderr.length > max) finish({ code: 1, stdout: stdout.slice(0, max), stderr: "it printed too much and was stopped" }, true);
+    };
+    child.stdout?.setEncoding("utf8").on("data", take("out"));
+    child.stderr?.setEncoding("utf8").on("data", take("err"));
+    child.on("error", (e) => finish({ code: 1, stdout, stderr: e.message }, false));
+    // Its end is its exit, with what it printed by then: a child it left holding the pipes would keep "close" away.
+    closesOnExit(child);
+    child.on("close", (code) => finish({ code: code ?? 1, stdout, stderr }, false));
   });
 }
 
@@ -745,6 +835,48 @@ export function below(all: Proc[], pid: number): Proc[] {
   return all.filter((p) => ids.has(p.pid));
 }
 
+/** What was opened for the person (their editor, a file in its app): theirs from then on, so a quit leaves it. */
+const theirs = new Set<number>();
+export const staysOpen = (pid: number | undefined) => void (pid && theirs.add(pid));
+const notTheirs = (all: Proc[]) => {
+  const out = new Set([...theirs].flatMap((pid) => [pid, ...below(all, pid).map((p) => p.pid)]));
+  return (p: Proc) => !out.has(p.pid);
+};
+/** What this engine started that runs now: all below it, and what holds one of its markers though it left the tree. Looked at as it begins to quit. */
+export async function startedHere(): Promise<Proc[]> {
+  if (win) return [];
+  const files = own ? readdirSync(own.dir).filter((f) => f.startsWith("liner-")).map((f) => join(own!.dir, f)) : [];
+  const [all, ...held] = await Promise.all([processes(), ...files.slice(0, 200).map((f) => holders(f).catch(() => null))]);
+  const pids = new Set([...below(all, process.pid).map((p) => p.pid), ...held.flatMap((h) => [...(h ?? [])])]);
+  return all.filter((p) => pids.has(p.pid) && p.pid !== process.pid).filter(notTheirs(all));
+}
+/**
+  The last thing a quit does when its time is up: what of `seen` (startedHere) and of what is below this engine still runs is killed,
+  a process that is frozen and answered no close too. In one go, as nothing waits any more; a pid given out again since is another
+  command, and left alone.
+*/
+export function killLeft(seen: Proc[]) {
+  if (win) return;
+  let all: Proc[];
+  try {
+    all = execFileSync("ps", ["-A", "-ww", "-o", "pid=", "-o", "ppid=", "-o", "command="], { encoding: "utf8", timeout: 2000, maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] }).split("\n").flatMap((l) => {
+      const m = /^\s*(\d+)\s+(\d+)\s(.*)$/.exec(l);
+      return m ? [{ pid: Number(m[1]), ppid: Number(m[2]), command: m[3].trim() }] : [];
+    });
+  } catch {
+    all = seen;
+  }
+  const was = new Map(seen.map((p) => [p.pid, p.command]));
+  const mine = [...all.filter((p) => was.get(p.pid) === p.command), ...below(all, process.pid)].flatMap((p) => [p, ...below(all, p.pid)]).filter(notTheirs(all));
+  for (const pid of new Set(mine.map((p) => p.pid))) {
+    try {
+      if (pid !== process.pid) process.kill(pid, "SIGKILL");
+    } catch {
+      // Gone already.
+    }
+  }
+}
+
 /** Whether a process answers a signal: it's there (or a zombie not yet reaped). */
 const signalled = (pid: number) => {
   try {
@@ -793,6 +925,20 @@ export function killTree(child: { pid?: number; kill: (s?: NodeJS.Signals) => bo
         // it went when it was asked
       }
     }, KILL_AFTER_MS).unref();
+}
+
+/**
+  The end of what a tool printed, kept to a size and cut only between lines. Known values are taken out of an error where it is shown
+  (vault-hide.ts), each line by itself; one cut in the middle would leave the end of a secret there that nothing knows any more. A last
+  line longer than all of it is left out for the same reason.
+*/
+export function tailLines(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const end = text.slice(-max);
+  // Cut right behind a new line, its first line is whole.
+  if (text[text.length - max - 1] === "\n") return end;
+  const nl = end.indexOf("\n");
+  return nl < 0 ? "\u2026" : end.slice(nl + 1);
 }
 
 /** Terminal colour and cursor codes: CSI (`ESC[1m`), OSC (`ESC]…BEL`, a link's or a title's), the short escapes, and a stray ESC. */

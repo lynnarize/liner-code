@@ -27,9 +27,9 @@ test("Stop it in a row's menu shows when the message box's stop does, and stops 
 });
 
 test("Mark unread marks a read session unread, and a session marked so offers Mark read", () => {
-  assert.deepEqual(unreadRow({}), { title: "Mark unread", unread: true });
-  assert.deepEqual(unreadRow({ unread: false }), { title: "Mark unread", unread: true });
-  assert.deepEqual(unreadRow({ unread: true }), { title: "Mark read", unread: false });
+  assert.deepEqual(unreadRow({}), { title: "Mark as unread", unread: true });
+  assert.deepEqual(unreadRow({ unread: false }), { title: "Mark as unread", unread: true });
+  assert.deepEqual(unreadRow({ unread: true }), { title: "Mark as read", unread: false });
   // The sidebar's act sends it, with Undo in its toast as the other row actions have.
   const side = app("Sidebar.tsx");
   assert.match(side, /what === "unread" \? \{ unread: unreadRow\(t\)\.unread \}/, "Mark unread doesn't set the thread's unread");
@@ -45,12 +45,11 @@ test("Group's value is the name of the group a session is in, and nothing when i
 
 test("A project's folder in the sidebar has a + beside its ··· that starts a session in that project, and Designs and sessions of no project have none", () => {
   const side = app("Sidebar.tsx");
-  const plus = side.match(/\{x\.id && x\.id !== DESIGNS && \(\s*<button type="button" className="lc-sb-a l-focus" data-new aria-label=\{`New chat in \$\{x\.name\}`\}[^\n]*onClick=\{\(\) => onNew\(x\.id\)\}>\s*<I\.plus size=\{16\} \/>/);
+  const plus = side.match(/\{x\.id && x\.id !== DESIGNS && \(\s*<button type="button" className="lc-sb-a l-focus" data-new aria-label=\{`New session in \$\{x\.name\}`\}[^\n]*onClick=\{\(\) => onNew\(x\.id\)\}>\s*<I\.plus size=\{16\} \/>/);
   assert.ok(plus, "a project's folder has no + that starts a session in it");
-  // In the folder's actions, which show while you point at it; since cards and folders (2026-11-29) after the ···, by the
-  // chevron, where an open folder keeps it showing on its own (the left tab's mockup).
+  // In the folder's actions, which show while you point at it: + first, then the ···, as the rail's board has them (2026-12-22; it was the other way round).
   const acts = side.slice(side.indexOf("actions: (", side.indexOf("const projectFolder = ")));
-  assert.ok(acts.indexOf('aria-haspopup="menu"') > 0 && acts.indexOf("data-new") > acts.indexOf('aria-haspopup="menu"'), "the + isn't after the ···, by the chevron");
+  assert.ok(acts.indexOf("data-new") > 0 && acts.indexOf("data-new") < acts.indexOf('aria-haspopup="menu"'), "the + isn't before the ···");
   // The menu has no New chat here any more (2026-12-04): the + beside it does that, one purpose, one control.
   assert.doesNotMatch(side, /<Row title="New chat here"/);
 });

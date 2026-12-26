@@ -57,7 +57,8 @@ test("In a narrow face the panel lies over the canvas, and the dock and the zoom
   assert.equal(value(rule(narrow, ".ld-face[data-insp] .ld-dock:not([data-place])"), "right"), "min(340px, 88%)", "the dock goes under the panel");
   assert.equal(value(rule(narrow, ".ld-face[data-insp] .ld-corner-r"), "right"), "calc(min(340px, 88%) + 12px)", "the zoom goes under the panel");
   // In a narrow canvas the corner chips go to its top corners, so the dock never runs under them.
-  const cv = span(css, "@container ld-cv (max-width: 760px)", "\n}\n");
+  // As soon as the dock (560) no longer fits between them (148 each side), so its width has no step in it (2026-12-23).
+  const cv = span(css, "@container ld-cv (max-width: 855px)", "\n}\n");
   assert.equal(value(rule(cv, ".ld-corner"), "top"), "12px");
 });
 
@@ -65,7 +66,8 @@ test("The panel comes in only while something is picked, a tab is asked for or a
   const face = app("design/DesignFace.tsx");
   assert.match(face, /const picked = useDesign\(\(s\) => s\.sel\.length > 0\);/, "the face does not know whether anything is picked");
   assert.match(face, /const inspShown = inspOpen && \(picked \|\| asked \|\| tabAt !== "design"\);/, "the panel shows with nothing picked and nothing asked for, or past its button turned off");
-  assert.match(face, /\{inspShown && \(\s*<div className="ld-insp-col"/, "the panel's column is drawn whether or not it should show");
+  assert.match(face, /\{inspShown && \(\s*<PanelCol>/, "the panel's column is drawn whether or not it should show");
+  assert.match(face, /function PanelCol\([\s\S]*?className="ld-insp-col"/, "the panel's column is not the one the sheet lays out");
   // An ask lasts until the pick changes, so letting go of what was picked sends the panel away again.
   assert.match(face, /useEffect\(\(\) => setAsked\(false\), \[picked\]\);/);
   // A tab asked for (openPanelTab, the old "ld:insp-tab") brings the panel in on that tab even with nothing picked: the face hears it, and panel/tabs.ts turns to it.
@@ -83,7 +85,7 @@ test("Build is said once, as the top row's quiet pill that opens the panel's Bui
   // Since the redraw (2026-12-13, board Build) Build is a tab of the right panel (from + or the top row's pill), with its foot in the panel's foot slot.
   const tabs = app("design/panel/tabs.ts");
   const ids = [...tabs.matchAll(/\{ id: "(\w+)", label: "([^"]+)"/g)].map((m) => `${m[1]}:${m[2]}`);
-  assert.deepEqual(ids, ["design:Design", "chat:Chat", "pictures:Pictures", "build:Build", "checks:Checks", "code:HTML", "lean:Lean", "versions:Versions"], "the panel's tabs are not the board's");
+  assert.deepEqual(ids, ["design:Design", "chat:Chat", "pictures:Pictures", "icons:Icons", "build:Build", "checks:Checks", "code:HTML", "lean:Lean", "versions:Versions"], "the panel's tabs are not the board's");
   const panelBuild = app("design/panel/Build.tsx");
   assert.match(panelBuild, /render: \(tab: string\) => \(tab === "build" \? createElement\(BuildFoot\) : null\)/, "the Build tab's foot is not the panel's, or shows beside another tab");
   const tsx = app("design/BuildTab.tsx");
@@ -102,7 +104,7 @@ test("Build is said once, as the top row's quiet pill that opens the panel's Bui
 });
 
 test("The checks have no chip in the top row, the Checks tab is offered only while the checks are on, and the title's menu and + turn them back on", () => {
-  const row = span(app("design/DesignFace.tsx"), "function TopRow(", "/** A project's tile");
+  const row = span(app("design/DesignFace.tsx"), "function TopRow(", "function ZoomChip(");
   assert.doesNotMatch(row, /ChecksChip|<Versions|<ZoomChip|<Zoom /, "the top row still holds the checks, the kept copies or the zoom");
   const tabs = app("design/panel/tabs.ts");
   assert.match(tabs, /\{ id: "checks"[^}]*shown: "checks"/, "the Checks tab is not marked as shown only with the checks on");
@@ -112,4 +114,15 @@ test("The checks have no chip in the top row, the Checks tab is offered only whi
   assert.match(panel, /setChecksOn\(true\), showPanelTab\(t\.id\)/, "+ can't turn the checks on");
   const more = span(app("design/DesignFace.tsx"), "function useMore(", "function TopRow(");
   assert.match(more, /\{!checksOn && <Row title="Turn checks on"[^\n]*setChecksOn\(true\)/, "with the checks off there is no way to turn them on in the title's menu");
+});
+
+test("Icon sets keep the inspector reachable when the normal panel would cover the drawing board", () => {
+  const css = sheet("design/icon-sets.css");
+  const icons = app("design/IconSets.tsx");
+  assert.match(app("design/Rail.tsx"), /openPanelTab\("icons"\)/);
+  assert.match(css, /@container ld-face \(max-width: 960px\)[\s\S]*?\.ld-insp-col:has\(> \.ld-panel\[data-tab=icons\]\)\s*\{\s*position: relative/);
+  assert.match(css, /@container ld-face \(max-width: 700px\)[\s\S]*?\.ld-is button\.is-narrow \{ display: inline-flex/);
+  assert.match(icons, /setInspecting\(true\)\}>Inspector/);
+  assert.match(icons, /openPanelTab\("design"\)\}><I.back \/>Canvas/);
+  assert.match(icons, /x.id === last.get\(key\)\?\.set/);
 });

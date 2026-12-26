@@ -9,7 +9,7 @@
 
   Beside a question about a problem (no scan), it shows that one problem instead.
 */
-import { useMemo, useState } from "react";
+import { useMemo, useState, type TransitionEvent } from "react";
 import type { FindingState, ScanRecord, SecondLookState, SecurityFinding, Severity, ThreatModel } from "@contracts";
 import { lookText, noSeverities, SECOND_LOOK_LABEL, SEVERITIES, SEVERITY_LABEL } from "@contracts";
 import { I, StepMark } from "../icons";
@@ -23,6 +23,8 @@ import "./scan.css";
 /** What a scan's own data is, when it doesn't come from the engine (the dev mock). */
 export type FoundData = { scan: ScanRecord; findings: SecurityFinding[]; model: ThreatModel };
 
+/** What the foot says while the double-check reads on. */
+const LOOKING = { word: "double-checking" };
 /** Where a finding is: "alerts.js:27", the file's name alone. */
 export const placeOf = (f: Pick<SecurityFinding, "file" | "line">) => (f.file ? `${f.file.split("/").pop()}${f.line ? `:${f.line}` : ""}` : "");
 /** What its row says under its title: where, and the double-check or where it came from (how bad is its mark's word, as on Problems). */
@@ -31,7 +33,10 @@ function noteOf(f: SecurityFinding, scan: ScanRecord | null, waiting: boolean) {
   return [placeOf(f), look].filter(Boolean).join(" · ");
 }
 
-export function FoundPanel({ scanId, threadId, projectId, finding, paused, left, data, onClose }: {
+export function FoundPanel({ leaving, onLeft, scanId, threadId, projectId, finding, paused, left, data, onClose }: {
+  /** Shut, and fading as its column closes over it (ScanSession.tsx); `onLeft` hears that it has. */
+  leaving?: boolean;
+  onLeft?: (e: TransitionEvent) => void;
   /** The scan's record (ScanRecord.id); unset for a fix or a question. */
   scanId?: string;
   threadId: string;
@@ -49,6 +54,7 @@ export function FoundPanel({ scanId, threadId, projectId, finding, paused, left,
   onClose?: () => void;
 }) {
   void threadId;
+  const gone = leaving ? { "data-leaving": "", inert: true, "aria-hidden": true, onTransitionEnd: onLeft } : {};
   const live = useScan(data ? undefined : scanId);
   const scan = data?.scan ?? live;
   const project = projectId ?? scan?.projectId;
@@ -86,7 +92,7 @@ export function FoundPanel({ scanId, threadId, projectId, finding, paused, left,
         ? [plural(n, "problem"), `stopped${took ? ` after ${took}` : ""}`]
         : scan.state === "failed"
           ? [plural(n, "problem"), "it didn't finish"]
-          : [n ? `${plural(n, "problem")} so far` : "Nothing yet", paused || scan.state === "asking" ? "paused until you answer or skip" : scan.looking ? "double-checking" : left ? `scanning, ${left}` : "scanning"];
+          : [n ? `${plural(n, "problem")} so far` : "Nothing yet", paused || scan.state === "asking" ? "paused until you answer or skip" : scan.looking ? LOOKING.word : left ? `scanning, ${left}` : "scanning"];
   const row = (f: SecurityFinding) => {
     // Where it is at the row's right end, so the title keeps its room; the double-check and where it came from in its tooltip.
     const note = noteOf(f, scan, waiting);
@@ -103,7 +109,7 @@ export function FoundPanel({ scanId, threadId, projectId, finding, paused, left,
     // The double-check's own words, in today's words even when saved before them (lookText).
     const said = f && f.look.state !== "none" ? lookText(f.look) : undefined;
     return (
-      <aside className="lsc-found" aria-label="The problem">
+      <aside {...gone} className="lsc-found" aria-label="The problem">
         <PaneHead name="Problem" onClose={onClose} />
         <PaneBody>
           {f ? (
@@ -147,17 +153,17 @@ export function FoundPanel({ scanId, threadId, projectId, finding, paused, left,
     { value: "none", label: SECOND_LOOK_LABEL.none },
   ];
   return (
-    <aside className="lsc-found" aria-label={done ? "What the scan found" : "What the scan has found so far"}>
+    <aside {...gone} className="lsc-found" aria-label={done ? "What the scan found" : "What the scan has found so far"}>
       {/* Its head keeps Found, Filter and close; the find field sits right above the list it searches (board 6, FACES-32). */}
       <PaneHead
         name="Found"
         onClose={onClose}
         tools={
           // The view's two filters in one menu, each "Label  Value ›" (rule 8), where two chips stood loose in the body.
-          <Pop label={filtered ? "Narrow the list: some filters on" : "Narrow the list"} menu align="end" width={240} triggerClass={PANE_TOOL} triggerAttrs={{ "aria-pressed": filtered || undefined, title: "Narrow the list" }} trigger={<I.filter size={16} />}>
+          <Pop label={filtered ? "Narrow the list: some filters on" : "Narrow the list"} menu align="end" triggerClass={PANE_TOOL} triggerAttrs={{ "aria-pressed": filtered || undefined, title: "Narrow the list" }} trigger={<I.filter size={16} />}>
             {(close) => (
               <>
-                <SubMenu title="Double-check" value={LOOKS.find((o) => o.value === look)?.label ?? "Any"} label="Double-check">
+                <SubMenu title="Double-check" icon={<I.settle size={16} />} value={LOOKS.find((o) => o.value === look)?.label ?? "Any"} label="Double-check">
                   {(done) => (
                     <>
                       <Row title="Any" on={!look} onPick={() => (done(), close(), setLook(undefined))} />
@@ -165,11 +171,12 @@ export function FoundPanel({ scanId, threadId, projectId, finding, paused, left,
                     </>
                   )}
                 </SubMenu>
-                <SubMenu title="Severity" value={sev ? SEVERITY_LABEL[sev] : "Any"} label="Severity">
+                <SubMenu title="Severity" icon={<I.alert size={16} />} value={sev ? SEVERITY_LABEL[sev] : "Any"} label="Severity">
                   {(done) => (
                     <>
                       <Row title="Any" on={!sev} onPick={() => (done(), close(), setSev(undefined))} />
-                      {SEVERITIES.map((s) => <Row key={s} title={SEVERITY_LABEL[s]} on={s === sev} onPick={() => (done(), close(), setSev(s))} />)}
+                      <Sep />
+                      {SEVERITIES.map((s) => <Row key={s} title={SEVERITY_LABEL[s]} icon={<SevSquare severity={s} />} on={s === sev} onPick={() => (done(), close(), setSev(s))} />)}
                     </>
                   )}
                 </SubMenu>
@@ -197,7 +204,7 @@ export function FoundPanel({ scanId, threadId, projectId, finding, paused, left,
           label="Problems"
           note={
             // Open, Fixed or Not a problem: one picker with its count, where a segmented control stood in the body.
-            <Pop label={`Showing: ${STATES.find((t) => t.value === tab)!.label}. Show others`} menu align="end" width={200} triggerClass={PANE_PICK} trigger={<>{STATES.find((t) => t.value === tab)!.label} {count(tab)}<I.chevD size={12} /></>}>
+            <Pop label={`Showing: ${STATES.find((t) => t.value === tab)!.label}. Show others`} menu align="end" triggerClass={PANE_PICK} trigger={<>{STATES.find((t) => t.value === tab)!.label} {count(tab)}<I.chevD size={12} /></>}>
               {(close) => STATES.map((t) => <Row key={t.value} title={t.label} end={String(count(t.value))} on={t.value === tab} onPick={() => (close(), setTab(t.value))} />)}
             </Pop>
           }

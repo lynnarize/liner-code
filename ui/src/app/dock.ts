@@ -167,8 +167,8 @@ export function replaceTab(d0: DockState, from: DockTab, to: DockTab): DockState
 */
 export const NOT_TABS: readonly DockTab[] = [GUIDE];
 /**
-  Surfaces that are gone, which a kept layout loses as it is read: Session, whose rows the details card holds since
-  2026-11-27 (Env.tsx DetailsCard). Unlike the guide, nothing is hidden for it: the panel stays as it was left, on the
+  Surfaces that are gone, which a kept layout loses as it is read: Session, whose rows the page's own list holds
+  (gone from the panel 2026-11-27, OnSession.tsx). Unlike the guide, nothing is hidden for it: the panel stays as it was left, on the
   tab before it, or on its start page when it held nothing else.
 */
 export const GONE_TABS: readonly DockTab[] = ["session"];

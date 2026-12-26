@@ -38,9 +38,9 @@ test("A diff's numbers sit on their line's first line: the new side's number has
 test("The bottom panel's Run menu opens from its button at the row's left end, and says No scripts yet only with none to offer", () => {
   const session = src("Session.tsx");
   const pick = span(session, "function ScriptsPick(", "function ScriptsMenu(");
-  assert.match(pick, /<Pop\s+label="Run a script"\s+align="start"/, "the Run menu is end-aligned to a button at the bar's left end");
+  assert.match(pick, /<Pop\s+label="Run a script"\s+menu\s+align="start"/, "the Run menu is end-aligned to a button at the bar's left end");
   const menu = span(session, "function ScriptsMenu(", "\n}\n");
-  assert.match(menu, /scripts\.length === 0 && npm !== null && fresh\.length === 0 && <p className="lc-quiet lc-pop-note">No scripts yet/, "No scripts yet stands over package.json's scripts");
+  assert.match(menu, /scripts\.length === 0 && npm !== null && fresh\.length === 0 && <MenuNone>No scripts yet/, "No scripts yet stands over package.json's scripts");
 });
 
 test("The bottom panel's row is the right panel's head: 44 high with a hairline under it, tabs at 13 and the 18px × with its 12px cross", () => {
@@ -64,7 +64,7 @@ test("The bottom panel hides from its own row's right end, with the header toggl
 test("The bottom panel's default height is a whole pixel", () => {
   const css = sheet("surfaces.css");
   assert.ok(has(css, ".lc-below", "height", "round(down, min(var(--lc-below-h), calc(100% - 140px)), 1px)"), "a third of the column lands on a part of a pixel");
-  assert.ok(has(css, ".lc-thread[data-below] > .lc-thread-foot", "bottom", "round(down, min(var(--lc-below-h), calc(100% - 140px)), 1px)"), "the composer's foot and the panel's top part by a part of a pixel");
+  assert.ok(has(css, '.lc-thread[data-below="up"] > .lc-thread-foot', "bottom", "round(down, min(var(--lc-below-h), calc(100% - 140px)), 1px)"), "the composer's foot and the panel's top part by a part of a pixel");
 });
 
 test("A new shell starts at the size it is drawn at, fitted once the mono font is in", () => {
@@ -117,12 +117,12 @@ test("Files' find with no match is the one empty state, with no icon under the s
   assert.doesNotMatch(files, /No file matches that\./, "the bare grey line is back");
 });
 
-test("The Browser's address field is built as Files' find field: its icon, its own 13px words, the list at its width, the arrows as the bar's tools", () => {
+test("The Browser's address field is built as Files' find field: its icon, its own 13px words, its list hung from the field's left edge, the arrows as the bar's tools", () => {
   const browser = src("Browser.tsx");
   const head = span(browser, "const head = (", "if (!target) {");
   assert.match(head, /<PaneField className="lc-br-field" icon=\{<I\.globe size=\{14\} \/>\} boxRef=\{field\}>/, "the address field is not the pane's field with its icon");
   assert.match(head, /<PaneTool label="Back"[\s\S]*?<PaneTool label="Forward"[\s\S]*?<PaneTool label="Reload"/, "Back, Forward and Reload are not the bar's 28px tools");
-  assert.match(head, /width="within"\s+\/\/[^\n]*\n\s+within=\{\(\) => field\.current\?\.parentElement \?\? null\}/, "the address list is not the field's width");
+  assert.match(head, /within=\{\(\) => field\.current\?\.parentElement \?\? null\}/, "the address list doesn't hang from the field");
   const css = sheet("surfaces.css");
   assert.equal(blocks(css, ".lc-br-nav").length, 0, "the 24px arrows of the field's own are still drawn");
   const addr = blocks(css, ".lc-br-addrb")[0];
@@ -183,18 +183,6 @@ test("Empty states keep their buttons 12px under the note, in words only", () =>
   assert.match(src("Device.tsx"), /action=\{<PaneButton onClick=\{\(\) => void load\(\)\}>Look again<\/PaneButton>\}/, "Device's Look again carries an icon");
 });
 
-test("The details card says Changes once, with Commit as its action, and its rows end one way per kind", () => {
-  const env = src("Env.tsx");
-  const card = span(env, "export function DetailsCard(", "/** A row's state mark");
-  assert.doesNotMatch(card, /\{files > 0 \? "Commit" :/, "a Commit row still stands over the Changes row");
-  const changes = span(card, '<span className="lc-dr-t">Changes</span>', "</div>");
-  assert.match(changes, /<I\.chevR size=\{14\} \/>/, "Changes opens a surface but ends in no ›");
-  assert.match(changes, /className="lc-dc-compact l-focus"[^>]*onClick=\{commit\}>\s*Commit\s*<\/button>/, "Commit is not the Changes row's own action");
-  assert.doesNotMatch(card, /After committing/, "the card asks what follows a commit a second time: the commit form asks it");
-  const pr = span(card, '<span className="lc-dr-t">Pull request</span>', "</button>");
-  assert.match(pr, /\{pr\.word\}\s*<I\.chevR size=\{14\} \/>/, "the pull request opens a surface but ends in no ›");
-});
-
 test("Durations are the sans at 12 with even figures in the side chat's agents card, as in the Agents surface", () => {
   const css = sheet("crew.css");
   const n = blocks(css, ".lc-ccard-n")[0];
@@ -210,16 +198,16 @@ test("The start page says the working tree's lines, as Changes does", () => {
   assert.match(session, /added: openFiles > 0 \? lines\.added : wtLines\.added, removed: openFiles > 0 \? lines\.removed : wtLines\.removed/, "the start page is handed no lines for the working tree");
 });
 
-test("The crew chip counts only agents sent and the Agents panel puts the message and views in the pane bar", () => {
+test("Only the agents a model sent are counted, never the models or the Reviewer, and the Agents panel puts the message and its views in the pane bar", () => {
   const crew = src("Crew.tsx");
-  assert.match(crew, /export const sentOf = \(crew: Crew\) => crew\.agents\.length \+ crew\.earlier\.length;/, "there is no one count of the agents sent");
-  assert.match(span(crew, "export function CrewChip(", "function CrewPop"), /plural\(sentOf\(crew\), "agent"\)/);
+  // The header's chip went on 2026-12-26: the list's team row counts them, from the same agents (sentIn).
+  assert.match(crew, /const sentIn = [\s\S]*?\[\.\.\.everyAgent\(crew\.members\.flatMap\(\(m\) => m\.agents\)\), \.\.\.crew\.earlier\]/, "there is no one list of the agents sent");
+  assert.doesNotMatch(crew, /CrewChip|CrewPop/);
   const surface = span(crew, "export function AgentsSurface(", "function CrewView(");
   assert.doesNotMatch(surface, /countOf\(crew\)|Who worked on it|Who's on it/);
   assert.match(surface, /<Pop menu triggerClass=\{PANE_PICK\} label="Choose message"/);
-  assert.match(surface, /<PaneTool label="Model list".*pressed=\{!timeline\}/);
-  assert.match(surface, /<PaneTool label="Timeline".*pressed=\{timeline\}/);
-  assert.match(surface, /aria-expanded=\{open\}/);
+  // The timeline is seldom wanted, so it is a switch in ··· (2026-12-26).
+  assert.match(surface, /<Row title="Who worked when"[^\n]*sw=\{timeline\}/);
   assert.doesNotMatch(crew, />\s*Use by model/);
 });
 
@@ -244,9 +232,9 @@ test("The Agents picker groups resumed work, follows the latest message and keep
 
 test("A side menu that opens to the left points its row's chevron left", () => {
   const sub = span(src("ui.tsx"), "export function SubMenu(", "\n}\n");
-  assert.match(sub, /\{leftward \? <I\.chevL size=\{14\} \/> : <I\.chevR size=\{14\} \/>\}/, "the row's chevron always points right");
+  assert.match(sub, /\{leftward \? <I\.chevL size=\{12\} \/> : <I\.chevR size=\{12\} \/>\}/, "the row's chevron always points right");
   assert.match(sub, /setLeftward\(side === "left"\);/, "where it was placed doesn't turn its chevron");
-  assert.match(sub, /onPointerEnter=\{guess\}\s+onFocus=\{guess\}/, "the chevron turns only after it opens");
+  assert.match(sub, /onPointerEnter=\{\(e\) => \(guess\(\), saidWhole\(e\)\)\}\s+onFocus=\{guess\}/, "the chevron turns only after it opens");
 });
 
 test("The panel's empty words read as English", () => {

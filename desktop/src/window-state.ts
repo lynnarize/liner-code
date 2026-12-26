@@ -17,6 +17,7 @@ export function afterCrash(gone: readonly number[], now: number, asking: boolean
 /**
   What closing a window does. The last one open keeps the app as a single window did: on a Mac it's hidden (the app and its
   sessions go on, and the Dock shows it again), elsewhere closing it quits, so the person is asked first while sessions work.
+  A bot's own window (BotWindows) is never counted: it shows one chat, so the app would be left with no window of its own.
   Decided by how many are open, not by which was made first: with that, the first closed beside a New Window went for good,
   and the New Window, closed last, went too, leaving a Mac app no window to show and quitting elsewhere unasked.
 */
@@ -32,6 +33,28 @@ export function senderOf<W extends { isDestroyed(): boolean; webContents: { main
   for (const w of windows) if (!w.isDestroyed() && w.webContents === sender) return frame != null && frame === w.webContents.mainFrame ? w : undefined;
   return undefined;
 }
+
+/** The server a frame's address says it is for (ui/src/app/place.ts placeUrl), or "". */
+const placeIn = (url: string): string => {
+  try {
+    return /^\?at=([A-Za-z0-9_-]{1,80})$/.exec(new URL(url).search)?.[1] ?? "";
+  } catch {
+    return "";
+  }
+};
+/**
+  Whether a frame that is a server's page goes on as that server's page: it never becomes another server's, a page on this Mac or any
+  other, whatever a link in what the server wrote says. Its frame would go on under that server's name. Any other frame isn't asked.
+*/
+export const leavesItsPlace = (from: string, to: string, ours: (url: string) => boolean): boolean => ours(from) && placeIn(from) !== "" && !(ours(to) && placeIn(to) === placeIn(from));
+
+/**
+  All a server's page may ask of the shell (ui/src/app/place.ts): it has a door of its own (preload.ts `page`, main.ts "liner:page"),
+  and anything that isn't here is refused, so a call added for the app is closed to it until it is written down. What such a page draws
+  is the server's word, and that server may not be what it was: no picture of a page or of the window, no address, file, folder,
+  Terminal line, key, notice or window. Those the window does for it, on the few messages it hears (ui server-page.ts).
+*/
+export const PAGE_CALLS: ReadonlySet<string> = new Set(["haptic"]);
 
 /** What hideEvery needs of a window. */
 export type Hideable = { isDestroyed(): boolean; isFullScreen(): boolean; setFullScreen(on: boolean): void; once(event: "leave-full-screen", f: () => void): unknown; hide(): void };
@@ -93,3 +116,70 @@ export class MenuFaces {
     return true;
   }
 }
+
+/** What a window of one bot's chat needs of a window. */
+type Shown = { isDestroyed(): boolean };
+export type BotWindow<W> = { bot: string; thread: string; w: W };
+/**
+  The windows that show one bot's chat each, one a bot: opened again, the one that is there comes forward. They are the app's
+  windows like any other (the same page, the same guards), but never the one its menu, its Dock icon or a link speaks to.
+*/
+export class BotWindows<W extends Shown> {
+  private of = new Map<string, BotWindow<W>>();
+
+  add(b: BotWindow<W>) {
+    this.of.set(b.bot, b);
+  }
+  forget(w: W) {
+    for (const [id, b] of this.of) if (b.w === w) this.of.delete(id);
+  }
+  /** The bot's window, while it is open. */
+  get(bot: string): W | undefined {
+    const w = this.of.get(bot)?.w;
+    return w && !w.isDestroyed() ? w : undefined;
+  }
+  /** What a window shows, when it is one of these. */
+  shown(w: unknown): BotWindow<W> | undefined {
+    return [...this.of.values()].find((b) => b.w === w);
+  }
+  /** The window a chat is open in, for a notice about that chat. */
+  withChat(thread: string | undefined): W | undefined {
+    const b = thread ? [...this.of.values()].find((x) => x.thread === thread) : undefined;
+    return b && this.get(b.bot);
+  }
+  /** Of these windows, the app's own. */
+  mains(all: Iterable<W>): W[] {
+    return [...all].filter((w) => !this.shown(w));
+  }
+  get all(): W[] {
+    return [...this.of.values()].map((b) => b.w);
+  }
+}
+
+/**
+  Whether the window in front says a notice's news itself, so the system isn't asked to. A window of the app does: its lists show
+  what needs you. A bot's own window has no list, so it does only for its own chat. `front`: the app's window in front, none in another app.
+*/
+export const saysItself = (front: { bot?: { thread: string } } | undefined, thread: string | undefined) => Boolean(front) && (!front!.bot || front!.bot.thread === thread);
+
+/** An id as the engine makes them: it goes into a window's address, so nothing else is taken. */
+export const isId = (v: string) => /^[A-Za-z0-9_-]{1,80}$/.test(v);
+
+/** What a bot's own window may ask of the app's main one, which comes forward for it: a session opened, a page of Settings, its other dialogs (its own name and face among them). */
+export const forMain = (command: string) => (/^(?:open:[^\s]{1,200}|settings:[a-z-]{1,40}|usage|new-bot|edit-bot:[A-Za-z0-9_-]{1,80}|places|places-add)$/.test(command) ? command : undefined);
+
+type Frame = { x: number; y: number; width: number; height: number };
+/** A bot's window as it first opens, and the least it may be. */
+export const BOT_WINDOW = { width: 480, height: 760, minWidth: 380, minHeight: 420 };
+/**
+  Where the next bot's window goes: where the last one was left, a step down and right of any that stands exactly there, so two
+  never hide each other; undefined when none was kept, or the step would leave the screen (`area`, its work area).
+*/
+export function botFrame(kept: Frame | undefined, open: readonly Frame[], area: Frame): Frame | undefined {
+  if (!kept) return undefined;
+  const f = { ...kept };
+  while (open.some((o) => Math.abs(o.x - f.x) < 8 && Math.abs(o.y - f.y) < 8)) (f.x += 26), (f.y += 26);
+  return f.width >= BOT_WINDOW.minWidth && f.height >= BOT_WINDOW.minHeight && fitsIn(f, area) ? f : undefined;
+}
+/** Whether a frame is on a screen's work area, give or take what a window's edge may hang over. */
+export const fitsIn = (b: Frame, d: Frame, slack = 40) => b.x >= d.x - slack && b.y >= d.y - slack && b.x + b.width <= d.x + d.width + slack && b.y + b.height <= d.y + d.height + slack;

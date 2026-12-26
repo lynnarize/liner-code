@@ -694,16 +694,16 @@
       const h = Math.round(r.height);
       const w = Math.round(r.width);
       if (h >= 24 && w >= 24) continue;
-      const side = h < 24 ? `${h} high` : `${w} wide`;
-      const key = `${side}|${isBar(el.parentElement) ? el.parentElement.getAttribute("data-l") : el.getAttribute("data-l")}`;
-      if (!groups.has(key)) groups.set(key, { side, els: [] });
+      const [low, size] = h < 24 ? [true, h] : [false, w];
+      const key = `${low} ${size}|${isBar(el.parentElement) ? el.parentElement.getAttribute("data-l") : el.getAttribute("data-l")}`;
+      if (!groups.has(key)) groups.set(key, { low, size, els: [] });
       groups.get(key).els.push(el);
     }
-    for (const { side, els } of groups.values()) {
+    for (const { low, size, els } of groups.values()) {
       const names = els.map((el) => textOf(el) || nameOf(el, kindOf(el)));
       const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
       const box = els.map(rectOf).reduce((a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.max(a.x + a.w, b.x + b.w) - Math.min(a.x, b.x), h: Math.max(a.y + a.h, b.y + b.h) - Math.min(a.y, b.y) }));
-      out.push({ kind: "touch", id: els[0].getAttribute("data-l"), rect: box, text: `${list} ${els.length === 1 ? "is" : "are"} ${side} to touch. 24 is the least.` });
+      out.push({ kind: "touch", id: els[0].getAttribute("data-l"), rect: box, text: `${list} ${els.length === 1 ? "is" : "are"} ${low ? `${size} high` : `${size} wide`} to touch. 24 is the least.` });
     }
   }
 

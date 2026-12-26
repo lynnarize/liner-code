@@ -26,10 +26,11 @@ import { toComposer } from "./Find";
 import { I, StateMark, StepMark } from "./icons";
 import { modelLabel } from "./model";
 import { THEME_ATTRS, theme } from "./Page";
-import { ConfirmRow, PanelHead, Pop, Row, Sep, ShowSidebar } from "./ui";
+import { ConfirmRow, Pop, Row, Sep, ShowSidebar, SubMenu, Unfold } from "./ui";
 import { PANE_TOOL, PaneButton, PaneFoot, PaneHead, PaneNote, usePaneFrame } from "./Pane";
 import { pin, usePins } from "./TopBar";
 import * as os from "./os";
+import { LOCALE } from "./lang.ts";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const ICONS: Record<PanelIcon, (p: { size?: number }) => ReactNode> = { app: I.app, blocks: I.blocks, list: I.list, notes: I.notes, chart: I.usage, check: I.settle, clock: I.clock, globe: I.globe, flask: I.flask, star: I.star, bolt: I.bolt, inbox: I.inbox };
@@ -40,7 +41,7 @@ export const isPanelAsk = (it: Item) => it.kind === "approval" && it.addon?.kind
 
 /** The panels a session in this project may open: on, not removed, for it or for every project. */
 export const appsFor = (addons: AddonInfo[], projectId?: string) => addons.filter((a) => a.panel && a.enabled && !a.removed && (!a.project || !projectId || a.project === projectId));
-export const dayOf = (at: number) => new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+export const dayOf = (at: number) => new Date(at).toLocaleDateString(LOCALE, { month: "short", day: "numeric" });
 
 /**
   What a panel's strip says it is: "Add-on by Opus 5.5 · v2 · reads this project's files · no
@@ -471,13 +472,12 @@ export function AddonMenu({ a, thread, agentName, onOpenElsewhere, triggerClass 
   const here = thread ? projects.find((p) => p.id === thread.projectId) : undefined;
   const page = a.panel?.place === "page";
   return (
-    <Pop label={`More for ${a.name}`} menu align="end" side={side} width={290} triggerClass={triggerClass} trigger={<I.more size={16} />}>
+    <Pop label={`More for ${a.name}`} menu align="end" side={side} triggerClass={triggerClass} trigger={<I.more size={16} />}>
       {(close) => (
-        <div className="lc-addon-menu">
-          <PanelHead>Versions</PanelHead>
-          {[...a.versions].reverse().map((v) => (
-            <Row key={v} title={`v${v}`} note={v === a.version ? "In use" : undefined} end={a.dates?.[v] ? dayOf(a.dates[v]) : undefined} on={v === a.version} onPick={() => (set({ version: v }), close())} />
-          ))}
+        <>
+          <SubMenu title="Version" icon={<I.layers size={16} />} value={`v${a.version}`} label={`Versions of ${a.name}`}>
+            {() => [...a.versions].reverse().map((v) => <Row key={v} title={`v${v}`} note={v === a.version ? "In use" : undefined} end={a.dates?.[v] ? dayOf(a.dates[v]) : undefined} on={v === a.version} onPick={() => (set({ version: v }), close())} />)}
+          </SubMenu>
           <Sep />
           {!page && <Row title={pinned ? "Unpin" : "Pin"} note="Pinned apps come first in Your apps" icon={<I.pin size={16} />} onPick={() => (close(), pin(a.id, !pinned))} />}
           {thread && !a.panel?.dsh && <Row title={`Change it with ${agentName}`} icon={<I.edit size={16} />} onPick={() => (close(), toComposer(thread.id, `Change the ${a.name} ${page ? "app" : "panel"} so `))} />}
@@ -488,7 +488,7 @@ export function AddonMenu({ a, thread, agentName, onOpenElsewhere, triggerClass 
           <Row title={a.enabled ? "Turn it off" : "Turn it on"} icon={<I.shieldOff size={16} />} onPick={() => (close(), set({ enabled: !a.enabled }))} />
           {/* Remove, asked twice; its yes goes with the menu, and a double-click can't give it (ConfirmRow). */}
           <ConfirmRow title="Remove…" sure={`Remove ${a.name}`} sureNote="Its files, versions and storage are kept" icon={<I.trash size={16} />} onConfirm={() => (close(), set({ removed: true }))} />
-        </div>
+        </>
       )}
     </Pop>
   );
@@ -627,13 +627,13 @@ export function OfferCard({ threadId, it, who }: { threadId: string; it: Offer; 
               <button type="button" className="lc-offer-link l-focus" aria-expanded={seed} onClick={() => setSeed((s) => !s)}>
                 {seed ? "Fold it" : "See all"}
               </button>
-              {seed && (
+              <Unfold open={seed} className="lc-offer-un">
                 <ul>
                   {it.seed.map((x, i) => (
                     <li key={i}>{x}</li>
                   ))}
                 </ul>
-              )}
+              </Unfold>
             </div>
           )}
           <div className="lc-offer-places" role="radiogroup" aria-label="Add to">
@@ -649,12 +649,12 @@ export function OfferCard({ threadId, it, who }: { threadId: string; it: Offer; 
                 </button>
               ))}
             </div>
-            {place === "custom" && (
+            <Unfold open={place === "custom"} className="lc-offer-un">
               <label className="lc-offer-custom">
                 Where should it appear?
                 <textarea rows={2} maxLength={1000} value={custom} placeholder="For example, a left sidebar entry that opens a full-page calendar" onChange={(e) => setCustom(e.target.value)} />
               </label>
-            )}
+            </Unfold>
           </div>
           <div className="lc-offer-touch">
             <I.shield size={14} />
@@ -662,7 +662,7 @@ export function OfferCard({ threadId, it, who }: { threadId: string; it: Offer; 
           </div>
           <div className="lc-offer-acts">
             <button type="button" className="lc-offer-link l-focus" aria-expanded={info} onClick={() => setInfo((s) => !s)}>
-              {info ? <I.chevD size={12} /> : <I.chevR size={12} />}
+              <I.chevR size={12} className="lc-offer-chev" />
               How making it works, and token use
             </button>
             <span className="lc-grow" />
@@ -680,13 +680,13 @@ export function OfferCard({ threadId, it, who }: { threadId: string; it: Offer; 
               </button>
             )}
           </div>
-          {info && (
+          <Unfold open={info} className="lc-offer-un">
             <ul className="lc-offer-info">
               <li>{who} makes it in the background, as a new app you can remove at any time.</li>
               <li>Making it can take a while and use a lot of tokens.</li>
               <li>Press Create and keep chatting here.</li>
             </ul>
-          )}
+          </Unfold>
         </div>
       )}
       {working && (

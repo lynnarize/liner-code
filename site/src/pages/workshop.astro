@@ -31,22 +31,22 @@ import { workshop } from '../data/pages';
         ))}
       </div>
 
-      <div class="shot-bleed">
+      <div class="shot-bleed" data-shot-reveal>
         <div class="shot-bleed__head">
           <div>
             <h3>{workshop.ways.page.title}</h3>
             <p>{workshop.ways.page.text}</p>
           </div>
         </div>
-        <div class="shot-bleed__media"><Shot name={workshop.ways.page.name} alt={workshop.ways.page.alt} /></div>
+        <div class="shot-bleed__media" data-zoom-shot={workshop.ways.page.name} data-zoom-title="WORKSHOP · ADD-ONS PAGE" title="Click to inspect full resolution"><Shot name={workshop.ways.page.name} alt={workshop.ways.page.alt} /></div>
       </div>
 
-      <div class="shot-wide">
+      <div class="shot-wide" data-shot-reveal style="--shot-delay: 100ms;">
         <div class="shot-wide__copy">
           <h3>{workshop.ways.home.title}</h3>
           <p>{workshop.ways.home.text}</p>
         </div>
-        <div class="shot-wide__media"><Shot name={workshop.ways.home.name} alt={workshop.ways.home.alt} /></div>
+        <div class="shot-wide__media" data-zoom-shot={workshop.ways.home.name} data-zoom-title="WORKSHOP · MESSAGE BOX ON HOME" title="Click to inspect full resolution"><Shot name={workshop.ways.home.name} alt={workshop.ways.home.alt} /></div>
       </div>
 
       <div class="spec-table">

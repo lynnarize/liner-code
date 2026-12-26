@@ -9,6 +9,9 @@ import { join } from "node:path";
 import type { Item } from "../../contracts/src/index.ts";
 import type { Store } from "./store.ts";
 
+/** Cards with customers' words from Telegram (telegram/telegram.ts): they wrote to the person, not into something to share or to hand to a model, so no copy of a chat has them. */
+const CUSTOMERS = new Set<Item["kind"]>(["customerask", "customersdone"]);
+
 /** A diff bigger than this is cut, so one generated file doesn't swallow the export. */
 const DIFF_MAX = 100_000;
 
@@ -39,7 +42,9 @@ export async function sessionMarkdown(store: Store, threadId: string, diff: (fro
     listing = true;
   };
 
+  let customers = 0;
   for (const it of store.timeline(threadId) as Item[]) {
+    if (CUSTOMERS.has(it.kind)) customers++;
     switch (it.kind) {
       case "user":
         // A message Liner wrote for you: what you read of it, then what the agent was told, whole, as a quote.
@@ -53,6 +58,8 @@ export async function sessionMarkdown(store: Store, threadId: string, diff: (fro
             "",
             ...it.text.split("\n").map((l) => `> ${l}`.trimEnd()),
           );
+        // A bot's brief of its work, or Liner Code waking a bot: not the person's words, and said so.
+        else if (it.from) para(`## ${it.from.kind === "bot" ? "The brief" : "From Liner Code"}`, "", it.text);
         else para(`## You${it.anchor ? `, on ${it.anchor.file}:${it.anchor.line}${it.anchor.endLine ? `–${it.anchor.endLine}` : ""}` : ""}${it.steer ? " (mid-turn)" : ""}`, "", it.text);
         break;
       case "turn":
@@ -99,6 +106,29 @@ export async function sessionMarkdown(store: Store, threadId: string, diff: (fro
       case "design":
         bullet(`- Showed the design ${it.title}, version ${it.version} (\`${it.path}\`${it.note ? `: ${it.note}` : ""})`);
         break;
+      case "work":
+        bullet(`- Started the work: ${it.title}`);
+        break;
+      case "result":
+        para(`### Work came back: ${it.title} (${it.state})`, ...(it.files?.count ? ["", `${it.files.count} ${it.files.count === 1 ? "file" : "files"} changed (+${it.files.added} −${it.files.removed})`] : []), ...(it.text.trim() ? ["", ...it.text.trim().split("\n").map((l) => `> ${l}`.trimEnd())] : []));
+        break;
+      case "botproposal":
+        bullet(`- Suggested ${it.drafts.map((d) => d.name).join(", ")}${it.state === "made" ? " (you made them)" : it.state === "declined" ? " (not now)" : ""}`);
+        break;
+      case "botplan":
+        bullet("- Showed a plan for several bots");
+        break;
+      case "botline": {
+        const who = (it.bots ?? []).map((id) => store.bots.find((b) => b.id === id)?.name ?? "a bot").join(", ");
+        bullet(it.what === "note" ? `- ${it.text ?? ""}` : `- ${it.what === "sent" ? `Messaged ${who}` : `Message from ${who}`}${it.text ? `: ${it.text.replace(/\s+/g, " ")}` : ""}`);
+        break;
+      }
+      case "botchange":
+        bullet(it.what === "answer" ? `- Kept an answer for customers${it.undone ? " (undone)" : ""}: “${it.q}” ${it.a.replace(/\s+/g, " ")}` : it.what === "name" ? `- Renamed to ${it.after}` : it.what === "job" ? `- Changed its job${it.undone ? " (undone)" : ""}: ${it.after}` : `- ${it.op === "add" ? "Remembered" : "Forgot"}${it.undone ? " (undone)" : ""}: ${it.text}`);
+        break;
+      case "skilloffer":
+        bullet(`- Offered the skill “${it.draft.name}”${it.state === "saved" ? " (saved)" : it.state === "declined" ? " (not saved)" : ""}`);
+        break;
       case "notice":
       case "error":
       case "limit":
@@ -106,6 +136,7 @@ export async function sessionMarkdown(store: Store, threadId: string, diff: (fro
         break;
     }
   }
+  if (customers) para(`> What customers wrote on Telegram, and the replies to them, were on ${customers === 1 ? "a card" : `${customers} cards`} in this chat and aren't in this copy.`);
   return `${out.join("\n").trim()}\n`;
 }
 
@@ -113,7 +144,7 @@ export async function sessionMarkdown(store: Store, threadId: string, diff: (fro
 export async function sessionJson(store: Store, threadId: string, diff: (from: string, to: string) => Promise<string>) {
   const thread = store.thread(threadId);
   const project = store.project(thread.projectId);
-  const items = store.timeline(threadId) as Item[];
+  const items = (store.timeline(threadId) as Item[]).filter((x) => !CUSTOMERS.has(x.kind));
   const diffs: Record<string, string> = {};
   for (const it of items) {
     if (it.kind === "checkpoint" && it.from && it.to) {

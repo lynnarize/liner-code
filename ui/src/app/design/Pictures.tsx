@@ -20,7 +20,7 @@
   Who made a picture comes from the engine's record of it (pictures.list); the element is marked too
   (data-by, data-prompt, data-lean), as design_picture marks it.
 */
-import { useEffect, useMemo, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { DesignFile, DesignFrame, Item, PictureChange, PictureEndpoint, PictureInfo, PictureLook, PictureModel, Project, Rect, Thread } from "@contracts";
 import { CODEX_PICTURES, pictureKey } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
@@ -32,8 +32,9 @@ import type { DesignTab } from "../face";
 import { I, ModelMark, StateMark, WEIGHT, type MarkKind } from "../icons";
 import { agentOf, duration, money } from "../model";
 import * as os from "../os";
-import { Pop, Row, SendButton } from "../ui";
+import { MenuFind, MenuFoot, MenuNone, MenuScroll, PanelHead, Pop, Row, SendButton, Sep, StillRow, SubMenu, takeFocus, Unfold } from "../ui";
 import { PaneRow } from "../Pane";
+import { ActionRow, FactRow, Section, SmallButton } from "../settings/parts";
 import { frames } from "./bridge";
 import { cssUrl } from "./inspect/values";
 import { STYLE_TOP, showInspectorTab as openPanelTab } from "./inspect/slots";
@@ -415,15 +416,12 @@ export function ProjectPictures({ onPick }: { onPick: (path: string) => void }) 
   }, [project?.id, q]);
   return (
     <>
-      <label className="lc-mp-find lc-who-find">
-        <I.search size={14} />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a picture" aria-label="Find a picture in the project" spellCheck={false} autoFocus />
-      </label>
-      <div className="ld-pic-list">
-        {list === null && <p className="ld-note l-shimmer">Looking in the project</p>}
-        {list?.length === 0 && <p className="ld-note">No pictures in the project{q ? " match that" : ""}.</p>}
-        {list?.map((p) => <Row key={p} title={p.split("/").pop()} which={p} whichPath onPick={() => onPick(p)} />)}
-      </div>
+      <MenuFind label="Find a picture" value={q} onChange={setQ} onEnter={() => list?.[0] && onPick(list[0])} />
+      <MenuScroll label="Pictures in the project">
+        {list === null && <MenuNone busy>Looking in the project</MenuNone>}
+        {list?.length === 0 && <MenuNone>No pictures in the project{q ? " match that" : ""}.</MenuNone>}
+        {list?.map((p) => <Row key={p} title={p} path note={p} onPick={() => onPick(p)} />)}
+      </MenuScroll>
     </>
   );
 }
@@ -469,7 +467,6 @@ export function PictureAsk({ thread, project, tab, top }: { thread?: Thread; pro
   const [look, setLook] = useState<PictureLook>(now?.look ?? "photo");
   const [size, setSize] = useState<SizeId>("box");
   const [lean, setLean] = useState(true);
-  const [own, setOwn] = useState(false);
   // A box picked anew starts from what made its picture: its words, its kind, and whether it kept to the lean's colours.
   useEffect(() => {
     setWords(asked);
@@ -598,25 +595,21 @@ export function PictureAsk({ thread, project, tab, top }: { thread?: Thread; pro
             />
           </div>
           <div className="lc-card-row">
-            <Pop label="Your own picture: a file, or one of the project's" side="top" width={300} out={8} triggerClass="lc-plus-b" tip="Your own picture" trigger={<I.plus size={16} />} onOpenChange={(o) => !o && setOwn(false)}>
-              {(close) =>
-                own ? (
-                  <div className="ld-pic-pop">
-                    <ProjectPictures onPick={(p) => (close(), void fromProject(at.frame, box, p))} />
-                  </div>
-                ) : (
-                  <div className="ld-pic-pop">
-                    <Row title="From a file" note="On this Mac" icon={<I.file size={16} />} onPick={() => (close(), fromFile(at.frame, box))} />
-                    <Row title="From the project" note="A picture it already has" icon={<I.folder size={16} />} opens="list" onPick={() => setOwn(true)} />
-                    <Row title="Every picture in this design" note="The Pictures tab" icon={<D.picture size={16} />} onPick={() => (close(), openPanelTab("pictures"))} />
-                  </div>
-                )
-              }
+            <Pop label="Your own picture: a file, or one of the project's" menu side="top" out={8} triggerClass="lc-plus-b" tip="Your own picture" trigger={<I.plus size={16} />}>
+              {(close) => (
+                <>
+                  <Row title="From a file" note="On this Mac" icon={<I.file size={16} />} onPick={() => (close(), fromFile(at.frame, box))} />
+                  <SubMenu title="From the project" note="A picture it already has" icon={<I.folder size={16} />} label="A picture of the project's">
+                    {() => <ProjectPictures onPick={(p) => (close(), void fromProject(at.frame, box, p))} />}
+                  </SubMenu>
+                  <Row title="Every picture here" note="The Pictures tab" icon={<D.picture size={16} />} onPick={() => (close(), openPanelTab("pictures"))} />
+                </>
+              )}
             </Pop>
-            <Pop label={`Who makes the picture: ${model ? nameOf(model) : "no one"}. Change it`} side="top" width={300} triggerClass="lc-seg-b ld-pic-tb" trigger={<>{model ? <ModelMark kind={markOfModel(model)} size={14} /> : <D.picture size={14} />}<span className="lc-chip-name">{model ? nameOf(model) : "No one"}</span></>}>
+            <Pop label={`Who makes the picture: ${model ? nameOf(model) : "no one"}. Change it`} menu side="top" triggerClass="lc-seg-b ld-pic-tb" trigger={<>{model ? <ModelMark kind={markOfModel(model)} size={14} /> : <D.picture size={14} />}<span className="lc-chip-name">{model ? nameOf(model) : "No one"}</span></>}>
               {(close) => <MakerMenu list={list} on={model} close={close} redraw={() => redraw((n) => n + 1)} />}
             </Pop>
-            <Pop label={`Size: ${SIZES.find((x) => x.id === size)!.label}. Change it`} side="top" width={240} menu triggerClass="lc-seg-b ld-pic-tb" trigger={<><P.size size={14} /><span className="lc-chip-name">{SIZES.find((x) => x.id === size)!.label}</span></>}>
+            <Pop label={`Size: ${SIZES.find((x) => x.id === size)!.label}. Change it`} side="top" menu triggerClass="lc-seg-b ld-pic-tb" trigger={<><P.size size={14} /><span className="lc-chip-name">{SIZES.find((x) => x.id === size)!.label}</span></>}>
               {(close) => SIZES.map((x) => <Row key={x.id} title={x.label} note={x.note(node.rect)} keepNote on={size === x.id} onPick={() => (close(), setSize(x.id))} />)}
             </Pop>
             <button type="button" className="lc-seg-b ld-pic-tb ld-pic-lean l-focus" aria-pressed={lean} title={lean ? "The lean's colours go with the ask" : "The next ask goes without the lean's colours"} onClick={() => setLean(!lean)}>
@@ -635,30 +628,23 @@ export function PictureAsk({ thread, project, tab, top }: { thread?: Thread; pro
 /** The maker menu: every maker there is, with where it runs and how it is paid, then No one; a way to set one up when there is none. */
 function MakerMenu({ list, on, close, redraw }: { list: PictureModel[]; on: PictureModel | null; close: () => void; redraw: () => void }) {
   return (
-    <div className="ld-pic-pop">
-      {list.length > 0 && (
-        <div className="lc-who-scroll" role="group" aria-label="Who makes AI pictures for this design">
-          {list.map((m) => (
-            <button key={m.id} type="button" className="lc-who-row l-focus" data-on={on?.id === m.id || undefined} aria-pressed={on?.id === m.id} onClick={() => (pickModel(m.id, redraw), close())}>
-              <ModelMark kind={markOfModel(m)} size={14} />
-              <span className="lc-who-row-t">{nameOf(m)}</span>
-              <span className="lc-who-row-n">{[m.via, m.paid].filter(Boolean).join(" · ")}</span>
-              {on?.id === m.id && <I.check size={16} className="lc-who-tick" />}
-            </button>
-          ))}
-          <button type="button" className="lc-who-row l-focus" data-on={!on || undefined} aria-pressed={!on} onClick={() => (pickModel(null, redraw), close())}>
-            <span className="lc-who-row-t">No one</span>
-            <span className="lc-who-row-n">No AI pictures</span>
-            {!on && <I.check size={16} className="lc-who-tick" />}
-          </button>
-        </div>
-      )}
-      {!list.length && <p className="ld-note">No one makes AI pictures here yet. ChatGPT through Codex needs no setup once Codex is signed in; any endpoint that speaks OpenAI's Images API works too.</p>}
-      <button type="button" className="ld-pic-add l-focus" onClick={() => (close(), openSettings())}>
-        <I.settings size={14} />
-        {list.length ? "AI pictures in Settings" : "Set one up in Settings"}
-      </button>
-    </div>
+    <>
+      {list.length > 0 && <MakerRows list={list} on={on} onPick={(id) => (pickModel(id, redraw), close())} />}
+      {!list.length && <MenuNone>No one makes AI pictures here yet. ChatGPT through Codex needs no setup once Codex is signed in; any endpoint that speaks OpenAI's Images API works too.</MenuNone>}
+      <Sep />
+      <Row title={list.length ? "AI pictures in Settings" : "Set one up in Settings"} icon={<I.settings size={16} />} onPick={() => (close(), openSettings())} />
+    </>
+  );
+}
+/** The makers there are, each with where it runs and how it is paid under its name (a price is read before it is picked), then No one. */
+function MakerRows({ list, on, onPick }: { list: PictureModel[]; on: PictureModel | null; onPick: (id: string | null) => void }) {
+  return (
+    <>
+      {list.map((m) => (
+        <Row key={m.id} title={nameOf(m)} icon={<ModelMark kind={markOfModel(m)} size={16} />} note={[m.via, m.paid].filter(Boolean).join(" · ") || undefined} keepNote whole on={on?.id === m.id} onPick={() => onPick(m.id)} />
+      ))}
+      <Row title="No one" note="No AI pictures" icon={<I.minus size={16} />} on={!on} onPick={() => onPick(null)} />
+    </>
   );
 }
 
@@ -701,7 +687,7 @@ export function PictureTool() {
     if (at?.node) then(at.frame, { id: at.node, tag: "img" });
   };
   return (
-    <Pop label="Picture: into what's picked" side="right" align="start" width={260} triggerClass="lc-tb" triggerAttrs={{ title: "Picture: into what's picked" }} trigger={<D.picture />} menu>
+    <Pop label="Picture: into what's picked" side="right" align="start" triggerClass="lc-tb" triggerAttrs={{ title: "Picture: into what's picked" }} trigger={<D.picture />} menu>
       {(close) => (
         <>
           {model && <Row title="Ask for an AI picture" note={nameOf(model)} icon={<I.sparkle size={16} />} onPick={() => (close(), (wantAsk = true), void add(() => focusAsk()))} />}
@@ -821,7 +807,7 @@ export function PicturesChip({ threadId, lead }: { threadId?: string; lead?: str
   const on = model !== "No one";
   const name = on ? `AI pictures: ${model}` : "No AI pictures";
   return (
-    <Pop label={`${name}. Change it`} side="top" width={320} triggerClass="lc-seg-b ld-pic-chip" trigger={<><D.picture size={14} /><span className="lc-chip-name">{name}</span></>}>
+    <Pop label={`${name}. Change it`} menu side="top" triggerClass="lc-seg-b ld-pic-chip" trigger={<><D.picture size={14} /><span className="lc-chip-name">{name}</span></>}>
       {() => <PicturesPanel threadId={threadId} lead={lead} />}
     </Pop>
   );
@@ -845,72 +831,40 @@ export function PicturesPanel({ threadId, lead, home }: { threadId?: string; lea
   const ask = file?.pictures?.ask ?? "first";
   const setAsk = (v: "first" | "always" | "never") => savePictures({ ask: v, model: file?.pictures?.model }, () => redraw((n) => n + 1));
   return (
-    <div className="ld-pic-pop">
+    <>
       {list.length > 0 && !home ? (
-        <div className="lc-who-scroll" role="group" aria-label="AI pictures for this design from">
-          {list.map((m) => (
-            <button key={m.id} type="button" className="lc-who-row l-focus" data-on={on?.id === m.id || undefined} aria-pressed={on?.id === m.id} onClick={() => pickModel(m.id, () => redraw((n) => n + 1))}>
-              <ModelMark kind={markOfModel(m)} size={14} />
-              <span className="lc-who-row-t">{nameOf(m)}</span>
-              <span className="lc-who-row-n">{[m.via, m.paid].filter(Boolean).join(" · ")}</span>
-              {on?.id === m.id && <I.check size={16} className="lc-who-tick" />}
-            </button>
+        <MakerRows list={list} on={on} onPick={(id) => pickModel(id, () => redraw((n) => n + 1))} />
+      ) : (
+        <StillRow title={on ? nameOf(on) : "No one"} icon={on ? <ModelMark kind={markOfModel(on)} size={16} /> : <D.picture size={16} />} end={on ? on.via : "Optional"} tip={on ? [on.via, on.paid].filter(Boolean).join(" · ") : undefined} />
+      )}
+      {on && (
+        <>
+          <Sep />
+          <PanelHead>Before a picture</PanelHead>
+          {(
+            [
+              ["first", "Ask me first", "Before the first one"],
+              ["always", "Ask me each time", "Before each one"],
+              ["never", "Don't ask", "It goes ahead"],
+            ] as const
+          ).map(([v, title, note]) => (
+            <Row key={v} title={title} note={note} on={ask === v} onPick={() => setAsk(v)} />
           ))}
-          <button type="button" className="lc-who-row l-focus" data-on={!on || undefined} aria-pressed={!on} onClick={() => pickModel(null, () => redraw((n) => n + 1))}>
-            <span className="lc-who-row-t">No one</span>
-            <span className="lc-who-row-n">No AI pictures</span>
-            {!on && <I.check size={16} className="lc-who-tick" />}
-          </button>
-        </div>
-      ) : (
-        <div className="lc-who-row" aria-disabled>
-          {on ? <ModelMark kind={markOfModel(on)} size={14} /> : <D.picture size={14} />}
-          <span className="lc-who-row-t">{on ? nameOf(on) : "No one"}</span>
-          <span className="lc-who-row-n">{on ? [on.via, on.paid].filter(Boolean).join(" · ") : "optional"}</span>
-        </div>
-      )}
-      <p className="ld-note ld-pic-note">This is only for pictures an AI makes from words. Your own picture files always work: drop them on a frame or use the Picture tool.</p>
-      {on ? (
-        <>
-          <p className="ld-note ld-pic-note">
-            {who.lead} designs but doesn't make pictures, so it asks {nameOf(on)} through Liner, the way it asks a sidekick.
-          </p>
-          <div className="lc-team-lab">Before a picture</div>
-          <div className="lc-who-scroll" role="group" aria-label="Before a picture">
-            {(
-              [
-                ["first", "Ask me first", "Before the first one"],
-                ["always", "Ask me each time", "Before each one"],
-                ["never", "Don't ask", "It goes ahead"],
-              ] as const
-            ).map(([v, title, note]) => (
-              <button key={v} type="button" className="lc-who-row l-focus" data-on={ask === v || undefined} aria-pressed={ask === v} onClick={() => setAsk(v)}>
-                <span className="lc-who-row-t">{title}</span>
-                <span className="lc-who-row-n">{note}</span>
-                {ask === v && <I.check size={16} className="lc-who-tick" />}
-              </button>
-            ))}
-          </div>
-        </>
-      ) : (
-        <>
-          <p className="ld-note ld-pic-note">With no one here, {who.lead} leaves a labelled empty box where it would have asked for a picture, and nothing is charged.</p>
-          {!list.length && (
-            <button type="button" className="ld-pic-add l-focus" onClick={openSettings}>
-              <I.plus size={14} />
-              Set up AI pictures
-            </button>
-          )}
         </>
       )}
-    </div>
+      {!list.length && (
+        <>
+          <Sep />
+          <Row title="Set up AI pictures" icon={<I.plus size={16} />} onPick={openSettings} />
+        </>
+      )}
+      <MenuFoot>{on ? `${who.lead} asks ${nameOf(on)} for them through Liner. Your own picture files always work.` : `${who.lead} leaves a labelled empty box in place of a picture, and nothing is charged. Your own picture files always work.`}</MenuFoot>
+    </>
   );
 }
 
 // ---------- Settings › Agent tools › AI pictures
 
-type GroupT = ComponentType<{ title: string; note?: ReactNode; end?: ReactNode; children: ReactNode }>;
-type FieldT = ComponentType<{ title: ReactNode; note?: ReactNode; children?: ReactNode; lead?: ReactNode }>;
 const slugOf = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
 const host = (url: string) => {
   try {
@@ -922,9 +876,9 @@ const host = (url: string) => {
 
 /**
   The picture makers: the endpoints you added (an address, a key and a model, removable), and ChatGPT through Codex beside them
-  when the engine finds Codex here and signed in (pictures.models), which needs no setup. Settings.tsx passes its own Group and Field.
+  when the engine finds Codex here and signed in (pictures.models), which needs no setup.
 */
-export function PicturesSettings({ Group, Field }: { Group: GroupT; Field: FieldT }) {
+export function PicturesSettings() {
   const ends = useEngine((s) => s.settings.pictures) ?? NONE;
   const list = usePictureModels();
   const codex = list.find((m) => m.id === CODEX_PICTURES);
@@ -935,29 +889,17 @@ export function PicturesSettings({ Group, Field }: { Group: GroupT; Field: Field
     void rpc("keys.set", { provider: pictureKey(e.id), key: null }).catch(() => {});
   };
   return (
-    <Group
-      title="AI pictures"
-      note="Optional. A maker of pictures from words, for Liner Design: the lead designs and asks it for the pictures a frame needs, as it asks a sidekick, and you can ask it yourself from a picture box. ChatGPT through Codex needs no setup once Codex is signed in; any endpoint that speaks OpenAI's Images API can be added. Your own picture files always work without one."
-      end={
-        !adding && (
-          <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => setAdding(true)}>
-            <I.plus size={12} />
-            Add an endpoint
-          </button>
-        )
-      }
-    >
-      {adding && <PictureForm taken={ends} onDone={() => setAdding(false)} />}
+    <Section title="Models that draw them">
       {ends.map((e, i) => (
-        <Field key={e.id} lead={<span className="lc-st-mark"><ModelMark kind={markOfModel({ kind: "openai-images", model: e.model })} size={16} /></span>} title={<>{e.label || e.model}{i === 0 && ends.length + (codex ? 1 : 0) > 1 && <span className="ld-q"> · used first</span>}</>} note={`${e.model} · ${host(e.url)} · your key`}>
-          <button type="button" className="lc-ib l-focus" aria-label={`Remove ${e.label || e.model}`} title="Remove" onClick={() => remove(e)}>
-            <I.trash size={16} />
-          </button>
-        </Field>
+        <ActionRow key={e.id} lead={<ModelMark kind={markOfModel({ kind: "openai-images", model: e.model })} size={18} />} title={e.label || e.model} note={`${e.model} at ${host(e.url)}, on your key.${i === 0 && ends.length + (codex ? 1 : 0) > 1 ? " Used first." : ""}`} action="Remove" onAct={() => remove(e)} />
       ))}
-      {codex && <Field lead={<span className="lc-st-mark"><ModelMark kind="openai" size={16} /></span>} title={<>{codex.name}{!ends.length && <span className="ld-q"> · used first</span>}</>} note={`Needs no setup: Codex is here and signed in. Paid from ${codex.paid ?? "your ChatGPT plan"}.`} />}
-      {!adding && !ends.length && !codex && <p className="lc-st-none lc-quiet">None yet. Sign in to Codex and ChatGPT makes them with no setup, or add an endpoint. With none, the lead leaves a labelled empty box where it would have asked for a picture, and nothing is charged. Your own picture files always work.</p>}
-    </Group>
+      {codex && <FactRow lead={<ModelMark kind="openai" size={18} />} title={codex.name} note={`No setup. Paid from ${codex.paid ?? "your ChatGPT plan"}.`} fact={ends.length ? undefined : "Used first"} />}
+      {!ends.length && !codex && <FactRow title="None yet" note={<span className="lc-st-whole">Sign in to Codex and ChatGPT makes them with no setup, or add one. Until then the lead leaves an empty box, and nothing is charged. Your own picture files always work.</span>} />}
+      <ActionRow lead={<I.plus size={18} />} title="Another model" note="Any that speaks OpenAI’s Images API." action="Add" disabled={adding} onAct={() => setAdding(true)} />
+      <Unfold open={adding} className="lc-st-unfold">
+        <PictureForm taken={ends} onDone={() => setAdding(false)} />
+      </Unfold>
+    </Section>
   );
 }
 const NONE: PictureEndpoint[] = [];
@@ -992,7 +934,7 @@ function PictureForm({ taken, onDone }: { taken: PictureEndpoint[]; onDone: () =
       <div className="lc-st-form-g">
         <label>
           <span>Name</span>
-          <input className="lc-input" autoFocus value={label} onChange={(e) => setLabel(e.target.value)} placeholder="ChatGPT" aria-invalid={clash || undefined} />
+          <input className="lc-input" ref={takeFocus} value={label} onChange={(e) => setLabel(e.target.value)} placeholder="ChatGPT" aria-invalid={clash || undefined} />
         </label>
         <label>
           <span>Model</span>
@@ -1010,13 +952,10 @@ function PictureForm({ taken, onDone }: { taken: PictureEndpoint[]; onDone: () =
       <p className="lc-quiet lc-st-form-n">{clash ? "There's already a maker of AI pictures by that name." : "Liner asks <address>/images/generations. The key goes only in that request's header, never to an agent."}</p>
       <div className="lc-st-form-f">
         <span className="lc-grow" />
-        <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={onDone}>
-          Cancel
-        </button>
-        {/* The form's one action is ink, as every form's is; accent is Send's alone. */}
-        <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={!ok || busy} onClick={() => void add()}>
-          Add the endpoint
-        </button>
+        <SmallButton onClick={onDone}>Cancel</SmallButton>
+        <SmallButton main disabled={!ok || busy} onClick={() => void add()}>
+          Add it
+        </SmallButton>
       </div>
     </div>
   );

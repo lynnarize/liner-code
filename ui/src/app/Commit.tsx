@@ -9,34 +9,22 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { WRITER_CANCELLED, type Thread } from "@contracts";
 import { changeKey, HELD_KEY } from "./commit-held.ts";
 import { toast } from "@liner/components/toast/toast";
-import { isCheckpoint, rpc, useEngine, useItemsWhere } from "./engine";
+import { isCheckpoint, rpc, saidBy, useEngine, useItemsWhere } from "./engine";
 import { checkpointsOf, modelLabel, plural } from "./model";
-import { StateMark } from "./icons";
+import { I, StateMark } from "./icons";
 import { ship } from "./Ship";
-import { Lines, Pop } from "./ui";
-import { PaneButton, PaneCheck } from "./Pane";
-import { onCommitAsk, takeCommit } from "./commit-ask";
+import { Lines, Pop, PopActs, PopTitle, Row, StillRow, SubMenu } from "./ui";
 
 /** Changes' one action, the last button of its foot in ink (Pane.tsx PaneButton's look), opening the form above it. */
 export function CommitButton({ thread, files, disabled }: { thread: Thread; files: number; disabled?: boolean }) {
-  // The session title menu's Commit opens this form, with what it says follows the commit (commit-ask.ts); its own press commits only.
-  const [open, setOpen] = useState(false);
-  const [then, setThen] = useState<Then>("commit");
-  const take = (t: Then) => (setThen(t), setOpen(true));
-  useEffect(() => {
-    if (disabled) return;
-    const t = takeCommit(thread.id);
-    if (t) take(t);
-    return onCommitAsk(thread.id, take);
-  }, [thread.id, disabled]);
   return (
-    <Pop open={open} onOpenChange={(o) => (setOpen(o), o || setThen("commit"))} label={`Commit ${plural(files, "file")}`} side="top" align="end" width={420} triggerClass="lc-pane-btn" triggerAttrs={{ "data-ink": true }} disabled={disabled} trigger={<>Commit {plural(files, "file")}</>}>
-      {(close) => <CommitForm thread={thread} files={files} then={then} onDone={close} />}
+    <Pop label={`Commit ${plural(files, "file")}`} side="top" align="end" triggerClass="lc-pane-btn" triggerAttrs={{ "data-ink": true }} disabled={disabled} trigger={<>Commit {plural(files, "file")}</>}>
+      {(close) => <CommitForm thread={thread} files={files} onDone={close} />}
     </Pop>
   );
 }
 
-export type Then = "commit" | "push" | "pr";
+type Then = "commit" | "push" | "pr";
 
 /** The last message per session, with the changes it was written for. */
 type Saved = { key: string; message: string; by: string | null };
@@ -60,8 +48,11 @@ const save = (threadId: string, s: Saved | null) => {
   }
 };
 
-export function CommitForm({ thread, files, onDone, then = "commit" }: { thread: Thread; files: number; onDone: () => void; then?: Then }) {
+function CommitForm({ thread, files, onDone }: { thread: Thread; files: number; onDone: () => void }) {
   const providers = useEngine((s) => s.providers);
+  // What follows the commit: nothing, a push, or a push and a pull request.
+  const [then, setThen] = useState<Then>("commit");
+  const branch = useEngine((s) => thread.worktree?.branch ?? s.projects.find((p) => p.id === thread.projectId)?.branch);
   // The files still to commit, each once with its lines from every turn; unticked ones wait.
   const items = useItemsWhere(thread.id, isCheckpoint);
   const { open, key } = useMemo(() => {
@@ -108,7 +99,7 @@ export function CommitForm({ thread, files, onDone, then = "commit" }: { thread:
         out.current = null;
         setWriting(false);
         // Stopped (the card closed, or a newer ask took its place): nothing went wrong.
-        if (e instanceof Error && e.message === WRITER_CANCELLED) return;
+        if (saidBy(e) === WRITER_CANCELLED) return;
         toast.error(e instanceof Error ? e.message : String(e));
       });
   };
@@ -163,68 +154,48 @@ export function CommitForm({ thread, files, onDone, then = "commit" }: { thread:
     }
   };
   return (
-    <div className="lc-commit">
-      <div className="lc-commit-h">
-        <b>Commit {plural(count, "file")}</b>
-        <span className="lc-quiet">{writing ? "" : by ? `Written by ${by}` : ""}</span>
-      </div>
-      {open.length > 0 && (
-        <div className="lc-commit-files">
-          {open.map((f) => {
-            const on = !left.has(f.path);
-            const flip = (v: boolean) =>
-              setLeft((s) => {
-                const n = new Set(s);
-                if (v) n.delete(f.path);
-                else n.add(f.path);
-                return n;
-              });
-            // The tick box is the control; a press on the row's words ticks it too, as the label round a native box did.
-            return (
-              <div key={f.path} className="lc-commit-file" title={f.path} onClick={(e) => !(e.target as HTMLElement).closest(".lc-pane-check") && flip(!on)}>
-                <PaneCheck checked={on} label={`Commit ${f.path}`} onChange={flip} />
-                <span className="lc-mono">{f.path}</span>
-                <Lines added={f.added} removed={f.removed} />
-              </div>
-            );
-          })}
-        </div>
-      )}
+    <div className="lc-commit" onKeyDown={(e) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && void commit()}>
+      <PopTitle
+        end={
+          <button type="button" className="lc-ib l-focus" data-size="sm" aria-label="Write the message again" title={by ? `Write it again. Written by ${by}` : "Write it again"} disabled={writing || busy} onClick={write}>
+            <I.refresh size={16} />
+          </button>
+        }
+      >
+        Commit {plural(count, "file")}
+      </PopTitle>
       {writing ? (
-        <div className="lc-commit-wait" role="status">
-          <i />
-          <i />
-          <i />
-          <i />
-          <i />
-          {/* The lines are only the field's placeholder; the mark says an agent is at work on it, and keeps moving under Reduce motion. */}
-          <span>
-            <StateMark state="working" size={12} />
-            Writing the message from the changes
-          </span>
+        // The field's own size, so nothing jumps as the words land in it; the mark says an agent is at work on it, and keeps moving under Reduce motion.
+        <div className="lc-commit-m" data-wait role="status">
+          <StateMark state="working" size={12} />
+          Writing the message
         </div>
       ) : (
-        <textarea
-          ref={field}
-          className="lc-input lc-commit-m lc-mono"
-          value={message}
-          onChange={(e) => edit(e.target.value)}
-          placeholder="What these changes do"
-          aria-label="Commit message"
-          spellCheck={false}
-          onKeyDown={(e) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && void commit()}
-        />
+        <textarea ref={field} className="lc-commit-m" value={message} onChange={(e) => edit(e.target.value)} placeholder="What these changes do" aria-label="Commit message" spellCheck={false} />
       )}
-      <div className="lc-commit-f">
-        {/* The frame's buttons: the form's one action in ink and last (accent is Send's alone). */}
-        <PaneButton disabled={writing || busy} onClick={write}>
-          Write it again
-        </PaneButton>
-        <span className="lc-grow" />
-        <PaneButton ink disabled={busy || writing || !message.trim() || count === 0} onClick={() => void commit()}>
-          {busy ? "Committing" : then === "push" ? "Commit and push" : then === "pr" ? "Commit, then open a pull request" : "Commit"}
-        </PaneButton>
-      </div>
+      {open.length > 0 && (
+        // Every file is in unless you take it out here, which leaves it for a later commit.
+        <SubMenu title="Files" icon={<I.changes size={16} />} value={left.size ? `${chosen.length} of ${open.length}` : "All"} label="Which files go in">
+          {() =>
+            open.map((f) => {
+              const on = !left.has(f.path);
+              const flip = () => setLeft((s) => (on ? new Set([...s, f.path]) : new Set([...s].filter((p) => p !== f.path))));
+              return <Row key={f.path} title={f.path} path note={f.path} end={<Lines added={f.added} removed={f.removed} />} on={on} onPick={flip} />;
+            })
+          }
+        </SubMenu>
+      )}
+      {branch && <StillRow title={branch} icon={<I.branch size={16} />} tip="The branch it goes on" />}
+      <Row title="Push after" icon={<I.push size={16} />} sw={then !== "commit"} onPick={() => setThen(then === "commit" ? "push" : "commit")} />
+      <Row title="Open a pull request" note="It pushes the branch too" icon={<I.pr size={16} />} sw={then === "pr"} onPick={() => setThen(then === "pr" ? "push" : "pr")} />
+      <PopActs>
+        <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={onDone}>
+          Cancel
+        </button>
+        <button type="button" className="lc-btn" data-kind="accent" data-size="sm" disabled={busy || writing || !message.trim() || count === 0} onClick={() => void commit()}>
+          {busy ? "Committing" : "Commit"}
+        </button>
+      </PopActs>
     </div>
   );
 }

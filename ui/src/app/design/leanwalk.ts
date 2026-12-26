@@ -10,6 +10,7 @@
 */
 import { useEffect, useSyncExternalStore } from "react";
 import type { FrameOp, LeanTokens, NodeRead, TreeNode } from "@contracts";
+import { andList } from "../list-words";
 import { frames, isReady, onReady } from "./bridge";
 import { colour, px } from "./inspect/css";
 import { leanNow, nearest, nearestColour, ruleAbout, varsIn, written } from "./lean";
@@ -57,7 +58,7 @@ const hexOf = (v?: string) => {
 };
 const who = (uses: Use[]) => {
   const names = [...new Set(uses.map((u) => u.name))];
-  return names.length === 1 ? names[0] : names.length === 2 ? `${names[0]} and ${names[1]}` : `${names[0]} and ${names.length - 1} more`;
+  return names.length < 3 ? andList(names) : `${names[0]} and ${names.length - 1} more`;
 };
 
 /** The findings for one node, by group key. */
@@ -133,7 +134,7 @@ function finish(t: LeanTokens, f: Omit<OffFinding, "text" | "act" | "to" | "coun
   const day = t.colours.filter((c) => !/\(.*\)$/.test(c.name));
   const near = nearestColour(day.length ? { ...t, colours: day } : t, f.value);
   if (!near || !colour(near.value)) return undefined;
-  const what = f.key.startsWith("fill") ? `${name} ${is} filled ${f.value}` : f.key.startsWith("ink") ? `The text of ${name} is ${f.value}` : `${name}${many ? "" : "'s"} ${many ? "have lines in" : "line is"} ${f.value}`;
+  const what = f.key.startsWith("fill") ? `${name} ${is} filled ${f.value}` : f.key.startsWith("ink") ? `The text of ${name} is ${f.value}` : many ? `${name} have lines in ${f.value}` : `${name}'s line is ${f.value}`;
   return { ...f, text: `${what}, not a lean colour`, act: `Use ${near.name}`, to: near.value, toName: near.name };
 }
 

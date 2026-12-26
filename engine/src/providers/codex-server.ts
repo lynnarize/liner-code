@@ -8,7 +8,7 @@
   - edits: workspace-write sandbox, edits in the project go ahead, asks before commands it doesn't trust
   - auto:  workspace-write sandbox, Codex decides when to ask
   - review: workspace-write sandbox, edits in the project go ahead; what Codex doesn't trust goes to the Reviewer, then to you
-  - full:  full access; Codex still asks when it judges a step risky
+  - full:  full access; with the guard on what can't be undone asks, and Codex still asks when it judges a step risky
   Below Full, on a Mac, each sandbox is a permission profile of Liner Code's that also closes the places that hold keys to reading
   (codex-keys.ts): Codex runs a read it judges safe without asking, and its own sandbox read the whole disk.
 */
@@ -19,16 +19,19 @@ import { join, resolve } from "node:path";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import type { Access, ErrorWhy, LimitWindow, PlanEntry, Question } from "../../../contracts/src/index.ts";
 import { rank } from "../../../contracts/src/index.ts";
-import { below, closesOnExit, endAll, jsonLines, killTree, lstartUtc, markedPids, markFile, marking, noEscapes, RUN_ENV, run, spawn, THREAD_ENV, threadMark, which, withCodexPath, type Mark, type Proc } from "../exec.ts";
+import { below, closesOnExit, endAll, jsonLines, killTree, lstartUtc, markedPids, markFile, marking, noEscapes, RUN_ENV, run, spawn, tailLines, THREAD_ENV, threadMark, which, withCodexPath, type Mark, type Proc } from "../exec.ts";
 import { VERSION } from "../version.ts";
-import { argvLine, commandRisk, ruleFor } from "../risk.ts";
+import { onlyReads } from "../reads.ts";
+import { argvLine, commandRisk, ruleFor, writesDown } from "../risk.ts";
 import { linerTitle } from "../agent-tools.ts";
 import { checkoutOf, gitInside, inFolder, readableOutside, tempPlace } from "./acp.ts";
+import { BARE_BASE, BARE_CONFIG, CHAT_CONFIG, chatServers, codexBare, serversOff } from "./codex-bare.ts";
 import { codexProfile, codexProfiles, keepsKeys } from "./codex-keys.ts";
 import { dataUrl } from "./attachments.ts";
+import { askToTrust, codexProjects, heldFor, ownFiles, projectWordsFor } from "./project-files.ts";
 import { LINER_WAIT_SEC, ResumeFailed, saysOf, scrub, type OpenOptions, type ProviderSession, type ToolUpdate, type TurnSink, type TurnText, type WakeTurn } from "./types.ts";
 import type { Connection } from "../addons.ts";
-import { moreUnsent, withUnsent, within } from "./unsent.ts";
+import { besides, moreUnsent, withUnsent, within } from "./unsent.ts";
 
 type Json = Record<string, unknown>;
 type Msg = { id?: number | string; method?: string; params?: Json; result?: Json; error?: { code?: number; message: string } };
@@ -41,6 +44,14 @@ const POLICY: Record<Access, { sandbox: string; approval: string }> = {
   review: { sandbox: "workspace-write", approval: "untrusted" },
   full: { sandbox: "danger-full-access", approval: "on-request" },
 };
+/**
+  A level's sandbox and policy. At Full with the guard on Codex asks about each command and edit it doesn't know to be safe, and only
+  what can't be undone comes to you (freeAtFull): left to judge, it asked about `rm -f` alone, and a force push, sudo, a publish and
+  `git reset --hard` ran with nobody asked (0.180.0, seen).
+*/
+const policyOf = (access: Access, guard: boolean) => (access === "full" && guard ? { ...POLICY.full, approval: "untrusted" } : POLICY[access]);
+/** `rm` with -f as a command of its own, which Codex asks about at Full by itself; not another tool's rm (`docker rm -f`) nor a later command's -f. */
+const FORCED_RM = /(?:^|[\n;&|({]|\b(?:then|do|else|sudo|xargs|command)\s)\s*(?:\S*\/)?rm\s(?:[^\n;&|]*\s)?-(?:\w*f|-f)/;
 const sandboxPolicy = (s: string, cwd: string) => (s === "read-only" ? { type: "readOnly", networkAccess: false } : s === "workspace-write" ? { type: "workspaceWrite", writableRoots: [cwd], networkAccess: false, excludeTmpdirEnvVar: false, excludeSlashTmp: false } : { type: "dangerFullAccess" });
 /**
   A failed command's output with how it ended, since Codex's output can leave out what the shell
@@ -92,10 +103,14 @@ const agentNameOf = (role: unknown, nickname: unknown) => (typeof role === "stri
 */
 type CodexAgent = { key: string; title: string; status: "running" | "done" | "failed"; agent: NonNullable<ToolUpdate["agent"]>; calls: string[]; said: string; sink: TurnSink };
 
-/** Codex wraps commands in a login shell: `/bin/zsh -lc "npm test"` reads as `npm test`. */
+/**
+  Codex wraps commands in a login shell: `/bin/zsh -lc "npm test"` reads as `npm test`. One with both kinds of quotes, or a `!`, comes in
+  pieces, each quoted its own way (`"it's done"'! ok'`): read as the shell joins them, or its card shows the wrapping and the rules judge that.
+*/
 export const unwrap = (cmd: string) => {
-  const m = /^(?:\S*\/)?(?:ba|z)?sh\s+-l?c\s+(['"])([\s\S]*)\1$/.exec(cmd.trim());
-  return m ? m[2].replace(/\\(["'\\])/g, "$1") : cmd;
+  const m = /^(?:\S*\/)?(?:ba|z)?sh\s+-l?c\s+(['"][\s\S]*)$/.exec(cmd.trim());
+  const pieces = m?.[1].match(/'[^']*'|"(?:[^"\\]|\\[\s\S])*"|\\['"!]/g);
+  return m && pieces?.join("") === m[1] ? pieces.map((x) => (x[0] === "'" ? x.slice(1, -1) : x[0] === "\\" ? x[1] : x.slice(1, -1).replace(/\\(["$`\\])/g, "$1"))).join("") : cmd;
 };
 
 /**
@@ -104,6 +119,17 @@ export const unwrap = (cmd: string) => {
   when every turn asks.
 */
 export const reasoning = new Set<string>();
+/**
+  Codex's models with a fast service tier, by the tier's id, from its catalog (codex.ts fills it as it detects Codex). Codex keeps a
+  thread at the tier it was last given, also after a restart, and one set in config.toml is on from the start (0.180.0, seen). So a
+  Codex that lists any is told of the tier wherever Liner starts, resumes or goes on with one: with the switch off, in a bot or a
+  sidekick, nothing of theirs runs faster, a compaction neither. A Codex that lists none has no switch and is left as it is.
+*/
+export const fastTiers = new Map<string, string>();
+/** What a run of `codex exec` is told where the person's config.toml sets a tier and no switch turned Fast on: standard speed (0.159.3 and 0.180.0, seen). */
+export const standardSpeed = (env: NodeJS.ProcessEnv): string[] => (fastTiers.size && codexConfigKey(env, "service_tier") ? ["-c", 'service_tier="default"'] : []);
+/** Whether a thread's tier, as Codex answers it, is one: "default" is standard speed, said out loud. */
+const tierOn = (tier: unknown) => typeof tier === "string" && tier !== "" && tier !== "default";
 
 /** Codex holds a thread for one writer, across every client on this CODEX_HOME. */
 const IN_USE = /already has an active writer/i;
@@ -154,6 +180,11 @@ function input(text: string, files: string[] = []) {
   return [{ type: "text", text: text.toWellFormed(), text_elements: [] }, ...images];
 }
 
+/** The HTTP status Codex gives with a failure, inside the code that names it. */
+const codexStatus = (e: { codexErrorInfo?: unknown }) => {
+  const detail = e.codexErrorInfo && typeof e.codexErrorInfo === "object" ? (Object.values(e.codexErrorInfo)[0] as { httpStatusCode?: unknown } | undefined) : undefined;
+  return typeof detail?.httpStatusCode === "number" ? detail.httpStatusCode : undefined;
+};
 /**
   A Codex failure is the plan's usage limit when Codex says so, by code or in words, or when it was turned away for too many
   requests while one of the plan's windows (as Codex last pushed them) stands used up and not yet reopened. A plain rate limit
@@ -162,8 +193,7 @@ function input(text: string, files: string[] = []) {
 */
 export const isLimit = (e: { codexErrorInfo?: unknown; message?: string }, windows: LimitWindow[] = [], now = Date.now()) => {
   if (e.codexErrorInfo === "usageLimitExceeded" || /usage limit|hit your limit/i.test(e.message ?? "")) return true;
-  const info = e.codexErrorInfo && typeof e.codexErrorInfo === "object" ? (Object.values(e.codexErrorInfo)[0] as { httpStatusCode?: unknown } | undefined) : undefined;
-  const turnedAway = info?.httpStatusCode === 429 || /rate.?limit|\b429\b|too many requests/i.test(e.message ?? "");
+  const turnedAway = codexStatus(e) === 429 || /rate.?limit|\b429\b|too many requests/i.test(e.message ?? "");
   return turnedAway && windows.some((w) => w.usedPercent >= 100 && !(w.resetsAt && w.resetsAt <= now));
 };
 
@@ -221,15 +251,16 @@ export function codexWhy(e: { codexErrorInfo?: unknown; message?: string }): Err
   const code = typeof info === "string" ? info : info && typeof info === "object" ? Object.keys(info)[0] : undefined;
   if (code && REFUSED.has(code)) return "refusal";
   if (code && OVERLOADED.has(code)) return "overloaded";
-  const detail = info && typeof info === "object" ? (Object.values(info)[0] as { httpStatusCode?: unknown } | undefined) : undefined;
-  if (detail && (detail.httpStatusCode === 503 || detail.httpStatusCode === 529)) return "overloaded";
+  const status = codexStatus(e);
+  if (status === 503 || status === 529) return "overloaded";
   if (code) return undefined;
   return REFUSED_WORDS.test((e.message ?? "").trim()) ? "refusal" : undefined;
 }
 
 /** A short-lived app-server for one question (limits, skills), closed after. */
 export async function codexAsk<T>(env: NodeJS.ProcessEnv, cwd: string, method: string, params: Json, timeout = 20000): Promise<T> {
-  const c = new CodexServer(env, cwd);
+  // Asked before any message: a folder's own files wait for its trust here too (project-files.ts).
+  const c = new CodexServer(env, cwd, { projects: codexProjects(cwd, heldFor(cwd, "read"), env) });
   let timer: NodeJS.Timeout | undefined;
   try {
     // Its start counts against the time too: an app server that never answers would hold the ask (and the
@@ -241,6 +272,10 @@ export async function codexAsk<T>(env: NodeJS.ProcessEnv, cwd: string, method: s
   }
 }
 
+/** How long a turn waits for Liner Code's own tools to start, which Codex gives them too. */
+const TOOLS_WAIT_MS = 30_000;
+/** The same for the driver, and how long Codex may take to say they're starting. Shorter in the tests. */
+export const toolsWait = { start: TOOLS_WAIT_MS, word: 300 };
 /**
   Liner Code's own server and the connections you added, as Codex's config takes MCP servers. They
   go with the thread (thread/start, thread/resume) over stdin, never on the app server's command line.
@@ -253,7 +288,7 @@ export function codexMcp(o: Pick<OpenOptions, "mcp">, connections: Connection[] 
   // turn, and the engine refuses them in a session that only reads. design_picture asks on its own card (claude.ts canUseTool).
   // In the model's first tool list, not behind Codex's tool_search: Codex 0.159 and later defer every MCP tool for an OpenAI
   // model unless the server omits them from the "deferred" surface (an older Codex ignores the key and keeps deferring).
-  if (o.mcp) Object.assign(out, { "mcp_servers.liner.command": o.mcp.command, "mcp_servers.liner.args": o.mcp.args, "mcp_servers.liner.env": o.mcp.env, "mcp_servers.liner.tool_timeout_sec": LINER_WAIT_SEC, "mcp_servers.liner.default_tools_approval_mode": "approve", "mcp_servers.liner.omit_tools_from": ["deferred"] });
+  if (o.mcp) Object.assign(out, { "mcp_servers.liner.command": o.mcp.command, "mcp_servers.liner.args": o.mcp.args, "mcp_servers.liner.env": o.mcp.env, "mcp_servers.liner.tool_timeout_sec": LINER_WAIT_SEC, "mcp_servers.liner.startup_timeout_sec": TOOLS_WAIT_MS / 1000, "mcp_servers.liner.default_tools_approval_mode": "approve", "mcp_servers.liner.omit_tools_from": ["deferred"] });
   // `liner` is ours, and its tools go without a card: a connection of that name is any other server (as claudeMcp has it).
   for (const c of connections) {
     const at = `mcp_servers.${c.name === "liner" ? "liner-addon" : c.name}`;
@@ -263,13 +298,36 @@ export function codexMcp(o: Pick<OpenOptions, "mcp">, connections: Connection[] 
   return out;
 }
 
+/**
+  Codex's shell snapshot off for a session with the person's secrets: with it on (the default from 0.179) Codex writes its whole
+  environment to ~/.codex/shell_snapshots/<id>.sh, readable by every account, and leaves it there when it is killed. It goes after
+  any config of the person's or an endpoint's, so none turns it back on.
+*/
+export const codexNoSnapshot = (secrets?: Record<string, string>): Record<string, unknown> => (secrets && Object.keys(secrets).length ? { "features.shell_snapshot": false } : {});
+
+/**
+  What Codex is told of the project's instructions while its files are held (project-files.ts): the names Codex itself reads in each
+  folder, the person's own fallbacks among them (config.toml's project_doc_fallback_filenames).
+*/
+export function codexWords(cwd: string, env: NodeJS.ProcessEnv) {
+  let own: string[] = [];
+  try {
+    const top = readFileSync(join(env.CODEX_HOME || join(env.HOME || homedir(), ".codex"), "config.toml"), "utf8").split(/^\s*\[(?!["'])/m)[0];
+    own = [...(/^\s*project_doc_fallback_filenames\s*=\s*\[([^\]]*)\]/m.exec(top)?.[1] ?? "").matchAll(/["']([^"'/\\]+)["']/g)].map((m) => m[1]);
+  } catch {
+    // No config.toml, or one that can't be read: Codex's own names alone.
+  }
+  return projectWordsFor(cwd, ["AGENTS.override.md", "AGENTS.md", ...own]);
+}
+
 /** The process and its JSON-RPC plumbing. */
 /** A value as `codex -c` takes it, in TOML: a string, number, true or list is written as JSON is, a table inline. */
+const tomlKey = (k: string) => (/^[\w-]+$/.test(k) ? k : JSON.stringify(k));
 export const toml = (v: unknown): string =>
   v && typeof v === "object" && !Array.isArray(v)
     ? `{ ${Object.entries(v)
         .filter(([, x]) => x !== undefined)
-        .map(([k, x]) => `${k} = ${toml(x)}`)
+        .map(([k, x]) => `${tomlKey(k)} = ${toml(x)}`)
         .join(", ")} }`
     : JSON.stringify(v);
 
@@ -335,10 +393,17 @@ export class CodexServer {
   private cwd: string;
   /** Settings the server itself starts with (an API endpoint's model provider): a thread can't change the server's provider. */
   private config: Record<string, unknown>;
+  /** What stands before the program on its command line: the system's wall round it (codex-bare.ts). */
+  private wall: string[] = [];
   constructor(env: NodeJS.ProcessEnv, cwd: string, config: Record<string, unknown> = {}) {
     this.env = env;
     this.cwd = cwd;
     this.config = config;
+  }
+  /** Settings and a wall known only once something was asked first; before it starts. */
+  hold(o: { config: Record<string, unknown>; wall: string[] }) {
+    this.config = { ...this.config, ...o.config };
+    this.wall = o.wall;
   }
 
   ready() {
@@ -357,13 +422,14 @@ export class CodexServer {
     const { stdio, done } = marking(["pipe", "pipe", "pipe"], [mark, ...(thread ? [threadMark(thread)] : [])]);
     let child: ChildProcessWithoutNullStreams;
     try {
-      child = spawn(bin, args, { cwd: this.cwd, env: withCodexPath(bin, { ...this.env, [RUN_ENV]: value }), stdio: stdio as ["pipe", "pipe", "pipe"] }) as ChildProcessWithoutNullStreams;
+      const [first, ...rest] = [...this.wall, bin, ...args];
+      child = spawn(first, rest, { cwd: this.cwd, env: withCodexPath(bin, { ...this.env, [RUN_ENV]: value }), stdio: stdio as ["pipe", "pipe", "pipe"] }) as ChildProcessWithoutNullStreams;
     } finally {
       done();
     }
     this.child = child;
     child.stderr.setEncoding("utf8");
-    child.stderr.on("data", (d: string) => (this.stderr = (this.stderr + d).slice(-4000)));
+    child.stderr.on("data", (d: string) => (this.stderr = tailLines(this.stderr + d, 4000)));
     // A process closed while it was still talking: what it says now is nobody's, and an answer to it would reach the next one.
     // A throw while handling a line is said in the log, not left as an unhandled rejection.
     jsonLines(child.stdout, (v) => void (this.child === child && this.onMessage(v as Msg).catch((e) => console.error("Codex's app server sent a line that couldn't be handled:", e))));
@@ -660,12 +726,15 @@ export class CodexServerSession implements ProviderSession {
   private profiled: boolean | undefined;
   /** Codex refused the profiles (its managed settings allow only their own), which you're told once: its commands can read keys. */
   private refusedKeys: "unsaid" | "said" | undefined;
+  /** Whether the open thread was started without the project's own Codex files (project-files.ts), and whether there were any. */
+  private own = { held: false, some: false };
   private o: OpenOptions;
 
   constructor(o: OpenOptions) {
     this.o = o;
     this.thread = o.resume;
-    this.server = new CodexServer(o.env, o.cwd, o.config);
+    // The process itself never reads the project's own files: each thread says for itself whether it does (open).
+    this.server = new CodexServer({ ...o.env, ...o.secrets }, o.cwd, { projects: codexProjects(o.cwd, true, o.env), ...o.config, ...codexNoSnapshot(o.secrets) });
     this.server.onNotify = (method, params) => {
       try {
         this.onNotify(method, params);
@@ -694,46 +763,96 @@ export class CodexServerSession implements ProviderSession {
     };
   }
 
+  /** A text about to be cut short, without the person's secrets: half of one is one nothing after this would know. */
+  private shown = (s: string) => this.o.hide?.(s) ?? s;
+
+  /**
+    A new thread, not said to the runtime until its tools are there and a turn is about to begin in it: a bot's with none goes no
+    further (toolsReady), a Stop may come while they start, and a thread named with nothing in it would be taken for one that knows
+    the conversation, which Codex can't even resume.
+  */
+  private unsaid = false;
+  /** How Liner Code's own tool server stands for this thread, as Codex says it: starting, ready, failed or cancelled. */
+  private tools?: string;
+  private toolsSaid = () => {};
+  /**
+    Liner Code's own tools are there before the turn starts. Codex 0.179 gives a thread's servers about a second and then asks its model
+    without the ones still starting, so on a busy computer the first turn had none of them (a bot's chat could do nothing at all).
+    Waited for while Codex says they're starting, TOOLS_WAIT_MS at most, and said where they didn't come. A Codex that says nothing
+    of its servers waits for them itself, so there is nothing to wait for here.
+  */
+  private async toolsReady(sink: TurnSink, aborted: Promise<null>) {
+    if (!this.o.mcp) return;
+    // Codex says a server is starting as the thread opens: the word may come just after its answer.
+    if (this.tools === undefined) await Promise.race([new Promise<void>((r) => (this.toolsSaid = r)), new Promise((r) => setTimeout(r, toolsWait.word).unref()), aborted]);
+    if (this.tools === "starting") await Promise.race([new Promise<void>((r) => (this.toolsSaid = r)), new Promise((r) => setTimeout(r, toolsWait.start).unref()), aborted]);
+    // Stopped as it waited: how long they would have taken isn't known, and nothing goes on without them.
+    if ((this.tools !== "starting" && this.tools !== "failed") || this.signal?.aborted) return;
+    // A bot with none of its tools could start no work, ask nothing and keep nothing, and would say it did: the turn says so instead.
+    if (this.o.chat) throw new Error("The bot's own tools didn't start in Codex, so nothing was sent. Send your message again.");
+    // Opened again for the next message (owes): Codex doesn't start a failed server again by itself.
+    sink.notice("Liner Code's own tools didn't start in time, so Codex works without them in this turn. Send your message again if it needed one.", "liner-tools");
+  }
+
   private async open() {
+    if (this.o.bare && !this.opened) this.server.hold(await codexBare(this.o));
     await this.server.ready();
     if (this.opened) return;
-    const p = POLICY[this.o.access];
+    const p = policyOf(this.o.access, this.o.guard);
     // Liner Code's own tools and your connections, as config overrides the way `codex -c` takes them.
-    const mcp = codexMcp(this.o, this.o.connections);
+    let mcp = codexMcp(this.o, this.o.connections);
+    // Only a model, or a bot's chat, which only talks: none of the person's MCP servers either, by the names Codex itself has for them.
+    // A read-only tool of theirs would run with no card. A Codex that won't say them opens nothing.
+    const said = this.o.bare || this.o.chat ? await this.server.request("config/read", { includeLayers: false, cwd: this.o.cwd }, 10_000).catch((e: Error) => {
+      throw this.o.bare ? e : new Error(`Codex didn't say which MCP servers of yours it has, so this chat can't be kept from them, and nothing was sent. Update Codex if it stays so. (${e.message})`);
+    }) : undefined;
+    const servers = said?.config;
+    const bare = this.o.bare ? { ...BARE_CONFIG, ...serversOff(servers) } : this.o.chat ? CHAT_CONFIG : {};
+    if (this.o.chat && !this.o.bare) mcp = chatServers(mcp, servers);
     // An API endpoint's model provider, when this Codex runs one.
     // A sidekick sends no agents of its own. Both keys are booleans codex-cli 0.167.0 takes (its config load
     // rejects any other type for either): agents.enabled is the one OpenAI documents, features.multi_agent the feature flag.
-    const alone = this.o.sidekick || this.o.scan ? { "agents.enabled": false, "features.multi_agent": false } : {};
-    // A Liner Security scan reads the project and nothing else: no web search either (OpenOptions.scan; Codex's own setting).
-    const inside = this.o.scan ? { web_search: "disabled" } : {};
+    // A bot's chat only talks (OpenOptions.chat): no agents of its own either, and no shell nor a picture opened from the disk, as on Claude Code, and no sleep, which would hold its one turn for hours.
+    const alone = { ...(this.o.sidekick || this.o.scan || this.o.chat ? { "agents.enabled": false, "features.multi_agent": false } : {}), ...(this.o.chat ? { "features.shell_tool": false, "features.unified_exec": false, "features.view_image": false, "features.sleep_tool": false } : {}) };
+    // A Liner Security scan reads the project and nothing else: no web search either (OpenOptions.scan; Codex's own setting). Nor
+    // does a bot's chat, which only talks.
+    const inside = this.o.scan || this.o.chat ? { web_search: "disabled" } : {};
     // Codex's own goals off: Codex starts a goal's next turn by itself once a turn ends, where no turn of Liner Code's shows it, asks
     // in it or stops it. Liner Code's /goal runs its own turns. An endpoint's config may still set it.
     // The thinking level goes with the thread too, not only with each turn: Codex runs a loaded thread at the level it was opened
     // with and ignores a higher one turn/start asks for, so a thread opened without one ran at config.toml's. The one you picked wins.
     const effort = codexEffort(this.o.effort);
-    const config = { ...mcp, "features.goals": false, ...alone, ...inside, ...this.o.config, ...(effort ? { model_reasoning_effort: effort } : {}) };
+    // A project's own Codex files (its servers, hooks and rules) wait below Full for the person to trust the folder, and Codex never
+    // writes a folder down as trusted in their config.toml by itself: it's told either way (project-files.ts).
+    const held = heldFor(this.o.cwd, this.o.access);
+    const words = held ? codexWords(this.o.cwd, this.o.env) : undefined;
+    const config = { ...mcp, "features.goals": false, ...alone, ...inside, ...this.o.config, ...bare, ...(effort ? { model_reasoning_effort: effort } : {}), ...codexNoSnapshot(this.o.secrets), projects: codexProjects(this.o.cwd, held, this.o.env) };
     // The profiles that close the places holding keys go with the thread at every level, Full too, so a level lowered later has them;
     // the thread opens under its level's, and at Full under Codex's own full-access profile, so Codex says either way whether it took them.
     const profile = keepsKeys() ? (codexProfile(this.o.access) ?? ":danger-full-access") : null;
     // Liner Code answers every ask itself, at the level you chose: a reviewer set in your Codex config, or kept from a resumed thread,
     // would answer them before Liner Code sees them, and leaving the reviewer out on resume keeps the thread's own.
-    const settings = (keys: boolean) => ({ cwd: this.o.cwd, approvalPolicy: p.approval, approvalsReviewer: "user", ...(keys && profile ? { permissions: profile } : { sandbox: p.sandbox }), model: codexModel(this.o.model), developerInstructions: this.o.soul || null, config: keys && profile ? { ...codexProfiles({ cwd: this.o.cwd, env: this.o.env }), default_permissions: profile, ...config } : config });
+    const told = [this.o.soul, words].filter(Boolean).join("\n\n");
+    const settings = (keys: boolean) => ({ cwd: this.o.cwd, approvalPolicy: p.approval, approvalsReviewer: "user", ...(keys && profile ? { permissions: profile } : { sandbox: p.sandbox }), model: codexModel(this.o.model), ...(this.o.bare ? { baseInstructions: BARE_BASE } : {}), developerInstructions: told || null, config: keys && profile ? { ...codexProfiles({ cwd: this.o.cwd, env: this.o.env }), default_permissions: profile, ...config } : config });
     // The profiles go with a default, the one the thread opens under: Codex takes profiles with none, then ends every turn of the
     // thread with "failed to load workspace requirements" after its retries, whichever profile the turn names.
     // A profile Codex refuses (a managed setting that allows only its own) opens the thread under the old sandbox instead.
     const refused = (e: Error) => Boolean(profile) && /permission|profile/i.test(e.message);
     let keys = Boolean(profile);
+    // The tier goes with the thread as it starts or resumes: Codex kept the last one, or takes config.toml's, for whatever comes first (a /compact).
+    const tier = this.o.fast ? { serviceTier: this.o.fast } : fastTiers.size ? { serviceTier: null } : {};
     const send = (method: string, params: Json) => this.server.request(method, { ...params, ...settings(keys) }).catch((e: Error) => {
       if (!keys || !refused(e)) throw e;
       keys = false;
       this.refusedKeys ??= "unsaid";
       return this.server.request(method, { ...params, ...settings(false) });
     });
+    this.tools = undefined;
     let r: Json | null = null;
     if (this.thread) {
       // Only the thread's settings: its turns are already on the timeline.
       const threadId = this.thread;
-      const resume = () => send("thread/resume", { threadId, excludeTurns: true });
+      const resume = () => send("thread/resume", { threadId, excludeTurns: true, ...tier });
       r = await resume().catch((e: Error) => {
         // Not lost, in use: a new thread would go on without what the other client is writing.
         if (IN_USE.test(e.message)) throw new Error(IN_USE_TEXT);
@@ -743,12 +862,25 @@ export class CodexServerSession implements ProviderSession {
       // Answered now, whatever an earlier try said.
       this.lost = r ? undefined : threadId;
     }
-    if (!r) r = await send("thread/start", { ephemeral: this.o.ephemeral || null });
+    if (!r) r = await send("thread/start", { ephemeral: this.o.ephemeral || null, ...tier });
     // Taken only when Codex says the thread runs under it: a Codex that doesn't know profiles leaves the field out and ignores the ask.
     if (profile) this.profiled = keys && (r.activePermissionProfile as Json | null | undefined)?.id === profile;
+    const resumed = Boolean(this.thread) && !this.lost;
     this.thread = String((r.thread as Json).id);
-    this.sink?.session(this.thread);
+    this.unsaid = !resumed;
+    // Codex keeps what a thread was told at its first message and passes over other instructions as it resumes (0.180.0, seen): a
+    // sidekick, a secret's name or the app's language that came since goes into the thread as Liner Code's own word.
+    // One it wouldn't take is tried again as the thread next opens.
+    if (resumed && this.o.retold && this.o.soul) {
+      const text = `From Liner Code: what you were told at the start has changed. This replaces it.\n\n${told}`;
+      await this.server.request("thread/inject_items", { threadId: this.thread, items: [{ type: "message", role: "developer", content: [{ type: "input_text", text }] }] }).then(() => void (this.o.retold = undefined), () => {});
+    }
+    if (!resumed || !this.o.retold) this.o.onTold?.();
+    if (!this.unsaid) this.sink?.session(this.thread);
     this.loadedEffort = effort;
+    // At one all the same: the one just asked for, or a Codex that didn't take the word above.
+    this.tier = tierOn(r.serviceTier) ? "said" : undefined;
+    this.own = { held, some: ownFiles("codex", this.o.cwd).length > 0 };
     this.opened = true;
   }
 
@@ -799,15 +931,19 @@ export class CodexServerSession implements ProviderSession {
       // may come just after its Stop. One still unknown is taken as got, as a slow start (its MCP servers starting) may yet take it.
       if (this.sent) await within(this.sent.known, 1500, aborted);
       if (this.sent) this.settle(this.sent, false);
+      this.unsent = besides(this.unsent, own);
+      if (!signal.aborted) await Promise.race([askToTrust("codex", this.o, sink, signal), aborted]);
+      if (!signal.aborted) await Promise.race([this.ownMoved(), aborted]);
+      if (!signal.aborted) await Promise.race([this.slowed(text.trim() === "/compact"), aborted]);
       // One opening at a time: a turn sent after a Stop mid-open stands on it rather than starting a second thread.
-      await Promise.race([(this.opening ??= this.open().finally(() => (this.opening = null))), aborted]);
+      if (!signal.aborted) await Promise.race([(this.opening ??= this.open().finally(() => (this.opening = null))), aborted]);
       // Stopped while Codex was starting: nothing was asked of it yet, so your message goes with the next one.
       if (signal.aborted) {
         if (own !== undefined) this.unsent = moreUnsent(this.unsent, own);
         return;
       }
       if (!this.thread) throw new Error("Codex didn't start a thread.");
-      sink.session(this.thread);
+      if (!this.unsaid) sink.session(this.thread);
       // A thread Codex can't resume isn't swapped for a new one in silence: the runtime sends the new one the
       // conversation so far. Said here rather than as it opens, so a Stop while it started doesn't lose it.
       if (this.lost) {
@@ -817,7 +953,14 @@ export class CodexServerSession implements ProviderSession {
         this.unsent = undefined;
         throw new ResumeFailed(`Codex couldn't resume its thread ${lost}.`);
       }
-      const p = POLICY[this.o.access];
+      await this.toolsReady(sink, aborted);
+      if (signal.aborted) {
+        if (own !== undefined) this.unsent = moreUnsent(this.unsent, own);
+        return;
+      }
+      if (this.unsaid) sink.session(this.thread);
+      this.unsaid = false;
+      const p = policyOf(this.o.access, this.o.guard);
       // Below Full, the level's profile, which closes the places that hold keys; Full, or a Codex that didn't take the profiles, the old sandbox.
       const profile = this.profiled ? codexProfile(this.o.access) : null;
       // A Codex too old to know profiles says nothing of them, and is said in the docs; one whose settings refused them is said here.
@@ -839,6 +982,7 @@ export class CodexServerSession implements ProviderSession {
           if (!(await Promise.race([this.server.request("thread/compact/start", { threadId: this.thread }), aborted]))) return;
         } else {
           const model = codexModel(this.o.model);
+          const tier = this.tierOf();
           this.early = new Map();
           // A message of yours Codex never got goes in front of this one, and is kept again if this one doesn't reach it either.
           const carried = own !== undefined ? this.unsent : undefined;
@@ -860,7 +1004,11 @@ export class CodexServerSession implements ProviderSession {
             ...(profile ? { permissions: profile } : { sandboxPolicy: sandboxPolicy(p.sandbox, this.o.cwd) }),
             model,
             effort,
+            ...tier,
           });
+          // Codex keeps the tier from here on, whatever becomes of the turn; one it never took is taken off again by the next turn.
+          if (tier.serviceTier) this.tier = "asked";
+          else if (tier.serviceTier === null) void start.then(() => void (this.tier = undefined), () => {});
           const r = await Promise.race([start, aborted]);
           // Stopped before Codex answered: a turn it starts after all is stopped as soon as it says which, and what it sends is dropped.
           if (!r) {
@@ -930,6 +1078,18 @@ export class CodexServerSession implements ProviderSession {
     return true;
   }
 
+  /**
+    What the person wrote with their no. Codex's answer to an ask has no room for words: its model hears only "rejected by user".
+    So they go into the turn as a word from them, once the no has gone (steer), and one that couldn't is said rather than lost.
+  */
+  private insteadOf(a: { allow: boolean; reason?: string; level?: boolean }, sink: TurnSink) {
+    const words = a.allow || a.level ? "" : (a.reason?.trim() ?? "");
+    if (!words) return;
+    setTimeout(async () => {
+      if (!(await this.steer(`The user said no to that step, and asks instead: ${words}`))) sink.notice(`Codex ended its turn before it heard what you asked instead: “${short(words, 200)}”. Send it again.`);
+    }, 0);
+  }
+
   /** True once Codex took it; false when it couldn't (the turn ended first, say), and the runtime sends it next. */
   steer(text: string, files: string[] = []) {
     if (!this.thread || !this.turnId) return false;
@@ -966,7 +1126,45 @@ export class CodexServerSession implements ProviderSession {
     );
   }
 
-  async update(o: Pick<OpenOptions, "model" | "effort" | "access">) {
+  /** The service tier the thread may be at now: one Codex said it opened at ("said"), or one a turn of ours asked for ("asked"), which Codex keeps for all that comes after it. */
+  private tier: "said" | "asked" | undefined;
+  /**
+    A turn's service tier: the model's fast one while you have Fast on; else, on a thread that may be at one, null, which Codex takes
+    as standard speed for this turn and all after it, a compaction it begins by itself too. Otherwise nothing is said: a Codex that
+    lists no tiers has no switch, so what config.toml sets for it stands.
+  */
+  private tierOf(): { serviceTier?: string | null } {
+    if (this.o.fast) return { serviceTier: this.o.fast };
+    return this.tier === "asked" || (this.tier && fastTiers.size) ? { serviceTier: null } : {};
+  }
+
+  /** Fast was switched off: Codex is told at once, so what it begins by itself before your next message (work it left running has ended) isn't at it either. */
+  async fastOff() {
+    this.o.fast = undefined;
+    await this.slowed();
+  }
+
+  /**
+    Takes the tier off a thread that is loaded and may be at one, with no turn: only turn/start does it otherwise, and a /compact sent
+    after the switch went off ran at it, billed (0.180.0, seen). A resume is no way to, as Codex ignores its settings while the thread
+    is loaded. A Codex that won't take the word is started again for a compaction (`must`), which resumes at standard speed; where that would end
+    what runs in the background, nothing is compacted, and it says so. A turn says it with its own start all the same (tierOf).
+  */
+  private async slowed(must = false) {
+    if (this.opening) await this.opening.catch(() => {});
+    if (this.o.fast || !this.opened || !this.thread || !("serviceTier" in this.tierOf())) return;
+    const took = await this.server.request("thread/settings/update", { threadId: this.thread, serviceTier: null }, 5_000).then(() => true, () => false);
+    // Turned on again meanwhile: the next turn asks for it.
+    if (took) return void (this.tier = undefined);
+    if (!must) return;
+    if (this.busy() || (await this.lingers())) throw new Error("Codex still has Fast on in this conversation and couldn't turn it off, and starting it again would end what runs in the background. Nothing was compacted. Try again once that has ended.");
+    await this.close();
+  }
+
+  async update(o: Pick<OpenOptions, "model" | "effort" | "access" | "fast">) {
+    // Codex doesn't start a server that failed again while its thread is loaded: opened again, Liner Code's own tools get another try.
+    // Not while an agent, a command or something it left in the background would end with its process: asked at every message (owes).
+    if (this.o.mcp && this.tools === "failed" && !this.turnId && !this.busy() && !(await this.lingers?.())) return false;
     // Model, effort and access go with each turn, so they change in place; but Codex ignores a turn's effort above the one its
     // loaded thread was opened with, and a thread/resume with new settings while it's loaded. A higher effort is reopened instead:
     // a new app server resumes the thread with it (open). A lower one is taken from the turn.
@@ -993,10 +1191,30 @@ export class CodexServerSession implements ProviderSession {
     return (await this.server.detached()).length > 0;
   }
 
-  /** A higher effort update() took and couldn't reopen for yet: the runtime asks again next turn. */
+  /** What runs of it in the background, for a session that is to go on on another computer (ProviderSession.leftRunning): an agent, a command, a wake to come, and what lingers. */
+  async leftRunning() {
+    return this.busy() || (await this.lingers()) ? ["something in the background"] : [];
+  }
+
+  /**
+    The project's own files are to be held now and the open thread runs them (it was opened at Full, or they changed since the person
+    trusted them), or the other way round: Codex reads them as a thread loads, so its process ends and the thread resumes in a new
+    one. To run them can wait until nothing of the session's works; to hold them can't.
+  */
+  private async ownMoved() {
+    if (this.opening) await this.opening.catch(() => {});
+    if (!this.opened) return;
+    const held = heldFor(this.o.cwd, this.o.access);
+    if (held === this.own.held) return;
+    const some = ownFiles("codex", this.o.cwd).length > 0;
+    if (held ? !this.own.some && !some : !some || this.busy() || (await this.lingers())) return;
+    await this.close();
+  }
+
+  /** A higher effort update() took and couldn't reopen for yet, or Liner Code's own tools that didn't start in it: the runtime asks again next turn. */
   private owed = false;
   owes() {
-    return this.owed;
+    return this.owed || Boolean(this.o.mcp && this.tools === "failed");
   }
 
   /** Whether something of this session's works between turns that closing its app server would end: an agent, a command, a wake. */
@@ -1019,12 +1237,15 @@ export class CodexServerSession implements ProviderSession {
   async setAccess(access: Access) {
     const lower = rank(access) < rank(this.o.access);
     this.o.access = access;
-    return lower ? "Codex runs this turn in the sandbox it started with" : true;
+    // What the project's own files started (its servers) ends now, not at the next turn: they run outside the sandbox.
+    if (lower && this.opened && !this.own.held && this.own.some && heldFor(this.o.cwd, access)) return "Codex started this project's own files at the level before";
+    // With no turn and nothing at work it has nothing to hold: the next turn starts in the new level's sandbox.
+    return lower && (this.turnId || this.starting || this.busy()) ? "Codex runs this turn in the sandbox it started with" : true;
   }
 
   /**
     Nothing would end or be lost with its app server now (ProviderSession.settled): no turn under way, opening or offered, no
-    command or agent of its or its agents' still running, a thread it resumes, and Codex's own list of what runs in the background
+    command or agent of its or its agents' still running, none of your words that a Stop kept from it (unsent), a thread it resumes, and Codex's own list of what runs in the background
     (a dev server an earlier turn left) empty for that thread and its agents'. The list is asked
     as well as the tracked commands and agents, since a command can outlive what was tracked.
     A list that doesn't come, or doesn't say, is "can't tell".
@@ -1032,7 +1253,7 @@ export class CodexServerSession implements ProviderSession {
   /** How long settled() waits for Codex's list of what runs in the background, here so a test can shorten it. */
   listWait = 10_000;
   async settled() {
-    if (!this.thread || this.lost || this.sink || this.opening || this.starting || this.waking?.pending) return false;
+    if (!this.thread || this.lost || this.unsent !== undefined || this.sink || this.opening || this.starting || this.waking?.pending) return false;
     if (this.running.size || this.others.size || [...this.agents.values()].some((a) => (a.agent.state ?? a.status) === "running")) return false;
     // No process: nothing of it runs, and its thread resumes in the next one.
     if (!this.server.child) return true;
@@ -1115,6 +1336,10 @@ export class CodexServerSession implements ProviderSession {
   /** What's at work on this connection, which goes on whether or not a turn of yours runs (and whichever thread it's on). */
   private track(method: string, p: Json) {
     const threadId = typeof p.threadId === "string" ? p.threadId : undefined;
+    if (method === "mcpServer/startupStatus/updated" && p.name === "liner" && (!threadId || !this.thread || threadId === this.thread)) {
+      this.tools = String(p.status);
+      this.toolsSaid();
+    }
     const item = p.item as Json | undefined;
     const own = !threadId || threadId === this.thread;
     // An agent's thread starting: what it's called (its role, or the nickname Codex gave it). Codex 0.167.0 sends
@@ -1254,10 +1479,10 @@ export class CodexServerSession implements ProviderSession {
         if (!out) return;
         // Cut back only at twice what the row shows, not copied again on every small delta (as acp.ts's terminal does).
         out.text += String(p.delta ?? "");
-        if (out.text.length > 40000) out.text = out.text.slice(-20000);
+        if (out.text.length > 40000) out.text = this.shown(out.text).slice(-20000);
         out.timer ??= setTimeout(() => {
           out.timer = undefined;
-          if (this.outputs.get(String(p.itemId)) === out && this.sink === sink) sink.tool({ key: String(p.itemId), tool: "shell", toolKind: "exec", title: out.title, input: out.input, output: out.text.slice(-20000), status: "running" });
+          if (this.outputs.get(String(p.itemId)) === out && this.sink === sink) sink.tool({ key: String(p.itemId), tool: "shell", toolKind: "exec", title: out.title, input: out.input, output: this.shown(out.text).slice(-20000), status: "running" });
         }, 250);
         return;
       }
@@ -1366,8 +1591,8 @@ export class CodexServerSession implements ProviderSession {
             sink.limited(failed.message ?? "Codex hit its usage limit.", until);
           }
           else {
-            const why = codexWhy(failed);
-            sink.error(failed.message ?? "Codex stopped with an error.", why ? { why } : undefined);
+            const [why, status] = [codexWhy(failed), codexStatus(failed)];
+            sink.error(failed.message ?? "Codex stopped with an error.", why || status ? { ...(why ? { why } : {}), ...(status ? { status } : {}) } : undefined);
           }
         } else if (turn?.status === "failed") sink.error("Codex stopped with an error.");
         this.done?.();
@@ -1414,7 +1639,8 @@ export class CodexServerSession implements ProviderSession {
         if (done) clearTimeout(this.outputs.get(id)?.timer), this.outputs.delete(id);
         else if (!this.outputs.has(id)) this.outputs.set(id, { text: "", title, input });
         // All of a long command's output is kept to the row's own limit, its end, as while it ran (outputDelta).
-        const out = ((it.aggregatedOutput as string | null) ?? undefined)?.slice(-20000);
+        const whole = (it.aggregatedOutput as string | null) ?? undefined;
+        const out = whole && this.shown(whole).slice(-20000);
         sink.tool({ key: id, tool: "shell", toolKind: "exec", title, input, output: done && failed ? withExit(out, it.exitCode) : out, status });
         return;
       }
@@ -1427,7 +1653,7 @@ export class CodexServerSession implements ProviderSession {
         const result = it.result as { content?: { type?: string; text?: string }[] } | null | undefined;
         const said = (result?.content ?? []).map((c) => (c.type === "text" ? c.text : c.type === "image" ? "(an image)" : "")).filter(Boolean).join("\n");
         const output = (it.error as { message?: string } | null | undefined)?.message ?? (said || undefined);
-        sink.tool({ key: id, tool: `${it.server}.${it.tool}`, toolKind: "other", title: mcpTitle(it.server, it.tool, it.arguments), output: output?.slice(0, 20000), status: !done ? "running" : it.status === "failed" ? "failed" : "done" });
+        sink.tool({ key: id, tool: `${it.server}.${it.tool}`, toolKind: "other", title: mcpTitle(it.server, it.tool, it.arguments), output: output && this.shown(output).slice(0, 20000), status: !done ? "running" : it.status === "failed" ? "failed" : "done" });
         return;
       }
       case "webSearch":
@@ -1451,9 +1677,17 @@ export class CodexServerSession implements ProviderSession {
         return;
       // The one asked for with /compact runs as a turn with this item in it (0.172): it was asked, not made to make room. Both
       // ways it ends share a key, so a compaction that says it twice has one line.
-      case "contextCompaction":
-        if (done) sink.notice(this.compacting ? "Codex compacted the conversation." : "Codex compacted the conversation to make room.", this.compacting ? "codex-compact" : undefined);
+      // It says so as it starts too (0.179), and nothing until it is done: the same line tells it is under way, as Claude Code's
+      // driver has it, so a long one isn't taken for a tool that stopped answering (bot-stuck.ts).
+      case "contextCompaction": {
+        const key = this.compacting ? "codex-compact" : `codex-compact-${id}`;
+        if (done) sink.notice(this.compacting ? "Codex compacted the conversation." : "Codex compacted the conversation to make room.", key);
+        else {
+          sink.notice("Compacting the conversation…", key);
+          sink.heard?.();
+        }
         return;
+      }
       case "imageGeneration": {
         const failed = it.status === "failed" || Boolean(it.failure);
         sink.tool({ key: id, tool: "image_generation", toolKind: "other", title: "Make an image", input: (it.revisedPrompt as string | null | undefined) ?? undefined, output: (it.savedPath as string | null | undefined) ?? undefined, status: !done ? "running" : failed ? "failed" : "done" });
@@ -1592,7 +1826,7 @@ export class CodexServerSession implements ProviderSession {
       a.status = how === "failed" ? "failed" : "done";
       if (how === "stopped") a.agent.state = "stopped";
     }
-    if (a.said.trim()) a.agent.report = a.said.trim().slice(0, 8000);
+    if (a.said.trim()) a.agent.report = this.shown(a.said.trim()).slice(0, 8000);
     a.agent.now = undefined;
     a.agent.steps = (a.agent.steps ?? []).map((x) => (x.status === "running" ? { ...x, status: how === "failed" ? "failed" : "done" } : x));
     this.agentSays(kid);
@@ -1669,10 +1903,27 @@ export class CodexServerSession implements ProviderSession {
     return [".codex", ".agents"].some((d) => inFolder(join(this.o.cwd, d), resolve(this.o.cwd, x)));
   }
 
+  /**
+    An ask Codex makes at Full only because the guard is on (policyOf): an edit, or a command that can be undone. It goes ahead with no
+    card. What Codex would have asked about by itself (`rm -f`, more access, a host to reach) still comes to you.
+  */
+  private freeAtFull(method: string, p: Json) {
+    if (this.o.access !== "full" || !this.o.guard) return false;
+    if (method === "item/fileChange/requestApproval" || method === "applyPatchApproval") return !p.grantRoot;
+    if (method !== "item/commandExecution/requestApproval" && method !== "execCommandApproval") return false;
+    const command = unwrap(Array.isArray(p.command) ? argvLine(p.command) : String(p.command ?? ""));
+    if (!command || p.networkApprovalContext || p.additionalPermissions) return false;
+    // Words about what can't be undone, looked for or written into a file, do nothing: Codex asked about neither by itself.
+    if (onlyReads(command, String(p.cwd ?? this.o.cwd)) || writesDown(command)) return true;
+    return commandRisk(command) !== "high" && !FORCED_RM.test(command);
+  }
+
   /** Codex asks: a command, an edit, or a question. Each becomes a card and waits for you. */
   private async onRequest(method: string, p: Json): Promise<Json> {
     // A turn you stopped has nothing to ask, here or in the turn after it.
     const stopped = typeof p.turnId === "string" && this.stale.has(p.turnId);
+    // Before a turn is looked for: an agent in the background works on after its turn, and at Full it did so without asking.
+    if (!stopped && this.freeAtFull(method, p)) return { decision: method === "execCommandApproval" || method === "applyPatchApproval" ? "approved" : "accept" };
     const sink = stopped ? null : this.sink;
     const signal = this.signal;
     // No turn to ask in (a subagent still at work after the turn ended): refused, in the shape each method takes.
@@ -1701,6 +1952,7 @@ export class CodexServerSession implements ProviderSession {
       const why = [...(net ? [{ kind: "network" as const, text: `it reaches ${net.host ?? "the network"}` }] : []), ...(more ? [{ kind: "outside" as const, text: "it asks for more access than its sandbox gives" }] : [])];
       const says = command ? saysOf(p.reason) : undefined;
       const a = await sink.approve({ key: p.itemId ? String(p.itemId) : undefined, tool: "shell", title, description: (p.reason as string | undefined) ?? undefined, risk: extra ? "high" : commandRisk(command), fields, rule: extra ? undefined : ruleFor(command), ...(says ? { says } : {}), ...(why.length ? { why } : {}) }, signal);
+      this.insteadOf(a, sink);
       return method === "execCommandApproval" ? { decision: a.allow ? "approved" : "denied" } : { decision: a.allow ? "accept" : "decline" };
     }
     if (method === "item/fileChange/requestApproval" || method === "applyPatchApproval") {
@@ -1721,9 +1973,12 @@ export class CodexServerSession implements ProviderSession {
       const description = [why, p.reason as string | undefined].filter(Boolean).join("\n\n") || undefined;
       const because = stray ? [{ kind: "outside" as const, text: `it changes ${stray}, outside the project` }] : gitDir ? [{ kind: "changes" as const, text: "it writes into git's own folder, whose hooks and settings run code" }] : !paths.length ? [{ kind: "changes" as const, text: "Codex didn't say which files it changes" }] : [];
       const a = await sink.approve({ key: p.itemId ? String(p.itemId) : undefined, tool: "apply_patch", title: `Edit ${paths.slice(0, 3).join(", ") || "files"}`, description, risk: loose ? "high" : "medium", fields: paths.map((x) => ({ label: "File", value: x })).concat(p.grantRoot ? [{ label: "Write access to", value: String(p.grantRoot) }] : []), rule: loose ? undefined : "Edit", ...(because.length ? { why: because } : {}) }, signal);
+      this.insteadOf(a, sink);
       return method === "applyPatchApproval" ? { decision: a.allow ? "approved" : "denied" } : { decision: a.allow ? "accept" : "decline" };
     }
     if (method === "item/tool/requestUserInput") {
+      // A bot asks the person with bot_ask, whose card waits for days: a question of Codex's own would hold its one turn.
+      if (this.o.chat) return { answers: {} };
       const qs = (p.questions as { id: string; header: string; question: string; options: { label: string; description: string }[] | null }[] | undefined) ?? [];
       const questions: Question[] = qs.map((q) => ({ question: q.question, header: q.header, options: (q.options ?? []).map((o) => ({ label: o.label, description: o.description })) }));
       // Optional: a routine has nobody to answer, and a question left waiting would hold it for good.
@@ -1757,6 +2012,7 @@ export class CodexServerSession implements ProviderSession {
       const inGit = write.some((x) => gitInside(this.o.cwd, x));
       const why = [{ kind: "outside" as const, text: "it asks for more access than its sandbox gives" }, ...(inGit ? [{ kind: "changes" as const, text: "it writes into git's own folder, whose hooks and settings run code" }] : [])];
       const a = await sink.approve({ key: p.itemId ? String(p.itemId) : undefined, tool: "permissions", title: "Grant Codex more access", description: (p.reason as string | undefined) ?? undefined, risk: wide ? "high" : "medium", fields, why }, signal);
+      this.insteadOf(a, sink);
       return a.allow ? { permissions: p.permissions ?? {}, scope: "turn" } : { permissions: {}, scope: "turn" };
     }
     if (method === "mcpServer/elicitation/request") {
@@ -1767,6 +2023,7 @@ export class CodexServerSession implements ProviderSession {
       if (meta.codex_approval_kind !== "mcp_tool_call") return { action: "decline", content: null, _meta: null };
       const fields = (meta.tool_params_display ?? []).slice(0, 4).map((x) => ({ label: x.display_name || x.name, value: short(typeof x.value === "string" ? x.value : JSON.stringify(x.value), 200) }));
       const a = await sink.approve({ tool: String(p.serverName), title: String(p.message ?? "Use a tool"), risk: "medium", fields, rule: `${p.serverName}` }, signal);
+      this.insteadOf(a, sink);
       return { action: a.allow ? "accept" : "decline", content: a.allow ? {} : null, _meta: null };
     }
     throw new Unknown(`Liner Code doesn't answer ${method} yet.`);

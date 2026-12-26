@@ -71,6 +71,7 @@ export function accountProvider(base: Provider, a: ToolAccount): Provider {
     // Read in the account's own home: a second Hermes has a config of its own.
     toolWait: base.toolWait && ((env) => base.toolWait!(envOf(env))),
     warms: base.warms && ((env) => base.warms!(envOf(env))),
+    signInMoved: base.signInMoved && ((env) => base.signInMoved!(envOf(env))),
     open: (o) => base.open({ ...o, env: envOf(o.env) }),
   };
 }

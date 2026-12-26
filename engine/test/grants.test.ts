@@ -427,6 +427,10 @@ test("runtime: a rule is offered for one command and its harmless tails, granted
     assert.equal(typeof answered.answeredAt, "number");
     assert.deepEqual(answered.granted, { kind: "rule", label: "npm test" });
     assert.equal(asks(store.timeline("t"))[1].granted, undefined, "a no takes nothing");
+    // A name it doesn't have is said out loud: the window sent another language's word for it once, and the grant went on in silence.
+    assert.throws(() => runtime.forget("t", "rule", "uji npm"), /“uji npm” isn't among what this session no longer asks about/);
+    assert.throws(() => runtime.forget("t", "skill", "npm test"), /isn't among/);
+    assert.equal(runtime.grantsOf("t").grants.length, 1);
     // Forgotten, it asks again.
     runtime.forget("t", "rule", "npm test");
     assert.deepEqual(runtime.grantsOf("t").grants, []);
@@ -437,9 +441,10 @@ test("runtime: a rule is offered for one command and its harmless tails, granted
 
 test("runtime: a granted rule never covers what Auto's list bans past it: `git grep` granted, `git grep --open=…` still asks (real OpenCode ran it)", async () => {
   const ran: Record<string, boolean> = {};
-  const granted = ["git grep -n foo", "touch a.txt", "npm test"];
+  // `-f` isn't on the list of flags that only read, so it asks: a plain `git grep -n foo` goes by itself.
+  const granted = ["git grep -f words.txt", "touch a.txt", "npm test"];
   const hazards = ["git grep --open='touch MARK' proj", "git grep -O foo", "touch .git/hooks/pre-commit", "touch x/HEAD", "cd ~ && touch .zshrc", "npm test --script-shell=./x"];
-  const safe = ["git grep -n bar", "git grep -e TODO -- src", "touch b.txt", "npm test -- -g foo"];
+  const safe = ["git grep -f others.txt", "git grep -n bar", "git grep -e TODO -- src", "touch b.txt", "npm test -- -g foo"];
   const { store, runtime, restore } = session("ask", asking([...granted, ...hazards, ...safe], ran));
   try {
     const cards = await turn(store, runtime, (_card, c) => (granted.includes(c) ? { allow: true, grant: "rule" } : { allow: false }));

@@ -41,6 +41,12 @@ export function turnShape(items: Item[], before?: Item[]): Item[] {
   return same ? before! : out;
 }
 
+/**
+  The session's newest turn (`turns`, its count), for the turn whose items these are and nothing for any other. The count goes up with
+  every message sent, so a turn told it whichever it is would be drawn again each time, all of a long session at once.
+*/
+export const latestIn = (items: readonly Item[], turns: number | undefined): number | undefined => (turns !== undefined && items.some((x) => x.turn === turns) ? turns : undefined);
+
 /** A streaming item's words as the timeline has them now (`list`), since the turn's shape may keep an older object of it. */
 export function liveText(list: readonly Item[] | undefined, it: Words): string {
   if (!list) return it.text;

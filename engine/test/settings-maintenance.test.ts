@@ -1,16 +1,16 @@
-// Settings › Maintenance and Settings › Projects (ui/src/app/settings/upkeep.ts): how the clean-up rules turn on and
+// Settings › Maintenance and Settings › Projects and git (ui/src/app/settings/upkeep.ts): how the clean-up rules turn on and
 // off, what the page says about the last run, the tools and the Mac's load, how the project list is ordered and found,
 // and that a project's own clean-up choice is kept by project.update.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CleanupReport, Project, ToolUpdate } from "../../contracts/src/index.ts";
 import { createApi } from "../src/api.ts";
 import { Runtime } from "../src/runtime.ts";
 import { Store } from "../src/store.ts";
-import { bytesOf, cleanStatus, DAY_RULES, findProjects, flipRule, freedLine, lastRunWords, loadWords, looksForTools, newestFirst, PROJECTS_SHOWN, projectCleanNote, projectFacts, RULE_NOTES, RULE_WORDS, RULES, ruleOn, rulesOn, stepDays, toolsModeFor, toolsRow } from "../../ui/src/app/settings/upkeep.ts";
+import { bytesOf, cleanStatus, DAY_RULES, dayChoices, FIRST_RULES, findProjects, flipRule, freedLine, lastRunWords, loadWords, MORE_RULES, newestFirst, PROJECTS_SHOWN, projectCleanNote, projectFacts, RULE_WORDS, RULES, ruleOn, rulesOn, runningWords, setDays, toolsRow } from "../../ui/src/app/settings/upkeep.ts";
 
 test("Every rule is off until it is turned on, and a day rule turned on starts at its default", () => {
   assert.equal(rulesOn(undefined), 0);
@@ -25,9 +25,8 @@ test("Every rule is off until it is turned on, and a day rule turned on starts a
 });
 
 test("The pictures rule says what it deletes, the pictures sent in sessions, and that older messages then show them gone", () => {
-  assert.equal(RULE_WORDS.picturesDays, "Pictures sent in sessions after");
-  assert.equal(RULE_NOTES.picturesDays, "Older messages show that the picture is gone.");
-  assert.doesNotMatch(Object.values(RULE_WORDS).join(" "), /Browser pictures/, "a rule still names a Browser pictures store that doesn't exist");
+  assert.deepEqual(RULE_WORDS.picturesDays, { title: "Delete sent pictures", note: "Older messages show that one is gone." });
+  assert.doesNotMatch(Object.values(RULE_WORDS).map((w) => `${w.title} ${w.note}`).join(" "), /Browser pictures/, "a rule still names a Browser pictures store that doesn't exist");
 });
 
 test("A day rule turned off is null, which the engine reads as off, and the other rules are left as they were", () => {
@@ -38,12 +37,13 @@ test("A day rule turned off is null, which the engine reads as off, and the othe
   assert.equal(rulesOn({ merged: true, deleted: false, idleDays: 3, logsDays: null }), 2);
 });
 
-test("A day count steps between a day and a year, and a rule that is off stays off", () => {
-  assert.deepEqual(stepDays({ idleDays: 14 }, "idleDays", 1), { idleDays: 15 });
-  assert.deepEqual(stepDays({ idleDays: 1 }, "idleDays", -1), { idleDays: 1 });
-  assert.deepEqual(stepDays({ idleDays: 365 }, "idleDays", 1), { idleDays: 365 });
-  assert.deepEqual(stepDays({ idleDays: null }, "idleDays", 1), { idleDays: null });
-  assert.deepEqual(stepDays(undefined, "logsDays", 1), {});
+test("A rule that counts days offers a few to pick from, keeps one set to another number in the list with them, and Never turns it off", () => {
+  assert.deepEqual(dayChoices(null), [1, 3, 7, 14, 30, 90]);
+  assert.deepEqual(dayChoices(21), [1, 3, 7, 14, 21, 30, 90], "a number of your own is still there to see");
+  assert.deepEqual(dayChoices(14), [1, 3, 7, 14, 30, 90]);
+  assert.deepEqual(setDays({ idleDays: 21, merged: true }, "idleDays", 7), { idleDays: 7, merged: true });
+  assert.equal(ruleOn(setDays({ idleDays: 21 }, "idleDays", null), "idleDays"), false);
+  assert.deepEqual([...FIRST_RULES, ...MORE_RULES].sort(), [...RULES].sort(), "a rule is on neither page");
 });
 
 test("Clean up's status says Off with no rule on, and how many are on otherwise", () => {
@@ -71,12 +71,12 @@ test("Clean up isn't Off, and Clean up now works, while only a project's own rul
 test("The last run is said with what it freed, nothing before the first run, and each thing it looked at with its outcome", () => {
   const report: CleanupReport = { at: 1, trigger: "hourly", bytes: 1.4e9, items: [{ kind: "worktree", name: "liner/fix", why: "Merged in #16", bytes: 812e6, outcome: "removed" }, { kind: "worktree", name: "liner/labels", why: "Kept: uncommitted changes", bytes: 0, outcome: "kept" }, { kind: "logs", name: "engine logs", why: "Couldn't delete", bytes: 0, outcome: "failed" }] };
   assert.equal(lastRunWords(null, () => "now"), "");
-  assert.equal(lastRunWords(report, () => "2 hours ago"), "Last run 2 hours ago · 1.4 GB freed");
-  assert.equal(lastRunWords({ ...report, bytes: 0 }, () => "just now"), "Last run just now · nothing to free");
+  assert.equal(lastRunWords(report, () => "2 hours ago"), "1.4 GB freed, 2 hours ago.");
+  assert.equal(lastRunWords({ ...report, bytes: 0 }, () => "just now"), "Nothing to free, just now.");
   assert.deepEqual(report.items.map(freedLine), [
     { tone: "ok", name: "liner/fix", why: "Merged in #16", size: "812 MB" },
-    { tone: "off", name: "liner/labels", why: "Kept: uncommitted changes", size: "—" },
-    { tone: "bad", name: "engine logs", why: "Couldn't delete", size: "—" },
+    { tone: "off", name: "liner/labels", why: "Kept: uncommitted changes", size: "Kept" },
+    { tone: "bad", name: "engine logs", why: "Couldn't delete", size: "Failed" },
   ]);
   assert.equal(bytesOf(96e3), "96 KB");
 });
@@ -94,13 +94,19 @@ test("The tools' row says how many updates are ready and names them, or that the
   assert.equal(toolsRow([t("codex", "Codex", "updating", "0.98", "0.99")]).title, "Updating Codex");
 });
 
-test("Look for new versions is the tools' update setting: on is anything but off, and turning it back on asks to be told", () => {
-  assert.equal(looksForTools(undefined), true, "the default (notify) looks");
-  assert.equal(looksForTools("auto"), true);
-  assert.equal(looksForTools("off"), false);
-  assert.equal(toolsModeFor(false, "auto"), "off");
-  assert.equal(toolsModeFor(true, "off"), "notify");
-  assert.equal(toolsModeFor(true, "auto"), "auto", "a switch already on keeps Automatically");
+test("Liner Code's updates and the agent tools' have one control each, in Maintenance, with three choices", () => {
+  const ui = (f: string) => readFileSync(new URL(`../../ui/src/app/settings/${f}`, import.meta.url), "utf8");
+  const page = ui("AppUpdates.tsx");
+  assert.match(page, /title="Agent tools" [^\n]*keys="updateTools" read=\{\(s\) => updateModes\(s\)\.tools\} options=\{modesOf\("tools"\)\}/);
+  assert.match(page, /title="Liner Code" [^\n]*keys="updateApp" read=\{\(s\) => updateModes\(s\)\.app\} options=\{modesOf\("app"\)\}/);
+  for (const v of ["auto", "notify", "off"]) assert.match(page, new RegExp(`\\{ value: "${v}" as const, label: `));
+  assert.equal([page, ui("Maintenance.tsx"), ui("About.tsx")].join("\n").match(/"updateTools"/g)?.length, 1, "a second control over the same setting is back");
+});
+
+test("What's running says whose processes they are and the memory they hold together", () => {
+  const nameOf = (t: string) => ({ claude: "Claude Code", engine: "Liner engine" })[t] ?? t;
+  assert.equal(runningWords([{ tool: "claude", memBytes: 300e6 }, { tool: "engine", memBytes: 99e6 }, { tool: "claude", memBytes: 100e6 }], nameOf), "Claude Code and Liner engine, 499 MB.");
+  assert.equal(runningWords([], nameOf), "Nothing Liner started is running.");
 });
 
 test("The Mac's load is said only when something is short, naming what", () => {
@@ -128,17 +134,17 @@ test("A project search finds by name or folder, and no search finds them all", (
 });
 
 test("A project's row says its branch and sessions, Not Git for a plain folder, and Folder not found when its folder is gone", () => {
-  assert.equal(projectFacts({ git: true, branch: "main" }, 24), "main · 24 sessions");
-  assert.equal(projectFacts({ git: false }, 1), "Not Git · 1 session");
-  assert.equal(projectFacts({ git: true }, 0), "Git · no sessions");
-  assert.equal(projectFacts({ git: true, branch: "main", missing: true }, 3), "Folder not found");
+  assert.equal(projectFacts({ git: true, branch: "main" }, 24), "main, 24 sessions.");
+  assert.equal(projectFacts({ git: false }, 1), "Not Git, 1 session.");
+  assert.equal(projectFacts({ git: true }, 0), "Git, no sessions.");
+  assert.equal(projectFacts({ git: true, branch: "main", missing: true }, 3), "Folder not found.");
 });
 
 test("A project's clean-up line says what it follows: the rules everywhere in words, never, or its own", () => {
-  assert.equal(projectCleanNote(undefined, { merged: true, idleDays: 14 }), "Follows Maintenance: merged or not used for 14 days.");
-  assert.equal(projectCleanNote("inherit", {}), "Follows Maintenance, where every worktree rule is off.");
-  assert.equal(projectCleanNote("never", { merged: true }), "Its worktrees stay until you delete them.");
-  assert.equal(projectCleanNote("own", { merged: true }), "Rules for this project alone, below.");
+  assert.equal(projectCleanNote(undefined, { merged: true, idleDays: 14 }), "Maintenance’s rules: merged or not used for 14 days.");
+  assert.equal(projectCleanNote("inherit", {}), "Maintenance’s rules, all off now.");
+  assert.equal(projectCleanNote("never", { merged: true }), "They stay until you delete them.");
+  assert.equal(projectCleanNote("own", { merged: true }), "For this project alone.");
 });
 
 test("project.update keeps a project's clean-up choice and its own rules, and As everywhere clears the choice", async () => {

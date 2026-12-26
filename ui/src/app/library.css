@@ -1,0 +1,527 @@
+/*
+  The Library page (LibraryPage.tsx) over the shelf's parts (shelf.css): what each kind of thing looks like on its plate, in
+  a row's thumb and opened, and the opened thing's header, stage and box. The app's tokens only; a thing's own paper is white
+  in either look, as a page or a sheet of paper is.
+*/
+/* From one of the Library's pages to another (shelf.tsx ShelfPage). */
+.lc-apppage[data-still] {
+  animation: none;
+}
+.lc-lib-list {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.lc-lib-list > .lc-shelf {
+  flex: 1;
+}
+.lc-lib-lead {
+  margin-top: 10px;
+}
+
+/* What stands on a plate: a box over the whole stage, so a float sits in its middle and a rise on its bottom edge. */
+.lc-lib-in {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.lc-shelf-thumb > .lc-lib-in {
+  position: absolute;
+}
+.lc-shelf-float > img,
+.lc-lib-big > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: left top;
+}
+:is(.lc-shelf-float, .lc-lib-big)[data-off] > img {
+  opacity: 0.45;
+}
+
+/* A page in its sealed frame, laid out 1280 wide and made smaller by zoom (never a transform). */
+.lc-lib-sealed {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+}
+.lc-lib-frame {
+  display: block;
+  border: 0;
+  background: #fff;
+}
+/* A page drawn still: a heading and two lines, never a frame. */
+.lc-lib-still {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9%;
+  padding: 12% 12%;
+}
+.lc-lib-still > i {
+  display: block;
+  height: 7%;
+  min-height: 2px;
+  border-radius: 2px;
+  background: oklch(0.9 0.005 250);
+}
+.lc-lib-still > i:first-child {
+  width: 56%;
+  height: 11%;
+  background: oklch(0.82 0.01 250);
+}
+.lc-lib-still > i:last-child {
+  width: 74%;
+}
+
+/* A document on paper: its words laid out 640 wide, made smaller on a plate, as they are when opened. */
+.lc-lib-paper {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+}
+.lc-lib-sheet {
+  display: block;
+  width: 640px;
+  box-sizing: border-box;
+  padding: 56px 64px;
+  font-size: 15px; /* off the type scale: the paper is a drawn page, made smaller to fit */
+  line-height: 25px;
+  /* The paper is white in either look, so its words keep the light look's inks. */
+  --l-ink: #1f2327;
+  --l-ink-2: #3f464c;
+  --l-ink-3: #6a7278;
+  --l-ink-4: #8b939a;
+  color: var(--l-ink);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.lc-lib-sheet .lc-md {
+  font-size: 15px; /* off the type scale: the paper is a drawn page, made smaller to fit */
+  line-height: 25px;
+}
+.lc-lib-sheet .lc-md :is(h1, h2) {
+  margin: 0 0 6px;
+  font-size: 27px; /* off the type scale: the paper is a drawn page, made smaller to fit */
+  line-height: 34px;
+  font-weight: 600;
+}
+.lc-lib-sheet .lc-md h3 {
+  margin: 22px 0 0;
+  font-size: 15px; /* off the type scale: the paper is a drawn page, made smaller to fit */
+  font-weight: 600;
+}
+.lc-lib-txt {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.lc-lib-file {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lc-lib-file > b {
+  font-size: 27px; /* off the type scale: the paper is a drawn page, made smaller to fit */
+  line-height: 34px;
+  font-weight: 600;
+}
+.lc-lib-file > em {
+  font-style: normal;
+  color: var(--l-ink-3);
+}
+.lc-lib-csv {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.lc-lib-csv :is(th, td) {
+  padding: 6px 8px;
+  border-bottom: 1px solid #e2e5e7;
+  text-align: left;
+}
+.lc-lib-csv th {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--l-ink-3);
+}
+.lc-lib-cut {
+  display: block;
+  margin-top: 22px;
+  color: var(--l-ink-3);
+}
+
+/* An app with no picture yet: a quiet window with its name. */
+.lc-lib-quiet {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  background: var(--l-surface);
+}
+.lc-lib-bar {
+  height: 14%;
+  max-height: 28px;
+  min-height: 6px;
+  border-bottom: 1px solid var(--lc-hair);
+}
+.lc-lib-quiet > b {
+  align-self: center;
+  justify-self: center;
+  padding: 0 8%;
+  overflow: hidden;
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  color: var(--l-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A row's small picture. */
+.lc-lib-th {
+  position: relative;
+  display: block;
+  width: 56px;
+  height: 38px;
+  overflow: hidden;
+  /* A page drawn small: its corner at its own size. */
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 0 0 0.5px oklch(0 0 0 / 0.14);
+  object-fit: cover;
+  object-position: left top;
+}
+.lc-lib-th[data-kind="document"] {
+  width: 30px;
+  height: 40px;
+  border-radius: 4px;
+}
+.lc-lib-th[data-kind="design"] {
+  background: var(--lc-plate);
+  box-shadow: none;
+}
+.lc-lib-thpaper {
+  position: absolute;
+  inset: 7px 5px auto;
+  height: 14px;
+  background: repeating-linear-gradient(to bottom, oklch(0.88 0.005 250) 0 2px, transparent 2px 5px);
+}
+.lc-lib-thgrid {
+  position: absolute;
+  inset: 8px 12px;
+  display: block;
+  border-radius: 3px;
+  background:
+    linear-gradient(90deg, transparent 47%, var(--lc-paper) 47% 53%, transparent 53%),
+    linear-gradient(transparent 45%, var(--lc-paper) 45% 55%, transparent 55%),
+    color-mix(in oklab, var(--l-ink) 14%, var(--lc-plate));
+}
+
+/* A design: Liner Design's frames, phones side by side rising from the plate's edge, anything wide in a window in the middle. */
+.lc-lib-dz {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--l-ink-3);
+}
+.lc-lib-phones {
+  display: flex;
+  align-self: start;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.lc-lib-phones[data-big] {
+  align-self: center;
+  align-items: center;
+}
+.lc-lib-phone {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  /* A phone's corner, drawn at the phone's size. */
+  border-radius: 10px;
+  background: #fff;
+  box-shadow:
+    0 0 0 0.5px oklch(0 0 0 / 0.2),
+    0 8px 20px -10px oklch(0 0 0 / 0.3);
+}
+.lc-lib-phones[data-big] .lc-lib-phone {
+  border-radius: 22px;
+}
+.lc-lib-dzf {
+  height: auto;
+}
+.lc-lib-dzf[data-big] {
+  border-radius: 12px;
+}
+.lc-lib-dzframe {
+  position: absolute;
+  overflow: hidden;
+  border-radius: 4px;
+  box-shadow: 0 0 0 0.5px oklch(0 0 0 / 0.12);
+}
+.lc-lib-dz iframe {
+  display: block;
+  border: 0;
+  background: #fff;
+}
+
+/* An idea's outline: quiet shapes of what could stand there. */
+.lc-lib-gh {
+  --g: color-mix(in oklab, var(--l-ink) 13%, var(--lc-plate));
+  background: var(--l-surface);
+  box-shadow: 0 0 0 0.5px var(--l-line-2);
+}
+:root[data-theme="dark"] .lc-lib-gh {
+  --g: color-mix(in oklab, var(--l-ink) 20%, var(--lc-plate));
+}
+.lc-lib-gh > i {
+  display: block;
+  border-radius: 3px;
+  background: var(--g);
+}
+.lc-lib-gh[data-art="site"] {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 8px 8px 1fr;
+  gap: 8px;
+  width: 74%;
+  box-sizing: border-box;
+  padding: 16px;
+}
+.lc-lib-gh[data-art="site"] > i:nth-child(1) {
+  grid-column: 1;
+  height: 9px;
+}
+.lc-lib-gh[data-art="site"] > i:nth-child(2) {
+  grid-column: 1;
+  width: 64%;
+}
+.lc-lib-gh[data-art="site"] > i:nth-child(3) {
+  grid-row: 1 / 4;
+  grid-column: 2;
+  /* The outline of a site's picture, drawn small. */
+  border-radius: 6px;
+}
+.lc-lib-gh[data-art="site"] > i:nth-child(4) {
+  align-self: end;
+  width: 44px;
+  height: 15px;
+  border-radius: var(--lc-r-pill);
+}
+.lc-lib-gh[data-art="report"] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 54%;
+  height: 80%;
+  box-sizing: border-box;
+  padding: 20px 18px;
+}
+.lc-lib-gh[data-art="report"] > i {
+  height: 5px;
+}
+.lc-lib-gh[data-art="report"] > i:nth-child(1) {
+  width: 62%;
+  height: 10px;
+  margin-bottom: 5px;
+}
+.lc-lib-gh[data-art="report"] > i:nth-child(4) {
+  width: 70%;
+  margin-bottom: 6px;
+}
+.lc-lib-gh[data-art="chart"] {
+  display: flex;
+  align-items: flex-end;
+  gap: 7px;
+  width: 74%;
+  box-sizing: border-box;
+  padding: 20px 20px 16px;
+}
+.lc-lib-gh[data-art="chart"] > i {
+  flex: 1;
+}
+
+/* One thing, opened: the header on the top row, the plate grown to fill the page, the box under it. */
+.lc-lib-page.lc-apppage {
+  height: 100%;
+}
+.lc-lib-head {
+  gap: 8px;
+  padding-left: 12px;
+}
+.lc-lib-name {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  font-size: var(--lc-t-read);
+  font-weight: 500;
+  color: var(--l-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-lib-state {
+  min-width: 0;
+  margin-left: 4px;
+  overflow: hidden;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-lib-act {
+  flex: none;
+  gap: 5px;
+  border-radius: var(--lc-r-pill);
+}
+.lc-lib-stage {
+  position: relative;
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 0;
+  margin: 0 16px;
+  overflow: hidden;
+  border-radius: var(--lc-r-box);
+  background: var(--lc-plate);
+}
+.lc-lib-stage[data-kind="document"] {
+  display: block;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.lc-lib-stage[data-kind="document"]::-webkit-scrollbar {
+  display: none;
+}
+.lc-lib-paper[data-big] {
+  position: relative;
+  width: min(calc(100% - 64px), 660px);
+  min-height: calc(100% - 28px);
+  margin: 28px auto 0;
+  overflow: visible;
+  border-radius: 12px 12px 0 0;
+  background: #fff;
+  box-shadow:
+    0 0 0 0.5px oklch(0 0 0 / 0.12),
+    0 18px 44px -20px oklch(0 0 0 / 0.35);
+}
+.lc-lib-paper[data-big] > .lc-lib-sheet {
+  width: auto;
+  padding: 56px 80px;
+}
+.lc-lib-big {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow:
+    0 0 0 0.5px oklch(0 0 0 / 0.12),
+    0 18px 44px -20px oklch(0 0 0 / 0.35);
+}
+.lc-lib-big[data-kind="picture"] {
+  background: none;
+  box-shadow: none;
+}
+.lc-lib-big[data-kind="picture"] > img {
+  object-fit: contain;
+  object-position: center;
+}
+/* Nothing of it to show: why, and the way to see it in another app. */
+.lc-lib-why {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  min-height: 100%;
+  box-sizing: border-box;
+  padding: 24px;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-2);
+  text-align: center;
+}
+.lc-lib-why > p {
+  margin: 0;
+}
+/* Before an app's entry runs for the first time: the Browser's own card, over the stage. */
+.lc-lib-ask {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  overflow: auto;
+  background: color-mix(in oklab, var(--lc-paper) 86%, transparent);
+}
+.lc-lib-say {
+  flex: none;
+  width: calc(100% - 64px);
+  max-width: 660px;
+  margin: 0 auto;
+  padding: 14px 0;
+}
+.lc-lib-box.lc-sbox {
+  align-items: center;
+  min-height: 48px;
+  padding: 6px 8px 6px 20px;
+  border-radius: 24px;
+}
+.lc-lib-box > textarea {
+  field-sizing: content;
+  min-height: 22px;
+  max-height: 132px;
+  align-self: center;
+  font-size: var(--lc-t-read);
+}
+.lc-lib-now {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  margin: -4px 0 6px;
+  padding: 0 12px;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-2);
+}
+.lc-lib-err {
+  margin: -2px 0 8px;
+  padding: 0 12px;
+  font-size: var(--lc-t-ui);
+  line-height: var(--lc-lh-ui);
+  color: var(--l-danger);
+}
+.lc-lib-from {
+  margin: 8px 0 0;
+  overflow: hidden;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-lib-link {
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  color: var(--l-ink-3);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .lc-lib-link:hover {
+    color: var(--l-ink);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}

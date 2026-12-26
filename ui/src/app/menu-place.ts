@@ -9,6 +9,18 @@ export const EDGE = 10;
 /** The room between a button and the menu it hangs. */
 export const GAP = 4;
 
+/**
+  How wide every pop-up in the app is: menus, pickers, lists, small cards, all of them. Nothing gets a width of its own (the
+  owner, 2026-12-25: no pop-up unlike the others), so a pop-up that doesn't fit wants shorter words or another layout, not
+  more room. Only dialogs and the small labels that name a button are not pop-ups. app.css says the same number as --lc-pop-w.
+*/
+export const POP_W = 236;
+/**
+  The model picker alone is wider (the owner, 2026-12-25: too tight at the others' width): its rail of tools takes a sixth of a
+  menu's width from the names. The same wherever a model is picked, in a pop-up or a side menu. app.css says it as --lc-pick-w.
+*/
+export const PICK_W = 320;
+
 export type Box = { left: number; top: number; right: number; bottom: number };
 export type MenuPlace = { top: number; left: number; side: "top" | "bottom"; max?: number };
 
@@ -44,23 +56,26 @@ export function placeMenu(o: { at: { x: number; y: number }; under?: Box; row?: 
   fits there, else the side with more room, never taller than that room. One that `keep`s its side stays on `prefer` while
   that has fair room (`keepMin`), fitting itself to it. A `whole` panel (the model picker, whose cards have a height of
   their own) opens on `prefer` when it all fits there, else on the other side when it all fits there; and whatever `prefer` says it
-  goes under its trigger first: whole when it fits, fitted to the room while that is at least WHOLE_MIN, and only then above
-  (the owner's choice, after another app's picker). Either way it gets exactly the room there, so its cards can be drawn no
-  taller (Pop sets that room as --lc-pop-room) and nothing lies outside the window.
+  goes under its trigger first: whole when it fits, fitted to the room while that is at least what it needs (`least`), and only
+  then above, by the same two steps (the owner's choice, after another app's picker). With too little on both sides it slides
+  over its trigger instead (`slide`), as tall as it needs, so it is never squeezed until its parts scroll one by one (the
+  owner's note, 2026-12-23). It gets exactly that room, so its cards can be drawn no taller (Pop sets it as --lc-pop-room).
 */
-/** The least room under its chip the model picker still opens into: its pinned rows and three or so models. */
-export const WHOLE_MIN = 220;
-export function panelSide(o: { h: number; below: number; above: number; prefer: "top" | "bottom"; keep?: boolean; keepMin?: number; whole?: boolean }): { side: "top" | "bottom"; max?: number } {
+/** The least height the model picker is useful at: Find, three models, the picked one with its effort, and the foot row. */
+export const WHOLE_MIN = 340;
+export function panelSide(o: { h: number; below: number; above: number; prefer: "top" | "bottom"; keep?: boolean; keepMin?: number; whole?: boolean; least?: number }): { side: "top" | "bottom"; max?: number; slide?: true } {
   const { h, below, above, prefer } = o;
   const room = (s: "top" | "bottom") => (s === "bottom" ? below : above);
   const flip = prefer === "bottom" ? "top" : "bottom";
   // The model picker goes under its chip whenever there is fair room there, fitted to it, as the owner asked: only with
   // less than that does it go above, or to whichever side has more when neither has much.
   if (o.whole) {
+    const least = Math.min(h, o.least ?? WHOLE_MIN);
     if (h <= below) return { side: "bottom" };
-    if (below >= WHOLE_MIN) return { side: "bottom", max: Math.floor(below) };
+    if (below >= least) return { side: "bottom", max: Math.floor(below) };
     if (h <= above) return { side: "top" };
-    return below >= above ? { side: "bottom", max: Math.max(0, Math.floor(below)) } : { side: "top", max: Math.max(0, Math.floor(above)) };
+    if (above >= least) return { side: "top", max: Math.floor(above) };
+    return { side: "bottom", max: Math.ceil(least), slide: true };
   }
   const fair = Boolean(o.keep) && room(prefer) >= Math.min(h, o.keepMin ?? 260);
   const side = h <= room(prefer) || (!o.whole && fair) ? prefer : h <= room(flip) ? flip : fair && !o.whole ? prefer : below >= above ? "bottom" : "top";
@@ -91,4 +106,13 @@ export function sideMenuLeft(m: { left: number; right: number }, w: number, vw: 
   if (m.right + GAP + w <= vw - EDGE) return m.right + GAP;
   if (m.left - GAP - w >= EDGE) return m.left - GAP - w;
   return Math.max(EDGE, vw - EDGE - w);
+}
+
+/**
+  How high a side menu stands: its first row level with the row it opened from, so the menus' own 5 px over it. A menu that opened upwards (`up`: the
+  message box's) has the box right under it, so what opens beside it ends no lower than it does, and never lies over what you write.
+*/
+export function sideMenuTop(o: { row: { top: number }; menu: { bottom: number }; h: number; vh: number; up: boolean }): number {
+  const foot = o.up ? Math.max(o.menu.bottom, TOP_ROW + o.h) : o.vh - EDGE;
+  return Math.max(TOP_ROW, Math.min(o.row.top - 5, foot - o.h, o.vh - EDGE - o.h));
 }

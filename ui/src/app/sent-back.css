@@ -1,0 +1,114 @@
+/* What agents sent back to their lead, in the chat (SentBack.tsx, board Reports, A): a quiet line on the left as the turn's other lines
+   are, its words on the column's edge and its wash 8 past them on both sides. What happened is a step darker than whose jobs those were. */
+.lc-back {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.lc-back > div {
+  min-width: 0;
+}
+.lc-back-h {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  box-sizing: border-box;
+  max-width: calc(100% + 16px);
+  min-width: 0;
+  height: 28px;
+  margin: 0 -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  line-height: 20px;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--l-ink-3);
+  cursor: pointer;
+}
+.lc-back-by {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+}
+/* A maker's logo in its own colour: who it was. The sign of something wrong stays the line's grey, since amber is for what asks you. */
+.lc-back-by > .lc-mark[data-brand] {
+  fill: var(--lc-tint, currentColor);
+}
+/* The jobs give way first, then what happened, so the line stays one line at any width. */
+.lc-back-h > b,
+.lc-back-of {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lc-back-h > b {
+  flex: 0 1 auto;
+  font-weight: 500;
+  color: var(--l-ink-2);
+}
+.lc-back-of {
+  flex: 0 1000 auto;
+}
+.lc-back-h > .lc-sum-chev {
+  flex: none;
+}
+.lc-back-h[aria-expanded="true"] > .lc-sum-chev {
+  rotate: 90deg;
+}
+/* The fold cuts at its edges, so it reaches as far as the rows' wash does. */
+.lc-back .lc-unfold {
+  margin: 0 -8px;
+}
+.lc-back-rows {
+  display: grid;
+  gap: 2px;
+  padding: 2px 0 6px;
+}
+.lc-back-r {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  column-gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  line-height: 18px;
+  text-align: left;
+  color: var(--l-ink-2);
+}
+.lc-back-r > .lc-back-by {
+  height: 18px;
+}
+.lc-back-r > :not(.lc-back-by) {
+  grid-column: 2;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lc-back-r > .lc-back-j {
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-back-w {
+  font-size: var(--lc-t-meta);
+  font-variant-numeric: tabular-nums;
+  color: var(--l-ink-3);
+}
+button.lc-back-r {
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  .lc-back-h:hover,
+  button.lc-back-r:hover {
+    background: var(--l-wash);
+  }
+}

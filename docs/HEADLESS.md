@@ -29,8 +29,8 @@ paused doesn't count as silence: a bot's computer is paused whole while its bot 
 ## Install
 
 Anyone's own Liner Code (Mac or Windows) hands out the headless package it carries, the very version it runs, from its own
-door: nobody needs a file from anyone, and nothing is published. The pairing message from Settings › Environments › Add an
-environment › With a code is one line for the bot:
+door: nobody needs a file from anyone, and nothing is published. The pairing message from Settings › Computers and devices ›
+Add a computer › With a code is one line for the bot:
 
     npm install -g --omit=optional "<address>/computers/v1/package/<CODE>/liner-code-headless.tgz" && liner start --pair <CODE> --to <address>/computers/v1
 
@@ -41,12 +41,12 @@ has none to hand out: its pairing message then asks you to send the file yoursel
 
 ## For the person
 
-1. In Liner Code on your Mac, turn on Settings › Let other apps in, with a public address (Tailscale Funnel, Cloudflare or
+1. In Liner Code on your Mac, turn on Settings › MCP and add-ons › Let other apps in, with a public address (Tailscale Funnel, Cloudflare or
    your own). The other computer reaches your Mac through it. Pair with an address that stays the same: Tailscale Funnel or
    your own. A Cloudflare quick tunnel's address is new each time Liner Code starts it, and the Mac's local address
    (`http://127.0.0.1:<port>`) only works for a computer on the Mac itself; if port 7318 is taken, Liner Code keeps to the
    port it fell back to last time, but pair again after the address changes.
-2. Settings › Environments › Add an environment › With a code. Send the message it shows to the bot. It installs the package your Liner Code
+2. Settings › Computers and devices › Add a computer › With a code. Send the message it shows to the bot. It installs the package your Liner Code
    carries, straight from your Mac's address with the pairing code (nothing is published anywhere), then pairs.
 3. Once it pairs, pick which of your endpoints it may use, the access its sessions start at, whether the bot may answer its
    agents' asks, and whether it keeps the keys on its disk (on by default, so it works while your Mac is off).
@@ -115,7 +115,7 @@ what `liner service install` wrote.
 
 ## For the bot
 
-Run the one line the person's Settings › Environments gave: it fetches the package from their Mac with the pairing code,
+Run the one line the person's Settings › Computers and devices gave: it fetches the package from their Mac with the pairing code,
 installs it with `npm install -g --omit=optional`, and pairs. By hand, with the package in a file, that is:
 
 ```sh

@@ -10,7 +10,7 @@
 
   The timeline's card for each version (DesignCard) draws a small picture of it and opens it here.
 */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type TransitionEvent } from "react";
 import { createPortal } from "react-dom";
 import type { DesignInfo, DesignSize, Item, Thread } from "@contracts";
 import { DESIGN_FRAME_STYLE, DESIGNS_FOLDER } from "@contracts";
@@ -19,15 +19,18 @@ import { bridge } from "./bridge";
 import { langOf, linesOf, tokensOf, Toks } from "./code";
 import { DesignMini, useSessionDesign } from "./DesignMini";
 import { getState, onStream, rpc, useEngine } from "./engine";
+import { PLACE } from "./place";
 import { I } from "./icons";
 import { setFace } from "./face";
 import { agentOf } from "./model";
 import { updateLook, useLook } from "./look";
 import { SurfaceNote, useCwd, useKeptDock } from "./Surfaces";
-import { MenuFoot, PanelHead, Pop, Row, Sep, SubMenu } from "./ui";
-import { PANE_PICK, PANE_TOOL, PaneButton, PaneFoot, PaneHead, PaneTool } from "./Pane";
+import { copyText, PanelHead, Pop, Row, saidCopied, Sep, SubMenu, usePresence } from "./ui";
+import { MOTION } from "./motion.ts";
+import { Over, PANE_PICK, PANE_TOOL, PaneButton, PaneFoot, PaneHead, PaneTool } from "./Pane";
 import * as os from "./os";
 import { SendBox } from "./Composer";
+import { LOCALE } from "./lang.ts";
 import "./design.css";
 
 type DesignItem = Extract<Item, { kind: "design" }>;
@@ -104,6 +107,7 @@ const SIZES: { id: DesignSize; label: string }[] = [
   { id: "tablet", label: "Tablet" },
   { id: "phone", label: "Phone" },
 ];
+const sizeWord = (id: DesignSize) => SIZES.find((x) => x.id === id)!.label.toLowerCase();
 /** Zoom steps on the canvas; Fit leaves them for the panel's width. */
 const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2];
 
@@ -154,7 +158,7 @@ export function openInLinerDesign(thread: Thread, d: { design: string; title: st
 /** Designs open beside the chat or in it; a design's own menu changes it for all of them. */
 function switchWhere(to: "panel" | "chat") {
   updateLook({ designs: to });
-  toast(to === "chat" ? "Designs now show in the chat" : "Designs now open beside the chat", { description: "Settings › Appearance › Designs and pages", duration: 3000 });
+  toast(to === "chat" ? "Designs now show in the chat" : "Designs now open beside the chat", { description: "Settings › Appearance › Layout", duration: 3000 });
 }
 
 const ago = (at: number) => {
@@ -162,7 +166,7 @@ const ago = (at: number) => {
   if (s < 60) return "just now";
   if (s < 3600) return `${Math.round(s / 60)} min ago`;
   if (s < 86400) return `${Math.round(s / 3600)} h ago`;
-  return new Date(at).toLocaleDateString();
+  return new Date(at).toLocaleDateString(LOCALE);
 };
 
 /* ---------- Opening a design, from the timeline or when an agent shows one ---------- */
@@ -243,7 +247,7 @@ function DesignStart({ thread }: { thread: Thread }) {
         <div className="lc-dz-start">
           {/* Where it lives, picked as Design Home picks it: one chip with a menu, beside what it's drawn for. */}
           {inProject && (
-            <Pop label={`Where the design lives: ${here ? inProject.name : "on its own"}. Change it`} width={260} triggerClass="lc-pb" trigger={<><I.folder size={14} /><span className="lc-strip-cap">{here ? inProject.name : "On its own"}</span><I.chevD size={12} /></>} menu>
+            <Pop label={`Where the design lives: ${here ? inProject.name : "on its own"}. Change it`} triggerClass="lc-pb" trigger={<><I.folder size={14} /><span className="lc-strip-cap">{here ? inProject.name : "On its own"}</span><I.chevD size={12} /></>} menu>
               {(close) => (
                 <>
                   <Row title={inProject.name} note="Beside its code, ready to build" on={here} onPick={() => (close(), setHere(true))} />
@@ -252,7 +256,7 @@ function DesignStart({ thread }: { thread: Thread }) {
               )}
             </Pop>
           )}
-          <Pop label={`What it's drawn for: ${START_SIZES.find((x) => x.id === size)?.label}. Change it`} width={220} triggerClass="lc-pb" trigger={<><I.monitor size={14} /><span className="lc-strip-cap">{START_SIZES.find((x) => x.id === size)?.label}</span><I.chevD size={12} /></>} menu>
+          <Pop label={`What it's drawn for: ${START_SIZES.find((x) => x.id === size)?.label}. Change it`} triggerClass="lc-pb" trigger={<><I.monitor size={14} /><span className="lc-strip-cap">{START_SIZES.find((x) => x.id === size)?.label}</span><I.chevD size={12} /></>} menu>
             {(close) => START_SIZES.map((x) => <Row key={x.id} title={x.label} on={x.id === size} onPick={() => (close(), setSize(x.id))} />)}
           </Pop>
           <PaneButton ink icon={<I.plus size={14} />} disabled={making} onClick={() => void start()}>
@@ -511,8 +515,7 @@ function OlderDesigns({ thread, items, agentName, visible, canvas }: { thread: T
     if (!latest) return;
     try {
       const html = shownVersion ? await versionHtml(thread.id, latest.design, shownVersion.version) : (await rpc("design.read", { threadId: thread.id, design: latest.design })).html;
-      await navigator.clipboard.writeText(html);
-      toast.success("Copied the design's HTML");
+      if (await copyText(html)) saidCopied("Copied the design's HTML");
     } catch {
       toast.error("Couldn't copy it");
     }
@@ -533,7 +536,7 @@ function OlderDesigns({ thread, items, agentName, visible, canvas }: { thread: T
       <PaneHead
         shows={
           <>
-            <Pop label="Designs in this session" menu width={300} triggerClass={PANE_PICK} trigger={<><span className="lc-dz-pname">{latest.title}</span><I.chevD size={12} /></>}>
+            <Pop label="Designs in this session" menu triggerClass={PANE_PICK} trigger={<><span className="lc-dz-pname">{latest.title}</span><I.chevD size={12} /></>}>
               {(close) => (
                 <div className="lc-dz-menu">
                   {canvas && (
@@ -548,7 +551,7 @@ function OlderDesigns({ thread, items, agentName, visible, canvas }: { thread: T
                     <Row
                       key={x.item.design}
                       title={x.item.title}
-                      note={`${x.versions.length === 1 ? "1 version" : `${x.versions.length} versions`} · ${x.item.size} · ${ago(x.item.at)}`}
+                      note={`${x.versions.length === 1 ? "1 version" : `${x.versions.length} versions`} · ${sizeWord(x.item.size)} · ${ago(x.item.at)}`}
                       end={ago(x.item.at)}
                       on={x.item.design === latest.design}
                       onPick={() => (setSel(x.item.design), setVersion("live"), close())}
@@ -560,7 +563,6 @@ function OlderDesigns({ thread, items, agentName, visible, canvas }: { thread: T
             <Pop
               label="Versions"
               menu
-              width={300}
               triggerClass={PANE_PICK}
               trigger={
                 <>
@@ -572,7 +574,6 @@ function OlderDesigns({ thread, items, agentName, visible, canvas }: { thread: T
             >
               {(close) => (
                 <div className="lc-dz-menu">
-                  <PanelHead>Versions</PanelHead>
                   <Row title="Live" note={`${latest.path}, as it is now`} end="Now" on={version === "live"} onPick={() => (setVersion("live"), close())} />
                   {[...d.versions].reverse().map((v) => (
                     <Row
@@ -606,7 +607,7 @@ function OlderDesigns({ thread, items, agentName, visible, canvas }: { thread: T
             )}
             <PaneTool label={view === "code" ? "Show the design" : "Show its code"} icon={<I.code size={16} />} pressed={view === "code"} onClick={() => setView((v) => (v === "code" ? "design" : "code"))} />
             {/* The rest under one ···: what to do with it as rows, then how it's drawn, each a choice that opens to the side. */}
-            <Pop label="More for the design" menu align="end" width={260} triggerClass={PANE_TOOL} triggerAttrs={{ title: "More" }} trigger={<I.more size={16} />}>
+            <Pop label="More for the design" menu align="end" triggerClass={PANE_TOOL} triggerAttrs={{ title: "More" }} trigger={<I.more size={16} />}>
               {(close) => (
                 <>
                   <Row title="Open in your browser" icon={<I.external size={14} />} disabled={!base} onPick={() => (base && bridge.openExternal(served(base, latest.path)), close())} />
@@ -614,23 +615,19 @@ function OlderDesigns({ thread, items, agentName, visible, canvas }: { thread: T
                   <Row title={`Show in ${os.fileManager}`} icon={<I.folder size={14} />} disabled={!cwd} onPick={() => (bridge.reveal(`${cwd}/${latest.path}`), close())} />
                   <Sep />
                   {view === "design" && (
-                    <SubMenu title="Drawn at" icon={<I.monitor size={14} />} value={sizeLabel} label="The size it's drawn at" width={200}>
+                    <SubMenu title="Drawn at" icon={<I.monitor size={14} />} value={sizeLabel} label="The size it's drawn at">
                       {() => SIZES.map((x) => <Row key={x.id} title={x.label} end={`${FRAME[x.id].width} × ${FRAME[x.id].height}`} on={x.id === size} onPick={() => (setSizes((s) => ({ ...s, [latest.design]: x.id })), setZoom(null), close())} />)}
                     </SubMenu>
                   )}
-                  <SubMenu title="Theme" icon={<I.contrast size={14} />} value={schemeLabel} label="The design's theme" width={200}>
-                    {() => (
-                      <>
-                        {(["system", "light", "dark"] as const).map((x) => (
-                          <Row key={x} title={x === "system" ? "As the app" : x === "light" ? "Light" : "Dark"} on={x === scheme} onPick={() => (setScheme(x), close())} />
-                        ))}
-                        <MenuFoot>Its prefers-color-scheme follows this, for designs that draw both.</MenuFoot>
-                      </>
-                    )}
+                  <SubMenu title="Theme" icon={<I.contrast size={14} />} value={schemeLabel} label="The design's theme">
+                    {() =>
+                      (["system", "light", "dark"] as const).map((x) => (
+                        <Row key={x} title={x === "system" ? "As the app" : x === "light" ? "Light" : "Dark"} note="Its prefers-color-scheme follows this, for designs that draw both." on={x === scheme} onPick={() => (setScheme(x), close())} />
+                      ))
+                    }
                   </SubMenu>
                   <Sep />
-                  <Row title={where === "chat" ? "Show designs beside the chat" : "Show designs in the chat"} icon={where === "chat" ? <I.panel size={14} /> : <I.notes size={14} />} onPick={() => (switchWhere(where === "chat" ? "panel" : "chat"), close())} />
-                  <MenuFoot>Where designs open by default is in Settings › Appearance.</MenuFoot>
+                  <Row title={where === "chat" ? "Show beside the chat" : "Show in the chat"} note="Where designs open by default is in Settings › Appearance." icon={where === "chat" ? <I.panel size={14} /> : <I.notes size={14} />} onPick={() => (switchWhere(where === "chat" ? "panel" : "chat"), close())} />
                 </>
               )}
             </Pop>
@@ -671,6 +668,9 @@ function OlderDesigns({ thread, items, agentName, visible, canvas }: { thread: T
                       // A version on its own: scripts run, but it has no origin, so it can't reach the app.
                       <iframe key={`v${shownVersion.version}`} className="lc-dz-f" title={`${latest.title}, version ${shownVersion.version}`} srcDoc={withShim(oldHtml)} sandbox="allow-scripts allow-forms allow-modals" />
                     )
+                  ) : PLACE ? (
+                    // Its live page is served on that server, where this window can't go; its versions, held as text, show.
+                    <span className="lc-dz-wait">Its live page can't be shown here yet. Pick a version to see one.</span>
                   ) : (
                     <>
                       {([0, 1] as const).map((i) =>
@@ -700,20 +700,24 @@ function OlderDesigns({ thread, items, agentName, visible, canvas }: { thread: T
                 {sizeLabel} · {W} × {H}
               </span>
             </div>
-            {picking && <span className="lc-br-hint l-glass">Point at a part of the design and click it. Escape stops.</span>}
-            {picked && card && (
-              <div className="lc-br-ask l-glass" style={{ left: card.left, top: card.top }} role="dialog" aria-label={`Comment on this part for ${agentName}`}>
-                <div className="lc-br-ask-h">
-                  <span className="lc-code">{picked.selector}</span>
-                  <span className="lc-quiet lc-br-ask-p">{picked.text ? `“${picked.text.slice(0, 48)}${picked.text.length > 48 ? "…" : ""}”` : picked.path}</span>
-                  <button type="button" className="lc-ib l-focus" aria-label="Close" onClick={() => setPicked(null)}>
-                    <I.close size={16} />
-                  </button>
-                </div>
-                {/* The message box's field and Send: the part goes with your words. */}
-                <SendBox autoFocus value={comment} onChange={setComment} label={`What should change here? Sends the part with your comment to ${agentName}`} placeholder="What should change here?" onSend={() => void ask()} onEscape={() => setPicked(null)} />
-              </div>
-            )}
+            <Over plain open={picking} className="lc-br-hint l-glass">
+              Point at a part of the design and click it. Escape stops.
+            </Over>
+            <Over open={Boolean(picked && card)} className="lc-br-ask l-glass" style={card ? { left: card.left, top: card.top } : undefined} role="dialog" aria-label={`Comment on this part for ${agentName}`}>
+              {picked && (
+                <>
+                  <div className="lc-br-ask-h">
+                    <span className="lc-code">{picked.selector}</span>
+                    <span className="lc-quiet lc-br-ask-p">{picked.text ? `“${picked.text.slice(0, 48)}${picked.text.length > 48 ? "…" : ""}”` : picked.path}</span>
+                    <button type="button" className="lc-ib l-focus" aria-label="Close" onClick={() => setPicked(null)}>
+                      <I.close size={16} />
+                    </button>
+                  </div>
+                  {/* The message box's field and Send: the part goes with your words. */}
+                  <SendBox autoFocus value={comment} onChange={setComment} label={`What should change here? Sends the part with your comment to ${agentName}`} placeholder="What should change here?" onSend={() => void ask()} onEscape={() => setPicked(null)} />
+                </>
+              )}
+            </Over>
           </div>
           <div className="lc-dz-zoom" role="group" aria-label="Zoom">
             <button type="button" className="l-focus" aria-label="Zoom out" title="Zoom out" disabled={scale <= ZOOMS[0] + 0.001} onClick={() => zoomBy(-1)}>
@@ -861,7 +865,7 @@ export function DesignCard({ threadId, it }: { threadId: string; it: DesignItem 
           {toLiner}
           {toBuild}
         </figcaption>
-        {full && html !== null && <DesignFull it={it} html={html} onOpen={() => (setFull(false), open())} onClose={() => setFull(false)} />}
+        <DesignFull show={full && html !== null} it={it} html={html ?? ""} onOpen={() => (setFull(false), open())} onClose={() => setFull(false)} />
       </figure>
     );
   }
@@ -899,12 +903,18 @@ export function DesignCard({ threadId, it }: { threadId: string; it: DesignItem 
   );
 }
 
-/** A design over the whole window, fitted to it; Escape or the close button puts it back. */
-function DesignFull({ it, html, onOpen, onClose }: { it: DesignItem; html: string; onOpen: () => void; onClose: () => void }) {
+/** A design over the whole window, fitted to it; Escape or the close button puts it back. It fades in and out as a dialog does. */
+function DesignFull({ show, ...p }: { show: boolean; it: DesignItem; html: string; onOpen: () => void; onClose: () => void }) {
+  const life = usePresence(show, MOTION.sheetOut);
+  return life.mounted ? <FullView {...p} closing={life.closing} onEnd={life.onEnd} /> : null;
+}
+function FullView({ it, html, closing, onEnd, onOpen, onClose }: { it: DesignItem; html: string; closing: boolean; onEnd: (e: TransitionEvent) => void; onOpen: () => void; onClose: () => void }) {
   const stage = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const close = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
+  // Closing, it gives the keyboard back at the press and hears no more keys: Escape is the app's again while it fades.
+  useLayoutEffect(() => {
+    if (closing) return;
     const el = stage.current;
     if (!el) return;
     const ro = new ResizeObserver(() => setBox({ w: el.clientWidth, h: el.clientHeight }));
@@ -920,11 +930,11 @@ function DesignFull({ it, html, onOpen, onClose }: { it: DesignItem; html: strin
     };
     window.addEventListener("keydown", onKey, true);
     return () => (ro.disconnect(), window.removeEventListener("keydown", onKey, true), was?.focus?.());
-  }, []);
+  }, [closing]);
   const { width: W, height: H } = FRAME[it.size];
   const scale = box.w ? Math.min(1, (box.w - 48) / W, (box.h - 48) / H) : 0;
   return createPortal(
-    <div className="lc-dz-full" role="dialog" aria-modal="true" aria-label={`${it.title}, full screen`}>
+    <div className="lc-dz-full" role="dialog" aria-modal="true" aria-label={`${it.title}, full screen`} data-closing={closing || undefined} inert={closing || undefined} onTransitionEnd={onEnd}>
       <div className="lc-dz-full-bar">
         <I.design size={14} />
         <b>{it.title}</b>

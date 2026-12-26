@@ -13,17 +13,27 @@
   carries the frame's marker gets it: ?__liner_frame=1 on the frame's address (taken off before the
   dev server sees it), the header x-liner-frame: 1, or a page reached from a marked one (its Referer
   has the marker). The Browser panel never sends it, so its pages are as they were.
+
+  A login the person said yes to (vault-login.ts) reaches its page here: held under a ticket for one fetch, by a page of that very port,
+  and never passed on to the dev server by the proxy. The probe asks for it, types it, and from then on says whether a field of the page
+  still holds the password (`holds`), while it keeps the page's text and values to itself.
 */
+import { randomBytes } from "node:crypto";
 import { closeSync, constants, createReadStream, fstatSync, openSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { createServer, request, type IncomingMessage, type Server } from "node:http";
 import { connect } from "node:net";
 import { brotliDecompressSync, gunzipSync, inflateRawSync, inflateSync } from "node:zlib";
 import { extname, join, relative, resolve, sep } from "node:path";
-import { COMPUTED, DESIGN_FRAME_STYLE } from "../../contracts/src/index.ts";
+import { COMPUTED, DESIGN_FRAME_STYLE, languageOf, type Language } from "../../contracts/src/index.ts";
 import { FRAME_AGENT } from "./canvas.ts";
 import { outside } from "./exec.ts";
+import { say } from "./say.ts";
 
 const PROBE_PATH = "/__liner/probe.js";
+/** Where a page's probe fetches what one fill types, by its ticket. */
+const FILL_PATH = "/__liner/fill";
+/** How long a ticket waits for its page. */
+const FILL_MS = 10_000;
 const FRAME_AGENT_PATH = "/__liner/frame-agent.js";
 /** The query a live frame's address carries (FRAME_MARK=1), for its page to get the frame agent. */
 export const FRAME_MARK = "__liner_frame";
@@ -200,8 +210,10 @@ export function probedBytes(body: Buffer, contentType: unknown, extra = ""): Buf
   const charset = /;\s*charset\s*=\s*"?([\w.:-]+)/i.exec(String(contentType ?? ""))?.[1]?.toLowerCase() ?? "";
   if (/^(utf-?(16|32)|ucs-?[24])/.test(charset)) return null;
   const ascii = !!charset && charset !== "utf-8" && charset !== "utf8";
-  const tag = `<script src="${PROBE_PATH}"></script>${ascii ? extra.replace(/[^\x00-\x7f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`) : extra}`;
-  const at = agentAt(body.toString("latin1"));
+  // Closed shadow roots the browser makes by itself from the HTML leave no trace for the probe: it is told that there may be some.
+  const text = body.toString("latin1");
+  const tag = `<script src="${PROBE_PATH}"${/shadowrootmode/i.test(text) ? " data-veiled" : ""}></script>${ascii ? extra.replace(/[^\x00-\x7f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`) : extra}`;
+  const at = agentAt(text);
   return Buffer.concat([body.subarray(0, at), Buffer.from(tag, "utf8"), body.subarray(at)]);
 }
 
@@ -251,12 +263,40 @@ const TYPES: Record<string, string> = {
 const escaped = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** A page of the proxy's own. It carries the probe too: without it Back and Forward do nothing from here. */
-const note = (text: string) => `<!doctype html><meta charset="utf-8"><script src="${PROBE_PATH}"></script><body style="font:14px system-ui;color:#666;display:grid;place-items:center;height:90vh"><div>${text}</div>`;
+const note = (text: string, language: Language | undefined) => `<!doctype html><html lang="${languageOf(language)}"><meta charset="utf-8"><script src="${PROBE_PATH}"></script><body style="font:14px system-ui;color:#666;display:grid;place-items:center;height:90vh"><div>${say(text, language)}</div>`;
 
 export class Proxies {
+  /** What its own notes in the panel are written in (Settings › General). */
+  private language: () => Language | undefined;
+  constructor(language: () => Language | undefined = () => undefined) {
+    this.language = language;
+  }
   /** Each with its servers, so a second ask while one opens gets the same one, not a server nothing will close. */
   private open = new Map<number, Served>();
   private folders = new Map<string, Served>();
+  /** What a fill types, waiting for its page: the port it is for, and how long it is good for. */
+  private fills = new Map<string, { port: number; body: string; until: number; taken?: () => void }>();
+
+  /** Holds what one fill types, for one fetch by a page of this port. The ticket says nothing of it. `taken`: the page has it now, whatever it does next. */
+  hold(port: number, what: { user?: string; password?: string }, taken?: () => void): string {
+    const ticket = randomBytes(24).toString("hex");
+    this.fills.set(ticket, { port, body: JSON.stringify(what), until: Date.now() + FILL_MS, ...(taken ? { taken } : {}) });
+    return ticket;
+  }
+  drop(ticket: string) {
+    this.fills.delete(ticket);
+  }
+  /** The fetch of one: gone with the first try, whoever makes it, and answered only to a page of its own port asking its own server. */
+  private hand(target: number, req: IncomingMessage, res: import("node:http").ServerResponse) {
+    const ticket = String(req.headers["x-liner-fill"] ?? "");
+    const held = this.fills.get(ticket);
+    this.fills.delete(ticket);
+    req.resume();
+    const site = req.headers["sec-fetch-site"];
+    if (!held || held.port !== target || held.until < Date.now() || req.method !== "POST" || !fromItself(req) || (site !== undefined && site !== "same-origin")) return void res.writeHead(404, { "cache-control": "no-store" }).end();
+    res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(held.body);
+    held.taken?.();
+  }
 
   /**
     A server for a session folder's own files, for a page that needs no dev server: an
@@ -289,7 +329,7 @@ export class Proxies {
       const inside = relative(root, abs);
       const parts = inside.split(sep);
       const design = parts[0] === ".liner" && parts[1] === "designs" && parts.length > 2;
-      const refused = () => void res.writeHead(404, { "content-type": "text/html; charset=utf-8" }).end(note("Not a file of this session's folder."));
+      const refused = () => void res.writeHead(404, { "content-type": "text/html; charset=utf-8" }).end(note("Not a file of this session's folder.", this.language()));
       /** Not inside the folder, or hidden in it (.env, .git), but for the session's designs. */
       const out = (rel: string) => {
         const p = rel.split(sep);
@@ -297,7 +337,7 @@ export class Proxies {
         return outside(rel) || p.slice(ok ? 2 : 0).some((x) => x.startsWith("."));
       };
       if (out(inside)) return refused();
-      const missing = () => void res.writeHead(404, { "content-type": "text/html; charset=utf-8" }).end(note(`No ${escaped(inside || "index.html")} in this session's folder yet.`));
+      const missing = () => void res.writeHead(404, { "content-type": "text/html; charset=utf-8" }).end(note(`No ${escaped(inside || "index.html")} in this session's folder yet.`, this.language()));
       // Its links followed: where it really is must be in the folder, and not hidden in it, too.
       let real: string;
       try {
@@ -332,7 +372,7 @@ export class Proxies {
       const type = TYPES[extname(abs).toLowerCase()] ?? "application/octet-stream";
       const headers = { "content-type": type, "cache-control": "no-store" };
       // A file can go, or be out of reach, between the look above and the read.
-      const unread = () => void (res.headersSent ? res.destroy() : res.writeHead(404, { "content-type": "text/html; charset=utf-8" }).end(note(`Couldn't read ${escaped(inside)}.`)));
+      const unread = () => void (res.headersSent ? res.destroy() : res.writeHead(404, { "content-type": "text/html; charset=utf-8" }).end(note(`Couldn't read ${escaped(inside)}.`, this.language())));
       if (type.startsWith("text/html")) {
         let page: string;
         try {
@@ -371,6 +411,7 @@ export class Proxies {
         res.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" }).end(PROBE);
         return;
       }
+      if (req.url === FILL_PATH) return this.hand(target, req, res);
       if (req.url === FRAME_AGENT_PATH) return void res.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" }).end(frameAgent());
       const frame = fromFrame(req);
       const headers: import("node:http").OutgoingHttpHeaders = { ...req.headers, host: `localhost:${target}`, "accept-encoding": "identity" };
@@ -381,7 +422,7 @@ export class Proxies {
       up.on("error", () => {
         // Partway through an answer, a page of ours would land in the middle of it.
         if (res.headersSent) return void res.destroy();
-        res.writeHead(502, { "content-type": "text/html; charset=utf-8" }).end(note(`Nothing answers on localhost:${target}. Start the dev server, then reload.`));
+        res.writeHead(502, { "content-type": "text/html; charset=utf-8" }).end(note(`Nothing answers on localhost:${target}. Start the dev server, then reload.`, this.language()));
       });
       // The page went (a reload, a tab closed): an event stream to the dev server would stay open for good.
       res.once("close", () => void (res.writableFinished || up.destroy()));
@@ -478,14 +519,17 @@ const PROBE = `(() => {
   if (window.__linerProbe || window.parent === window) return;
   window.__linerProbe = true;
   const post = (m) => { try { window.parent.postMessage(Object.assign({ __liner: true }, m), "*"); } catch {} };
-  const text = (a) => a.map((x) => { if (typeof x === "string") return x; try { return x instanceof Error ? x.stack || x.message : JSON.stringify(x); } catch { return String(x); } }).join(" ").slice(0, 2000);
+  const text = (a) => a.map((x) => { if (typeof x === "string") return x; try { return x instanceof Error ? x.stack || x.message : JSON.stringify(x); } catch { return String(x); } }).join(" ");
+  // Cut only past the longest value Vault keeps, and marked: what an agent gets of it is cut once values are out (agent-tools.ts told).
+  const LONGEST = 34000;
+  const most = (s, n) => (s.length > n + LONGEST ? s.slice(0, n + LONGEST) + "\\u2026" : s);
   for (const level of ["log", "info", "warn", "error", "debug"]) {
     const orig = console[level].bind(console);
-    console[level] = (...a) => { post({ kind: "console", level, text: text(a), at: Date.now() }); orig(...a); };
+    console[level] = (...a) => { post({ kind: "console", level, text: most(text(a), 2000), at: Date.now() }); orig(...a); };
   }
   // A ResizeObserver that settles a frame late is reported as an error but harms nothing; DevTools leaves it out too.
-  addEventListener("error", (e) => { if (/^ResizeObserver loop/.test(e.message || "")) return; post({ kind: "console", level: "error", text: e.message + (e.filename ? " (" + e.filename.split("/").pop() + ":" + e.lineno + ")" : ""), at: Date.now() }); });
-  addEventListener("unhandledrejection", (e) => post({ kind: "console", level: "error", text: "Unhandled: " + text([e.reason]), at: Date.now() }));
+  addEventListener("error", (e) => { if (/^ResizeObserver loop/.test(e.message || "")) return; post({ kind: "console", level: "error", text: most(e.message + (e.filename ? " (" + e.filename.split("/").pop() + ":" + e.lineno + ")" : ""), 2000), at: Date.now() }); });
+  addEventListener("unhandledrejection", (e) => post({ kind: "console", level: "error", text: most("Unhandled: " + text([e.reason]), 2000), at: Date.now() }));
   // How it landed, so the panel's Back and Forward know a step through history from a new place (ui/src/app/browser-trail.ts).
   const nav = (how, step) => post({ kind: "nav", how, step, path: location.pathname + location.search + location.hash, title: document.title });
   for (const k of ["pushState", "replaceState"]) { const o = history[k].bind(history); history[k] = (...a) => { const r = o(...a); nav(k === "pushState" ? "push" : "replace"); return r; }; }
@@ -520,33 +564,157 @@ const PROBE = `(() => {
     const r = el.getBoundingClientRect();
     Object.assign(box.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px", display: "block" });
   };
+  // A password field's value can be written in its tag (React does): it isn't part of what is asked about.
+  const bare = (el) => {
+    const secret = "input[type=password], [autocomplete*=password]";
+    if (!el.matches(secret) && !el.querySelector(secret) && !filled) return el.outerHTML;
+    const copy = el.cloneNode(true);
+    for (const x of [copy, ...copy.querySelectorAll("*")]) if (x.matches(secret) || (filled && (x.getAttribute("value") || "").includes(filled))) x.removeAttribute("value");
+    return copy.outerHTML;
+  };
   const move = (e) => { over = e.target; if (over && over !== box) show(over); };
   const click = (e) => {
     e.preventDefault(); e.stopPropagation();
     const el = e.target; const r = el.getBoundingClientRect();
-    post({ kind: "picked", selector: sel(el), path: path(el), text: (el.innerText || "").trim().slice(0, 160), html: el.outerHTML.slice(0, 800), rect: { x: r.left, y: r.top, w: r.width, h: r.height } });
+    post({ kind: "picked", selector: sel(el), path: path(el), text: (el.innerText || "").trim().slice(0, 160), html: bare(el).slice(0, 800), rect: { x: r.left, y: r.top, w: r.width, h: r.height } });
     stop();
   };
   const key = (e) => { if (e.key === "Escape") { stop(); post({ kind: "unpicked" }); } };
   const start = () => { if (picking) return; picking = true; addEventListener("mousemove", move, true); addEventListener("click", click, true); addEventListener("keydown", key, true); document.documentElement.style.cursor = "crosshair"; };
   const stop = () => { picking = false; removeEventListener("mousemove", move, true); removeEventListener("click", click, true); removeEventListener("keydown", key, true); document.documentElement.style.cursor = ""; if (box) box.style.display = "none"; };
 
+  // The sign-in form of this page, and filling it for the person (vault-login.ts). Only in the Browser's own frame, right under the
+  // app's window: a page's frame inside it, whoever's it is, is never filled. What it is done with is kept from before the page's own
+  // scripts, so one that put its own in their place isn't what reads the answer.
+  const bodyOf = Response.prototype.text, parsed = JSON.parse;
+  const own = window.parent === window.top;
+  // This page, as loaded now: another one, or the same one loaded again, isn't what the person said yes to.
+  const DOC = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  const where = () => location.pathname + location.search + location.hash;
+  // The password as it was typed here, to know while a field still holds it. Nothing of the page can reach it in here, and it is never sent.
+  let filled = "";
+  // From the moment a login is on its way to this page until another is loaded: a target is then only what a read listed, by its number.
+  let given = false;
+  // Closed shadow roots, which a page can fill and nothing else can look into: kept as they are made, for looking through what shows.
+  // One the browser made by itself from the page's HTML, or an odd way of asking for one, leaves the page with a part that can't be seen.
+  const closed = new WeakMap();
+  let veiled = Boolean(document.currentScript && document.currentScript.hasAttribute("data-veiled"));
+  const attach = Element.prototype.attachShadow;
+  Element.prototype.attachShadow = function (init) { const root = attach.call(this, init); if (root.mode === "closed") closed.set(this, root); return root; };
+  const setHTML = Element.prototype.setHTMLUnsafe;
+  if (setHTML) Element.prototype.setHTMLUnsafe = function (html, ...a) { if (/shadowrootmode/i.test(String(html))) veiled = true; return setHTML.call(this, html, ...a); };
+  const rootOf = (el) => el.shadowRoot || closed.get(el);
+  const every = (sel, root) => {
+    const out = [];
+    for (const el of (root || document).querySelectorAll("*")) { if (el.matches(sel)) out.push(el); const inner = rootOf(el); if (inner) out.push(...every(sel, inner)); }
+    return out;
+  };
+  const holds = () => Boolean(filled) && every("input, textarea").some((el) => String(el.value).includes(filled) && seen(el));
+  const open = (el) => seen(el) && !el.disabled && !el.readOnly;
+  const auto = (el) => " " + String(el.getAttribute("autocomplete") || "").toLowerCase() + " ";
+  const named = (el) => (String(el.name || "") + " " + String(el.id || "") + " " + auto(el)).toLowerCase();
+  const CODE = /one-time|otp|2fa|totp|captcha|passcode|verif/;
+  // The port of the dev server behind this page, as the Browser says it (form, fill).
+  let at = 0;
+  // Where a form, or a button of it (an image one too, which form.elements leaves out), hands what is typed, when that is another site than
+  // this page's own: its address and the dev server's. A form that does isn't the saved site's sign-in.
+  const home = (to) => { try { const u = new URL(to, document.baseURI); return u.origin === location.origin || (at && u.protocol === "http:" && /^(localhost|127[.]0[.]0[.]1|\\[::1\\])$/.test(u.hostname) && u.port === String(at)); } catch { return false; } };
+  const elsewhere = (form) => {
+    if (!form) return "";
+    for (const to of [form.getAttribute("action"), ...every("[formaction]").filter((x) => x.form === form).map((x) => x.getAttribute("formaction"))]) if (to && !home(to)) { try { return new URL(to, document.baseURI).origin.slice(0, 100); } catch { return "an address that can't be read"; } }
+    return "";
+  };
+  const signIn = () => {
+    if (!own) return { why: "This page is a frame inside another page" };
+    const all = every("input").filter(open);
+    const pass = all.filter((el) => el.type === "password" && !CODE.test(named(el)));
+    if (pass.length > 1 || pass.some((el) => auto(el).includes(" new-password "))) return { why: "This page asks for a new password, which isn't a sign-in" };
+    const password = pass[0];
+    const words = all.filter((el) => /^(text|email|tel)$/.test(el.type) && !CODE.test(named(el)));
+    // With a password: the field that says it is the user name, else the last one before it in the same form.
+    const near = password ? words.filter((el) => el.form === password.form && el.compareDocumentPosition(password) & Node.DOCUMENT_POSITION_FOLLOWING) : words;
+    const user = near.find((el) => / (username|email) /.test(auto(el))) || (password ? near[near.length - 1] : near.find((el) => el.type === "email" || /user|login|e-?mail/.test(named(el))));
+    const away = elsewhere((password || user) && (password || user).form);
+    if (away) return { why: "The form on this page sends what is typed to another site (" + away + ")" };
+    return password || user ? { user, password } : { why: "There is no sign-in form on this page" };
+  };
+  const put = (el, v) => {
+    if (el.isContentEditable) el.textContent = v;
+    else { const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : el.tagName === "SELECT" ? HTMLSelectElement.prototype : HTMLInputElement.prototype; const set = Object.getOwnPropertyDescriptor(proto, "value"); if (set && set.set) set.set.call(el, v); else el.value = v; }
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  const MOVED = "The page changed since the person said yes, so nothing was typed. Open the sign-in page again and ask once more.";
+  const fill = async (d) => {
+    if (d.doc !== DOC || d.path !== where()) throw new Error(MOVED);
+    at = d.port || at;
+    const was = signIn();
+    if (!was.user && !was.password) throw new Error(MOVED);
+    given = true;
+    const r = await of("/__liner/fill", { method: "POST", headers: { "x-liner-fill": d.ticket }, cache: "no-store", credentials: "omit", redirect: "error" });
+    if (!r.ok) throw new Error("Liner Code's own server didn't hand it to this page. Ask once more.");
+    const v = parsed(await bodyOf.call(r));
+    filled = v.password || filled;
+    // Looked at once more, in the same step as the typing: nothing can move between the two.
+    const f = signIn();
+    if (d.path !== where() || f.user !== was.user || f.password !== was.password) throw new Error(MOVED);
+    const did = { user: Boolean(f.user && v.user), password: Boolean(f.password && v.password) };
+    if (did.user) put(f.user, v.user);
+    // The page may have drawn its form again as the user name went in: the password goes into the field that is there now, if one is.
+    const to = did.password ? signIn().password : undefined;
+    did.password = Boolean(to);
+    if (to) put(to, v.password);
+    if (!did.user && !did.password) throw new Error("The form has no field for it.");
+    return did;
+  };
+  // All the page shows, frames of its own site and shadow trees too, for the engine to look through before a picture is taken.
+  // blind: something that shows can't be looked into: a frame of another site, a closed shadow root that wasn't seen made, and on a page
+  // that was given a login a drawing, which may be of anything. tags: the page's own HTML too, for what a selector could be asked.
+  const shown = (tags) => {
+    const out = [];
+    let blind = veiled;
+    let left = tags ? 4000000 : 600000;
+    const add = (s) => { s = String(s || ""); out.push(s.slice(0, Math.max(0, left))); left -= s.length; };
+    const walk = (root) => {
+      if (root.body) add(root.body.innerText); else for (const c of root.children) add(c.innerText === undefined ? c.textContent : c.innerText);
+      for (const el of root.querySelectorAll("*")) {
+        const inner = rootOf(el);
+        if (inner) walk(inner);
+        for (const when of ["::before", "::after"]) { const c = getComputedStyle(el, when).content; if (c && c !== "none" && c !== "normal") add(c.replace(/["]/g, "")); }
+        if (given && /^(CANVAS|VIDEO)$/i.test(el.tagName) && seen(el)) blind = true;
+        if (el.tagName === "SELECT" && el.selectedOptions) add([...el.selectedOptions].map((x) => x.text).join(" "));
+        if (/^(INPUT|TEXTAREA)$/i.test(el.tagName)) { if (el.type !== "password") add(el.value); add(el.placeholder); }
+        else if (/^(I?FRAME|OBJECT|EMBED)$/i.test(el.tagName)) { let d = null; try { d = el.contentDocument; } catch {} if (d) walk(d); else if (seen(el) && (el.src || el.data || /FRAME/i.test(el.tagName))) blind = true; }
+      }
+    };
+    walk(document);
+    if (tags) add(document.documentElement.outerHTML);
+    return { doc: DOC, holds: holds(), filled: given, blind, text: out.join("\\n"), cut: left < 0 };
+  };
+
   // The agent's hands: what the page shows, with its controls numbered, and clicking or typing.
   let controls = [];
   const seen = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none"; };
   const field = (el) => /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && !/^(submit|button|reset)$/.test(el.type);
-  const label = (el) => String(el.getAttribute("aria-label") || (field(el) ? (el.labels && el.labels[0] && el.labels[0].innerText) || el.placeholder || el.name || el.title : el.innerText || el.value || el.title) || "").trim().replace(/\\s+/g, " ").slice(0, 80);
+  const label = (el, most) => String(el.getAttribute("aria-label") || (field(el) ? (el.labels && el.labels[0] && el.labels[0].innerText) || el.placeholder || el.name || el.title : el.innerText || el.value || el.title) || "").trim().replace(/\\s+/g, " ").slice(0, most || 80);
+  let canvases = [];
   const read = () => {
     controls = [...document.querySelectorAll("a[href], button, input:not([type=hidden]), textarea, select, summary, [role=button], [role=link], [role=tab], [role=checkbox], [role=menuitem], [contenteditable=true]")].filter(seen).slice(0, 80);
+    // A field here still has the password Liner Code filled: the page is on its form, and what it shows stays in it.
+    const kept = holds();
     return {
+      doc: DOC,
+      holds: kept || undefined,
+      filled: given || undefined,
       // A frame the window hasn't laid out yet (a window in the background) reads its scripts as text and has no controls.
       laidOut: innerWidth > 0 && document.documentElement.getBoundingClientRect().width > 0,
       url: location.pathname + location.search + location.hash,
       title: document.title,
-      text: (document.body ? document.body.innerText : "").replace(/\\n{3,}/g, "\\n\\n").trim().slice(0, 12000),
-      controls: controls.map((el, i) => ({ n: i + 1, tag: el.tagName.toLowerCase() + (el.tagName === "INPUT" ? "[" + (el.type || "text") + "]" : ""), label: label(el), value: field(el) && el.value ? String(el.value).slice(0, 80) : undefined })),
+      // A little longer than the agent gets: the engine takes known values out first and cuts after (agent-tools.ts), so none is cut in two.
+      text: kept ? "" : most((document.body ? document.body.innerText : "").replace(/\\n{3,}/g, "\\n\\n"), 12000),
+      controls: controls.map((el, i) => ({ n: i + 1, tag: el.tagName.toLowerCase() + (el.tagName === "INPUT" ? "[" + (el.type || "text") + "]" : ""), label: most(label(el, 81 + LONGEST), 80), value: field(el) && el.value && !kept ? (el.type === "password" ? "(hidden)" : most(String(el.value), 80)) : undefined })),
       // Canvases (a game, a chart): no controls inside, so the agent clicks points on them.
-      canvases: [...document.querySelectorAll("canvas")].filter(seen).slice(0, 5).map((el) => { const r = el.getBoundingClientRect(); return { selector: el.id ? "#" + el.id : "canvas", width: el.width, height: el.height, shown: Math.round(r.width) + "×" + Math.round(r.height) }; }),
+      canvases: (canvases = [...document.querySelectorAll("canvas")].filter(seen).slice(0, 5)).map((el) => { const r = el.getBoundingClientRect(); return { selector: el.id ? "#" + el.id : "canvas", width: el.width, height: el.height, shown: Math.round(r.width) + "×" + Math.round(r.height) }; }),
     };
   };
   const find = (t) => {
@@ -566,6 +734,21 @@ const PROBE = `(() => {
     const all = [...document.querySelectorAll("a, button, input, textarea, select, summary, label, [role]")].filter(seen);
     const by = (el) => (label(el) + " " + (el.placeholder || "")).toLowerCase();
     return all.find((el) => label(el).toLowerCase() === low) || all.find((el) => by(el).includes(low)) || null;
+  };
+  const RULE = "A login was filled on this page, so a target here is only what browser_read listed: its number, or its name exactly as it stands there. Read the page again for its list.";
+  // What an op acts on: what the engine found in its own list, by number, for the page it was a list of; else what the agent named, which a
+  // page that was given a login never looks for. Its answer to every such name is the same.
+  const on = (d) => {
+    if (d.n !== undefined || d.canvas !== undefined) {
+      const el = d.doc === DOC ? (d.n !== undefined ? controls[d.n - 1] : canvases[d.canvas]) : null;
+      if (!el || !el.isConnected) throw new Error(RULE);
+      return el;
+    }
+    if (!d.target) return null;
+    if (given) throw new Error(RULE);
+    const el = find(d.target);
+    if (!el) throw new Error("Nothing on the page matches " + JSON.stringify(String(d.target)) + ". Read the page for its numbered controls.");
+    return el;
   };
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   // A click at a point, as a hand would: pointer and mouse, down and up, then the click, on what's there.
@@ -593,11 +776,19 @@ const PROBE = `(() => {
       once();
     }
   };
+  // On a page that was given a login, an agent's press isn't what sends it to another site: the form's address is looked at once more.
+  const sends = (el) => {
+    const to = given && el ? elsewhere(el.form || el.closest("form")) : "";
+    if (to) throw new Error("The form on this page sends what is typed to another site now (" + to + "), so it wasn't pressed. Tell the person.");
+  };
   const act = async (op, d) => {
     if (op === "read") return read();
+    if (op === "shown") return shown(Boolean(d.tags));
+    if (op === "form") { at = d.port || at; const f = signIn(); return { doc: DOC, path: where(), part: f.user && f.password ? "both" : f.password ? "password" : f.user ? "user" : null, why: f.why }; }
+    if (op === "fill") return fill(d);
     if (op === "press") {
-      const at = d.target ? find(d.target) : null;
-      if (d.target && !at) throw new Error("Nothing on the page matches " + JSON.stringify(String(d.target)) + ". Read the page for its numbered controls.");
+      const at = on(d);
+      sends(at || document.activeElement);
       if (at && at.focus) at.focus();
       const k = keyOf(d.key);
       const o = Object.assign({ bubbles: true, cancelable: true, composed: true }, k, { keyCode: k.key === " " ? 32 : k.key === "Enter" ? 13 : k.key === "Escape" ? 27 : k.key.length === 1 ? k.key.toUpperCase().charCodeAt(0) : { ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Tab: 9, Backspace: 8 }[k.key] || 0 });
@@ -605,32 +796,30 @@ const PROBE = `(() => {
       return { did: "pressed" };
     }
     if (op === "click" && typeof d.x === "number" && typeof d.y === "number") {
-      const on = d.target ? find(d.target) : null;
-      if (d.target && !on) throw new Error("Nothing on the page matches " + JSON.stringify(String(d.target)) + ". Read the page for its numbered controls.");
+      const it = on(d);
       // On a canvas, the point is in its own pixels (as its code draws), drawn at whatever size the page gives it.
-      const r = on ? on.getBoundingClientRect() : { left: 0, top: 0, width: innerWidth, height: innerHeight };
-      const sx = on && on.tagName === "CANVAS" && on.width ? r.width / on.width : 1;
-      const sy = on && on.tagName === "CANVAS" && on.height ? r.height / on.height : 1;
+      const r = it ? it.getBoundingClientRect() : { left: 0, top: 0, width: innerWidth, height: innerHeight };
+      const sx = it && it.tagName === "CANVAS" && it.width ? r.width / it.width : 1;
+      const sy = it && it.tagName === "CANVAS" && it.height ? r.height / it.height : 1;
       const x = r.left + d.x * sx;
       const y = r.top + d.y * sy;
+      sends(document.elementFromPoint(x, y));
       if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) throw new Error("That point is off the page as it's shown (" + innerWidth + "×" + innerHeight + ").");
       await again(d, () => tap(x, y));
       // Where it happened, so the Browser can show the agent's cursor there.
       return { did: "clicked", at: { x: x, y: y } };
     }
-    let el = find(d.target);
+    let el = on(d);
     if (!el) throw new Error("Nothing on the page matches " + JSON.stringify(String(d.target)) + ". Read the page for its numbered controls.");
     if (el.tagName === "LABEL" && el.control) el = el.control;
+    sends(el);
     el.scrollIntoView({ block: "center" });
     const box = el.getBoundingClientRect();
     const mid = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
     if (op === "click") { if (el.focus) el.focus(); await again(d, () => el.click()); return { did: "clicked", at: mid }; }
     if (op === "type") {
       el.focus();
-      if (el.isContentEditable) el.textContent = d.text;
-      else { const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : el.tagName === "SELECT" ? HTMLSelectElement.prototype : HTMLInputElement.prototype; const set = Object.getOwnPropertyDescriptor(proto, "value"); if (set && set.set) set.set.call(el, d.text); else el.value = d.text; }
-      el.dispatchEvent(new Event("input", { bubbles: true }));
-      el.dispatchEvent(new Event("change", { bubbles: true }));
+      put(el, d.text);
       if (d.submit) { const f = el.form; if (f && f.requestSubmit) f.requestSubmit(); else { el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true })); el.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", code: "Enter", bubbles: true })); } }
       return { did: "typed", at: mid };
     }

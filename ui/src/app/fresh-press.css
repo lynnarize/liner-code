@@ -1,0 +1,5 @@
+/* A button whose press came before its card was ready for one (fresh-press.ts notYet): dim until it is. Nothing moves, so it is the same with less motion. */
+button[data-not-yet] {
+  opacity: 0.45;
+  cursor: progress;
+}

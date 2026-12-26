@@ -6,28 +6,33 @@
   worked, the "task" rows say which agents were sent and carry what each was asked, does now and
   sent back (AgentRun). A pair's sidekick is one of them: the lead's call to Liner Code's sidekick
   tool is its row, named after its model, with the files it changed as Liner Code measured them;
-  and it's named as the pair's even before its first brief. Shown four ways: the header's crew chip and its popover, the fan-out under
-  a turn's work, a line on the composer while the work waits on agents, and the Agents surface
-  (the model list, a timeline of who worked when, the tasks with who took them, what runs in the
-  background), where one agent opens on its own. An agent in the background (Claude Code's by
+  and it's named as the pair's even before its first brief. A Swarm and a Teamwork are read from their snapshot instead. Both become one shape
+  (team-list.ts) and one row (TeamRow.tsx), shown in the session's list (TeamList.tsx), in the Agents surface here, where one agent
+  opens on its own, and in the card at the end of a chat that has no list beside it. The fan-out under a turn's work says what was sent there. An agent in the background (Claude Code's by
   default, Codex's past its turn) outlives the turn that sent it and ends on its own row, turns
   later: until then it counts wherever agents at work do, whichever message is the latest.
 */
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { toast } from "@liner/components/toast/toast";
-import { SWARM_SELF_TURNS_MAX, agentState, isPair, isSwarm, type AgentProfile, type AgentStep, type FileChange, type Item, type PairShare, type PlanEntry, type ProviderInfo, type SwarmMember, type SwarmPost, type SwarmSnapshot, type Thread } from "@contracts";
+import { SWARM_SELF_TURNS_MAX, agentState, bareTitle as bare, isPair, isSwarm, type AgentProfile, type AgentStep, type FileChange, type Item, type PairShare, type PlanEntry, type ProviderInfo, type SwarmMember, type SwarmPost, type SwarmSnapshot, type Thread } from "@contracts";
 import { getState, rpc, threadOf, useEngine, useItemsWhere, useSwarm } from "./engine";
-import { I, ModelMark, StepMark, type StepState } from "./icons";
+import { I, ModelMark, StateMark, StepMark, type StepState } from "./icons";
+import { bridge } from "./bridge";
 import { useLaunch } from "./launch";
+import * as os from "./os";
 import { agentOf, compact, duration, isModelAgent, markOf, modelLabel, planEnd, planStatus, plural, sumLines, type PlanEnd } from "./model";
-import { ModelPop } from "./Models";
+import { ModelPicker } from "./Models";
 import { openSurface } from "./TopBar";
-import { ConfirmRow, Lines, MenuFoot, NamedSwitch, Num, PanelHead, Pop, Row, Sep } from "./ui";
-import { PANE_PICK, PANE_ROW, PANE_TOOL, PaneButton, PaneHead, PaneNote, PaneRow, PaneRowIn, PaneTool, PaneWords } from "./Pane";
-import { agentsReach, crewCounts, teamCounts, teamLine, teamTree, type TeamLevel } from "./chat-cards";
+import { ConfirmRow, Lines, MenuFoot, Num, Pop, Row, Sep, StillRow, SubMenu, Unfold } from "./ui";
+import { PANE_PICK, PANE_ROW, PANE_TOOL, PaneButton, PaneHead, PaneNote, PaneRow, PaneRowIn } from "./Pane";
+import { agentsReach, firstSentence, leadSaid, leadTaken } from "./chat-cards";
 import { crewMessages } from "./crew-messages.ts";
-import type { AgentRow, RowState } from "./agent-rows";
+import { roleJob, roleSaid, WRITER_SAID } from "./agent-rows";
+import { atOnce, canPause, cardShows, changeLetter, filesSaid, folderInTheWay, groupsOf, isLeadRow, jobOf, kindWords, LEAD, listed, memberName, noFiles, onePress, postText, postTo, postWho, restWords, sentStand, sentTeam, stepWords, teamOf, teamSays, timeSaid, toldOthers, writtenSoFar, type JobRow, type Sent, type Team } from "./team-list.ts";
+import { JobLine, TeamBar, useMinute } from "./TeamRow";
 import { SendBox } from "./Composer";
+import { locale, point, tr } from "./lang.ts";
+import { andList } from "./list-words";
 import "./crew.css";
 
 type Tool = Extract<Item, { kind: "tool" }>;
@@ -43,13 +48,17 @@ export const isAgent = (it: Item): it is Tool => it.kind === "tool" && it.toolKi
 
 /* ---------- one agent, in words ---------- */
 
-export const agentName = (t: Tool) => t.agent?.name ?? (t.title.split(":")[0].trim() || "Agent");
-export const agentTask = (t: Tool) => t.agent?.task ?? t.title.split(":").slice(1).join(":").trim();
+/** Who an agent is by its kind ("Explore"), or by its role in a team, which the engine names in English. */
+export const agentName = (t: Tool) => (t.agent?.name ? roleSaid({ role: t.agent.name }) : t.title.split(":")[0].trim() || "Agent");
+/** What an agent was sent to do. A team's member whose role says it ("Writer: next high tide") has it there in fewer words than its brief. */
+export const agentTask = (t: Tool) => jobOf(roleJob({ role: t.agent?.name ?? "" })) || t.agent?.task || t.title.split(":").slice(1).join(":").trim();
+/** An agent sent, as the live line says it: who, and what it was given ("Writer: Writes the labels next"). From its row's own facts, since its title is the engine's English; a row from before they were kept has only that. */
+export const agentSent = (t: Tool) => (t.agent?.task ? `${agentName(t)}: ${agentTask(t)}` : bare(t.title) ? undefined : t.title);
 export const stateOf = (t: Tool): State => agentState(t);
 /** A path's last part: "src/tides.js" is tides.js. */
 const nameOf = (path: string) => path.split("/").pop() || path;
 /** The frames a sidekick drew on the canvas (AgentRun.frames), said as a row says files: by name for one or two. */
-const drewSaid = (frames: { name: string }[], after = false) => `${frames.length <= 2 ? (after ? "drew" : "Drew") : after ? "changed" : "Changed"} ${frames.length <= 2 ? frames.map((f) => f.name).join(" and ") : plural(frames.length, "frame")}`;
+const drewSaid = (frames: { name: string }[], after = false) => `${frames.length <= 2 ? (after ? "drew" : "Drew") : after ? "changed" : "Changed"} ${frames.length <= 2 ? andList(frames.map((f) => f.name)) : plural(frames.length, "frame")}`;
 /** "+3 −1" in words, for a screen reader: "3 lines added, 1 removed". */
 const linesSaid = ({ added, removed }: { added: number; removed: number }) => [added > 0 && `${plural(added, "line")} added`, removed > 0 && `${added > 0 ? removed : plural(removed, "line")} removed`].filter(Boolean).join(", ");
 const FILE_WORD: Record<string, string> = { added: "Added", deleted: "Deleted", renamed: "Renamed" };
@@ -82,21 +91,18 @@ export function pairOf(t: Thread, agents: AgentProfile[], providers: ProviderInf
 export type PairNames = NonNullable<ReturnType<typeof pairOf>>;
 /** Its first line said plainly: no list marks, headings, code ticks or bold. */
 const firstLine = (s?: string) => s?.split("\n").map((x) => x.replace(/^[#>*\-\s]+/, "").replace(/`|\*\*/g, "").trim()).find(Boolean);
-/** A step's title as what it's doing: "Read a.ts" is "reading a.ts". */
-export function doing(title: string) {
-  const m = /^(\S+)\s(.*)$/.exec(title);
-  const ing: Record<string, string> = { Read: "reading", Search: "searching", Run: "running", Fetch: "fetching", Write: "writing", Edit: "editing", Find: "finding", Update: "updating", Start: "starting", List: "listing" };
-  return m && ing[m[1]] ? `${ing[m[1]]} ${m[2]}` : title.charAt(0).toLowerCase() + title.slice(1);
-}
 /** What it's doing now, or how it ended. */
 export function agentNow(t: Tool) {
   const s = stateOf(t);
+  if (t.agent?.waits && s === "running") return "Waits its turn";
   if (s === "running") return t.agent?.now ?? "Starting";
   if (unstarted(t)) return "Stopped before it started";
   if (s === "stopped") return "Stopped before it finished";
   if (s === "failed") return firstLine(t.output) ?? "Ran into a problem";
   // A row from before agents said how they ended: its call returned and nothing more was heard.
   if (t.agent?.background && t.agent.state === undefined && !t.agent.report) return "Working in the background";
+  // A team's agent reports with a post, which often begins with whom it is for on a line of its own.
+  if (t.agent?.report && t.agent.taskId?.startsWith("swarm:")) return firstSentence(t.agent.report, [], true) || "Finished";
   return firstLine(t.agent?.report) ?? firstLine(t.output) ?? "Finished";
 }
 /** How long it has run: its clock while it's at work (in the background too), else what the engine kept at its end. */
@@ -170,27 +176,46 @@ export function crewOf(items: Item[], thread: Thread, profiles: AgentProfile[], 
   return { turn, mode, members, reviews, agents, earlier, plan, planEnd: planEnd(planStatus(items, turn)), start: members[0].at, lead: members.findLast((m) => m.status === "running") ?? members.at(-1), pair };
 }
 
-/**
-  The crew as the session details card's rows (Env.tsx, agent-rows.ts): each model's part, the agents it sent under it as
-  crewOf nests them, and the agents of earlier messages still at work. `asking`: the session waits on your answer, so the
-  agents still at work are held on you (amber). The Reviewer is a setting, not an agent you sent, so it has no row.
-*/
-export function crewRows(crew: Crew, providers: ProviderInfo[], asking: boolean): AgentRow[] {
-  const state = (t: Tool): RowState => {
-    const s = stateOf(t);
-    return s === "running" ? (asking ? "waits" : "working") : s === "done" ? "done" : s === "failed" ? "failed" : "idle";
-  };
-  const node = (n: AgentNode): AgentRow => ({ key: n.it.id, name: whoIs(n.it, providers), role: isSidekick(n.it) ? "Sidekick" : n.it.agent?.model ? modelLabel(n.it.agent.model, providers) : undefined, state: state(n.it), now: running(n.it) ? agentNow(n.it) : undefined, item: n.it.id, kids: n.kids.map(node) });
-  const members = crew.members.map((m): AgentRow => ({ key: m.key, name: m.name, role: m.role, state: m.status === "running" ? (asking ? "waits" : "working") : m.status === "error" ? "failed" : m.status === "stopped" ? "idle" : "done", kids: m.agents.map(node) }));
-  return [...members, ...crew.earlier.map((t) => node({ it: t, kids: [] }))];
-}
-
 /** The crew of a session, read from only the items that make it (not every streamed word). */
 export function useCrew(thread: Thread) {
   const items = useItemsWhere(thread.id, isCrewItem);
   const profiles = useEngine((s) => s.agents);
   const providers = useEngine((s) => s.providers);
   return useMemo(() => crewOf(items, thread, profiles, providers), [items, thread.sidekick, thread.sideOf, thread.agent, thread.model, profiles, providers]);
+}
+
+/** The agents of a message as team-list.ts takes them: each agent sent, agents of agents too, then those an earlier message left at work. */
+const sentIn = (crew: Crew, providers: ProviderInfo[]): Sent[] =>
+  [...everyAgent(crew.members.flatMap((m) => m.agents)), ...crew.earlier].filter((t) => !isLeadRow(t)).map((t) => ({
+    id: t.id,
+    name: isSidekick(t) ? "Sidekick" : whoIs(t, providers),
+    task: agentTask(t),
+    state: stateOf(t),
+    at: t.at,
+    seconds: t.seconds,
+    model: t.agent?.model ?? crew.lead?.model,
+    now: running(t) ? agentNow(t) : undefined,
+    stops: Boolean(t.agent?.taskId),
+  }));
+
+/** What a team is read from besides its snapshot: the rows of its agents, and what waits on the person's answer. */
+const isTeamItem = (it: Item) => isCrewItem(it) || (it.kind === "approval" && it.state === "asking");
+/**
+  The team of a session, the one source of the list, the rail, the panel and the chat's card (team-list.ts): its Swarm or
+  its Teamwork, else the agents its models sent in the latest message. Null while it has neither.
+*/
+export function useTeam(thread: Thread): Team | null {
+  const items = useItemsWhere(thread.id, isTeamItem);
+  const crew = useCrew(thread);
+  const providers = useEngine((s) => s.providers);
+  const on = isSwarm(thread);
+  const swarm = useSwarm(thread.id, on && !thread.remote);
+  const asking = thread.status === "waiting" && items.some((it) => it.kind === "approval" && it.state === "asking");
+  return useMemo(() => {
+    if (on) return swarm ? teamOf(swarm, items) : null;
+    const sent = crew ? sentIn(crew, providers) : [];
+    return sent.length ? sentTeam(sent, asking) : null;
+  }, [on, swarm, items, crew, providers, asking]);
 }
 
 /** A clock that ticks each second while `on`. */
@@ -222,17 +247,13 @@ function onWhom(tools: Tool[]) {
 }
 /** "waiting on its sidekick · 2 in the background", "waiting on 1 agent", or either half, or nothing. */
 const waitWords = (waited: Tool[], back: number) => [waited.length ? `waiting on ${onWhom(waited)}` : "", back ? `${back} in the background` : ""].filter(Boolean).join(" · ");
-/**
-  The agents sent, counted as the chat's trail ("Sent 3"), the panel's start page and the details card count them (every
-  "task" row, session-pop.ts agentsWorked): the latest message's, and those of earlier ones still at work. The models and the
-  Reviewers are not agents sent, so the Agents surface no longer says "4 worked on it" over three agents and their lead.
-*/
-export const sentOf = (crew: Crew) => crew.agents.length + crew.earlier.length;
-/** Everyone on it: the models, the agents (a pair's sidekick once, however many briefs), the Reviewers. */
-const countOf = (crew: Crew) => crew.members.length + crew.agents.filter((t) => !isSidekick(t)).length + crew.earlier.length + (crew.pair ? 1 : 0) + new Set(crew.reviews.map((r) => r.reviewer)).size;
-const stopAll = (threadId: string, tools: Tool[]) => {
-  for (const t of tools.filter((x) => running(x) && x.agent?.taskId)) void rpc("thread.stopAgent", { id: threadId, item: t.id }).catch(fail);
+/** One thing asked of a team or an agent: pressed again while the first is on its way, it is not asked twice. */
+export const press = (what: string, act: () => Promise<unknown>) => void onePress(what, act).catch(fail);
+/** Stops agents by their rows: each hears it alone, and the model that sent it is told. */
+export const stopAgents = (threadId: string, ids: readonly string[]) => {
+  for (const item of ids) press(`stopAgent:${threadId}:${item}`, () => rpc("thread.stopAgent", { id: threadId, item }));
 };
+const stopAll = (threadId: string, tools: Tool[]) => stopAgents(threadId, tools.filter((x) => running(x) && x.agent?.taskId).map((t) => t.id));
 
 /* ---------- which agent the Agents surface shows ---------- */
 
@@ -272,7 +293,7 @@ function Kind({ name, size = 12 }: { name: string; size?: number }) {
 }
 /** An agent's face: a sidekick's is its model's mark, the rest their kind's. */
 function Face({ t, size = 12 }: { t: Tool; size?: number }) {
-  return isSidekick(t) && t.agent?.model ? <ModelMark kind={markOf(t.agent.model)} size={size} /> : <Kind name={agentName(t)} size={size} />;
+  return isSidekick(t) && t.agent?.model ? <ModelMark kind={markOf(t.agent.model)} size={size} /> : <Kind name={t.agent?.name ?? t.title} size={size} />;
 }
 const STATE_WORD: Record<State, string> = { running: "Working", done: "Finished", failed: "Ran into a problem", stopped: "Stopped" };
 const STEP_OF: Record<State, StepState> = { running: "working", done: "done", failed: "failed", stopped: "skipped" };
@@ -286,163 +307,13 @@ export function Mark({ state, waiting }: { state: State; waiting?: boolean }) {
   return <StepMark className="lc-cr-mark" size={14} state={waiting ? "waiting" : STEP_OF[state]} label={waiting ? "Waiting" : STATE_WORD[state]} />;
 }
 
-/* ---------- the header's chip and the agents popup ---------- */
+/* ---------- which of a team's views the Agents surface shows ---------- */
 
-/** The agents popup, open or not, by session: its chip in the header holds it, and the Session card and the cards in the chat open it. */
-const popOpen = new Map<string, boolean>();
-const popWatchers = new Set<() => void>();
-/** The sessions whose chip is on screen now, so a row that opens the popup opens the Agents surface where there is none. */
-const chipsShown = new Set<string>();
-function setPop(threadId: string, open: boolean) {
-  popOpen.set(threadId, open);
-  for (const w of popWatchers) w();
-}
-function usePopOpen(threadId: string, fallback = false) {
-  return useSyncExternalStore(
-    (w) => (popWatchers.add(w), () => void popWatchers.delete(w)),
-    () => popOpen.get(threadId) ?? fallback,
-  );
-}
-/**
-  Opens the agents popup from its chip in the header; where the header shows no chip (nobody at work and no team on),
-  the Agents surface in the panel, which lists the same.
-*/
-export function openAgents(threadId: string) {
-  if (chipsShown.has(threadId)) setPop(threadId, true);
-  else (showAgent(threadId, null), agentsSurface(threadId));
-}
-
-/** The chip's Pop, wired to the session's popup state: one place for a crew's chip and a team's. */
-function ChipPop({ threadId, label, trigger, children }: { threadId: string; label: string; trigger: ReactNode; children: (close: () => void) => ReactNode }) {
-  const open = usePopOpen(threadId);
-  useEffect(() => {
-    chipsShown.add(threadId);
-    // The chip goes when the work ends: a popup left open then would drop open by itself with the next chip.
-    return () => void (chipsShown.delete(threadId), popOpen.delete(threadId));
-  }, [threadId]);
-  return (
-    <Pop label={label} width={340} align="start" className="lc-crew-pop" triggerClass="lc-crew l-focus" open={open} onOpenChange={(o) => setPop(threadId, o)} trigger={trigger}>
-      {children}
-    </Pop>
-  );
-}
-
-/**
-  Teamwork's and a Swarm's chip: it opens the team in the Agents panel (the right tab), which lists every member, the
-  board, the worktrees and the team's actions. Nothing of the team is pinned over the chat: the panel already holds it.
-*/
-function TeamChip({ threadId, label, children }: { threadId: string; label: string; children: ReactNode }) {
-  return (
-    <button type="button" className="lc-crew l-focus" aria-label={`${label}: who works, the board and the worktrees, in the Agents panel`} onClick={() => showTeamView(threadId, "all")}>
-      {children}
-    </button>
-  );
-}
-/** Opens the team in the Agents panel: what turning Teamwork or a Swarm on shows, as the chip does. */
-export function showTeam(threadId: string) {
-  showTeamView(threadId, "all");
-}
-
-/**
-  The header's chip: who leads your latest message and how many work for it ("Sonnet 5.5 · 3 agents") while two or more
-  are at work in this session right now (the lead's turn running counts one, each agent it sent that still works one
-  more), and always while Teamwork or a Swarm is on ("Swarm 2 of 5 working"). At rest the header holds nothing between
-  the title and the Reviewer. A pair is named as one ("Opus 5.5 + Sol"). It opens the agents popup (board Agents).
-*/
-export function CrewChip({ thread }: { thread: Thread }) {
-  const crew = useCrew(thread);
-  const swarmOn = isSwarm(thread);
-  const swarm = useSwarm(thread.id, swarmOn);
-  if (swarmOn && swarm) {
-    const live = swarm.members.filter((m) => m.state !== "killed");
-    const working = live.filter((m) => m.state === "working").length;
-    const label = swarm.mode === "swarm" ? "Swarm" : "Teamwork";
-    return (
-      <TeamChip threadId={thread.id} label={label}>
-        <span className="lc-crew-t">
-          {label}
-          <span className="lc-quiet"> {swarm.paused ? "paused" : working ? `${working} of ${live.length} working` : live.length > 1 ? `${live.length - 1} parked` : "ready"}</span>
-        </span>
-      </TeamChip>
-    );
-  }
-  if (!crew) return null;
-  const working = atWork(crew);
-  if ((thread.status === "running" ? 1 : 0) + working.length < 2) return null;
-  const pair = crew.pair;
-  const lead = crew.lead!;
-  // A pair's sidekick is in its name; the agents besides it are counted.
-  const others = [...crew.agents, ...crew.earlier].filter((t) => !isSidekick(t)).length;
-  return (
-    <ChipPop
-      threadId={thread.id}
-      label="Who's on this session"
-      trigger={
-        <>
-          {/* It shows only while two or more work; the faces say who. No working mark: the live line and the session's row move for it. */}
-          <span className="lc-cr-faces" aria-hidden>
-            <span>
-              <ModelMark kind={markOf(pair ? pair.leadRef : lead.model)} size={12} />
-            </span>
-            {pair && !pair.same && (
-              <span>
-                <ModelMark kind={markOf(pair.sideRef)} size={12} />
-              </span>
-            )}
-            {working
-              .filter((t) => !pair || !isSidekick(t))
-              .slice(0, pair && !pair.same ? 1 : 2)
-              .map((t) => (
-                <span key={t.id}>
-                  <Face t={t} size={12} />
-                </span>
-              ))}
-          </span>
-          {/* The models by name, then the agents they sent counted after a dot: a "+" read as one more model. */}
-          {pair ? (
-            <span className="lc-crew-t">
-              {pair.name}
-              {others > 0 && <span className="lc-quiet"> · {plural(others, "agent")}</span>}
-            </span>
-          ) : (
-            <span className="lc-crew-t">
-              {lead.name}
-              {sentOf(crew) > 0 && <span className="lc-quiet"> · {plural(sentOf(crew), "agent")}</span>}
-            </span>
-          )}
-          <I.chevD size={12} />
-        </>
-      }
-    >
-      {(close) => <CrewPop thread={thread} crew={crew} close={close} />}
-    </ChipPop>
-  );
-}
-
-/** A team member's mark in a list (rule 7): the working mark at work, a ring while it waits or is parked, a tick once it ended, a cross when it was stopped by a problem. */
-function memberStep(m: SwarmMember): StepState {
-  if (m.state === "working") return "working";
-  if (m.state === "stopped") return m.now && /^Could not start/.test(m.now) ? "failed" : "done";
-  if (m.state === "skipped") return "skipped";
-  return "waiting";
-}
-/** What a member's row says at its end: its clock at work, else how it waits. */
-function memberEnd(m: SwarmMember, now: number) {
-  if (m.state === "working") return m.startedAt ? duration(Math.max(0, (now - m.startedAt) / 1000)) : "working";
-  if (m.state === "queued") return "waits for a slot";
-  if (m.state === "waiting") return "waits";
-  if (m.state === "hibernated") return "parked";
-  if (m.state === "skipped") return "skipped";
-  return m.landed ? "landed" : "finished";
-}
-/** "@scout" in a Swarm, "Scene builder" in Teamwork: peers go by name, a team's agents by their part. */
-const memberName = (m: SwarmMember, swarmMode: boolean) => (swarmMode ? `@${m.name}` : m.role || `@${m.name}`);
-
-/** Which of a team's views the Agents surface shows when it opens: the whole list, the board, the worktrees, or the add-worker form. */
+/** Everyone in the team, what they tell each other, what each one changed, or the form that adds one. */
 export type TeamView = "all" | "board" | "worktrees" | "add";
 const teamViews = new Map<string, TeamView>();
 const viewWatchers = new Set<() => void>();
-/** Opens a team's view in the Agents surface (the popup's Board and Worktrees rows, Add a worker). */
+/** Opens a team's view in the Agents surface: the list's team row and what is ready under Changes. */
 export function showTeamView(threadId: string, view: TeamView) {
   teamViews.set(threadId, view);
   shown.set(threadId, null);
@@ -456,92 +327,16 @@ function useTeamView(threadId: string): [TeamView, (v: TeamView) => void] {
   );
   return [v, (to) => (teamViews.set(threadId, to), viewWatchers.forEach((w) => w()))];
 }
+/** Opens the agents of a session in its panel: the Agents key, a card's name, and what turning Teamwork or a Swarm on shows. */
+export function openAgents(threadId: string) {
+  showTeamView(threadId, "all");
+}
+export function showTeam(threadId: string) {
+  showTeamView(threadId, "all");
+}
 
 /** Why a team waits for you, in a few words. */
 const pausedWords = (swarm: SwarmSnapshot) => (swarm.paused?.reason === "limit" ? `Paused after ${swarm.paused.turns ?? SWARM_SELF_TURNS_MAX} turns it started by itself` : swarm.paused?.reason === "restart" ? "Paused: Liner Code restarted" : "Paused by you");
-
-/**
-  The agents popup for a plain crew (board Agents, in a session with no team): who leads your latest message with the
-  agents it sent under it on a guide line, agents of agents nested, finished ones folded to "N finished ›", the Reviewer,
-  those still at work from an earlier message; then Stop and the panel; a grey foot line of counts.
-*/
-function CrewPop({ thread, crew, close }: { thread: Thread; crew: Crew; close: () => void }) {
-  const providers = useEngine((s) => s.providers);
-  const working = crew.members.filter((m) => m.status === "running").length + atWork(crew).length + crew.reviews.filter((r) => r.status === "running").length;
-  const now = useNow(working > 0);
-  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set());
-  const open = (t: Tool) => (close(), showAgent(thread.id, t.id));
-  const agentRow = (t: Tool, kids: number) => (
-    <Row
-      key={t.id}
-      title={
-        <>
-          {whoIs(t, providers)}
-          {isSidekick(t) ? <span className="lc-quiet"> Sidekick</span> : kids > 0 ? <span className="lc-quiet"> ({plural(kids, "agent")})</span> : null}
-        </>
-      }
-      icon={<StepMark size={14} state={STEP_OF[stateOf(t)]} />}
-      end={duration(secsOf(t, now))}
-      onPick={() => open(t)}
-    />
-  );
-  const branch = (nodes: AgentNode[], key: string): ReactNode => {
-    const done = nodes.filter((n) => !running(n.it) && !n.kids.some((k) => running(k.it)));
-    const fold = done.length > 1 && !unfolded.has(key);
-    return (
-      <div className="lc-ap-kids">
-        {nodes.map((n) =>
-          fold && done.includes(n) ? null : (
-            <div key={n.it.id}>
-              {agentRow(n.it, n.kids.length)}
-              {n.kids.length > 0 && branch(n.kids, n.it.id)}
-            </div>
-          ),
-        )}
-        {fold && <Row title={`${done.length} finished`} icon={<StepMark size={14} state="done" />} chevron onPick={() => setUnfolded((was) => new Set([...was, key]))} />}
-      </div>
-    );
-  };
-  const memberState = (m: Member): StepState => (m.status === "running" ? "working" : m.status === "error" ? "failed" : m.status === "stopped" ? "skipped" : "done");
-  return (
-    <div className="lc-ap">
-      <PanelHead end={working ? `${working} of ${countOf(crew)} working` : `${countOf(crew)} worked on it`}>{crew.pair ? "Fusion" : "Agents"}</PanelHead>
-      {crew.members.map((m) => (
-        <div key={m.key}>
-          <Row
-            title={
-              <>
-                {m.name}
-                {m.role ? <span className="lc-quiet"> {m.role}</span> : null}
-              </>
-            }
-            icon={<StepMark size={14} state={memberState(m)} />}
-            end={duration(m.status === "running" ? (now - m.at) / 1000 : m.seconds)}
-            onPick={() => (close(), showAgent(thread.id, null), openSurface(thread.id, "agents"))}
-          />
-          {m.agents.length > 0 && branch(m.agents, m.key)}
-        </div>
-      ))}
-      {crew.earlier.length > 0 && (
-        <>
-          <PanelHead>Still at work from an earlier message</PanelHead>
-          {branch(
-            crew.earlier.map((it) => ({ it, kids: [] })),
-            "earlier",
-          )}
-        </>
-      )}
-      {crew.reviews.slice(-1).map((r) => (
-        <Row key={r.id} title={<>{modelLabel(r.reviewer, providers)}<span className="lc-quiet"> Reviewer</span></>} icon={<StepMark size={14} state={r.status === "running" ? "working" : r.status === "blocked" || r.status === "error" ? "failed" : "done"} />} end={reviewWord(r)} />
-      ))}
-      <Sep />
-      <Row title="Every agent, in the panel" icon={<I.panel size={14} />} chevron onPick={() => (close(), showAgent(thread.id, null), openSurface(thread.id, "agents"))} />
-      {atWork(crew).some((t) => t.agent?.taskId) && <Row title={stopWord(atWork(crew), "Stop all agents")} icon={<I.stop size={14} />} red onPick={() => (close(), stopAll(thread.id, atWork(crew)))} />}
-      <Sep />
-      <MenuFoot>{waitWords(atWork(crew).filter(holding), atWork(crew).filter(behind).length) || (working ? `${plural(working, "agent")} working` : "Nobody works now")}</MenuFoot>
-    </div>
-  );
-}
 
 /* ---------- the card in the chat ---------- */
 
@@ -576,188 +371,72 @@ export function useCardFold(threadId: string, card: string): [boolean, (open: bo
 }
 
 /**
-  The team at work, as a card at the chat's end under the Plan (SPEC rule 6, boards Swarm and Teamwork): its name, its
-  counts, the model and memory and Pause in its head; an agent a row (its mark, its name, what it does now, its time);
-  Teamwork as a tree. Folded: the name, the counts and what one working agent is doing. Its name opens the agents popup.
-  A plain crew (agents a model sent) has the same card while two or more work, or one goes on past its turn: one agent
-  while the turn runs is the live line's to say. It took the place of the strips over the message box.
+  The agents at work, as a card at the chat's end, for the faces with no list beside the chat: Liner Design's chat, a Liner
+  Security scan, the side chat. Its rows are the list's own (TeamRow.tsx), so nothing in it moves but its fold. A Code session
+  has the list and the panel, so its chat has no card.
 */
 export function CrewCard({ threadId, team = true }: { threadId: string; team?: boolean }) {
   const thread = useEngine((s) => threadOf(s, threadId));
-  if (!thread) return null;
-  return <CrewCardOf thread={thread} team={team} />;
+  if (!thread || !team) return null;
+  return <CrewCardOf thread={thread} />;
 }
-/*
-  `team` false: no card here, for a Teamwork, a Swarm or a plain crew of agents. A Code session's own Agents panel (the
-  right tab) lists them, the header's chip opens it, and the chat's "Started 3 agents" line says who went, so a card kept
-  at the chat's end only said it again, with marks and clocks of its own (2026-11-26). Liner Design's chat and
-  a Liner Security scan have no such panel, so theirs stays.
-*/
-function CrewCardOf({ thread, team }: { thread: Thread; team: boolean }) {
-  const crew = useCrew(thread);
-  const swarmOn = isSwarm(thread);
-  const swarm = useSwarm(thread.id, swarmOn && team);
-  if (!team) return null;
-  if (swarmOn && swarm) {
-    const workers = swarm.members.filter((m) => m.name !== "coordinator" && m.state !== "killed");
-    const busy = workers.some((m) => m.state === "working" || m.state === "queued") || swarm.members.some((m) => m.name === "coordinator" && m.state === "working");
-    if (workers.length && (busy || swarm.paused || thread.status === "running")) return <TeamCard thread={thread} swarm={swarm} />;
-    return null;
-  }
-  const working = crew ? atWork(crew) : [];
-  if (!crew || !working.length || lone(thread, working)) return null;
-  return <AgentsCard thread={thread} crew={crew} working={working} />;
-}
-
-/** A card's head: the fold chevron, its name (which opens the agents popup), the counts, the folded line, and its end. */
-function CardHead({ threadId, open, onOpen, name, counts, line, end, still }: { threadId: string; open: boolean; onOpen: (o: boolean) => void; name: string; counts: string; line?: string; end?: ReactNode; still?: boolean }) {
-  return (
-    <div className="lc-ccard-h">
-      <button type="button" className="lc-ccard-fold l-focus" aria-expanded={open} aria-label={open ? `Fold the ${name} card` : `Open the ${name} card`} onClick={() => onOpen(!open)}>
-        <I.chevR size={12} className="lc-sum-chev" />
-      </button>
-      <button type="button" className="lc-ccard-name l-focus" title={still ? undefined : "Who works, in the agents popup"} disabled={still} onClick={() => openAgents(threadId)}>
-        <b>{name}</b>
-        {counts && <span className="lc-quiet">{counts}</span>}
-      </button>
-      {!open && line && <span className="lc-ccard-line">{line}</span>}
-      <span className="lc-grow" />
-      {end}
-    </div>
-  );
-}
-
-function TeamCard({ thread, swarm }: { thread: Thread; swarm: SwarmSnapshot }) {
-  const providers = useEngine((s) => s.providers);
-  const [open, setOpen] = useCardFold(thread.id, "team");
+function CrewCardOf({ thread }: { thread: Thread }) {
+  const team = useTeam(thread);
+  const [open, setOpen] = useCardFold(thread.id, team?.kind === "agents" ? "crew" : "team");
+  const now = useMinute(team?.rows ?? []);
+  if (!team || !cardShows(team, thread.status === "running")) return null;
   // A scan's card has nowhere to open its agents (agentsReach): its rows say who works and are not buttons.
   const still = agentsReach(false, Boolean(thread.security)) === "none";
-  const swarmMode = swarm.mode === "swarm";
-  const live = swarm.members.filter((m) => m.state !== "killed");
-  const coord = live.find((m) => m.name === "coordinator");
-  const now = useNow(live.some((m) => m.state === "working"));
-  const tree = useMemo(() => teamTree(swarm.members), [swarm.members]);
-  const name = swarmMode ? "Swarm" : "Teamwork";
-  const busy = live.some((m) => m.name !== "coordinator" && (m.state === "working" || m.state === "queued" || m.state === "waiting"));
-  const pause = swarm.paused ? (
-    <button type="button" className="lc-ccard-act l-focus" onClick={() => void rpc("swarm.resume", { threadId: thread.id }).catch(fail)}>
+  const plain = team.kind === "agents";
+  const name = plain ? "Agents" : team.kind === "swarm" ? "Swarm" : "Teamwork";
+  const says = teamSays(team);
+  const { rows, rest } = listed(team);
+  const working = team.rows.filter((r) => r.stops);
+  const act = plain ? (
+    working.length > 0 && (
+      <button type="button" className="lc-ccard-act l-focus" onClick={() => stopAgents(thread.id, working.map((r) => r.item!))}>
+        Stop
+      </button>
+    )
+  ) : team.paused ? (
+    <button type="button" className="lc-ccard-act l-focus" onClick={() => press(`resume:${thread.id}`, () => rpc("swarm.resume", { threadId: thread.id }))}>
       Carry on
     </button>
   ) : (
-    busy && (
-      <button type="button" className="lc-ccard-act l-focus" onClick={() => void rpc("swarm.stopAll", { threadId: thread.id }).catch(fail)}>
+    canPause(team) && (
+      <button type="button" className="lc-ccard-act l-focus" onClick={() => press(`stopAll:${thread.id}`, () => rpc("swarm.stopAll", { threadId: thread.id }))}>
         Pause
       </button>
     )
   );
-  const row = (m: SwarmMember, depth: number, kids = 0) => (
-    <li key={m.name} className="lc-ccard-r" style={{ "--d": depth } as CSSProperties}>
-      <button type="button" className="lc-ccard-rb l-focus" disabled={still || !m.itemId} onClick={() => m.itemId && showAgent(thread.id, m.itemId)}>
-        <StepMark size={14} state={m.name === "coordinator" ? (m.state === "working" || swarm.activeSlots > 0 ? "working" : "waiting") : memberStep(m)} />
-        <span className="lc-ccard-who">
-          {m.name === "coordinator" ? "Coordinator" : memberName(m, swarmMode)}
-          {kids > 0 && !swarmMode && <span className="lc-quiet"> ({kids})</span>}
-        </span>
-        <span className="lc-ccard-t">{m.name === "coordinator" ? (swarm.paused ? pausedWords(swarm) : swarm.activeSlots > 0 ? `Coordinating ${swarm.activeSlots} active` : (m.now ?? "Ready")) : m.state === "queued" ? "Waits for a slot" : (m.now ?? SWARM_STATE_WORD[m.state])}</span>
-        <span className="lc-ccard-n l-num">{m.name === "coordinator" ? (m.startedAt && m.state === "working" ? duration((now - m.startedAt) / 1000) : "") : memberEnd(m, now)}</span>
-      </button>
-    </li>
-  );
-  const rows = (lv: TeamLevel<SwarmMember>, depth: number): ReactNode[] => [
-    ...lv.kids.flatMap((n) => [row(n.m, depth, n.kids.length + n.finished.length), ...rows(n, depth + 1)]),
-    ...(lv.finished.length
-      ? [
-          <li key={`done-${depth}-${lv.finished[0].name}`} className="lc-ccard-r" style={{ "--d": depth } as CSSProperties}>
-            <button type="button" className="lc-ccard-rb l-focus" disabled={still} onClick={() => openAgents(thread.id)}>
-              <StepMark size={14} state="done" />
-              <span className="lc-ccard-who">{lv.finished.length} finished</span>
-              <span className="lc-grow" />
-              <I.chevR size={14} />
-            </button>
-          </li>,
-        ]
-      : []),
-  ];
   return (
     <section className="lc-ccard" aria-label={name} data-open={open || undefined}>
-      <CardHead
-        threadId={thread.id}
-        open={open}
-        onOpen={setOpen}
-        name={name}
-        counts={swarm.paused ? "paused" : teamCounts(swarm.members)}
-        line={teamLine(live)}
-        still={still}
-        end={
-          <>
-            {open && <span className="lc-ccard-n l-num">{[coord ? shortModel(modelLabel(coord.model, providers)) : "", swarm.rssMb > 0 ? `~${swarm.rssMb} MB` : ""].filter(Boolean).join(" · ")}</span>}
-            {pause}
-          </>
-        }
-      />
-      {open && (
-        <ul className="lc-ccard-rows" data-tree={!swarmMode || undefined}>
-          {coord && row(coord, 0)}
-          {rows(tree, swarmMode ? 0 : 1)}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-/** A plain crew's card: every agent at work, and those of this message that finished, a row each under who sent it. */
-function AgentsCard({ thread, crew, working }: { thread: Thread; crew: Crew; working: Tool[] }) {
-  const providers = useEngine((s) => s.providers);
-  const [open, setOpen] = useCardFold(thread.id, "crew");
-  const still = agentsReach(false, Boolean(thread.security)) === "none";
-  const now = useNow(true);
-  const all = [...everyAgent(crew.members.flatMap((m) => m.agents)), ...crew.earlier];
-  const done = all.filter((t) => !running(t)).length;
-  const counts = crewCounts(working.length, done);
-  const busy = working.find((t) => t.agent?.now) ?? working[0];
-  const line = busy ? `${isSidekick(busy) ? shortModel(whoIs(busy, providers)) : agentName(busy)}: ${doing(agentNow(busy))}` : "";
-  const rows = (nodes: AgentNode[], depth: number): ReactNode[] =>
-    nodes.flatMap((n) => [
-      <li key={n.it.id} className="lc-ccard-r" style={{ "--d": depth } as CSSProperties}>
-        <button type="button" className="lc-ccard-rb l-focus" disabled={still} onClick={() => showAgent(thread.id, n.it.id)}>
-          <Mark state={stateOf(n.it)} />
-          <span className="lc-ccard-who">{whoIs(n.it, providers)}</span>
-          <span className="lc-ccard-t">{agentNow(n.it)}</span>
-          <span className="lc-ccard-n l-num">{duration(secsOf(n.it, now))}</span>
+      <div className="lc-ccard-h">
+        <button type="button" className="lc-ccard-fold l-focus" aria-expanded={open} aria-label={open ? `Fold the ${name} card` : `Open the ${name} card`} onClick={() => setOpen(!open)}>
+          <I.chevR size={12} className="lc-sum-chev" />
         </button>
-      </li>,
-      ...rows(n.kids, depth + 1),
-    ]);
-  return (
-    <section className="lc-ccard" aria-label="Agents" data-open={open || undefined}>
-      <CardHead
-        threadId={thread.id}
-        open={open}
-        onOpen={setOpen}
-        name={crew.pair ? "Fusion" : "Agents"}
-        counts={counts}
-        line={line}
-        still={still}
-        end={
-          working.some((t) => t.agent?.taskId) && (
-            <button type="button" className="lc-ccard-act l-focus" onClick={() => stopAll(thread.id, working)}>
-              {stopWord(working, "Stop agents")}
+        <button type="button" className="lc-ccard-name l-focus" disabled={still} onClick={() => openAgents(thread.id)}>
+          <b>{name}</b>
+          <span className="lc-quiet">{says.words}</span>
+        </button>
+        {!open && rows[0] && <span className="lc-ccard-line">{rows[0].job}</span>}
+        <span className="lc-grow" />
+        {act}
+      </div>
+      <Unfold open={open}>
+        <div className="lc-ccard-team">
+          <TeamBar team={team} />
+          {rows.map((r) => (
+            <JobLine key={r.key} row={r} team={team.kind} now={now} onOpen={!still && r.item ? () => showAgent(thread.id, r.item!) : undefined} />
+          ))}
+          {rest.length > 0 && (
+            <button type="button" className="lc-squad-row lc-squad-rest l-focus" disabled={still} onClick={() => openAgents(thread.id)}>
+              <I.chevR size={13} />
+              <span>{restWords(rest)}</span>
             </button>
-          )
-        }
-      />
-      {open && (
-        <ul className="lc-ccard-rows">
-          {rows(
-            crew.members.flatMap((m) => m.agents),
-            0,
           )}
-          {rows(
-            crew.earlier.map((it) => ({ it, kids: [] })),
-            0,
-          )}
-        </ul>
-      )}
+        </div>
+      </Unfold>
     </section>
   );
 }
@@ -788,9 +467,9 @@ function PairTokens({ thread, total }: { thread: Thread; total: ReactNode }) {
   return (
     <>
       <button type="button" className="lc-pane-row l-focus" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <PaneRowIn icon={<I.usage size={14} />} value={<>{total}{open ? <I.chevD size={12} /> : <I.chevR size={12} />}</>}>Tokens</PaneRowIn>
+        <PaneRowIn icon={<I.usage size={14} />} value={<>{total}<I.chevR size={12} className="lc-sum-chev" /></>}>Tokens</PaneRowIn>
       </button>
-      {open && (
+      <Unfold open={open}>
         <div className="lc-crp">
           {shares.models.map((m) => {
             const name = modelLabel(m.ref.replace(/^@/, ""), providers);
@@ -805,14 +484,14 @@ function PairTokens({ thread, total }: { thread: Thread; total: ReactNode }) {
           {sent > 0 && <div>{`${plural(sent, "brief")} · ${kept} kept · ${tookBack} taken back`}</div>}
           {thread.spendLimit !== undefined && thread.spendLimit > 0 && (
             <div>
-              Spend cap: ${thread.spendLimit.toFixed(2)}
-              {thread.usage?.costUsd ? ` ($${thread.usage.costUsd.toFixed(2)} used)` : ""}
+              Spend cap: ${point(thread.spendLimit.toFixed(2))}
+              {thread.usage?.costUsd ? ` ($${point(thread.usage.costUsd.toFixed(2))} used)` : ""}
             </div>
           )}
           {live && <div>Through the last finished turn.</div>}
           {shares.estimated && <div>Includes estimates for unreported tokens.</div>}
         </div>
-      )}
+      </Unfold>
     </>
   );
 }
@@ -852,8 +531,10 @@ function reviewWord(r: Review) {
   live, while the agents it sent still are. A pair's sidekick reads as itself: its model, its brief,
   its steps live, and once it's back its report and the files it changed, as Liner Code measured them.
 */
-export function Fanout({ threadId, tools }: { threadId: string; tools: Tool[] }) {
+export function Fanout({ threadId, tools: rows }: { threadId: string; tools: Tool[] }) {
   const providers = useEngine((s) => s.providers);
+  // A team's lead is the session itself, so it is no agent sent.
+  const tools = useMemo(() => rows.filter((t) => !isLeadRow(t)), [rows]);
   // One quiet line until it is opened (SPEC rule 6): who works is the card at the chat's end; this is what was sent here.
   const [open, setOpen] = useState(false);
   // The rows opened in place, by item id: kept while the trail is on screen.
@@ -876,10 +557,8 @@ export function Fanout({ threadId, tools }: { threadId: string; tools: Tool[] })
     return out;
   }, [tools]);
   if (!tools.length) return null;
-  const done = tools.filter((t) => !running(t)).length;
-  const back = tools.filter(behind).length;
-  const working = tools.length - done - back;
-  const ongoing = working + back > 0;
+  const { done, back, working, waits } = sentStand(tools);
+  const ongoing = working + back + waits > 0;
   const branch = (nodes: AgentNode[]): ReactNode =>
     nodes.map((n, i) => {
       const t = n.it;
@@ -898,7 +577,7 @@ export function Fanout({ threadId, tools }: { threadId: string; tools: Tool[] })
         `${whoIs(t, providers)}${side ? ", the sidekick" : ""}`,
         on ? `${word} on: ${task}. Now: ${doing}` : doing.toLowerCase().startsWith(word.toLowerCase()) ? doing : `${word}: ${doing}`,
         on ? agentStats(t, now) : duration(secsOf(t, now)),
-        files && !unstarted(t) ? (files.length ? `Changed ${files.length <= 2 ? files.map((f) => nameOf(f.path)).join(" and ") : plural(files.length, "file")}, ${linesSaid(sumLines(files))}` : frames.length ? null : "Changed no file") : null,
+        files && !unstarted(t) ? (files.length ? `Changed ${files.length <= 2 ? andList(files.map((f) => nameOf(f.path))) : plural(files.length, "file")}, ${linesSaid(sumLines(files))}` : frames.length ? null : "Changed no file") : null,
         frames.length && !unstarted(t) ? drewSaid(frames) : null,
       ]
         .filter((x): x is string => Boolean(x))
@@ -908,7 +587,7 @@ export function Fanout({ threadId, tools }: { threadId: string; tools: Tool[] })
         <div key={t.id} className="lc-fan-kid" data-last={i === nodes.length - 1 || undefined}>
           <button type="button" className="lc-fan-ag l-focus" data-on={on || undefined} data-side={side || undefined} data-open={peeked.has(t.id) || undefined} onClick={() => peek(t.id)} aria-expanded={peeked.has(t.id)} aria-label={said} title={peeked.has(t.id) ? "Hide its steps" : "Show its steps"}>
             <span className="lc-fan-1">
-              <Mark state={st} />
+              <Mark state={st} waiting={on && t.agent?.waits} />
               {side && <Face t={t} size={12} />}
               <b>{whoIs(t, providers)}</b>
               {n.kids.length > 0 && <span className="lc-quiet">({plural(n.kids.length, "subagent")})</span>}
@@ -925,14 +604,16 @@ export function Fanout({ threadId, tools }: { threadId: string; tools: Tool[] })
             {(files || frames.length > 0) && !unstarted(t) && (
               <span className="lc-fan-2">
                 <span className="lc-fan-now">
-                  {files?.length ? <>Changed {files.length <= 2 ? files.map((f) => nameOf(f.path)).join(" and ") : plural(files.length, "file")} <Lines {...sumLines(files)} /></> : frames.length ? null : "Changed no file"}
+                  {files?.length ? <>Changed {files.length <= 2 ? andList(files.map((f) => nameOf(f.path))) : plural(files.length, "file")} <Lines {...sumLines(files)} /></> : frames.length ? null : "Changed no file"}
                   {frames.length > 0 && (files?.length ? `; ${drewSaid(frames, true)}` : drewSaid(frames))}
                 </span>
                 <span className="lc-fan-m">measured</span>
               </span>
             )}
           </button>
-          {peeked.has(t.id) && <Peek threadId={threadId} t={t} />}
+          <Unfold open={peeked.has(t.id)}>
+            <Peek threadId={threadId} t={t} />
+          </Unfold>
           {n.kids.length > 0 && <div className="lc-fan-kids">{branch(n.kids)}</div>}
         </div>
       );
@@ -944,15 +625,19 @@ export function Fanout({ threadId, tools }: { threadId: string; tools: Tool[] })
   // A pair's lead hands work over; it doesn't start "1 agent".
   const whom = onWhom(tools);
   const handed = tools.every(isSidekick);
+  // A team's agents report to their lead, and the chat says that where it happened (SentBack.tsx): here only that they were started.
+  const team = tools.every((t) => t.agent?.taskId?.startsWith("swarm:"));
   return (
     <div className="lc-fan" role="group" aria-label={handed ? "Handed to its sidekick" : `${plural(tools.length, "agent")} sent`} data-open={open || undefined}>
       <button type="button" className="lc-fan-h l-focus" aria-expanded={open} onClick={() => setOpen(!open)}>
         <StepMark size={14} state={head} label={HEAD_WORD[head]} />
-        {ongoing ? (handed ? "Handed work to its sidekick" : `Started ${whom}`) : handed ? `Handed ${plural(tools.length, "brief")} to its sidekick` : `With ${whom}`}
-        <span className="lc-quiet">· {ongoing ? (handed && tools.length === 1 ? "at work" : [done && `${done} finished`, working && `${plural(working, "agent")} working`, back && `${back} in the background`].filter(Boolean).join(", ")) : tools.length === 1 ? "what it sent back" : "what each sent back"}</span>
+        {ongoing || team ? (handed ? "Handed work to its sidekick" : `Started ${whom}`) : handed ? `Handed ${plural(tools.length, "brief")} to its sidekick` : `With ${whom}`}
+        {(ongoing || !team) && <span className="lc-quiet">· {ongoing ? (handed && tools.length === 1 ? "at work" : [done && `${done} finished`, working && `${plural(working, "agent")} working`, waits && `${waits} ${waits === 1 ? "waits" : "wait"}`, back && `${back} in the background`].filter(Boolean).join(", ")) : tools.length === 1 ? "what it sent back" : "what each sent back"}</span>}
         <I.chevR size={12} className="lc-sum-chev" />
       </button>
-      {open && <div className="lc-fan-kids">{branch(roots)}</div>}
+      <Unfold open={open}>
+        <div className="lc-fan-kids">{branch(roots)}</div>
+      </Unfold>
     </div>
   );
 }
@@ -962,8 +647,8 @@ function earlierOf(t: Tool, kept: AgentStep[]) {
   const calls = kept.filter((s) => s.toolKind !== "think").length;
   return Math.max(0, (t.agent?.tools ?? calls) - calls);
 }
-/** A step's time, to the second: "10:02:14". */
-const stepAt = (at: number) => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+/** When something was done or said: "10:02". */
+const clockAt = (at: number) => new Date(at).toLocaleTimeString(locale("en-GB"), { hour: "2-digit", minute: "2-digit" });
 
 /**
   An agent's row opened in place: its last few steps under it, a thought in quiet italics, the one at
@@ -982,7 +667,7 @@ function Peek({ threadId, t }: { threadId: string; t: Tool }) {
           {shown.map((s, i) => (
             <li key={i} data-think={s.toolKind === "think" || undefined} data-state={s.status}>
               {s.status === "running" ? <Mark state="running" /> : <span className="lc-fan-hook" aria-hidden>⎿</span>}
-              <span>{s.title}</span>
+              <span>{stepWords(s.title, s.status === "running")}</span>
             </li>
           ))}
         </ul>
@@ -1003,7 +688,7 @@ const lone = (thread: Thread, working: Tool[]) => working.length === 1 && thread
 
 /**
   With one agent at work while the turn runs, the live line carries it (Timeline.tsx LiveLine): its newest step says what
-  the agent is doing, and this, in its `end`, stops it, in the strip's words ("Stop the sidekick"). Two or more, the strip has Stop.
+  the agent is doing, and this, in its `end`, stops it ("Stop the sidekick"), on the faces that don't list their agents beside the chat. Where they are listed each row has its own Stop, and two or more have the card's.
 */
 export function LoneStop({ thread }: { thread: Thread }) {
   const crew = useCrew(thread);
@@ -1024,7 +709,7 @@ export function AgentsSurface({ thread }: { thread: Thread }) {
 }
 
 function AgentsPanel({ thread }: { thread: Thread }) {
-  const items = useItemsWhere(thread.id, isCrewItem);
+  const items = useItemsWhere(thread.id, isTeamItem);
   const profiles = useEngine((s) => s.agents);
   const providers = useEngine((s) => s.providers);
   const [selected, select] = useState<number | null>(null);
@@ -1037,53 +722,57 @@ function AgentsPanel({ thread }: { thread: Thread }) {
   const swarm = useSwarm(thread.id, swarmOn);
   const [view, setView] = useTeamView(thread.id);
   const agent = picked ? items.find((x): x is Tool => x.id === picked && isAgent(x)) : undefined;
-  if (agent) return <AgentView key={agent.id} thread={thread} crew={crew} it={agent} items={items} />;
-  if (swarmOn && swarm) return <SwarmSurface thread={thread} swarm={swarm} view={view} onView={setView} />;
+  if (agent) return <AgentView key={agent.id} thread={thread} crew={crew} it={agent} items={items} swarm={swarmOn ? swarm : null} />;
+  if (swarmOn && swarm) return <SwarmSurface thread={thread} swarm={swarm} items={items} view={view} onView={setView} />;
   const pair = crew ? crew.pair : pairOf(thread, profiles, providers);
+  const at = crew ? atWork(crew).filter((t) => t.agent?.taskId) : [];
   const message = crew && `Message ${crew.turn}`;
   return (
     <>
       <PaneHead
         name="Agents"
-        shows={crew ? (
-          <>
-            {messages.length > 1 ? (
-              <Pop menu triggerClass={PANE_PICK} label="Choose message" width={230} trigger={<><span className="lc-cr-pick">{message}</span><I.chevD size={12} /></>}>
-                {(close) => messages.map((m) => (
-                  <Row key={m.turn} title={`Message ${m.turn}`} end={<RunStatus state={turnState(m.status)} />} on={m.turn === crew.turn} onPick={() => (close(), select(m.turn === latest ? null : m.turn))} />
-                ))}
-              </Pop>
-            ) : <PaneWords>{message}</PaneWords>}
-            {crew.mode === "Fusion" && <span className="lc-cr-mode">·&ensp;{crew.mode}</span>}
-          </>
-        ) : pair ? <PaneWords>Fusion</PaneWords> : undefined}
-        tools={crew && (
-          <div className="lc-pane-seg">
-            <PaneTool label="Model list" icon={<I.list size={16} />} pressed={!timeline} onClick={() => setTimeline(false)} />
-            <PaneTool label="Timeline" icon={<I.timeline size={16} />} pressed={timeline} onClick={() => setTimeline(true)} />
-          </div>
+        shows={crew && (
+          messages.length > 1 ? (
+            <Pop menu triggerClass={PANE_PICK} label="Choose message" trigger={<><span className="lc-cr-pick">{message}</span><I.chevD size={12} /></>}>
+              {(close) => messages.map((m) => (
+                <Row key={m.turn} title={`Message ${m.turn}`} end={runWord[turnState(m.status)]} on={m.turn === crew.turn} onPick={() => (close(), select(m.turn === latest ? null : m.turn))} />
+              ))}
+            </Pop>
+          ) : undefined
         )}
+        tools={
+          <>
+            {at.length > 1 && (
+              <button type="button" className="lc-squad-pill l-focus" onClick={() => stopAll(thread.id, at)}>
+                Stop
+              </button>
+            )}
+            <Pop menu align="end" triggerClass={PANE_TOOL} label="More about these agents" trigger={<I.more size={16} />}>
+              {(close) => (
+                <>
+                  {crew && <Row title="Who worked when" icon={<I.timeline size={16} />} sw={timeline} onPick={() => (close(), setTimeline(!timeline))} />}
+                  <UseMenu thread={thread} />
+                </>
+              )}
+            </Pop>
+          </>
+        }
       />
-      <div className="lc-agents-panel lc-cr lc-cr-overview">
-        <CrewView key={crew?.turn} thread={thread} crew={crew} pair={pair} timeline={timeline} />
-        <SessionUse thread={thread} />
-      </div>
+      <CrewView key={crew?.turn} thread={thread} crew={crew} pair={pair} timeline={timeline} asking={thread.status === "waiting" && items.some((it) => it.kind === "approval")} />
     </>
   );
 }
 
+/** What the session has used, one press away in a team's ··· menu. */
+const UseMenu = ({ thread }: { thread: Thread }) => (
+  <SubMenu title="Used so far" icon={<I.usage size={16} />} label="What this session has used">
+    {() => <SessionUse thread={thread} />}
+  </SubMenu>
+);
+
 type RunState = State | "idle";
 const runWord: Record<RunState, string> = { running: "Working", done: "Done", failed: "Failed", stopped: "Stopped", idle: "Idle" };
 const turnState = (status: Turn["status"]): State => status === "error" ? "failed" : status;
-
-function RunStatus({ state }: { state: RunState }) {
-  return (
-    <span className="lc-cr-state">
-      <span aria-hidden><StepMark size={14} state={state === "idle" ? "waiting" : STEP_OF[state]} live={state === "running"} tone={state === "done" ? "ok" : undefined} /></span>
-      {runWord[state]}
-    </span>
-  );
-}
 
 type Run = {
   key: string;
@@ -1133,103 +822,90 @@ function runsOf(crew: Crew | null, pair: PairNames | null, providers: ProviderIn
   return runs;
 }
 
-function ModelRow({ run, threadId }: { run: Run; threadId: string }) {
-  const { name, role, state, icon, detail, tool, sender } = run;
-  const [open, setOpen] = useState(!tool || state === "running" || state === "failed");
-  const title = [name, role].filter(Boolean).join(" · ");
-  return (
-    <>
-      <button type="button" className="lc-pane-row lc-cr-model l-focus" title={title} aria-expanded={open} onClick={() => setOpen(!open)}>
-        <PaneRowIn icon={icon} value={<><RunStatus state={state} />{open ? <I.chevD size={12} /> : <I.chevR size={12} />}</>}>
-          {name} {role && <span className="lc-cr-role">{role}</span>}
-        </PaneRowIn>
-      </button>
-      {open && (
-        <div className="lc-cr-trace">
-          {run.at !== undefined && (!tool || !unstarted(tool)) && (
-            <div className="lc-cr-line"><span>{sender ? `Sent by ${sender}` : "Started work"}</span><span className="lc-cr-n">0s</span></div>
-          )}
-          <div className="lc-cr-line"><span title={detail}>{detail}</span><span className="lc-cr-n">{elapsed(run.seconds)}</span></div>
-          {tool && (
-            <button type="button" className="lc-cr-inspect l-focus" onClick={() => showAgent(threadId, tool.id)}>
-              <span title={agentTask(tool)}>{agentTask(tool) || "View agent details"}</span><I.chevR size={12} />
-            </button>
-          )}
-        </div>
-      )}
-    </>
-  );
-}
-
-function CrewView({ thread, crew, pair, timeline }: { thread: Thread; crew: Crew | null; pair: PairNames | null; timeline: boolean }) {
+/**
+  The agents a model sent by itself, in the panel: the list's rows at the panel's size, by how they stand; under them the
+  tasks with who took each, and the servers the session keeps running. `timeline`: who worked when, the models with them.
+*/
+function CrewView({ thread, crew, pair, timeline, asking }: { thread: Thread; crew: Crew | null; pair: PairNames | null; timeline: boolean; asking: boolean }) {
   const providers = useEngine((s) => s.providers);
-  const live = Boolean(crew && (crew.members.some((m) => m.status === "running") || atWork(crew).length || crew.reviews.some((r) => r.status === "running")));
-  const now = useNow(live);
+  const live = timeline && Boolean(crew && (crew.members.some((m) => m.status === "running") || atWork(crew).length || crew.reviews.some((r) => r.status === "running")));
+  const tick = useNow(live);
   const [launch, again] = useLaunch(thread.id);
   const servers = launch?.servers.filter((s) => s.status !== "stopped") ?? [];
-  const runs = runsOf(crew, pair, providers, now);
-  if (!runs.length) return <PaneNote icon={<I.agents size={20} />} title="No agents yet">Send a message to see which models and agents work on it.</PaneNote>;
-  const background = crew ? atWork(crew).filter(behind) : [];
+  const sent = useMemo(() => (crew ? sentIn(crew, providers) : []), [crew, providers]);
+  const team = useMemo(() => sentTeam(sent, asking), [sent, asking]);
+  const now = useMinute(team.rows);
   const plan = crew?.plan ?? [];
+  if (timeline && crew)
+    return (
+      <div className="lc-squad-body" data-list>
+        <RunTimeline crew={crew} runs={runsOf(crew, pair, providers, tick)} now={tick} threadId={thread.id} />
+      </div>
+    );
+  if (!sent.length && !plan.length && !servers.length)
+    return (
+      <PaneNote icon={<I.agents size={20} />} title="No agents yet">
+        {pair && !pair.same ? `${pair.lead} leads. ${pair.side} shows here once it is given something to do.` : "When a model sends agents to do part of the work, each one shows here."}
+      </PaneNote>
+    );
   return (
-    <>
-      {timeline && crew ? (
-        <RunTimeline crew={crew} runs={runs} now={now} threadId={thread.id} />
-      ) : (
-        <div className="lc-cr-models">
-          {runs.map((run) => <ModelRow key={run.key} run={run} threadId={thread.id} />)}
-        </div>
+    <div className="lc-squad-body">
+      {sent.length > 0 && (
+        <>
+          <p className="lc-squad-goal lc-squad-count">{teamSays(team).words}</p>
+          <TeamBar team={team} />
+          <TeamGroups thread={thread} team={team} now={now} />
+        </>
       )}
-      {crew && plan.length > 0 && (
+      {plan.length > 0 && (
         <>
           <div className="lc-cr-h">
             Tasks<span className="lc-cr-rule" />
             <span>
-              {crew.planEnd === "stopped" ? "Stopped at " : ""}
+              {crew?.planEnd === "stopped" ? "Stopped at " : ""}
               {plan.filter((p) => p.status === "completed").length} of {plan.length}
-              {crew.planEnd === "stopped" ? "" : " done"}
+              {crew?.planEnd === "stopped" ? "" : " done"}
             </span>
           </div>
           {/* The Plan list's rule: once the run that made it is over, a step not done reads as skipped (stopped) or left open (finished). */}
           {plan.map((p, i) => (
             <div key={`${i}${p.title}`} className="lc-cr-task" data-state={p.status}>
-              {p.status !== "completed" && crew.planEnd ? <StepMark className="lc-cr-mark" size={14} state="skipped" label={crew.planEnd === "open" ? "Left open" : "Skipped"} /> : <Mark state={p.status === "completed" ? "done" : "running"} waiting={p.status === "pending"} />}
+              {p.status !== "completed" && crew?.planEnd ? <StepMark className="lc-cr-mark" size={14} state="skipped" label={crew.planEnd === "open" ? "Left open" : "Skipped"} /> : <Mark state={p.status === "completed" ? "done" : "running"} waiting={p.status === "pending"} />}
               <span className="lc-cr-task-t">{p.title}</span>
-              {p.owner ? <span className="lc-cr-own">{p.owner}</span> : p.status === "pending" && <span className="lc-quiet lc-cr-none">no one yet</span>}
+              {p.owner && <span className="lc-cr-own">{p.owner}</span>}
             </div>
           ))}
         </>
       )}
-
-      {(servers.length > 0 || background.length > 0) && (
+      {servers.length > 0 && (
         <>
-          <div className="lc-cr-h">
-            Background<span className="lc-cr-rule" />
-            <span>{servers.length + background.length}</span>
-          </div>
-          {background.map((t) => (
-            <button key={t.id} type="button" className="lc-cr-bg l-focus" onClick={() => showAgent(thread.id, t.id)}>
-              <Kind name={agentName(t)} size={14} />
-              <span className="lc-cr-t">
-                <b>{agentName(t)}</b>
-                <small>{agentTask(t)}</small>
-              </span>
-            </button>
-          ))}
+          <div className="lc-cr-h">Servers</div>
           {servers.map((s) => (
             <div key={s.name} className="lc-cr-bg">
               <I.server size={14} />
               <span className="lc-cr-t">
                 <b className="lc-mono">{s.name}</b>
-                <small>{[s.at ? `localhost:${s.at}` : s.status === "starting" ? "Starting" : undefined, s.startedAt ? duration((now - s.startedAt) / 1000) : undefined].filter(Boolean).join(" · ")}</small>
+                <small>{[s.at ? `localhost:${s.at}` : s.status === "starting" ? "Starting" : undefined, s.startedAt ? timeSaid((now - s.startedAt) / 1000) : undefined].filter(Boolean).join(" · ")}</small>
               </span>
               <PaneButton onClick={() => void rpc("launch.stop", { threadId: thread.id, name: s.name }).then(again).catch(fail)}>Stop</PaneButton>
             </div>
           ))}
         </>
       )}
-    </>
+    </div>
   );
+}
+
+/** A team's rows under their headings (team-list.ts groupsOf). Pressing one opens it. */
+function TeamGroups({ thread, team, now }: { thread: Thread; team: Team; now: number }) {
+  return groupsOf(team).map((g) => (
+    <section key={g.key} aria-label={g.name}>
+      <h3 className="lc-squad-gh">{g.name}</h3>
+      {g.rows.map((r) => (
+        <JobLine key={r.key} row={r} team={team.kind} now={now} big role bare={team.kind !== "teamwork"} onOpen={r.item ? () => showAgent(thread.id, r.item!) : undefined} onStop={team.kind === "agents" && r.stops ? () => stopAgents(thread.id, [r.item!]) : undefined} />
+      ))}
+    </section>
+  ));
 }
 
 /** The list shows each run's own clock. The timeline puts all starts and outcomes on the same clock. */
@@ -1297,10 +973,8 @@ function Lanes({ runs, now }: { runs: (Run & { at: number })[]; now: number }) {
         </div>
         {lanes.map((l) => (
           <LaneRow key={l.key} label={l.label}>
-            {/* A finished part is flat; the part still running is the shared halftone fill, solid then breaking into dots (board Panel). */}
-            <span className="lc-cr-bar" data-live={l.live || undefined} style={{ left: pct(l.from), width: width(l.from, l.to) }}>
-              {l.live && <i className="lc-ht lc-ht-fill lc-ht-prog" aria-hidden />}
-            </span>
+            {/* Work is grey: the part still running is a step darker than one that ended. */}
+            <span className="lc-cr-bar" data-live={l.live || undefined} style={{ left: pct(l.from), width: width(l.from, l.to) }} />
             {l.wait && <span className="lc-cr-bar" data-wait style={{ left: pct(Math.max(l.from, l.wait[0])), width: width(Math.max(l.from, l.wait[0]), Math.min(l.to, l.wait[1])) }} title="Waiting on its agents" />}
           </LaneRow>
         ))}
@@ -1317,49 +991,88 @@ const LaneRow = ({ label, children }: { label: string; children: ReactNode }) =>
   </>
 );
 
-/** Strips a redundant leading `cd "<cwd>" && ` from shell step titles so narrow agent panels show the real command. */
+/** Strips a redundant leading `cd "<cwd>" && ` from shell step titles so narrow agent panels show the real command. Its first word is kept as it came: written here, the build would translate it, and stepWords goes by the engine's. */
 function cleanStepTitle(title: string, cwd: string): string {
   if (!title.startsWith("Run ")) return title;
   const m = title.slice(4).trimStart().match(/^cd\s+(?:"([^"]+)"|'([^']+)'|((?:\\.|[^\s;&])+))\s*(?:&&|;)\s*([\s\S]+)$/);
   if (!m) return title;
   const rawDir = m[1] ?? m[2] ?? (m[3] ?? "").replace(/\\ /g, " ");
   const norm = (p: string) => p.replace(/\/+$/, "");
-  return norm(rawDir) === norm(cwd) ? `Run ${m[4].trimStart()}` : title;
+  return norm(rawDir) === norm(cwd) ? title.slice(0, 4) + m[4].trimStart() : title;
+}
+
+/** What a step was, as its icon: a file read, an edit, a command, a search, a page, a thought, a word to the others. */
+const STEP_ICON: Record<AgentStep["toolKind"], typeof I.file> = { read: I.file, edit: I.edit, write: I.edit, exec: I.terminal, search: I.search, fetch: I.globe, web: I.globe, think: I.bulb, task: I.agents, other: I.tool };
+/** One step: its icon, what it was with a file's name in mono, and when. The one it is on has the session's moving mark and says now. */
+function Step({ s, now, cwd, at }: { s: AgentStep; now: boolean; cwd: string; at?: RefObject<HTMLLIElement | null> }) {
+  const told = toldOthers(s.title);
+  const Icon = told ? I.comment : STEP_ICON[s.toolKind];
+  // Past what it did and now what it does ("Edited", "Editing"); another language says the title as its own words have it.
+  const title = cleanStepTitle(s.title, cwd);
+  const words = told ?? stepWords(title, now);
+  const file = s.path && !told ? nameOf(s.path) : "";
+  const cut = file && words.endsWith(file) ? words.slice(0, -file.length).replace(/\S*\/$/, "") : undefined;
+  return (
+    <li ref={at} className="lc-squad-step" data-now={now || undefined} data-think={s.toolKind === "think" || undefined} data-bad={s.status === "failed" || undefined}>
+      {now ? <StateMark state="working" size={16} label="Working" /> : <Icon size={16} />}
+      <span title={tr(s.title, 'Item.title<"tool">')}>
+        {cut !== undefined ? (
+          <>
+            {cut}
+            <code>{file}</code>
+          </>
+        ) : (
+          words
+        )}
+        {s.status === "failed" && <span className="l-sr-only">, it did not work</span>}
+      </span>
+      {(now || s.at !== undefined) && <time dateTime={s.at !== undefined ? new Date(s.at).toISOString() : undefined}>{now ? "now" : clockAt(s.at!)}</time>}
+    </li>
+  );
 }
 
 /**
-  One agent: who sent it, what it was asked, its steps, what it sent back; stop it, or tell the
-  model that sent it. A pair's sidekick, by its model, with the files its brief changed as Liner
-  Code measured them, not as it said.
+  One agent opened: what it was given, its role and how long, then what it did, step by step; under that what it was
+  asked in full, whom it sent, what it sent back, and for a pair's sidekick the files its brief changed as Liner Code measured
+  them. Its model stands at the bar's end (a team's own agent changes it there), and what can be done to it is in ···. The
+  field at the foot reaches it, or the model that sent it where its tool can't take a word.
 */
-function AgentView({ thread, crew, it, items }: { thread: Thread; crew: Crew | null; it: Tool; items: Item[] }) {
+function AgentView({ thread, crew, it, items, swarm }: { thread: Thread; crew: Crew | null; it: Tool; items: Item[]; swarm: SwarmSnapshot | null }) {
   const providers = useEngine((s) => s.providers);
   const profiles = useEngine((s) => s.agents);
   const cwd = useEngine((s) => s.projects.find((p) => p.id === thread.projectId)?.path ?? "");
-  const st = stateOf(it);
-  const now = useNow(st === "running");
   const [say, setSay] = useState("");
+  const [asked, setAsked] = useState(false);
   const a = it.agent;
   const side = isSidekick(it);
-  const name = whoIs(it, providers);
+  const m = swarm?.members.find((x) => x.itemId === it.id && x.state !== "killed");
+  const lead = m?.name === "coordinator" || isLeadRow(it);
+  // A team's agent is said as its row says it; one a model sent by itself, by its own row in the timeline.
+  const row = useMemo(() => (m && swarm ? teamOf(swarm, items).rows.find((r) => r.key === m.name) : undefined), [m, swarm, items]);
+  const st = stateOf(it);
+  const on = row ? row.kind === "run" || row.kind === "ask" : st === "running";
+  const name = m && swarm ? memberName(m, swarm.mode === "swarm") : lead ? LEAD : whoIs(it, providers);
+  const now = useMinute(on ? [{ since: row?.since ?? it.at } as JobRow] : []);
   // Who sent it: the agent above it, else the model whose part it came in.
-  const parent = a?.parent ? items.find((x): x is Tool => x.id === a.parent && isAgent(x)) : undefined;
-  const owner = crew?.members.find((m) => {
+  const parent = a?.parent ? items.find((x): x is Tool => x.id === a.parent && isAgent(x) && !isLeadRow(x)) : undefined;
+  const owner = crew?.members.find((x) => {
     const has = (ns: AgentNode[]): boolean => ns.some((n) => n.it.id === it.id || has(n.kids));
-    return has(m.agents);
+    return has(x.agents);
   });
   // One an earlier message sent, still at work: the model whose part of that turn it came in.
   const part = !parent && !owner ? items.findLast((x): x is Turn => x.kind === "turn" && x.turn === it.turn && x.at <= it.at) : undefined;
-  const sender = parent ? agentName(parent) : (owner?.name ?? (part ? (isModelAgent(part.agent) || part.agent === "demo" ? modelLabel(part.model, providers) : agentOf(part.agent, profiles, providers).name) : "the model"));
+  const sender = parent ? whoIs(parent, providers) : m ? "the lead" : (owner?.name ?? (part ? (isModelAgent(part.agent) || part.agent === "demo" ? modelLabel(part.model, providers) : agentOf(part.agent, profiles, providers).name) : "the model"));
   const kids = items.filter((x): x is Tool => isAgent(x) && x.agent?.parent === it.id);
   const steps = a?.steps ?? [];
   const earlier = earlierOf(it, steps);
-  // While it works, the newest step stays in view as it comes, unless you turn that off to read back.
-  const [follow, setFollow] = useState(true);
+  // While it works the newest step stays in view as it comes, until you scroll up to read back; at the foot again, it follows on.
+  const body = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLLIElement>(null);
+  const follow = useRef(true);
+  const last = steps.at(-1);
   useEffect(() => {
-    if (follow && st === "running") end.current?.scrollIntoView({ block: "nearest" });
-  }, [follow, st, steps.length, steps.at(-1)?.status]);
+    if (follow.current && on) end.current?.scrollIntoView({ block: "nearest" });
+  }, [on, steps.length, last?.status, last?.title]);
   // An agent whose tool takes a word mid-run (Codex's) hears it at its next step; another's goes to the model that sent it.
   const direct = Boolean(a?.steerable && a.taskId);
   const [heard, setHeard] = useState<string[]>([]);
@@ -1367,152 +1080,168 @@ function AgentView({ thread, crew, it, items }: { thread: Thread; crew: Crew | n
     const text = say.trim();
     if (!text) return;
     setSay("");
-    if (direct)
+    // Not sent: your words come back to the box, unless you have begun others.
+    const back = (e: unknown) => (setSay((cur) => cur || text), fail(e));
+    // A team's agent is told by name on the board: at work it reads it at its next stop, at rest it is woken by it.
+    if (m && !lead) void rpc("swarm.wake", { threadId: thread.id, name: m.name, note: text }).then(() => setHeard((x) => [...x, text])).catch(back);
+    else if (direct)
       void rpc("thread.steerAgent", { id: thread.id, item: it.id, text })
         .then((ok) => (ok ? setHeard((x) => [...x, text]) : toast.error(`${name} had finished, so it didn't hear that.`)))
-        .catch(fail);
-    else void rpc("thread.send", { id: thread.id, text: side ? `About the brief you gave your sidekick${a?.task ? ` (${a.task})` : ""}: ${text}` : `About the ${name} agent you sent${a?.task ? ` (${a.task})` : ""}: ${text}`, mode: "steer" }).catch(fail);
+        .catch(back);
+    else void rpc("thread.send", { id: thread.id, text: side ? `About the brief you gave your sidekick${a?.task ? ` (${a.task})` : ""}: ${text}` : `About the ${a?.name ?? "other"} agent you sent${a?.task ? ` (${a.task})` : ""}: ${text}`, mode: "steer" }).catch(back);
   };
-  const stop = st === "running" && a?.taskId && (
-    <PaneButton icon={<I.stop size={12} />} onClick={() => void rpc("thread.stopAgent", { id: thread.id, item: it.id }).then((ok) => !ok && toast.error(`${name} has already stopped.`)).catch(fail)}>
-      Stop
-    </PaneButton>
+  const stops = st === "running" && a?.taskId && !lead;
+  const steerable = m ? !lead && m.state !== "skipped" : st === "running" && (direct || (!parent && (thread.status === "running" || it.status !== "running")));
+  const model = m?.model ?? a?.model;
+  const logo = model && (
+    <>
+      <ModelMark kind={markOf(model)} size={14} />
+      {shortModel(modelLabel(model, providers))}
+    </>
   );
-  // Who it is and who sent it, in the head's quiet words: "Haiku 5.5, sent by Demo".
-  const said = [side ? "Sidekick" : a?.model ? modelLabel(a.model, providers) : "", `${side ? "briefed" : "sent"} by ${parent ? agentName(parent) : sender}`].filter(Boolean).join(", ");
-  const steerable = st === "running" && (direct || (!parent && (thread.status === "running" || it.status !== "running")));
+  const used = [a?.tools ? plural(a.tools, "step") : "", a?.tokens ? `${compact(a.tokens)} tokens` : ""].filter(Boolean).join(" · ");
+  const time = timeSaid(on ? (now - (row?.since ?? it.at)) / 1000 : (row?.secs ?? it.seconds));
+  const ended = row ? kindWords(row.kind) : ENDED[st];
+  const how = unstarted(it) ? "never started" : on ? (row?.kind === "ask" ? kindWords("ask") : it.status !== "running" && !m ? `in the background, ${time} so far` : `${time} so far`) : ended && time ? `${ended} in ${time}` : ended;
+  const who = m ? roleSaid(m) || name : `Sent by ${sender}`;
+  const back = parent ? `Back to ${whoIs(parent, providers)}` : "Back to the agents";
+  const report = a?.report ?? (on ? undefined : it.output);
   return (
     <>
       <PaneHead
         lead={
           // Named for where it goes: back to the list, or to the agent that sent it.
-          <button type="button" className="lc-pane-tool l-focus" aria-label={parent ? `Back to ${agentName(parent)}` : "Back to all agents"} title={parent ? `Back to ${agentName(parent)}` : "Back to all agents"} onClick={() => showAgent(thread.id, parent ? parent.id : null)}>
+          <button type="button" className="lc-pane-tool l-focus" aria-label={back} title={back} onClick={() => showAgent(thread.id, parent ? parent.id : null)}>
             <I.chevL size={16} />
           </button>
         }
         name={name}
-        shows={<PaneWords>{said}</PaneWords>}
-        tools={stop || undefined}
+        tools={
+          <>
+            {logo &&
+              (m && !lead && m.state !== "skipped" ? (
+                <Pop label={`Model for ${name}: ${modelLabel(model, providers)}. Change it`} align="end" triggerClass="lc-squad-model" trigger={logo}>
+                  {(close) => <ModelPicker value={m.model} autoFocus onClose={close} onPick={(ref) => (void rpc("swarm.swapModel", { threadId: thread.id, name: m.name, model: ref }).catch(fail), close())} />}
+                </Pop>
+              ) : (
+                <span className="lc-squad-model">{logo}</span>
+              ))}
+            {(stops || (m && !lead) || used) && (
+              <Pop menu align="end" triggerClass={PANE_TOOL} label={`More about ${name}`} trigger={<I.more size={16} />}>
+                {(close) => (
+                  <>
+                    {stops && <Row title="Stop" icon={<I.stopped size={16} />} onPick={() => (close(), press(`stopAgent:${thread.id}:${it.id}`, () => rpc("thread.stopAgent", { id: thread.id, item: it.id }).then((ok) => !ok && toast.error(`${name} has already stopped.`))))} />}
+                    {m && !lead && m.state !== "skipped" && (
+                      <>
+                        {m.state === "working" || m.state === "queued" || m.state === "waiting" ? (
+                          <Row title="Put to sleep" note="It rests until someone writes to it" icon={<I.snooze size={16} />} onPick={() => (close(), press(`hibernate:${thread.id}:${m.name}`, () => rpc("swarm.hibernate", { threadId: thread.id, name: m.name })))} />
+                        ) : (
+                          <Row title="Wake it" icon={<I.play size={16} />} onPick={() => (close(), press(`wake:${thread.id}:${m.name}`, () => rpc("swarm.wake", { threadId: thread.id, name: m.name })))} />
+                        )}
+                        {m.worktreePath && <Row title="Open its folder" note={[m.branch, os.tilde(m.worktreePath)].filter(Boolean).join("\n")} icon={<I.folder size={16} />} onPick={() => (close(), bridge.openIn(m.worktreePath!, "finder"))} />}
+                        <Sep />
+                        {/* It can't be woken again, so it asks once more, as Turn it off does. */}
+                        <ConfirmRow title="End it" icon={<I.close size={16} />} sure={`End ${name}: it stops for good`} red onConfirm={() => (close(), press(`killWorker:${thread.id}:${m.name}`, () => rpc("swarm.killWorker", { threadId: thread.id, name: m.name }).then(() => showAgent(thread.id, null))))} />
+                      </>
+                    )}
+                    {used && <MenuFoot>{used}</MenuFoot>}
+                  </>
+                )}
+              </Pop>
+            )}
+          </>
+        }
       />
-      <div className="lc-agents-panel lc-cr">
-      <div className="lc-cr-astat">
-        <Mark state={st} />
-        <span className="lc-grow">{[unstarted(it) ? "Never started" : st === "running" && it.status !== "running" ? "In the background" : st === "running" ? "Working" : STATE_WORD[st], st === "running" ? `for ${duration(secsOf(it, now))}` : duration(secsOf(it, now))].filter(Boolean).join(" ")}</span>
-        {(a?.tools || a?.tokens) && (
-          <span className="lc-cr-stats">
-            {/* The figures as words for a screen reader: the rolling digits beside them aren't read in Chromium, so they're hidden and said here. */}
-            <span className="l-sr-only">{[a?.tools ? plural(a.tools, "tool") : null, a?.tokens ? `${compact(a.tokens)} tokens` : null].filter(Boolean).join(", ")}</span>
-            <span aria-hidden>
-              {a?.tools ? (
-                <>
-                  <Num value={a.tools} /> {a.tools === 1 ? "tool" : "tools"}
-                </>
-              ) : null}
-              {a?.tools && a?.tokens ? ", " : null}
-              {a?.tokens ? (
-                <>
-                  <Num as="compact" value={a.tokens} /> tokens
-                </>
-              ) : null}
-            </span>
-          </span>
-        )}
-      </div>
-
-      {/* Its parts are headings, so a screen reader can go from the brief to the report to the files. */}
-      <div className="lc-cr-h" role="heading" aria-level={3}>{side ? "The brief" : "Asked to"}</div>
-      <div className="lc-cr-brief">{a?.brief ?? agentTask(it) ?? "Nothing said."}</div>
-
-      {kids.length > 0 && (
-        <>
-          <div className="lc-cr-h" role="heading" aria-level={3}>It sent {plural(kids.length, "agent")}</div>
-          {kids.map((k) => (
-            <button key={k.id} type="button" className="lc-cr-row l-focus" onClick={() => showAgent(thread.id, k.id)}>
-              <span className="lc-cr-tile">
-                <Kind name={agentName(k)} size={14} />
-              </span>
-              <span className="lc-cr-t">
-                <b>{agentName(k)}</b>
-                <small>
-                  <Mark state={stateOf(k)} />
-                  <span>{agentNow(k)}</span>
-                </small>
-              </span>
-            </button>
-          ))}
-        </>
-      )}
-
-      <div className="lc-cr-h" role="heading" aria-level={3}>
-        Steps<span className="lc-cr-rule" />
-        {st === "running" && steps.length > 0 ? (
-          <span className="lc-cr-follow">
-            Follows the newest
-            <NamedSwitch name="Keep the newest step in view" size="sm" checked={follow} onCheckedChange={setFollow} />
-          </span>
-        ) : (
-          <span>{steps.filter((s) => s.toolKind !== "think").length + earlier || ""}</span>
-        )}
-      </div>
-      {earlier > 0 && <p className="lc-cr-earlier">+ {plural(earlier, "earlier step")}, no longer kept here</p>}
-      {steps.length ? (
-        // role="list": WebKit drops a list's role once its bullets are styled away, and VoiceOver stops saying "list, 4 items".
-        <ul className="lc-cr-steps" role="list">
-          {steps.map((s, i) => {
-            const label = cleanStepTitle(s.title, cwd);
-            return (
-              <li key={i} ref={i === steps.length - 1 ? end : undefined} data-state={s.status} data-think={s.toolKind === "think" || undefined}>
-                {s.toolKind === "think" ? null : <Mark state={s.status === "running" ? "running" : s.status === "failed" ? "failed" : "done"} />}
-                <span title={s.title}>{label}</span>
-                {s.at !== undefined && <time className="lc-cr-at" dateTime={new Date(s.at).toISOString()}>{s.status === "running" && i === steps.length - 1 ? "now" : stepAt(s.at)}</time>}
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <p className="lc-cr-none">{st === "running" ? "None yet." : unstarted(it) ? "None: the brief was stopped while it waited its turn." : "Its tool doesn't say what it did, step by step."}</p>
-      )}
-
-      <div className="lc-cr-h" role="heading" aria-level={3}>Report</div>
-      <div className="lc-cr-report" data-empty={!a?.report || undefined}>
-        {unstarted(it) ? `It never started on this brief: it was stopped while it waited its turn, so nothing was done. ${sender} was told.` : (a?.report ?? (st === "running" ? (it.status !== "running" ? `It works in the background; ${sender} hears when it ends.` : `Goes back to ${sender} when it finishes, and shows here.`) : st === "stopped" ? `Stopped before it reported. ${sender} was told.` : (it.output ?? "Nothing came back.")))}
-      </div>
-
-      {side && !unstarted(it) && <Measured threadId={thread.id} files={st === "running" ? undefined : a?.files} frames={a?.frames} running={st === "running"} />}
-
-      {heard.map((w, i) => (
-        <div key={i} className="lc-cr-heard">
-          <Mark state="done" />
-          <span>“{w}”</span>
-          <span className="lc-quiet">at its next step</span>
+      <div
+        ref={body}
+        className="lc-squad-body"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 40;
+        }}
+      >
+        <div className="lc-squad-goal">
+          <b>{row?.job ?? (jobOf(agentTask(it)) || name)}</b>
+          <span>{[who, how].filter(Boolean).join(" · ")}</span>
         </div>
-      ))}
+        {earlier > 0 && <p className="lc-squad-none">{plural(earlier, "earlier step")}, no longer kept here</p>}
+        {steps.length ? (
+          // role="list": WebKit drops a list's role once its bullets are styled away, and VoiceOver stops saying "list, 4 items".
+          <ul className="lc-squad-steps" role="list">
+            {steps.map((s, i) => (
+              <Step key={i} s={s} cwd={cwd} now={on && i === steps.length - 1 && s.status === "running"} at={i === steps.length - 1 ? end : undefined} />
+            ))}
+          </ul>
+        ) : (
+          <p className="lc-squad-none">{on ? "No steps yet." : unstarted(it) ? "It was stopped while it waited its turn, so nothing was done." : m && row?.kind === "ring" ? "It has not started yet." : lead ? "The lead's own steps are in the chat." : "Its tool doesn't say what it did, step by step."}</p>
+        )}
+        <div className="lc-squad-more">
+          {(a?.brief || side) && (
+            <>
+              <button type="button" className="lc-squad-fold l-focus" aria-expanded={asked} onClick={() => setAsked(!asked)}>
+                <I.chevR size={13} />
+                {side ? "The brief" : "What it was asked"}
+              </button>
+              <Unfold open={asked}>
+                <div className="lc-cr-brief">{a?.brief ?? agentTask(it)}</div>
+              </Unfold>
+            </>
+          )}
+          {/* Its parts are headings, so a screen reader can go from the steps to the report to the files. */}
+          {kids.length > 0 && (
+            <>
+              <div className="lc-cr-h" role="heading" aria-level={3}>It sent {plural(kids.length, "agent")}</div>
+              <KidRows thread={thread} kids={kids} />
+            </>
+          )}
+          {report && !unstarted(it) && (
+            <>
+              <div className="lc-cr-h" role="heading" aria-level={3}>Report</div>
+              <div className="lc-cr-report">{m && swarm ? leadSaid(report, leadTaken(swarm.members.map((x) => x.name))) : report}</div>
+            </>
+          )}
+          {side && !unstarted(it) && !on && <Measured threadId={thread.id} files={a?.files} frames={a?.frames} />}
+          {heard.map((w, i) => (
+            <div key={i} className="lc-cr-heard">
+              <I.check size={14} />
+              <span>“{w}”</span>
+              <span className="lc-quiet">{m && !on ? "it wakes for this" : "at its next step"}</span>
+            </div>
+          ))}
+        </div>
       </div>
       {/* One at work in the background past its turn takes a word too: to the model that sent it, as your next message. The box is the surface's foot. */}
       {steerable && (
-        <div className="lc-cr-foot">
+        <div className="lc-squad-say">
           {/* The message box's field and Send, as every place that writes to an agent has them. */}
-          <SendBox className="lc-cr-steer" value={say} onChange={setSay} label={direct ? `Tell ${name} something` : `Tell ${sender} what ${name} should do instead`} placeholder={direct ? `Tell ${name} something` : `Tell ${sender} what ${name} should do instead`} onSend={send} />
-          <p className="lc-cr-hint">
-            {direct
-              ? "Goes in at its next step, without stopping it."
-              : `${name}'s tool can't take a word mid-run, so this goes to ${sender} now, without stopping it; it can stop ${name} and send a new one.${a?.taskId ? " Stop works on the agent directly." : ""}`}
-          </p>
+          <SendBox value={say} onChange={setSay} label={direct || m ? `Tell ${name} something` : `Tell ${sender} what ${name} should do instead`} placeholder={direct || m ? `Tell ${name} something` : `Tell ${sender} what ${name} should do instead`} onSend={send} />
+          {!direct && !m && <p>{`This goes to ${sender}, who can stop ${name} and send a new one.`}</p>}
         </div>
       )}
     </>
   );
 }
 
+/** How an agent a model sent ended, before how long it took ("finished in 2m"). */
+const ENDED: Record<State, string> = { running: "", done: "finished", failed: "ran into a problem", stopped: "stopped" };
+
+/** The agents this one sent, as rows of the panel. */
+function KidRows({ thread, kids }: { thread: Thread; kids: Tool[] }) {
+  const providers = useEngine((s) => s.providers);
+  const team = sentTeam(kids.map((t) => ({ id: t.id, name: whoIs(t, providers), task: agentTask(t), state: stateOf(t), at: t.at, seconds: t.seconds, model: t.agent?.model, now: running(t) ? agentNow(t) : undefined, stops: false })), false);
+  const now = useMinute(team.rows);
+  return team.rows.map((r) => <JobLine key={r.key} row={r} team="agents" now={now} big onOpen={() => showAgent(thread.id, r.item!)} />);
+}
+
 /**
   What a sidekick's brief changed, as Liner Code measured it from snapshots before and after (its
   report is its own claim). A file opens in Files; unmeasured (no git here), it says so.
 */
-function Measured({ threadId, files, frames = [], running }: { threadId: string; files?: FileChange[]; frames?: { name: string; path: string }[]; running: boolean }) {
+function Measured({ threadId, files, frames = [] }: { threadId: string; files?: FileChange[]; frames?: { name: string; path: string }[] }) {
   return (
     <>
       {/* The canvas's frames are measured apart (the snapshot leaves .liner/ out): a brief that only drew says what it drew. */}
-      {!running && frames.length > 0 && (
+      {frames.length > 0 && (
         <>
           <div className="lc-cr-h" role="heading" aria-level={3}>
             Frames it changed<span className="lc-cr-rule" />
@@ -1535,9 +1264,7 @@ function Measured({ threadId, files, frames = [], running }: { threadId: string;
         Files it changed<span className="lc-cr-rule" />
         <span>{files?.length ? <Lines {...sumLines(files)} /> : "measured"}</span>
       </div>
-      {running ? (
-        <p className="lc-cr-none">Measured when it finishes, from the folder as it was before and after.</p>
-      ) : !files ? (
+      {!files ? (
         <p className="lc-cr-none">Not measured: this folder couldn't be snapshotted.</p>
       ) : !files.length ? (
         <p className="lc-cr-none">{frames.length ? "No file outside the design's frames." : "None."} Measured from the folder before and after its brief.</p>
@@ -1570,488 +1297,402 @@ function SessionUse({ thread }: { thread: Thread }) {
   const total = <Num as="compact" value={u.inputTokens + u.cacheReadTokens + u.outputTokens} />;
   return (
     <>
-      <div className="lc-cr-h">
-        Session usage<span className="lc-cr-rule" />
-      </div>
-      {/* Rows of the frame (PaneRow), not a table: the pane's body has no boxes or wells (SPEC rule 3). */}
-      {isPair(thread) ? <PairTokens key={thread.id} thread={thread} total={total} /> : <PaneRow icon={<I.usage size={14} />} value={total}>Tokens</PaneRow>}
+      {isPair(thread) ? <PairTokens key={thread.id} thread={thread} total={total} /> : <StillRow icon={<I.usage size={16} />} title="Tokens" end={total} />}
       {/* No Cost and no From cache (line and dot, the owner's ruling on this panel): the Usage and cost page (⌘⇧U) says what a session spent. */}
       {u.contextWindow ? (
-        <PaneRow icon={<I.chip size={14} />} value={<>{compact(u.contextTokens ?? 0)} of {compact(u.contextWindow)}</>}>Context</PaneRow>
+        <StillRow icon={<I.chip size={16} />} title="Context" end={<>{compact(u.contextTokens ?? 0)} of {compact(u.contextWindow)}</>} />
       ) : null}
-      <PaneRow icon={<I.tool size={14} />} value={<Num value={tools} />}>Tool calls</PaneRow>
+      <StillRow icon={<I.tool size={16} />} title="Tool calls" end={<Num value={tools} />} />
     </>
   );
 }
 
-/* ---------- Liner-native Swarm & Teamwork (reuses Crew's marks, tree, popover and fields) ---------- */
+/* ---------- Liner-native Swarm & Teamwork ---------- */
 
-const SWARM_STATE_WORD: Record<SwarmMember["state"], string> = {
-  working: "Working",
-  queued: "Queued (0 MB)",
-  waiting: "Waiting",
-  hibernated: "Hibernated (0 MB)",
-  skipped: "Skipped",
-  stopped: "Stopped",
-  killed: "Ended",
-};
-
-function swarmMark(s: SwarmMember["state"]): { state: State; waiting?: boolean } {
-  if (s === "working") return { state: "running" };
-  if (s === "queued" || s === "waiting") return { state: "running", waiting: true };
-  if (s === "hibernated") return { state: "done" };
-  return { state: "stopped" };
-}
-
-/** A worker's effort after its model, only when it differs from the session's (a reader one lower, a model without that level). */
-const effortNote = (m: SwarmMember, thread: Thread) => (m.effort && m.effort !== (thread.effort ?? "") ? ` · ${m.effort}` : "");
-
-/** Native Liner Code Agents surface in Teamwork (hierarchy tree) or Swarm (peer board + Overview) mode. */
-function SwarmSurface({ thread, swarm, view, onView }: { thread: Thread; swarm: SwarmSnapshot; view: TeamView; onView: (v: TeamView) => void }) {
-  const providers = useEngine((s) => s.providers);
-  const isSwarmMode = swarm.mode === "swarm";
-  const tab = view === "board" ? "board" : view === "worktrees" ? "worktrees" : "overview";
-  const [channel, setChannel] = useState("all");
-  const [draft, setDraft] = useState("");
-  // The add-worker form shows when the agents popup's Add a worker opened the surface, or its own row was pressed.
-  const adding = view === "add";
-  const setAdding = (on: boolean | ((was: boolean) => boolean)) => onView((typeof on === "function" ? on(adding) : on) ? "add" : "all");
-  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
-  const toggleFold = (key: string) =>
-    setFolded((was) => {
-      const next = new Set(was);
-      if (!next.delete(key)) next.add(key);
-      return next;
-    });
-  const [wName, setWName] = useState("");
-  const [wRole, setWRole] = useState("Writer");
-  const [wWs, setWWs] = useState<"share" | "inherit">("share");
-  const [wFork, setWFork] = useState("");
-  const [wBrief, setWBrief] = useState("");
-
-  const live = swarm.members.filter((m) => m.state !== "killed");
-  const coordinator = live.find((m) => m.name === "coordinator");
-  const workers = live.filter((m) => m.name !== "coordinator");
-  const kidsOf = (parentName: string) => workers.filter((m) => (m.parent ?? "coordinator") === parentName);
-  const topWorkers = kidsOf("coordinator");
-  const worktrees = workers.filter((m) => m.workspace === "share");
-  const channels = useMemo(() => [...new Set(["main", ...swarm.posts.map((p) => p.channel)])], [swarm.posts]);
-  const posts = useMemo(() => (channel === "all" ? swarm.posts : swarm.posts.filter((p) => p.channel === channel)), [swarm.posts, channel]);
-  const timelineShots = useMemo(
-    () =>
-      swarm.posts.flatMap((p) =>
-        (p.screenshots ?? []).map((s, idx) => ({ key: `${p.seq}-${idx}`, seq: p.seq, from: p.from, path: s.path, caption: s.caption })),
-      ),
-    [swarm.posts],
-  );
-  const effectiveTab = !isSwarmMode && tab === "board" ? "overview" : tab;
-
-  const renderBranch = (nodes: SwarmMember[], peerLabel = false): ReactNode =>
-    nodes.map((m, i) => {
-      const mk = swarmMark(m.state);
-      const kids = kidsOf(m.name);
-      const isFolded = folded.has(m.name);
-      const isActive = m.state === "working" || m.state === "queued" || kids.some((k) => k.state === "working" || k.state === "queued");
-      const openDetails = () => m.itemId && showAgent(thread.id, m.itemId);
-      return (
-        <div key={m.name} className="lc-cr-kid" data-last={i === nodes.length - 1 || undefined}>
-          <div className="lc-sw-node">
-            <button type="button" className="lc-cr-row l-focus lc-sw-mrow" onClick={openDetails} disabled={!m.itemId} title={m.itemId ? `Inspect ${m.role}` : m.now || SWARM_STATE_WORD[m.state]}>
-              <Mark state={isActive ? "running" : mk.state} waiting={!isActive && mk.waiting} />
-              <span className="lc-cr-t">
-                <b>
-                  {peerLabel ? `@${m.name}` : m.role}
-                  {peerLabel && m.role ? <span> · {m.role}</span> : null}
-                  {kids.length > 0 && <span> ({plural(kids.length, peerLabel ? "helper" : "subagent")})</span>}
-                </b>
-                <small>
-                  <span>
-                    {m.now || SWARM_STATE_WORD[m.state]}
-                    {m.workspace === "share" && m.branch ? ` · ${m.branch}` : ""}
-                    {m.audit && m.auditOf ? ` · audits @${m.auditOf}` : ""}
-                  </span>
-                </small>
-              </span>
-              <span className="lc-cr-n l-num">{m.state === "working" && m.rssMb ? `~${m.rssMb} MB` : `${shortModel(modelLabel(m.model, providers))}${effortNote(m, thread)}`}</span>
-            </button>
-            {kids.length > 0 && (
-              <button type="button" className="lc-ib l-focus lc-sw-fold" aria-label={isFolded ? `Expand ${m.role}` : `Collapse ${m.role}`} aria-expanded={!isFolded} onClick={() => toggleFold(m.name)}>
-                {isFolded ? <I.chevR size={16} /> : <I.chevD size={16} />}
-              </button>
-            )}
-            {m.state !== "skipped" && (
-              <Pop
-                menu
-                align="end"
-                width={230}
-                label={`Actions for ${m.role}`}
-                triggerClass="lc-ib l-focus lc-sw-more"
-                trigger={<I.more size={16} />}
-              >
-                {(close) => (
-                  <>
-                    <div className="lc-sw-popm">
-                      <ModelPop label={`Model for @${m.name}`} value={m.model} onPick={(ref) => (void rpc("swarm.swapModel", { threadId: thread.id, name: m.name, model: ref }).catch(fail), close())} />
-                    </div>
-                    <Sep />
-                    {m.itemId && <Row title="Open steps and report" onPick={() => (close(), openDetails())} />}
-                    {m.state === "working" || m.state === "waiting" ? (
-                      <Row title="Hibernate (0 MB RAM)" onPick={() => (close(), void rpc("swarm.hibernate", { threadId: thread.id, name: m.name }).catch(fail))} />
-                    ) : (
-                      <Row title="Wake worker" onPick={() => (close(), void rpc("swarm.wake", { threadId: thread.id, name: m.name }).catch(fail))} />
-                    )}
-                    {/* It can't be woken again, so it asks once more, as Turn it off does. */}
-                    <ConfirmRow title="End worker" sure={`End @${m.name}: it stops for good`} red onConfirm={() => (close(), void rpc("swarm.killWorker", { threadId: thread.id, name: m.name }).catch(fail))} />
-                  </>
-                )}
-              </Pop>
-            )}
-          </div>
-          {kids.length > 0 && !isFolded && <div className="lc-cr-kids">{renderBranch(kids, peerLabel)}</div>}
-        </div>
-      );
-    });
-
-  const sendPost = () => {
-    const text = draft.trim();
-    if (!text) return;
-    setDraft("");
-    void rpc("swarm.post", { threadId: thread.id, text, ...(channel !== "all" ? { channel } : {}) }).catch(fail);
-  };
-
-  const addWorker = () => {
-    const name = wName.trim();
-    const brief = wBrief.trim();
-    if (!name || !brief) return toast.error("Give the worker a short name and a brief.");
-    void rpc("swarm.addWorker", { threadId: thread.id, name, role: wRole.trim() || "Writer", workspace: wWs, mode: wWs === "share" ? "write" : "read", brief, ...(wFork ? { fork: wFork } : {}) })
-      .then(() => {
-        setWName("");
-        setWBrief("");
-        setWFork("");
-        setAdding(false);
-      })
-      .catch(fail);
-  };
-
-  const workstreamMeta = (taskNames: string[]) => {
-    const owners = taskNames.map((n) => workers.find((w) => w.name === n)).filter(Boolean) as SwarmMember[];
-    const anyWorking = owners.some((o) => o.state === "working" || o.state === "queued");
-    const allDone = owners.length > 0 && owners.every((o) => o.state === "hibernated" || o.state === "waiting" || o.landed);
-    const lastPost = swarm.posts.findLast((p) => taskNames.includes(p.from) || p.to.some((t) => taskNames.includes(t)));
-    const state: State = anyWorking ? "running" : allDone ? "done" : "running";
-    return { state, waiting: !anyWorking && !allDone, statusWord: anyWorking ? "working" : allDone ? "ready" : "pending", lastPost };
-  };
-
-  const label = isSwarmMode ? "Swarm" : "Teamwork";
-  const VIEW_WORD: Record<"overview" | "board" | "worktrees", string> = { overview: isSwarmMode ? "Overview" : "Agents", board: swarm.posts.length ? `Board, ${plural(swarm.posts.length, "post")}` : "Board", worktrees: worktrees.length ? `Worktrees, ${worktrees.length}` : "Worktrees" };
-  const views = (isSwarmMode ? ["overview", "board", "worktrees"] : worktrees.length ? ["overview", "worktrees"] : []) as ("overview" | "board" | "worktrees")[];
-  const busy = workers.some((m) => m.state === "working" || m.state === "queued" || m.state === "waiting");
+/**
+  A Swarm or a Teamwork in the panel, one column at any width from 300 up: who does what (a Swarm by how each stands, a
+  Teamwork by who leads, builds and checks), what they tell each other (a Swarm's board), and what each one changed. In the
+  bar its views and Pause or Carry on; in ··· what is seldom needed. Its agents' work comes together in the session's folder by
+  itself once everyone is done, so nothing here has to be landed: Worktrees says what is ready, and what stands in the way.
+*/
+function SwarmSurface({ thread, swarm, items, view, onView }: { thread: Thread; swarm: SwarmSnapshot; items: Item[]; view: TeamView; onView: (v: TeamView) => void }) {
+  const swarmMode = swarm.mode === "swarm";
+  const team = useMemo(() => teamOf(swarm, items), [swarm, items]);
+  const now = useMinute(team.rows);
+  const workers = swarm.members.filter((m) => m.name !== "coordinator" && m.state !== "killed");
+  const at: TeamView = view === "board" && !swarmMode ? "all" : view;
+  const label = swarmMode ? "Swarm" : "Teamwork";
+  const views: [TeamView, string][] = [["all", "Agents"], ...(swarmMode ? ([["board", "Board"]] as [TeamView, string][]) : []), ["worktrees", "Worktrees"]];
+  const atMost = (close: () => void) => [1, 2, 3, 4].map((v) => <Row key={v} title={atOnce(v)} on={swarm.maxActive === v} onPick={() => (close(), void rpc("swarm.config", { threadId: thread.id, maxActive: v }).catch(fail))} />);
   return (
     <>
       <PaneHead
-        name={swarm.title || label}
+        name={label}
+        hideName
         shows={
-          views.length > 1 ? (
-            <Pop menu triggerClass={PANE_PICK} label={`${label} views`} width={220} trigger={<>{VIEW_WORD[effectiveTab]} <I.chevD size={12} /></>}>
-              {(close) => views.map((v) => <Row key={v} title={VIEW_WORD[v]} on={effectiveTab === v} onPick={() => (close(), onView(v === "overview" ? "all" : v))} />)}
-            </Pop>
-          ) : (
-            <PaneWords>{teamCounts(swarm.members) || "No agent yet"}</PaneWords>
-          )
+          <div className="lc-squad-views" role="tablist" aria-label={`${label} views`}>
+            {views.map(([v, word]) => (
+              <button key={v} type="button" role="tab" className="l-focus" aria-selected={at === v || (v === "all" && at === "add")} onClick={() => onView(v)}>
+                {word}
+              </button>
+            ))}
+          </div>
         }
         tools={
-          <Pop menu align="end" triggerClass={PANE_TOOL} label={`${label}: pause, hibernate or turn off`} width={240} trigger={<I.more size={16} />}>
+          <>
+            {swarm.paused ? (
+              <button type="button" className="lc-squad-pill l-focus" onClick={() => press(`resume:${thread.id}`, () => rpc("swarm.resume", { threadId: thread.id }))}>
+                Carry on
+              </button>
+            ) : (
+              canPause(team) && (
+                <button type="button" className="lc-squad-pill lc-squad-pause l-focus" aria-label={`Pause the ${label}`} title="Pause: everyone stops until you carry on" onClick={() => press(`stopAll:${thread.id}`, () => rpc("swarm.stopAll", { threadId: thread.id }))}>
+                  <I.pause size={16} />
+                  <span>Pause</span>
+                </button>
+              )
+            )}
+            <Pop menu align="end" triggerClass={PANE_TOOL} label={`More about the ${label}`} trigger={<I.more size={16} />}>
+              {(close) => (
+                <>
+                  {!swarmMode && <Row title="Add an agent" icon={<I.plus size={16} />} onPick={() => (close(), onView("add"))} />}
+                  {swarmMode && (
+                    <SubMenu title="How many at once" icon={<I.agents size={16} />} value={String(swarm.maxActive)} label="How many agents work at once">
+                      {() => atMost(close)}
+                    </SubMenu>
+                  )}
+                  <Row title="Nudge a stuck agent" note="After a while with no answer" icon={<I.clock size={16} />} sw={swarm.stallMonitor} onPick={() => void rpc("swarm.config", { threadId: thread.id, stallMonitor: !swarm.stallMonitor }).catch(fail)} />
+                  {workers.some((m) => m.state === "working" || m.state === "waiting") && <Row title="Put all to sleep" note="Each rests until someone writes to it" icon={<I.snooze size={16} />} onPick={() => (close(), press(`hibernate:${thread.id}`, () => rpc("swarm.hibernate", { threadId: thread.id })))} />}
+                  <Sep />
+                  {(swarm.plan?.threads.length ?? 0) > 0 && (
+                    <SubMenu title="The plan" icon={<I.list size={16} />} label="What the work was split into">
+                      {() => swarm.plan!.threads.map((th) => <StillRow key={th.id} title={th.title} tip={[th.goal, th.tasks.map((k) => `@${k}`).join(", ")].filter(Boolean).join("\n")} end={partStands(th.tasks, team)} />)}
+                    </SubMenu>
+                  )}
+                  <UseMenu thread={thread} />
+                  <Sep />
+                  <ConfirmRow title={swarmMode ? "Turn the swarm off" : "Turn Teamwork off"} sure="Turn it off: every agent stops" icon={<I.close size={16} />} red onConfirm={() => (close(), press(`enable:${thread.id}`, () => rpc("swarm.enable", { threadId: thread.id, enabled: false })))} />
+                </>
+              )}
+            </Pop>
+          </>
+        }
+      />
+      {at === "add" ? (
+        <AddAgent thread={thread} swarm={swarm} done={() => onView("all")} />
+      ) : at === "board" ? (
+        <TeamBoard thread={thread} swarm={swarm} />
+      ) : at === "worktrees" ? (
+        <TeamParts thread={thread} swarm={swarm} team={team} items={items} now={now} />
+      ) : (
+        <>
+          {workers.length ? (
+            <div className="lc-squad-body">
+              <div className="lc-squad-goal" title={swarm.plan?.goal.line || undefined}>
+                <b>{team.goal || thread.title}</b>
+                <span>{teamSays(team).words}</span>
+                {/* The person's own Stop needs no line: they know they pressed it. */}
+                {swarm.paused && swarm.paused.reason !== "stopped" && <span>{pausedWords(swarm)}</span>}
+              </div>
+              <TeamBar team={team} />
+              <TeamGroups thread={thread} team={team} now={now} />
+            </div>
+          ) : (
+            <PaneNote icon={<I.agents size={20} />} title="No agents yet">
+              Say in the chat what you want done. The lead splits the work, and each agent shows here with its part.
+            </PaneNote>
+          )}
+          <div className="lc-squad-foot">
+            <span>{atOnce(swarm.maxActive)}</span>
+            {swarmMode ? (
+              <button type="button" className="lc-squad-pill l-focus" onClick={() => onView("add")}>
+                Add an agent
+              </button>
+            ) : (
+              <Pop menu align="end" side="top" triggerClass="lc-squad-pill" label="How many agents work at once" trigger="Change">
+                {atMost}
+              </Pop>
+            )}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+/** How a part of the plan stands, from the agents on it. */
+function partStands(names: string[], team: Team) {
+  const on = team.rows.filter((r) => names.includes(r.key));
+  if (on.some((r) => r.kind === "ask")) return kindWords("ask");
+  if (on.some((r) => r.kind === "run")) return "working";
+  return on.length > 0 && on.every((r) => r.kind === "tick") ? kindWords("tick") : kindWords("ring");
+}
+
+/** A new agent for the team: its name, its role, where it works, what it knows as it starts, and what it is to do. */
+function AddAgent({ thread, swarm, done }: { thread: Thread; swarm: SwarmSnapshot; done: () => void }) {
+  const [name, setName] = useState("");
+  // Unset, it is the engine's own Writer: shown in the window's language, and sent as the engine and the agents know it.
+  const [role, setRole] = useState<string>();
+  const [ws, setWs] = useState<"share" | "inherit">("share");
+  const [fork, setFork] = useState("");
+  const [brief, setBrief] = useState("");
+  const live = swarm.members.filter((m) => m.state !== "killed");
+  const swarmMode = swarm.mode === "swarm";
+  const [adding, setAdding] = useState(false);
+  const add = () => {
+    if (!name.trim() || !brief.trim()) return toast.error("Give it a short name and say what it is to do.");
+    setAdding(true);
+    press(`addWorker:${thread.id}`, () => rpc("swarm.addWorker", { threadId: thread.id, name: name.trim(), role: role?.trim() || "Writer", workspace: ws, mode: ws === "share" ? "write" : "read", brief: brief.trim(), ...(fork ? { fork } : {}) }).then(done).finally(() => setAdding(false)));
+  };
+  return (
+    <>
+      <div className="lc-squad-body">
+        <div className="lc-squad-goal">
+          <b>Add an agent</b>
+          <span>It starts as soon as there is room for one more.</span>
+        </div>
+        <div className="lc-squad-form">
+          <div className="lc-sw-fgrid">
+            <input type="text" className="lc-sw-in l-focus" autoFocus aria-label="Its name" placeholder="Name, like tests" value={name} onChange={(e) => setName(e.target.value)} />
+            <input type="text" className="lc-sw-in l-focus" aria-label="Its role" placeholder="Role, like Writer" value={role ?? WRITER_SAID} onChange={(e) => setRole(e.target.value)} />
+          </div>
+          <textarea rows={4} className="lc-sw-in l-focus" aria-label="What it is to do" placeholder="What it is to do, and what done looks like" value={brief} onChange={(e) => setBrief(e.target.value)} />
+        </div>
+        {/* A choice among several is a row with its value and a menu, never a segmented control or a native select. */}
+        <Pop menu triggerClass={PANE_ROW} label="Where it works" trigger={<PaneRowIn icon={<I.branch size={14} />} value={ws === "share" ? "A copy of its own" : "This folder, reads only"} quiet opens>Where it works</PaneRowIn>}>
+          {(close) => (
+            <>
+              <Row title="A copy of its own" note="It writes there, and its work joins yours when everyone is done" on={ws === "share"} onPick={() => (close(), setWs("share"))} />
+              <Row title="This folder, reads only" on={ws === "inherit"} onPick={() => (close(), setWs("inherit"))} />
+            </>
+          )}
+        </Pop>
+        {live.length > 0 && (
+          <Pop menu triggerClass={PANE_ROW} label="What it knows as it starts" trigger={<PaneRowIn icon={<I.fork size={14} />} value={fork ? postWho(fork) : "Nothing"} quiet opens>What it knows</PaneRowIn>}>
             {(close) => (
               <>
-                {isSwarmMode && <Row title="Add a worker" icon={<I.plus size={14} />} onPick={() => (close(), onView("add"))} />}
-                {workers.some((m) => m.state === "working" || m.state === "waiting") && <Row title="Hibernate all" icon={<I.snooze size={14} />} onPick={() => (close(), void rpc("swarm.hibernate", { threadId: thread.id }).catch(fail))} />}
-                {swarm.paused ? (
-                  <Row title="Carry on" icon={<I.play size={14} />} onPick={() => (close(), void rpc("swarm.resume", { threadId: thread.id }).catch(fail))} />
-                ) : (
-                  <Row title={isSwarmMode ? "Pause the swarm" : "Pause Teamwork"} icon={<I.stop size={14} />} disabled={!busy} onPick={() => (close(), void rpc("swarm.stopAll", { threadId: thread.id }).catch(fail))} />
-                )}
-                <Sep />
-                <ConfirmRow title={isSwarmMode ? "Turn the swarm off" : "Turn Teamwork off"} sure="Turn it off: every worker stops" icon={<I.close size={14} />} red onConfirm={() => (close(), void rpc("swarm.enable", { threadId: thread.id, enabled: false }).catch(fail))} />
+                <Row title="Nothing: it starts fresh" on={!fork} onPick={() => (close(), setFork(""))} />
+                {live.map((m) => (
+                  <Row key={m.name} title={`What ${memberName(m, true)} knows`} on={fork === m.name} onPick={() => (close(), setFork(m.name))} />
+                ))}
               </>
             )}
           </Pop>
-        }
-      />
-      <div className="lc-agents-panel lc-cr">
+        )}
+      </div>
+      <div className="lc-squad-foot">
+        <button type="button" className="lc-squad-pill l-focus" onClick={done}>
+          Cancel
+        </button>
+        <button type="button" className="lc-squad-pill l-focus" data-ink disabled={adding} onClick={add}>
+          {swarmMode ? "Add it to the swarm" : "Add it to the team"}
+        </button>
+      </div>
+    </>
+  );
+}
 
-      {effectiveTab === "overview" && (
-        <>
-          {/* The person's own Stop needs no line: they know they pressed it. */}
-          {swarm.paused && swarm.paused.reason !== "stopped" && (
-            <div className="lc-sw-addbar">
-              <span className="lc-cr-none">{swarm.paused.reason === "limit" ? `Paused after ${swarm.paused.turns ?? SWARM_SELF_TURNS_MAX} turns the team started by itself.` : "Paused: Liner Code restarted."}</span>
-              <span className="lc-grow" />
-              <PaneButton onClick={() => void rpc("swarm.resume", { threadId: thread.id }).catch(fail)}>Carry on</PaneButton>
-            </div>
-          )}
-          {isSwarmMode && swarm.plan && (
-            <>
-              <div className="lc-cr-h">
-                Goal<span className="lc-cr-rule" />
-                <span>{swarm.stallMonitor ? "Stall monitor on" : "Manual"}</span>
-              </div>
-              <div className="lc-cr-brief">
-                <b>{swarm.plan.goal.title}</b>
-                {swarm.plan.goal.line && <div className="lc-quiet">{swarm.plan.goal.line}</div>}
-              </div>
-              {swarm.plan.threads.length > 0 && (
-                <>
-                  <div className="lc-cr-h">
-                    Workstreams<span className="lc-cr-rule" />
-                    <span>{plural(swarm.plan.threads.length, "outcome")}</span>
-                  </div>
-                  <div className="lc-sw-wslist">
-                    {swarm.plan.threads.map((th) => {
-                      const meta = workstreamMeta(th.tasks);
-                      return (
-                        <div key={th.id} className="lc-sw-ws">
-                          <div className="lc-sw-wsh">
-                            <Mark state={meta.state} waiting={meta.waiting} />
-                            <b>{th.title}</b>
-                            <span className="lc-cr-own">{meta.statusWord}</span>
-                          </div>
-                          {th.goal && <div className="lc-sw-wsg">{th.goal}</div>}
-                          <div className="lc-sw-wsf">
-                            {th.tasks.map((k) => (
-                              <span key={k} className="lc-cr-own">@{k}</span>
-                            ))}
-                            <span className="lc-grow" />
-                            {meta.lastPost && <span className="lc-mono lc-quiet">#{meta.lastPost.seq}</span>}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
-            </>
-          )}
-
-          {isSwarmMode && timelineShots.length > 0 && (
-            <>
-              <div className="lc-cr-h">
-                Visual timeline<span className="lc-cr-rule" />
-                <span>{plural(timelineShots.length, "screenshot")}</span>
-              </div>
-              <div className="lc-sw-shots">
-                {timelineShots.map((sh) => (
-                  <div key={sh.key} className="lc-sw-shot" title={sh.path}>
-                    <div className="lc-sw-shoth">
-                      <span className="lc-mono">#{sh.seq}</span>
-                      <span>@{sh.from}</span>
-                    </div>
-                    <div className="lc-sw-shotc">{sh.caption}</div>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-
-          <div className="lc-cr-h">
-            {isSwarmMode ? "Roster" : "Subagents"}
-            <span className="lc-cr-rule" />
-            <span>
-              {swarm.activeSlots}/{swarm.maxActive} active · {swarm.rssMb > 0 ? `~${swarm.rssMb} MB` : "0 MB"}
-            </span>
-          </div>
-
-          <div className="lc-cr-tree">
-            {coordinator && (
-              <div className="lc-sw-node">
-                <div className="lc-cr-row lc-sw-mrow" data-root>
-                  <Mark state={coordinator.state === "working" || swarm.activeSlots > 0 ? "running" : "done"} waiting={coordinator.state === "waiting" && swarm.activeSlots === 0 && workers.length === 0} />
-                  <span className="lc-cr-t">
-                    <b>
-                      {isSwarmMode ? "@coordinator" : "Teamwork Coordinator"}
-                      {isSwarmMode && <span> · Coordinator</span>}
-                      {!isSwarmMode && topWorkers.length > 0 && <span> ({plural(topWorkers.length, "subagent")})</span>}
-                    </b>
-                    <small>
-                      <span>{modelLabel(coordinator.model, providers)} · {coordinator.state === "working" || swarm.activeSlots > 0 ? "Coordinating" : "Ready"}</span>
-                    </small>
-                  </span>
-                </div>
-                {!isSwarmMode && topWorkers.length > 0 && (
-                  <button type="button" className="lc-ib l-focus lc-sw-fold" aria-label={folded.has("coordinator") ? "Expand Teamwork Coordinator" : "Collapse Teamwork Coordinator"} aria-expanded={!folded.has("coordinator")} onClick={() => toggleFold("coordinator")}>
-                    {folded.has("coordinator") ? <I.chevR size={16} /> : <I.chevD size={16} />}
-                  </button>
-                )}
-              </div>
-            )}
-            {isSwarmMode ? (
-              topWorkers.length === 0 ? (
-                <p className="lc-cr-none">No peers yet. Send a task in chat and @coordinator will spawn peers automatically, or add one manually below.</p>
-              ) : (
-                renderBranch(topWorkers, true)
-              )
-            ) : (
-              !folded.has("coordinator") && (
-                <div className="lc-cr-kids">
-                  {topWorkers.length === 0 ? (
-                    <div className="lc-cr-kid" data-last>
-                      <p className="lc-cr-none">No subagents yet. Describe the task in chat with /teamwork.</p>
-                    </div>
-                  ) : (
-                    renderBranch(topWorkers, false)
-                  )}
-                </div>
-              )
-            )}
-          </div>
-
-          {/* Hibernate all, Pause and Turn off are the head's ··· (and the agents popup's); adding a worker is a row that opens its form. */}
-          {isSwarmMode && (
-            <PaneRow icon={<I.plus size={14} />} opens={!adding} value={adding ? "Cancel" : undefined} quiet onClick={() => setAdding((a) => !a)}>
-              Add a worker
-            </PaneRow>
-          )}
-
-          {isSwarmMode && adding && (
-            <div className="lc-sw-form">
-              <div className="lc-sw-fgrid">
-                <input type="text" className="lc-sw-in l-focus" placeholder="Name (backend, tester…)" value={wName} onChange={(e) => setWName(e.target.value)} />
-                <input type="text" className="lc-sw-in l-focus" placeholder="Role (Writer, Verifier…)" value={wRole} onChange={(e) => setWRole(e.target.value)} />
-              </div>
-              {/* A choice among several is a row with its value and a menu, never a segmented control or a native select. */}
-              <Pop menu triggerClass={PANE_ROW} label="Where the worker works" width={260} trigger={<PaneRowIn icon={<I.branch size={14} />} value={wWs === "share" ? "Its own worktree, writes" : "The shared folder, reads"} quiet opens>Workspace</PaneRowIn>}>
-                {(close) => (
-                  <>
-                    <Row title="Its own worktree" note="Writes on a branch of its own" on={wWs === "share"} onPick={() => (close(), setWWs("share"))} />
-                    <Row title="The shared folder" note="Reads only" on={wWs === "inherit"} onPick={() => (close(), setWWs("inherit"))} />
-                  </>
-                )}
-              </Pop>
-              {live.length > 0 && (
-                <Pop menu triggerClass={PANE_ROW} label="Context to start from" width={260} trigger={<PaneRowIn icon={<I.fork size={14} />} value={wFork ? `From @${wFork}` : "Fresh"} quiet opens>Context</PaneRowIn>}>
-                  {(close) => (
-                    <>
-                      <Row title="Start fresh" on={!wFork} onPick={() => (close(), setWFork(""))} />
-                      {live.map((m) => (
-                        <Row key={m.name} title={`Fork from @${m.name}`} on={wFork === m.name} onPick={() => (close(), setWFork(m.name))} />
-                      ))}
-                    </>
-                  )}
-                </Pop>
-              )}
-              <textarea rows={2} className="lc-sw-in l-focus" placeholder="Brief: what this worker owns and what done looks like…" value={wBrief} onChange={(e) => setWBrief(e.target.value)} />
-              <div className="lc-sw-formfoot">
-                <PaneButton onClick={() => setAdding(false)}>Cancel</PaneButton>
-                <PaneButton ink onClick={addWorker}>
-                  Add to swarm
-                </PaneButton>
-              </div>
-            </div>
-          )}
-
-          <div className="lc-cr-h">
-            RAM pool<span className="lc-cr-rule" />
-            <span className="l-num">{swarm.rssMb > 0 ? `~${swarm.rssMb} MB` : "0 MB"}</span>
-          </div>
-          <Pop menu triggerClass={PANE_ROW} label="Active worker slots" width={220} trigger={<PaneRowIn icon={<I.chip size={14} />} value={`${swarm.activeSlots} of ${swarm.maxActive} busy`} quiet opens>Active slots</PaneRowIn>}>
-            {(close) => [1, 2, 3, 4].map((v) => <Row key={v} title={plural(v, "slot")} on={swarm.maxActive === v} onPick={() => (close(), void rpc("swarm.config", { threadId: thread.id, maxActive: v }).catch(fail))} />)}
-          </Pop>
-          <PaneRow icon={<I.snooze size={14} />} value={`${swarm.hibernatedCount}, 0 MB`} quiet>Hibernated</PaneRow>
-          <PaneRow icon={<I.clock size={14} />} value={swarm.hibernateSec === 0 ? "at once" : `after ${swarm.hibernateSec} s`} quiet>Auto-hibernate</PaneRow>
-          <SessionUse thread={thread} />
-        </>
-      )}
-
-      {effectiveTab === "board" && (
-        <>
+/** What they tell each other: who, to whom and when, in the order it was said, with a field that writes to all of them, or to one by name. */
+function TeamBoard({ thread, swarm }: { thread: Thread; swarm: SwarmSnapshot }) {
+  const [channel, setChannel] = useState("all");
+  const [draft, setDraft] = useState("");
+  const channels = useMemo(() => [...new Set(["main", ...swarm.posts.map((p) => p.channel)])], [swarm.posts]);
+  const posts = channel === "all" ? swarm.posts : swarm.posts.filter((p) => p.channel === channel);
+  // The newest is at the foot, so the board opens there and stays there as more is said, unless you scrolled up to read.
+  const body = useRef<HTMLDivElement>(null);
+  const stuck = useRef(true);
+  useLayoutEffect(() => {
+    if (stuck.current && body.current) body.current.scrollTop = body.current.scrollHeight;
+  }, [posts.length, channel]);
+  const send = () => {
+    const text = draft.trim();
+    if (!text) return;
+    setDraft("");
+    stuck.current = true;
+    void rpc("swarm.post", { threadId: thread.id, text, ...(channel !== "all" ? { channel } : {}) }).catch((e) => (setDraft((cur) => cur || text), fail(e)));
+  };
+  const taken = leadTaken(swarm.members.map((m) => m.name));
+  const markFor = (p: SwarmPost) => {
+    const m = swarm.members.find((x) => x.name === p.from);
+    return m ? <ModelMark kind={markOf(m.model)} size={12} /> : p.from === "you" ? <I.person size={13} /> : <I.markMono size={12} />;
+  };
+  return (
+    <>
+      {posts.length === 0 && channel === "all" ? (
+        <PaneNote icon={<I.comment size={20} />} title="Nothing said yet">What the agents tell each other shows here, and you can write to all of them.</PaneNote>
+      ) : (
+        <div
+          ref={body}
+          className="lc-squad-body"
+          data-list
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            stuck.current = el.scrollHeight - el.clientHeight - el.scrollTop < 40;
+          }}
+        >
           {channels.length > 1 && (
-            <Pop menu triggerClass={PANE_ROW} label="Board channel" width={220} trigger={<PaneRowIn icon={<I.comment size={14} />} value={channel === "all" ? "All" : `#${channel}`} quiet opens>Channel</PaneRowIn>}>
+            <Pop menu triggerClass={PANE_ROW} label="Which channel" trigger={<PaneRowIn icon={<I.comment size={14} />} value={channel === "all" ? "All" : `#${channel}`} quiet opens>Channel</PaneRowIn>}>
               {(close) => [{ value: "all", label: "All" }, ...channels.map((c) => ({ value: c, label: `#${c}` }))].map((c) => <Row key={c.value} title={c.label} on={channel === c.value} onPick={() => (close(), setChannel(c.value))} />)}
             </Pop>
           )}
-          <div className="lc-cr-h">
-            Board<span className="lc-cr-rule" />
-            <span>{plural(posts.length, "post")}</span>
-          </div>
-          {posts.length === 0 ? (
-            <p className="lc-cr-none">No board posts yet. Briefs, @mentions and worker reports land here.</p>
-          ) : (
-            <ul className="lc-sw-posts" role="list">
-              {posts.map((p: SwarmPost) => (
-                <li key={p.seq} className="lc-sw-post" data-kind={p.kind}>
-                  <div className="lc-sw-ph">
-                    <span className="lc-mono lc-quiet">#{p.seq}</span>
-                    <b>@{p.from}</b>
-                    {p.channel !== "main" && <span className="lc-crp-role">#{p.channel}</span>}
-                    {p.autoPosted && <span className="lc-crp-role">auto</span>}
-                    {p.kind === "stall" && <span className="lc-crp-role">stall</span>}
-                    <span className="lc-grow" />
-                    <time className="lc-cr-at" dateTime={new Date(p.at).toISOString()}>
-                      {stepAt(p.at)}
-                    </time>
-                  </div>
-                  <div className="lc-sw-pb">{p.text}</div>
-                </li>
-              ))}
-            </ul>
-          )}
-          <SendBox className="lc-cr-steer" value={draft} onChange={setDraft} label="Post to swarm board" placeholder="Post to the board (@name wakes a hibernated worker)…" onSend={sendPost} />
-          <p className="lc-cr-hint">Mention @name to wake a parked worker, or @all to notify the roster.</p>
-        </>
+          {posts.map((p) => (
+            <article key={p.seq} className="lc-squad-post">
+              <span>
+                {markFor(p)}
+                <b>{postWho(p.from)}</b>
+                <em>
+                  to {postTo(p)}
+                  {p.channel !== "main" && ` in #${p.channel}`}
+                </em>
+              </span>
+              <time dateTime={new Date(p.at).toISOString()}>{clockAt(p.at)}</time>
+              <p>{leadSaid(p.from === "system" ? tr(postText(p)) : postText(p), taken)}</p>
+            </article>
+          ))}
+        </div>
       )}
-
-      {effectiveTab === "worktrees" && (
-        <>
-          <div className="lc-cr-h">
-            Isolated worktrees<span className="lc-cr-rule" />
-            <span>{worktrees.length}</span>
-          </div>
-          {worktrees.length === 0 ? (
-            <p className="lc-cr-none">No worktree writers yet. Writers added with workspace "share" get their own git branch and worktree here.</p>
-          ) : (
-            worktrees.map((m) => (
-              <div key={m.name} className="lc-sw-wt">
-                <div className="lc-sw-wth">
-                  <b>@{m.name}</b>
-                  <span className="lc-mono lc-quiet">{m.branch}</span>
-                  {m.portOffset ? <span className="lc-quiet l-num">+{m.portOffset}</span> : null}
-                  <span className="lc-grow" />
-                  {m.landed ? (
-                    <span className="lc-crp-role">Landed</span>
-                  ) : (
-                    <PaneButton
-                      disabled={m.state === "working"}
-                      onClick={() =>
-                        void rpc("swarm.land", { threadId: thread.id, name: m.name })
-                          .then((r) => toast.success(r.summary))
-                          .catch(fail)
-                      }
-                    >
-                      Land into checkout
-                    </PaneButton>
-                  )}
-                </div>
-                {m.worktreePath && <div className="lc-mono lc-quiet lc-sw-wtp">{m.worktreePath}</div>}
-                {m.files && m.files.length > 0 && (
-                  <ul className="lc-cr-files" role="list">
-                    {m.files.map((f) => (
-                      <li key={f.path}>
-                        <span className="lc-cr-file" title={f.path}>
-                          <span className="lc-cr-fs" data-s={f.status}>
-                            {f.status === "added" ? "A" : f.status === "deleted" ? "D" : f.status === "renamed" ? "R" : "M"}
-                          </span>
-                          <span className="lc-cr-fp lc-mono">{f.path}</span>
-                          <Lines added={f.added} removed={f.removed} />
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            ))
-          )}
-        </>
-      )}
+      <div className="lc-squad-say">
+        <SendBox value={draft} onChange={setDraft} label="Write to the team. A name with @ reaches that one, and wakes it" placeholder="Write to the team" onSend={send} />
       </div>
     </>
+  );
+}
+
+/** How many files a finished part shows before they fold. */
+const FILES_SHOWN = 8;
+
+/** What each one changed, a part each; over them how it all comes together, and what stands in the way when it can't. */
+function TeamParts({ thread, swarm, team, items, now }: { thread: Thread; swarm: SwarmSnapshot; team: Team; items: Item[]; now: number }) {
+  const parts = swarm.members.filter((m) => m.name !== "coordinator" && m.state !== "killed" && m.workspace === "share" && !team.rows.some((r) => r.key === m.name && r.extra));
+  return (
+    <div className="lc-squad-body" data-list>
+      {swarm.gather && <Gathered thread={thread} swarm={swarm} />}
+      {!parts.length ? (
+        <PaneNote icon={<I.branch size={20} />} title="Nothing changed yet">Each agent that writes works in a copy of its own. What it changes shows here.</PaneNote>
+      ) : (
+        parts.map((m) => {
+          const row = team.rows.find((r) => r.key === m.name);
+          const it = items.find((x): x is Tool => x.id === m.itemId && isAgent(x));
+          return row && <Part key={m.name} thread={thread} team={team} m={m} row={row} wrote={writtenSoFar(it?.agent?.steps)} now={now} />;
+        })
+      )}
+    </div>
+  );
+}
+
+function Part({ thread, team, m, row, wrote, now }: { thread: Thread; team: Team; m: SwarmMember; row: JobRow; wrote: string[]; now: number }) {
+  const done = row.kind === "tick" || row.kind === "stop";
+  const files: { path: string; status: FileChange["status"]; added?: number; removed?: number }[] = m.files?.length ? m.files : wrote.map((path) => ({ path: m.worktreePath && path.startsWith(`${m.worktreePath}/`) ? path.slice(m.worktreePath.length + 1) : path, status: "modified" as const }));
+  const sums = m.files?.length ? sumLines(m.files) : undefined;
+  const folds = !done || files.length > FILES_SHOWN;
+  const [open, setOpen] = useState(false);
+  const list = (
+    <ul className="lc-squad-files" role="list">
+      {files.map((f) => {
+        const [name, ...up] = f.path.split("/").reverse();
+        const words = (
+          <>
+            <i>{changeLetter(f.status)}</i>
+            <span>
+              {name}
+              {up.length > 0 && <u>{up.reverse().join("/")}</u>}
+            </span>
+            {f.added !== undefined && <Lines added={f.added} removed={f.removed ?? 0} />}
+          </>
+        );
+        const said = [`${FILE_WORD[f.status] ?? "Modified"}: ${f.path}`, f.added !== undefined ? linesSaid({ added: f.added, removed: f.removed ?? 0 }) : ""].filter(Boolean).join(", ");
+        return (
+          <li key={f.path}>
+            {/* Only what is in the session's folder can be opened from it. */}
+            {m.landed && f.status !== "deleted" ? (
+              <button type="button" className="lc-squad-file l-focus" title={f.path} aria-label={`${said}. Open it`} onClick={() => window.dispatchEvent(new CustomEvent("lc:open-file", { detail: { path: f.path, threadId: thread.id } }))}>
+                {words}
+              </button>
+            ) : (
+              <div className="lc-squad-file" title={f.path} aria-label={said}>
+                {words}
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+  return (
+    <section className="lc-squad-part" aria-label={row.job}>
+      <JobLine row={row} team={team.kind} now={now} big onOpen={row.item ? () => showAgent(thread.id, row.item!) : undefined} />
+      {!files.length ? (
+        <p className="lc-squad-none">{noFiles(m, done)}</p>
+      ) : folds ? (
+        <>
+          <button type="button" className="lc-squad-file l-focus" aria-expanded={open} onClick={() => setOpen(!open)}>
+            <i>
+              <I.chevR size={11} />
+            </i>
+            <span>{filesSaid(files.length, done)}</span>
+            {sums && <Lines {...sums} />}
+          </button>
+          <Unfold open={open}>{list}</Unfold>
+        </>
+      ) : (
+        list
+      )}
+    </section>
+  );
+}
+
+/** How the parts come together in the session's folder. It happens by itself; only when it can't does it ask, with what to do about it. */
+function Gathered({ thread, swarm }: { thread: Thread; swarm: SwarmSnapshot }) {
+  const g = swarm.gather!;
+  const [trying, setTrying] = useState(false);
+  const folder = folderInTheWay(swarm);
+  if (g.state === "asks")
+    return (
+      <section className="lc-squad-gather" data-s="asks" role="alert">
+        <I.hand size={16} />
+        <div>{g.text ? tr(g.text) : "The parts could not be put together."}</div>
+        <div className="lc-squad-acts">
+          <button
+            type="button"
+            className="lc-squad-pill l-focus"
+            data-ink
+            disabled={trying}
+            onClick={() => {
+              setTrying(true);
+              void rpc("swarm.gather", { threadId: thread.id })
+                .catch(fail)
+                .finally(() => setTrying(false));
+            }}
+          >
+            Try again
+          </button>
+          {folder && (
+            <button type="button" className="lc-squad-pill l-focus" title={os.tilde(folder)} onClick={() => bridge.openIn(folder, "finder")}>
+              Open the folder
+            </button>
+          )}
+        </div>
+      </section>
+    );
+  if (g.state !== "ready")
+    return (
+      <section className="lc-squad-gather" data-s="busy" role="status">
+        <StateMark state="working" size={16} />
+        <div>Putting it together</div>
+        {g.state === "sorting" && g.files?.length ? <p>{`Two agents changed the same lines in ${andList(g.files.map(nameOf))}. The lead joins them.`}</p> : null}
+      </section>
+    );
+  return (
+    <section className="lc-squad-gather" data-s="ready" role="status">
+      <I.merge size={16} />
+      <div>{g.left?.length ? "Ready, with something left out" : "Everything is ready"}</div>
+      {/* True after you commit too: this part stays until the next round. */}
+      <p>{g.count ? `${plural(g.count, "file")} came into your folder. Nothing was committed for you.` : "It is in your folder. Nothing was committed for you."}</p>
+      {g.left?.map((l) => (
+        <p key={l.name}>
+          {postWho(l.name)} was left out: {tr(l.why)}
+        </p>
+      ))}
+    </section>
   );
 }

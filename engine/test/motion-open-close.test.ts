@@ -129,8 +129,8 @@ test("A closing menu takes no presses, is hidden from a screen reader, gives the
   assert.equal(value(closing, "pointer-events"), "none");
   assert.equal(value(closing, "animation"), "none");
   assert.equal(value(closing, "transition"), "opacity var(--lc-menu-out) var(--lc-ease-in), transform var(--lc-menu-out) var(--lc-ease-in)");
-  // Back mid-exit it doesn't replay its entrance from nothing.
-  assert.equal(one(app, ".l-pop.lc-pop-panel.lc-layer[data-ready][data-again]", "animation"), "none");
+  // Its way in is a transition too, so either way turns round from where it is and back mid-exit it has no entrance to replay (motion-shared.test.ts).
+  assert.equal(one(app, ".l-pop.lc-pop-panel.lc-layer[data-ready]", "animation"), "none");
 });
 
 /* ---------- 2. Menus open from their button ---------- */
@@ -154,15 +154,15 @@ test("A menu grows from its trigger's centre on the edge it hangs from: below, a
 });
 
 test("A menu comes in over 200ms, settling, from 4px and 96% with no blur, and a sideways one from the side it opened to", () => {
-  assert.equal(one(app, ".l-pop.lc-pop-panel.lc-layer[data-ready]", "animation"), "lc-menu-in var(--lc-menu-in) var(--lc-ease-out) backwards");
-  assert.equal(one(app, '.l-pop.lc-pop-panel.lc-layer[data-ready][data-side="top"]', "animation-name"), "lc-menu-up");
-  assert.equal(one(app, '.l-pop.lc-pop-panel.lc-layer[data-ready][data-side="left"]', "animation-name"), "lc-menu-left");
-  assert.equal(one(app, '.l-pop.lc-pop-panel.lc-layer[data-ready][data-side="right"]', "animation-name"), "lc-menu-right");
-  const from: Record<string, string> = { "lc-menu-in": "translateY(-4px) scale(0.96)", "lc-menu-up": "translateY(4px) scale(0.96)", "lc-menu-left": "translateX(4px) scale(0.96)", "lc-menu-right": "translateX(-4px) scale(0.96)" };
-  for (const [name, t] of Object.entries(from)) {
-    const kf = keyframes(app, name);
-    assert.ok(kf.includes(`transform: ${t};`) && kf.includes("opacity: 0;"), `${name} doesn't start from ${t}`);
-    assert.doesNotMatch(kf, /blur|filter/, `${name} blurs`);
+  // A transition from where it is held until it is placed, not an animation (2026-12-23): an animation was dropped by the closing state, so a menu shut halfway in went in one frame.
+  const rest = ".l-pop.lc-pop-panel.lc-layer:not([data-ready])";
+  assert.equal(first(app, ".l-pop.lc-pop-panel.lc-layer[data-ready]", "transition"), "opacity var(--lc-menu-in) var(--lc-ease-out), transform var(--lc-menu-in) var(--lc-ease-out)");
+  assert.equal(one(app, rest, "opacity"), "0");
+  assert.equal(one(app, rest, "transition"), "none");
+  const from: Record<string, string> = { "": "translateY(-4px) scale(0.96)", '[data-side="top"]': "translateY(4px) scale(0.96)", '[data-side="left"]': "translateX(4px) scale(0.96)", '[data-side="right"]': "translateX(-4px) scale(0.96)" };
+  for (const [side, t] of Object.entries(from)) {
+    assert.equal(one(app, `${rest}${side}`, "transform"), t, `a menu to the ${side || "bottom"} doesn't start from ${t}`);
+    assert.equal(blocks(app, `${rest}${side}`).some((b) => /blur|filter/.test(b)), false);
   }
   // Not before it is placed: an entrance that started off screen would land half played.
   assert.equal(one(app, ".l-pop.lc-layer:not([data-ready])", "animation"), "none");
@@ -182,7 +182,7 @@ test("A dialog comes in over 225ms, a fade and 4px and nothing else, and leaves 
   assert.equal(one(app, ".lc-sheet[open] .lc-sheet-frame", "animation"), "lc-sheet-in var(--lc-sheet-in) var(--lc-ease-even) backwards");
   const kin = keyframes(app, "lc-sheet-in");
   assert.ok(kin.includes("transform: translateY(4px);") && !/scale|blur/.test(kin), "the sheet still rises far, grows or blurs");
-  assert.equal(one(app, ".lc-sheet::backdrop", "animation"), "lc-fade var(--lc-sheet-in) var(--lc-ease-even)");
+  assert.equal(one(app, ".lc-sheet::backdrop", "animation"), "lc-scrim-in var(--lc-sheet-in) var(--lc-ease-even)");
   assert.equal(one(app, ".lc-sheet[open][data-closing] .lc-sheet-frame", "animation"), "lc-sheet-out var(--lc-sheet-out) var(--lc-ease-even) forwards");
   assert.equal(one(app, ".lc-sheet[data-closing]::backdrop", "animation"), "lc-fade-out var(--lc-sheet-out) var(--lc-ease-even) forwards");
   assert.equal(one(app, ".lc-sheet[data-closing]", "pointer-events"), "none");
@@ -213,20 +213,23 @@ test("A sheet closes through its closing state: Escape, the scrim and its button
   const intro = src("design/Intro.tsx");
   assert.match(intro, /closeSheet\(ref\.current, \(\) => setOpen\(false\)\);/);
   assert.doesNotMatch(intro, /ref\.current\?\.close\(\)/);
-  // ⌘K takes a dialog's timing.
+  // ⌘K takes a dialog's timing, in transitions, so it turns round half way (motion-left.test.ts).
   const models = sheet("models.css");
-  assert.equal(one(models, ".l-root .l-cmd__panel", "animation"), "lc-cmd-in var(--lc-sheet-in) var(--lc-ease-even) both");
-  assert.equal(one(models, ".l-root .l-cmd[data-closing] .l-cmd__panel", "animation"), "lc-cmd-out var(--lc-sheet-out) var(--lc-ease-even) both");
+  assert.equal(one(models, ".l-root .l-cmd__panel", "transition"), "opacity var(--lc-sheet-in) var(--lc-ease-even), transform var(--lc-sheet-in) var(--lc-ease-even)");
+  assert.match(models, /\.l-root \.l-cmd\[data-closing\] \.l-cmd__panel,\s*\.l-root \.l-cmd\[data-closing\]::backdrop \{\s*opacity: 0;\s*animation: none;\s*transition-duration: var\(--lc-sheet-out\);/);
 });
 
 test("The Settings sheet moves as a dialog does: in over 225ms with 4px, out over 160 with its dim, the keyboard given back as it starts to leave", () => {
   const st = sheet("settings.css");
-  assert.equal(first(st, ".lc-st-pop", "animation"), "lc-st-dim var(--lc-sheet-in) var(--lc-ease-even) backwards");
-  assert.equal(first(st, ".lc-st-sheet", "animation"), "lc-st-rise var(--lc-sheet-in) var(--lc-ease-even) backwards");
-  const rise = keyframes(st, "lc-st-rise");
-  assert.ok(rise.includes("transform: translateY(4px);") && !/scale|blur/.test(rise), "Settings still rises 6px and grows");
-  assert.equal(one(st, ".lc-st-pop[data-closing]", "animation"), "lc-st-undim var(--lc-sheet-out) var(--lc-ease-even) forwards");
-  assert.equal(one(st, ".lc-st-pop[data-closing] .lc-st-sheet", "animation"), "lc-sheet-out var(--lc-sheet-out) var(--lc-ease-even) forwards");
+  assert.equal(first(st, ".lc-st-pop", "transition"), "background-color var(--lc-sheet-in) var(--lc-ease-even)");
+  assert.equal(first(st, ".lc-st-sheet", "transition"), "opacity var(--lc-sheet-in) var(--lc-ease-even), transform var(--lc-sheet-in) var(--lc-ease-even)");
+  const from = st.slice(st.indexOf("@starting-style {"), st.indexOf("\n}\n", st.indexOf("@starting-style {")));
+  assert.match(from, /\.lc-st-pop \{\s*background-color: transparent;\s*\}/, "the dim is there at once");
+  assert.match(from, /\.lc-st-sheet \{\s*opacity: 0;\s*transform: translateY\(4px\);\s*\}/, "Settings comes in from elsewhere than 4px under its place");
+  assert.equal(one(st, ".lc-st-pop[data-closing]", "background-color"), "transparent");
+  assert.equal(one(st, ".lc-st-pop[data-closing]", "transition-duration"), "var(--lc-sheet-out)");
+  assert.equal(one(st, ".lc-st-pop[data-closing] .lc-st-sheet", "opacity"), "0");
+  assert.equal(one(st, ".lc-st-pop[data-closing] .lc-st-sheet", "transition-duration"), "var(--lc-sheet-out)");
   assert.equal(one(st, ".lc-st-pop[data-closing]", "pointer-events"), "none");
   const settings = src("Settings.tsx");
   assert.match(settings, /data-closing=\{leaving \|\| undefined\}\s*inert=\{leaving \|\| undefined\}/);
@@ -249,7 +252,7 @@ test("A tip waits 500ms, then none while one shows or within 300ms of the last o
 test("A button's title gives the tip its words and its key, and a key in words a screen reader knows", () => {
   assert.deepEqual(splitTip("Show the panel (⇧⌘D)"), { words: "Show the panel", keys: "⇧⌘D" });
   assert.deepEqual(splitTip("Pin (P)"), { words: "Pin", keys: "P" });
-  assert.deepEqual(splitTip("Back to the Wall (Esc)"), { words: "Back to the Wall", keys: "Esc" });
+  assert.deepEqual(splitTip("Back to the list (Esc)"), { words: "Back to the list", keys: "Esc" });
   assert.deepEqual(splitTip("Send (⌘Enter)"), { words: "Send", keys: "⌘Enter" });
   assert.deepEqual(splitTip("Show session details (Ctrl+Shift+I)"), { words: "Show session details", keys: "Ctrl+Shift+I" });
   assert.deepEqual(splitTip("A secret (set, not shown)"), { words: "A secret (set, not shown)" }, "words in brackets were taken for a key");
@@ -290,7 +293,8 @@ test("Icon-only buttons draw the app's tip from their title through one part, ke
   for (const words of ["Fill the window", "Hide the panel", "Show the panel"]) assert.match(switcher, new RegExp(`aria-label="${words}" title="${words}"|aria-label=\\{[^}]*"${words}"[^}]*\\} title=|aria-label="${words}" title=\\{tip\\("${words}", "panel"\\)\\}`), `${words} lost its name or its tip`);
   // + says what it does in the app's own words (board 4 topic 3): "Open a tab", not "surface", a word the UI never shows.
   assert.match(switcher, /triggerAttrs=\{\{ title: "Open a tab" \}\}/);
-  assert.match(src("Sidebar.tsx"), /aria-label="Hide the sidebar" title="Hide the sidebar"/);
+  // One button hides and shows the list since the rail (2026-12-22), so its name and its tip say which it will do.
+  assert.match(src("Sidebar.tsx"), /aria-label=\{p\.shown \? "Hide the sidebar" : "Show the sidebar"\} aria-expanded=\{p\.shown\} title=/);
   assert.match(src("Composer.tsx"), /triggerClass="lc-plus-b" tip="Add files, commands and skills"/);
   assert.match(src("Pane.tsx"), /className="lc-pane-tool l-focus" aria-label=\{label\} title=\{label\}/);
   // Liner's own Tooltip is no longer a second kind of tip in the app.
@@ -298,14 +302,17 @@ test("Icon-only buttons draw the app's tip from their title through one part, ke
 });
 
 test("A tip grows from 85% with a fade over 150ms, settling, from the edge facing its button, and goes back over 150ms", () => {
-  assert.equal(one(app, ".lc-tip[data-ready]:not([data-again], [data-closing])", "animation"), "lc-tip-in var(--lc-tip-in) var(--lc-ease-out) backwards");
-  const kf = keyframes(app, "lc-tip-in");
-  assert.ok(kf.includes("transform: scale(0.85);") && kf.includes("opacity: 0;") && !/blur/.test(kf));
+  // By a transition since 2026-12-23, as the menus: left halfway in, it turns round from there.
+  assert.equal(first(app, ".lc-tip", "transition"), "opacity var(--lc-tip-in) var(--lc-ease-out), transform var(--lc-tip-in) var(--lc-ease-out)");
+  const rest = blocks(app, ".lc-tip:not([data-ready])")[0] ?? "";
+  assert.ok(value(rest, "transform") === "scale(0.85)" && value(rest, "opacity") === "0" && value(rest, "transition") === "none" && !/blur/.test(rest));
   const out = blocks(app, ".lc-tip[data-closing]")[0] ?? "";
   assert.equal(value(out, "transform"), "scale(0.85)");
   assert.equal(value(out, "transition"), "opacity var(--lc-tip-out) var(--lc-ease-in), transform var(--lc-tip-out) var(--lc-ease-in)");
   assert.equal(one(app, ".lc-tip", "pointer-events"), "none");
-  assert.equal(one(app, ".lc-tip kbd", "color"), "var(--l-ink-4)", "the key is not in grey");
+  // The key is the tip's own words, quieter: a grey of the page would be lost on the tip's ink (2026-12-25).
+  assert.equal(one(app, ".lc-tip kbd", "color"), "inherit");
+  assert.equal(one(app, ".lc-tip kbd", "opacity"), "0.65", "the key is as loud as the words");
   assert.match(src("Tips.tsx"), /t\.style\.transformOrigin = originCss\(originOf\(at\.side,/);
 });
 
@@ -367,31 +374,24 @@ test("A fold opens and shuts over 240ms on the settling curve, its content fadin
 
 /* ---------- 7. Sidebar and panel ---------- */
 
-test("With Full the sidebar and panel open over 300ms and shut over 240 on the settling curve, and Quick keeps its 180ms but for the panel opening", () => {
-  assert.equal(first(app, ".lc-app", "transition"), "grid-template-columns var(--lc-side-shut) var(--lc-ease-settle)");
-  assert.equal(one(app, ".lc-app[data-sidebar]", "transition-duration"), "var(--lc-side-open)");
+test("With Full the lists and the panel open over 300ms and shut over 240 on the settling curve; with Quick the lists take 240 and 200 (motion-left.test.ts), and the panel moves as with Full", () => {
+  assert.equal(first(app, ".lc-app", "transition"), "grid-template-columns var(--lc-list-ms) var(--lc-ease-settle)");
+  assert.equal(first(app, ".lc-app", "--lc-list-ms"), "var(--lc-side-shut)");
+  assert.equal(one(app, ".lc-app[data-sidebar]", "--lc-list-ms"), "var(--lc-side-open)");
   assert.equal(first(app, ".lc-body", "transition"), "grid-template-columns var(--lc-side-shut) var(--lc-ease-settle), grid-template-rows var(--lc-side-shut) var(--lc-ease-settle)");
   assert.equal(one(app, ".lc-session[data-panel] .lc-body", "transition-duration"), "var(--lc-side-open)");
-  // The sidebar's content slides 8px left and fades over 180ms as it shuts, at Full only.
-  assert.equal(one(app, 'html:not([data-motion="quick"]) .lc-side > .lc-sb', "transition"), "opacity var(--lc-side-fade) ease, transform var(--lc-side-fade) ease");
-  const shut = blocks(app, 'html:not([data-motion="quick"]) .lc-app:not([data-sidebar]) .lc-side > .lc-sb')[0] ?? "";
+  // The list fades over 180ms under the page's edge as it shuts, on the edge's own curve (the rail, 2026-12-22: only the page's left edge and the icons' size move).
+  assert.equal(first(app, ".lc-list", "transition"), "opacity var(--lc-side-fade) ease, transform var(--lc-list-ms) var(--lc-ease-settle), visibility 0s");
+  const shut = blocks(app, '.lc-list[data-as="column"]:not([data-open])')[0] ?? "";
   assert.equal(value(shut, "opacity"), "0");
-  assert.equal(value(shut, "transform"), "translateX(-8px)");
+  assert.equal(value(shut, "transform"), "translateX(-12px)");
   // The panel's content fades, 240ms after 60ms in, 180ms out, and never slides.
-  assert.equal(first(app, ".lc-panel", "animation"), "lc-panel-in var(--lc-panel-show) var(--lc-ease-out) var(--lc-panel-show-after) backwards");
-  assert.equal(one(app, ".lc-panel[data-leaving]", "animation"), "lc-panel-out var(--lc-panel-hide) var(--l-ease-out) forwards");
-  assert.doesNotMatch(keyframes(app, "lc-panel-in") + keyframes(app, "lc-panel-out"), /transform|translate/, "the panel slides");
-  // Quick as it was: widths 180ms on Liner's smooth spring, the panel 220 out, the sidebar fading whole 320 / 260.
-  const quick = blocks(app, 'html[data-motion="quick"] .lc-app')[0] ?? "";
-  assert.equal(value(quick, "transition-duration"), "180ms");
-  assert.equal(value(quick, "transition-timing-function"), "var(--l-spring-smooth)");
-  assert.equal(one(app, 'html[data-motion="quick"] .lc-panel[data-leaving]', "animation-duration"), "220ms");
-  // But the panel opens at Quick as at Full: its column glides 300ms on the settling curve (180 on the spring read as a jump), and its content keeps Full's fade.
-  assert.equal(one(app, 'html[data-motion="quick"] .lc-session[data-panel] .lc-body', "transition-duration"), "var(--lc-side-open)");
-  assert.equal(one(app, 'html[data-motion="quick"] .lc-session[data-panel] .lc-body', "transition-timing-function"), "var(--lc-ease-settle)");
-  assert.equal(blocks(app, 'html[data-motion="quick"] .lc-panel:not([data-leaving])').length, 0, "Quick still cuts the panel's fade in short");
-  assert.equal(one(app, 'html[data-motion="quick"] .lc-side', "transition"), "opacity 320ms var(--l-ease-out)");
-  assert.equal(one(app, 'html[data-motion="quick"] .lc-app:not([data-sidebar]) .lc-side', "transition-duration"), "260ms");
+  // A transition and not an animation since 2026-12-23: opened again while it fades, it goes back from there, where it blinked out and in.
+  assert.equal(first(app, ".lc-panel", "transition"), "opacity var(--lc-panel-show) var(--lc-ease-out) var(--lc-panel-show-after)");
+  assert.equal(one(app, ".lc-panel[data-leaving]", "transition"), "opacity var(--lc-panel-hide) var(--l-ease-out)");
+  assert.doesNotMatch(app, /lc-panel-in|lc-panel-out/, "the panel's fade is an animation again, which can't turn round");
+  // Quick says nothing of the panel: it opens and shuts as at Full (180 on a spring covered half its way in 30ms and read as a jump, first opening, then shutting).
+  assert.doesNotMatch(app, /html\[data-motion="quick"\][^{]*\.lc-(?:body|panel)\b/, "Quick has a pace of its own for the panel again");
   assert.doesNotMatch(app, /grid-template-columns 520ms/, "the sidebar still takes 520ms at Full");
 });
 
@@ -417,8 +417,8 @@ test("Under Reduce motion pop-ups, menus, tips, hover cards, dialogs and the scr
 test("No new motion rule blurs, and Liner's library is untouched", () => {
   const raw = src("app.css");
   const added = [
-    ...[".l-pop.lc-pop-panel.lc-layer[data-ready]", ".l-pop.lc-pop-panel.lc-layer[data-ready][data-closing]", ".lc-tip", ".lc-tip[data-closing]", ".lc-sheet[data-closing]", ".lc-sbc[data-closing]", ".lc-hnote[data-closing]", ".lc-fold > div", 'html:not([data-motion="quick"]) .lc-side > .lc-sb'].flatMap((s) => blocks(app, s)),
-    ...["lc-menu-in", "lc-menu-up", "lc-menu-left", "lc-menu-right", "lc-tip-in", "lc-sheet-in", "lc-sheet-out", "lc-fade-out"].map((k) => keyframes(raw, k)),
+    ...[".l-pop.lc-pop-panel.lc-layer[data-ready]", ".l-pop.lc-pop-panel.lc-layer[data-ready][data-closing]", ".lc-mention", ".lc-mention[data-closing]", ".lc-tip", ".lc-tip[data-closing]", ".lc-sheet[data-closing]", ".lc-sbc[data-closing]", ".lc-hnote[data-closing]", ".lc-fold > div", 'html:not([data-motion="quick"]) .lc-side > .lc-sb'].flatMap((s) => blocks(app, s)),
+    ...["lc-scrim-in", "lc-sheet-in", "lc-sheet-out", "lc-fade-out"].map((k) => keyframes(raw, k)),
     media(raw, "(prefers-reduced-motion: reduce)", raw.indexOf("Reduce motion: what still fades")),
   ];
   for (const b of added) assert.doesNotMatch(b, /backdrop-filter|filter:\s*blur/, `a new rule blurs: ${b.slice(0, 80)}`);

@@ -217,6 +217,10 @@ test("A failed turn keeps why on the thread: the tool's own error by its kind, a
 
 test("A failure's kind is read from its words: a key refused, a rate limit, a closed socket, a timeout, a model not there", () => {
   assert.equal(kindOf("401 Unauthorized: invalid api key"), "auth");
+  // Claude Code's own words for a sign-in that ran out (claude.ts signedOut) name no code, and read as "unknown" before.
+  assert.equal(kindOf("Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login in a terminal, then send your message again."), "auth");
+  assert.equal(kindOf("Not logged in · Please run /login"), "auth");
+  assert.equal(kindOf("Authentication required. Sign in with `opencode auth login`, then try again."), "auth");
   assert.equal(kindOf("Rate limit reached for requests. Try again in 20s."), "rate-limit");
   assert.equal(kindOf("429 Too Many Requests"), "rate-limit");
   assert.equal(kindOf("ECONNRESET: The socket connection was closed unexpectedly."), "network");

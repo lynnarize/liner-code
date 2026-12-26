@@ -29,6 +29,8 @@ import { enginePath } from "./paths.ts";
 import type { Store } from "./store.ts";
 
 const EVERY = 6 * 3600_000;
+/** The next look by itself after one that nothing answered: the computer may have been opened, or woken, before its network was there. */
+const AGAIN = 5 * 60_000;
 /** How long "the GitHub CLI has no sign-in" holds before it's asked again: someone may run gh auth login meanwhile. */
 const NO_TOKEN_FOR = 5 * 60_000;
 /** The first look after launch: a little after it, or later when the last look was less than EVERY ago. */
@@ -199,6 +201,10 @@ export class Updater {
   /** How long a download may go without a byte before it's given up on. */
   private stall = 60_000;
   private timers: NodeJS.Timeout[] = [];
+  /** The next look by itself (start). */
+  private round?: NodeJS.Timeout;
+  /** Nothing answered the last look: neither GitHub nor where any tool is published. */
+  private unheard = false;
   /** A look that came due while background checks waited (Settings › Maintenance): made once they go again. */
   private missed = false;
   private off?: () => void;
@@ -365,20 +371,30 @@ export class Updater {
     const due = this.checkedAt === undefined ? FIRST : Math.max(FIRST, this.checkedAt + EVERY - Date.now());
     // While background checks wait (the Mac locked, or on battery as Settings › Maintenance says), a look that comes due
     // waits too, and is made at the next half minute they go again.
-    const auto = (look = true) => (backgroundPaused(this.store.settings) ? void (this.missed = true) : void this.auto(look));
-    this.timers.push(
-      setTimeout(() => {
-        auto();
-        this.timers.push(setInterval(() => auto(), EVERY));
-      }, due),
-    );
+    const auto = async (look = true) => (backgroundPaused(this.store.settings) ? void (this.missed = true) : this.auto(look));
+    const round = (ms: number) => {
+      this.round = setTimeout(() => {
+        // The next one stands before this one is over, so a look that hangs ends nothing.
+        round(EVERY);
+        const next = this.round;
+        this.unheard = false;
+        void auto().then(() => {
+          // Nothing answered: sooner, unless it was stopped, or a look that had waited took its place, meanwhile.
+          if (!this.unheard || this.round !== next) return;
+          clearTimeout(next);
+          round(AGAIN);
+        });
+      }, ms);
+    };
+    round(due);
     // A release found before this launch, with Liner Code set to update itself, still downloads soon.
-    if (due > FIRST) this.timers.push(setTimeout(() => auto(false), FIRST));
+    if (due > FIRST) this.timers.push(setTimeout(() => void auto(false), FIRST));
     this.timers.push(
       setInterval(() => {
         if (this.missed && !backgroundPaused(this.store.settings)) {
           this.missed = false;
-          void this.auto();
+          clearTimeout(this.round);
+          round(0);
         }
         void this.next();
       }, 30_000),
@@ -388,6 +404,8 @@ export class Updater {
   stop() {
     for (const t of this.timers) clearTimeout(t);
     this.timers = [];
+    clearTimeout(this.round);
+    this.round = undefined;
     this.off?.();
     this.off = undefined;
   }
@@ -400,7 +418,12 @@ export class Updater {
   async auto(look = true) {
     if (this.modeApp === "off" && this.modeTools === "off") return;
     if (look) await this.check({ app: this.modeApp !== "off", tools: this.modeTools !== "off" }).catch(() => {});
-    if (this.modeApp === "auto" && this.app.state === "available" && this.app.can === "install") void this.download().catch(() => {});
+    // With no network nothing can be fetched either: a try would say an update failed that nobody asked for, and run a tool's updater at every look.
+    if (look && this.unheard) return;
+    const offered = () => this.modeApp === "auto" && this.app.state === "available" && this.app.can === "install";
+    // One found before this launch has only its version here: it is looked for as a look does it, which leaves it offered when nothing answers.
+    if (offered() && !this.release) (await this.checkApp(), this.emit());
+    if (offered() && this.release) void this.download().catch(() => {});
     if (look && this.modeTools === "auto") {
       // A failed one gets another go after an hour (the network, a lock), not at every look.
       for (const t of this.tools) if (t.state === "available" || (t.state === "failed" && Date.now() - (t.at ?? 0) > 3600_000 && newer(t.latest, t.current))) this.wanted.add(t.id);
@@ -418,8 +441,10 @@ export class Updater {
 
   private async look(parts: { app: boolean; tools: boolean }) {
     try {
-      await Promise.all([parts.app ? this.checkApp() : null, parts.tools ? this.checkTools() : null]);
-      this.checkedAt = Date.now();
+      const heard = (await Promise.all([parts.app ? this.checkApp() : undefined, parts.tools ? this.checkTools() : undefined])).filter((h) => h !== undefined);
+      // A look that nothing answered (no network) found nothing out, so it doesn't count: "Looked" keeps its time, and the next comes soon.
+      this.unheard = heard.length > 0 && !heard.includes(true);
+      if (!this.unheard) this.checkedAt = Date.now();
       this.save();
     } finally {
       this.checking = null;
@@ -466,9 +491,10 @@ export class Updater {
     return this.token;
   }
 
-  private async checkApp() {
-    if (!this.app.repo) return;
-    if (this.app.state === "downloading") return;
+  /** Whether anything answered: a release, or any word of GitHub's. Nothing was asked by a copy with nowhere to look, or while one downloads. `now`: it is wanted for a download, which fails without it. */
+  private async checkApp(now = false): Promise<boolean | undefined> {
+    if (!this.app.repo) return undefined;
+    if (this.app.state === "downloading") return undefined;
     try {
       const r = await this.github<Release>(`/repos/${this.app.repo}/releases/latest`);
       const latest = versionOf(r.tag_name);
@@ -490,11 +516,15 @@ export class Updater {
         error: stuck ? this.stuckError() : undefined,
       };
       if (fresh && !staged && !stuck && this.app.can === "install" && !pickAsset(r.assets)) this.app.error = "This release has no download for this Mac yet.";
+      return true;
     } catch (e) {
       const status = (e as { status?: number }).status;
       // An update that was just removed for not checking out keeps saying so: no answer from GitHub changes that.
-      if (this.app.state === "failed" && this.app.refused) return;
+      if (this.app.state === "failed" && this.app.refused) return status !== undefined;
+      // Nor does it take back an update an earlier look found: it is still out, and nothing of it failed. Only its word that no release is there at all does.
+      if (!now && status !== 404 && this.app.state === "available" && newer(this.app.latest, this.app.current)) return status !== undefined;
       this.app = { ...this.app, state: this.app.state === "ready" ? "ready" : "failed", stuck: undefined, error: status === 404 ? `No published release in ${this.app.repo} yet.` : `Couldn't reach GitHub: ${(e as Error).message}` };
+      return status !== undefined;
     }
   }
 
@@ -547,7 +577,7 @@ export class Updater {
   }
 
   private async fetchApp() {
-    if (!this.release || this.app.state !== "available") await this.checkApp();
+    if (!this.release || this.app.state !== "available") await this.checkApp(true);
     const r = this.release;
     const version = this.app.latest;
     const asset = r && pickAsset(r.assets);
@@ -671,8 +701,10 @@ export class Updater {
 
   // ---------- The agent tools ----------
 
-  private async checkTools() {
+  /** Whether anything answered for any tool; nothing was asked where none is installed. */
+  private async checkTools(): Promise<boolean | undefined> {
     const since = Date.now();
+    let [asked, heard] = [0, 0];
     const found = await Promise.all(
       TOOLS.map(async (spec): Promise<ToolUpdate | null> => {
         const path = which(spec.bin, this.env);
@@ -692,9 +724,12 @@ export class Updater {
         const base: ToolUpdate = { id: spec.id, label: spec.label, current, command, state: "current" };
         if (!argv) return { ...base, error: "Liner Code doesn't know how this copy was installed, so it can't update it." };
         let latest: string | undefined;
+        asked++;
         try {
           latest = (await spec.latest(path, this.env)) ?? current;
+          heard++;
         } catch (e) {
+          if ((e as { status?: number }).status !== undefined) heard++;
           return { ...base, latest: had?.latest, state: had && newer(had.latest, current) ? "available" : "current", error: `Couldn't see what's new: ${(e as Error).message}` };
         }
         const fresh = newer(latest, current);
@@ -708,6 +743,7 @@ export class Updater {
       const live = this.tools.find((t) => t.id === f.id);
       return live && (live.state === "updating" || (live.at ?? 0) >= since) ? live : f;
     });
+    return asked ? heard > 0 : undefined;
   }
 
   /** Asks for a tool's update (every tool with one, without an id); it runs once nothing works on it. */

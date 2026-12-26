@@ -71,11 +71,14 @@ test("The box's rows sit inside its card over the field: 38 high, 14 in, parted 
   assert.doesNotMatch(composer, /git\.message/, "the box asks a model for the commit message");
 });
 
-test("The box's controls are 28 high, no chip of the box ends in a chevron, and there is no microphone", () => {
+test("The box's chips are 28 high and its + and Send round and 32, no chip of the box ends in a chevron, and there is no microphone", () => {
   const css = sheet("app.css");
-  assert.equal(value(one(css, ".lc-card-row"), "min-height"), "28px");
+  assert.equal(value(one(css, ".lc-card-row"), "min-height"), "32px");
   assert.equal(value(blocks(css, ".lc-seg-b")[0], "height"), "28px", "the who and access chips aren't 28 high");
-  assert.equal(value(blocks(css, ".lc-plus-b").at(-1) ?? "", "height"), "28px", "the + isn't 28 square");
+  for (const sel of [".lc-card-row .lc-plus-b", ".lc-card-row > .lc-send"]) {
+    const b = blocks(css, sel).join("");
+    assert.deepEqual([value(b, "width"), value(b, "height"), value(b, "border-radius")], ["32px", "32px", "50%"], `${sel} isn't a round 32`);
+  }
   const composer = code("Composer.tsx");
   // The chips say what they hold and stop there (2026-12-14): the who chip, the access chip, and Liner Design's own (where a
   // design lives, its lean, its skills, a picture's maker and size).
@@ -90,22 +93,22 @@ test("The box's controls are 28 high, no chip of the box ends in a chevron, and 
   assert.doesNotMatch(composer, /UsageRing/, "the box still draws the usage ring the sidebar's foot has");
 });
 
-test("The box's row runs as drawn: the +, the who chip, the access chip, then the gap, then what Enter does and Send", () => {
+test("The box's row runs as drawn: the +, the who chip, the access chip where no line stands under the box, then the gap, then what Enter does and Send", () => {
   const composer = code("Composer.tsx");
   const row = composer.slice(composer.indexOf('<div className="lc-card-row" ref={tray}>'), composer.indexOf("<input ref={clip}"));
-  const order = ["{plus}", 'triggerClass="lc-seg-b lc-who"', "{accessPick}", '<span className="lc-grow" />', "{steerNote}", "{sendButton}"];
+  const order = ["{plus}", 'triggerClass="lc-seg-b lc-who"', "{!accessUnder && accessPick}", '<span className="lc-grow" />', "{steerNote}", "{sendButton}"];
   let at = -1;
   for (const o of order) {
     const i = row.indexOf(o);
     assert.ok(i > at, `${o} is not where board Main puts it in the row`);
     at = i;
   }
-  assert.match(row, /align="start"[^\n]*out=\{pickerOut\("start"\)\}/, "the picker still hangs from the chip's right edge");
+  assert.match(row, /align=\{hang\} bare keep=/, "the picker doesn't hang from the side its chip stands on");
   // One Fusion mark everywhere: the icon set's is the chip's two strokes, the second in the accent.
   assert.match(read("icons.tsx"), /fusion: \(p: P\) => <S \{\.\.\.p\} w=\{2\}><path d="M3\.45 13\.05 7\.05 2\.95" \/><path d="M8\.95 13\.05 12\.55 2\.95" stroke="var\(--lc-act\)" \/><\/S>,/, "I.fusion is not the two-stroke mark");
 });
 
-test("Send is 28 square at the row corner and flat: quiet on a wash until there is something to send, then the accent, and Stop is a white square on the same accent", () => {
+test("Send is flat, 28 square at the row corner where a small box holds it: quiet on a wash until there is something to send, then the accent, and Stop is a white square on the same accent", () => {
   // The 2026-12-04 polish (CHAT-20, CHAT-30, SHELL-09): no bevel or glow, and an empty box's Send says it does nothing yet.
   const css = sheet("app.css");
   const send = blocks(css, ".lc-send").filter((b) => value(b, "border-radius")).at(-1) ?? "";
@@ -121,40 +124,43 @@ test("Send is 28 square at the row corner and flat: quiet on a wash until there 
   assert.equal(value(base, "height"), "28px");
 });
 
-test("A session's box has one grey line under it: where it runs, the agents at work with a green dot, and the context as a ring and its share once nearly full", () => {
+test("A session's box has one grey line under it: where it runs and how full the context is as a small pill, and never who works, which the list on the session says", () => {
   const composer = code("Composer.tsx");
   const under = composer.slice(composer.indexOf("const under = "), composer.indexOf("const ready = Boolean(text"));
   assert.match(under, /variant === "session" && thread && !canvas && !aside/, "the line shows in the side chat or Liner Design's dock, or on Home");
-  assert.match(under, /thread\.worktree \? thread\.worktree\.branch : os\.Here/, "the line doesn't say where it runs");
-  assert.match(under, /\{working > 0 && \(/, "the agents' count shows with none at work");
-  assert.match(under, /<i className="lc-under-dot" aria-hidden \/>/, "no green dot while agents work");
-  assert.match(under, /\{ctxPct\}%<span className="lc-under-w">· compacts soon<\/span>/, "the context isn't said as a share");
-  assert.match(under, /\{warn && !mirrored && \(/, "the context shows before it is nearly full");
+  // Three parts since the redesign (2026-12-22): the computer, the project, the branch.
+  // A session that went on on a server of the person's runs there now (trips.ts).
+  assert.match(under, /\{thread\.lives\?\.name \?\? server \?\? os\.Here\}[\s\S]*\{project\.name\}[\s\S]*\{branch\}/, "the line doesn't say where it runs");
+  assert.match(composer, /const branch = thread\?\.worktree\?\.branch \?\? \(project\.git \? project\.branch : undefined\);/, "the branch isn't the copy's own, or the project's");
+  // The team is in the list on the session, and work is grey with no dot of its own (the owner, 2026-12-26).
+  assert.doesNotMatch(under, /agentsAtWork|I\.agents|\} working|lc-under-dot/, "the line counts the agents at work again");
+  assert.match(under, /<ContextPill /, "the line doesn't say how full the context is");
   // The plan's ring is at the sidebar's foot since board Foot (2026-12-11), not on the line or in the row.
   assert.doesNotMatch(composer, /UsageRing/, "the plan's usage ring is still drawn in the box");
   assert.match(composer, /<\/div>\s*\{under\}\s*<\/div>\s*\);\s*\}/, "the line isn't under the tray");
   const css = sheet("app.css");
   assert.equal(value(one(css, ".lc-under"), "font-size"), "12px");
   assert.equal(value(one(css, ".lc-under"), "color"), "var(--l-ink-3)");
-  assert.equal(value(one(css, ".lc-under-dot"), "background"), "var(--l-ok)");
-  assert.equal(value(one(css, ".lc-under-dot"), "border-radius"), "50%");
-  assert.match(value(one(css, ".lc-under-ring"), "background") ?? "", /^conic-gradient\(var\(--l-ink-2\) var\(--lc-v, 0%\)/);
+  const page = sheet("session-page.css");
+  assert.equal(value(one(page, ".lc-ctxp"), "width"), "40px");
+  assert.equal(value(one(page, ".lc-ctxp::before"), "width"), "var(--lc-v, 0%)", "the pill isn't as full as the context");
 });
 
-test("The access menu shows each level as its bare icon, its name and one grey line, its number key, a tick on the chosen one, and a grey foot line", () => {
-  // Bare 14px icons as every composer menu's, and each keyed level's number at its end, since the 2026-12-04 polish (CHAT-24, CHAT-36).
+test("The access menu shows each level as its bare icon, its name and one grey line, its number key, a tick on the chosen one, and nothing under the levels", () => {
+  // A level is a menu row like every other (ui.tsx Row) since every pop-up took one shape (2026-12-25): its icon, its name over one kept line, its number, its tick.
   const composer = code("Composer.tsx");
-  const rows = composer.slice(composer.indexOf("export function PermissionRows("));
-  assert.match(rows, /<span className="lc-perm-i" aria-hidden>/, "a level has no icon");
-  assert.doesNotMatch(rows, /lc-perm-tile/, "a level's icon sits on a tile");
-  assert.match(rows, /\{value === a && <I\.check size=\{14\} \/>\}/, "the chosen level has no tick");
-  assert.match(rows, /<span className="lc-perm-k" aria-hidden>\{i \+ 1\}<\/span>/, "a level doesn't show its key");
-  assert.match(rows, /<MenuFoot>\{`1 to \$\{levels\.length\} picks a level while this is open`\}<\/MenuFoot>/, "no foot line");
+  const from = composer.indexOf("export function PermissionRows(");
+  const rows = composer.slice(from, composer.indexOf("\n}\n", from));
+  assert.match(rows, /<Row key=\{l\.id\} title=\{l\.label\} icon=\{<Icon size=\{16\} \/>\} note=\{noteOf\(l\)\} tip=\{tipOf\(l\)\} keepNote end=\{key\} on=\{value === l\.id\}/, "a level isn't a row with its icon, its line, its key and its tick");
+  assert.match(rows, /\{levels\.map\(\(l, i\) => row\(l, levels\.length > 1 \? String\(i \+ 1\) : undefined\)\)\}/, "a level doesn't show its key");
+  // The levels are all there is in it (the owner, 2026-12-25): the keys stand on the rows, so no foot line counts them, and what the session no longer
+  // asks about is in the session's own menus (Allowed.tsx; allowed-here.test.ts).
+  assert.doesNotMatch(rows, /MenuFoot|<Sep /, "something stands under the levels again");
+  assert.equal(rows.match(/<Row /g)?.length, 1, "a row that is no level is in the menu");
+  assert.doesNotMatch(composer, /no longer asks about/, "the menu lists what the session no longer asks about again");
   // The number keys still pick a level.
   assert.match(rows, /const l = levels\[Number\(e\.key\) - 1\];/, "the number keys no longer pick a level");
-  const css = sheet("app.css");
-  assert.equal(blocks(css, ".lc-perm-tile").length, 0, "the old tile is left with nothing using it");
-  assert.equal(blocks(css, ".lc-perm-i").map((b) => value(b, "color")).find(Boolean), "var(--lc-icon)");
+  assert.doesNotMatch(sheet("app.css"), /\.lc-perm-(tile|r|i|k|tick)\b/, "the levels have a look of their own again");
 });
 
 test("Search and commands is the menu's fill at the box's corner with no blur, a 44px field over a rule 8 in, rows 38 high at a menu row's corner, and a grey foot line", () => {
@@ -204,8 +210,9 @@ test("The line under the box says where it runs in the platform's own word, neve
   const composer = code("Composer.tsx");
   const under = composer.slice(composer.indexOf("const under = "), composer.indexOf("const ready = Boolean(text"));
   assert.doesNotMatch(under, /This Mac|this Mac/, "the line says Mac on every platform");
-  assert.match(under, /thread\.worktree \? thread\.worktree\.branch : os\.Here/);
-  assert.match(under, /`In the project's own folder on \$\{os\.here\}`/);
+  // On a server the window looks at, that server's name: the session runs there, not here.
+  assert.match(under, /\{thread\.lives\?\.name \?\? server \?\? os\.Here\}/);
+  assert.match(under, /`In the project's own folder on \$\{server \?\? os\.here\}`/);
 });
 
 test("Effort takes no maker's colour: the prop is gone and nothing computes it for the track", () => {
@@ -224,29 +231,25 @@ test("The side chat's box keeps a session's 752 at most, centred, however wide i
   assert.match(code("SideChat.tsx"), /<div className="lc-sc">/, "the side chat's root class moved");
 });
 
-test("The picker's tool row is gone into the Find row, whose end carries the tool's plan, read only from what the engine already holds", () => {
-  // Review R2 B6; board B moved the tool's plan to the Find row's end and dropped its count.
+test("The picker's Find row holds no tool row, plan or signed-in dot: the plan is in the usage pop-up (board SModelPick)", () => {
   const css = sheet("models.css");
-  assert.equal(blocks(css, ".lc-pk-head").length, 0, "the separate tool row is left in the sheet");
-  const plan = one(css, ".lc-pk-plan");
-  assert.equal(value(plan, "font-size"), "12px");
-  assert.equal(value(one(css, ".lc-pk .lc-pk-top"), "color"), "var(--l-ink-3)", "the plan's name is in ink, not grey");
-  assert.equal(value(one(css, ".lc-pk-on"), "background"), "var(--l-ok)", "no green dot while signed in");
+  for (const old of [".lc-pk-head", ".lc-pk-plan", ".lc-pk-on"]) assert.equal(blocks(css, old).length, 0, `${old} is left in the sheet`);
   const picker = code("Models.tsx");
-  assert.doesNotMatch(picker, /lc-pk-head|lc-pk-count/, "the tool's row or its count is still drawn");
-  assert.match(picker, /\{ends && \(plan \|\| signed\) && \(\s*<span className="lc-pk-plan" title=\{signed \? `\$\{tool\.label\} is signed in` : undefined\}>/, "the plan isn't at the Find row's end with what it said on its tooltip");
-  assert.match(picker, /const plan = tool \? limits\.find\(\(l\) => l\.provider === tool\.id && l\.plan\)\?\.plan : undefined;/, "the plan isn't the one the engine already holds");
+  assert.doesNotMatch(picker, /lc-pk-head|lc-pk-count|lc-pk-plan|lc-pk-on"/, "the tool's row, its count, its plan or its dot is still drawn");
   const p = picker.slice(picker.indexOf("export function ModelPicker("), picker.indexOf("export type PickChoice"));
-  assert.doesNotMatch(p, /rpc\(/, "the picker reads something new for the plan");
+  // What it asks of the engine is to keep a choice of its own (a source, that Fast's cost was said), never the plan.
+  assert.doesNotMatch(p, /rpc\("(?!settings\.save")|s\.limits/, "the picker reads the plan");
 });
 
 
-test("A pop-up never scrolls sideways: its one column is no wider than it, and the project picker's find line and foot reach its edges and no further", () => {
+test("A pop-up never scrolls sideways: its one column is no wider than it, and its find line stands in as its rows do", () => {
   const css = sheet("app.css");
   // An auto column grew to a row's unwrapped words (a picture maker's "via Codex · your ChatGPT plan"), and the panel scrolled.
   assert.equal(value(one(css, ".l-pop.lc-pop-panel"), "grid-template-columns"), "minmax(0, 1fr)");
-  // The panel's padding is 4px: at -6px the find line stuck out 2px a side.
-  assert.equal(value(one(css, ".l-pop.lc-pop-panel"), "padding"), "4px");
-  assert.equal(value(one(css, ".lc-qp > .lc-pk-top"), "margin"), "-4px -4px 4px");
-  assert.equal(value(one(css, ".lc-qp-foot"), "margin"), "4px -4px 0", "the project picker's foot sticks out past the panel");
+  assert.equal(value(one(css, ".l-pop.lc-pop-panel"), "padding"), "5px");
+  // The find line is the rows' height and starts where their words do, with no margin that could stick out past the panel.
+  const find = one(css, ".lc-pop-find");
+  assert.equal(value(find, "height"), "32px");
+  assert.equal(value(find, "padding"), "0 9px");
+  assert.equal(value(find, "margin"), undefined, "the find line sticks out past the panel");
 });

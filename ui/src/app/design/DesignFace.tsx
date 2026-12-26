@@ -25,16 +25,17 @@
   ⌘D, ⌘[ and ⌘], ⌘Z and ⇧⌘Z, ⌘0 and ⌘1, ⌘+ and ⌘−, ⌥⌘I for the panel. They're heard first (before the
   app's ⌘1 to ⌘9) and only while nothing that takes typing has the keyboard.
 */
-import { Component, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
+import { Component, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ErrorInfo, type ReactNode } from "react";
 import type { Project, Thread } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc } from "../engine";
 import { I, N } from "../icons";
 import { matches } from "../keymap";
-import { PaneButton, PaneNote } from "../Pane";
-import { Pop, Row, Sep, SubMenu } from "../ui";
+import { tr } from "../lang.ts";
+import { Over, PaneButton, PaneNote } from "../Pane";
+import { MenuNone, Pop, Row, Sep, SubMenu } from "../ui";
 import { bridge } from "../bridge";
-import { ProjectChooser } from "../Projects";
+import { ProjectQuickPick } from "../Projects";
 import * as os from "../os";
 import { patchTab, setFace, tabKey, type DesignTab } from "../face";
 import { buildIn, close as closeTabHere, ownPlace, TabTitle } from "./Tabs";
@@ -43,13 +44,16 @@ import { Canvas, fit, parentIn } from "./Canvas";
 import { Dock } from "./Dock";
 import { DockFloat, DockHosts, useHosts, useShownSize } from "./Chat";
 import { DesignPanel } from "./panel/Panel";
-import { setPanelShown, usePanel, usePanelTab } from "./panel/tabs";
+import { iconStart } from "./icon-start";
+import { useColumn } from "./panel/column";
+import { getPanel, setPanelShown, showPanelTab, usePanel, usePanelTab } from "./panel/tabs";
 import { TopBuild } from "./BuildTab";
 import { compareOn, openCompare } from "./Compare";
 import { useBuilds } from "./BuildTab";
 import { setChecksOn, useChecksOn } from "./checks";
 import { PageChip, reorder } from "./Layers";
 import { insert, Rail } from "./Rail";
+import { zoomBy } from "./travel";
 import { adoptedOriginOf, design, exportFrameHtml, getDesign, isBlank, takeVanished, useDesign } from "./store";
 import { useLiveServer } from "./Live";
 import { VersionsKeeper } from "./Versions";
@@ -59,7 +63,8 @@ import { LeanLayer } from "./LeanPage";
 import { isLeanOpen } from "./Skills";
 import { useReadWhileShown } from "../unread";
 import { settingsOver } from "../menu-keys";
-import { projectTint } from "../project-tint";
+import { AllowedHere } from "../Allowed";
+import { ProjectMark } from "../ProjectMark";
 
 // The face's big parts each read the store for themselves: the face drawn again (a tab shown, its loading) doesn't draw them again with it.
 const RailPart = memo(Rail);
@@ -72,6 +77,8 @@ const LeanPart = memo(LeanLayer);
   place, in one plain sentence, with Draw it again; the rest of the face, the sidebar and the Code
   face go on working. As Boundary.tsx does for the panel's surfaces and the timeline's turns.
 */
+/** A part of the face as its fault names it; any other says its name itself (the panel's tabs). */
+const PARTS: Record<string, string> = { canvas: "canvas", tools: "tools", pages: "pages", panel: "panel", dock: "dock" };
 export class FaceBoundary extends Component<{ children: ReactNode; what: string }, { error: Error | null }> {
   state = { error: null as Error | null };
   static getDerivedStateFromError(error: Error) {
@@ -84,7 +91,7 @@ export class FaceBoundary extends Component<{ children: ReactNode; what: string 
     if (!this.state.error) return this.props.children;
     return (
       <div className="lc-broke ld-broke" role="alert" data-quiet data-what={this.props.what}>
-        <b>The {this.props.what} hit a fault and stopped; your design file is as it was.</b>
+        <b>The {PARTS[this.props.what] ?? this.props.what} hit a fault and stopped; your design file is as it was.</b>
         <span className="lc-quiet">{this.state.error.message || String(this.state.error)}</span>
         <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => {
           // What it showed is read again from the file, without the layer it tripped on.
@@ -136,7 +143,7 @@ function Unreadable({ thread, cwd, broken }: { thread?: Thread; cwd?: string; br
         ) : undefined
       }
     >
-      {broken.why}
+      {tr(broken.why)}
       <span className="ld-mono">.liner/designs/{broken.file}/design.json</span>
       {copies && !last && <span>This session kept no copy of it to bring back. Its files are still in the folder as they are.</span>}
     </PaneNote>
@@ -201,14 +208,6 @@ function up() {
   design.select([parent && parent.id !== s.tree[at.frame]?.id ? { frame: at.frame, node: parent.id } : { frame: at.frame }]);
 }
 
-function zoomBy(el: HTMLElement | null, k: number) {
-  const s = getDesign();
-  const r = el?.getBoundingClientRect();
-  const cx = (r?.width ?? 800) / 2;
-  const cy = (r?.height ?? 600) / 2;
-  const z = Math.min(8, Math.max(0.02, s.zoom * k));
-  design.view(z, { x: cx - ((cx - s.pan.x) * z) / s.zoom, y: cy - ((cy - s.pan.y) * z) / s.zoom });
-}
 
 /**
   What the top row's ··· held, now under the design's name in its menu (Tabs.tsx TabTitle `more`), after a separator: the
@@ -218,7 +217,7 @@ function zoomBy(el: HTMLElement | null, k: number) {
   project chooser to the menu's side (as a sidebar row's Snooze until does). `floats` are the live server's own windows,
   drawn outside the menu.
 */
-function useMore(tab: DesignTab, project: Project, session: boolean) {
+function useMore(tab: DesignTab, project: Project, thread?: Thread) {
   const live = useLiveServer();
   const checksOn = useChecksOn();
   const builds = useBuilds();
@@ -252,9 +251,10 @@ function useMore(tab: DesignTab, project: Project, session: boolean) {
             <Sep />
           </>
         )}
-        {session && <Row title="Open the conversation in Liner Code" icon={<I.external size={16} />} onPick={() => (close(), design.setFace("code"))} />}
+        {thread && <Row title="Open in Liner Code" note="Its conversation, in Code" icon={<I.external size={16} />} onPick={() => (close(), design.setFace("code"))} />}
+        {thread && <AllowedHere thread={thread} close={close} />}
         <Row title={`Show in ${os.fileManager}`} note={own ? ownPlace(project) : undefined} icon={<I.folder size={16} />} onPick={() => (close(), bridge.reveal(folder))} />
-        {(comparing || cmp) && <Row title={comparing ? "Stop comparing" : "Compare with the running app"} note={comparing ? undefined : cmp!.name} icon={<I.eye size={16} />} onPick={() => (close(), void openCompare(comparing ? undefined : cmp?.id))} />}
+        {(comparing || cmp) && <Row title={comparing ? "Stop comparing" : "Compare with the app"} note={comparing ? undefined : `${cmp!.name}, over the running app`} icon={<I.eye size={16} />} onPick={() => (close(), void openCompare(comparing ? undefined : cmp?.id))} />}
         {targetFrame && (
           <>
             <Row title="Copy frame HTML" icon={<I.code size={16} />} onPick={() => (close(), void exportFrameHtml(targetFrame, "copy"))} />
@@ -264,15 +264,12 @@ function useMore(tab: DesignTab, project: Project, session: boolean) {
         {/* Off, the checks say nothing anywhere: this row (and the panel's +) is the way back to them. */}
         {!checksOn && <Row title="Turn checks on" note="Checked on this Mac, with no agent" icon={<I.alert size={16} />} onPick={() => (close(), setChecksOn(true))} />}
         {own && (
-          <SubMenu title="Build in a project" icon={<I.link size={16} />} label="Build in a project: it moves into the project, conversation and all" width={420}>
+          <SubMenu title="Build in a project" icon={<I.link size={16} />} label="Build in a project: it moves into the project, conversation and all">
             {() =>
               busy ? (
-                <p className="ld-note ld-own-note">Moving the design in</p>
+                <MenuNone busy>Moving the design in</MenuNone>
               ) : (
-                <ProjectChooser
-                  onPick={(p) => void go({ projectId: p.id }, close)}
-                  extra={<Row title="Another folder" note="One that isn't a project yet" icon={<I.plus size={16} />} onPick={() => void bridge.pickFolder().then((path) => (path ? go({ path }, close) : undefined))} />}
-                />
+                <ProjectQuickPick onPick={(p) => void go({ projectId: p.id }, close)} />
               )
             }
           </SubMenu>
@@ -347,25 +344,24 @@ function PlayBar() {
     face?.toggleAttribute("data-ld-play", play);
     return () => face?.removeAttribute("data-ld-play");
   }, [play]);
-  if (!play) return null;
   return (
-    <div className="ld-scrub ld-play" role="status" data-ld-ui onPointerDown={(e) => e.stopPropagation()}>
+    <Over plain open={play} className="ld-scrub ld-play" role="status" data-ld-ui onPointerDown={(e) => e.stopPropagation()}>
       <I.play size={14} />
       <span className="ld-ell">
         <b>Playing:</b> try the screens as they would run.
       </span>
       <kbd className="ld-kc">esc</kbd>
       <PaneButton onClick={() => design.setTool("select")}>Stop</PaneButton>
-    </div>
+    </Over>
   );
 }
 
-function TopRow({ sidebar, onSidebar, tab, project, session, inspShown, inspOff, onToggleInsp }: { sidebar: boolean; onSidebar: () => void; tab: DesignTab; project: Project; session: boolean; inspShown: boolean; inspOff: boolean; onToggleInsp: () => void }) {
+function TopRow({ sidebar, onSidebar, tab, project, thread, inspShown, inspOff, onToggleInsp }: { sidebar: boolean; onSidebar: () => void; tab: DesignTab; project: Project; thread?: Thread; inspShown: boolean; inspOff: boolean; onToggleInsp: () => void }) {
   const play = useDesign((s) => s.tool === "play");
   const cwd = useDesign((s) => s.cwd);
   const fileId = useDesign((s) => s.file?.id);
   const adopted = adoptedOriginOf(cwd, fileId);
-  const more = useMore(tab, project, session);
+  const more = useMore(tab, project, thread);
   const bar = useRef<HTMLElement>(null);
   useFold(bar);
   return (
@@ -377,11 +373,11 @@ function TopRow({ sidebar, onSidebar, tab, project, session, inspShown, inspOff,
             <N.sidebar size={16} />
           </button>
         )}
-        {/* Where you are, as the Code face's top row says it: the project's tile and its name in grey, then a slash. A design
+        {/* Where you are, as the Code face's top row says it: the project's folder in its colour and its name in grey, then a slash. A design
             on its own has no project round it (its folder is its own), so it has no crumb: the name alone says where you are. */}
         {project.kind !== "design" && (
           <span className="lc-crumb ld-crumb" aria-hidden>
-            <span className="lc-crumb-tile" style={{ "--lc-tile": projectTint(project.id) } as CSSProperties}>{tileOf(project.name)}</span>
+            <ProjectMark id={project.id} name={project.name} className="lc-crumb-tile" open />
             <span className="lc-crumb-pj">{project.name}</span>
             <span className="lc-crumb-sl">/</span>
           </span>
@@ -429,31 +425,25 @@ function ZoomChip({ cv }: { cv: React.RefObject<HTMLDivElement | null> }) {
       <button type="button" className="ld-corner-i l-focus" aria-label="Zoom out" title={`Zoom out (${os.keys("mod+-")})`} onClick={() => zoomBy(cv.current, 0.8)}>
         <I.minus size={16} />
       </button>
-      <Pop label={`Zoom, ${n}%`} width={220} side="top" align="end" triggerClass="ld-corner-b ld-zoom l-focus" trigger={<span className="ld-num">{n}%</span>} menu>
+      <Pop label={`Zoom, ${n}%`} side="top" align="end" triggerClass="ld-corner-b ld-zoom l-focus" trigger={<span className="ld-num">{n}%</span>} menu>
         {(close) => (
           <>
             <Row title="Zoom in" icon={<I.plus size={16} />} end={os.keys("mod+=")} onPick={() => (close(), zoomBy(cv.current, 1.25))} />
             <Row title="Zoom out" icon={<I.minus size={16} />} end={os.keys("mod+-")} onPick={() => (close(), zoomBy(cv.current, 0.8))} />
             <Sep />
-            <Row title="Zoom to fit" icon={<I.fit size={16} />} end={os.keys("mod+1")} onPick={() => (close(), fit(cv.current))} />
-            <Row title="Actual size" icon={<I.actual size={16} />} end={os.keys("mod+0")} onPick={() => (close(), fit(cv.current, "actual"))} />
+            <Row title="Zoom to fit" icon={<I.fit size={16} />} end={os.keys("mod+1")} onPick={() => (close(), fit(cv.current, "all", true))} />
+            <Row title="Actual size" icon={<I.actual size={16} />} end={os.keys("mod+0")} onPick={() => (close(), fit(cv.current, "actual", true))} />
           </>
         )}
       </Pop>
       <button type="button" className="ld-corner-i l-focus" aria-label="Zoom in" title={`Zoom in (${os.keys("mod+=")})`} onClick={() => zoomBy(cv.current, 1.25)}>
         <I.plus size={16} />
       </button>
-      <button type="button" className="ld-corner-i l-focus" aria-label="Fit everything" title={`Fit everything (${os.keys("mod+1")})`} onClick={() => fit(cv.current)}>
+      <button type="button" className="ld-corner-i l-focus" aria-label="Fit everything" title={`Fit everything (${os.keys("mod+1")})`} onClick={() => fit(cv.current, "all", true)}>
         <I.fit size={16} />
       </button>
     </div>
   );
-}
-
-/** A project's tile in the top row: the first letters of its first two words ("liner-code" is LC), as Session.tsx's tileOf. */
-function tileOf(name: string) {
-  const words = name.replace(/([a-z])([A-Z])/g, "$1 $2").split(/[\s_\-./]+/).filter(Boolean);
-  return (words.length > 1 ? [...words[0]][0] + [...words[1]][0] : [...(words[0] ?? "?")].slice(0, 2).join("")).toUpperCase();
 }
 
 /**
@@ -502,11 +492,19 @@ function BuildPill() {
 /** Under an empty canvas: what to do first. */
 function EmptyHint() {
   const empty = useDesign((s) => Boolean(s.file) && s.scrub === undefined && (s.file!.frames.length === 0 || s.file!.frames.every((f) => isBlank(s, f))));
-  if (!empty) return null;
   return (
-    <p className="ld-hint" aria-live="polite">
+    <Over plain open={empty} className="ld-hint" aria-live="polite">
       <b>Nothing here yet.</b> Say what to make, or draw with the tools at the canvas's side.
-    </p>
+    </Over>
+  );
+}
+
+/** The panel's column, which opens as it comes and closes as it goes (panel/column.ts). */
+function PanelCol({ children }: { children: ReactNode }) {
+  return (
+    <div ref={useColumn()} className="ld-insp-col">
+      {children}
+    </div>
   );
 }
 
@@ -576,6 +574,12 @@ export function DesignFace({ tab, project, thread, sidebar, onSidebar }: { tab: 
     return () => (window.removeEventListener("ld:insp-tab", hear), window.removeEventListener("ld:panel-toggle", toggle));
   }, []);
   // The chat: open (the panel's Chat tab) or closed, and the hosts its one composer and conversation go in.
+  useEffect(() => {
+    if (mine && iconStart({ cwd, file: tab.file })) {
+      keepInsp(true);
+      showPanelTab("icons");
+    }
+  }, [mine, cwd, tab.file]);
   const row = useRef<HTMLDivElement>(null);
   const { size, minimise } = useShownSize(row, thread?.id);
   const made = useHosts();
@@ -613,10 +617,14 @@ export function DesignFace({ tab, project, thread, sidebar, onSidebar }: { tab: 
       if (e.isComposing || typing(e.target) || isLeanOpen() || document.querySelector("dialog[open], .lc-pop-panel") || settingsOver(e.target, document)) return;
       const s = getDesign();
       const done = () => (e.preventDefault(), e.stopPropagation());
+      if (getPanel().open && getPanel().at === "icons") {
+        if (e.key === "Escape") return done(), showPanelTab("design");
+        if (!matches(e, "mod+z") && !matches(e, "mod+shift+z") && !matches(e, "mod+y")) return;
+      }
       if (matches(e, "mod+z")) return done(), design.undo();
       if (matches(e, "mod+shift+z") || matches(e, "mod+y")) return done(), design.redo();
-      if (matches(e, "mod+0")) return done(), fit(cv.current, "actual");
-      if (matches(e, "mod+1")) return done(), fit(cv.current);
+      if (matches(e, "mod+0")) return done(), fit(cv.current, "actual", true);
+      if (matches(e, "mod+1")) return done(), fit(cv.current, "all", true);
       if (matches(e, "mod+=") || matches(e, "mod+shift+=")) return done(), zoomBy(cv.current, 1.25);
       if (matches(e, "mod+-")) return done(), zoomBy(cv.current, 0.8);
       if (matches(e, "mod+d")) return done(), void duplicate();
@@ -661,11 +669,11 @@ export function DesignFace({ tab, project, thread, sidebar, onSidebar }: { tab: 
         <DockHosts.Provider value={hosts}>
           {/* Two columns the sheet's full height (layout C): the canvas's, with its own top row, and the panel's. */}
           <div className="ld-col">
-          <TopRow sidebar={sidebar} onSidebar={onSidebar} tab={tab} project={project} session={Boolean(thread)} inspShown={inspShown} inspOff={!inspOpen} onToggleInsp={toggleInsp} />
+          <TopRow sidebar={sidebar} onSidebar={onSidebar} tab={tab} project={project} thread={thread} inspShown={inspShown} inspOff={!inspOpen} onToggleInsp={toggleInsp} />
           <div className="ld-sheet">
             {/* The chat is the panel's Chat tab (panel/Chat.tsx); the split stays, so the canvas is never drawn anew around it. */}
             <div ref={row} className="ldc-split">
-              <div className="ld-cv">
+              <div className="ld-cv" inert={inspShown && tabAt === "icons"}>
                 {fileId && mine ? (
                   <FaceBoundary what="canvas">
                     <Canvas root={cv} />
@@ -700,16 +708,18 @@ export function DesignFace({ tab, project, thread, sidebar, onSidebar }: { tab: 
                 {fileId && mine && <ZoomChip cv={cv} />}
                 <DockFloat />
               </div>
+              {/* The icon board's place, over the canvas (IconSets.tsx puts it there and takes it away, with its fade); empty, it takes no press. */}
+              <div id="ld-icons-host" />
             </div>
           </div>
           </div>
           {/* Its own tab row ends in the panel's button (Hide); hidden, the canvas's top row has it. */}
           {inspShown && (
-            <div className="ld-insp-col">
+            <PanelCol>
               <FaceBoundary what="panel">
                 <PanelPart />
               </FaceBoundary>
-            </div>
+            </PanelCol>
           )}
           {/* One composer and one conversation, whatever the size: they go into the hosts the places above hold. */}
           <FaceBoundary what="dock">

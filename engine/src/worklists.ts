@@ -131,11 +131,14 @@ export function linearItemOf(n: LinearNode, viewerId?: string): IssueItem {
   };
 }
 
+/** The one address a Linear key is sent to, here and in sourcecontrol.ts linearViewer. */
+export const LINEAR_HOST = "api.linear.app";
+
 /** Asks Linear's GraphQL API, with the key alone as its authorization (how Linear takes a personal API key). */
 async function linear<T>(f: typeof fetch, key: string, query: string, variables: Record<string, unknown> = {}): Promise<T> {
-  const r = await f("https://api.linear.app/graphql", { method: "POST", headers: { "content-type": "application/json", authorization: key }, body: JSON.stringify({ query, variables }), signal: AbortSignal.timeout(15_000), redirect: "error" }).catch(() => null);
+  const r = await f(`https://${LINEAR_HOST}/graphql`, { method: "POST", headers: { "content-type": "application/json", authorization: key }, body: JSON.stringify({ query, variables }), signal: AbortSignal.timeout(15_000), redirect: "error" }).catch(() => null);
   if (!r) throw new Error("Linear didn't answer.");
-  if (r.status === 401 || r.status === 403) throw new Error("Linear didn't take the key. Connect it again in Settings › Source control & issues.");
+  if (r.status === 401 || r.status === 403) throw new Error("Linear didn't take the key. Connect it again in Settings › Projects and git.");
   if (!r.ok) throw new Error(`Linear answered ${r.status}.`);
   const j = (await r.json().catch(() => null)) as { data?: T; errors?: { message?: string }[] } | null;
   if (!j?.data) throw new Error(j?.errors?.[0]?.message ? `Linear: ${j.errors[0].message}` : "Linear's answer couldn't be read.");
@@ -364,7 +367,7 @@ export class Worklists {
   async issue(store: WorklistStore, projectId: string, key: string): Promise<IssueItem> {
     if (projectId === LINEAR_PROJECT || LINEAR_KEY.test(key)) {
       const k = this.ctx.keys.get(scmKey("linear"));
-      if (!k) throw new Error("Linear isn't connected. Connect it in Settings › Source control & issues.");
+      if (!k) throw new Error("Linear isn't connected. Connect it in Settings › Projects and git.");
       if (!LINEAR_KEY.test(key)) throw new Error("That isn't a Linear issue's key.");
       const d = await linear<{ viewer: { id: string }; issue: LinearNode | null }>(this.ctx.fetch ?? fetch, k, `query Issue($id: String!) { viewer { id } issue(id: $id) { ${LINEAR_FIELDS} description } }`, { id: key });
       if (!d.issue) throw new Error(`Linear has no issue ${key}.`);
@@ -495,7 +498,7 @@ export class Worklists {
   /** The Linear key, for a key that is a Linear issue's. */
   private linearKey(issueKey: string) {
     const k = this.ctx.keys.get(scmKey("linear"));
-    if (!k) throw new Error("Linear isn't connected. Connect it in Settings › Source control & issues.");
+    if (!k) throw new Error("Linear isn't connected. Connect it in Settings › Projects and git.");
     if (!LINEAR_KEY.test(issueKey)) throw new Error("That isn't a Linear issue's key.");
     return k;
   }

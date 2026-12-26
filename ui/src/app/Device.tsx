@@ -9,11 +9,15 @@ import type { Device, Thread } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { onStream, rpc } from "./engine";
 import { I } from "./icons";
+import { tr } from "./lang.ts";
 import { PanelHead, Pop, Row, Sep } from "./ui";
 import { SurfaceNote } from "./Surfaces";
 import { SendBox } from "./Composer";
-import { PANE_PICK, PANE_TOOL, PaneButton, PaneHead, PaneTool } from "./Pane";
+import { Over, PANE_PICK, PANE_TOOL, PaneButton, PaneDrawer, PaneHead, PaneTool } from "./Pane";
 import { textRead, wordWrite } from "./kept.ts";
+
+/** How a simulator stands, by the word Apple's tool has for it. */
+const STATE_SAID: Record<string, string> = { Booted: "Booted", Booting: "Booting", Shutdown: "Shutdown", "Shutting Down": "Shutting Down", Creating: "Creating" };
 
 export function DeviceSurface({ thread, agentName, visible }: { thread: Thread; agentName: string; visible: boolean }) {
   const [list, setList] = useState<{ devices: Device[]; ready: boolean; detail?: string } | null>(null);
@@ -164,7 +168,7 @@ export function DeviceSurface({ thread, agentName, visible }: { thread: Thread; 
       <>
         <PaneHead />
         <SurfaceNote icon={<I.device size={20} />} title="The Device surface needs Xcode">
-          {list.detail ?? "Install Xcode from the App Store, then open it once so it finishes setting up."}
+          {tr(list.detail) ?? "Install Xcode from the App Store, then open it once so it finishes setting up."}
         </SurfaceNote>
       </>
     );
@@ -187,12 +191,11 @@ export function DeviceSurface({ thread, agentName, visible }: { thread: Thread; 
         shows={
           <Pop
             label="Pick a simulator"
-            width={300}
             triggerClass={PANE_PICK}
             trigger={
               <>
                 {dev?.name ?? "Pick a simulator"}
-                {dev && <span className="lc-dev-state" data-on={booted || undefined}>{booted ? "Booted" : dev.state}</span>}
+                {dev && <span className="lc-dev-state" data-on={booted || undefined}>{STATE_SAID[dev.state] ?? dev.state}</span>}
                 <I.chevD size={12} />
               </>
             }
@@ -202,11 +205,11 @@ export function DeviceSurface({ thread, agentName, visible }: { thread: Thread; 
                 {byRuntime.map((rt, i) => (
                   <div key={rt}>
                     {i > 0 && <Sep />}
-                    <PanelHead>{rt}</PanelHead>
+                    {byRuntime.length > 1 && <PanelHead>{rt}</PanelHead>}
                     {list.devices
                       .filter((d) => d.runtime === rt)
                       .map((d) => (
-                        <Row key={d.udid} title={d.name} end={d.state === "Booted" ? "Booted" : undefined} on={d.udid === udid} onPick={() => (setUdid(d.udid), setShot(null), close())} />
+                        <Row key={d.udid} title={d.name} note={rt} icon={/ipad/i.test(d.name) ? <I.tablet size={16} /> : <I.device size={16} />} end={d.state === "Booted" ? "On" : undefined} on={d.udid === udid} onPick={() => (setUdid(d.udid), setShot(null), close())} />
                       ))}
                   </div>
                 ))}
@@ -217,13 +220,13 @@ export function DeviceSurface({ thread, agentName, visible }: { thread: Thread; 
         tools={
           <>
             {/* Light or Dark, both offered: the simulator doesn't say which it's in, so one button that flipped did nothing the first time on a dark one. */}
-            <Pop label="Appearance" align="end" width={200} menu triggerClass={PANE_TOOL} triggerAttrs={{ title: "Light or dark appearance" }} disabled={!booted} trigger={<I.contrast size={16} />}>
+            <Pop label="Appearance" align="end" menu triggerClass={PANE_TOOL} triggerAttrs={{ title: "Light or dark appearance" }} disabled={!booted} trigger={<I.contrast size={16} />}>
               {(close) => (
                 <>
                   {(["light", "dark"] as const).map((mode) => (
                     <Row
                       key={mode}
-                      title={mode === "light" ? "Light appearance" : "Dark appearance"}
+                      title={mode === "light" ? "Light" : "Dark"}
                       on={look === mode}
                       onPick={() => {
                         close();
@@ -262,28 +265,30 @@ export function DeviceSurface({ thread, agentName, visible }: { thread: Thread; 
           </div>
         )}
         {/* The Browser's ask, the same shape: where you pointed and a way to close, then the message box's field and Send. */}
-        {point && (
-          <div className="lc-br-ask lc-dev-ask l-glass" role="dialog" aria-label={`Ask ${agentName} about the screen`}>
-            <div className="lc-br-ask-h">
-              <I.target size={14} />
-              <span className="lc-quiet lc-br-ask-p">
-                {Math.round(point.x * 100)}% across, {Math.round(point.y * 100)}% down · click the screen to move it
-              </span>
-              <button type="button" className="lc-ib l-focus" aria-label="Close" onClick={() => setPoint(null)}>
-                <I.close size={16} />
-              </button>
-            </div>
-            <SendBox autoFocus value={question} onChange={setQuestion} disabled={asking} label={`Ask ${agentName} about the screen. Sends a screenshot and where you pointed`} placeholder={`Ask ${agentName} about this`} onSend={() => void ask()} onEscape={() => setPoint(null)} />
-          </div>
-        )}
+        <Over open={point !== null} className="lc-br-ask lc-dev-ask l-glass" role="dialog" aria-label={`Ask ${agentName} about the screen`}>
+          {point && (
+            <>
+              <div className="lc-br-ask-h">
+                <I.target size={14} />
+                <span className="lc-quiet lc-br-ask-p">
+                  {Math.round(point.x * 100)}% across, {Math.round(point.y * 100)}% down · click the screen to move it
+                </span>
+                <button type="button" className="lc-ib l-focus" aria-label="Close" onClick={() => setPoint(null)}>
+                  <I.close size={16} />
+                </button>
+              </div>
+              <SendBox autoFocus value={question} onChange={setQuestion} disabled={asking} label={`Ask ${agentName} about the screen. Sends a screenshot and where you pointed`} placeholder={`Ask ${agentName} about this`} onSend={() => void ask()} onEscape={() => setPoint(null)} />
+            </>
+          )}
+        </Over>
       </div>
       {/* The foot: the Device log's toggle, shaped as the Browser's Console; it opens upward. */}
       <div className="lc-dev-log" data-open={logOn || undefined}>
-        {logOn && (
+        <PaneDrawer open={logOn}>
           <div ref={logBox} className="lc-br-logs lc-mono" role="log" aria-label="Device log">
             {lines.length ? lines.map((l, i) => <div key={i} className="lc-br-log">{l}</div>) : <p className="lc-quiet">Waiting for the device to say something.</p>}
           </div>
-        )}
+        </PaneDrawer>
         <div className="lc-dev-log-h">
           <button type="button" className="lc-br-console-h l-focus" aria-expanded={logOn} disabled={!booted} onClick={() => (setLogOn((o) => !o), setLines([]))}>
             <I.chevU size={12} />

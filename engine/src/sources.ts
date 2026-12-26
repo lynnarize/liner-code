@@ -13,7 +13,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
-import type { AddonAsk, AddonManifest } from "../../contracts/src/index.ts";
+import type { AddonAsk, AddonManifest, DshAsk } from "../../contracts/src/index.ts";
 import { ADDON_DIR, checkManifest, readPanelFiles, reachOf, type Addons, type PanelFiles } from "./addons.ts";
 import { isDsh, npmFetch, npmOf, readDsh } from "./dsh.ts";
 import { sandboxWords, savesFolder } from "./dsh-hosts.ts";
@@ -147,7 +147,7 @@ export class Sources {
       if (npm || (isDsh(dir) && !existsSync(join(dir, "addon.json")))) return await this.openDsh({ token, dir, from, clone, integrity, npm: !!npm });
       const at = findAddon(dir);
       const { manifest, files } = readSource(at);
-      if (manifest.kind === "panel" && manifest.access.network && this.network() === "never") throw new Error(`It reaches ${manifest.access.network}, and panels may never reach the internet (Settings › Add-ons).`);
+      if (manifest.kind === "panel" && manifest.access.network && this.network() === "never") throw new Error(`It reaches ${manifest.access.network}, and panels may never reach the internet (Settings › MCP and add-ons).`);
       this.clash(manifest, from);
       this.staged.set(token, { manifest, files, from, dir: clone, at: Date.now() });
       const shown = { id: "", name: "Every project" };
@@ -198,7 +198,7 @@ export class Sources {
     const said = manifest.dsh?.instructions;
     // Where it would save in your Documents: a folder Liner Code makes for it when it first runs, or why it gets none.
     const saves = manifest.kind === "panel" && manifest.dsh?.host && sandboxWords() ? savesFolder(this.env.HOME ?? homedir(), [manifest.name, manifest.id], join(this.addons.dir, manifest.id, "folders.json")) : null;
-    const dsh = manifest.dsh ? { package: manifest.dsh.package, version: manifest.dsh.version, host: !!manifest.dsh.host, ...(manifest.dsh.host && sandboxWords() ? { sandbox: sandboxWords()! } : {}), ...(manifest.dsh.tools?.length ? { tools: manifest.dsh.tools.map((t) => t.name), gives: manifest.dsh.tools } : {}), ...(said?.texts.length ? { instructions: said.texts.join("\n\n") } : {}), ...(said?.live ? { instructionsLive: true } : {}), ...(saves?.path ? { saves: { path: saves.path, ...(saves.why ? { why: saves.why } : {}) } } : {}), left: read.left, size: read.size } : undefined;
+    const dsh: DshAsk | undefined = manifest.dsh ? { package: manifest.dsh.package, version: manifest.dsh.version, host: !!manifest.dsh.host, ...(manifest.dsh.host && sandboxWords() ? { sandbox: sandboxWords()! } : {}), ...(manifest.dsh.tools?.length ? { tools: manifest.dsh.tools.map((t) => t.name), gives: manifest.dsh.tools } : {}), ...(said?.texts.length ? { instructions: said.texts.join("\n\n") } : {}), ...(said?.live ? { instructionsLive: true } : {}), ...(saves?.path ? { saves: { path: saves.path, ...(saves.why ? { why: saves.why } : {}) } } : {}), left: read.left, size: read.size } : undefined;
     if (manifest.kind === "panel") return { token: o.token, from: o.from, ask: { ...this.addons.panelAsk(manifest, path, shown, read.files!), scope: "all", ...(dsh ? { dsh } : {}) } };
     return { token: o.token, from: o.from, ask: { ...this.addons.askOf(manifest, path, shown, this.reaches()), scope: "all", ...(dsh ? { dsh } : {}) } };
   }

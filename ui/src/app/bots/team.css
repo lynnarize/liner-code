@@ -1,0 +1,482 @@
+/* Bots working together from their own chats: the plan card, Ready to land, the lines between bots, and what they said beside
+   the chat (PlanCard.tsx, DirectLines.tsx, Chain.tsx). Tokens come from app.css. */
+
+/* ---------- The plan card, and Ready to land: one box, whose button says that it waits for you ---------- */
+
+.lc-tm-card {
+  /* Start, Go on and Land are ink here, never the red of Send: they are this card's one press, not a message. */
+  --lc-act: var(--l-ink);
+  --lc-act-ink: var(--lc-paper);
+  margin: 2px 0;
+  padding: 6px 6px 12px;
+  border-radius: var(--lc-r-box);
+  background: var(--lc-card);
+  box-shadow:
+    0 0 0 0.5px var(--lc-line2),
+    0 2px 8px rgba(0, 0, 0, 0.04);
+  color: var(--l-ink);
+}
+.lc-tm-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+}
+.lc-tm-head > svg {
+  flex: none;
+  color: var(--l-ink-3);
+}
+.lc-tm-head > h3 {
+  flex: none;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+.lc-tm-right {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--l-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-tm-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lc-tm-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 52px;
+  padding-right: 10px;
+  border-radius: var(--lc-r-card);
+}
+.lc-tm-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 0 0 0 10px;
+  border: 0;
+  border-radius: var(--lc-r-card);
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+}
+button.lc-tm-open {
+  cursor: pointer;
+}
+.lc-tm-help {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--lc-r-row);
+  background: var(--l-wash-2);
+}
+.lc-tm-words {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.lc-tm-t,
+.lc-tm-w {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-tm-words > .lc-tm-t {
+  font-size: 14px;
+  line-height: 20px;
+}
+.lc-tm-w {
+  font-size: 13px;
+  line-height: 17px;
+  color: var(--l-ink-3);
+}
+/* How a part stands is cut before its title is: the title keeps at least half the row. */
+.lc-tm-s {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 45%;
+  font-size: 13px;
+  color: var(--l-ink-3);
+}
+.lc-tm-s > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-tm-end[data-tone="warn"],
+:is(.lc-tm-s, .lc-tm-note, .lc-tm-line)[data-tone="warn"] {
+  color: var(--l-warn);
+}
+.lc-tm-row[data-out] .lc-tm-open > :first-child {
+  opacity: 0.4;
+}
+.lc-tm-row[data-out] .lc-tm-words {
+  opacity: 0.55;
+}
+/* The x shows under the pointer, or with the keyboard in the row; where nothing hovers it is always there. */
+.lc-tm-x {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.lc-tm-row:focus-within .lc-tm-x {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .lc-tm-row:hover {
+    background: var(--l-wash);
+  }
+  .lc-tm-row:hover .lc-tm-x {
+    opacity: 1;
+  }
+}
+@media (hover: none) {
+  .lc-tm-x {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-tm-x {
+    transition: none;
+  }
+}
+html[data-motion="quick"] .lc-tm-x {
+  transition: none;
+}
+/* On a part that waits in line the x takes the mark's place, so every state keeps one right edge. */
+.lc-tm-row[data-drop] .lc-tm-x {
+  position: absolute;
+  right: 3px;
+}
+.lc-tm-row[data-drop]:focus-within .lc-mk {
+  opacity: 0;
+}
+@media (hover: hover) {
+  .lc-tm-row[data-drop]:hover .lc-mk {
+    opacity: 0;
+  }
+}
+@media (hover: none) {
+  .lc-tm-row[data-drop] .lc-mk {
+    opacity: 0;
+  }
+}
+/* What a part asks about its model, under its words: a face and its gap in from the row's edge. */
+.lc-tm-ask {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 10px 10px 51px;
+}
+.lc-tm-ask > p {
+  flex: 1 0 100%;
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--l-ink-3);
+  overflow-wrap: anywhere;
+}
+.lc-tm-note {
+  margin: 2px 10px 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--l-ink-3);
+  overflow-wrap: anywhere;
+}
+.lc-tm-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 10px 0;
+}
+.lc-tm-acts > .lc-btn {
+  height: 32px;
+  padding: 0 15px;
+  font-size: 13px;
+}
+.lc-tm-land {
+  margin-top: 14px;
+}
+
+/* ---------- The lines between bots ---------- */
+
+.lc-tm-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 4px 0;
+  font-size: var(--lc-t-ui);
+  line-height: 22px;
+  text-align: center;
+  color: var(--l-ink-3);
+}
+.lc-tm-line b {
+  overflow: hidden;
+  font-weight: 400;
+  color: var(--l-ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-tm-lb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  height: 26px;
+  /* As much room before the words as the hidden arrow takes after them, so the line reads as centred. */
+  margin-left: 17px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--lc-r-pill);
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.lc-tm-lb > span {
+  flex: none;
+}
+.lc-tm-lb > .lc-tm-ls {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-tm-ls::before {
+  content: "·";
+  margin-right: 6px;
+}
+/* The arrow says the line opens: it shows under the pointer, with the keyboard on it, and while what it opened is. */
+.lc-tm-lb > svg:last-child {
+  flex: none;
+  opacity: 0;
+}
+.lc-tm-lb > svg[data-open] {
+  rotate: 90deg;
+}
+.lc-tm-lb:is(:focus-visible, [aria-expanded="true"]) > svg:last-child {
+  opacity: 1;
+}
+.lc-tm-lb[aria-expanded="true"] {
+  background: var(--l-wash-2);
+}
+@media (hover: hover) {
+  .lc-tm-lb:hover {
+    background: var(--l-wash-2);
+  }
+  .lc-tm-lb:hover > svg:last-child {
+    opacity: 1;
+  }
+}
+.lc-tm-back .lc-bc-res {
+  margin: 4px auto 6px;
+}
+.lc-tm-bar {
+  --lc-act: var(--l-ink);
+  --lc-act-ink: var(--lc-paper);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 12px;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+}
+
+/* ---------- What they said, beside the chat ---------- */
+
+.lc-tk-top {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  height: 46px;
+  padding: 0 10px;
+}
+.lc-tk-top > h2 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--lc-t-ui);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--l-ink);
+}
+.lc-tk-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  padding: 6px 14px 24px;
+  scrollbar-width: thin;
+}
+.lc-tk-said {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lc-tk-said > li {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+.lc-tk-face {
+  flex: none;
+  margin-top: 20px;
+}
+.lc-tk-said > li > div {
+  flex: 1;
+  min-width: 0;
+}
+.lc-tk-said b {
+  display: block;
+  padding-left: 4px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+.lc-tk-said p {
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--lc-r-sheet);
+  background: var(--lc-bot-b1);
+  font-size: 13px;
+  line-height: 20px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--l-ink);
+}
+.lc-tk-none {
+  margin: 6px 4px 0;
+  font-size: 12px;
+  color: var(--l-ink-3);
+}
+.lc-tk-work {
+  margin-top: 8px;
+  border-radius: var(--lc-r-card);
+  background: var(--lc-card);
+  box-shadow: var(--lc-card-ring);
+  font-size: var(--lc-t-ui);
+}
+.lc-tk-work > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 12px;
+  color: var(--l-ink-3);
+}
+.lc-tk-work > :is(button, div) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+  border: 0;
+  border-top: 0.5px solid var(--lc-hair);
+  border-radius: 0 0 var(--lc-r-card) var(--lc-r-card);
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: var(--l-ink);
+}
+.lc-tk-work > button {
+  cursor: pointer;
+}
+.lc-tk-work .lc-tm-t {
+  flex: 1;
+  min-width: 0;
+}
+@media (hover: hover) {
+  .lc-tk-work > button:hover {
+    background: var(--l-wash);
+  }
+}
+.lc-tk-hops {
+  margin: 0;
+  padding: 4px 0 0 8px;
+  list-style: none;
+}
+.lc-tk-hops > li {
+  position: relative;
+  padding: 0 0 16px 18px;
+  border-left: 1.5px solid var(--lc-line2);
+}
+.lc-tk-hops > li:last-child {
+  border-left-color: transparent;
+}
+.lc-tk-hops > li::before {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: -5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--lc-paper);
+  box-shadow: 0 0 0 1.5px var(--l-line-strong);
+}
+.lc-tk-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--lc-t-ui);
+}
+.lc-tk-who > b {
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-tk-to {
+  display: grid;
+  rotate: 180deg;
+  color: var(--l-ink-3);
+}
+.lc-tk-hops p {
+  margin: 5px 0 0;
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  color: var(--l-ink-2);
+}
+.lc-tk-foot {
+  margin: 16px 4px 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--l-ink-3);
+}
+.lc-tk-more {
+  margin-top: 8px;
+}

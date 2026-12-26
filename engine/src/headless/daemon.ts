@@ -19,7 +19,7 @@ import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { freemem } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { ComputerConfig, ComputerFacts } from "../../../contracts/src/computers.ts";
-import { ACCESS, ACCESS_NAMES, CodedError, ENDPOINT_TOOL, rpcErrorCode, type Access, type Endpoint, type Item, type ProblemKind, type Question, type Thread } from "../../../contracts/src/index.ts";
+import { ACCESS, ACCESS_NAMES, bareService, CodedError, ENDPOINT_TOOL, rpcErrorCode, type Access, type Endpoint, type Item, type ProblemKind, type Question, type Thread } from "../../../contracts/src/index.ts";
 import { problemOf } from "../problems.ts";
 import { took, WRAP_TEXT } from "./watch.ts";
 import { createApi } from "../api.ts";
@@ -244,7 +244,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   // every agent tool on PATH would start them (Hermes left its gateway running) and write their folders into this computer's
   // home, and one looked at before then would be whatever is on PATH, an OpenCode the runner logic refuses included.
   onlyTools([]);
-  const api = createApi(store, runtime, env, { routines: { routines: [], recent: [] }, terms: {}, logs: {}, proxies: {} } as never);
+  // No Library here: nothing on headless can reach its calls (PASSED), so it would only read logs and write its index.
+  const api = createApi(store, runtime, env, { routines: { routines: [], recent: [] }, terms: {}, logs: {}, proxies: {}, library: false } as never);
   const call = (method: string, params: unknown) => api.call(method, params);
   const runners = new Runners(home, env, o.npm, { warm: o.warm, major: o.major });
   let reporterNow: Reporter | undefined;
@@ -273,7 +274,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       const r = relay.set(e.id, e.url, real);
       redactor.add(r.token);
       runtime.keys.set(endpointKey(e.id), r.token);
-      return { ...e, url: r.url };
+      // The relay's address says nothing of whose service it is, and what that service can't take goes by it.
+      return { ...e, url: r.url, ...(bareService(e) ? { bare: true } : {}) };
     });
     relay.keepOnly([...out.map((e) => e.id), ...(config?.opencodeGo && goKey ? [GO_PATH] : [])]);
     for (const k of [...runtime.keys.keys()]) if (k.startsWith("endpoint.") && !out.some((e) => endpointKey(e.id) === k)) runtime.keys.delete(k);
@@ -380,7 +382,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
 
   const endpointOf = (id?: string): Endpoint => {
     const all = config?.endpoints ?? [];
-    if (!all.length) throw new CodedError("UNAVAILABLE", "Your Mac hasn't let this computer use any endpoint yet. Turn one on for it in Liner Code on your Mac (Settings › Environments).");
+    if (!all.length) throw new CodedError("UNAVAILABLE", "Your Mac hasn't let this computer use any endpoint yet. Turn one on for it in Liner Code on your Mac (Settings › Computers and devices).");
     const e = id ? all.find((x) => x.id === id || x.label.toLowerCase() === id.toLowerCase()) : (usable().find((x) => runners.states.get(runnerFor(x.protocol)!)?.state === "ready") ?? usable()[0] ?? all[0]);
     if (!e) throw new CodedError("NOT_FOUND", `There's no endpoint "${id}" here. Run liner status to see the ones your Mac allowed.`);
     const r = runnerFor(e.protocol);
@@ -394,7 +396,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
 
   /** The Go model to run (its id without "opencode-go/"), once Go is on and its OpenCode ready; a sentence otherwise. */
   const goModelOf = (asked?: string) => {
-    if (!config?.opencodeGo) throw new CodedError("UNAVAILABLE", "OpenCode Go isn't on for this computer. The person turns it on in Liner Code on their Mac (Settings › Environments).");
+    if (!config?.opencodeGo) throw new CodedError("UNAVAILABLE", "OpenCode Go isn't on for this computer. The person turns it on in Liner Code on their Mac (Settings › Computers and devices).");
     if (!goKey) throw new CodedError("UNAVAILABLE", "OpenCode Go is on, but your Mac sent no Go key with it.");
     const s = runners.states.get("opencode");
     if (s?.state === "failed") throw new CodedError("UNAVAILABLE", `OpenCode, which OpenCode Go runs through, couldn't be fetched: ${s.error}`);
@@ -578,7 +580,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     "headless.answer": async (p) => {
       const id = String(p.id ?? "");
       store.thread(id);
-      if (!config?.botAnswers) throw new CodedError("UNAUTHORIZED", "On this computer the answer comes from Liner Code on your Mac. The person can let the bot answer in Settings › Environments there.");
+      if (!config?.botAnswers) throw new CodedError("UNAUTHORIZED", "On this computer the answer comes from Liner Code on your Mac. The person can let the bot answer in Settings › Computers and devices there.");
       // Every kind of ask a session stops on: a step to allow, a plan to approve, and a question (OpenCode's "Allow OpenCode to
       // search the web?" is one), so nothing a session waits on is out of the bot's reach.
       const it = store.timeline(id).findLast((x): x is Extract<Item, { kind: "approval" | "proposal" | "question" }> => (x.kind === "approval" || x.kind === "proposal" || x.kind === "question") && x.state === "asking");

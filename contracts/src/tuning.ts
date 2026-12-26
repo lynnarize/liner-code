@@ -21,6 +21,8 @@ export type Reviewing = "all" | "diff" | "risk";
 export type HandOver = "default" | "asked";
 /** A session's own changes to how its pair works; unset keys are automatic. */
 export type PairTuning = { brief?: BriefStyle; explore?: Exploring; review?: Reviewing; takeBack?: 1 | 2; handOver?: HandOver };
+/** What you changed of what a class of sidekick gets (Settings.classWays): the ways not named are the class's own. */
+export type ClassWays = Partial<Record<SidekickClass, Pick<PairTuning, "brief" | "explore" | "review" | "takeBack">>>;
 /**
   How a pair works, resolved. `placed`: one of the lists in tiers.ts knows the sidekick. `firm`: an
   automatic "default" for a lead that isn't frontier-class, told more firmly. `own`: the keys the
@@ -77,17 +79,17 @@ export function sidekickClassOf(ref: string, moved?: Record<string, SidekickClas
 }
 
 /**
-  How a pair works, resolved: the sidekick's class's ways, then Settings' word on handing over, then
-  the session's own on top. Automatic hand-over is "default"; with a lead that isn't frontier-class
+  How a pair works, resolved: the sidekick's class's ways, as Settings has them for that class, then Settings' word on handing
+  over, then the session's own on top. Automatic hand-over is "default"; with a lead that isn't frontier-class
   it is told more firmly (`firm`), as such a lead keeps work it should hand over. "By default" set in
   Settings is the person's word and said plainly. A session's own "By default" only counts where
   Settings say "When asked" (otherwise it equals automatic, isn't kept, and the lead is told as
   automatic would be); there it is plain too, since Settings then have a word. A key the session
   set to what automatic would be anyway isn't counted in `own`.
 */
-export function waysOf(lead: string, sidekick: string, settings: Pick<Settings, "classes" | "handOver">, own: PairTuning = {}): PairWays {
+export function waysOf(lead: string, sidekick: string, settings: Pick<Settings, "classes" | "classWays" | "handOver">, own: PairTuning = {}): PairWays {
   const cls = sidekickClassOf(sidekick, settings.classes);
-  const auto = { ...CLASS_WAYS[cls], handOver: settings.handOver ?? ("default" as HandOver) };
+  const auto = { ...CLASS_WAYS[cls], ...settings.classWays?.[cls], handOver: settings.handOver ?? ("default" as HandOver) };
   const keys = ["brief", "explore", "review", "takeBack", "handOver"] as const;
   const mine = keys.filter((k) => own[k] !== undefined && own[k] !== auto[k]);
   const ways = { ...auto };

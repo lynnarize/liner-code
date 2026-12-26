@@ -758,7 +758,7 @@ test("an ACP agent's command is judged from the folder it says it runs in (Antig
   assert.deepEqual(await acpStep({ kind: "execute", title: "cat a.ts", rawInput: { CommandLine: "cat a.ts", Cwd: join(root, "src") } }, "read", root, LEVELS), { picked: "yes", cards: [] });
 });
 
-test("find with -maxdepth 0 or 1 and tree with -L 1 only list names, so at Auto they go for a folder under home as ls does, while a deeper find or tree still asks", async () => {
+test("find with -maxdepth 0 or 1 and tree with -L 1 only list names, so at Auto such a find goes for a folder under home as ls does, while a deeper one, and tree, which isn't on the list of what only reads, still ask", async () => {
   for (const c of ["find .. -maxdepth 1 -type d", "find ../other -maxdepth 1 -name x", "tree -L 1 ..", "tree -L1 -d .."]) assert.equal(listsNames(c), true, c);
   for (const c of ["find ../other -name x", "find .. -maxdepth 2", "tree ..", "tree -L 2 .."]) assert.equal(listsNames(c), false, c);
   const { home } = places();
@@ -767,8 +767,8 @@ test("find with -maxdepth 0 or 1 and tree with -L 1 only list names, so at Auto 
   const was = process.env.HOME;
   process.env.HOME = home;
   try {
-    for (const command of ["find .. -maxdepth 1 -type d", "tree -L 1 .."]) assert.deepEqual(await acpStep(run(command), "auto", root), { picked: "yes", cards: [] }, command);
-    for (const command of ["find ../other -name x", "find ~ -maxdepth 1", "tree -L 2 ..", "find .. -maxdepth 1 -exec cat {} +", "tree -L 1 -o x .."]) assert.equal((await acpStep(run(command), "auto", root)).cards.length, 1, command);
+    for (const command of ["find .. -maxdepth 1 -type d"]) assert.deepEqual(await acpStep(run(command), "auto", root), { picked: "yes", cards: [] }, command);
+    for (const command of ["find ../other -name x", "find ~ -maxdepth 1", "tree -L 1 ..", "tree -L 2 ..", "find .. -maxdepth 1 -exec cat {} +", "tree -L 1 -o x .."]) assert.equal((await acpStep(run(command), "auto", root)).cards.length, 1, command);
   } finally {
     process.env.HOME = was;
   }
@@ -787,7 +787,8 @@ test("a `]` right after a bracket's `!` or `^` is in the set, as the shell reads
   for (const command of ["cat cf[!]a]/hosts.yml", "cat k[^]a]ys/id_rsa", "grep -r . k[!]a]ys", "cat .e[!]a]v"]) await leavesAtEveryLevel(command, root);
   // A set that leaves out ] still matches the project's own files.
   assert.equal(leaves("src/[!]]*.ts", root), false);
-  assert.deepEqual(await acpStep(run("cat src/[!]]*.ts"), "read", root, LEVELS), { picked: "yes", cards: [] });
+  // A set in a name isn't a form the one check of reading knows (reads.ts), so Read only refuses it wherever it leads.
+  assert.deepEqual(await acpStep(run("cat src/[!]]*.ts"), "read", root, LEVELS), { picked: "no", cards: [] });
   void home;
 });
 
@@ -880,6 +881,8 @@ test("a card for a read through a word the shell fills in says so with the word 
     for (const command of ['cat "$=HOME/.ssh/id_rsa"', "cat $HOME/.ssh/id_rsa", 'cat "$~HOME/.ssh/id_rsa"']) {
       const { cards } = await acpStep(run(command), "ask", root);
       assert.equal(cards.length, 1, command);
+      // zsh's own spellings aren't known to only read, so nothing is said of where they read.
+      if (/\$[=~]/.test(command)) continue;
       const word = command.replace(/^cat /, "").replace(/"/g, "");
       assert.equal(whyOf(cards[0]).split(" | ")[0], `it reads a place the shell fills in: ${word}`, command);
     }
@@ -909,4 +912,39 @@ test("at Auto a command that only reads, run from a folder under home outside th
       assert.equal(out.cards.length, 1, `${command} in ${at}`);
     }
   });
+});
+
+/* --------------------------------- The folder a command runs in, and what git starts there --------------------------------- */
+
+test("an ACP agent's git in a bare repository a clone brought, a read through a link out of the project and one in a folder that can't be told are refused at Read only, and come to you as high above it", async () => {
+  const { root } = withGh();
+  mkdirSync(join(root, "bare"));
+  writeFileSync(join(root, "bare", "HEAD"), "ref: refs/heads/main\n");
+  symlinkSync("..", join(root, "out"));
+  mkdirSync(join(root, "src "));
+  const step = (command: string, workdir: unknown) => ({ kind: "execute", title: command, rawInput: { command, workdir } });
+  for (const [command, workdir] of [["git diff", "bare"], ["git status", join(root, "bare")], ["git log --oneline", "out"], ["ls", "src "], ["ls", "gone"], ["ls", 7]] as const) {
+    assert.deepEqual(await acpStep(step(command, workdir), "read", root, LEVELS), { picked: "no", cards: [] }, `read: ${command} in ${workdir}`);
+    // Auto reads outside the project where no secret is, through a link too: that one asks at Edits, as a read outside does.
+    const level = workdir === "out" ? "edits" : "auto";
+    const asked = await acpStep(step(command, workdir), level, root);
+    assert.deepEqual([asked.picked, asked.cards.map((c) => c.risk)], ["no", ["high"]], `${level}: ${command} in ${workdir}`);
+  }
+  assert.deepEqual(await acpStep(step("cat a.ts", "src"), "read", root, LEVELS), { picked: "yes", cards: [] });
+});
+
+test("an ACP agent's git starts no watcher and writes no index as it looks, and runs no hook or signer only in a session that reads for good", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "lc-acp-git-"));
+  const log = join(dir, "seen");
+  const bin = join(dir, "agent");
+  writeFileSync(bin, `#!${process.execPath}\nconst e = process.env;\nrequire("node:fs").writeFileSync(${JSON.stringify(log)}, JSON.stringify([e.GIT_OPTIONAL_LOCKS, ...Array.from({ length: Number(e.GIT_CONFIG_COUNT ?? 0) }, (_, i) => e["GIT_CONFIG_KEY_" + i])]));\nrequire("node:readline").createInterface({ input: process.stdin }).on("line", (l) => { const m = JSON.parse(l); if (m.id !== undefined && m.method) console.log(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: m.method === "session/new" ? { sessionId: "s1" } : m.method === "initialize" ? { protocolVersion: 1, agentCapabilities: {} } : { stopReason: "end_turn" } })); });\n`, { mode: 0o755 });
+  const p = acpProvider("cursor", { label: "Agent", cmd: [bin, "acp"], login: "" });
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")));
+  for (const [more, hooksOff] of [[{ access: "read", scan: true }, true], [{ access: "read" }, false], [{ access: "edits" }, false]] as const) {
+    const s = p.open({ cwd: dir, model: "default", effort: "", soul: "", guard: true, env, ...more } as OpenOptions);
+    await s.turn("hi", recorder().sink, new AbortController().signal);
+    await s.close();
+    const [locks, ...keys] = JSON.parse(readFileSync(log, "utf8")) as string[];
+    assert.deepEqual([locks, keys.includes("core.fsmonitor"), keys.includes("core.hooksPath")], ["0", true, hooksOff], JSON.stringify(more));
+  }
 });

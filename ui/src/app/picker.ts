@@ -1,20 +1,18 @@
 /*
-  The model picker's rules that hold without a page, so plain Node can test them (engine/test/picker.test.ts): its sizes,
-  what its foot shows and when a pick closes it, how a tool's models are grouped in its list, and how one model several
-  sources offer is one row. No React and no alias imports here.
+  The model picker's rules that hold without a page, so plain Node can test them (engine/test/picker.test.ts): its one size,
+  what stands under its list and when a pick closes it, how a tool's models are grouped in its list, how one model several
+  sources offer is one row, and what its switches say. No React and no alias imports here.
 */
+import type { FastInfo } from "../../../contracts/src/index.ts";
 import { lineupOf, nearestEffort } from "../../../contracts/src/index.ts";
+import { LANG } from "./lang.ts";
 
 /**
-  The picker as one card, in px: the rail of tools (its hairline at its right inside it), then the list, the model picked
-  in the foot under it, 400 high whatever the tool: room for the app's own menu rows (28) and the one Effort track (24). In a menu or a dialog it is drawn flat at the place's own size instead.
+  The picker as one card, in px (board ModelCards): one width, wider than the menus (menu-place.ts PICK_W), and one height whatever it shows, so nothing in it ever moves under the
+  pointer as a tool, a list or Fusion comes and goes: only its list scrolls. The rail of tools stands at its left. In a dialog or
+  a menu's side the same parts fill the place instead.
 */
-export const PICKER = { rail: 37, list: 303, width: 340, height: 400 } as const;
-/**
-  How far the picker hangs out past the edge of its chip it is aligned on (Pop's `out`), so that the list is the part that
-  stands over the chip: hung by its left, the rail goes before the chip's left edge; hung by its right, nothing hangs out.
-*/
-export const pickerOut = (align: "start" | "end") => (align === "end" ? 0 : PICKER.rail);
+export const PICKER = { width: 320, height: 400, rail: 32 } as const;
 /**
   The Settings place the rail's Add a tool opens (an `lc:open-settings` name, settings/places.ts MOVED): Agent tools, at its
   Add more group, where a model from an API key, another account or another agent is added.
@@ -32,8 +30,8 @@ export type PickHow = { shiftKey: boolean; key?: boolean; again?: boolean; twice
 */
 export const clickHow = (detail: number, shiftKey: boolean): PickHow => ({ shiftKey, key: detail === 0, twice: detail >= 2 });
 /**
-  Whether a pick closes the one card. A click picks and leaves it open, so its foot (the levels, the sources, the star) can
-  be reached for the model just picked; a click on the row already picked closes it, so does a double click whatever the
+  Whether a pick closes the one card. A click picks and leaves it open, so what stands under the list (where it runs from, its
+  level, its switches) can be reached for the model just picked; a click on the row already picked closes it, so does a double click whatever the
   first click's pick has done yet, and so does Enter. (Flat in a menu or a dialog the caller closes on every pick.)
 */
 export const pickCloses = (how: PickHow) => how.key === true || how.again === true || how.twice === true;
@@ -51,39 +49,33 @@ export const pressPicks = (refused: boolean, key: boolean) => !refused || key;
 */
 export const leaveCallerList = (list: { onBack: () => void; onClose?: () => void } | undefined) => void (list ? (list.onClose ?? list.onBack)() : undefined);
 /**
-  What the picker's foot shows: the pair while one runs (`pair`), else the model the place says runs (`runs`: a session run
+  Whose level, sources and switches stand under the list: the model the place says runs (`runs`: a session run
   by one of your agents, or moved to another model by a usage limit, runs a model the list ticks nothing for), else the
-  model the place has picked; with neither, nothing. Whatever the rail shows and wherever the pointer or the keyboard is:
-  it never follows a row pointed at. The foot's model holds the effort, so a level pressed there only sets the effort.
+  model the place has picked; with neither, nothing. It never follows a row pointed at, and it holds the effort, so a level
+  pressed there only sets the effort. It is drawn only beside its own tool's models (Models.tsx), never under another's.
 */
-export const footOf = (value: string | undefined, runs: string | undefined, pair: boolean): "pair" | string | null => (pair ? "pair" : (runs ?? value ?? null));
+export const footOf = (value: string | undefined, runs: string | undefined): string | null => runs ?? value ?? null;
 /**
   What the picker's list shows, as one key: the rail's tool or extra, a view opened in place (a place, the sources, the
-  older versions), whether Find's results stand in for it, the source chip's choice, and a caller's list opened in place.
-  When the key changes the list starts at its top and its hover plate is put away; typing on in Find, or a pick that
+  older versions), whether Find's results stand in for it, the source chip's choice, a caller's list opened in place, and Fusion's
+  own rows. When the key changes the list starts at its top and its hover plate is put away; typing on in Find, or a pick that
   changes no part of it, keeps where the list was.
 */
-export const listShown = (o: { tool: string; view: string; finding: boolean; source: string | null; inList?: string }) => JSON.stringify([o.tool, o.view, o.finding, o.source, o.inList ?? null]);
-/** A model's sources in the foot: one or two as chips side by side; three or more as one chip naming the one that runs it, which opens them as a list in place. */
-export const sourcesAsChip = (offers: number) => offers >= 3;
+export const listShown = (o: { tool: string; view: string; finding: boolean; source: string | null; inList?: string; /** Fusion's own rows stand in the models' place. */ pair?: boolean }) => JSON.stringify([o.tool, o.view, o.finding, o.source, o.inList ?? null, Boolean(o.pair)]);
 /**
-  The names the foot's level column must have room for: every one of the model's levels and "Default" (the tool's own),
-  each once, so the column is as wide as the widest and never changes while the level does.
+  What Fusion's How it works row says at its end, in the few letters it has: the sidekick's class ("Mid"), or that the ways are this
+  session's own ("Yours") once a line was changed; `tip` says the whole of it.
 */
-export const levelNames = (levels: { label: string }[]) => [...new Set([...levels.map((e) => levelName(e.label)), "Default"])];
-/**
-  The grey note on Fusion's How it works: the sidekick's class ("Small sidekick"), and with lines changed for this session
-  the class's first word and the count ("Small · 1 changed"), so the count is never what gets cut.
-*/
-export const howNote = (tag: string, changed: number) => (changed > 0 ? `${tag.split(" ")[0]} · ${changed} changed` : tag);
+export const howWord = (word: string, changed: number) => (changed > 0 ? "Yours" : word);
+export const howTip = (tag: string, changed: number) => (changed > 0 ? `${tag}, ${changed} changed for this session` : tag);
 
 /** A part of a tool's list: the models you starred (named Starred over them), or a maker's, each in the tool's order. */
 export type Section<T> = { kind: "starred" | "maker"; label: string; items: T[] };
 
 /**
-  A tool's list as the picker shows it. The starred first, under Starred. Then one part a maker, in the order the tool
-  first names each (`newest` comes so, contracts' lineupOf), with no name over it: the marks on the rows say the maker,
-  and a hairline parts one maker's from the next. A tool of one maker (Claude Code, Codex) is one part. `older` are the
+  A tool's list as the picker shows it. The starred first, under Starred, and a line under them. Then one part a maker, in the
+  order the tool first names each (`newest` comes so, contracts' lineupOf), with no name over it and no line between two: the marks
+  on the rows say the maker. A tool of one maker (Claude Code, Codex) is one part. `older` are the
   older versions, behind their own row; one starred is with the starred, not there.
 */
 export function sectionsOf<T>(groups: { maker: string; newest: T[]; older: T[] }[], o: { starred: (t: T) => boolean }): { sections: Section<T>[]; older: T[]; makers: number } {
@@ -131,8 +123,7 @@ export function mergeOffers<T>(items: T[], o: { keyOf: (t: T) => string; refOf: 
 /**
   A tool's list under its source switch (`source`, null for All): the rows, its parts, the older versions behind their own
   row and the count by its name all follow the switch, so narrowed to Go nothing of Zen's is offered or counted. A row is
-  starred when any source's id of its model is, whatever the switch, so the foot's star (which reads every source) is
-  pressed exactly when the row is under Starred.
+  starred when any source's id of its model is, whatever the switch, so its star is pressed exactly when it is under Starred.
 */
 export function toolList<T>(items: T[], o: { source: string | null; sourceOf: (t: T) => string; merge: (items: T[]) => Offered<T>[]; nameOf: (t: T) => string; makerOf: (t: T) => string; legacy: (t: T) => boolean; starred: (t: T) => boolean }) {
   const all = o.merge(items);
@@ -218,8 +209,58 @@ export function keptLevel(list: { id: string }[], asked: string | undefined, fal
   if (asked && list.some((e) => e.id === asked)) return asked;
   return (mine ? effortIn(list, asked, fallback) : undefined) ?? startLevel(list, fallback);
 }
-/** A level's name as shown:the tool's own word, its first letter made a capital where the tool sent it lower case ("minimal" reads "Minimal"). */
-export const levelName = (label: string) => label.charAt(0).toUpperCase() + label.slice(1);
+/** The levels most tools have, by the names shown: a tool may send one of them in small letters ("medium"), which only as this is known in another language. */
+const LEVELS: Record<string, string> = { None: "None", Minimal: "Minimal", Low: "Low", Medium: "Medium", High: "High", "Extra high": "Extra high", Max: "Max" };
+/** What a level does, in plain words, for a tool that names its levels and says no more of them (Claude Code, Codex). A level not here says nothing. */
+export const LEVEL_SAID: Record<string, string> = { low: "Fastest, for small things", medium: "Quick and steady", high: "Slower, checks its work", xhigh: "Thinks longer on the hard parts", max: "Thinks the longest" };
+/** A level's name as shown: the tool's own word, its first letter made a capital where the tool sent it lower case ("minimal" reads "Minimal"). */
+export const levelName = (label: string) => {
+  const name = label.charAt(0).toUpperCase() + label.slice(1);
+  return LEVELS[name] ?? name;
+};
+/** A level by its id alone, in a sentence or after a dot ("medium"), where no list of a model's levels is at hand. */
+export const levelWord = (id: string) => (LANG === "en" ? id : (id === "xhigh" ? LEVELS["Extra high"] : levelName(id)).toLowerCase());
+
+/** A tool of more models than this fills the list by itself, so its older versions stand at the list's end. */
+const LONG_LIST = 8;
+/**
+  Where a tool's Older versions row stands: at the card's foot where the list is short (Claude Code, Codex), and as the last row
+  inside the list where the tool has sources or more than about eight models, so a long list keeps the room the row would take.
+*/
+export const olderInList = (stepped: boolean, shown: number) => stepped || shown > LONG_LIST;
+
+/**
+  The sidekick Fusion's switch gives a session: its tool's own pair's (`cast`), unless that is the model that leads, else the first of the
+  quicker ones that isn't. `lead` is the model the session itself runs, never one picked for a single message, or a session on
+  that very sidekick would get its own model to help it.
+*/
+export const sideFor = (lead: string, cast: string | undefined, quicker: string[]): string | undefined => (cast && cast !== lead ? cast : quicker.find((r) => r !== lead));
+
+/** What the sources' chip says: the source the list is narrowed to, else All and how many models that is ("All 33"). */
+export const sourceChip = (source: string | null, count: number) => (source === null ? `All ${count}` : source);
+
+/**
+  A pair's lead never runs with Ultracode: two models at work already are what it would add, so with Fusion on its switch is off and
+  grey, and says so. The engine holds the same (contracts' pairLevel), so nothing of it is sent, and it is back once the pair ends (throughPair).
+*/
+export const ultraOff = "Off with Fusion";
+/**
+  What stands under Fast, in the few words the card has, true for the tool and the sign-in it is on (contracts' FastInfo): the plan
+  goes faster, it is billed on top, or, where the tool says it uses no more, the tool's own words ("1.5x speed").
+*/
+export const fastLine = (f: Pick<FastInfo, "cost" | "description">) => (f.cost === "plan" ? "Uses plan faster" : f.cost === "extra" ? "Billed extra" : f.description || "Answers sooner");
+/** The same in full, for its tooltip. Past a plan's own allowance Codex goes on with the credits you bought, if any, as with any message. */
+export const fastTip = (f: Pick<FastInfo, "cost" | "description">, tool: string) =>
+  f.cost === "extra" ? `${tool} answers faster, and each answer costs more` : f.cost === "plan" ? `${tool}: ${f.description || "faster"}. It reaches your plan's limit sooner, and any credits you bought after that` : `${tool}: ${f.description || "faster"}`;
+/**
+  What is said in the list's place before Fast is turned on the first time where it is billed extra, one line each, in the order that
+  matters. Claude Code's are Anthropic's own terms: never in a plan, paid from the first message, the conversation read again once, and
+  the agents it sends off on the same model run in it too (seen on 2.1.358). Another tool's say only what is known of it.
+*/
+export const fastSaid = (claude: boolean) =>
+  claude
+    ? ["Answers come faster, and each one costs more.", "On a Claude plan it is paid from your usage credits from the first message, even with plan usage left. With an API key, each token costs more.", "Turned on in a session under way, the conversation so far is billed once more. Agents it sends off on this model run in Fast too."]
+    : ["Answers come faster, and each one costs more.", "With an API key, each token is billed at the tool's Fast price."];
 
 /** Where a level sits on the Effort slider: its stop among the model's own levels (effortParts' `levels`), -1 for none. */
 export const stopOf = (levels: { id: string }[], id: string | undefined) => (id ? levels.findIndex((e) => e.id === id) : -1);

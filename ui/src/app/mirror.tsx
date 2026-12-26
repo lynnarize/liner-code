@@ -5,11 +5,12 @@
 */
 import { useEffect, useState } from "react";
 import type { Computer, ProviderInfo, Thread } from "@contracts";
-import { splitModel } from "@contracts";
+import { hostedName, splitModel } from "@contracts";
 import { getState, useEngine } from "./engine";
 import { I, ModelMark, type MarkKind } from "./icons";
 import { accessOf, markOf, modelLabel, sourceMarkOf, toolMarkOf } from "./model";
 import { AWAKE_MS, isAwake } from "./session-state";
+import { LOCALE } from "./lang.ts";
 import "./mirror.css";
 
 /** Awake: heard from within AWAKE_MS (session-state.ts, where the app's live counts read it too). */
@@ -18,8 +19,8 @@ export { AWAKE_MS, isAwake };
 /** A time as a line says it: its hour and minute today, with the weekday before that. */
 export const clockAt = (at: number, now = Date.now()) => {
   const d = new Date(at);
-  const hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  return d.toDateString() === new Date(now).toDateString() ? hm : `${d.toLocaleDateString([], { weekday: "short" })} ${hm}`;
+  const hm = d.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
+  return d.toDateString() === new Date(now).toDateString() ? hm : `${d.toLocaleDateString(LOCALE, { weekday: "short" })} ${hm}`;
 };
 
 /** Now, every `ms`: enough for a computer to fall asleep on screen without an event to say so. */
@@ -70,7 +71,7 @@ export function mirrorModel(t: Pick<Thread, "agent" | "model">, providers: Provi
   const ref = t.agent.startsWith("@") ? t.agent.slice(1) : (t.model ?? "");
   const { provider, model } = splitModel(ref);
   const known = providers.find((p) => p.id === provider)?.models.some((m) => m.id === model);
-  const label = (known ? modelLabel(ref, providers) : model.split("/").pop()) || model || "Its own model";
+  const label = (known ? modelLabel(ref, providers) : (hostedName(model) ?? model.split("/").pop())) || model || "Its own model";
   const maker = ref ? markOf(ref) : "other";
   // markOf falls back on the tool's own mark (OpenCode), which says nothing of the model: the service in the id says more.
   const mark = maker !== "other" && maker !== toolMarkOf(provider) ? maker : sourceMarkOf(model.includes("/") ? model.split("/")[0] : provider);

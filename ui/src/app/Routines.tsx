@@ -12,6 +12,7 @@ import { I } from "./icons";
 import { agentOf, duration, compact, modelLabel, plural, since } from "./model";
 import { Badge, ModelTag, NamedSwitch } from "./ui";
 import { markOf } from "./model";
+import { locale } from "./lang.ts";
 
 /* ---------- Words ---------- */
 
@@ -226,7 +227,7 @@ export function RunDetail({ runId, onOpenSession }: { runId: string; onOpenSessi
   const providers = useEngine((s) => s.providers);
   if (!run) return <div className="lc-panel-empty"><b>That run is gone</b><p>Runs older than the last 300 aren't kept.</p></div>;
   const ok = run.rules?.filter((x) => x.ok).length ?? 0;
-  const t = (at: number) => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const t = (at: number) => new Date(at).toLocaleTimeString(locale("en-GB"), { hour: "2-digit", minute: "2-digit" });
   return (
     <div className="lc-run">
       <div className="lc-run-scroll">

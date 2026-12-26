@@ -17,6 +17,7 @@ import { commandRisk, ruleFor } from "../src/risk.ts";
 import { providers, Runtime } from "../src/runtime.ts";
 import type { ApprovalRequest, OpenOptions, TurnSink } from "../src/providers/types.ts";
 import { Store } from "../src/store.ts";
+import { autoReadWord } from "../src/providers/acp.ts";
 
 const info = (id: ProviderInfo["id"]): ProviderInfo => ({ id, label: id, available: true, adapter: true, login: "", models: id === "claude" ? [{ id: "claude-sonnet-5-5", label: "Sonnet", description: "", efforts: ["low", "medium", "high"].map((e) => ({ id: e, label: e })) }] : [], supports: { approvals: true, resume: true, effort: true, plan: true } });
 const asks = (items: Item[]) => items.filter((x): x is Extract<Item, { kind: "approval" }> => x.kind === "approval");
@@ -166,18 +167,30 @@ test("at Auto a command that only reads still asks when it searches home or / as
   }
 });
 
+test("a pattern that matches nothing yet is judged by the names written in it too, so a project in a temporary folder asks for a neighbour's secrets before they are there", () => {
+  const near = realpathSync(mkdtempSync(join(tmpdir(), "lc-1129-near-")));
+  const cwd = join(near, "project");
+  mkdirSync(cwd);
+  mkdirSync(join(near, "other"));
+  for (const word of ["../*/secrets.txt", "../*/.env", "../o*/id_rsa"]) assert.equal(autoReadWord(word, cwd), false, word);
+  assert.equal(autoReadWord("../*/notes.txt", cwd), true, "a plain name in a temporary folder goes as it did");
+  writeFileSync(join(near, "other", "secrets.txt"), "x");
+  assert.equal(autoReadWord("../*/secrets.txt", cwd), false, "and once it is there");
+});
+
 test("a reader's 'don't ask again' rule never reads a key, as Auto and this turn don't, and a key's own card offers no rule", async () => {
   const keys = ["cat ~/.ssh/id_rsa", `cat ${homedir()}/.ssh/id_ed25519`, "cat ~/.aws/credentials"];
+  // `cat -l` isn't on the list of flags that only read, so it asks where a plain `cat notes.txt` goes by itself.
   const ran: Record<string, boolean> = {};
   const { store, runtime, restore } = session("ask", async (sink, signal) => {
-    for (const c of ["cat notes.txt", ...keys, "cat other.txt"]) ran[c] = (await sink.approve(command(c, false), signal).catch(() => ({ allow: false }))).allow;
+    for (const c of ["cat -l notes.txt", ...keys, "cat -l other.txt"]) ran[c] = (await sink.approve(command(c, false), signal).catch(() => ({ allow: false }))).allow;
   });
   try {
-    const cards = await turn(store, runtime, (card) => (card.fields[0].value === "cat notes.txt" ? { allow: true, grant: "rule" } : { allow: false }));
-    assert.equal(ran["cat notes.txt"], true);
-    assert.equal(ran["cat other.txt"], true, "the rule still reads what it was granted for");
+    const cards = await turn(store, runtime, (card) => (card.fields[0].value === "cat -l notes.txt" ? { allow: true, grant: "rule" } : { allow: false }));
+    assert.equal(ran["cat -l notes.txt"], true);
+    assert.equal(ran["cat -l other.txt"], true, "the rule still reads what it was granted for");
     for (const c of keys) assert.equal(ran[c], false, c);
-    assert.deepEqual(cards.map((x) => x.fields[0].value), ["cat notes.txt", ...keys]);
+    assert.deepEqual(cards.map((x) => x.fields[0].value), ["cat -l notes.txt", ...keys]);
     for (const card of cards.slice(1)) assert.deepEqual(card.grants, [], card.fields[0].value);
   } finally {
     restore();
@@ -347,6 +360,8 @@ test("a message sent in a folder where nothing changed leaves the other sessions
     assert.equal(items.has("B"), false, "nothing changed: B's log was never kept");
     assert.equal(peeks.includes("B"), false, "nothing changed: B's log was never read");
     writeFileSync(join(s.dir, "app.ts"), "two\n");
+    // Something happened in B since: one nothing happened in changed nothing either, and isn't read (edits.test.ts).
+    s.store.patchThread("B", { title: "B" });
     await s.send("third", 3);
     assert.deepEqual(s.lastUser().edits?.map((e) => `${e.path}:${e.by}`), ["app.ts:outside"]);
     assert.equal(peeks.includes("B"), true, "something changed: B's log was read for its checkpoints and its last turn");
@@ -362,6 +377,7 @@ test("a turn an old engine left running in another session's log doesn't claim t
   try {
     await git(s.dir, "update-ref", "refs/liner/B/1-before", s.start);
     await s.send("first", 1);
+    s.store.patchThread("B", { title: "B" });
     writeFileSync(join(s.dir, "app.ts"), "two\n");
     await s.send("second", 2);
     assert.deepEqual(s.lastUser().edits?.map((e) => `${e.path}:${e.by}`), ["app.ts:outside"]);
@@ -539,8 +555,8 @@ test("at Auto a recursive diff of a folder that holds a link out of the project 
     try {
       await turn(store, runtime, () => ({ allow: false }));
       for (const c of ask) assert.equal(ran[c], false, `${c}, unjudged ${unjudged}`);
-      // diff is no plain reader (risk.ts, readsOnly), so only a tool with no check of its own runs it on the allowlist.
-      for (const c of go) assert.equal(ran[c], unjudged, `${c}, unjudged ${unjudged}`);
+      // diff -r is no plain reader (reads.ts, onlyReads), so only a tool with no check of its own runs it on the allowlist.
+      for (const c of go) assert.equal(ran[c], unjudged || !/ -rN /.test(c), `${c}, unjudged ${unjudged}`);
     } finally {
       restore();
     }
@@ -612,22 +628,24 @@ test("at Reviewer decides a read goes by itself only where Auto's rule lets it, 
   }
 });
 
-test("at Auto find with -maxdepth 1 and tree -L 1 of a folder under home go ahead, as they list names, while a find that walks it still asks", async () => {
+test("at Auto find with -maxdepth 1 of a folder under home goes ahead, as it lists names, while a find that walks it still asks, and so does tree, which isn't on the list of what only reads, but on a tool with no check of its own", async () => {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "lc-1129-rt-home-")));
   const projects = join(home, "Projects");
   mkdirSync(join(projects, "other"), { recursive: true });
-  const go = [`find ${projects} -maxdepth 1 -type d`, `tree -L 1 ${projects}`];
+  const go = [`find ${projects} -maxdepth 1 -type d`];
   const ask = [`find ${projects} -name package.json`];
+  const tree = `tree -L 1 ${projects}`;
   const was = process.env.HOME;
   process.env.HOME = home;
   try {
     for (const unjudged of [true, false]) {
       const ran: Record<string, boolean> = {};
       const { store, runtime, restore } = session("auto", async (sink, signal) => {
-        for (const c of [...go, ...ask]) ran[c] = (await sink.approve(command(c, unjudged), signal).catch(() => ({ allow: false }))).allow;
+        for (const c of [...go, ...ask, tree]) ran[c] = (await sink.approve(command(c, unjudged), signal).catch(() => ({ allow: false }))).allow;
       });
       try {
         await turn(store, runtime, () => ({ allow: false }));
+        assert.equal(ran[tree], unjudged, `${tree}, unjudged ${unjudged}`);
         for (const c of go) assert.equal(ran[c], true, `${c}, unjudged ${unjudged}`);
         for (const c of ask) assert.equal(ran[c], false, `${c}, unjudged ${unjudged}`);
       } finally {

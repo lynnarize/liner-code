@@ -4,6 +4,7 @@
   made, and the smaller ones beside them. Each test here failed before its fix, with fake agents
   and throwaway repositories. Run with `npm test -w engine`.
 */
+import { testHome } from "./claude-sdk-stand-in.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -596,7 +597,7 @@ test("attachments: Claude Code is given the folder, and a file in it reads witho
   const asked: unknown[] = [];
   const sink = { text() {}, reasoning() {}, tool() {}, plan() {}, approve: async (r: unknown) => (asked.push(r), { allow: false }), ask: async () => null, propose: async () => ({ approve: false }), usage() {}, session() {}, notice() {}, error() {}, limited() {} } as TurnSink;
   try {
-    const s = claude.open({ cwd: "/tmp", model: "claude-opus-5-5", effort: "medium", access: "ask", soul: "", guard: true, env: { PATH: "" }, dirs: [dir] });
+    const s = claude.open({ home: testHome, cwd: "/tmp", model: "claude-opus-5-5", effort: "medium", access: "ask", soul: "", guard: true, env: { PATH: "" }, dirs: [dir] });
     const stop = new AbortController();
     const turn = s.turn("go", sink, stop.signal);
     await delivered;

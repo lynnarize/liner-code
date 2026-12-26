@@ -35,7 +35,7 @@ test("A Working mark is never tinted by the holder, except on a coloured chip wh
   const icons = src("icons.tsx");
   assert.ok(!/"--mk-tint":\s*tint/.test(icons), "StateMark still hands its tint to the dots");
   const css = sheet("app.css");
-  assert.equal(value(blocks(css, '.lc-mk[data-s="working"]')[0], "color"), "var(--lc-blue)");
+  assert.equal(value(blocks(css, '.lc-mk[data-s="working"]')[0], "color"), "var(--l-ink)");
   for (const chip of [".ld-ptag", ".lc-dm-tag"]) assert.equal(value(blocks(css, `${chip} > .lc-mk[data-s="working"]`)[0] ?? "", "color"), "inherit", `a mark on ${chip} is grey on the chip's colour, not its white`);
 });
 
@@ -65,20 +65,16 @@ test("The way back in a menu that opens in place is one shared row, a menu row l
   assert.match(ui, /export function BackRow\(/);
   assert.match(ui, /<Row title=\{name\} icon=\{<I\.chevL size=\{14\} \/>\}[^\n]*back /, "BackRow is not drawn as a Row with its ‹ in the icons' column");
   assert.match(ui, /data-back=\{back \|\| undefined\}/, "a back row can't be passed over by the parts that focus a list's first row");
-  // The ask's rules list uses it, and no longer draws its own back header.
-  const ask = src("Ask.tsx");
-  assert.match(ask, /<BackRow name="What this session no longer asks about"/);
-  assert.ok(!ask.includes("lc-dask-rules-h"), "the ask still draws its own back header");
 });
 
-test("A menu's foot line after a rule takes that rule rather than drawing a second", () => {
+test("A menu's foot line draws no rule of its own, so one after a rule never shows two", () => {
   const css = sheet("app.css");
-  assert.equal(value(blocks(css, ".lc-sep + .lc-pop-foot")[0] ?? "", "border-top"), "0");
+  assert.equal(value(blocks(css, ".lc-pop-foot")[0] ?? "", "border-top"), undefined);
 });
 
 test("The keyboard settings name what the keys open now", () => {
   const keys = src("keymap.ts");
-  assert.match(keys, /session: "Show or hide session details"/);
+  assert.match(keys, /session: "Fold or open the session's list"/);
   assert.match(keys, /"Pin, snooze, settle"/);
   assert.match(keys, /"Find in the session, in Changes, or in a file"/);
   assert.ok(!/mark done|in the diff/.test(keys), "an old name is left in the keyboard settings");
@@ -89,7 +85,7 @@ test("⌘K's session rows say what the sidebar's row menu says, and Stop it show
   for (const gone of ['"Pin it"', '"Settle it"', '"Archive it"', '"Stop this session"']) assert.ok(!app.includes(`label: ${gone}`) && !app.includes(`"Unpin it" : "Pin it"`), `⌘K still says ${gone}`);
   for (const row of ['label: here.pinned ? "Unpin" : "Pin"', "label: unreadRow(here).title", 'label: "Settle"', 'label: "Open beside"', 'label: "Export as Markdown"', 'label: "Archive"']) assert.ok(app.includes(row), `⌘K has no ${row} row`);
   assert.match(app, /\.\.\.\(stopShows\(here\) \? \[\{ id: "stop", label: "Stop it"/, "Stop it is offered while nothing runs");
-  assert.match(app, /footer=\{<span className="lc-cmd-foot">/, "⌘K still shows Liner's own name in its foot");
+  assert.doesNotMatch(src("Search.tsx"), /l-cmd__brand/, "⌘K still shows Liner's own name in its foot");
   // Delete asks in the small dialog since board 5, so its row has no "-delete-yes" page row to colour.
   assert.match(sheet("app.css"), /\.l-cmd__item:is\(\[id\$="-stop"\], \[id\$="-delete"\]\)/, "Stop it and Delete are not in the danger colour");
 });
@@ -127,4 +123,13 @@ test("Compare's columns are the pane frame, flush, with Keep this one in ink", (
   assert.ok(!c.includes('className="lc-panel-empty"'), "Compare still draws the empty state by hand");
   assert.ok(!c.includes("<dl"), "Compare's stats are still a table");
   assert.equal(value(blocks(sheet("surfaces.css"), ".lc-cmp-col")[0], "box-shadow"), undefined, "a column is still a card");
+});
+
+test("The map of computers in Settings lays out its own columns only, so Compare's keep their shape once Settings was open", () => {
+  for (const [, rule] of sheet("settings/computers.css").matchAll(/^([^\n{}]*\.lc-cmp-col\b[^\n{}]*)\{/gm)) assert.match(rule, /^\.lc-cmp-canvas > /, `${rule.trim()} reaches Compare's columns too`);
+});
+
+test("The limit card says how long until the reset in days and hours, not in hundreds of minutes", () => {
+  assert.match(src("Timeline.tsx"), /It resets \$\{clock\(it\.until\)\} \(in \$\{until\(it\.until - now\)\}\)/);
+  assert.match(src("ui.tsx"), /export const until = [\s\S]{0,260}return d \? `\$\{d\}d \$\{h\}h` : h \? `\$\{h\}h \$\{m % 60\}m` : `\$\{m\}m`;/);
 });

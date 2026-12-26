@@ -4,6 +4,7 @@
   Node can test it (engine/test/load-notice.test.ts).
 */
 import type { MachineLoad } from "../../../contracts/src/index.ts";
+import { point } from "./lang.ts";
 
 /** How often the app asks the engine for the Mac's load: every two minutes, never more. */
 export const LOAD_EVERY_MS = 120_000;
@@ -12,7 +13,7 @@ export const LOAD_EVERY_MS = 120_000;
 export function sizeWords(bytes: number) {
   const gb = bytes / 1024 ** 3;
   if (gb >= 10) return `${Math.round(gb)} GB`;
-  if (gb >= 1) return `${Math.round(gb * 10) / 10} GB`;
+  if (gb >= 1) return `${point(Math.round(gb * 10) / 10)} GB`;
   return `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`;
 }
 
@@ -26,8 +27,8 @@ export const dayOf = (at: number) => {
 export function loadNoticeWords(l: MachineLoad, machine = "Mac"): { title: string; body: string } | null {
   const where = "See what runs in Settings › Maintenance.";
   if (l.warn === "memory") return { title: `This ${machine} is short of memory`, body: `${sizeWords(l.memFreeBytes)} free of ${sizeWords(l.memTotalBytes)}. Agents and builds may slow down. ${where}` };
-  if (l.warn === "disk") return { title: `This ${machine}'s disk is nearly full`, body: `${sizeWords(l.diskFreeBytes)} free of ${sizeWords(l.diskTotalBytes)}. Maintenance can clear old worktrees and pictures. ${where}` };
-  if (l.warn === "cpu") return { title: `This ${machine} is very busy`, body: `A load of ${Math.round(l.load1 * 10) / 10} on ${l.cpus} cores. Agents may work slowly. ${where}` };
+  if (l.warn === "disk") return { title: `This ${machine}'s disk is nearly full`, body: `${sizeWords(l.diskFreeBytes)} free of ${sizeWords(l.diskTotalBytes)}. Settings › Maintenance can clear old worktrees and pictures, and says what runs.` };
+  if (l.warn === "cpu") return { title: `This ${machine} is very busy`, body: `A load of ${point(Math.round(l.load1 * 10) / 10)} on ${l.cpus} cores. Agents may work slowly. ${where}` };
   return null;
 }
 

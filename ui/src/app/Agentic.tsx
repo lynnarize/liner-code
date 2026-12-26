@@ -1,23 +1,26 @@
 /*
-  Settings › Fusion and review, plain first: what a new session starts with (Fusion, or a model picked in the message
-  box's own panel); the three who work on a change, side by side (the lead, its sidekick and the Reviewer, each
-  automatic until you pick one); the Reviewer's rounds; then what most people never change, folded under Fine-tuning,
-  each fold saying what it holds while shut: how the lead briefs each class of model (your models in their classes),
-  how it hands over and its effort, helpers that only read, and Teamwork and Swarm. How one of your agents runs (with
-  helpers or alone) is the agent's own setting, in Team.
+  Settings › Agents and modes, the parts that say how models work together. Fusion: the three who work on a change as a picture (the
+  lead, its sidekick and the Reviewer, each automatic until you pick one) and the Reviewer's two settings. How the lead briefs: a table of what each
+  class of sidekick gets, how readily the lead hands work over, its effort, and a page of its own with your models in their classes. Teamwork
+  and Swarm: how many work at once, on which models and where. How one of your agents runs (with helpers or alone) is the agent's
+  own setting, and what a new session starts with is in General.
 */
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import type { ModelPicks, ProviderInfo, Settings as EngineSettings, SidekickClass } from "@contracts";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import type { ClassWays, HandOver, ModelPicks, ProviderInfo, Settings as EngineSettings, SidekickClass } from "@contracts";
 import { castOf, clampSubagentMax, clampSwarmHibernate, clampSwarmMax, CLASS_WAYS, familyOf, frontierClass, isGoModel, makerOf, placedOf, reviewerOf, sidekickClassOf, SMALL_CHANGE, startOf } from "@contracts";
-import { Segmented } from "@liner/components/segmented/segmented";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "./engine";
 import { I, ModelMark } from "./icons";
-import { allModels, effortIn, effortsFor, markOf, modelLabel, plural, type ModelChoice } from "./model";
-import { EffortPick, ModelPop, startModel, StartPick } from "./Models";
-import { levelName, settingLevel } from "./picker";
-import { Box, Boxes, Fold, HostTile, Pill, Section } from "./settings/parts";
-import { MenuFoot, NamedSwitch, PanelHead, Pop, Row, Sep } from "./ui";
+import { andList as andWords } from "./list-words";
+import { allModels, markOf, modelLabel, plural, type ModelChoice } from "./model";
+import { EffortPick, ModelPop } from "./Models";
+import { settingLevel } from "./picker";
+import { Select } from "./Select";
+import { useSetting } from "./settings/defaults";
+import { ActionRow, BackArrow, ChoiceRow, OpenRow, Picture, Row, Section, SettingChoice, SettingSwitch, type RowProps } from "./settings/parts";
+import { CLASSES_PAGE } from "./settings/places";
+import { ModelTag } from "./ui";
+import "./settings/pictures.css";
 import "./agentic.css";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
@@ -31,12 +34,6 @@ export function savePick(s: Pick<EngineSettings, "picks">, part: keyof Picks, re
   const p: Picks = { ...myPicks(s), [part]: ref };
   save({ picks: Object.fromEntries(Object.entries(p).filter(([, v]) => v)) as Picks });
 }
-/** The lead and the sidekick both back to automatic; the Reviewer's pick stays. */
-function clearPair(s: Pick<EngineSettings, "picks">) {
-  const { lead: _l, sidekick: _s, ...rest } = myPicks(s);
-  save({ picks: rest });
-}
-
 /**
   The Reviewer for those who write a change (the lead first, then a pair's sidekick): your pick unless it is one of them,
   else the best reader of another maker. Automatic leaves your pick out.
@@ -62,75 +59,14 @@ function usePair() {
 }
 type Pair = ReturnType<typeof usePair>;
 
-export function Agentic(_: { onOpen?: (threadId: string) => void }) {
-  const c = usePair();
-  return (
-    <div className="lc-ag">
-      <StartWith c={c} />
-      <Trio c={c} />
-      <Review c={c} />
-      <Section title="Fine-tuning" aside="Most people never change these">
-        <ClassesFold c={c} />
-        <LeadFold c={c} />
-        <HelpersFold c={c} />
-        <TeamworkFold c={c} />
-      </Section>
-    </div>
-  );
-}
+/** A picked model whose tool went away is automatic until it's back. */
+const gone = (c: Pair, ref?: string) => Boolean(ref && !c.providers.some((p) => p.available && p.adapter && ref.startsWith(`${p.id}:`)));
+/** Another place in Settings, opened over this one. */
+const openPlace = (place: string) => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: place }));
+/** JSON leaves an undefined out, so a setting goes back to unset by null, which every reader of it takes as unset (`??`, `!`). */
+const UNSET = null as unknown as undefined;
 
-/**
-  A setting's row (settings/parts.tsx's Row, with a `lead` before its words), whose one line on why is read with its
-  control. The controls come from elsewhere (a picker's trigger, a switch, a segmented row), so the line is tied on
-  here, after each render, as NamedSwitch names its switch.
-*/
-function Line({ title, note, lead, off, below, children }: { title: ReactNode; note: ReactNode; lead?: ReactNode; off?: boolean; below?: boolean; children: ReactNode }) {
-  const noteId = useId();
-  const box = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    box.current?.querySelector('[role="switch"], [role="radiogroup"], button, input')?.setAttribute("aria-describedby", noteId);
-  });
-  return (
-    <div className="lc-st-row" data-off={off || undefined} data-below={below || undefined}>
-      {lead && <span className="lc-st-lead">{lead}</span>}
-      <span className="lc-st-t">
-        <b>{title}</b>
-        <small id={noteId}>{note}</small>
-      </span>
-      <span ref={box} className="lc-st-c">
-        {children}
-      </span>
-    </div>
-  );
-}
-
-/**
-  A model picker that starts on Automatic, which says what it lands on now. In a box (`bare`), whose title already
-  names that model, its trigger says "Automatic" alone; its menu and its name for a screen reader still say what.
-*/
-function Pick({ c, title, part, fallback, bare, align }: { c: Pair; title: string; part: keyof Picks; fallback: string | undefined | null; bare?: boolean; align?: "start" | "end" }) {
-  const automatic = {
-    id: "auto",
-    title: "Automatic",
-    note: fallback ? `${c.label(fallback)} now, from what's ready` : "Nothing ready yet",
-    show: bare ? (
-      <span className="lc-ag-who">
-        <span>Automatic</span>
-      </span>
-    ) : (
-      <span className="lc-ag-who">
-        <span className="lc-quiet">Automatic</span>
-        <b>{fallback ? c.label(fallback) : "none"}</b>
-      </span>
-    ),
-  };
-  const pick = (v: string) => {
-    const ref = v === "auto" ? undefined : v;
-    if (part !== "checker" && oneModelPair(c, part, ref)) return part === "lead" ? toast("The lead and its sidekick are two different models", { description: "Pick another sidekick first, or another lead." }) : toast("The lead and its sidekick are two different models", { description: `${c.lead ? c.label(c.lead) : "The lead"} leads: pick another model to work for it.` });
-    savePick(c.settings, part, ref);
-  };
-  return <ModelPop label={title} value={c.picks[part] ?? "auto"} choices={[automatic]} onPick={pick} align={align} />;
-}
+/* ---------------------------------- Fusion: Lead, Sidekick, Reviewer ---------------------------------- */
 
 /**
   A pair is two models, as the composer holds it: a pick that would make the lead and the sidekick the same
@@ -146,144 +82,176 @@ function oneModelPair(c: Pair, part: "lead" | "sidekick", ref: string | undefine
   return true;
 }
 
-/** A pick whose tool went away is automatic until it's back. */
-const gone = (c: Pair, ref?: string) => Boolean(ref && !c.providers.some((p) => p.available && p.adapter && ref.startsWith(`${p.id}:`)));
-const GONE = " Your pick's tool isn't ready, so it's automatic for now.";
-
-/* ---------------------------------- What a session starts with ---------------------------------- */
-
-function StartWith({ c }: { c: Pair }) {
-  const { settings, lead, two, label } = c;
-  // Unset, a new session starts as a pair when two different models are ready, else on the one there is.
-  const start = settings.start ?? (two ? "pair" : "best");
-  // Fusion, or the one model it starts on (a Best or Fast saved before reads as the lead or the sidekick alone).
-  const shown = startModel(start, c.cast);
-  // Who does what in Fusion is the boxes' to say, under this.
-  const line = shown === "pair" ? "You can still pick one model for a session in its message box." : shown ? `${label(shown)} alone.` : "No model is ready yet.";
+/** One of the three in the picture: what it is, what it does (or why it can't now), and its model. The arrow puts it back to automatic. */
+function Part({ icon, name, line, warn, back, children }: { icon: ReactNode; name: string; line: string; warn?: boolean; back?: () => void; children: ReactNode }) {
   return (
-    <div className="lc-st-group">
-      <div className="lc-st-card">
-        <Line
-          lead={
-            <HostTile>
-              <I.fusion size={16} />
-            </HostTile>
-          }
-          title="New sessions start with"
-          note={two || shown !== lead ? line : lead && c.models > 1 ? `No model of a lead's class is ready, so ${label(lead)} does it all. Pick a lead below for Fusion.` : lead ? `Fusion needs a second model, and ${label(lead)} is the only one ready. Sign in to another tool, or add an API endpoint in Settings › Agent tools.` : "No model is ready yet."}
-        >
-          <StartPick value={start} onPick={(v) => save({ start: v })} />
-        </Line>
-      </div>
+    <div className="lc-node">
+      <span className="lc-node-i" aria-hidden>
+        {icon}
+      </span>
+      <b>
+        {name}
+        {back && <BackArrow name={name} onBack={back} />}
+      </b>
+      <small data-tone={warn ? "warn" : undefined}>{line}</small>
+      {children}
     </div>
   );
 }
 
-/* ---------------------------------- Lead → Sidekick → Reviewer ---------------------------------- */
-
-/** A model's mark on a tile, for a box's head. */
-const Mark = ({ modelRef }: { modelRef?: string | null }) =>
-  modelRef ? (
-    <HostTile>
-      <ModelMark kind={markOf(modelRef)} size={18} />
-    </HostTile>
-  ) : undefined;
-
-/**
-  The three who work on a change, as boxes that hand on to each other: each its role, the model it lands on now, one
-  line on its job, and its picker at its foot. The Reviewer's box carries its switch; off, the box goes quiet and its
-  pick still holds.
-*/
-function Trio({ c }: { c: Pair }) {
-  const { settings, picks, providers, label, lead, side } = c;
-  const on = settings.review !== false;
+const NOBODY = "nobody";
+/** The Fusion group: who leads, who builds and who checks, and how the Reviewer goes about it. */
+export function FusionGroup() {
+  const c = usePair();
+  const { settings, picks, providers, label, lead } = c;
+  const review = useSetting("review", (s) => s.review !== false);
+  const on = review.value;
   // There's no session here: the writers are those new sessions start with (the lead, and the sidekick in a pair).
   const start = startOf(settings, providers);
   const writers = start ? [start.agent.slice(1), ...(start.sidekick ? [start.sidekick] : [])] : [];
   const now = writers.length ? reviewerFor(writers, providers, picks) : null;
   const auto = writers.length ? reviewerFor(writers, providers, picks, true) : null;
   const same = Boolean(now && writers.length && makerOf(now) === makerOf(writers[0]));
-  // Nobody to read a change (the same test as the session's Reviewer menu, "Nobody ready"): the switch still says what you
-  // chose and still turns it off, and the note says review starts when a second tool is ready.
-  const nobody = !now;
-  const reads = !on ? "Off: changes in new sessions are yours as they are." : nobody ? "Reads each change once a second tool is ready." : same ? `Reads each change before it's yours. ${label(now)} is of the lead's own maker: ${now === picks.checker ? "your pick" : "nothing of another maker is ready"}.` : "Reads each change before it's yours. From another maker, so it doesn't share their blind spots.";
+  // Automatic shows the model it lands on, and its list ticks Automatic: the arrow beside the name says which ones you picked.
+  const automatic = (fallback: string | null | undefined) => ({
+    id: "auto",
+    title: "Automatic",
+    note: fallback ? label(fallback) : "Nothing is ready yet",
+    show: fallback ? <ModelTag kind={markOf(fallback)} label={label(fallback)} size={12} /> : <span>None ready</span>,
+  });
+  const pick = (part: "lead" | "sidekick", v: string) => {
+    const ref = v === "auto" ? undefined : v;
+    if (oneModelPair(c, part, ref)) return void toast("The lead and its sidekick are two different models", { description: part === "lead" ? "Pick another sidekick first, or another lead." : `${lead ? label(lead) : "The lead"} leads: pick another model to work for it.` });
+    savePick(settings, part, ref);
+  };
+  const pickReviewer = (v: string) => {
+    if (v === NOBODY) return review.set(false);
+    if (!on) review.set(true);
+    savePick(settings, "checker", v === "auto" ? undefined : v);
+  };
+  const GONE = "Your pick isn’t ready";
   return (
-    <div className="lc-st-group lc-ag-trio">
-      <Boxes joined>
-        <Box kicker="Lead" lead={<Mark modelRef={lead} />} title={lead ? label(lead) : "None ready"} note={<>{lead ? "Plans, makes the calls, and checks the sidekick's work." : "No model is ready yet."}{gone(c, picks.lead) ? GONE : ""}</>} foot={<Pick c={c} title="Lead model" part="lead" fallback={c.fall.lead} bare align="start" />} />
-        <Box kicker="Sidekick" lead={<Mark modelRef={side} />} title={side ? label(side) : "None ready"} note={<>Does the work the lead hands it: spelled-out edits, the same change across files, slow test runs.{gone(c, picks.sidekick) ? GONE : ""}</>} foot={<Pick c={c} title="Sidekick model" part="sidekick" fallback={c.fall.sidekick} bare align="start" />} />
-        <Box
-          kicker={
-            <>
-              <span data-ag-off={!on || undefined}>Reviewer</span>
-              <NamedSwitch name="Read each change" size="sm" checked={on} onCheckedChange={(review) => save({ review })} />
-            </>
-          }
-          lead={<Mark modelRef={now} />}
-          title={now ? label(now) : "Nobody yet"}
-          note={<>{reads}{gone(c, picks.checker) ? GONE : ""}</>}
-          foot={<Pick c={c} title="Reviewer model" part="checker" fallback={auto} bare align="start" />}
-        />
-      </Boxes>
-      {(picks.lead || picks.sidekick) && (
-        <p className="lc-ag-both">
-          <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => clearPair(settings)}>
-            Both automatic
-          </button>
-        </p>
-      )}
-    </div>
-  );
-}
-
-/* ---------------------------------- Review ---------------------------------- */
-
-/** The Reviewer's rounds and whether it reads small changes: quiet while it's off, and a pick made then still holds. */
-function Review({ c }: { c: Pair }) {
-  const { settings } = c;
-  const on = settings.review !== false;
-  const rounds = settings.reviewRounds ?? 2;
-  const small = settings.reviewSmall === true;
-  return (
-    <Section title="Review" note={on ? undefined : "The Reviewer is off, so these wait until it's back on."}>
-      <Line title="Rounds before it's yours" note="How many times the Reviewer sends work back. After that, you decide." off={!on}>
-        <Segmented size="sm" value={String(rounds)} onValueChange={(v) => save({ reviewRounds: Number(v) })} options={["1", "2", "3"].map((v) => ({ value: v, label: v }))} aria-label="Rounds before it's yours" />
-      </Line>
-      <Line title="Small changes too" note={`${SMALL_CHANGE} lines or fewer, or docs alone, go through as they are unless this is on.`} off={!on}>
-        <NamedSwitch name="Small changes too" checked={small} onCheckedChange={(reviewSmall) => save({ reviewSmall })} />
-      </Line>
+    <Section title="Fusion" anchor="fusion">
+      <Picture className="lc-fus">
+        <Part icon={<I.compass size={24} />} name="Lead" line={gone(c, picks.lead) ? GONE : "Plans"} warn={gone(c, picks.lead)} back={picks.lead ? () => savePick(settings, "lead", undefined) : undefined}>
+          <ModelPop label="Lead" value={picks.lead ?? "auto"} choices={[automatic(c.fall.lead)]} onPick={(v) => pick("lead", v)} align="start" />
+        </Part>
+        <I.forward size={20} className="lc-fus-to" />
+        <Part icon={<I.hammer size={24} />} name="Sidekick" line={gone(c, picks.sidekick) ? GONE : "Builds"} warn={gone(c, picks.sidekick)} back={picks.sidekick ? () => savePick(settings, "sidekick", undefined) : undefined}>
+          <ModelPop label="Sidekick" value={picks.sidekick ?? "auto"} choices={[automatic(c.fall.sidekick)]} onPick={(v) => pick("sidekick", v)} align="start" />
+        </Part>
+        <I.forward size={20} className="lc-fus-to" />
+        {/* One of the lead's own maker may share its blind spots, and with one tool nobody else can read: both are said where the job is. */}
+        <Part
+          icon={<I.shield size={24} />}
+          name="Reviewer"
+          line={!on ? "Off" : gone(c, picks.checker) ? GONE : !now ? "Needs a second tool" : same ? "Same maker as the lead" : "Checks"}
+          warn={on && gone(c, picks.checker)}
+          back={picks.checker || review.back ? () => (review.back?.(), picks.checker && savePick(settings, "checker", undefined)) : undefined}
+        >
+          <ModelPop label="Reviewer" value={on ? (picks.checker ?? "auto") : NOBODY} choices={[automatic(auto), { id: NOBODY, title: "Nobody" }]} onPick={pickReviewer} align="end" />
+        </Part>
+      </Picture>
+      {!c.two && lead && <OpenRow title="Fusion needs a second model" note={c.models > 1 ? `${label(lead)} does it all. Pick a lead above.` : `Only ${label(lead)} is ready. Add one in Agent tools.`} onOpen={() => openPlace("tools")} />}
+      <SettingChoice title="Reviewer sends work back" note={on ? "Then it is yours to decide." : "While there is a Reviewer."} words="review rounds before it's yours" off={!on} keys="reviewRounds" read={(s) => String(s.reviewRounds ?? 2)} write={(v) => ({ reviewRounds: Number(v) })} options={[{ value: "1", label: "Once" }, { value: "2", label: "2 times" }, { value: "3", label: "3 times" }]} />
+      <SettingSwitch title="Review small changes" note={`${SMALL_CHANGE} lines or fewer, or only docs.`} words="small changes too check" off={!on} keys="reviewSmall" read={(s) => s.reviewSmall === true} />
     </Section>
   );
 }
 
-/* ---------------------------------- How the lead briefs each model ---------------------------------- */
+/* ---------------------------------- How the lead briefs ---------------------------------- */
 
-/*
-  The three classes a sidekick can be in (contracts' tuning.ts): what each is like, what the lead does with it in a
-  line, and its four ways as words. What a class means isn't set here; which class a model is in is, one model at a time.
-*/
-const CLASSES: { cls: SidekickClass; name: string; tag: string; line: string }[] = [
-  { cls: "frontier", name: "Frontier-class", tag: "Could lead itself", line: "Gets the goal and why, and explores freely. Could lead itself." },
-  { cls: "mid", name: "Mid", tag: "Capable with a clear goal", line: "Gets the goal, the files and the limits, and a few searches." },
-  { cls: "small", name: "Small", tag: "Quick and literal", line: "Gets exact files and functions, and is taken back after one failure." },
+/** The three classes a sidekick can be in (contracts' tuning.ts), strongest first. */
+const CLASSES: { cls: SidekickClass; name: string; tag: string }[] = [
+  { cls: "frontier", name: "Strong", tag: "Could lead itself" },
+  { cls: "mid", name: "Medium", tag: "Capable, with a clear goal" },
+  { cls: "small", name: "Small", tag: "Quick and literal" },
 ];
-const BRIEF_WORD = { exact: "Exact files and functions", scoped: "Goal, files and limits", open: "Goal and why" } as const;
-const EXPLORE_WORD = { none: "None", bounded: "A few searches", open: "Open" } as const;
-const REVIEW_WORD = { all: "Every changed file", diff: "The diff, trusts a reported check", risk: "The diff where it matters" } as const;
-const classWord = (cls: SidekickClass) => CLASSES.find((x) => x.cls === cls)!.name;
 
-/*
-  JSON leaves an undefined out, so a setting goes back to unset by null, which every reader of it
-  takes as unset (`??`, `!`).
-*/
-const UNSET = null as unknown as undefined;
+type WayKey = "brief" | "explore" | "review" | "takeBack";
+/** What a class gets, a line of the table each, and what a session's lead is told for it (engine/src/sidekick.ts leadRules). */
+const WAYS: { k: WayKey; name: string; opts: { value: string; label: string; hint: string }[] }[] = [
+  { k: "brief", name: "Gets", opts: [{ value: "open", label: "Goal and why", hint: "The how is left to it" }, { value: "scoped", label: "Goal and files", hint: "And what to leave alone" }, { value: "exact", label: "Exact steps", hint: "Each file and function" }] },
+  { k: "explore", name: "Looks around", opts: [{ value: "open", label: "Freely", hint: "Reads what it needs" }, { value: "bounded", label: "A little", hint: "A few searches near the work" }, { value: "none", label: "No", hint: "Only the files it is given" }] },
+  { k: "review", name: "Lead reads", opts: [{ value: "risk", label: "Risky parts", hint: "And skims the rest" }, { value: "diff", label: "The diff", hint: "Trusts a check it reports" }, { value: "all", label: "Every file", hint: "Each one it changed" }] },
+  { k: "takeBack", name: "Lead takes over after", opts: [{ value: "1", label: "1 fail", hint: "Then does it itself" }, { value: "2", label: "2 fails", hint: "After one correction" }] },
+];
 
-/** Where a model's chips sit: one of the classes, or "Not placed yet". */
+/** What each class of sidekick gets, a column each. A pick is for every session's pair, and a session can still say otherwise. */
+function BriefTable() {
+  const mine = useSetting("classWays", (s): ClassWays => s.classWays ?? {});
+  const put = (cls: SidekickClass, k: WayKey, v: string) => mine.set({ ...mine.value, [cls]: { ...mine.value[cls], [k]: k === "takeBack" ? Number(v) : v } });
+  /** One line back to the classes' own, whichever of its columns were changed. */
+  const back = (k: WayKey) => mine.set(Object.fromEntries(Object.entries(mine.value).map(([cls, ways]) => [cls, Object.fromEntries(Object.entries(ways).filter(([x]) => x !== k))])) as ClassWays);
+  return (
+    <Picture className="lc-brt-p">
+      <table className="lc-brt" aria-label="What each class of sidekick gets">
+        <thead>
+          <tr>
+            <td />
+            {CLASSES.map((c) => (
+              <th key={c.cls} scope="col" title={c.tag}>
+                {c.name}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {WAYS.map((w) => (
+            <tr key={w.k}>
+              <th scope="row">
+                <span>
+                  {w.name}
+                  {CLASSES.some((c) => mine.value[c.cls]?.[w.k] !== undefined) && <BackArrow name={w.name} onBack={() => back(w.k)} />}
+                </span>
+              </th>
+              {CLASSES.map((c) => (
+                <td key={c.cls}>
+                  <Select plain boxClass="lc-brt-c" align="start" name={`${w.name}, ${c.name}`} options={w.opts} value={String(mine.value[c.cls]?.[w.k] ?? CLASS_WAYS[c.cls][w.k])} onValueChange={(v) => put(c.cls, w.k, v)} />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Picture>
+  );
+}
+
+/** The group: the table, how readily the lead hands work over, its effort, and the way to your models in their classes. */
+export function BriefGroup({ onOpen }: { onOpen: (id: string) => void }) {
+  const c = usePair();
+  const effort = useSetting("pairEffort", (s) => s.pairEffort ?? "");
+  const chips = useChips(c);
+  const moved = chips.filter((x) => x.own).length;
+  const waiting = chips.filter((x) => x.at === "unplaced").length;
+  return (
+    <Section title="How the lead briefs" anchor="brief">
+      <BriefTable />
+      <SettingChoice<HandOver | "auto">
+        title="Hands work over"
+        note="How readily."
+        words="hand over by default when asked fine-tuning"
+        keys="handOver"
+        read={(s) => s.handOver ?? "auto"}
+        write={(v) => ({ handOver: v === "auto" ? UNSET : v })}
+        options={[{ value: "auto", label: "Automatic", hint: "Firmer with a weaker lead" }, { value: "default", label: "By default", hint: "Slow runs and wide edits" }, { value: "asked", label: "When asked", hint: "The lead keeps the rest" }]}
+      />
+      <Row title="Lead’s effort" note="While it leads." words="its effort level fusion" back={effort.back}>
+        {/* The levels your lead's model takes, as its tool lists them: Settings' word shows as the nearest it takes, unset as the lead's default. Its own default picked is no word (null): the engine refuses "". */}
+        <EffortPick modelRef={c.lead} value={effort.value} label="The lead's effort" leave={["ultracode"]} onChange={(v) => save({ pairEffort: settingLevel(v) ?? UNSET })} />
+      </Row>
+      <OpenRow title="Models by class" note={waiting ? `${plural(waiting, "model")} not placed yet, so treated as small.` : "Move one if it is misjudged."} to={CLASSES_PAGE} value={moved ? `${moved} moved` : undefined} onOpen={() => onOpen(CLASSES_PAGE)} />
+    </Section>
+  );
+}
+
+/** Where a model sits: one of the classes, or "Not placed yet". */
 type Place = SidekickClass | "unplaced";
 /**
-  One model as its chip shows it: every copy of it the ready tools serve (`refs`), in one place. A model two tools serve
-  is one model, so it's one chip, unless you moved one copy and not the other: then they're classed apart, and each
-  chip says its tools.
+  One model as its row shows it: every copy of it the ready tools serve (`refs`), in one place. A model two tools serve
+  is one model, so it's one row, unless you moved one copy and not the other: then they're classed apart, and each
+  row says its tools.
 */
 type Chip = { key: string; at: Place; cls: SidekickClass; own: boolean; placed: boolean; name: string; refs: string[]; where: string[] };
 
@@ -300,23 +268,17 @@ const modelKey = (ref: string) => {
 };
 /** A name that is only an id ("claude-opus-5-5"), which a copy with a name of its own ("Opus 5.5") gives way to. */
 const idLike = (name: string) => /^[a-z0-9][a-z0-9.\-[\]]*$/.test(name);
-/** "OpenCode", "OpenCode and Hermes", "OpenCode, OpenCode Go and Hermes". */
-const andWords = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 
-/**
-  Each class with your own ready models in it, a chip a model; a chip is a small menu that moves the model to another
-  class, or back to where the lists put it. A model no list knows waits under "Not placed yet", treated as small until
-  you place it. Each class opens on its own, to its chips and its four ways.
-*/
-function ClassesFold({ c }: { c: Pair }) {
+/** Your ready models in their classes, one of each. */
+function useChips(c: Pair): Chip[] {
   const { providers, settings } = c;
-  const moved = settings.classes ?? {};
+  const moved = settings.classes;
   // A tool's "default" (an ACP tool's "Hermes default", Codex's configured model) names no model a class could hold: left out.
   const models = useMemo(() => [...new Map(allModels(providers).filter((m) => m.providerId !== "demo" && !m.legacy && !m.ref.endsWith(":default")).map((m) => [m.ref, m])).values()], [providers]);
-  const chips = useMemo(() => {
+  return useMemo(() => {
     const out = new Map<string, Chip>();
     for (const m of models) {
-      const own = Boolean(moved[m.ref]);
+      const own = Boolean(moved?.[m.ref]);
       const placed = placedOf(m.ref);
       const cls = sidekickClassOf(m.ref, moved);
       const at: Place = own || placed ? cls : "unplaced";
@@ -334,21 +296,26 @@ function ClassesFold({ c }: { c: Pair }) {
     }
     return [...out.values()];
   }, [models, moved, providers]);
-  const [open, setOpen] = useState<Set<Place>>(() => new Set());
-  const flip = (p: Place) => setOpen((o) => (o.has(p) ? new Set([...o].filter((x) => x !== p)) : new Set(o).add(p)));
-  // Past six not placed, the rest wait behind "Show all".
-  const [allUnplaced, setAllUnplaced] = useState(false);
-  // A moved chip is a new one in another row: that row opens, and the focus follows the chip there once Settings come back.
-  const card = useRef<HTMLDivElement>(null);
+}
+
+/**
+  Models by class, a page inside: your ready models under the class each is briefed as, each with a choice that moves it. A model no list
+  knows waits under Not placed yet, treated as small until you place it. A move moves every copy of the model.
+*/
+export function ClassesPage() {
+  const c = usePair();
+  const moved = c.settings.classes ?? {};
+  const chips = useChips(c);
+  // A moved model is a new row in another group: the focus follows it there once Settings come back.
+  const box = useRef<HTMLDivElement>(null);
   const follow = useRef<string | null>(null);
-  const focusOn = (ref: string) => requestAnimationFrame(() => card.current?.querySelector<HTMLElement>(`[data-refs~="${CSS.escape(ref)}"]`)?.focus({ preventScroll: true }));
   useEffect(() => {
     const ref = follow.current;
     if (!ref) return;
     follow.current = null;
-    focusOn(ref);
-  }, [settings.classes]);
-  // A move moves every copy of the model; one to the class the lists give it anyway isn't kept as one, unless it places a model no list knows.
+    requestAnimationFrame(() => box.current?.querySelector<HTMLElement>(`[data-refs~="${CSS.escape(ref)}"] .lc-sel`)?.focus());
+  }, [c.settings.classes]);
+  // One to the class the lists give it anyway isn't kept as a move, unless it places a model no list knows.
   const place = (refs: string[], cls: SidekickClass | undefined) => {
     follow.current = refs[0];
     const next = { ...moved };
@@ -356,291 +323,116 @@ function ClassesFold({ c }: { c: Pair }) {
       if (!cls || (cls === sidekickClassOf(ref) && placedOf(ref))) delete next[ref];
       else next[ref] = cls;
     }
-    const to: Place = cls ?? (refs.some(placedOf) ? sidekickClassOf(refs[0]) : "unplaced");
-    setOpen((o) => new Set(o).add(to));
     save({ classes: next });
   };
-  const chip = (e: Chip, twice: boolean) => {
-    const shown = twice ? `${e.name} · ${e.where.join(", ")}` : e.name;
-    const through = andWords(e.where);
-    return (
-      <Pop
-        key={e.key}
-        menu
-        width={260}
-        label={`${shown}: ${e.own || e.placed ? `${classWord(e.cls)}${e.own ? ", moved by you" : ""}` : "not placed yet, treated as small"}. Move it`}
-        triggerClass="lc-ag-mchip"
-        triggerAttrs={{ "data-own": e.own || undefined, "data-refs": e.refs.join(" "), title: `${e.name}, through ${through}` }}
-        trigger={
-          <>
-            <ModelMark kind={markOf(e.refs[0])} size={12} />
-            <span>{shown}</span>
-          </>
-        }
-      >
-        {(close) => (
-          <>
-            <PanelHead>Move {e.name} as a sidekick</PanelHead>
-            {CLASSES.map((k) => (
-              <Row key={k.cls} title={k.name} note={k.tag} on={(e.own || e.placed) && e.cls === k.cls} onPick={() => (place(e.refs, k.cls), close())} />
-            ))}
-            {e.own && (
-              <>
-                <Sep />
-                <Row title="Back to automatic" note={e.placed ? `${classWord(sidekickClassOf(e.refs[0]))}, from the lists` : "Not placed yet, treated as small"} onPick={() => (place(e.refs, undefined), close())} />
-              </>
-            )}
-            {e.where.length > 1 && <MenuFoot>Through {through}: a move moves it in each.</MenuFoot>}
-          </>
-        )}
-      </Pop>
-    );
-  };
-  // A model shown twice in one place (one copy moved there, one placed there by the lists) says its tools.
-  const chipsIn = (list: Chip[]) => {
-    const keys = list.map((e) => modelKey(e.refs[0]));
-    return list.map((e, i) => chip(e, keys.indexOf(keys[i]) !== keys.lastIndexOf(keys[i])));
-  };
-  const unplaced = chips.filter((e) => e.at === "unplaced");
-  const mine = chips.filter((e) => e.own).length;
-  const movedAny = Object.keys(moved).length > 0;
-  const value = mine ? `${plural(mine, "model")} moved by you` : "By how capable it is";
-  return (
-    <Fold title="How the lead briefs each model" value={value}>
-      <div ref={card} className="lc-ag-classes">
-        {CLASSES.map((k) => {
-          const ways = CLASS_WAYS[k.cls];
-          const here = chips.filter((e) => e.at === k.cls);
-          return (
-            <ClassRow key={k.cls} name={k.name} note={k.line} count={here.length} open={open.has(k.cls)} onFlip={() => flip(k.cls)}>
-              <div className="lc-ag-models">{here.length ? chipsIn(here) : <span className="lc-quiet">None of your models</span>}</div>
-              <dl className="lc-ag-ways">
-                <div>
-                  <dt>Brief</dt>
-                  <dd>{BRIEF_WORD[ways.brief]}</dd>
-                </div>
-                <div>
-                  <dt>Exploration</dt>
-                  <dd>{EXPLORE_WORD[ways.explore]}</dd>
-                </div>
-                <div>
-                  <dt>Review</dt>
-                  <dd>{REVIEW_WORD[ways.review]}</dd>
-                </div>
-                <div>
-                  <dt>Take back after</dt>
-                  <dd>{plural(ways.takeBack, "failure")}</dd>
-                </div>
-              </dl>
-            </ClassRow>
-          );
-        })}
-        {unplaced.length > 0 && (
-          <ClassRow
-            warn
-            name="Not placed yet"
-            note={`${unplaced.length === 1 ? "No list knows this model, so it is" : "No list knows these models, so they are"} treated as small until you place ${unplaced.length === 1 ? "it" : "them"}.`}
-            count={unplaced.length}
-            open={open.has("unplaced")}
-            onFlip={() => (flip("unplaced"), !open.has("unplaced") && focusOn(unplaced[0].refs[0]))}
-          >
-            <div className="lc-ag-models">
-              {chipsIn(allUnplaced ? unplaced : unplaced.slice(0, 6))}
-              {!allUnplaced && unplaced.length > 6 && (
-                <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => (setAllUnplaced(true), focusOn(unplaced[6].refs[0]))}>
-                  Show all {unplaced.length}
-                </button>
-              )}
-            </div>
-          </ClassRow>
-        )}
-        {movedAny && (
-          <Line title="Moved by you" note="All automatic puts every model you moved back where the lists place it.">
-            <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" onClick={() => save({ classes: {} })}>
-              All automatic
-            </button>
-          </Line>
-        )}
-      </div>
-    </Fold>
-  );
-}
-
-/**
-  One class in the fold: its name, what the lead does with it, how many of your models are in it, and, opened, its
-  chips. The row itself opens it; "Not placed yet" (`warn`, its name in amber) opens on its Place them.
-*/
-function ClassRow({ name, note, count, open, onFlip, warn, children }: { name: string; note: string; count: number; open: boolean; onFlip: () => void; warn?: boolean; children: ReactNode }) {
-  const id = useId();
-  const words = (
-    <span className="lc-st-t">
-      <b>{name}</b>
-      <small>{note}</small>
-    </span>
-  );
-  return (
-    <div className="lc-ag-cls" data-open={open || undefined} data-warn={warn || undefined}>
-      {warn ? (
-        <div className="lc-ag-cls-h">
-          {words}
-          <Pill>{plural(count, "model")}</Pill>
-          <button type="button" className="lc-btn" data-kind="ghost" data-size="sm" aria-expanded={open} aria-controls={id} onClick={onFlip}>
-            Place them
-          </button>
+  const rows = (at: Place) =>
+    chips
+      .filter((e) => e.at === at)
+      .map((e) => (
+        <div key={e.key} className="lc-ag-mrow" data-refs={e.refs.join(" ")}>
+          <ChoiceRow<Place>
+            lead={<ModelMark kind={markOf(e.refs[0])} size={18} />}
+            title={e.name}
+            note={`${e.own ? "Moved by you. " : ""}Through ${andWords(e.where)}.`}
+            value={at}
+            placeholder="Not placed"
+            options={CLASSES.map((k) => ({ value: k.cls as Place, label: k.name, hint: k.tag }))}
+            onPick={(cls) => place(e.refs, cls as SidekickClass)}
+            back={e.own ? () => place(e.refs, undefined) : undefined}
+          />
         </div>
-      ) : (
-        <button type="button" className="lc-ag-cls-h" aria-expanded={open} aria-controls={id} onClick={onFlip}>
-          {words}
-          <Pill>{plural(count, "model")}</Pill>
-          <I.chevR size={14} className="lc-ag-cls-chev" />
-        </button>
+      ));
+  const waiting = rows("unplaced");
+  return (
+    <div ref={box}>
+      {waiting.length > 0 && (
+        <Section title="Not placed yet" note="No list knows these, so they are treated as small.">
+          {waiting}
+        </Section>
       )}
-      <div className="lc-fold">
-        <div id={id} inert={!open || undefined}>
-          <div className="lc-ag-cls-in">{children}</div>
-        </div>
-      </div>
+      {CLASSES.map((k) => {
+        const here = rows(k.cls);
+        return (
+          <Section key={k.cls} title={k.name} aside={k.tag}>
+            {here.length ? here : <Row title="None of your models" />}
+          </Section>
+        );
+      })}
+      {Object.keys(moved).length > 0 && (
+        <Section>
+          <ActionRow title="Moved by you" note="Each goes back where the lists place it." action="All automatic" onAct={() => save({ classes: {} })} />
+        </Section>
+      )}
     </div>
-  );
-}
-
-/* ---------------------------------- The lead ---------------------------------- */
-
-const HAND_OVER = [
-  { id: "auto", title: "Automatic", note: "By default. A lead that isn't frontier-class is told more firmly." },
-  { id: "default", title: "By default", note: "Slow runs, edits across files and repeated changes go to the sidekick." },
-  { id: "asked", title: "When asked", note: "The lead keeps the work unless you ask it to use its sidekick." },
-] as const;
-
-/** How a pair's lead hands work over, and the effort a session gets when it becomes a pair. */
-function LeadFold({ c }: { c: Pair }) {
-  const { settings } = c;
-  const hand = settings.handOver ?? "auto";
-  const now = HAND_OVER.find((h) => h.id === hand) ?? HAND_OVER[0];
-  // The effort as the picker shows it: the level the lead's model takes nearest your word, else its own.
-  const efforts = c.lead ? effortsFor(c.lead, c.providers) : { list: [], fallback: undefined };
-  const level = settings.pairEffort ? efforts.list.find((e) => e.id === effortIn(efforts.list, settings.pairEffort, efforts.fallback)) : undefined;
-  const value = `Hands over ${hand === "asked" ? "when asked" : "by default"} · ${level ? `${levelName(level.label).toLowerCase()} effort` : "its own effort"}`;
-  return (
-    <Fold title="The lead" value={value}>
-      <Line title="Hands over" note="A frontier-class lead hands over slow runs and spelled-out edits; any other is told more firmly.">
-        <Pop
-          menu
-          width={300}
-          align="end"
-          label={`Hands over: ${hand === "auto" ? "Automatic, by default" : now.title}. Change it`}
-          triggerClass="lc-mpop"
-          trigger={
-            <>
-              <span className="lc-ag-who">
-                {hand === "auto" ? (
-                  <>
-                    <span className="lc-quiet">Automatic</span>
-                    <b>By default</b>
-                  </>
-                ) : (
-                  <b>{now.title}</b>
-                )}
-              </span>
-              <I.chevD size={12} />
-            </>
-          }
-        >
-          {(close) => HAND_OVER.map((h) => <Row key={h.id} title={h.title} note={h.note} on={hand === h.id} onPick={() => (save({ handOver: h.id === "auto" ? UNSET : h.id }), close())} />)}
-        </Pop>
-      </Line>
-      <Line title="Its effort" note="The lead's effort in Fusion; planning and reading a diff rarely need its most.">
-        {/* The levels your lead's model takes, as its tool lists them: Settings' word shows as the nearest it takes, unset as the lead's default. Its own default picked is no word (null): the engine refuses "". */}
-        <EffortPick modelRef={c.lead} value={settings.pairEffort ?? ""} label="The lead's effort" onChange={(v) => save({ pairEffort: settingLevel(v) ?? UNSET })} />
-      </Line>
-    </Fold>
-  );
-}
-
-/* ---------------------------------- Helpers that only read ---------------------------------- */
-
-function HelpersFold({ c }: { c: Pair }) {
-  const max = clampSubagentMax(c.settings.maxActiveSubagents);
-  const choices = [1, 2, 4, 6, 8];
-  if (!choices.includes(max)) {
-    choices.push(max);
-    choices.sort((a, b) => a - b);
-  }
-  return (
-    <Fold title="Helpers that only read" value={`${max} at a time`}>
-      <Line title="Side by side" note="Subagents that only read, for Cursor, Grok and added agents, which have none of their own. More use more memory; writers go one at a time.">
-        <Segmented size="sm" value={String(max)} onValueChange={(v) => save({ maxActiveSubagents: Number(v) })} options={choices.map((v) => ({ value: String(v), label: String(v) }))} aria-label="Read-only helpers side by side" />
-      </Line>
-    </Fold>
   );
 }
 
 /* ---------------------------------- Teamwork and Swarm ---------------------------------- */
 
-const HIBERNATE_CHOICES = [
-  { value: "0", label: "Immediately" },
-  { value: "30", label: "30 s" },
-  { value: "120", label: "2 min" },
-];
-
-/** Liner Code's own board and pool of workers, across every tool and API endpoint. */
-function TeamworkFold({ c }: { c: Pair }) {
-  const maxActive = clampSwarmMax(c.settings.swarmMaxActive);
-  const hibernate = clampSwarmHibernate(c.settings.swarmHibernateSec);
-  const hibVal = HIBERNATE_CHOICES.some((x) => Number(x.value) === hibernate) ? String(hibernate) : "30";
-  const workspace = c.settings.swarmWorkspace ?? "share";
-  const stall = c.settings.swarmStallMonitor !== false;
-  const autoPost = c.settings.swarmAutoPost !== false;
-  const workerModel = c.settings.swarmWorkerModel?.trim() || "";
-  const sameChoice = {
-    id: "same",
-    title: "Same as the session",
-    note: "Workers use the session's own model and tool",
-    show: (
-      <span className="lc-ag-who">
-        <span>Same as the session</span>
-      </span>
-    ),
-  };
-  const readerModel = c.settings.swarmReaderModel?.trim() || "";
-  const readerEffort = c.settings.swarmReaderEffort === "lower" ? "lower" : "same";
-  const sameAsWorkers = {
-    id: "same",
-    title: "Same as workers",
-    note: "Readers use the workers' model",
-    show: (
-      <span className="lc-ag-who">
-        <span>Same as workers</span>
-      </span>
-    ),
-  };
-  const value = workerModel && !gone(c, workerModel) ? `Workers use ${c.label(workerModel)}` : "Workers use the session's model";
+/** How many at once, as so many robots: a press on the third is three. */
+function Heads({ name, most, value, onPick }: { name: string; most: number; value: number; onPick: (n: number) => void }) {
+  const box = useRef<HTMLSpanElement>(null);
+  const all = Array.from({ length: most }, (_, i) => i + 1);
   return (
-    <Fold title="Teamwork and Swarm" value={value}>
-      <Line title="Workers' model" note={workerModel && gone(c, workerModel) ? "Your picked tool isn't ready right now, so workers use the session's model instead." : "For new Swarm and Teamwork workers when none is asked for. Same as the session keeps every worker on the session's model."}>
-        <ModelPop label="Workers' model" value={workerModel || "same"} choices={[sameChoice]} onPick={(v) => save({ swarmWorkerModel: v === "same" ? "" : v })} />
-      </Line>
-      <Line title="Readers' model" note={readerModel && gone(c, readerModel) ? "Your picked tool isn't ready right now, so readers use the workers' model instead." : "For workers that only read, other than the auditor, which stays on the session's model."}>
-        <ModelPop label="Readers' model" value={readerModel || "same"} choices={[sameAsWorkers]} onPick={(v) => save({ swarmReaderModel: v === "same" ? "" : v })} />
-      </Line>
-      <Line title="Readers' effort" note="One lower runs workers that only read, the auditor aside, one effort level under the session's.">
-        <Segmented size="sm" value={readerEffort} onValueChange={(v) => save({ swarmReaderEffort: v as "same" | "lower" })} options={[{ value: "same", label: "Same" }, { value: "lower", label: "One lower" }]} aria-label="Readers' effort" />
-      </Line>
-      <Line title="Workers at once" note="How many workers run at once in a Swarm; the rest wait their turn.">
-        <Segmented size="sm" value={String(maxActive)} onValueChange={(v) => save({ swarmMaxActive: Number(v) })} options={[1, 2, 3, 4].map((v) => ({ value: String(v), label: String(v) }))} aria-label="Workers at once" />
-      </Line>
-      <Line title="Hibernate waiting workers" note="Closes a waiting worker's process once it posts to the board, and starts it again when someone on the board names it.">
-        <Segmented size="sm" value={hibVal} onValueChange={(v) => save({ swarmHibernateSec: Number(v) })} options={HIBERNATE_CHOICES} aria-label="Hibernate waiting workers" />
-      </Line>
-      <Line title="Writer workspace" note="Workers that write each get a worktree of their own; those that research or check only read.">
-        <Segmented size="sm" value={workspace} onValueChange={(v) => save({ swarmWorkspace: v as "share" | "inherit" })} options={[{ value: "share", label: "Worktree" }, { value: "inherit", label: "Shared folder" }]} aria-label="Writer workspace" />
-      </Line>
-      <Line title="Stall monitor" note="A free timer in Liner Code that nudges a worker someone named on the board who hasn't answered, and results nobody has read.">
-        <NamedSwitch name="Stall monitor" checked={stall} onCheckedChange={(swarmStallMonitor) => save({ swarmStallMonitor })} />
-      </Line>
-      <Line title="Post for a worker that forgets" note="When a worker ends its turn without posting to the board, its last reply is posted to the coordinator for it.">
-        <NamedSwitch name="Post for a worker that forgets" checked={autoPost} onCheckedChange={(swarmAutoPost) => save({ swarmAutoPost })} />
-      </Line>
-    </Fold>
+    <>
+      <span
+        ref={box}
+        className="lc-crw"
+        role="radiogroup"
+        aria-label={name}
+        onKeyDown={(e) => {
+          const by = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 0;
+          const next = Math.min(most, Math.max(1, value + by));
+          if (!by) return;
+          e.preventDefault();
+          if (next !== value) onPick(next);
+          box.current?.querySelectorAll<HTMLElement>("button")[next - 1]?.focus();
+        }}
+      >
+        {all.map((n) => (
+          <button key={n} type="button" role="radio" className="l-focus" aria-checked={n === value} aria-label={String(n)} tabIndex={n === value ? 0 : -1} data-on={n <= value || undefined} onClick={() => onPick(n)}>
+            <I.robot size={20} />
+          </button>
+        ))}
+      </span>
+      <b className="lc-crw-n" aria-hidden>
+        {value}
+      </b>
+    </>
+  );
+}
+
+/** A model for some of a team: what it is otherwise (`same`), or one you pick. One whose tool isn't ready is said, with who works instead. */
+function TeamModel({ c, keys, same, instead, ...row }: Omit<RowProps, "children" | "below" | "back"> & { c: Pair; keys: "swarmWorkerModel" | "swarmReaderModel"; same: { title: string; note: string }; instead: string }) {
+  const s = useSetting(keys, (x) => x[keys]?.trim() || "same", (v) => ({ [keys]: v === "same" ? "" : v }));
+  return (
+    <Row {...row} back={s.back} note={gone(c, s.value === "same" ? undefined : s.value) ? <span className="lc-st-whole" data-tone="warn">{instead}</span> : row.note}>
+      <ModelPop label={String(row.title)} value={s.value} choices={[{ id: "same", ...same, show: <span>{same.title}</span> }]} onPick={s.set} />
+    </Row>
+  );
+}
+
+/** Liner Code's own board and pool of workers, across every tool and API endpoint, and the helpers that only read of the tools with none of their own. */
+export function CrewGroup() {
+  const c = usePair();
+  const workers = useSetting("swarmMaxActive", (s) => clampSwarmMax(s.swarmMaxActive));
+  const readers = useSetting("maxActiveSubagents", (s) => clampSubagentMax(s.maxActiveSubagents));
+  const apart = c.settings.swarmWorkspace !== "inherit";
+  return (
+    <Section title="Teamwork and Swarm" anchor="crew">
+      <Row title="Workers at once" note="In a Swarm. The rest wait." words="active processes parallel" back={workers.back}>
+        <Heads name="Workers at once" most={4} value={workers.value} onPick={workers.set} />
+      </Row>
+      <Row title="Readers at once" note="For Cursor, Grok and agents you added." words="helpers that only read side by side subagents parallel" back={readers.back}>
+        <Heads name="Readers at once" most={8} value={readers.value} onPick={readers.set} />
+      </Row>
+      <TeamModel c={c} keys="swarmWorkerModel" title="Workers’ model" note="For the ones that write." same={{ title: "The session’s", note: "Its own model and tool" }} instead="Your pick isn’t ready, so the session’s model works." />
+      <TeamModel c={c} keys="swarmReaderModel" title="Readers’ model" note="For the ones that only read. Not the auditor." same={{ title: "The same", note: "As the workers" }} instead="Your pick isn’t ready, so the workers’ model reads." />
+      <SettingChoice title="Readers’ effort" note="One step lower costs less." keys="swarmReaderEffort" read={(s) => (s.swarmReaderEffort === "lower" ? "lower" : "same")} options={[{ value: "same", label: "The same" }, { value: "lower", label: "One lower" }]} />
+      <SettingChoice title="Waiting workers sleep" note="Frees memory. A message wakes one." words="hibernate waiting workers" keys="swarmHibernateSec" read={(s) => ((n) => ([0, 30, 120].includes(n) ? String(n) : "30"))(clampSwarmHibernate(s.swarmHibernateSec))} write={(v) => ({ swarmHibernateSec: Number(v) })} options={[{ value: "0", label: "At once" }, { value: "30", label: "After 30 seconds" }, { value: "120", label: "After 2 minutes" }]} />
+      <SettingChoice title="Writers work in" note={apart ? "So no two edit one file." : "Two may edit one file at once."} words="writer workspace worktree shared folder" keys="swarmWorkspace" read={(s) => s.swarmWorkspace ?? "share"} options={[{ value: "share", label: "A copy each" }, { value: "inherit", label: "One folder" }]} />
+      <SettingSwitch title="Nudge stuck workers" note="After a while with no answer." words="stall monitor timer" keys="swarmStallMonitor" read={(s) => s.swarmStallMonitor !== false} />
+      <SettingSwitch title="Post for a quiet worker" note="Shares its last reply." words="worker that forgets board coordinator" keys="swarmAutoPost" read={(s) => s.swarmAutoPost !== false} />
+    </Section>
   );
 }

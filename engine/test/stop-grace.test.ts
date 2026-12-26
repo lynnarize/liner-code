@@ -3,23 +3,25 @@
   Stop): Claude Code that never answers the interrupt is ended at its own wait, with all below it, and the next message resumes
   in a new process; Codex's turn ends only once Codex answers the interrupt, so one that never does is closed by the runtime's
   grace and resumed; an ACP agent's close ends what left its process group; the notice names the tool, not an endpoint; a
-  finished Codex command keeps the tail of its output only. Stand-ins and small Node scripts play the tools. Run with
-  `node --test test/stop-grace.test.ts`.
+  finished Codex command keeps the tail of its output only. Then Stop around the turn's edges: a steer it overtakes, a tool that
+  froze before the turn could begin, a snapshot still being taken, and a message the tool never heard. Stand-ins and small Node
+  scripts play the tools. Run with `node --test test/stop-grace.test.ts`.
 */
+import { testHome } from "./claude-sdk-stand-in.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { ProviderInfo } from "../../contracts/src/index.ts";
 import { emptyUsage } from "../../contracts/src/index.ts";
-import { RUN_ENV } from "../src/exec.ts";
+import { RUN_ENV, run } from "../src/exec.ts";
 import { acpProvider } from "../src/providers/acp.ts";
 import { claude, sdk, waits } from "../src/providers/claude.ts";
 import { CodexServerSession } from "../src/providers/codex-server.ts";
-import type { OpenOptions, Provider, TurnSink } from "../src/providers/types.ts";
+import { ResumeFailed, type OpenOptions, type Provider, type ProviderSession, type TurnSink } from "../src/providers/types.ts";
 import { providers, Runtime } from "../src/runtime.ts";
 import { Store } from "../src/store.ts";
 import { noLeaks } from "./leaks.ts";
@@ -39,7 +41,7 @@ const alive = (pid: number) => {
     return false;
   }
 };
-const opts = (extra: Partial<OpenOptions> = {}) => ({ cwd: tmpdir(), model: "default", effort: "medium", access: "edits", soul: "", guard: true, env: { PATH: process.env.PATH ?? "" }, ...extra }) as OpenOptions;
+const opts = (extra: Partial<OpenOptions> = {}) => ({ home: testHome, cwd: tmpdir(), model: "default", effort: "medium", access: "edits", soul: "", guard: true, env: { PATH: process.env.PATH ?? "" }, ...extra }) as OpenOptions;
 function recorder() {
   const r = { text: "", notices: [] as string[], errors: [] as string[], sessions: [] as string[], tools: [] as { key: string; status?: string; output?: string }[] };
   const sink = {
@@ -358,5 +360,327 @@ test("Stop's notice names the tool an API endpoint runs on, not the endpoint", a
   } finally {
     if (saved) providers[id] = saved;
     else delete providers[id];
+  }
+});
+
+// ————— 5. Stop around the turn's edges —————
+
+/** A session "t" on a stand-in Claude Code: `open` makes each session it opens, given how many there were before. */
+async function standing(open: (n: number, o: OpenOptions) => Partial<ProviderSession>, o: { git?: boolean } = {}) {
+  const info = { id: "claude", label: "Claude Code", available: true, adapter: true, login: "", models: ["claude-opus-5-5", "claude-sonnet-5-5"].map((id) => ({ id, label: id, description: "" })), supports: { approvals: true, resume: true, effort: true, plan: true } } as ProviderInfo;
+  const saved = providers.claude;
+  const opened: OpenOptions[] = [];
+  providers.claude = { id: "claude", detect: async () => info, open: (x) => (opened.push(x), { close() {}, turn: async () => {}, ...open(opened.length - 1, x) }) };
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "lc-grace-dir-")));
+  if (o.git) {
+    const git = (...args: string[]) => run("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], { cwd: dir });
+    await git("init", "-q");
+    await git("commit", "-q", "-m", "start", "--allow-empty");
+  }
+  const store = new Store(mkdtempSync(join(tmpdir(), "lc-grace-home-")));
+  store.putProject({ id: "p", name: "p", path: dir, git: Boolean(o.git), createdAt: Date.now() });
+  store.putThread({ id: "t", projectId: "p", title: "Work", agent: "@claude:claude-opus-5-5", status: "idle", access: "full", turns: 0, usage: emptyUsage(), createdAt: Date.now(), updatedAt: Date.now() });
+  const runtime = new Runtime(store, { PATH: process.env.PATH ?? "/usr/bin:/bin" });
+  runtime.providerInfo = [info];
+  runtime.doingMs = 0;
+  const queue = () => (store.thread("t").queue ?? []).map((q) => q.text);
+  const notices = () => store.timeline("t").flatMap((x) => (x.kind === "notice" ? [x.text] : []));
+  return { store, runtime, opened, dir, queue, notices, restore: () => (providers.claude = saved) };
+}
+
+for (const [when, winds, refuses] of [["before the stopped turn has wound down", 150, 0], ["after the stopped turn has wound down", 20, 200]] as const)
+  test(`A steer the tool hadn't taken as you pressed Stop, refused ${when}, waits in the queue and starts nothing by itself`, async () => {
+    const heard: string[] = [];
+    let stop!: AbortSignal;
+    const s = await standing(() => ({
+      turn: (text, sink, signal) => {
+        heard.push(text);
+        sink.session("s1");
+        stop = signal;
+        return heard.length > 1 ? Promise.resolve() : new Promise((done) => signal.addEventListener("abort", () => setTimeout(done, winds)));
+      },
+      steer: () => new Promise((said) => stop.addEventListener("abort", () => setTimeout(() => said(false), refuses))),
+    }));
+    try {
+      const first = s.runtime.send("t", "delete the old files");
+      await until(() => heard.length === 1, "the turn runs");
+      const steer = s.runtime.send("t", "and the backups", "steer");
+      await tick(30);
+      s.runtime.stop("t");
+      await Promise.all([first, steer]);
+      await tick(60);
+      assert.deepEqual(heard, ["delete the old files"], "nothing goes after Stop");
+      assert.deepEqual(s.queue(), ["and the backups"], "the steer waits for you");
+      assert.equal(s.runtime.isRunning("t"), false);
+      // Your next message is the go-ahead, for what waited too.
+      await s.runtime.send("t", "only the logs");
+      await until(() => heard.length === 3 && !s.runtime.isRunning("t"), "both went");
+      assert.deepEqual(heard.slice(1), ["only the logs", "and the backups"]);
+      assert.deepEqual(s.queue(), []);
+    } finally {
+      s.restore();
+    }
+  });
+
+test("A message sent after Stop, as the stopped turn winds down, still goes by itself", async () => {
+  const heard: string[] = [];
+  const s = await standing(() => ({
+    turn: (text, sink, signal) => {
+      heard.push(text);
+      sink.session("s1");
+      return heard.length > 1 ? Promise.resolve() : new Promise((done) => signal.addEventListener("abort", () => setTimeout(done, 100)));
+    },
+    steer: () => false,
+  }));
+  try {
+    const first = s.runtime.send("t", "delete the old files");
+    await until(() => heard.length === 1, "the turn runs");
+    s.runtime.stop("t");
+    await s.runtime.send("t", "only the logs", "steer");
+    await first;
+    await until(() => heard.length === 2, "it went");
+    assert.equal(heard[1], "only the logs");
+  } finally {
+    s.restore();
+  }
+});
+
+test("Stop ends a turn whose tool froze before it could begin, and the next message goes to the tool opened again", async () => {
+  const heard: { n: number; text: string }[] = [];
+  let closed = 0;
+  const s = await standing((n) => ({
+    turn: async (text, sink) => void (heard.push({ n, text }), sink.session("s1")),
+    // The first froze between turns: it never answers a change of model.
+    update: () => (n ? Promise.resolve(true) : new Promise<boolean>(() => {})),
+    close: () => void closed++,
+  }));
+  s.runtime.levelMs = 200;
+  try {
+    await s.runtime.send("t", "one");
+    s.store.patchThread("t", { model: "claude:claude-sonnet-5-5" });
+    const second = s.runtime.send("t", "two");
+    await tick(30);
+    s.runtime.stop("t");
+    const at = Date.now();
+    await second;
+    assert.ok(Date.now() - at < 1500, `the turn ended ${Date.now() - at} ms after Stop`);
+    assert.equal(s.runtime.isRunning("t"), false, "the session is yours again");
+    assert.equal(closed, 1, "the frozen one is let go");
+    await s.runtime.send("t", "three");
+    assert.equal(s.opened.length, 2, "one more was opened, with the new model");
+    assert.equal(s.opened[1].resume, "s1", "resuming the conversation");
+    assert.deepEqual(heard.map((x) => [x.n, x.text.split("\n").at(-1)]), [[0, "one"], [1, "three"]]);
+  } finally {
+    s.restore();
+  }
+});
+
+/** A git whose snapshots take as long as the test says (three seconds at most), as one of a large new file does: put first on the PATH until `restore`. */
+async function heldSnapshot() {
+  const real = (await run("sh", ["-c", "command -v git"])).stdout.trim();
+  const bin = realpathSync(mkdtempSync(join(tmpdir(), "lc-grace-bin-")));
+  const gate = join(bin, "gate");
+  writeFileSync(join(bin, "git"), `#!/bin/sh\ncase "$*" in *write-tree*) touch '${gate}.reading'; n=0; while [ ! -e '${gate}' ] && [ $n -lt 150 ]; do sleep 0.02; n=$((n+1)); done;; esac\nexec '${real}' "$@"\n`);
+  chmodSync(join(bin, "git"), 0o755);
+  const saved = process.env.PATH;
+  process.env.PATH = `${bin}:${saved ?? ""}`;
+  const open = () => writeFileSync(gate, "");
+  return { reading: () => existsSync(`${gate}.reading`), open, restore: () => (open(), (process.env.PATH = saved)) };
+}
+
+test("Stop ends a turn at once while its snapshot still reads a large new file, with nothing said of the snapshot, and the next one waits for that read", async () => {
+  const heard: string[] = [];
+  const s = await standing(() => ({ turn: async (text, sink) => void (heard.push(text), sink.session("s1"), sink.text("ok")) }), { git: true });
+  const held = await heldSnapshot();
+  try {
+    const first = s.runtime.send("t", "one");
+    await until(held.reading, "the snapshot is under way");
+    s.runtime.stop("t");
+    const at = Date.now();
+    await first;
+    assert.ok(Date.now() - at < 500, `the turn ended ${Date.now() - at} ms after Stop`);
+    assert.deepEqual(heard, []);
+    assert.deepEqual(s.notices(), ["You stopped this turn."]);
+    const next = s.runtime.send("t", "two");
+    await tick(100);
+    assert.deepEqual(heard, [], "the next turn's own snapshot comes first");
+    held.open();
+    await next;
+    assert.equal(heard.length, 1);
+    assert.match(heard[0], /two$/);
+    assert.deepEqual(s.notices(), ["You stopped this turn."], "and that one was taken");
+  } finally {
+    held.restore();
+    s.restore();
+  }
+});
+
+test("A message stopped before the tool heard it goes in front of your next one, once", async () => {
+  const heard: { text: string; own?: string }[] = [];
+  const s = await standing(() => ({ turn: async (text, sink, _signal, _files, said) => void (heard.push({ text, own: said?.own }), sink.session("s1"), sink.text("ok")) }), { git: true });
+  try {
+    await s.runtime.send("t", "First thing");
+    const stopped = async (text: string) => {
+      const sent = s.runtime.send("t", text);
+      s.runtime.stop("t");
+      await sent;
+    };
+    await stopped("Rename the invoice module to billing");
+    await stopped("And its folder");
+    assert.equal(heard.length, 1, "neither reached the tool");
+    await s.runtime.send("t", "and update its tests too");
+    assert.match(heard[1].text, /<earlier>\nRename the invoice module to billing\n\nAnd its folder\n<\/earlier>\n\nand update its tests too$/);
+    assert.match(heard[1].own ?? "", /^Rename the invoice module[\s\S]*and update its tests too$/, "the driver keeps them too, were this one stopped before the tool has it");
+    await s.runtime.send("t", "thanks");
+    assert.equal(heard[2].text, "thanks", "said once");
+    // A session deleted takes them with it.
+    await stopped("One more");
+    const kept = (s.runtime as unknown as { unheardWords: Map<string, string> }).unheardWords;
+    assert.equal(kept.size, 1);
+    await s.runtime.closeThread("t");
+    s.store.removeThread("t");
+    s.store.emit({ type: "thread.removed", id: "t" });
+    assert.equal(kept.size, 0);
+  } finally {
+    s.restore();
+  }
+});
+
+test("A command goes as a command after a message an early Stop kept, which waits for the message after it", async () => {
+  const heard: string[] = [];
+  const s = await standing(() => ({ turn: async (text, sink) => void (heard.push(text), sink.session("s1"), sink.text("ok")) }), { git: true });
+  try {
+    await s.runtime.send("t", "First thing");
+    const sent = s.runtime.send("t", "Rename the invoice module to billing");
+    s.runtime.stop("t");
+    await sent;
+    await s.runtime.send("t", "/review the change");
+    assert.equal(heard[1], "/review the change", "with words in front of it, it is no command any more");
+    await s.runtime.send("t", "and update its tests too");
+    assert.match(heard[2], /<earlier>\nRename the invoice module to billing\n<\/earlier>\n\nand update its tests too$/);
+  } finally {
+    s.restore();
+  }
+});
+
+// Antigravity runs a command it finds anywhere in a prompt, so one in the stopped words is only words the second time.
+for (const [id, kept] of [["acp.fake", "Rename the module, then /clear"], ["antigravity", "Rename the module, then /\u2060clear"]] as const) test(`A message stopped while an agent over ACP (${id}) was still starting goes in front of your next one, once`, async () => {
+  const fake = script("agent", `
+switch (m.method) {
+  case "initialize": setTimeout(() => send({ id: m.id, result: { protocolVersion: 1, agentCapabilities: {} } }), 300); break;
+  case "session/new": send({ id: m.id, result: { sessionId: "s1" } }); break;
+  case "session/prompt": send({ id: m.id, result: { stopReason: "end_turn" } }); break;
+  default: if (m.id !== undefined) send({ id: m.id, result: {} });
+}`);
+  const s = acpProvider(id, { label: "Fake", cmd: [fake.file], login: "" }).open(opts({ env: { ...process.env, FAKE_LOG: fake.log } }));
+  const prompts = () => fake.read().flatMap((m) => (m.method === "session/prompt" ? [(m.params!.prompt as { text: string }[])[0].text] : []));
+  const say = (text: string, signal = new AbortController().signal) => s.turn(text, recorder().sink, signal, [], { own: text });
+  try {
+    const stop = new AbortController();
+    const first = say("Rename the module, then /clear", stop.signal);
+    await until(() => fake.read().some((m) => m.method === "initialize"), "it starts");
+    stop.abort();
+    await first;
+    assert.deepEqual(prompts(), [], "it was given nothing");
+    await say("/compact");
+    await say("and its tests");
+    await say("thanks");
+    assert.equal(prompts()[0], "/compact", "nothing goes in front of a command");
+    assert.ok(prompts()[1].endsWith(`<earlier>\n${kept}\n</earlier>\n\nand its tests`), prompts()[1]);
+    assert.equal(prompts()[2], "thanks");
+  } finally {
+    await s.close();
+  }
+});
+
+test("A tool stopped as it opened, before it was told the conversation so far, is told it with your next message", async () => {
+  const heard: string[] = [];
+  let opening = false;
+  const s = await standing(() => ({
+    // As a tool's driver does while its process starts: nothing is sent, and it has no session to name yet.
+    turn: async (text, sink, signal) => {
+      if (opening) return void (await new Promise<void>((r) => signal.addEventListener("abort", () => r())));
+      heard.push(text);
+      sink.session("s1");
+      sink.text("ok");
+    },
+  }));
+  try {
+    await s.runtime.send("t", "The harbour is called Foreshore");
+    // As a switch from another tool leaves it: this one has no session of its own.
+    await s.runtime.closeThread("t");
+    s.store.patchThread("t", { providerSession: undefined });
+    opening = true;
+    const sent = s.runtime.send("t", "Draw its tide table");
+    await until(() => s.opened.length === 2, "the tool opens");
+    await tick(30);
+    s.runtime.stop("t");
+    await sent;
+    opening = false;
+    await s.runtime.send("t", "in blue");
+    assert.match(heard[1], /The harbour is called Foreshore[\s\S]*Draw its tide table[\s\S]*in blue$/);
+    // One that has a session keeps it, as before: it was told.
+    await s.runtime.send("t", "thanks");
+    assert.equal(heard[2], "thanks");
+    assert.equal(s.opened.length, 3);
+  } finally {
+    s.restore();
+  }
+});
+
+test("A tool that lost its own session and is stopped before it is told the conversation is told it with your next message", async () => {
+  const heard: string[] = [];
+  let starting = true;
+  // One that can't resume what it had, and opens a new one: named only as something goes to it.
+  const s = await standing((_, o) => {
+    let lost = Boolean(o.resume);
+    return {
+      turn: async (text, sink, signal) => {
+        if (lost) {
+          lost = false;
+          throw new ResumeFailed("gone");
+        }
+        if (o.resume && starting) return void (await new Promise<void>((r) => signal.addEventListener("abort", () => r())));
+        heard.push(text);
+        sink.session(o.resume ? "s2" : "s1");
+        sink.text("ok");
+      },
+    };
+  });
+  try {
+    await s.runtime.send("t", "The harbour is called Foreshore");
+    await s.runtime.closeThread("t");
+    const sent = s.runtime.send("t", "Draw its tide table");
+    await until(() => s.notices().some((n) => /couldn't pick up its own session/.test(n)), "it starts a new one");
+    await tick(30);
+    s.runtime.stop("t");
+    await sent;
+    starting = false;
+    await s.runtime.send("t", "in blue");
+    assert.equal(heard.length, 2);
+    assert.match(heard[1], /The harbour is called Foreshore[\s\S]*Draw its tide table[\s\S]*in blue$/);
+  } finally {
+    s.restore();
+  }
+});
+
+test("A message stopped before the tool heard it isn't told twice to a session that starts again from the conversation", async () => {
+  const heard: string[] = [];
+  const s = await standing(() => ({ turn: async (text, sink) => void (heard.push(text), sink.session("s1"), sink.text("ok")) }), { git: true });
+  try {
+    await s.runtime.send("t", "First thing");
+    const sent = s.runtime.send("t", "Rename the invoice module to billing");
+    s.runtime.stop("t");
+    await sent;
+    // As a rewind or a switch leaves it: the next turn's session knows nothing, and is told the conversation.
+    await s.runtime.closeThread("t");
+    s.store.patchThread("t", { providerSession: undefined });
+    await s.runtime.send("t", "and update its tests too");
+    assert.equal(heard[1].split("Rename the invoice module to billing").length - 1, 1, heard[1]);
+    assert.doesNotMatch(heard[1], /Stop came before it reached you/);
+    await s.runtime.send("t", "thanks");
+    assert.equal(heard[2], "thanks");
+  } finally {
+    s.restore();
   }
 });

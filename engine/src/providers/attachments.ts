@@ -4,13 +4,15 @@
   the model as they are, where the tool takes them, so it sees them without a step to read them.
 */
 import { readFileSync, statSync } from "node:fs";
-import { extname } from "node:path";
+import { basename, extname } from "node:path";
 
 const IMAGE: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp" };
 
 /** An image the models read, by its name: its media type, or nothing for any other file. */
 export const imageType = (path: string): string | undefined => IMAGE[extname(path).toLowerCase()];
 export const isPdf = (path: string) => extname(path).toLowerCase() === ".pdf";
+/** What you called a file you attached: it is saved as "<time>-name.pdf", a second one of the message as "<time>-1-name.pdf" (api.ts). */
+export const attachedName = (path: string) => basename(path).replace(/^[0-9a-z]{8,9}(?:-\d{1,2})?-/, "");
 
 /** What an image's bytes say it is, or nothing for anything else (an empty file, a page saved as .png). */
 export function imageKind(b: Buffer): string | undefined {
@@ -70,3 +72,24 @@ export function pdfPages(bytes: Buffer): number | null {
 
 /** The line that names your attachments in the message, so the agent can open them. */
 export const attachNote = (files: string[]) => (files.length ? `I attached: ${files.join(", ")}` : "");
+
+/** The most of one attached text file that goes in the message itself (attachedText). */
+const TEXT_MAX = 60_000;
+/**
+  The text files you attached, in the message itself, for an agent with nothing to open a file with (a bot's chat on Codex or
+  OpenCode, which has no shell and no reading there): each fenced as a file, cut at TEXT_MAX. A picture goes to the model as it is; any other file
+  (a PDF, an archive) is said to be one this chat can't read, rather than named as if it could be opened.
+*/
+export function attachedText(files: string[]): string {
+  return files
+    .filter((f) => !imageType(f))
+    .map((f) => {
+      const name = basename(f);
+      const bytes = readUpTo(f, 2 * 1024 * 1024);
+      if (!bytes || bytes.subarray(0, 8192).includes(0) || isPdf(f)) return `(I attached ${name}, which this chat can't read. Say so, and that work in a project can.)`;
+      const text = bytes.toString("utf8");
+      const fence = "`".repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1)));
+      return `I attached ${name}:\n${fence}\n${text.slice(0, TEXT_MAX).trimEnd()}\n${fence}${text.length > TEXT_MAX ? "\n(The rest of the file is left out: it is too long for this chat.)" : ""}`;
+    })
+    .join("\n\n");
+}

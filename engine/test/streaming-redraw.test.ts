@@ -10,7 +10,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import type { Item } from "../../contracts/src/index.ts";
-import { liveText, liveThoughts, turnShape } from "../../ui/src/app/turn-shape.ts";
+import { latestIn, liveText, liveThoughts, turnShape } from "../../ui/src/app/turn-shape.ts";
 
 const ui = fileURLToPath(new URL("../../ui/src/", import.meta.url));
 const source = (file: string) => readFileSync(`${ui}${file}`, "utf8");
@@ -79,6 +79,27 @@ test("Your messages select only what they use of the session, so a session that 
   const you = timeline.slice(at, timeline.indexOf("\n}\n", at));
   for (const m of you.matchAll(/useEngine\(\(s\) => ([^;]+)\);/g)) assert.doesNotMatch(m[1], /^threadOf\(s, threadId\)\)?$/, "a message selects the whole session, which is a new object many times a turn");
   assert.match(you, /useEngine\(\(s\) => threadOf\(s, threadId\)\?\.status === "running"\)/, "a message doesn't know whether its session is working");
+});
+
+test("A message sent in a long session redraws the turn it starts and none before it: only the newest turn is told that it is", () => {
+  const old: Item[] = [you, mark("done"), reply("Hello", false)];
+  assert.equal(latestIn(old, 3), undefined);
+  assert.equal(latestIn(old, 4), latestIn(old, 3), "an old turn is told another number with every message, and is drawn again");
+  assert.equal(latestIn(old, 1), 1);
+  assert.equal(latestIn(old, undefined), undefined);
+  const timeline = source("app/Timeline.tsx");
+  const at = timeline.indexOf("const Turn = memo(function Turn(");
+  const turn = timeline.slice(at, timeline.indexOf("\n});\n", at));
+  assert.doesNotMatch(turn, /useEngine\(\(s\) => threadOf\(s, threadId\)\?\.turns\)/, "each turn asks for the session's count itself");
+  assert.match(timeline, /latest=\{latestIn\(list, newest\)\}/);
+});
+
+test("A turn's tags are measured by the observer alone, in the frame they are drawn in, so opening a long session lays out no turn that is out of sight", () => {
+  const timeline = source("app/Timeline.tsx");
+  const at = timeline.indexOf("function DidTags(");
+  const tags = timeline.slice(at, timeline.indexOf("\n}\n", at));
+  assert.doesNotMatch(tags, /^\s*measure\(\);/m, "a width is read as each turn is drawn, which lays that turn out");
+  assert.match(tags, /new ResizeObserver\(\(\) => flushSync\(measure\)\)/, "tags that don't fit are painted for a frame before they are cut");
 });
 
 /** The vendored markdown parser, bundled as the app's build bundles it. */

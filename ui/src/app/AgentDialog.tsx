@@ -15,10 +15,12 @@ import { accessOf, AGENT_LEVELS, allModels, effortsFor, markOf, modelLabel, onCl
 import { PermissionRows } from "./Composer";
 import { ACCESS_ICONS } from "./access-icons";
 import { EffortPick, ModelPicker } from "./Models";
-import { PICKER, pickCloses, pickerOut, pickSends } from "./picker";
-import { PanelHead, Pop, Row, Sep } from "./ui";
+import { pickCloses, pickSends } from "./picker";
+import { MenuNone, MenuScroll, PanelHead, Pop, Row, Sep } from "./ui";
+import { Select } from "./Select";
 import { whileBusy } from "./busy";
 import * as os from "./os";
+import { sharedNames } from "./path-hint";
 import { Dialog, TwoPress } from "./system";
 
 type Preset = { id: Specialty; label: string; note: string; glyph: AgentGlyph; name: string; role: string; effort: Effort; access: Access; prefer: string[]; soul: (n: string) => string };
@@ -115,24 +117,13 @@ export function AgentDialog({ open, agent, onClose }: { open: boolean; agent?: A
   const subPick = (key: "explorer" | "tests", label: string, note: string, list: typeof models, fallback?: string) => {
     const current = subs[key] ?? fallback ?? "";
     return (
-      <label className="lc-subrow">
+      <div className="lc-subrow">
         <span>
           <b>{label}</b>
           <small className="lc-quiet">{note}</small>
         </span>
-        <select
-          className="lc-subsel"
-          value={current}
-          aria-label={`${label} runs on`}
-          onChange={(e) => setSubs((s) => ({ ...s, [key]: e.target.value }))}
-        >
-          {list.map((m) => (
-            <option key={m.ref} value={m.ref}>
-              {m.label}
-            </option>
-          ))}
-        </select>
-      </label>
+        <Select name={`${label} runs on`} width={150} options={list.map((m) => ({ value: m.ref, label: m.label }))} value={current} onValueChange={(v) => setSubs((s) => ({ ...s, [key]: v }))} />
+      </div>
     );
   };
   const glyph = agent?.glyph && spec === agent.specialty ? agent.glyph : preset.glyph;
@@ -166,7 +157,7 @@ export function AgentDialog({ open, agent, onClose }: { open: boolean; agent?: A
     });
 
   const RUNS = [
-    { id: "helpers", t: "With cheap helpers", n: "Explorers and the test runner do the reading, so its context stays on the work" },
+    { id: "helpers", t: "With cheap helpers", n: "Cheap ones do the reading" },
     { id: "single", t: `${modelLabel(model, providers)} alone`, n: "No subagents" },
   ] as const;
   const AccessIcon = ACCESS_ICONS[access];
@@ -254,8 +245,6 @@ export function AgentDialog({ open, agent, onClose }: { open: boolean; agent?: A
                 <span className="lc-ad-l">Model</span>
                 <Pop
                   label="Its model"
-                  width={PICKER.width}
-                  out={pickerOut("start")}
                   bare
                   triggerClass="lc-ad-dd"
                   trigger={
@@ -273,27 +262,7 @@ export function AgentDialog({ open, agent, onClose }: { open: boolean; agent?: A
               <div className="lc-ad-f">
                 <span className="lc-ad-l">How it runs</span>
                 {claude ? (
-                  <Pop
-                    label="How it runs"
-                    width={320}
-                    align="end"
-                    triggerClass="lc-ad-dd"
-                    trigger={
-                      <>
-                        <span className="lc-ad-dd-t">{RUNS.find((m) => m.id === runMode)?.t}</span>
-                        <I.chevD size={12} />
-                      </>
-                    }
-                  >
-                    {(close) => (
-                      <>
-                        <PanelHead>How it runs</PanelHead>
-                        {RUNS.map((m) => (
-                          <Row key={m.id} title={m.t} note={m.n} on={runMode === m.id} onPick={() => (setRunMode(m.id), close())} />
-                        ))}
-                      </>
-                    )}
-                  </Pop>
+                  <Select name="How it runs" align="end" options={RUNS.map((m) => ({ value: m.id, label: m.t, hint: m.n }))} value={runMode} onValueChange={(v) => setRunMode(v as (typeof RUNS)[number]["id"])} />
                 ) : (
                   <span className="lc-ad-dd" data-off>
                     The model alone
@@ -315,7 +284,7 @@ export function AgentDialog({ open, agent, onClose }: { open: boolean; agent?: A
               {/* The message box's own list of levels, by the same names. */}
               <Pop
                 label={`Permissions: ${accessOf(access).label}. Change them`}
-                width={340}
+                menu
                 triggerClass="lc-ad-dd"
                 trigger={
                   <>
@@ -406,6 +375,9 @@ const skillName = (p: string) => {
 */
 function Paths({ list, onChange, kind }: { list: string[]; onChange: (l: string[]) => void; kind: "skill" | "file" }) {
   const [found, setFound] = useState<{ yours: SkillInfo[]; project: SkillInfo[] } | null>(null);
+  // Two skills of one name (Claude Code's folder and Codex's can each hold it) say which file each is.
+  const pathsOf = (l: SkillInfo[] = []) => sharedNames(l.map((x) => ({ id: x.path ?? "", name: x.name })));
+  const shared = { yours: pathsOf(found?.yours), project: pathsOf(found?.project) };
   const [typed, setTyped] = useState("");
   const load = () => {
     if (kind !== "skill" || found) return;
@@ -439,7 +411,7 @@ function Paths({ list, onChange, kind }: { list: string[]; onChange: (l: string[
       <span onPointerDown={load} onFocusCapture={load}>
         <Pop
           label={kind === "skill" ? "Add a skill" : "Add a context file"}
-          width={340}
+          menu
           triggerClass="lc-ad-add"
           trigger={
             <>
@@ -453,18 +425,24 @@ function Paths({ list, onChange, kind }: { list: string[]; onChange: (l: string[
               {kind === "skill" && (
                 <>
                   <PanelHead>Yours</PanelHead>
-                  {found === null && <span className="l-shimmer lc-ad-wait">Looking for skills</span>}
-                  {found?.yours.map((x) => (
-                    <Row key={x.path} title={x.name} which={shortPath(x.path ?? "")} whichPath note={brief(x.description) || undefined} on={list.includes(x.path ?? "")} onPick={() => (add(x.path ?? ""), close())} />
-                  ))}
-                  {found && !found.yours.length && <span className="lc-quiet lc-ad-wait">None in ~/.claude/skills or ~/.codex/skills</span>}
+                  {found === null && <MenuNone busy>Looking for skills</MenuNone>}
+                  {found && found.yours.length > 0 && (
+                    <MenuScroll label="Your skills">
+                      {found.yours.map((x) => (
+                        <Row key={x.path} title={x.name} which={shared.yours.has(x.path ?? "") ? shortPath(x.path ?? "") : undefined} whichPath note={[shortPath(x.path ?? ""), brief(x.description)].filter(Boolean).join("\n")} on={list.includes(x.path ?? "")} onPick={() => (add(x.path ?? ""), close())} />
+                      ))}
+                    </MenuScroll>
+                  )}
+                  {found && !found.yours.length && <MenuNone>None in ~/.claude/skills or ~/.codex/skills</MenuNone>}
                   {found && found.project.length > 0 && (
                     <>
                       <Sep />
                       <PanelHead>Each project's own</PanelHead>
-                      {found.project.map((x) => (
-                        <Row key={x.path} title={x.name} which={x.path ?? ""} whichPath on={list.includes(x.path ?? "")} onPick={() => (add(x.path ?? ""), close())} />
-                      ))}
+                      <MenuScroll label="Each project's own">
+                        {found.project.map((x) => (
+                          <Row key={x.path} title={x.name} which={shared.project.has(x.path ?? "") ? x.path : undefined} whichPath note={x.path ?? ""} on={list.includes(x.path ?? "")} onPick={() => (add(x.path ?? ""), close())} />
+                        ))}
+                      </MenuScroll>
                     </>
                   )}
                   <Sep />
@@ -474,7 +452,6 @@ function Paths({ list, onChange, kind }: { list: string[]; onChange: (l: string[
                 <Row key={x} title={x} note="In each project" onPick={() => (add(x), close())} />
               ))}
               <form
-                className="lc-ad-type"
                 onSubmit={(e) => {
                   e.preventDefault();
                   add(typed);
@@ -482,10 +459,12 @@ function Paths({ list, onChange, kind }: { list: string[]; onChange: (l: string[
                   close();
                 }}
               >
-                <input className="lc-ad-in" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={kind === "skill" ? "A path to a skill.md, ~/… or in the project" : "docs/architecture.md, or ~/notes/…"} aria-label="A path" />
-                <button type="submit" className="lc-btn" data-kind="accent" data-size="sm" disabled={!typed.trim()}>
-                  Add
-                </button>
+                <label className="lc-pop-find">
+                  <I.plus size={16} />
+                  <input type="text" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Or type a path" title={kind === "skill" ? "A path to a skill.md, ~/… or in the project" : "docs/architecture.md, or ~/notes/…"} aria-label="A path" spellCheck={false} />
+                </label>
+                {/* Enter in the field adds it, and so does the row that comes under it once there is something to add. */}
+                {typed.trim() && <Row title="Add it" note={typed.trim()} icon={<I.forward size={16} />} onPick={() => (add(typed), setTyped(""), close())} />}
               </form>
             </>
           )}

@@ -14,7 +14,7 @@ import type { Thread } from "../../../contracts/src/index.ts";
 export const stopShows = (t: Pick<Thread, "status" | "archived" | "held">) => !t.archived && (t.status === "running" || (t.status === "waiting" && t.held !== "review"));
 
 /** Mark unread puts a session back in Needs you as a finished turn you haven't seen does; marked so, the row offers the way back. */
-export const unreadRow = (t: Pick<Thread, "unread">) => (t.unread ? { title: "Mark read", unread: false } : { title: "Mark unread", unread: true });
+export const unreadRow = (t: Pick<Thread, "unread">) => (t.unread ? { title: "Mark as read", unread: false } : { title: "Mark as unread", unread: true });
 
 /** Group's value at the row's end: the name of the group it is in, or nothing when it is in none (or one since deleted). */
 export const groupValue = (t: Pick<Thread, "group">, groups: { id: string; name: string }[]) => (t.group ? groups.find((g) => g.id === t.group)?.name : undefined);

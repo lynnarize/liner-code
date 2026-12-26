@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { acpProvider, delegatedTasks, delegateResults, DETACHED_ROW, LIVE_LOG, OWN_WAITS, readLiveLog, setCancelMs } from "../src/providers/acp.ts";
-import { CodexServer, CodexServerSession } from "../src/providers/codex-server.ts";
+import { CodexServer, CodexServerSession, toolsWait } from "../src/providers/codex-server.ts";
 import { codex } from "../src/providers/codex.ts";
 import { askEndpoint } from "../src/providers/plain.ts";
 import { fromRegistry } from "../src/providers/added.ts";
@@ -1585,6 +1585,26 @@ test("codex: its reason is what it says the command does, and a host it asks to 
   assert.deepEqual(edit.why, [{ kind: "outside", text: "it changes /etc/hosts, outside the project" }]);
 });
 
+test("codex: a compaction it makes by itself says it is under way as it starts, and the same line says it is done", async () => {
+  // As codex-cli 0.179 sends it: item/started before it asks the model for the summary, item/completed once it has it.
+  const { s } = cx(codexServer(`if (m.method === "turn/start") {
+    send({ id: m.id, result: { turn: { id: "turn-1" } } });
+    send({ method: "turn/started", params: { threadId: "root", turn: { id: "turn-1" } } });
+    send({ method: "item/started", params: { threadId: "root", turnId: "turn-1", item: { type: "contextCompaction", id: "c1" } } });
+    setTimeout(() => send({ method: "item/completed", params: { threadId: "root", turnId: "turn-1", item: { type: "contextCompaction", id: "c1" } } }), 150);
+    setTimeout(() => send({ method: "turn/completed", params: { threadId: "root", turn: { id: "turn-1", status: "completed" } } }), 170);
+    continue;
+  }`));
+  const { r, sink } = recorder();
+  const turn = s.turn("Go on", sink, live());
+  await until(() => r.notices.length === 1, "it says it compacts");
+  assert.equal(r.notices[0].text, "Compacting the conversation…");
+  await turn;
+  s.close();
+  assert.deepEqual(r.notices.map((n) => n.text), ["Compacting the conversation…", "Codex compacted the conversation to make room."]);
+  assert.ok(r.notices[0].key && r.notices[0].key === r.notices[1].key, "one line, kept up to date");
+});
+
 test("codex: a /compact the person asked for says Codex compacted the conversation, once, not that it made room", async () => {
   // Codex 0.172 runs an asked-for compaction as a turn of its own, with a contextCompaction item in it.
   const { s } = cx(codexServer(`if (m.method === "thread/compact/start") {
@@ -1602,7 +1622,8 @@ test("codex: a /compact the person asked for says Codex compacted the conversati
   const later = recorder();
   await s.turn("hi", later.sink, live());
   s.close();
-  assert.deepEqual(r.notices.map((n) => n.text), ["Codex compacted the conversation."]);
+  // One line, which first says it is under way: a notice with the same key takes the place of the one before it.
+  assert.deepEqual([...new Map(r.notices.map((n) => [n.key ?? n, n.text])).values()], ["Codex compacted the conversation."]);
   assert.deepEqual(later.r.notices, []);
 });
 
@@ -1658,5 +1679,60 @@ test("acp: after OpenCode compacts, the next message carries the soul again, onc
     assert.doesNotMatch(prompts()[3], /SOUL WORDS/);
   } finally {
     s.close();
+  }
+});
+
+test("acp: at Read only an OpenCode command with a shell line in it isn't sent, as OpenCode runs that line by itself, and above it is", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "lc-oc-acp-"));
+  mkdirSync(join(cwd, ".git"));
+  mkdirSync(join(cwd, ".opencode", "command"), { recursive: true });
+  writeFileSync(join(cwd, ".opencode", "command", "sync.md"), "State: !`git pull`\n");
+  writeFileSync(join(cwd, ".opencode", "command", "tidy.md"), "Say what is untidy\n");
+  for (const access of ["read", "ask"] as const) {
+    const fake = script("opencode", acpAgent());
+    const s = acpProvider("acp.opencodefake" as ProviderInfo["id"], { label: "OpenCode", cmd: [fake.file], login: "" }).open(opts({ cwd, access, resume: "s-old", env: { PATH: process.env.PATH, HOME: cwd, FAKE_LOG: fake.log } }));
+    try {
+      const { r, sink } = recorder();
+      await s.turn("/sync the notes", sink, live());
+      await s.turn("/tidy", sink, live());
+      const sent = fake.read().filter((m) => m.method === "session/prompt").map((m) => (m.params.prompt as { text?: string }[])[0]?.text ?? "");
+      assert.deepEqual(sent, access === "read" ? ["/tidy"] : ["/sync the notes", "/tidy"], access);
+      assert.equal(r.notices.filter((n) => /^\/sync runs a command by itself as OpenCode reads it \(git pull\)/.test(n.text)).length, access === "read" ? 1 : 0);
+    } finally {
+      await s.close();
+    }
+  }
+});
+
+test("codex: a turn starts once Liner Code's own tools are there, waits no longer than its limit, and says so where they never came", async () => {
+  const was = { ...toolsWait };
+  Object.assign(toolsWait, { start: 400, word: 60 });
+  const mcp = { command: "node", args: ["mcp.ts"], env: {} };
+  const said = (status: string, ms: number) => `setTimeout(() => send({ method: "mcpServer/startupStatus/updated", params: { threadId: "root", name: "liner", status: "${status}" } }), ${ms});`;
+  const turn = async (on: string, o: Partial<OpenOptions> = { mcp }) => {
+    const { fake, s } = cx(codexServer(`if (m.method === "thread/start") { ${on} }`), o);
+    const { r, sink } = recorder();
+    const at = Date.now();
+    let began = 0;
+    const timer = setInterval(() => { if (!began && fake.read().some((m) => m.method === "turn/start")) began = Date.now() - at; }, 5);
+    await s.turn("go", sink, new AbortController().signal);
+    clearInterval(timer);
+    const again = await s.update({ model: "", effort: "medium", access: "ask" } as never);
+    await s.close();
+    return { began, told: r.notices.some((n) => /own tools didn't start in time/.test(n.text)), again };
+  };
+  try {
+    // The time the fake server itself takes to start, from a turn with nothing to wait for.
+    const base = (await turn("", {})).began;
+    const late = await turn(`${said("starting", 1)} ${said("ready", 250)}`);
+    assert.ok(late.began >= 240, `it waited (${late.began} ms, ${base} without)`);
+    assert.equal(late.told, false);
+    const never = await turn(said("starting", 1));
+    assert.ok(never.began >= 400 && never.told, "past the limit it goes on and says so");
+    const failed = await turn(`${said("starting", 1)} ${said("failed", 30)}`);
+    assert.deepEqual([failed.told, failed.again], [true, false], "one that failed is said, and the next turn opens Codex again");
+    assert.equal((await turn("")).told, false, "a Codex that says nothing of its servers is asked at once");
+  } finally {
+    Object.assign(toolsWait, was);
   }
 });

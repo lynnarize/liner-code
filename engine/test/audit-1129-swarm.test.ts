@@ -223,7 +223,8 @@ describe("Audit 2026-11-29: Teamwork", () => {
       release();
       await waitFor(() => member(h, "writer")?.state === "hibernated");
       assert.equal(h.s.closes, 1, "its session closed after its turn");
-      await h.swarm.landWorker(TID, "writer");
+      await h.swarm.gather(TID);
+      assert.equal(member(h, "writer")?.landed, true);
       // A name never on the team is still recorded as skipped.
       const fresh = await h.swarm.handleTool(TID, undefined, "swarm_manage", { action: "skip", name: "interviewer" });
       assert.equal(fresh.isError, undefined, fresh.text);

@@ -11,9 +11,10 @@
   only, under a name of its own.
 */
 import type { Endpoint, EndpointProtocol, ModelInfo, ProviderId, ProviderInfo } from "../../../contracts/src/index.ts";
-import { ENDPOINT_TOOL, takesPictures, VOUCHER } from "../../../contracts/src/index.ts";
+import { bareService, ENDPOINT_TOOL, hostedBy, hostedNames, takesPictures, VOUCHER } from "../../../contracts/src/index.ts";
 import type { OpenOptions, Provider } from "./types.ts";
-import { goUsage, isGo } from "./opencode-go.ts";
+import { goSession, goUsage, isGo } from "./opencode-go.ts";
+import { THREAD_ENV } from "../exec.ts";
 
 /** The variable a tool reads the endpoint's key from (Codex's env_key, OpenCode's {env:…}). */
 export const KEY_VAR = "LINER_ENDPOINT_KEY";
@@ -37,6 +38,7 @@ const local = (url: string) => /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d
 */
 export function endpointOptions(e: Endpoint, model: string, key: string | undefined, env: NodeJS.ProcessEnv): { env: NodeJS.ProcessEnv; config?: Record<string, unknown>; model: string } {
   const url = e.url.trim().replace(/\/+$/, "");
+  const session = goSession(url, env[THREAD_ENV]);
   if (e.protocol === "anthropic") {
     const { ANTHROPIC_API_KEY: _ours, ...rest } = env;
     return {
@@ -45,6 +47,7 @@ export function endpointOptions(e: Endpoint, model: string, key: string | undefi
         ...rest,
         ANTHROPIC_BASE_URL: url,
         ...(key ? { ANTHROPIC_AUTH_TOKEN: key } : { ANTHROPIC_AUTH_TOKEN: "none" }),
+        ...(session["x-opencode-session"] ? { ANTHROPIC_CUSTOM_HEADERS: [env.ANTHROPIC_CUSTOM_HEADERS, `x-opencode-session: ${session["x-opencode-session"]}`].filter(Boolean).join("\n") } : {}),
         ANTHROPIC_MODEL: model,
         ANTHROPIC_DEFAULT_OPUS_MODEL: model,
         ANTHROPIC_DEFAULT_SONNET_MODEL: model,
@@ -62,7 +65,7 @@ export function endpointOptions(e: Endpoint, model: string, key: string | undefi
   }
   if (e.protocol === "responses") {
     // No OpenAI sign-in, and plain HTTP rather than a websocket.
-    const provider = { name: e.label, base_url: url, wire_api: "responses", requires_openai_auth: false, supports_websockets: false, ...(key ? { env_key: KEY_VAR } : {}) };
+    const provider = { name: e.label, base_url: url, wire_api: "responses", requires_openai_auth: false, supports_websockets: false, ...(key ? { env_key: KEY_VAR } : {}), ...(session["x-opencode-session"] ? { http_headers: session } : {}) };
     return { model, env: key ? { ...env, [KEY_VAR]: key } : env, config: { model_provider: nameOf(e), [`model_providers.${nameOf(e)}`]: provider } };
   }
   const id = nameOf(e);
@@ -81,9 +84,14 @@ export function endpointOptions(e: Endpoint, model: string, key: string | undefi
 */
 export const modelEntry = (e: Endpoint, m: string) => (takesPictures(e, m) ? { name: m, attachment: true, modalities: { input: ["text", "image"], output: ["text"] } } : { name: m, attachment: false, modalities: { input: ["text"], output: ["text"] } });
 
+/** A model as an endpoint's list has it. Most say nothing of whether it chats; one that says it doesn't is no use to an agent tool. */
+type Listed = { id?: string; name?: string; supports_chat?: boolean };
+/** Far more than any service lists, so nothing it does is cut: only a runaway answer is. */
+const MOST_MODELS = 2000;
 /**
   The models an endpoint lists, for picking when you add it: its /models in OpenAI's shape (and
-  Anthropic's, under /v1 as Claude Code addresses it). The key never follows a redirect elsewhere.
+  Anthropic's, under /v1 as Claude Code addresses it), less those it says can't chat (a picture or an
+  embedding model). The key never follows a redirect elsewhere.
 */
 export async function endpointModels(url: string, protocol: EndpointProtocol, key?: string): Promise<string[]> {
   const base = url.trim().replace(/\/+$/, "");
@@ -97,9 +105,9 @@ export async function endpointModels(url: string, protocol: EndpointProtocol, ke
     throw new Error(`${hostOf(base)} didn't answer: ${e instanceof Error ? e.message : String(e)}`);
   }
   if (!r.ok) throw new Error(`${hostOf(base)} answered ${r.status}${r.status === 401 || r.status === 403 ? ": check the key" : r.status === 404 ? ": it doesn't list its models, so type them" : ""}.`);
-  const b = (await r.json().catch(() => ({}))) as { data?: { id?: string; name?: string }[]; models?: { id?: string; name?: string }[] };
-  const ids = [...(b.data ?? []), ...(b.models ?? [])].map((m) => String(m.id ?? m.name ?? "")).filter(Boolean);
-  return [...new Set(ids)].slice(0, 200);
+  const b = (await r.json().catch(() => ({}))) as { data?: Listed[]; models?: Listed[] };
+  const ids = [...(b.data ?? []), ...(b.models ?? [])].filter((m) => m.supports_chat !== false).map((m) => String(m.id ?? m.name ?? "")).filter(Boolean);
+  return [...new Set(ids)].slice(0, MOST_MODELS);
 }
 
 /**
@@ -124,7 +132,9 @@ export function detectOnce(p: Provider, env: NodeJS.ProcessEnv): Promise<Provide
 export function endpointProvider(base: Provider, e: Endpoint, key: () => string | undefined, via?: () => { url: string; key: string } | undefined): Provider {
   const id = `${ENDPOINT_TOOL[e.protocol]}.${e.id}` as ProviderId;
   // The voucher's model is Liner Code's promo, on the house within its limits: said so, not as an endpoint of yours.
-  const models = (): ModelInfo[] => e.models.map((m, i) => ({ id: m, label: isVoucher(e) ? "DeepSeek V4.1 Flash" : m, description: `${e.label}, through ${VIA[e.protocol]}`, ...(isVoucher(e) ? PROMO_MODEL : {}), ...(i === 0 ? { isDefault: true } : {}) }));
+  // A hosted model's long id ("accounts/fireworks/models/glm-5p3") is named as people know it; the id is what is sent.
+  const names = hostedNames(e.models);
+  const models = (): ModelInfo[] => e.models.map((m, i) => ({ id: m, label: isVoucher(e) ? "DeepSeek V4.1 Flash" : names[i], description: `${e.label}, through ${VIA[e.protocol]}`, ...(isVoucher(e) ? PROMO_MODEL : {}), ...(i === 0 ? { isDefault: true } : {}) }));
   return {
     id,
     async detect(env) {
@@ -167,7 +177,8 @@ export function endpointProvider(base: Provider, e: Endpoint, key: () => string 
       const x = relay ? endpointOptions({ ...e, url: relay.url }, model, relay.key, o.env) : endpointOptions(e, model, key(), o.env);
       // Claude Code's subagents name Claude models; here they run on the endpoint's.
       const subagents = o.subagents && Object.fromEntries(Object.entries(o.subagents).map(([n, a]) => [n, { ...a, model: undefined }]));
-      const s = base.open({ ...o, provider: id, env: x.env, model: x.model, subagents, config: { ...o.config, ...x.config }, ...(e.protocol === "anthropic" ? { noAuto: true } : {}) });
+      // Fireworks takes neither a PDF nor a web search, by whichever name its model goes: a long id, here or behind another address, or a short one of its own ("glm-latest").
+      const s = base.open({ ...o, provider: id, env: x.env, model: x.model, subagents, config: { ...o.config, ...x.config }, ...(e.protocol === "anthropic" ? { noAuto: true, ...(hostedBy(model) || bareService(e) ? { bareApi: true } : {}) } : {}) });
       // Another model reopens the session: the endpoint's model is set in its environment and config, not
       // only in the tool, and OpenCode knows it by a name of its own. Effort and access change in place.
       const update = s.update?.bind(s);

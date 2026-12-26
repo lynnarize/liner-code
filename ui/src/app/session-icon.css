@@ -1,0 +1,88 @@
+/* A session's own icon (SessionIcon.tsx) and the list it is picked from. */
+
+/* The seven colours. In the dark each is lighter by the same step, so it reads on the dark paper as it does on the light. */
+:root {
+  --lc-si-grey: var(--l-ink-3);
+  --lc-si-red: oklch(0.6 0.19 25);
+  --lc-si-orange: oklch(0.64 0.16 55);
+  --lc-si-green: oklch(0.6 0.13 155);
+  --lc-si-teal: oklch(0.6 0.1 200);
+  --lc-si-blue: oklch(0.58 0.17 258);
+  --lc-si-purple: oklch(0.56 0.18 300);
+}
+[data-theme="dark"] {
+  --lc-si-red: oklch(0.7 0.17 25);
+  --lc-si-orange: oklch(0.76 0.14 60);
+  --lc-si-green: oklch(0.73 0.13 155);
+  --lc-si-teal: oklch(0.73 0.1 200);
+  --lc-si-blue: oklch(0.7 0.14 258);
+  --lc-si-purple: oklch(0.71 0.15 300);
+}
+.lc-si {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--lc-si);
+}
+
+/* The list: six across, then the seven colours in one line, each a press as wide as the drawing has it. */
+.lc-si-menu {
+  width: 224px;
+}
+.lc-si-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 2px;
+  padding: 3px 4px;
+}
+.lc-si-grid button,
+.lc-si-colors button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.lc-si-grid button {
+  height: 34px;
+  border-radius: var(--lc-r-row);
+  color: var(--lc-si);
+}
+.lc-si-grid button:is(:hover, [aria-checked="true"]) {
+  background: var(--l-wash-2);
+}
+.lc-si-colors {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 9px 6px;
+}
+.lc-si-colors button {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+.lc-si-colors i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--lc-si);
+}
+.lc-si-colors button[aria-checked="true"] {
+  box-shadow: 0 0 0 1.5px var(--l-ink-2);
+}
+
+/* On its row in the sidebar: in the column the folders' icons stand in, level with the title, which stays where it was. */
+.lc-sb-ln-ic {
+  position: absolute;
+  top: 10px;
+  left: calc(8px + var(--lc-sb-in, 0px));
+}
+/* A row with its project over it starts at the row's edge and has no such column: the icon stands before the title, which makes room. */
+.lc-sb-ln[data-lines="3"] > .lc-sb-ln-p > .lc-sb-ln-ic {
+  top: 34px;
+  left: 8px;
+}
+.lc-sb-ln[data-lines="3"] > .lc-sb-ln-p > .lc-sb-ln-ic + .lc-sb-ln-t {
+  margin-left: 24px;
+}

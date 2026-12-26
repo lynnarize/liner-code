@@ -3,6 +3,7 @@
   read and checked on their own: how a command is cut into rows, what in a row is marked, and what
   Enter and Esc do while an ask is up.
 */
+import type { ApprovalGrant } from "../../../contracts/src/index.ts";
 
 /**
   A command cut into rows, a step each, for showing only: what runs is always the command as the
@@ -158,15 +159,34 @@ export function bitsOf(row: string): Bit[] {
 
 /** How long after the last change to the box Enter is still the box's. */
 const TYPING_GUARD = 1500;
-/** How long an ask must have been in view before a key can answer it: a key pressed as it came was meant for what was there before. */
+/** How long an ask must have been in view before a key or a press can answer it: one made as it came was meant for what was there before. */
 const SHOWN_GUARD = 600;
+/** How long the second press of a double click is still taken for the last ask's. */
+const DOUBLE_GUARD = 1500;
 
 /**
-  A press on an answer's own button that came from the keyboard (a click with no pointer, `detail` 0) too soon after its ask
-  came into view: the keyboard stays on the button as the next ask swaps in under it, so a held or second Enter would answer
-  one never seen. The box's Enter goes by the same rule (askKey); a pointer press is always meant.
+  A press on an answer's own button that was meant for what stood there before it: too soon after its ask came into view, whether from
+  the keyboard (which stays on the button as the next ask swaps in under it) or a pointer, or the second press of a double click
+  (`detail` counts them), which lands on the next ask when the first one answered. That one only while the ask is new (DOUBLE_GUARD):
+  later, someone who presses twice means this one. The box's Enter goes by the same rule (askKey). A press held back shows on its button
+  (fresh-press.ts notYet).
 */
-export const keyPressTooSoon = (detail: number, now: number, shownAt: number) => detail === 0 && now - shownAt < SHOWN_GUARD;
+export const pressTooSoon = (detail: number, now: number, shownAt: number) => now - shownAt < SHOWN_GUARD || (detail > 1 && now - shownAt < DOUBLE_GUARD);
+
+/** The letters an ask's answers and a question's options go by, in order. */
+export const LETTERS = "ABCDEFGHIJKLMNOP";
+
+/**
+  The answer a letter picks (its place in the list) while the keyboard is on the ask or the question itself, never while you
+  type in a box. `swallow`: a held key, or one pressed as the ask came into view (SHOWN_GUARD), which was meant for what was
+  there before it. `null`: not one of its letters.
+*/
+export function letterPick(s: { key: string; mod: boolean; alt: boolean; repeat: boolean; count: number; now: number; shownAt: number }): number | "swallow" | null {
+  if (s.mod || s.alt || s.key.length !== 1) return null;
+  const at = LETTERS.indexOf(s.key.toUpperCase());
+  if (at < 0 || at >= s.count) return null;
+  return s.repeat || s.now - s.shownAt < SHOWN_GUARD ? "swallow" : at;
+}
 
 type AskKeyIn = {
   key: string;
@@ -223,3 +243,17 @@ export function askKey(s: AskKeyIn): "run" | "grant" | "send-back" | "not-this" 
   if (s.mod) return s.grants > 0 && !s.high ? "grant" : "swallow";
   return "run";
 }
+
+/** A yes that lasts, as the session's menu lists it (Allowed.tsx): what it is for, whether that is a command (set as code), and in its tooltip how far it goes. */
+export type AllowedWords = { title: string; code?: boolean; tip: string };
+/** A tool whose own name says less than what it does. */
+const TOOL_SAID: Record<string, string> = { Edit: "Edits" };
+export function allowedWords(g: ApprovalGrant): AllowedWords {
+  // A skill's yes is its folder: named by the folder's own name, whole in the tooltip.
+  if (g.kind === "skill") return { title: `${g.label.replace(/[\\/]+$/, "").split(/[\\/]/).pop()} scripts`, tip: [g.label, "Its scripts count as the project's own. Anything else they reach still asks."].join("\n") };
+  // A tool's rule is its name ("Edit"); a command's is that one command's rule.
+  if (!/[\s,]/.test(g.label) && /^[A-Z]/.test(g.label)) return { title: TOOL_SAID[g.label] ?? g.label, tip: "Other tools still ask." };
+  return { title: g.label, code: true, tip: "Only this command goes ahead. Anything else still asks." };
+}
+/** The yes that is for the rest of the turn. */
+export const TURN_WORDS: AllowedWords = { title: "The rest of this turn", tip: "It runs as Auto. What Auto asks about still comes to you." };

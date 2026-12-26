@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Computer, SshHost } from "../../contracts/src/index.ts";
+import { SSH_STEPS } from "../../contracts/src/index.ts";
 import * as env from "../../ui/src/app/settings/environments.ts";
 
 const ui = (p: string) => readFileSync(fileURLToPath(new URL(`../../ui/src/app/${p}`, import.meta.url)), "utf8");
@@ -14,10 +15,11 @@ const base: Computer = { id: "c1", name: "devbox", pairedAt: 1, endpoints: [], b
 const ssh: Computer = { ...base, ssh: { target: "deploy@devbox" } as Computer["ssh"], facts };
 const coded: Computer = { ...base, id: "c2", name: "Grok Bot box", facts: { ...facts, version: "0.3.8" } };
 
-test("A row says how its environment is reached and the Liner Code it runs: over SSH by its target, or paired with a code.", () => {
-  assert.equal(env.reachLine(ssh), "SSH deploy@devbox · Liner Code 0.3.9");
-  assert.equal(env.reachLine(coded), "Paired with a code · Liner Code 0.3.8");
-  assert.equal(env.reachLine({ ...base, facts: undefined }), "Paired with a code", "no version before it is heard from");
+test("A computer's page says how it is reached and the Liner Code it runs: over SSH by its target, or paired with a code and by which way in.", () => {
+  const page = ui("settings/Computers.tsx");
+  assert.match(page, /target \? <FactRow title="Reached over SSH" [^\n]*<Mono>ssh \{target\}<\/Mono>\} \/> : <FactRow title="Paired with a code" note=\{reachSaid\(outside, reach\)\} \/>\}/);
+  assert.match(page, /const version = c \? c\.facts\?\.version : server\?\.version;/);
+  assert.match(page, /version && <FactRow title="Liner Code" note="What it runs\." fact=\{version\} \/>/, "no version before it is heard from");
 });
 
 test("An SSH environment stands as its tunnel does, with the link's sentence as its tip; one paired with a code is awake or asleep; either is in use while a session works.", () => {
@@ -102,19 +104,26 @@ test("Home sends only the project and the words to an environment, and refuses o
   const home = ui("Home.tsx");
   assert.match(home, /if \(refused\) throw new Error\(refused\);/, "a refused ask goes back into the box");
   assert.match(home, /await rpc\("environments\.start", envStart\(env\.id, project\.id, m\.text\)\)/);
-  assert.match(home, /<BranchChip [^\n]*away=\{Boolean\(env\)\} \/>/);
   assert.match(home, /if \(!project\.git \|\| away\) return null;/, "the branch chip steps aside on an environment");
   assert.match(home, /const env = project\?\.git && !inWorktree && !comparing \? computers\.find\(\(c\) => c\.id === envId\) : undefined;/, "a forgotten environment falls back to this Mac, and the fixed chips stay");
-  assert.match(home, /runOn \? \(\s*<RunOn [^\n]*\/>\s*\) : \(\s*<>\s*\{\/\*[^\n]*\*\/\}\s*<PanelHead>\{os\.Here\}<\/PanelHead>\s*<Row title="This checkout"/, "with no environments the chip is as it was");
+  // Where it runs and this checkout or a new worktree are two pickers since the New session page (2026-12-22), so an environment
+  // hides the second, as it does the branch: neither is this Mac's to say there.
+  assert.match(home, /\{\(close\) => <RunOn [^\n]*onEnv=\{onEnv\} close=\{close\} \/>\}/);
+  assert.match(home, /<TreeChip [^\n]*away=\{Boolean\(env\)\} \/>/);
+  assert.match(home, /if \(!project\.git \|\| fixed \|\| \(onServer && !computers\.length\)\)/, "a project without git, a comparison and a worktree carried on run here alone");
+  // `here` is this Mac, or in a server's window the server (bots step 5).
+  assert.match(home, /const here = onServer \?\? os\.Here;/);
   assert.match(home, /const refused = homeRefusal\([^\n]*\);\s*setSay\(refused\);/);
-  assert.match(home, /<PanelHead>Run on<\/PanelHead>/);
-  assert.match(home, /<Row title="Add environment" icon=\{<I\.plus size=\{14\} \/>\} onPick=\{\(\) => \(close\(\), addEnvironment\(\)\)\} \/>/);
-  assert.match(ui("settings/Computers.tsx"), /if \(!sessionStorage\.getItem\(ADD_ENV_KEY\)\) return;\s*sessionStorage\.removeItem\(ADD_ENV_KEY\);\s*setAdding\(true\);/, "Settings opens with the dialog up when Home asked for it");
+  assert.match(home, /<Row title="Add a computer" icon=\{<I\.plus size=\{16\} \/>\} onPick=\{\(\) => \(close\(\), addComputer\(\)\)\} \/>/);
+  assert.match(home, /const addComputer = \(\) => window\.dispatchEvent\(new CustomEvent\("lc:open-settings", \{ detail: "add-computer" \}\)\);/, "no pop-up is asked for: the ways to add one are all in view");
+  assert.match(ui("settings/Computers.tsx"), /if \(!asked\) return;\s*sessionStorage\.removeItem\(ADD_ENV_KEY\);\s*setAdding\(\{ way: "ssh", target: asked, use: "sessions" \}\);/, "Settings opens with the dialog up only for a computer Home named, one that has only bots yet");
+  // New sessions start on the computer Settings names, and one that is gone reads as this Mac.
+  assert.match(home, /useState<string \| null>\(usual \?\? null\);/);
 });
 
-test("The place is named Environments and keeps its id, and a link by either name lands on it.", async () => {
+test("The place was Environments and keeps its id: it is Computers and devices now, and a link or a search by either name lands on it.", async () => {
   const { PLACES, placeOf, findPlaces } = await import("../../ui/src/app/settings/places.ts");
-  assert.equal(PLACES.find((p) => p.id === "computers")?.label, "Environments");
+  assert.equal(PLACES.find((p) => p.id === "computers")?.label, "Computers and devices");
   assert.deepEqual(placeOf("environments"), { page: "computers" });
   assert.deepEqual(placeOf("computers"), { page: "computers" });
   for (const q of ["environments", "ssh", "computers"]) assert.ok(findPlaces(q).some((p) => p.id === "computers"), q);
@@ -138,23 +147,29 @@ test("While an environment is picked, Home's box offers none of this Mac's picks
   assert.equal(env.envAgentLabel({ label: "OpenRouter", model: "glm-5", ready: false }), "OpenRouter · glm-5");
   assert.equal(env.envAgentLabel(undefined), undefined);
   const composer = ui("Composer.tsx");
-  assert.match(composer, /\) : remoteWho \? \(\s*\/\/[^\n]*\n\s*<span className="lc-mirror-chip lc-remote-who"[^>]*>\s*<I\.server size=\{14\} \/>\s*<span className="lc-mirror-chip-m">\{remoteWho\}<\/span>\s*<\/span>\s*\) : \(\s*<>\s*\{plus\}/, "the +, the picker, the access menu and the mode chips stand only in the last branch");
+  assert.match(composer, /\) : remoteWho \? \(\s*\/\/[^\n]*\n\s*<span className="lc-mirror-chip lc-remote-who"[^>]*>\s*<I\.server size=\{14\} \/>\s*<span className="lc-mirror-chip-m">\{remoteWho\}<\/span>\s*<\/span>\s*\) : bot \? \(\s*plus\s*\) : \(\s*<>\s*\{plus\}/, "the +, the picker, the access menu and the mode chips stand only in the last branch");
   const home = ui("Home.tsx");
   assert.match(home, /remoteWho=\{env \? envWho\(env\.name, envAgent\?\.id === env\.id \? envAgent\.label : undefined\) : undefined\}/);
   assert.match(home, /void rpc\("environments\.agents", \{\}\)/);
   assert.match(home, /checkOff=\{mode_ === "creator" \|\| Boolean\(env\)\}/);
 });
 
-test("The map draws an environment from the list row's own state: an SSH one's line says SSH, and its tile says the row's word.", () => {
+test("The picture draws a computer from one state: the way to it moves while it is in use, and its card's foot says how many work there, or its state while none can.", () => {
   assert.equal(env.lineState(env.envState(ssh, { state: "offline" }, 0, NOW)), "off");
   assert.equal(env.lineState(env.envState(ssh, { state: "connected" }, 1, NOW)), "use");
   assert.equal(env.lineState(env.envState(ssh, { state: "connected" }, 0, NOW)), "standby");
   assert.equal(env.lineState(env.envState(ssh, { state: "connecting" }, 0, NOW)), "standby");
   assert.equal(env.lineState(env.envState(coded, undefined, 0, NOW)), "off");
+  // The card's foot is the same state's: its word while nothing can go there, else how many work there.
+  assert.equal(env.cardFoot(env.envState(ssh, { state: "offline" }, 2, NOW), 2), "Offline", "a mirror keeps the state it had when the line dropped");
+  assert.equal(env.cardFoot(env.envState(coded, undefined, 0, NOW), 0), "Asleep");
+  assert.equal(env.cardFoot(env.envState(ssh, { state: "connecting" }, 0, NOW), 0), "Connecting");
+  assert.equal(env.cardFoot(env.envState(ssh, { state: "connected" }, 2, NOW), 2), "2 running");
+  assert.equal(env.cardFoot(env.envState(ssh, { state: "connected" }, 0, NOW), 0), "Nothing running");
   const page = ui("settings/Computers.tsx");
-  assert.match(page, /list\.find\(\(x\) => x\.id === l\.id\)\?\.ssh \? "SSH" : word/);
-  assert.match(page, /const said = envState\(c, links\[c\.id\], workingOn\(c\.id, threads\), now\)\.word;/);
-  assert.doesNotMatch(page, /isAwake\(c, now\) \? "Awake"/, "the tile no longer says Awake from its own reading");
+  assert.match(page, /const line = lineState\(s\);/);
+  assert.match(page, /const foot = cardFoot\(s, s\.working\);/);
+  assert.doesNotMatch(page, /isAwake\(c, now\) \? "Awake"/, "the card says nothing from a reading of its own");
 });
 
 test("A computer's facts line leaves out a fact it didn't send, never printing undefined.", () => {
@@ -169,6 +184,41 @@ test("The dialog's main buttons are the ink pill, not the action colour, and Wit
   const dlg = ui("settings/AddEnvironment.tsx");
   assert.doesNotMatch(dlg, /data-kind="(accent|primary)"/);
   assert.match(ui("settings/environments.css"), /\.lc-env-dlg \.lc-btn\[data-kind="ink"\] \{\s*background: var\(--lc-ctl\);\s*color: var\(--lc-ctl-ink\);/);
-  assert.match(dlg, /icon=\{<I\.key size=\{16\} \/>\} title="With a code"/);
+  // The two ways are the pop-up's tabs; the page's own card for a server offers the code as its quieter way.
+  assert.match(dlg, /\{ value: "code", label: "With a code" \}/);
   assert.match(ui("icons.tsx"), /  key: ph\(KeyIcon\),/);
+});
+
+test("Each step says what it will do, what it does now and what it did, with one quiet line that is its fact once done.", () => {
+  assert.equal(env.stepWords("reach", "devbox"), "Reach devbox over SSH");
+  assert.equal(env.stepWords("reach", "devbox", "working"), "Reaching devbox over SSH");
+  assert.equal(env.stepWords("reach", "devbox", "done"), "Reached devbox over SSH");
+  assert.equal(env.stepWords("reach", "devbox", "failed"), "Reach devbox over SSH", "a step that failed didn't happen");
+  assert.equal(env.stepNote("reach", "done", "Debian 13 · 4 cores"), "Debian 13 · 4 cores");
+  assert.equal(env.stepNote("reach", "waiting", "Debian 13"), "With the keys your SSH already uses", "no fact before it's done");
+  for (const k of SSH_STEPS) for (const at of ["waiting", "working", "done", "failed"] as const) assert.ok(env.stepWords(k, "devbox", at) && env.stepNote(k, at), `${k} ${at}`);
+});
+
+test("This Mac's card counts what works here alone: not another computer's mirrored sessions, not what is put away or done.", () => {
+  const t = (over: object = {}) => ({ status: "running", ...over }) as never;
+  assert.equal(env.workingHere([]), 0);
+  assert.equal(env.workingHere([t(), t(), t({ archived: true }), t({ remote: { computerId: "c", threadId: "t" } }), t({ status: "done" })]), 2);
+  assert.equal(env.cardFoot(undefined, 2), "2 running");
+  // And its bots are drawn by their faces, those that moved away on the computer they live on.
+  assert.match(ui("settings/Computers.tsx"), /lives=\{m\.bots\.filter\(\(b\) => !b\.lives\)\}/);
+});
+
+test("A server's row stands as its tunnel does.", () => {
+  assert.deepEqual(env.serverState("connected"), { word: "Connected", mark: "done" });
+  assert.deepEqual(env.serverState("offline"), { word: "Offline", mark: "stopped" });
+  assert.equal(env.serverState(undefined).word, "Connecting", "until the first word on its link comes");
+});
+
+test("The computer new work starts on is the one ringed in the picture, this one when none is picked or the picked one is gone.", () => {
+  const page = ui("settings/Computers.tsx");
+  assert.match(page, /const start = m\.machines\.some\(\(x\) => x\.computer && x\.id === usual\) \? usual : undefined;/);
+  assert.match(page, /data-now=\{!start \|\| undefined\}>\s*<Inside small=\{many\} picture=\{<Laptop \/>\} name=\{os\.Here\} first=\{!start\}/);
+  assert.match(page, /data-now=\{start === x\.id \|\| undefined\}/);
+  assert.match(page, /first && <small>New work starts here<\/small>/);
+  assert.match(ui("settings/computers.css"), /\.lc-map-c\[data-now\] \{\s*box-shadow: 0 0 0 1\.5px var\(--l-ink\);/);
 });

@@ -42,15 +42,13 @@ test("a kept view is trusted only for a kind the View type names", () => {
 test("Settings' preference reads validate their values and guard storage", () => {
   const settings = app("Settings.tsx");
   assert.ok(/wordRead\(/.test(settings), "Settings' reads do not go through the helper");
-  assert.ok(!/localStorage\.getItem\("lc:enter"\)/.test(settings), "the lc:enter read is still a bare cast into the union");
-  assert.ok(/wordRead\(localStorage, "lc:enter", \["queue", "steer"\], "queue"\)/.test(settings), "the lc:enter read does not validate against the known words");
   // The page read lists the SettingsPage union's own values (settings/places.ts, where the places live since Settings
   // became a pop-up) and the old places' names, not a cast of whatever is stored.
   const places = app("settings/places.ts");
   const type = span(places, "type SettingsPage = ", ";");
   const pages = [...type.matchAll(/"([a-z]+)"/g)].map((m) => m[1]);
-  assert.ok(pages.length >= 14, "the SettingsPage union's values could not be read");
-  const list = span(places, "export const PLACES", "];");
+  assert.ok(pages.length === 13, "the SettingsPage union's values could not be read");
+  const list = span(places, "export const PLACES", "\n];");
   for (const p of pages) assert.ok(list.includes(`id: "${p}"`), `PLACES, which the lc:settings read is checked against, does not have the page "${p}"`);
   assert.ok(/wordRead\(sessionStorage, "lc:settings", \[\.\.\.PAGE_IDS, \.\.\.Object\.keys\(MOVED\)\]/.test(settings), "the lc:settings read does not validate against the places and the old places' names");
   assert.ok(!/localStorage\.getItem\(/.test(settings) && !/sessionStorage\.getItem\(/.test(settings) && !/\.setItem\(/.test(settings), "a bare storage call remains in Settings");
@@ -73,15 +71,10 @@ test("Device's remembered simulator is read and written guarded", () => {
   assert.ok(/wordWrite\(localStorage, "lc:device", udid\)/.test(device), "the udid write is still bare");
   assert.ok(!/localStorage\.getItem\(/.test(device) && !/\.setItem\(/.test(device), "a bare storage call remains in Device");
 });
-test("the composer's Enter choice is a known word, read guarded, so a storage-less window still opens a session", () => {
-  const composer = app("Composer.tsx");
-  assert.ok(/wordRead\(localStorage, "lc:enter", \["queue", "steer"\], "queue"\)/.test(composer), "the composer's lc:enter read is still a bare cast that throws without storage");
-  assert.ok(!/localStorage\.getItem\("lc:enter"\)/.test(composer), "a bare lc:enter read remains in the composer");
-});
-
-test("the Wall's project filter is read and written guarded, so a storage-less window still opens the Wall", () => {
-  const wall = app("Wall.tsx");
-  assert.ok(/textRead\(sessionStorage, "lc:wall-project", null\)/.test(wall), "the Wall's filter read is still bare");
-  assert.ok(/wordWrite\(sessionStorage, "lc:wall-project", id \?\? "\*"\)/.test(wall), "the Wall's filter write is still bare");
-  assert.ok(!/sessionStorage\.getItem\(/.test(wall) && !/\.setItem\(/.test(wall), "a bare storage call remains in the Wall");
+test("the Enter choice is a known word, read and written guarded in its one store, so a storage-less window still opens a session", () => {
+  // The composer, Settings and its General page read it there (enter-mode.test.ts).
+  const store = app("enter-mode.ts");
+  assert.ok(/wordRead\(localStorage, KEY, \["queue", "steer"\], FIRST\)/.test(store), "the lc:enter read is a bare cast that throws without storage");
+  assert.ok(/wordWrite\(localStorage, KEY, mode\)/.test(store), "the lc:enter write is bare");
+  assert.ok(!/localStorage\.(?:getItem|setItem)\(/.test(store), "a bare lc:enter read or write remains");
 });

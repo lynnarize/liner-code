@@ -66,7 +66,7 @@ export type DesignFile = {
 };
 
 /** A design file as Home and the sidebar list it. `id` is its folder's slug; `thumb`, the frame its picture is of. */
-export type DesignFileInfo = { id: string; title: string; frames: number; updated: number; thumb?: string; /** design.json is there but can't be read: why, in one plain sentence (also what canvas.open refuses with, after DESIGN_UNREADABLE). Nothing writes over it. */ unreadable?: string; /** design.all only: how many pictures its assets/ holds, and the first four by their path from the design's folder ("assets/harbour-1.png"), for a cover of pictures. */ pictures?: number; shots?: string[] };
+export type DesignFileInfo = { id: string; title: string; frames: number; updated: number; thumb?: string; /** Nothing is drawn in any frame yet. Said only by a look that writes nothing (canvas.ts listFiles, peek). */ empty?: true; /** design.json is there but can't be read: why, in one plain sentence (also what canvas.open refuses with, after DESIGN_UNREADABLE). Nothing writes over it. */ unreadable?: string; /** design.all only: how many pictures its assets/ holds, and the first four by their path from the design's folder ("assets/harbour-1.png"), for a cover of pictures. */ pictures?: number; shots?: string[] };
 /**
   A design a Code session showed (design_show) that its project's folder holds no design file of the same name for yet: the
   Design sidebar lists it under its project, marked "from Code", and opening it brings it in as Open in Liner Design does.

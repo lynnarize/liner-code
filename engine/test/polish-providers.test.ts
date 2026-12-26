@@ -509,7 +509,7 @@ test("codex: exec and the app server say a step one way, and exec's server keys 
   assert.deepEqual([codexEffort("high"), codexEffort("ultrathink"), codexEffort("ultracode"), codexEffort(undefined)], ["high", null, null, null]);
   assert.deepEqual([codexModel("gpt-6"), codexModel("default"), codexModel(undefined)], ["gpt-6", null, null]);
   const mcp = { command: "/bin/liner", args: ["mcp", "--x"], env: { A: "1" } };
-  assert.deepEqual(execMcp({ mcp } as never), ["-c", `mcp_servers.liner.command="/bin/liner"`, "-c", `mcp_servers.liner.args=["mcp","--x"]`, "-c", `mcp_servers.liner.env={ A = "1" }`, "-c", `mcp_servers.liner.tool_timeout_sec=${LINER_WAIT_SEC}`, "-c", `mcp_servers.liner.default_tools_approval_mode="approve"`, "-c", `mcp_servers.liner.omit_tools_from=["deferred"]`], "as it was written out by hand");
+  assert.deepEqual(execMcp({ mcp } as never), ["-c", `mcp_servers.liner.command="/bin/liner"`, "-c", `mcp_servers.liner.args=["mcp","--x"]`, "-c", `mcp_servers.liner.env={ A = "1" }`, "-c", `mcp_servers.liner.tool_timeout_sec=${LINER_WAIT_SEC}`, "-c", `mcp_servers.liner.startup_timeout_sec=30`, "-c", `mcp_servers.liner.default_tools_approval_mode="approve"`, "-c", `mcp_servers.liner.omit_tools_from=["deferred"]`], "as it was written out by hand");
   assert.deepEqual(execMcp({}), []);
 });
 
@@ -566,7 +566,7 @@ switch (m.method) {
 });
 
 // #16: Claude Code's commands are asked through the same stand-in a session is, and its wait is cleared.
-test("claude: listing commands goes through sdk.query, with the project's settings, and closes what it opened", async () => {
+test("claude: listing commands goes through sdk.query, with the project's settings only once you trust it, and closes what it opened", async () => {
   const dir = mkdtempSync(join(tmpdir(), "lc-polish-claude-"));
   const bin = join(dir, "claude");
   writeFileSync(bin, "#!/bin/sh\n", { mode: 0o755 });
@@ -579,7 +579,7 @@ test("claude: listing commands goes through sdk.query, with the project's settin
   } finally {
     sdk.query = saved;
   }
-  assert.deepEqual(options.settingSources, ["user", "project", "local"]);
+  assert.deepEqual(options.settingSources, ["user"]);
   assert.equal(options.cwd, dir);
   assert.equal((options.abortController as AbortController).signal.aborted, true, "the stand-in Claude Code is let go");
 });

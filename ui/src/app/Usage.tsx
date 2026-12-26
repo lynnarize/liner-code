@@ -13,6 +13,8 @@ import { rpc, useEngine } from "./engine";
 import { ModelMark } from "./icons";
 import { agentOf, compact, dollars, markOf, modelLabel, money, plural } from "./model";
 import { LimitRow, LookAgain, ModelTag, ShowSidebar } from "./ui";
+import { locale, point } from "./lang.ts";
+import { orList } from "./list-words";
 
 export function Usage({ sidebar, onSidebar }: { sidebar: boolean; onSidebar: () => void }) {
   const [days, setDays] = useState<"7" | "30" | "month">("month");
@@ -79,10 +81,10 @@ export function Usage({ sidebar, onSidebar }: { sidebar: boolean; onSidebar: () 
             <div className="lc-fcard">
               <div className="lc-usage-h">
                 <b>{days === "month" ? "This month" : `Last ${n} days`}</b>
-                <span className="lc-quiet">{data ? `${(days === "month" ? new Date(new Date().getFullYear(), new Date().getMonth(), 1) : new Date(data.from)).toLocaleDateString("en-US", { month: "short", day: "numeric" })} to ${new Date(data.to).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""}</span>
+                <span className="lc-quiet">{data ? `${(days === "month" ? new Date(new Date().getFullYear(), new Date().getMonth(), 1) : new Date(data.from)).toLocaleDateString(locale("en-US"), { month: "short", day: "numeric" })} to ${new Date(data.to).toLocaleDateString(locale("en-US"), { month: "short", day: "numeric" })}` : ""}</span>
               </div>
               <div className="lc-usage-big">
-                <RollingNumber value={t?.costUsd ?? 0} format={{ style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }} />
+                <RollingNumber value={t?.costUsd ?? 0} locale={locale("en-US")} format={{ style: "currency", currency: "USD", currencyDisplay: "narrowSymbol", minimumFractionDigits: 2, maximumFractionDigits: 2 }} />
               </div>
               <p className="lc-quiet">
                 {t?.turns ? `${plural(t.turns, "turn")} across your sessions. Sessions on a plan show tokens without a cost.` : "Nothing has run in this period yet. Each turn adds its tokens and cost here."}
@@ -102,9 +104,9 @@ export function Usage({ sidebar, onSidebar }: { sidebar: boolean; onSidebar: () 
         {data && (
         <div className="lc-usage-mid">
           {anyCost ? (
-            <BarChart title="Spend per day" subtitle={days === "month" ? new Date().toLocaleDateString("en-US", { month: "long" }) : `Last ${n} days`} data={spend} height={190} format={(v) => `$${v.toFixed(v < 10 ? 2 : 0)}`} />
+            <BarChart title="Spend per day" subtitle={days === "month" ? new Date().toLocaleDateString(locale("en-US"), { month: "long" }) : `Last ${n} days`} data={spend} height={190} format={(v) => `$${point(v.toFixed(v < 10 ? 2 : 0))}`} />
           ) : (
-            <BarChart title="Tokens per day" subtitle={`${days === "month" ? new Date().toLocaleDateString("en-US", { month: "long" }) : `Last ${n} days`} · no cost reported, these ran on a plan`} data={(data?.days ?? []).map((d) => ({ label: dayLabel(d.day), value: d.tokens }))} height={190} format={compact} />
+            <BarChart title="Tokens per day" subtitle={`${days === "month" ? new Date().toLocaleDateString(locale("en-US"), { month: "long" }) : `Last ${n} days`} · no cost reported, these ran on a plan`} data={(data?.days ?? []).map((d) => ({ label: dayLabel(d.day), value: d.tokens }))} height={190} format={compact} />
           )}
           <section className="lc-frame">
             <div className="lc-fcard lc-usage-list">
@@ -260,7 +262,7 @@ function Budget({ spent, budget, editing, onEdit }: { spent: number | null; budg
         <span>
           {money(spent)} of {money(budget)}
         </span>
-        <span className={over ? "lc-budget-over" : "lc-quiet"}>{over ? `On pace for ${money(pace)}, over by ${money(pace - budget)}` : `On pace for ${money(pace)} by the ${days}${days === 31 ? "st" : "th"}`}</span>
+        <span className={over ? "lc-budget-over" : "lc-quiet"}>{over ? `On pace for ${money(pace)}, over by ${money(pace - budget)}` : days === 31 ? `On pace for ${money(pace)} by the ${days}st` : `On pace for ${money(pace)} by the ${days}th`}</span>
         <button type="button" className="lc-link l-focus" onClick={() => onEdit(true)}>
           Change
         </button>
@@ -324,7 +326,7 @@ function Limits({ again, onAgain }: { again: number; onAgain: () => void }) {
         )}
         {goTools.length > 0 && !readGoKey && (
           <p className="lc-quiet lc-limits-none">
-            OpenCode Go's limits: Liner Code can read the Go key {goTools.join(" or ")} saved, and send it to opencode.ai only, to ask what's left. It doesn't read that sign-in until you agree.{" "}
+            OpenCode Go's limits: Liner Code can read the Go key {orList(goTools)} saved, and send it to opencode.ai only, to ask what's left. It doesn't read that sign-in until you agree.{" "}
             <button type="button" className="lc-btn" data-kind="plain" data-size="sm" onClick={() => void rpc("settings.save", { readGoKey: true })}>
               Read the Go key
             </button>

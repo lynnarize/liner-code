@@ -1,0 +1,190 @@
+/*
+  Connecting a bot to Telegram (Connect.tsx, TokenField.tsx): the app's own pop-up and the boxed rows of New routine (bots.css,
+  safety.css). What is here is only what they have not: a numbered thing to do, what Telegram said so far, and what a customer sees.
+  Its page in the bot's settings is with the rest of those (settings/settings.css).
+*/
+/* The main button is ink with paper words, as in every pop-up of the bots' (newbot.css): red is Send's. */
+.lc-tg {
+  --lc-act: var(--l-ink);
+  --lc-act-ink: var(--lc-paper);
+}
+/* The cards and the line in the chat stand a step from what was said last. */
+.lc-tg-card,
+.lc-tg-line {
+  margin-top: 12px;
+}
+.lc-tg-line {
+  padding: 2px 4px;
+}
+.lc-tg-t {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+/* The body cuts what stands over its top, a box's own ring included. */
+.lc-tg .lc-nb {
+  padding-top: 1px;
+}
+.lc-tg .lc-nb > .lc-nb-box:first-of-type {
+  margin-top: 0;
+}
+/* A label sits on its box, as it does on a field. */
+.lc-tg .lc-nb-l + .lc-nb-box {
+  margin-top: 0;
+}
+.lc-tg .lc-tg-first {
+  margin-top: 0;
+}
+.lc-tg-tight {
+  overflow: hidden;
+}
+.lc-tg-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lc-nb-row.lc-tg-todo {
+  gap: 12px;
+  min-height: 54px;
+  padding: 8px 12px;
+}
+.lc-tg-tight .lc-nb-row.lc-tg-todo {
+  gap: 10px;
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 28px) 0.5px no-repeat;
+}
+.lc-tg-todo :is(.lc-bp-tn, .lc-bp-ts),
+.lc-tg .lc-sf-way :is(.lc-bp-tn, .lc-bp-ts) {
+  white-space: normal;
+}
+/* A thing to do whose turn hasn't come. */
+.lc-tg-todo[data-off] .lc-bp-tn {
+  color: var(--l-ink-3);
+}
+/* The first message while it is written: a small field under the words it belongs to. */
+.lc-tg-hello textarea {
+  min-height: 0;
+  margin-top: 6px;
+  padding: 8px 10px;
+}
+/* A choice's row is as tall as a numbered one, and its longest line fits beside the tick. */
+.lc-tg .lc-sf-way {
+  min-height: 54px;
+  padding: 0 12px;
+}
+.lc-tg-todo > .l-switch {
+  flex: none;
+}
+/* The two ways to the Start link, side by side. */
+.lc-tg-acts {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: -8px;
+}
+.l-scope .lc-tg .l-switch[data-on] {
+  background: var(--l-accent);
+}
+.lc-tg-n {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--l-wash-2);
+  font-size: var(--lc-t-meta);
+  font-weight: 600;
+  color: var(--l-ink-2);
+}
+/* The field stands under the words of the row that asks for it. */
+.lc-tg-in {
+  padding: 0 12px 12px 46px;
+}
+.lc-tg-token > .lc-nb-in:disabled {
+  opacity: 0.6;
+}
+.lc-tg-token > .lc-tg-err {
+  margin-inline: 0;
+}
+.lc-tg-told {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 4px 0;
+}
+.lc-tg-told:empty {
+  display: none;
+}
+.lc-tg-told > p {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--lc-t-ui);
+  line-height: 20px;
+  color: var(--l-ink);
+}
+.lc-tg-told > p > :is(svg, .lc-tg-spin) {
+  flex: none;
+  margin-top: 3px;
+}
+.lc-tg-told > [data-k="ok"] > svg {
+  color: var(--l-ok-text, var(--l-ok));
+}
+.lc-tg-told > [data-k="wait"] {
+  color: var(--l-ink-3);
+}
+.lc-tg-told > [data-k="warn"] > svg {
+  color: var(--l-ink-3);
+}
+.lc-tg-spin {
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid var(--l-ink-3);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: l-spin 900ms linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-tg-spin {
+    animation: none;
+  }
+}
+.lc-tg-l {
+  margin: 14px 0 6px;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-tg-peek {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--lc-r-menu);
+  background: var(--l-wash);
+}
+.lc-tg-av {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #28755f;
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+}
+.lc-tg-av[data-way="bot"] {
+  background: #3d6fa8;
+}
+.lc-tg-bot {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: var(--lc-r-pill);
+  background: var(--l-wash-2);
+  font-size: 11px;
+  color: var(--l-ink-2);
+}

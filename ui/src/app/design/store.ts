@@ -16,7 +16,7 @@ import { useSyncExternalStore } from "react";
 import type { DesignFile, DesignFileInfo, DesignFrame, DesignPatch, DesignSelection, DesignSize, EngineEvent, FrameOp, NodeRead, TreeNode } from "@contracts";
 import { DESIGN_UNREADABLE, FRAME_CHANGED, FRAME_SIZES } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
-import { EngineAway, getState, onStream, rpc, subscribe as subscribeEngine } from "../engine";
+import { EngineAway, getState, onStream, rpc, saidBy, subscribe as subscribeEngine } from "../engine";
 import { agentOf } from "../model";
 import { frames, lockEditing } from "./bridge";
 import { nameIn, nameLayers } from "./layer-names";
@@ -25,6 +25,8 @@ import { getFace, setFace, subscribeFace, type Face } from "../face";
 export type Sel = { frame: string; node?: string };
 /** play: the frames take the pointer, to try them as they would run. */
 export type Tool = "select" | "hand" | "frame" | "box" | "text" | "picture" | "comment" | "play";
+/** What a new frame is called by its size. */
+const SIZE_NAME: Record<DesignSize, string> = { desktop: "Desktop", tablet: "Tablet", phone: "Phone" };
 /** Who is on a frame: `agent` is "lead" or "sidekick" (canvas.presence), `lead` that read once for the colour. */
 export type Presence = { agent: string; name: string; label: string; lead: boolean; node?: string };
 
@@ -390,8 +392,8 @@ async function keepSource(frame: string, rev: string) {
 }
 const refusal = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** The engine refused because the layer isn't in the frame's file (a page's script drew it, or the file changed and it went). */
-const noElement = (e: unknown) => /There's no element/.test(refusal(e));
-const changedSince = (e: unknown) => refusal(e).startsWith(FRAME_CHANGED) || noElement(e);
+const noElement = (e: unknown) => /There's no element/.test(saidBy(e));
+const changedSince = (e: unknown) => saidBy(e).startsWith(FRAME_CHANGED) || noElement(e);
 
 let saving = 0;
 /** The changes waiting to be written, with the design they were made in: another design opened within the wait (frame ids are name slugs, so it often has a frame of the same id) never gets them. */
@@ -713,7 +715,7 @@ export const design = {
         listenCanvas(false);
         watchFile();
         // The engine's sentence, without its "unreadable:" tag (DESIGN_UNREADABLE).
-        const why = (e as Error).message.replace(new RegExp(`^${DESIGN_UNREADABLE}\\s*`), "");
+        const why = saidBy(e).replace(new RegExp(`${DESIGN_UNREADABLE}\\s*`), "");
         return setNow({ files, file: undefined, loading: false, broken: { file: pick, title: info?.title, why } });
       }
       const { file: df, base, revs: opened } = opening;
@@ -798,7 +800,7 @@ export const design = {
     for (const [k, h] of [...held]) if (key === undefined || h.key === key) writeHeld(k);
   },
   /** Applies changes to a frame through the bridge and writes it, with undo. Live frames hold them in `pending`. */
-  async apply(frame: string, ops: FrameOp[], opts?: { coalesce?: string; own?: boolean }): Promise<{ ok: boolean; error?: string } | undefined> {
+  async apply(frame: string, ops: FrameOp[], opts?: { coalesce?: string; own?: boolean; base?: string }): Promise<{ ok: boolean; error?: string } | undefined> {
     if (state.scrub !== undefined) return;
     const f = frameOf(state, frame);
     if (!f || !ops.length) return;
@@ -813,7 +815,7 @@ export const design = {
     // browser may take apart and put back otherwise: it goes to the engine exactly as written, and the
     // frame is drawn from the file once the engine has taken it (or nothing is drawn when it refuses).
     const before = state.html[frame] ?? "";
-    const eye = state.mock || !ops.some((o) => "html" in o);
+    const eye = state.mock || (opts?.base === undefined && !ops.some((o) => "html" in o));
     const shown = eye ? await frames.apply(frame, ops).catch(() => undefined) : undefined;
     const drop = (ids: string[]) => {
       // A node that went away takes its selection with it.
@@ -838,7 +840,8 @@ export const design = {
     try {
       // The revision this window believed the frame was at when the call went out.
       let believed: string | undefined;
-      const r = await inOrder(frame, () => ((believed = state.revs[frame]), rpc("canvas.frame.apply", { cwd, file, frame, ops, threadId: s.threadId })));
+      const r = await inOrder(frame, () => ((believed = state.revs[frame]), rpc("canvas.frame.apply", { cwd, file, frame, ops, threadId: s.threadId, ...(opts?.base === undefined ? {} : { base: opts.base }) })));
+      if (opts?.base !== undefined && (state.cwd !== cwd || state.file?.id !== file)) return;
       ownRev(r.rev);
       setNow({ revs: { ...state.revs, [frame]: r.rev } });
       // N2: the source had moved on (an agent's write the watcher hadn't told of yet): the file holds
@@ -865,7 +868,7 @@ export const design = {
         quiet(
           noElement(e)
             ? `That layer isn't in the frame's file (the page's own script draws it, or it was taken out since), so the change wasn't saved.${eye ? " The frame is drawn again from its file." : ""}`
-            : refusal(e).startsWith(FRAME_CHANGED)
+            : saidBy(e).startsWith(FRAME_CHANGED)
               ? `The frame changed on disk, so that change wasn't saved.${eye ? " It's drawn again as it is now." : ""}`
               : `That change wasn't saved: ${refusal(e)}${eye ? " The frame is drawn again from its file." : ""}`,
         );
@@ -1062,7 +1065,7 @@ export const design = {
     const file = s.file;
     if (!file || s.scrub !== undefined) return;
     const wh = typeof size === "string" ? FRAME_SIZES[size] : size;
-    const label = name ?? (typeof size === "string" ? `${size[0].toUpperCase()}${size.slice(1)} / New` : "Frame");
+    const label = name ?? (typeof size === "string" ? `${SIZE_NAME[size]} / New` : "Frame");
     const onPage = file.frames.filter((f) => f.page === (s.page ?? file.pages[0]?.id));
     const x = at?.x ?? (onPage.length ? Math.max(...onPage.map((f) => f.x + f.w)) + 80 : 0);
     const y = at?.y ?? (onPage.length ? Math.min(...onPage.map((f) => f.y)) : 0);

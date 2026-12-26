@@ -41,13 +41,14 @@ test("A confirm row disarms by itself after the lapse and when the focus leaves 
   assert.match(row, /onBlur=\{asked \? \(\) => setAskedAt\(null\) : undefined\}/, "the row stays armed after the focus has gone elsewhere");
   assert.match(span(ui, "export function Row(", "export function ConfirmRow("), /onBlur=\{onBlur\}/, "a row can't hear the focus leave it");
   // The Agents panel's team menu (the team card that never unmounted is gone, 2026-11-26) still uses the shared row.
-  assert.match(app("Crew.tsx"), /<ConfirmRow title=\{isSwarmMode \? "Turn the swarm off" : "Turn Teamwork off"\}/);
+  assert.match(app("Crew.tsx"), /<ConfirmRow title=\{swarmMode \? "Turn the swarm off" : "Turn Teamwork off"\}/);
 });
 
 test("Security's Dismiss starts at its reasons each time it opens, and never on another finding's note", () => {
   const panel = app("security/FindingPanel.tsx");
   const dismiss = span(panel, "function Dismiss(", "export function FindingPanel(");
-  assert.match(dismiss, /onOpenChange=\{\(open\) => !open && \(setOther\(false\), setNote\(""\)\)\}/, "Dismiss closed by a click outside or Escape reopens on Other with the old note");
+  // Other opens its note beside the reasons since 2026-12-25, so the menu itself always opens on them: only the note has to go.
+  assert.match(dismiss, /onOpenChange=\{\(open\) => !open && setNote\(""\)\}/, "Dismiss closed by a click outside or Escape reopens on Other with the old note");
   assert.match(span(panel, "export function FindingPanel("), /<Dismiss key=\{f\.id\} /, "the next finding's Dismiss keeps the last one's Other and note");
 });
 
@@ -88,12 +89,12 @@ test("The / list is asked and kept per thread, and a side chat with no thread ye
   assert.match(span(readFileSync(new URL("../src/api.ts", import.meta.url), "utf8"), '"agent.commands": async (', '"usage.limits"'), /const team = takesTeam\(t, hint\);/, "the engine doesn't hear the box's hint");
 });
 
-test("A design skill not loaded yet keeps its Load for this design tag in the / list", () => {
+test("A design skill not loaded yet keeps its Load tag in the / list", () => {
   const composer = app("Composer.tsx");
   const row = span(composer, 'f.kind === "/" ? (', ") : (");
-  assert.match(row, /\{f\.tag && <span className="lc-mp-def">\{f\.tag\}<\/span>\}/, "the / row draws no tag");
+  assert.match(row, /<OptionRow [^\n]*tag=\{f\.tag\}/, "the / row draws no tag");
+  assert.match(app("ui.tsx"), /\{tag && <span className="lc-row-tag">\{tag\}<\/span>\}/);
   assert.ok(!row.includes('"Liner Code"'), "Liner Code's own commands are tagged again");
-  assert.match(app("design/Skills.tsx"), /tag: "Load for this design"/);
-  // With no note beside it the tag still sits at the row's end, where the note's room would end.
-  assert.match(app("surfaces.css"), /\.lc-mention-row\[data-kind="\/"\] \.lc-mp-def \{\s*margin-left: auto;/);
+  // One word on the row (2026-12-25), the rest in its tooltip: a skill's name needs the room.
+  assert.match(app("design/Skills.tsx"), /tag: "Load"/);
 });

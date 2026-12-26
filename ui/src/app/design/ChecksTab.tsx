@@ -14,13 +14,14 @@ import { useMemo, useState } from "react";
 import type { DesignFrame } from "@contracts";
 import { I, StepMark } from "../icons";
 import { plural } from "../model";
-import { PaneButton, PaneFoot, PaneNote, PaneRow, PaneSection } from "../Pane";
-import { MenuList, Row } from "../ui";
+import { Over, PaneButton, PaneFoot, PaneNote, PaneRow, PaneSection } from "../Pane";
+import { MenuList, Row, Unfold } from "../ui";
 import { srcDocOf } from "./Frame";
 import { checksOn, fixAll, fixerName, fixOne, KIND_NAME, notAScreen, setChecksOn, show, toFix, useChecks, useChecksOn, useChecksTabUp, usePins, watchChecks, type Finding } from "./checks";
 import { design, getDesign, useDesign } from "./store";
 import { FOOT } from "./inspect/slots";
 import { useTabShown } from "./panel/Panel";
+import { point, tr } from "../lang.ts";
 import "./checks.css";
 
 watchChecks();
@@ -68,23 +69,23 @@ function Card({ f, n }: { f: Finding; n: number }) {
   const showAt = (w: number) => {
     const fr = getDesign().file?.frames.find((x) => x.id === f.frame);
     if (fr) design.place([{ id: fr.id, w }], { before: [fr] });
-    show(f);
+    show(f, true);
   };
   return (
     <article className="ld-ck-card">
-      <button type="button" className="ld-ck-h l-focus" title="Show it on the canvas" onClick={() => show(f)}>
+      <button type="button" className="ld-ck-h l-focus" title="Show it on the canvas" onClick={() => show(f, true)}>
         <Num n={n} />
         <b className="ld-ell">{frame?.name ?? f.frame}</b>
         <span className="lc-grow" />
         <small>{KIND_NAME[f.kind]}</small>
       </button>
-      <p className="ld-ck-t">{f.text}</p>
+      <p className="ld-ck-t">{tr(f.text)}</p>
       {f.kind === "fit" && <Evidence f={f} />}
       <div className="ld-ck-acts">
         <PaneButton disabled={busy} onClick={() => void run(() => fixOne(f))}>
           {f.fixLabel ?? "Fix"}
         </PaneButton>
-        {f.kind === "fit" && f.at && frame && f.at !== frame.w ? <PaneButton onClick={() => showAt(f.at!)}>Show at {f.at}</PaneButton> : <PaneButton onClick={() => show(f)}>Show</PaneButton>}
+        {f.kind === "fit" && f.at && frame && f.at !== frame.w ? <PaneButton onClick={() => showAt(f.at!)}>Show at {f.at}</PaneButton> : <PaneButton onClick={() => show(f, true)}>Show</PaneButton>}
       </div>
     </article>
   );
@@ -119,7 +120,7 @@ export function ChecksTab() {
     </span>
   ) : (
     <span className="ld-ck-q" aria-live="polite">
-      {plural(checked, "screen")} checked{ms !== undefined ? ` · ${(ms / 1000).toFixed(1)} s` : ""}
+      {plural(checked, "screen")} checked{ms !== undefined ? ` · ${point((ms / 1000).toFixed(1))} s` : ""}
     </span>
   );
   return (
@@ -143,12 +144,13 @@ export function ChecksTab() {
             <PaneRow icon={<I.check size={14} />} value={passedOpen ? "Fold" : undefined} quiet opens={!passedOpen} onClick={() => setPassedOpen(!passedOpen)}>
               {plural(passed.length, "check")} passed
             </PaneRow>
-            {passedOpen &&
-              passed.map(({ frame, p }) => (
+            <Unfold open={passedOpen}>
+              {passed.map(({ frame, p }) => (
                 <PaneRow key={`${frame.id}:${p}`} icon={<I.check size={14} />} value={p} quiet>
                   {frame.name}
                 </PaneRow>
               ))}
+            </Unfold>
           </>
         )}
       </PaneSection>
@@ -270,20 +272,20 @@ export function CheckMarks({ frames, boxOf }: { frames: DesignFrame[]; boxOf: (f
     <>
       {spots.map((p) => {
         const [first, ...rest] = p.items;
-        const say = p.items.map((x) => `${x.n}: ${x.f.text}`).join("\n");
+        const say = p.items.map((x) => `${x.n}: ${tr(x.f.text)}`).join("\n");
         return (
           <div key={p.key} className="ld-ck-spot" data-ld-ui style={{ left: p.x, top: p.y }} onPointerEnter={() => rest.length && setOpen(p.key)} onPointerLeave={() => setOpen((k) => (k === p.key ? null : k))} onPointerDown={(e) => e.stopPropagation()}>
-            <button type="button" className="ld-ck-mark l-focus" data-more={rest.length || undefined} style={{ width: widthOf(p) }} aria-label={rest.length ? `${p.items.length} findings here. ${say}` : say} aria-expanded={rest.length ? open === p.key : undefined} title={rest.length ? undefined : first.f.text} onClick={() => (show(first.f), rest.length && setOpen(p.key))}>
+            <button type="button" className="ld-ck-mark l-focus" data-more={rest.length || undefined} style={{ width: widthOf(p) }} aria-label={rest.length ? `${p.items.length} findings here. ${say}` : say} aria-expanded={rest.length ? open === p.key : undefined} title={rest.length ? undefined : tr(first.f.text)} onClick={() => (show(first.f), rest.length && setOpen(p.key))}>
               {first.n}
               {rest.length > 0 && <small>+{rest.length}</small>}
             </button>
-            {open === p.key && rest.length > 0 && (
-              <MenuList className="ld-ck-spot-list" label="The findings here">
+            <Over open={open === p.key && rest.length > 0} className="ld-ck-spot-list">
+              <MenuList label="The findings here">
                 {p.items.map((x) => (
-                  <Row key={x.f.key} title={x.f.text} icon={<span className="ld-ck-n">{x.n}</span>} onPick={() => (show(x.f), setOpen(null))} />
+                  <Row key={x.f.key} title={tr(x.f.text)} icon={<span className="ld-ck-n">{x.n}</span>} onPick={() => (show(x.f), setOpen(null))} />
                 ))}
               </MenuList>
-            )}
+            </Over>
           </div>
         );
       })}

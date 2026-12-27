@@ -583,13 +583,16 @@ test("limits: when the tool it would carry on with is out of usage too, it stops
 
 test("watchdog: a turn that says nothing for a while is flagged once, and not while it waits on you", async () => {
   let release = () => {};
+  let begun = () => {};
+  // Waited for, not for a time: on a busy computer the turn began after it, there was nothing to release yet, and the test waited for good.
+  const began = new Promise<void>((r) => (begun = r));
   const make = (id: ProviderId): Provider => ({
     id,
     detect: async () => info(id, []),
     open: () => ({
       turn: async (_text, sink, signal) => {
         sink.text("Starting.");
-        await new Promise<void>((r) => ((release = r), signal.addEventListener("abort", () => r(), { once: true })));
+        await new Promise<void>((r) => ((release = r), signal.addEventListener("abort", () => r(), { once: true }), begun()));
       },
       update: async () => false,
       close() {},
@@ -600,7 +603,7 @@ test("watchdog: a turn that says nothing for a while is flagged once, and not wh
   try {
     const { store, runtime } = session("edits");
     const sent = runtime.send("t", "build it");
-    await new Promise((r) => setTimeout(r, 50));
+    await began;
     runtime.watchQuiet(Date.now() + QUIET_MS - 5_000);
     assert.equal(store.timeline("t").filter((x) => x.kind === "notice").length, 0, "not yet");
     runtime.watchQuiet(Date.now() + QUIET_MS + 60_000);

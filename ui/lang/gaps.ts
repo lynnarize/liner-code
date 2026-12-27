@@ -299,7 +299,9 @@ export function engineWords(checker: ts.TypeChecker, files: readonly ts.SourceFi
       // One handed over as a property or an argument (`stopped: (why) => …`) is called by what it was handed to, by the type it has there.
       const asked = ts.isArrowFunction(d.parent) || ts.isFunctionExpression(d.parent) ? checker.getContextualType(d.parent)?.getNonNullableType().getCallSignatures()[0]?.declaration : undefined;
       const all = [...callsOf(d.parent), ...(asked && !asked.getSourceFile().isDeclarationFile ? callsOf(asked) : [])];
-      return all.length && all.length <= 80 ? either(...(d.initializer ? [can(d.initializer, handed, deep)] : []), ...all.map((c) => (c.arguments[i] ? can(c.arguments[i], undefined, deep) : nothing()))) : anything();
+      // Past this many calls what it is given is taken for anything, and the sentences said through it are asked for no more. The lines a driver puts on the
+      // timeline passed 80 of them on 2026-12-27, and thirteen lost their Indonesian: so it is far above what anything has.
+      return all.length && all.length <= 400 ? either(...(d.initializer ? [can(d.initializer, handed, deep)] : []), ...all.map((c) => (c.arguments[i] ? can(c.arguments[i], undefined, deep) : nothing()))) : anything();
     }
     if (ts.isBindingElement(d) && ts.isVariableDeclaration(d.parent.parent) && d.parent.parent.initializer) {
       const from = d.parent.parent.initializer;

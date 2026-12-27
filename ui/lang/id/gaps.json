@@ -80,7 +80,7 @@
     ["#"]
    ],
    "gives your agents {0}": [
-    ["*", "no tools", "{0} and {1}~2", "{0} more"]
+    ["*", "no tools", "{0} and {1}~5", "{0} more"]
    ],
    "its own program {0} · {1}": [
     ["on this Mac", "on this {0}, with no sandbox"],
@@ -199,7 +199,7 @@
     ["!", "*"]
    ],
    "The bots here go on. {0} didn't answer, so bots there are still paused: Liner tells {1} to resume as soon as {2} can be reached.": [
-    ["*", "{0} and {1}~3"],
+    ["*", "{0} and {1}"],
     ["it", "them"],
     ["it", "they"]
    ],
@@ -384,11 +384,11 @@
    ],
    "There's no bot called “{0}”. In this group: {1}.": [
     [],
-    ["*", "A bot", "{0}, {1}~13"]
+    ["*", "A bot", "{0}, {1}~14"]
    ],
    "{0} begins {1}.": [
     ["*", "A bot", "The helper"],
-    ["*", "Resume, as all bots are paused", "Waits for “{0}”, whose bot was deleted", "after “{0}”", "after “{0}” in {1}", "after “{0}”, its own job", "after “{0}”, {1} part", "{0}, which failed", "{0}, which was stopped", "{0}, whose session was deleted", "{0}, {1}~6"]
+    ["*", "Resume, as all bots are paused", "Waits for “{0}”, whose bot was deleted", "after “{0}”", "after “{0}” in {1}", "after “{0}”, its own job", "after “{0}”, {1} part", "{0}, which failed", "{0}, which was stopped", "{0}, whose session was deleted", "{0}, {1}~10"]
    ],
    "{0} couldn't answer: its turn failed": [
     ["*", "A bot"]
@@ -631,7 +631,7 @@
    ],
    "{0}'s plan waits for your Start, and {1} {2} here. Start it or press Not now, then move.": [
     [],
-    ["*", "{0} and {1}~3"],
+    ["*", "{0} and {1}"],
     ["stay", "stays"]
    ],
    "“{0}” has no remote the server can clone. Push it first.": [
@@ -1689,6 +1689,9 @@
     [],
     ["a minute", "a second", "{0} minutes", "{0} seconds"]
    ],
+   "{0} sent something to the background that Liner Code can't find any more, so it may still be running where nobody sees it: Liner Code can't track or end it. Check for it yourself if it shouldn't be running.": [
+    ["*", "{0}, {1}~8"]
+   ],
    "{0} stopped on an error: {1}": [
     [],
     ["*", "{0}~{1}"]
@@ -1760,6 +1763,10 @@
    ]
   },
   "engine/src/providers/claude.ts": {
+   "A background task {0}{1}.": [
+    ["failed", "finished", "was stopped"],
+    []
+   ],
    "Another Claude session on this computer{0} sent this session a message. It wasn't delivered{1}.": [
     [],
     ["", ": {0}~3"]
@@ -1780,11 +1787,20 @@
     ["#"],
     ["", "s"]
    ],
+   "Compacted the conversation{0}.": [
+    ["", "({0} tokens before)", ", from {0} to {1} tokens"]
+   ],
    "Edit {0}": [
     ["*", "~{0}/{1}"]
    ],
    "It brings files for other agent tools as well, which can run programs too: {0}.": [
-    ["*", "{0} and {1}", "{0} and {1}~2", "{0} more"]
+    ["*", "{0} and {1}~4", "{0} and {1}~5", "{0} more"]
+   ],
+   "Left out below Full access: {0}{1}.{2} {3}": [
+    ["", "this project's own Claude files,"],
+    ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~6", "{0} and {1}~8"],
+    ["Meanwhile Claude Code works here without the project's own .claude files, but for what its CLAUDE.md, deny and ask rules say, and without servers you added in Claude Code for this folder alone. Trusting it here counts for every agent tool; trusting it in Claude Code doesn't count here.", "Meanwhile Liner Code's own git doesn't do what these would lead astray, such as fetching by itself or switching branches. Trusting it here counts for every agent tool.", "Meanwhile Liner Code's own git works without them, so files they change may show as changed, and git commands that would start them are asked about, or refused at Read only. Trusting it here counts for every agent tool."],
+    ["At Full access git goes by them.", "At Full access they run."]
    ],
    "Off here: {0}.": [
     ["Claude's settings turn auto mode off (disableAutoMode)", "this project's Claude settings turn auto mode off (disableAutoMode in .claude/settings.json)", "your Claude settings turn auto mode off (disableAutoMode)", "your organization's Claude settings turn auto mode off"]
@@ -1805,8 +1821,8 @@
     ["Auto can't run in this session: Claude Code's safety check doesn't run for it. So Liner Code stands in for it: it edits files and runs routine commands by itself, and asks about the rest.", "Auto can't run in this session: the safety check it relies on only runs with Anthropic's own models, and this one goes through another service. So Liner Code stands in for it: it edits files and runs routine commands by itself, and asks about the rest."]
    ],
    "{0} in results, {1} in calls": [
-    ["#", "{0}k"],
-    ["#", "{0}k"]
+    ["#", "{0}k~2"],
+    ["#", "{0}k~2"]
    ],
    "{0} skills, by name and description": [
     ["#"]
@@ -1817,6 +1833,11 @@
    "{0} tools from the {1} MCP server": [
     ["#"],
     []
+   ],
+   "{0}, retrying ({1} of {2})": [
+    ["Claude Code couldn't sign in", "Claude hit a rate limit", "Claude is overloaded", "Claude's API didn't answer", "Claude's API had an error", "Claude's API said {0}", "Claude's billing had a problem"],
+    ["#"],
+    ["#"]
    ],
    "{0}, so this answer came at standard speed and price.": [
     ["Claude Code couldn't check whether your account has Fast", "Claude Code didn't run this in Fast", "Fast is turned off on this computer (CLAUDE_CODE_DISABLE_FAST_MODE)", "Fast isn't part of a free Claude plan", "Fast needs usage credits, which are off in your Claude account", "Fast works only with Anthropic's own service", "Your Claude account doesn't have Fast turned on", "Your organization doesn't allow this model in Fast"]
@@ -1889,6 +1910,10 @@
     ["*", "the network"]
    ],
    "{0} stopped the run: {1}": [
+    ["Codex's {0}{1}"],
+    []
+   ],
+   "{0} warns: {1}": [
     ["Codex's {0}{1}"],
     []
    ],
@@ -1994,9 +2019,18 @@
    "OpenCode hadn't stopped {0} seconds after Stop, so Liner Code ended it. It picks up again on your next message.": [
     ["#"]
    ],
+   "OpenCode is retrying (attempt {0}): {1}": [
+    ["#"],
+    []
+   ],
    "OpenCode server at {0} doesn't speak the V2 HTTP API (status {1}).": [
     [],
     ["#"]
+   ],
+   "OpenCode waits {0} minute{1} before it tries again{2}": [
+    ["#"],
+    ["", "s"],
+    []
    ],
    "OpenCode's server exited unexpectedly ({0}).": [
     ["exit code {0}", "signal {0}"]
@@ -2041,8 +2075,12 @@
   "engine/src/providers/project-files.ts": {
    "Left out below Full access: this project's own files for {0}, {1}. Trusting the project in {2} itself doesn't count here. At Full access they run.": [
     [],
-    ["*", "{0} and {1}", "{0} and {1}~2", "{0} more"],
+    ["*", "{0} and {1}~4", "{0} and {1}~5", "{0} more"],
     []
+   ],
+   "Left out below Full access: {0}. {1}": [
+    ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~2", "{0} and {1}~3"],
+    ["*", "At Full access git goes by them."]
    ],
    "{0} like these can run programs without asking.": [
     ["Files", "Settings"]
@@ -2871,6 +2909,9 @@
    ],
    "No bot {0}": [
     ["*", "helper"]
+   ],
+   "No thread {0}": [
+    ["*", "@"]
    ]
   },
   "engine/src/surfaces.ts": {
@@ -3205,7 +3246,7 @@
     ["are", "is"]
    ],
    "{0} {1}, with {2}.": [
-    ["{0} ({1})", "{0}, {1}~11"],
+    ["{0} ({1})", "{0}, {1}~12"],
     ["stay", "stays"],
     ["its branch", "their branches"]
    ]
@@ -3542,7 +3583,7 @@
    ["*", "unknown"]
   ],
   "({0} tokens before)": [
-   ["#", "{0}k~2"]
+   ["#", "{0}k"]
   ],
   "({0} {1:file|files} changed)": [
    ["#"],
@@ -3555,12 +3596,16 @@
    ["it runs its Node half {0} times with different settings; Liner Code runs the first", "it turns on {0} in DeepSeek Harness, which Liner Code doesn't have", "its page needs {0}, which Liner Code doesn't have, so it may not start", "its patch's {0} step, which changes DeepSeek Harness's own setup", "its program imports {0}, a part of DeepSeek Harness that Liner Code doesn't have, so it may not start", "the MCP server it connects in DeepSeek Harness: add it as a connection of its own", "the folder it starts its server in: Liner Code's tools start it in the session's", "the model its program asks for itself: with no page to pick one on, it has none here", "the tools its own program gives DeepSeek Harness's agent: Liner Code adds the MCP server it connects instead", "tools whose names its program works out as it runs: your agents get only the tools it names before it's added", "what it adds to DeepSeek Harness's {0}, which Liner Code doesn't have", "{0} more MCP server{1} it connects: Liner Code adds the first", "{0} more tools: your agents get the first {1}"]
   ],
   ", and {0}": [
-   ["*", "for Claude Code {0}", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~4", "{0} and {1}~5"]
+   ["*", "for Claude Code {0}", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~2", "{0} and {1}~3"]
   ],
   ", and {0} more line{1:s|} of the file hold{2:|s} another": [
    ["#"],
    ["", "s"],
    ["", "s"]
+  ],
+  ", from {0} to {1} tokens": [
+   ["#", "{0}k"],
+   ["#", "{0}k"]
   ],
   ", in {0}": [
    []
@@ -3812,7 +3857,7 @@
    ["in its worktree, {0}", "on its branch"]
   ],
   "It brings files for other agent tools as well, which can run programs too: {0}.": [
-   ["*", "{0} and {1}", "{0} and {1}~2", "{0} more"]
+   ["*", "{0} and {1}~4", "{0} and {1}~5", "{0} more"]
   ],
   "It couldn't be checked: {0}": [
    ["!", "*"]
@@ -4149,11 +4194,11 @@
    ["*", "That computer"]
   ],
   "This project brings files of its own for agent tools, {0}{1}": [
-   ["*", "{0} and {1}", "{0} and {1}~2", "{0} more"],
+   ["*", "{0} and {1}~4", "{0} and {1}~5", "{0} more"],
    ["", ", and {0}"]
   ],
   "This project brings programs of its own: {0}": [
-   ["*", "for Claude Code {0}", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~4", "{0} and {1}~5"]
+   ["*", "for Claude Code {0}", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~2", "{0} and {1}~3"]
   ],
   "This run has worked {0}, past its --stop-after, so Liner stopped it.": [
    ["{0}h {1}m", "{0}m {1}s", "{0}s"]
@@ -4289,7 +4334,7 @@
    ["*", "a later version"]
   ],
   "for Claude Code {0}": [
-   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~4", "{0} and {1}~5"]
+   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~2", "{0} and {1}~3"]
   ],
   "from {0}": [
    ["*", "the folder {0}"]
@@ -4298,7 +4343,7 @@
    ["*", "exit {0}"]
   ],
   "gives your agents {0}": [
-   ["*", "no tools", "{0} and {1}~2", "{0} more"]
+   ["*", "no tools", "{0} and {1}~5", "{0} more"]
   ],
   "gives “{0}” a schedule this computer won't take ({1})": [
    [],
@@ -4334,7 +4379,7 @@
    ["*", "a plugin"]
   ],
   "its hooks ({0})": [
-   ["*", "{0} and {1}", "{0} and {1}~3"]
+   ["*", "{0} and {1}"]
   ],
   "its last turn failed ({0})": [
    ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This session stays on {0}, so {1} isn't used here and nothing was sent to it.", "Usage limit: {0}", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
@@ -4435,7 +4480,7 @@
   ],
   "the environment {0:variable|variables} it sets ({1})": [
    ["variable", "variables"],
-   ["*", "{0} and {1}", "{0} and {1}~3"]
+   ["*", "{0} and {1}"]
   ],
   "the files that go through {0}, are too large to keep as they stand": [
    ["this repository's own {0:filter|filters} ({1}), which Liner Code doesn't run until you trust this folder"]
@@ -4446,23 +4491,23 @@
   ],
   "the {0:agent|agents} {1}, which may work without asking": [
    ["agent", "agents"],
-   ["*", "{0} and {1}", "{0} and {1}~3"]
+   ["*", "{0} and {1}"]
   ],
   "the {0:command|commands} it names for sign-in ({1})": [
    ["command", "commands"],
-   ["*", "{0} and {1}", "{0} and {1}~3"]
+   ["*", "{0} and {1}"]
   ],
   "the {0:plugin|plugins} it turns on ({1})": [
    ["plugin", "plugins"],
-   ["*", "{0} and {1}", "{0} and {1}~3"]
+   ["*", "{0} and {1}"]
   ],
   "the {0:server|servers} in its .mcp.json ({1})": [
    ["server", "servers"],
-   ["*", "{0} and {1}", "{0} and {1}~3"]
+   ["*", "{0} and {1}"]
   ],
   "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})": [
    ["step its allow rule lets", "steps its allow rules let"],
-   ["*", "{0} and {1}", "{0} and {1}~3"]
+   ["*", "{0} and {1}"]
   ],
   "the {0} oldest sessions": [
    ["#"]
@@ -4485,10 +4530,10 @@
    ["*", "{0}/{1}~2"]
   ],
   "what its git settings name for git to start ({0})": [
-   ["*", "{0} and {1}", "{0} and {1}~3"]
+   ["*", "{0} and {1}"]
   ],
   "what {0} would run, which {1:doesn't|don't} read as JSON": [
-   ["*", "{0} and {1}", "{0} and {1}~3"],
+   ["*", "{0} and {1}"],
    ["doesn't", "don't"]
   ],
   "your Mac refused it ({0}: {1})": [
@@ -4507,7 +4552,7 @@
   ],
   "{0:its skill|its skills} {1}, which may run commands and change files without asking": [
    ["its skill", "its skills"],
-   ["*", "{0} and {1}", "{0} and {1}~3"]
+   ["*", "{0} and {1}"]
   ],
   "{0}": [
    ["A check can read the project and not change it: use git ls-remote in place of git fetch."]
@@ -4607,28 +4652,28 @@
    ["No worktree was made: {0}."]
   ],
   "{0} and {1}": [
-   ["*", "{0} more"],
-   ["*", "{0} and {1}", "{0} more"]
+   [],
+   ["*", "{0} and {1}"]
   ],
   "{0} and {1}~10": [
-   ["*", "Aside", "Button", "Field", "Footer", "Form", "Header", "Item", "Link", "List", "Main", "Navigation", "Page", "Picture", "Section", "{0}, {1}~14"],
+   ["*", "Aside", "Button", "Field", "Footer", "Form", "Header", "Item", "Link", "List", "Main", "Navigation", "Page", "Picture", "Section", "{0}, {1}~15"],
    []
   ],
   "{0} and {1}~2": [
-   ["*", "{0} more", "{0}, {1}~7"],
-   ["*", "{0} more"]
+   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"],
+   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~2"]
   ],
   "{0} and {1}~3": [
-   [],
-   ["*", "{0} and {1}~3"]
+   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0}, {1}~6"],
+   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"]
   ],
   "{0} and {1}~4": [
-   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"],
-   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~4"]
+   ["*", "{0} more"],
+   ["*", "{0} and {1}~4", "{0} more"]
   ],
   "{0} and {1}~5": [
-   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0}, {1}~8"],
-   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"]
+   ["*", "{0} more", "{0}, {1}~7"],
+   ["*", "{0} more"]
   ],
   "{0} and {1}~6": [
    ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"],
@@ -4636,14 +4681,14 @@
   ],
   "{0} and {1}~7": [
    ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"],
-   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~4"]
+   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~2"]
   ],
   "{0} and {1}~8": [
    ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0}, {1}~9"],
    ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"]
   ],
   "{0} and {1}~9": [
-   ["*", "{0:a setting|settings} Liner Code doesn't know ({1}{2})", "{0}, {1}~10"],
+   ["*", "{0:a setting|settings} Liner Code doesn't know ({1}{2})", "{0}, {1}~11"],
    ["*", "{0:a setting|settings} Liner Code doesn't know ({1}{2})"]
   ],
   "{0} are more than {1}": [
@@ -5232,24 +5277,28 @@
    ["", ", {0} blocked"]
   ],
   "{0}, {1}~10": [
-   ["*", "{0:a setting|settings} Liner Code doesn't know ({1}{2})"],
-   ["*", "{0:a setting|settings} Liner Code doesn't know ({1}{2})", "{0}, {1}~10"]
+   ["Waits for “{0}”"],
+   ["as the helper left the group", "whose bot was deleted", "whose bot was taken out"]
   ],
   "{0}, {1}~11": [
-   ["{0} ({1})"],
-   ["{0} ({1})", "{0}, {1}~11"]
+   ["*", "{0:a setting|settings} Liner Code doesn't know ({1}{2})"],
+   ["*", "{0:a setting|settings} Liner Code doesn't know ({1}{2})", "{0}, {1}~11"]
   ],
   "{0}, {1}~12": [
-   ["a new picture", "class {0} to {1}", "text taken out", "text {0}", "text {0} to {1}", "{0} set to {1}", "{0} taken off", "{0} {1} taken off", "{0} {1} to {2}"],
-   ["a new picture", "class {0} to {1}", "text taken out", "text {0}", "text {0} to {1}", "{0} set to {1}", "{0} taken off", "{0} {1} taken off", "{0} {1} to {2}", "{0}, {1}~12"]
+   ["{0} ({1})"],
+   ["{0} ({1})", "{0}, {1}~12"]
   ],
   "{0}, {1}~13": [
-   ["*", "A bot"],
-   ["*", "A bot", "{0}, {1}~13"]
+   ["a new picture", "class {0} to {1}", "text taken out", "text {0}", "text {0} to {1}", "{0} set to {1}", "{0} taken off", "{0} {1} taken off", "{0} {1} to {2}"],
+   ["a new picture", "class {0} to {1}", "text taken out", "text {0}", "text {0} to {1}", "{0} set to {1}", "{0} taken off", "{0} {1} taken off", "{0} {1} to {2}", "{0}, {1}~13"]
   ],
   "{0}, {1}~14": [
+   ["*", "A bot"],
+   ["*", "A bot", "{0}, {1}~14"]
+  ],
+  "{0}, {1}~15": [
    ["*", "Aside", "Button", "Field", "Footer", "Form", "Header", "Item", "Link", "List", "Main", "Navigation", "Page", "Picture", "Section"],
-   ["*", "Aside", "Button", "Field", "Footer", "Form", "Header", "Item", "Link", "List", "Main", "Navigation", "Page", "Picture", "Section", "{0}, {1}~14"]
+   ["*", "Aside", "Button", "Field", "Footer", "Form", "Header", "Item", "Link", "List", "Main", "Navigation", "Page", "Picture", "Section", "{0}, {1}~15"]
   ],
   "{0}, {1}~2": [
    ["@{0} ({1}; {2})"],
@@ -5268,20 +5317,20 @@
    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})"]
   ],
   "{0}, {1}~6": [
-   ["Waits for “{0}”"],
-   ["as the helper left the group", "whose bot was deleted", "whose bot was taken out"]
+   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"],
+   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0}, {1}~6"]
   ],
   "{0}, {1}~7": [
    ["*", "{0} more"],
    ["*", "{0} more", "{0}, {1}~7"]
   ],
   "{0}, {1}~8": [
-   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"],
-   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0}, {1}~8"]
+   [],
+   ["*", "{0}, {1}"]
   ],
   "{0}, {1}~9": [
    ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"],
-   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0}, {1}~8"]
+   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0}, {1}~6"]
   ],
   "{0}-{1}": [
    ["darwin", "linux"],
@@ -5365,7 +5414,7 @@
   ],
   "{0}: {1}~11": [
    ["*", "This project's git reaches outside its folder"],
-   ["*", "for Claude Code {0}", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~4", "{0} and {1}~5"]
+   ["*", "for Claude Code {0}", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~2", "{0} and {1}~3"]
   ],
   "{0}: {1}~12": [
    [],
@@ -5393,7 +5442,7 @@
   ],
   "{0}: {1}~18": [
    ["*", "“{0} {1}”", "“{0};{1}”", "“{0}{1}”~2"],
-   ["a new picture", "class {0} to {1}", "text taken out", "text {0}", "text {0} to {1}", "{0} set to {1}", "{0} taken off", "{0} {1} taken off", "{0} {1} to {2}", "{0}, {1}~12"]
+   ["a new picture", "class {0} to {1}", "text taken out", "text {0}", "text {0} to {1}", "{0} set to {1}", "{0} taken off", "{0} {1} taken off", "{0} {1} to {2}", "{0}, {1}~13"]
   ],
   "{0}: {1}~19": [
    ["*", "Liner Code's test model", "Promo", "The endpoint"],
@@ -5463,10 +5512,10 @@
    []
   ],
   "{0}k": [
-   ["#", "*"]
+   ["#"]
   ],
   "{0}k~2": [
-   ["#"]
+   ["#", "*"]
   ],
   "{0}m {1}s": [
    ["#"],
@@ -5788,7 +5837,7 @@
   "Item.description<\"approval\">": ["?", "{0} is outside the project.", "{0} {1}~32 @engine/src/providers/acp.ts", "{0}, reviewing: {1}"],
   "Item.text<\"botline\">": ["{0}{1}~10 @engine/src/store.ts", "{0}{1}~13 @engine/src/store.ts", "{0}{1}~14 @engine/src/store.ts", "{0}{1}~15 @engine/src/store.ts", "{0}{1}~7 @engine/src/store.ts", "{0}{1}~9 @engine/src/store.ts"],
   "Item.text<\"groupnote\">": ["{0} begins {1}.", "{0}{1}~10 @engine/src/store.ts", "{0}{1}~13 @engine/src/store.ts", "{0}{1}~14 @engine/src/store.ts", "{0}{1}~15 @engine/src/store.ts", "{0}{1}~7 @engine/src/store.ts", "{0}{1}~9 @engine/src/store.ts"],
-  "Item.text<\"notice\">": ["{0} {1}~20 @engine/src/bot-kit-words.ts", "{0} {1}~23 @engine/src/api.ts", "{0}: {1}. @engine/src/runtime.ts", "{0}{1}.{2} @engine/src/trips.ts", "{0}{1}~10 @engine/src/store.ts", "{0}{1}~13 @engine/src/store.ts", "{0}{1}~14 @engine/src/store.ts", "{0}{1}~15 @engine/src/store.ts", "{0}{1}~7 @engine/src/store.ts", "{0}{1}~9 @engine/src/store.ts"],
+  "Item.text<\"notice\">": ["{0} warns: {1}", "{0} {1}~20 @engine/src/bot-kit-words.ts", "{0} {1}~23 @engine/src/api.ts", "{0}: {1}. @engine/src/runtime.ts", "{0}{1}.{2} @engine/src/trips.ts", "{0}{1}~10 @engine/src/store.ts", "{0}{1}~13 @engine/src/store.ts", "{0}{1}~14 @engine/src/store.ts", "{0}{1}~15 @engine/src/store.ts", "{0}{1}~7 @engine/src/store.ts", "{0}{1}~9 @engine/src/store.ts"],
   "Item.title<\"approval\">": ["?", "Add to the plan: {0}", "Edit {0}", "Fetch {0}", "Find {0}", "Finish step {0}", "Let Codex reach {0}", "Message {0}{1}", "Reach {0}, outside the project", "Read {0}", "Run {0}", "Search for {0}", "Search the web for {0}", "Search {0}", "Start step {0}", "Type {0} in the open terminal", "Update step {0}", "Update {0}", "Use {0}", "Write {0}", "{0}: {1}~10 @engine/src/providers/opencode-server.ts", "{0}: {1}~5 @engine/src/providers/claude.ts", "{0}: {1}~9 @engine/src/providers/opencode-server.ts"],
   "Item.title<\"tool\">": ["?", "Add to the plan: {0}", "Edit {0}", "Edit {0}{1}", "Fetch {0}", "Find {0}", "Finish step {0}", "Message {0}{1}", "Read {0}", "Run {0}", "Search for {0}", "Search the web for {0}", "Search {0}", "Sidekick", "Sidekick: {0}", "Start step {0}", "Subagent", "Subagent: {0}", "Update step {0}", "Write {0}", "subagent", "tool", "{0} {1}~5 @engine/src/imports.ts", "{0}: {1} @engine/src/swarm.ts", "{0}: {1}~2 @engine/src/swarm.ts", "{0}: {1}~3 @engine/src/providers/acp.ts", "{0}: {1}~3 @engine/src/providers/codex-server.ts", "{0}: {1}~3 @engine/src/providers/opencode-server.ts", "{0}: {1}~4 @engine/src/providers/opencode-server.ts", "{0}: {1}~5 @engine/src/providers/claude.ts", "{0}: {1}~6 @engine/src/providers/codex-server.ts", "{0}: {1}~7 @engine/src/swarm.ts", "{0}: {1}~8 @engine/src/imports.ts"],
   "ModelInfo.description": ["?", "The model {0} is set up with", "What {0} is set to: {1}", "{0}, through OpenCode"],

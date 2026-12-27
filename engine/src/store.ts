@@ -11,7 +11,7 @@ import { randomBytes } from "node:crypto";
 import { appendFileSync, closeSync, copyFileSync, existsSync, fchmodSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { homedir } from "node:os";
-import { APP_CHANGES, APP_SLUG, NO_PROJECT, tripOpen, WAKE_RUNS_MAX } from "../../contracts/src/index.ts";
+import { APP_CHANGES, APP_SLUG, endpointRef, NO_PROJECT, tripOpen, WAKE_RUNS_MAX } from "../../contracts/src/index.ts";
 import type { BotPlan, BotTalk, ConnectedApp, Access, AgentProfile, Bot, BotAsk, BotFolder, BotGroup, BotRoutine, BotTask, BotWait, EngineEvent, Item, LimitWindow, ModelPicks, Project, ProviderId, Settings, SidebarGroup, Thread, Trip, UsageRecord, WakeRun } from "../../contracts/src/index.ts";
 import { readFile } from "node:fs/promises";
 import { Streams, UNCHECKED, type Hider } from "./vault-hide.ts";
@@ -19,6 +19,7 @@ import { askingOf } from "../../contracts/src/doing.ts";
 import { planStepsOf } from "../../contracts/src/plan-steps.ts";
 import { startIn } from "../../contracts/src/cast.ts";
 import { defaultAgents, modelAgent } from "./agents.ts";
+import { moveEndpointIds } from "./endpoint-ids.ts";
 import { startedAt } from "./exec.ts";
 import { writeAtomic as writeBeside } from "./atomic.ts";
 
@@ -449,6 +450,8 @@ export class Store {
     const back = botsBack(home, saved);
     if (back) console.error(`[store] state.json came without its bots, as an older version saves it; ${back.bots!.length} back from ${BOTS_BESIDE}`);
     Object.assign(saved, back);
+    // Before anything reads one: an API endpoint's id as it is now, and no account's that reads as an endpoint's.
+    const moved = moveEndpointIds(saved as Parameters<typeof moveEndpointIds>[0]);
     // Before anything is moved to pairs, the state as it was is kept once beside it, for the owner to find.
     const pairsDue = Boolean(saved.settings && !saved.settings.pairVersion);
     // Settings from before modes had neither a mode nor pairs.
@@ -535,7 +538,7 @@ export class Store {
     }
     // Written down at once, so what came back is in state.json again whatever happens next. With no room for it the engine starts all
     // the same, and it is tried again by itself.
-    if (back || (botless && left.length)) this.saveByItself();
+    if (back || moved || (botless && left.length)) this.saveByItself();
     // A start edited by hand into something that isn't one of its forms reads as unset, here once, so neither Home's
     // picker nor Settings has to guard against it (settings.save refuses one through /rpc).
     if (this.state.settings.start !== undefined && !startIn(this.state.settings.start)) delete this.state.settings.start;
@@ -988,7 +991,9 @@ export class Store {
       for (const line of text.slice(0, end).split("\n")) {
         if (!line) continue;
         try {
-          this.usageRead.records.push(JSON.parse(line) as UsageRecord);
+          const r = JSON.parse(line) as UsageRecord;
+          // One endpoint is one row, whichever tool ran it when the line was written.
+          this.usageRead.records.push(/\.api-/.test(`${r.provider} ${r.agent}`) ? { ...r, provider: endpointRef(r.provider ?? ""), agent: endpointRef(r.agent ?? "") } : r);
         } catch {
           // a torn line
         }

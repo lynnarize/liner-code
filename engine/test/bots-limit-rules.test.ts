@@ -14,7 +14,7 @@ import { botsAtLine } from "../../ui/src/app/usage-words.ts";
 import { boot, fake, info, makeBot, until } from "./bots-stand-in.ts";
 
 test("Two accounts of one tool run out apart: work on your other account stays there while the bot is on its backup, and that account is a backup it can switch to", async () => {
-  assert.deepEqual([samePlan("@claude:a", "@claude:b"), samePlan("@claude:a", "@claude.work:a"), samePlan("@codex.work:a", "@codex:a"), samePlan("@claude.api-x:a", "@claude.api-x:b"), samePlan("@claude:a", "@claude.api-x:a")], [true, false, false, true, false]);
+  assert.deepEqual([samePlan("@claude:a", "@claude:b"), samePlan("@claude:a", "@claude.work:a"), samePlan("@codex.work:a", "@codex:a"), samePlan("@opencode.api-x:a", "@opencode.api-x:b"), samePlan("@claude:a", "@opencode.api-x:a")], [true, false, false, true, false]);
   const f = fake();
   try {
     const e = boot();
@@ -82,16 +82,16 @@ test("Words of a balance or a quota say an endpoint is out of credit only where 
 
 test("The status a tool gives with an error decides whether its words count: an endpoint's 400 is an error, and its 401 for an empty balance is a limit", async () => {
   const f = fake();
-  const was = providers["claude.api-deep"];
+  const was = providers["opencode.api-deep"];
   let answer = (_s: TurnSink) => {};
   try {
     const e = boot();
     const b = await makeBot(e);
     // After the boot, which leaves only the endpoints in Settings.
-    providers["claude.api-deep"] = { id: "claude.api-deep", detect: async () => info("claude.api-deep", []), open: () => ({ close() {}, turn: async (_t, sink) => answer(sink) }) } as Provider;
-    e.runtime.providerInfo = [info("claude.api-deep", ["deep-1"])];
-    e.store.putBot({ ...e.store.bot(b.id), agent: "@claude.api-deep:deep-1" });
-    e.store.patchThread(b.threadId, { agent: "@claude.api-deep:deep-1" });
+    providers["opencode.api-deep"] = { id: "opencode.api-deep", detect: async () => info("opencode.api-deep", []), open: () => ({ close() {}, turn: async (_t, sink) => answer(sink) }) } as Provider;
+    e.runtime.providerInfo = [info("opencode.api-deep", ["deep-1"])];
+    e.store.putBot({ ...e.store.bot(b.id), agent: "@opencode.api-deep:deep-1" });
+    e.store.patchThread(b.threadId, { agent: "@opencode.api-deep:deep-1" });
     const ask = async (words: string, status: number) => {
       answer = (sink) => sink.error(words, { status });
       const turns = e.store.thread(b.threadId).turns;
@@ -100,15 +100,15 @@ test("The status a tool gives with an error decides whether its words count: an 
       return e.store.thread(b.threadId).status;
     };
     assert.equal(await ask("Insufficient funds isn't a role I know", 400), "error");
-    assert.equal(e.runtime.limitedTill("claude.api-deep"), undefined);
+    assert.equal(e.runtime.limitedTill("opencode.api-deep"), undefined);
     const before = Date.now();
     assert.equal(await ask("Your balance: insufficient funds", 401), "limited");
     const at = e.store.thread(b.threadId).limit?.at ?? 0;
     assert.ok(at >= before && at <= Date.now(), "and when it was said is kept with it");
   } finally {
     f.restore();
-    if (was) providers["claude.api-deep"] = was;
-    else delete providers["claude.api-deep"];
+    if (was) providers["opencode.api-deep"] = was;
+    else delete providers["opencode.api-deep"];
   }
 });
 
@@ -118,8 +118,8 @@ test("An hour after a service's limit was said the bot tries again, though you r
     const e = boot();
     const b = await makeBot(e);
     const said = Date.now() - LIMIT_AGAIN_MS;
-    const agent = "@claude.api-deep:deep-1";
-    const limited = (at?: number) => e.store.patchThread(b.threadId, { agent, status: "limited", limit: { message: "Insufficient balance", provider: "claude.api-deep", ...(at ? { at } : {}) } });
+    const agent = "@opencode.api-deep:deep-1";
+    const limited = (at?: number) => e.store.patchThread(b.threadId, { agent, status: "limited", limit: { message: "Insufficient balance", provider: "opencode.api-deep", ...(at ? { at } : {}) } });
     limited(said);
     // Opening it marks it read, which is a change of the thread.
     const chat = e.store.patchThread(b.threadId, { unread: false });

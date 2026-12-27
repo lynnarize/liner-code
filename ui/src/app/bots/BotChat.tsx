@@ -7,6 +7,7 @@
   limits, notices, a turn's steps as one quiet line, streaming), and the app's message box without what belongs to a session.
   A bot that answers customers on Telegram has a card here for each who waits (telegram/CustomerCard.tsx). Their words are for your eyes:
   they are no messages of this chat, take no reply and no reaction, and the bot's model is never given them.
+  Its settings open over the whole window (BotSettings.tsx), and the chat and what stands beside it are as they were once they close.
   A question stays in the chat after its turn, and what you write in the box answers it in your own words.
   It opens with its newest turns, and Show earlier over them brings more (use-drawn.ts); what it works out, it works out from the whole chat.
   Under 760 wide the page covers the chat as a sheet rather than squeeze it (bots.css).
@@ -15,7 +16,7 @@
 */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { Bot, Item, Thread } from "@contracts";
-import { neverSpoke } from "@contracts";
+import { helloSpent, neverSpoke } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { useStickToBottom } from "@liner/pro/agents/agents";
 import { EngineAway, herePlace, loadItems, rpc, useEngine, useItems } from "../engine";
@@ -24,7 +25,8 @@ import { useSpot } from "../use-spot";
 import { Composer } from "../Composer";
 import { AskDock, useDockAsk } from "../Ask";
 import { StopCard, useStopCard } from "../StopCard";
-import { I } from "../icons";
+import { I, MARK_WORD, StateMark } from "../icons";
+import { clock } from "../model";
 import { Timeline } from "../Timeline";
 import { ContextMenu, Held, Row, Sep, ShowSidebar, usePresence, useSteady } from "../ui";
 import { MOTION } from "../motion";
@@ -33,7 +35,7 @@ import { useReadWhileShown } from "../unread";
 import { wordRead, wordWrite } from "../kept.ts";
 import { BotFace } from "./Face";
 import { botById, botState, dayWords, jobLine, saidWords } from "./words";
-import { columnAfter, workGroups } from "./page-words";
+import { pageAfter, workGroups } from "./page-words";
 import { dayLines, echoesOf } from "./chat-lines.ts";
 import { useDrawn } from "./use-drawn";
 import { waitsFrom } from "./drawn-turns.ts";
@@ -41,10 +43,11 @@ import { cardKept, FoldersCard, ProposalCard, QuestionCard, WorkAsks, WorkCard }
 import { DeleteBot } from "./DeleteBot";
 import { botInWindow } from "./bot-window.ts";
 import { planNeeds } from "./plan-words";
-import { needsSignIn } from "./first-run";
+import { asleepWords, limitWords, needsSignIn } from "./first-run";
 import { tintColour } from "./faces";
 import { BotChange, DayLine, RoutineOffer, WaitRow, WakeLabel, YouBubble } from "./ChatItems";
 import { BotPage } from "./BotPage";
+import { BotSettings, canTake } from "./BotSettings";
 import { AwayCard } from "./AwayCard";
 import { BackupLine, CapCard, FactsLine, HoldCards, PauseLine, StuckCard } from "./Safety";
 import { pausedBox } from "./safety-words";
@@ -58,6 +61,8 @@ import { Thinking } from "./Thinking";
 import { TwiceCard } from "./TwiceCard";
 import { ServerChip } from "./ServerChip";
 import { serverName } from "./server-words";
+import { useOnline } from "../online";
+import { LOOK_FOR_MS, LOOK_MS } from "../sign-in-wait";
 import { useBox } from "../settings/InstaboxParts";
 import { rests, sleeps } from "../settings/instabox-words.ts";
 import { QuickAsks } from "./settings/QuickAsks";
@@ -201,16 +206,23 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
   // What of it is on the page: its newest turns, from the first card that waits for you, and more as you ask for it. All that is worked out here is worked out from the whole chat.
   const { drawn, more, earlier, reach } = useDrawn({ chatId: chat.id, items, loaded, scroller, groups: () => [...works.values(), ...reads.values()], waits: () => (bot.lives ? undefined : waitsFrom(items, plans, tasks)) });
   // A customer's chat, asked for on a card: on the profile's Customers tab, in place of what else stands beside the chat.
-  const [settings, setSettings] = useState(false);
   const [customer, setCustomer] = useState<string | null>(null);
   // In place of a talk between bots, if one stands there: the focus is the page's then, not the talk's line's.
-  const beside = (press: "name" | "profile" | "settings") => {
-    const to = columnAfter(press, { talk: Boolean(talk), page: pageOpen });
+  const beside = (press: "name" | "profile") => {
+    const to = pageAfter(press, { talk: Boolean(talk), page: pageOpen });
     openTalk(null, false);
-    setSettings(to.settings);
-    setPageOpen(to.page);
+    setPageOpen(to);
   };
-  const seeCustomer = useSteady((id: string) => (openTalk(null, false), setSettings(false), setCustomer(id), setPageOpen(true)));
+  // Its settings, over the window. What opened them has the focus again as they close; for the menu's row, gone by then, the menu's button.
+  const [settings, setSettings] = useState(false);
+  const settingsLife = usePresence(settings, MOTION.sheetOut);
+  const opener = useRef<Element | null>(null);
+  const openSettings = useSteady((from: Element | null = document.activeElement) => {
+    if (!settings) opener.current = from;
+    setSettings(true);
+  });
+  const shutSettings = useSteady(() => (setSettings(false), requestAnimationFrame(() => (canTake(opener.current) ? opener.current : pill.current)?.focus({ preventScroll: true }))));
+  const seeCustomer = useSteady((id: string) => (openTalk(null, false), setCustomer(id), setPageOpen(true)));
   // And from there back to the card they wait on: it comes into view as a message the search found does, with the keyboard on it.
   const showAsk = useSteady((id: string) => {
     if (sheet) setPageOpen(false);
@@ -226,7 +238,9 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
     };
     requestAnimationFrame(() => requestAnimationFrame(focus));
   });
-  useEffect(() => onBotPart(bot.id, () => (openTalk(null, false), setSettings(true), setPageOpen(true))), [bot.id]);
+  useEffect(() => onBotPart(bot.id, () => openSettings()), [bot.id]);
+  // Nothing said yet: a limit its hello met has nothing to carry on, so its row says what comes in place of a session's presses for that.
+  const mute = useMemo(() => neverSpoke(items), [items]);
   const newestFolders = useMemo(() => items.findLast((x) => x.kind === "botfolders")?.id, [items]);
   const newestJob = useMemo(() => items.findLast((x) => x.kind === "botchange" && x.what === "job")?.id, [items]);
   const echoKey = [...echoes].map(([id, a]) => `${id}:${a ?? ""}`).join();
@@ -237,6 +251,7 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
       const when = day === undefined ? "" : `${dayWords(day)} ${hhmm(day)}`;
       // Over a chat it opened itself, the first line says how it came to be.
       if (it.id === hello) return <DayLine words={`${when}${bot.main ? "" : ` · You made ${bot.name}`}`} />;
+      if (mute && it.kind === "limit") return <HelloLimit it={it} bot={bot} spent={!bot.owesHello || helloSpent(items)} />;
       const wake = wakes.get(it.id);
       if (!wake && !OWN.has(it.kind)) return undefined;
       // Liner Code's own words to wake the bot are never a message of yours; a routine's or a wait's leave its label.
@@ -256,7 +271,7 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
       );
     },
     // The cards read the bot itself: its projects and the model it thinks with, beside its name and face.
-    [bot, chat.id, hello, dayKey, echoKey, workKey, readKey, newestJob, newestFolders, wakeKey],
+    [bot, chat.id, hello, mute, mute && items.length, dayKey, echoKey, workKey, readKey, newestJob, newestFolders, wakeKey],
   );
 
   // While it works its own face says so where its next words will stand; no clock and no steps are in a chat.
@@ -288,9 +303,10 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
   const pause = useEngine((s) => s.botsPause);
   const state = botState(bot, chat, tasks, threads, Boolean(pause), plans, stops);
   const [menu, setMenu] = useState<{ x: number; y: number; under: DOMRect } | null>(null);
+  const moreButton = useRef<HTMLButtonElement>(null);
   const empty = loaded && items.length === 0;
-  // Its hello failed or was stopped, and nothing was said since: it can be woken again from under that.
-  const unsaid = loaded && !empty && !busy && !bot.paused && !bot.lives && !pause && neverSpoke(items);
+  // Its hello failed or was stopped, and nothing was said since: it can be woken again from under that. Not while the card over the box says what stopped it, which has the press for that.
+  const unsaid = loaded && !empty && !busy && !stop && !bot.paused && !bot.lives && !pause && mute;
   // Customers who wait need no hello of it.
   const customers = items.some((x) => x.kind === "customerask" || x.kind === "customersdone");
   // Disconnected with its customers' chats deleted: what you had typed to them isn't kept either.
@@ -317,23 +333,23 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
               {onServer && !bot.lives && <ServerChip name={onServer} instabox={Boolean(box)} />}
             </button>
             <span className="lc-bc-side" data-end="" data-drag>
-              <button type="button" className="lc-ib l-focus" aria-label={`More about ${bot.name}`} title="More" aria-haspopup="menu" aria-expanded={menu !== null} data-open={menu ? "" : undefined} onClick={(e) => { const under = e.currentTarget.getBoundingClientRect(); setMenu(menu ? null : { x: under.left, y: under.bottom, under }); }}>
+              <button ref={moreButton} type="button" className="lc-ib l-focus" aria-label={`More about ${bot.name}`} title="More" aria-haspopup="menu" aria-expanded={menu !== null} data-open={menu ? "" : undefined} onClick={(e) => { const under = e.currentTarget.getBoundingClientRect(); setMenu(menu ? null : { x: under.left, y: under.bottom, under }); }}>
                 <I.more size={16} />
               </button>
-              {/* Only while the profile isn't to be seen: open, its own × is the one way to shut it. */}
+              {/* Only while the profile isn't to be seen: open, its own × is the one way to shut it. The × of its settings stands over this one too (BotPage.tsx): the second click of a double one there isn't meant for it. */}
               {(!pageOpen || talk) && (
-                <button type="button" className="lc-ib l-focus" aria-label={`Show ${bot.name}'s profile`} title="Show its profile" onClick={() => beside("profile")}>
+                <button type="button" className="lc-ib l-focus" aria-label={`Show ${bot.name}'s profile`} title="Show its profile" onClick={(e) => e.detail < 2 && beside("profile")}>
                   <I.panel size={16} />
                 </button>
               )}
             </span>
           </header>
-          <BotMenu bot={bot} at={menu} onClose={() => setMenu(null)} onSettings={() => beside("settings")} />
+          <BotMenu bot={bot} at={menu} onClose={() => setMenu(null)} onSettings={() => openSettings(moreButton.current)} />
           <div className="lc-stage">
             <div ref={scroller} className="lc-scroll">
               <div ref={contentRef} className="lc-scroll-in">
                 {empty ? (
-                  <Fresh bot={bot} state={state} busy={busy} />
+                  <Fresh key={`fresh:${bot.id}`} bot={bot} chat={chat} state={state} />
                 ) : !loaded && failed ? (
                   <div className="lc-tl-wait" role="alert">
                     <b>Couldn't open this chat</b>
@@ -421,37 +437,79 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
         </section>
         {column.mounted && (
           <div className="lc-bc-col" data-closing={column.closing || undefined} inert={column.closing || undefined} aria-hidden={column.closing || undefined}>
-            <Held hold={column.closing}>{column.closing ? null : talk ? <TalkPanel talk={talk} onPage={() => setPageOpen(true)} /> : <BotPage bot={bot} chat={chat} sheet={sheet} onClose={() => (setSettings(false), closePage())} settings={settings} onSettings={setSettings} customer={customer} onCustomer={setCustomer} onShow={showAsk} />}</Held>
+            <Held hold={column.closing}>{column.closing ? null : talk ? <TalkPanel talk={talk} onPage={() => setPageOpen(true)} /> : <BotPage bot={bot} chat={chat} sheet={sheet} onClose={closePage} onSettings={() => openSettings()} customer={customer} onCustomer={setCustomer} onShow={showAsk} />}</Held>
           </div>
         )}
       </div>
+      {settingsLife.mounted && <BotSettings bot={bot} closing={settingsLife.closing} onClose={shutSettings} />}
     </div>
   );
 }
 
+/** How long a hello that nothing stands in the way of may take to begin before the chat offers Wake it up all the same. */
+const WAKES_MS = 8_000;
 /**
-  A chat with nothing in it yet: who the bot is, and Wake it up, whose press is its first turn (it costs a little of your plan,
-  so nothing starts it by itself). With its tool not signed in it says so instead, and nothing is spent. Writing to it does as well.
+  A chat with nothing in it yet. A bot you made wakes by itself, your press having been its yes: its working line stands where its first
+  words will. Where something keeps it from that (its tool isn't here or signed in, no internet, paused), who it is and what it waits
+  for are said, and it wakes once that is over, with no press here. Wake it up is for one brought in from elsewhere, whose first turn
+  costs a little of your plan and is yours to start. Writing to it does as well.
 */
-function Fresh({ bot, state, busy }: { bot: Bot; state: ReturnType<typeof botState>; busy: boolean }) {
+function Fresh({ bot, chat, state }: { bot: Bot; chat: Thread; state: ReturnType<typeof botState> }) {
   const tool = useEngine((s) => s.providers.find((p) => bot.agent.startsWith(`@${p.id}:`)));
+  const looked = useEngine((s) => s.providers.length > 0);
   const keys = useEngine((s) => s.keys);
   const onServer = useEngine((s) => s.server);
-  // While all bots are paused nothing wakes: the strip says so, and Wake it up is here after Resume.
+  const online = useOnline();
+  // While all bots are paused nothing wakes: the strip says so, and what was to wake does after Resume.
   const held = useEngine((s) => Boolean(s.botsPause));
-  const out = tool?.available && needsSignIn(tool, keys);
+  const out = Boolean(tool?.available && needsSignIn(tool, keys));
   // Its tool isn't here any more (or was never): said, with a way to look again, rather than a Wake it up that can't work.
   const gone = Boolean(tool && !tool.available);
+  // Its hello is owed, or begins in this moment, before the chat has its first mark.
+  const owes = Boolean(bot.owesHello) || bot.helloIn === chat.turns + 1;
+  const wakes = chat.status === "running" || (owes && !out && !gone && online && !held && !bot.paused && !bot.lives);
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    setLate(false);
+    if (!wakes) return;
+    const t = window.setTimeout(() => setLate(true), WAKES_MS);
+    return () => window.clearTimeout(t);
+  }, [wakes]);
+  // Signed in or put in from the Terminal, or anywhere else: the tools are looked at again as the window is back, and every few seconds after Sign in.
+  const [asked, setAsked] = useState(false);
+  const waits = out || gone;
+  useEffect(() => {
+    if (!waits) return;
+    const look = () => void rpc("providers.refresh", {}).catch(() => {});
+    const until = Date.now() + LOOK_FOR_MS;
+    const every = asked ? window.setInterval(() => Date.now() < until && look(), LOOK_MS) : undefined;
+    window.addEventListener("focus", look);
+    return () => (window.removeEventListener("focus", look), window.clearInterval(every));
+  }, [waits, asked]);
+  if (wakes && !late)
+    return (
+      <div className="lc-tl">
+        <section className="lc-turn" data-running="true">
+          <div className="lc-blk">
+            <DayLine words={`${dayWords(bot.createdAt)} ${hhmm(bot.createdAt)}${bot.main ? "" : ` · You made ${bot.name}`}`} />
+          </div>
+          <div className="lc-blk">
+            <Thinking bot={bot} after={false} />
+          </div>
+        </section>
+      </div>
+    );
+  const why = bot.lives ? undefined : asleepWords({ name: bot.name, owes, tool: tool?.label, stands: out ? "out" : gone ? "gone" : !tool && looked ? "lost" : "ready", where: onServer ? onServer.name : os.here, held, paused: Boolean(bot.paused), online });
   return (
     <div className="lc-bc-fresh">
       <BotFace face={bot.face} who={bot.id} state={state} size={56} />
       <b>{bot.name}</b>
-      <span>{out ? `${tool.label} isn’t signed in, so ${bot.name} can’t think yet.` : gone ? `${tool!.label} isn’t on ${onServer ? onServer.name : os.here}, so ${bot.name} can’t think now.` : jobLine(bot.job) || "Getting to know its job"}</span>
+      <span>{why ?? (jobLine(bot.job) || "Getting to know its job")}</span>
       {out || gone ? (
         <span className="lc-bc-fresh-b">
           {/* Its line runs in this computer's Terminal: a server's tools are signed in from its card in Where bots live. */}
           {out && !onServer && (
-            <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" title={`${tool.login}, in the Terminal`} onClick={() => bridge.runInTerminal(tool.login)}>
+            <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" title={`${tool!.login}, in the Terminal`} onClick={() => (setAsked(true), bridge.runInTerminal(tool!.login))}>
               Sign in
             </button>
           )}
@@ -462,7 +520,7 @@ function Fresh({ bot, state, busy }: { bot: Bot; state: ReturnType<typeof botSta
       ) : (
         !bot.paused &&
         !bot.lives &&
-        !busy &&
+        online &&
         !held &&
         tool?.available && (
           <WakeUp bot={bot} />
@@ -472,7 +530,22 @@ function Fresh({ bot, state, busy }: { bot: Bot; state: ReturnType<typeof botSta
   );
 }
 
-/** The press that starts a bot's hello: one short turn of its model, which nothing else starts. */
+/** The usage limit a bot's hello met. `spent`: it doesn't come by itself after the reset. */
+function HelloLimit({ it, bot, spent }: { it: Extract<Item, { kind: "limit" }>; bot: Bot; spent: boolean }) {
+  const tool = useEngine((s) => s.providers.find((p) => p.id === it.provider)?.label ?? it.provider);
+  return (
+    <div className="lc-limit" data-current>
+      <StateMark state="limit" label={MARK_WORD.limit} />
+      <span className="lc-limit-t">
+        <b>{tool} hit its usage limit</b>
+        <small>{it.message}</small>
+        <small>{limitWords(bot.name, it.until && it.until > Date.now() && !spent ? clock(it.until) : undefined)}</small>
+      </span>
+    </div>
+  );
+}
+
+/** The press that starts the hello of a bot that doesn't by itself: brought in from elsewhere, or its hello failed, was stopped or met a limit. One short turn of its model. */
 function WakeUp({ bot }: { bot: Bot }) {
   const [waking, setWaking] = useState(false);
   return (

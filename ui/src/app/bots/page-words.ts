@@ -18,10 +18,10 @@ type Work = Extract<Item, { kind: "work" }>;
 type Question = Extract<Item, { kind: "question" }>;
 
 /**
-  What stands beside the chat after a press on the bot's name, on Show its profile or on Settings in its menu. Each shows what it is for,
-  also over a talk between bots that stands there; only the name shuts the profile again, and only when the profile is what you see.
+  Whether the profile stands beside the chat after a press on the bot's name or on Show its profile. Both show it, also over a talk between
+  bots that stands there; only the name shuts it again, and only when the profile is what you see.
 */
-export const columnAfter = (press: "name" | "profile" | "settings", now: { talk: boolean; page: boolean }): { page: boolean; settings: boolean } => ({ page: press === "name" ? now.talk || !now.page : true, settings: press === "settings" });
+export const pageAfter = (press: "name" | "profile", now: { talk: boolean; page: boolean }): boolean => press === "profile" || now.talk || !now.page;
 
 /** What a question's card says when your answer didn't go. `told`: somebody said why (the engine turned it down, or a key in your words holds it here), and then in those words. */
 export const answerFailed = (e: unknown, told: boolean): string => (told && e instanceof Error && e.message ? e.message : "Your answer didn’t go through");

@@ -1,30 +1,27 @@
 /*
-  About, in a bot's settings: its job, written straight into its box, with Save once it differs and Undo while there is something
-  to go back to; how it talks; its quick asks, the buttons under its message box, which are your own words and send them as such;
-  a fresh start for its chat, which keeps the messages but tells it none of them; and what is to come, said as such.
+  Job, in a bot's settings: its job, written straight into its box, with Save once it differs and Undo while there is something
+  to go back to; its quick asks, the buttons under its message box, which are your own words and send them as such; a fresh start for
+  its chat, which keeps the messages but tells it none of them; and what is to come, said as such. How it talks stands on the page
+  before this one (Overview.tsx).
 */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Bot } from "@contracts";
 import { BOT_JOB_MAX, QUICK_LEN, QUICK_MAX } from "@contracts";
-import { Segmented } from "@liner/components/segmented/segmented";
 import { toast } from "@liner/components/toast/toast";
 import { rpc } from "../../engine";
 import { I } from "../../icons";
 import { TwoPress } from "../../system";
 import { Tag, Unfold } from "../../ui";
 import { jobEdit } from "../words";
+import { useInner, useLeaving } from "./inner";
+import { Leaving } from "./Leaving";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 
-export function About({ bot }: { bot: Bot }) {
+export function About({ bot, inner, onBack }: { bot: Bot; /** How to leave a job that is being written, for the page's back arrow. */ inner: RefObject<(() => void) | null>; /** Back to the page of its settings. */ onBack: () => void }) {
   return (
     <>
-      <Job bot={bot} />
-      <section className="lc-bs-card lc-bs-pad" aria-labelledby="lc-bs-talk">
-        <h3 id="lc-bs-talk">How it talks</h3>
-        <p className="lc-bs-ln">{bot.talk === "detailed" ? "The result first, then what it rests on and what is left." : "A few short sentences, the result first."}</p>
-        <Segmented<"short" | "detailed"> size="sm" aria-label="How it talks" value={bot.talk ?? "short"} onValueChange={(talk) => talk !== (bot.talk ?? "short") && void rpc("bots.update", { id: bot.id, talk }).catch(fail)} options={[{ value: "short", label: "Short" }, { value: "detailed", label: "Detailed" }]} />
-      </section>
+      <Job bot={bot} inner={inner} onBack={onBack} />
       <Quick bot={bot} />
       <section className="lc-bs-card">
         <div className="lc-bs-row">
@@ -57,7 +54,7 @@ export function About({ bot }: { bot: Bot }) {
   );
 }
 
-function Job({ bot }: { bot: Bot }) {
+function Job({ bot, inner, onBack }: { bot: Bot; inner: RefObject<(() => void) | null>; onBack: () => void }) {
   // The job as it was when typing began, so one changed meanwhile (by the bot, in another window) is never saved over unseen.
   const [edit, setEdit] = useState<{ base: string; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -65,6 +62,10 @@ function Job({ bot }: { bot: Bot }) {
   useEffect(() => {
     if (st?.take !== undefined) setEdit(null);
   }, [bot.job]);
+  // Words that differ from the job as it stands are asked about before the arrow or the × drops them. Escape in the box still only undoes them.
+  const typed = Boolean(edit && edit.text.trim() !== edit.base.trim());
+  const leaving = useLeaving(typed, () => (setEdit(null), onBack()));
+  useInner(inner, typed ? leaving.leave : null);
   const save = () => {
     if (!edit || !st?.canSave) return;
     setBusy(true);
@@ -105,15 +106,19 @@ function Job({ bot }: { bot: Bot }) {
           </div>
         )}
         <Unfold open={edit !== null} className="lc-bs-more">
-          <div className="lc-bs-acts">
-            <span className="lc-grow" />
-            <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" onClick={() => setEdit(null)}>
-              Cancel
-            </button>
-            <button type="button" className="lc-btn l-focus" data-kind="accent" data-size="sm" disabled={busy || !st?.canSave} onClick={save}>
-              {st?.label ?? "Save"}
-            </button>
-          </div>
+          {leaving.asking ? (
+            <Leaving of={leaving} what="Its job" />
+          ) : (
+            <div className="lc-bs-acts">
+              <span className="lc-grow" />
+              <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" onClick={() => setEdit(null)}>
+                Cancel
+              </button>
+              <button type="button" className="lc-btn l-focus" data-kind="accent" data-size="sm" disabled={busy || !st?.canSave} onClick={save}>
+                {st?.label ?? "Save"}
+              </button>
+            </div>
+          )}
         </Unfold>
       </section>
     </>

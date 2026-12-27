@@ -113,7 +113,7 @@ test("An ask card left in the Browser, the Device or the design, or one in a hid
   assert.equal(anyModal([el({ away: true })]), false, "a part that is put away blocks every shortcut");
   assert.equal(anyModal([el({})]), true, "an open popup no longer holds the keys");
   assert.equal(anyModal([]), false);
-  assert.match(app("App.tsx"), /const hasOpenModal = \(\) => anyModal\(document\.querySelectorAll\(MODAL\)\);/);
+  assert.match(app("App.tsx"), /const hasOpenModal = \(\) => anyModal\(butPages\(document\.querySelectorAll\(MODAL\)\)\);/);
 });
 
 test("Mark unread on the session you are looking at stays until you leave it, and opening it again reads it", () => {

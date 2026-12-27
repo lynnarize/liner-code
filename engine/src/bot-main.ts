@@ -4,14 +4,14 @@
 
   The main bot is one at most, and only the person's press makes one. It can suggest other bots (bot_propose), as a card kept in
   its chat; the press on that card makes exactly the bots it shows, and no tool makes one. One that fits a ready-made role
-  (contracts/src/bot-roles.ts) starts from it, with the job, skills and routine New bot would give it. A press starts no turn: the bot
-  hears the answer with its next one (noteFor).
+  (contracts/src/bot-roles.ts) starts from it, with the job, skills and routine New bot would give it. Each bot the press makes says
+  hello in its own chat, as one from New bot does. It starts no turn of the main bot: that hears the answer with its next one (noteFor).
 
   A piece of work whose model needs the person's yes (BotTask.ask) waits in the line, and nothing starts it before
   bots.answerModel: not the line moving, not a restart, not the bot asking again under the same name.
 */
-import type { Bot, BotDraft, BotFace, BotPick, BotTask, Item, ProviderInfo, Thread } from "../../contracts/src/index.ts";
-import { alwaysOffered, asksOf, BOT_DRAFTS_MAX, BOT_JOB_MAX, BOT_NAME_MAX, BOT_NAME_TAKEN, BOT_ROLES, BOT_SHAPES, BOT_TINTS, botNamed, botNameOf, checkPick, familyOf, isEndpoint, isOwnProject, MAIN_NAME, mainBot, maySuggest, ownPick, pickReady, pickWords, roleOf, runsBots, samePlan, sameTool, strongerThan, strongPick, toolWord, usualPick } from "../../contracts/src/index.ts";
+import type { Bot, BotDraft, BotFace, BotPick, BotTask, Item, ProviderId, ProviderInfo, Thread } from "../../contracts/src/index.ts";
+import { alwaysOffered, asksOf, BOT_DRAFTS_MAX, BOT_JOB_MAX, BOT_NAME_MAX, BOT_NAME_TAKEN, BOT_ROLES, BOT_SHAPES, BOT_TINTS, botNamed, botNameOf, checkPick, endpointKey, endpointRef, familyOf, isEndpoint, isOwnProject, MAIN_NAME, mainBot, maySuggest, ownPick, pickReady, pickWords, roleOf, runsBots, samePlan, sameTool, strongerThan, strongPick, toolWord, usualPick } from "../../contracts/src/index.ts";
 import type { McpResult } from "./agent-tools.ts";
 import type { Bots, BotsRuntime } from "./bots.ts";
 import { INFO_ONLY } from "./bot-words.ts";
@@ -27,15 +27,14 @@ export const MAIN_FACE: BotFace = { shape: "ghost", tint: "ink" };
 const NAMES_MAX = 40;
 
 type Proposal = Extract<Item, { kind: "botproposal" }>;
+export type Standing = { own: string; all: string };
 const text = (t: string): McpResult => ({ content: [{ type: "text", text: t }] });
 const fail = (t: string): McpResult => ({ content: [{ type: "text", text: t }], isError: true });
 
-/** Whether a tool asks for a sign-in, with no key of its maker standing in for it: a turn there would only fail. OpenCode doesn't say, and an endpoint has a key of its own. */
-export function signedOut(p: ProviderInfo | undefined, keys?: ReadonlyMap<string, string>) {
-  if (p?.signedIn !== false) return false;
-  const maker = isEndpoint(p.id) ? undefined : { claude: "anthropic", codex: "openai" }[familyOf(p.id) as string];
-  return !(maker && keys?.get(maker));
-}
+/** The key you added that a tool can run on in place of its sign-in: its maker's, or an endpoint's own. */
+const keyOf = (id: ProviderId, keys?: ReadonlyMap<string, string>) => keys?.get(isEndpoint(id) ? endpointKey(id.slice(id.indexOf(".") + 1)) : ({ claude: "anthropic", codex: "openai" }[familyOf(id) as string] ?? ""));
+/** Whether a tool asks for a sign-in, with no key standing in for it: a turn there would only fail. OpenCode doesn't say. */
+export const signedOut = (p: ProviderInfo | undefined, keys?: ReadonlyMap<string, string>) => p?.signedIn === false && !keyOf(p.id, keys);
 
 export class BotMain {
   private bots: Bots;
@@ -50,7 +49,7 @@ export class BotMain {
 
   /** The tool of a bare model, as the runtime last found it. */
   private toolOf(agent: string) {
-    const id = /^@([\w.-]+):/.exec(agent)?.[1];
+    const id = /^@([\w.-]+):/.exec(endpointRef(agent))?.[1];
     return this.runtime.providerInfo.find((p) => p.id === id) as ProviderInfo | undefined;
   }
   private get providers() {
@@ -59,6 +58,19 @@ export class BotMain {
   /** Whether a turn on this model can't start as its tool isn't signed in. */
   signedOut(agent: string) {
     return signedOut(this.toolOf(agent), this.runtime.keys);
+  }
+  /** Whether a turn on this model can start now: its tool was found here, can run a bot, and asks for no sign-in. */
+  ready(agent: string) {
+    return pickReady({ agent }, this.providers) && !this.signedOut(agent);
+  }
+  /**
+    How a model stands here, only ever compared. `own`: what the person changes, another model, a key or a sign-in. `all`: with it whatever
+    else could make a turn that failed go well, an update or a model its tool lists now, which one look can say and the next not.
+  */
+  standing(agent: string): Standing {
+    const p = this.toolOf(agent);
+    const own = JSON.stringify([agent, p?.signedIn === false, p && keyOf(p.id, this.runtime.keys)]);
+    return { own, all: JSON.stringify([own, p?.available, p?.version, p?.signedIn, p?.models?.some((m) => agent === `@${p.id}:${m.id}`)]) };
   }
 
   /* The main bot. */
@@ -226,8 +238,8 @@ export class BotMain {
       return { ...d, agent: pick.agent, effort: pick.effort };
     });
     if (new Set(make.map((m) => m.at)).size !== make.length) throw new Error("That card names a bot twice.");
-    // No turn starts for them: each says hello when the person wakes it, or answers the first thing they write.
-    const made = rows.map((d) => this.bots.create({ name: d.name, job: d.job, face: d.face, agent: d.agent, ...(d.effort ? { effort: d.effort } : {}), limit: d.limit, hello: false, ...(d.role ? { role: d.role } : {}) }));
+    // The press is the yes to each one's hello, as the one in New bot is.
+    const made = rows.map((d) => this.bots.create({ name: d.name, job: d.job, face: d.face, agent: d.agent, ...(d.effort ? { effort: d.effort } : {}), limit: d.limit, hello: true, ...(d.role ? { role: d.role } : {}) }));
     this.store.putItem(chat.id, { ...item, state: "made", made: made.map((b) => b.id), madeNames: made.map((b) => b.name) });
     this.asks(chat.bot, false);
     return made;

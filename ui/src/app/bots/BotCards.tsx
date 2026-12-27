@@ -706,7 +706,7 @@ export function ProposalCard({ it, threadId, bot }: { it: Of<"botproposal">; thr
           </div>
         );
       })}
-      <p className="lc-bk-s">Nothing is made until you press Make, and none of them starts anything by itself.</p>
+      <p className="lc-bk-s">Nothing is made until you press Make. A bot you make then says hello in its own chat.</p>
       <div className="lc-bk-acts">
         <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" disabled={busy || !make.length} onClick={() => go(make.map((at) => ({ at, ...(models[at] ? { pick: models[at] } : {}) })))}>
           {make.length === 1 ? `Make ${it.drafts[make[0]].name}` : `Make ${make.length} bots`}

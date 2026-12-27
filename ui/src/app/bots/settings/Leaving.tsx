@@ -1,6 +1,6 @@
 import type { Leaving as L } from "./inner";
 
-/** Asked in place of an editor's own buttons when Escape, Back or Cancel would lose what was typed: Keep writing has the focus, as the safe way, and Escape is that too: left to go on, it would be the panel's own and leave with the words. */
+/** Asked in place of an editor's own buttons when Escape, Back or Cancel would lose what was typed: Keep writing has the focus, as the safe way, and Escape is that too: left to go on, it would be the page's own and leave with the words. */
 export function Leaving({ of, what }: { of: L; what: string }) {
   return (
     <div className="lc-bs-acts" role="alertdialog" aria-label={`${what} isn't saved`} onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), e.stopPropagation(), of.stay())}>

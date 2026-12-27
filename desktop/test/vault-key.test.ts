@@ -114,3 +114,41 @@ createInterface({ input: process.stdin }).on("line", (l) => { appendFileSync(${J
     await engine.stop();
   }
 });
+
+test("A key that is kept and doesn't open is named to the engine and never shown as if there were none, until it is saved again", async () => {
+  const { Engine } = await import("../src/engine.ts");
+  const dir = mkdtempSync(join(tmpdir(), "lc-stuck-key-"));
+  writeFileSync(join(dir, "keys.json"), "{}");
+  const keys = new Keys(dir);
+  keys.set("endpoint.api-fw", "fw_secret");
+  keys.set("key:openai", "k-1");
+  keys.keepVault();
+  assert.deepEqual([await keys.all(), keys.stuck], [{ "endpoint.api-fw": "fw_secret", openai: "k-1" }, []]);
+  // The app was built again: what the last build sealed doesn't open for this one.
+  chain.opens = false;
+  try {
+    assert.deepEqual(await keys.all(), {});
+    assert.deepEqual(keys.stuck, ["endpoint.api-fw", "openai"], "Vault's own key is said its own way");
+  } finally {
+    chain.opens = true;
+  }
+  // Stands in for the engine: it keeps the first line it is handed, and falls over once so a second start is handed one too.
+  writeFileSync(join(dir, "engine.mjs"), `import { appendFileSync, existsSync, writeFileSync } from "node:fs"; import { createInterface } from "node:readline";
+const again = existsSync(${JSON.stringify(join(dir, "fell"))});
+createInterface({ input: process.stdin }).on("line", (l) => { const { keys, stuck } = JSON.parse(l); appendFileSync(${JSON.stringify(join(dir, "heard"))}, JSON.stringify({ keys, stuck }) + "\\n"); if (!again) setTimeout(() => { writeFileSync(${JSON.stringify(join(dir, "fell"))}, ""); process.exit(1); }, 200); });
+`);
+  const engine = new Engine();
+  engine.stuckKeys = () => keys.stuck;
+  const heard = () => { try { return readFileSync(join(dir, "heard"), "utf8").trim().split("\n").map((l) => JSON.parse(l)); } catch { return []; } };
+  try {
+    engine.start({ engine: join(dir, "engine.mjs"), ui: dir }, { PATH: "/usr/bin:/bin" }, {});
+    for (let i = 0; i < 200 && heard().length < 1; i++) await new Promise((r) => setTimeout(r, 25));
+    // Pasted again: an engine that comes back after a crash has it, and is told of the other alone.
+    engine.setKey("endpoint.api-fw", "fw_again");
+    for (let i = 0; i < 200 && heard().length < 2; i++) await new Promise((r) => setTimeout(r, 25));
+    assert.deepEqual(heard(), [{ keys: {}, stuck: ["endpoint.api-fw", "openai"] }, { keys: { "endpoint.api-fw": "fw_again" }, stuck: ["openai"] }]);
+  } finally {
+    await engine.stop();
+  }
+  assert.match(readFileSync(join(import.meta.dirname, "../src/main.ts"), "utf8"), /engine\.stuckKeys = \(\) => keys\.stuck;/);
+});

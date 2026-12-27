@@ -1,6 +1,7 @@
 /*
   The first bot, before there is one: what the Bots list shows in its place (firstRunRow), and which agent tools a bot could
-  wake with, as the first-time page lists them (wakeTools). Nothing here starts anything: only the press on Wake it up does.
+  wake with, as the first-time page lists them (wakeTools). And what keeps a bot that was made from waking (asleepWords), and the model
+  New bot starts on (firstModel). Nothing here starts anything: the press that makes a bot does.
   No React and no alias imports, so plain Node can test it (engine/test/bots-page.test.ts).
 */
 import type { Bot, BotFace, ProviderInfo } from "../../../../contracts/src/index.ts";
@@ -39,6 +40,36 @@ export function wakeTools(providers: readonly ProviderInfo[], keys: readonly str
 }
 /** The tool picked as the page opens: the one your own sessions start on, else the first that is ready. */
 export const firstTool = (here: readonly WakeTool[], lead?: string) => here.find((t) => t.state === "ready" && lead && splitModel(lead.replace(/^@/, "")).provider === t.id) ?? here.find((t) => t.state === "ready");
+
+/**
+  What an empty chat says in place of the bot's job: what keeps the bot from thinking, and that it wakes by itself after it where it
+  still owes its hello (`owes`, Bot.owesHello). `stands`: its tool isn't signed in (out), isn't here (gone), or its model is of a tool
+  that was taken away (lost). Undefined when nothing is in the way.
+*/
+export function asleepWords(o: { name: string; owes: boolean; tool?: string; stands: "ready" | "out" | "gone" | "lost"; where: string; held: boolean; paused: boolean; online: boolean }): string | undefined {
+  if (o.stands === "out") return o.owes ? `${o.tool} isn’t signed in. ${o.name} wakes up once it is.` : `${o.tool} isn’t signed in, so ${o.name} can’t think yet.`;
+  if (o.stands === "gone") return o.owes ? `${o.tool} isn’t on ${o.where}. ${o.name} wakes up once it is.` : `${o.tool} isn’t on ${o.where}, so ${o.name} can’t think now.`;
+  if (o.stands === "lost") return `The model ${o.name} thinks with isn’t on ${o.where} any more. Pick another in its settings.`;
+  if (!o.owes) return undefined;
+  if (o.held) return `${o.name} wakes up once you resume your bots.`;
+  if (o.paused) return `${o.name} wakes up once you turn it on.`;
+  return o.online ? undefined : `There’s no internet. ${o.name} wakes up when it’s back.`;
+}
+
+/** What stands under a usage limit the bot's hello met: that it comes by itself after the reset, at `at`, or what makes it come where no reset is named or it has had its tries. */
+export const limitWords = (name: string, at?: string) => (at ? `${name} says hello once it resets, at ${at}.` : `Wake ${name} up to try again, or give it another model.`);
+
+/**
+  The model a new bot starts on: the lead new sessions start with when a bot can run on it, else the first model of a tool of
+  theirs that is ready. None when none is. `ready`: botModels. `out`: the tools that aren't signed in, whose models are taken only
+  where there is no other, so a bot isn't made on one it can't think with yet while another could.
+*/
+export function firstModel(lead: string | undefined, ready: { ref: string }[], out: readonly string[] = []): string | undefined {
+  const own = lead?.replace(/^@/, "");
+  const can = ready.filter((m) => !out.includes(splitModel(m.ref).provider));
+  const from = can.length ? can : ready;
+  return from.some((m) => m.ref === own) ? own : from[0]?.ref;
+}
 
 /** How many tools the page lists before the rest fold behind a row that shows them. */
 export const WAKE_ROWS = 4;

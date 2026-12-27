@@ -405,17 +405,20 @@ test("The pairing code goes to the server in an environment variable, never on a
   assert.match(cleanupScript("cmp_1"), /grep -q '"computerId": \*"cmp_1"'/);
 });
 
-test("What an environment starts with by default is OpenCode Go when it is on and fetched, else its first endpoint whose tool is fetched, else what it will use once fetched", async () => {
+test("What an environment starts with by default is OpenCode Go when it is on and fetched, else its first endpoint once OpenCode is fetched, else what it will use then", async () => {
   const r = rig();
   try {
     r.store.setSettings({ endpoints: [{ id: "codex", label: "Codex API", url: "https://x.invalid/v1", protocol: "responses", models: ["c"] }, { id: "ds", label: "DeepSeek", url: "https://x.invalid/v1", protocol: "chat", models: ["deepseek-v4"] }, { id: "an", label: "Anthropic", url: "https://x.invalid", protocol: "anthropic", models: ["sonnet"] }] });
     const { computerId } = await pairThroughDoor(r);
     assert.deepEqual(r.computers.agents(), {}, "nothing it may use");
     r.computers.update(computerId, { endpoints: ["codex", "ds", "an"] });
-    assert.deepEqual(r.computers.agents()[computerId], { label: "DeepSeek", model: "deepseek-v4", ready: false }, "Responses has no tool there; nothing fetched yet");
-    const other = (await pairThroughDoor(r, "other", ["claude"])).computerId;
+    assert.deepEqual(r.computers.agents()[computerId], { label: "Codex API", model: "c", ready: false }, "nothing fetched yet");
+    const other = (await pairThroughDoor(r, "other", ["opencode"])).computerId;
     r.computers.update(other, { endpoints: ["codex", "ds", "an"] });
-    assert.deepEqual(r.computers.agents()[other], { label: "Anthropic", model: "sonnet", ready: true }, "the first whose tool it has fetched");
+    assert.deepEqual(r.computers.agents()[other], { label: "Codex API", model: "c", ready: true }, "one that speaks Responses runs there as the others do");
+    const old = (await pairThroughDoor(r, "old", ["claude"])).computerId;
+    r.computers.update(old, { endpoints: ["an"] });
+    assert.deepEqual(r.computers.agents()[old], { label: "Anthropic", model: "sonnet", ready: false }, "Claude Code there runs no endpoint");
   } finally {
     r.envs.stop();
   }

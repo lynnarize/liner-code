@@ -1,7 +1,7 @@
 /*
   Settings open as a pop-up over the app: a large rounded sheet over the dimmed window, with the places down its left (Find a setting on top,
-  the open place's groups under it, you at the foot) and one place at a time on the right, under a bar that says where you are, puts the place's defaults back
-  and closes it. This file is the frame; each place is a file of its own in settings/ and settings/places.ts names them all. A page inside a place (a tool, a
+  you at the foot), which stand still whichever is open, and one place at a time on the right, under a bar that says where you are down to the
+  group you're at, puts the place's defaults back and closes it. This file is the frame; each place is a file of its own in settings/ and settings/places.ts names them all. A page inside a place (a tool, a
   project, the shortcuts, Archive) opens over it, with the place's name in the bar as the way back.
   Every page has one shape: groups with a name in bold over a card, and in it rows of a name, one short line and one control (settings/parts.tsx).
   Typed in Find a setting, a search shows the rows themselves, from every page, each working where it stands.
@@ -18,7 +18,7 @@ import { getState, useEngine } from "./engine";
 import { enterMode, setEnterMode } from "./enter-mode.ts";
 import { serverName } from "./bots/server-words";
 import { I } from "./icons";
-import { keptWrite, wordRead, wordWrite } from "./kept.ts";
+import { keptWrite, textRead, wordRead, wordWrite } from "./kept.ts";
 import { firstName, initialOf } from "./person-name.ts";
 import { applyLook, entering, LOOK_DEFAULT, LOOK_KEY, readLook, type Look } from "./look";
 import * as os from "./os";
@@ -32,13 +32,13 @@ import { ConnectionsPlace } from "./settings/Connections";
 import { putBack } from "./settings/defaults";
 import { followFirst } from "./settings/enter-search.ts";
 import { General } from "./settings/General";
-import { Groups, topOf } from "./settings/Jumps";
+import { GroupCrumb, topOf } from "./settings/Jumps";
 import { backTo } from "./settings/look-back.ts";
 import { loosened, stayed } from "./settings/loosened.ts";
 import { MaintenancePlace } from "./settings/Maintenance";
 import { InsidePage, NameInside, OpenRow, SearchIn, type Searching } from "./settings/parts";
 import { Safety } from "./settings/Permissions";
-import { findsFor, fitter, groupsNow, isInside, MOVED, PAGE_IDS, PLACES, placeOf, type PlaceGroup, type SettingsPage } from "./settings/places";
+import { findsFor, fitter, groupsNow, insideOf, MOVED, PAGE_IDS, PLACES, placeOf, toolAsked, type PlaceGroup, type SettingsPage } from "./settings/places";
 import { PlanPlace } from "./settings/Plan";
 import { ProjectsAndGit } from "./settings/ProjectsAndGit";
 import { calm, fail } from "./settings/shared";
@@ -78,15 +78,18 @@ const TABBABLE = "a[href], button:not(:disabled), input:not(:disabled):not([type
 
 /** Memoised: App hands it callbacks of one identity, so a session's news elsewhere doesn't redraw the page you're reading. */
 export const Settings = memo(function Settings({ initial = "general", onClose, onAgent, onOpen: onOpenSession, closing: leaving = false }: Props) {
-  // The place asked for last (App writes it for lc:open-settings), by its own id or an old one (settings/places.ts MOVED).
-  const [ask] = useState(() => placeOf(wordRead(sessionStorage, "lc:settings", [...PAGE_IDS, ...Object.keys(MOVED)], initial)));
+  // The place asked for last (App writes it for lc:open-settings), by its own id or an old one (settings/places.ts MOVED), or one tool's page.
+  const [ask] = useState(() => {
+    const said = textRead(sessionStorage, "lc:settings", null);
+    return placeOf(wordRead(sessionStorage, "lc:settings", [...PAGE_IDS, ...Object.keys(MOVED)], said !== null && toolAsked(said) ? said : initial));
+  });
   const [page, setPage] = useState<SettingsPage>(ask.page);
   // The group to bring up once the page is drawn, when an old place became one of a page's (Worktrees in Projects and git),
   // and a count that moves with each ask, so asking for the same group again goes back to it.
-  const [at, setAt] = useState<{ part: string; n: number } | null>(!ask.at || isInside(ask.at) ? null : { part: ask.at, n: 0 });
-  // A page inside a place: in Agent tools one tool's own (its provider's id) or AI pictures' (asked for as "pictures"), in
+  const [at, setAt] = useState<{ part: string; n: number } | null>(!ask.at || insideOf(ask) ? null : { part: ask.at, n: 0 });
+  // A page inside a place: in Agent tools one tool's own (its provider's id, asked for as "tool:" and the id) or AI pictures' (asked for as "pictures"), in
   // Projects and git one project's own (its id), in General the shortcuts, in Maintenance Archive. Shut by any change of place.
-  const [tool, setTool] = useState<string | null>(isInside(ask.at) ? ask.at : null);
+  const [tool, setTool] = useState<string | null>(insideOf(ask));
   const toolNow = useRef(tool);
   toolNow.current = tool;
   const [query, setQuery] = useState("");
@@ -94,6 +97,8 @@ export const Settings = memo(function Settings({ initial = "general", onClose, o
   const left = useRef<number | null>(null);
   const search = (typed: string) => {
     if (typed && !query) left.current = scroller.current?.scrollTop ?? 0;
+    // Come back to by its scroll, the page is at the group in view, not at the one it was opened at.
+    if (typed) setAt(null);
     setQuery(typed);
   };
   const [look, setLook] = useState<Look>(readLook);
@@ -107,8 +112,9 @@ export const Settings = memo(function Settings({ initial = "general", onClose, o
   const paper = useRef<HTMLElement>(null);
   useLayoutEffect(() => entering(paper.current), [page]);
   const place = PLACES.find((p) => p.id === page) ?? PLACES[0];
-  // Groups that show only once another computer is added aren't in the list and aren't found before that.
+  // Groups that show only once another computer is added aren't in the bar's list and aren't found before that.
   const computers = useEngine((s) => s.computers.length);
+  const groups = groupsNow(place, { computers });
   // The open page's name inside its place, for the bar (Settings / Agent tools / Hermes): named in places.ts, or by the page itself as it draws.
   const inside = tool ? place.parts.find((p) => p.at === tool) : undefined;
   const [said, setSaid] = useState("");
@@ -139,8 +145,8 @@ export const Settings = memo(function Settings({ initial = "general", onClose, o
     left.current = null;
     setQuery("");
     setPage(to.page);
-    setAt((was) => (!to.at || isInside(to.at) ? null : { part: to.at, n: (was?.n ?? 0) + 1 }));
-    setTool(isInside(to.at) ? to.at : null);
+    setAt((was) => (!to.at || insideOf(to) ? null : { part: to.at, n: (was?.n ?? 0) + 1 }));
+    setTool(insideOf(to));
   };
   // Asked for a place while already open (Check for Updates…, a notice's Details); the place's heading takes the focus.
   useEffect(() => {
@@ -378,7 +384,6 @@ export const Settings = memo(function Settings({ initial = "general", onClose, o
                   <ul className="lc-st-places">
                     {PLACES.filter((p) => p.group === g).map((p) => {
                       const on = p.id === page && !query;
-                      const groups = on ? groupsNow(p, { computers }) : [];
                       return (
                         <li key={p.id}>
                           <button type="button" className="lc-st-place l-focus" data-walk aria-current={on ? "page" : undefined} onClick={() => go(p.id)}>
@@ -388,8 +393,6 @@ export const Settings = memo(function Settings({ initial = "general", onClose, o
                             <span className="lc-st-place-t">{p.label}</span>
                             {p.tag && <small>{p.tag === "new" ? "New" : "Soon"}</small>}
                           </button>
-                          {/* Inside one of the place's pages the groups aren't on screen: a press on one goes back to it. */}
-                          {groups.length > 0 && !tool && <Groups key={p.id} parts={groups} scroller={scroller} asked={at} />}
                         </li>
                       );
                     })}
@@ -409,7 +412,8 @@ export const Settings = memo(function Settings({ initial = "general", onClose, o
                   <I.chevL size={16} />
                 </button>
               )}
-              <button type="button" className="lc-st-crumb l-focus" onClick={() => go("general")}>
+              {/* In a narrow window it gives its room to the names after it; on a server's page it stays, since it says whose settings these are. */}
+              <button type="button" className="lc-st-crumb l-focus" data-first={!onServer || undefined} onClick={() => go("general")}>
                 {whose}
               </button>
               <i aria-hidden>/</i>
@@ -426,16 +430,24 @@ export const Settings = memo(function Settings({ initial = "general", onClose, o
                   <Title {...(ownHead ? {} : { ref: heading, tabIndex: -1 })}>{toolLabel}</Title>
                 </>
               ) : (
-                <h1 ref={heading} tabIndex={-1}>
-                  {place.label}
-                </h1>
+                <>
+                  <h1 ref={heading} tabIndex={-1}>
+                    {place.label}
+                  </h1>
+                  {groups.length > 0 && (
+                    <>
+                      <i aria-hidden>/</i>
+                      <GroupCrumb key={page} parts={groups} scroller={scroller} asked={at} />
+                    </>
+                  )}
+                </>
               )}
             </div>
             <span className="lc-grow" />
             {!query && !tool && !NO_RESTORE.includes(page) && (
-              <button type="button" className="lc-st-restore l-focus" onClick={() => void restore()}>
+              <button type="button" className="lc-st-restore l-focus" aria-label="Restore defaults" title="Restore defaults" onClick={() => void restore()}>
                 <I.rotate size={14} />
-                Restore defaults
+                <span>Restore defaults</span>
               </button>
             )}
             <UndoneNote note={undone} onUndo={() => (undone?.undo(), setUndone(null), heading.current?.focus({ preventScroll: true }))} onGone={() => setUndone(null)} />

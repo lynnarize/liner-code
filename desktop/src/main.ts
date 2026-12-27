@@ -98,6 +98,7 @@ const keys = new Keys(app.getPath("userData"));
 // Vault's key goes to the engine with the others, on its stdin (engine.ts), and never to the page.
 engine.vaultKey = () => keys.vault(vaultThere());
 engine.keepVaultKey = () => keys.keepVault();
+engine.stuckKeys = () => keys.stuck;
 /** Whether Vault holds anything (engine/src/vault-box.ts). A place that can't be looked in may, so its key is asked for. */
 function vaultThere() {
   try {

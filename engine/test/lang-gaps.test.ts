@@ -478,7 +478,7 @@ const IN_FIELD: [ids: string, field: string, en: string, ...names: string[]][] =
   ["9kohvp9i", "ProviderInfo.detail", "Runs ./agent --acp", "./agent --acp"],
   ["2u4kamnk", "ProviderInfo.detail", "The same sign-in, runs ~/bin/claude", "~/bin/claude"],
   ["7s9ype7h", "ModelInfo.label", "Hermes default", "Hermes"],
-  ["", "ModelInfo.description", "Kimi, through Claude Code", "Kimi", "Claude Code"],
+  ["", "ModelInfo.description", "Kimi, through OpenCode", "Kimi", "OpenCode"],
   ["", "FindingExplain.wrong", "npm audit reports lodash as high, a package this project names itself. npm says fixed by lodash@4.17.21. Advisories: GHSA-35jh-r3h4-6jhm.", "npm", "audit", "lodash", "lodash@4.17.21", "GHSA-35jh-r3h4-6jhm"],
   ["", "FindingExplain.wrong", "Environment files usually hold passwords and keys for this project's services. If this folder is ever shared, zipped or put in git, add it to an ignore file first, and keep it out of copies.", "git", "ignore"],
   ["", "DshAsk.left", "What it adds to DeepSeek Harness's shell.overlay, which Liner Code doesn't have.", "DeepSeek Harness", "shell.overlay"],

@@ -19,7 +19,7 @@ import type { Endpoint, ProviderId, ProviderInfo, ToolCheckRow } from "../../con
 import { createApi } from "../src/api.ts";
 import { clearScratch, Doctor, probeEnv, RAN_FILE, testModel, WRITE_FILE } from "../src/doctor.ts";
 import type { ApprovalRequest, OpenOptions, Provider, ProviderSession, TurnSink } from "../src/providers/types.ts";
-import { providers, Runtime } from "../src/runtime.ts";
+import { providers, Runtime, syncProviders } from "../src/runtime.ts";
 import { Store } from "../src/store.ts";
 import { noLeaks } from "./leaks.ts";
 
@@ -464,6 +464,97 @@ test("N overlapping tools.check calls through the API run the look once", async 
     assert.equal(looks - before, 1);
   } finally {
     providers.hermes = saved;
+  }
+});
+
+test("A service's new key is checked by itself: what was made or is being made with the old one is neither shared nor kept, and only that service's, only when the key is another one", async () => {
+  // Two services on one address: each call says which key it came with, and one with a key that is held waits for the test.
+  const asked: string[] = [];
+  let hold: Promise<void> | undefined;
+  const srv = createServer((req, res) => {
+    if (req.url === "/") return void res.writeHead(404).end();
+    const key = String(req.headers.authorization).replace("Bearer ", "");
+    asked.push(`${req.method} ${key}`);
+    const answer = () => (key.startsWith("good") ? res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(req.method === "GET" ? { data: [{ id: "m1" }] } : { choices: [{ message: { content: "ready" } }], usage: {} })) : res.writeHead(401, { "content-type": "application/json" }).end("{}"));
+    req.resume().on("end", () => void (hold && key === "bad" ? hold.then(answer) : answer()));
+  });
+  await new Promise<void>((ok) => srv.listen(0, "127.0.0.1", ok));
+  const home = mkdtempSync(join(tmpdir(), "lc-doctor-key-"));
+  const store = new Store(home);
+  const runtime = new Runtime(store, { PATH: "/usr/bin:/bin" });
+  const was = providers.opencode;
+  providers.opencode = { id: "opencode", detect: async () => info("opencode", "OpenCode"), open: () => ({ close() {}, turn: async (_t, sink) => sink.text("no") }) };
+  const api = createApi(store, runtime, { PATH: "/usr/bin:/bin", HOME: home }, { routines: { routines: [], recent: [] }, terms: {}, logs: {}, proxies: {} } as never);
+  const [A, B] = ["opencode.api-a", "opencode.api-b"] as ProviderId[];
+  const ask = async (tool: ProviderId, tier = 1) => (await api.call("tools.check", { tool, tier })) as ToolCheckRow[];
+  const kept = async (tool: ProviderId) => ((await api.call("tools.checked", {})) as ToolCheckRow[]).find((r) => r.tool === tool)!.checks.map((c) => `${c.id}:${c.state}`);
+  const setKey = (id: string, key: string) => api.call("keys.set", { provider: `endpoint.${id}`, key });
+  const lists = () => asked.filter((x) => x.startsWith("GET")).map((x) => x.slice(4));
+  try {
+    await setKey("api-a", "bad");
+    await setKey("api-b", "good-b");
+    const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}/v1`;
+    await api.call("settings.save", { endpoints: ["api-a", "api-b"].map((id) => ({ id, label: id, url, protocol: "chat", models: ["m1"] })) });
+    await api.ready;
+    for (let i = 0; i < 200 && !runtime.providerInfo.some((p) => p.id === B); i++) await new Promise((r) => setTimeout(r, 10));
+    assert.equal(check(await ask(A), A, "models").state, "failed");
+    await ask(A, 3);
+    await ask(B);
+    assert.ok((await kept(A)).includes("plain:failed"));
+    // The same key saved again changes nothing: the check that just ran still stands for one asked for now.
+    await setKey("api-a", "bad");
+    await ask(A);
+    assert.deepEqual(lists(), ["bad", "good-b"]);
+    assert.ok((await kept(A)).includes("plain:failed"));
+    // Another key: nothing of the old one is told, and the next check is made with the new one at once.
+    await setKey("api-a", "good");
+    assert.deepEqual((await kept(A)).filter((x) => /^(?:models|plain|signin)/.test(x)), [], "a window loaded again would show the old key's checks");
+    assert.equal(check(await ask(A), A, "models").state, "passed");
+    await ask(B);
+    assert.deepEqual(lists(), ["bad", "good-b", "good"], "and the other service's check still stands");
+    // One still on its way with the old key, a first check and a test message, as the new key comes.
+    let go = () => {};
+    hold = new Promise((r) => (go = r));
+    await setKey("api-a", "bad");
+    const slow = [ask(A), ask(A, 3)];
+    for (let i = 0; i < 200 && asked.filter((x) => x.endsWith(" bad")).length < 4; i++) await new Promise((r) => setTimeout(r, 10));
+    await setKey("api-a", "good-2");
+    assert.equal(check(await ask(A), A, "models").state, "passed", "it waited for the old key's");
+    assert.equal(lists().at(-1), "good-2");
+    go();
+    await Promise.all(slow);
+    assert.deepEqual((await kept(A)).filter((x) => /^(?:models|plain)/.test(x)), ["models:passed"], "what ended after was kept over the new key's");
+  } finally {
+    providers.opencode = was;
+    syncProviders(store.settings.endpoints ? { ...store.settings, endpoints: [] } : store.settings);
+    srv.closeAllConnections();
+    srv.close();
+  }
+});
+
+test("A key for Claude Code or Codex lets go of that tool's own checks alone, and never of whether a tool keeps to its levels", async () => {
+  const { doctor } = rig([info("claude", "Claude Code"), info("codex", "Codex"), info("claude.work" as ProviderId, "Work", { account: "Work" })]);
+  const saved = { claude: providers.claude, codex: providers.codex };
+  const lists: string[] = [];
+  const stand = (id: "claude" | "codex"): Provider => ({ ...fakeCli(id, "obey"), models: async () => (lists.push(id), [{ id: "m", label: "M", description: "" }]) });
+  Object.assign(providers, { claude: stand("claude"), codex: stand("codex"), "claude.work": { ...stand("claude"), id: "claude.work" } });
+  const ids = (tool: string) => doctor.rows().find((r) => r.tool === tool)!.checks.map((c) => c.id);
+  try {
+    await doctor.check(1);
+    await doctor.check(2, "claude");
+    doctor.keyChanged("anthropic");
+    assert.ok(!ids("claude").includes("models") && ids("claude").includes("read-write"), "the levels were tried with no key of yours");
+    assert.ok(ids("codex").includes("models") && ids("claude.work").includes("models"), "another tool and another account have none of that key");
+    lists.length = 0;
+    await doctor.check(1);
+    assert.deepEqual(lists, ["claude"], "only it is asked again");
+    doctor.keyChanged("openai");
+    assert.ok(!ids("codex").includes("models") && ids("claude").includes("models"));
+    doctor.keyChanged("addon.notes.token");
+    assert.ok(ids("claude").includes("models"), "a key of something else is no tool's");
+  } finally {
+    Object.assign(providers, saved);
+    delete providers["claude.work" as ProviderId];
   }
 });
 

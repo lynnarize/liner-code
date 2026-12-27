@@ -41,7 +41,7 @@ test("plainWay: an endpoint's model over HTTP, Claude Code's with its tools off,
   const deepseek: Endpoint = { id: "ds", label: "DeepSeek", url: "https://api.deepseek.com/anthropic", protocol: "anthropic", models: ["deepseek-chat"] };
   const router: Endpoint = { id: "or", label: "OpenRouter", url: "https://openrouter.ai/api/v1", protocol: "chat", models: ["x"] };
   const s = { endpoints: [deepseek, router] };
-  assert.deepEqual(plainWay("claude.ds", s), { kind: "http", endpoint: deepseek });
+  assert.deepEqual(plainWay("opencode.ds", s), { kind: "http", endpoint: deepseek });
   assert.deepEqual(plainWay("opencode.or", s), { kind: "http", endpoint: router });
   // The same id under a tool that doesn't speak its protocol isn't it.
   assert.equal(plainWay("codex.ds", s), null);
@@ -112,7 +112,7 @@ for (const protocol of ["chat", "anthropic", "responses"] as const)
       assert.equal(r.text, "Welcome back");
       assert.equal(r.inputTokens, 12);
       assert.equal(r.outputTokens, 7);
-      assert.equal(m.got.url, protocol === "anthropic" ? "/v1/v1/messages" : protocol === "responses" ? "/v1/responses" : "/v1/chat/completions");
+      assert.equal(m.got.url, protocol === "anthropic" ? "/v1/messages" : protocol === "responses" ? "/v1/responses" : "/v1/chat/completions");
       assert.match(String(m.got.headers?.authorization), /Bearer sk-test/);
       assert.equal(m.got.body.model, "m1");
       assert.equal(m.got.body.stream, true);

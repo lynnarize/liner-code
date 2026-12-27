@@ -51,6 +51,11 @@ export const MODAL = "dialog[open], .l-pop.lc-layer, .lc-ao-sheet, [role='dialog
   Nor the list beside the rail while it is put away: it waits as a pop-up (role="dialog", inert), and held every key but ⌘K.
 */
 export const anyModal = (found: Iterable<{ closest: (selector: string) => unknown; checkVisibility?: () => boolean }>) => [...found].some((el) => !el.closest(".lc-br-ask") && !el.closest("[inert]") && el.checkVisibility?.() !== false);
+/**
+  Those found for MODAL that hold the app's own shortcuts: all but a bot's settings (bots/BotSettings.tsx), which fill the window as a
+  page does. They are in MODAL for what is under them, a chat whose keys wait. A pop-up or a dialog opened from them holds the keys still.
+*/
+export const butPages = <T extends { matches: (selector: string) => boolean }>(found: Iterable<T>): T[] => [...found].filter((el) => !el.matches(".lc-bsp"));
 /** The Settings sheet while it is up (Settings.tsx): one on its way out says data-closing. */
 const SHEET = ".lc-st-pop:not([data-closing]) .lc-st-sheet";
 /**

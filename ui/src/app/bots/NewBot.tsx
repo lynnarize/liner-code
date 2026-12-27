@@ -24,40 +24,36 @@ import { ComesWith } from "./ComesWith";
 import { openBotPlaces } from "./places-nav";
 import { BotFace } from "./Face";
 import { hop } from "./face-greet";
+import { firstModel, needsSignIn } from "./first-run";
 import { useSheetGrow } from "./leaving";
 import { modelThere, shuffled } from "./settings/kit-words";
 import "./newbot.css";
 import { freshFace, NEW_SHAPES, NEW_TINTS, SHAPE_NAME, swatchOf, TINT_NAME, withOwn } from "./faces";
 
-/**
-  The model a new bot starts on: the lead new sessions start with when a bot can run on it, else the first model of a tool of
-  theirs that is ready. None when none is. `ready`: botModels.
-*/
-export function firstModel(lead: string | undefined, ready: { ref: string }[]): string | undefined {
-  const own = lead?.replace(/^@/, "");
-  return ready.some((m) => m.ref === own) ? own : ready[0]?.ref;
-}
 /** The models a bot can think with, across the tools that are ready here. */
 export const botModels = (providers: ProviderInfo[]) => everyModel(providers.filter(runsBots));
+export { firstModel };
 
 export function NewBot({ edit, onClose, onMade }: { edit?: Bot; onClose: () => void; onMade: (id: string) => void }) {
   const bots = useEngine((s) => s.bots);
   const providers = useEngine((s) => s.providers);
   const settings = useEngine((s) => s.settings);
   const ready = useMemo(() => botModels(providers), [providers]);
+  const keys = useEngine((s) => s.keys);
+  const start = firstModel(startOf(settings, providers)?.agent, ready, providers.filter((p) => needsSignIn(p, keys)).map((p) => p.id));
   const [name, setName] = useState(edit?.name ?? "");
   // None of your other bots' faces, those on your servers included.
   const [face, setFace] = useState(() => edit?.face ?? freshFace([...bots, ...Object.values(getState().serverBots).flat()]));
   // By the face it had when this opened, so an older one stays in reach after another is picked.
   const shapes = withOwn(NEW_SHAPES, edit?.face.shape);
   const tints = withOwn(NEW_TINTS, edit?.face.tint);
-  const [model, setModelNow] = useState(() => firstModel(startOf(settings, providers)?.agent, ready));
+  const [model, setModelNow] = useState(start);
   // Tools found after the dialog opened (providers come in late) give it a model, until you pick one by hand.
   const [byHand, setByHand] = useState(false);
   const setModel = (ref: string) => (setByHand(true), setModelNow(ref));
   useEffect(() => {
-    if (!byHand) setModelNow(firstModel(startOf(settings, providers)?.agent, ready));
-  }, [ready, settings]);
+    if (!byHand) setModelNow(start);
+  }, [start]);
   const [advanced, setAdvanced] = useState(false);
   const [job, setJob] = useState("");
   const [limit, setLimit] = useState<BotLimit>("shows");

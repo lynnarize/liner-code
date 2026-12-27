@@ -16,7 +16,7 @@ const KINDS: [ProblemKind, RegExp][] = [
   ["rate-limit", /\b(429|529|rate[- _]?limit\w*|too many requests|quota\w*|usage limit|(?<!(?:context|length|size|token|time|window) )limit exceeded|(?:spend(?:ing)?|monthly|weekly|daily|credit) limit|raise your limit|throttl\w*|overloaded|insufficient[_ ](?:quota|credits?|balance)|resource[_ ]exhausted)\b/i],
   // Only a sign-in or a key that was clearly refused: the card it puts up says to sign in (stop-card.ts). A bare 403 is mostly a
   // model or a country the account can't use, and a git server's or a connection's own sign-in is another one than the tool's.
-  ["auth", /\b(?:401|unauthori[sz]ed|authentication[_ ](?:error|failed|required)|failed to authenticate|not authenticated|(?:invalid|incorrect|expired|missing|no)[_ ](?:x-)?api[_ -]key|api key (?:is |was |has been |has )?(?:not (?:valid|found|set)|invalid|incorrect|missing|required|expired|revoked|disabled)|(?:couldn't|could not|can't|failed to) (?:sign|log) ?in|not (?:signed|logged) in|(?:signed|logged) out|(?:sign|log) ?in (?:to [\w ]{1,40} )?again|please (?:sign|log) ?in|please run \/login|(?:access|auth|oauth|refresh|bearer|session)[_ ]?token (?:is |was |has )?(?:invalid|expired|revoked))\b/i],
+  ["auth", /\b(?:401|unauthori[sz]ed|authentication[_ ](?:error|failed|required)|failed to authenticate|not authenticated|(?:invalid|incorrect|expired|missing|no)[_ ](?:x-)?api[_ -]key|api key (?:is |was |has been |has )?(?:not (?:valid|found|set)|invalid|incorrect|missing|required|expired|revoked|disabled)|(?:couldn't|could not|can't|failed to) (?:sign|log) ?in|not (?:signed|logged) in|(?:signed|logged) out|(?:sign|log) ?in (?:to [\w ]{1,40} )?again|please (?:sign|log) ?in|please run \/login|refused its key|has no key for|(?:access|auth|oauth|refresh|bearer|session)[_ ]?token (?:is |was |has )?(?:invalid|expired|revoked))\b/i],
   ["timeout", /\b(timed? ?out|timeout|ETIMEDOUT|deadline exceeded|took too long)\b/i],
   ["network", /\b(ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|EPIPE|EHOSTUNREACH|ENETUNREACH|socket hang up|fetch failed|stream disconnected|error sending request|network|connection (?:reset|refused|closed|error|lost)|other side closed|unable to connect|getaddrinfo|terminated|UND_ERR\w*)\b/i],
   ["model", /\b(model|context (?:length|window)|too long|maximum context|invalid request|bad request|400|403|404|forbidden|unsupported_country\w*|(?:does not|doesn't|do not|don't) have access|500|502|503|504|server error|server had an error|server encountered an error|internal error|bad gateway|service unavailable|refus\w*|content filter|not found)\b/i],
@@ -43,6 +43,17 @@ export function outOfCredit(message: string, status?: number): boolean {
   const said = status !== undefined && status >= 400 ? status : Number(STATUS_SAID.exec(message)?.[1] ?? 0);
   if (!said) return OUT_ALONE.test(message);
   return said === 402 || (USAGE_STATUS.includes(said) && OUT_SAID.test(message));
+}
+
+/** What a 403 is about when it isn't the key: a model or a country the account can't use, or a request the service won't serve. */
+const NOT_THE_KEY = /\b(?:models?|country|region|territory|location|moderat\w*|flagged|content|polic(?:y|ies)|terms)\b/i;
+/** Words that can only be about a key that was refused or wasn't sent, for a failure that came without the status it was answered with. */
+const KEY_SAID = /\b(?:(?:invalid|incorrect|expired|missing|no)[_ ](?:x-)?api[_ -]key|api key (?:you provided )?(?:is |was |has been |has )?(?:not (?:valid|found|set)|invalid|incorrect|missing|required|expired|revoked|disabled)|authentication[_ ](?:error|required)|unauthori[sz]ed)\b/i;
+/** Whether an API endpoint's service refused the key it was called with, or was called with none. Not an empty balance answered the same way (outOfCredit). */
+export function keyRefused(message: string, status?: number): boolean {
+  const said = status !== undefined && status >= 400 ? status : Number(STATUS_SAID.exec(message)?.[1] ?? 0);
+  if (outOfCredit(message, status)) return false;
+  return said === 401 || (said === 403 && !NOT_THE_KEY.test(message)) || (!said && KEY_SAID.test(message));
 }
 
 /** The kind of failure these words say. */

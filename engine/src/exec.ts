@@ -211,7 +211,7 @@ export function linkHelpers(dir: string, env: NodeJS.ProcessEnv, helpers = HELPE
 /** "cursor-agent" → "LINER_BIN_CURSOR_AGENT". */
 export const binVar = (cmd: string) => `LINER_BIN_${cmd.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`;
 
-export type Secrets = { token?: string; keys: Record<string, string>; vault?: { key?: string; why?: string; fresh?: true } };
+export type Secrets = { token?: string; keys: Record<string, string>; /** Names of keys the shell keeps and couldn't open (desktop/src/keys.ts), never their values. */ stuck?: string[]; vault?: { key?: string; why?: string; fresh?: true } };
 
 /**
   The engine's token and the keys from the keychain, taken out of `env`. Everything the engine
@@ -236,12 +236,13 @@ export function takeSecrets(env: NodeJS.ProcessEnv): Secrets {
 /** The token and keys from the line the shell writes first on the engine's stdin. */
 export function secretsFrom(line: string | null): Secrets {
   try {
-    const v = JSON.parse(line ?? "") as { token?: unknown; keys?: unknown };
+    const v = JSON.parse(line ?? "") as { token?: unknown; keys?: unknown; stuck?: unknown };
     const keys = v.keys && typeof v.keys === "object" ? Object.fromEntries(Object.entries(v.keys).filter((e): e is [string, string] => typeof e[1] === "string")) : {};
+    const stuck = Array.isArray(v.stuck) ? v.stuck.filter((n): n is string => typeof n === "string" && n !== "") : [];
     // The key Vault's file is sealed under, why there is none, or that none was needed yet (vault-box.ts): the shell always says one of them.
     const said = (v as { vault?: { key?: unknown; why?: unknown; fresh?: unknown } }).vault;
     const vault = said && typeof said === "object" ? { ...(typeof said.key === "string" ? { key: said.key } : {}), ...(typeof said.why === "string" ? { why: said.why } : {}), ...(said.fresh === true ? { fresh: true as const } : {}) } : undefined;
-    return { token: typeof v.token === "string" && v.token ? v.token : undefined, keys, ...(vault ? { vault } : {}) };
+    return { token: typeof v.token === "string" && v.token ? v.token : undefined, keys, ...(stuck.length ? { stuck } : {}), ...(vault ? { vault } : {}) };
   } catch {
     return { token: undefined, keys: {} };
   }

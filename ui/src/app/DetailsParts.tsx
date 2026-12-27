@@ -1,7 +1,7 @@
 /*
   What a session is set up with, one part a setting, for the menus that hold them now. They were the session details card's Setup until
   2026-12-26, when that card went: the tool preset, the connections and the sidekick's context are in the message box's + (Composer.tsx),
-  the spend limit is in the context pop-up (ContextPop.tsx), and saving notes is in ⌘K. Each is a row that opens its few choices to the
+  and the spend limit and saving notes are in ⌘K. Each is a row that opens its few choices to the
   side, saves at once, and draws nothing where the session has no such thing.
 */
 import { useEffect, useState } from "react";
@@ -10,7 +10,6 @@ import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "./engine";
 import { I } from "./icons";
 import { levelWord } from "./model";
-import { addFive } from "./session-pop";
 import { MenuFoot, PanelHead, Row, SubMenu } from "./ui";
 
 const fail = (e: Error) => toast.error(e.message);
@@ -66,21 +65,6 @@ export function SidekickContext({ thread }: { thread: Thread }) {
         <>
           <Row title="Isolated" note="The sidekick starts fresh on each brief" on={thread.sidekickContext !== "fork"} onPick={() => (done(), update(thread, { sidekickContext: "isolated" }))} />
           <Row title="Fork" note="The sidekick inherits a summary of this conversation" on={thread.sidekickContext === "fork"} onPick={() => (done(), update(thread, { sidekickContext: "fork" }))} />
-        </>
-      )}
-    </SubMenu>
-  );
-}
-
-/** Where the session stops spending. The row says only whether there is a limit; what it has spent is Usage and cost's to say. */
-export function SpendLimit({ thread }: { thread: Thread }) {
-  return (
-    <SubMenu title="Spend limit" icon={<I.shield size={14} />} value={thread.spendLimit ? "Set" : "None"} label="Spend limit">
-      {(done) => (
-        <>
-          <Row title="Add $5" icon={<I.plus size={14} />} onPick={() => (done(), update(thread, { spendLimit: addFive(thread.spendLimit, thread.usage?.costUsd ?? 0) }))} />
-          <Row title="Clear the limit" icon={<I.close size={14} />} disabled={!thread.spendLimit} onPick={() => (done(), update(thread, { spendLimit: null }))} />
-          <MenuFoot>{thread.spendLimit ? "Its turns stop once it is reached. Usage and cost says what it has spent." : "No limit set"}</MenuFoot>
         </>
       )}
     </SubMenu>

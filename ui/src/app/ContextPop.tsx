@@ -1,6 +1,6 @@
 /*
   The context pill under a session's message box and what it opens: how full the context is, what fills it, where the tool compacts
-  by itself, Compact now, and the session's spend limit. The figures are the tool's (thread.info), summed into four parts (context-use.ts); a part's
+  by itself, and Compact now. The figures are the tool's (thread.info), summed into four parts (context-use.ts); a part's
   tip has each source in it with its own. The pill is there once the tool has said both how much is used and how much there is; from three
   quarters it is amber and says so in words.
 */
@@ -10,7 +10,7 @@ import { rpc } from "./engine";
 import { compact, modelLabel } from "./model";
 import { compactsOn, contextWarns } from "./composer-rules";
 import { compactNote, compactsWords, contextRows } from "./context-use";
-import { EffortMoved, SpendLimit, useCompact } from "./DetailsParts";
+import { EffortMoved, useCompact } from "./DetailsParts";
 import { useEngine } from "./engine";
 import { I } from "./icons";
 import { MenuFoot, Pop, PopFact, PopSay, PopTitle, Row, Sep } from "./ui";
@@ -91,13 +91,6 @@ function ContextPop({ thread, model, from, close }: { thread: Thread; model?: st
         <>
           <Sep />
           <Row title="Compact now" icon={<I.shrink size={16} />} note={compactNote({ running, used: use.used })} keepNote={Boolean(info) && (running || use.used <= 0)} disabled={running || compacting || !info || use.used <= 0} onPick={() => (compactNow(), close())} />
-        </>
-      )}
-      {/* What the session may spend, beside what it has used of its context; one on a server is that server's to say. */}
-      {!thread.lives && (
-        <>
-          <Sep />
-          <SpendLimit thread={thread} />
         </>
       )}
       <EffortMoved thread={thread} />

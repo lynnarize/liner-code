@@ -151,7 +151,7 @@ test("A renewal that is refused asks to sign in again, keeps the apps and who ma
     assert.equal(s.account, "out");
     assert.deepEqual(s.apps.map((a) => [a.slug, a.bots]), [["gmail", [b.id]]]);
     const n = r.co.calls.length;
-    assert.match((await r.use(b, "GMAIL_FETCH_EMAILS", {})).said, /sign in again in your settings, under Tools and keys/, "a place there is");
+    assert.match((await r.use(b, "GMAIL_FETCH_EMAILS", {})).said, /sign in again in your settings, under Apps and tools/, "a place there is");
     assert.equal(r.co.calls.length, n);
     r.co.box.refuseRefresh = false;
     await r.signedIn();
@@ -174,7 +174,7 @@ test("A card that couldn't go as the sign-in had ended says where to sign in, an
     r.co.expire();
     await r.press(b, r.asks(b)[0].id);
     await until(() => r.asks(b)[0].state === "asking", "it asks again");
-    assert.equal(r.asks(b)[0].note, "Composio takes this sign-in no more. Sign in again in the bot's settings, under Tools and keys.");
+    assert.equal(r.asks(b)[0].note, "Composio takes this sign-in no more. Sign in again in the bot's settings, under Apps and tools.");
     r.co.box.refuseRefresh = false;
     await r.signedIn();
     assert.deepEqual([r.asks(b)[0].state, r.asks(b)[0].note], ["asking", undefined]);

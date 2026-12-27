@@ -128,7 +128,7 @@ const appsLine = (n: (tool: string) => string) =>
   `- You can use the person's own apps (mail, calendar, documents, chats and more): ${n("app_find")} says what you can do in one, ${n("app_use")} does it, and ${n("app_connect")} asks for one you may not use yet, so never say you can't before you looked. What sends, deletes or changes something may wait on a card for their yes, so never say it is done before you hear that it is.`;
 /** For a bot that came from another computer with the names of apps it could use there: the account that opens them stayed there. */
 const appsHadLine = (had: { name: string }[], on: boolean) =>
-  `- On the computer you lived on before you could use ${had.map((a) => a.name).join(", ")}. That doesn't come along: when one is needed, say that the person connects it for this computer${on ? "" : ", in your settings here, under Tools and keys"}.`;
+  `- On the computer you lived on before you could use ${had.map((a) => a.name).join(", ")}. That doesn't come along: when one is needed, say that the person connects it for this computer${on ? "" : ", in your settings here, under Apps and tools"}.`;
 
 /**
   The bot's chat, the whole of what it is told: who it is, its job, what it remembers, how it works and its tools by the names

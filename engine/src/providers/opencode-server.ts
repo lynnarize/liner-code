@@ -33,7 +33,7 @@ import { commandRisk, isDestructive, namesSecret, ruleFor } from "../risk.ts";
 import { onlyReads } from "../reads.ts";
 import { CANCEL_MS, namesKeys, checkoutOf, commandWords, followsLinks, fromFolder, gitInside, heardCommands, inFolder, jsonc, linerCall, listsNames, OPENCODE_SAVED_OFF, OPENCODE_SAVED_ON, opencodeFiles, opencodeOwn, opencodeRead, opencodeSavedOn, policiesIn, savedApprovalsOn, outsideWord, plainOutput, readableOutside, readsNamed, reachWhy, MISPLACED, RENAMED, runsFrom, runWords, secretFile, tempPlace } from "./acp.ts";
 import { OPENCODE_LIST, opencodeApiIn, opencodeModelList } from "./models.ts";
-import { LINER_WAIT_SEC, lookedFor, ResumeFailed, RunnerExited, scrub, type OpenOptions, type ProviderSession, type ToolUpdate, type TurnSink, type TurnText } from "./types.ts";
+import { KEY_VAR, LINER_WAIT_SEC, lookedFor, ResumeFailed, RunnerExited, scrub, type OpenOptions, type ProviderSession, type ToolUpdate, type TurnSink, type TurnText } from "./types.ts";
 import { besides, moreUnsent, withUnsent, within } from "./unsent.ts";
 import { imageType } from "./attachments.ts";
 import { picked } from "./picked.ts";
@@ -496,7 +496,7 @@ function poolKeyFor(bin: string, env: NodeJS.ProcessEnv, print = ""): string {
   const h = createHash("sha256");
   h.update(bin);
   h.update(`\0${print}`);
-  for (const k of ["HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "OPENCODE_CONFIG_CONTENT", "OPENCODE_AUTH_CONTENT", "OPENCODE_API_KEY", "LINER_ENDPOINT_KEY", "OPENCODE_DB", ...Object.keys(OPENCODE_HELD), ...Object.keys(BARE_ENV)]) {
+  for (const k of ["HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "OPENCODE_CONFIG_CONTENT", "OPENCODE_AUTH_CONTENT", "OPENCODE_API_KEY", KEY_VAR, "OPENCODE_DB", ...Object.keys(OPENCODE_HELD), ...Object.keys(BARE_ENV)]) {
     h.update("\0");
     h.update(k);
     h.update("=");
@@ -2088,12 +2088,12 @@ export class OpenCodeServerSession implements ProviderSession {
     What this session's commands get as their environment. The server is every session's, and 2.3.2 gives each session its own
     (PUT /api/session/:id/environment, which replaces the server's for that session's commands, seen): so a command carries its
     own session's thread (a dev server it starts shows in that session's Browser), not the first session's, and never a server
-    password. Whole, since it replaces; the server's marker too, so what a command leaves running still ends with the server.
+    password or an API endpoint's key, which only the server itself calls the service with. Whole, since it replaces; the server's marker too, so what a command leaves running still ends with the server.
     A subagent's session doesn't inherit it, so each is given it as it starts (onChildCreated).
   */
   private sessionEnv(d: OpenCodeDaemon): Record<string, string> {
     const vars: Record<string, string> = {};
-    for (const [k, v] of Object.entries(this.o.env)) if (typeof v === "string" && !PASSWORDS.includes(k)) vars[k] = v;
+    for (const [k, v] of Object.entries(this.o.env)) if (typeof v === "string" && !PASSWORDS.includes(k) && k !== KEY_VAR) vars[k] = v;
     // The person's secrets go to this session's commands alone, never into the server's own environment, which every session's share.
     Object.assign(vars, this.o.secrets);
     // Git told what it must not start where it only looks (exec.ts, stillGit), all of it at Read only alone: hooks and signing are

@@ -50,8 +50,17 @@ export type BuiltinProvider = "claude" | "codex" | "hermes" | "opencode" | "curs
 export type ProviderId = BuiltinProvider | `${BuiltinProvider | "acp"}.${string}`;
 /** "claude.work" → "claude": which tool an account is of. Agents you added are "acp". */
 export function familyOf(id: ProviderId): BuiltinProvider | "acp" {
-  return id.split(".")[0] as BuiltinProvider | "acp";
+  return endpointRef(id).split(".")[0] as BuiltinProvider | "acp";
 }
+/**
+  A provider or a model's ref as it is now. An API endpoint's models once ran through Claude Code or Codex, by its protocol
+  ("claude.api-deepseek", "@codex.api-openrouter:gpt-6"); every one runs through OpenCode now, so an id from then is the same
+  endpoint under OpenCode. What is saved is moved once (engine store.ts); this reads what that can't reach, such as a draft the
+  page kept or another computer's session. Any other id is left as it is: no account's id begins with "api-" (accountId).
+*/
+export const endpointRef = <T extends string>(ref: T): T => ref.replace(/^(@?)(?:claude|codex)(?=\.api-)/, "$1opencode") as T;
+/** An account's id as it may be: "api-" at its start is what an API endpoint's id is known by, so an account named "API work" is "apiwork". */
+export const accountId = (id: string) => id.replace(/^api-/, "api");
 
 /**
   What a session may do without asking, from least to most:
@@ -189,10 +198,10 @@ export type CustomModel = { provider: ProviderId; id: string; label?: string };
 export type EndpointProtocol = "anthropic" | "responses" | "chat";
 /**
   An API endpoint you added: an Anthropic- or OpenAI-compatible service (DeepSeek, Kimi, GLM,
-  OpenRouter, LM Studio, Ollama…) and the models you use from it. Its models run through the tool
-  that speaks its protocol (ENDPOINT_TOOL), shown as a tool of its own ("claude.api-deepseek"), so
-  they get that tool's files, commands and approvals and Liner Code's own tools. Its key is kept
-  in the keychain as endpointKey(id); a local one needs none.
+  OpenRouter, LM Studio, Ollama…) and the models you use from it. Its models run through OpenCode
+  (ENDPOINT_TOOL), shown as a tool of its own ("opencode.api-deepseek"), so they get OpenCode's
+  files, commands and approvals and Liner Code's own tools. Its key is kept in the keychain as
+  endpointKey(id); a local one needs none.
 */
 export type Endpoint = {
   id: string;
@@ -202,10 +211,17 @@ export type Endpoint = {
   models: string[];
   /** Per model id, whether it takes pictures, as you set it in Settings. Unset: guessed from its name (PICTURE_GUESS). */
   pictures?: Record<string, boolean>;
-  /** Its service takes no PDF and has no web search (bareService). Set where the address no longer says whose it is: on a computer that reaches it through its own relay. */
-  bare?: boolean;
+  /** Per model id, how much it holds and may answer with, in tokens, as its service's own list says (endpoint.models). Unset: read from its name (endpointLimit). */
+  limits?: Record<string, ModelLimit>;
 };
-export const ENDPOINT_TOOL: Record<EndpointProtocol, BuiltinProvider> = { anthropic: "claude", responses: "codex", chat: "opencode" };
+/** How much a model holds (its context window), and the most it may answer with in one go, in tokens. */
+export type ModelLimit = { context: number; output?: number };
+/**
+  The tool an endpoint's models run through: OpenCode, whatever the protocol. Never Claude Code or Codex, which are signed in to
+  your own plan: pointed at another service they shared that sign-in's folder and its words, so a key the service refused read as
+  Claude Code being signed out.
+*/
+export const ENDPOINT_TOOL: Record<EndpointProtocol, BuiltinProvider> = { anthropic: "opencode", responses: "opencode", chat: "opencode" };
 /**
   Whether an endpoint's model takes pictures, guessed from its name: the first row that matches
   answers. Each row says where the fact comes from; checked against the models.dev catalogue
@@ -237,8 +253,6 @@ export function picturesGuess(protocol: EndpointProtocol, model: string): boolea
 }
 /** Whether an endpoint's model takes pictures: what you set, else the guess. */
 export const takesPictures = (e: Endpoint, model: string) => e.pictures?.[model] ?? picturesGuess(e.protocol, model);
-/** Whether an endpoint's service takes no PDF and has no web search: Fireworks, by its address, or as it was said when it was handed on (Endpoint.bare). */
-export const bareService = (e: Pick<Endpoint, "url" | "bare">) => e.bare === true || /(^|\.)fireworks\.ai$/i.test(URL.parse(e.url.trim())?.hostname ?? "");
 export const endpointKey = (id: string) => `endpoint.${id}`;
 /** Whether a tool is an API endpoint of yours (or the promo's), by its id: it runs through an agent tool, but has no plan or sign-in of that tool's maker. */
 export const isEndpoint = (provider: string) => /\.api-/.test(provider) || provider === `${ENDPOINT_TOOL[VOUCHER.protocol]}.${VOUCHER.id}`;
@@ -249,7 +263,7 @@ export const isEndpoint = (provider: string) => /\.api-/.test(provider) || provi
   those bring tools of their own (a shell, your MCP servers) that an app must never reach. Null then.
 */
 export function plainWay(provider: ProviderId, s: { endpoints?: Endpoint[]; voucher?: boolean }): { kind: "http"; endpoint: Endpoint } | { kind: "claude" } | null {
-  const [tool, rest] = provider.split(".");
+  const [tool, rest] = endpointRef(provider).split(".");
   if (rest) {
     const e = (s.endpoints ?? []).find((x) => x.id === rest && ENDPOINT_TOOL[x.protocol] === tool) ?? (s.voucher && rest === VOUCHER.id && tool === ENDPOINT_TOOL[VOUCHER.protocol] ? VOUCHER : undefined);
     if (e) return { kind: "http", endpoint: e };
@@ -272,9 +286,10 @@ export function picturesOf(provider: ProviderId, model: string | undefined, s: {
 /**
   The voucher: a code from Liner Code's site (linercode.dev, site/worker/index.ts) that runs one model, DeepSeek V4.1 Flash, on the site's
   plan (its five hours and its week), through OpenCode. An endpoint Settings doesn't list, named
-  only "Promo"; the code is its key, kept like an endpoint's, and the site checks it on each call.
+  only "Promo"; the code is its key, kept like an endpoint's, and the site checks it on each call. Its size is
+  held to less than the model has, so a long conversation doesn't use up a voucher's week.
 */
-export const VOUCHER: Endpoint = { id: "voucher", label: "Promo", url: "https://linercode.dev/api/code/v1", protocol: "chat", models: ["deepseek-v4.1-flash"] };
+export const VOUCHER: Endpoint = { id: "voucher", label: "Promo", url: "https://linercode.dev/api/code/v1", protocol: "chat", models: ["deepseek-v4.1-flash"], limits: { "deepseek-v4.1-flash": { context: 200_000, output: 32_000 } } };
 /** What a design's page gets in a frame of Liner Code's (the Design surface, the chat): no scrollbar of its own down its edge; it still scrolls. */
 export const DESIGN_FRAME_STYLE = "<style>html{scrollbar-width:none!important}</style>";
 /** An agent in the ACP registry, and how Liner Code would run it here. */
@@ -463,6 +478,8 @@ export const PROBLEM_WORDS: Partial<Record<ProblemKind, string>> = {
   model: "the model failed",
   runner: "the agent tool failed",
 };
+/** A problem's kind in those words. An API endpoint has a key and no sign-in, so a refusal there is its key's. */
+export const problemWords = (p: Pick<TurnProblem, "kind" | "tool">): string | undefined => (p.kind === "auth" && isEndpoint(p.tool ?? "") ? "its key was refused" : PROBLEM_WORDS[p.kind]);
 
 export type Usage = {
   inputTokens: number;
@@ -2624,8 +2641,11 @@ export type Rpc = {
   "browser.proxy": [{ port: number }, { url: string }];
   /** The session folder's own files, served for the Browser (no dev server needed): `path` as asked, in the folder, and its HTML pages. */
   "browser.files": [{ threadId: string; path?: string }, { url: string; path: string; pages: string[] }];
-  /** The models an API endpoint lists (its /models), to pick from when you add it. */
-  "endpoint.models": [{ url: string; protocol: EndpointProtocol; key?: string }, string[]];
+  /**
+    The models an API endpoint lists (its /models), to pick from. One you are adding is asked at the address given, with the key given.
+    One you have is asked by its `id`: at its own saved address and with its own saved key, which never goes to an address a call names.
+  */
+  "endpoint.models": [{ id: string } | { url: string; protocol: EndpointProtocol; key?: string }, string[]];
   /** A session's designs, newest first. */
   "design.list": [{ threadId: string }, DesignInfo[]];
   /** A design's HTML: a kept version, or (no version) its file as it is now, with where it's served for the Design surface. */
@@ -3127,10 +3147,10 @@ export type RpcResult<M extends RpcMethod> = Rpc[M][1];
 
 export type TreeEntry = { path: string; dir: boolean; children?: TreeEntry[] };
 
-/** Splits "claude:claude-opus-5-5" into its provider and model. */
+/** Splits "claude:claude-opus-5-5" into its provider and model. An endpoint's id from when it ran through another tool is read as it is now (endpointRef). */
 export function splitModel(ref: string): { provider: ProviderId; model: string } {
   const i = ref.indexOf(":");
-  const provider = (i < 0 ? ref : ref.slice(0, i)) as ProviderId;
+  const provider = endpointRef(i < 0 ? ref : ref.slice(0, i)) as ProviderId;
   return { provider, model: i < 0 ? "" : ref.slice(i + 1) };
 }
 
@@ -3168,6 +3188,7 @@ export function repoName(v: unknown): string | undefined {
 export * from "./cast.ts";
 export * from "./lineup.ts";
 export * from "./model-names.ts";
+export * from "./model-limits.ts";
 export * from "./tuning.ts";
 export * from "./panel.ts";
 export * from "./pace.ts";

@@ -12,7 +12,7 @@ import { isOwnProject, keptAnswer, ownRun, castOf, checkBotDefaults, CodedError,
 import type { Vault } from "./vault.ts";
 import type { AddedAgent, CommandInfo, FileChange, Item, FoundRepo, GitCommit, ModelInfo, OnceRun, PairTuning, Project, SkillInfo, ProviderId, ProviderInfo, QueuedMessage, Rpc, RpcMethod, RpcParams, RestoredSettings, RpcResult, ServerBot, ServerFacts, Snapshot, SystemCheck, Thread, ToolLimits, UsageRecord, UsageSummary } from "../../contracts/src/index.ts";
 import { CLASSES, classWaysIn, pairShare, TUNING } from "./sidekick.ts";
-import { emptyUsage, keptSince, languageOf, prChecksOf, sameChecks, speedOf, speedOver, USUAL_MIN_TURNS, type SpeedInsight } from "../../contracts/src/index.ts";
+import { accountId, emptyUsage, keptSince, languageOf, prChecksOf, sameChecks, speedOf, speedOver, USUAL_MIN_TURNS, type SpeedInsight } from "../../contracts/src/index.ts";
 import { branchOf, capture, changes, diffFiles, forget, isRepo, keep, literal, local, lookChanged, PATCH, prefixOf, through, undo } from "./checkpoints.ts";
 import { filtersOut, filterWords, unsureOf, type Whose } from "./own-git.ts";
 import { portOffsetFor, recreateWorktree, removeWorktree, resolveWorktreePath, submodules, worktreeHookPath, worktreeRootOf, wouldKeep } from "./worktrees.ts";
@@ -24,7 +24,7 @@ import { Backgrounds } from "./backgrounds.ts";
 import { findFiles, gitStatus, readInside, tree } from "./files.ts";
 import { savedModelsNamed } from "./providers/claude.ts";
 import { ensureSampleProject } from "./providers/demo.ts";
-import { detectOnce, endpointModels } from "./providers/endpoint.ts";
+import { detectOnce, endpointModels, withLimits } from "./providers/endpoint.ts";
 import { skillsIn, toolLevels } from "./providers/models.ts";
 import { onAcpCommands, onAcpEfforts } from "./providers/acp.ts";
 import { onOpenCodeModels } from "./providers/opencode-server.ts";
@@ -289,7 +289,7 @@ const isInfo = (d: unknown): d is ProviderInfo => {
   to ask; and a tool gone since the list was saved then fails in its own words, as one gone mid-session does.
   defaultStart (thread.create) and limited() (usage.limits) read the look too.
 */
-const LOOK_FIRST = new Set(["thread.create", "thread.send", "thread.carryOn", "thread.tryAgain", "compare.start", "git.message", "pr.draft", "agent.commands", "usage.limits", "bots.create", "bots.hello", "bots.importMake", "telegram.try"]);
+const LOOK_FIRST = new Set(["thread.create", "thread.send", "thread.carryOn", "thread.tryAgain", "compare.start", "git.message", "pr.draft", "agent.commands", "usage.limits", "bots.create", "bots.hello", "bots.answerProposal", "bots.importMake", "telegram.try"]);
 
 /** An output longer than this is sent cut when a session opens (loadedCopy). */
 export const LOAD_OUTPUT_MAX = 4096;
@@ -359,7 +359,7 @@ export type ServerModeApi = { name: string; zone: string; facts(): ServerFacts; 
 type Extras = { routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; /** Bots (bots.ts): none headless, where the bots.* calls say so. */ bots?: Bots; /** Vault (vault.ts): none headless. */ vault?: Vault; computers?: Computers; environments?: SshEnv; /** false: no Library (headless, where nothing can reach it). */ library?: false; /** The Mac's servers (servers.ts): none on a server's engine or headless. */ servers?: ServersApi & { /** A call to a server's own engine through its tunnel (servers.ts). */ rpcVia?(serverId: string, method: string, params?: unknown, ms?: number): Promise<unknown>; /** Whether a server is in the list. */ has?(id: string): boolean }; /** Set on a server's engine (LINER_SERVER, server-mode.ts). */ server?: ServerModeApi; /** Sessions that go on on a server: the Mac's half (trips.ts), and a server's (trip-guest.ts). */ trips?: Trips; guests?: TripGuests; /** The person's computers at Instabox (instabox/): only the Mac's own engine has them. */ instabox?: Instabox };
 
 export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv, x: Extras) {
-  syncProviders(store.settings, runtime.keys, runtime.promo);
+  syncProviders(store.settings, runtime.keys, runtime.promo, runtime.stuckKeys);
   // Liner Design's ChatGPT pictures go through Codex as the runtime found it: installed, signed in, and in its own environment.
   pictures.useCodex(store, { info: () => runtime.providerInfo.find((p) => p.id === "codex"), env: () => runtime.envFor("codex") });
   let detected: ProviderInfo[] = [];
@@ -1171,13 +1171,13 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         agent = { id: slugFor(p.label || command[0].split("/").pop() || "agent", taken), label: p.label.trim() || (command[0].split("/").pop() ?? "Agent"), command, from: "local" };
       }
       store.setSettings({ addedAgents: [...have.filter((a) => !(agent.registryId && a.registryId === agent.registryId)), agent] });
-      syncProviders(store.settings, runtime.keys, runtime.promo);
+      syncProviders(store.settings, runtime.keys, runtime.promo, runtime.stuckKeys);
       await detect(true);
       return agent;
     },
     "acp.remove": async ({ id }) => {
       const settings = store.setSettings({ addedAgents: (store.settings.addedAgents ?? []).filter((a) => a.id !== id), customModels: (store.settings.customModels ?? []).filter((c) => c.provider !== `acp.${id}`) });
-      syncProviders(settings, runtime.keys, runtime.promo);
+      syncProviders(settings, runtime.keys, runtime.promo, runtime.stuckKeys);
       await detect();
       return settings;
     },
@@ -2360,8 +2360,13 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "usage.summary": ({ days = 30, projectId }) => summarize(store, days, projectId, (id) => runtime.addons?.get(id)?.name),
     "usage.speed": ({ threadId }) => speedInsight(store, threadId),
     "keys.set": ({ provider, key }) => {
+      const other = (key || undefined) !== runtime.keys.get(provider);
       if (key) runtime.keys.set(provider, key);
       else runtime.keys.delete(provider);
+      // Pasted again or taken away: nothing is kept any more that doesn't open.
+      runtime.stuckKeys.delete(provider);
+      // What was checked with the key from before isn't told of this one.
+      if (other) doctor.keyChanged(provider);
       store.emit({ type: "keys", keys: keyList() });
       // An endpoint's key decides whether it's ready.
       if (provider.startsWith("endpoint.")) void detect();
@@ -2392,13 +2397,25 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         if (!r.ok) throw new Error(`Liner Code's site answered ${r.status}. Try again in a minute.`);
         runtime.keys.set(endpointKey(VOUCHER.id), k);
       } else runtime.keys.delete(endpointKey(VOUCHER.id));
+      runtime.stuckKeys.delete(endpointKey(VOUCHER.id));
       store.emit({ type: "keys", keys: keyList() });
       const settings = store.setSettings({ voucher: Boolean(k) });
-      syncProviders(settings, runtime.keys, runtime.promo);
+      syncProviders(settings, runtime.keys, runtime.promo, runtime.stuckKeys);
       void detect();
       return settings;
     },
-    "endpoint.models": ({ url, protocol, key }) => endpointModels(url, protocol, key),
+    "endpoint.models": async (p) => {
+      if (!("id" in p)) return endpointModels(p.url, p.protocol, p.key);
+      // A saved one by its id alone: a key kept for one address is never sent to another that a call names.
+      const e = (store.settings.endpoints ?? []).find((x) => x.id === p.id);
+      if (!e) throw new Error("That API endpoint isn't on this computer any more.");
+      const ids = await endpointModels(e.url, e.protocol, runtime.keys.get(endpointKey(e.id)));
+      // What the list says of its models' sizes is kept on it at once: a session opened after this goes by it.
+      const was = store.settings.endpoints ?? [];
+      const now = was.map((x) => (x.id === e.id ? withLimits(x, x) : x));
+      if (JSON.stringify(now) !== JSON.stringify(was)) syncProviders(store.setSettings({ endpoints: now }), runtime.keys, runtime.promo, runtime.stuckKeys);
+      return ids;
+    },
 
     "agents.save": ({ agents }) => {
       // Sessions of an agent you removed carry on with the model it ran on.
@@ -2488,6 +2505,9 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       checkMcpPatch(patch);
       if (patch.botDefaults !== undefined && patch.botDefaults !== null) patch.botDefaults = checkBotDefaults(patch.botDefaults);
       pairSettings(patch as Record<string, unknown>);
+      // How much each model holds is the engine's to know: it read the service's list, where the page only has the ids that were picked.
+      if (patch.endpoints) patch.endpoints = patch.endpoints.map((e) => withLimits(e, (store.settings.endpoints ?? []).find((x) => x.id === e.id)));
+      if (patch.accounts) patch.accounts = patch.accounts.map((a) => ({ ...a, id: accountId(a.id) }));
       const settings = store.setSettings(patch);
       if (patch.hosts || patch.trackers) lists.forget();
       if (patch.outside !== undefined) x.outside?.apply();
@@ -2496,7 +2516,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       if (patch.outside !== undefined || patch.mcpReach !== undefined || patch.mcpOwnUrl !== undefined || patch.mcpStdioLevel !== undefined) void x.mcp?.apply().catch((e) => console.error("[mcp]", e));
       // A new or changed account or endpoint is a tool to find; a model id you added only changes the lists.
       if (patch.accounts || patch.endpoints) {
-        syncProviders(settings, runtime.keys, runtime.promo);
+        syncProviders(settings, runtime.keys, runtime.promo, runtime.stuckKeys);
         void detect();
       } else if (patch.customModels) publish();
       // Turned on: it looks now rather than in six hours.

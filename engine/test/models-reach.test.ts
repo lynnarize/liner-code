@@ -48,7 +48,8 @@ test("pictures: what you set wins over the guess, either way, and an endpoint sa
   assert.equal(picturesOf("opencode.api-ex", "text-one", s), false);
   assert.equal(picturesOf("opencode.api-ex", "default", s), false);
   assert.equal(picturesOf("opencode.api-ex", "gpt-4o", s), true);
-  assert.equal(picturesOf("claude.api-ex", "text-one", s), true, "another tool's endpoint of that id isn't this one");
+  assert.equal(picturesOf("claude.api-ex", "text-one", s), false, "an id from when it ran through Claude Code is the same endpoint");
+  assert.equal(picturesOf("claude.ex", "text-one", s), true, "an account isn't an endpoint");
   assert.equal(picturesOf("claude", "claude-opus-5-5", s), true);
   assert.equal(picturesOf("opencode", "default", s), true, "bare OpenCode knows its own models");
   assert.equal(picturesOf(`opencode.${VOUCHER.id}`, VOUCHER.models[0], { voucher: true }), false);
@@ -56,8 +57,8 @@ test("pictures: what you set wins over the guess, either way, and an endpoint sa
 
 test("pictures: OpenCode is told which kind each endpoint model is (its modalities and attachment)", () => {
   const e = ep("chat", ["gpt-4o", "fake-model"], { "fake-model": false });
-  assert.deepEqual(modelEntry(e, "gpt-4o"), { name: "gpt-4o", attachment: true, modalities: { input: ["text", "image"], output: ["text"] } });
-  assert.deepEqual(modelEntry(e, "fake-model"), { name: "fake-model", attachment: false, modalities: { input: ["text"], output: ["text"] } });
+  assert.deepEqual(modelEntry(e, "gpt-4o"), { name: "gpt-4o", attachment: true, modalities: { input: ["text", "image"], output: ["text"] }, limit: { context: 128_000, output: 16_000 } });
+  assert.deepEqual(modelEntry(e, "fake-model"), { name: "fake-model", attachment: false, modalities: { input: ["text"], output: ["text"] }, limit: { context: 128_000, output: 16_000 } });
   const cfg = JSON.parse(String(endpointOptions(e, "fake-model", "k", {}).env.OPENCODE_CONFIG_CONTENT)) as { provider: Record<string, { models: Record<string, unknown> }> };
   const models = cfg.provider.liner_api_ex.models;
   assert.deepEqual(Object.keys(models), ["gpt-4o", "fake-model"]);
@@ -114,15 +115,15 @@ test("pictures: the Browser's screenshot is a picture for a model that sees, and
 
 test("pictures: every provider's endpoint path asks the same one fact, and a seeing model keeps its picture", () => {
   const s = { endpoints: [ep("anthropic", ["deepseek-chat", "claude-x"]), { ...ep("responses", ["gpt-oss-120b", "gpt-5.5"]), id: "api-r" }, { ...ep("chat", ["fake-model", "gpt-4o"]), id: "api-c" }] };
-  assert.equal(picturesOf("claude.api-ex", "deepseek-chat", s), false);
-  assert.equal(picturesOf("claude.api-ex", "claude-x", s), true);
-  assert.equal(picturesOf("codex.api-r", "gpt-oss-120b", s), false);
-  assert.equal(picturesOf("codex.api-r", "gpt-5.5", s), true);
+  assert.equal(picturesOf("opencode.api-ex", "deepseek-chat", s), false);
+  assert.equal(picturesOf("opencode.api-ex", "claude-x", s), true);
+  assert.equal(picturesOf("opencode.api-r", "gpt-oss-120b", s), false);
+  assert.equal(picturesOf("opencode.api-r", "gpt-5.5", s), true);
   assert.equal(picturesOf("opencode.api-c", "fake-model", s), false);
   assert.equal(picturesOf("opencode.api-c", "gpt-4o", s), true);
 });
 
-// ---------- 2. Claude Code's Auto through another maker's API ----------
+// ---------- 2. Claude Code's Auto pointed at another maker's API ----------
 
 test("auto: the permission mode for each level, bare and through an endpoint", () => {
   const levels: Access[] = ["read", "ask", "edits", "auto", "review", "full"];
@@ -178,10 +179,10 @@ function recorder() {
 const opts = (extra: Partial<OpenOptions> = {}): OpenOptions => ({ home: testHome, cwd: "/tmp", model: "deepseek-chat", effort: "medium", access: "auto", soul: "", guard: true, env: { PATH: "" }, ...extra });
 const done = (s: Stand) => s.emit({ type: "result", subtype: "success", is_error: false, result: "", num_turns: 1, duration_ms: 1, duration_api_ms: 1, stop_reason: null, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 }, modelUsage: {}, permission_denials: [], uuid: "r", session_id: "s" });
 
-test("auto: Claude Code through an API endpoint opens at Auto as Edits on its own, changes to Auto the same, and so after a plan is approved", async () => {
+test("auto: Claude Code pointed at another maker's API opens at Auto as Edits on its own, changes to Auto the same, and so after a plan is approved", async () => {
   const { made, restore } = standIn();
   try {
-    // The endpoint tool hands Claude Code noAuto; the thread keeps its level.
+    // Whoever points it there hands it noAuto (pointed.ts); the thread keeps its level.
     const s = claude.open(opts({ noAuto: true }));
     const { sink } = recorder();
     const turn = s.turn("go", sink, new AbortController().signal);
@@ -244,22 +245,19 @@ test("auto: when Claude Code says its Auto can't run here, the session goes on a
   }
 });
 
-test("auto: an Anthropic-protocol endpoint says Auto runs as Edits there, and opens its sessions so; the other protocols don't", async () => {
+test("auto: every endpoint takes its levels as OpenCode does, whose Auto Liner Code decides", async () => {
   const opened: OpenOptions[] = [];
   const base: Provider = {
-    id: "claude",
-    detect: async () => ({ id: "claude", label: "Claude Code", available: true, adapter: true, login: "", models: [], supports: { approvals: true, resume: true, effort: true, plan: true } }) as ProviderInfo,
+    id: "opencode",
+    detect: async () => ({ id: "opencode", label: "OpenCode", available: true, adapter: true, login: "", models: [], supports: { approvals: true, resume: true, effort: false, plan: true } }) as ProviderInfo,
     open: (o) => (opened.push(o), { turn: async () => {}, close: () => {} }) as unknown as ProviderSession,
   };
-  const a = endpointProvider(base, ep("anthropic", ["deepseek-chat"]), () => "k");
-  assert.equal((await a.detect({})).supports.auto, false);
-  a.open(opts());
-  assert.equal(opened[0].noAuto, true);
-  assert.equal(opened[0].access, "auto", "the level stays Auto");
-  const c = endpointProvider({ ...base, id: "opencode" }, { ...ep("chat", ["m"]), id: "api-c" }, () => "k");
-  assert.equal((await c.detect({})).supports.auto, undefined);
-  c.open(opts());
-  assert.equal(opened[1].noAuto, undefined);
+  for (const protocol of ["anthropic", "responses", "chat"] as const) {
+    const a = endpointProvider(base, ep(protocol, ["deepseek-chat"]), () => "k");
+    assert.equal((await a.detect({})).supports.auto, undefined, protocol);
+    a.open(opts());
+    assert.deepEqual([opened.at(-1)!.noAuto, opened.at(-1)!.access], [undefined, "auto"], protocol);
+  }
 });
 
 // ---------- 3. Codex's tool search ----------

@@ -392,6 +392,8 @@ test("secrets: the engine's token and keys don't reach anything it starts", asyn
 test("secrets: the shell's token and keys come over stdin, so nothing on this Mac can read them in the engine's environment", async () => {
   assert.deepEqual(secretsFrom('{"token":"t","keys":{"openai":"sk-o","bad":1}}'), { token: "t", keys: { openai: "sk-o" } });
   assert.deepEqual(secretsFrom(null), { token: undefined, keys: {} });
+  // The names of keys the shell keeps and couldn't open, and nothing else that is said there.
+  assert.deepEqual(secretsFrom('{"token":"t","keys":{},"stuck":["endpoint.api-fw","",7]}'), { token: "t", keys: {}, stuck: ["endpoint.api-fw"] });
   const home = mkdtempSync(join(tmpdir(), "liner-secrets-"));
   const token = "stdin-token-0123456789abcdef";
   const engine = spawn(process.execPath, [join(import.meta.dirname, "../src/main.ts"), "--port", "0"], {

@@ -1,24 +1,28 @@
 /*
   Settings › Agent tools: a row for each tool with how it stands, which opens the tool's own page, a button for one that waits (Sign in, Install),
   the accounts, endpoints and agents you added, and the two looks at them all; under them the ways to add more, each a page inside, and what is paid
-  with which key. A tool's page: its sign-in and test message, its models (with the pictures switch each), whether it works (Check my tools,
+  with which key. A tool's page: its sign-in (an API service's key) and test message, its models (with the pictures switch each), whether it works (Check my tools,
   this tool's part of it), and what only a technical reader wants: its version, path, commands and ids.
 */
-import { Suspense, lazy, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Suspense, lazy, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import type { BuiltinProvider, CheckTier, CustomModel, Endpoint, EndpointProtocol, ProviderInfo, RegistryAgent, Settings as EngineSettings, ToolAccount, ToolCheck, ToolCheckRow, ToolLimits } from "@contracts";
-import { ACCOUNT_HOME, ENDPOINT_TOOL, endpointKey, hostedName, hostedNames, picturesGuess, toolPicturesKey, VOUCHER } from "@contracts";
+import { ACCOUNT_HOME, accountId, ENDPOINT_TOOL, endpointKey, hostedName, hostedNames, isEndpoint, picturesGuess, toolPicturesKey, VOUCHER } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "../bridge";
-import { rpc, useEngine } from "../engine";
+import { getState, rpc, useEngine } from "../engine";
 import { tr } from "../lang.ts";
 import { I, ModelMark, StepMark } from "../icons";
 import { accessOf, makerName, markOf, plural, since } from "../model";
 import * as os from "../os";
 import { Select } from "../Select";
-import { groupOf, SERVICES } from "../services";
+import { SERVICES } from "../services";
 import { LookAgain, NamedSwitch, takeFocus, Unfold, UnfoldRows, useConfirm } from "../ui";
 import { ActionRow, FactRow, HostTile, Mono, OpenRow, Row, SearchIn, Section, SettingChoice, SmallButton, Tag } from "./parts";
+import { endpointSaver } from "./endpoint-saves.ts";
 import { FindField } from "./FindField";
+import { checkedSince, sinceKey } from "./key-checks.ts";
+import { FINDS_FROM, ModelScan, useScan, type Scan } from "./ModelScan";
+import { stillAsked, withAsked } from "./model-picks.ts";
 import { ACCOUNT_PAGE, AGENT_PAGE, LOOSE_PAGE, MODEL_PAGE } from "./places";
 import { andList, inToolOrder, toolName } from "./tools";
 import "./agent-tools.css";
@@ -38,6 +42,15 @@ const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String
 const save = (patch: Partial<EngineSettings>) => void rpc("settings.save", patch).catch(fail);
 /** One empty list, so a store read of a missing one doesn't change every time. */
 const NONE: never[] = [];
+
+/** Changes the endpoints you have, or one of them, as they are when its turn to be saved comes (endpoint-saves.ts). */
+const changeEndpoints = endpointSaver(() => getState().settings, (endpoints) => rpc("settings.save", { endpoints }));
+const changeEndpoint = (id: string, to: (e: Endpoint) => Partial<Endpoint>) => changeEndpoints((all) => all.map((x) => (x.id === id ? { ...x, ...to(x) } : x)));
+/** An endpoint's key: kept in the keychain, and told to the engine, which asks with it from then on. */
+const keepKey = async (id: string, key: string) => {
+  await bridge.keychainSet(`key:${endpointKey(id)}`, key);
+  await rpc("keys.set", { provider: endpointKey(id), key });
+};
 const NO_PICS: Record<string, boolean> = {};
 /** Tools with a driver that hasn't been run against the real tool yet. */
 const UNTRIED = new Set(["cursor", "grok", "antigravity"]);
@@ -79,8 +92,13 @@ function modelsLine(p: ProviderInfo) {
 const isMissing = (p: ProviderInfo | undefined, row: ToolCheckRow | undefined) => Boolean(p && (!p.available || row?.checks.some((c) => c.id === "found" && c.state === "failed")));
 /** How a tool stands, said once for its row and its page: one plain line, in full when it says what is wrong. */
 type Said = { line: string; bad?: boolean };
-function sayOf(p: ProviderInfo | undefined, row: ToolCheckRow | undefined, plan?: string): Said {
+function sayOf(p: ProviderInfo | undefined, row: ToolCheckRow | undefined, plan?: string, keyed?: boolean): Said {
   if (!p) return { line: "Looking for it." };
+  // An API service isn't on this computer or off it: what may be missing is the tool its models run through, or its key.
+  if (isEndpoint(p.id) && isMissing(p, row)) return { line: "Needs OpenCode." };
+  // A new key is being tried: what was said of the old one no longer holds, and nothing is known of this one yet.
+  if (keyed) return { line: "Checking its key." };
+  if (isEndpoint(p.id) && p.signedIn === false) return { line: "Waiting for its key." };
   if (isMissing(p, row)) return { line: `Not on ${os.here}.` };
   if (!p.adapter) return { line: "Liner Code can’t drive it yet." };
   if (p.signedIn === false) return { line: "Signed out." };
@@ -100,7 +118,9 @@ const planOf = (id: string, limits: ToolLimits[]) => limits.find((l) => l.provid
   memory, so they're still here when you come back to the page in this run. Held by the place, so a tool's page and the
   list read the same results and the same running state.
 */
-type Checks = { rows: ToolCheckRow[]; busy: Record<string, CheckTier>; run: (tier: CheckTier, tools: string[]) => Promise<void>; ids: string[] };
+type Checks = { rows: ToolCheckRow[]; busy: Record<string, CheckTier>; run: (tier: CheckTier, tools: string[]) => Promise<void>; /** Checks a service again, whose key was just saved. */ keyed: (id: string) => Promise<void>; /** The services whose new key is being tried. */ trying: string[]; ids: string[] };
+/** When each service's key was last saved in this window, by its tool's id: an answer from before that is of another key, whenever it comes. */
+const keyedAt = new Map<string, number>();
 function useChecks(): Checks {
   // The Demo only once you've turned it on, as the model picker has it.
   const showDemo = useEngine((x) => x.settings.showDemo === true);
@@ -112,9 +132,31 @@ function useChecks(): Checks {
   const merge = (got: ToolCheckRow[]) =>
     setRows((had) => {
       const by = new Map(had.map((r) => [r.tool, r]));
-      for (const r of got) by.set(r.tool, r);
+      for (const r of got) by.set(r.tool, sinceKey(r, keyedAt.get(r.tool)));
       return [...by.values()];
     });
+  const [trying, setTrying] = useState<string[]>([]);
+  const here = useRef(true);
+  useEffect(() => ((here.current = true), () => void (here.current = false)), []);
+  const keyed = async (id: string) => {
+    const at = Date.now();
+    keyedAt.set(id, at);
+    // What the old key was told goes at once; the rest of the row stays.
+    setRows((had) => had.map((r) => (r.tool === id ? sinceKey(r, at) : r)));
+    setTrying((was) => [...new Set([...was, id])]);
+    setBusy((b) => ({ ...b, [id]: 1 }));
+    // Another key saved meanwhile is the one that counts: the end of this is then its own to say.
+    const still = () => here.current && keyedAt.get(id) === at;
+    try {
+      const got = await checkedSince(at, () => rpc("tools.check", { tool: id as ProviderInfo["id"], tier: 1 }), still);
+      if (got) merge(got);
+    } catch (e) {
+      if (still()) fail(e);
+    }
+    if (!still()) return;
+    setTrying((was) => was.filter((x) => x !== id));
+    setBusy(({ [id]: _was, ...rest }) => rest);
+  };
   const run = async (tier: CheckTier, tools: string[]) => {
     setBusy((b) => ({ ...b, ...Object.fromEntries(tools.map((t) => [t, tier])) }));
     // Every tool in one call: the engine looks at the tools once and starts what each check needs once, which one call a tool
@@ -140,7 +182,7 @@ function useChecks(): Checks {
     if (ids.length && !search) void run(1, ids);
     // Once the place opens, and again when the tools found change (one added or removed).
   }, [key]);
-  return { rows, busy, run, ids };
+  return { rows, busy, run, keyed, trying, ids };
 }
 
 /**
@@ -155,7 +197,7 @@ export function AgentToolsPlace({ open, onOpen, heading }: { open: string | null
   if (open === ACCOUNT_PAGE) return <AccountPage onDone={() => onOpen(null)} />;
   if (open === AGENT_PAGE) return <AgentPage onDone={() => onOpen(null)} />;
   if (open === LOOSE_PAGE) return <LoosePage />;
-  if (open) return <ToolPage id={open} checks={checks} heading={heading} onBack={() => onOpen(null)} />;
+  if (open) return <ToolPage key={open} id={open} checks={checks} heading={heading} onBack={() => onOpen(null)} />;
   return <ToolList checks={checks} onOpen={onOpen} />;
 }
 
@@ -206,7 +248,7 @@ function ToolList({ checks, onOpen }: { checks: Checks; onOpen: (id: string) => 
         ))}
         {yours.map((y) => {
           const p = providers.find((x) => x.id === y.id);
-          return <ToolRow key={y.id} p={p} id={y.id} label={p?.label ?? y.label} words={`added by you ${y.what}`} said={sayOf(p, rowOf(y.id), planOf(y.id, limits))} noSignIn={!y.signs} onOpen={() => onOpen(y.id)} />;
+          return <ToolRow key={y.id} p={p} id={y.id} label={p?.label ?? y.label} words={`added by you ${y.what}`} said={sayOf(p, rowOf(y.id), planOf(y.id, limits), checks.trying.includes(y.id))} noSignIn={!y.signs} onOpen={() => onOpen(y.id)} />;
         })}
         {missing.map((p) => (
           <ToolRow key={p.id} p={p} label={toolName(p.id, p.label)} words="not installed install a tool" said={{ line: `Not on ${os.here}.` }} install={p.install} onOpen={() => onOpen(p.id)} />
@@ -283,7 +325,11 @@ function ToolPage({ id, checks, heading, onBack }: { id: string; checks: Checks;
   const busy = checks.busy[id];
   const label = toolPageLabel(id, providers, settings);
   const limits = useEngine((x) => x.limits);
-  const said = sayOf(p, row, planOf(id, limits));
+  const trying = checks.trying.includes(id);
+  const said = sayOf(p, row, planOf(id, limits), trying);
+  // A service's models as it lists them, asked for from its Models card, and again when a new key may change the answer.
+  const { scan, ...found } = useScan();
+  const look = (e: Endpoint) => void scan(() => rpc("endpoint.models", { id: e.id }));
   // Remove asks first: the row says what goes, and only a later press does it, never the second click of a double-click.
   const sure = useConfirm();
   const missing = isMissing(p, row);
@@ -311,20 +357,20 @@ function ToolPage({ id, checks, heading, onBack }: { id: string; checks: Checks;
   const v = plainVersion(p?.version);
   const line = !p
     ? "Liner Code is looking for it."
-    : missing
+    : missing && !endpoint
       ? `Not on ${os.here}.`
       : account
         ? `Another sign-in of ${via(account.provider)}, kept apart from your own.`
         : endpoint
-          ? `Models from ${hostOf(endpoint.url)}, run through ${via(ENDPOINT_TOOL[endpoint.protocol])}.`
+          ? `Models from ${hostOf(endpoint.url)}.`
           : agent
             ? `An agent you added${agent.from === "registry" ? " from the ACP registry" : ""}${v ? `, version ${v}` : ""}.`
             : p.id === "demo"
               ? `A scripted agent on ${os.here}, for trying Liner Code without a model or account.`
               : `${v ? `Version ${v}.` : "Installed."}${p.signedIn === false ? " Not signed in yet." : ""}${!p.adapter ? " Liner Code can't drive it yet." : ""}`;
-  // Gone while its page was open (removed here or in another window): back to the list.
+  // Gone while its page was open (removed here or in another window), or asked for by a link after it went: back to the list, before a page of nothing is seen.
   const gone = !p && !account && !endpoint && !agent;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (gone) onBack();
   }, [gone]);
   const signedOut = p?.signedIn === false;
@@ -346,7 +392,9 @@ function ToolPage({ id, checks, heading, onBack }: { id: string; checks: Checks;
       <Section>
         {/* Not here: how to get it, whole, with the command, and the one button that runs it. */}
         {p && missing ? (
-          p.install ? (
+          endpoint && p.install ? (
+            <NeedsOpenCode install={p.install} main />
+          ) : p.install ? (
             <ActionRow title="Install it" note={<span className="lc-st-whole">In the Terminal, with <Mono>{p.install}</Mono></span>} action="Install" main onAct={() => bridge.runInTerminal(p.install!)} />
           ) : (
             <FactRow title="Install it" note={<span className="lc-st-whole">{tr((p.available ? undefined : p.detail) ?? row?.checks.find((c) => c.id === "found")?.detail) ?? "Install it yourself, then press Look again."}</span>} />
@@ -354,6 +402,7 @@ function ToolPage({ id, checks, heading, onBack }: { id: string; checks: Checks;
         ) : (
           p && <FactRow title="How it stands" note={said.bad ? <span className="lc-st-whole" data-tone="warn">{said.line}</span> : said.line} />
         )}
+        {endpoint && <EndpointKey e={endpoint} p={p} trying={trying} onKept={() => (void checks.keyed(id), (found.bad || found.busy) && look(endpoint))} />}
         {/* Signed out, its sign-in is the page's one main action. */}
         {login && <ActionRow title={signedOut ? "Sign in" : "Sign in again"} note="In the Terminal." action="Sign in" main={signedOut} onAct={() => bridge.runInTerminal(login)} />}
         {p && <ActionRow title={endpoint ? "Test messages" : "Test message"} note={endpoint ? "Two short ones, paid with its key." : p.id === "demo" ? "The Demo answers here, for nothing." : "A short one, on its plan or key."} action={busy === 3 ? "Sending" : "Send"} disabled={Boolean(busy) || !ready} onAct={() => void checks.run(3, [id])} />}
@@ -365,7 +414,7 @@ function ToolPage({ id, checks, heading, onBack }: { id: string; checks: Checks;
           <FactRow title="Your connections" note={<span className="lc-st-whole">They reach it only at Full access, never in a side chat: it runs their tools without asking. Only ones that run as a command on {os.here} reach it, never one at an address.</span>} />
         </Section>
       )}
-      {endpoint ? <EndpointModels e={endpoint} all={endpoints} p={p} /> : p && <ToolModels p={p} />}
+      {endpoint ? <EndpointModels e={endpoint} p={p} scan={found} onScan={() => look(endpoint)} /> : p && <ToolModels p={p} />}
       <Working p={p} id={id} row={row} busy={busy} onCheck={() => void checks.run(2, [id])} />
       <Technical p={p} row={row} account={account} endpoint={endpoint} agent={agent} />
       {remove && (
@@ -374,6 +423,40 @@ function ToolPage({ id, checks, heading, onBack }: { id: string; checks: Checks;
         </Section>
       )}
     </>
+  );
+}
+
+/** What an API service's page says while OpenCode, which runs its models, isn't on this computer. */
+function NeedsOpenCode({ install, main }: { install: string; main?: boolean }) {
+  return <ActionRow title="API models need OpenCode" note={<span className="lc-st-whole">In the Terminal, with <Mono>{install}</Mono></span>} action="Install" main={main} onAct={() => bridge.runInTerminal(install)} />;
+}
+
+/** An API service's key: whether there is one, or what is wrong with it, and a new one in its place, which is tried at once (`onKept`). */
+function EndpointKey({ e, p, trying, onKept }: { e: Endpoint; p?: ProviderInfo; trying?: boolean; onKept: () => void }) {
+  const kept = useEngine((x) => x.keys.includes(endpointKey(e.id)));
+  const [typing, setTyping] = useState(false);
+  // While a new one is tried, what was wrong with the last is not said of it.
+  const wrong = p?.signedIn === false && !trying ? tr(p.detail) : undefined;
+  const keep = async (key: string) => {
+    try {
+      await keepKey(e.id, key);
+      setTyping(false);
+      onKept();
+      toast.success(`Key saved in ${os.keyStore()}`);
+    } catch (err) {
+      fail(err);
+    }
+  };
+  return (
+    <Row title="Key" note={wrong ? <span className="lc-st-whole" data-tone="warn">{wrong}</span> : kept ? "Saved." : "None."}>
+      {typing ? (
+        <Typed secret label={`Key for ${e.label}`} placeholder="Paste the key" action="Save" onSave={(key) => void keep(key)} onCancel={() => setTyping(false)} />
+      ) : (
+        <SmallButton label={kept ? `Replace the key for ${e.label}` : `Add a key for ${e.label}`} onClick={() => setTyping(true)}>
+          {kept ? "Replace" : "Add"}
+        </SmallButton>
+      )}
+    </Row>
   );
 }
 
@@ -387,9 +470,8 @@ function ModelLine({ mark, label, title, pics, which, onPics, back, children }: 
   );
 }
 
-/** How many a list shows before Show all, and from how many it gets a Find field. */
+/** How many a list shows before Show all. */
 const FIRST = 5;
-const FINDS_FROM = 8;
 
 /**
   A tool's models, and whether each takes pictures: yes unless you say otherwise (Settings.toolPictures, read by
@@ -404,6 +486,8 @@ function ToolModels({ p }: { p: ProviderInfo }) {
   const [all, setAll] = useState(false);
   const [older, setOlder] = useState(false);
   const [adding, setAdding] = useState(false);
+  // Its form put away, the keyboard goes back to the Add that opened it.
+  const [back, setBack] = useState(false);
   const live = p.models.filter((m) => !m.legacy);
   const legacy = p.models.filter((m) => m.legacy);
   const q = query.trim().toLowerCase();
@@ -445,8 +529,13 @@ function ToolModels({ p }: { p: ProviderInfo }) {
         ))}</UnfoldRows>
       {rest.length > 0 && <ActionRow title={all ? "All of them" : plural(rest.length, "more model")} note="The picker shows the ones you use." action={all ? "Show fewer" : "Show all"} onAct={() => setAll(!all)} />}
       {legacy.length > 0 && <ActionRow title="Older models" note={`${legacy.length} it still takes.`} action={older ? "Hide" : "Show"} onAct={() => setOlder(!older)} />}
-      {canAdd && <ActionRow title="A model it doesn’t list" note="By its id, for this tool only." action="Add" disabled={adding} onAct={() => setAdding(true)} />}
-      <Unfold open={adding}><CustomModelForm p={p} onDone={() => setAdding(false)} /></Unfold>
+      {canAdd && (
+        <Row title="A model it doesn’t list" note="By its id, for this tool only.">
+          {/* While its form is open the form's Add is the one there is. */}
+          {!adding && <SmallButton label="Add: A model it doesn’t list" asked={back} onBlur={() => setBack(false)} onClick={() => setAdding(true)}>Add</SmallButton>}
+        </Row>
+      )}
+      <Unfold open={adding} className="lc-st-unfold"><CustomModelForm p={p} onDone={() => (setAdding(false), setBack(true))} /></Unfold>
     </Section>
   );
 }
@@ -460,14 +549,18 @@ function CustomModelForm({ p, onDone }: { p: ProviderInfo; onDone: () => void })
   const add = () => {
     if (!id.trim() || clash) return;
     save({ customModels: [...mine, { provider: p.id as CustomModel["provider"], id: id.trim(), label: label.trim() || undefined }] });
-    setId("");
-    setLabel("");
+    onDone();
+  };
+  // Enter is spent here: the row's Add takes the keyboard as the form goes, and the same press would press it and open the form again.
+  const keys = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter" && !e.nativeEvent.isComposing) (e.preventDefault(), add());
+    else if (e.key === "Escape") (e.preventDefault(), onDone());
   };
   return (
     <div className="lc-st-form lc-at-cm">
-      <input className="lc-input lc-mono" ref={takeFocus} value={id} onChange={(e) => setId(e.target.value)} onKeyDown={(e) => (e.key === "Enter" ? add() : e.key === "Escape" && (e.preventDefault(), onDone()))} placeholder="Model id" aria-label="Model id" aria-invalid={clash || undefined} spellCheck={false} />
-      <input className="lc-input" value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="Name (optional)" aria-label="Name" />
-      <SmallButton onClick={onDone}>Done</SmallButton>
+      <input className="lc-input lc-mono" ref={takeFocus} value={id} onChange={(e) => setId(e.target.value)} onKeyDown={keys} placeholder="Model id" aria-label="Model id" aria-invalid={clash || undefined} spellCheck={false} />
+      <input className="lc-input" value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={keys} placeholder="Name (optional)" aria-label="Name" />
+      <SmallButton onClick={onDone}>Cancel</SmallButton>
       <SmallButton main disabled={!id.trim() || clash} onClick={add}>
         {clash ? "Listed" : "Add"}
       </SmallButton>
@@ -489,28 +582,48 @@ function CustomModelRow({ c, note }: { c: CustomModel; note: string }) {
 /**
   An endpoint's models, and whether each takes pictures: what you set, or the guess from its name (PICTURE_GUESS), said
   apart, with a way back to the guesses. A model that takes none gets a frame's outline and console errors in words
-  instead of its picture (agent-tools.ts wordsOnly); OpenCode is told which kind it is.
+  instead of its picture (agent-tools.ts wordsOnly); OpenCode is told which kind it is. The last row asks the service for
+  its models, each with a tick that adds it here or takes it away at once.
 */
-function EndpointModels({ e, all, p }: { e: Endpoint; all: Endpoint[]; p?: ProviderInfo }) {
+function EndpointModels({ e, p, scan, onScan }: { e: Endpoint; p?: ProviderInfo; scan: Scan; onScan: () => void }) {
   const custom = useEngine((x) => x.settings.customModels) ?? NONE;
   const [query, setQuery] = useState("");
   const [more, setMore] = useState(false);
-  const [adding, setAdding] = useState(false);
   const pid = p?.id ?? `${ENDPOINT_TOOL[e.protocol]}.${e.id}`;
-  // Model ids you added for it by hand, beside the ones you gave it when you added it.
+  // A tick shows at once and is saved behind it: what is asked for and not saved yet stands over what is.
+  const [asked, setAsked] = useState<Record<string, boolean>>({});
+  const models = withAsked(e.models, asked);
+  useEffect(() => setAsked((was) => stillAsked(e.models, was)), [e.models]);
+  // Model ids added for it by hand before its models had a list of their own: they stay, each with its Remove.
   const yours = custom.filter((c) => c.provider === pid);
-  const canAdd = Boolean(p?.available && p.adapter);
-  const set = (m: string, v: boolean | null) => {
-    const { [m]: _was, ...rest } = e.pictures ?? {};
-    const pictures = v === null ? rest : { ...rest, [m]: v };
-    save({ endpoints: all.map((x) => (x === e ? { ...e, pictures: Object.keys(pictures).length ? pictures : undefined } : x)) });
+  const has = [...models, ...yours.map((c) => c.id).filter((m) => !models.includes(m))];
+  const tick = (ids: string[], on: boolean) => {
+    const mine = yours.filter((c) => ids.includes(c.id));
+    if (!on && mine.length) save({ customModels: custom.filter((x) => !mine.includes(x)) });
+    const of = ids.filter((m) => on !== models.includes(m));
+    if (!of.length) return;
+    setAsked((was) => ({ ...was, ...Object.fromEntries(of.map((m) => [m, on])) }));
+    void changeEndpoint(e.id, (now) => {
+      const next = on ? [...new Set([...now.models, ...of])] : now.models.filter((m) => !of.includes(m));
+      // A service needs a model: its last is never taken away, whatever was pressed while another window took the rest.
+      return next.length ? { models: next } : {};
+    }).catch((err) => {
+      setAsked((was) => Object.fromEntries(Object.entries(was).filter(([m]) => !of.includes(m))));
+      fail(err);
+    });
   };
+  const set = (m: string, v: boolean | null) =>
+    void changeEndpoint(e.id, (now) => {
+      const { [m]: _was, ...rest } = now.pictures ?? {};
+      const pictures = v === null ? rest : { ...rest, [m]: v };
+      return { pictures: Object.keys(pictures).length ? pictures : undefined };
+    }).catch(fail);
   // Back to the guess for every model you set: each switch sets a model, so a way back to the guesses sits under them.
-  const guessAgain = () => save({ endpoints: all.map((x) => (x === e ? { ...e, pictures: undefined } : x)) });
+  const guessAgain = () => void changeEndpoint(e.id, () => ({ pictures: undefined })).catch(fail);
   const q = query.trim().toLowerCase();
   // A hosted model by the name people know it by, its long id in the tooltip; any other by its id.
-  const names = new Map(hostedNames(e.models).map((name, i) => [e.models[i], name]));
-  const found = q ? e.models.filter((m) => `${names.get(m)} ${m}`.toLowerCase().includes(q)) : e.models;
+  const names = new Map(hostedNames(models).map((name, i) => [models[i], name]));
+  const found = q ? models.filter((m) => `${names.get(m)} ${m}`.toLowerCase().includes(q)) : models;
   const shown = q ? found : found.slice(0, FIRST);
   const rest = q ? [] : found.slice(FIRST);
   const line = (m: string) => {
@@ -518,10 +631,10 @@ function EndpointModels({ e, all, p }: { e: Endpoint; all: Endpoint[]; p?: Provi
     const guess = picturesGuess(e.protocol, m);
     return <ModelLine key={m} mark={`${pid}:${m}`} label={names.get(m) ?? m} title={names.get(m) === m ? undefined : m} pics={mine ?? guess} which={mine === undefined ? "A guess from its name." : undefined} back={mine === undefined ? undefined : () => set(m, null)} onPics={(on) => set(m, on)} />;
   };
-  const differs = e.models.some((m) => e.pictures?.[m] !== undefined && e.pictures[m] !== picturesGuess(e.protocol, m));
+  const differs = models.some((m) => e.pictures?.[m] !== undefined && e.pictures[m] !== picturesGuess(e.protocol, m));
   return (
-    <Section title="Models" aside={e.models.length}>
-      {e.models.length >= FINDS_FROM && (
+    <Section title="Models" aside={models.length}>
+      {models.length >= FINDS_FROM && (
         <FindField value={query} onChange={setQuery} placeholder="Find a model" label={`Find a model of ${e.label}`} />
       )}
       {shown.map(line)}
@@ -535,8 +648,7 @@ function EndpointModels({ e, all, p }: { e: Endpoint; all: Endpoint[]; p?: Provi
       ))}</UnfoldRows>
       {rest.length > 0 && <ActionRow title={more ? "All of them" : plural(rest.length, "more model")} note="The ones you gave it." action={more ? "Show fewer" : "Show all"} onAct={() => setMore(!more)} />}
       {differs && <ActionRow title="Pictures you set yourself" note="Back to a guess from each name." action="Use the guesses" onAct={guessAgain} />}
-      {canAdd && <ActionRow title="A model it doesn’t list" note="By its id, for this endpoint only." action="Add" disabled={adding} onAct={() => setAdding(true)} />}
-      <Unfold open={adding && Boolean(p)}>{p && <CustomModelForm p={p} onDone={() => setAdding(false)} />}</Unfold>
+      <ModelScan title="Find more models" whose={e.label} scan={scan} onScan={onScan} have={has} only={models.length === 1 ? models[0] : undefined} mark={pid} onTick={(m, on) => tick([m], on)} onType={(ids) => tick(ids, true)} />
     </Section>
   );
 }
@@ -577,11 +689,11 @@ function Working({ p, id, row, busy, onCheck }: { p?: ProviderInfo; id: string; 
   );
 }
 
-/** Words for how an endpoint is spoken to. */
-const PROTOCOLS: { value: EndpointProtocol; label: string; /** The tool it runs through. */ tool: string; note: string; url: string }[] = [
-  { value: "anthropic", label: "Anthropic Messages", tool: "Claude Code", note: "Runs through Claude Code. DeepSeek, Kimi, GLM, MiniMax and Fireworks have Anthropic-compatible addresses.", url: "https://api.deepseek.com/anthropic" },
-  { value: "responses", label: "OpenAI Responses", tool: "Codex", note: "Runs through Codex. OpenAI, OpenRouter, LM Studio and Ollama speak it.", url: "http://localhost:1234/v1" },
-  { value: "chat", label: "OpenAI Chat Completions", tool: "OpenCode", note: "Runs through OpenCode: anything else OpenAI-compatible.", url: "https://api.example.com/v1" },
+/** Words for how an endpoint is spoken to, and what such an address looks like. */
+const PROTOCOLS: { value: EndpointProtocol; label: string; url: string }[] = [
+  { value: "chat", label: "OpenAI Chat Completions", url: "https://api.example.com/v1" },
+  { value: "responses", label: "OpenAI Responses", url: "https://api.example.com/v1" },
+  { value: "anthropic", label: "Anthropic Messages", url: "https://api.example.com/anthropic" },
 ];
 
 /** What only a technical reader wants, the page's last: the raw version, ids, paths, commands and where the models came from. */
@@ -594,7 +706,7 @@ function Technical({ p, row, account, endpoint, agent }: { p?: ProviderInfo; row
   if (found) lines.push(["Found at", <Mono>{found}</Mono>]);
   // A tool's own sign-in command only: an account's carries its variables with their values (a router's token), so it is never drawn.
   if (p?.login && !account && !endpoint && !agent) lines.push(["Its sign-in, in a terminal", <Mono>{p.login}</Mono>]);
-  if (p?.install) lines.push(["Its install command", <Mono>{p.install}</Mono>]);
+  if (p?.install && !endpoint) lines.push(["Its install command", <Mono>{p.install}</Mono>]);
   if (p && !endpoint) lines.push(["Its model list", p.modelsFrom === "cli" ? `Read from ${p.label}${p.modelsAt ? `, ${since(p.modelsAt)}` : ""}${p.models.some((m) => m.legacy) ? `; ${p.models.filter((m) => m.legacy).length} older` : ""}` : p.modelsFrom === "builtin" ? "Liner Code's own list: the tool couldn't give one" : "Not read yet"]);
   if (endpoint) {
     lines.push(["Address", <Mono>{endpoint.url}</Mono>]);
@@ -761,7 +873,7 @@ function AccountPage({ onDone }: { onDone: () => void }) {
   const [vars, setVars] = useState("");
   const [binary, setBinary] = useState("");
   const homeVar = ACCOUNT_HOME[tool as BuiltinProvider];
-  const id = slug(label);
+  const id = accountId(slug(label));
   const clash = taken.some((a) => a.provider === tool && a.id === id);
   const suggested = `~/.${tool}-${id || "work"}`;
   const add = () => {
@@ -810,151 +922,170 @@ function AccountPage({ onDone }: { onDone: () => void }) {
   );
 }
 
+/** A name no endpoint has yet and the id it gets: "DeepSeek", and "DeepSeek 2" for a second one. */
+function freeName(name: string, taken: Endpoint[]) {
+  for (let i = 1; ; i++) {
+    const label = i === 1 ? name : `${name} ${i}`;
+    const id = i === 1 ? `api-${slug(name)}` : `api-${slug(name).slice(0, 20)}-${i}`;
+    if (!taken.some((e) => e.id === id || e.label === label)) return { label, id };
+  }
+}
+
 /*
-  API endpoints: an Anthropic- or OpenAI-compatible service and the models you use from it, run through the tool that
-  speaks its protocol (engine/src/providers/endpoint.ts). Its key goes to the keychain like the others.
+  API endpoints: an Anthropic- or OpenAI-compatible service and the models you use from it, all run through OpenCode
+  (engine/src/providers/endpoint.ts). Its key goes to the keychain like the others. For a service in the list only its key is asked: its
+  address and how it is spoken to are known. It is asked for its models by itself once, as a key is pasted or a server on this computer is
+  picked, and never while you type.
 */
 function ModelPage({ onDone }: { onDone: () => void }) {
   const taken = useEngine((x) => x.settings.endpoints) ?? NONE;
-  const [service, setService] = useState<string>("other");
-  const [label, setLabel] = useState("");
-  const [protocol, setProtocol] = useState<EndpointProtocol>("anthropic");
-  const [url, setUrl] = useState("");
+  const opencode = useEngine((x) => x.providers.find((p) => p.id === "opencode"));
+  const [service, setService] = useState<string>();
   const known = SERVICES.find((x) => x.id === service);
-  // A service fills in what it is; its name too, unless you've written your own.
-  const pickService = (id: string) => {
+  const [named, setNamed] = useState("");
+  const [url, setUrl] = useState("");
+  const [protocol, setProtocol] = useState<EndpointProtocol>("chat");
+  const [key, setKey] = useState("");
+  const [models, setModels] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const { scan, forget, ...seen } = useScan();
+  const look = (at: { url: string; protocol: EndpointProtocol }, withKey: string) => void scan(() => rpc("endpoint.models", { url: at.url.trim(), protocol: at.protocol, key: withKey.trim() || undefined }));
+  const pick = (id: string) => {
     const s = SERVICES.find((x) => x.id === id);
     setService(id);
-    setFound(null);
-    if (!s) return;
-    if (!label.trim() || SERVICES.some((x) => x.label === label.trim())) setLabel(s.label);
-    setProtocol(s.protocol);
-    setUrl(s.url);
-    // A service that names its models fills them in, unless you've typed your own.
-    if (!models.trim() || SERVICES.some((x) => x.models?.join("\n") === models.trim())) setModels(s.models?.join("\n") ?? "");
+    forget();
+    setNamed("");
+    // A key is for the service it was pasted for: it isn't left in the field for the next one picked, which would be sent it.
+    setKey("");
+    setUrl(s?.url ?? "");
+    setProtocol(s?.protocol ?? "chat");
+    setModels(s?.models ?? []);
+    if (s?.local) look(s, "");
   };
-  const [key, setKey] = useState("");
-  const [models, setModels] = useState("");
-  const [found, setFound] = useState<string[] | null>(null);
-  const [query, setQuery] = useState("");
-  const [busy, setBusy] = useState<"find" | "add" | null>(null);
-  const id = `api-${slug(label)}`;
-  const clash = taken.some((e) => e.id === id);
-  const list = [...new Set(models.split(/[\s,]+/).map((m) => m.trim()).filter(Boolean))];
-  const proto = PROTOCOLS.find((p) => p.value === protocol)!;
-  const find = async () => {
-    setBusy("find");
-    try {
-      const ids = await rpc("endpoint.models", { url: url.trim(), protocol, key: key.trim() || undefined });
-      setFound(ids);
-      setQuery("");
-      if (!ids.length) toast("It listed no models", { description: "Type the ones you use." });
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(null);
-    }
-  };
-  // What it lists, by the names people know: a service of many has a field to find one with, and nothing it lists is left out.
-  const names = hostedNames(found ?? []);
-  const q = query.trim().toLowerCase();
-  const listing = (found ?? []).map((m, i) => ({ id: m, name: names[i] })).filter((m) => `${m.name} ${m.id}`.toLowerCase().includes(q));
-  const pick = (m: string) => setModels((list.includes(m) ? list.filter((x) => x !== m) : [...list, m]).join("\n"));
+  // Picked, the keyboard goes to what it needs first: its address, or its key.
+  const first = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (service && !known?.local) takeFocus(first.current);
+  }, [service]);
+  const pasted = useRef(false);
+  const host = url.trim() ? hostOf(url.trim()) : "";
+  const given = freeName(known?.label ?? host, taken);
+  const name = named.trim();
+  const { label, id } = !name ? given : { label: name, id: slug(name) ? `api-${slug(name)}` : given.id };
+  const clash = Boolean(name) && taken.some((e) => e.id === id || e.label === label);
+  // A server on this computer that didn't answer at its usual address may be at another: then that can be said.
+  const asksAddress = service !== undefined && (!known || Boolean(known.local && seen.bad));
+  const ready = Boolean(label) && !clash && Boolean(url.trim()) && models.length > 0 && !busy;
   const add = async () => {
-    if (!slug(label) || clash || !url.trim() || !list.length) return;
-    setBusy("add");
+    if (!ready) return;
+    setBusy(true);
     try {
-      if (key.trim()) {
-        await bridge.keychainSet(`key:${endpointKey(id)}`, key.trim());
-        await rpc("keys.set", { provider: endpointKey(id), key: key.trim() });
-      }
-      await rpc("settings.save", { endpoints: [...taken, { id, label: label.trim(), url: url.trim(), protocol, models: list }] });
-      toast.success(`Added ${label.trim()}`, { description: `Its models are in the model picker, through ${proto.tool}.` });
+      if (key.trim()) await keepKey(id, key.trim());
+      await changeEndpoints((all) => [...all, { id, label, url: url.trim(), protocol, models }]);
+      toast.success(`Added ${label}`, { description: "Its models are in the model picker." });
       onDone();
     } catch (e) {
       fail(e);
-      setBusy(null);
+      setBusy(false);
     }
   };
   return (
-    <Section>
-    <div className="lc-st-form lc-at-form">
-      <div className="lc-st-form-g">
-        <label className="lc-st-form-w">
-          <span>Service</span>
+    <>
+      {opencode && !opencode.available && opencode.install && (
+        <Section>
+          <NeedsOpenCode install={opencode.install} />
+        </Section>
+      )}
+      <Section>
+        <Row title="Service" note="Where the models come from.">
           <Select
             name="Service"
-            options={[...SERVICES.map((s) => ({ value: s.id, label: s.label, hint: s.local ? "no key" : new URL(s.url).host, group: groupOf(s) })), { value: "other", label: "Another service", hint: "its address and protocol", group: "Anything else" }]}
+            className="lc-at-wide"
+            align="end"
+            options={[...SERVICES.map((s) => ({ value: s.id, label: s.label, hint: s.local ? "no key" : hostOf(s.url), group: s.local ? `On ${os.here}` : "With a key" })), { value: "other", label: "Another service", hint: "by its address", group: "Anything else" }]}
             value={service}
-            onValueChange={pickService}
+            onValueChange={pick}
             placeholder="Pick a service"
           />
-        </label>
-        <label>
-          <span>Name</span>
-          <input className="lc-input" ref={takeFocus} value={label} onChange={(e) => setLabel(e.target.value)} placeholder="DeepSeek" aria-invalid={clash || undefined} />
-        </label>
-        <label>
-          <span>Speaks</span>
-          <Select name="Speaks" options={PROTOCOLS.map((p) => ({ value: p.value, label: p.label }))} value={protocol} onValueChange={(v) => setProtocol(v as EndpointProtocol)} placeholder="Protocol" />
-        </label>
-        <p className="lc-st-form-w lc-quiet lc-at-proto">
-          {proto.note}
-        </p>
-        <label className="lc-st-form-w">
-          <span>Address</span>
-          <input className="lc-input lc-mono" value={url} onChange={(e) => setUrl(e.target.value)} placeholder={proto.url} spellCheck={false} />
-        </label>
-        <label className="lc-st-form-w">
-          <span>
-            Key {known?.local ? "(none needed)" : `(none for one on ${os.here})`}
-            {known?.keys && (
-              <>
-                {" · "}
-                <a
-                  href={known.keys}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    bridge.openExternal(known.keys!);
-                  }}
-                >
-                  Get a key
-                </a>
-              </>
-            )}
-          </span>
-          <input className="lc-input lc-mono" type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder={known?.local ? "None needed" : `Kept in ${os.keyStore()}`} autoComplete="off" />
-        </label>
-        <label className="lc-st-form-w">
-          <span>Models, one a line</span>
-          <textarea className="lc-input lc-mono" rows={2} value={models} onChange={(e) => setModels(e.target.value)} placeholder="Its model ids, as its docs give them" spellCheck={false} />
-        </label>
-        <Unfold open={Boolean(found?.length)} className="lc-st-form-w">
-          {(found?.length ?? 0) >= FINDS_FROM && <FindField value={query} onChange={setQuery} placeholder={`Find among ${found!.length} models`} label="Find a model" />}
-          <div className="lc-at-found" role="group" aria-label="Models it lists">
-            {listing.map((m) => (
-              // Picked is the pressed plate, not ink: ink is the form's one action, Add endpoint.
-              <button key={m.id} type="button" className="lc-btn lc-st-pick" data-kind="plain" data-size="sm" aria-pressed={list.includes(m.id)} title={m.name === m.id ? undefined : m.id} onClick={() => pick(m.id)}>
-                {m.name}
-              </button>
-            ))}
-            {found && !listing.length && <span className="lc-quiet">No model by that name</span>}
-          </div>
-        </Unfold>
-      </div>
-      <p className="lc-quiet lc-st-form-n">{clash ? `There's already an endpoint called ${label.trim()}.` : `Its key goes to ${os.keyStore()}, and only to the tool's process when a session runs on it.`}</p>
-      <div className="lc-st-form-f">
-        <SmallButton disabled={!url.trim() || busy !== null} onClick={() => void find()}>
-          {busy === "find" ? "Asking it" : "Find its models"}
-        </SmallButton>
-        <span className="lc-grow" />
+        </Row>
+        <UnfoldRows className="lc-st-unrows">
+          {asksAddress && (
+            <Row key="address" title="Address" note="As its docs give it.">
+              <input className="lc-input lc-mono lc-at-wide" ref={known ? undefined : first} value={url} onChange={(e) => setUrl(e.target.value)} placeholder={PROTOCOLS.find((p) => p.value === protocol)!.url} aria-label="Address" autoComplete="off" spellCheck={false} />
+            </Row>
+          )}
+          {service !== undefined && !known && (
+            <Row key="speaks" title="Speaks" note="Most speak the first.">
+              <Select name="Speaks" className="lc-at-wide" align="end" options={PROTOCOLS.map((p) => ({ value: p.value, label: p.label }))} value={protocol} onValueChange={(v) => setProtocol(v as EndpointProtocol)} placeholder="Protocol" />
+            </Row>
+          )}
+          {service !== undefined && (
+            <Row
+              key="key"
+              title="Key"
+              note={
+                known?.local ? (
+                  "Only if yours asks for one."
+                ) : (
+                  <span className="lc-st-whole">
+                    {`Kept in ${os.keyStore()}.`}
+                    {known?.keys && (
+                      <>
+                        {" "}
+                        <a
+                          className="lc-at-get"
+                          href={known.keys}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            bridge.openExternal(known.keys!);
+                          }}
+                        >
+                          Get a key
+                        </a>
+                      </>
+                    )}
+                  </span>
+                )
+              }
+            >
+              <input
+                className="lc-input lc-at-wide"
+                ref={known ? first : undefined}
+                type="password"
+                value={key}
+                onPaste={() => (pasted.current = true)}
+                onChange={(e) => {
+                  const now = e.target.value;
+                  setKey(now);
+                  if (pasted.current && known && now.trim()) look(known.local ? { url, protocol } : known, now);
+                  pasted.current = false;
+                }}
+                placeholder={known?.local ? "None" : "Paste the key"}
+                aria-label="Key"
+                autoComplete="off"
+              />
+            </Row>
+          )}
+          {/* A known service has its own name; a second of the same, or one of your own, may want another. */}
+          {service !== undefined && (!known || given.label !== known.label) && (
+            <Row key="name" title="Name" note={clash ? <span className="lc-st-whole" data-tone="warn">You already have one called {label}.</span> : "How you will know it here."}>
+              <input className="lc-input lc-at-wide" value={named} onChange={(e) => setNamed(e.target.value)} placeholder={given.label || "DeepSeek"} aria-label="Name" aria-invalid={clash || undefined} autoComplete="off" />
+            </Row>
+          )}
+        </UnfoldRows>
+      </Section>
+      {service !== undefined && (
+        <Section title="Models" aside={models.length || undefined}>
+          <ModelScan key={service} title="Find its models" whose={known?.label ?? label} scan={seen} off={!url.trim()} early={Boolean(known?.models?.length)} onScan={() => look({ url, protocol }, key)} have={models} mark={`${ENDPOINT_TOOL[protocol]}.${id}`} onTick={(m, on) => setModels((was) => (on ? [...was.filter((x) => x !== m), m] : was.filter((x) => x !== m)))} onType={(ids) => setModels((was) => [...new Set([...was, ...ids])])} />
+        </Section>
+      )}
+      <div className="lc-at-foot">
         <SmallButton onClick={onDone}>Cancel</SmallButton>
-        <SmallButton main disabled={!slug(label) || clash || !url.trim() || !list.length || busy !== null} onClick={() => void add()}>
-          Add endpoint
+        <SmallButton main disabled={!ready} busy={busy} onClick={() => void add()}>
+          Add
         </SmallButton>
       </div>
-    </div>
-    </Section>
+    </>
   );
 }
 

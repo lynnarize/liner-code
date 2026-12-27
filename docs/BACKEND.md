@@ -241,7 +241,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
     cancelled after the computer paired runs the same script.
   - `environments.agents` → `{[computerId]: EnvAgent}`: what a session started there with no agent named runs on, worked
     out here as the headless picks its first (`Computers.agents`): OpenCode Go when it is on and OpenCode is fetched there,
-    else the first endpoint it may use whose tool is fetched there (`ready: true`), else Go or its first usable endpoint
+    else the first endpoint it may use once OpenCode, which runs it, is fetched there (`ready: true`), else Go or its first endpoint
     with `ready: false`; absent when it may use nothing. Go's model isn't known here.
   - `environments.start` `{computerId, projectId, text}` → the mirror `Thread`: a session of the person's own started there
     from Home, queued as `liner_start` does on a computer (`repo` the project's origin with credentials out, `folder` its
@@ -353,9 +353,14 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   a `role` is made from that ready-made role as `bots.create` with `role` is, and one that looks like a role and names none is
   sent back to the bot with the role's id) and
   `bot_projects` (a card where the person ticks `Bot.folders`, the projects it may start work in). A bot's first turn, its
-  hello, is started only by the press that makes or wakes it (`bots.create`, `bots.hello`), never as the engine starts, and
-  not while its tool isn't signed in; it can be given again while the chat holds only a hello that failed or was stopped
-  (`neverSpoke`). A bot's sessions run on its own pick (`Bot.work`), else what Settings › Bots says
+  hello, has the press that makes the bot as its yes (`bots.create` from New bot, the first-bot page or the main bot's card): it
+  goes at once, or stays owed (`Bot.owesHello`, kept over a restart) while its tool isn't here or signed in, there is no internet or
+  bots are paused, and after it failed or met a usage limit. An owed one goes by itself, once, as that changes (`bots.ts` `owed`), one
+  that failed only when something about its tool, key or model did, one that met a limit after the reset, where the tool named one, and
+  never after the person wrote there. After three tries (`HELLO_TRIES`) only another model, key or sign-in starts it again. A bot
+  brought in from elsewhere owes none. `bots.hello` is the person's Wake it up, while the chat holds only a hello that failed, was
+  stopped or ran out of usage before a word (`neverSpoke`).
+  A bot's sessions run on its own pick (`Bot.work`), else what Settings › Bots says
   (`Settings.botDefaults`), else what it thinks with. `bot_work` with `stronger` asks for the model for tricky jobs: the
   task stays in line with `BotTask.ask`, which `pump` never starts, until `bots.answerModel`. "Stronger" is Claude Code's or
   Codex's own order of its models, and any tool's order of a model's effort levels; OpenCode and an endpoint give no order, so there
@@ -810,7 +815,9 @@ Say `git: "pressed"` only where the person pressed commit, push, pull or land, a
   then exits with code 3, which the shell doesn't restart; a lock whose engine has gone is taken over.
 - **Keys** are sealed with Electron's safeStorage (its key sits in the login keychain). The shell
   hands them to the engine once, over its standard input (never its environment, which other processes can read), and the engine passes them only to the tool that uses them (Anthropic → Claude Code
-  when billing is set to the key; OpenAI → Codex). An API endpoint's key also goes from the engine to that endpoint
+  when billing is set to the key; OpenAI → Codex; an API endpoint's → OpenCode, which runs every endpoint whatever its
+  protocol, `endpoint.ts`). With them come the names of keys that are kept and didn't open (`stuck`), which an endpoint's
+  `detect` says until the key is set again (`Runtime.stuckKeys`). An API endpoint's key also goes from the engine to that endpoint
   itself, never on a redirect, for Find its models, a tool's checks (Is it working?) and an add-on app's asks (`endpoint.ts`, `plain.ts`).
   They are never written to this Mac's disk unsealed, or sent to the app; a server of yours keeps its own in a 0600 file (Your server).
   A voucher is the exception: no tool gets it. OpenCode runs its model against the engine's `/promo/v1` with a key made

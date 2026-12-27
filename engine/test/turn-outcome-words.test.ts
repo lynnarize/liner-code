@@ -27,6 +27,7 @@ const ROW_MAX = 34;
 
 test("An errored session's row says the kind of failure in plain words, in red, and the plain words when no kind is known", () => {
   assert.deepEqual(endWords(t({ status: "error", problem: problem("auth") }), at), { text: "Stopped: the sign-in was refused", tone: "danger" });
+  assert.deepEqual(endWords(t({ status: "error", problem: { ...problem("auth"), tool: "opencode.api-deepseek" } as never }), at), { text: "Stopped: its key was refused", tone: "danger" }, "an endpoint has a key and no sign-in");
   assert.deepEqual(endWords(t({ status: "error", problem: problem("rate-limit") }), at), { text: "Stopped: the provider throttled it", tone: "danger" });
   assert.deepEqual(endWords(t({ status: "error", problem: problem("runner", { exitCode: 3 }) }), at), { text: "Stopped: the agent tool failed", tone: "danger" });
   assert.deepEqual(endWords(t({ status: "error", problem: problem("unknown") }), at), { text: "Ran into a problem", tone: "danger" });

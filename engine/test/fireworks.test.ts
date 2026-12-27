@@ -1,5 +1,5 @@
 /*
-  Fireworks, whose model ids are long ("accounts/fireworks/models/glm-5p3"): it runs through Claude Code by Anthropic's Messages,
+  Fireworks, whose model ids are long ("accounts/fireworks/models/glm-5p3"): it runs through OpenCode by Anthropic's Messages,
   its models are named and marked as people know them while the id is what is sent, its list keeps what can chat, and a bot thinks
   with one, starts work on one and moves off one as it does with any endpoint. Run with `node --test engine/test/fireworks.test.ts`.
 */
@@ -16,7 +16,7 @@ import { checkPick, endpointKey, hostedNames, limitKey, outWords, picturesGuess,
 import { readable, shownName } from "../../ui/src/app/modelName.ts";
 import { claude, sdk } from "../src/providers/claude.ts";
 import { ResumeFailed, type OpenOptions } from "../src/providers/types.ts";
-import { endpointModels, endpointProvider } from "../src/providers/endpoint.ts";
+import { endpointModels, KEY_VAR } from "../src/providers/endpoint.ts";
 import { providers, syncProviders } from "../src/runtime.ts";
 import { opts, recorder, standIn, until as soon } from "./claude-sdk-stand-in.ts";
 import { addProject, boot, face, fake, repo, until } from "./bots-stand-in.ts";
@@ -25,7 +25,7 @@ const GLM = "accounts/fireworks/models/glm-5p3";
 const KIMI = "accounts/fireworks/models/kimi-k3";
 const FLASH = "accounts/fireworks/models/deepseek-v4p1-flash-1017";
 const FAST = "accounts/fireworks/routers/kimi-fast-latest";
-const ID = "claude.api-fireworks" as ProviderId;
+const ID = "opencode.api-fireworks" as ProviderId;
 const FW: Endpoint = { id: "api-fireworks", label: "Fireworks", url: "https://api.fireworks.ai/inference", protocol: "anthropic", models: [GLM, KIMI, FLASH] };
 
 type App = {
@@ -59,7 +59,7 @@ test("Whether a hosted model takes pictures is guessed from its real version, so
   assert.equal(picturesGuess("chat", "accounts/fireworks/models/kimi-k2p6"), true);
 });
 
-test("Fireworks is added through Claude Code at its Messages address, and one added before through Chat Completions still runs as it was saved", async () => {
+test("Fireworks is added at its Messages address, and one added before through Chat Completions is the same tool and still spoken to as it was saved", async () => {
   const { SERVICES } = await app();
   assert.deepEqual(SERVICES.filter((s) => s.id === "fireworks").map((s) => [s.label, s.protocol, s.url, s.keys]), [["Fireworks", "anthropic", "https://api.fireworks.ai/inference", "https://app.fireworks.ai/settings/users/api-keys"]]);
   const f = fake();
@@ -67,8 +67,8 @@ test("Fireworks is added through Claude Code at its Messages address, and one ad
     const e = boot();
     const old: Endpoint = { ...FW, url: "https://api.fireworks.ai/inference/v1", protocol: "chat" };
     syncProviders({ ...e.store.settings, endpoints: [old] }, new Map());
-    assert.ok(providers["opencode.api-fireworks" as ProviderId]);
-    assert.equal(providers[ID], undefined);
+    assert.ok(providers[ID]);
+    assert.equal(providers["claude.api-fireworks" as ProviderId], undefined);
   } finally {
     f.restore();
   }
@@ -99,12 +99,12 @@ test("Find its models leaves out what the service says can't chat, keeps what sa
   }
 });
 
-test("A PDF is refused before it is read and web search isn't offered where the service takes neither, since a PDF once in the conversation ended it", async () => {
+test("Claude Code told that its service takes neither refuses a PDF before it is read and isn't offered web search, since a PDF once in the conversation ended it", async () => {
   type Hook = (i: unknown) => Promise<{ hookSpecificOutput?: { permissionDecision?: string; permissionDecisionReason?: string } }>;
-  const on = async (e: Endpoint) => {
+  const on = async (bareApi: boolean) => {
     const stand = standIn();
     const stop = new AbortController();
-    const s = endpointProvider(claude, e, () => "fw_x").open({ ...opts(), model: e.models[0] });
+    const s = claude.open({ ...opts(), model: GLM, bareApi });
     try {
       void s.turn("hi", recorder().sink, stop.signal).catch(() => {});
       await soon(() => stand.made.length > 0, "Claude Code");
@@ -117,12 +117,10 @@ test("A PDF is refused before it is read and web search isn't offered where the 
       stand.restore();
     }
   };
-  const fw = await on(FW);
+  const fw = await on(true);
   assert.deepEqual([fw.search, fw.pdf?.permissionDecision, fw.text], [true, "deny", undefined]);
   assert.match(fw.pdf?.permissionDecisionReason ?? "", /takes no PDF/);
-  const short = await on({ ...FW, url: "https://api.fireworks.ai/inference", models: ["glm-latest"] });
-  assert.deepEqual([short.search, short.pdf?.permissionDecision], [true, "deny"], "a short name of theirs too");
-  assert.deepEqual(await on({ ...FW, url: "https://api.deepseek.com/anthropic", models: ["deepseek-chat"] }), { search: false, pdf: undefined, text: undefined }, "every other service as before");
+  assert.deepEqual(await on(false), { search: false, pdf: undefined, text: undefined }, "every other service as before");
 });
 
 /** A one-page PDF, whose page can be counted. */
@@ -135,10 +133,10 @@ const pdfFile = () => {
 
 test("A PDF you attach is left out where the service takes none, in a session and a bot's chat, and both you and the model are told", async () => {
   const at = pdfFile();
-  const sent = async (e: Endpoint, o: Partial<OpenOptions> = {}) => {
+  const sent = async (o: Partial<OpenOptions> = {}) => {
     const stand = standIn();
     const stop = new AbortController();
-    const s = endpointProvider(claude, e, () => "fw_x").open({ ...opts(o), model: e.models[0] });
+    const s = claude.open({ ...opts(o), model: GLM, bareApi: true, ...o });
     const { r, sink } = recorder();
     try {
       void s.turn("What does this say?", sink, stop.signal, [at]).catch(() => {});
@@ -152,29 +150,27 @@ test("A PDF you attach is left out where the service takes none, in a session an
       stand.restore();
     }
   };
-  const session = await sent(FW);
+  const session = await sent();
   for (const c of session.sent) {
     assert.ok(typeof c === "string", "words alone, with no block of the PDF");
     assert.ok(c.includes(`takes no PDF`) && c.includes(at), c);
   }
   assert.deepEqual(new Set(session.notices), new Set(["This model's service takes no PDF, so the agent was only told where to find spec.pdf."]));
-  const chat = await sent(FW, { chat: true, access: "read" });
+  const chat = await sent({ chat: true, access: "read" });
   for (const c of chat.sent) assert.match(String(c), /can't read spec\.pdf\. Say so/, "nothing there could open it");
   assert.match(chat.notices[0], /your bot can't read spec\.pdf\. Paste its text instead\./);
-  const relayed = await sent({ ...FW, url: "http://127.0.0.1:4000/e/api-fireworks", models: ["glm-latest"], bare: true });
-  assert.equal(typeof relayed.sent[0], "string", "a short name behind a computer's own relay too");
-  const other = await sent({ ...FW, url: "https://api.deepseek.com/anthropic", models: ["deepseek-chat"] });
+  const other = await sent({ bareApi: false });
   assert.deepEqual([(other.sent[0] as { type: string }[]).map((b) => b.type), other.notices], [["document", "text"], []], "every other service as before");
 });
 
 test("A session that holds a PDF from before starts anew with the conversation so far, rather than have every message refused", async () => {
   const doc = { type: "document", source: { type: "base64", media_type: "application/pdf", data: "eA==" } };
   const saved = sdk.getSessionMessages;
-  const resumed = async (content: unknown, e = FW) => {
+  const resumed = async (content: unknown, bareApi = true) => {
     sdk.getSessionMessages = (async () => [{ type: "user", message: { role: "user", content } }]) as unknown as typeof sdk.getSessionMessages;
     const stand = standIn();
     const stop = new AbortController();
-    const s = endpointProvider(claude, e, () => "fw_x").open({ ...opts({ resume: "s1" }), model: e.models[0] });
+    const s = claude.open({ ...opts({ resume: "s1" }), model: GLM, bareApi });
     try {
       const first = s.turn("hi", recorder().sink, stop.signal).catch((x: unknown) => x);
       const lost = await Promise.race([first, soon(() => (stand.made[0]?.sent.length ?? 0) > 0, "the message")]);
@@ -194,7 +190,7 @@ test("A session that holds a PDF from before starts anew with the conversation s
     assert.deepEqual(await resumed([doc, { type: "text", text: "read this" }]), { lost: true, resume: undefined }, "attached");
     assert.deepEqual(await resumed([{ type: "tool_result", tool_use_id: "t", content: [doc] }]), { lost: true, resume: undefined }, "read by a step");
     assert.deepEqual(await resumed([{ type: "text", text: 'It says "type":"document" in the code' }]), { lost: false, resume: "s1" }, "words about one are not one");
-    assert.deepEqual(await resumed([doc], { ...FW, url: "https://api.deepseek.com/anthropic", models: ["deepseek-chat"] }), { lost: false, resume: "s1" }, "every other service as before");
+    assert.deepEqual(await resumed([doc], false), { lost: false, resume: "s1" }, "every other service as before");
   } finally {
     sdk.getSessionMessages = saved;
   }
@@ -210,6 +206,9 @@ test("A model that isn't in a tool's list any more is still said by its name in 
 
 test("A bot made on a Fireworks model answers with it, starts its work on it with the id whole, and its limit is the service's, not a Claude plan's", async () => {
   const f = fake();
+  const was = providers.opencode;
+  const stood = providers.claude;
+  providers.opencode = { ...stood, id: "opencode", detect: async (env) => ({ ...(await stood.detect(env)), id: "opencode", label: "OpenCode", models: [] }) };
   try {
     // Added in Settings, then the engine starts with it: its own look at the tools finds the endpoint beside Claude Code.
     const before = boot();
@@ -235,7 +234,8 @@ test("A bot made on a Fireworks model answers with it, starts its work on it wit
     // Its chat answers on it.
     await e.call("thread.send", { id: bot.threadId, text: "hello" });
     await until(() => f.opened.length > 0 && !e.runtime.isRunning(bot.threadId), "its chat's turn");
-    assert.deepEqual([f.opened[0].model, f.opened[0].env.ANTHROPIC_MODEL, f.opened[0].env.ANTHROPIC_BASE_URL, f.opened[0].env.ANTHROPIC_AUTH_TOKEN], [GLM, GLM, FW.url, "fw_test"]);
+    const own = (id: string) => `liner_api_fireworks/${id}`;
+    assert.deepEqual([f.opened[0].model, f.opened[0].env[KEY_VAR]], [own(GLM), "fw_test"]);
 
     // Its work, in a session of its own, on the same model; then on another of the service's, as you pick it.
     const p = await addProject(e, await repo());
@@ -246,9 +246,9 @@ test("A bot made on a Fireworks model answers with it, starts its work on it wit
       await until(() => e.store.botTasks.some((t) => t.title === title && t.state === "done"), title);
       return f.opened.slice(n).find((o) => !o.chat)?.model;
     };
-    assert.equal(await start("one", "Fix the chart"), GLM);
+    assert.equal(await start("one", "Fix the chart"), own(GLM));
     await e.call("bots.update", { id: bot.id, work: { agent: `@${ID}:${KIMI}` } });
-    assert.equal(await start("two", "Fix the legend"), KIMI);
+    assert.equal(await start("two", "Fix the legend"), own(KIMI));
 
     // A backup, and the list it is picked from.
     const choices = await e.call<{ model: string; label: string; other: boolean }[]>("bots.backups", { id: bot.id });
@@ -262,6 +262,7 @@ test("A bot made on a Fireworks model answers with it, starts its work on it wit
     assert.equal(e.store.thread(bot.threadId).limit?.provider, ID);
   } finally {
     f.restore();
+    providers.opencode = was;
     syncProviders(boot().store.settings);
   }
 });

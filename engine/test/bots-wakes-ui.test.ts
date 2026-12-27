@@ -310,10 +310,10 @@ test("The app keeps the bots' routines, waits and wakes from the snapshot and th
 test("A bot's page has its Routines with a named switch each, its Waits, and what its wakes used under Limits; the offer card and the wait row are drawn in its chat", () => {
   assert.match(ui("bots/BotPage.tsx"), /<RoutinesCard bot=\{bot\} \/>/);
   // Its limits are settings, behind the gear.
-  assert.match(ui("bots/BotSettings.tsx"), /<WakeLimits bot=\{bot\} \/>/);
+  assert.match(ui("bots/settings/Overview.tsx"), /<Group name="Limits">\s*<WakeLimits bot=\{bot\} \/>/);
   const r = ui("bots/BotRoutines.tsx");
   assert.match(r, /<NamedSwitch name=\{`Routine: \$\{r\.title\}`\}/);
-  assert.match(r, /No routines yet\. Ask \$\{bot\.name\} in the chat, or press New\./);
+  assert.match(r, /No routines yet\. Ask \$\{bot\.name\} in the chat, or press Add\./);
   assert.match(r, /rpc\("bots\.update", \{ id: bot\.id, wakeCap: cap \}\)/);
   assert.match(r, /At 90% bots pause, or go on with their backup: the last tenth is yours\. What each bot used is Liner's estimate\./);
   const pop = ui("bots/NewRoutine.tsx");

@@ -4,7 +4,7 @@
   they can't disagree. No React and no alias imports here, so plain Node can test it (engine/test/session-state.test.ts).
 */
 import type { Thread } from "../../../contracts/src/index.ts";
-import { familyOf, isEndpoint, planWord, PROBLEM_WORDS, splitModel, stillGoes, teamWaits } from "../../../contracts/src/index.ts";
+import { familyOf, isEndpoint, planWord, problemWords, splitModel, stillGoes, teamWaits } from "../../../contracts/src/index.ts";
 import { tr } from "./lang.ts";
 
 export type Bucket = "pinned" | "needs" | "working" | "open" | "snoozed" | "settled";
@@ -169,7 +169,7 @@ export const limitWords = (t: Pick<Thread, "agent">) => (noPlan(t) ? "Hit its mo
 export function endWords(t: Thread, at: (ms: number) => string): { text: string; tone?: "danger" | "warn" } | undefined {
   if (t.status === "error") {
     if (waitsForLine(t)) return { text: "Waits for the internet" };
-    const kind = t.problem && PROBLEM_WORDS[t.problem.kind];
+    const kind = t.problem && problemWords(t.problem);
     return { text: kind ? `Stopped: ${kind}` : "Ran into a problem", tone: "danger" };
   }
   if (t.status === "limited") {

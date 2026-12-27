@@ -187,7 +187,7 @@ const files = (end: string) => (readdirSync(app, { recursive: true }) as string[
 
 test("Every page shows as it is at Quick, a page of Liner Security and Liner Design's first page too", () => {
   // Who opens each view that comes in with the page's fade: look.ts ends what it starts, before its first frame.
-  const opens: Record<string, string> = { ".lc-session": "App.tsx", ".lc-home": "App.tsx", ".lc-usage": "App.tsx", ".lc-apppage": "App.tsx", ".lc-rb": "App.tsx", ".ls-page": "security/Shell.tsx", ".ld-lib": "design/Shell.tsx" };
+  const opens: Record<string, string> = { ".lc-session": "App.tsx", ".lc-home": "App.tsx", ".lc-usage": "App.tsx", ".lc-apppage": "App.tsx", ".lc-rb": "App.tsx", ".lc-bsp": "bots/BotSettings.tsx", ".ls-page": "security/Shell.tsx", ".ld-lib": "design/Shell.tsx" };
   const quick = new Set<string>();
   const plays = new Set<string>();
   for (const f of files(".css"))

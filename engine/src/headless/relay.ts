@@ -2,8 +2,8 @@
   The key relay: the agents on this computer never hold a real key. Each endpoint the Mac allows, and OpenCode Go, is
   registered with the engine pointing here (http://127.0.0.1:<port>/e/<id>/…, /go/… for Go) and with a token made for this
   daemon's run in place of its key, which is all an agent's tool (and so an agent's shell, `echo $LINER_ENDPOINT_KEY`)
-  can see. Each call that shows the right token is sent on to the real address with the real key in the same header it
-  came with (Authorization: Bearer, or x-api-key), and the answer streamed back as it comes. As the voucher's relay does
+  can see. Each call that shows the right token is sent on to the real address with the real key in the same headers it
+  came with (Authorization: Bearer, x-api-key, or both), and the answer streamed back as it comes. As the voucher's relay does
   (promo.ts), after a real OpenCode printed the key it was handed.
   Only https goes out (plain http only to this computer itself), and a redirect is never followed: it would carry the key
   elsewhere. Nothing here logs a header or a body.
@@ -13,6 +13,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { Readable } from "node:stream";
+import { bearerToo } from "../providers/endpoint.ts";
 import type { ReadableStream as WebStream } from "node:stream/web";
 
 /** Where OpenCode Go's API is, for OpenCode's own `opencode-go` provider. */
@@ -106,13 +107,15 @@ export class KeyRelay {
     // The token first, in whichever header the tool sends its key: nothing is read or sent on without it.
     const bearer = String(req.headers.authorization ?? "").replace(/^Bearer\s+/i, "");
     const apiKey = String(req.headers["x-api-key"] ?? "");
-    const by = t && bearer && same(bearer, t.token) ? "bearer" : t && apiKey && same(apiKey, t.token) ? "x-api-key" : null;
-    if (!t || !by) return void res.writeHead(401, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: "Unauthorized", type: "invalid_key" } }));
+    const by = { bearer: Boolean(t && bearer && same(bearer, t.token)), apiKey: Boolean(t && apiKey && same(apiKey, t.token)) };
+    if (!t || (!by.bearer && !by.apiKey)) return void res.writeHead(401, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: "Unauthorized", type: "invalid_key" } }));
     if (!upstreamOk(t.url)) return void res.writeHead(502, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: "That endpoint's address isn't https, so its key isn't sent there.", type: "insecure_upstream" } }));
     const headers: Record<string, string> = {};
     for (const [k, v] of Object.entries(req.headers)) if (!DROP_IN.has(k) && v !== undefined) headers[k] = Array.isArray(v) ? v.join(", ") : v;
-    if (by === "bearer") headers.authorization = `Bearer ${t.key}`;
-    else headers["x-api-key"] = t.key;
+    // In each header that carried the token: a service that speaks Anthropic's protocol may read either, and is sent both.
+    // The tool can't tell whose service is behind this address, so what Anthropic itself takes (bearerToo) is seen to here.
+    if (by.bearer && (!by.apiKey || bearerToo(t.url))) headers.authorization = `Bearer ${t.key}`;
+    if (by.apiKey) headers["x-api-key"] = t.key;
     const gone = new AbortController();
     res.on("close", () => res.writableEnded || gone.abort());
     const hasBody = req.method !== "GET" && req.method !== "HEAD";

@@ -48,24 +48,30 @@ test("Nothing a bot shows is ringed in orange while it waits: not a card, a plan
   const bots = sheet("bots/bots.css");
   assert.match(bots, /\.lc-botchat \.lc-composer:not\(\[data-drag\]\) \.lc-tray:has\(> \.lc-tray-head > :is\(\.lc-dask:not\(\[data-high\]\), \.lc-vcatch\)\) \{\s*--lc-tray-ring: var\(--lc-card-ring\);/);
   assert.match(bots, /\.lc-botchat \.lc-tl :is\(\.lc-q, \.lc-plan\) > \.lc-fcard,\s*\.lc-botchat \.lc-appr-wrap \.lc-appr \.l-appr__card \{\s*box-shadow: var\(--lc-card-ring\);/);
+  assert.match(bots, /\.lc-botchat \.lc-dock > \.lc-dask:not\(\[data-high\], \[data-ready\]\),\s*\.lc-botchat \.lc-tl [^{]*\{\s*box-shadow: var\(--lc-card-ring\);/, "the card over its box: a sign-in it waits for, an ask of its tool");
   assert.match(sheet("app.css"), /\n\.lc-tray:has\(> \.lc-tray-head > \.lc-dask\) \{\s*--lc-tray-ring: [^;]*--l-warn/, "a session's ask lost its edge");
   // What says that a card waits: its question in ink, grey once it is settled.
   assert.match(sheet("bots/bot-page.css"), /\.lc-bk-q:not\(\[data-now\]\) \.lc-bk-ask \{\s*color: var\(--l-ink-3\);/);
 });
 
-test("A bot's face hops once as the mouse comes to its row and its eyes follow, only with faces moving, and a small sign stays still", async () => {
+test("A bot's eyes turn to the mouse on its row and its face keeps still, only with faces moving, and a small sign does nothing", async () => {
   const { glance, GREETS_FROM } = await import("../../ui/src/app/bots/glance.ts");
   assert.deepEqual(glance(0, 0, 40), { x: 0, y: 0 });
   const right = glance(200, 0, 40);
-  assert.ok(right.x > 1.5 && right.x < 3 && right.y === 0, JSON.stringify(right));
+  assert.ok(right.x > 4 && right.x < 6 && right.y === 0, `too little to see, or past the face: ${JSON.stringify(right)}`);
   assert.ok(glance(-200, 0, 40).x < 0);
   assert.ok(Math.abs(glance(0, 200, 40).y) < right.x, "up and down they have less room");
-  assert.ok(glance(10, 0, 40).x < right.x / 4, "a pointer nearly on the face turns the eyes all the way");
-  assert.equal(GREETS_FROM, 22, "the 20px sign at a session's end hops as you run down the list");
+  assert.ok(glance(4, 0, 40).x < right.x / 4, "a pointer on the middle of the face turns the eyes all the way");
+  assert.ok(glance(20, 0, 40).x > right.x / 2, "a pointer at the edge of the face hardly turns them");
+  assert.equal(GREETS_FROM, 22, "the 20px sign at a session's end moves as you run down the list");
   const greet = read("bots/face-greet.ts");
-  assert.match(greet, /if \(!host \|\| !facesMove\(\)\) return;/, "faces hop with Faces move off or with reduced motion");
+  assert.match(greet, /if \(!host \|\| !facesMove\(\)\) return;/, "eyes turn with Faces move off or with reduced motion");
   assert.match(greet, /e\.pointerType === "mouse"/);
-  // The eyes move by `translate`, since a blink is a transform.
-  assert.match(greet, /on\.eyes\.style\.translate = /);
+  // Only a pick in New bot hops the face: nothing the pointer does by moving starts an animation.
+  const pointer = greet.slice(greet.indexOf("const look = "));
+  assert.doesNotMatch(pointer, /hop\(|\.animate\(|requestAnimationFrame|setInterval/);
+  // The eyes move by `translate`, since a blink is a transform, and glide there and back.
+  assert.match(pointer, /eyes\.style\.translate = /);
+  assert.match(read("bots/bots.css"), /\.lc-face > img\[data-k="eyes"\] \{\s*transition: translate \d+ms var\(--l-ease-out\);/);
   assert.match(read("bots/Face.tsx"), /import "\.\/face-greet";/);
 });

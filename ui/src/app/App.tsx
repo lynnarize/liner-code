@@ -54,7 +54,6 @@ import { openSurface } from "./TopBar";
 import { revealFile } from "./reveal";
 import { foldList, showList } from "./session-list.ts";
 import { notesWait, saveNotes } from "./DetailsParts";
-import { contextPct } from "./ContextPop";
 import { addFive } from "./session-pop";
 import { askPicker } from "./pr-pick";
 import { AppPage } from "./Addon";
@@ -97,13 +96,14 @@ import { tr } from "./lang.ts";
 import * as os from "./os";
 import { watchJumpHints } from "./jump-hints";
 import { markUnread, stopShows, unreadRow } from "./row-menu";
-import { anyModal, MODAL } from "./menu-keys";
+import { anyModal, butPages, MODAL } from "./menu-keys";
 import { toastRight } from "./toast-place";
 import { DeleteSession } from "./DeleteSession";
 import { BotFace } from "./bots/Face";
 import { liveBots } from "./bots/words";
 import { liveGroups } from "./bots/groups";
 import { togglePauseAll, usePauseMenu } from "./bots/pause-all";
+import { leaveBotSettings } from "./bots/settings/over-window";
 import { watchHere } from "./bots/away-time";
 import { askTitle } from "./bots/apps/tool-title";
 import { PLACES_EVENT } from "./bots/places-nav";
@@ -191,7 +191,7 @@ const AREAS: { root: string; first: string[] }[] = [
 const lastIn = new Map<number, HTMLElement>();
 const shows = (el: Element | null | undefined): el is HTMLElement => el instanceof HTMLElement && el.isConnected && el.checkVisibility();
 const focusable = (el: Element | null | undefined): el is HTMLElement => shows(el) && el.tabIndex >= 0 && !el.matches(":disabled, [aria-disabled='true']") && !el.closest("[inert]");
-const hasOpenModal = () => anyModal(document.querySelectorAll(MODAL));
+const hasOpenModal = () => anyModal(butPages(document.querySelectorAll(MODAL)));
 const areaOf = (el: Element | null) => {
   if (!el) return -1;
   let best = -1;
@@ -348,6 +348,7 @@ export function App() {
     return true;
   };
   const step = (from: View[], to: View[]) => {
+    if (!leaveBotSettings()) return;
     let v = from.pop();
     while (v && !stillThere(v)) v = from.pop();
     if (!v) return;
@@ -749,6 +750,7 @@ export function App() {
   useEffect(() => {
     const on = () => {
       setSettings(false);
+      if (!leaveBotSettings()) return;
       if (getFace() !== "code") toFace("code");
       setPlace("code");
       setView((v) => (v.kind === "home" ? v : { kind: "home" }));
@@ -757,9 +759,11 @@ export function App() {
     return () => window.removeEventListener("lc:behind-home", on);
   }, []);
 
-  /** Going somewhere from ⌘K, the menu bar or the keys: Settings would otherwise stay over the place you went to. */
+  /** Going somewhere from ⌘K, the menu bar or the keys: Settings would otherwise stay over the place you went to, and a bot's own settings over its chat. */
   const go = (v: View) => {
     setSettings(false);
+    // Words there that aren't saved are asked about, and nothing is left before that is answered.
+    if (!leaveBotSettings()) return;
     // A session opened by id (a notification, ⌘K, the next one that needs you, the sidebar) goes to the face it belongs to,
     // every time: a scan, fix or question about a finding (Thread.security) to Liner Security's own session page, with its
     // lock; any other session, asked for while Security shows, to Code.
@@ -816,6 +820,7 @@ export function App() {
       const d = (e as CustomEvent<{ id: string; place: string }>).detail;
       if (d.place !== "page") return;
       setSettings(false);
+      if (!leaveBotSettings()) return;
       setView((v) => ({ kind: "app", id: d.id, back: v.kind === "app" ? v.back : v }));
     };
     const session = (e: Event) => {
@@ -1011,6 +1016,7 @@ export function App() {
     setSettings(false);
     if (at === "code") return newSession();
     if (at === "bots") return setPop(null), setBotDialog({});
+    if (!leaveBotSettings()) return;
     toFace(at);
     if (at === "design") openLibrary("top");
     else void import("./security/store").then((m) => m.goSecurity({ kind: "start" }));
@@ -1032,7 +1038,10 @@ export function App() {
     setPlace("code");
   };
   const onNewGroup = () => go({ kind: "home", group: Date.now() });
-  const toggleList = () => (setPop(null), setSidebar((s) => !s));
+  // Under a bot's settings nobody would see it come or go: they make way first.
+  const toggleList = () => leaveBotSettings() && (setPop(null), setSidebar((s) => !s));
+  /** Another face from a key or ⌘K. */
+  const switchFace = (to: Face) => leaveBotSettings() && setFace(to);
 
   /**
     A session's link (session-link.ts), pressed anywhere on this computer: that session is shown, and nothing else happens. One this
@@ -1059,7 +1068,7 @@ export function App() {
     if (name.startsWith("link:")) return openLink(name.slice(5));
     if (!getState().settings.onboarded) return;
     // Showing the lists over one open as a pop-up is the one key it has no say in: it goes back beside the rail.
-    if ((name === "sidebar" ? anyModal([...document.querySelectorAll(MODAL)].filter((el) => !el.matches(".lc-list"))) : hasOpenModal()) && name !== "commands" && name !== "updates" && !name.startsWith("open:")) return;
+    if ((name === "sidebar" ? anyModal(butPages(document.querySelectorAll(MODAL)).filter((el) => !el.matches(".lc-list"))) : hasOpenModal()) && name !== "commands" && name !== "updates" && !name.startsWith("open:")) return;
     // ⌘N makes the open list's own thing, as the card on top of it does.
     if (name === "new") newThing(pop ?? getPlace());
     else if (name === "commands") {
@@ -1108,7 +1117,7 @@ export function App() {
       // ⌥⌘E: Liner Code and Liner Design, the same session under either.
       if (is(e, "face") && getState().settings.onboarded && !hasOpenModal()) {
         e.preventDefault();
-        return toggleFace();
+        return leaveBotSettings() ? toggleFace() : undefined;
       }
       if (is(e, "pause-bots") && getState().settings.onboarded && !hasOpenModal()) {
         e.preventDefault();
@@ -1129,7 +1138,7 @@ export function App() {
       if (!n || e.defaultPrevented || hasOpenModal()) return;
       e.preventDefault();
       const row = sidebarRows()[n - 1];
-      if (!row) return;
+      if (!row || !leaveBotSettings()) return;
       // A long list can have it out of sight: it comes into view as it opens.
       row.scrollIntoView({ block: "nearest" });
       // A design's row, a bot's and a group's open as a press on them does: a design with no tab yet gets one (design/Drawer.tsx), a bot on a server opens there.
@@ -1171,9 +1180,9 @@ export function App() {
       { id: "usage", label: "Usage and cost", group: "Do", icon: <I.usage size={16} />, onSelect: () => go({ kind: "usage" }) },
       { id: "inbox", label: "Inbox", group: "Do", icon: <I.inbox size={16} />, keywords: ["pr", "pull request", "issue", "review", "github", "linear", "merge", "bug"], onSelect: () => go({ kind: "inbox" }) },
       // Direct face switch commands, with ⌥⌘E shown on the next face in cycle.
-      ...(face !== "code" ? [{ id: "face-code", label: "Switch to Liner Code", group: "Do", icon: <I.code size={16} />, keywords: ["code", "sessions", "face"], shortcut: face === "security" ? shortcutOf("face") : undefined, onSelect: () => setFace("code") }] : []),
-      ...(face !== "design" ? [{ id: "face-design", label: "Switch to Liner Design", group: "Do", icon: <I.edit size={16} />, keywords: ["design", "canvas", "face"], shortcut: face === "code" ? shortcutOf("face") : undefined, onSelect: () => setFace("design") }] : []),
-      ...(face !== "security" ? [{ id: "face-security", label: "Switch to Liner Security", group: "Do", icon: <I.shield size={16} />, keywords: ["security", "scan", "findings", "face"], shortcut: face === "design" ? shortcutOf("face") : undefined, onSelect: () => setFace("security") }] : []),
+      ...(face !== "code" ? [{ id: "face-code", label: "Switch to Liner Code", group: "Do", icon: <I.code size={16} />, keywords: ["code", "sessions", "face"], shortcut: face === "security" ? shortcutOf("face") : undefined, onSelect: () => switchFace("code") }] : []),
+      ...(face !== "design" ? [{ id: "face-design", label: "Switch to Liner Design", group: "Do", icon: <I.edit size={16} />, keywords: ["design", "canvas", "face"], shortcut: face === "code" ? shortcutOf("face") : undefined, onSelect: () => switchFace("design") }] : []),
+      ...(face !== "security" ? [{ id: "face-security", label: "Switch to Liner Security", group: "Do", icon: <I.shield size={16} />, keywords: ["security", "scan", "findings", "face"], shortcut: face === "design" ? shortcutOf("face") : undefined, onSelect: () => switchFace("security") }] : []),
       ...(ROUTINES_ON
         ? [
             { id: "routines", label: "Routines", group: "Do", icon: <I.routines size={16} />, keywords: ["automation", "schedule", "webhook"], onSelect: () => go({ kind: "routines" }) },
@@ -1218,8 +1227,8 @@ export function App() {
               (e: Error) => toast.error(e.message),
             ),
         },
-        // The spend limit is in the pop-up of how full the context is; a session whose tool has not said that has no such pop-up, so it is here.
-        ...(here.remote || here.lives || contextPct(here) !== undefined
+        // Search is the one place the spend limit is set and cleared, so it is here for every session of this computer, whatever its tool has said of its context.
+        ...(here.remote || here.lives
           ? []
           : [
               { id: "limit", label: here.spendLimit ? "Add $5 to the spend limit" : "Set a spend limit of $5 more", group: "This session", care: true, keywords: ["spend limit", "budget", "cost"], icon: <I.shield size={16} />, onSelect: () => void rpc("thread.update", { id: here.id, spendLimit: addFive(here.spendLimit, here.usage?.costUsd ?? 0) }).catch((e: Error) => toast.error(e.message)) },

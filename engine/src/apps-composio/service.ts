@@ -714,7 +714,7 @@ export class Apps {
       const a = this.app(r.app.slug);
       if (!a) return `${r.app.name} isn't connected any more.`;
       if (!a.bots.includes(b.id)) return `${b.name} may not use ${a.name} any more.`;
-      if (a.trouble) throw new Error(`The sign-in at ${a.name} ended. Connect it again first, in the bot's settings, under Tools and keys.`);
+      if (a.trouble) throw new Error(`The sign-in at ${a.name} ended. Connect it again first, in the bot's settings, under Apps and tools.`);
       if (r.level === "changes" && a.changes === "never") return `Changes in ${a.name} are switched off now.`;
       return this.holds(r.input) ? HELD : undefined;
     };
@@ -747,7 +747,7 @@ export class Apps {
     try {
       const got = await this.run(r.tool!, r.app.slug, r.input!, { as });
       // Turned away at the app's own door, nothing ran: the card waits there until the person has connected it again.
-      if (got.out) end({ state: "asking" }, `${name}'s sign-in ended, so nothing was done. Connect it again in the bot's settings, under Tools and keys, then press once more.`);
+      if (got.out) end({ state: "asking" }, `${name}'s sign-in ended, so nothing was done. Connect it again in the bot's settings, under Apps and tools, then press once more.`);
       else if (got.error) {
         end({ state: "failed", tell: `The person said yes to “${it.title}” with ${name}, but it didn't work. ${backWords(name, got.error, this.hide)}`, wakes: true }, oneLine(got.error, 200));
       } else end({ state: "done", tell: `The person said yes to “${it.title}” with ${name}, and it was done. ${backWords(name, got.data, this.hide)}`, wakes: true });
@@ -857,7 +857,7 @@ export class Apps {
   /* The bot's tools (bot-app-tools.ts), from its own chat only (bots.ts call). */
 
   async call(chat: Thread, b: Bot, tool: string, args: Record<string, unknown>, gone?: AbortSignal): Promise<McpResult> {
-    if (!this.offered) return fail("The person has no apps for bots yet. They connect them in your settings, under Tools and keys.");
+    if (!this.offered) return fail("The person has no apps for bots yet. They connect them in your settings, under Apps and tools.");
     const stop = new AbortController();
     const over = () => stop.abort();
     if (gone?.aborted) over();
@@ -890,7 +890,7 @@ export class Apps {
     if (!a) return `${nameOf(slug)} isn't connected. If the person needs it for this, ask for it with app_connect.`;
     if (!a.bots.includes(b.id)) return `${a.name} is connected, but the person hasn't let you use it. Ask for it with app_connect.`;
     if (a.trouble) return `The sign-in at ${a.name} ended, so nothing there can be reached. Ask the person to connect it again with app_connect.`;
-    return this.account.on ? undefined : "Composio signed the person out, so no app can be reached. Tell them to sign in again in your settings, under Tools and keys.";
+    return this.account.on ? undefined : "Composio signed the person out, so no app can be reached. Tell them to sign in again in your settings, under Apps and tools.";
   }
   private mine(b: Bot) {
     return this.store.apps.filter((a) => a.bots.includes(b.id));
@@ -1096,7 +1096,7 @@ export class Apps {
   private offer(chat: Thread, b: Bot, args: Record<string, unknown>): McpResult {
     const slug = slugOf(args.app);
     if (!slug) return fail("app is the app's name: gmail, googlecalendar, notion.");
-    if (!this.account.on) return fail("Composio signed the person out, so nothing can be connected. Tell them to sign in again in your settings, under Tools and keys.");
+    if (!this.account.on) return fail("Composio signed the person out, so nothing can be connected. Tell them to sign in again in your settings, under Apps and tools.");
     const a = this.app(slug);
     if (!this.stands(b, slug)) return text(`You may use ${a!.name} already. Look for what you need with app_find.`);
     const name = a?.name ?? nameOf(slug);

@@ -9,7 +9,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import type { BotAnswer, BotTelegram, CustomerTry, KnownFile, TelegramNeeds } from "../../contracts/src/index.ts";
 import { addedWords, knowledgeLine, knownLine, tryWords } from "../../ui/src/app/bots/settings/kit-words.ts";
 import { onBotPart, onConnect, openBotPart, openConnect, takePart } from "../../ui/src/app/bots/telegram/open-part.ts";
-import { answersLine, asLink, canGoOn, isWhole, MODES, needWords, offersConnect, SAFE_SKILL, seenBy, stepAt, stepHead, stillWords, telegramLine, todos, told, tokenIn, troubleIn, wayWords, wrongWith } from "../../ui/src/app/bots/telegram/telegram-words.ts";
+import { answersLine, asLink, canGoOn, isWhole, MODES, needWords, offersConnect, SAFE_SKILL, seenBy, stepAt, stepHead, stillWords, telegramRow, todos, told, tokenIn, troubleIn, wayWords, wrongWith } from "../../ui/src/app/bots/telegram/telegram-words.ts";
 import { helloSaver, typedHello } from "../../ui/src/app/bots/telegram/hello.ts";
 import { phoneOff } from "../src/telegram/phone.ts";
 import { BOT_ROLES, roleSkills } from "../../contracts/src/index.ts";
@@ -257,13 +257,13 @@ test("A token Telegram refuses is a card in the chat with its field, another sto
 /* ---------- Its page in the settings ---------- */
 
 test("Telegram's row says only what is so now: not connected, unfinished, what is wrong, or who customers write to and how it answers", () => {
-  assert.deepEqual([undefined, waits("account"), tele({ trouble: trouble("token") }), tele(), tele({ way: "bot", mode: "self" }), tele({ answers: false })].map(telegramLine), ["Not connected", "Not finished yet", "Needs a new token", "Your account · shows you first", "@yourshop_bot · answers easy ones", "Your account · off"]);
+  assert.deepEqual([undefined, waits("account"), tele({ trouble: trouble("token") }), tele(), tele({ way: "bot", mode: "self" }), tele({ answers: false })].map((t) => { const r = telegramRow(t); return `${r.name}: ${r.line}${r.tone ? ` (${r.tone})` : ""}`; }), ["Not connected: Connect it, and your customers can write to it there", "Your account: Not finished yet (warn)", "Your account: Needs a new token (warn)", "Your account: Shows you each reply first", "@yourshop_bot: Answers easy ones by itself", "Your account: Off. Every chat is yours"]);
 });
 
 test("Messages that can't be saved on this computer are said on Telegram's row, and its page says what to do with no control that couldn't help", () => {
   // The engine's word for it may be newer than the contract here.
   const t = tele({ trouble: trouble("disk" as "net") });
-  assert.equal(telegramLine(t), "Can’t save messages");
+  assert.deepEqual(telegramRow(t), { name: "Your account", line: "Can’t save messages", tone: "warn" });
   assert.deepEqual(wrongWith(t), { text: "Trouble of disk." });
   assert.equal(stepAt({ ...t, needs: ["start"] }), 3, "another token wouldn't help");
 });
@@ -316,12 +316,12 @@ test("Any bot can be connected from its settings, and one that customers don't w
   const s = ui("bots/BotSettings.tsx");
   assert.match(s, /p !== "telegram" \|\| bot\.telegram \? setPart\(p\) : setConnecting\(true\)/);
   assert.match(s, /\{part === "files" && \(theirs \? <Knowledge [\s\S]{0,140}: <Files bot=\{bot\} list=\{kit\.files\}/);
-  assert.match(s, /\{!bot\.lives && <SettingRow part="telegram"/, "one that lives elsewhere is connected there");
+  assert.match(ui("bots/settings/Overview.tsx"), /\{!bot\.lives && \(\s*<Group name="Telegram">/, "one that lives elsewhere is connected there");
   assert.match(s, /const forCustomers = \(bot: Bot\) => !bot\.lives && Boolean\(bot\.telegram \|\| bot\.telegramAsk\);/, "and its knowledge is asked for there, where this computer's engine would refuse");
   assert.doesNotMatch(ui("bots/settings/About.tsx"), /Telegram/, "what is here isn't said to come soon");
 });
 
-test("Escape in a pop-up opened from the settings closes that pop-up alone, over a narrow chat too, where Escape also closes the page", () => {
+test("Escape in a pop-up opened from the settings closes that pop-up alone, and not the page under it", () => {
   assert.match(ui("bots/BotSettings.tsx"), /closest\("dialog"\) \? e\.stopPropagation\(\) : \(e\.preventDefault\(\), e\.stopPropagation\(\), leave\(\)\)/);
 });
 

@@ -28,12 +28,12 @@ const sheets = (dir = appDir): string[] => readdirSync(dir).flatMap((name) => {
 
 test("A stopped plan's line under its rows is a grey 12px line with the step's name a step brighter, not a bare paragraph", () => {
   const crew = sheet("crew.css");
-  // 14 in at its sides since "One card" (2026-12-14), so its rule starts at the words as a row's does; none over or under it.
+  // 14 in at its sides since "One card" (2026-12-14), as the rows are; no rule over it since the card has none (2026-12-27).
   assert.equal(one(crew, ".lc-ccard-foot", "margin"), "0 14px", "the plan card's foot still has a paragraph's margins");
   assert.equal(one(crew, ".lc-ccard-foot", "font-size"), "var(--lc-t-meta)");
   assert.equal(one(crew, ".lc-ccard-foot", "line-height"), "var(--lc-lh-meta)");
   assert.equal(one(crew, ".lc-ccard-foot", "color"), "var(--l-ink-3)");
-  assert.equal(one(crew, ".lc-ccard-foot", "box-shadow"), "inset 0 0.5px 0 var(--lc-hair)");
+  assert.equal(one(crew, ".lc-ccard-foot", "box-shadow"), undefined);
   assert.equal(one(crew, ".lc-ccard-foot b", "font-weight"), "500");
   assert.equal(one(crew, ".lc-ccard-foot b", "color"), "var(--l-ink-2)");
 });

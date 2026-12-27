@@ -40,16 +40,20 @@ export function Clock({ since, running, secs }: { since: number; running: boolea
   );
 }
 
-/** One digit's window: the digit it said last and the one it says, the strip rolling from the first to the second as the digit changes. */
+const still = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/**
+  One digit's window. At rest it holds the digit it says and nothing else, set as the words beside it are, so nothing can stand over it or
+  cut it. As the digit changes the last one comes back for the length of the roll, over the new one, and is taken away as the roll ends.
+*/
 function Wheel({ digit, turnsIn }: { digit: string; turnsIn: boolean }) {
-  const [at, setAt] = useState<{ digit: string; was?: string; turn: number }>({ digit, was: turnsIn ? "" : undefined, turn: 0 });
-  if (at.digit !== digit) setAt({ digit, was: at.digit, turn: at.turn + 1 });
+  const [at, setAt] = useState<{ digit: string; was?: string; turn: number }>({ digit, was: turnsIn && !still() ? "" : undefined, turn: 0 });
+  if (at.digit !== digit) setAt({ digit, was: still() ? undefined : at.digit, turn: at.turn + 1 });
+  const turns = at.was !== undefined;
   return (
-    <span className="lc-clk-d">
-      <i key={at.turn} data-turn={at.was !== undefined || undefined}>
-        {at.was !== undefined && <u>{at.was}</u>}
-        <u>{at.digit}</u>
-      </i>
+    <span className="lc-clk-d" data-turn={turns || undefined} onAnimationEnd={turns ? () => setAt((a) => ({ ...a, was: undefined })) : undefined}>
+      <i key={at.turn}>{at.digit}</i>
+      {turns && <u key={`was-${at.turn}`}>{at.was}</u>}
     </span>
   );
 }

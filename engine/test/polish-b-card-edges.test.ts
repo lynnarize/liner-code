@@ -75,7 +75,8 @@ test("No rule anywhere in the app clips what it paints to its box by containment
 
 test("The cards keep their ring outside their box and fill the column, which is why the turn's clip must stand past it", () => {
   const app = sheet("app/app.css");
-  // The changed files are rows and no card since the redesign (2026-12-22); the error still is one.
+  // The changed files stand in one of the chat's cards again (2026-12-27), with the plan; the error is one with a ring of its own.
+  assert.equal(value(rules(sheet("app/crew.css")).find((r) => r.selector === ".lc-ccard")?.body ?? "", "box-shadow"), "var(--lc-card-ring)");
   const error = rules(app).find((r) => r.selector === ".lc-error");
   assert.match(value(error?.body ?? "", "box-shadow") ?? "", /^0 0 0 0\.5px /);
 });

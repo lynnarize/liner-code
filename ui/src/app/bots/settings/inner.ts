@@ -9,7 +9,7 @@ export function useLeaving(dirty: boolean, done: () => void): Leaving {
   return { asking, leave: () => (dirty && !asking ? setAsking(true) : done()), stay: () => setAsking(false) };
 }
 
-/** Hands the panel a way out of what is open inside one of its parts, while it is open, so its back arrow leaves that first (BotSettings.tsx). */
+/** Hands the settings a way out of what is open inside one of their parts, while it is open, so their back arrow leaves that first (BotSettings.tsx). */
 export function useInner(inner: RefObject<(() => void) | null>, leave: (() => void) | null) {
   const open = leave !== null;
   const last = useRef(leave);

@@ -3779,8 +3779,9 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
 
 /* Questions and plans in the chat: cards that wait for you (board One card, 2026-12-14), the chat's cards' recipe: the box's
    20 corner, the card fill and, while it waits, the amber-tinted 0.5px edge the docked ask gives the message box. A head
-   (a plan's title over whose plan it is; a question's count and Skip), a rule 8 in from the sides, the body 14 in (a plan's
-   steps and a question's choices as ruled rows), and a foot row with the buttons at its right end, the main one last.
+   (a plan's title over whose plan it is; a question's count and Skip), the body 14 in (a plan's steps, close under one
+   another with no line between them; a question's choices as ruled rows, under a rule 8 in from the sides), and a foot row
+   with the buttons at its right end, the main one last.
    Nothing in it clips, so its edge and a choice's focus ring are never cut. */
 .lc-q .lc-fcard,
 .lc-plan .lc-fcard {
@@ -3812,14 +3813,12 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
 .lc-plan > .lc-fcard > :last-child:not(.lc-ask-foot) {
   margin-bottom: 12px;
 }
-/* The rule under the head: 0.5px in the hairline along its foot, 8 in from the card's sides so it never runs under the
+/* The rule under a question's head: 0.5px in the hairline along its foot, 8 in from the card's sides so it never runs under the
    rounded corner. A line of its own, not a border (a newer Chromium draws a 0.5px border a whole pixel wide) and not a
-   background at the foot (a 0.5px tile there was dropped). */
-.lc-plan-top,
+   background at the foot (a 0.5px tile there was dropped). A plan's head has none: its steps start clear of it. */
 .lc-q-top {
   position: relative;
 }
-.lc-plan-top::after,
 .lc-q-top::after {
   content: "";
   position: absolute;
@@ -3843,7 +3842,7 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  padding: 12px 14px 10px;
+  padding: 12px 14px 2px;
 }
 .lc-plan-top > span:first-child {
   display: grid;
@@ -4082,19 +4081,16 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
 .lc-psteps[data-edit] li {
   align-items: center;
 }
-/* In the chat's plan card the steps are the card's rows: 32 high at 13px, a rule between two from the number on. (Docked
-   on the message box they keep their own lines, surfaces.css .lc-dplan.) */
+/* In the chat's plan card the steps are the card's rows: 28 high at 13px, as the Plan card's own are (crew.css .lc-ccard-r). (Docked
+   on the message box they keep their own size, surfaces.css .lc-dplan.) */
 .lc-plan .lc-psteps {
   gap: 0;
 }
 .lc-plan .lc-psteps li {
-  min-height: 32px;
+  min-height: 28px;
   box-sizing: border-box;
-  padding: 6px 0;
+  padding: 4px 0;
   font-size: 13px;
-}
-.lc-plan .lc-psteps li + li {
-  box-shadow: inset 0 0.5px 0 var(--lc-hair);
 }
 /* Show more steps keeps its words under the steps' words (the body's 14, the number's 18 and 10, less its own 8). */
 .lc-plan > .lc-fcard > .lc-plan-more {

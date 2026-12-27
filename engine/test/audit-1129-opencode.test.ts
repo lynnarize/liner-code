@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Access, Question } from "../../contracts/src/index.ts";
 import { daemonConfigContent, OpenCodeDaemon, OpenCodeServerSession, opencodeSessionRules, setDaemonIdleMs } from "../src/providers/opencode-server.ts";
-import type { ApprovalRequest, OpenOptions, TurnSink } from "../src/providers/types.ts";
+import { KEY_VAR, type ApprovalRequest, type OpenOptions, type TurnSink } from "../src/providers/types.ts";
 import { baseOpts, mockOpenCode, recorder, settled, tick, until, type Json } from "./opencode-v2-mock.ts";
 
 /** A fake home in the temporary folder with a key in it, a project inside it with a subfolder, and Documents beside it. */
@@ -580,6 +580,24 @@ test("opencode server: a command is judged from the folder it runs in, so git in
   }
   // From a folder of the project a read goes as it did, and so does one with no folder named.
   for (const input of [{ command: "cat README.md", workdir: "a/b" }, { command: "git diff" }]) assert.deepEqual((await asks("read", p.proj, "shell", input, [shell(input.command)])).replies, ["once"], JSON.stringify(input));
+});
+
+test("opencode server: an API endpoint's key is the server's alone, so a command an agent runs has none to print", async () => {
+  const p = home();
+  const mock = await mockOpenCode();
+  const d = await OpenCodeDaemon.connect(mock.url, mock.password);
+  const s = new OpenCodeServerSession(baseOpts(p.proj, { env: { ...process.env, [KEY_VAR]: "fw_the-key", TIDE: "high" } }), async () => d);
+  s.reconcileMs = 0;
+  try {
+    await (s as unknown as { ensureReady: (sink: TurnSink) => Promise<unknown> }).ensureReady(recorder().sink);
+    const vars = mock.requests.findLast((r) => r.method === "PUT" && r.path.endsWith("/environment"))!.body!.variables as Record<string, string>;
+    assert.equal(vars.TIDE, "high", "the rest of its environment is the session's");
+    assert.ok(!Object.values(vars).includes("fw_the-key"), "a command could print the key");
+  } finally {
+    s.close();
+    d.shutdown();
+    await mock.close();
+  }
 });
 
 test("opencode server: at Read only its commands' git writes no index and runs no hook, watcher or signer, and at a level that commits only the watcher and the index stay off, changed as the level is", async () => {

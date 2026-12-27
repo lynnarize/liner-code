@@ -11,8 +11,9 @@
   pointer-events: none;
   user-select: none;
 }
-/* The two that stand alone notice the mouse themselves (face-greet.ts); every other is part of what it belongs to. */
+/* The three that stand alone notice the mouse themselves (face-greet.ts); every other is part of what it belongs to. */
 .lc-ms-in > .lc-face,
+.lc-bsp-who > .lc-face,
 .lc-bc-fresh > .lc-face {
   pointer-events: auto;
 }
@@ -77,9 +78,9 @@ html[data-face-box] .lc-sb-bot-f > .lc-gf {
   zoom: 0.76;
 }
 /* A group's faces overlap: a thin ring of what they sit on keeps them apart. */
-/* The eyes turn to the pointer and back (face-greet.ts); a blink is a transform, so the two never meet. */
+/* The eyes glide to the pointer and back (face-greet.ts), and nothing runs once they are there; a blink is a transform, so the two never meet. */
 .lc-face > img[data-k="eyes"] {
-  transition: translate 160ms var(--l-ease-out);
+  transition: translate 240ms var(--l-ease-out);
 }
 .lc-face > i {
   background: var(--lc-gf-ring, var(--lc-paper));
@@ -643,6 +644,7 @@ button.lc-bc-wrow:hover {
 .lc-botchat .lc-composer:not([data-drag]) .lc-tray:has(> .lc-tray-head > :is(.lc-dask:not([data-high]), .lc-vcatch)) {
   --lc-tray-ring: var(--lc-card-ring);
 }
+.lc-botchat .lc-dock > .lc-dask:not([data-high], [data-ready]),
 .lc-botchat .lc-tl :is(.lc-q, .lc-plan) > .lc-fcard,
 .lc-botchat .lc-appr-wrap .lc-appr .l-appr__card {
   box-shadow: var(--lc-card-ring);
@@ -1661,16 +1663,12 @@ button.lc-bp-task:hover .lc-gf {
 .lc-wr-wh {
   background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
 }
-/* What its wakes used this week: the words, a bar, and the cap to pick. */
-.lc-wr-week {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 2px 14px 10px;
-}
+/* What its wakes used of their cap this week, under the row it is picked on: as wide as that row's words. */
 .lc-wr-bar {
+  display: block;
   position: relative;
   height: 6px;
+  margin: 0 14px 14px 44px;
   overflow: hidden;
   border-radius: 3px;
   background: var(--l-wash-3);
@@ -1683,12 +1681,6 @@ button.lc-bp-task:hover .lc-gf {
 }
 .lc-wr-bar[data-high] > i {
   background: var(--l-warn);
-}
-.lc-wr-cap {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 4px;
 }
 .lc-wr-plan {
   display: grid;

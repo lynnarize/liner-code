@@ -10,6 +10,7 @@
   status alone: the service's own words may echo part of the key.
 */
 import type { Endpoint } from "../../../contracts/src/index.ts";
+import { baseOf, keyHeaders } from "./endpoint.ts";
 import { goSession } from "./opencode-go.ts";
 
 /** What a model is told before an app's own instructions, whichever way it's asked. */
@@ -33,14 +34,14 @@ export class PlainRefused extends Error {
 
 /** Asks an endpoint's model once, the answer's pieces to `onText` as they come. */
 export async function askEndpoint(e: Endpoint, key: string | undefined, model: string, o: { system: string; prompt: string; signal: AbortSignal; onText?: (t: string) => void }): Promise<PlainAnswer> {
-  const base = e.url.trim().replace(/\/+$/, "");
+  const base = baseOf(e.url, e.protocol);
   const host = e.label || "The endpoint";
   // A service may quote the key it was sent, in a refusal or partway through an answer.
   const clean = (m: string) => (key ? m.split(key).join("[key]") : m);
-  const auth: Record<string, string> = key ? (e.protocol === "anthropic" ? { "x-api-key": key, authorization: `Bearer ${key}` } : { authorization: `Bearer ${key}` }) : {};
+  const auth = keyHeaders(base, e.protocol, key);
   const [at, body] =
     e.protocol === "anthropic"
-      ? [`${base}/v1/messages`, { model, max_tokens: MAX_OUT, system: o.system, messages: [{ role: "user", content: o.prompt }], stream: true }]
+      ? [`${base}/messages`, { model, max_tokens: MAX_OUT, system: o.system, messages: [{ role: "user", content: o.prompt }], stream: true }]
       : e.protocol === "responses"
         ? [`${base}/responses`, { model, instructions: o.system, input: o.prompt, max_output_tokens: MAX_OUT, stream: true, store: false }]
         : [`${base}/chat/completions`, { model, messages: [{ role: "system", content: o.system }, { role: "user", content: o.prompt }], max_tokens: MAX_OUT, stream: true, stream_options: { include_usage: true } }];

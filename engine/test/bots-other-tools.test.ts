@@ -24,7 +24,7 @@ const ALL = [
   tool("claude", "Claude Code", [{ id: "opus", price: { input: "$5", output: "$25" } }, { id: "haiku", price: { input: "$1", output: "$5" } }]),
   tool("codex", "Codex CLI", [{ id: "gpt-a" }, { id: "gpt-b" }]),
   tool("opencode", "OpenCode", [{ id: "opencode-go/kimi", price: { input: "$9", output: "$90" }, efforts: EFFORTS, defaultEffort: "low" }, { id: "opencode/free", price: { input: "$0", output: "$0" } }]),
-  tool("claude.api-deepseek", "DeepSeek", [{ id: "deep-1" }, { id: "deep-2" }], { endpoint: "api.deepseek.com" }),
+  tool("opencode.api-deepseek", "DeepSeek", [{ id: "deep-1" }, { id: "deep-2" }], { endpoint: "api.deepseek.com" }),
   tool("hermes", "Hermes", [{ id: "kimi" }]),
 ];
 const pick = (agent: string, effort?: string): BotPick => ({ agent: `@${agent}`, ...(effort ? { effort } : {}) });
@@ -40,15 +40,15 @@ test("A bot may run on Claude Code, Codex, OpenCode, Antigravity CLI, an account
 
 test("Which of OpenCode's or an endpoint's models is the stronger is never guessed, not by price either: only one model's own effort levels compare", () => {
   assert.equal(strongerThan(pick("opencode:opencode-go/kimi"), pick("opencode:opencode/free"), ALL), undefined, "dearer, and first in the list");
-  assert.equal(strongerThan(pick("claude.api-deepseek:deep-1"), pick("claude.api-deepseek:deep-2"), ALL), undefined);
-  assert.equal(strongerThan(pick("claude:opus"), pick("claude.api-deepseek:deep-1"), ALL), undefined, "an endpoint through Claude Code isn't Claude Code");
+  assert.equal(strongerThan(pick("opencode.api-deepseek:deep-1"), pick("opencode.api-deepseek:deep-2"), ALL), undefined);
+  assert.equal(strongerThan(pick("claude:opus"), pick("opencode.api-deepseek:deep-1"), ALL), undefined, "an endpoint of yours isn't Claude Code");
   assert.equal(strongerThan(pick("opencode:opencode-go/kimi", "high"), pick("opencode:opencode-go/kimi"), ALL), true);
   assert.equal(strongerThan(pick("claude:opus"), pick("claude:haiku"), ALL), true, "as before where the tool says");
-  for (const agent of ["@opencode:opencode/free", "@claude.api-deepseek:deep-2"]) {
+  for (const agent of ["@opencode:opencode/free", "@opencode.api-deepseek:deep-2"]) {
     assert.equal(strongPick({ agent }, {}, ALL), undefined, "nothing is asked for by itself");
     assert.deepEqual(strongPick({ agent, strong: pick("claude:opus") }, {}, ALL), pick("claude:opus"), "what you picked for tricky jobs is, and is asked about");
   }
-  assert.deepEqual([hasOrder(pick("claude:opus")), hasOrder(pick("opencode:a/b")), hasOrder(pick("codex.api-x:m"))], [true, false, false]);
+  assert.deepEqual([hasOrder(pick("claude:opus")), hasOrder(pick("opencode:a/b")), hasOrder(pick("opencode.api-x:m"))], [true, false, false]);
 });
 
 test("A bot that asks for a stronger model where none is known to be one hears that its work runs on its usual model", async () => {
@@ -90,18 +90,18 @@ test("A bot that names a model that isn't there is told those of its own tool fi
 });
 
 test("Each tool is called by its own name, yours for an endpoint, and a plan is named only where there is one", () => {
-  assert.deepEqual(["claude:a", "codex:a", "opencode:a/b", "claude.api-deepseek:a"].map((a) => toolWord({ agent: `@${a}` }, ALL)), ["Claude Code", "Codex", "OpenCode", "DeepSeek"]);
-  assert.equal(toolWord({ agent: "@claude.api-gone:a" }, ALL), "gone", "one that was removed, by the name it was kept under");
-  assert.deepEqual(["claude:a", "codex:a", "opencode:opencode-go/a", "opencode:openrouter/a", "claude.api-x:a", "opencode:default"].map((a) => planWord(`@${a}`)), ["Claude plan", "ChatGPT plan", "Go plan", undefined, undefined, undefined]);
+  assert.deepEqual(["claude:a", "codex:a", "opencode:a/b", "opencode.api-deepseek:a"].map((a) => toolWord({ agent: `@${a}` }, ALL)), ["Claude Code", "Codex", "OpenCode", "DeepSeek"]);
+  assert.equal(toolWord({ agent: "@opencode.api-gone:a" }, ALL), "gone", "one that was removed, by the name it was kept under");
+  assert.deepEqual(["claude:a", "codex:a", "opencode:opencode-go/a", "opencode:openrouter/a", "opencode.api-x:a", "opencode:default"].map((a) => planWord(`@${a}`)), ["Claude plan", "ChatGPT plan", "Go plan", undefined, undefined, undefined]);
   assert.equal(planWord("@opencode.voucher:x", "Promo"), "Promo plan", "an endpoint for a plan has the name its reading gives it");
-  assert.deepEqual([outWords("@claude:a"), outWords("@codex.api-x:a"), outWords()], ["out of plan", "at its model's limit", "out of plan"]);
-  assert.equal(whoLine({ agent: "@claude.api-deepseek:deep-1" }, "Reviews", ALL), "Reviews · DeepSeek");
+  assert.deepEqual([outWords("@claude:a"), outWords("@opencode.api-x:a"), outWords()], ["out of plan", "at its model's limit", "out of plan"]);
+  assert.equal(whoLine({ agent: "@opencode.api-deepseek:deep-1" }, "Reviews", ALL), "Reviews · DeepSeek");
   assert.equal(isEndpoint("opencode.work"), false);
 });
 
 test("What runs out together: a tool's models, but on OpenCode only those of one provider, and OpenCode Go's windows hold back Go's models alone", () => {
-  assert.deepEqual(["claude:a", "claude.work:a", "claude.api-x:a", "opencode:opencode-go/a", "opencode:openrouter/z/b", "opencode:default", "opencode.api-x:a/b"].map((a) => limitKey(`@${a}`)), ["claude", "claude.work", "claude.api-x", "opencode:opencode-go", "opencode:openrouter", "opencode", "opencode.api-x"]);
-  assert.deepEqual([samePlan("@opencode:opencode-go/a", "@opencode:opencode-go/b"), samePlan("@opencode:opencode-go/a", "@opencode:opencode/a"), samePlan("@claude:a", "@claude:b"), sameTool("@claude:a", "@claude.api-x:a")], [true, false, true, false]);
+  assert.deepEqual(["claude:a", "claude.work:a", "opencode.api-x:a", "opencode:opencode-go/a", "opencode:openrouter/z/b", "opencode:default", "opencode.api-x:a/b"].map((a) => limitKey(`@${a}`)), ["claude", "claude.work", "opencode.api-x", "opencode:opencode-go", "opencode:openrouter", "opencode", "opencode.api-x"]);
+  assert.deepEqual([samePlan("@opencode:opencode-go/a", "@opencode:opencode-go/b"), samePlan("@opencode:opencode-go/a", "@opencode:opencode/a"), samePlan("@claude:a", "@claude:b"), sameTool("@claude:a", "@opencode.api-x:a")], [true, false, true, false]);
   const go: ToolLimits = { provider: "opencode", label: "OpenCode", plan: "Go", at: 1, models: "opencode-go", windows: [{ label: "Weekly", kind: "weekly", usedPercent: 95 }] };
   assert.equal(windowsOf(go, "@opencode:opencode-go/a").length, 1);
   assert.equal(windowsOf(go, "@opencode:openrouter/a").length, 0);
@@ -119,7 +119,7 @@ test("What runs out together: a tool's models, but on OpenCode only those of one
 test("A limit whose end nobody said counts as passed an hour on, with a plan as without one, and never where a time was said", () => {
   const at = Date.now();
   const t = (agent: string, until?: number) => ({ agent, updatedAt: at - 3_600_000, limit: until ? { until } : {} });
-  for (const agent of ["@claude.api-x:a", "@claude:a", "@codex:gpt-6"]) assert.deepEqual([limitPassed(t(agent), at), limitPassed(t(agent), at - 1), limitPassed(t(agent, at + 9), at)], [true, false, false], agent);
+  for (const agent of ["@opencode.api-x:a", "@claude:a", "@codex:gpt-6"]) assert.deepEqual([limitPassed(t(agent), at), limitPassed(t(agent), at - 1), limitPassed(t(agent, at + 9), at)], [true, false, false], agent);
   for (const words of ["API Error: 402 Insufficient balance", "unexpected status 402 Payment Required: x", "You exceeded your current quota, please check"]) assert.equal(outOfCredit(words), true, words);
   for (const words of ["429 Too Many Requests", "Invalid API key", "Service overloaded"]) assert.equal(outOfCredit(words), false, words);
 });
@@ -129,7 +129,7 @@ test("A routine for when a plan's week starts again is refused on a model with n
   try {
     const e = boot();
     const bot = await makeBot(e);
-    e.store.putBot({ ...e.store.bot(bot.id), agent: "@claude.api-deepseek:deep-1" });
+    e.store.putBot({ ...e.store.bot(bot.id), agent: "@opencode.api-deepseek:deep-1" });
     await assert.rejects(async () => e.call("bots.addRoutine", { botId: bot.id, title: "Big one", what: "Do the big job.", when: { kind: "reset" } }), /has no plan that starts a new week/);
     const r = { id: "r", on: true, title: "x", when: { kind: "every", minutes: 60 }, waiting: { until: Date.now() + 60_000, tries: 1, since: 1 } } as unknown as BotRoutine;
     const run = (note: string) => [{ id: "w", routineId: "r", state: "waiting", dueAt: 1, note }] as unknown as WakeRun[];
@@ -145,7 +145,7 @@ test("A bot that thinks with OpenCode, Antigravity CLI or an endpoint isn't move
   try {
     const e = boot();
     const bot = await makeBot(e);
-    for (const [agent, name] of [["@opencode:opencode-go/a", "OpenCode"], ["@antigravity:gemini-4-neon", "Antigravity CLI"], ["@claude.api-deepseek:deep-1", "deepseek"]]) {
+    for (const [agent, name] of [["@opencode:opencode-go/a", "OpenCode"], ["@antigravity:gemini-4-neon", "Antigravity CLI"], ["@opencode.api-deepseek:deep-1", "deepseek"]]) {
       e.store.putBot({ ...e.store.bot(bot.id), agent });
       const p = await e.bots.move.plan({ botId: bot.id, server: true });
       assert.equal(p.can, false);
@@ -153,7 +153,7 @@ test("A bot that thinks with OpenCode, Antigravity CLI or an endpoint isn't move
       assert.equal((await e.bots.move.plan({ botId: bot.id })).why?.includes("thinks with"), undefined, "to another place it may");
     }
     assert.match(modelThere("opencode:a/b", "harbor", undefined)!.words, /OpenCode is set up only on this computer/);
-    assert.match(modelThere("claude.api-x:a", "harbor", undefined)!.words, /Your API endpoints are set up only on this computer/);
+    assert.match(modelThere("opencode.api-x:a", "harbor", undefined)!.words, /Your API endpoints are set up only on this computer/);
   } finally {
     f.restore();
   }
@@ -170,7 +170,7 @@ test("A tool that doesn't say it is signed in is ready, and an endpoint's own ke
 test("The first page lists every tool a bot could think with, endpoints by their address, folds a long list after four, and with nothing there names what would do", () => {
   const { here } = wakeTools(ALL, []);
   assert.deepEqual(here.map((t) => [t.label, t.state, t.note]), [["Claude Code", "ready", undefined], ["Codex CLI", "ready", undefined], ["OpenCode", "ready", undefined], ["DeepSeek", "ready", "api.deepseek.com"]]);
-  assert.equal(here.at(-1)?.model, "claude.api-deepseek:deep-1");
+  assert.equal(here.at(-1)?.model, "opencode.api-deepseek:deep-1");
   const many = [...Array(7)].map((_, i) => ({ id: `t${i}` })) as WakeTool[];
   assert.deepEqual([wakeRows(many, "t0", false).rows.length, wakeRows(many, "t0", false).more], [WAKE_ROWS, 3]);
   assert.deepEqual(wakeRows(many, "t6", false).rows.map((t) => t.id), ["t0", "t1", "t2", "t3", "t6"], "the one picked never folds away");
@@ -196,10 +196,10 @@ test("Settings and a bot's card say whose list tells which model is stronger, an
 });
 
 test("A move to the backup from a model with no plan names its tool and its limit, never a plan or a reset", () => {
-  assert.equal(movedWords({ from: "claude.api-deepseek:deep-1", to: "claude:opus", why: "limit" }, ALL), "DeepSeek is at its limit · now on");
-  assert.equal(movedWords({ from: "claude:opus", to: "claude.api-deepseek:deep-1", why: "limit", back: true }, ALL), "Tries DeepSeek again · back on");
+  assert.equal(movedWords({ from: "opencode.api-deepseek:deep-1", to: "claude:opus", why: "limit" }, ALL), "DeepSeek is at its limit · now on");
+  assert.equal(movedWords({ from: "claude:opus", to: "opencode.api-deepseek:deep-1", why: "limit", back: true }, ALL), "Tries DeepSeek again · back on");
   assert.equal(movedWords({ from: "opencode:opencode-go/a", to: "claude:opus", why: "limit" }, ALL), "Go plan is used up · now on");
-  assert.equal(backWords({}, Date.now(), "@claude.api-deepseek:deep-1"), "Tries its own model again within the hour");
-  assert.equal(capWords("@claude.api-deepseek:deep-1"), "reached its tokens for the week");
+  assert.equal(backWords({}, Date.now(), "@opencode.api-deepseek:deep-1"), "Tries its own model again within the hour");
+  assert.equal(capWords("@opencode.api-deepseek:deep-1"), "reached its tokens for the week");
   assert.equal(capWords("@claude:opus"), "reached its part of your plan");
 });

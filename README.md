@@ -391,8 +391,8 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   one you pasted into Liner Code, else, with your OK, the one OpenCode signed in with here): that's
   your plan's key on that computer, and what it runs there counts on your plan. Unless you switch Keep keys on that computer off, it keeps
   those keys on its own disk (readable only by its user, not encrypted), so it works while this Mac
-  is off. Where it lacks the tool an endpoint of yours runs through, it fetches that by itself:
-  OpenCode from OpenCode's releases on GitHub, checked against a SHA-256 Liner Code pins, or Claude Code from npm. Forget takes its key back at once and removes what it sent. Apps you let in through Liner
+  is off. Where it lacks OpenCode, which runs your endpoints, it fetches that by itself from
+  OpenCode's releases on GitHub, checked against a SHA-256 Liner Code pins. Forget takes its key back at once and removes what it sent. Apps you let in through Liner
   MCP don't see that computer's sessions, except one you let them start there: with Settings ›
   Computers and devices set to run apps' sessions on that computer (or to ask you each time, in the app's own
   chat, and you say that computer), an app's new session is sent there, never
@@ -456,8 +456,9 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   changed a submodule. A bot can't change its own job or forget a line unless you asked in its chat,
   it never keeps a line that looks like a key or a password, and apps outside Liner Code can't see or
   reach its chat; they can read and stop its work, but not write to it or answer it.
-  A new bot says hello when you make it, which is one short turn on your plan or key; nothing else starts that
-  by itself. A bot asks you before it uses a stronger model than its usual one, unless you said it
+  A bot you make says hello by itself, which is one short turn on your plan or key: at once, or once its tool
+  is signed in or the internet is back. A bot you bring in from elsewhere waits until you wake it or write
+  to it. A bot asks you before it uses a stronger model than its usual one, unless you said it
   needn't, and your main bot, or another you switch that on for, can suggest other bots but never make one:
   only your press does. A bot can look up older words of its own chat and notes, never another bot's chat,
   and only when you write to it or a routine of it runs; a turn that looked something up writes to no other bot.
@@ -731,7 +732,7 @@ engine/                    the local backend (Node, TypeScript run directly, one
   src/providers/acp.ts     any Agent Client Protocol agent: Hermes, Cursor, Grok Build and Antigravity (those three in beta), the ACP registry
   src/providers/opencode-server.ts  OpenCode through one shared `opencode serve` on 127.0.0.1 (HTTP + SSE); acp.ts for an older OpenCode
   src/providers/demo.ts    a scripted agent that leads a pair or works a brief, and the sample project it edits
-  src/providers/endpoint.ts  an API endpoint as a tool: Claude Code, Codex or OpenCode pointed at it, by protocol
+  src/providers/endpoint.ts  an API endpoint as a tool: OpenCode pointed at it, whatever its protocol
 ui/                        the app (React 19 + Vite), built from Liner UI
   src/liner/               the Liner UI library, copied in (npm run sync-liner refreshes it)
   src/app/                 Setup, Sidebar, Home, Session, Timeline cards, Composer, Panel and its surfaces
@@ -866,34 +867,40 @@ npm run release -- 0.2.0 --publish   # …and creates the release v0.2.0 with gh
 | Cursor, Grok Build | ACP (`cursor-agent acp`, `grok agent stdio`) | yes | when the agent can | Beta: the drivers haven't been run against the real tools yet |
 | Antigravity | ACP (`agy acp`) | yes | when the agent can | Beta; models from `agy models` |
 | Demo | scripted | yes | – | edits only its sample project |
-| API endpoints | through Claude Code, Codex or OpenCode, by protocol | as that tool | as that tool | Settings › Agent tools › Add more › A model from an API key |
+| API endpoints | through OpenCode, whatever their protocol | as OpenCode | as OpenCode | Settings › Agent tools › Add more › A model from an API key |
 
 ### API endpoints
 
 Models from an API (DeepSeek, Kimi, GLM, OpenRouter, a model in LM Studio or Ollama) run through
-the tool that speaks the endpoint's protocol, pointed at it, so they get everything that tool
-does (files, commands, approvals, resume) and Liner Code's own tools (the Browser, designs),
-with no agent loop of Liner Code's own (`engine/src/providers/endpoint.ts`):
+OpenCode, pointed at the endpoint, so they get everything it does (files, commands, approvals,
+resume) and Liner Code's own tools (the Browser, designs), with no agent loop of Liner Code's own
+(`engine/src/providers/endpoint.ts`). So an API model needs OpenCode installed, and never touches
+your Claude Code or Codex sign-in. The endpoint is a provider of its own in
+`OPENCODE_CONFIG_CONTENT`, by the protocol it speaks:
 
-| The endpoint speaks | Runs through | How it's pointed there |
+| The endpoint speaks | OpenCode calls it with | At |
 | --- | --- | --- |
-| Anthropic Messages | Claude Code | `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN`; its model for every alias (Sonnet, Haiku, subagents); tool search off, so every tool is in the list |
-| OpenAI Responses | Codex | a model provider of its own (`-c model_provider=…`, `wire_api = "responses"`), given to its app server at start |
-| OpenAI Chat Completions | OpenCode | a provider of its own in `OPENCODE_CONFIG_CONTENT` (`@ai-sdk/openai-compatible`) |
+| Anthropic Messages | `@ai-sdk/anthropic` | its address and `/v1`, unless it ends in that; the key as `x-api-key` and, but for Anthropic itself, as a bearer too |
+| OpenAI Responses | `@ai-sdk/openai` | its address |
+| OpenAI Chat Completions | `@ai-sdk/openai-compatible` | its address |
+
+OpenCode is also told how much each model holds: what the service's own `/models` says when you
+look for its models, else a size by the model's name (`contracts/src/model-limits.ts`). An endpoint
+added when they ran through Claude Code or Codex is the same endpoint: its sessions, bots and picks
+are moved once, and a session goes on with the conversation so far.
 
 Add one in Settings › Agent tools › Add more › A model from an API key. Pick its service and the address and protocol fill
 in (`ui/src/app/services.ts`, each address checked against the service): Anthropic, DeepSeek,
-Kimi, GLM (Z.ai and Zhipu), MiniMax, Fireworks and Experiential Labs (its unrestricted models filled in) through Claude Code; OpenAI and xAI through Codex;
+Kimi, GLM (Z.ai and Zhipu), MiniMax, Fireworks and Experiential Labs (its unrestricted models filled in), OpenAI, xAI,
 OpenRouter, Gemini, Qwen, Groq, Mistral, Together, SiliconFlow, NVIDIA NIM and Ollama
-Cloud through OpenCode; LM Studio, Ollama, LiteLLM or vLLM on this Mac. Or give any other
-service's address and protocol. Then its key and its models (**Find its models** asks its
+Cloud; LM Studio, Ollama, LiteLLM or vLLM on this Mac. Or give any other
+service's address and protocol. Then its key and its models (**Scan** asks its
 `/models`, and leaves out what the service says can't chat). It shows in the model picker as a tool
-of its own. Fireworks' long ids read as the models people know ("accounts/fireworks/models/glm-5p3" is GLM 5.3), and as it
-takes no PDF and has no web search, Claude Code reads none there and isn't offered its search. Its key is sealed in the keychain with the others and goes to that tool's process,
-under a variable of its own, and from the engine to the endpoint itself (never on a redirect) for
-Find its models, a tool's checks (Is it working?) and an add-on app's asks of its model, and nowhere else; your Anthropic key never goes to another maker's endpoint,
-and Claude Code's own sign-in isn't sent there either. One on this Mac needs no key. OpenCode Go,
-added by its address, is also sent a made-up id for each chat, which it asks for and which says nothing of you.
+of its own. Fireworks' long ids read as the models people know ("accounts/fireworks/models/glm-5p3" is GLM 5.3). A PDF isn't sent to an endpoint's model: OpenCode tells it that it can't read one. An endpoint's key is sealed in the keychain with the others and goes to OpenCode's process,
+under a variable of its own that the commands an agent runs don't get (local MCP servers in your own OpenCode settings do), and from the engine to the endpoint itself (never on a redirect) for
+a scan, a tool's checks (Is it working?) and an add-on app's asks of its model, and nowhere else; your own Anthropic and OpenAI keys never go to another maker's endpoint,
+and neither does Claude Code's or Codex's sign-in. A key a service refuses is said as that service's, with the way to its page in Settings. One on this Mac needs no key.
+OpenCode sends the service an id it made for each chat (`x-opencode-session`), which OpenCode Go asks for and which says nothing of you.
 
 ## Licence
 

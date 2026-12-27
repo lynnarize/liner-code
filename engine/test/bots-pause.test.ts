@@ -589,7 +589,7 @@ test("Pause all bots is offered and pressed with every bot on a server", () => {
   assert.match(src, /const any = useEngine\(anyBots\);/, "the menu's entry");
 });
 
-test("A bot made with no job while all are paused doesn't speak by itself after Resume, and waits for Wake it up", async () => {
+test("A bot made while all are paused says hello by itself after Resume, once", async () => {
   const f = fake((_t, sink) => sink.text("What should I look after?"));
   const e = boot();
   try {
@@ -598,11 +598,12 @@ test("A bot made with no job while all are paused doesn't speak by itself after 
     const bot = await e.call<Bot>("bots.create", { name: "Keel", face: { shape: "round", tint: "teal" }, agent: "@claude:claude-opus-5-5" });
     await assert.rejects(e.call("bots.hello", { id: bot.id }), /All bots are paused/);
     await resume(e);
-    await tick(80);
-    assert.equal(f.texts.length, 0, "a hello costs plan usage, so only the person starts it");
-    assert.equal(e.store.timeline(bot.threadId).length, 0, "its chat is as new, which offers Wake it up");
-    await e.call("bots.hello", { id: bot.id });
     await until(() => f.texts.length === 1, "its hello");
+    await until(() => !e.runtime.isRunning(bot.threadId), "the hello to end");
+    await pause(e);
+    await resume(e);
+    await tick(80);
+    assert.equal(f.texts.length, 1, "it said hello already");
   } finally {
     f.restore();
   }

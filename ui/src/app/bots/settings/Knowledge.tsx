@@ -20,7 +20,7 @@ import "../telegram/connect.css";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 
-export function Knowledge({ bot, inner, know, onKnow }: { bot: Bot; /** How to leave the answer being written, for the panel's back arrow. */ inner: RefObject<(() => void) | null>; know?: BotKnowledge; onKnow: (k: BotKnowledge) => void }) {
+export function Knowledge({ bot, inner, know, onKnow }: { bot: Bot; /** How to leave the answer being written, for the page's back arrow. */ inner: RefObject<(() => void) | null>; know?: BotKnowledge; onKnow: (k: BotKnowledge) => void }) {
   // The answer that is open to change, or a new one.
   const [open, setOpen] = useState<BotAnswer | "new" | null>(null);
   const chooser = useRef<HTMLButtonElement>(null);

@@ -1,14 +1,15 @@
 /*
-  A bot's own settings in the panel beside its chat (BotSettings.tsx and the files here), the skill card and quick asks in its
-  chat, Share a copy, and Import bots. One row for all of them: a 28 slot for its icon, a name over a quiet line, and what it
-  does at its end. Cards are the panel's own (bots.css .lc-bp-card), a step tighter so a page of them reads as one list.
+  A bot's own settings (BotSettings.tsx and the files here; the page they fill the window with is page.css), the skill card and quick
+  asks in its chat, Share a copy, and Import bots. One row for all of them: a 28 slot for its icon, a name over a quiet line, and what
+  it does at its end.
 */
-/* The main button of the skill card is ink with paper words, as this panel's and its pop-ups' are (bots.css): red is Send's. */
+/* The main button of the skill card is ink with paper words, as the settings' and their pop-ups' are (bots.css): red is Send's. */
 .lc-sko {
   --lc-act: var(--l-ink);
   --lc-act-ink: var(--lc-paper);
 }
-.l-scope .lc-bs .l-switch[data-on] {
+/* On is one colour wherever a bot is set up, its profile's routines too (BotPage.tsx), which are the same switches as here. */
+.l-scope :is(.lc-bs, .lc-pf) .l-switch[data-on] {
   background: var(--l-accent);
 }
 .lc-bs {
@@ -19,19 +20,6 @@
   font-size: var(--lc-t-ui);
   line-height: var(--lc-lh-ui);
   color: var(--l-ink);
-}
-.lc-bs-top {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  height: 46px;
-  padding: 0 10px;
-}
-.lc-bs-top > h2 {
-  margin: 0;
-  font-size: var(--lc-t-read);
-  font-weight: 600;
 }
 .lc-bs-scroll {
   flex: 1;
@@ -45,28 +33,6 @@
   margin: 0;
   padding: 0;
   border: 0;
-}
-/* A card that draws its own title, on a page that has that title already (BotRoutines.tsx): the title is for a screen reader, and
-   what stands beside it keeps its end of the row. */
-.lc-bs-own .lc-sf-sh {
-  justify-content: flex-end;
-}
-.lc-bs-own .lc-sf-sh > h3 {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-.lc-bs-who {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 2px 6px 12px;
-}
-.lc-bs-who b {
-  font-weight: 600;
 }
 .lc-bs-card {
   position: relative;
@@ -108,10 +74,6 @@
 }
 .lc-bs-pad p {
   margin: 0;
-}
-.lc-bs-home {
-  padding: 14px 10px;
-  text-align: center;
 }
 /* The part's own card heads: a small quiet name over its card, with what adds to it at the end. */
 .lc-bs-sl {

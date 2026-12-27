@@ -73,7 +73,7 @@ test("Add $5 never sets a spend limit below what the session has spent", () => {
   assert.equal(addFive(10, 3), 15);
   assert.equal(addFive(10, 12.5), 17.5, "a limit already passed stays passed");
   assert.equal(addFive(0.1, 0.2), 5.2, "the sum is not rounded to cents");
-  assert.match(src("DetailsParts.tsx"), /update\(thread, \{ spendLimit: addFive\(thread\.spendLimit, thread\.usage\?\.costUsd \?\? 0\) \}\)/);
+  assert.match(src("App.tsx"), /spendLimit: addFive\(here\.spendLimit, here\.usage\?\.costUsd \?\? 0\)/);
 });
 
 test("The Agents key opens the agents popup, and its name in Settings says so", () => {
@@ -161,14 +161,13 @@ test("The details card's Connections list (in its Setup menu) says it is this se
   assert.match(conn, /<PanelHead>In this session<\/PanelHead>/);
 });
 
-test("Settings: a passed tool check is the green tick, and a picked endpoint model is the second wash, not ink", () => {
+test("Settings: a passed tool check is the green tick, and a picked endpoint model is ticked in the app's one tick box", () => {
   // Agent tools and its forms live in settings/AgentTools.tsx since each tool became a page of its own.
   const settings = src("settings/AgentTools.tsx");
   assert.match(settings, /tone=\{!running && c\.state === "passed" \? "ok" : undefined\}/);
-  assert.doesNotMatch(settings, /data-kind=\{list\.includes\(m\) \? "ink" : "plain"\}/, "a picked model chip is still ink");
-  assert.match(settings, /className="lc-btn lc-st-pick" data-kind="plain" data-size="sm" aria-pressed=\{list\.includes\(m\.id\)\}/);
-  // Board 5 (picked is ink): the second wash, with no ring of its own.
-  assert.equal(value(blocks(sheet("settings.css"), '.lc-btn.lc-st-pick[aria-pressed="true"]')[0] ?? "", "background"), "var(--l-wash-2)");
+  // Its models are a list with a tick each since a service is asked for them (settings/ModelScan.tsx), not chips.
+  assert.match(src("settings/ModelScan.tsx"), /role="checkbox" className="lc-picks-row l-focus" data-pick aria-checked=\{on\}/);
+  assert.doesNotMatch(settings, /lc-st-pick/, "a picked model is still a chip");
 });
 
 test("The picture viewer is the one dialog, and Done is its way out", () => {

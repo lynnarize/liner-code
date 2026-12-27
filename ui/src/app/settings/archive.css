@@ -6,7 +6,7 @@
 */
 
 /* The page fills the sheet's height, so the list can scroll inside its card rather than the page under it. */
-.lc-st-paper .lc-st-col:has(> .lc-ar:not([data-empty])) {
+.lc-st-paper .lc-st-col:has(> .lc-ar) {
   height: 100%;
   box-sizing: border-box;
   padding-bottom: 18px;
@@ -23,7 +23,8 @@
   align-items: center;
   gap: 10px;
   margin: 0;
-  padding: 18px 0 12px;
+  /* As far under the bar as the first thing on every other page. */
+  padding: 26px 0 12px;
 }
 .lc-ar-find {
   display: flex;
@@ -36,7 +37,7 @@
   border-radius: var(--lc-r-field);
   background: var(--lc-st-card);
   box-shadow: var(--lc-st-ring);
-  color: var(--l-ink-4);
+  color: var(--l-ink-3);
 }
 .lc-ar-find:focus-within {
   box-shadow:
@@ -50,11 +51,11 @@
   outline: none;
   background: none;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--lc-t-read);
   color: var(--l-ink);
 }
 .lc-ar-find input::placeholder {
-  color: var(--l-ink-4);
+  color: var(--l-ink-3);
 }
 .lc-pick.lc-ar-proj {
   gap: 6px;
@@ -488,6 +489,8 @@
 .lc-ar-acts {
   display: flex;
   flex: none;
+  /* In a language with longer words the last one goes under the others rather than out of the card. */
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   /* What to do stays in sight at the card's foot while the rest scrolls behind it. */
@@ -523,10 +526,21 @@
     flex: 1;
     width: auto;
   }
+  /* At the usual window the three words need the room their icon and a little of their sides took. */
+  .lc-ar-acts > .lc-btn {
+    padding: 0 8px;
+  }
+  .lc-ar-acts > .lc-grow,
+  .lc-ar-del > svg {
+    display: none;
+  }
+  .lc-btn.lc-ar-del {
+    margin-left: auto;
+  }
 }
 /* A narrow page: the preview goes under the list, the list keeps a height of its own, and the page scrolls. */
 @container lc-st-page (max-width: 640px) {
-  .lc-st-paper .lc-st-col:has(> .lc-ar:not([data-empty])) {
+  .lc-st-paper .lc-st-col:has(> .lc-ar) {
     height: auto;
   }
   .lc-ar-two {

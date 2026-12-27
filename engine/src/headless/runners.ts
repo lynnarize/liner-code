@@ -1,8 +1,8 @@
 /*
   The agent tools a headless computer runs its endpoints through, fetched only when an endpoint that needs one is turned on:
-  Chat Completions endpoints (and OpenCode Go) run through OpenCode 2, Anthropic ones through Claude Code's own binary (the
-  Agent SDK's platform package, which the package leaves out). Responses endpoints would need Codex, which headless doesn't
-  offer yet. The engine finds each through LINER_BIN_<TOOL>, which exec.ts which() reads before PATH.
+  every endpoint, and OpenCode Go, runs through OpenCode 2. Claude Code's own binary (the Agent SDK's platform package, which the
+  package leaves out) can be fetched too, though no endpoint asks for it any more. The engine finds each through
+  LINER_BIN_<TOOL>, which exec.ts which() reads before PATH.
 
   OpenCode is OpenCode 2 only, the one the engine's server driver was last checked on: one set by LINER_BIN_OPENCODE or on
   PATH is used when its --version says 2 or later, and anything below 2 is refused. Otherwise OPENCODE_VERSION is fetched
@@ -20,7 +20,7 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebStream } from "node:stream/web";
-import type { EndpointProtocol } from "../../../contracts/src/index.ts";
+import { ENDPOINT_TOOL, type EndpointProtocol } from "../../../contracts/src/index.ts";
 import { binVar, run, which } from "../exec.ts";
 
 export type RunnerId = "opencode" | "claude";
@@ -46,8 +46,8 @@ export const OPENCODE_SHA256: Record<string, string> = {
 */
 export const SDK_VERSION = "0.3.310";
 
-/** Which runner an endpoint of this protocol needs; null for one headless doesn't offer (Responses, which needs Codex). */
-export const runnerFor = (protocol: EndpointProtocol): RunnerId | null => (protocol === "chat" ? "opencode" : protocol === "anthropic" ? "claude" : null);
+/** Which runner an endpoint of this protocol needs: the tool that runs it (contracts ENDPOINT_TOOL), OpenCode for each. */
+export const runnerFor = (protocol: EndpointProtocol) => ENDPOINT_TOOL[protocol] as RunnerId;
 
 /** Whether this Node runs on musl (Alpine), whose binaries are builds of their own. */
 const musl = () => process.platform === "linux" && !(process.report?.getReport() as { header?: { glibcVersionRuntime?: string } } | undefined)?.header?.glibcVersionRuntime;

@@ -400,9 +400,13 @@
 }
 .lc-sf-pu {
   display: flex;
-  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 12px;
   font-size: var(--lc-t-ui);
   color: var(--l-ink);
+}
+.lc-sf-pu > span:first-child {
+  flex: 1;
 }
 .lc-sf-pu > span + span {
   color: var(--l-ink-3);
@@ -458,15 +462,6 @@
   width: 14px;
   height: 14px;
   border-radius: 50%;
-}
-.lc-sf-box.lc-wr-week {
-  gap: 9px;
-  padding: 8px 14px 12px;
-}
-.lc-sf-box .lc-wr-cap {
-  gap: 10px;
-  min-height: 38px;
-  margin: 0;
 }
 
 /* ---------- New routine ---------- */

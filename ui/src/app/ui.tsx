@@ -1397,11 +1397,11 @@ export function HoverNote({ note, children, className }: { note: ReactNode; chil
 /** The hover note up now (shown, lingering or fading), so the next one reached takes over from it at once. */
 let notesUp: { drop: () => void } | null = null;
 
-/** +19 −7, in mono. */
+/** +19 −7, in mono; a long count in groups of three, as it is read. */
 export const Lines = ({ added, removed }: { added: number; removed: number }) => (
   <span className="lc-lines">
-    {added > 0 && <span data-add>+{added}</span>}
-    {removed > 0 && <span data-del>−{removed}</span>}
+    {added > 0 && <span data-add>+{added.toLocaleString(locale("en-US"))}</span>}
+    {removed > 0 && <span data-del>−{removed.toLocaleString(locale("en-US"))}</span>}
   </span>
 );
 

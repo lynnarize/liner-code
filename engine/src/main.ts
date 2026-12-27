@@ -118,6 +118,7 @@ tools.addons = addons;
 tools.host = runtime;
 // Keys the shell read from the keychain, handed over once at launch and kept in memory only.
 for (const [k, v] of Object.entries(secrets.keys)) if (v) runtime.keys.set(k, v);
+for (const k of secrets.stuck ?? []) if (!runtime.keys.has(k)) runtime.stuckKeys.add(k);
 // Vault's key, while nothing here was ever sealed: the shell keeps one when asked, and answers on the next line of stdin (desktop engine.ts).
 const keepVaultKey = async () => {
   const said = firstLine(process.stdin);

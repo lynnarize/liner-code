@@ -248,11 +248,11 @@ test("A plan's step fields are the field next to them, and an agent named as its
   for (const p of ["background", "border-radius", "box-shadow", "font-size", "height"]) assert.equal(one(css, ".lc-pstep-edit", p), undefined, `the step field sets its own ${p} over the field's`);
 });
 
-test("The Plan card's head is 38, its rows 32, and a row's mark and words 8 apart (CHAT-49, One card)", () => {
+test("The Plan card's head is 38, its rows 28, and a row's mark and words 8 apart (CHAT-49, One card)", () => {
   const crew = sheet("crew.css");
-  // The head row is the message box's 38 since "One card" (2026-12-14); the rows keep their 32.
+  // The head row is the message box's 38 since "One card" (2026-12-14); the rows came closer as the lines between them went (2026-12-27).
   assert.equal(one(crew, ".lc-ccard-h", "height"), "38px");
-  assert.equal(one(crew, ".lc-ccard-r", "min-height"), "32px");
+  assert.equal(one(crew, ".lc-ccard-r", "min-height"), "28px");
   assert.equal(one(crew, ".lc-ccard-r", "gap"), "8px");
 });
 
@@ -272,10 +272,11 @@ test("Hover washes in the thread bleed 6 past the column on both sides with the 
 
 test("The changed-files card says its total over several files only, so two \"+3 −1\" never sit a column apart (CHAT-51)", () => {
   const foot = fn(src("Timeline.tsx"), "TurnFoot");
-  // The total is the last row's since the redesign, which is there only over several files.
-  const all = foot.slice(foot.indexOf("{cp.files.length > 1 &&"));
-  assert.ok(all.startsWith("{cp.files.length > 1 &&") && all.includes("<Lines {...sumLines(cp.files)} />"));
-  assert.doesNotMatch(foot.slice(0, foot.indexOf("{cp.files.length > 1 &&")), /sumLines/, "the total shows over one file too");
+  // The total is the head's, which is there only over several files: pressed or plain, and nowhere else.
+  assert.match(foot, /const many = Boolean\(cp && cp\.files\.length > 1\);/);
+  const head = foot.slice(foot.indexOf("{many &&"), foot.indexOf("{cp.files.slice(0, 6)"));
+  assert.equal(head.match(/<Lines \{\.\.\.sumLines\(cp\.files\)\} \/>/g)?.length, 2);
+  assert.equal(foot.match(/sumLines/g)?.length, 2, "the total shows over one file too");
 });
 
 test("The error card is at the chat's cards' 20 corner, 12 by 16 in, in the answers' 14/22 (CHAT-53, One card)", () => {

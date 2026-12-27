@@ -20,6 +20,7 @@ import { Pop, Row, Sep, usePresence } from "../ui";
 import { useGlide } from "../glide";
 import * as os from "../os";
 import { archivedAt, archivedOf, countsOf, deleteManyAsk, ENDING_WORDS, endingOf, ENDINGS, FILTER_WORDS, foundOf, groupsOf, keepPick, previewOf, stamp, stepPick, type Ending } from "./archive-list";
+import { Section } from "./parts";
 import "./archive.css";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
@@ -150,9 +151,9 @@ export function ArchivePlace({ onOpen }: { onOpen?: (threadId: string) => void }
 
   if (!all.length)
     return (
-      <div className="lc-ar" data-empty>
+      <Section>
         <Empty icon={<I.box size={16} />} title="Nothing archived" line={`Archive a session from its row's ··· or the command menu (${os.mod}K) to put it away without deleting it.`} />
-      </div>
+      </Section>
     );
 
   const where1 = projects.filter((p) => all.some((t) => t.projectId === p.id));

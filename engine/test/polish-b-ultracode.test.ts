@@ -84,7 +84,7 @@ test("The Effort part draws Ultracode as the card's one kind of switch under the
   const part = fn(models, "export function EffortPart(");
   assert.match(part, /const track = effortTrack\(list\);/, "it isn't the track of the model's own levels");
   assert.match(part, /const ultra = ultracodeOf\(list\);/, "it doesn't ask whether the model offers Ultracode");
-  assert.match(part, /\{ultra && <SwitchRow data-kind="ultracode" /, "it doesn't draw the Ultracode switch");
+  assert.match(part, /\{ultra && !pair && <SwitchRow data-kind="ultracode" /, "it doesn't draw the Ultracode switch, or draws it in a pair, where it is off");
   assert.match(part, /onFlip=\{\(on\) => onPick\(switchExtra\(ultra\.id, on, before\.current\.level\)\)\}/);
   // While it is on, the Effort row's tooltip says what Ultracode does.
   assert.match(part, /levelSay\(level, shown\.extra \? ultra : undefined\)/);

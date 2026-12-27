@@ -863,9 +863,13 @@ test("context: Claude Code's sources add up to what it uses, the conversation's 
   assert.equal(by["Files read"].group, "files");
   assert.equal(by["cua tools"].group, "tools", "an MCP server's calls go together under its name");
   assert.ok(by["Added context"].tokens > 0, "what's left of Messages is the context Claude Code adds");
+  assert.deepEqual([by["System prompt"].group, by["Built-in tools"].group, by["Added context"].group, by["Your messages"].group, by["Answers"].group], ["prompt", "setup", "project", "you", "answers"], "what a row of the pop-up sums up is told by the group, never by a name");
   assert.equal(by["MCP tools"], undefined, "tools waiting outside the window aren't in it");
   // In the bar's order: the tool's own first, then the project's, then the conversation.
-  assert.deepEqual([...new Set(s.map((x) => x.group))].slice(0, 3), ["setup", "project", "talk"]);
+  assert.deepEqual([...new Set(s.map((x) => x.group))], ["prompt", "setup", "project", "you", "answers", "files", "web", "tools"]);
+  // With no word on who said what, the conversation is one part.
+  const plain = contextSources({ ...u, messageBreakdown: undefined });
+  assert.deepEqual(plain.filter((x) => x.name === "Conversation").map((x) => [x.group, x.tokens]), [["talk", 12453]]);
 });
 
 test("events: numbered; what's sent while the snapshot is taken comes after it, never lost, never twice", async () => {

@@ -17,8 +17,30 @@ export type BriefStyle = "exact" | "scoped" | "open";
 export type Exploring = "none" | "bounded" | "open";
 /** all: every file it changed; diff: the diff, trusting a check it reported; risk: the diff where it matters. */
 export type Reviewing = "all" | "diff" | "risk";
-/** default: the lead hands work over by default; asked: only when the person asks. */
-export type HandOver = "default" | "asked";
+/** A job a lead may hand over: tests, builds and installs; big or repeated edits; small or tricky edits. Planning and reviewing are never one: they stay the lead's. */
+export type PairJob = "runs" | "big" | "small";
+/** The three jobs, in the order the slider hands them over. */
+export const PAIR_JOBS: readonly PairJob[] = ["runs", "big", "small"];
+/**
+  What a lead hands over, by the jobs in it. The slider's four steps: asked (none, only when the person asks), runs, default (runs
+  and the big edits, what a pair does of itself) and all. The others are the sets a person makes job by job, out of that order.
+*/
+export type HandOver = "asked" | "runs" | "default" | "all" | "big" | "small" | "runs-small" | "edits";
+const HANDS: Record<HandOver, readonly PairJob[]> = { asked: [], runs: ["runs"], default: ["runs", "big"], all: ["runs", "big", "small"], big: ["big"], small: ["small"], "runs-small": ["runs", "small"], edits: ["big", "small"] };
+/** Every hand-over there is: the slider's four steps in its order, then the mixes. */
+export const HAND_OVERS = Object.keys(HANDS) as HandOver[];
+/** The slider's steps, by how many jobs each hands over. */
+export const HAND_STEPS: readonly HandOver[] = ["asked", "runs", "default", "all"];
+/** The jobs a hand-over holds; one there isn't (a hand-edited file, another version of the app) is read as the automatic one. */
+export const jobsOf = (h: HandOver): readonly PairJob[] => (Object.hasOwn(HANDS, h) ? HANDS[h] : HANDS.default);
+/** Whether every edit is handed over, the big and the small: the lead then writes none itself, so nothing else it is told may offer it one. */
+export const handsEdits = (h: HandOver) => jobsOf(h).includes("big") && jobsOf(h).includes("small");
+/** The hand-over of a set of jobs, whatever order they come in. */
+export const handOverOf = (jobs: readonly PairJob[]): HandOver => HAND_OVERS.find((h) => PAIR_JOBS.every((j) => HANDS[h].includes(j) === jobs.includes(j)))!;
+/** Where a hand-over stands on the slider: how many jobs are handed over, 0 to 3. */
+export const handPlace = (h: HandOver) => jobsOf(h).length;
+/** Whether a hand-over is a mix of the person's own, not one of the slider's four steps. */
+export const handMix = (h: HandOver) => HAND_STEPS[handPlace(h)] !== h && Object.hasOwn(HANDS, h);
 /** A session's own changes to how its pair works; unset keys are automatic. */
 export type PairTuning = { brief?: BriefStyle; explore?: Exploring; review?: Reviewing; takeBack?: 1 | 2; handOver?: HandOver };
 /** What you changed of what a class of sidekick gets (Settings.classWays): the ways not named are the class's own. */
@@ -81,9 +103,9 @@ export function sidekickClassOf(ref: string, moved?: Record<string, SidekickClas
 /**
   How a pair works, resolved: the sidekick's class's ways, as Settings has them for that class, then Settings' word on handing
   over, then the session's own on top. Automatic hand-over is "default"; with a lead that isn't frontier-class
-  it is told more firmly (`firm`), as such a lead keeps work it should hand over. "By default" set in
-  Settings is the person's word and said plainly. A session's own "By default" only counts where
-  Settings say "When asked" (otherwise it equals automatic, isn't kept, and the lead is told as
+  it is told more firmly (`firm`), as such a lead keeps work it should hand over. "Most edits" set in
+  Settings is the person's word and said plainly. A session's own "Most edits" only counts where
+  Settings say another (otherwise it equals automatic, isn't kept, and the lead is told as
   automatic would be); there it is plain too, since Settings then have a word. A key the session
   set to what automatic would be anyway isn't counted in `own`.
 */

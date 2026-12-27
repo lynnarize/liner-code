@@ -1,35 +1,56 @@
 /*
-  The message box's context pop-up in numbers (ContextPop.tsx): what the tool counts, put into the four parts a person thinks in,
-  and what is free. Every figure is the tool's own or a sum of them. A tool that gives only a total has one row and says so.
+  The message box's context pop-up in numbers (ContextPop.tsx): what fills the context, put into the parts a person thinks in, the same
+  ones in the same order on every tool. Every figure is a source's or a sum of them: the tool's own (Claude Code), or worked out by Liner
+  Code for a tool that gives only the total (engine/src/context-parts.ts), which the pop-up marks with a ~.
 */
 import type { CompactPick, ContextSource, ContextUse, Usage } from "../../../contracts/src/index.ts";
 
-export type ContextRow = { key: string; name: string; tokens: number; /** What it sums up, each source as the tool counts it, for its tip. */ of?: { name: string; tokens: number }[] };
+export type ContextRow = { key: string; name: string; tokens: number; /** What it sums up, source by source, for its tip. */ of: ContextSource[] };
 
-const PARTS: { key: string; name: string; groups: ContextSource["group"][] }[] = [
-  { key: "talk", name: "Conversation", groups: ["talk"] },
-  { key: "results", name: "Tool results", groups: ["files", "runs", "web", "tools"] },
-  { key: "setup", name: "Tools and MCP", groups: ["setup"] },
-  { key: "project", name: "Instructions and memory", groups: ["project"] },
+/** The rows, by what a source is. A tool says its prompt and its tools apart or together, and what was said by whom or not: it has the one or the other. */
+const PARTS: { key: ContextSource["group"]; name: string }[] = [
+  { key: "prompt", name: "System prompt" },
+  { key: "system", name: "System and tools" },
+  { key: "setup", name: "Tools and MCP" },
+  { key: "project", name: "Instructions" },
+  { key: "you", name: "Your messages" },
+  { key: "answers", name: "Answers" },
+  { key: "talk", name: "Conversation" },
+  { key: "files", name: "Files read" },
+  { key: "runs", name: "Commands" },
+  { key: "web", name: "Web pages" },
+  { key: "tools", name: "Other tools" },
+  { key: "summary", name: "Summary" },
 ];
 
-/** The used parts, always in one order so a row never jumps as the numbers change, none that is empty; and whether the tool said the parts at all. */
-export function contextRows(c: ContextUse): { rows: ContextRow[]; known: boolean; free: number; pct: number } {
-  const free = Math.max(0, c.max - c.used);
+/** The used parts, always in one order so a row never jumps as the numbers change, none that is empty. */
+export function contextRows(c: ContextUse): { rows: ContextRow[]; pct: number } {
   const pct = c.max > 0 ? Math.min(100, Math.round((c.used / c.max) * 100)) : 0;
-  if (!c.sources?.length) return { rows: c.used > 0 ? [{ key: "used", name: "Used", tokens: c.used }] : [], known: false, free, pct };
   const rows = PARTS.map((p) => {
-    const of = c.sources!.filter((s) => p.groups.includes(s.group));
-    return { key: p.key, name: p.name, tokens: of.reduce((n, s) => n + s.tokens, 0), of: of.map(({ name, tokens }) => ({ name, tokens })) };
+    const of = (c.sources ?? []).filter((s) => s.group === p.key);
+    return { key: p.key, name: p.name, tokens: of.reduce((n, s) => n + s.tokens, 0), of };
   }).filter((r) => r.tokens > 0);
-  return { rows, known: true, free, pct };
+  return { rows, pct };
 }
 
-/** Where the tool sums up by itself, in words, or that it doesn't; nothing when it didn't say. */
-export const compactsWords = (c: ContextUse): string | undefined => (c.autoCompact === false ? "Doesn't compact by itself" : c.compactAt && c.max > 0 && c.compactAt < c.max ? `Compacts by itself at ${Math.round((c.compactAt / c.max) * 100)}%` : undefined);
+/** Where the tool compacts by itself, in tokens; nothing where it doesn't, or didn't say. */
+export const compactsAtOf = (c: ContextUse): number | undefined => (c.autoCompact !== false && c.compactAt && c.max > 0 && c.compactAt < c.max ? c.compactAt : undefined);
 
-/** Why Compact now can't be pressed, or what it does. */
-export const compactNote = (o: { running: boolean; used: number }) => (o.running ? "Once this turn ends." : o.used > 0 ? "Sums up older turns." : "Nothing to sum up yet.");
+/** The gap between two pieces of the bar and the least a piece is drawn, in px (session-page.css .lc-ctxpop-bar). */
+const GAP = 1;
+const SLIVER = 2;
+/**
+  Where the mark of the place it compacts at stands on the bar, as a CSS length from its left. Past the last piece at the least, or it would
+  stand over what it is to be read against: a session can be past its place, and thin pieces are drawn wider than they are.
+*/
+export function markAt(at: number, max: number, rows: Pick<ContextRow, "tokens">[]): string {
+  const share = (n: number) => `${((n / max) * 100).toFixed(2)}%`;
+  const end = [...rows.map((r) => `max(${SLIVER}px, ${share(r.tokens)})`), `${rows.length * GAP}px`].join(" + ");
+  return `min(100% - 2px, max(${share(at)}, ${end}))`;
+}
+
+/** Why Compact now can't be pressed; nothing while it can. */
+export const compactNote = (o: { running: boolean; compacting?: boolean; used: number }) => (o.compacting ? "Compacting now." : o.running ? "Once this turn ends." : o.used > 0 ? undefined : "Nothing to sum up yet.");
 
 /** How far along a session's context is to where its tool compacts by itself, in percent: what the warning beside the pill goes by. Of the whole context where the tool doesn't say where. */
 export function towardsCompact(u: Pick<Usage, "contextTokens" | "contextWindow" | "compactAt">): number | undefined {

@@ -189,7 +189,7 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
   const begun = useRef(false);
   const sentFor = useRef("");
   const plainHere = Boolean(project) && !env && !(worktree && project?.git) && !inWorktree && !(compare.length && mode_ === "standard");
-  const choices = { projectId: project?.id ?? "", mode: mode_, agent: settings.agent, sidekick: settings.sidekick, tuning: settings.tuning, review: settings.review, model: settings.model, effort: settings.effort, effortAlone: settings.effortAlone, fast: settings.fast, access: settings.access, worktree: Boolean(worktree && project?.git && !inWorktree), base: worktree ? base : undefined, inWorktree: inWorktree?.path, compare: Boolean(compare.length && mode_ === "standard") };
+  const choices = { projectId: project?.id ?? "", mode: mode_, agent: settings.agent, sidekick: settings.sidekick, tuning: settings.tuning, sidekickEffort: settings.sidekickEffort, review: settings.review, model: settings.model, effort: settings.effort, effortAlone: settings.effortAlone, fast: settings.fast, access: settings.access, worktree: Boolean(worktree && project?.git && !inWorktree), base: worktree ? base : undefined, inWorktree: inWorktree?.path, compare: Boolean(compare.length && mode_ === "standard") };
   const choicesKey = JSON.stringify(choices);
   const warmNew = () => {
     if (!project || !begun.current || sentFor.current === choicesKey) return;
@@ -283,7 +283,7 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
       const tw = asMode === "standard" ? /^\/(teamwork|swarm)(?:\s+([\s\S]*))?$/i.exec(m.text.trim()) : null;
       const twMode = tw ? (tw[1].toLowerCase() === "swarm" ? "swarm" : "teamwork") : undefined;
       const sendText = tw ? (tw[2] ?? "").trim() : m.text;
-      const t = again ?? await rpc("thread.create", { ...(id ? { id } : {}), projectId: project.id, mode: asMode, agent: settings.agent, sidekick: settings.sidekick, ...(tw ? { swarm: { enabled: true, mode: twMode } } : {}), ...(settings.sidekick && settings.tuning ? { tuning: settings.tuning } : {}), review: settings.review, model: settings.model, effort: settings.effort, effortAlone: settings.effortAlone, fast: settings.fast, access: settings.access, worktree: worktree && project.git && !inWorktree, base: worktree ? base : undefined, inWorktree: inWorktree?.path });
+      const t = again ?? await rpc("thread.create", { ...(id ? { id } : {}), projectId: project.id, mode: asMode, agent: settings.agent, sidekick: settings.sidekick, ...(tw ? { swarm: { enabled: true, mode: twMode } } : {}), ...(settings.sidekick && settings.tuning ? { tuning: settings.tuning } : {}), sidekickEffort: settings.sidekickEffort, review: settings.review, model: settings.model, effort: settings.effort, effortAlone: settings.effortAlone, fast: settings.fast, access: settings.access, worktree: worktree && project.git && !inWorktree, base: worktree ? base : undefined, inWorktree: inWorktree?.path });
       if (tw && again && (!again.swarm?.enabled || (again.swarm.mode ?? "teamwork") !== twMode)) await rpc("swarm.enable", { threadId: t.id, enabled: true, mode: twMode });
       if (sendText || m.files.length) {
         try {

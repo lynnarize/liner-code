@@ -62,9 +62,9 @@ test("The branch under the box opens the ways to fetch, switch and make one, and
 });
 
 test("Each part of the context says in its tip every source in it with its tokens, as the details card listed them", () => {
-  const use: ContextUse = { used: 9000, max: 20000, parts: [], sources: [{ name: "Files read", tokens: 5000, group: "files" }, { name: "Commands", tokens: 1200, group: "runs" }, { name: "Your messages", tokens: 2800, group: "talk" }] };
-  assert.deepEqual(contextRows(use).rows.map((r) => r.of), [[{ name: "Your messages", tokens: 2800 }], [{ name: "Files read", tokens: 5000 }, { name: "Commands", tokens: 1200 }]]);
+  const use: ContextUse = { used: 9000, max: 20000, parts: [], sources: [{ name: "Files read", tokens: 5000, group: "files" }, { name: "Edits", tokens: 1200, group: "files" }, { name: "Your messages", tokens: 2800, group: "you" }] };
+  assert.deepEqual(contextRows(use).rows.map((r) => r.of.map((s) => [s.name, s.tokens])), [[["Your messages", 2800]], [["Files read", 5000], ["Edits", 1200]]]);
   const pop = read("ContextPop.tsx");
-  assert.match(pop, /title=\{r\.of\?\.map\(\(s\) => `\$\{s\.name\}  \$\{compact\(s\.tokens\)\}`\)\.join\("\\n"\)\}/);
+  assert.match(pop, /title=\{r\.of\.map\(\(s\) => `\$\{s\.name\}  \$\{about\}\$\{compact\(s\.tokens\)\}`\)\.join\("\\n"\)\}/);
   assert.doesNotMatch(pop, /details\s+card/);
 });

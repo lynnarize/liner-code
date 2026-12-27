@@ -186,10 +186,10 @@ test("Add-ons' one action sits centred on the head's line, and Add one is the ap
 test("With nobody ready to read, the Reviewer's row on the session's list says so, by its own menu's test", () => {
   const session = src("Session.tsx");
   const sw = span(session, "function useReviewer(", "\n}\n");
-  assert.match(sw, /const nobody = on && !reviewerNow\(thread, myPicks\(settings\), agents, providers\)\.now;/, "the row doesn't ask who reads");
+  assert.match(sw, /const \{ now \} = reviewerNow\(thread, myPicks\(settings\), agents, providers\);\s*const state = [^\n]*\(now \? undefined : "nobody"\);/, "the row doesn't ask who reads");
   // A row of the session's list since 2026-12-26 (it was in the ··· menu): its word stands at the row's end.
-  assert.match(sw, /state === "nobody" \? "Nobody ready"/);
-  assert.match(src("OnSession.tsx"), /<em className="lc-rvw-word" data-state=\{reviewer\.state\}>\s*\{reviewer\.word\}/, "the row doesn't end in the Reviewer's last word");
+  assert.match(sw, /state === "off" \? "Off" : "Nobody ready"/);
+  assert.match(src("OnSession.tsx"), /<em ref=\{at\} className="lc-rvw-word" title=\{reviewer\.tip\} data-state=\{reviewer\.state\}[^>]*>\s*\{\(tight && reviewer\.short\) \|\| reviewer\.word\}/, "the row doesn't end in the Reviewer's last word");
   assert.match(span(session, "function ReviewerMenu(", "\n}\n"), /const \{ lead, writers, now \} = reviewerNow\(thread, picks, agents, providers\);/, "the menu's Nobody ready reads another test than the row");
   // Grey, as Off is: amber is for what waits on you.
   assert.doesNotMatch(sheet("session-page.css"), /\.lc-rvw-word\[data-state="nobody"\]/, "nobody ready doesn't read as quietly as off");

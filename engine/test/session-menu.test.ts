@@ -36,7 +36,7 @@ test("The Reviewer and what is allowed here stand in ··· while the list and t
   // The panel open, an app's own view, a page too narrow for the rail: nothing else on the page reaches these two.
   assert.match(read("Session.tsx"), /reviewer=\{shape === "none" \? reviewer : undefined\}/, "they are shown twice, or can't be reached");
   const held = span(menu, "{reviewer && (", "\n          )}");
-  assert.match(held, /<SubMenu title="Reviewer"[^\n]*data-state=\{reviewer\.state\}[^\n]*>\s*\{\(\) => reviewer\.menu\(close\)\}/);
+  assert.match(held, /<SubMenu title="Reviewer"[^\n]*<ReviewerWord [^\n]*reviewer=\{reviewer\} \/>[^\n]*>\s*\{\(\) => reviewer\.menu\(close\)\}/);
   assert.match(held, /<AllowedHere thread=\{t\} close=\{close\} \/>\s*<Sep \/>/);
   assert.ok(menu.indexOf('title="Split right"') < menu.indexOf("{reviewer && (") && menu.indexOf("{reviewer && (") < menu.indexOf('"Unpin" : "Pin"'));
 });

@@ -19,7 +19,7 @@ import { homedir } from "node:os";
 import { join, parse, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
-import type { Access, AgentStep, ApprovalWhy, ModelInfo, Question, ToolKind, Usage } from "../../../contracts/src/index.ts";
+import type { Access, AgentStep, ApprovalWhy, CallSize, ModelInfo, Question, ToolKind, Usage } from "../../../contracts/src/index.ts";
 import { ACCESS_NAMES, compactChoices, isEndpoint, opencodeAt, opencodeFree } from "../../../contracts/src/index.ts";
 import { linerTitle } from "../agent-tools.ts";
 import { below, endAll, killTree, marked, markedPids, markFile, marking, processes, RUN_ENV, spawn, stillGit, tailLines, THREAD_ENV, which, type Mark, type Proc } from "../exec.ts";
@@ -583,11 +583,18 @@ function toolContentText(content: unknown): string {
       if (!c || typeof c !== "object") return "";
       const o = c as Json;
       if (o.type === "text" && typeof o.text === "string") return o.text;
-      if (typeof o.uri === "string") return `[file: ${o.uri}]`;
+      // A picture comes back as its own bytes in letters, which is nothing to read in a row.
+      if (typeof o.uri === "string") return /^data:/i.test(o.uri) ? `[${/^data:image\//i.test(o.uri) ? "image" : "file"}${typeof o.mime === "string" ? ` (${o.mime})` : ""}]` : `[file: ${o.uri}]`;
       return "";
     })
     .filter(Boolean)
     .join("\n");
+}
+
+/** What came back from a step beyond what its row holds: its whole length where that is cut, and its pictures. */
+function sizeOf(text: string, content: unknown): CallSize | undefined {
+  const pictures = Array.isArray(content) ? content.filter((c) => /^image\//.test(String((c as Json | null)?.mime ?? ""))).length : 0;
+  return text.length > OUTPUT_MAX || pictures ? { ...(text.length > OUTPUT_MAX ? { out: text.length } : {}), ...(pictures ? { pictures } : {}) } : undefined;
 }
 
 function short(s: unknown, max = 80) {
@@ -1409,7 +1416,7 @@ export class OpenCodeServerSession implements ProviderSession {
   private closed = false;
   private readRefused = false;
   /** Tool call metadata accumulated from `session.tool.input.started` + `called` + `progress`, by call id. */
-  private calls = new Map<string, { name: string; input?: Json; output: string; started: number }>();
+  private calls = new Map<string, { name: string; input?: Json; output: string; started: number; /** Of what came back, what the row doesn't hold (CallSize). */ size?: CallSize }>();
   /** Active/completed native child subagents spawned by this session (or nested children), by child sessionID. */
   private agents = new Map<string, OpenCodeAgent>();
   /** Pending permission/form replies in flight so a turn waits until they settle. */
@@ -2680,6 +2687,7 @@ export class OpenCodeServerSession implements ProviderSession {
         const txt = this.shown(plainOutput(toolContentText(data.content)));
         if (/^(?:bash|shell)$/i.test(rec.name) && /^Command moved to the background\b/i.test(txt)) this.left = true;
         if (txt) rec.output = txt.length > OUTPUT_MAX ? `…${txt.slice(-OUTPUT_MAX)}` : txt;
+        rec.size = sizeOf(txt, data.content);
         // When OpenCode's native background subagent call returns "(sessionID: ses_...)", link its metadata to the child row instead of emitting a duplicate row.
         const sidMatch = /sessionID:\s*(ses_[a-zA-Z0-9_-]+)/.exec(txt);
         if (sidMatch) this.linkChildFromCall(sidMatch[1], rec);
@@ -2695,6 +2703,7 @@ export class OpenCodeServerSession implements ProviderSession {
         const err = (data.error as Json | undefined)?.message;
         const txt = this.shown(plainOutput(toolContentText(data.content) || String(err ?? "")));
         if (txt) rec.output = txt.length > OUTPUT_MAX ? `…${txt.slice(-OUTPUT_MAX)}` : txt;
+        rec.size = sizeOf(txt, data.content);
         this.calls.set(id, rec);
         this.emitTool(id, "failed");
         break;
@@ -2722,7 +2731,8 @@ export class OpenCodeServerSession implements ProviderSession {
       case "session.step.ended": {
         const used = contextOf(data.tokens);
         if (!used) break;
-        sink.usage({ contextTokens: used });
+        const tok = data.tokens as { input?: number; cache?: { read?: number; write?: number } };
+        sink.usage({ contextTokens: used, contextSent: (Number(tok.input) || 0) + (Number(tok.cache?.read) || 0) + (Number(tok.cache?.write) || 0) });
         this.held = used;
         const d = this.daemon;
         const model = this.stepModel ?? (isDefault(this.model) ? undefined : this.model);
@@ -2997,6 +3007,7 @@ export class OpenCodeServerSession implements ProviderSession {
       input: rec.input === undefined ? undefined : JSON.stringify(rec.input, null, 2),
       output: rec.output || undefined,
       status,
+      ...(rec.size ? { size: rec.size } : {}),
     });
   }
 

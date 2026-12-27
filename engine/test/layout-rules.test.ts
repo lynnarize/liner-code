@@ -240,7 +240,10 @@ test("Usage folds by its own width, not the window's", () => {
   const css = sheet("app.css");
   assert.equal(css.includes("@media (max-width: 980px)"), false, "Usage still folds by the window's width");
   assert.equal((css.match(/container: lc-usage \/ inline-size/g) ?? []).length, 1, "Usage's container is not named once");
-  assert.equal(css.includes("@container lc-usage (max-width: 968px)"), true, "Usage does not fold by its own 968px");
+  // One page since 2026-12-27: its cards stand under one another from 900 down, and the days under the sum from 760 (usage.css).
+  const page = sheet("usage.css");
+  assert.equal(/@media \((?:max|min)-width/.test(page), false, "Usage folds by the window's width");
+  assert.match(page, /@container lc-usage \(max-width: 900px\) \{\s*\.lc-ug-two \{\s*grid-template-columns: minmax\(0, 1fr\);/, "Usage does not fold by its own 900px");
 });
 
 test("the lean page folds by its own width, not the window's", () => {
@@ -267,8 +270,9 @@ test("a session's forks are no longer spaced as flat rows: they sit under their 
   assert.equal(value(blocks(css, ".lc-sb-rows")[0], "gap"), undefined);
 });
 
-test("the Limits card keeps the grid's single gap under it", () => {
-  assert.equal(blocks(sheet("surfaces.css"), ".lc-limits").length, 0, "Limits still adds its own margin under the grid's gap");
+test("Usage's old Limits card leaves nothing behind: its plans are drawn by the page's own sheet, and nobody has the row it was made of", () => {
+  for (const f of ["app.css", "surfaces.css", "usage.css"]) assert.equal(sheet(f).includes(".lc-limits"), false, `${f} still has the old card's rules`);
+  assert.equal(readFileSync(new URL("../../ui/src/app/ui.tsx", import.meta.url), "utf8").includes("LimitRow"), false, "the old row is still there for nobody");
 });
 
 test("notices hang under the top row as it is now, not the old 52px one", () => {

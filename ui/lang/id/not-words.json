@@ -1217,6 +1217,8 @@
    "ui/src/app/Agentic.tsx\nrow",
    "ui/src/app/Agentic.tsx\nscoped",
    "ui/src/app/Sidebar.tsx\nown",
+   "ui/src/app/TeamLoad.tsx\nCPU",
+   "ui/src/app/TeamLoad.tsx\nRAM",
    "ui/src/app/bridge.ts\nwords"
   ],
   "asked: code, a name or an address, or words": [
@@ -1393,7 +1395,9 @@
   "ui/src/app/settings/Projects.tsx: demo": "The id of a tool, a model, a mode or an agent, never its name.",
   "ui/src/app/Timeline.tsx: helpers": "The id of a tool, a model, a mode or an agent, never its name.",
   "ui/src/app/bots/page-words.ts: OpenCode": "A name of a product, the same in both languages.",
-  "ui/src/app/usage-words.ts: bots": "Only English's s of the possessive goes by it, and an Indonesian line has no such ending.",
+  "ui/src/app/usage-page.ts: /^claude-/": "A model's id as its tool has it, never the name shown for it.",
+  "ui/src/app/usage-page.ts: default": "A model's id as its tool has it, never the name shown for it.",
+  "ui/src/app/usage-words.ts: bots":"Only English's s of the possessive goes by it, and an Indonesian line has no such ending.",
   "ui/src/app/design/checks.ts: /\\bbrand\\b/i": "A name an agent or a person gave a frame or a colour.",
   "ui/src/app/design/inspect/Effects.tsx: /ink|text|line/i": "A name an agent or a person gave a frame or a colour.",
   "ui/src/app/design/checks.ts: /needs 3\\b/": "The frame's own script wrote this sentence, in English; the window says it in its language after this has read it.",

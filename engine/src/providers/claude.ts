@@ -952,7 +952,7 @@ const TOOL_SOURCES: [RegExp, string, ContextSource["group"]][] = [
   [/^TodoWrite$/, "Plan", "tools"],
   [/^ToolSearch$/, "Tool search", "tools"],
 ];
-const GROUPS: ContextSource["group"][] = ["setup", "project", "talk", "files", "runs", "web", "tools"];
+const GROUPS: ContextSource["group"][] = ["prompt", "setup", "project", "you", "answers", "talk", "files", "runs", "web", "tools"];
 
 /**
   What fills a Claude Code session's context, source by source: its own prompt and tools, the
@@ -966,7 +966,7 @@ export function contextSources(u: SDKControlGetContextUsageResponse): ContextSou
   const home = (p: string) => p.replace(/^\/Users\/[^/]+/, "~");
   const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n));
 
-  add({ name: "System prompt", tokens: cat("system_prompt"), group: "setup" });
+  add({ name: "System prompt", tokens: cat("system_prompt"), group: "prompt" });
   add({ name: "Built-in tools", tokens: cat("system_tools"), group: "setup", detail: u.systemTools?.length ? `${u.systemTools.length} tools Claude Code always has` : undefined });
   // MCP tools in the window, server by server: all of them, or only those loaded when the rest wait outside it.
   const waiting = u.categories.some((c) => c.id === "mcp_tools_deferred" && c.tokens > 0);
@@ -1003,11 +1003,11 @@ export function contextSources(u: SDKControlGetContextUsageResponse): ContextSou
     }
     const said = b.userMessageTokens + b.assistantMessageTokens + [...steps.values()].reduce((n, s) => n + s.tokens, 0);
     const fit = said > talk && said > 0 ? talk / said : 1;
-    add({ name: "Your messages", tokens: Math.round(b.userMessageTokens * fit), group: "talk" });
-    add({ name: "Answers", tokens: Math.round(b.assistantMessageTokens * fit), group: "talk" });
+    add({ name: "Your messages", tokens: Math.round(b.userMessageTokens * fit), group: "you" });
+    add({ name: "Answers", tokens: Math.round(b.assistantMessageTokens * fit), group: "answers" });
     for (const s of steps.values()) add({ name: s.name, tokens: Math.round(s.tokens * fit), group: s.group, detail: `${k(s.results)} in results, ${k(s.calls)} in calls` });
     const kinds = [...b.attachmentsByType].sort((x, y) => y.tokens - x.tokens).slice(0, 4).map((a) => a.name.replace(/_/g, " "));
-    add({ name: "Added context", tokens: Math.max(0, talk - Math.round(said * fit)), group: "talk", detail: `What Claude Code adds to the conversation${kinds.length ? `: ${kinds.join(", ")}` : ""}` });
+    add({ name: "Added context", tokens: Math.max(0, talk - Math.round(said * fit)), group: "project", detail: `What Claude Code adds to the conversation${kinds.length ? `: ${kinds.join(", ")}` : ""}` });
   }
   return out.sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || b.tokens - a.tokens);
 }
@@ -2264,7 +2264,7 @@ class ClaudeSession implements ProviderSession {
         if (u) {
           this.ctx = { id: ev.message.id, input: promptTokens(u), output: u.output_tokens ?? 0 };
           const ms = keptFor(ev.message.usage);
-          if (this.ctx.input > 0) sink.usage({ contextTokens: this.ctx.input + this.ctx.output, cache: { at: Date.now(), ...(ms ? { ms } : {}) } });
+          if (this.ctx.input > 0) sink.usage({ contextTokens: this.ctx.input + this.ctx.output, contextSent: this.ctx.input, cache: { at: Date.now(), ...(ms ? { ms } : {}) } });
         }
       } else if (ev.type === "message_delta" && this.ctx && this.ctx.id !== this.stale) {
         // Each delta carries the message's running count; fields it leaves out keep their start values.
@@ -2387,7 +2387,7 @@ class ClaudeSession implements ProviderSession {
         const { title, path } = titleOf(call.name, call.input, this.o.cwd);
         // An agent's call says what the agent sent back, or that it went on in the background.
         if (!this.returned(b.tool_use_id, results.length === 1 ? m.tool_use_result : undefined, out, Boolean(b.is_error)))
-          sink.tool({ key: b.tool_use_id, tool: call.name, toolKind: kindOf(call.name), title, path, output: this.shown(out).slice(0, 20000), status: b.is_error ? "failed" : "done" });
+          sink.tool({ key: b.tool_use_id, tool: call.name, toolKind: kindOf(call.name), title, path, output: this.shown(out).slice(0, 20000), status: b.is_error ? "failed" : "done", ...(out.length > 20000 ? { size: { out: out.length } } : {}) });
         // The task list changed: the plan shows it as it is now. A lone result carries its structured form.
         if (TASK_TOOLS.has(call.name) && !b.is_error) {
           const said = (results.length === 1 ? m.tool_use_result : undefined) ?? out;

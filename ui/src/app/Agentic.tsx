@@ -1,15 +1,16 @@
 /*
   Settings › Agents and modes, the parts that say how models work together. Fusion: the three who work on a change as a picture (the
   lead, its sidekick and the Reviewer, each automatic until you pick one) and the Reviewer's two settings. How the lead briefs: a table of what each
-  class of sidekick gets, how readily the lead hands work over, its effort, and a page of its own with your models in their classes. Teamwork
+  class of sidekick gets, what the lead hands over, its effort, and a page of its own with your models in their classes. Teamwork
   and Swarm: how many work at once, on which models and where. How one of your agents runs (with helpers or alone) is the agent's
   own setting, and what a new session starts with is in General.
 */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ClassWays, HandOver, ModelPicks, ProviderInfo, Settings as EngineSettings, SidekickClass, SwarmMax } from "@contracts";
-import { castOf, clampSubagentMax, clampSwarmHibernate, CLASS_WAYS, familyOf, frontierClass, isGoModel, makerOf, placedOf, reviewerOf, sidekickClassOf, SMALL_CHANGE, startOf, swarmMaxOf, swarmRoom, swarmRoomNow } from "@contracts";
+import { castOf, clampSubagentMax, clampSwarmHibernate, CLASS_WAYS, familyOf, frontierClass, HAND_OVERS, handMix, isGoModel, jobsOf, makerOf, placedOf, reviewerOf, sidekickClassOf, SMALL_CHANGE, startOf, swarmMaxOf, swarmRoom, swarmRoomNow } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "./engine";
+import { doesName, JOBS } from "./fusion-words";
 import { I, ModelMark } from "./icons";
 import { andList as andWords } from "./list-words";
 import { allModels, markOf, modelLabel, plural, type ModelChoice } from "./model";
@@ -144,7 +145,7 @@ export function FusionGroup() {
         <I.forward size={20} className="lc-fus-to" />
         {/* One of the lead's own maker may share its blind spots, and with one tool nobody else can read: both are said where the job is. */}
         <Part
-          icon={<I.shield size={24} />}
+          icon={<I.reviewer size={24} />}
           name="Reviewer"
           line={!on ? "Off" : gone(c, picks.checker) ? GONE : !now ? "Needs a second tool" : same ? "Same maker as the lead" : "Checks"}
           warn={on && gone(c, picks.checker)}
@@ -219,9 +220,20 @@ function BriefTable() {
   );
 }
 
-/** The group: the table, how readily the lead hands work over, its effort, and the way to your models in their classes. */
+/** What the sidekick does unless a session says otherwise: the slider's steps in the card (fusion-words.ts), each with what stays the lead's. */
+const DOES: { value: HandOver | "auto"; label: string; hint: string }[] = [
+  { value: "auto", label: "Automatic", hint: "Most edits" },
+  { value: "asked", label: doesName("asked"), hint: "The lead writes the code" },
+  { value: "runs", label: doesName("runs"), hint: "The lead writes the code" },
+  { value: "default", label: doesName("default"), hint: "The lead keeps small ones" },
+  { value: "all", label: doesName("all"), hint: "The lead plans and reviews" },
+];
+
+/** The group: the table, what the lead hands over, its effort, and the way to your models in their classes. */
 export function BriefGroup({ onOpen }: { onOpen: (id: string) => void }) {
   const c = usePair();
+  // A mix is made job by job in a session's card and never here, but a settings file may hold one: it is in the list then, so the row says what holds.
+  const mix = c.settings.handOver && handMix(c.settings.handOver) ? c.settings.handOver : undefined;
   const effort = useSetting("pairEffort", (s) => s.pairEffort ?? "");
   const chips = useChips(c);
   const moved = chips.filter((x) => x.own).length;
@@ -230,13 +242,13 @@ export function BriefGroup({ onOpen }: { onOpen: (id: string) => void }) {
     <Section title="How the lead briefs" anchor="brief">
       <BriefTable />
       <SettingChoice<HandOver | "auto">
-        title="Hands work over"
-        note="How readily."
-        words="hand over by default when asked fine-tuning"
+        title="Sidekick does"
+        note={mix ? `${JOBS.filter((j) => jobsOf(mix).includes(j.k)).map((j, i) => (i ? j.said : j.name)).join(", ")}.` : "What the lead hands over."}
+        words="hands work over hand over how readily by default when asked tests builds edits code your mix fusion slider fine-tuning"
         keys="handOver"
-        read={(s) => s.handOver ?? "auto"}
+        read={(s) => (s.handOver && HAND_OVERS.includes(s.handOver) ? s.handOver : "auto")}
         write={(v) => ({ handOver: v === "auto" ? UNSET : v })}
-        options={[{ value: "auto", label: "Automatic", hint: "Firmer with a weaker lead" }, { value: "default", label: "By default", hint: "Slow runs and wide edits" }, { value: "asked", label: "When asked", hint: "The lead keeps the rest" }]}
+        options={mix ? [...DOES, { value: mix, label: doesName(mix), hint: "Picked job by job" }] : DOES}
       />
       <Row title="Lead’s effort" note="While it leads." words="its effort level fusion" back={effort.back}>
         {/* The levels your lead's model takes, as its tool lists them: Settings' word shows as the nearest it takes, unset as the lead's default. Its own default picked is no word (null): the engine refuses "". */}

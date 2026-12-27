@@ -10,7 +10,7 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { homedir, hostname, userInfo } from "node:os";
 import { isOwnProject, keptAnswer, ownRun, castOf, checkBotDefaults, CodedError, endpointKey, familyOf, hostedName, isPair, isRemote, NO_PROJECT, READS_GO_KEY, RESTORED, ROUTINES_ON, sealable, sessionIconOf, splitModel, startIn, startOf, runsFast, throughPair, VOUCHER, WRITER_CANCELLED } from "../../contracts/src/index.ts";
 import type { Vault } from "./vault.ts";
-import type { AddedAgent, CommandInfo, FileChange, Item, FoundRepo, GitCommit, ModelInfo, OnceRun, PairTuning, Project, SkillInfo, ProviderId, ProviderInfo, QueuedMessage, Rpc, RpcMethod, RpcParams, RestoredSettings, RpcResult, ServerBot, ServerFacts, Snapshot, SystemCheck, Thread, ToolLimits, UsageRecord, UsageSummary } from "../../contracts/src/index.ts";
+import type { AddedAgent, CommandInfo, DayModelUse, Effort, FileChange, Item, FoundRepo, GitCommit, ModelInfo, ModelUser, OnceRun, PairTuning, Project, SkillInfo, ProviderId, ProviderInfo, QueuedMessage, Rpc, RpcMethod, RpcParams, RestoredSettings, RpcResult, ServerBot, ServerFacts, SessionInfo, Snapshot, SystemCheck, Thread, ToolLimits, UsageRecord, UsageSummary } from "../../contracts/src/index.ts";
 import { CLASSES, classWaysIn, pairShare, TUNING } from "./sidekick.ts";
 import { accountId, emptyUsage, keptSince, languageOf, prChecksOf, sameChecks, speedOf, speedOver, USUAL_MIN_TURNS, type SpeedInsight } from "../../contracts/src/index.ts";
 import { branchOf, capture, changes, diffFiles, forget, isRepo, keep, literal, local, lookChanged, PATCH, prefixOf, through, undo } from "./checkpoints.ts";
@@ -65,9 +65,10 @@ import { SourceControl, checkScmPatch, commitStyleNote, mergeMethodFor, prTempla
 import { LINEAR_HOST, useWorklists } from "./worklists.ts";
 import { checkMcpPatch, type LinerMcp } from "./mcp-http.ts";
 import type { Computers } from "./computers.ts";
+import { contextPartsOf, forMeter, instructionFiles } from "./context-parts.ts";
 import type { Instabox } from "./instabox/boxes.ts";
 import { startOn, type SshEnv } from "./ssh-env.ts";
-import { machineLoad } from "./machine.ts";
+import { machineLoadNow } from "./machine.ts";
 import { landHere } from "./land-here.ts";
 import { Library } from "./library.ts";
 import type { Bots } from "./bots.ts";
@@ -77,7 +78,7 @@ import type { TripGuests } from "./trip-guest.ts";
 import { isSaid, ownChat, react, replyTo } from "./bot-reply.ts";
 import { GROUPS_OFF } from "./groups-off.ts";
 import { agentNow } from "./bot-backup.ts";
-import { planShares } from "./bot-plan-share.ts";
+import { planShares, threadBots } from "./bot-plan-share.ts";
 import { plansShown, tasksShown, waitsShown } from "./bot-shown.ts";
 
 type Handlers = { [M in RpcMethod]: (p: Rpc[M][0]) => Promise<Rpc[M][1]> | Rpc[M][1] };
@@ -1028,7 +1029,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     `more`: a fork's parent and whether its last turn is half done, and the worktree made for it.
   */
   const draftThread = (o: Omit<RpcParams<"thread.create">, "id" | "worktree" | "base" | "inWorktree">, tid: string, now: number, more: { parent?: Thread; live?: boolean; tree?: Thread["worktree"] } = {}): Thread => {
-    const { projectId, agent, sidekick, swarm, review, title, forkOf, access, effort, effortAlone, fast, model, mode, design: drawn } = o;
+    const { projectId, agent, sidekick, swarm, review, title, forkOf, access, effort, effortAlone, fast, model, mode, design: drawn, sidekickEffort } = o;
     const { parent, live = false, tree } = more;
     // A fork of a Security session is one too: sealed and Read only as its parent was, never the parent's scan itself.
     const tag = o.security ?? heldTag(parent?.security);
@@ -1039,13 +1040,16 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     const start = known(who) ? undefined : defaultStart();
     const writer = start ? start.agent : who!;
     const tuning = tuningOf(o.tuning) ?? parent?.tuning;
+    // A fork keeps the level of its parent's sidekick only with that very sidekick: the level was picked for that model.
+    const helper = (sidekick ?? parent?.sidekick ?? start?.sidekick)?.replace(/^@/, "");
+    const sideLevel = helper ? (sideEffortOf(sidekickEffort) ?? (helper === parent?.sidekick ? parent.sidekickEffort : undefined)) : undefined;
     const t: Thread = {
       id: tid,
       projectId,
       title: title ?? parent?.title ?? "New session",
       agent: writer,
       // A pair's sidekick, as a model ref; a fork keeps its parent's, and a session started as Settings say gets theirs.
-      ...((sidekick ?? parent?.sidekick ?? start?.sidekick) ? { sidekick: (sidekick ?? parent?.sidekick ?? start!.sidekick)!.replace(/^@/, "") } : {}),
+      ...(helper ? { sidekick: helper } : {}),
       ...(swarm?.enabled ? { swarm } : {}),
       // The session's own word on the Reviewer; a fork keeps its parent's.
       ...((review ?? parent?.review) !== undefined ? { review: review ?? parent?.review } : {}),
@@ -1065,6 +1069,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       ...((drawn ?? parent?.design ?? designOf(project)) ? { design: { file: (drawn ?? parent?.design ?? designOf(project))!.file } } : {}),
       // How its pair works, its own changes; a fork keeps its parent's, as it keeps its sidekick.
       ...(tuning ? { tuning } : {}),
+      ...(sideLevel ? { sidekickEffort: sideLevel } : {}),
       // Liner Security's tag, as checked (securityTag); a scan only reads, whatever was asked (and Store.putThread holds it there).
       ...(tag ? { security: tag } : {}),
       // The connections switched off in the parent stay off in a fork, as it starts; from then on its switches are its own, as a
@@ -1222,8 +1227,9 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       const u = userInfo();
       return { name: env.LINER_MACHINE || hostname().replace(/\.local$/, ""), user: env.LINER_USER_NAME || u.username, home: homedir() };
     },
-    // Its free memory, disk and load, for the app's notice when one runs short: cheap, so it can be asked every couple of minutes.
-    "machine.load": () => machineLoad(),
+    // Its free memory, disk, load and how much of the processors is in use, for the app's notice when one runs short and the row over a big
+    // team: cheap, so it can be asked every few seconds.
+    "machine.load": () => machineLoadNow(),
 
     "project.add": async ({ path, agent }) => {
       if (path === "@sample") return addProject(await ensureSampleProject(store.home), "Sample project", "demo");
@@ -1447,9 +1453,10 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       return addProject(dest);
     },
 
-    "thread.create": async ({ asIs, projectId, agent, sidekick, swarm, review, title, forkOf, forkTurn, id, access, effort, effortAlone, fast, model, worktree, base, inWorktree, mode, design: drawn, tuning, security: tagged }) => {
+    "thread.create": async ({ asIs, projectId, agent, sidekick, swarm, review, title, forkOf, forkTurn, id, access, effort, effortAlone, fast, model, worktree, base, inWorktree, mode, design: drawn, tuning, sidekickEffort, security: tagged }) => {
       // Checked before anything is made for it (a worktree): one it can't take fails here.
       tuningOf(tuning);
+      sideEffortOf(sidekickEffort);
       const tag = securityTag(tagged);
       const project = store.project(projectId);
       lookFolders([project]);
@@ -1544,7 +1551,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       // Half done is its last turn still running, by that turn's own status: one the Reviewer reads now has ended.
       const live = parent ? runtime.isRunning(parent.id) && store.timeline(parent.id).some((x) => x.kind === "turn" && x.turn === parent.turns && x.status === "running") : false;
       const cutTurn = parent && typeof forkTurn === "number" && Number.isFinite(forkTurn) && forkTurn >= 0 && forkTurn < parent.turns ? Math.floor(forkTurn) : undefined;
-      const drafted = draftThread({ projectId, agent, sidekick, swarm, review, title, forkOf, access, effort, effortAlone, fast, model, mode, design: drawn, tuning, security: tag }, tid, now, { parent, live: live || cutTurn !== undefined, tree });
+      const drafted = draftThread({ projectId, agent, sidekick, swarm, review, title, forkOf, access, effort, effortAlone, fast, model, mode, design: drawn, tuning, sidekickEffort, security: tag }, tid, now, { parent, live: live || cutTurn !== undefined, tree });
       // A turn-anchored fork starts from the conversation text up to `cutTurn` rather than branching the parent's later turns.
       const t = cutTurn !== undefined ? { ...drafted, turns: cutTurn, forkSession: "" } : drafted;
       store.putThread(t);
@@ -1614,6 +1621,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         const left = t.tuning.handOver ? { handOver: t.tuning.handOver } : undefined;
         clean.tuning = left;
       }
+      // The sidekick's own level, heard by its next brief as the lead's is by its next turn. With no sidekick there is nobody it is for.
+      if ("sidekickEffort" in clean) clean.sidekickEffort = ("sidekick" in clean ? clean.sidekick : t.sidekick) ? sideEffortOf(clean.sidekickEffort) : undefined;
       if (patch.archived && !t.archived) leftBehind(id);
       // Opened again: a worktree a clean-up took is put back.
       if (patch.archived === false && t.archived) void ensureWorktree(id).catch((e) => store.emit({ type: "notify", threadId: id, kind: "error", title: "Its worktree didn't come back", body: String(e?.message ?? e) }));
@@ -1673,6 +1682,10 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       // Before the tool can say (no open session yet), the last turn's total is what there is.
       const u = t.usage;
       const last = u?.contextTokens && u.contextWindow ? { used: u.contextTokens, max: u.contextWindow, parts: [], measured: false, ...(u.compactAt ? { compactAt: u.compactAt } : {}) } : undefined;
+      const context: SessionInfo["context"] = s.context ? { ...s.context, measured: true } : last;
+      // A tool that says only how much is in it: what fills it is worked out from what the session holds.
+      const files = () => (t.bot !== undefined || t.security ? [] : instructionFiles(s.provider, path, runtime.envFor(s.provider)));
+      const worked = context && !context.sources?.length ? forMeter(() => contextPartsOf(store.timeline(id), context.used, { at: s.context ? undefined : u.contextAt, sees: runtime.seesPictures(id), cut: u.contextCut, wrote: u.contextWrote, keepsYours: familyOf(s.provider) === "codex", files })) : undefined;
       return {
         machine: env.LINER_MACHINE || hostname().replace(/\.local$/, ""),
         project: project.name,
@@ -1684,7 +1697,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         model: s.model,
         access: s.access,
         live: s.live,
-        context: s.context ? { ...s.context, measured: true } : last,
+        context: context && worked?.length ? { ...context, sources: worked, worked: true as const } : context,
         // Any Claude Code account compacts on request (a second one is "claude.work"), and OpenCode (its server or its ACP); another
         // tool where its look says it does, and Codex before that look.
         compact: familyOf(s.provider) === "claude" || familyOf(s.provider) === "opencode" || (detected.find((p) => p.id === s.provider)?.supports.compact ?? s.provider === "codex"),
@@ -2379,7 +2392,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       return { sha, files: new Set(open.flatMap((x) => x.files.filter(picked).map((f) => f.path))).size };
     },
 
-    "usage.summary": ({ days = 30, projectId }) => summarize(store, days, projectId, (id) => runtime.addons?.get(id)?.name),
+    "usage.summary": ({ days = 30, projectId }) => summarize(store, days, projectId),
     "usage.speed": ({ threadId }) => speedInsight(store, threadId),
     "keys.set": ({ provider, key }) => {
       const other = (key || undefined) !== runtime.keys.get(provider);
@@ -2720,7 +2733,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       the same tool, model, effort and access, Fast where the chip said it. A session's first message keeps the first task for itself, where it is; Home's
       draft starts them all. Each task goes as that session's first message.
     */
-    "precheck.split": async ({ projectId, threadId, text, tasks, agent, sidekick, model, effort, effortAlone, fast, access, mode, tuning, review }) => {
+    "precheck.split": async ({ projectId, threadId, text, tasks, agent, sidekick, model, effort, effortAlone, fast, access, mode, tuning, sidekickEffort, review }) => {
       const project = store.project(projectId);
       // The tasks are read again from the draft as it is now: words changed since the last check split as they now read, or not at all.
       const read = typeof text === "string" ? tasksOf(text.trim()) : undefined;
@@ -2742,7 +2755,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       const made: Thread[] = [];
       for (const [i, task] of rest.entries()) {
         try {
-          const t = await handlers["thread.create"]({ projectId, agent, sidekick, model, effort, effortAlone, ...quick, access, mode, tuning, review, worktree: true, base, title: titleFrom(task) });
+          const t = await handlers["thread.create"]({ projectId, agent, sidekick, model, effort, effortAlone, ...quick, access, mode, tuning, sidekickEffort, review, worktree: true, base, title: titleFrom(task) });
           made.push(t);
           void handlers["thread.send"]({ id: t.id, text: task });
         } catch (e) {
@@ -3599,6 +3612,13 @@ function tuningOf(x: unknown): PairTuning | undefined {
   return Object.keys(x).length ? (x as PairTuning) : undefined;
 }
 
+/** The level of a pair's sidekick as sent (thread.create, thread.update): a level's name, kept as it is since each tool names its own; none (null, or "") is its tool's own default. Anything else throws. */
+function sideEffortOf(x: unknown): Effort | undefined {
+  if (x === undefined || x === null || x === "") return undefined;
+  if (typeof x !== "string" || !x.trim() || x.length > 80) throw new Error("sidekickEffort is an effort's name.");
+  return x;
+}
+
 /**
   Settings' word on how pairs work, checked as a session's own is (tuningOf), in place on the patch: a model moved to a
   class there isn't is dropped (the rest are kept), a hand-over there isn't, or an effort that isn't a word, throws, and
@@ -3728,7 +3748,7 @@ export function speedInsight(store: Store, threadId: string, now = Date.now()): 
   return { ...(last ? { last } : {}), ...(usual !== undefined ? { usual } : {}), ...(s ? { session: { tps: s.tps, ...(s.whole ? { whole: true as const } : {}) } } : {}), models };
 }
 
-function summarize(store: Store, days: number, projectId?: string, appName?: (id: string) => string | undefined): UsageSummary {
+function summarize(store: Store, days: number, projectId?: string): UsageSummary {
   const to = Date.now();
   // Whole days, today included, from midnight: 'This month' (days = today's date) starts on the 1st, not partway into last month.
   days = Math.max(1, Math.floor(days));
@@ -3740,31 +3760,54 @@ function summarize(store: Store, days: number, projectId?: string, appName?: (id
   const tokens = (r: { inputTokens: number; outputTokens: number; cacheReadTokens: number }) => r.inputTokens + r.outputTokens + r.cacheReadTokens;
   const turns = (rs: UsageRecord[]) => rs.reduce((n, r) => n + (r.late ? 0 : 1), 0);
   const sum = rows.reduce((s, r) => ({ cost: s.cost + r.costUsd, tokens: s.tokens + tokens(r), cache: s.cache + r.cacheReadTokens, input: s.input + r.inputTokens + r.cacheReadTokens }), { cost: 0, tokens: 0, cache: 0, input: 0 });
-  const priciest = rows.reduce<(typeof rows)[number] | undefined>((m, r) => (!m || r.costUsd > m.costUsd ? r : m), undefined);
-  const dayMap = new Map<string, { costUsd: number; tokens: number; turns: number }>();
+  // A count that is no turn of anyone's (a compaction beside the chat) is never the dearest one. On a plan alone, where nothing says a cost, the one with the most tokens is.
+  const priciest = rows.reduce<UsageRecord | undefined>((m, r) => (r.late ? m : !m || r.costUsd > m.costUsd || (r.costUsd === m.costUsd && tokens(r) > tokens(m)) ? r : m), undefined);
+  const refOf = (r: UsageRecord) => `${r.provider}:${r.model}`;
+  type Day = { costUsd: number; tokens: number; turns: number; models: Map<string, DayModelUse> };
+  const nothing = (): Day => ({ costUsd: 0, tokens: 0, turns: 0, models: new Map() });
+  const dayMap = new Map<string, Day>();
   // Stepped by calendar day, so a clock change doesn't skip or repeat one; every row's day is then already in order.
-  for (let d = 0, x = new Date(from); d < days; d++, x.setDate(x.getDate() + 1)) dayMap.set(dayOf(x.getTime()), { costUsd: 0, tokens: 0, turns: 0 });
+  for (let d = 0, x = new Date(from); d < days; d++, x.setDate(x.getDate() + 1)) dayMap.set(dayOf(x.getTime()), nothing());
   for (const r of rows) {
-    const d = dayMap.get(dayOf(r.at)) ?? { costUsd: 0, tokens: 0, turns: 0 };
+    // One written while the clock stood ahead is of today: a day of its own would come after today and shift them all.
+    const day = dayOf(Math.min(r.at, to));
+    const d = dayMap.get(day) ?? nothing();
     d.costUsd += r.costUsd;
     d.tokens += tokens(r);
     d.turns += r.late ? 0 : 1;
-    dayMap.set(dayOf(r.at), d);
+    const ref = refOf(r);
+    const m = d.models.get(ref) ?? { provider: r.provider, model: r.model, costUsd: 0, tokens: 0 };
+    m.costUsd += r.costUsd;
+    m.tokens += tokens(r);
+    d.models.set(ref, m);
+    dayMap.set(day, d);
   }
   const byAgent = [...groupOf(rows, (r) => r.agent)].map(([agent, rs]) => ({ agent, costUsd: rs.reduce((s, r) => s + r.costUsd, 0), tokens: rs.reduce((s, r) => s + tokens(r), 0), turns: turns(rs) })).sort((a, b) => b.costUsd - a.costUsd || b.tokens - a.tokens);
-  const byModel = [...groupOf(rows, (r) => `${r.provider}:${r.model}`)]
+  // The turns that said a cost, with their own cost and tokens: what a turn costs is worked out from these alone, since one on a plan costs nothing here.
+  const paid = rows.filter((r) => !r.late && r.costUsd > 0);
+  // Whose turns they were: a bot's, in its chat or its work, is told by its session, and a team's agents, up to a hundred of them, are one.
+  const botOf = threadBots(store.threads);
+  const usersOf = (rs: UsageRecord[]): ModelUser[] =>
+    [...groupOf(rs, (r) => `${botOf.get(r.threadId) ?? ""}\n${/^swarm:/.test(r.agent) ? "swarm" : r.agent}`)]
+      .map(([key, of]) => {
+        const at = key.indexOf("\n");
+        return { agent: key.slice(at + 1), ...(at ? { bot: key.slice(0, at) } : {}), turns: turns(of) };
+      })
+      .filter((u) => u.turns > 0)
+      .sort((a, b) => b.turns - a.turns);
+  const byModel = [...groupOf(rows, refOf)]
     .map(([key, rs]) => {
       const input = rs.reduce((s, r) => s + r.inputTokens + r.cacheReadTokens, 0);
-      return { model: key.slice(key.indexOf(":") + 1), provider: rs[0].provider, tokens: rs.reduce((s, r) => s + tokens(r), 0), cacheShare: input ? rs.reduce((s, r) => s + r.cacheReadTokens, 0) / input : 0, costUsd: rs.reduce((s, r) => s + r.costUsd, 0) };
+      return { model: key.slice(key.indexOf(":") + 1), provider: rs[0].provider, tokens: rs.reduce((s, r) => s + tokens(r), 0), cacheShare: input ? rs.reduce((s, r) => s + r.cacheReadTokens, 0) / input : 0, costUsd: rs.reduce((s, r) => s + r.costUsd, 0), turns: turns(rs), by: usersOf(rs) };
     })
     .sort((a, b) => b.costUsd - a.costUsd || b.tokens - a.tokens);
-  // An app's ask (access.ai) has no session: it's named by the app.
-  const title = priciest ? (priciest.agent.startsWith("addon:") ? `${appName?.(priciest.agent.slice(6)) ?? "An app"}, asking a model` : (store.threads.find((t) => t.id === priciest.threadId)?.title ?? "A deleted session")) : "";
+  // One with no session (an app's ask) or whose session was deleted has no name here: the page says whose it was.
+  const title = priciest && store.threads.find((t) => t.id === priciest.threadId)?.title;
   return {
     from,
     to,
-    totals: { costUsd: sum.cost, tokens: sum.tokens, turns: turns(rows), cacheShare: sum.input ? sum.cache / sum.input : 0, perTurn: turns(rows) ? sum.cost / turns(rows) : 0, priciest: priciest ? { costUsd: priciest.costUsd, title } : undefined },
-    days: [...dayMap].map(([day, d]) => ({ day, ...d })),
+    totals: { costUsd: sum.cost, tokens: sum.tokens, turns: turns(rows), cacheShare: sum.input ? sum.cache / sum.input : 0, perTurn: turns(rows) ? sum.cost / turns(rows) : 0, paid: { turns: paid.length, costUsd: paid.reduce((n, r) => n + r.costUsd, 0), tokens: paid.reduce((n, r) => n + tokens(r), 0) }, priciest: priciest ? { costUsd: priciest.costUsd, tokens: tokens(priciest), agent: priciest.agent, ...(title ? { title } : {}) } : undefined },
+    days: [...dayMap].map(([day, d]) => ({ day, ...d, models: [...d.models.values()] })),
     byAgent,
     byModel,
   };

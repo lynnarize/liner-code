@@ -119,7 +119,7 @@ test("The source switch's choice is written through contracts' Settings from the
   assert.doesNotMatch(models, /rowsAll\.length/, "the tool's count counts what the source switch leaves out");
 });
 
-test("The picker's card keeps its one size whatever it shows, and only a window with less room than that makes it lower", () => {
+test("The picker's card keeps its one size whatever it shows but Fusion's rows, which it may stand taller for, and only a window with less room than that makes it lower", () => {
   const ui = code("ui.tsx");
   assert.match(ui, /panelSide\(\{ h, below, above, prefer, keep, keepMin: KEEP_MIN, whole, least: says === "all" \? h : says \? Number\(says\) : undefined \}\)/, "a Pop's side isn't chosen by panelSide");
   assert.match(ui, /\.\.\.\(at\.max !== undefined \? \{ "--lc-pop-room": `\$\{at\.max\}px` \}/, "the room isn't handed to the picker's card");
@@ -131,7 +131,9 @@ test("The picker's card keeps its one size whatever it shows, and only a window 
   assert.equal(value(card[0], "width"), "min(var(--lc-pick-w), calc(100vw - 20px))", "the card has another width than the picker's one");
   const picker = body(code("Models.tsx"), "export function ModelPicker(");
   // It asks for all of its height wherever it opens, so it slides rather than being fitted beside its chip.
-  assert.match(picker, /data-least=\{side \? "all" : undefined\} style=\{\{ "--lc-pk-h": `\$\{side \? PICKER\.height : \(height \?\? PICKER\.height - 10\)\}px` \}/, "a caller or a state can size the card");
+  assert.match(picker, /data-least=\{side \? "all" : undefined\} style=\{\{ "--lc-pk-h": `\$\{side \? \(tall\?\.px \?\? PICKER\.height\) : \(height \?\? PICKER\.height - 10\)\}px` \}/, "a caller or a state can size the card");
+  // The one thing that may: what Fusion's rows need, measured from them and never under the card's own height (picker.ts pairTall).
+  assert.match(picker, /if \(!tall \|\| !el \|\| !card \|\| !\(rows instanceof HTMLElement\) \|\| !\(form \|\| \(paired && inList\)\)\) return;\s*const px = pairTall\(/, "a list of models sizes the card");
   assert.doesNotMatch(css, /data-fits|--lc-pk-keep|--lc-pk-more|--lc-pk-tall/, "a state's own height is left in the sheet");
   // Its height is shared out inside: the list gives way first, down to two rows and a half, then what goes with the pick scrolls, and the last rows are never cut.
   assert.equal(value(blocks(css, ".lc-pk-scroll")[0], "flex"), "1 100000 0");
@@ -256,14 +258,14 @@ test("The Effort track moves its fill and knob by transform alone, in one 320ms 
   assert.doesNotMatch(fill, /clip-path|mask/, "the fill is cut or masked again as it moves");
 });
 
-test("Fusion is a switch at the card's very bottom, and while it is on the pair stands in the list's place: Lead, Effort, its switches, Sidekick and How it works", () => {
+test("Fusion is a switch at the card's very bottom, and while it is on the pair stands in the list's place: Lead, Effort, its switches, Sidekick and its Effort, what the sidekick does and How it works", () => {
   const panel = body(code("Composer.tsx"), "function WhoPanel(");
   assert.match(panel, /const fusionSwitch = <SwitchRow data-kind="fusion" icon=\{<I\.fusion size=\{16\} \/>\} title="Fusion" on=\{own\} disabled=\{!own && !freshSide\} tip=\{own \|\| freshSide \? "The lead plans, decides and reviews\. The sidekick does the work the lead hands it\." : "Needs two different models ready"\}/, "the switch isn't Fusion's mark, its name and a switch, with what it does as its tooltip");
   assert.match(panel, /footEnd=\{solo \|\| way === "demo" \? undefined : fusionSwitch\}/, "the Fusion switch is offered in a side chat or for the Demo run");
   assert.match(panel, /details=\{solo \? undefined : pairBlock\}/, "the card isn't the pair's while Fusion is on");
   const pair = panel.slice(panel.indexOf("const pairBlock ="), panel.indexOf("let pairList"));
   assert.match(pair, /own && lead && side\s*\?/, "the pair shows while Fusion is off");
-  const order = ['title="Lead"', "{level}", "<Sep />", 'title="Sidekick"', 'title="How it works"'];
+  const order = ['title="Lead"', "{level}", "<Sep />", 'title="Sidekick"', "<EffortPart ", "<SharedBar ", 'title="How it works"'];
   let at = -1;
   for (const o of order) {
     const i = pair.indexOf(o);
@@ -274,7 +276,7 @@ test("Fusion is a switch at the card's very bottom, and while it is on the pair 
   assert.match(pair, /title="Lead" value=\{leadName\} opens data-view="lead" [^\n]*onClick=\{toLead\}/, "the lead's row doesn't open the models");
   const card = body(code("Models.tsx"), "export function ModelPicker(");
   assert.match(card, /const form = paired && !leading && !view && !inList;/);
-  assert.match(card, /else if \(form\) body = <div role="group" aria-label="Fusion">\{details!\(toLead, level\)\}<\/div>;/);
+  assert.match(card, /else if \(form\) body = <div className="lc-fc-pair" role="group" aria-label="Fusion">\{details!\(toLead, level\)\}<\/div>;/);
   assert.match(card, /const finds = !opened && !placeOpen && !form;/, "Find stands over the pair, with nothing to find among");
   // How the pair works opens in the list's place, with a way back on top.
   assert.match(panel, /title: "How it works",\s*onBack: shut,/, "how the pair works has no way back");
@@ -284,10 +286,11 @@ test("Fusion is a switch at the card's very bottom, and while it is on the pair 
   assert.match(card, /\{olderFoot && olderRow\}\s*\{!over && footEnd\}/, "Fusion isn't the card's last row");
 });
 
-test("With Fusion on Ultracode is off and grey and says why, and turning Fusion on and off hands the lead's level through the rules that bring it back", () => {
+test("With Fusion on Ultracode is off and not offered, and turning Fusion on and off hands the lead's level through the rules that bring it back", () => {
   const part = body(code("Models.tsx"), "export function EffortPart(");
-  assert.match(part, /note=\{pair \? ultraOff : /);
-  assert.match(part, /on=\{!pair && shown\.extra === ultra\.id\} disabled=\{pair\}/, "Ultracode can be on, or pressed, in a pair");
+  // It stood there grey, a row of the card that could do nothing (2026-12-27).
+  assert.match(part, /\{ultra && !pair && <SwitchRow data-kind="ultracode" /, "Ultracode shows, or can be pressed, in a pair");
+  assert.doesNotMatch(read("picker.ts"), /ultraOff/, "why it was grey is left with nothing using it");
   assert.match(part, /effortShown\(list, pair && value \? pairLevel\(value\) : value, fallback, held\)/, "a pair saved with Ultracode shows it on");
   const panel = body(code("Composer.tsx"), "function WhoPanel(");
   assert.match(panel, /pair: own,/);
@@ -398,7 +401,7 @@ test("Fusion turned off or on closes a list it had open in the list's place and 
   assert.match(panel, /const closeLists = \(\) => setOpen\(""\);/);
   assert.match(panel, /const fusionOn = \(\) => \{\s*if \(solo \|\| own \|\| !freshSide\) return;\s*closeLists\(\);/, "turning Fusion on brings back the list left open");
   assert.match(panel, /const fusionOff = \(\) => \{\s*closeLists\(\);/, "turning Fusion off leaves the list open");
-  assert.match(panel, /value=\{howWord\(CLASS_WORD\[ways\.cls\], changed\)\}/, "How it works doesn't say whose ways they are");
+  assert.match(panel, /title="How it works" value=\{howEnd\(ways\)\}/, "How it works doesn't say whose ways they are");
   assert.match(panel, /runs=\{way === "demo" \? undefined : runs\}/, "the foot isn't the model the session runs");
 });
 
@@ -440,9 +443,11 @@ test("The pair in the card is always the session's own, and a level pressed ther
   assert.match(composer, /pick: \(ref, id\) => \{\s*if \(ref === runs\) return onSettings\(\{ effort: id \}\);/);
   assert.doesNotMatch(composer, /pickFusion|mineOn|fusionCard/, "another tool's would-be pair is still drawn");
 });
-test("How Fusion works holds the pair's own ways alone: the lead's effort is with the pair itself and nowhere twice", () => {
+test("How Fusion works holds the pair's own ways alone: each effort is with the pair itself, under who it is for, and nowhere twice", () => {
   const composer = code("Composer.tsx");
-  assert.doesNotMatch(composer, /line === "effort"|<EffortPart/, "the lead's effort is set in two places of one card");
+  assert.doesNotMatch(composer, /line === "effort"/, "an effort is set in How it works too");
+  // The lead's comes as the card's `level`; the one drawn here is the sidekick's own.
+  assert.deepEqual([...composer.matchAll(/<EffortPart [^\n]*? say="([^"]+)"/g)].map((m) => m[1]), ["The sidekick's effort"], "the lead's effort is set in two places of one card");
   assert.doesNotMatch(composer, /EFFORT_NOTES/, "the old list's notes are left with nothing using them");
 });
 

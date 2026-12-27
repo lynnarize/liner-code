@@ -97,8 +97,9 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   are, by patch (`git cherry`), or as one squash. Undo points of deleted sessions (`refs/liner/<id>/…`), pictures attached
   to messages and the shell's old engine logs go by their own rules. The last run is kept in `maintenance.json`, failures to
   start a tool (seven days, fifty) in `failures.json`. `maintenance.get` also lists the agent tools' processes and the Mac's
-  load (`machine.ts`; `machine.load` is the load alone, no `ps`, which the app asks every couple of minutes to say when
-  something runs short); `maintenance.stop` ends only one of those, its process group or its whole tree (SIGTERM, SIGKILL
+  load (`machine.ts`; `machine.load` is the load alone, no `ps`, with how much of the processors is in use now in percent (`cpuUse`), which
+  the app asks every couple of minutes to say when something runs short, and every four seconds while the row over a team of 20 agents or
+  more is in sight); `maintenance.stop` ends only one of those, its process group or its whole tree (SIGTERM, SIGKILL
   after 3 s). `thread.move` moves a session to another project (its history comes along, a worktree of its own stays
   where it is); `project.relocate` points a project whose folder moved or went at its folder again. The shell says when the Mac locks or goes on
   battery (`maintenance.power`, from Electron's powerMonitor); tool update looks, the watch's pull request looks and pulls,
@@ -794,7 +795,8 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   you where it must, then snapshot again and write a checkpoint item with the files changed.
 - **Lead + sidekick** (`sidekick.ts`). A pair's lead owns the session and hands bounded work to a quicker model through
   the `sidekick` tool on Liner Code's MCP server (`liner-tools.ts`, offered to a pair's lead only); the runtime runs each
-  brief as one turn of the sidekick's own session in the same folder, ten minutes at most. A new session
+  brief as one turn of the sidekick's own session in the same folder, ten minutes at most, at the level picked for it alone
+  (`Thread.sidekickEffort`), else its tool's own. What the lead hands over is `HandOver` in `contracts/src/tuning.ts`. A new session
   starts as a pair (Fusion, in the app) or on one model (`Settings.start`, read by `startOf` in `contracts/src/cast.ts`).
 - **Queue and steer.** Messages written during a turn queue and go as one message when it ends;
   steering pushes into a running Claude Code turn at its next step.
@@ -849,12 +851,31 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   to tens of thousands of items per thread. Past that, move to `node:sqlite` (built into Node)
   with the same item model.
 
+### What fills a session's context
+
+`thread.info` gives the context pop-up a total, a window and `sources`, each with the kind it belongs to (`ContextSource.group`), which the app sums into one row a kind, in the same order and colours
+on every tool (`ui/src/app/context-use.ts`). Claude Code says the sources itself while a session of it is open (`claude.ts` `contextSources`). Every other tool says only a total and a window, so
+`engine/src/context-parts.ts` works the parts out and marks them `worked`, which the app shows with a ~. The total and the window are always the tool's, and the parts add up to it to the token.
+
+- **What the tool always carries** (its prompt, its tools, the instructions it reads, what Liner Code tells it as it opens) is the first size it says of a conversation, less the first message. It is looked at
+  once, as it comes, and kept on the turn that began the conversation (`ContextOpened`), with the instruction files that tool reads and what they weigh. A session from before that has none: what the rest doesn't
+  explain is "System and tools". Past some 60,000 that can't be (nor can a first size over 200,000, which is then taken for none), and one brought in from another app has its steps without their results: there it is what is usual, some 20,000 tokens as `model-limits.ts` goes by, and the
+  rest is "Not shown in the chat", under Other tools.
+- **What a compaction left** is the first size after it, less that and what was said since (`CompactNote.kept`). It is a request's size that tells it: the one Claude Code says with the compaction is of the summary
+  alone, without its prompt and tools. A size that falls by half with no word of a compaction, as Antigravity's does over ACP, is taken for one (`Usage.contextCut`), and Claude Code's /clear is one that kept nothing. A conversation told again to a fresh session (another tool, a fork, a turn taken back) has the note it was told in the summary's place.
+- **The rest** is shared over what came since, by what each weighs: a text by its kinds of signs (`tokensIn`), since a listing has two letters to a token where prose has four, and a result whose row holds only its end by its
+  real length (`CallSize`, said by the drivers). A step's result counts once the model wrote something after it, as the tool's own total does. Thinking a tool doesn't show is what the model wrote past what is seen
+  (`Usage.contextWrote`). Of an agent, a sidekick or a worker only its brief and what came back count.
+
+Seen on OpenCode 2.6.7 and Codex 0.180 against a fake service that counted each part of what it was sent: over turns with big reads, a long command, a page, an edit, hidden thinking and a compaction, every part of more than a
+thousand tokens was within an eighth of the truth, but for Codex's answers, about a sixth under at worst. Codex sends the person's messages on word for word past a compaction, so there they count as theirs and not in the summary. A picture is taken to weigh 1,300 tokens, whoever's model it is.
+
 ### Where a tool compacts a long conversation
 
-"Auto-compact" in the context pop-up is `thread.compactAt`. The pick is kept by model (`Settings.compactAt`, `"<provider>:<model>"`, in tokens) and
+"Auto-compact at" in the context pop-up is `thread.compactAt`. The pick is kept by model (`Settings.compactAt`, `"<provider>:<model>"`, in tokens) and
 holds for every session on it: the lead's, a sidekick's, a Teamwork worker's. With nothing picked (Auto) nothing is told to the tool, so what the person set in
 the tool's own settings stands. `contracts/src/model-limits.ts` has each tool's rule: what is offered, and where the tool really compacts when told that, which
-decides what is grey ("Would compact now") and where the amber by the message box begins. A tool is told only a pick that is still offered: one made while the model
+decides what is grey ("Already past it"), where the mark on the pop-up's bar stands and where the amber by the message box begins. A tool is told only a pick that is still offered: one made while the model
 held more is kept, stands in the menu as not fitting, and can be let go of (null is always taken). A session that runs on another computer is offered none here. A turn's usage says `compactAt`, and `modelWindow` where the model
 holds more than the tool works to. All of this was seen on the installed versions against a fake service on 127.0.0.1, each with a home of its own.
 

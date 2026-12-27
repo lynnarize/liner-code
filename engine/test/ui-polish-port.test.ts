@@ -224,13 +224,16 @@ test("Inbox's detail draws one hairline, lies over the list's rows when narrow, 
   assert.equal(value(tools, "height"), undefined, "a wrapped toolbar spills out of its 52");
 });
 
-test("Usage stops at 1040 in the page's middle and a long name ends in an ellipsis", () => {
-  const css = sheet("app.css");
-  assert.equal(value(one(css, ".lc-usage-in"), "padding"), "16px max(16px, calc((100% - 1040px) / 2))");
-  const cut = one(css, ".lc-bar-n");
-  assert.ok(blocks(css, ".lc-bar-row small").includes(cut), "the role and turns run on past their column");
+test("Usage stops at a readable width in the page's middle and a long name ends in an ellipsis", () => {
+  const css = sheet("usage.css");
+  // Its first block: a second one, for a very narrow page, only takes the sides in.
+  assert.equal(value(blocks(css, ".lc-usage-in")[0], "padding"), "8px max(24px, calc((100% - 1192px) / 2)) 14px");
+  // A model's name, with its tool and turns after it in the same line, gives way before the numbers do.
+  const cut = one(css, ".lc-ug-model > span:not(.l-sr-only)");
+  assert.equal(value(cut, "min-width"), "0");
   assert.equal(value(cut, "text-overflow"), "ellipsis");
-  assert.match(code("Usage.tsx"), /<span className="lc-bar-n">\{ag\.name\}<\/span>/);
+  assert.equal(value(one(css, ".lc-ug-list"), "table-layout"), "fixed", "a long name pushes the numbers along");
+  assert.match(code("Usage.tsx"), /<span>\s*\{r\.name\}\s*<small>/);
 });
 
 test("A question's own-answer box shows its accent ring only while you write in it", () => {

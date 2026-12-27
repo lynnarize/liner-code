@@ -6,10 +6,9 @@ import { Children, Component, createContext, isValidElement, useCallback, useCon
 import { createPortal, flushSync } from "react-dom";
 import { useDismiss } from "@liner/lib/overlay";
 import { cx } from "@liner/lib/hooks";
-import type { AgentProfile, LimitWindow } from "@contracts";
+import type { AgentProfile } from "@contracts";
 import { Glyph, I, ModelMark, StateMark, type MarkKind, type MarkState } from "./icons";
 import { locale, short } from "./lang.ts";
-import { clock } from "./model";
 import { stopIgnored } from "./stop-guard";
 import { clockSaid, clockWords, runFor } from "./stop-clock";
 import { CONFIRM_LAPSE, confirmPress } from "./confirm";
@@ -1412,29 +1411,6 @@ export const until = (ms: number) => {
   const h = Math.floor((m % 1440) / 60);
   return d ? `${d}d ${h}h` : h ? `${h}h ${m % 60}m` : `${m}m`;
 };
-
-/**
-  One plan window: how much is used, a mark where an even pace through the window would be, and
-  when it resets. A window whose reset time has passed is shown empty until the tool is asked again.
-*/
-export function LimitRow({ w, label, now }: { w: LimitWindow; label: string; now: number }) {
-  const reset = w.resetsAt !== undefined && w.resetsAt <= now;
-  const used = reset ? 0 : Math.max(0, Math.min(100, w.usedPercent));
-  const pace = !reset && w.minutes && w.resetsAt ? Math.max(0, Math.min(1, 1 - (w.resetsAt - now) / (w.minutes * 60_000))) : null;
-  return (
-    <div className="lc-limits-w" data-high={used >= 80 || undefined}>
-      <span className="lc-limits-l">
-        <span>{w.label}</span>
-        <span className="lc-mono">{Math.round(used)}%</span>
-      </span>
-      <span className="lc-limits-bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(used)} aria-label={`${label}, ${w.label}`}>
-        <i style={{ width: `${used}%` }} />
-        {pace !== null && <b style={{ left: `${pace * 100}%` }} title="An even pace through the window would be here" aria-hidden />}
-      </span>
-      {w.resetsAt !== undefined && <small className="lc-quiet">{reset ? `Reset at ${clock(w.resetsAt, now)}` : `Resets in ${until(w.resetsAt - now)}, ${clock(w.resetsAt, now)}`}</small>}
-    </div>
-  );
-}
 
 export const Kbd = ({ children }: { children: ReactNode }) => <kbd className="lc-kbd">{children}</kbd>;
 

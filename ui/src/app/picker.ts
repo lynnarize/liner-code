@@ -9,10 +9,15 @@ import { LANG } from "./lang.ts";
 
 /**
   The picker as one card, in px (board ModelCards): one width, wider than the menus (menu-place.ts PICK_W), and one height whatever it shows, so nothing in it ever moves under the
-  pointer as a tool, a list or Fusion comes and goes: only its list scrolls. The rail of tools stands at its left. In a dialog or
+  pointer as a tool or a list comes and goes: only its list scrolls. The rail of tools stands at its left. In a dialog or
   a menu's side the same parts fill the place instead.
 */
 export const PICKER = { width: 320, height: 400, rail: 32 } as const;
+/**
+  How tall the card stands while Fusion is on: as tall as its rows need, a pixel over for what rounding takes, and never lower than
+  it always is. `was`: a list opened from the pair's rows, which never makes the card lower than those left it.
+*/
+export const pairTall = (need: number, was = 0) => Math.max(PICKER.height, need + 1, was);
 /**
   The Settings place the rail's Add a tool opens (an `lc:open-settings` name, settings/places.ts MOVED): Agent tools, at its
   Add more group, where a model from an API key, another account or another agent is added.
@@ -62,13 +67,6 @@ export const footOf = (value: string | undefined, runs: string | undefined): str
   changes no part of it, keeps where the list was.
 */
 export const listShown = (o: { tool: string; view: string; finding: boolean; source: string | null; inList?: string; /** Fusion's own rows stand in the models' place. */ pair?: boolean }) => JSON.stringify([o.tool, o.view, o.finding, o.source, o.inList ?? null, Boolean(o.pair)]);
-/**
-  What Fusion's How it works row says at its end, in the few letters it has: the sidekick's class ("Mid"), or that the ways are this
-  session's own ("Yours") once a line was changed; `tip` says the whole of it.
-*/
-export const howWord = (word: string, changed: number) => (changed > 0 ? "Yours" : word);
-export const howTip = (tag: string, changed: number) => (changed > 0 ? `${tag}, ${changed} changed for this session` : tag);
-
 /** A part of a tool's list: the models you starred (named Starred over them), or a maker's, each in the tool's order. */
 export type Section<T> = { kind: "starred" | "maker"; label: string; items: T[] };
 
@@ -239,11 +237,6 @@ export const sideFor = (lead: string, cast: string | undefined, quicker: string[
 /** What the sources' chip says: the source the list is narrowed to, else All and how many models that is ("All 33"). */
 export const sourceChip = (source: string | null, count: number) => (source === null ? `All ${count}` : source);
 
-/**
-  A pair's lead never runs with Ultracode: two models at work already are what it would add, so with Fusion on its switch is off and
-  grey, and says so. The engine holds the same (contracts' pairLevel), so nothing of it is sent, and it is back once the pair ends (throughPair).
-*/
-export const ultraOff = "Off with Fusion";
 /**
   What stands under Fast, in the few words the card has, true for the tool and the sign-in it is on (contracts' FastInfo): the plan
   goes faster, it is billed on top, or, where the tool says it uses no more, the tool's own words ("1.5x speed").

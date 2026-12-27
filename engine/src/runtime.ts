@@ -21,7 +21,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, join, relative, resolve } from "node:path";
-import { ACCESS_NAMES, agentState, GROUPS_ON, isRemote, keptAnswers, membersOf, sameSender, stillGoes, castOf, clampSubagentMax, opencodeFree, swarmMaxOf, doingOf, type DoingCall, nearestEffort, neverFast, pairLevel, rank, runsFast, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, hostedName, isGoModel, isEndpoint, isPair, isSwarm, limitKey, limitPassed, picturesOf, endpointLimit, compactChoices, compactsAuto, compactsFrom, windowSaid, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf, WRITING_GAP_MS, WRITING_MIN_S, CHARS_PER_TOKEN, speedOf, WAKE_FRESH_AFTER_MS, WAKE_FRESH_CONTEXT, WAKE_FRESH_TALK_MS, wakeTokens } from "../../contracts/src/index.ts";
+import { ACCESS_NAMES, agentState, GROUPS_ON, handsEdits, isRemote, keptAnswers, membersOf, sameSender, stillGoes, castOf, clampSubagentMax, opencodeFree, swarmMaxOf, doingOf, type DoingCall, nearestEffort, neverFast, pairLevel, rank, runsFast, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, hostedName, isGoModel, isEndpoint, isPair, isSwarm, limitKey, limitPassed, picturesOf, endpointLimit, compactChoices, compactsAuto, compactsFrom, windowSaid, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf, WRITING_GAP_MS, WRITING_MIN_S, CHARS_PER_TOKEN, speedOf, WAKE_FRESH_AFTER_MS, WAKE_FRESH_CONTEXT, WAKE_FRESH_TALK_MS, wakeTokens } from "../../contracts/src/index.ts";
 import { capture, changedPaths, changes, isRepo, PATCH } from "./checkpoints.ts";
 import { closesOnExit, holders, killTree, markFile, run, shellOf, spawn, THREAD_ENV } from "./exec.ts";
 import { testCommand, testSummary } from "./prflow.ts";
@@ -67,6 +67,7 @@ import { aheadNote, heardAfter, isSaid, ownChat, pairs, reactionsNote, replyAsid
 import { Offline, onThisComputer } from "./offline.ts";
 import { COMPACT_MS, compactEar, compactWords, reason } from "./compaction.ts";
 import { aheadFits } from "./compact-ahead.ts";
+import { cleared, fell, forMeter, instructionFiles, learned, tokensIn } from "./context-parts.ts";
 import { toolHere } from "./tool-address.ts";
 import { internetAddress, onNetworkCards } from "./net-address.ts";
 
@@ -104,7 +105,7 @@ export function syncProviders(s: Settings, keys?: Map<string, string>, promo?: P
   session whose tool can say it's settled has one.
   from: this computer's address on the internet as its tool was last opened or taken for a turn, for a change of network (cutOff).
 */
-type Live = { session: ProviderSession; provider: ProviderId; key: string; links: string; kit: string; from?: string; unused?: { fresh: boolean; switched: boolean; at: number; timer: NodeJS.Timeout }; idle?: { at: number; timer: NodeJS.Timeout } };
+type Live = { session: ProviderSession; provider: ProviderId; key: string; links: string; kit: string; from?: string; /** What Liner Code tells it as it opens, in tokens (ContextOpened.ours). */ told?: number; unused?: { fresh: boolean; switched: boolean; at: number; timer: NodeJS.Timeout }; idle?: { at: number; timer: NodeJS.Timeout } };
 /** A live session going by any way: its warm and idle timers (Live.unused, Live.idle) go with it. Its session, to close. */
 const unwarmed = (l: Live) => {
   if (l.unused) clearTimeout(l.unused.timer);
@@ -1502,6 +1503,16 @@ export class Runtime {
     return { agent: bot ? { ...named, name: bot.name } : named, provider, model, effort, access: t.access, ...(fast ? { fast } : {}) };
   }
 
+  /**
+    What a pair's sidekick runs on: its bare model at the level picked for it (Thread.sidekickEffort), as near as the model has one,
+    and with none picked no level, so its tool runs it at its own. Ultracode is a lead's alone (pairLevel): a sidekick sends no
+    agents. The one place that reads the level, so nobody else a session runs (the lead, the Reviewer, a subagent) can get it.
+  */
+  private sidekickRuns(t: Thread, agentId: string) {
+    const r = this.resolve({ ...t, agent: "" }, agentId);
+    return t.sidekickEffort ? { ...r, effort: this.effortFor(r.provider, r.model, pairLevel(t.sidekickEffort)) } : r;
+  }
+
   /** What the open session says about itself for the Session surface: what fills its context. */
   async inspect(threadId: string) {
     const t = this.store.thread(threadId);
@@ -1579,8 +1590,8 @@ export class Runtime {
     ahead of a thread not made yet (warmNew) is the new thread's only when this is the same for both (adopt).
   */
   private shapeOf(t: Thread, agentId: string, cwd: string, sidekick = false) {
-    // A sidekick is its bare model, never the thread's own settings, which are the lead's.
-    const r = sidekick ? this.resolve({ ...t, agent: "" }, agentId) : this.resolve(t, agentId);
+    // A sidekick is its bare model, never the thread's own settings, which are the lead's, bar the level picked for it alone.
+    const r = sidekick ? this.sidekickRuns(t, agentId) : this.resolve(t, agentId);
     const access: Access = r.access;
     // A Claude Code writer (an agent or a bare model) brings its subagents. A side chat or a sidekick brings none.
     // A sealed session (a Specialist scan) loads none of your skills, plugins, hooks, servers or add-ons, and brings no subagents.
@@ -1658,8 +1669,9 @@ export class Runtime {
             : briefOf(r.agent, cwd),
         this.tools ? toolsNote(n, family, undefined, t.sideOf || heldRead(t) ? "held" : access === "read" ? "now" : undefined) : "",
         pair && ways ? leadRules(this.labelOf(t.sidekick!), ways, n) : "",
-        subagent ? subagentLeadNote(n, this.subagentMax(t.id)) : "",
-        swarmOn ? swarmCoordinatorRules(n, t.swarm?.preset ?? "squad", swarmCap, swarmMode) : "",
+        // Where the sidekick writes every change, neither note offers the lead an edit: two lines that say otherwise leave it to pick one.
+        subagent ? subagentLeadNote(n, this.subagentMax(t.id), Boolean(pair && ways && handsEdits(ways.handOver))) : "",
+        swarmOn ? swarmCoordinatorRules(n, t.swarm?.preset ?? "squad", swarmCap, swarmMode, undefined, Boolean(pair && ways && handsEdits(ways.handOver))) : "",
         // A session's mode (Workshop, a custom one) is the lead's way of working, not the sidekick's.
         sidekick || sealed ? "" : modeNote(t, this.store.agents, cwd, n, Boolean(this.tools)),
         memoryNote(this.store.home, t.projectId, cwd, this.store.projects.find((p) => p.id === t.projectId)?.path),
@@ -1790,7 +1802,7 @@ export class Runtime {
       // What it says with no turn open: a line under the last one, and the session stays as it is.
       onNotice: (text) => void (this.live.get(liveKey)?.session === session && this.store.threads.some((x) => x.id === t.id) && this.store.putItem(t.id, { kind: "notice", id: uid("it"), turn: this.store.thread(t.id).turns, at: Date.now(), text })),
     });
-    const live: Live = { session, provider: r.provider, key, links, kit, ...(from ? { from } : {}) };
+    const live: Live = { session, provider: r.provider, key, links, kit, ...(from ? { from } : {}), told: Math.round(tokensIn(asked.soul)) };
     // Opened ahead of a thread not made yet: handed to the caller, kept apart from `live` (warmNew), with no idle timer until a thread takes it (adopt).
     if (ahead) ahead(live);
     else {
@@ -2579,7 +2591,7 @@ export class Runtime {
     try {
       const t = this.store.thread(threadId);
       const lead = (agentId ?? t.agent) === t.agent && this.pairOf(t);
-      return designNote(cwd ?? t.worktree?.path ?? this.store.project(t.projectId).path, mark, this.env, lead ? { sidekick: this.labelOf(t.sidekick!) } : {});
+      return designNote(cwd ?? t.worktree?.path ?? this.store.project(t.projectId).path, mark, this.env, lead ? { sidekick: this.labelOf(t.sidekick!), handOver: this.pairWays(t).handOver } : {});
     } catch (e) {
       console.error("[engine] design note", e);
       return "";
@@ -3047,6 +3059,8 @@ export class Runtime {
       const retell = () => ((again) => (again && !prompt.includes(again) ? `${again}\n\n` : ""))(agentId === t.agent ? this.languageFor(t) : "");
       // A compaction goes to the tool as it is (compact): put after anything, it's only words to the model.
       let blank = false;
+      // The conversation so far, where it is told with this message.
+      let retold = "";
       // The files you changed since its last turn, said just before your words. Kept on your message for the grey line under
       // it. The Demo reads its prompt for words, so it's shown the line but not told. An Undo is left to the conversation when
       // the tool is told it again this turn (handoff says which turns were undone), so it isn't said twice.
@@ -3070,6 +3084,7 @@ export class Runtime {
           const from = switched ? switchedFrom(earlier, r.provider, t.providerSession) : undefined;
           const note = handoff(this.toTell(t, r.provider, earlier), switched ? "switch" : t.forkSession !== undefined ? "fork" : "restart", undefined, switched ? (ref) => this.labelOf(ref) : undefined, from);
           prompt = `${ours(note)}\n\n${retell()}${prompt}`;
+          retold = note;
           // Said when you moved the session to another tool: from which model to which, and the note it was sent, to read. A switch
           // whose first turn on the new tool kept no session is still the same switch, made again: its row takes the newer note
           // instead of a second row, unless a turn ran on another tool since.
@@ -3086,6 +3101,8 @@ export class Runtime {
       } else if (compact && r.provider !== "demo" && !(await this.compactsItself(session, r.provider, abort.signal))) {
         // Providers without native /compact would treat literal "/compact" as chat text; reset the live provider session instead so the next turn starts fresh with Liner's handoff summary.
         this.forgetSession(threadId, agentId);
+        // How full it was says nothing of the session that starts next, as after one beside the chat (compact).
+        if (agentId === t.agent) store.patchThread(threadId, { usage: { ...store.thread(threadId).usage, contextTokens: undefined } });
         store.putItem(threadId, { kind: "notice", id: uid("it"), turn, at: Date.now(), text: this.compactedHere(r.provider) });
         blank = true;
       }
@@ -3104,7 +3121,7 @@ export class Runtime {
         const snap = this.swarm.snapshot(threadId);
         const hasWorkers = Boolean(snap?.members.some((m) => m.name !== "coordinator" && m.state !== "killed"));
         if (!hasWorkers && !text.startsWith("[Swarm board")) {
-          const directive = swarmCoordinatorDirective(snap?.mode ?? t.swarm?.mode ?? "teamwork", linerName(familyOf(r.provider)), snap?.auto);
+          const directive = swarmCoordinatorDirective(snap?.mode ?? t.swarm?.mode ?? "teamwork", linerName(familyOf(r.provider)), snap?.auto, this.pairOf(t) && handsEdits(this.pairWays(t).handOver));
           prompt = `${ours(directive)}\n\n${prompt}`;
         }
         // A turn the swarm did not start (the person's message, Carry on, Try again) is given the reports the coordinator was
@@ -3121,11 +3138,25 @@ export class Runtime {
       // Once: from here on they are the tool's, or its driver's to keep. A session opened fresh was told the whole conversation instead.
       if (mine && !slash) this.unheardWords.delete(liveKeyOf(threadId, agentId));
       const go = (p: string) => this.untilStopped(threadId, turn, session, o.wake ? o.wake.w.run(sink.api, abort.signal) : session.turn(p, sink.api, abort.signal, files.length ? files : undefined, said), abort.signal);
+      // What of the message is not the person's own words, and whether the tool's conversation begins here, for what fills its context.
+      const goesOut = (p: string, begins: boolean) => void forMeter(() => {
+        const at = agentId === t.agent && !o.wake ? store.timeline(threadId).findLast((x) => x.id === marker.id) : undefined;
+        if (at?.kind !== "turn") return;
+        // How full the last conversation was says nothing of this one.
+        if (begins && store.thread(threadId).usage.contextTokens) store.patchThread(threadId, { usage: { ...store.thread(threadId).usage, contextTokens: undefined } });
+        const given = files.length ? this.attached(t, agentId, files) : "";
+        const added = Math.max(0, p.length - (asked ? text.length : 0) - given.length - retold.length);
+        store.putItem(threadId, { ...at, sent: { ours: Math.round(added / 4), files: Math.round(tokensIn(given)) }, ...(begins ? { opened: { ours: this.live.get(liveKeyOf(threadId, agentId))?.told ?? 0, ...(retold ? { retold: Math.round(tokensIn(retold)) } : {}), files: t.bot !== undefined || t.security ? [] : instructionFiles(r.provider, cwd, this.envFor(r.provider)) } } : {}) });
+      });
       ran = !blank;
       telling = ran && fresh && talked && r.provider !== "demo";
       if (ran && reacted.length) (live.told ??= []).push({ list: reacted, after: marker.id });
       try {
-        if (ran) await go(withUnsent(carried, prompt));
+        if (ran) {
+          const p = withUnsent(carried, prompt);
+          goesOut(p, fresh);
+          await go(p);
+        }
       } catch (e) {
         // The session it was to resume is gone: the tool opened a new one, which gets the conversation so far.
         if (!(e instanceof ResumeFailed) || abort.signal.aborted) throw e;
@@ -3133,7 +3164,11 @@ export class Runtime {
         store.putItem(threadId, { kind: "notice", id: uid("it"), turn, at: Date.now(), text: `${tool} couldn't pick up its own session any more, so it starts a new one with the conversation so far.` });
         const talk = earlier.some((x) => x.kind === "user" || x.kind === "text");
         telling = talk;
-        await go(talk ? `${ours(handoff(this.toTell(t, r.provider, earlier), t.forkSession !== undefined ? "fork" : "restart"))}\n\n${retell()}${prompt}` : withUnsent(carried, prompt));
+        const note = talk ? ours(handoff(this.toTell(t, r.provider, earlier), t.forkSession !== undefined ? "fork" : "restart")) : "";
+        const p = talk ? `${note}\n\n${retell()}${prompt}` : withUnsent(carried, prompt);
+        retold = note;
+        goesOut(p, true);
+        await go(p);
       }
     } catch (e) {
       if (!abort.signal.aborted) {
@@ -5037,7 +5072,8 @@ export class Runtime {
       spent[k] += add;
     }
     if (o.apart) return;
-    if (o.context && u.contextTokens !== undefined) cur.contextTokens = u.contextTokens;
+    const { contextAt: last, contextTokens: held } = cur;
+    if (o.context && u.contextTokens !== undefined) (cur.contextTokens = u.contextTokens), (cur.contextAt = Date.now());
     // An answer served whole from what was kept says nothing of how long: what an earlier one said still holds.
     if (o.context && u.cache) cur.cache = { ...cur.cache, ...u.cache };
     if (o.context && u.contextWindow !== undefined) {
@@ -5048,7 +5084,24 @@ export class Runtime {
       const { provider, model } = this.resolve(this.store.thread(threadId));
       if (familyOf(provider) === "claude" && u.compactAt && !this.compactAtOf(provider, model, cur)) this.claudeAuto.set(`${provider}:${model}`, u.contextWindow);
     }
+    // The first size of a conversation, and the first after a compaction, say what no later one can: kept as they come, for what fills the context.
+    const size = o.context ? u.contextTokens : undefined;
+    const found =
+      size === undefined
+        ? undefined
+        : forMeter(() => {
+            const items = this.store.timeline(threadId);
+            const then = { at: cur.contextAt!, last, sees: this.seesPictures(threadId) };
+            // Nothing in it at all: cleared, unless a compaction just ended.
+            const cut = size ? fell(items, size, held, { ...then, cut: cur.contextCut }) : cleared(items, then.at, cur.contextCut);
+            if (cut) cur.contextCut = cut;
+            return { cut, told: size ? learned(items, size, { ...then, cut: cur.contextCut, sent: u.contextSent }) : undefined };
+          });
+    // One said twice is one answer still.
+    if (size === 0) cur.contextWrote = 0;
+    else if (size && u.contextSent !== undefined && size !== held) cur.contextWrote = (found?.told || found?.cut ? 0 : (cur.contextWrote ?? 0)) + Math.max(0, size - u.contextSent);
     this.store.setUsage(threadId, cur);
+    if (found?.told) this.store.putItem(threadId, found.told);
     this.holdToCap(threadId);
   }
 
@@ -6512,6 +6565,7 @@ export class Runtime {
           seconds: u.status === "running" ? undefined : (Date.now() - rec.started) / 1000,
           ...(agent ? { agent } : {}),
           ...(refused.has(u.key) || base?.refused ? { refused: true as const } : {}),
+          ...((u.size ?? base?.size) ? { size: u.size ?? base?.size } : {}),
         };
         // Saved when it starts and when it ends; what it prints meanwhile only goes to the window. An agent's row
         // is saved as it changes how it stands (its call returns, it ends, in the background after its call too),

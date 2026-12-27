@@ -594,6 +594,11 @@ changed as Liner Code measured them, and reads them before it builds on them or 
 done. A frontier-class sidekick gets lighter briefs and may push back; a quicker one gets
 prescriptive ones.
 
+How much goes over is yours to set, for a session in the model picker (**Sidekick does**) or for all of them in Settings: only
+when you ask, tests and builds, most edits (what a pair does of itself) or all the code, where the sidekick writes every change
+and the lead plans, hands over and reviews. How it works, under it, gives the same choice job by job. It is an instruction to the
+lead and no lock: it still takes back what the sidekick failed at. The sidekick has an effort of its own beside the lead's.
+
 **What you see.** A brief shows as a row under the lead's turn: its steps, its tokens, its report
 and the files it changed. Stop on its row stops the sidekick alone; the session's Stop stops both.
 Its approvals use the same cards as the lead's. It can't ask you anything, and it may not send

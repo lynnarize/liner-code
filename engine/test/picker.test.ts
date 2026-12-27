@@ -7,12 +7,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { clickHow, effortIn, knobAt, pickedStop, leaveCallerList, listShown, effortParts, effortShown, fastLine, fastSaid, fastTip, fillOf, footOf, howTip, howWord, keptLevel, LEVEL_SAID, levelName, mergeOffers, noLevels, olderInList, PICKER, pickCloses, pickSends, pressPicks, pressStop, releaseStop, settingLevel, sideFor, sliderNow, sourceChip, sourceWriter, startLevel, stopAt, stopKey, stopOf, switchExtra, toggleStars, toolList, sectionsOf } from "../../ui/src/app/picker.ts";
+import { clickHow, effortIn, knobAt, pickedStop, leaveCallerList, listShown, effortParts, effortShown, fastLine, fastSaid, fastTip, fillOf, footOf, keptLevel, LEVEL_SAID, levelName, mergeOffers, noLevels, olderInList, PICKER, pickCloses, pickSends, pressPicks, pressStop, releaseStop, settingLevel, sideFor, sliderNow, sourceChip, sourceWriter, startLevel, stopAt, stopKey, stopOf, switchExtra, toggleStars, toolList, sectionsOf } from "../../ui/src/app/picker.ts";
+import { bestWith, howEnd } from "../../ui/src/app/fusion-words.ts";
+import { waysOf } from "../../contracts/src/index.ts";
 import { lineupOf } from "../../contracts/src/lineup.ts";
 import { PICK_W, POP_W } from "../../ui/src/app/menu-place.ts";
 
 test("The picker is one card of one size, 320 wide where a menu is 236, and 400 high, with a 32px rail", () => {
-  // Board ModelCards (2026-12-25), and the owner's word: the card's size is not dynamic, also when Fusion is on.
+  // Board ModelCards (2026-12-25), and the owner's word: the card's size is not dynamic. With Fusion on it may be taller, so its rows never scroll (2026-12-27, fusion-card.test.ts).
   assert.deepEqual(PICKER, { width: 320, height: 400, rail: 32 });
   assert.equal(PICKER.width, PICK_W, "the card and the panel that holds it are placed at different widths");
   assert.ok(PICK_W > POP_W, "the model card is as tight as a menu again");
@@ -86,11 +88,12 @@ test("The sources' chip counts what the whole list holds, and names the one sour
   assert.equal(sourceChip("Zen", 15), "Zen");
 });
 
-test("Fusion's How it works says the sidekick's class, and that the ways are yours once one was changed, with the whole of it in its tooltip", () => {
-  assert.equal(howWord("Mid", 0), "Mid");
-  assert.equal(howWord("Mid", 2), "Yours");
-  assert.equal(howTip("Mid sidekick", 0), "Mid sidekick");
-  assert.equal(howTip("Mid sidekick", 2), "Mid sidekick, 2 changed for this session");
+test("Fusion's How it works says nothing at its end while it is automatic, and that the ways are yours once one was changed", () => {
+  // The sidekick's class is no word on the row any more (2026-12-27): a sentence at the foot of the list says what such a model does best with.
+  const auto = waysOf("claude:claude-opus-5-5", "claude:claude-sonnet-5-5", {});
+  assert.equal(howEnd(auto), undefined);
+  assert.equal(howEnd({ ...auto, own: ["brief", "review"] }), "Yours");
+  assert.match(bestWith(auto.cls, "Sonnet"), /^A medium model like Sonnet /);
 });
 
 test("The line under Fast says what it does to the bill with this sign-in, and where it is billed extra that is said in full before it is first on", () => {

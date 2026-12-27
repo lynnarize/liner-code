@@ -196,6 +196,7 @@ const sentIn = (crew: Crew, providers: ProviderInfo[]): Sent[] =>
     model: t.agent?.model ?? crew.lead?.model,
     now: running(t) ? agentNow(t) : undefined,
     stops: Boolean(t.agent?.taskId),
+    side: isSidekick(t),
   }));
 
 /** What a team is read from besides its snapshot: the rows of its agents, and what waits on the person's answer. */
@@ -817,7 +818,7 @@ function runsOf(crew: Crew | null, pair: PairNames | null, providers: ProviderIn
   const r = crew?.reviews.at(-1);
   if (r) {
     const seconds = r.status === "running" ? Math.max(0, (now - r.at) / 1000) : r.seconds;
-    runs.push({ key: r.id, name: modelLabel(r.reviewer, providers), role: "Reviewer", icon: <I.shield size={14} />, state: r.status === "running" ? "running" : r.status === "passed" ? "done" : "failed", at: r.at, seconds, detail: capital(reviewWord(r)) });
+    runs.push({ key: r.id, name: modelLabel(r.reviewer, providers), role: "Reviewer", icon: <I.reviewer size={14} />, state: r.status === "running" ? "running" : r.status === "passed" ? "done" : "failed", at: r.at, seconds, detail: capital(reviewWord(r)) });
   }
   return runs;
 }

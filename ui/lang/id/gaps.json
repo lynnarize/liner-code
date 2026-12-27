@@ -1664,7 +1664,7 @@
    "{0} has no “{1}” thinking level for this model, so it thinks at its own ({2}).": [
     [],
     ["*", "low", "medium"],
-    ["*", "its default", "low", "medium"]
+    ["*", "its default"]
    ],
    "{0} hasn't said anything new for {1}: it may be retrying a busy or used-up API, which it can do for minutes. Stop ends the turn.": [
     [],

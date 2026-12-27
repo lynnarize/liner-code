@@ -435,6 +435,8 @@ export function codexWords(cwd: string, env: NodeJS.ProcessEnv) {
   return projectWordsFor(cwd, ["AGENTS.override.md", "AGENTS.md", ...own]);
 }
 
+/** The most letters of one step's output Codex gives its model, whose middle it leaves out past some 10,000 tokens (0.180): the row's own limit is its end alone. */
+const MODEL_READS = 40_000;
 /** The process and its JSON-RPC plumbing. */
 /** A value as `codex -c` takes it, in TOML: a string, number, true or list is written as JSON is, a table inline. */
 const tomlKey = (k: string) => (/^[\w-]+$/.test(k) ? k : JSON.stringify(k));
@@ -1729,7 +1731,7 @@ export class CodexServerSession implements ProviderSession {
             : { input: last.inputTokens ?? 0, cached: last.cachedInputTokens ?? 0, output: last.outputTokens ?? 0 };
         // A subagent's context is its own, not how full this conversation is.
         const holds = last.totalTokens ?? last.inputTokens;
-        const context = other ? {} : { contextTokens: holds, ...this.sized(u?.modelContextWindow ?? undefined) };
+        const context = other ? {} : { contextTokens: holds, ...(last.inputTokens !== undefined ? { contextSent: last.inputTokens } : {}), ...this.sized(u?.modelContextWindow ?? undefined) };
         if (!other) this.held = holds ?? this.held;
         sink.usage({ inputTokens: step.input - step.cached, cacheReadTokens: step.cached, outputTokens: step.output, ...context });
         return;
@@ -1844,23 +1846,26 @@ export class CodexServerSession implements ProviderSession {
         const out = whole && this.shown(whole).slice(-20000);
         const yes = this.passed.has(id) ? { given: this.passed.get(id) } : undefined;
         if (done) this.passed.delete(id);
-        sink.tool({ key: id, tool: "shell", toolKind: "exec", title, input, output: done && failed ? withExit(heldBack(out, { access: this.o.access, keys: Boolean(this.profiled), yes }), it.exitCode) : out, status });
+        sink.tool({ key: id, tool: "shell", toolKind: "exec", title, input, output: done && failed ? withExit(heldBack(out, { access: this.o.access, keys: Boolean(this.profiled), yes }), it.exitCode) : out, status, ...(done && whole && whole.length > 20000 ? { size: { out: Math.min(whole.length, MODEL_READS) } } : {}) });
         return;
       }
       case "fileChange": {
         const paths = this.pathsOf(it);
-        sink.tool({ key: id, tool: "apply_patch", toolKind: "edit", title: editTitle(paths), path: paths[0], status: itemStatus(it, done) });
+        // The patch itself isn't in the row, and the model wrote it.
+        const patch = ((it.changes as { diff?: unknown }[] | undefined) ?? []).reduce((n, c) => n + (typeof c.diff === "string" ? c.diff.length : 0), 0);
+        sink.tool({ key: id, tool: "apply_patch", toolKind: "edit", title: editTitle(paths), path: paths[0], status: itemStatus(it, done), ...(patch ? { size: { in: patch } } : {}) });
         return;
       }
       case "mcpToolCall": {
         const result = it.result as { content?: { type?: string; text?: string }[] } | null | undefined;
         const said = (result?.content ?? []).map((c) => (c.type === "text" ? c.text : c.type === "image" ? "(an image)" : "")).filter(Boolean).join("\n");
+        const pictures = (result?.content ?? []).filter((c) => c.type === "image").length;
         const error = (it.error as { message?: string } | null | undefined)?.message;
         // One that was refused never ran, as a command that was declined didn't (itemStatus): Codex calls both failed, in these words (0.180.0).
         const never = /requires approval, but approval policy is never/.test(error ?? "");
         const refused = never || /^user rejected MCP tool call/.test(error ?? "");
         const output = never ? `This session is ${ACCESS_NAMES.read}, where Codex runs a tool of your own servers only if its server says it only reads.` : refused ? undefined : (error ?? (said || undefined));
-        sink.tool({ key: id, tool: `${it.server}.${it.tool}`, toolKind: "other", title: mcpTitle(it.server, it.tool, it.arguments), output: output && this.shown(output).slice(0, 20000), status: !done ? "running" : refused ? "stopped" : it.status === "failed" ? "failed" : "done" });
+        sink.tool({ key: id, tool: `${it.server}.${it.tool}`, toolKind: "other", title: mcpTitle(it.server, it.tool, it.arguments), output: output && this.shown(output).slice(0, 20000), status: !done ? "running" : refused ? "stopped" : it.status === "failed" ? "failed" : "done", ...(done ? { size: { in: JSON.stringify(it.arguments ?? {}).length, ...(output && output.length > 20000 ? { out: Math.min(output.length, MODEL_READS) } : {}), ...(pictures ? { pictures } : {}) } } : {}) });
         return;
       }
       case "webSearch":

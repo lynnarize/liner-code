@@ -34,7 +34,7 @@ const tick = (ms = 10) => new Promise((r) => setTimeout(r, ms));
   The fake `agy`. FAKE_VERSION: what --version prints (\n for lines); FAKE_START: the mode it opens in; FAKE_NOAUTO: auto
   isn't offered; FAKE_REFUSE: modes it refuses to switch to; FAKE_MODELS: what `agy models` says, "out" (signed out, as the
   real one says it) or "broken" (another failure), else its list as agy 1.5.6 prints it; FAKE_THOUGHT: the thinking levels
-  its sessions offer (comma-separated), none without; FAKE_ASK: permission requests it sends in a prompt, one after another,
+  its sessions offer (comma-separated), none without, FAKE_THOUGHT_UNSAID: it doesn't say which it is at, FAKE_THOUGHT_REFUSED: one it won't switch to; FAKE_ASK: permission requests it sends in a prompt, one after another,
   FAKE_ASK_DELAY ms into it; FAKE_PROMPT: session updates it sends as a prompt starts; FAKE_SLOW: ms it takes to answer a prompt
   (session/cancel answers it at once, cancelled), FAKE_SLOW_LATER: the same for each prompt after the first; FAKE_SYS: it takes a system prompt (_meta.antigravity.systemPrompt.append);
   FAKE_RESUME: it resumes (sessionCapabilities.resume); FAKE_MODELS_RAW: what `agy models` lists instead; FAKE_SPAWN: a file
@@ -86,12 +86,14 @@ process.stdin.on("data", (d) => {
       else if (env.FAKE_AUTH === "other") send({ id: m.id, error: { code: -32603, message: "Internal error" } });
       else {
         const thought = [
-          ...(env.FAKE_THOUGHT ? [{ id: "thought_level", category: "thought_level", type: "select", currentValue: "high", options: env.FAKE_THOUGHT.split(",").map((value) => ({ value, name: value })) }] : []),
+          ...(env.FAKE_THOUGHT ? [{ id: "thought_level", category: "thought_level", type: "select", ...(env.FAKE_THOUGHT_UNSAID ? {} : { currentValue: "high" }), options: env.FAKE_THOUGHT.split(",").map((value) => ({ value, name: value })) }] : []),
           ...(env.FAKE_BADMODEL ? [{ id: "model", category: "model", type: "select", currentValue: "gemini-3.8-flash", options: [{ value: "gemini-3.8-flash", name: "Gemini 3.8 Flash" }] }] : []),
         ];
         send({ id: m.id, result: { sessionId: "agy-1", modes: { currentModeId: env.FAKE_START || "default", availableModes: modes.map((id) => ({ id, name: id })) }, ...(thought.length ? { configOptions: thought } : {}) } });
         send({ method: "session/update", params: { sessionId: "agy-1", update: { sessionUpdate: "available_commands_update", availableCommands: [{ name: "plan", description: "Plan carefully before executing a task." }, { name: "goal", description: "Set a goal" }] } } });
       }
+    } else if (m.method === "session/set_config_option" && m.params.configId === "thought_level" && m.params.value === env.FAKE_THOUGHT_REFUSED) {
+      send({ id: m.id, error: { code: -32602, message: "level not available" } });
     } else if (m.method === "session/set_config_option" && m.params.configId === "model" && m.params.value === env.FAKE_BADMODEL) {
       send({ id: m.id, error: { code: -32602, message: "model not available" } });
     } else if (m.method === "session/set_mode") {
@@ -417,6 +419,26 @@ test("antigravity: the effort picked is agy's thinking level, set as the session
   assert.ok(r.notices.some((n) => /has no “max” thinking level for this model, so it thinks at its own \(high\)/.test(n)), r.notices.join(" | "));
   // Its commands, as that session listed them, are what the composer offers.
   assert.deepEqual((await antigravity.commands!({}, process.cwd())).commands.map((c) => c.name), ["plan", "goal"]);
+});
+
+test("An ACP agent goes back to the thinking level it had by itself when the effort picked is cleared, and is opened again where it never said which that was or won't take it", async () => {
+  const run = async (more: Record<string, string>, efforts: string[]) => {
+    const fake = fakeAgy();
+    const s = antigravity.open(opts(envOf(fake, { FAKE_THOUGHT: "low,medium,high", ...more }), { effort: efforts[0] }));
+    const r = recorder();
+    const inPlace: boolean[] = [];
+    await s.turn("hi", r.sink, new AbortController().signal);
+    for (const effort of efforts.slice(1)) inPlace.push(await s.update!({ model: "default", effort, access: "edits" }));
+    s.close();
+    return { inPlace, set: fake.read().filter((m) => m.method === "session/set_config_option" && m.params!.configId === "thought_level").map((m) => m.params!.value), notices: r.notices };
+  };
+  // It began at high. Picked twice over, it is that first level that comes back, and not the pick before.
+  assert.deepEqual(await run({}, ["", "low", "medium", ""]), { inPlace: [true, true, true], set: ["low", "medium", "high"], notices: [] });
+  // Picked as it opened, and picked again after it went back: each time to its own.
+  assert.deepEqual((await run({}, ["low", "", "medium", ""])).set, ["low", "high", "medium", "high"]);
+  assert.deepEqual(await run({}, ["", ""]), { inPlace: [true], set: [], notices: [] }, "with nothing picked there is nothing to take back");
+  assert.deepEqual((await run({ FAKE_THOUGHT_UNSAID: "1" }, ["", "low", ""])).inPlace, [true, false], "it stayed at low and Liner Code said it was done");
+  assert.deepEqual((await run({ FAKE_THOUGHT_REFUSED: "high" }, ["", "low", ""])).inPlace, [true, false], "a switch it refused was taken for done");
 });
 
 test("An ACP agent's model list gives the thinking levels its session lists to the model it opened on, and to no other", async () => {

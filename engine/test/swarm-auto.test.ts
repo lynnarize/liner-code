@@ -17,6 +17,7 @@ import type { OpenOptions, Provider, ProviderSession } from "../src/providers/ty
 import { providers, Runtime } from "../src/runtime.ts";
 import { Store } from "../src/store.ts";
 import { SwarmManager, swarmCoordinatorDirective, swarmCoordinatorRules, swarmWorkerRules, verdictsOf, type SwarmHost } from "../src/swarm.ts";
+import { canPause, takesList, teamOf } from "../../ui/src/app/team-list.ts";
 
 const MB = 1024 ** 2;
 const GB = 1024 ** 3;
@@ -195,6 +196,7 @@ describe("A team on Auto", () => {
       const told = x.events.findLast((e): e is Extract<EngineEvent, { type: "swarm.changed" }> => e.type === "swarm.changed")!.snapshot;
       assert.equal(told.members.find((m) => m.name === "w-6")!.now, "Waiting for free memory", "the app is told");
       assert.deepEqual([told.auto, told.short, told.maxActive], [true, true, 3], "with how many may run now, as a number");
+      assert.deepEqual(told.members.filter((m) => m.short).map((m) => m.name), told.members.filter((m) => m.state === "queued").map((m) => m.name), "nobody can say which of them wait for memory");
       x.end("t/w-1");
       await until(() => x.started.includes("t/w-4"), "the next starts as one ends");
       assert.equal(x.at(), 3);
@@ -331,8 +333,31 @@ describe("A team on Auto", () => {
       x.computer.memFreeBytes = roomFor(40);
       await until(() => x.at() === 4, "the readers start");
       assert.deepEqual([x.member("wb").now, x.swarm.snapshot("t")!.short], ["Waiting for an active process slot", undefined]);
+      assert.equal(x.member("wb").short, undefined, "one that waits for another writer is counted with those that wait for memory");
     } finally {
       await x.swarm.dispose();
+    }
+  });
+
+  it("A team its lead closes while some wait for their turn, or whose last one in line is put to sleep, is at rest on screen once those at work are done.", async () => {
+    for (const how of ["closed", "asleep"] as const) {
+      const x = made({ max: 1 });
+      try {
+        await x.add({ name: "a" });
+        await x.add({ name: "b" });
+        await until(() => x.at() === 1, "the first starts");
+        const team = () => teamOf(x.swarm.snapshot("t")!, []);
+        assert.equal(takesList(team()), true);
+        if (how === "closed") x.swarm.post("t", { from: "coordinator", text: "[done] That is enough." });
+        else x.swarm.hibernate("t", "b");
+        assert.equal(x.member("b").state, "hibernated");
+        assert.equal(canPause(team()), true, "the first still works");
+        x.end("t/a");
+        await until(() => x.member("a").state === "hibernated", "the first is done");
+        assert.deepEqual([takesList(team()), canPause(team())], [false, false], `${how}: the list waits for one whose turn never comes`);
+      } finally {
+        await x.swarm.dispose();
+      }
     }
   });
 

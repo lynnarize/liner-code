@@ -212,8 +212,8 @@
 
 /*
   The model picker (Models.tsx ModelPicker; its one size in picker.ts PICKER): a card 320 wide and 400 high in the pop-up shape, the
-  same in every state, so nothing in it grows, shrinks or moves as a tool, a list or Fusion comes and goes. A rail of 32px
-  buttons with a line at its right, your agents and Add a tool at its foot; then Find, the models (the only part that scrolls), what goes with
+  same in every state, so nothing in it grows, shrinks or moves as a tool or a list comes and goes; while Fusion is on, as tall as its
+  rows need where that is more (picker.ts pairTall). A rail of 32px buttons with a line at its right, your agents and Add a tool at its foot; then Find, the models (the only part that scrolls), what goes with
   the model picked, and Older versions and Fusion last. Its rows are the menus' own (app.css .lc-row), a little closer to their
   edges, since the rail takes some of the width. In a dialog or a menu's side the same parts fill the place, with no card of their own.
 */
@@ -644,6 +644,10 @@
 /* A black and white maker's track fills white in the dark, so what stands on it is black there. */
 [data-theme="dark"] .lc-pk-slide[data-bw] :is(.lc-pk-slide-knob, .lc-pk-slide-dot[data-on]) {
   background: oklch(0.12 0 0);
+}
+/* On a light fill (a sidekick's lighter shade) a white dot is lost, so its dots are dark. */
+.lc-pk-slide[data-dark] .lc-pk-slide-dot[data-on] {
+  background: oklch(0.2 0 0 / 0.5);
 }
 .lc-pk-slide-dot[data-under] {
   background: transparent;

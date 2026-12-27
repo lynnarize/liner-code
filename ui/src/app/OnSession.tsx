@@ -5,23 +5,33 @@
   and what the session no longer asks about while there is something; a gap; its team (TeamList.tsx). A press opens the thing in the panel,
   the Terminal under the chat.
 
+  While a team works, or two agents and more that a model sent (team-list.ts takesList), its agents are what you look for, so all over
+  them steps aside and the title alone stays, with how many files are changed: it opens those rows as a card over the list, so nothing under it moves (session-list.ts asideIn, rowsCard). What must not be
+  missed keeps its row: a change the Reviewer blocked, and what the agents have ready or ask.
+
   » folds it to a small rail of icons, a number under one that has one, and « opens it again; which one stands is session-list.ts's to
   say. In a page with no room for the wide list, « lays it over the page (`over`) until you press elsewhere. The chat steps aside for
   either (session-page.css). Long, it scrolls in itself, and it ends over the terminal.
 */
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { LocalServer, Thread } from "@contracts";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { isSwarm, type LocalServer, type Thread } from "@contracts";
+import { useTeam } from "./Crew";
 import { rpc } from "./engine";
 import { I } from "./icons";
 import { AllowedRows, useAllowed } from "./Allowed";
+import { MOTION } from "./motion";
+import { asideIn, openMenus, rowsCard } from "./session-list.ts";
 import { surfaceOf, type Tab } from "./Surfaces";
 import { PANEL_FIRST, prShort } from "./surface-row";
 import { keys } from "./Switcher";
+import { takesList, type Team } from "./team-list.ts";
 import { ReadyRow, TeamRail, TeamRows } from "./TeamList";
-import { Pop } from "./ui";
+import { MenuNone, Pop, Unfold, usePresence } from "./ui";
 
-/** The Reviewer as its row says it (Session.tsx useReviewer), and what its row opens. */
-export type ReviewerSay = { on: boolean; state?: string; word: string; tip: string; menu: (close: () => void) => ReactNode };
+/** The Reviewer as its row says it (Session.tsx useReviewer), and what its row opens. `short`: there where the word is the model that will read, its name for a row too narrow for the whole of it. */
+export type ReviewerSay = { on: boolean; state?: string; word: string; short?: string; tip: string; menu: (close: () => void) => ReactNode };
+/** The row and all it says, for a screen reader: a model's name as it is written, any other word as a part of the sentence. */
+export const reviewerSaid = (r: ReviewerSay) => `Reviewer: ${r.short === undefined ? r.word.toLowerCase() : r.word}. ${r.tip}. Change it`;
 type ListProps = {
   thread: Thread;
   changes: number;
@@ -67,78 +77,295 @@ function partsOf(thread: Thread, changes: number, port: number | undefined): Par
 }
 const withKey = (id: Tab, words: string) => (keys(`surface.${id}`) ? `${words} (${keys(`surface.${id}`)})` : words);
 
+/** The Reviewer's word at its row's end. A model's name too long for the row is its short one, never a name cut in the middle. */
+export function ReviewerWord({ reviewer }: { reviewer: ReviewerSay }) {
+  const at = useRef<HTMLElement>(null);
+  const [tight, setTight] = useState(false);
+  useLayoutEffect(() => void (at.current && at.current.scrollWidth > at.current.clientWidth && setTight(true)), []);
+  return (
+    <em ref={at} className="lc-rvw-word" title={reviewer.tip} data-state={reviewer.state} data-name={reviewer.short === undefined ? undefined : ""}>
+      {(tight && reviewer.short) || reviewer.word}
+    </em>
+  );
+}
+
+/** The menus the list's rows have open, by row, and where the keyboard goes when a row goes with it (useAside). */
+type Menus = { turn: (row: symbol, open: boolean) => void; left: () => void };
+type MenuPop = Pick<Parameters<typeof Pop>[0], "label" | "trigger" | "children"> & { menus: Menus; tip: string };
+/** A row whose menu opens beside it. One that goes takes its menu with it and nobody else hears of that, so it says itself that the menu is shut. */
+function OneMenu({ menus, tip, onTurn, ...pop }: MenuPop & { onTurn: (open: boolean) => void }) {
+  const at = useRef<HTMLDivElement>(null);
+  const [row] = useState(() => Symbol());
+  useLayoutEffect(
+    () => () => {
+      menus.turn(row, false);
+      if (at.current?.contains(document.activeElement)) menus.left();
+    },
+    [],
+  );
+  return (
+    <div ref={at} className="lc-on-one">
+      <Pop {...pop} menu side="left" className="lc-on-p" triggerClass="lc-on-r" triggerAttrs={{ title: tip }} onOpenChange={(open) => (onTurn(open), menus.turn(row, open))} />
+    </div>
+  );
+}
+/** The same, there while it has something to say (`there`) and for as long as its own menu is open: what you press in a menu never takes it from under your hand. */
+function MenuRow({ there = true, ...pop }: MenuPop & { there?: boolean }) {
+  const [open, setOpen] = useState(false);
+  return there || open ? <OneMenu {...pop} onTurn={setOpen} /> : null;
+}
+
+/** The Reviewer's row, whose menu opens beside it. */
+const ReviewerRow = ({ reviewer, menus, there }: { reviewer: ReviewerSay; menus: Menus; there?: boolean }) => (
+  <MenuRow
+    there={there}
+    menus={menus}
+    label={reviewerSaid(reviewer)}
+    tip={reviewer.tip}
+    trigger={
+      <>
+        <I.reviewer size={16} />
+        <span className="lc-on-n">Reviewer</span>
+        <ReviewerWord key={reviewer.word} reviewer={reviewer} />
+      </>
+    }
+  >
+    {reviewer.menu}
+  </MenuRow>
+);
+
+/** The rows from Changes to what is allowed here, in the list or in the card over it. */
+function Rows({ thread, parts, reviewer, onOpen, menus }: { thread: Thread; parts: Part[]; reviewer: ReviewerSay; onOpen: (t: Tab) => void; menus: Menus }) {
+  const allowed = useAllowed(thread);
+  const n = allowed.yeses.length;
+  return (
+    <>
+      {parts.map((p) => (
+        <div key={p.id} className="lc-on-one">
+          <button type="button" className="lc-on-r l-focus" aria-label={p.said} onClick={() => onOpen(p.id)}>
+            <p.icon size={16} />
+            <span className="lc-on-n">{p.label}</span>
+            {keys(`surface.${p.id}`) && (
+              <kbd className="lc-on-k" aria-hidden>
+                {keys(`surface.${p.id}`)}
+              </kbd>
+            )}
+            {p.end && (
+              <em className="l-num" data-tone={p.tone}>
+                {p.end}
+              </em>
+            )}
+          </button>
+          {p.id === "changes" && <ReadyRow thread={thread} />}
+        </div>
+      ))}
+      <span className="lc-on-gap" aria-hidden />
+      <ReviewerRow reviewer={reviewer} menus={menus} />
+      <MenuRow
+        there={n > 0}
+        menus={menus}
+        label={`Allowed here: ${n}. What this session no longer asks you about`}
+        tip="What this session no longer asks you about"
+        trigger={
+          <>
+            <I.hand size={16} />
+            <span className="lc-on-n">Allowed here</span>
+            {n > 0 && <em className="l-num">{n}</em>}
+          </>
+        }
+      >
+        {() => (n > 0 ? <AllowedRows {...allowed} /> : <MenuNone>Every ask comes to you again</MenuNone>)}
+      </MenuRow>
+    </>
+  );
+}
+
+/** What stands in the layer above the window: a menu of the list's is there, and is the list's own. */
+const LAYER = ".lc-layer";
+/** What a click came from: Enter and Space make one that names no pointer. A pen can point without pressing, as a mouse does. */
+const pressedBy = (e: MouseEvent) => {
+  const by = (e as PointerEvent).pointerType;
+  return by === "mouse" || by === "pen" ? "mouse" : by === "touch" ? "finger" : "key";
+};
+/** How often it is looked at whether you are still where you were last heard to be, while something waits for you to leave. */
+const LOOK_AGAIN_MS = 400;
+/** How far a mouse goes before it is being used and not only nudged. */
+const MOVED_PX = 40;
+/**
+  Whether the rows are aside for the team, and the card the title opens then. Where you are is heard on the page itself: a menu that goes
+  from under the pointer says nothing to what it was opened from. What goes while it has the keyboard may say nothing at all, so for as
+  long as being in the list holds something up, where you are is also read off the page (`look`).
+*/
+function useAside(thread: Thread, team: Team | null, nav: RefObject<HTMLElement | null>) {
+  const title = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [near, setNear] = useState(false);
+  const [card] = useState(() => rowsCard({ show: setShown, set: (run, ms) => window.setTimeout(run, ms), clear: (t) => window.clearTimeout(t as number) }));
+  /** The keyboard put back on the title as the card shuts, which is no way of asking for it again. */
+  const back = useRef(false);
+  const mine = (t: EventTarget | null) => t instanceof Node && Boolean(title.current?.contains(t) || panel.current?.contains(t));
+  const above = (t: EventTarget | null) => t instanceof Element && Boolean(t.closest(LAYER));
+  /** Whether the pointer, and whether the keyboard, is in the list, as last heard. */
+  const here = useRef({ over: false, keyed: false });
+  const say = () => setNear(here.current.over || here.current.keyed);
+  const toHead = (el: HTMLElement | null) => {
+    back.current = true;
+    (el ?? nav.current?.querySelector<HTMLElement>(".lc-on-fd"))?.focus({ preventScroll: true });
+    back.current = false;
+  };
+  const toTitle = () => toHead(title.current);
+  const [menus] = useState((): Menus => ({ turn: openMenus((any) => (setMenu(any), card.menu(any))), left: toTitle }));
+  const look = () => {
+    const pointed = (el: HTMLElement | null) => Boolean(el?.matches(":hover"));
+    if (!pointed(nav.current)) here.current.over = false;
+    if (!pointed(title.current) && !pointed(panel.current)) card.point(false);
+    // A window left behind keeps what it had: the keyboard is where it was as it comes back.
+    if (document.hasFocus()) {
+      const at = document.activeElement;
+      const key = Boolean(at?.matches(":focus-visible"));
+      if (!key || !nav.current?.contains(at)) here.current.keyed = false;
+      if (!key || !mine(at)) card.reach(false);
+    }
+    say();
+  };
+  useEffect(() => {
+    const onOver = (e: PointerEvent) => {
+      here.current.over = Boolean(nav.current?.contains(e.target as Node));
+      // A finger has no way of pointing without pressing. From one part of the title to another is no coming to it, or a card just shut there opened again.
+      if (e.pointerType !== "touch" && !(mine(e.target) && mine(e.relatedTarget))) card.point(mine(e.target));
+      say();
+    };
+    const onOut = () => ((here.current.over = false), card.point(false), say());
+    const onFocus = (e: FocusEvent) => {
+      const t = e.target as Element;
+      const key = t.matches(":focus-visible");
+      // Put there by the list itself, it says nothing new of where you are.
+      if (back.current) return;
+      here.current.keyed = key && Boolean(nav.current?.contains(t));
+      card.reach(key && mine(t), t === title.current);
+      say();
+    };
+    // To nowhere, as a press on the page's own ground does.
+    const onBlur = (e: FocusEvent) => void (!e.relatedTarget && document.hasFocus() && ((here.current.keyed = false), card.reach(false), say()));
+    document.addEventListener("pointerover", onOver, { passive: true });
+    document.documentElement.addEventListener("pointerleave", onOut);
+    document.addEventListener("focusin", onFocus);
+    document.addEventListener("focusout", onBlur);
+    return () => {
+      document.removeEventListener("pointerover", onOver);
+      document.documentElement.removeEventListener("pointerleave", onOut);
+      document.removeEventListener("focusin", onFocus);
+      document.removeEventListener("focusout", onBlur);
+      card.shut();
+    };
+  }, []);
+  // Escape is a menu's of the card first, and the card's before the list's where that lies over the page (Session.tsx).
+  useEffect(() => {
+    if (!shown) return;
+    const onDown = (e: PointerEvent) => void (!mine(e.target) && !above(e.target) && card.shut());
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.isComposing || e.defaultPrevented || document.querySelector(`${LAYER}.lc-pop-panel:not([data-closing])`)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (panel.current?.contains(document.activeElement)) toTitle();
+      card.shut();
+    };
+    window.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("keydown", onKey, true);
+    return () => (window.removeEventListener("pointerdown", onDown, true), window.removeEventListener("keydown", onKey, true));
+  }, [shown]);
+
+  const works = Boolean(team && takesList(team));
+  // A team is read a moment after its session opens. Until then the session's own count says whether one works, so the rows don't come only to go.
+  const [aside, setAside] = useState(() => works || (!team && (thread.agentsAtWork ?? 0) > (isSwarm(thread) ? 0 : 1)));
+  const [born] = useState(() => performance.now());
+  const wait = asideIn({ works, aside, held: near || shown || menu, fresh: performance.now() - born < 1000 });
+  useEffect(() => {
+    if (wait === undefined) return;
+    const t = window.setTimeout(() => {
+      // The title goes as the rows come back, and the keyboard it may have goes on beside it.
+      if (!works && title.current && title.current === document.activeElement) toHead(null);
+      setAside(works);
+    }, wait);
+    return () => window.clearTimeout(t);
+  }, [wait, works]);
+  const waits = shown || (near && works !== aside);
+  useEffect(() => {
+    if (!waits) return;
+    // Escape leaves the keyboard on a row though it was the mouse that went there. Once that is moved about elsewhere you have left; a nudge of it is nothing.
+    let from: PointerEvent | undefined;
+    const onKey = () => void (from = undefined);
+    const onMove = (e: PointerEvent) => {
+      from ??= e;
+      if (e.pointerType === "touch" || Math.hypot(e.clientX - from.clientX, e.clientY - from.clientY) < MOVED_PX || nav.current?.contains(e.target as Node) || above(e.target)) return;
+      here.current.keyed = false;
+      card.reach(false);
+      say();
+    };
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("pointermove", onMove, { passive: true });
+    const t = window.setInterval(look, LOOK_AGAIN_MS);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("pointermove", onMove);
+      window.clearInterval(t);
+    };
+  }, [waits]);
+  return { aside, title, panel, shown, card, menus };
+}
+
 export function OnSession({ thread, changes, reviewer, onOpen, below, onSmall, over, came, closing }: ListProps & { /** Folds it to the rail, or puts it away where it lies over the page. */ onSmall: () => void; over?: boolean }) {
   const { port, reach } = usePort(thread, below);
-  const allowed = useAllowed(thread);
+  const team = useTeam(thread);
+  const nav = useRef<HTMLElement>(null);
+  const { aside, title, panel, shown, card, menus } = useAside(thread, team, nav);
+  const life = usePresence(shown, MOTION.menuOut);
+  const id = useId();
+  const parts = partsOf(thread, changes, port);
+  // It ends where the list may, over the terminal and the message box, and scrolls in itself.
+  useLayoutEffect(() => {
+    const el = panel.current;
+    const room = nav.current?.offsetParent;
+    if (life.mounted && el && room) el.style.maxHeight = `${Math.max(120, room.getBoundingClientRect().bottom - el.getBoundingClientRect().top - 6)}px`;
+  }, [life.mounted]);
   return (
-    <nav className="lc-on" aria-label="On this session" data-over={over || undefined} data-came={came || undefined} data-closing={closing || undefined} inert={closing || undefined} onPointerEnter={reach}>
+    <nav ref={nav} className="lc-on" aria-label="On this session" data-over={over || undefined} data-aside={aside || undefined} data-came={came || undefined} data-closing={closing || undefined} inert={closing || undefined} onPointerEnter={reach}>
       <div className="lc-on-h">
-        <span aria-hidden>On this session</span>
+        {aside ? (
+          <button ref={title} type="button" className="lc-on-t l-focus" aria-expanded={shown} aria-controls={life.mounted ? id : undefined} aria-label={changes > 0 ? `On this session, ${changes} ${changes === 1 ? "file" : "files"} changed` : undefined} onClick={(e) => card.press(pressedBy(e.nativeEvent))}>
+            On this session
+            <I.chevD size={12} />
+            {changes > 0 && (
+              <span className="lc-on-q l-num">
+                <I.changes size={12} />
+                {changes}
+              </span>
+            )}
+          </button>
+        ) : (
+          <span aria-hidden>On this session</span>
+        )}
+        {life.mounted && (
+          <div ref={panel} id={id} className="lc-on-card" role="group" aria-label="On this session" data-closing={life.closing || undefined} inert={life.closing || undefined} onTransitionEnd={life.onEnd}>
+            <Rows thread={thread} parts={parts} reviewer={reviewer} onOpen={(t) => (card.shut(), onOpen(t))} menus={menus} />
+          </div>
+        )}
         <button type="button" className="lc-on-fd l-focus" aria-label={over ? "Close the list" : "Make it small"} title={withKey("session", over ? "Close the list" : "Make it small")} onClick={onSmall}>
           <I.small size={14} />
         </button>
       </div>
       <div className="lc-on-in">
-        {partsOf(thread, changes, port).map((p) => (
-          <div key={p.id} className="lc-on-one">
-            <button type="button" className="lc-on-r l-focus" aria-label={p.said} onClick={() => onOpen(p.id)}>
-              <p.icon size={16} />
-              <span className="lc-on-n">{p.label}</span>
-              {keys(`surface.${p.id}`) && (
-                <kbd className="lc-on-k" aria-hidden>
-                  {keys(`surface.${p.id}`)}
-                </kbd>
-              )}
-              {p.end && (
-                <em className="l-num" data-tone={p.tone}>
-                  {p.end}
-                </em>
-              )}
-            </button>
-            {p.id === "changes" && <ReadyRow thread={thread} />}
-          </div>
-        ))}
-        <span className="lc-on-gap" aria-hidden />
-        <Pop
-          label={`Reviewer: ${reviewer.word.toLowerCase()}. ${reviewer.tip}. Change it`}
-          menu
-          side="left"
-          className="lc-on-p"
-          triggerClass="lc-on-r"
-          triggerAttrs={{ title: reviewer.tip }}
-          trigger={
-            <>
-              <I.shield size={16} />
-              <span className="lc-on-n">Reviewer</span>
-              <em className="lc-rvw-word" data-state={reviewer.state}>
-                {reviewer.word}
-              </em>
-            </>
-          }
-        >
-          {reviewer.menu}
-        </Pop>
-        {allowed.yeses.length > 0 && (
-          <Pop
-            label={`Allowed here: ${allowed.yeses.length}. What this session no longer asks you about`}
-            menu
-            side="left"
-            className="lc-on-p"
-            triggerClass="lc-on-r"
-            triggerAttrs={{ title: "What this session no longer asks you about" }}
-            trigger={
-              <>
-                <I.hand size={16} />
-                <span className="lc-on-n">Allowed here</span>
-                <em className="l-num">{allowed.yeses.length}</em>
-              </>
-            }
-          >
-            {() => <AllowedRows {...allowed} />}
-          </Pop>
-        )}
+        <Unfold open={!aside}>
+          <Rows thread={thread} parts={parts} reviewer={reviewer} onOpen={onOpen} menus={menus} />
+        </Unfold>
+        <Unfold open={aside}>
+          <ReadyRow thread={thread} />
+          <ReviewerRow reviewer={reviewer} menus={menus} there={reviewer.state === "blocked"} />
+        </Unfold>
         <div className="lc-on-team">
-          <TeamRows thread={thread} />
+          <TeamRows thread={thread} team={team} works={aside} />
         </div>
       </div>
     </nav>
@@ -164,7 +391,7 @@ export function OnSessionRail({ thread, changes, reviewer, onOpen, below, onBig,
       })}
       {/* Off, it has nothing to say here; the wide list turns it on. */}
       {reviewer.on && (
-        <Pop label={`Reviewer: ${reviewer.word.toLowerCase()}. ${reviewer.tip}. Change it`} menu side="left" triggerClass="lc-on-b" tip={`Reviewer: ${reviewer.word}`} trigger={<I.shield size={16} />}>
+        <Pop label={reviewerSaid(reviewer)} menu side="left" triggerClass="lc-on-b" tip={`Reviewer: ${reviewer.word}`} trigger={<I.reviewer size={16} />}>
           {reviewer.menu}
         </Pop>
       )}

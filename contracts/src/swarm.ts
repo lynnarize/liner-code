@@ -88,6 +88,8 @@ export type SwarmMember = {
   ready?: true;
   /** The team is paused, and this one was cut off by it or waits for its turn until the person carries on: it is not finished. */
   held?: true;
+  /** On Auto: it waits for its turn because no more fit the free memory now, and for nothing else. */
+  short?: true;
   /** The auditor: a reader by mode that runs on the session's own model and effort whatever the reader settings say. */
   audit?: boolean;
   /** For the auditor: the worker whose work it checks, named in add or taken when the team had only one unlanded worktree. It runs in that worker's worktree while it is on disk and not landed. */

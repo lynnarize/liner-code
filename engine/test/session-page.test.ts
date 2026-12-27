@@ -11,7 +11,7 @@ import { LETTERS, letterPick } from "../../ui/src/app/ask-text.ts";
 import { stopCardOf, stopWords } from "../../ui/src/app/stop-card.ts";
 import { letterFocus } from "../../ui/src/app/letter-focus.ts";
 import { signInWaits } from "../../ui/src/app/sign-in-wait.ts";
-import { compactNote, compactsWords, contextRows } from "../../ui/src/app/context-use.ts";
+import { compactsAtOf, contextRows, markAt } from "../../ui/src/app/context-use.ts";
 import { landWords } from "../../ui/src/app/land-words.ts";
 import { askedWords, boxWords, forWords, runsWords } from "../../ui/src/app/run-by.ts";
 import { PANEL_FIRST } from "../../ui/src/app/surface-row.ts";
@@ -277,20 +277,63 @@ test("A bot's chat has the one card over its box as a session has it, and Settin
 
 /* ---------- The context ---------- */
 
-test("The context's parts add up to what the tool counted, none is made up, and a tool that gives only a total says no parts", () => {
-  const use: ContextUse = { used: 102_000, max: 200_000, parts: [], compactAt: 180_000, autoCompact: true, sources: [{ name: "Answers", tokens: 41_000, group: "talk" }, { name: "Your messages", tokens: 20_000, group: "talk" }, { name: "Files read", tokens: 14_000, group: "files" }, { name: "Commands", tokens: 10_000, group: "runs" }, { name: "Built-in tools", tokens: 9_000, group: "setup" }, { name: "CLAUDE.md", tokens: 8_000, group: "project" }] };
+test("What fills the context stands in one order on every tool, a row a kind and none that is empty, and adds up to what the tool counted", () => {
+  const use: ContextUse = { used: 122_000, max: 200_000, parts: [], compactAt: 180_000, autoCompact: true, sources: [{ name: "Web pages", tokens: 7_000, group: "web" }, { name: "Answers", tokens: 41_000, group: "answers" }, { name: "Your messages", tokens: 20_000, group: "you" }, { name: "Files read", tokens: 14_000, group: "files" }, { name: "Edits", tokens: 3_000, group: "files" }, { name: "Commands", tokens: 10_000, group: "runs" }, { name: "Built-in tools", tokens: 9_000, group: "setup" }, { name: "github tools", tokens: 5_000, group: "setup" }, { name: "System prompt", tokens: 5_000, group: "prompt" }, { name: "CLAUDE.md", tokens: 8_000, group: "project" }, { name: "Subagents", tokens: 0, group: "tools" }] };
   const r = contextRows(use);
-  assert.deepEqual(r.rows.map((x) => [x.name, x.tokens]), [["Conversation", 61_000], ["Tool results", 24_000], ["Tools and MCP", 9_000], ["Instructions and memory", 8_000]]);
+  assert.deepEqual(r.rows.map((x) => [x.name, x.tokens]), [["System prompt", 5_000], ["Tools and MCP", 14_000], ["Instructions", 8_000], ["Your messages", 20_000], ["Answers", 41_000], ["Files read", 17_000], ["Commands", 10_000], ["Web pages", 7_000]]);
   assert.equal(r.rows.reduce((n, x) => n + x.tokens, 0), use.used);
-  assert.deepEqual([r.pct, r.free, r.known], [51, 98_000, true]);
-  assert.equal(compactsWords(use), "Compacts by itself at 90%");
-  const total = contextRows({ used: 40_000, max: 272_000, parts: [] });
-  assert.deepEqual([total.rows, total.known], [[{ key: "used", name: "Used", tokens: 40_000 }], false]);
-  assert.equal(compactsWords({ used: 1, max: 2, parts: [] }), undefined, "it says when the tool compacts though the tool never said");
-  assert.equal(compactsWords({ used: 1, max: 2, parts: [], autoCompact: false }), "Doesn't compact by itself");
-  assert.deepEqual(contextRows({ used: 0, max: 0, parts: [] }), { rows: [], known: false, free: 0, pct: 0 });
-  assert.equal(compactNote({ running: true, used: 5 }), "Once this turn ends.");
-  assert.equal(compactNote({ running: false, used: 0 }), "Nothing to sum up yet.");
+  assert.equal(r.pct, 61);
+  // One that can't tell its prompt from its tools, or who said what, has one row in place of the two; other tools and a summary only where there is any.
+  const worked: ContextUse = { used: 100, max: 200, parts: [], worked: true, sources: [{ name: "Earlier turns, summed up", tokens: 30, group: "summary" }, { name: "github tools", tokens: 20, group: "tools" }, { name: "Conversation", tokens: 40, group: "talk" }, { name: "System and tools", tokens: 10, group: "system" }] };
+  assert.deepEqual(contextRows(worked).rows.map((x) => x.name), ["System and tools", "Conversation", "Other tools", "Summary"]);
+  // With no parts there is no row made up for them.
+  assert.deepEqual(contextRows({ used: 40_000, max: 272_000, parts: [] }), { rows: [], pct: 15 });
+  assert.deepEqual(contextRows({ used: 0, max: 0, parts: [] }), { rows: [], pct: 0 });
+});
+
+test("The mark stands where the tool compacts by itself, past every piece of the bar, and there is none where it doesn't or never said", () => {
+  const use: ContextUse = { used: 100, max: 200, parts: [], compactAt: 180 };
+  assert.equal(compactsAtOf(use), 180);
+  assert.equal(compactsAtOf({ used: 1, max: 2, parts: [] }), undefined, "it says where the tool compacts though the tool never said");
+  assert.equal(compactsAtOf({ ...use, autoCompact: false }), undefined);
+  assert.equal(compactsAtOf({ ...use, compactAt: 200 }), undefined, "at the very end of the window there is nothing to mark");
+  // A piece is drawn 2px at the least and 1px from the next, so where the pieces end is reckoned as they are drawn.
+  assert.equal(markAt(180, 200, [{ tokens: 1 }, { tokens: 99 }]), "min(100% - 2px, max(90.00%, max(2px, 0.50%) + max(2px, 49.50%) + 2px))");
+  const pop = code("ContextPop.tsx");
+  assert.match(pop, /\{at !== undefined && <span className="lc-ctxpop-at" style=\{\{ left: markAt\(at, use\.max, rows\) \}\} title=\{`Compacts by itself at \$\{compact\(at\)\}`\} \/>\}/);
+  const css = read("session-page.css");
+  assert.match(css, /\.lc-ctxpop-bar \{[^}]*gap: 1px;/);
+  assert.match(css, /\.lc-ctxpop-bar > i \{[^}]*min-width: 2px;/);
+});
+
+test("The context's pop-up says how much of how much and no model, marks what Liner Code worked out with a ~, and has no Free row and no line of excuses", () => {
+  const pop = code("ContextPop.tsx");
+  assert.match(pop, /<PopTitle end=\{`\$\{compact\(use\.used\)\} of \$\{compact\(use\.max\)\} · \$\{pct\}%`\} tip=\{use\.worked && rows\.length \? "The parts with ~ are worked out by Liner Code" : undefined\}>/);
+  assert.match(pop, /const about = use\.worked \? "~" : "";/);
+  assert.match(pop, /value=\{`\$\{about\}\$\{compact\(r\.tokens\)\}`\}/);
+  assert.doesNotMatch(pop, /modelLabel|name="Free"|gives the total|PopSay/);
+  // Pointing at a row dims the bar's other pieces.
+  assert.match(pop, /onPointerEnter=\{\(\) => setLit\(r\.key\)\} onPointerLeave=\{\(\) => setLit\(undefined\)\}/);
+  assert.match(read("session-page.css"), /\.lc-ctxpop-bar\[data-lit\] > i:not\(\[data-lit\]\) \{\s*opacity:/);
+});
+
+test("Every kind of thing in the context has one colour, in either look, for its piece of the bar and its square", () => {
+  const css = read("session-page.css");
+  for (const k of ["prompt", "system", "setup", "project", "you", "answers", "talk", "files", "runs", "web", "tools", "summary"]) assert.match(css, new RegExp(`:is\\(\\.lc-ctxpop-bar > i, \\.lc-ctxpop-k\\)[^{]*\\[data-k="${k}"\\][^{]*\\{\\s*background: var\\(--lc-ctx-`), `${k} has no colour`);
+  const looks = [...css.matchAll(/(\[data-theme="dark"\] )?:is\(\.lc-ctxpop, \.lc-ctxpop-row\) \{([^}]*)\}/g)].map((m) => [...m[2].matchAll(/(--lc-ctx-\w+): (#\w{6});/g)]);
+  assert.equal(looks.length, 2);
+  assert.deepEqual(looks[0].map((m) => m[1]), looks[1].map((m) => m[1]), "a colour has no other for the dark");
+  for (const l of looks) assert.equal(new Set(l.map((m) => m[2])).size, l.length, "two kinds share a colour");
+});
+
+test("Where it compacts is picked from a small button that says the pick, sizes it is past are grey and say so, and one that can't be told says the size in plain words", () => {
+  const pop = code("ContextPop.tsx");
+  assert.match(pop, /pick \? <CompactAt thread=\{thread\} pick=\{pick\} used=\{use\.used\} onInfo=\{setInfo\} \/> : at !== undefined \? <PlainAt at=\{at\} \/> : null/);
+  assert.match(pop, /const said = pick\.at !== undefined \? compact\(pick\.at\) : "Auto";/);
+  assert.match(pop, /c\.unfit \? "Doesn't fit now" : c\.off \? "Already past it" : c\.now \? "Would compact now" :/);
+  assert.match(pop, /<MenuFoot>For every session on this model<\/MenuFoot>/);
+  assert.match(pop, /!pick && use\.autoCompact === false && <MenuFoot>Doesn't compact by itself<\/MenuFoot>/);
+  assert.match(pop, /pick\?\.waits && <MenuFoot>Changes once its background work ends\.<\/MenuFoot>/);
 });
 
 /* ---------- Ready to land, and the panel ---------- */

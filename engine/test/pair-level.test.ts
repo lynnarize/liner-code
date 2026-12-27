@@ -15,7 +15,7 @@ import { createApi } from "../src/api.ts";
 import { Runtime } from "../src/runtime.ts";
 import { Store } from "../src/store.ts";
 
-type Who = Runs & { effortAlone?: string; tuning?: unknown };
+type Who = Runs & { effortAlone?: string; tuning?: unknown; sidekickEffort?: string };
 const SOL = "codex:sol";
 /** The window's changes one after another, each through the composer's way out, as Home keeps them itself. */
 const after = (start: Who, ...changes: Partial<Who>[]) => changes.reduce<Who>((now, c) => ({ ...now, ...throughPair(now, c) }), start);
@@ -115,4 +115,19 @@ test("Every change the composer sends goes out through the one rule, and no plac
   for (const x of past) assert.doesNotMatch(x, /sidekick/);
   assert.match(composer, /onSettings\(\{ sidekick: undefined, tuning: undefined \}\);/, "Fusion's switch decides a level as it goes off");
   assert.doesNotMatch(composer, /effortAlone:/, "a place of the card keeps the lead's level by itself");
+});
+
+test("The sidekick's own level goes with that sidekick: another one, or Fusion off, starts without it, and nothing of it touches the lead's", () => {
+  const pair = after(alone("high"), ON, { sidekickEffort: "max" });
+  assert.deepEqual([pair.effort, pair.effortAlone, pair.sidekickEffort], ["medium", "high", "max"]);
+  assert.equal(after(pair, { effort: "low" }).sidekickEffort, "max", "the lead's level says nothing of the sidekick's");
+  assert.equal(after(pair, { agent: "@claude:haiku", model: undefined }).sidekickEffort, "max", "another lead keeps it");
+  assert.equal(after(pair, { sidekick: SOL }).sidekickEffort, "max", "the same sidekick again keeps it");
+  const other = after(pair, { sidekick: "claude:haiku" });
+  assert.deepEqual([other.sidekickEffort, other.effort], [undefined, "medium"], "a level picked for one model was sent to another");
+  assert.equal(after(pair, { sidekick: "claude:haiku", sidekickEffort: "low" }).sidekickEffort, "low", "a change that says one for the new sidekick is taken at its word");
+  const off = after(pair, OFF);
+  assert.deepEqual([off.sidekickEffort, off.effort], [undefined, "high"]);
+  assert.equal(after(pair, { ...OFF, sidekickEffort: "low" }).sidekickEffort, undefined, "a level with nobody it is for");
+  assert.equal(after(off, ON).sidekickEffort, undefined);
 });

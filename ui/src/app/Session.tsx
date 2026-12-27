@@ -60,7 +60,7 @@ import { askPicker } from "./pr-pick";
 import { ModeChip } from "./Modes";
 import { useTripCard } from "./TripCard";
 import { waitsAnswer } from "./session-state";
-import { openAgents, pairOf, showTeam } from "./Crew";
+import { openAgents, pairOf, shortModel, showTeam } from "./Crew";
 import { anyModal, MODAL, settingsOver } from "./menu-keys";
 import { chatScrollKey } from "./composer-rules";
 import { LiveLine, Timeline } from "./Timeline";
@@ -352,7 +352,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   const pair = pairOf(thread, agents, providers);
   // The composer's settings: who leads, the sidekick of a pair, the model, effort and access (the
   // sidekick goes in by a spread, so this compiles before and after the composer's type has it).
-  const settings: RunSettings = { agent: thread.agent, model: thread.model, effort: thread.effort ?? coder.effort, access: thread.access, ...(thread.sidekick ? { sidekick: thread.sidekick } : {}), ...(thread.tuning ? { tuning: thread.tuning } : {}), ...(thread.effortAlone !== undefined ? { effortAlone: thread.effortAlone } : {}), ...(thread.fast ? { fast: thread.fast } : {}) };
+  const settings: RunSettings = { agent: thread.agent, model: thread.model, effort: thread.effort ?? coder.effort, access: thread.access, ...(thread.sidekick ? { sidekick: thread.sidekick } : {}), ...(thread.tuning ? { tuning: thread.tuning } : {}), ...(thread.sidekickEffort ? { sidekickEffort: thread.sidekickEffort } : {}), ...(thread.effortAlone !== undefined ? { effortAlone: thread.effortAlone } : {}), ...(thread.fast ? { fast: thread.fast } : {}) };
   const open = checkpointsOf(cps).filter((c) => !c.reverted && !c.committed);
   const lines = sumLines(open.flatMap((c) => c.files));
   const openFiles = new Set(open.flatMap((c) => c.files.map((f) => f.path))).size;
@@ -632,6 +632,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
     if ("access" in patch) p.access = patch.access;
     // A pair's own ways: none left is automatic again (null).
     if ("tuning" in patch) p.tuning = patch.tuning ?? null;
+    if ("sidekickEffort" in patch) p.sidekickEffort = patch.sidekickEffort ?? null;
     if ("effortAlone" in patch) p.effortAlone = patch.effortAlone ?? null;
     if ("fast" in patch) p.fast = patch.fast ?? null;
     void rpc("thread.update", p).catch(fail);
@@ -732,8 +733,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   // The room the chat eases out of or back into is the one it has with the panel away, whatever width the column is on the way (app.css).
   const roomAt = pageW.current && (leaving || dock.open) ? ({ "--lc-room-at": `${pageW.current}px` } as CSSProperties) : undefined;
   /*
-    Laid over the page the list goes at a press elsewhere, and at Escape once a menu or a dialog it opened has had that Escape. What it
-    opened stands in the layer above the window, so a press there is its own.
+    Laid over the page the list goes at a press elsewhere, and at Escape once a menu or a dialog it opened, or the card over it, has had that
+    Escape. What it opened stands in the layer above the window, so a press there is its own.
   */
   const overAt = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -743,7 +744,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
       setOver(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.isComposing || e.defaultPrevented || anyModal(document.querySelectorAll(MODAL)) || document.querySelector(".lc-layer.lc-pop-panel:not([data-closing])")) return;
+      if (e.key !== "Escape" || e.isComposing || e.defaultPrevented || anyModal(document.querySelectorAll(MODAL)) || document.querySelector(".lc-layer.lc-pop-panel:not([data-closing])") || overAt.current?.querySelector(".lc-on-card:not([data-closing])")) return;
       e.preventDefault();
       e.stopPropagation();
       pressed.current = true;
@@ -1293,7 +1294,7 @@ function Announcer({ status, turns, who, waits, asks }: { status: Thread["status
 
 /**
   The Reviewer as its row on the session's list says it: its last word on this session's changes (Reading, Passed, Blocked, the words
-  a turn's last line uses) in its colour, else On, or Off when it doesn't read here. Pressed, its own menu opens beside: read each
+  a turn's last line uses) in its colour, else the model that will read them, or Off when it doesn't read here. Pressed, its own menu opens beside: read each
   change or not, for this session (thread.update's review), who reads (your pick for every session, or Automatic), what it does, and
   the way to its settings. Its findings stay on each turn's last line. On, with nobody ready to read (the menu's "Nobody ready",
   reviewerNow), it says so rather than promise a reading that won't come.
@@ -1304,11 +1305,13 @@ function useReviewer(thread: Thread): ReviewerSay {
   const agents = useEngine((s) => s.agents);
   const on = reviewOn(thread, settings);
   const v = thread.verdict;
-  const nobody = on && !reviewerNow(thread, myPicks(settings), agents, providers).now;
-  const state = v?.state === "checking" ? "checking" : !on ? "off" : v?.state ?? (nobody ? "nobody" : undefined);
-  const word = state === "checking" ? "Reading" : state === "verified" ? "Passed" : state === "blocked" ? "Blocked" : state === "off" ? "Off" : state === "nobody" ? "Nobody ready" : "On";
-  const tip = state === "checking" ? "The Reviewer is reading the changes" : state === "off" ? "The Reviewer doesn't read this session's changes" : state === "nobody" ? "Nobody else is ready to read changes yet: sign in to another tool, or pick one here" : v?.note && state ? v.note : "The Reviewer reads each change before it's yours";
-  return { on, state, word, tip, menu: (close) => <ReviewerMenu thread={thread} on={on} close={close} /> };
+  const { now } = reviewerNow(thread, myPicks(settings), agents, providers);
+  const state = v?.state === "checking" ? "checking" : !on ? "off" : v?.state ?? (now ? undefined : "nobody");
+  // With nothing newer to say, who will read says more than that it is on: your pick, or the one Automatic finds now.
+  const who = !state && now ? modelLabel(now, providers) : undefined;
+  const word = who ?? (state === "checking" ? "Reading" : state === "verified" ? "Passed" : state === "blocked" ? "Blocked" : state === "off" ? "Off" : "Nobody ready");
+  const tip = who ? `${who} reads each change before it's yours` : state === "checking" ? "The Reviewer is reading the changes" : state === "off" ? "The Reviewer doesn't read this session's changes" : state === "nobody" ? "Nobody else is ready to read changes yet: sign in to another tool, or pick one here" : v?.note || "The Reviewer reads each change before it's yours";
+  return { on, state, word, ...(who ? { short: shortModel(who) } : {}), tip, menu: (close) => <ReviewerMenu thread={thread} on={on} close={close} /> };
 }
 
 /** Who reads this session's changes now: your pick, else the one Automatic finds; null when nobody is ready. The bar's word and its menu read it alike. */

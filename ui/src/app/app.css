@@ -3717,7 +3717,7 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
    tint is dark's card in both themes: light's card is the paper's white, so without its ring it
    would vanish and leave only its padding, an indent with nothing round it. */
 .lc-tl .lc-fcard,
-.lc-panel :is(.lc-linked-card, .lc-rt-card, .lc-rv-thread, .lc-limits-tool) {
+.lc-panel :is(.lc-linked-card, .lc-rt-card, .lc-rv-thread) {
   background: color-mix(in oklab, var(--l-ink) 3%, var(--lc-paper));
   box-shadow: none;
 }
@@ -5779,162 +5779,6 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
   color: var(--l-ink);
 }
 
-/* ---------- Usage ---------- */
-.lc-usage-in {
-  display: grid;
-  align-content: start;
-  gap: 14px;
-  min-height: 0;
-  /* On a wide window the cards stop at 1040 in the page's middle; the room either side is padding, so the whole width still
-     scrolls and the scrollbar stays at the window's edge. */
-  padding: 16px max(16px, calc((100% - 1040px) / 2));
-  overflow: auto;
-}
-.lc-usage-top {
-  display: grid;
-  grid-template-columns: minmax(280px, 1fr) minmax(0, 1.4fr);
-  gap: 14px;
-}
-.lc-usage-hero .lc-fcard,
-.lc-usage-list,
-.lc-usage-in > .lc-frame > .lc-fcard {
-  padding: 16px 18px;
-}
-.lc-usage-h {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin-bottom: 8px;
-  font-size: 14px;
-}
-.lc-usage-h b {
-  font-weight: 600;
-}
-.lc-usage-big {
-  font-family: var(--l-font-display);
-  font-size: 42px; /* The one big figure of Usage, drawn as a chart's number is, off the type scale. */
-  font-weight: 600;
-  letter-spacing: -0.04em;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-}
-.lc-usage-hero p {
-  margin: 8px 0 0;
-  font-size: 13px;
-  line-height: 19px;
-}
-.lc-usage-tiles {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-}
-.lc-tile-card {
-  display: grid;
-  gap: 2px;
-  padding: 12px 14px;
-}
-.lc-tile-card small {
-  font-size: 13px;
-  color: var(--l-ink-3);
-}
-.lc-tile-card b {
-  font-family: var(--l-font-display);
-  font-size: var(--lc-t-page);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
-.lc-tile-card .lc-quiet {
-  overflow: hidden;
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lc-usage-mid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-  gap: 14px;
-}
-.lc-usage-list {
-  display: grid;
-  align-content: start;
-  gap: 10px;
-}
-.lc-bar-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) 64px;
-  align-items: center;
-  gap: 12px;
-  font-size: 13px;
-}
-/* Who: the model's mark, then the name. */
-.lc-bar-row b {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  font-weight: 500;
-}
-.lc-bar-row small {
-  font-size: 12px;
-  color: var(--l-ink-3);
-}
-/* A long name, or its role and turns, end in an ellipsis in their column rather than push the bar along. */
-.lc-bar-row > span:first-child {
-  min-width: 0;
-}
-.lc-bar-n,
-.lc-bar-row small {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lc-bar-row .lc-mono {
-  text-align: right;
-}
-.lc-bar {
-  height: 10px;
-  overflow: hidden;
-  border-radius: 3px;
-  background: var(--l-wash);
-}
-.lc-bar i {
-  display: block;
-  height: 100%;
-  border-radius: 0 3px 3px 0;
-  background: var(--l-viz-gray);
-  transition: width 700ms var(--l-spring-smooth);
-}
-.lc-usage-h + .lc-bar-row .lc-bar i {
-  background: var(--l-accent);
-}
-.lc-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-.lc-table th {
-  padding: 6px 0;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--l-ink-3);
-  text-align: right;
-}
-.lc-table th:first-child,
-.lc-table td:first-child {
-  text-align: left;
-}
-.lc-table td {
-  padding: 9px 0;
-  border-top: 0.5px solid var(--l-line);
-  text-align: right;
-}
-.lc-table tfoot td {
-  font-weight: 600;
-}
-
 /* ---------- The boot screen's name, and a key typed in place (Settings) ----------
    First launch itself is setup.css, beside Setup.tsx. */
 @keyframes lc-wm {
@@ -7034,13 +6878,6 @@ html[data-first] body {
   white-space: nowrap;
 }
 .lc-usage { container: lc-usage / inline-size; }
-/* Usage's two columns become one when the page itself is narrower than 968px, sidebar open or not. */
-@container lc-usage (max-width: 968px) {
-  .lc-usage-top,
-  .lc-usage-mid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 
 @media (prefers-reduced-motion: reduce) {
   .lc-app,

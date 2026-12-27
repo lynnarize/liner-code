@@ -3,9 +3,10 @@
   share, so an agent looks the same wherever it is. The job stands first and who does it under that, in one column, so nothing
   is squeezed at any width. In the column of signs stands its model's logo: in its colour while it works, faint while it waits,
   is paused or finished, and a hand in amber when it asks. Nothing here moves: the one mark that does is the session's.
+  In the session's list, whose groups say how they stand, one at work is a single line (AgentLine) and the rest is in its tooltip.
   What the rows say is in team-list.ts.
 */
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { agentClock } from "./agent-clock.ts";
 import { I, ModelMark } from "./icons";
 import { markOf } from "./model";
@@ -43,6 +44,38 @@ export const Sign = ({ row }: { row: Pick<JobRow, "kind" | "model"> }) => (
     {row.kind === "ask" ? <I.hand size={16} /> : row.model ? <ModelMark kind={markOf(row.model)} size={15} /> : <I.agents size={15} />}
   </span>
 );
+
+/**
+  One agent in one line, under a heading that says how it stands: its model's logo, its job and its time. Given only words,
+  so of a hundred of them the ones whose words changed are drawn again and no other. `onStop` is there for one that can be stopped here.
+*/
+export const AgentLine = memo(function AgentLine({ kind, model, job, who, end, tip, item, onOpen, onStop }: Pick<JobRow, "kind" | "model" | "job" | "who" | "item"> & { end: string; tip: string; onOpen: (item: string) => void; onStop?: (item: string) => void }) {
+  const inner = (
+    <>
+      <Sign row={{ kind, model }} />
+      <span className="lc-squad-j">{job}</span>
+      {end && <em>{end}</em>}
+    </>
+  );
+  const line = item ? (
+    <button type="button" className="lc-squad-line l-focus" data-k={kind} title={tip} onClick={() => onOpen(item)}>
+      {inner}
+    </button>
+  ) : (
+    <div className="lc-squad-line" data-k={kind} title={tip}>
+      {inner}
+    </div>
+  );
+  if (!onStop || !item) return line;
+  return (
+    <div className="lc-squad-hold">
+      {line}
+      <button type="button" className="lc-squad-act l-focus" aria-label={`Stop ${who}`} onClick={() => onStop(item)}>
+        Stop
+      </button>
+    </div>
+  );
+});
 
 /** One agent. `big`: the panel's size. `onOpen` left out, it is words and no button. `onStop`: it can be stopped here, for an agent with no page of its own on this face. */
 export function JobLine({ row, team, now, big, role, bare, onOpen, onStop }: { row: JobRow; team: Team["kind"]; now: number; big?: boolean; role?: boolean; bare?: boolean; onOpen?: () => void; onStop?: () => void }) {

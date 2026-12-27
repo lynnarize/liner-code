@@ -11,8 +11,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Item, PairShare, PairWays, ProviderId, ProviderInfo, Thread, UsageRecord } from "../../contracts/src/index.ts";
-import { emptyUsage, waysOf } from "../../contracts/src/index.ts";
+import type { HandOver, Item, PairShare, PairWays, ProviderId, ProviderInfo, Thread, UsageRecord } from "../../contracts/src/index.ts";
+import { emptyUsage, HAND_OVERS, waysOf } from "../../contracts/src/index.ts";
 import { createApi, SOURCES_MAX } from "../src/api.ts";
 import { providers, Runtime } from "../src/runtime.ts";
 import type { Provider } from "../src/providers/types.ts";
@@ -356,4 +356,86 @@ test("thread.shares counts finished turns only: mid-turn, after a brief ended an
   store.putItem(t.id, { kind: "turn", id: "m2", turn: 2, at: Date.now() - 50, status: "done" } as Item);
   store.patchThread(t.id, { status: "done" });
   assert.equal(((await api.call("thread.shares", { id: t.id })) as PairShare).briefs.sent, 2);
+});
+
+test("leadRules: tests and builds alone go over, and the lead writes the code", () => {
+  const runs = leadRules("Luna", waysOf(OPUS, LUNA, {}, { handOver: "runs" }));
+  assert.match(runs, /^Hand it any test, build or install run you'd otherwise wait on for more than about half a minute\. Write the code yourself, the big and the repeated edits too\./m);
+  assert.doesNotMatch(runs, /an edit across more than one file|By default, hand it|writes every change/);
+  assert.match(runs, JUDGMENT);
+});
+
+test("leadRules: with all the code handed over the sidekick writes every change, a one-line one too, and no line tells the lead to edit but to take back", () => {
+  for (const lead of [OPUS, SONNET])
+    for (const takeBack of [1, 2] as const) {
+      const all = leadRules("Luna", waysOf(lead, LUNA, {}, { handOver: "all", takeBack }));
+      assert.match(all, /^Luna writes every change in this pair, a one-line one too\. You read, plan, decide, brief it and read what comes back, and you don't edit files yourself, except for a piece you take back as said below or one the person asks you to do yourself\. Hand it any test, build or install run/m);
+      // The thinking stays the lead's and the change it comes to doesn't: "do it yourself" there would take the edit back.
+      assert.match(all, /When the judgment is the deliverable \(a design call, a hard bug, a review\), work it out yourself, since handing that over backfires, then hand over the change it comes to\./);
+      assert.doesNotMatch(all, JUDGMENT);
+      assert.doesNotMatch(all, /line or two in one file|Handing over is the rule|Write the code yourself|Make the .* edits yourself/);
+      assert.match(all, takeBack === 1 ? /When it fails at something once, take that piece back and do it yourself/ : /When it fails at the same thing twice, take the work back and do it yourself/);
+      assert.match(all, DONE_WHEN);
+      assert.match(all, /Its report is a claim\./);
+    }
+});
+
+test("leadRules: a mix says each job it hands over and each it keeps, in the same phrases as the steps", () => {
+  const say = (handOver: HandOver) => leadRules("Luna", waysOf(OPUS, LUNA, {}, { handOver }));
+  const RUNS = /any test, build or install run you'd otherwise wait on/;
+  const BIG = /an edit across more than one file once you can say exactly what changes/;
+  const SMALL = /the small or tricky edits: a line or two in one file/;
+  const KEPT = /Keep the test, build and install runs that stand on their own; the check a brief names is still its to run\./;
+  const big = say("big");
+  assert.ok(BIG.test(big) && KEPT.test(big) && /Make the small or tricky edits yourself\./.test(big) && !RUNS.test(big) && !SMALL.test(big), big);
+  assert.match(big, JUDGMENT);
+  const small = say("small");
+  assert.ok(SMALL.test(small) && KEPT.test(small) && /Make the big or repeated edits yourself\./.test(small) && !RUNS.test(small) && !BIG.test(small), small);
+  assert.match(small, /work it out yourself, .* then hand over the change it comes to/);
+  const runsSmall = say("runs-small");
+  assert.ok(RUNS.test(runsSmall) && SMALL.test(runsSmall) && /Make the big or repeated edits yourself\./.test(runsSmall) && !KEPT.test(runsSmall), runsSmall);
+  const edits = say("edits");
+  assert.ok(/Luna writes every change in this pair/.test(edits) && KEPT.test(edits) && !RUNS.test(edits), edits);
+  // Every hand-over is said in words of its own, none of them holding a word nobody wrote.
+  assert.equal(new Set(HAND_OVERS.map(say)).size, HAND_OVERS.length);
+  for (const h of HAND_OVERS) assert.doesNotMatch(say(h), /undefined|false|  /, h);
+});
+
+test("thread.create, thread.update and settings.save take every hand-over there is and refuse any other", async () => {
+  const { api, store } = setup();
+  const t = (await api.call("thread.create", { projectId: "p", agent: `@${OPUS}`, sidekick: LUNA, tuning: { handOver: "all" } })) as Thread;
+  assert.deepEqual(t.tuning, { handOver: "all" });
+  for (const handOver of HAND_OVERS) {
+    assert.deepEqual(((await api.call("thread.update", { id: t.id, tuning: { handOver } })) as Thread).tuning, { handOver });
+    await api.call("settings.save", { handOver } as never);
+    assert.equal(store.settings.handOver, handOver);
+    assert.equal(knownWays(store.settings, { handOver }).own.handOver, handOver);
+  }
+  await assert.rejects(api.call("thread.update", { id: t.id, tuning: { handOver: "most" } } as never), /no way "handOver: most"/);
+  await assert.rejects(api.call("settings.save", { handOver: "most" } as never), /no way to hand over/);
+  // Another sidekick: how much is handed over is the lead's, so it stays.
+  await api.call("thread.update", { id: t.id, tuning: { handOver: "runs-small", brief: "open" } });
+  assert.deepEqual(((await api.call("thread.update", { id: t.id, sidekick: SONNET })) as Thread).tuning, { handOver: "runs-small" });
+});
+
+test("the sidekick's own level is kept with the session, a fork and a split take it along, and it goes with its sidekick or with Fusion", async () => {
+  const { api, store } = setup();
+  const t = (await api.call("thread.create", { projectId: "p", agent: `@${OPUS}`, sidekick: LUNA, effort: "high", sidekickEffort: "low" })) as Thread;
+  assert.deepEqual([t.effort, t.sidekickEffort], ["high", "low"]);
+  assert.equal(((await api.call("thread.create", { projectId: "p", forkOf: t.id })) as Thread).sidekickEffort, "low");
+  assert.equal(((await api.call("thread.create", { projectId: "p", forkOf: t.id, sidekick: SONNET })) as Thread).sidekickEffort, undefined, "a fork with another sidekick gets the last one's level");
+  assert.equal(((await api.call("thread.create", { projectId: "p", agent: `@${OPUS}`, sidekickEffort: "low" })) as Thread).sidekickEffort, undefined, "a session of one model has nobody it is for");
+  assert.equal(((await api.call("thread.update", { id: t.id, title: "x" })) as Thread).sidekickEffort, "low", "undefined leaves it");
+  assert.equal(((await api.call("thread.update", { id: t.id, sidekickEffort: "max" })) as Thread).sidekickEffort, "max");
+  assert.equal(store.thread(t.id).effort, "high", "the lead's level moved with it");
+  assert.equal(((await api.call("thread.update", { id: t.id, sidekickEffort: null })) as Thread).sidekickEffort, undefined);
+  for (const wrong of [3, " ", {}, "x".repeat(81)]) await assert.rejects(api.call("thread.update", { id: t.id, sidekickEffort: wrong } as never), /sidekickEffort is an effort's name/);
+  await assert.rejects(api.call("thread.create", { projectId: "p", sidekick: LUNA, sidekickEffort: 3 } as never), /sidekickEffort is an effort's name/);
+  await api.call("thread.update", { id: t.id, sidekickEffort: "max" });
+  assert.equal(((await api.call("thread.update", { id: t.id, sidekick: `@${LUNA}` })) as Thread).sidekickEffort, "max", "the same sidekick again changes nothing");
+  assert.equal(((await api.call("thread.update", { id: t.id, sidekick: SONNET })) as Thread).sidekickEffort, undefined);
+  await api.call("thread.update", { id: t.id, sidekickEffort: "max" });
+  const off = (await api.call("thread.update", { id: t.id, sidekick: null })) as Thread;
+  assert.deepEqual([off.sidekick, off.sidekickEffort], [undefined, undefined]);
+  assert.equal(((await api.call("thread.update", { id: t.id, sidekickEffort: "max" })) as Thread).sidekickEffort, undefined, "a level kept for no sidekick would come back with the next one");
 });

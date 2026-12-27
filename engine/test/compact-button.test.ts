@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { coldCompact, coldHere, COLD_TOKENS, compactButton, compactsOn } from "../../ui/src/app/composer-rules.ts";
+import { compactNote } from "../../ui/src/app/context-use.ts";
 
 const source = (name: string) => readFileSync(new URL(`../../ui/src/app/${name}`, import.meta.url), "utf8");
 
@@ -89,10 +90,13 @@ test("Compact is pressed through its guarded press in the context's pop-up, and 
   const under = box.slice(box.indexOf("const under = "), box.indexOf("const ready = Boolean(text"));
   assert.doesNotMatch(under, /compactNow|compactBtn/, "the line under the box still has a Compact of its own");
   // The redesign (2026-12-22) gives the context a pill and a pop-up of its own (ContextPop.tsx), pressed through the same guard.
-  assert.match(under, /<ContextPill thread=\{thread\} model=\{modelNow\} still=\{mirrored\} \/>/, "the context's pop-up isn't the way to Compact");
+  assert.match(under, /<ContextPill thread=\{thread\} still=\{mirrored\} \/>/, "the context's pop-up isn't the way to Compact");
   const pop = source("ContextPop.tsx");
   assert.match(pop, /const \{ compacting, compactNow \} = useCompact\(thread\);/, "the pop-up sends /compact without the guard");
-  assert.match(pop, /disabled=\{running \|\| compacting \|\| !info \|\| use\.used <= 0\}/, "Compact now can be pressed in a turn, or twice, or with nothing to sum up");
+  assert.match(pop, /const why = compactNote\(\{ running, compacting, used: use\.used \}\);[\s\S]*<Row title="Compact now" note=\{info \? why : undefined\} keepNote=\{Boolean\(info && why\)\} disabled=\{!info \|\| why !== undefined\}/, "Compact now can be pressed in a turn, or twice, or with nothing to sum up");
+  // No picture and no words of its own while it can be pressed; what stops it is said where it stands.
+  assert.deepEqual([compactNote({ running: true, used: 5 }), compactNote({ running: true, compacting: true, used: 5 }), compactNote({ running: false, used: 0 }), compactNote({ running: false, used: 5 })], ["Once this turn ends.", "Compacting now.", "Nothing to sum up yet.", undefined]);
+  assert.doesNotMatch(pop, /<Row title="Compact now"[^>]*icon=/);
   assert.match(pop, /compactsOn\(info\.provider\)/, "Compact now shows on a tool that can't");
   assert.match(source("DetailsParts.tsx"), /export function useCompact\(thread: Thread \| undefined\)/);
 });

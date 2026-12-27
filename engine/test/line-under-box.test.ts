@@ -39,7 +39,7 @@ test("The line says its pull request and opens it, and no longer what the sessio
 test("The line has no Compact of its own: the context is a pill once the tool has said how full it is, amber with words when nearly full, and its pop-up holds Compact", () => {
   assert.doesNotMatch(under, /Compact<\/button>|compactNow|compactButton/, "the line still has a Compact button");
   // Speed, then the context, last on the line.
-  assert.match(under, /<Speed thread=\{thread\} model=\{modelNow\} \/>\}\s*\{accessUnder && accessPick\}\s*<ContextPill thread=\{thread\} model=\{modelNow\} still=\{mirrored\} \/>\s*<\/div>/);
+  assert.match(under, /<Speed thread=\{thread\} model=\{modelNow\} \/>\}\s*\{accessUnder && accessPick\}\s*<ContextPill thread=\{thread\} still=\{mirrored\} \/>\s*<\/div>/);
   const pop = source("ContextPop.tsx");
   assert.match(pop, /if \(pct === undefined\) return null;/, "a pill shows with no figure from the tool behind it");
   assert.match(pop, /const warn = contextWarns\(towardsCompact\(thread\.usage\)\);/, "it warns by the whole window, not by where the tool compacts");

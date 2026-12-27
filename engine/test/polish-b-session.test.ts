@@ -159,7 +159,7 @@ test("Effort is one track of exactly the levels its tool lists, with Ultracode a
   const models = src("Models.tsx");
   const part = fn(models, "export function EffortPart(");
   assert.match(part, /const track = effortTrack\(list\);/, "it isn't one track");
-  assert.match(part, /\{ultra && <SwitchRow data-kind="ultracode" /, "it has no Ultracode switch");
+  assert.match(part, /\{ultra && !pair && <SwitchRow data-kind="ultracode" /, "it has no Ultracode switch");
   // A model with no levels has no row and no track.
   assert.match(part, /\{track\.length > 0 && \(/);
 });

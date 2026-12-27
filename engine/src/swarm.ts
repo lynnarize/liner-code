@@ -104,11 +104,17 @@ const APART = "can go on at the same time without touching the same files";
 const PARK_LINE = "A member that ends its turn is woken again when a post names it.";
 
 /**
+  What needs no team, which the coordinator does itself. `handsEdits`: it leads a pair whose sidekick writes every change
+  (contracts' tuning.ts), a one-line one too, so a fix isn't its own to do and isn't named here.
+*/
+const noTeam = (handsEdits: boolean) => (handsEdits ? "(a short question, a follow-up)" : "(a short question, a follow-up, a one-line fix)");
+
+/**
   System instructions handed to the Coordinator beside toolsNote: `teamwork` picks a team as small as the job (one writer, a
   flat team, or read-only explorers); `swarm` runs a peer-to-peer shared message board. They ride on every request of the
-  session, so each rule is said once.
+  session, so each rule is said once. `handsEdits` as noTeam has it.
 */
-export function swarmCoordinatorRules(n: (tool: string) => string = (t) => t, preset: SwarmPreset = "squad", maxActive: SwarmMax = 2, mode: SwarmMode = "teamwork", room = roomHere()) {
+export function swarmCoordinatorRules(n: (tool: string) => string = (t) => t, preset: SwarmPreset = "squad", maxActive: SwarmMax = 2, mode: SwarmMode = "teamwork", room = roomHere(), handsEdits = false) {
   const auto = maxActive === "auto";
   const hermesHint = n("swarm_manage").includes("<tag>")
     ? `Its names end in __swarm_manage, __swarm_post and __swarm_read after a short session tag. If they aren't in your tool list, find them with tool_search ("swarm") and call them through tool_call.`
@@ -122,7 +128,7 @@ export function swarmCoordinatorRules(n: (tool: string) => string = (t) => t, pr
     return [
       `You coordinate a Liner Code Swarm: peers on a shared message board. Run workers only with ${tools}.`,
       hermesHint,
-      "Answer a message that needs no team (a short question, a follow-up, a one-line fix) yourself.",
+      `Answer a message that needs no team ${noTeam(handsEdits)} yourself.`,
       `Otherwise do not implement or explore it alone: split it into ${auto ? `the pieces that ${APART} and add one peer for each with` : "two to four non-overlapping peers, each added with"} ${n("swarm_manage")}{action: "add", name, role, job: "<2-6 words>", workspace: "share" (writers, own git worktree) or "inherit" (readers, verifiers), mode: "write" or "read", brief}. The person reads job in the list: what it does, like "Adding the next high tide". "models" lists models; n: <count> adds copies, tasks: [...] one per slice, fork: "<member>" seeds one with a member's context.`,
       grow && `${grow} Add a verifier for every two to four writers.`,
       `Then set the plan ({action: "plan", plan: {goal: {title, line}, tasks, threads}}): one to six threads by outcome, not by agent, every worker in one; rewrite it only when workers or goals change.`,
@@ -138,7 +144,7 @@ export function swarmCoordinatorRules(n: (tool: string) => string = (t) => t, pr
   return [
     `You coordinate a Liner Code Teamwork session. Delegate only with ${tools}.`,
     hermesHint,
-    "Answer a message that needs no team (a short question, a follow-up, a one-line fix) yourself. Only you can ask the person: if something that blocks starting is unclear, ask before adding anyone.",
+    `Answer a message that needs no team ${noTeam(handsEdits)} yourself. Only you can ask the person: if something that blocks starting is unclear, ask before adding anyone.`,
     "Otherwise pick the team's size and say which in one line of your answer:",
     `- Single change: one writer in its own worktree (workspace "share", mode "write"), then the auditor.`,
     `- Software: ${auto ? `one worker for each piece that ${APART}` : "two to five workers under you"} (writers "share"/"write", readers "inherit"/"read"), then the auditor. Add a Project Orchestrator (can_delegate: true) to run them only for more than five workers or more than one stage.`,
@@ -156,11 +162,11 @@ export function swarmCoordinatorRules(n: (tool: string) => string = (t) => t, pr
 }
 
 /** Turn-level note prepended while Swarm or Teamwork is on and no worker exists yet: a message that needs no team is answered by the coordinator itself. */
-export function swarmCoordinatorDirective(mode: SwarmMode, n: (tool: string) => string = (t) => t, auto = false): string {
+export function swarmCoordinatorDirective(mode: SwarmMode, n: (tool: string) => string = (t) => t, auto = false, handsEdits = false): string {
   if (mode === "swarm") {
-    return `[Swarm coordinator note: no peer has been added yet. If this message needs no team (a short question, a follow-up, a one-line fix), answer it yourself. Otherwise do not implement it alone: ${auto ? `split it into the pieces that ${APART} and add one peer for each` : "add two to four non-overlapping peers"} with ${n("swarm_manage")} (action "add"; workspace "share" for writers, "inherit" for readers), set the plan (action "plan") and end your turn. Liner Code runs them and wakes you when they report.]`;
+    return `[Swarm coordinator note: no peer has been added yet. If this message needs no team ${noTeam(handsEdits)}, answer it yourself. Otherwise do not implement it alone: ${auto ? `split it into the pieces that ${APART} and add one peer for each` : "add two to four non-overlapping peers"} with ${n("swarm_manage")} (action "add"; workspace "share" for writers, "inherit" for readers), set the plan (action "plan") and end your turn. Liner Code runs them and wakes you when they report.]`;
   }
-  return `[Teamwork coordinator note: no worker has been added yet. If this message needs no team (a short question, a follow-up, a one-line fix), answer it yourself. Otherwise pick the team's size, say which in one line, add the workers with ${n("swarm_manage")}, set the plan and end your turn. Liner Code runs the team and wakes you when it has reported.]`;
+  return `[Teamwork coordinator note: no worker has been added yet. If this message needs no team ${noTeam(handsEdits)}, answer it yourself. Otherwise pick the team's size, say which in one line, add the workers with ${n("swarm_manage")}, set the plan and end your turn. Liner Code runs the team and wakes you when it has reported.]`;
 }
 
 /** System instructions handed to a worker: a Teamwork orchestrator or specialist, or a peer-to-peer Swarm worker. */
@@ -882,6 +888,7 @@ export class SwarmManager {
       }
       if (this.isReady(m)) pub.ready = true;
       if (r.data.paused && (m.heldTurn || m.halted)) pub.held = true;
+      if (m.state === "queued" && m.now === FOR_MEMORY) pub.short = true;
       return pub;
     });
     return {
@@ -891,7 +898,7 @@ export class SwarmManager {
       active: r.data.active && workers.some((w) => w.state !== "stopped"),
       maxActive: this.mayRun(r),
       ...(r.data.auto ? { auto: true as const } : {}),
-      ...(members.some((m) => m.state === "queued" && m.now === FOR_MEMORY) ? { short: true as const } : {}),
+      ...(members.some((m) => m.short) ? { short: true as const } : {}),
       hibernateSec: r.data.hibernateSec,
       stallMonitor: r.data.stallMonitor,
       plan: r.data.plan,

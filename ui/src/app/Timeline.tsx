@@ -3260,7 +3260,7 @@ function TurnFoot({ cp, all, review, providers, onReview, reviewing }: { cp?: Ch
         {review && (
           <button type="button" className="lc-foot-chip l-focus" data-tone={review.status === "passed" ? "ok" : blocked ? "danger" : undefined} aria-expanded={has ? open : undefined} disabled={!has} onClick={() => setOpen(!open)}>
             {/* Reading, the Reviewer is an agent at work, so its model's logo stands there and the words say what it does: only a session's mark moves. */}
-            {review.status === "running" ? <ModelMark kind={markOf(review.reviewer)} size={12} /> : <I.shield size={12} />}
+            {review.status === "running" ? <ModelMark kind={markOf(review.reviewer)} size={12} /> : <I.reviewer size={12} />}
             Reviewer
             <span className="lc-quiet">{modelLabel(review.reviewer, providers)}</span>
             <b>{verdict}</b>

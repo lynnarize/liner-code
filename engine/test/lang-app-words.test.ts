@@ -142,10 +142,22 @@ test("The folder for work with no project has its name in the language wherever 
 });
 
 test("A level a tool sends in small letters is known by its name, and one with no list beside it says a word and not its id.", async () => {
-  const { en, id } = await inBoth<typeof import("../../ui/src/app/picker.ts")>("ui/src/app/picker.ts", { Medium: "Sedang", "Extra high": "Sangat tinggi", Yours: "Milikmu" });
+  const { en, id } = await inBoth<typeof import("../../ui/src/app/picker.ts")>("ui/src/app/picker.ts", { Medium: "Sedang", "Extra high": "Sangat tinggi" });
   assert.deepEqual([en.levelName("medium"), en.levelWord("xhigh"), en.levelName("turbo")], ["Medium", "xhigh", "Turbo"]);
   assert.deepEqual([id.levelName("medium"), id.levelWord("xhigh"), id.levelName("turbo")], ["Sedang", "sangat tinggi", "Turbo"]);
-  assert.deepEqual([id.howWord("Kecil", 0), id.howWord("Kecil", 1)], ["Kecil", "Milikmu"]);
+});
+
+test("What a pair's sidekick does is said whole in Indonesian, a mix of jobs too, with the models' names as they are.", async () => {
+  const words = {
+    "Your mix": "Campuran kamu", "All the code": "Semua kode", Yours: "Milikmu", "tests and builds": "test dan build", "small or tricky edits": "edit kecil atau sulit", "{0}: {1}. {2}: the rest.": "{0}: {1}. {2}: sisanya.",
+    "{0} writes every change. {1} plans, hands over and reviews.": "{0} menulis semua kode. {1} merencanakan, menyerahkan, dan meninjau.",
+  };
+  const { en, id } = await inBoth<typeof import("../../ui/src/app/fusion-words.ts")>("ui/src/app/fusion-words.ts", words);
+  assert.deepEqual([en.doesName("all"), id.doesName("all"), id.doesName("runs-small")], ["All the code", "Semua kode", "Campuran kamu"]);
+  assert.equal(id.doesLine("all", "Opus", "DeepSeek Flash"), "DeepSeek Flash menulis semua kode. Opus merencanakan, menyerahkan, dan meninjau.");
+  assert.equal(id.doesLine("runs-small", "Opus", "DeepSeek Flash"), "DeepSeek Flash: test dan build, edit kecil atau sulit. Opus: sisanya.");
+  assert.equal(en.howEnd({ own: ["brief"], handOver: "default" }), "Yours");
+  assert.equal(id.howEnd({ own: ["brief"], handOver: "default" }), "Milikmu");
 });
 
 test("A plan's window has its name in the language in the limits pop-up.", async () => {

@@ -29,7 +29,7 @@ test("Compact is disabled from its own press, not only the turn's status", () =>
   assert.ok(/setCompacting\(false\)/.test(press), "the settle does not clear the mark");
   const pop = app("ContextPop.tsx");
   assert.ok(/const \{ compacting, compactNow \} = useCompact\(thread\);/.test(pop), "the compacting state does not reach the pop-up whose row reads it");
-  assert.ok(/disabled=\{running \|\| compacting \|\| /.test(pop), "Compact now does not read the compacting state");
+  assert.ok(/compactNote\(\{ running, compacting, /.test(pop) && /disabled=\{!info \|\| why !== undefined\}/.test(pop), "Compact now does not read the compacting state");
 });
 
 test("a held Send-now shortcut sends one message", () => {

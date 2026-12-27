@@ -212,8 +212,21 @@ export const TINTS: Partial<Record<Brand, string | string[]>> = {
   opencodego: BLACK_WHITE,
   hermes: BLACK_WHITE,
 };
-/** A maker's colour as a CSS background, for a fill beside its logo (the Effort track): Gemini's runs along it. */
-export const paintOf = (brand: string): string | undefined => {
+/** A clearly lighter shade of a colour. One that is black or white by the look (a CSS variable) goes grey instead, as nothing is lighter than white. */
+const lighterOf = (tint: string) => (tint.startsWith("var(") ? `color-mix(in oklab, ${tint} 45%, var(--lc-float))` : `color-mix(in oklab, ${tint} 55%, #fff)`);
+/** A maker's colour as a CSS background, for a fill beside its logo (the Effort track): Gemini's runs along it. `lighter`: its lighter shade, for the sidekick of a pair whose two colours read as one (alike). */
+export const paintOf = (brand: string, lighter = false): string | undefined => {
   const tint = TINTS[brand as Brand];
+  if (lighter) return Array.isArray(tint) ? `linear-gradient(90deg, ${tint.map(lighterOf).join(", ")})` : tint ? lighterOf(tint) : `color-mix(in oklab, var(--l-accent) 55%, #fff)`;
   return Array.isArray(tint) ? `linear-gradient(90deg, ${tint.join(", ")})` : tint;
 };
+/** The makers whose colours read as one side by side: the blues, the oranges, and those that are black or white. */
+const HUES: Partial<Record<Brand, "blue" | "warm" | "ink">> = {
+  deepseek: "blue", qwen: "blue", meta: "blue", glm: "blue", kimi: "blue", antigravity: "blue", openrouter: "blue",
+  claude: "warm", claudecode: "warm", mistral: "warm", minimax: "warm", mimo: "warm",
+  openai: "ink", codex: "ink", grok: "ink", cursor: "ink", ollama: "ink", opencode: "ink", opencodezen: "ink", opencodego: "ink", hermes: "ink", fireworks: "ink",
+};
+/** Whether two makers' colours read as one beside each other (one maker's always do, and so do two with no colour of their own): the sidekick's part of a pair is then the lighter shade. */
+export const alike = (a: string, b: string) => a === b || (HUES[a as Brand] !== undefined && HUES[a as Brand] === HUES[b as Brand]) || (!TINTS[a as Brand] && !TINTS[b as Brand]);
+/** What a mark drawn on a maker's colour is: white; dark on the light ones, where white can't be read; on black or white, whichever the look asks for ("flip"). */
+export const inkOn = (brand: string, lighter = false): "white" | "dark" | "flip" => (lighter || brand === "nvidia" ? "dark" : HUES[brand as Brand] === "ink" ? "flip" : "white");

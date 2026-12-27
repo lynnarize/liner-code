@@ -67,6 +67,53 @@ export async function machineLoad(home = homedir()): Promise<MachineLoad> {
   return warn ? { ...load, warn } : load;
 }
 
+/** The processors' own count of their time since they started, all of them together: at work, and in all. */
+export type CpuTimes = { busy: number; all: number };
+export function cpuTimes(list: { times: Record<"user" | "nice" | "sys" | "idle" | "irq", number> }[] = cpus()): CpuTimes {
+  const out = { busy: 0, all: 0 };
+  for (const { times: t } of list) {
+    const busy = t.user + t.nice + t.sys + t.irq;
+    out.busy += busy;
+    out.all += busy + t.idle;
+  }
+  return out;
+}
+/** How much of the processors was in use between two counts, in percent. None where their clocks didn't move, or a processor went (the count is lower then). */
+export const cpuBetween = (a: CpuTimes, b: CpuTimes): number | undefined => (b.all > a.all ? Math.max(0, Math.min(100, Math.round(((b.busy - a.busy) / (b.all - a.all)) * 100))) : undefined);
+
+/** The shortest time that says something of the processors' use, and the longest that still says how it is now. */
+const CPU_LOOK_MS = 250;
+const CPU_OLD_MS = 15_000;
+/**
+  The processors' use now, by what they counted since the last look, as the load average is no percentage and Windows has none. The first
+  look, and one long after the last, count over a short moment of their own. Asked again within that moment, or by two windows at
+  once, it is one look.
+*/
+export function cpuWatch(read: () => CpuTimes = cpuTimes, now: () => number = () => performance.now(), wait: (ms: number) => Promise<unknown> = (ms) => new Promise((r) => setTimeout(r, ms))) {
+  let last: { at: number; times: CpuTimes; use?: number } | undefined;
+  let looking: Promise<number | undefined> | undefined;
+  const look = async () => {
+    const age = last ? now() - last.at : Infinity;
+    if (last && age < CPU_LOOK_MS) return last.use;
+    if (!last || age > CPU_OLD_MS) {
+      last = { at: now(), times: read() };
+      await wait(CPU_LOOK_MS);
+    }
+    const times = read();
+    const use = cpuBetween(last.times, times);
+    last = { at: now(), times, use };
+    return use;
+  };
+  return () => (looking ??= look().finally(() => (looking = undefined)));
+}
+const cpuNow = cpuWatch();
+
+/** The load as the app asks for it: with the processors' use in percent, which takes a moment the first time, so what only needs the memory (swarm.ts) doesn't ask for it. */
+export async function machineLoadNow(): Promise<MachineLoad> {
+  const [load, cpuUse] = await Promise.all([machineLoad(), cpuNow().catch(() => undefined)]);
+  return cpuUse === undefined ? load : { ...load, cpuUse };
+}
+
 /** "1.1 GB", "16 GB", "640 MB". */
 export const size = (bytes: number) => {
   const gb = bytes / GB;

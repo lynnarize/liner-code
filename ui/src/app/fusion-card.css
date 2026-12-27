@@ -1,0 +1,269 @@
+/*
+  Liner Code · Who does what in Fusion's card (FusionCard.tsx): the bar two models share, and a job's switch between them.
+
+  The bar is 26 high. Its line goes from 35 in at the left to 35 in at the right (fusion-words.ts BAR), and each model keeps a part of
+  30 at its own end. A part is as wide as it can ever be, the bar less 40, and is slid by what the other takes: along the line's whole
+  way, which is the part's width less 30. Moved by transform alone, on the Effort track's curve and time, so it can't jitter; none while
+  a drag follows the pointer, and none with Reduce motion.
+*/
+.lc-fc-bar {
+  position: relative;
+  flex: none;
+  height: 26px;
+  margin: 1px 7px 5px;
+  border-radius: var(--lc-r-menu-row);
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+.lc-fc-parts {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.lc-fc-part {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: calc(100% - 40px);
+  background: var(--lc-fc-paint, var(--l-accent));
+  transition: transform 320ms var(--l-ease-out);
+  will-change: transform;
+}
+.lc-fc-part[data-who="side"] {
+  left: 0;
+  border-radius: 8px 4px 4px 8px;
+  transform: translateX(calc((var(--lc-fc-at, 0) - 1) * (100% - 30px)));
+}
+.lc-fc-part[data-who="lead"] {
+  right: 0;
+  border-radius: 4px 8px 8px 4px;
+  transform: translateX(calc(var(--lc-fc-at, 0) * (100% - 30px)));
+}
+/* The line between the two, 2px over the bar and under it. It is slid in a box as wide as its way, since a share of its own 4px says nothing. */
+.lc-fc-line {
+  position: absolute;
+  inset: -2px 35px;
+  pointer-events: none;
+  transform: translateX(calc(var(--lc-fc-at, 0) * 100%));
+  transition: transform 320ms var(--l-ease-out);
+  will-change: transform;
+}
+.lc-fc-line::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 -2px;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--l-ink);
+}
+.lc-fc-bar[data-drag] :is(.lc-fc-part, .lc-fc-line) {
+  transition: none;
+}
+.lc-fc-bar[data-drag] {
+  cursor: ew-resize;
+}
+/* What is drawn on a part, by the colour under it (brands.ts inkOn): white, dark on a light one, and against black or white whichever the look asks for. */
+.lc-fc-bar [data-ink="white"] {
+  --lc-fc-ink: oklch(0.995 0 0);
+}
+.lc-fc-bar [data-ink="dark"] {
+  --lc-fc-ink: oklch(0.2 0 0);
+}
+.lc-fc-bar [data-ink="flip"] {
+  --lc-fc-ink: oklch(0.995 0 0);
+}
+[data-theme="dark"] .lc-fc-bar [data-ink="flip"] {
+  --lc-fc-ink: oklch(0.12 0 0);
+}
+.lc-fc-dot {
+  position: absolute;
+  top: 11px;
+  left: calc(33px + var(--lc-fc-to, 0) * (100% - 70px));
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--lc-fc-ink);
+  opacity: 0.75;
+  pointer-events: none;
+}
+.lc-fc-dot[data-ink="dark"] {
+  opacity: 0.5;
+}
+.lc-fc-dot[data-under] {
+  opacity: 0;
+}
+.lc-fc-mark {
+  position: absolute;
+  top: 6px;
+  color: var(--lc-fc-ink);
+  pointer-events: none;
+}
+.lc-fc-mark > svg {
+  display: block;
+}
+.lc-fc-mark[data-who="side"] {
+  left: 8px;
+}
+.lc-fc-mark[data-who="lead"] {
+  right: 8px;
+}
+/* A step's own stretch of the bar, from halfway to the one before it to halfway to the next: the end ones have the 35 past the line's way as well. */
+.lc-fc-steps {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+.lc-fc-steps > span {
+  flex: 1 1 0;
+}
+.lc-fc-steps > span:is(:first-child, :last-child) {
+  flex: 0.5 1 35px;
+}
+/* The step's name is what is picked, in full ink; its values elsewhere in the card are grey. */
+.lc-pk .lc-row-v.lc-fc-name {
+  color: var(--l-ink);
+}
+.lc-pk .lc-row-end:has(> .lc-fc-name) {
+  max-width: 130px;
+}
+/* The lines stand in one place, and two lines have their room whatever is said. */
+.lc-fc-say {
+  display: grid;
+  min-height: 32px;
+  padding-top: 4px;
+  text-wrap: pretty;
+}
+.lc-fc-say > span {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+.lc-fc-say > span[data-now] {
+  visibility: visible;
+}
+
+/* A job's switch: a mark for each of the two in a pill of 56 by 22, and a chip under the one who has the job. */
+.lc-fc-two {
+  position: relative;
+  display: grid;
+  flex: none;
+  grid-template-columns: 28px 28px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--l-wash-2);
+}
+.lc-fc-two::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 26px;
+  height: 18px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow:
+    0 0 0 0.5px var(--lc-line2),
+    0 1px 2px rgb(0 0 0 / 0.12);
+  transition: transform 200ms var(--l-ease-out);
+}
+.lc-fc-two[data-over]::before {
+  transform: translateX(26px);
+}
+.lc-fc-two > span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  opacity: 0.4;
+  transition: opacity 200ms var(--l-ease-out);
+}
+.lc-fc-two > span[data-on] {
+  opacity: 1;
+}
+/* The marks are in their makers' colours, as every mark in the card is; one that is black or white is black on the chip, which is white in the dark too. */
+.lc-fc-two > span > .lc-mark {
+  color: var(--l-ink);
+  fill: var(--lc-tint, currentColor);
+}
+[data-theme="dark"] .lc-fc-two > span[data-on] > .lc-mark {
+  --lc-bw: oklch(0.12 0 0);
+  --lc-ember: #280016;
+  color: oklch(0.12 0 0);
+}
+/* Planning and reviewing: the lead's mark where a job's switch has it, with nothing to switch. */
+.lc-fc-two[data-only] {
+  background: none;
+}
+.lc-fc-two[data-only]::before {
+  content: none;
+}
+[data-theme="dark"] .lc-fc-two[data-only] > span[data-on] > .lc-mark {
+  --lc-bw: oklch(0.995 0 0);
+  --lc-ember: #fff;
+  color: var(--l-ink);
+}
+/* Two models of one maker are told apart by name. The names aren't one width, so the chip is the name's own and doesn't slide. */
+.lc-fc-two[data-named] {
+  grid-template-columns: auto auto;
+  align-items: center;
+  padding-inline: 2px;
+}
+.lc-fc-two[data-named]::before {
+  content: none;
+}
+.lc-fc-two[data-named] > span {
+  height: 18px;
+  padding-inline: 5px;
+  border-radius: 999px;
+  opacity: 1;
+  color: var(--l-ink-3);
+}
+.lc-fc-word {
+  overflow: hidden;
+  max-width: 60px;
+  font-size: 12px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-fc-two[data-named]:not([data-only]) > span[data-on] {
+  background: #fff;
+  box-shadow:
+    0 0 0 0.5px var(--lc-line2),
+    0 1px 2px rgb(0 0 0 / 0.12);
+  color: oklch(0.12 0 0);
+}
+.lc-fc-two[data-named][data-only] > span[data-on] {
+  color: var(--l-ink);
+}
+.lc-fc-two[data-only] > span:not([data-on]) {
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-fc-part,
+  .lc-fc-line,
+  .lc-fc-two::before,
+  .lc-fc-two > span {
+    transition: none;
+  }
+}
+
+/* A line of How it works this session changed: its value in ink, where an automatic one is grey. */
+.lc-pk .lc-row[data-yours] .lc-row-v {
+  color: var(--l-ink);
+}
+/* The pair's rows stand in a stack, so what is under a track keeps both its own room and the line's: as blocks the two gaps ran into one. */
+.lc-fc-pair {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 6px;
+}
+/* A short name leaves the row to the model's own, which is what is read there. */
+.lc-fc-pair > .lc-row:is([data-view="lead"], [data-view="side"]) > .lc-row-end {
+  max-width: 160px;
+}
+/* A line's choices: which one is automatic is said whole at its row's end, and the few words under the name go to a second line where they must. */
+.lc-pk .lc-row[data-whole] > .lc-row-end {
+  flex: none;
+}

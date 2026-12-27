@@ -127,7 +127,7 @@ test("A mirror's message box has a plain chip for the model as its computer runs
   assert.match(composer, /\{mirrored && thread \? \(\s*\/\/[^\n]*\n\s*<MirrorChip thread=\{thread\} \/>\s*\) : remoteWho \? \([\s\S]*?\) : \(\s*<>\s*\{plus\}/);
   assert.match(composer, /if \(mirrored\) return void toast\("Files can't go to another computer"/);
   // Its context is shown and opens nothing: Compact is that computer's to press (ContextPop.tsx `still`).
-  assert.match(composer, /<ContextPill thread=\{thread\} model=\{modelNow\} still=\{mirrored\} \/>/);
+  assert.match(composer, /<ContextPill thread=\{thread\} still=\{mirrored\} \/>/);
   assert.match(ui("ContextPop.tsx"), /if \(still\)\s*return \(\s*<span /, "a mirror's context opens a pop-up with Compact, which that computer's context can't take");
   // The model: this Mac's label when it knows it, else the last part of its id; the maker's mark, else the service in the id, else the cube.
   assert.match(mirror, /const label = \(known \? modelLabel\(ref, providers\) : \(hostedName\(model\) \?\? model\.split\("\/"\)\.pop\(\)\)\) \|\| model \|\| "Its own model";/);

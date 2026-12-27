@@ -316,13 +316,18 @@ function ScanChat({ thread, sidebar, onSidebar }: { thread: Thread; sidebar: boo
   const loaded = useEngine((s) => s.items[thread.id] !== undefined);
   useSpot(thread.id, scroller, loaded, () => folded && setWorkOpen(true));
 
-  const settings: RunSettings = { agent: thread.agent, model: thread.model, effort: thread.effort ?? coder.effort, access: thread.access, ...(thread.sidekick ? { sidekick: thread.sidekick } : {}) };
+  const settings: RunSettings = { agent: thread.agent, model: thread.model, effort: thread.effort ?? coder.effort, access: thread.access, ...(thread.sidekick ? { sidekick: thread.sidekick } : {}), ...(thread.tuning ? { tuning: thread.tuning } : {}), ...(thread.sidekickEffort ? { sidekickEffort: thread.sidekickEffort } : {}) };
   const update = (patch: Partial<RunSettings>) => {
     const p: Parameters<typeof rpc<"thread.update">>[1] = { id: thread.id };
     // A Specialist scan runs alone: the engine refuses a model that can't, and its own words show as they are (fail).
     if ("agent" in patch) p.agent = patch.agent;
     if ("model" in patch) p.model = patch.model ?? null;
     if ("effort" in patch) p.effort = patch.effort;
+    // How a Specialist scan's pair works is picked in the same card as any pair's, so it holds here too. Who helps stays as the scan began, and so then does how.
+    if (!("sidekick" in patch)) {
+      if ("tuning" in patch) p.tuning = patch.tuning ?? null;
+      if ("sidekickEffort" in patch) p.sidekickEffort = patch.sidekickEffort ?? null;
+    }
     // A scan stays at Read only (the chip is locked, and the engine refuses it too).
     if ("access" in patch && !isScan && tag?.kind !== "ask") p.access = patch.access;
     void rpc("thread.update", p).catch(fail);

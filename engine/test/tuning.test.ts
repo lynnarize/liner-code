@@ -5,7 +5,8 @@
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CLASS_WAYS, placedOf, sidekickClassOf, waysOf } from "../../contracts/src/index.ts";
+import type { HandOver } from "../../contracts/src/index.ts";
+import { CLASS_WAYS, HAND_OVERS, HAND_STEPS, handMix, handOverOf, handPlace, jobsOf, PAIR_JOBS, placedOf, sidekickClassOf, waysOf } from "../../contracts/src/index.ts";
 
 const OPUS = "claude:claude-opus-5-5";
 const SONNET = "claude:claude-sonnet-5-5";
@@ -101,4 +102,30 @@ test("the session's own goes on top, and only real changes count as its own", ()
   assert.equal(back.firm, false);
   // The class is resolved first, so the session's keys are measured against a moved model's class.
   assert.deepEqual(waysOf(OPUS, FLASH, { classes: { [FLASH]: "frontier" } }, { brief: "open", explore: "none" }).own, ["explore"]);
+});
+
+test("a hand-over is the set of jobs it hands over: four steps in the slider's order, the other four a mix, and one there isn't is read as the automatic one", () => {
+  assert.deepEqual(HAND_STEPS.map((h) => [h, jobsOf(h)]), [["asked", []], ["runs", ["runs"]], ["default", ["runs", "big"]], ["all", ["runs", "big", "small"]]], "each step hands one more job over");
+  assert.deepEqual(HAND_STEPS.map(handPlace), [0, 1, 2, 3]);
+  assert.deepEqual(HAND_STEPS.filter(handMix), []);
+  // Every set of the three jobs has one word, and it says that very set back, whatever order the jobs were picked in.
+  const sets = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => PAIR_JOBS.filter((_, i) => n & (1 << i)));
+  assert.equal(new Set(sets.map(handOverOf)).size, 8);
+  for (const jobs of sets) {
+    assert.deepEqual(jobsOf(handOverOf(jobs)), jobs);
+    assert.equal(handOverOf([...jobs].reverse()), handOverOf(jobs));
+    assert.equal(handPlace(handOverOf(jobs)), jobs.length);
+  }
+  assert.deepEqual(HAND_OVERS.filter(handMix), ["big", "small", "runs-small", "edits"]);
+  const odd = "sometimes" as HandOver;
+  assert.deepEqual([jobsOf(odd), handPlace(odd), handMix(odd)], [["runs", "big"], 2, false]);
+  assert.deepEqual(jobsOf("constructor" as HandOver), ["runs", "big"]);
+});
+
+test("a session's own hand-over is its own only where Settings don't say the same, and only the automatic one is said firmly", () => {
+  const all = waysOf(SONNET, FLASH, {}, { handOver: "all" });
+  assert.deepEqual([all.handOver, all.own, all.firm], ["all", ["handOver"], false], "the person's own word is said plainly to any lead");
+  assert.deepEqual(waysOf(SONNET, FLASH, { handOver: "all" }, { handOver: "all" }).own, []);
+  assert.deepEqual(waysOf(SONNET, FLASH, { handOver: "runs-small" }).handOver, "runs-small", "Settings may hold a mix");
+  assert.equal(waysOf(SONNET, FLASH, {}, { handOver: "default" }).firm, true, "what automatic would be anyway stays firm");
 });

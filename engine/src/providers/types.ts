@@ -4,7 +4,7 @@
   Claude Code, Codex, Hermes and OpenCode. A provider that can't do something (approvals in
   Codex exec, say) simply never calls that part of the sink.
 */
-import type { Access, AgentRun, ApprovalWhy, CommandInfo, CompactNote, ContextUse, Effort, ErrorWhy, LimitWindow, ModelHolds, ModelInfo, SkillInfo, PlanEntry, ProviderInfo, Question, Risk, ToolKind, ToolLimits, Usage } from "../../../contracts/src/index.ts";
+import type { Access, AgentRun, ApprovalWhy, CallSize, CommandInfo, CompactNote, ContextUse, Effort, ErrorWhy, LimitWindow, ModelHolds, ModelInfo, SkillInfo, PlanEntry, ProviderInfo, Question, Risk, ToolKind, ToolLimits, Usage } from "../../../contracts/src/index.ts";
 import { homedir } from "node:os";
 import type { Connection } from "../addons.ts";
 
@@ -57,6 +57,8 @@ export type ToolUpdate = {
   /** stopped: ended by Stop, or with its turn, before it finished. */
   status: "running" | "done" | "failed" | "stopped";
   path?: string;
+  /** How long what the model wrote and got back really are, where `input` and `output` hold less of them (contracts CallSize). */
+  size?: CallSize;
   /**
     The agent a "task" call sent off, as it stands now (the whole of it each time). `parentKey`: the
     call of the agent that sent it, when an agent did; the runtime makes it that row's id. One in the

@@ -9,6 +9,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Access } from "../../contracts/src/index.ts";
@@ -1238,10 +1239,19 @@ test("runtime: Stop is decisive from the moment it's pressed: a prompt not yet s
   const fake = fakeAgy();
   // Every prompt after the first takes 30 s by itself: a turn that ends within 10 of a Stop ended by it, also on a busy computer, where the second it takes by itself is three.
   const { runtime, restore } = agyRuntime(fake, { FAKE_SLOW_LATER: "30000" });
-  const sentNow = () => fake.read().filter((m) => m.method === "session/prompt").length;
+  // A prompt counts as Liner Code writes it to agy, not as the stand-in notes that it came: on a slow computer one written just before
+  // Stop is noted just after it, which read as one sent after Stop.
+  let written = 0;
+  const write = Socket.prototype.write;
+  Socket.prototype.write = function (this: Socket, ...a: Parameters<typeof write>) {
+    if (String(a[0]).includes('"method":"session/prompt"')) written++;
+    return write.apply(this, a);
+  } as typeof write;
+  const sentNow = () => written;
   const cancels = () => fake.read().filter((m) => m.method === "session/cancel").length;
   try {
     await runtime.send("t", "warm");
+    assert.equal(sentNow(), 1, "the prompts are counted where they are written");
     // From here each case is a turn on a running agy.
     const seen = new Set<boolean>();
     // The last is stopped once its prompt has gone, however long that takes on a busy computer: the others may all come before.
@@ -1268,6 +1278,7 @@ test("runtime: Stop is decisive from the moment it's pressed: a prompt not yet s
     }
     assert.deepEqual([...seen].sort(), [false, true], "both cases met: stopped before the prompt went, and after");
   } finally {
+    Socket.prototype.write = write;
     restore();
     await runtime.shutdown();
   }

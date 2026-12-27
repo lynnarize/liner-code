@@ -5,8 +5,9 @@
 
   Until the server answers, its bot's name stands in the top row with the server's beside it, over a plain sentence on what is
   going on, and the chat as it was before the move can be read. A bot that was deleted there can be taken off this Mac's list.
-  While a dialog is open in the frame the rest of the window dims with it, a press anywhere else closes the frame's menus and one
-  in the frame closes the window's, and the window's shortcuts work from it. Styles: server-page.css.
+  A bot's settings opened there fill the window, so the frame does while they are up. While a dialog is open in the frame the rest of the
+  window dims with it, a press anywhere else closes the frame's menus and one in the frame closes the window's, and the window's
+  shortcuts work from it. Styles: server-page.css.
 */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -23,6 +24,7 @@ import { askMove } from "./MoveBot";
 import { openBotPlaces } from "./places-nav";
 import { heardFrom, readToWindow, serverShows, type Bar, type Show, type ToPage } from "./server-page";
 import { ServerChip } from "./ServerChip";
+import { holdUnder, LEAVE, leaveBotSettings } from "./settings/over-window";
 import { useBox, wakeServer } from "../settings/InstaboxParts";
 import { rests, sleeps } from "../settings/instabox-words.ts";
 import "./bots.css";
@@ -37,6 +39,7 @@ export function ServerPage({ server, show, bot, before, sidebar, onShow, onGo }:
   const [up, setUp] = useState(0);
   const [at, setAt] = useState({ ready: false, gone: false });
   const [over, setOver] = useState(false);
+  const [whole, setWhole] = useState(false);
   const [bar, setBar] = useState<Bar[]>([]);
   // The bot whose chat from before it moved is read now: another one's page starts without.
   const [readingOf, setReading] = useState<string | null>(null);
@@ -52,7 +55,8 @@ export function ServerPage({ server, show, bot, before, sidebar, onShow, onGo }:
       if (!heardFrom(e, frame.current?.contentWindow, location.origin)) return;
       const m = readToWindow(e.data);
       if (!m) return;
-      if (m.liner === "up") setUp((n) => n + 1);
+      // Loaded anew, nothing is up in it, whatever the page before it had said.
+      if (m.liner === "up") (setUp((n) => n + 1), setWhole(false), setOver(false));
       else if (m.liner === "state") setAt({ ready: m.ready, gone: m.gone });
       else if (m.liner === "open") on.current.onShow(m.show);
       else if (m.liner === "window") openBotPlaces({ add: m.ask === "places-add" });
@@ -60,6 +64,7 @@ export function ServerPage({ server, show, bot, before, sidebar, onShow, onGo }:
       else if (m.liner === "move" && on.current.bot?.id === m.bot) askMove({ bot: on.current.bot, serverId: server.id, dir: "from" });
       else if (m.liner === "go") on.current.onGo(m.place, m.bot);
       else if (m.liner === "over") setOver(m.on);
+      else if (m.liner === "whole") setWhole(m.on);
       else if (m.liner === "bar") setBar(m.bar);
       // It is on screen here: told only while the window isn't the one in front.
       else if (m.liner === "notice" && on.current.notify && !document.hasFocus()) bridge.notify(tr(m.title, "EngineEvent.title"), askTitle(tr(m.body, "EngineEvent.body")), undefined, true);
@@ -108,12 +113,24 @@ export function ServerPage({ server, show, bot, before, sidebar, onShow, onGo }:
     app?.setAttribute("data-srv-dim", "");
     return () => app?.removeAttribute("data-srv-dim");
   }, [over]);
+  // A bot's settings fill the window from a server's page too: the frame does, over the lists, which are out of reach meanwhile.
+  const place = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const paper = whole ? place.current?.closest(".lc-paper") : null;
+    if (!paper) return;
+    paper.parentElement?.setAttribute("data-srv-whole", "");
+    const letGo = holdUnder(paper);
+    // Something else opened in the window is asked of them there, in their own page.
+    const leaves = (e: Event) => frame.current?.contentWindow && !leaveBotSettings(frame.current.contentWindow) && e.preventDefault();
+    window.addEventListener(LEAVE, leaves);
+    return () => (letGo(), window.removeEventListener(LEAVE, leaves), paper.parentElement?.removeAttribute("data-srv-whole"));
+  }, [whole]);
   const name = bot?.name ?? "This bot";
   const app = document.querySelector(".lc-app");
   const what = serverShows({ shown, gone: at.gone, reading });
   if (what === "before") return before;
   return (
-    <div className="lc-srvp" data-on={what === "frame" || undefined}>
+    <div ref={place} className="lc-srvp" data-on={what === "frame" || undefined} data-whole={(whole && what === "frame") || undefined}>
       <iframe ref={frame} key={server.id} className={SERVER_FRAME} src={placeUrl(server.id)} title={`${name}, on ${server.name}`} />
       {/* The rest of the window dims with the page's own dialog, which dims the page itself. */}
       {over && app && createPortal(<i className="lc-srvp-dim" aria-hidden />, app)}

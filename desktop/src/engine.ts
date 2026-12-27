@@ -39,6 +39,9 @@ export class Engine {
   private log?: WriteStream;
   private keys: Record<string, string> = {};
   private keysRead: Promise<void> = Promise.resolve();
+  /** The names of the keys that are kept and didn't open (keys.ts stuck), read once the keys are: the engine says so of what they are for. */
+  private stuck: string[] = [];
+  stuckKeys?: () => string[];
   /** Vault's key, that nothing was ever sealed by one here, or why there is none (keys.ts): asked for once the keys are read, when Electron is ready. */
   private vault: { key?: string; why?: string; fresh?: true } = { why: "Vault's key wasn't read." };
   vaultKey?: () => { key?: string; why?: string; fresh?: true };
@@ -65,12 +68,16 @@ export class Engine {
       envNotices.length = 0;
     }
     // Keys that can't be read start the engine without them, as a file sealed by another build's key does.
-    this.keysRead = Promise.resolve(keys).then((k) => void (this.keys = { ...k, ...this.keys }), () => {}).then(() => void (this.vaultKey && (this.vault = this.vaultKey())));
+    this.keysRead = Promise.resolve(keys).then((k) => void (this.keys = { ...k, ...this.keys }), () => {}).then(() => {
+      this.stuck = (this.stuckKeys?.() ?? []).filter((name) => !this.keys[name]);
+      if (this.vaultKey) this.vault = this.vaultKey();
+    });
     this.launch(paths, env);
   }
 
   /** A key saved or removed since launch, so an engine that comes back after a crash has it as it is now. */
   setKey(provider: string, value: string | null) {
+    this.stuck = this.stuck.filter((name) => name !== provider);
     if (value) this.keys[provider] = value;
     else delete this.keys[provider];
   }
@@ -87,7 +94,7 @@ export class Engine {
     this.child = child;
     // An engine that fell over as it started: its exit below brings it back. Unheard, this EPIPE would stop the shell with an error box.
     child.stdin.on("error", (e) => console.error("[shell] the engine's stdin:", e.message));
-    void this.keysRead.then(() => child.stdin.writable && child.stdin.write(`${JSON.stringify({ token: this.token, keys: this.keys, vault: this.vault })}\n`));
+    void this.keysRead.then(() => child.stdin.writable && child.stdin.write(`${JSON.stringify({ token: this.token, keys: this.keys, ...(this.stuck.length ? { stuck: this.stuck } : {}), vault: this.vault })}\n`));
     let buffer = "";
     child.stdout.on("data", (data: Buffer) => {
       this.log?.write(data);

@@ -1,6 +1,6 @@
 /*
-  Where a session's settings live since the details card went (2026-12-26): what its tool is given in the message box's +, its spend
-  limit in the pop-up of how full its context is, its branch on the line under the box, and saving its notes in ⌘K. The parts are
+  Where a session's settings live since the details card went (2026-12-26): what its tool is given in the message box's +, its branch
+  on the line under the box, and its spend limit and saving its notes in ⌘K. The parts are
   DetailsParts.tsx's. Run with `node --test engine/test/setup-homes.test.ts`.
 */
 import { test } from "node:test";
@@ -19,18 +19,22 @@ test("The + of a session's own box has its tool preset, its connections and its 
   // Not on Home, a design's dock or a side chat, nor for a session another computer runs, which would refuse it.
   assert.match(composer, /session=\{variant === "session" && thread && !canvas && !aside && !mirrored && !thread\.lives \? thread : undefined\}/);
   const parts = read("DetailsParts.tsx");
-  for (const part of ["ToolPreset", "Connections", "SidekickContext", "SpendLimit"]) {
+  for (const part of ["ToolPreset", "Connections", "SidekickContext"]) {
     const from = parts.indexOf(`export function ${part}(`);
     assert.ok(from >= 0, `${part} is gone`);
     assert.match(parts.slice(from, parts.indexOf("\n}\n", from)), /<SubMenu /, `${part} no longer opens to the side`);
   }
 });
 
-test("The spend limit is in the context pop-up, and in ⌘K for a session whose tool hasn't said how full it is", () => {
+test("The spend limit is out of the context pop-up, and ⌘K sets it and clears one that is set, in a session whose context is known as in any other", () => {
   const pop = read("ContextPop.tsx");
-  assert.match(pop, /\{!thread\.lives && \(\s*<>\s*<Sep \/>\s*<SpendLimit thread=\{thread\} \/>/);
+  assert.doesNotMatch(pop, /[Ss]pend/, "the context pop-up still speaks of the spend limit");
+  assert.doesNotMatch(read("DetailsParts.tsx"), /SpendLimit|spendLimit/, "the row is gone from the pop-up and its part is left behind");
   assert.match(pop, /<EffortMoved thread=\{thread\} \/>/);
-  assert.match(app, /here\.remote \|\| here\.lives \|\| contextPct\(here\) !== undefined\s*\? \[\]/);
+  // While the pop-up had it, ⌘K offered it only to a session whose tool had said nothing of its context: left so, a limit already set could never be cleared.
+  assert.match(app, /\.\.\.\(here\.remote \|\| here\.lives\s*\? \[\]\s*: \[\s*\{ id: "limit", label: here\.spendLimit \? "Add \$5 to the spend limit" : "Set a spend limit of \$5 more"/);
+  assert.match(app, /\.\.\.\(here\.spendLimit \? \[\{ id: "limit-off", label: "Clear the spend limit"[^\n]*spendLimit: null \}\)/);
+  assert.doesNotMatch(app, /contextPct/, "how full the context is decides again whether the limit can be set");
   // Five dollars from what is already spent, never a limit the session is past (session-pop.ts addFive).
   assert.match(app, /spendLimit: addFive\(here\.spendLimit, here\.usage\?\.costUsd \?\? 0\)/);
 });

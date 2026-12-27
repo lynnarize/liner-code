@@ -167,7 +167,7 @@ test("A list opened from its icon grows out of it and goes back at both Motion s
   assert.match(reduce, /\.l-root\.l-scope \.lc-app \.lc-list\[data-as="pop"\] \{\s*transition:\s*opacity var\(--lc-reduced\) linear,\s*visibility 0s !important;/);
   assert.match(side, /if \(formWas\.current && !floats && list\.current\) comesAsColumn\(list\.current\);/);
   // And ⌘\ is heard while one is open: it counts as a dialog, which holds every other key.
-  assert.match(app, /name === "sidebar" \? anyModal\(\[\.\.\.document\.querySelectorAll\(MODAL\)\]\.filter\(\(el\) => !el\.matches\("\.lc-list"\)\)\) : hasOpenModal\(\)/);
+  assert.match(app, /name === "sidebar" \? anyModal\(butPages\(document\.querySelectorAll\(MODAL\)\)\.filter\(\(el\) => !el\.matches\("\.lc-list"\)\)\) : hasOpenModal\(\)/);
 });
 
 test("Dragging the list's edge starts from the list's own width, not the rail's and the list's together, so the edge is under the pointer", () => {

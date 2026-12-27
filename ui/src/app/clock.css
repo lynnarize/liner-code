@@ -1,6 +1,6 @@
-/* A running time as a stopwatch's wheels (Clock.tsx). A digit's window is one digit wide and one line high, so the words beside it never move;
-   its edges fade, as a wheel turns away from you there. The roll is a quarter of a second at each second and the wheel then stands: transform
-   alone, so between two seconds nothing is drawn. */
+/* A running time as a stopwatch's wheels (Clock.tsx). A digit's window is one digit wide, so the words beside it never move, and at rest it
+   is plain text on their line: no height, no clip and no mask of its own, so it is whole at any size and any zoom. The roll is a quarter of
+   a second at each second and the wheel then stands: transform alone, so between two seconds nothing is drawn. */
 .lc-clk {
   position: relative;
   display: inline-block;
@@ -11,38 +11,54 @@
   user-select: none;
 }
 .lc-clk-d {
+  position: relative;
   display: inline-block;
   width: 1ch;
-  height: 1lh;
-  overflow: hidden;
-  vertical-align: top;
-  mask: linear-gradient(transparent, #000 24%, #000 76%, transparent);
+  text-align: center;
 }
-/* The strip: the last digit over this one, 2px in from the window's edges, resting on this one. */
 .lc-clk-d > i {
   display: block;
-  margin-top: 2px;
   font-style: normal;
 }
-.lc-clk-d > i > u {
-  display: block;
-  height: calc(1lh - 4px);
-  line-height: calc(1lh - 4px);
-  text-align: center;
+/* The digit it said last, laid over the window and out of its line, so it can't move the digit that stands. The roll alone shows it. */
+.lc-clk-d > u {
+  position: absolute;
+  inset: 0;
   text-decoration: none;
+  visibility: hidden;
 }
-.lc-clk-d > i[data-turn] {
-  transform: translateY(-50%);
-  animation: lc-clk-turn 240ms cubic-bezier(0.77, 0, 0.175, 1);
+/* Rolling, the window ends at its own box and its edges fade, as a wheel turns away from you there. The fade stops short of the digit's own
+   room, or its top and foot would lighten as it lands. */
+.lc-clk-d[data-turn] {
+  mask: linear-gradient(transparent, #000 20%, #000 80%, transparent);
 }
-@keyframes lc-clk-turn {
+.lc-clk-d[data-turn] > i {
+  animation: lc-clk-in 240ms cubic-bezier(0.77, 0, 0.175, 1);
+}
+.lc-clk-d[data-turn] > u {
+  animation: lc-clk-out 240ms cubic-bezier(0.77, 0, 0.175, 1);
+}
+/* Both go one step up the wheel, a line less the 4px two digits stand closer together on it. */
+@keyframes lc-clk-in {
   from {
-    transform: none;
+    transform: translateY(calc(1lh - 4px));
+  }
+}
+@keyframes lc-clk-out {
+  from {
+    visibility: visible;
+  }
+  to {
+    transform: translateY(calc(4px - 1lh));
+    visibility: visible;
   }
 }
 /* With less motion asked for the digit changes in its place. */
 @media (prefers-reduced-motion: reduce) {
-  .lc-clk-d > i[data-turn] {
+  .lc-clk-d[data-turn] {
+    mask: none;
+  }
+  .lc-clk-d[data-turn] > :is(i, u) {
     animation: none;
   }
 }

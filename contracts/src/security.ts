@@ -435,8 +435,8 @@ export const SPECIALIST_MODELS: { family: "claude" | "codex"; label: string; mat
 ];
 /**
   Whether a tool can run a sealed session (OpenOptions.sealed: Liner's own tools kept, none of your skills, plugins,
-  hooks, MCP servers or add-ons): Claude Code can (and an endpoint run through it), the Demo has none to load.
-  Codex, OpenCode and ACP agents can't promise it today, so a Specialist scan is never offered on them.
+  hooks, MCP servers or add-ons): Claude Code can, the Demo has none to load.
+  Codex, OpenCode (and so every API endpoint, which runs through it) and ACP agents can't promise it today, so a Specialist scan is never offered on them.
 */
 export const sealable = (provider: ProviderId) => familyOf(provider) === "claude" || provider === "demo";
 /** A model counts as a security model (a Specialist's) by SPECIALIST_MODELS' names: it never runs unsealed, as a reader of your own, so Who checks lists it only under Specialist scan. */

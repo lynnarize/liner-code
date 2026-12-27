@@ -206,12 +206,6 @@ export function appLine(s: AppsStatus, a: ConnectedApp, botId: string): { text: 
   if (a.trouble) return { text: "Signed out. Connect it again", tone: "warn" };
   return { text: a.bots.includes(botId) ? DOES[a.changes] : "It may not use this one" };
 }
-/** The apps a bot may use, for the line of Tools and keys in its settings: their names, or how many. */
-export function appsLine(s: AppsStatus, botId: string): string {
-  const mine = s.apps.filter((a) => a.bots.includes(botId)).map((a) => a.name);
-  return mine.length > 2 ? plural(mine.length, "app") : mine.join(", ");
-}
-
 /**
   A bot that came from another computer used apps there: the account that opens them stayed behind, so its settings say which to connect
   here. None once each is connected here, whoever may use it.

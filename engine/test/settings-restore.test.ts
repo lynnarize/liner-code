@@ -365,7 +365,7 @@ test("Restore puts back what the window keeps too, Sounds, Enter while an agent 
 
 test("Undo stands in Settings' own bar after Restore defaults, where Tab goes next, is drawn at the page's foot, and goes on over the app when Settings closes first", () => {
   const st = src("ui/src/app/Settings.tsx");
-  assert.match(st, /Restore defaults\s*<\/button>\s*\)\}\s*<UndoneNote note=\{undone\}/);
+  assert.match(st, /Restore defaults<\/span>\s*<\/button>\s*\)\}\s*<UndoneNote note=\{undone\}/);
   assert.ok(st.indexOf("<UndoneNote") < st.indexOf('aria-label="Close Settings"'));
   assert.match(st, /if \(leaving && undone\) toast\(undone\.title, \{[^\n]*action: \{ label: "Undo", onClick: undone\.undo \}/);
   const note = src("ui/src/app/settings/Undone.tsx");

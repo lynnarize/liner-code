@@ -16,12 +16,12 @@
 */
 import type { Vault } from "./vault.ts";
 import type { LoginAsk, SecretAsk } from "../../contracts/src/vault.ts";
-import type { Access, TurnProblem, AgentRun, AgentStep, ApprovalGrant, ApprovalWhy, Bot, Effort, FileChange, Finding, Item, ModelInfo, OnceRun, PlanEntry, PrTestResult, ProviderId, ProviderInfo, Precheck, Question, QueuedMessage, ReplyTo, Risk, Sender, ShownChip, UserShown, Settings, GrantKind, Thread, TurnPart, Usage } from "../../contracts/src/index.ts";
+import type { Endpoint, Access, TurnProblem, AgentRun, AgentStep, ApprovalGrant, ApprovalWhy, Bot, Effort, FileChange, Finding, Item, ModelInfo, OnceRun, PlanEntry, PrTestResult, ProviderId, ProviderInfo, Precheck, Question, QueuedMessage, ReplyTo, Risk, Sender, ShownChip, UserShown, Settings, GrantKind, Thread, TurnPart, Usage } from "../../contracts/src/index.ts";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
-import { ACCESS_NAMES, agentState, GROUPS_ON, isRemote, keptAnswers, membersOf, sameSender, stillGoes, castOf, clampSubagentMax, clampSwarmMax, doingOf, type DoingCall, nearestEffort, neverFast, pairLevel, rank, runsFast, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, hostedName, isGoModel, isEndpoint, isPair, isSwarm, limitKey, limitPassed, picturesOf, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf, WRITING_GAP_MS, WRITING_MIN_S, CHARS_PER_TOKEN, speedOf, WAKE_FRESH_AFTER_MS, WAKE_FRESH_CONTEXT, WAKE_FRESH_TALK_MS, wakeTokens } from "../../contracts/src/index.ts";
+import { ACCESS_NAMES, agentState, GROUPS_ON, isRemote, keptAnswers, membersOf, sameSender, stillGoes, castOf, clampSubagentMax, clampSwarmMax, doingOf, type DoingCall, nearestEffort, neverFast, pairLevel, rank, runsFast, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, hostedName, isGoModel, isEndpoint, isPair, isSwarm, limitKey, limitPassed, picturesOf, endpointLimit, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf, WRITING_GAP_MS, WRITING_MIN_S, CHARS_PER_TOKEN, speedOf, WAKE_FRESH_AFTER_MS, WAKE_FRESH_CONTEXT, WAKE_FRESH_TALK_MS, wakeTokens } from "../../contracts/src/index.ts";
 import { capture, changedPaths, changes, isRepo, PATCH } from "./checkpoints.ts";
 import { closesOnExit, holders, killTree, markFile, run, shellOf, spawn, THREAD_ENV } from "./exec.ts";
 import { testCommand, testSummary } from "./prflow.ts";
@@ -70,22 +70,26 @@ import { internetAddress, onNetworkCards } from "./net-address.ts";
 
 export const providers: Record<ProviderId, Provider> = { claude, codex, hermes, opencode, cursor, grok, antigravity, demo };
 
+/** The endpoints the tools were last made from (syncProviders): a session opened before that has its own to compare with them. */
+let made: Endpoint[] = [];
 /**
   Your other accounts, the agents you added and your API endpoints, as tools beside the known
   ones. Run whenever they change. `keys` is the engine's, read when an endpoint's session opens.
   `promo` is the engine's relay: the voucher's model is run through it, so its tool never holds the voucher.
+  `stuck` names the keys that are kept and couldn't be opened (Runtime.stuckKeys).
 */
-export function syncProviders(s: Settings, keys?: Map<string, string>, promo?: PromoRelay) {
+export function syncProviders(s: Settings, keys?: Map<string, string>, promo?: PromoRelay, stuck?: ReadonlySet<string>) {
+  made = s.endpoints ?? [];
   for (const id of Object.keys(providers) as ProviderId[]) if (id.includes(".")) delete providers[id];
   for (const a of s.accounts ?? []) if (a.provider !== "demo" && providers[a.provider]) providers[`${a.provider}.${a.id}`] = accountProvider(providers[a.provider], a);
   for (const a of s.addedAgents ?? []) providers[`acp.${a.id}`] = addedProvider(a);
   for (const e of s.endpoints ?? []) {
     const tool = ENDPOINT_TOOL[e.protocol];
-    if (providers[tool]) providers[`${tool}.${e.id}`] = endpointProvider(providers[tool], e, () => keys?.get(endpointKey(e.id)));
+    if (providers[tool]) providers[`${tool}.${e.id}`] = endpointProvider(providers[tool], e, () => keys?.get(endpointKey(e.id)), { stuck: () => Boolean(stuck?.has(endpointKey(e.id))), now: () => made.find((x) => x.id === e.id) });
   }
   // A redeemed voucher's model: an endpoint of its own that Settings doesn't list, its tool pointed at the relay.
   const tool = ENDPOINT_TOOL[VOUCHER.protocol];
-  if (s.voucher && providers[tool]) providers[`${tool}.${VOUCHER.id}`] = endpointProvider(providers[tool], VOUCHER, () => keys?.get(endpointKey(VOUCHER.id)), () => promo?.via());
+  if (s.voucher && providers[tool]) providers[`${tool}.${VOUCHER.id}`] = endpointProvider(providers[tool], VOUCHER, () => keys?.get(endpointKey(VOUCHER.id)), { via: () => promo?.via(), stuck: () => Boolean(stuck?.has(endpointKey(VOUCHER.id))) });
 }
 
 /**
@@ -419,6 +423,8 @@ export class Runtime {
   private limitedUntil = new Map<string, number>();
   /** Keys you added, by provider; handed to the tools that use them, never written to disk. */
   keys = new Map<string, string>();
+  /** The names of keys that are kept on this computer and couldn't be opened, until each is set again: what one is for says so (endpoint.ts detect). */
+  stuckKeys = new Set<string>();
   /** The promo's relay: the voucher stays here, and its model's tool is given a key of this run's (promo.ts). */
   promo = new PromoRelay(() => this.keys.get(endpointKey(VOUCHER.id)));
   /** What's installed, kept up to date by the API, for choosing a Reviewer. */
@@ -1083,10 +1089,12 @@ export class Runtime {
     if (!live || (now && secretsPrint(now.kit) !== secretsPrint(live.kit))) return k.w.cancel();
     // Nor in one that loaded the project's own files and they changed since the person trusted them: its next turn opens it again and
     // asks (openSession), and this one has no message to open it with.
-    if (k.session.outdated?.()) {
+    // Nor in one whose endpoint has another key or address now: it would call the service with what was taken away or replaced.
+    const old = k.session.outdated?.();
+    if (old) {
       k.w.cancel();
       const t = this.store.thread(threadId);
-      this.store.putItem(threadId, { kind: "notice", id: uid("it"), turn: t.turns, at: Date.now(), text: `${this.resolve(t, k.agentId).agent.name} was about to carry on by itself${k.w.why ? `: ${k.w.why}` : ""}. This project's own files changed since you trusted them, so Liner Code stopped it there. Send a message to go on, and you're asked about them first.` });
+      this.store.putItem(threadId, { kind: "notice", id: uid("it"), turn: t.turns, at: Date.now(), text: `${this.resolve(t, k.agentId).agent.name} was about to carry on by itself${k.w.why ? `: ${k.w.why}` : ""}. ${old === "endpoint" ? "Its API endpoint's key or address changed, so Liner Code stopped it there. Send a message to go on." : "This project's own files changed since you trusted them, so Liner Code stopped it there. Send a message to go on, and you're asked about them first."}` });
       return this.drop(key!);
     }
     const name = this.resolve(this.store.thread(threadId), k.agentId).agent.name;
@@ -1391,14 +1399,16 @@ export class Runtime {
     // Settings, another lead) reopens the session, resuming, by its next turn, as another sidekick does.
     const ways = (pair || sidekick) && t.sidekick ? this.pairWays(t) : undefined;
     const how = ways ? `:${ways.brief}.${ways.explore}.${ways.review}.${ways.takeBack}.${ways.handOver}${ways.firm ? ".firm" : ""}` : "";
-    // An endpoint's model that takes pictures or not is declared to OpenCode when it opens: a change in Settings reopens it (resuming).
+    // An endpoint's model that takes pictures or not, and how much it holds, are declared to OpenCode when it opens: a change in Settings reopens it (resuming).
+    const way = plainWay(r.provider, this.store.settings);
+    const size = way?.kind === "http" ? endpointLimit(way.endpoint, r.model) : undefined;
     // The sidekick hears only how far it may look around, so only that reopens it.
     const swarmMode = t.swarm?.mode ?? "teamwork";
     // The person's secrets it may have: their print is in the kit, so a change to them (one allowed, replaced or taken away) opens
     // the session again, resuming, by its next turn, unless its tool took them as it ran (giveSecrets).
     const secrets = this.vault?.varsFor(t, r.provider);
     // A bot is told the app's language as it opens (bot-words.ts languageLine), so another one opens it again too.
-    const kit = `${secrets?.print ? `secrets:${secrets.print}|` : ""}${sidekick ? `sidekick${ways ? `:${ways.explore}` : ""}` : pair ? `pair:${t.sidekick}${how}` : ""}${subagent ? `|subagent:${this.subagentMax(t.id)}` : ""}${swarmOn ? `|swarm:${swarmMode}:${t.swarm?.preset ?? "squad"}:${swarmCap}` : ""}${picturesOf(r.provider, r.model, this.store.settings) ? "" : "|text"}${(bot || t.work?.helper) && !sidekick && this.store.settings.language === "id" ? "|lang:id" : ""}`;
+    const kit = `${secrets?.print ? `secrets:${secrets.print}|` : ""}${sidekick ? `sidekick${ways ? `:${ways.explore}` : ""}` : pair ? `pair:${t.sidekick}${how}` : ""}${subagent ? `|subagent:${this.subagentMax(t.id)}` : ""}${swarmOn ? `|swarm:${swarmMode}:${t.swarm?.preset ?? "squad"}:${swarmCap}` : ""}${picturesOf(r.provider, r.model, this.store.settings) ? "" : "|text"}${size ? `|holds:${size.context}/${size.output}` : ""}${(bot || t.work?.helper) && !sidekick && this.store.settings.language === "id" ? "|lang:id" : ""}`;
     const forking = !sidekick && this.realFork(t) && agentId === t.agent;
     // A provider session id is kept as "<provider>:<id>" per part (the lead, the sidekick), so it only resumes into the one that made it.
     const saved = (sidekick ? t.sessions?.[agentId] : savedSession(t, agentId)) ?? "";

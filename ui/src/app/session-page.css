@@ -670,25 +670,42 @@
 .lc-session .lc-stage .lc-ll-tags:not(:has([data-tone="danger"])) {
   display: none;
 }
-/* What the turn changed: a tick, what was done to the file, its lines. */
+/* What the turn changed, in one of the chat's cards (crew.css .lc-ccard, beside the Plan card): a head as high as the Plan's that opens them
+   all, then a row a file, its tick, what was done to it and its lines. No line in it. A row's plate is 8 in from the card's sides and foot, so
+   it keeps clear of the 20 corner, and its words 14 in, on the Plan's edge. */
 .lc-did {
+  --did-end: 6px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  box-sizing: border-box;
+  container: lc-did / inline-size;
   width: 100%;
+  padding: 8px;
 }
+/* The head's 38: the row's 28 with 5 over and under it. */
+.lc-did:has(> .lc-did-all) {
+  padding-top: 5px;
+}
+/* The head's chevron has a column to itself, so its total and the files' lines end under one another. */
+.lc-did:has(> .lc-did-all > .lc-did-go) {
+  --did-end: 26px;
+}
+/* The words, the figures and the marks stand on the first line, so a name that goes on under itself leaves them where they were. */
 .lc-did-r {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  align-items: baseline;
+  gap: 8px;
   min-width: 0;
-  min-height: 24px;
-  margin: 0 -6px;
-  padding: 0 6px;
+  min-height: 28px;
+  margin: 0;
+  padding: 0 var(--did-end) 0 6px;
   border: 0;
   border-radius: var(--lc-r-row);
   background: none;
   color: var(--l-ink-3);
   font: inherit;
   font-size: var(--lc-t-ui);
+  line-height: 20px;
   text-align: left;
 }
 button.lc-did-r {
@@ -696,18 +713,84 @@ button.lc-did-r {
 }
 .lc-did-r > svg {
   flex: none;
+  align-self: flex-start;
+  margin-top: 7px;
 }
+.lc-did-r > .lc-did-go {
+  margin-top: 8px;
+}
+/* "Added", then the file. Where there is no room the folder gives way first, from its start, as a path is cut in every list, and the file's
+   name is always whole: a name longer than the row goes on under itself. */
 .lc-did-t {
+  display: flex;
+  flex: 1;
+  gap: 4px;
   min-width: 0;
+  padding: 4px 0;
+}
+.lc-did-t > span {
+  flex: none;
+}
+.lc-did-t > .lc-did-p {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+.lc-did-dir {
+  flex: 0 1 auto;
+  min-width: 1.2em;
   overflow: hidden;
+  direction: rtl;
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.lc-did-dir > bdi {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+.lc-did-name {
+  flex: none;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.lc-did-dir + .lc-did-name {
+  max-width: calc(100% - 1.2em);
+}
+/* In a narrow chat (a split, Liner Design's) a long name runs on as words do, from the row's own edge: beside its folder it stood in a column a few letters wide. */
+@container lc-did (max-width: 460px) {
+  .lc-did-t:has(> .lc-did-p[data-long]) {
+    display: block;
+  }
+  .lc-did-p[data-long] {
+    display: inline;
+    margin-left: 4px;
+  }
+  .lc-did-p[data-long] > .lc-did-dir {
+    display: inline-block;
+    max-width: 4em;
+    vertical-align: bottom;
+  }
 }
 .lc-did-r .lc-lines {
   flex: none;
 }
+/* The head, read as the Plan's: its icon a step down, how many in ink. */
 .lc-did-all {
-  padding-left: 30px;
+  margin-bottom: 5px;
+  padding-right: 6px;
+}
+.lc-did-all > b {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 0;
+  font-weight: 500;
+  color: var(--l-ink);
+}
+/* The files past the sixth, counted at the words' edge. */
+.lc-did-more {
+  align-items: center;
+  padding-left: 28px;
 }
 .lc-did-r[data-here] {
   background: var(--l-wash);
@@ -719,9 +802,13 @@ button.lc-did-r {
     color: var(--l-ink-2);
   }
 }
-/* A security fix that is ready has the one next step in its own card, so the change's Review steps aside there. */
+/* A security fix that is ready has the one next step in its own card, so the change's Review steps aside there, and the rows take the room it leaves. */
 .lsf-fix:has(.lsf-card[data-ready]) .lc-did-all {
   display: none;
+}
+.lsf-fix:has(.lsf-card[data-ready]) .lc-did {
+  --did-end: 6px;
+  padding-top: 8px;
 }
 /* A turn that stopped for what the card over the box says: one grey line that opens the tool's own words. */
 .lc-stopped > summary {

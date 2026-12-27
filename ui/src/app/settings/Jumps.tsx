@@ -1,8 +1,11 @@
 /*
-  The groups of the open place, under its row in the list (settings/places.ts names them): a press brings one up, and the one you're at is marked
-  as the page scrolls. They are given, not looked for, so they are there from the first draw and a link to a group lands right.
+  The groups of the open place (settings/places.ts names them), as the bar's last crumb: the one you're at, following the page as it scrolls,
+  whose press opens a list of them all, and a pick there brings one up. They stand here and not in the list of places, so that list never
+  changes shape. They are given, not looked for, so they are there from the first draw and a link to a group lands right.
 */
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { I } from "../icons";
+import { Pop, Row } from "../ui";
 import { partShown } from "./part-shown.ts";
 import type { PlacePart } from "./places";
 import { calm } from "./shared";
@@ -22,8 +25,8 @@ export function topOf(scroller: HTMLElement, at: string): number | undefined {
   return el === scroller.querySelector("[data-anchor]") ? 0 : Math.max(0, top);
 }
 
-/** `asked`: a group the page was opened at, marked as if it was pressed. */
-export function Groups({ parts, scroller, asked }: { parts: PlacePart[]; scroller: RefObject<HTMLDivElement | null>; asked?: { part: string; n: number } | null }) {
+/** `asked`: a group the page was opened at, named as if it was pressed. */
+export function GroupCrumb({ parts, scroller, asked }: { parts: PlacePart[]; scroller: RefObject<HTMLDivElement | null>; asked?: { part: string; n: number } | null }) {
   // Which groups there are, so the page is measured again when one comes or goes with its data.
   const names = parts.map((p) => p.at).join();
   const [at, setAt] = useState<string | undefined>(asked?.part ?? parts[0]?.at);
@@ -31,7 +34,7 @@ export function Groups({ parts, scroller, asked }: { parts: PlacePart[]; scrolle
   useEffect(() => {
     if (asked) (pressed.current = asked.part), setAt(asked.part);
   }, [asked]);
-  // After the draw, not as it is laid out: the page that scrolls is drawn after this list, and isn't there to measure until then.
+  // After the draw, not as it is laid out: the page that scrolls is drawn after the bar, and isn't there to measure until then.
   useEffect(() => {
     const sc = scroller.current;
     if (!sc) return;
@@ -72,13 +75,21 @@ export function Groups({ parts, scroller, asked }: { parts: PlacePart[]; scrolle
     const top = sc ? topOf(sc, to) : undefined;
     if (sc && top !== undefined) sc.scrollTo({ top, behavior: calm() ? "auto" : "smooth" });
   };
+  const here = parts.find((p) => p.at === at)?.label ?? parts[0]?.label;
   return (
-    <div className="lc-st-subs" role="group" aria-label="On this page">
-      {parts.map((p) => (
-        <button key={p.at} type="button" className="lc-st-subb l-focus" data-walk aria-current={at === p.at ? "true" : undefined} onClick={() => bring(p.at)}>
-          {p.label}
-        </button>
-      ))}
-    </div>
+    <Pop
+      label={`On this page: ${here}`}
+      menu
+      className="lc-st-at"
+      triggerClass="lc-st-crumb lc-st-atb"
+      trigger={
+        <>
+          <span>{here}</span>
+          <I.chevD size={12} />
+        </>
+      }
+    >
+      {(close) => parts.map((p) => <Row key={p.at} title={p.label} first={p.at === at} on={p.at === at} onPick={() => (close(), bring(p.at))} />)}
+    </Pop>
   );
 }

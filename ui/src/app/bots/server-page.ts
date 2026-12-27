@@ -30,6 +30,8 @@ export type ToWindow =
   | { liner: "go"; place: string; bot: string }
   /** A dialog stands over the page: the window dims the rest with it. */
   | { liner: "over"; on: boolean }
+  /** A bot's settings are up in the page (BotSettings.tsx), and fill the window: the page's frame does then, over the lists. */
+  | { liner: "whole"; on: boolean }
   /** Where its top row moves the window, and the buttons in it that don't: the shell reads that from the window's own page alone. */
   | { liner: "bar"; bar: Bar[] }
   /** What the server's engine wants the person told, while they may be elsewhere. */
@@ -76,6 +78,8 @@ export function readToWindow(v: unknown): ToWindow | undefined {
       return id(m.bot) && (m.place === "" || id(m.place)) ? { liner: "go", place: m.place, bot: m.bot } : undefined;
     case "over":
       return { liner: "over", on: m.on === true };
+    case "whole":
+      return { liner: "whole", on: m.on === true };
     case "bar": {
       const num = (n: unknown) => (typeof n === "number" && Number.isFinite(n) ? Math.round(n) : 0);
       const list = Array.isArray(m.bar) ? (m.bar.slice(0, BAR_MAX) as (Record<string, unknown> | null)[]) : [];

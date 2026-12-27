@@ -16,7 +16,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, sta
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import type { Access, Endpoint, EngineEvent, GrantKind, Item, ProblemKind, Thread } from "../../contracts/src/index.ts";
-import { endpointKey } from "../../contracts/src/index.ts";
+import { ENDPOINT_TOOL, endpointKey } from "../../contracts/src/index.ts";
 import { COMPUTERS_PATH, GO_KEY, INBOX_WAIT_MS, PACKAGE_FILE, PACKAGE_PATH, PAIR_CODE_MS, PUSH_MAX_BYTES, PUSH_MAX_EVENTS, type Computer, type ComputerConfig, type ComputerFacts, type ComputerPairing, type EnvAgent, type GoKeySource, type InboxCommand, type PairRequest, type PushRequest, type SshVia } from "../../contracts/src/computers.ts";
 import { cleanName, sha256 } from "./mcp-apps.ts";
 import { goKeys } from "./providers/opencode-go.ts";
@@ -331,14 +331,12 @@ export class Computers {
   */
   agents(): Record<string, EnvAgent> {
     const out: Record<string, EnvAgent> = {};
-    const tool = (e: Endpoint) => (e.protocol === "chat" ? "opencode" : e.protocol === "anthropic" ? "claude" : undefined);
     for (const c of this.data.computers) {
       const { endpoints, opencodeGo } = this.configOf(c);
       const fetched = new Set(c.facts?.runners ?? []);
-      const usable = endpoints.filter((e) => tool(e));
       const of = (e: Endpoint, ready: boolean): EnvAgent => ({ label: e.label, ...(e.models[0] ? { model: e.models[0] } : {}), ready });
-      const e = usable.find((x) => fetched.has(tool(x)!));
-      const a: EnvAgent | undefined = opencodeGo && fetched.has("opencode") ? { label: "OpenCode Go", ready: true } : e ? of(e, true) : opencodeGo ? { label: "OpenCode Go", ready: false } : usable[0] ? of(usable[0], false) : undefined;
+      const e = endpoints.find((x) => fetched.has(ENDPOINT_TOOL[x.protocol]));
+      const a: EnvAgent | undefined = opencodeGo && fetched.has("opencode") ? { label: "OpenCode Go", ready: true } : e ? of(e, true) : opencodeGo ? { label: "OpenCode Go", ready: false } : endpoints[0] ? of(endpoints[0], false) : undefined;
       if (a) out[c.id] = a;
     }
     return out;

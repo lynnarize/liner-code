@@ -7,7 +7,7 @@
   kept goes by its last change (updatedAt) instead, which opening it to read moves.
 */
 import type { Item, Thread } from "../../../../contracts/src/index.ts";
-import { PROBLEM_WORDS } from "../../../../contracts/src/index.ts";
+import { problemWords } from "../../../../contracts/src/index.ts";
 import { locale, short } from "../lang.ts";
 
 /** How a session ended, as Archive sorts it. One that waited on you or still worked when you archived it reads as Stopped. */
@@ -125,8 +125,8 @@ export function previewOf(t: Thread, items: Item[] | undefined, now = Date.now()
   if (ending === "problem") {
     const error = all.findLast((x): x is Extract<Item, { kind: "error" }> => x.kind === "error");
     const message = t.problem?.message || error?.message;
-    // Who a failure was, in the words a session's row says it (contracts PROBLEM_WORDS): the sign-in or the throttle, so it isn't blamed on the model.
-    const kind = t.problem && PROBLEM_WORDS[t.problem.kind];
+    // Who a failure was, in the words a session's row says it (contracts problemWords): the sign-in or the throttle, so it isn't blamed on the model.
+    const kind = t.problem && problemWords(t.problem);
     const where = `At turn ${t.turns || 1}${items && !said ? ", before the model said anything" : ""}`;
     why = message ? `${where}: ${message.trim().replace(/\.$/, "")}${kind ? ` (${kind})` : ""}.` : `${where} its turn ended with an error.`;
   } else if (ending === "limit") {

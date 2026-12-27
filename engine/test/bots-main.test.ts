@@ -237,7 +237,7 @@ test("Your main bot is one, black and white, named by you, and its hello is one 
   }
 });
 
-test("A bot made and stopped before its first turn stays quiet after a restart until the person wakes it", async () => {
+test("A bot made to say nothing stays quiet after a restart until the person wakes it", async () => {
   const { f, e } = await rig();
   try {
     const bot = await e.call<Bot>("bots.create", { name: "Quill", face: { shape: "dome", tint: "pink" }, agent: SONNET.agent, hello: false });
@@ -254,7 +254,7 @@ test("A bot made and stopped before its first turn stays quiet after a restart u
   }
 });
 
-test("With the tool not signed in nothing is spent: the main bot isn't made, another bot is made quiet, and a key of its maker's stands in", async () => {
+test("With the tool not signed in nothing is spent: the main bot isn't made, another bot waits with its hello, and a key of its maker's stands in", async () => {
   const { f, e } = await rig({ signedIn: false });
   try {
     await assert.rejects(async () => e.call("bots.create", { main: true, face: GHOST, agent: SONNET.agent }), /isn't signed in/);
@@ -330,7 +330,7 @@ test("A bot takes a name only from the person's own words, and only the main bot
   }
 });
 
-test("The main bot can only suggest a bot: Make makes what the card shows, all of it or none, and starts no turn", async () => {
+test("The main bot can only suggest a bot: Make makes what the card shows, all of it or none, and each one it makes says hello", async () => {
   const { f, e } = await rig();
   try {
     const main = await e.call<Bot>("bots.create", { main: true, name: "Cove", face: GHOST, agent: SONNET.agent });
@@ -352,8 +352,10 @@ test("The main bot can only suggest a bot: Make makes what the card shows, all o
     assert.deepEqual(made.map((b) => [b.name, b.job, b.agent, b.limit]), [["Pilot", bots[0].job, SONNET.agent, "shows"], ["Keel", bots[1].job, SONNET.agent, "reads"]]);
     assert.ok(made.every((b) => !b.main));
     assert.equal(e.store.bot(main.id).teamAsk, undefined, "answered, it still asks");
-    await tick(40);
-    assert.equal(f.texts.length, turns, "a press on the card costs nothing");
+    await until(() => f.texts.length === turns + 2, "each says hello by itself, the press being the yes to it");
+    await until(() => made.every((b) => !e.runtime.isRunning(b.threadId)), "both hellos to end");
+    assert.deepEqual(f.texts.slice(turns).map((x) => /as (\w+), saying what you do/.exec(x.text)?.[1]).sort(), ["Keel", "Pilot"]);
+    assert.equal(e.store.thread(main.threadId).turns, 1, "the press starts no turn of the main bot itself");
     await assert.rejects(async () => e.call("bots.answerProposal", { threadId: main.threadId, item: card.id, make: [{ at: 2 }] }), /answered already/);
     await e.runtime.send(main.threadId, "Thanks");
     await idle(e, main);
@@ -688,7 +690,7 @@ test("A hello that failed can be given again, and once anything was said it can'
   }
 });
 
-test("A bot made while all bots are paused starts nothing, and says hello when it is woken after Resume", async () => {
+test("A bot made while all bots are paused starts nothing, and says hello by itself after Resume", async () => {
   const { f, e } = await rig();
   try {
     await e.call("bots.pauseAll", { on: true });
@@ -697,10 +699,9 @@ test("A bot made while all bots are paused starts nothing, and says hello when i
     assert.equal(f.texts.length, 0);
     await assert.rejects(async () => e.call("bots.hello", { id: bot.id }), /paused/);
     await e.call("bots.pauseAll", { on: false });
-    await tick(40);
-    assert.equal(f.texts.length, 0, "Resume starts no hello by itself");
-    await e.call("bots.hello", { id: bot.id });
     await until(() => f.texts.length === 1, "the hello");
+    await idle(e, bot);
+    await assert.rejects(async () => e.call("bots.hello", { id: bot.id }), /said hello already/);
   } finally {
     f.restore();
   }

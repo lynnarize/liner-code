@@ -671,8 +671,8 @@ test("Work whose session went while the engine was stopped is gone as it starts 
   }
 });
 
-// It asked by itself as the engine started again; a hello costs plan usage, so now only the person's press starts it.
-test("A bot made just before the engine stopped, with no turn yet, asks for its job once the person wakes it, not by itself; a home no bot names is taken away", async () => {
+// The press that made it was the yes to its hello, so the hello isn't lost with the engine.
+test("A bot made just before the engine stopped, with no turn yet, asks for its job as the engine starts again; a home no bot names is taken away", async () => {
   const f = fake((_t, sink) => sink.text("Hello."));
   try {
     const e = boot();
@@ -685,9 +685,6 @@ test("A bot made just before the engine stopped, with no turn yet, asks for its 
     e.store.flush();
     const again = boot(e.home);
     again.bots.start();
-    await tick(40);
-    assert.equal(f.texts.length, 0, "nothing is spent as the engine starts");
-    await again.call("bots.hello", { id: bot.id });
     await until(() => f.texts.length === 1, "it asks");
     assert.match(f.texts[0].text, /just made/);
     assert.ok(!again.store.projects.some((p) => p.id === "pr_orphan"));

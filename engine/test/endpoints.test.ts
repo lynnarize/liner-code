@@ -1,94 +1,162 @@
 /*
-  API endpoints run through the tool that speaks their protocol: what each tool is handed (its
-  environment, its settings, the model by its name), what the model picker gets, and the lookup
-  of an endpoint's models. Run with `npm test -w engine`.
+  API endpoints run through OpenCode, whatever protocol they speak: what it is handed (its environment, its settings, the model by
+  its name, how much it holds), what the model picker gets, how a refused key is said, and the lookup of an endpoint's models. Run
+  with `node --test engine/test/endpoints.test.ts`.
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { Endpoint, ProviderInfo } from "../../contracts/src/index.ts";
-import { endpointKey, VOUCHER } from "../../contracts/src/index.ts";
-import { toml } from "../src/providers/codex-server.ts";
+import { endpointKey, endpointLimit, OUTPUT_MOST, VOUCHER } from "../../contracts/src/index.ts";
 import { endpointModels, endpointOptions, endpointProvider, hostOf, KEY_VAR } from "../src/providers/endpoint.ts";
-import type { OpenOptions, Provider, ProviderSession } from "../src/providers/types.ts";
+import type { OpenOptions, Provider, ProviderSession, TurnSink, WakeTurn } from "../src/providers/types.ts";
 import { askEndpoint } from "../src/providers/plain.ts";
+import { kindOf } from "../src/problems.ts";
 import { linerName, providers, syncProviders, toolsNote } from "../src/runtime.ts";
 import { defaultSettings } from "../src/store.ts";
 
 const ep = (protocol: Endpoint["protocol"], url = "https://api.example.com/v1/"): Endpoint => ({ id: "api-ex", label: "Example", url, protocol, models: ["ex-large", "ex-small"] });
-const env = { PATH: "/usr/bin", ANTHROPIC_API_KEY: "sk-ant-ours" };
+const env = { PATH: "/usr/bin", ANTHROPIC_API_KEY: "sk-ant-ours", OPENAI_API_KEY: "sk-ours" };
+type Handed = { model: string; compaction?: unknown; provider: Record<string, { npm: string; name: string; options: { baseURL: string; apiKey?: string; headers?: Record<string, string> }; models: Record<string, { limit: { context: number; output: number } }> }> };
+const handed = (e: Endpoint, model = e.models[0], key: string | undefined = "sk-x") => JSON.parse(String(endpointOptions(e, model, key, env).env.OPENCODE_CONFIG_CONTENT)) as Handed;
 
-test("endpoints: Anthropic's Messages go through Claude Code, pointed at the endpoint, its aliases all on the model, our key kept away", () => {
-  const x = endpointOptions(ep("anthropic", "https://api.deepseek.com/anthropic/"), "deepseek-chat", "sk-theirs", env);
-  assert.equal(x.model, "deepseek-chat");
-  assert.equal(x.config, undefined);
-  assert.equal(x.env.ANTHROPIC_BASE_URL, "https://api.deepseek.com/anthropic");
-  assert.equal(x.env.ANTHROPIC_AUTH_TOKEN, "sk-theirs");
-  assert.equal(x.env.ANTHROPIC_API_KEY, undefined, "Liner Code's Anthropic key never goes to someone else's endpoint");
-  for (const k of ["ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL"]) assert.equal(x.env[k], "deepseek-chat", k);
-  assert.equal(x.env.ENABLE_TOOL_SEARCH, "false", "every tool in the list, Liner Code's too");
-  assert.equal(x.env.PATH, "/usr/bin");
-  // With no key (one on this Mac), a placeholder: Claude Code's own sign-in never goes to it.
-  assert.equal(endpointOptions(ep("anthropic", "http://localhost:4000"), "m", undefined, env).env.ANTHROPIC_AUTH_TOKEN, "none");
+test("endpoints: every protocol goes through OpenCode as a provider of its own, at the address each needs, with the key named by its variable and never written out", () => {
+  const packages = { anthropic: "@ai-sdk/anthropic", responses: "@ai-sdk/openai", chat: "@ai-sdk/openai-compatible" } as const;
+  for (const protocol of ["anthropic", "responses", "chat"] as const) {
+    const x = endpointOptions(ep(protocol), "ex-small", "sk-theirs", env);
+    assert.equal(x.model, "liner_api_ex/ex-small", "OpenCode names a model by its provider");
+    assert.equal(x.env[KEY_VAR], "sk-theirs");
+    assert.ok(!String(x.env.OPENCODE_CONFIG_CONTENT).includes("sk-theirs"), "the settings hold the key itself");
+    assert.equal(x.env.PATH, "/usr/bin");
+    for (const k of Object.keys(x.env)) assert.doesNotMatch(k, /^ANTHROPIC_(?!API_KEY)|^CLAUDE_|^CODEX_/, "nothing is said to Claude Code or Codex");
+    const c = handed(ep(protocol));
+    assert.equal(c.provider.liner_api_ex.npm, packages[protocol]);
+    assert.equal(c.provider.liner_api_ex.options.baseURL, "https://api.example.com/v1");
+    assert.equal(c.provider.liner_api_ex.options.apiKey, `{env:${KEY_VAR}}`);
+    assert.deepEqual(Object.keys(c.provider.liner_api_ex.models), ["ex-large", "ex-small"]);
+  }
+  // Anthropic-compatible addresses are saved as services print them for Claude Code, without the /v1 that is part of the path.
+  for (const url of ["https://api.fireworks.ai/inference", "https://api.fireworks.ai/inference/", "https://api.fireworks.ai/inference/v1"]) assert.equal(handed(ep("anthropic", url)).provider.liner_api_ex.options.baseURL, "https://api.fireworks.ai/inference/v1", url);
+  assert.equal(handed(ep("chat", "http://localhost:4000")).provider.liner_api_ex.options.baseURL, "http://localhost:4000", "the others are as they were typed");
+  // A long id goes whole: only its first part is the provider's.
+  assert.equal(endpointOptions(ep("anthropic"), "accounts/fireworks/routers/x", "k", env).model, "liner_api_ex/accounts/fireworks/routers/x");
 });
 
-test("endpoints: OpenAI's Responses go through Codex as a model provider of their own; Chat Completions through OpenCode's config", () => {
-  const r = endpointOptions(ep("responses"), "ex-large", "sk-x", env);
-  assert.equal(r.model, "ex-large");
-  assert.equal(r.env[KEY_VAR], "sk-x");
-  assert.deepEqual(r.config, {
-    model_provider: "liner_api_ex",
-    "model_providers.liner_api_ex": { name: "Example", base_url: "https://api.example.com/v1", wire_api: "responses", requires_openai_auth: false, supports_websockets: false, env_key: KEY_VAR },
-  });
-  assert.equal(toml(r.config!["model_providers.liner_api_ex"]), `{ name = "Example", base_url = "https://api.example.com/v1", wire_api = "responses", requires_openai_auth = false, supports_websockets = false, env_key = "${KEY_VAR}" }`);
-  assert.equal(endpointOptions(ep("responses", "http://127.0.0.1:1234/v1"), "m", undefined, env).env[KEY_VAR], undefined, "no key, none sent");
-  assert.ok(!("env_key" in (endpointOptions(ep("responses"), "m", undefined, env).config!["model_providers.liner_api_ex"] as object)));
-
-  const c = endpointOptions(ep("chat"), "ex-small", "sk-c", env);
-  assert.equal(c.model, "liner_api_ex/ex-small", "OpenCode names a model by its provider");
-  const config = JSON.parse(String(c.env.OPENCODE_CONFIG_CONTENT));
-  assert.equal(config.model, "liner_api_ex/ex-small");
-  assert.deepEqual(config.provider.liner_api_ex.options, { baseURL: "https://api.example.com/v1", apiKey: `{env:${KEY_VAR}}` });
-  assert.deepEqual(Object.keys(config.provider.liner_api_ex.models), ["ex-large", "ex-small"]);
-  assert.equal(c.env[KEY_VAR], "sk-c");
+test("endpoints: the person's own Anthropic or OpenAI key is never what a service is sent for want of one", () => {
+  // Given no key, the packages for those two protocols look in ANTHROPIC_API_KEY and OPENAI_API_KEY.
+  for (const protocol of ["anthropic", "responses"] as const) {
+    const e = ep(protocol, "http://localhost:4000");
+    assert.equal((JSON.parse(String(endpointOptions(e, "m", undefined, env).env.OPENCODE_CONFIG_CONTENT)) as Handed).provider.liner_api_ex.options.apiKey, "none");
+    assert.equal(endpointOptions(e, "m", undefined, { ...env, [KEY_VAR]: "left-over" }).env[KEY_VAR], undefined, "no key, none handed on");
+  }
+  assert.ok(!("apiKey" in (JSON.parse(String(endpointOptions(ep("chat"), "m", undefined, env).env.OPENCODE_CONFIG_CONTENT)) as Handed).provider.liner_api_ex.options));
+  // Some services that speak Anthropic's protocol take only a bearer; Anthropic itself takes a key as x-api-key alone.
+  assert.deepEqual(handed(ep("anthropic", "https://api.deepseek.com/anthropic")).provider.liner_api_ex.options.headers, { Authorization: `Bearer {env:${KEY_VAR}}` });
+  assert.equal(handed(ep("anthropic", "https://api.anthropic.com")).provider.liner_api_ex.options.headers, undefined);
+  assert.equal(handed(ep("responses")).provider.liner_api_ex.options.headers, undefined);
 });
 
-test("endpoints: a tool of its own in the picker, its models yours; a session gets the endpoint, Claude's subagents its model", async () => {
+test("endpoints: OpenCode is told how much each model holds: as the service's list says, else by its name, and never asks for a longer answer than is safe", () => {
+  const of = (m: string, limits?: Endpoint["limits"]) => endpointLimit({ ...ep("chat"), limits }, m);
+  assert.deepEqual(of("ex", { ex: { context: 1_048_576, output: 1_048_576 } }), { context: 1_048_576, output: OUTPUT_MOST }, "a list's answer as long as its window isn't asked for");
+  assert.deepEqual(of("ex", { ex: { context: 32_768 } }), { context: 32_768, output: 8192 }, "nor more than a quarter of a small window");
+  assert.deepEqual(of("ex", { ex: { context: 200_000, output: 4096 } }), { context: 200_000, output: 4096 });
+  // DeepSeek's older models refuse a request for more than 8,192.
+  assert.deepEqual([of("deepseek-chat"), of("accounts/fireworks/models/deepseek-v4p1-flash").context], [{ context: 128_000, output: 8192 }, 1_000_000]);
+  assert.deepEqual([of("accounts/fireworks/models/glm-5p3").context, of("glm-5.1").context, of("moonshotai/kimi-k2.6").context, of("claude-sonnet-5-5").context, of("gpt-5.5").context], [1_000_000, 200_000, 256_000, 200_000, 272_000]);
+  // A guess is never so small that OpenCode, whose own words take some 20,000, would compact at every turn.
+  for (const m of ["nobody-knows-this", "qwen-max", "phi-4", "gpt-4", "llama-3.3-70b"]) assert.ok(of(m).context >= 128_000, m);
+  const c = handed({ ...ep("chat"), models: ["deepseek-chat"] });
+  assert.deepEqual(c.provider.liner_api_ex.models["deepseek-chat"].limit, { context: 128_000, output: 8192 });
+  assert.equal(c.compaction, undefined);
+  assert.deepEqual(handed({ ...ep("chat"), models: ["m"], limits: { m: { context: 32_000 } } }).compaction, { buffer: "15%" }, "a small window keeps less of itself free");
+  assert.deepEqual(handed(VOUCHER).provider.liner_voucher.models["deepseek-v4.1-flash"].limit, { context: 200_000, output: 32_000 }, "the promo is held to what it was");
+});
+
+test("endpoints: a tool of its own in the picker, its models yours; a session gets the endpoint through OpenCode and its first model where none is named", async () => {
   let opened: OpenOptions | null = null;
-  const base: Provider = {
-    id: "claude",
-    detect: async () => ({ id: "claude", label: "Claude Code", available: true, adapter: true, login: "claude auth login", signedIn: false, models: [{ id: "claude-opus-5-5", label: "Opus", description: "" }], supports: { approvals: true, resume: true, effort: true, plan: true } }) as ProviderInfo,
-    open: (o) => ((opened = o), {} as ProviderSession),
-  };
+  const p = endpointProvider(openCode((o) => ((opened = o), { turn: async () => {}, close() {} })), ep("anthropic"), () => key);
   let key: string | undefined;
-  const p = endpointProvider(base, ep("anthropic"), () => key);
   const d = await p.detect({});
-  assert.equal(d.id, "claude.api-ex");
+  assert.equal(d.id, "opencode.api-ex");
   assert.equal(d.label, "Example");
   assert.equal(d.endpoint, "api.example.com");
+  assert.equal(d.supports.auto, undefined, "Auto runs as on OpenCode");
   assert.deepEqual(d.models.map((m) => [m.id, m.isDefault ?? false]), [["ex-large", true], ["ex-small", false]]);
   assert.equal(d.signedIn, undefined, "no key yet: some hosted ones need none, so it isn't called signed out");
-  assert.match(d.detail ?? "", /api\.example\.com, through Claude Code, with no key/);
+  assert.match(d.detail ?? "", /api\.example\.com, through OpenCode, with no key/);
   key = "sk-later";
   assert.equal((await p.detect({})).signedIn, true, "a key saved later counts");
 
   p.open({ cwd: "/p", model: "ex-small", effort: "medium", access: "edits", soul: "", guard: false, env: { ...env }, subagents: { Explorer: { description: "reads", prompt: "p", model: "haiku" } } });
   assert.ok(opened);
   const o = opened as OpenOptions;
-  assert.equal(o.model, "ex-small");
-  assert.equal(o.env.ANTHROPIC_AUTH_TOKEN, "sk-later");
-  assert.equal(o.subagents?.Explorer.model, undefined, "subagents run on the endpoint's model, not Haiku");
+  assert.equal(o.model, "liner_api_ex/ex-small");
+  assert.equal(o.provider, "opencode.api-ex");
+  assert.equal(o.env[KEY_VAR], "sk-later");
+  assert.equal(o.noAuto, undefined);
+  assert.equal(o.subagents, undefined, "Claude Code's subagents name Claude's models");
   p.open({ cwd: "/p", model: "default", effort: "medium", access: "edits", soul: "", guard: false, env: {} });
-  assert.equal((opened as OpenOptions).model, "ex-large", "no model: its first");
+  assert.equal((opened as OpenOptions).model, "liner_api_ex/ex-large", "no model: its first");
 });
 
-test("endpoints: settings make them tools beside the others, through the tool for each protocol", () => {
+test("endpoints: settings make them tools beside the others, each under OpenCode's name whatever its protocol", () => {
   syncProviders({ ...defaultSettings, endpoints: [ep("anthropic"), { ...ep("responses"), id: "api-or" }, { ...ep("chat"), id: "api-local" }] }, new Map());
-  assert.ok(providers["claude.api-ex"]);
-  assert.ok(providers["codex.api-or"]);
-  assert.ok(providers["opencode.api-local"]);
+  for (const id of ["opencode.api-ex", "opencode.api-or", "opencode.api-local"] as const) assert.ok(providers[id], id);
+  assert.deepEqual(Object.keys(providers).filter((id) => /^(?:claude|codex)\./.test(id)), []);
   syncProviders(defaultSettings);
-  assert.equal(providers["claude.api-ex"], undefined, "taken away with the setting");
+  assert.equal(providers["opencode.api-ex"], undefined, "taken away with the setting");
+});
+
+test("endpoints: without OpenCode an endpoint says it needs it and offers OpenCode's own install, and a key that didn't open is said before a turn fails", async () => {
+  const none = endpointProvider({ id: "opencode", detect: async () => ({ id: "opencode", label: "OpenCode", available: false, adapter: true, login: "opencode auth login", models: [], install: "npm i -g opencode-ai", detail: "OpenCode isn't installed.", supports: { approvals: true, resume: true, effort: false, plan: true } }) as ProviderInfo, open: () => ({}) as ProviderSession }, ep("anthropic"), () => "k");
+  const d = await none.detect({});
+  assert.deepEqual([d.available, d.detail, d.install], [false, "Needs OpenCode, which runs API models", "npm i -g opencode-ai"]);
+  const stuck = new Set([endpointKey("api-ex")]);
+  const keys = new Map<string, string>();
+  const p = endpointProvider(openCode(), ep("anthropic"), () => keys.get(endpointKey("api-ex")), { stuck: () => stuck.has(endpointKey("api-ex")) });
+  const lost = await p.detect({});
+  assert.deepEqual([lost.signedIn, lost.detail], [false, "Its key couldn't be opened after an update. Paste it again."]);
+  keys.set(endpointKey("api-ex"), "sk-again");
+  const well = await p.detect({ PATH: "/again" });
+  assert.deepEqual([well.signedIn, well.detail], [true, "api.example.com, through OpenCode"]);
+});
+
+/** OpenCode as `endpointProvider` sees it: there, and opening what it is told to. */
+const openCode = (open: Provider["open"] = () => ({ turn: async () => {}, close() {} })): Provider => ({
+  id: "opencode",
+  detect: async () => ({ id: "opencode", label: "OpenCode", available: true, adapter: true, login: "opencode auth login", signedIn: false, models: [{ id: "default", label: "OpenCode default", description: "" }], supports: { approvals: true, resume: true, effort: false, plan: true } }) as ProviderInfo,
+  open,
+});
+
+test("endpoints: a refused key is said as that endpoint's, a missing one as missing, and neither ever as Claude Code's, Codex's or OpenCode's sign-in", async () => {
+  const says = async (how: (sink: TurnSink) => void, key: string | undefined = "sk-x") => {
+    const said: [string, unknown][] = [];
+    const sink = { error: (m: string, o?: unknown) => void said.push([m, o]), limited: (m: string) => void said.push([m, "limited"]) } as unknown as TurnSink;
+    const s = endpointProvider(openCode(() => ({ turn: async (_t, k) => how(k), close() {} })), { ...ep("anthropic"), label: "Fireworks" }, () => key).open({ cwd: "/p", model: "ex-large", effort: "", access: "ask", soul: "", guard: false, env: {} });
+    await s.turn("hi", sink, new AbortController().signal).catch((e: Error) => said.push([e.message, "thrown"]));
+    return said;
+  };
+  const REFUSED = "Fireworks refused its key. Check it in Settings, Agent tools.";
+  assert.deepEqual(await says((k) => k.error("The API key you provided is invalid.", { status: 401 })), [[REFUSED, { status: 401 }]]);
+  assert.equal((await says((k) => k.error("Forbidden", { status: 403 })))[0][0], REFUSED);
+  assert.equal((await says(() => { throw new Error("The API key you provided is invalid."); }))[0][0], REFUSED, "thrown rather than said");
+  // An older OpenCode, over ACP, says only that a sign-in is wanted, and how to do its own.
+  assert.equal((await says(() => { throw new Error("Authentication required: provider authentication required Sign in with `opencode auth login`, then try again."); }))[0][0], REFUSED);
+  // With none at all: called with the word that stands for no key.
+  const none = endpointProvider(openCode(() => ({ turn: async (_t, k) => k.error("no", { status: 401 }), close() {} })), { ...ep("anthropic"), label: "Fireworks" }, () => undefined);
+  const heard: string[] = [];
+  await none.open({ cwd: "/p", model: "ex-large", effort: "", access: "ask", soul: "", guard: false, env: {} }).turn("hi", { error: (m: string) => void heard.push(m) } as unknown as TurnSink, new AbortController().signal);
+  assert.deepEqual(heard, ["Liner Code has no key for Fireworks here. Add it again in Settings, Agent tools."]);
+  assert.deepEqual([kindOf(REFUSED), kindOf(heard[0])], ["auth", "auth"], "the kind the card over the message box goes by");
+  // What is no refused key stays what it is: an empty balance answered the same way, a model this account can't use, a busy service.
+  for (const [m, o] of [["Insufficient balance", { status: 401 }], ["This model isn't available in your country", { status: 403 }], ["Too many requests", { status: 429 }], ["No such model", { status: 404 }]] as const) assert.deepEqual(await says((k) => k.error(m, o)), [[m, o]], m);
+  // A turn it begins by itself says it the same.
+  let woke: WakeTurn | undefined;
+  endpointProvider(openCode((o) => (o.wake!({ pending: () => true, cancel() {}, run: async (k) => k.error("x", { status: 401 }) }), { turn: async () => {}, close() {} })), { ...ep("chat"), label: "Fireworks" }, () => "k").open({ cwd: "/p", model: "m", effort: "", access: "ask", soul: "", guard: false, env: {}, wake: (w) => void (woke = w) });
+  const later: string[] = [];
+  await woke!.run({ error: (m: string) => void later.push(m) } as unknown as TurnSink, new AbortController().signal);
+  assert.deepEqual(later, [REFUSED]);
 });
 
 test("endpoints: its models come from its /models, with the key; a wrong key or address says so", async () => {
@@ -105,7 +173,9 @@ test("endpoints: its models come from its /models, with the key; a wrong key or 
     assert.deepEqual(await endpointModels(`http://127.0.0.1:${port}/v1/`, "responses", "sk-ok"), ["a", "b"]);
     assert.equal(seen.at(-1)?.path, "/v1/models");
     assert.deepEqual(await endpointModels(`http://127.0.0.1:${port}`, "anthropic", "sk-ok"), ["a", "b"]);
-    assert.deepEqual(seen.at(-1), { path: "/v1/models", auth: "Bearer sk-ok", version: "2023-06-01" }, "Anthropic's under /v1, as Claude Code addresses it");
+    assert.deepEqual(seen.at(-1), { path: "/v1/models", auth: "Bearer sk-ok", version: "2023-06-01" }, "Anthropic's under /v1, which its address is saved without");
+    await endpointModels(`http://127.0.0.1:${port}/v1`, "anthropic", "sk-ok");
+    assert.equal(seen.at(-1)?.path, "/v1/models", "one saved with it isn't asked under /v1/v1");
     await assert.rejects(endpointModels(`http://127.0.0.1:${port}/v1`, "chat", "sk-bad"), /answered 401: check the key/);
     await assert.rejects(endpointModels(`http://127.0.0.1:${port}/moved`, "chat", "sk-ok"), /didn't answer/, "the key doesn't follow a redirect");
     await assert.rejects(endpointModels("api.example.com", "chat"), /starting https:\/\//);
@@ -160,22 +230,8 @@ test("endpoints: a redeemed voucher is a tool Settings doesn't list, its one mod
   assert.equal(providers[`opencode.${VOUCHER.id}`], undefined, "off without it");
 });
 
-test("endpoints: OpenCode Go refuses a chat with no session header, so Claude Code, Codex and an app's own ask send one that is the same for a chat's every turn and says nothing of the person", async () => {
-  const at = (url: string, thread?: string) => {
-    const e = { ...env, ANTHROPIC_CUSTOM_HEADERS: "x-mine: 1", ...(thread ? { LINER_THREAD_ID: thread } : {}) };
-    const claude = String(endpointOptions(ep("anthropic", url), "m", "k", e).env.ANTHROPIC_CUSTOM_HEADERS);
-    const codex = (endpointOptions(ep("responses", url), "m", "k", e).config!["model_providers.liner_api_ex"] as { http_headers?: Record<string, string> }).http_headers;
-    return { claude, codex };
-  };
+test("endpoints: OpenCode Go refuses a chat with no session header, which OpenCode sends by itself and an app's own ask is given", async () => {
   const go = "https://opencode.ai/zen/go/v1";
-  const one = at(go, "th_1");
-  const id = one.codex!["x-opencode-session"];
-  assert.match(id, /^liner-[0-9a-f]{32}$/, "a hash, not the session's id");
-  assert.equal(one.claude, `x-mine: 1\nx-opencode-session: ${id}`, "beside headers of the person's own");
-  assert.deepEqual(at(go, "th_1"), one, "the same on every turn");
-  assert.notEqual(at(go, "th_2").codex!["x-opencode-session"], id);
-  assert.notEqual(at(go).codex!["x-opencode-session"], at(go).codex!["x-opencode-session"], "with no session to name, a value of its own");
-  for (const other of ["https://api.example.com/v1", "https://opencode.ai/zen/v1", "https://opencode.ai.example.com/zen/go/v1", "http://127.0.0.1:1234/go/v1"]) assert.deepEqual(at(other, "th_1"), { claude: "x-mine: 1", codex: undefined }, other);
   const sent: Record<string, string>[] = [];
   const real = globalThis.fetch;
   globalThis.fetch = (async (_u: string, o: { headers: Record<string, string> }) => (sent.push(o.headers), new Response("{}", { status: 500 }))) as unknown as typeof fetch;

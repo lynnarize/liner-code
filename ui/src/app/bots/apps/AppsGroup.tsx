@@ -1,6 +1,6 @@
 /*
-  Apps, the first group of Tools and keys in a bot's settings: a row for each app the person connected, with a switch for this bot, and
-  one button that connects another. Pressed, a row opens what is done with a change, which holds for every bot that uses the app, and
+  The apps in a bot's settings, first on the page (settings/Overview.tsx): a row for each the person connected, with a switch for this
+  bot, and beside the group's name what connects another. Pressed, a row opens what is done with a change, which holds for every bot that uses the app, and
   Disconnect, which takes it out for all of them. Reading is always done and sending always asks: neither is a choice, so both are
   said and not offered. What is waited for in the browser has a row too, which opens the pop-up where that stands.
 */
@@ -22,7 +22,19 @@ import "./apps.css";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 
-export function AppsGroup({ bot }: { bot: Bot }) {
+/** What connects one more, at the end of the group's name. Signed out there is one thing to do, and its row has the button. */
+export function ConnectAct({ bot }: { bot: Bot }) {
+  const out = useEngine((x) => x.apps.account === "out");
+  if (out) return null;
+  return (
+    <button type="button" className="lc-bs-act l-focus" data-apps-open aria-haspopup="dialog" onClick={() => openApps(bot.id, { settings: true })}>
+      Connect apps
+    </button>
+  );
+}
+
+/** The rows, for the card that has them. */
+export function AppRows({ bot }: { bot: Bot }) {
   const s = useEngine((x) => x.apps);
   const [open, setOpen] = useState<string | null>(null);
   const out = s.account === "out";
@@ -31,63 +43,52 @@ export function AppsGroup({ bot }: { bot: Bot }) {
   const some = s.apps.length > 0 || out || Boolean(waits);
   return (
     <>
-      <div className="lc-bs-sl">
-        <h3 id="lc-bs-apps">Apps</h3>
-        {/* Signed out there is one thing to do, and its row has the button. */}
-        {some && !out && (
-          <button type="button" className="lc-bs-act l-focus" data-apps-open aria-haspopup="dialog" onClick={() => openApps(bot.id, { settings: true })}>
-            <I.plus size={12} />
-            Connect an app
-          </button>
-        )}
-      </div>
-      {some ? (
-        <ul className="lc-bs-card lc-apps-mine" aria-labelledby="lc-bs-apps">
-          {out && (
-            <li className="lc-bs-row">
-              <span className="lc-bs-ic">
-                <I.alert size={16} />
-              </span>
-              <span className="lc-bs-tx">
-                <span className="lc-bs-nm">Signed out of Composio</span>
-                <span className="lc-bs-ln">Your apps wait until you sign in again</span>
-              </span>
-              <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" aria-haspopup="dialog" onClick={() => openApps(bot.id, { settings: true })}>
-                Sign in
-              </button>
-            </li>
-          )}
-          <UnfoldRows>
-            {s.apps.map((a) => (
-              <li key={a.slug}>
-                <AppRow a={a} bot={bot} open={open === a.slug} onOpen={() => setOpen(open === a.slug ? null : a.slug)} />
-              </li>
-            ))}
-          </UnfoldRows>
-          {waits && (
-            <li>
-              <button type="button" className="lc-bs-row lc-app-main l-focus" aria-haspopup="dialog" onClick={() => openApps(bot.id, { settings: true })}>
-                <span className="lc-bs-ic">
-                  <span className="lc-tg-spin" aria-hidden />
-                </span>
-                <span className="lc-bs-tx">
-                  <span className="lc-bs-nm">{waits}</span>
-                  <span className="lc-bs-ln">Waiting for you to finish the sign-in</span>
-                </span>
-                <I.chevR size={12} className="lc-bs-go" />
-              </button>
-            </li>
-          )}
-        </ul>
-      ) : (
-        <section className="lc-bs-card lc-bs-pad">
-          <p className="lc-bs-ln">{had ?? "Mail, calendar, documents and more, with your own accounts."}</p>
+      {out && (
+        <li className="lc-bs-row">
+          <span className="lc-bs-ic">
+            <I.alert size={16} />
+          </span>
+          <span className="lc-bs-tx">
+            <span className="lc-bs-nm">Signed out of Composio</span>
+            <span className="lc-bs-ln">Your apps wait until you sign in again</span>
+          </span>
           <button type="button" className="lc-btn l-focus" data-apps-open data-kind="plain" data-size="sm" aria-haspopup="dialog" onClick={() => openApps(bot.id, { settings: true })}>
-            Connect an app
+            Sign in
           </button>
-        </section>
+        </li>
       )}
-      {some && had && <p className="lc-bs-ln lc-bs-under">{had}</p>}
+      <UnfoldRows>
+        {s.apps.map((a) => (
+          <li key={a.slug}>
+            <AppRow a={a} bot={bot} open={open === a.slug} onOpen={() => setOpen(open === a.slug ? null : a.slug)} />
+          </li>
+        ))}
+      </UnfoldRows>
+      {waits && (
+        <li>
+          <button type="button" className="lc-bs-row lc-app-main l-focus" aria-haspopup="dialog" onClick={() => openApps(bot.id, { settings: true })}>
+            <span className="lc-bs-ic">
+              <span className="lc-tg-spin" aria-hidden />
+            </span>
+            <span className="lc-bs-tx">
+              <span className="lc-bs-nm">{waits}</span>
+              <span className="lc-bs-ln">Waiting for you to finish the sign-in</span>
+            </span>
+            <I.chevR size={12} className="lc-bs-go" />
+          </button>
+        </li>
+      )}
+      {(!some || had) && (
+        <li className="lc-bs-row">
+          <span className="lc-bs-ic">
+            <I.plug size={16} />
+          </span>
+          <span className="lc-bs-tx">
+            {!some && <span className="lc-bs-nm">No apps yet</span>}
+            <span className="lc-bs-ln">{had ?? "Mail, calendar, documents and more, with your own accounts."}</span>
+          </span>
+        </li>
+      )}
     </>
   );
 }

@@ -135,7 +135,8 @@ test("Typed words are never lost to Escape or Back without a question, and a bot
   }
   assert.match(ui("bots/settings/Leaving.tsx"), /autoFocus onClick=\{of\.stay\}/, "the safe way has the focus");
   assert.match(ui("bots/BotSettings.tsx"), /disabled=\{Boolean\(bot\.lives\) && part !== "skills" && part !== "memory"\}/);
-  assert.match(ui("bots/BotPage.tsx"), /gear\.current\?\.focus\(\)/, "out of the settings the focus is on the gear");
+  // The job is written on a page of the same settings, and was dropped without a word by the arrow and the ×.
+  assert.match(ui("bots/settings/About.tsx"), /useInner\(inner, typed \? leaving\.leave : null\);/, "the job is asked about too");
 });
 
 test("Quick asks don't show while the bot asks you something, as what you send then is your answer", () => {
@@ -181,11 +182,11 @@ test("A role with several skills shows them all without a scroll, each a row tha
 });
 
 test("Nothing on these screens is a class another screen has already, so neither changes the other's look", () => {
-  const mine = ["bots/import.css", "bots/newbot.css", "bots/settings/settings.css"].map(ui).join("\n");
+  const mine = ["bots/import.css", "bots/newbot.css", "bots/settings/settings.css", "bots/settings/page.css"].map(ui).join("\n");
   const names = new Set([...mine.matchAll(/\.(lc-(?:bim|bs-|rl|sko|qa|share|roles|tick|whole)[a-z0-9-]*)/g)].map((m) => m[1]));
   // Every other stylesheet the app has: a leftover rule for the same name in one of them once squashed the fields here to a line.
   const root = new URL("../../ui/src/app/", import.meta.url);
-  const own = ["bots/import.css", "bots/newbot.css", "bots/settings/settings.css"];
+  const own = ["bots/import.css", "bots/newbot.css", "bots/settings/settings.css", "bots/settings/page.css"];
   const others = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".css") && !own.includes(f.split("\\").join("/"))).map(ui).join("\n");
   assert.deepEqual([...names].filter((n) => new RegExp(`\\.${n}(?![\\w-])`).test(others)), []);
 });

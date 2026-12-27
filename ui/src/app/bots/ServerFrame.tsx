@@ -20,7 +20,7 @@ import { getState, GO_PLACE, herePlace, onNotify, useEngine } from "../engine";
 import { wordWrite } from "../kept.ts";
 import { setBindings } from "../keymap";
 import { entering } from "../look";
-import { anyModal, MODAL } from "../menu-keys";
+import { anyModal, butPages, MODAL } from "../menu-keys";
 import { noPagesWords, onThisComputer } from "../place.ts";
 import { keepDock, keptDock, type Tab } from "../Surfaces";
 import { Tips } from "../Tips";
@@ -201,7 +201,7 @@ function useWindowKeys() {
     const there = window.parent;
     const typing = (e: KeyboardEvent) => e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));
     const key = (e: KeyboardEvent) => {
-      if (!windowsKey(e, typing(e)) || (e.key !== "Meta" && e.key !== "Control" && anyModal(document.querySelectorAll(MODAL)))) return;
+      if (!windowsKey(e, typing(e)) || (e.key !== "Meta" && e.key !== "Control" && anyModal(butPages(document.querySelectorAll(MODAL))))) return;
       const again = new KeyboardEvent(e.type, { key: e.key, code: e.code, metaKey: e.metaKey, ctrlKey: e.ctrlKey, altKey: e.altKey, shiftKey: e.shiftKey, repeat: e.repeat, bubbles: true, cancelable: true });
       there.document.body.dispatchEvent(again);
       if (again.defaultPrevented) e.preventDefault();
@@ -219,20 +219,23 @@ function useWindowKeys() {
   }, []);
 }
 
-/** Tells the window when a dialog stands over the page, and where the top row moves the window: the shell reads neither from a frame. */
+/** Tells the window when a dialog stands over the page, when a bot's settings fill it, and where the top row moves the window: the shell reads none of it from a frame. */
 function useEdges() {
   useEffect(() => {
     let over = false;
+    let whole = false;
     let bar = "";
     let frame = 0;
     const look = () => {
       frame = 0;
       const now = Boolean(document.querySelector(DIM));
       if (now !== over) tell({ liner: "over", on: (over = now) });
+      const page = document.querySelector<HTMLElement>(".lc-bsp:not([data-closing])");
+      if (Boolean(page) !== whole) tell({ liner: "whole", on: (whole = Boolean(page)) });
       // Nothing moves the window from under a dialog or a menu, as in the window's own page.
       const next: Bar[] = [];
-      if (!anyModal(document.querySelectorAll(MODAL)) && !now)
-        for (const top of document.querySelectorAll<HTMLElement>(".lc-top[data-drag]")) {
+      if (!anyModal(butPages(document.querySelectorAll(MODAL))) && !now)
+        for (const top of page ? page.querySelectorAll<HTMLElement>(".lc-bsp-bar") : document.querySelectorAll<HTMLElement>(".lc-top[data-drag]")) {
           const r = top.getBoundingClientRect();
           if (!r.width || !r.height) continue;
           next.push({ x: r.x, y: r.y, w: r.width, h: r.height });

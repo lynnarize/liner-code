@@ -309,7 +309,7 @@ sayBar.more = (sel) => {
 };
 
 /** The other tools set up here, one model each (its first): for "one each". */
-/** A tool's CLI under any route: "claude.fake" (an endpoint through Claude Code) is Claude Code. */
+/** A tool's CLI under any route: "opencode.api-deepseek" (an endpoint through OpenCode) is OpenCode. */
 const cliOf = (providerId?: string) => providerId?.split(".")[0];
 /** The key that stands in for a tool's own sign-in, as Setup reads it. */
 const KEY_OF: Partial<Record<string, string>> = { claude: "anthropic", codex: "openai" };

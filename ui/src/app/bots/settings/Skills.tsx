@@ -25,7 +25,7 @@ import { Leaving } from "./Leaving";
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const ICON = { you: I.edit, bot: I.sparkle, role: I.idcard, import: I.download, project: I.folderOpen, liner: I.book };
 
-export function Skills({ bot, locked, inner, list, onList, only }: { bot: Bot; /** It lives on another computer: its skills are read here, and changed there. */ locked: boolean; /** How to leave what is open in here, for the panel's back arrow. */ inner: RefObject<(() => void) | null>; list?: BotSkill[]; onList: (l: BotSkill[]) => void; /** Opened from another part for this one alone (Telegram's Staying safe): leaving it goes back there, not to the list. */ only?: { id: string; onDone: () => void } }) {
+export function Skills({ bot, locked, inner, list, onList, only }: { bot: Bot; /** It lives on another computer: its skills are read here, and changed there. */ locked: boolean; /** How to leave what is open in here, for the page's back arrow. */ inner: RefObject<(() => void) | null>; list?: BotSkill[]; onList: (l: BotSkill[]) => void; /** Opened from another part for this one alone (Telegram's Staying safe): leaving it goes back there, not to the list. */ only?: { id: string; onDone: () => void } }) {
   // The one open to read and change, or a new one.
   const [open, setOpen] = useState<string | "new" | null>(only?.id ?? null);
   const skill = list?.find((s) => s.id === open);

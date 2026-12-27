@@ -19,7 +19,7 @@ import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { freemem } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { ComputerConfig, ComputerFacts } from "../../../contracts/src/computers.ts";
-import { ACCESS, ACCESS_NAMES, bareService, CodedError, ENDPOINT_TOOL, rpcErrorCode, type Access, type Endpoint, type Item, type ProblemKind, type Question, type Thread } from "../../../contracts/src/index.ts";
+import { ACCESS, ACCESS_NAMES, CodedError, ENDPOINT_TOOL, rpcErrorCode, type Access, type Endpoint, type Item, type ProblemKind, type Question, type Thread } from "../../../contracts/src/index.ts";
 import { problemOf } from "../problems.ts";
 import { took, WRAP_TEXT } from "./watch.ts";
 import { createApi } from "../api.ts";
@@ -70,7 +70,7 @@ export function onlyTools(ids: string[]) {
   for (const id of ids) if (!table[id] && ALL_TOOLS[id]) table[id] = ALL_TOOLS[id];
 }
 /** The runners a config's endpoints need. */
-export const runnersFor = (c?: { endpoints: Endpoint[] }): RunnerId[] => [...new Set((c?.endpoints ?? []).map((e) => runnerFor(e.protocol)).filter((r): r is RunnerId => r !== null))];
+export const runnersFor = (c?: { endpoints: Endpoint[] }): RunnerId[] => [...new Set((c?.endpoints ?? []).map((e) => runnerFor(e.protocol)))];
 
 /** How long a running turn may show nothing before the daemon stops it (`liner start --stall-minutes`). */
 export const STALL_MS = 10 * 60_000;
@@ -259,7 +259,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     reporterNow?.factsNow();
   };
 
-  const usable = (c = config) => (c?.endpoints ?? []).filter((e) => runnerFor(e.protocol));
+  const usable = (c = config) => c?.endpoints ?? [];
   /**
     The endpoints as the engine is given them: each with a key pointed at the relay, its token in runtime.keys in place of
     the key. One with no key (one on this computer, a free one) goes as it is: there's nothing to keep from the agents.
@@ -271,17 +271,16 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         runtime.keys.delete(endpointKey(e.id));
         return e;
       }
-      const r = relay.set(e.id, e.url, real);
+      // The relay's address comes in place of the whole of it: OpenCode adds /v1 to either in Anthropic's protocol (endpoint.ts baseOf), so one saved with it is given on without.
+      const r = relay.set(e.id, e.protocol === "anthropic" ? e.url.trim().replace(/\/v1\/*$/i, "") : e.url, real);
       redactor.add(r.token);
       runtime.keys.set(endpointKey(e.id), r.token);
-      // The relay's address says nothing of whose service it is, and what that service can't take goes by it.
-      return { ...e, url: r.url, ...(bareService(e) ? { bare: true } : {}) };
+      return { ...e, url: r.url };
     });
     relay.keepOnly([...out.map((e) => e.id), ...(config?.opencodeGo && goKey ? [GO_PATH] : [])]);
     for (const k of [...runtime.keys.keys()]) if (k.startsWith("endpoint.") && !out.some((e) => endpointKey(e.id) === k)) runtime.keys.delete(k);
     return out;
   };
-  const notOffered = (c = config) => (c?.endpoints ?? []).filter((e) => !runnerFor(e.protocol)).map((e) => e.label);
   const wanted = (): RunnerId[] => [...new Set([...runnersFor(config), ...(config?.opencodeGo ? (["opencode"] as const) : [])])];
   /** OpenCode Go runs on the OpenCode fetched here, which takes the Go key from Liner; one on PATH may not. */
   const ensureRunners = () => runners.ensure(wanted());
@@ -383,10 +382,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   const endpointOf = (id?: string): Endpoint => {
     const all = config?.endpoints ?? [];
     if (!all.length) throw new CodedError("UNAVAILABLE", "Your Mac hasn't let this computer use any endpoint yet. Turn one on for it in Liner Code on your Mac (Settings › Computers and devices).");
-    const e = id ? all.find((x) => x.id === id || x.label.toLowerCase() === id.toLowerCase()) : (usable().find((x) => runners.states.get(runnerFor(x.protocol)!)?.state === "ready") ?? usable()[0] ?? all[0]);
+    const e = id ? all.find((x) => x.id === id || x.label.toLowerCase() === id.toLowerCase()) : (usable().find((x) => runners.states.get(runnerFor(x.protocol))?.state === "ready") ?? all[0]);
     if (!e) throw new CodedError("NOT_FOUND", `There's no endpoint "${id}" here. Run liner status to see the ones your Mac allowed.`);
     const r = runnerFor(e.protocol);
-    if (!r) throw new CodedError("UNAVAILABLE", `${e.label} talks the Responses protocol, which needs Codex, and Liner headless doesn't offer Codex yet. Use a Chat Completions or Anthropic endpoint.`);
     const s = runners.states.get(r);
     const name = r === "opencode" ? "OpenCode" : "Claude Code";
     if (s?.state === "installing" || !s) throw new CodedError("UNAVAILABLE", `${name}, which ${e.label} runs through, is still being fetched. Try again in a minute (liner status shows it).`);
@@ -466,7 +464,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   /** The first provider and model this computer can run now: Go's first model, else the first endpoint's whose tool is ready. */
   const firstAvailable = (): { provider: string; model?: string } | undefined => {
     if (config?.opencodeGo && goKey && runners.states.get("opencode")?.state === "ready" && goModels?.length) return { provider: GO_KEY, model: goModels[0] };
-    const e = usable().find((x) => runners.states.get(runnerFor(x.protocol)!)?.state === "ready");
+    const e = usable().find((x) => runners.states.get(runnerFor(x.protocol))?.state === "ready");
     return e ? { provider: e.id, model: e.models[0] } : undefined;
   };
   /** The folder a session the Mac starts works in: a copy of its repo, a folder of its name under work/, or work/inbox. */
@@ -544,7 +542,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     running: running(),
     jobs: jobs.list().filter((j) => j.state === "running").length,
     maxAgents,
-    config: config ? { at: config.at, access: config.access, botAnswers: config.botAnswers, keepKeys: config.keepKeys, endpoints: config.endpoints.map((e) => ({ id: e.id, label: e.label, protocol: e.protocol, models: e.models, runner: runnerFor(e.protocol) })), notOffered: notOffered() } : null,
+    config: config ? { at: config.at, access: config.access, botAnswers: config.botAnswers, keepKeys: config.keepKeys, endpoints: config.endpoints.map((e) => ({ id: e.id, label: e.label, protocol: e.protocol, models: e.models, runner: runnerFor(e.protocol) })) } : null,
     ...(configError ? { configError } : {}),
     mac: reporter.unpaired ? "unpaired" : reached === false ? "unreachable" : reached ? "reachable" : "unknown",
     macSince: reachedAt,

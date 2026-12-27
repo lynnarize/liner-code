@@ -1,19 +1,18 @@
 /*
-  Tools and keys, in a bot's settings: the apps it may use in its chat (apps/AppsGroup.tsx), which of your add-ons its work gets,
-  which of Vault's keys and logins it may use and when each asks you, how far it may go by itself, and whether it may suggest new bots.
+  Tools and keys, in a bot's settings: which of your add-ons its work gets, which of Vault's keys and logins it may use and when each
+  asks you, and whether it may suggest new bots.
   An add-on's switch only takes away: one that is off in Add-ons stays off for it. A key's switch is Vault's own rule for it, the same
-  one its page there sets. The chat itself has the apps alone: add-ons and keys are for its work, and are used there.
+  one its page there sets. The chat itself has the apps alone (apps/AppsGroup.tsx, on the page before this one): add-ons and keys are
+  for its work, and are used there.
 */
 import { useMemo } from "react";
-import type { Bot, BotLimit } from "@contracts";
-import { BOT_LIMITS, isOwnProject, maySuggest } from "@contracts";
-import { Segmented } from "@liner/components/segmented/segmented";
+import type { Bot } from "@contracts";
+import { isOwnProject, maySuggest } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "../../engine";
 import { I } from "../../icons";
 import { useVault } from "../../settings/Vault";
 import { NamedSwitch } from "../../ui";
-import { AppsGroup } from "../apps/AppsGroup";
 import { liveBots } from "../words";
 import { botsWith, keyRows, type KeyRow } from "./kit-words";
 
@@ -30,15 +29,10 @@ export function useConnections() {
 export function Tools({ bot }: { bot: Bot }) {
   const all = useConnections();
   const projects = useEngine((s) => s.projects);
-  const tasks = useEngine((s) => s.botTasks);
   const off = bot.connectionsOff ?? [];
-  const going = tasks.some((t) => t.botId === bot.id && t.state === "working");
   const flip = (id: string, on: boolean) => void rpc("bots.update", { id: bot.id, connectionsOff: on ? off.filter((x) => x !== id) : [...off, id] }).catch(fail);
-  const limit = (l: BotLimit) => l !== bot.limit && void rpc("bots.update", { id: bot.id, limit: l }).then(() => l === "reads" && going && toast("Its work going now only reads from here on", { duration: 4000 }), fail);
   return (
     <>
-      {/* One that lives on another computer uses the apps connected there. */}
-      {!bot.lives && <AppsGroup bot={bot} />}
       <div className="lc-bs-sl">
         <h3 id="lc-bs-conn">Add-ons</h3>
         <button type="button" className="lc-bs-act l-focus" aria-label="All of them, in Add-ons" onClick={() => settings("addons")}>
@@ -68,13 +62,8 @@ export function Tools({ bot }: { bot: Bot }) {
       )}
       <Keys bot={bot} />
       <div className="lc-bs-sl">
-        <h3 id="lc-bs-lim">What it may do</h3>
+        <h3>New bots</h3>
       </div>
-      <section className="lc-bs-card lc-bs-pad">
-        <Segmented<BotLimit> size="sm" aria-label="What it may do" value={bot.limit} onValueChange={limit} options={(Object.keys(BOT_LIMITS) as BotLimit[]).map((k) => ({ value: k, label: BOT_LIMITS[k].name }))} />
-        <p className="lc-bs-ln">{BOT_LIMITS[bot.limit].note}</p>
-        <p className="lc-bs-ln">Liner holds this, and a bot can't change its own.</p>
-      </section>
       <section className="lc-bs-card">
         <div className="lc-bs-row">
           <span className="lc-bs-ic">

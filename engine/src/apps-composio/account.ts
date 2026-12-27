@@ -85,7 +85,7 @@ export class SignError extends Error {
 }
 const AWAY = "Composio can't be reached now. Look at your internet connection, then try again.";
 const ODD = "Composio answered in a way Liner Code can't read, so nothing was signed in.";
-export const SIGN_AGAIN = "Composio takes this sign-in no more. Sign in again in the bot's settings, under Tools and keys.";
+export const SIGN_AGAIN = "Composio takes this sign-in no more. Sign in again in the bot's settings, under Apps and tools.";
 
 /** How long a sign-in waits for the person's browser. */
 export const SIGN_IN_MS = 10 * 60_000;

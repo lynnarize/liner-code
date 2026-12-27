@@ -9,7 +9,7 @@
 */
 import { createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { addonKey, PR_TEST_TOOL, BROWSER_TOOL as BROWSER, BROWSER_WORDS, bareTitle as bare, callCommand, callInput as inputOf, callPath, CANVAS_TOOL as CANVAS_STEP, canvasFrame, canvasWords, CARD_TOOLS, DESIGN_TOOLS, FRAME_FILE, frameFileName, isStepCall, KIND_WORDS, PROBLEM_WORDS, SERVER_TOOL as SERVER, serverOf, SIDEKICK_WORDS, stepFileName, stepKind, toolNameOf, type ConnectionAsk, type Item, type ShownChip, type PanelAsk, type ProviderInfo, type AgentProfile, type StepKind, type TurnPart, type PlanEntry, type Handoff, splitModel, switchedFrom, type TurnProblem } from "@contracts";
+import { addonKey, PR_TEST_TOOL, BROWSER_TOOL as BROWSER, BROWSER_WORDS, bareTitle as bare, callCommand, callInput as inputOf, callPath, CANVAS_TOOL as CANVAS_STEP, canvasFrame, canvasWords, CARD_TOOLS, DESIGN_TOOLS, FRAME_FILE, frameFileName, isStepCall, KIND_WORDS, isEndpoint, problemWords, SERVER_TOOL as SERVER, serverOf, SIDEKICK_WORDS, stepFileName, stepKind, toolNameOf, type ConnectionAsk, type Item, type ShownChip, type PanelAsk, type ProviderInfo, type AgentProfile, type StepKind, type TurnPart, type PlanEntry, type Handoff, splitModel, switchedFrom, type TurnProblem } from "@contracts";
 import { appIcon, OfferCard } from "./Addon";
 import { toComposer } from "./Find";
 import { StreamedMarkdown } from "@liner/pro/ai-kit/streamed";
@@ -2609,9 +2609,9 @@ function failedAt(items: Item[]) {
   return items.findLast((x) => x.kind === "error") ?? items.findLast((x) => x.kind === "notice" && x.text.startsWith("This turn failed ("));
 }
 
-/** A failure's kind in the session's words (contracts PROBLEM_WORDS) and the exit code of a tool that died: "The network failed · exit code 3". */
-function problemNote(p: Pick<TurnProblem, "kind" | "exitCode">): string | undefined {
-  const words = PROBLEM_WORDS[p.kind];
+/** A failure's kind in the session's words (contracts problemWords) and the exit code of a tool that died: "The network failed · exit code 3". */
+function problemNote(p: Pick<TurnProblem, "kind" | "tool" | "exitCode">): string | undefined {
+  const words = problemWords(p);
   const parts = [words && words[0].toUpperCase() + words.slice(1), p.exitCode !== undefined && `exit code ${p.exitCode}`].filter(Boolean);
   return parts.length ? parts.join(" · ") : undefined;
 }
@@ -2635,7 +2635,7 @@ function StoppedLine({ problem, said }: { problem: TurnProblem; said: string }) 
     <details className="lc-stopped">
       <summary className="l-focus">
         <I.pause size={14} />
-        <span>{problem.waits ? "Stopped as the internet went" : problem.kind === "auth" ? "Stopped: the sign-in was refused" : "Stopped here"}</span>
+        <span>{problem.waits ? "Stopped as the internet went" : problem.kind === "auth" ? (isEndpoint(problem.tool ?? "") ? "Stopped: its key was refused" : "Stopped: the sign-in was refused") : "Stopped here"}</span>
         <I.chevR size={12} className="lc-stopped-ch" />
       </summary>
       <p>{said}</p>
@@ -3144,6 +3144,7 @@ function TurnFoot({ cp, all, review, providers, onReview, reviewing }: { cp?: Ch
   }, [blocked]);
   // A turn of several parts opens as "all". The file Changes shows from here, if any.
   const here = cp && reviewing && reviewing.id === (all ? "all" : cp.id) ? reviewing.path : undefined;
+  const many = Boolean(cp && cp.files.length > 1);
   const has = Boolean(review && (review.findings.length || review.summary));
   const blockers = review?.findings.filter((f) => f.severity === "blocking").length ?? 0;
   const verdict = !review ? "" : review.status === "running" ? "reading" : review.status === "passed" ? (review.findings.length ? `passed, ${plural(review.findings.length, "note")}` : "passed") : review.status === "blocked" ? `blocked, ${plural(blockers || review.findings.length, "blocker")}` : "gave no verdict";
@@ -3160,17 +3161,41 @@ function TurnFoot({ cp, all, review, providers, onReview, reviewing }: { cp?: Ch
               Committed {cp.committed}
             </span>
           ) : (
-            // What changed, a quiet row a file (the redesign, 2026-12-22): a tick, what was done to it in words, its own lines at
-            // the end. A press opens the file in Changes; over several files the last row opens them all, with their total.
-            <section className="lc-did" aria-label="What this turn changed">
+            // What changed, in one of the chat's cards (2026-12-27): how many files and their lines at the head, which opens them all, then a
+            // row a file, a tick, what was done to it in words and its own lines, which opens that one. One file is its row alone.
+            <section className="lc-ccard lc-did" aria-label="What this turn changed">
+              {many &&
+                (onReview ? (
+                  <button type="button" className="lc-did-r lc-did-all l-focus" aria-label={`Review all ${cp.files.length} files ${where}`} onClick={() => onReview(all ? "all" : cp.id)}>
+                    <I.files size={14} className="lc-ccard-ic" />
+                    <b>{`${cp.files.length} files changed`}</b>
+                    <Lines {...sumLines(cp.files)} />
+                    <I.chevR size={12} className="lc-ccard-ic lc-did-go" />
+                  </button>
+                ) : (
+                  <div className="lc-did-r lc-did-all">
+                    <I.files size={14} className="lc-ccard-ic" />
+                    <b>{`${cp.files.length} files changed`}</b>
+                    <Lines {...sumLines(cp.files)} />
+                  </div>
+                ))}
               {cp.files.slice(0, 6).map((f) => {
+                // The folder and the name apart, so a path with no room loses its folder and never its name.
+                const cut = f.path.lastIndexOf("/");
                 const inside = (
                   <>
                     <I.check size={14} />
                     <span className="lc-did-t">
-                      {FILE_STATUS[f.status]} {f.path}
+                      <span>{FILE_STATUS[f.status]}</span>
+                      <span className="lc-did-p" title={f.path} data-long={f.path.length - cut > 20 || undefined}>
+                        {cut > 0 && (
+                          <span className="lc-did-dir">
+                            <bdi>{f.path.slice(0, cut)}</bdi>
+                          </span>
+                        )}
+                        <span className="lc-did-name">{cut > 0 ? f.path.slice(cut) : f.path}</span>
+                      </span>
                     </span>
-                    <span className="lc-grow" />
                     <Lines added={f.added} removed={f.removed} />
                   </>
                 );
@@ -3185,19 +3210,13 @@ function TurnFoot({ cp, all, review, providers, onReview, reviewing }: { cp?: Ch
                   </div>
                 );
               })}
-              {cp.files.length > 1 &&
+              {cp.files.length > 6 &&
                 (onReview ? (
-                  <button type="button" className="lc-did-r lc-did-all l-focus" onClick={() => onReview(all ? "all" : cp.id)}>
-                    <span className="lc-did-t">{cp.files.length > 6 ? `Review all ${cp.files.length} files, ${cp.files.length - 6} more than these` : `Review all ${cp.files.length} files`}</span>
-                    <span className="lc-grow" />
-                    <Lines {...sumLines(cp.files)} />
+                  <button type="button" className="lc-did-r lc-did-more l-focus" onClick={() => onReview(all ? "all" : cp.id)}>
+                    {plural(cp.files.length - 6, "more file")}
                   </button>
                 ) : (
-                  <div className="lc-did-r lc-did-all">
-                    <span className="lc-did-t">{cp.files.length > 6 ? `and ${plural(cp.files.length - 6, "more file")}` : plural(cp.files.length, "file")}</span>
-                    <span className="lc-grow" />
-                    <Lines {...sumLines(cp.files)} />
-                  </div>
+                  <div className="lc-did-r lc-did-more">{plural(cp.files.length - 6, "more file")}</div>
                 ))}
             </section>
           ))}

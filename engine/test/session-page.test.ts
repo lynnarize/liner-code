@@ -134,7 +134,7 @@ test("A question's answers are lettered, a letter picks one without sending it, 
 /* ---------- Signed out and offline ---------- */
 
 const tool = (id: string, more: Partial<ProviderInfo> = {}) => ({ id, label: id === "claude" ? "Claude Code" : id === "codex" ? "Codex" : id, available: true, adapter: true, login: `${id} login`, models: [], supports: {}, ...more }) as unknown as ProviderInfo;
-const tools = [tool("claude", { signedIn: false }), tool("codex", { signedIn: true }), tool("demo", { login: "" }), tool("claude.api-lm", { label: "LM Studio", endpoint: "http://localhost:1234/v1" }), tool("claude.api-ds", { label: "DeepSeek", endpoint: "https://api.deepseek.com/anthropic" })];
+const tools = [tool("claude", { signedIn: false }), tool("codex", { signedIn: true }), tool("demo", { login: "" }), tool("opencode.api-lm", { label: "LM Studio", endpoint: "http://localhost:1234/v1" }), tool("opencode.api-ds", { label: "DeepSeek", endpoint: "https://api.deepseek.com/anthropic" })];
 const at = (more: Partial<Thread> = {}) => ({ status: "idle", ...more }) as Thread;
 const refused = (more: object = {}) => at({ status: "error", problem: { kind: "auth", message: "no", at: 1, tool: "claude", ...more } as Thread["problem"] });
 const card = (thread: Thread, o: { ref?: string; online?: boolean; away?: boolean } = {}) => stopCardOf({ thread, ref: o.ref ?? "claude:opus", providers: tools, online: o.online ?? true, ...(o.away ? { away: true } : {}) });
@@ -150,9 +150,15 @@ test("A sign-in that was refused names the tool and offers its own sign-in, and 
   assert.equal(stopWords(still, "this Mac").title, "Claude Code couldn't sign in");
   assert.doesNotMatch(stopWords(still, "this Mac").line, /goes on from here once/, "it promises to go on by itself, and nothing can tell it when");
   // An endpoint has a key and no sign-in.
-  const key = card(refused({ tool: "claude.api-ds" }), { ref: "claude.api-ds:chat" })!;
+  const key = card(refused({ tool: "opencode.api-ds" }), { ref: "opencode.api-ds:chat" })!;
   assert.equal(stopWords(key, "this Mac").title, "DeepSeek refused its key");
   assert.equal(key.kind === "signin" && key.login, undefined);
+  // One this computer has no key for wasn't refused: it says what is missing.
+  const none = card(refused({ tool: "opencode.api-ds", message: "Liner Code has no key for DeepSeek here. Add it again in Settings, Agent tools." }), { ref: "opencode.api-ds:chat" })!;
+  assert.equal(stopWords(none, "this Mac").title, "There's no key for DeepSeek here");
+  // A session stopped while the endpoint ran through Claude Code has the same card.
+  assert.equal(card(refused({ tool: "opencode.api-ds" }), { ref: "claude.api-ds:chat" })?.kind, "signin");
+  assert.match(code("StopCard.tsx"), /label: "Open Settings", on: \(\) => window\.dispatchEvent\(new CustomEvent\("lc:open-settings", \{ detail: `tool:\$\{card\.provider\}` \}\)\)/, "it opens somewhere else than the endpoint's own page");
 });
 
 test("The sign-in card goes once the session runs, waits for something else, or moves to another tool", () => {
@@ -197,7 +203,7 @@ test("Send anyway is there once something waits, and a tool that Liner knows ans
 });
 
 test("What needs no internet, or runs elsewhere, has no offline card", () => {
-  assert.equal(card(at(), { online: false, ref: "claude.api-lm:qwen" }), null, "a model on this computer waits for the internet");
+  assert.equal(card(at(), { online: false, ref: "opencode.api-lm:qwen" }), null, "a model on this computer waits for the internet");
   assert.equal(card(at(), { online: false, ref: "demo:demo" }), null);
   assert.equal(card(at({ remote: { computerId: "c" } as Thread["remote"] }), { online: false }), null);
   assert.equal(card(at(), { online: false, away: true }), null, "a server's session waits for this computer's line");

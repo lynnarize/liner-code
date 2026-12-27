@@ -15,6 +15,8 @@ const VAULT = "vault";
 
 export class Keys {
   private file: string;
+  /** The keys that are kept here and didn't open as they were last read (all), by name and never by value: another build's, or a keychain that said no. */
+  stuck: string[] = [];
 
   constructor(dir: string) {
     this.file = join(dir, "keys.json");
@@ -45,16 +47,18 @@ export class Keys {
     renameSync(`${this.file}.tmp`, this.file);
   }
 
-  /** Every key that's set, by provider ("anthropic"), for the engine at launch. */
+  /** Every key that's set, by provider ("anthropic"), for the engine at launch. The ones that are here and don't open are named in `stuck`. */
   async all(): Promise<Record<string, string>> {
     if (!existsSync(this.file)) await this.migrate();
     const out: Record<string, string> = {};
+    this.stuck = [];
     for (const [account, sealed] of Object.entries(this.read())) {
       if (account === VAULT) continue;
       try {
         out[account.replace(/^key:/, "")] = safeStorage.decryptString(Buffer.from(sealed, "base64"));
       } catch {
-        // sealed by another build's key: it stays until you save it again
+        // Sealed by another build's key: it stays until you save it again, and is said, or a service refusing a call with no key would be all you heard of it.
+        this.stuck.push(account.replace(/^key:/, ""));
       }
     }
     return out;

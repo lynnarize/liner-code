@@ -159,7 +159,7 @@ export function markOf(ref: string): MarkKind {
   for (const [re, kind] of MAKERS) if (re.test(name)) return kind;
   // An ACP agent you added says whose it is in its id ("acp.gemini").
   if (family === "acp") for (const [re, kind] of MAKERS) if (re.test(provider.slice(4))) return kind;
-  // An API endpoint isn't the tool it runs through: its service's logo, by its name ("claude.api-deepseek", "codex.api-openrouter").
+  // An API endpoint isn't the tool it runs through: its service's logo, by its name ("opencode.api-deepseek").
   if (/\.api-/.test(provider)) return sourceMarkOf(provider.slice(provider.indexOf(".api-") + 5));
   return TOOL_MARK[family] ?? "other";
 }

@@ -138,10 +138,15 @@ test("The chat draws what a bot does in apps, and never the calls of its app too
   assert.match(chat, /\{!bot\.lives && <AppsPopUp key=\{bot\.id\} bot=\{bot\} \/>\}/, "the chat has the one pop-up, which outlives the card that opened it");
 });
 
-test("Apps are the first group of Tools and keys, and add-ons have another name than they do", () => {
+test("Apps are the first thing on the page of a bot's settings, and add-ons have another name than they do", () => {
+  const page = ui("bots/settings/Overview.tsx");
+  assert.ok(page.indexOf("<AppRows") > 0 && page.indexOf("<AppRows") < page.indexOf('<SettingRow part="tools"'));
+  assert.match(page, /const away = Boolean\(bot\.lives\);/);
+  assert.match(page, /\{!away && <AppRows bot=\{bot\} \/>\}/, "one that lives elsewhere uses the apps connected there");
+  assert.match(page, /end=\{!away && <ConnectAct bot=\{bot\} \/>\}/);
+  // The keyboard comes back from the pop-up to what opened it, also signed out, where the row has the button (AppsPopUp.tsx onward).
+  assert.equal(ui("bots/apps/AppsGroup.tsx").match(/data-apps-open/g)?.length, 2);
   const tools = ui("bots/settings/Tools.tsx");
-  assert.ok(tools.indexOf("<AppsGroup") < tools.indexOf('id="lc-bs-conn"'));
-  assert.match(tools, /\{!bot\.lives && <AppsGroup bot=\{bot\} \/>\}/, "one that lives elsewhere uses the apps connected there");
   assert.match(tools, /<h3 id="lc-bs-conn">Add-ons<\/h3>/);
   assert.match(ui("bots/apps/AppsGroup.tsx"), /Mail, calendar, documents and more, with your own accounts\./);
 });

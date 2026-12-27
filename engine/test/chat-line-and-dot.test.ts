@@ -30,7 +30,7 @@ test("Nothing in the Plan card moves: the step in work is the still ring, never 
   for (const m of card) assert.doesNotMatch(m[2], /animation|transition/, `${m[1].trim()} moves`);
 });
 
-test("The Plan card is one of the chat's cards: the card fill, a 0.5px edge at the box's 20 corner, a head of 38 and rows of 32 under a hairline that starts at the words", () => {
+test("The Plan card is one of the chat's cards: the card fill, a 0.5px edge at the box's 20 corner, a head of 38 and rows of 28, with no line under its head or between its rows", () => {
   const crew = sheet("crew.css");
   // The box's corner since "One card" (2026-12-14): what stands in the chat is as round as the message box.
   assert.equal(one(crew, ".lc-ccard", "border-radius"), "var(--lc-r-box)");
@@ -38,15 +38,12 @@ test("The Plan card is one of the chat's cards: the card fill, a 0.5px edge at t
   assert.equal(one(crew, ".lc-ccard", "box-shadow"), "var(--lc-card-ring)");
   // Nothing in the card clips, or its own ring and a row's focus ring would be cut at the 20 corner.
   assert.equal(one(crew, ".lc-ccard", "overflow"), undefined, "the chat's card clips again");
-  // The head row is 38 as the message box's are ("One card"); the rows stay 32.
+  // The head row is 38 as the message box's are ("One card"); the rows are 28 since they have no lines between them.
   assert.equal(one(crew, ".lc-ccard-h", "height"), "38px");
-  assert.equal(one(crew, ".lc-ccard-r", "min-height"), "32px");
-  // The rule under the head is 8 in from the card's sides, a row's rule starts at its words (the body's 14, and 22 a level
-  // in a team's tree): painted 0.5px lines, since a 0.5px border draws a whole pixel on a newer Chromium (CHAT-55).
-  // On the list itself and not on the fold round it, which has its own top edge while it opens (2026-12-23).
-  assert.equal(one(crew, ".lc-ccard-h + .lc-unfold > .lc-fold > div > :first-child", "background"), "linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat");
-  assert.equal(one(crew, ".lc-ccard-rows", "padding"), "8px 14px 12px");
-  assert.equal(one(crew, ".lc-ccard-r + .lc-ccard-r", "background"), "linear-gradient(var(--lc-hair) 0 0) right top / calc(100% - var(--d) * 22px) 0.5px no-repeat");
+  assert.equal(one(crew, ".lc-ccard-r", "min-height"), "28px");
+  assert.equal(one(crew, ".lc-ccard-rows", "padding"), "2px 14px 10px");
+  // The owner, 2026-12-27: no line inside the card. Space alone parts its rows, in every card of the family drawn here.
+  for (const m of crew.matchAll(/([^{}]+)\{([^{}]*)\}/g)) if (/\.lc-ccard\b/.test(m[1])) assert.doesNotMatch(m[2], /--lc-hair|--lc-line2|border(?:-top|-bottom)?: 0\.5px/, `${m[1].trim()} draws a line in the card`);
   // Done in grey, the step in work in ink.
   assert.match(blocks(crew, '.lc-ccard-r[data-s="done"] .lc-ccard-t').join(""), /color: var\(--l-ink-3\)/);
   assert.match(blocks(crew, '.lc-ccard-r[data-s="working"] .lc-ccard-t').join(""), /color: var\(--l-ink\)/);
@@ -106,21 +103,48 @@ test("A finished stretch of work folds to one line with a hairline under it, and
   assert.equal(one(css, ".lc-badge.lc-trail-tag", "border-radius"), undefined);
 });
 
-test("Changed files are quiet rows, a tick and what was done to each in words with its lines at the end, and over several files a last row that opens them all", () => {
-  // They were one bordered card with letters and five bars until the redesign (2026-12-22), whose chat has rows and no boxes.
+test("Changed files are one of the chat's cards: over several a head that says how many with their lines and opens them all, then a row a file, a tick and what was done to it in words", () => {
+  // Rows with no box from the redesign (2026-12-22) until the owner asked for a card (2026-12-27).
   const foot = fn(src("Timeline.tsx"), "TurnFoot");
-  assert.match(foot, /<section className="lc-did" aria-label="What this turn changed">/);
-  assert.match(foot, /\{FILE_STATUS\[f\.status\]\} \{f\.path\}/, "a file's row doesn't say what was done to it");
+  assert.match(foot, /<section className="lc-ccard lc-did" aria-label="What this turn changed">/);
+  assert.match(foot, /<span>\{FILE_STATUS\[f\.status\]\}<\/span>/, "a file's row doesn't say what was done to it");
   assert.match(foot, /className="lc-did-r l-focus" aria-label=\{`Open \$\{f\.path\} \$\{where\}`\}[^\n]*onClick=\{\(\) => onReview\(all \? "all" : cp\.id, f\.path\)\}/, "a file's row doesn't open it in Changes");
-  assert.match(foot, /className="lc-did-r lc-did-all l-focus" onClick=\{\(\) => onReview\(all \? "all" : cp\.id\)\}/, "nothing opens the whole turn's changes");
-  assert.match(foot, /cp\.files\.length > 6 \? `Review all/, "files past the sixth aren't counted anywhere");
+  assert.match(foot, /className="lc-did-r lc-did-all l-focus" aria-label=\{`Review all \$\{cp\.files\.length\} files \$\{where\}`\} onClick=\{\(\) => onReview\(all \? "all" : cp\.id\)\}>\s*<I\.files size=\{14\} className="lc-ccard-ic" \/>\s*<b>\{`\$\{cp\.files\.length\} files changed`\}<\/b>/, "the head doesn't open the whole turn's changes");
+  // One file is its row alone: no head over it to say the same again.
+  assert.match(foot, /\{many &&\s*\(onReview \? \(/);
+  assert.match(foot, /\{cp\.files\.length > 6 &&\s*\(onReview \? \(\s*<button type="button" className="lc-did-r lc-did-more l-focus" onClick=\{\(\) => onReview\(all \? "all" : cp\.id\)\}>\s*\{plural\(cp\.files\.length - 6, "more file"\)\}/, "files past the sixth aren't counted anywhere");
+  // Where nothing opens (a Security scan) neither the head, a file nor the last row is a button.
+  assert.equal(foot.match(/<div (?:key=\{f\.path\} )?className="lc-did-r/g)?.length, 3);
   assert.doesNotMatch(foot, /lc-ledger|\[0, 1, 2, 3, 4\]/, "the card and its bars are half there");
   for (const f of ["timeline.css", "app.css"]) assert.equal(blocks(sheet(f), ".lc-ledger").length, 0, `${f} still draws the old card`);
   const css = sheet("session-page.css");
   assert.equal(one(css, ".lc-did-r", "border"), "0");
   assert.equal(one(css, ".lc-did-r", "background"), "none");
+  // A row's plate is 8 in from the card's sides and foot, clear of its 20 corner, and its words 14 in, on the Plan card's edge.
+  assert.equal(one(css, ".lc-did", "padding"), "8px");
+  assert.equal(one(css, ".lc-did-r", "margin"), "0");
+  assert.equal(one(css, ".lc-did-r", "padding"), "0 var(--did-end) 0 6px");
+  for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) if (/\.lc-did\b/.test(m[1])) assert.doesNotMatch(m[2], /--lc-hair|--lc-line2/, `${m[1].trim()} draws a line in the card`);
   // In a security fix that is ready its own card is the one next step.
   assert.match(css, /\.lsf-fix:has\(\.lsf-card\[data-ready\]\) \.lc-did-all \{\s*display: none;/);
+});
+
+test("A changed file whose path has no room loses its folder and never its name, which goes on under itself where even it has none", () => {
+  const foot = fn(src("Timeline.tsx"), "TurnFoot");
+  assert.match(foot, /<span className="lc-did-p" title=\{f\.path\}/, "the whole path can't be read anywhere");
+  assert.match(foot, /<span className="lc-did-name">\{cut > 0 \? f\.path\.slice\(cut\) : f\.path\}<\/span>/);
+  const css = sheet("session-page.css");
+  assert.equal(one(css, ".lc-did-dir", "flex"), "0 1 auto");
+  assert.equal(one(css, ".lc-did-dir", "text-overflow"), "ellipsis");
+  assert.equal(one(css, ".lc-did-name", "flex"), "none", "the name gives way with its folder");
+  assert.equal(one(css, ".lc-did-name", "overflow-wrap"), "anywhere");
+  for (const p of ["overflow", "text-overflow", "white-space"]) for (const on of [".lc-did-name", ".lc-did-t"]) assert.equal(one(css, on, p), undefined, `${on} cuts the file's name`);
+});
+
+test("A long count of lines is written in groups of three wherever it is shown, so +54,571 is read and not counted", () => {
+  const lines = src("ui.tsx").slice(src("ui.tsx").indexOf("export const Lines ="), src("ui.tsx").indexOf("export const until ="));
+  assert.match(lines, /<span data-add>\+\{added\.toLocaleString\(locale\("en-US"\)\)\}<\/span>/);
+  assert.match(lines, /<span data-del>−\{removed\.toLocaleString\(locale\("en-US"\)\)\}<\/span>/);
 });
 
 test("A switch to another tool is one centred grey line between two hairlines, and it is the only such line: what agents sent back is not", () => {
@@ -199,7 +223,7 @@ test("The chat's own sheets have no 1px hairline and nothing in them comes in wi
   }
 });
 
-test("A question and a plan in the chat are the chat's cards: the box's corner, the amber edge only while they wait, a head with a rule 8 in, choices and steps as ruled rows and a foot row with the buttons at its right end", () => {
+test("A question and a plan in the chat are the chat's cards: the box's corner, the amber edge only while they wait, choices as ruled rows under a rule 8 in, a plan's steps with no line at all, and a foot row with the buttons at its right end", () => {
   const css = sheet("app.css");
   const card = '.lc-q > .lc-fcard';
   assert.equal(one(css, card, "border-radius"), "var(--lc-r-box)");
@@ -210,7 +234,10 @@ test("A question and a plan in the chat are the chat's cards: the box's corner, 
   // A plan left waiting when the session stopped waits for nobody: a plain card, and the markup says which it is.
   assert.equal(one(css, ".lc-plan[data-expired] > .lc-fcard", "box-shadow"), "var(--lc-card-ring)");
   assert.match(fn(src("Timeline.tsx"), "Proposal"), /<section className="lc-plan lc-frame" aria-label=\{`\$\{who\}'s plan`\} data-expired=\{it\.state === "expired" \|\| undefined\}>/);
-  // The head's rule is a line of its own 8 in from the sides, never a background tile at the head's foot (that one was dropped).
+  // A plan's card has no line in it (the owner, 2026-12-27): none under its head and none between its steps, in the chat or docked on the box.
+  for (const [file, on] of [["app.css", /\.lc-plan\b|\.lc-plan-top|\.lc-psteps/], ["surfaces.css", /\.lc-dplan/]] as const)
+    for (const m of sheet(file).matchAll(/([^{}]+)\{([^{}]*)\}/g)) if (on.test(m[1])) assert.doesNotMatch(m[2], /--lc-hair/, `${m[1].trim()} draws a line in a plan`);
+  // A question's head keeps its rule: a line of its own 8 in from the sides, never a background tile at the head's foot (that one was dropped).
   assert.equal(one(css, ".lc-q-top::after", "inset"), "auto 8px 0");
   assert.equal(one(css, ".lc-q-top::after", "height"), "0.5px");
   assert.equal(one(css, ".lc-q-top", "min-height"), "38px");

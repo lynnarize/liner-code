@@ -48,7 +48,7 @@ const openPlace = (place: string) => window.dispatchEvent(new CustomEvent("lc:op
 
 /** The levels a computer's sessions may start at, by the names the rest of the app gives them, lowest first. */
 const LEVELS = (["read", "ask", "edits", "auto", "review", "full"] as const).map(accessOf);
-/** Each protocol by the name Agent tools gives it; Responses runs through Codex, which that computer doesn't fetch yet. */
+/** Each protocol by the name Agent tools gives it. That computer runs all three through the OpenCode it fetches. */
 const PROTOCOL: Record<EndpointProtocol, string> = { anthropic: "Anthropic Messages", responses: "OpenAI Responses", chat: "OpenAI Chat Completions" };
 /** What a computer is (factsLine), its system's short name and its tools' names: environments.ts, so a test reads them. */
 export { factsLine };
@@ -487,10 +487,8 @@ function MayUse({ c, update }: { c: Computer; update: Update }) {
       <SwitchRow title="OpenCode Go" note={c.opencodeGo ? "Your plan’s own key. It can’t be capped." : go === "liner" ? "With the Go key you gave Liner." : go === "opencode" ? `With OpenCode’s sign-in on ${os.here}.` : go === "none" ? "No Go key here yet." : "Looking for a Go key."} checked={c.opencodeGo} disabled={!c.opencodeGo && go !== "liner" && go !== "opencode"} onChange={(opencodeGo) => update({ opencodeGo })} />
       {go === "none" && <GoKey />}
       {endpoints.map((e) => {
-        // Responses runs through Codex, which that computer can't run yet: one already on stays switchable, to turn off.
-        const later = e.protocol === "responses";
         const keyless = !keys.includes(endpointKey(e.id));
-        return <SwitchRow key={e.id} title={e.label} note={`${PROTOCOL[e.protocol]}.${later ? " Not on that computer yet." : keyless ? ` No key on ${os.here}.` : ""}`} checked={using.has(e.id)} disabled={later && !using.has(e.id)} onChange={(on) => use(e.id, on)} />;
+        return <SwitchRow key={e.id} title={e.label} note={`${PROTOCOL[e.protocol]}.${keyless ? ` No key on ${os.here}.` : ""}`} checked={using.has(e.id)} onChange={(on) => use(e.id, on)} />;
       })}
       {/* With Go on it works through your plan, so no endpoint is no warning: it is only said that none was given. */}
       {!endpoints.length && <OpenRow title="No API endpoints yet" note={c.opencodeGo ? "Add one to give it more models." : "It works only through ones you added."} value="Agent tools" onOpen={() => openPlace("tools")} />}

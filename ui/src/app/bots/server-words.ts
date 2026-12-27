@@ -67,6 +67,15 @@ export function homeWords(lives: BotLives | undefined, server: string | undefine
   return server ? `On ${server}, always awake` : "On this Mac";
 }
 
+/** Whether people besides you write to it now: one connected to Telegram, all steps done, that lives here. */
+export const metByCustomers = (bot: Pick<Bot, "lives" | "telegram">) => Boolean(bot.telegram && !bot.telegram.needs.length && !bot.lives);
+/** Under a bot's name in its settings: whose it is, and where it lives. `here`: this computer, in the system's own word. */
+export function whoseLine(bot: Pick<Bot, "lives" | "telegram">, server: string | undefined, here: string): string {
+  if (bot.lives && bot.lives.state !== "gone") return `Private to you. ${homeWords(bot.lives, server)}`;
+  const at = bot.lives?.name ?? server ?? here;
+  return metByCustomers(bot) ? `Your customers write to it on Telegram. It lives on ${at}` : `Private to you, on ${at}`;
+}
+
 /** Over a moved bot's chat on this side, in place of its message box: where it lives now, and that its chat is read here only. */
 export function livesLine(name: string, lives: BotLives, listed = true): string {
   if (lives.state === "gone" && !listed) return `${name} went to ${lives.name}, which isn't in Liner Code any more`;

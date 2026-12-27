@@ -1,8 +1,8 @@
 /*
   Settings as a pop-up over the app (Settings.tsx): the window dims, and one large sheet sits in the middle of it, 1160 by 800 at most and smaller
   with the window, never cut by it. The sheet is solid paper whatever is behind the window, as every overlay is. Down its left, on the ground: Find a setting,
-  then the places as 31px rows in grey-labelled groups, the open one's own groups under it on a thin line, the last three places at the foot, and you under them.
-  Its right: a bar 52 high with where you are, Restore defaults and the ×, then the page, which scrolls under it.
+  then the places as 31px rows in grey-labelled groups, the last three at the foot, and you under them: each at the same spot whichever is open.
+  Its right: a bar 52 high with where you are, down to the group of the page you're at, Restore defaults and the ×, then the page, which scrolls under it.
 */
 .lc-st-pop {
   position: fixed;
@@ -211,49 +211,6 @@
     background: color-mix(in oklab, var(--l-ink) var(--lc-pill-hover-on-ground), var(--lc-ground));
   }
 }
-/* The open place's groups, in line with its name, on a thin line that hangs from its icon. */
-.lc-st-subs {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  padding: 2px 0 4px 38px;
-}
-.lc-st-subs::before {
-  content: "";
-  position: absolute;
-  top: 4px;
-  bottom: 8px;
-  left: 18.5px;
-  width: 1px;
-  background: var(--lc-line2);
-}
-.lc-st-subb {
-  height: 24px;
-  margin-left: -8px;
-  padding: 0 8px;
-  overflow: hidden;
-  border: 0;
-  border-radius: var(--lc-r-tag);
-  background: none;
-  font: inherit;
-  font-size: var(--lc-t-ui);
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--l-ink-3);
-  cursor: pointer;
-  transition: color 140ms ease;
-}
-@media (hover: hover) {
-  .lc-st-subb:hover {
-    color: var(--l-ink);
-  }
-}
-.lc-st-subb[aria-current] {
-  font-weight: 500;
-  color: var(--l-ink);
-}
-
 /* You, under the places and always in view: your tile, your name over whose workspace it is, and a caret. */
 .lc-st-you {
   display: flex;
@@ -336,7 +293,7 @@
   padding: 0 12px 0 22px;
   box-shadow: inset 0 -0.5px 0 var(--lc-line2);
 }
-/* Where you are, on one line: Settings / the place / the page inside it. The last is the page's heading. */
+/* Where you are, on one line: Settings / the place / the group you're at, or the page inside it. The place, or that page, is the heading. */
 .lc-st-top > .lc-st-crumbs {
   display: flex;
   align-items: center;
@@ -379,6 +336,36 @@
   white-space: nowrap;
   color: var(--l-ink);
 }
+/* The group you're at, which opens the page's list of them: its name follows the scroll, so it is the last thing on the line and moves nothing. */
+.lc-st-crumbs > .lc-st-at {
+  display: flex;
+  min-width: 0;
+}
+.lc-st-crumb.lc-st-atb {
+  flex: 0 1 auto;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--l-ink-2);
+}
+.lc-st-atb > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-st-atb > svg {
+  flex: none;
+  color: var(--l-ink-3);
+}
+.lc-st-atb[aria-expanded="true"] {
+  color: var(--l-ink);
+}
+@media (hover: hover) {
+  .lc-st-crumb.lc-st-atb:hover {
+    color: var(--l-ink);
+  }
+}
 /* Focus lands on the page's heading when Settings opens or changes place, for a screen reader; it isn't drawn. */
 .lc-st-paper h1:focus {
   outline: none;
@@ -407,6 +394,14 @@
   .lc-st-restore:hover {
     background: var(--l-wash-2);
     color: var(--l-ink);
+  }
+}
+/* In a narrow window the bar keeps where you are: Settings, which the list beside it says too, goes, and Restore defaults is its arrow. */
+@media (max-width: 860px) {
+  .lc-st-crumb[data-first],
+  .lc-st-crumb[data-first] + i,
+  .lc-st-restore > span {
+    display: none;
   }
 }
 .lc-st-paper > .lc-st-scroll {
@@ -480,9 +475,9 @@
   line-height: var(--lc-lh-ui);
   color: var(--l-ink-3);
 }
-/* A page's own head (a tool's mark and name, a project's, Archive's field). */
+/* A page's own head (a tool's mark and name, a project's): as far under the bar as a group's name is on every other page. */
 .lc-st-head {
-  margin-top: 24px;
+  margin-top: 26px;
 }
 .lc-st-head h1 {
   margin: 0;
@@ -512,6 +507,10 @@
 }
 .lc-st-paper .lc-st-group > header[hidden] {
   display: none;
+}
+/* A small button beside a group's name adds nothing to the line it is on, so the card under it starts where every other does. */
+.lc-st-paper .lc-st-group > header > .lc-btn {
+  margin-block: -4px;
 }
 .lc-st-paper .lc-st-group > header :is(h2, h3) {
   display: flex;
@@ -989,18 +988,6 @@
   min-width: 200px;
   margin-right: auto;
 }
-/* An endpoint's models to pick in the add form, as chips: a 0.5px line at rest; picked is ink (board 5), the second wash. */
-.lc-btn.lc-st-pick {
-  background: none;
-  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
-  color: var(--l-ink-2);
-}
-.lc-btn.lc-st-pick[aria-pressed="true"] {
-  background: var(--l-wash-2);
-  box-shadow: none;
-  color: var(--l-ink);
-}
-
 /*
   A compact slider in a row (Text contrast, and the backdrop's Blur and Shows through): a 4 track 150 wide, its fill in the
   third ink, a 14 round thumb, and the value at its right in 12 with figures of one width. The row's title is its label,
@@ -1080,10 +1067,28 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
+  justify-items: start;
   column-gap: 12px;
-  min-height: 50px;
+  min-height: 67px;
+  max-width: none;
   box-sizing: border-box;
+  margin: 0;
   padding: 12px 16px;
+  text-align: left;
+}
+/* Its words as a row's: the name, and one grey line under it. */
+.lc-st-paper .lc-st-card > .lc-empty > .lc-empty-t {
+  align-self: end;
+  font-size: var(--lc-t-read);
+  font-weight: 500;
+  line-height: 20px;
+}
+.lc-st-paper .lc-st-card > .lc-empty > .lc-empty-l {
+  align-self: start;
+  margin-top: 2px;
+  font-size: var(--lc-t-ui);
+  line-height: var(--lc-lh-ui);
+  color: var(--l-ink-3);
 }
 .lc-st-paper .lc-st-card > .lc-empty > .lc-empty-i,
 .lc-st-paper .lc-st-unrows > .lc-fold > div > .lc-empty > .lc-empty-i {

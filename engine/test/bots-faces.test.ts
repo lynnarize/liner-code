@@ -10,6 +10,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { BOT_SHAPES, BOT_TINTS } from "../../contracts/src/bots.ts";
 import { BLINK_EVERY, BLINK_MS, blinkAt, blinkIn } from "../../ui/src/app/bots/blink.ts";
 import { dataUri, faceLayers, facePictures, ringPicture, type FaceDraw } from "../../ui/src/app/bots/face-draw.ts";
+import { glance, GREETS_FROM } from "../../ui/src/app/bots/glance.ts";
 import { FACE_STYLES, freshFace, NEW_SHAPES, NEW_TINTS, SHAPE_META, SHAPE_NAME, SHAPE_PATH, markColour, shapeOf, swatchOf, TINT_COLOUR, TINT_GLOW, TINT_NAME, tintColour, tintOf, withOwn, type FaceState } from "../../ui/src/app/bots/faces.ts";
 import { keptCanvas } from "../../ui/src/app/canvas.ts";
 import { findPlaces } from "../../ui/src/app/settings/places.ts";
@@ -103,6 +104,30 @@ test("Every lit dot of every face is inside its body, in every state", () => {
       const dots = layers.flatMap((l) => [...l.svg.replace(/<defs>.*?<\/defs>/s, "").matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)"/g)]);
       assert.ok(dots.length >= 4, `${shape} ${state} has ${dots.length} dots`);
       for (const [, x, y] of dots) assert.ok(inside(body, Number(x), Number(y)), `${shape} ${state}: a dot at ${x}, ${y} is outside`);
+    }
+  }
+});
+
+test("Eyes turned to the pointer as far as they go stay inside the body, in every body, both drawings and every size, whichever way they look", () => {
+  // The edge of each open eye, on the 32 box: a dot's or an ellipse's outline, with a hair to spare for the body's own line.
+  const edge = (cx: number, cy: number, rx: number, ry: number, rot = 0) =>
+    Array.from({ length: 24 }, (_, i): [number, number] => {
+      const [t, r] = [(i * Math.PI) / 12, (rot * Math.PI) / 180];
+      const [ex, ey] = [(rx + 0.4) * Math.cos(t), (ry + 0.4) * Math.sin(t)];
+      return [cx + ex * Math.cos(r) - ey * Math.sin(r), cy + ex * Math.sin(r) + ey * Math.cos(r)];
+    });
+  for (const shape of BOT_SHAPES) {
+    const body = outline(SHAPE_PATH[shape]);
+    for (const style of FACE_STYLES) {
+      const svg = faceLayers({ face: { shape, tint: "teal" }, state: "awake", style, dark: false, tiny: false }, true).find((l) => l.k === "eyes")!.svg.replace(/<defs>.*?<\/defs>/s, "");
+      const n = (m: RegExpMatchArray) => m.slice(1).map(Number);
+      const eyes = [...[...svg.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"/g)].map(n).map(([x, y, r]) => edge(x, y, r, r)), ...[...svg.matchAll(/<ellipse cx="([\d.]+)" cy="([\d.]+)" rx="([\d.]+)" ry="([\d.]+)" transform="rotate\((-?[\d.]+)/g)].map(n).map(([x, y, rx, ry, rot]) => edge(x, y, rx, ry, rot))];
+      assert.ok(eyes.length >= 2, `${shape} ${style}: no eyes found`);
+      // By the px of three sizes and back, since what counts is how far they go of the face.
+      for (const size of [GREETS_FROM, 40, 68]) for (let turn = 0; turn < 360; turn += 15) {
+        const to = glance(500 * Math.cos((turn * Math.PI) / 180), 500 * Math.sin((turn * Math.PI) / 180), size);
+        for (const [x, y] of eyes.flat()) assert.ok(inside(body, x + (to.x * 32) / size, y + (to.y * 32) / size), `${shape} ${style} at ${size}px, looking ${turn} degrees round: past the edge at ${(x + (to.x * 32) / size).toFixed(1)}, ${(y + (to.y * 32) / size).toFixed(1)}`);
+      }
     }
   }
 });

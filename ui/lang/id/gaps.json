@@ -957,7 +957,7 @@
     ["that change", "those changes"]
    ],
    "Couldn't take a snapshot of the files as they are now, so nothing was put back{0}.": [
-    ["", ": {0}~8"]
+    ["", ": {0}~10"]
    ],
    "Put back: {0}.": [
     ["*", "{0} and {1} more"]
@@ -1118,7 +1118,7 @@
     ["!", "*"]
    ],
    "{0} Install it, then press Check again.": [
-    ["!", "*", "From the ACP registry{0}", "Needs {0}, which runs its models: {1}~3", "Not found", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, through {1}{2}", "{0}.~2", "{0}; it didn't say whether it's signed in", "{0}{1}~29"]
+    ["!", "*", "From the ACP registry{0}", "Needs OpenCode, which runs API models{0}~3", "Not found", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, through OpenCode{1}", "{0}.~2", "{0}; it didn't say whether it's signed in", "{0}{1}~29"]
    ],
    "{0} Open a session with it to see more.": [
     ["!", "*"]
@@ -1891,9 +1891,11 @@
    ]
   },
   "engine/src/providers/endpoint.ts": {
-   "Needs {0}, which runs its models: {1}": [
-    [],
-    ["!", "*", "From the ACP registry{0}", "Needs {0}, which runs its models: {1}", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "it isn't installed", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, through {1}{2}", "{0}; it didn't say whether it's signed in", "{0}{1}~29"]
+   "Liner Code has no key for {0} here. Add it again in Settings, Agent tools.": [
+    ["*", "Liner Code's test model", "Promo"]
+   ],
+   "Needs OpenCode, which runs API models{0}": [
+    ["", "*", ": {0}~8"]
    ],
    "{0} answered {1}{2}.": [
     [],
@@ -1904,12 +1906,13 @@
     [],
     ["!", "*"]
    ],
-   "{0}, through {1}": [
-    ["*", "Liner Code's test model", "Promo"],
-    []
+   "{0} refused its key. Check it in Settings, Agent tools.": [
+    ["*", "Liner Code's test model", "Promo"]
    ],
-   "{0}, through {1}{2}": [
-    [],
+   "{0}, through OpenCode": [
+    ["*", "Liner Code's test model", "Promo"]
+   ],
+   "{0}, through OpenCode{1}": [
     [],
     ["", ", with no key"]
    ]
@@ -2226,9 +2229,10 @@
    "{0} takes over here, with the conversation so far.": [
     ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"]
    ],
-   "{0} was about to carry on by itself{1}. This project's own files changed since you trusted them, so Liner Code stopped it there. Send a message to go on, and you're asked about them first.": [
+   "{0} was about to carry on by itself{1}. {2}": [
     [],
-    ["", ": {0}~2"]
+    ["", ": {0}~2"],
+    ["Its API endpoint's key or address changed, so Liner Code stopped it there. Send a message to go on.", "This project's own files changed since you trusted them, so Liner Code stopped it there. Send a message to go on, and you're asked about them first."]
    ],
    "{0} {1}, so {2} carries on with the conversation so far.": [
     ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})"],
@@ -2737,7 +2741,7 @@
   },
   "engine/src/sources.ts": {
    "It couldn't be fetched from GitHub{0}": [
-    [".", ": {0}~9"]
+    [".", ": {0}~11"]
    ],
    "Its addon.json isn't JSON: {0}": [
     ["!", "*"]
@@ -2747,7 +2751,7 @@
     ["", "…"]
    ],
    "Its program's packages didn't install{0}": [
-    [".", ": {0}~9"]
+    [".", ": {0}~11"]
    ],
    "There are {0} add-ons in {1} there ({2}): choose the folder of the one you want.": [
     ["#"],
@@ -3069,7 +3073,7 @@
    ],
    "@{0} Hit a problem while working: {1}": [
     [],
-    ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "Usage limit: {0}~2", "Usage limit: {0}~3", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
+    ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "Usage limit: {0}", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
    ],
    "@{0} [stall] #{1} is addressed to you and everyone is waiting.": [
     [],
@@ -3168,7 +3172,7 @@
     ["#"]
    ],
    "its last turn failed ({0})": [
-    ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "Usage limit: {0}~3", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
+    ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "Usage limit: {0}", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
    ],
    "{0} changed the same place in {1} again after it was joined {2} times. Press Try again to have it joined once more, or leave one of them out. Nothing in your folder was changed.": [
     ["*", "{0} and {1}", "{0} and {1} more"],
@@ -3609,6 +3613,12 @@
   ": {0} changed here too": [
    ["", "{0} {1}~21"]
   ],
+  ": {0}~10": [
+   ["", "the files that go through {0}, are too large to keep as they stand", "this repository has {0}, and you haven't trusted this folder"]
+  ],
+  ": {0}~11": [
+   ["!", "*", "[hidden: Vault couldn't check this text]", "it printed too much and was stopped", "it ran past its limit and was stopped", "{0}{1}~2"]
+  ],
   ": {0}~2": [
    ["*", "a command it left in the background ended", "a subagent finished", "what it sent off came back", "{0} {1}~14"]
   ],
@@ -3628,10 +3638,10 @@
    ["!", "*", "Liner Code can't put its tunnel's end in your home folder on {0} ({1}): it needs a plain path shorter than about 80 characters.", "Liner Code headless didn't install on {0}{1}", "Liner Code headless on {0} couldn't reach this Mac through the SSH tunnel{1}~3", "Liner Code headless on {0} didn't start{1}", "Liner Code headless on {0} paired, but hasn't called in through the SSH tunnel{1}~3", "Liner Code headless runs on Linux and macOS, on x64 or arm64. {0} is {1}.", "Liner Code's folder on {0}, ~/.liner-headless, isn't yours alone and couldn't be made so. Check who owns it there, then try again.", "Node didn't unpack on {0}{1}", "The Node {0} downloaded isn't the one Liner Code expects, so it wasn't used.", "The check on {0} didn't finish{1}", "The package didn't reach {0}{1}", "The package that reached {0} isn't the one this Mac sent, so it wasn't installed.", "The tunnel's end on this Mac couldn't be made: {0}", "This Mac hasn't checked {0}'s fingerprint yet. Run this once in Terminal, answer yes if the fingerprint is right, then try again.", "Your home folder on {0} can be written by other accounts there, so Liner Code won't put anything of its own in it. Run chmod go-w ~ there, then try again.", "{0} couldn't download Node from nodejs.org. Install Node {1} on the server, then try again.", "{0} didn't answer{1}", "{0} didn't let Liner Code in over SSH. Try again in a moment.", "{0} didn't take your SSH keys. Copy your key there once, then try again.", "{0} has neither curl nor wget to fetch Node with. Install Node {1} on the server, then try again.", "{0} has {1}. Liner Code headless needs Node {2} or newer, with npm.", "{0} said it paired, but this Mac has no such computer.", "{0} stopped answering.", "{0}'s fingerprint has changed since this Mac last connected. If nobody changed that server, don't go on. Run this in Terminal to see the details."]
   ],
   ": {0}~8": [
-   ["", "the files that go through {0}, are too large to keep as they stand", "this repository has {0}, and you haven't trusted this folder"]
+   ["!", "*", "From the ACP registry{0}", "Needs OpenCode, which runs API models{0}", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, through OpenCode{1}", "{0}; it didn't say whether it's signed in", "{0}{1}~29"]
   ],
   ": {0}~9": [
-   ["!", "*", "[hidden: Vault couldn't check this text]", "it printed too much and was stopped", "it ran past its limit and was stopped", "{0}{1}~2"]
+   ["!", "*", "From the ACP registry{0}", "Needs OpenCode, which runs API models{0}~2", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, through OpenCode{1}", "{0}; it didn't say whether it's signed in", "{0}{1}~29"]
   ],
   "@coordinator Workers were writing to each other with nothing new coming of it, so their mentions (from #{0} on) wake nobody until something does. If one of them needs an answer, give it a new brief": [
    ["#"]
@@ -3693,7 +3703,7 @@
   ],
   "@{0} Hit a problem while working: {1}": [
    [],
-   ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "Usage limit: {0}~2", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
+   ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "Usage limit: {0}", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
   ],
   "@{0} is joining what two workers changed in the same place. End your turn; you are woken once it is done.": [
    ["*", "lead"]
@@ -3906,17 +3916,14 @@
   "Moved back from {0}": [
    ["*", "the server"]
   ],
-  "Needs {0}, which runs its models: {1}": [
-   [],
-   ["!", "*", "From the ACP registry{0}", "Needs {0}, which runs its models: {1}~2", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "it isn't installed", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, through {1}{2}", "{0}; it didn't say whether it's signed in", "{0}{1}~29"]
+  "Needs OpenCode, which runs API models{0}": [
+   ["*", ": {0}~9"]
   ],
-  "Needs {0}, which runs its models: {1}~2": [
-   [],
-   ["it isn't installed"]
+  "Needs OpenCode, which runs API models{0}~2": [
+   []
   ],
-  "Needs {0}, which runs its models: {1}~3": [
-   [],
-   ["!", "*", "From the ACP registry{0}", "Needs {0}, which runs its models: {1}", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "it isn't installed", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, through {1}{2}", "{0}; it didn't say whether it's signed in", "{0}{1}~29"]
+  "Needs OpenCode, which runs API models{0}~3": [
+   ["*", ": {0}~8"]
   ],
   "No worktree holds finished work the session's folder doesn't have.{0}": [
    ["{0}{1}~16"]
@@ -4163,12 +4170,6 @@
   "Usage limit: {0}": [
    ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "Your Claude plan's {0} is used up.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
   ],
-  "Usage limit: {0}~2": [
-   ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "Your Claude plan's {0} is used up.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
-  ],
-  "Usage limit: {0}~3": [
-   ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "Your Claude plan's {0} is used up.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
-  ],
   "Use {0}": [
    ["*", "{0}/{1}~2"]
   ],
@@ -4323,7 +4324,7 @@
    ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "Usage limit: {0}", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
   ],
   "its last turn failed ({0})~2": [
-   ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "Usage limit: {0}~3", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
+   ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "Usage limit: {0}", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
   ],
   "keep its own storage, up to {0}": [
    ["{0} KB", "{0} MB"]
@@ -5170,8 +5171,7 @@
    ["a setting (core.worktree) that puts its files in {0}, outside this folder", "{0:a link|links} in its .git ({1}) that {2:leads|lead} out of it, to where git would write", "{0}, which may start a program"],
    ["a setting (core.worktree) that puts its files in {0}, outside this folder", "{0:a link|links} in its .git ({1}) that {2:leads|lead} out of it, to where git would write", "{0}, and {1}", "{0}, which may start a program"]
   ],
-  "{0}, through {1}{2}": [
-   [],
+  "{0}, through OpenCode{1}": [
    [],
    ["", ", with no key"]
   ],
@@ -5287,7 +5287,7 @@
    ["secrets[{0}]"]
   ],
   "{0}.~2": [
-   ["!", "*", "From the ACP registry{0}", "Needs {0}, which runs its models: {1}~3", "Not found", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, through {1}{2}", "{0}; it didn't say whether it's signed in", "{0}{1}~29"]
+   ["!", "*", "From the ACP registry{0}", "Needs OpenCode, which runs API models{0}~3", "Not found", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, through OpenCode{1}", "{0}; it didn't say whether it's signed in", "{0}{1}~29"]
   ],
   "{0}/undo-{1}": [
    [],
@@ -5767,18 +5767,18 @@
   "Item.text<\"notice\">": ["{0} warns: {1}", "{0} {1}~20 @engine/src/bot-kit-words.ts", "{0} {1}~23 @engine/src/api.ts", "{0}: {1}. @engine/src/runtime.ts", "{0}{1}.{2} @engine/src/trips.ts", "{0}{1}~10 @engine/src/store.ts", "{0}{1}~13 @engine/src/store.ts", "{0}{1}~14 @engine/src/store.ts", "{0}{1}~15 @engine/src/store.ts", "{0}{1}~7 @engine/src/store.ts", "{0}{1}~9 @engine/src/store.ts"],
   "Item.title<\"approval\">": ["?", "Add to the plan: {0}", "Edit {0}", "Fetch {0}", "Find {0}", "Finish step {0}", "Let Codex reach {0}", "Reach {0}, outside the project", "Read {0}", "Run {0}", "Search for {0}", "Search the web for {0}", "Search {0}", "Start step {0}", "Update step {0}", "Update {0}", "Use {0}", "Write {0}", "{0}: {1}~10 @engine/src/providers/opencode-server.ts", "{0}: {1}~5 @engine/src/providers/claude.ts", "{0}: {1}~9 @engine/src/providers/opencode-server.ts"],
   "Item.title<\"tool\">": ["?", "Add to the plan: {0}", "Edit {0}", "Edit {0}{1}", "Fetch {0}", "Find {0}", "Finish step {0}", "Read {0}", "Run {0}", "Search for {0}", "Search the web for {0}", "Search {0}", "Sidekick", "Sidekick: {0}", "Start step {0}", "Subagent", "Subagent: {0}", "Update step {0}", "Write {0}", "subagent", "tool", "{0} {1}~5 @engine/src/imports.ts", "{0}: {1} @engine/src/swarm.ts", "{0}: {1}~2 @engine/src/swarm.ts", "{0}: {1}~3 @engine/src/providers/acp.ts", "{0}: {1}~3 @engine/src/providers/codex-server.ts", "{0}: {1}~3 @engine/src/providers/opencode-server.ts", "{0}: {1}~4 @engine/src/providers/opencode-server.ts", "{0}: {1}~5 @engine/src/providers/claude.ts", "{0}: {1}~6 @engine/src/providers/codex-server.ts", "{0}: {1}~7 @engine/src/swarm.ts", "{0}: {1}~8 @engine/src/imports.ts"],
-  "ModelInfo.description": ["?", "The model {0} is set up with", "What {0} is set to: {1}", "{0}, through {1}"],
+  "ModelInfo.description": ["?", "The model {0} is set up with", "What {0} is set to: {1}", "{0}, through OpenCode"],
   "ModelInfo.label": ["V{0}", "{0} default", "{0} {1} ({2} {3}) @contracts/src/model-names.ts", "{0} {1} ({2}) @contracts/src/model-names.ts", "{0} {1}~3 @contracts/src/model-names.ts"],
   "PanelAsk.checked<\"panel\">": ["{0}, {1}{2} @engine/src/agent-tools.ts"],
   "PrTestResult.summary": ["{0} failed{1}", "{0} passed", "{0} {1} failed", "{0} {1} passed"],
   "Precheck.action": ["Use {0}"],
-  "ProviderInfo.detail": ["Runs {0}", "{0}, through {1}{2}", "{0}{1}~29 @engine/src/providers/added.ts"],
+  "ProviderInfo.detail": ["Runs {0}", "{0}{1}~29 @engine/src/providers/added.ts"],
   "Question.options.description": ["?", "{0} works here without them."],
   "Question.options.label": ["?", "No"],
   "Question.question": ["?", "Remember this about you? “{0}”"],
   "RunningProcess.label": ["{0} sessions"],
   "ScanReaderChoice.label": ["V{0}", "{0} default", "{0} {1} ({2} {3}) @contracts/src/model-names.ts", "{0} {1} ({2}) @contracts/src/model-names.ts", "{0} {1} @contracts/src/model-names.ts", "{0} · {1} @engine/src/security-targets.ts", "{0}{1} @engine/src/security-targets.ts", "{0}{1} · {2} @engine/src/security-targets.ts"],
-  "ScanReaderChoice.note": ["through {0}", "{0}, through {1}"],
+  "ScanReaderChoice.note": ["through {0}"],
   "ScanRecord.title": ["Issue {0}"],
   "SecurityFinding.title": ["?", "The Terraform state {0} is tracked in git", "The credentials file {0} is tracked in git", "The environment file {0} is tracked in git", "The key store {0} is tracked in git", "The package {0} has {1}", "The password file {0} is tracked in git", "The private key {0} is tracked in git", "{0} is written in {1}"],
   "SecurityItem.results.words": ["?", "Not sure: the double-check didn't finish ({0})."],
@@ -5790,7 +5790,7 @@
   "Thread.asking.text": ["?", "Add to the plan: {0}", "Add {0}?", "Edit {0}", "Edit {0}?", "Fetch {0}", "Fetch {0}?", "Find {0}", "Finish step {0}", "Let Codex reach {0}", "Needs {0}", "Reach {0}, outside the project", "Read {0}", "Remember this about you? “{0}”", "Run {0}", "Search for {0}", "Search the web for {0}", "Search the web for {0}?", "Search {0}", "Sign in to {0}?", "Start step {0}", "Start {0}?", "Update step {0}", "Update {0}", "Use {0}", "Use {0}?", "Write {0}", "Write {0}?", "{0} {1} files?", "{0} {1}? @contracts/src/doing.ts", "{0}: {1}~10 @engine/src/providers/opencode-server.ts", "{0}: {1}~5 @engine/src/providers/claude.ts", "{0}: {1}~9 @engine/src/providers/opencode-server.ts"],
   "Thread.doing.text": ["Changing {0}", "Drawing {0}", "Editing {0}", "Reading {0}", "Starting {0}", "Using {0}", "for {0}", "{0} {1}~15 @contracts/src/doing.ts", "{0} {1}~18 @contracts/src/doing.ts"],
   "Thread.verdict.note": ["?", "{0} still blocking after {1}", "{0} still blocking: the fix changed nothing"],
-  "ToolCheck.detail": ["Runs {0}", "{0} answered “{1}”", "{0}, through {1}{2}", "{0}{1}~29 @engine/src/providers/added.ts", "{0}~8 @engine/src/doctor.ts"],
+  "ToolCheck.detail": ["Runs {0}", "{0} answered “{1}”", "{0}{1}~29 @engine/src/providers/added.ts", "{0}~8 @engine/src/doctor.ts"],
   "ToolUpdate.error": ["{0} stopped ({1}).", "{0}{1}~2 @engine/src/vault-hide.ts"],
   "TunnelCheck.value": ["{0} ms", "{0} s"],
   "TurnProblem.message": ["{0}{1}~5 @engine/src/vault-hide.ts", "{0}~{1}~4 @engine/src/providers/types.ts"],

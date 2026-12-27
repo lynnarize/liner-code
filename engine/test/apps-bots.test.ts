@@ -812,7 +812,7 @@ test("A card pressed after the app's own sign-in ended waits until it is connect
     r.co.connected.delete("gmail");
     await r.press(b, id);
     await until(() => r.asks(b)[0].state !== "running", "it ended");
-    assert.deepEqual([r.asks(b)[0].state, r.asks(b)[0].note], ["asking", "Gmail's sign-in ended, so nothing was done. Connect it again in the bot's settings, under Tools and keys, then press once more."]);
+    assert.deepEqual([r.asks(b)[0].state, r.asks(b)[0].note], ["asking", "Gmail's sign-in ended, so nothing was done. Connect it again in the bot's settings, under Apps and tools, then press once more."]);
     assert.equal(r.texts.length, 0);
     await assert.rejects(r.press(b, id), /Connect it again first/);
     const { url } = await r.call<{ url: string }>("apps.connect", { slug: "gmail", botId: b.id });

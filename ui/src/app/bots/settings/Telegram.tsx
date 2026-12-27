@@ -30,7 +30,7 @@ const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String
 /** Words typed on this page: what they are, how to change them, and the question asked before they are dropped. */
 type Typed = { text: string | null; put: (text: string | null) => void; asking: Asking };
 
-export function Telegram({ bot, inner, onBack, skills, onConnect, onSkill }: { bot: Bot; /** How to leave what is typed here, for the panel's back arrow. */ inner: RefObject<(() => void) | null>; /** Back to the list of its settings. */ onBack: () => void; skills?: BotSkill[]; /** Opens the pop-up where connecting stands. */ onConnect: () => void; /** Opens one of its skills. */ onSkill: (id: string) => void }) {
+export function Telegram({ bot, inner, onBack, skills, onConnect, onSkill }: { bot: Bot; /** How to leave what is typed here, for the page's back arrow. */ inner: RefObject<(() => void) | null>; /** Back to the list of its settings. */ onBack: () => void; skills?: BotSkill[]; /** Opens the pop-up where connecting stands. */ onConnect: () => void; /** Opens one of its skills. */ onSkill: (id: string) => void }) {
   const t = bot.telegram!;
   const allPaused = useEngine((s) => Boolean(s.botsPause));
   const [leaving, setLeaving] = useState(false);

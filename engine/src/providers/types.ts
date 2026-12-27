@@ -204,8 +204,11 @@ export class RunnerExited extends Error {
   }
 }
 
+/** The variable an API endpoint's key is in, for the tool that runs its models (endpoint.ts): its settings name this, never the key. */
+export const KEY_VAR = "LINER_ENDPOINT_KEY";
+
 export type OpenOptions = {
-  /** The tool as the picker knows it, when it isn't the tool itself ("claude.api-deepseek": an endpoint through Claude Code): its agents' models are named under it. */
+  /** The tool as the picker knows it, when it isn't the tool itself ("opencode.api-deepseek": an endpoint through OpenCode): its agents' models are named under it. */
   provider?: string;
   /** The engine's data folder, as it was given (Store.home): where a driver keeps files of its own for the session. Claude Code's needs it (wall.ts) and never makes one up. */
   home?: string;
@@ -284,7 +287,7 @@ export type OpenOptions = {
   dirs?: string[];
   /** Claude Code subagents this agent brings (Explorer, Test runner, Opus for hard parts). */
   subagents?: Record<string, { description: string; prompt: string; tools?: string[]; model?: string }>;
-  /** Auto can't run here (Claude Code through another maker's API, whose safety check runs only with Anthropic): it runs as Edits on its own, with Liner Code letting routine commands through. */
+  /** Auto can't run here (Claude Code pointed at another maker's API, whose safety check runs only with Anthropic): it runs as Edits on its own, with Liner Code letting routine commands through. */
   noAuto?: boolean;
   /**
     The service takes only words, pictures and the tool's own calls: a PDF in the conversation is refused, and so is every message after it,
@@ -366,8 +369,11 @@ export interface ProviderSession {
     is held to a lower level by being stopped, and takes a higher one from its next turn.
   */
   setAccess?(access: Access): Promise<boolean | string>;
-  /** Whether what it was started with no longer holds though none of its settings changed: the runtime closes it before the next turn, which opens it again, resuming. */
-  outdated?(): boolean;
+  /**
+    Whether what it was started with no longer holds though none of its settings changed: the runtime closes it before the next turn, which
+    opens it again, resuming. "endpoint": its API endpoint's key or address is another one now (or gone); else the project's own files changed.
+  */
+  outdated?(): boolean | "endpoint";
   /**
     The connections changed: take them in now, even mid-turn, where the tool can. A session without
     this (or that answers false) is reopened for its next turn, resuming where it was.

@@ -23,7 +23,7 @@ import "./safety.css";
 const fail = (e: unknown) => void toast.error(e instanceof Error ? e.message : String(e));
 const bare = (ref: string) => ref.replace(/^@/, "");
 
-export function ThinksWith({ bot }: { bot: Bot }) {
+export function ThinksWith({ bot, page }: { bot: Bot; /** On the page of its settings, whose rows each have an icon and whose choices stand in one kind of box. */ page?: boolean }) {
   const limits = useEngine((s) => s.limits);
   const fallback = useEngine((s) => s.settings.botBackup);
   const [busy, setBusy] = useState(false);
@@ -31,6 +31,7 @@ export function ThinksWith({ bot }: { bot: Bot }) {
   // Its own model's plan, also while it is on its backup: that is the one it waits for.
   const usage = usageRow(botWindows(limits, bot.agent));
   const pick = bot.backup ?? fallback;
+  const icon = (i: ReactNode) => page && <span className="lc-bs-ic">{i}</span>;
   const back = () => {
     setBusy(true);
     void rpc("bots.backup", { id: bot.id, back: true }).catch(fail).finally(() => setBusy(false));
@@ -41,13 +42,15 @@ export function ThinksWith({ bot }: { bot: Bot }) {
       <div className="lc-sf-sec">
         <div className="lc-sf-box">
           <div className="lc-sf-row">
+            {icon(<I.chip size={16} />)}
             <span className="lc-sf-rw">
               <span className="lc-sf-rk">Model</span>
               {on && <span className="lc-sf-rn">{backWords(on, Date.now(), bot.agent)}</span>}
             </span>
-            <PickChip label="Its model" value={{ agent: bot.agent, ...(bot.effort ? { effort: bot.effort } : {}) }} onPick={(p) => void rpc("bots.update", { id: bot.id, agent: p.agent, effort: p.effort ?? "" }).then(() => toast("Model changed", { description: "It keeps its job and memory.", duration: 3000 }), fail)} />
+            <PickChip label="Its model" boxed={page} value={{ agent: bot.agent, ...(bot.effort ? { effort: bot.effort } : {}) }} onPick={(p) => void rpc("bots.update", { id: bot.id, agent: p.agent, effort: p.effort ?? "" }).then(() => toast("Model changed", { description: "It keeps its job and memory.", duration: 3000 }), fail)} />
           </div>
           <div className="lc-sf-row">
+            {icon(<I.refresh size={16} />)}
             <span className="lc-sf-rw">
               <span className="lc-sf-rk">Backup</span>
               {on ? (
@@ -63,6 +66,7 @@ export function ThinksWith({ bot }: { bot: Bot }) {
           {usage && (
             <>
               <div className="lc-sf-row">
+                {icon(<I.speed size={16} />)}
                 <span className="lc-sf-rw">
                   <span className="lc-sf-rk">Usage</span>
                   <span className="lc-sf-rn">{usage.line}</span>

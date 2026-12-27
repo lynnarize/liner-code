@@ -1,5 +1,5 @@
 /*
-  The pop-up that connects an app, drawn by the bot's chat itself: a card in the chat and the bot's settings beside it both open this
+  The pop-up that connects an app, drawn by the bot's chat itself: a card in the chat and the bot's settings over it both open this
   one (open-apps.ts), and it goes on after the card that opened it has folded away.
 */
 import { useEffect, useState } from "react";

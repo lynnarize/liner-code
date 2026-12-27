@@ -19,6 +19,8 @@ export type StopCard =
       known: boolean;
       /** An endpoint of yours refused its key. */
       key: boolean;
+      /** It was called with none: this computer has no key for it (engine endpoint.ts). */
+      none?: true;
       /** Another tool that is ready, by its model and its name. */
       other?: { model: string; label: string };
     };
@@ -61,6 +63,7 @@ export function stopCardOf(o: { thread: Pick<Thread, "status" | "problem" | "rem
     ...(p?.login && !p.endpoint && !p.added && !o.away ? { login: p.login } : {}),
     known: p?.signedIn === false,
     key: Boolean(p?.endpoint),
+    ...(p?.endpoint && /^Liner Code has no key for /.test(t.problem.message) ? { none: true as const } : {}),
     ...(other && name ? { other: { model: other, label: name } } : {}),
   };
 }
@@ -100,6 +103,7 @@ export function stopWords(c: StopCard, here: string, at?: string): { title: stri
     return c.back
       ? { title: "The internet is back", line: c.stays ? "What you sent goes in a moment." : "What waited goes on in a moment.", box: "Write to this session" }
       : { title: "You're offline", line: `What you send waits${c.stays ? " until the internet is back" : ", and work that was cut goes on by itself when the internet is back"}. Files, changes and the terminal still work.`, box: "Write now; it goes when you're back online" };
+  if (c.key && c.none) return { title: `There's no key for ${c.label} here`, line: "Your work is saved. Add its key again in Settings, then go on from here.", box: "Give it its key to go on" };
   if (c.key) return { title: `${c.label} refused its key`, line: "Your work is saved. Put a new key in Settings, then go on from here.", box: "Give it a new key to go on" };
   return {
     title: c.known ? `${c.label} is signed out` : `${c.label} couldn't sign in`,

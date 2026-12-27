@@ -123,7 +123,7 @@ test("Text contrast and the backdrop's sliders are one thick bar filled in ink u
 
 /* ---------- 3. Picked is ink ---------- */
 
-test("A pick is ink everywhere in Settings and its dialogs: picture cards, background tiles, role chips, an app's kind and level, a model chip", () => {
+test("A pick is ink everywhere in Settings and its dialogs: picture cards, background tiles, role chips, an app's kind and level, a model's tick", () => {
   const app = sheet("app.css");
   assert.equal(one(app, ".lc-st-mode[data-on]", "box-shadow"), "inset 0 0 0 1px var(--l-ink-3)", "a picked picture card is still ringed in the accent");
   assert.equal(one(app, ".lc-st-tick", "background"), "var(--l-ink)", "the picked card's tick is still the accent");
@@ -134,7 +134,9 @@ test("A pick is ink everywhere in Settings and its dialogs: picture cards, backg
   assert.doesNotMatch(blocks(mcp, ".lc-mcp-kind[data-on]").join(""), /accent/, "an app's kind still picks in the accent");
   assert.equal(one(mcp, ".lc-mcp-level[data-on] .lc-mcp-radio", "box-shadow"), "inset 0 0 0 4px var(--l-ink)");
   assert.match(src("settings/LinerMcp.tsx"), /className="lc-mcp-kind lc-choice l-focus"/);
-  assert.equal(one(sheet("settings.css"), ".lc-btn.lc-st-pick[aria-pressed=\"true\"]", "background"), "var(--l-wash-2)");
+  // A service's models are ticked in the app's one tick box, which fills with ink.
+  assert.match(src("settings/ModelScan.tsx"), /<span className="lc-pane-check" aria-checked=\{on\} aria-hidden>/);
+  assert.equal(one(sheet("pane.css"), ".lc-pane-check[aria-checked=\"true\"]", "background"), "var(--l-ink)");
   assert.equal(one(sheet("setup.css"), ".lc-wel-pill[data-on]", "background"), "var(--l-wash-2)");
   // The red stays for the switch and the one main button: no inverted ink button and no outline left in these screens.
   for (const file of ["Settings.tsx", "settings/General.tsx", "settings/Appearance.tsx", "settings/Agents.tsx", "settings/Permissions.tsx", "settings/Addons.tsx", "settings/Worktrees.tsx", "settings/About.tsx", "settings/AppUpdates.tsx", "settings/Keyboard.tsx", "settings/AgentTools.tsx", "settings/SourceControl.tsx", "settings/LinerMcp.tsx", "Projects.tsx", "Setup.tsx", "AgentDialog.tsx", "CarryOn.tsx", "AppModel.tsx", "Modes.tsx"]) {
@@ -206,14 +208,14 @@ test("What you can get back asks with two presses in place, a key and an agent, 
 /* ---------- 7. The smaller things ---------- */
 
 // The open place is told by its plate and its icon's ink, not by a heavier name.
-test("The place you're on is on a plate at the others' weight, the group you're at under it is in ink, and a page's own title is the scale's 20", () => {
+test("The place you're on is on a plate at the others' weight, the group you're at is quieter than it in the bar, and a page's own title is the scale's 20", () => {
   const css = sheet("settings.css");
   assert.equal(one(css, ".lc-st-place[aria-current]", "font-weight"), undefined);
   assert.match(one(css, ".lc-st-place[aria-current]", "background") ?? "", /--lc-pill-current-on-ground/);
   assert.match(one(css, ".lc-st-place:not([aria-current]):hover", "background") ?? "", /--lc-pill-hover-on-ground/, "a hovered place still looks like the open one");
   assert.equal(one(css, ".lc-st-place[aria-current] .lc-st-place-i", "color"), "var(--l-ink)");
-  assert.equal(one(css, ".lc-st-subb", "color"), "var(--l-ink-3)");
-  assert.equal(one(css, ".lc-st-subb[aria-current]", "color"), "var(--l-ink)");
+  assert.equal(one(css, ".lc-st-crumbs > :is(h1, span)", "color"), "var(--l-ink)");
+  assert.equal(one(css, ".lc-st-crumb.lc-st-atb", "color"), "var(--l-ink-2)");
   assert.equal(one(css, ".lc-st-head h1", "font-size"), "var(--lc-t-page)", "the page title is off the scale");
 });
 

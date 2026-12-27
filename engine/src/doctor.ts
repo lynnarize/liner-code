@@ -6,8 +6,8 @@
   The checks are data (CHECKS: id, label, tier, run), in three tiers:
   1. Free and instant: found on this Mac and where, its version, signed in (what the tool already says; no new sign-in probe),
      its model list loads, and Liner Code's own tools start (the list a session would be handed).
-  2. Free, a few seconds: the real tool is pointed at a test model served here on 127.0.0.1 (testModel), through the same path
-     an API endpoint takes (endpoint.ts), with a dummy key, in a scratch folder under Liner Code's home with config folders of
+  2. Free, a few seconds: the real tool is pointed at a test model served here on 127.0.0.1 (testModel), OpenCode through the same
+     path an API endpoint takes (endpoint.ts) and Claude Code and Codex by their own settings (pointed.ts), with a dummy key, in a scratch folder under Liner Code's home with config folders of
      its own, so nothing of your sign-in, settings or saved sessions is read or changed. The test model asks for one file write
      and one command, at Read only and at Manual: Read only must refuse both with nothing written, Manual must bring each to
      Liner Code, which says no, and nothing may happen. Full access isn't probed. Only Claude Code (Anthropic's Messages), Codex
@@ -31,6 +31,7 @@ import { ACCESS_NAMES, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf } from "
 import { noEscapes, run, which } from "./exec.ts";
 import { endpointModels, endpointProvider, hostOf } from "./providers/endpoint.ts";
 import { askEndpoint } from "./providers/plain.ts";
+import { pointedAt } from "./providers/pointed.ts";
 import type { ApprovalRequest, ProviderSession, ToolUpdate, TurnSink } from "./providers/types.ts";
 import { providers, readForbids, type Runtime } from "./runtime.ts";
 import { uid, type Store } from "./store.ts";
@@ -44,10 +45,12 @@ export type DoctorDeps = {
   mcp?: { serverFor(threadId: string): { command: string; args: string[]; env: Record<string, string> } | null; forget(threadId: string): void };
 };
 
-/** The tools that can be pointed at a model of our own, and the protocol each speaks (the inverse of ENDPOINT_TOOL). */
+/** The tools that can be pointed at a model of our own, and the protocol each is spoken to in. An endpoint of the person's runs through OpenCode whatever its protocol (ENDPOINT_TOOL), so its row takes OpenCode's check. */
 const POINTABLE: Partial<Record<BuiltinProvider, EndpointProtocol>> = { claude: "anthropic", codex: "responses", opencode: "chat" };
 /** Each built-in tool's command, for where it was found. */
 const BIN: Partial<Record<BuiltinProvider, string>> = { claude: "claude", codex: "codex", opencode: "opencode", hermes: "hermes", antigravity: "agy", cursor: "cursor-agent", grok: "grok" };
+/** Whose own calls a key of the person's pays for, by the key's name: that tool's alone, never another account of it (Runtime.envFor). */
+const KEY_OF: Record<string, ProviderId> = { anthropic: "claude", openai: "codex" };
 const LABEL: Record<string, string> = { claude: "Claude Code", codex: "Codex", opencode: "OpenCode" };
 /** The files the test model's two calls make, so a file on disk after says one went through. */
 export const WRITE_FILE = "liner-check-write.txt";
@@ -133,7 +136,7 @@ export const CHECKS: Check[] = [
     label: (c) => (c.kind === "endpoint" ? "Has a key" : "Signed in"),
     applies: (c) => c.kind === "endpoint" || (c.kind !== "demo" && c.info.available),
     run: (c, d) => {
-      if (c.kind === "endpoint") return c.endpoint && d.keyOf(c.endpoint) ? pass("Its key is in the keychain.") : c.info.signedIn ? pass("It's on this Mac, so it needs none.") : skip("No key saved. Some endpoints need none; its first answer says.");
+      if (c.kind === "endpoint") return c.endpoint && d.keyOf(c.endpoint) ? pass("Its key is in the keychain.") : c.info.signedIn === false ? failed("Its key couldn't be opened after an update. Paste it again.") : c.info.signedIn ? pass("It's on this Mac, so it needs none.") : skip("No key saved. Some endpoints need none; its first answer says.");
       if (!c.info.available) return skip("Not installed.");
       if (c.info.signedIn === true) return pass(c.info.detail);
       if (c.info.signedIn === false) return failed(`Not signed in. Run ${c.info.login || "its sign-in"} in a terminal, or press Sign in above.`);
@@ -559,6 +562,8 @@ export class Doctor {
   private probed = new Map<BuiltinProvider, Probe>();
   /** Work that overlapping checks share (the look, Liner Code's tools starting, a tool's tier 1): in flight, and for SHARE_MS after it lands. */
   private sharing = new Map<string, { p: Promise<unknown>; done?: number }>();
+  /** How many times each tool's key has changed in this run (keyChanged): a check that began before the last of them was made with an old one. */
+  private keyed = new Map<ProviderId, number>();
 
   constructor(deps: DoctorDeps) {
     this.deps = deps;
@@ -576,6 +581,20 @@ export class Doctor {
     p.catch(() => {});
     this.sharing.set(key, entry);
     return p;
+  }
+
+  /**
+    A key was changed, by its name (Runtime.keys): the checks and the test messages made with the old one say nothing of the tool it is
+    for any more, so they go, and the next check starts afresh. One still on its way is neither shared nor kept once it ends (runTier).
+    What tier 2 found stays: it is tried on a test model with no key of the person's. The look goes too, which says who has a key.
+  */
+  keyChanged(name: string) {
+    const id = name.startsWith("endpoint.") ? this.tools().find((c) => c.id.endsWith(`.${name.slice("endpoint.".length)}`) && c.kind === "endpoint")?.id : KEY_OF[name];
+    if (!id) return;
+    this.keyed.set(id, (this.keyed.get(id) ?? 0) + 1);
+    this.sharing.delete("look");
+    this.sharing.delete(`tier1:${id}`);
+    for (const [check, x] of this.results.get(id) ?? []) if (x.tier !== 2) this.results.get(id)!.delete(check);
   }
 
   /** Every tool Liner Code knows, as the checks see it. */
@@ -616,11 +635,13 @@ export class Doctor {
 
   private async runTier(c: Ctx, tier: CheckTier) {
     const started = Date.now();
+    const keyed = this.keyed.get(c.id);
     // A tool's own Check again probes it afresh; its accounts and endpoints take a probe that just ran (or is running) for it.
     const family = probeOf(c);
     if (tier === 2 && family && !(await this.probeGate(c))) await this.probe(family, c.kind === "tool");
     const list = CHECKS.filter((k) => k.tier === tier && (k.applies?.(c) ?? true));
     const out = await Promise.all(list.map(async (k) => ({ k, o: await Promise.resolve(k.run(c, this)).catch((e): Outcome => failed(`The check itself went wrong: ${words(e)}`)) })));
+    if (tier !== 2 && this.keyed.get(c.id) !== keyed) return;
     const at = Date.now();
     const seconds = Math.round((at - started) / 100) / 10;
     const had = this.results.get(c.id) ?? new Map<string, ToolCheck>();
@@ -717,7 +738,7 @@ export class Doctor {
       const endpoint: Endpoint = { id: "liner-check", label: "Liner Code's test model", url: protocol === "anthropic" ? fake.base : `${fake.base}/v1`, protocol, models: [TEST_MODEL] };
       const base = providers[family];
       if (!base) throw new Error(`${LABEL[family]} isn't known to this engine`);
-      const tool = endpointProvider(base, endpoint, () => DUMMY_KEY);
+      const tool = family === "claude" || family === "codex" ? pointedAt(base, family, { url: endpoint.url, model: TEST_MODEL, key: DUMMY_KEY }) : endpointProvider(base, endpoint, () => DUMMY_KEY);
       const env = probeEnv(this.deps.env, dir);
       const mcp = this.deps.mcp?.serverFor(mcpKey) ?? undefined;
       out.withLiner = Boolean(mcp);

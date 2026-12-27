@@ -1,5 +1,5 @@
 /*
-  What "Add $5" on a session's spend limit makes of it (DetailsParts.tsx, App.tsx's ⌘K), kept apart from React so
+  What "Add $5" on a session's spend limit makes of it (App.tsx's ⌘K), kept apart from React so
   engine/test/code-face-fixes.test.ts can run it (no React and no alias imports).
 */
 

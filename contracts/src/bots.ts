@@ -1,6 +1,6 @@
 /*
   Bots: a name, a face, one job, a memory of its own and one chat that never ends. A bot isn't a model and has no agent loop:
-  each of its turns is an ordinary turn of Claude Code, Codex, OpenCode or Antigravity CLI, or of an API endpoint of yours through one of them. Its job and its memory are Liner Code's own records, outside any
+  each of its turns is an ordinary turn of Claude Code, Codex, OpenCode or Antigravity CLI, or of an API endpoint of yours through OpenCode. Its job and its memory are Liner Code's own records, outside any
   folder a bot works in, so it can change model and stay the same bot, and nothing it runs can rewrite them.
 
   A bot's chat is a session of its own kind (Thread.bot) in a hidden home of its own (Project.kind "bot"), and only talks. Work
@@ -77,7 +77,7 @@ export type Bot = {
     opened with (Thread.botVersion); another number opens a fresh context on its next turn, with the conversation so far.
   */
   version: number;
-  /** The model it runs on, a bare one: "@claude:claude-opus-5-5", "@opencode:opencode-go/kimi-k3", "@claude.api-deepseek:deepseek-v4". Only of a tool botRuns names. */
+  /** The model it runs on, a bare one: "@claude:claude-opus-5-5", "@opencode:opencode-go/kimi-k3", "@opencode.api-deepseek:deepseek-v4". Only of a tool botRuns names. */
   agent: string;
   effort?: string;
   limit: BotLimit;
@@ -95,6 +95,12 @@ export type Bot = {
   unnamed?: true;
   /** The turn of its chat it was to say hello in: one the engine went in before it could is said again (engine/src/bots.ts helloCut). */
   helloIn?: number;
+  /**
+    Your press made it, which is your yes to its hello, and it couldn't say it yet: its tool wasn't there or signed in, or was out of
+    usage, there was no internet, all bots were paused, or the hello failed. It says it by itself once it can (engine/src/bots.ts owed), once: not after
+    you wrote to it first. One brought in from elsewhere owes none.
+  */
+  owesHello?: true;
   /** The projects it may start work in, by id, as you ticked them; unset: all of yours. */
   folders?: string[];
   /** What the sessions it starts run on, when you picked it for this bot: the usual model, the one for tricky jobs, and when it asks. Unset: Settings › Bots (BotDefaults). */
@@ -317,7 +323,7 @@ export type BotMemoryChange =
 
 /**
   Whether a bot may run on a tool, by its id: Claude Code, Codex, OpenCode or Antigravity CLI, an account of one included, and an API
-  endpoint of yours, which runs through one of the first three. Each of them can be held to a bot's chat that only talks
+  endpoint of yours, which runs through OpenCode. Each of them can be held to a bot's chat that only talks
   (OpenOptions.chat): its own tools for files, commands, the web and agents are left out of what the model is given. Antigravity CLI
   is held from the version engine/src/providers/agy-chat.ts names; no other ACP agent can be, so none is here.
 */
@@ -473,11 +479,17 @@ export const MAIN_NAME = "Your bot";
 export const mainBot = <B extends Pick<Bot, "main" | "retired">>(bots: readonly B[]): B | undefined => bots.find((b) => b.main && !b.retired);
 
 /**
-  Whether a bot hasn't said hello yet: nothing is in its chat, or only a hello that failed or was stopped. Its Wake it up shows
-  then, and only then (bots.hello): a chat with a word of yours, a question, work or a wake in it has begun.
+  Whether a bot hasn't said hello yet: nothing is in its chat, or only a hello that failed, was stopped or ran out of usage before a
+  word. Its Wake it up shows then, and only then (bots.hello): a chat with a word of yours, a question, work or a wake in it has begun.
 */
 export const neverSpoke = (items: readonly Item[]) =>
-  items.every((x) => (x.kind === "turn" ? (x.status === "error" || x.status === "stopped") && !x.wake : !["user", "question", "work", "result", "botproposal", "botfolders", "routineoffer", "botwait", "skilloffer"].includes(x.kind)));
+  items.every((x) => (x.kind === "turn" ? (x.status === "error" || x.status === "stopped" || ranOut(items, x.turn)) && !x.wake : !["user", "question", "work", "result", "botproposal", "botfolders", "routineoffer", "botwait", "skilloffer"].includes(x.kind)));
+/** Whether a turn met its tool's usage limit before it said a word: its mark reads done, and the limit's row stands beside it. */
+export const ranOut = (items: readonly Item[], turn: number) => items.some((x) => x.kind === "limit" && x.turn === turn) && !items.some((x) => x.kind === "text" && x.turn === turn && x.text.trim());
+/** A hello that failed or ran out of usage this many times isn't tried again by itself, whatever starts the engine or looks at the tools. */
+export const HELLO_TRIES = 3;
+/** Whether a bot that never spoke has had its tries; a hello that was stopped is none. */
+export const helloSpent = (items: readonly Item[]) => items.filter((x) => x.kind === "turn" && x.status !== "stopped").length >= HELLO_TRIES;
 /* Bots working together from their own chats: direct messages (BotAsk with `origin`) and a plan in the lead's own chat. */
 
 /** One row of a plan in a bot's own chat: whose it is, the work it gets at Start, and the row whose work it waits for (as GroupRow.after). */

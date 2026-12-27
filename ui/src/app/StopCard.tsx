@@ -2,6 +2,7 @@
   The one quiet card over a session's message box when it can't go on: its tool is signed out, or this computer has no internet
   (stop-card.ts says which and in what words). It takes the place of the red error in the chat, which stays one grey line there.
 
+  An endpoint whose key was refused opens that endpoint's own page in Settings, where the key is.
   Signed out, Sign in opens the tool's own sign-in in the terminal, as Settings does; once the tool says it is in, the session you
   pressed it in goes on from where it stopped, also with another one open (sign-in-wait.ts), and so do the bots it says wait for this too. A tool that can't say so has Go on instead, for you to press. Another tool that is
   ready is a press too, never taken by itself. Offline goes away with the line's return. While
@@ -112,7 +113,7 @@ function SignedOut({ thread, card }: { thread: Thread; card: Extract<Card, { kin
   };
   // A tool that says it is out says when it is in, so nothing else is needed; one that can't has Go on, and so has a key you change.
   const goOn = !card.known || !card.login;
-  const main = back ? null : card.key ? { label: "Open Settings", on: () => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "models" })) } : card.login ? { label: asked && card.known ? "Sign in again" : "Sign in", on: signIn } : null;
+  const main = back ? null : card.key ? { label: "Open Settings", on: () => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: `tool:${card.provider}` })) } : card.login ? { label: asked && card.known ? "Sign in again" : "Sign in", on: signIn } : null;
   return (
     <section className="lc-dask lc-stopc" aria-label={w.title}>
       <div className="lc-dask-top">

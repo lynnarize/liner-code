@@ -1,0 +1,304 @@
+/*
+  A bot's settings over the whole window (BotSettings.tsx): the top row, the band in the bot's colour, its face and name, the tabs, and one
+  column 752 wide. What stands in the column is the bots' own cards (settings.css, bot-page.css, safety.css), drawn here in one shape: a
+  grey name over a card with corners of 16, and rows whose icons and words stand under each other from card to card.
+*/
+.lc-bsp {
+  --lc-bsp-bar: 52px;
+  --lc-bsp-band: 106px;
+  --lc-bk-hair: linear-gradient(var(--lc-hair) 0 0);
+  position: fixed;
+  inset: 0;
+  /* Under Settings (40), which can open over it, and every menu, tip and notice; over the lists and the sheet. */
+  z-index: 39;
+  outline: none;
+  background: var(--lc-paper);
+  /* A page's own way in at Full (app.css); at Quick it is there at once (look.ts entering). */
+  animation: lc-paper-in 420ms var(--l-ease-enter) backwards;
+}
+/* On its way out it fades as a dialog does at Full, and is gone at once at Quick, as pages are there. */
+.lc-bsp[data-closing] {
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--lc-sheet-out) var(--lc-ease-even);
+}
+html[data-motion="quick"] .lc-bsp[data-closing] {
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-bsp[data-closing] {
+    visibility: hidden;
+  }
+}
+
+/* ---------- The top row: it moves the window, and stays as the page scrolls ---------- */
+.lc-bsp-bar {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--lc-bsp-bar);
+  box-sizing: border-box;
+  padding: 0 12px 0 max(16px, calc(var(--lc-lights-x, 0px) + 12px), calc((100% - 752px) / 2 + 14px));
+  transition:
+    background-color 160ms ease,
+    box-shadow 160ms ease;
+}
+.lc-bsp-bar[data-under] {
+  background: var(--lc-paper);
+  box-shadow: 0 0.5px 0 var(--lc-line2);
+}
+.lc-bsp-at {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+/* The arrow's own mark, not its button, stands on the column's edge. */
+.lc-bsp-at > .lc-ib {
+  margin-left: -6px;
+}
+.lc-bsp-at > h2 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--lc-t-title);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Over the band they have a ground of their own, whatever the bot's colour. */
+.lc-bsp:not([data-in]) .lc-bsp-b {
+  background: color-mix(in oklab, var(--lc-paper) 72%, transparent);
+  box-shadow: 0 0 0 0.5px var(--lc-line2);
+  color: var(--l-ink);
+}
+.lc-bsp:not([data-in]) .lc-ib.lc-bsp-b {
+  border-radius: var(--lc-r-pill);
+}
+@media (hover: hover) {
+  .lc-bsp:not([data-in]) .lc-bsp-b:hover {
+    background: var(--lc-paper);
+  }
+}
+
+/* ---------- The band ---------- */
+.lc-bsp-band {
+  position: relative;
+  height: var(--lc-bsp-band);
+  overflow: hidden;
+  background: color-mix(in oklab, var(--lc-bsp-tint) 15%, var(--lc-paper));
+  transition:
+    height var(--lc-fold) var(--lc-ease-settle),
+    opacity var(--lc-fold) var(--lc-ease-settle);
+}
+.lc-bsp-band[data-still] {
+  transition: none;
+}
+/* One soft light across it, on the slant. */
+.lc-bsp-band::before {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(118deg, transparent 17%, rgb(255 255 255 / 0.5) 25%, transparent 27.5%, rgb(255 255 255 / 0.22) 34%, transparent 41%),
+    linear-gradient(90deg, transparent 45%, color-mix(in oklab, var(--lc-bsp-tint) 12%, transparent));
+  content: "";
+}
+[data-theme="dark"] .lc-bsp-band {
+  background: color-mix(in oklab, var(--lc-bsp-tint) 22%, var(--lc-paper));
+}
+[data-theme="dark"] .lc-bsp-band::before {
+  background:
+    linear-gradient(118deg, transparent 17%, rgb(255 255 255 / 0.12) 25%, transparent 27.5%, rgb(255 255 255 / 0.05) 34%, transparent 41%),
+    linear-gradient(90deg, rgb(0 0 0 / 0.16), transparent 40%);
+}
+/* The black and white face's own colour is the page's ink, of which little is enough. */
+.lc-bsp[data-ink] .lc-bsp-band {
+  background: color-mix(in oklab, var(--lc-bsp-tint) 8%, var(--lc-paper));
+}
+/* In a part it makes way: the part starts under the top row. */
+.lc-bsp[data-in] .lc-bsp-band {
+  height: var(--lc-bsp-bar);
+  opacity: 0;
+}
+
+/* ---------- The column ---------- */
+.lc-bsp-scroll {
+  padding: 0;
+  scrollbar-gutter: stable both-edges;
+  /* The band's height changes over what is read: the page stays where it was put (BotSettings.tsx). */
+  overflow-anchor: none;
+}
+.lc-bsp-col {
+  width: min(752px, 100% - 32px);
+  margin: 0 auto;
+  padding-bottom: 64px;
+}
+/* Its face, its name and the tabs' words stand on one edge with the groups' names and the icons in the cards. */
+.lc-bsp-who {
+  position: relative;
+  margin-top: -28px;
+  padding: 0 14px;
+}
+.lc-bsp-who > .lc-face {
+  margin-left: -2px;
+}
+.lc-bsp-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+.lc-bsp-name > h2 {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--lc-t-page);
+  font-weight: 500;
+  line-height: 28px;
+  overflow-wrap: anywhere;
+}
+.lc-bsp-who > p {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 0;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+}
+.lc-bsp-who > p > svg {
+  flex: none;
+}
+.lc-bsp-tabs {
+  --lc-tabpill: var(--l-wash-2);
+  display: flex;
+  gap: 4px;
+  width: fit-content;
+  margin: 18px 0 14px 2px;
+}
+.lc-bsp-tab {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--lc-r-pill);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+  cursor: pointer;
+  transition: color 140ms ease;
+}
+.lc-bsp-tab[aria-selected="true"],
+.lc-bsp-tab:hover {
+  color: var(--l-ink);
+}
+
+/* ---------- What is in the column, in one shape ---------- */
+.lc-bsp-col :is(.lc-bs-card, .lc-pf-card, .lc-sf-box) {
+  border-radius: 16px;
+}
+.lc-bsp-body > .lc-bs-card {
+  margin: 0;
+}
+/* Every group's name: on the words' own edge, with the same room over it and under it. */
+.lc-bsp-col .lc-bs-sl,
+.lc-bsp-body .lc-sf-sh,
+.lc-bsp-body .lc-sf-sec > h3 {
+  align-items: center;
+  min-height: 24px;
+  padding: 16px 8px 6px 14px;
+}
+.lc-bsp-body > :first-child > .lc-bs-sl {
+  padding-top: 4px;
+}
+.lc-bsp-col :is(.lc-bs-sl, .lc-bs-act),
+.lc-bsp-body :is(.lc-sf-sh, .lc-sf-sec) > h3,
+.lc-bsp-body .lc-sf-new {
+  font-size: var(--lc-t-ui);
+  line-height: var(--lc-lh-ui);
+}
+.lc-bsp-body .lc-sf-sh > h3 {
+  padding: 0;
+}
+.lc-bsp-col :is(.lc-bs-act, .lc-sf-new) {
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: var(--lc-r-tag);
+  color: var(--l-ink-3);
+}
+.lc-bsp-col :is(.lc-bs-act, .lc-sf-new):hover {
+  background: none;
+  color: var(--l-ink);
+}
+.lc-bsp-body .lc-sf-sec,
+.lc-bsp-g > .lc-bs-card {
+  margin: 0;
+}
+.lc-bsp-g > .lc-bs-card + .lc-sf-box {
+  margin-top: 8px;
+}
+/* The words of every row start 44 in, whichever part draws it. */
+.lc-bsp-body :is(.lc-pf-row, .lc-bp-task) {
+  gap: 14px;
+}
+.lc-bsp-body .lc-wr-row {
+  padding-right: 14px;
+}
+/* What can't be changed here of one that lives elsewhere looks it, as a switch does by itself. */
+.lc-bsp-body :disabled .lc-pick {
+  opacity: 0.5;
+  cursor: default;
+}
+.lc-bsp-col .lc-bs-ln > [data-tone="warn"] {
+  color: var(--l-warn-text);
+}
+.lc-bsp-body .lc-pf-more {
+  padding-left: 44px;
+}
+.lc-bsp-body .lc-sf-sec > .lc-sf-box:has(> .lc-sf-row) {
+  overflow: hidden;
+  padding: 0;
+}
+.lc-bsp-body .lc-sf-row {
+  min-height: 52px;
+  padding: 6px 14px 6px 8px;
+}
+.lc-bsp-body .lc-sf-row + .lc-sf-row {
+  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+}
+.lc-bsp-body .lc-sf-row + .lc-sf-bar {
+  margin: 0 14px 14px 44px;
+}
+/* What a step in writes on: a field's name stands on the same edge as every other. */
+.lc-bsp-col .lc-bs-l {
+  margin: 14px 14px 6px;
+  font-size: var(--lc-t-ui);
+}
+.lc-bsp-col :is(.lc-bs-under, .lc-bs-found, .lc-bs-err) {
+  margin-inline: 14px;
+}
+.lc-bsp-col .lc-bs-form > .lc-bs-in {
+  padding-inline: 14px;
+}
+/* A row whose choice is a few words side by side: in a narrow window the choice goes under the words. */
+.lc-bsp-pick {
+  margin: 0;
+  gap: 8px 12px;
+}
+.lc-bsp-pick > .lc-bs-ic {
+  margin-right: -4px;
+}
+@media (max-width: 560px) {
+  .lc-bsp-pick {
+    flex-wrap: wrap;
+  }
+  .lc-bsp-pick > .lc-bs-tx {
+    flex-basis: calc(100% - 44px);
+  }
+  .lc-bsp-pick > .l-seg {
+    margin-left: 36px;
+  }
+}

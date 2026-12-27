@@ -37,10 +37,8 @@ test("Free memory sets how many agents work at once: a GiB kept back, a GiB each
   assert.equal(maxAgentsFor(64 * GiB), 3);
 });
 
-test("Chat Completions endpoints run through OpenCode, Anthropic ones through Claude Code, Responses ones aren't offered", () => {
-  assert.equal(runnerFor("chat"), "opencode");
-  assert.equal(runnerFor("anthropic"), "claude");
-  assert.equal(runnerFor("responses"), null);
+test("Every endpoint runs through OpenCode on a headless computer, whatever its protocol, and Claude Code's binary is the SDK's own version", () => {
+  for (const p of ["chat", "anthropic", "responses"] as const) assert.equal(runnerFor(p), "opencode", p);
   assert.equal(claudePackage("linux", "x64", false), `@anthropic-ai/claude-agent-sdk-linux-x64@${SDK_VERSION}`);
   assert.equal(claudePackage("linux", "arm64", true), `@anthropic-ai/claude-agent-sdk-linux-arm64-musl@${SDK_VERSION}`);
   const engine = JSON.parse(readFileSync(join(import.meta.dirname, "..", "package.json"), "utf8")) as { dependencies: Record<string, string> };

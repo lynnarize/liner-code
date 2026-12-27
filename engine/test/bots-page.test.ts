@@ -7,8 +7,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Bot, BotTask, Item, ProviderInfo, Settings, Thread } from "../../contracts/src/index.ts";
-import { firstRunRow, firstTool, wakeTools, wakeWords } from "../../ui/src/app/bots/first-run.ts";
-import { answerFailed, answersFrom, answersOf, askButtons, columnAfter, firstAnswers, firstPage, foldersAfter, foldersWith, goneNote, leavePage, letterOf, madeNames, partialOf, pickedOf, pressOn, profileTasks, questionRows, SKIP_PAGE, SKIPPED, whoLine, workGroups, workHead, workLine, writeOn } from "../../ui/src/app/bots/page-words.ts";
+import { helloSpent, neverSpoke } from "../../contracts/src/index.ts";
+import { asleepWords, firstModel, firstRunRow, firstTool, limitWords, wakeTools, wakeWords } from "../../ui/src/app/bots/first-run.ts";
+import { answerFailed, answersFrom, answersOf, askButtons, firstAnswers, firstPage, foldersAfter, foldersWith, goneNote, leavePage, letterOf, madeNames, pageAfter, partialOf, pickedOf, pressOn, profileTasks, questionRows, SKIP_PAGE, SKIPPED, whoLine, workGroups, workHead, workLine, writeOn } from "../../ui/src/app/bots/page-words.ts";
 import { botLine, botState } from "../../ui/src/app/bots/words.ts";
 
 const ui = (f: string) => readFileSync(new URL(`../../ui/src/app/${f}`, import.meta.url), "utf8");
@@ -179,21 +180,51 @@ test("The first-bot page offers only tools a bot runs on, each with its model, a
   assert.match(wakeWords({ here: [], missing: [] }, "this Mac").title, /Add an agent tool/);
 });
 
-test("Only a press starts a hello: the page has one call for it, and New bot and the first-bot page make theirs with the bot", () => {
+test("Making a bot is the yes to its hello: New bot and the first-bot page ask for it with the bot, and the chat has one press for a bot that doesn't wake by itself", () => {
   const chat = ui("bots/BotChat.tsx");
   assert.equal(chat.match(/rpc\("bots\.hello"/g)?.length, 1);
   assert.match(chat, /onClick=\{\(\) => \(setWaking\(true\), void rpc\("bots\.hello"/);
   assert.match(ui("bots/MainSetup.tsx"), /onClick=\{wake\}/);
   assert.equal(ui("bots/MainSetup.tsx").match(/rpc\("bots\.create"/g)?.length, 1);
+  assert.match(ui("bots/NewBot.tsx"), /rpcAt\(home, "bots\.create", \{[^\n]*hello: true/);
+});
+
+test("New bot starts on the model your sessions start with, and on another tool's while that one isn't signed in", () => {
+  const ready = [{ ref: "claude:claude-opus-5-5" }, { ref: "opencode.api-x:m-1" }];
+  assert.equal(firstModel("@opencode.api-x:m-1", ready), "opencode.api-x:m-1");
+  assert.equal(firstModel("@claude:claude-opus-5-5", ready, ["claude"]), "opencode.api-x:m-1", "a bot made on it couldn't wake");
+  assert.equal(firstModel(undefined, ready, ["claude"]), "opencode.api-x:m-1");
+  assert.equal(firstModel("@claude:claude-opus-5-5", [ready[0]], ["claude"]), "claude:claude-opus-5-5", "with no other it is offered, and wakes once it is signed in");
+  assert.equal(firstModel("@claude:claude-opus-5-5", []), undefined);
+  assert.match(ui("bots/NewBot.tsx"), /const start = firstModel\(startOf\(settings, providers\)\?\.agent, ready, providers\.filter\(\(p\) => needsSignIn\(p, keys\)\)/);
+});
+
+test("The empty chat of a bot you made shows it at work and no Wake it up, and says what it waits for where something keeps it from waking", () => {
+  const o = { name: "Quill", owes: true, tool: "Claude Code", stands: "ready" as const, where: "this Mac", held: false, paused: false, online: true };
+  assert.equal(asleepWords(o), undefined, "nothing is in the way");
+  assert.equal(asleepWords({ ...o, stands: "out" }), "Claude Code isn’t signed in. Quill wakes up once it is.");
+  assert.equal(asleepWords({ ...o, stands: "out", owes: false }), "Claude Code isn’t signed in, so Quill can’t think yet.", "one brought in from elsewhere doesn't wake by itself");
+  assert.equal(asleepWords({ ...o, stands: "gone" }), "Claude Code isn’t on this Mac. Quill wakes up once it is.");
+  assert.match(asleepWords({ ...o, tool: undefined, stands: "lost" })!, /isn’t on this Mac any more\. Pick another/);
+  assert.equal(asleepWords({ ...o, held: true, online: false }), "Quill wakes up once you resume your bots.");
+  assert.equal(asleepWords({ ...o, paused: true }), "Quill wakes up once you turn it on.");
+  assert.equal(asleepWords({ ...o, online: false }), "There’s no internet. Quill wakes up when it’s back.");
+  assert.equal(asleepWords({ ...o, owes: false, held: true, online: false }), undefined, "its job is said then, as ever");
+  const chat = ui("bots/BotChat.tsx");
+  // The hello may begin a moment before the chat has its first mark: no Wake it up shows in between.
+  assert.match(chat, /const owes = Boolean\(bot\.owesHello\) \|\| bot\.helloIn === chat\.turns \+ 1;/);
+  const fresh = chat.slice(chat.indexOf("function Fresh("), chat.indexOf("function WakeUp("));
+  assert.ok(fresh.indexOf("if (wakes && !late)") < fresh.indexOf("<WakeUp "), "the working line comes first");
+  assert.match(fresh, /window\.addEventListener\("focus", look\)/, "back from the sign-in it looks by itself");
 });
 
 test("One × closes the profile, and the button that opens it is there only while the profile isn't to be seen", () => {
   const chat = ui("bots/BotChat.tsx");
   assert.match(chat, /\{\(!pageOpen \|\| talk\) && \(\s*<button type="button" className="lc-ib l-focus" aria-label=\{`Show \$\{bot\.name\}'s profile`\}/);
   assert.equal(ui("bots/BotPage.tsx").match(/<I\.close /g)?.length, 1);
-  // The settings draw a × only for a panel that has none of its own, which this one has.
-  assert.match(ui("bots/BotPage.tsx"), /<BotSettings bot=\{bot\} onBack=\{\(\) => onSettings\(false\)\} \/>/);
-  assert.match(ui("bots/BotSettings.tsx"), /\{onClose && \(/);
+  // The settings are a page of their own over the window, with their own ×: the profile only opens them.
+  assert.doesNotMatch(ui("bots/BotPage.tsx"), /<BotSettings/);
+  assert.equal(ui("bots/BotSettings.tsx").match(/<I\.close /g)?.length, 1);
 });
 
 test("Adding a folder from the projects card leaves every project every project, and joins a list you made", () => {
@@ -212,22 +243,22 @@ test("Work whose model can't run says which one it was and that the other may be
   assert.deepEqual(workLine(task({ state: "line", ask }), undefined), { text: "Waits for your OK: its model can’t run now", tone: "warn" });
 });
 
-test("With what two bots said open beside a chat, its name, Show its profile and Settings each show what they are for", () => {
+test("With what two bots said open beside a chat, its name and Show its profile each show the profile, and Settings leave it as it is under them", () => {
   const talk = { talk: true, page: true };
-  assert.deepEqual(columnAfter("settings", talk), { page: true, settings: true });
-  assert.deepEqual(columnAfter("profile", talk), { page: true, settings: false });
-  assert.deepEqual(columnAfter("name", talk), { page: true, settings: false }, "the profile under the talk was shut without being seen");
-  assert.deepEqual(columnAfter("name", { talk: true, page: false }), { page: true, settings: false });
+  assert.equal(pageAfter("profile", talk), true);
+  assert.equal(pageAfter("name", talk), true, "the profile under the talk was shut without being seen");
+  assert.equal(pageAfter("name", { talk: true, page: false }), true);
   // With no talk the name shows the profile and shuts it again.
-  assert.deepEqual([columnAfter("name", { talk: false, page: true }).page, columnAfter("name", { talk: false, page: false }).page], [false, true]);
+  assert.deepEqual([pageAfter("name", { talk: false, page: true }), pageAfter("name", { talk: false, page: false }), pageAfter("profile", { talk: false, page: false })], [false, true, true]);
   const chat = ui("bots/BotChat.tsx");
-  for (const press of ['onClick={() => beside("name")}', 'onClick={() => beside("profile")}', 'onSettings={() => beside("settings")}']) assert.ok(chat.includes(press), press);
+  for (const press of ['onClick={() => beside("name")}', 'onClick={(e) => e.detail < 2 && beside("profile")}', 'onSettings={() => openSettings(moreButton.current)}']) assert.ok(chat.includes(press), press);
   assert.match(chat, /\{\(!pageOpen \|\| talk\) && \(\s*<button [^\n]*title="Show its profile"/);
   // The talk goes, and the focus with it to what takes its place, not back to the line in the chat.
   const beside = chat.slice(chat.indexOf("const beside = "), chat.indexOf("const seeCustomer"));
-  assert.match(beside, /openTalk\(null, false\);\s*setSettings\(to\.settings\);\s*setPageOpen\(to\.page\);/);
+  assert.match(beside, /openTalk\(null, false\);\s*setPageOpen\(to\);/);
   assert.match(chat, /const seeCustomer = useSteady\(\(id: string\) => \(openTalk\(null, false\), /);
-  assert.match(chat, /onBotPart\(bot\.id, \(\) => \(openTalk\(null, false\), /);
+  // The settings fill the window: what stands beside the chat is there again as they close, a talk too.
+  assert.match(chat, /onBotPart\(bot\.id, \(\) => openSettings\(\)\)/);
   assert.match(ui("bots/Chain.tsx"), /if \(!next && back && was\?\.from\?\.isConnected\)/);
 });
 
@@ -253,12 +284,27 @@ test("A bot your main bot suggested keeps its name in the chat after you delete 
 
 test("A hello that failed has Wake it up under it, and none shows while all bots are paused", () => {
   const chat = ui("bots/BotChat.tsx");
-  assert.match(chat, /const unsaid = loaded && !empty && !busy && !bot\.paused && !bot\.lives && !pause && neverSpoke\(items\);/);
+  assert.match(chat, /const unsaid = loaded && !empty && !busy && !stop && !bot\.paused && !bot\.lives && !pause && mute;/);
   assert.match(chat, /\{unsaid && \(/);
   assert.match(chat, /!held &&\s*tool\?\.available && \(/);
 });
 
-test("A long name in the profile gives way and leaves its job room, a card's main button is ink, and the Routines page says its title once", () => {
+test("A usage limit the hello met says when the hello comes, or what makes it come, and has no press to carry on what was never begun", () => {
+  assert.equal(limitWords("Quill", "16:40"), "Quill says hello once it resets, at 16:40.");
+  assert.equal(limitWords("Quill"), "Wake Quill up to try again, or give it another model.");
+  const chat = ui("bots/BotChat.tsx");
+  assert.match(chat, /if \(mute && it\.kind === "limit"\) return <HelloLimit /);
+  const row = chat.slice(chat.indexOf("function HelloLimit("), chat.indexOf("function WakeUp("));
+  assert.doesNotMatch(row, /<button|Continue where/);
+  const turn = (n: number, status: string) => ({ kind: "turn", id: `t${n}`, turn: n, at: n, status }) as Item;
+  const limit = (n: number) => ({ kind: "limit", id: `l${n}`, turn: n, at: n, message: "Out", provider: "claude" }) as Item;
+  assert.equal(neverSpoke([turn(1, "done"), limit(1)]), true);
+  assert.equal(neverSpoke([turn(1, "done"), { kind: "text", id: "x", turn: 1, at: 1, text: "Hello" } as Item, limit(1)]), false, "it said hello and ran out after it");
+  assert.equal(neverSpoke([turn(1, "done"), limit(1), turn(2, "done")]), false, "another turn's limit is not this one's");
+  assert.deepEqual([helloSpent([turn(1, "done"), limit(1), turn(2, "error")]), helloSpent([turn(1, "done"), limit(1), turn(2, "error"), turn(3, "stopped")]), helloSpent([turn(1, "error"), turn(2, "error"), turn(3, "error")])], [false, false, true]);
+});
+
+test("A long name in the profile gives way and leaves its job room, and a card's main button is ink", () => {
   const css = ui("bots/bot-page.css");
   assert.match(css, /\.lc-pf-t \{\s*flex: 0 1 auto;/);
   assert.match(css, /\.lc-pf-row > \.lc-pf-e \{\s*flex: 1 1 0;\s*min-width: 33%;/);
@@ -266,8 +312,6 @@ test("A long name in the profile gives way and leaves its job room, a card's mai
   // The bots' pop-ups and settings too, each in its own file.
   const ink = "\\{\\s*--lc-act: var\\(--l-ink\\);\\s*--lc-act-ink: var\\(--lc-paper\\);";
   for (const [file, who] of [["bots/bots.css", "\\.lc-newroutine,\\s*\\.lc-movebot "], ["bots/newbot.css", "\\.lc-newbot "], ["bots/settings/settings.css", "\\.lc-bs "]]) assert.match(ui(file), new RegExp(who + ink), file);
-  assert.match(ui("bots/BotSettings.tsx"), /<div className="lc-bs-own">\s*<RoutinesCard bot=\{bot\} \/>/);
-  assert.match(ui("bots/settings/settings.css"), /\.lc-bs-own \.lc-sf-sh > h3 \{[^}]*clip-path: inset\(50%\)/);
 });
 
 test("The profile of a bot that lives on a server has its routines and models off, with a line on where to change them, and no New routine; its sessions and where it lives still open", () => {

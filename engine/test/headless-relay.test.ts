@@ -15,7 +15,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { PassThrough } from "node:stream";
-import { bareService, emptyUsage, type Endpoint } from "../../contracts/src/index.ts";
+import { baseOf, endpointModels } from "../src/providers/endpoint.ts";
+import { askEndpoint } from "../src/providers/plain.ts";
+import { providers } from "../src/runtime.ts";
+import { emptyUsage, type Endpoint } from "../../contracts/src/index.ts";
 import { startDaemon, redactWrites, type Daemon } from "../src/headless/daemon.ts";
 import { writeJson } from "../src/headless/home.ts";
 import { Redactor } from "../src/headless/redact.ts";
@@ -62,6 +65,9 @@ test("The relay sends a call that shows its token on with the real key in the sa
     assert.equal((await fetch(`${a.url}/messages`, { method: "POST", headers: { "x-api-key": a.token }, body: "{}" })).status, 200);
     assert.equal(up.got[1].headers["x-api-key"], "sk-ant-real-key-1");
     assert.equal(up.got[1].headers.authorization, undefined);
+    // OpenCode sends an Anthropic-compatible service the key both ways, since some read only the bearer: both are the real one, never the token.
+    await fetch(`${a.url}/v1/messages`, { method: "POST", headers: { "x-api-key": a.token, authorization: `Bearer ${a.token}` }, body: "{}" });
+    assert.deepEqual([up.got[2].headers["x-api-key"], up.got[2].headers.authorization], ["sk-ant-real-key-1", "Bearer sk-ant-real-key-1"]);
     // No token, a wrong one, or another endpoint's: refused before anything goes on.
     const before = up.got.length;
     for (const headers of [{}, { authorization: "Bearer nope-not-the-token" }, { authorization: `Bearer ${a.token}` }]) assert.equal((await fetch(`${e.url}/chat/completions`, { method: "POST", headers, body: "{}" })).status, 401);
@@ -139,13 +145,63 @@ test("The engine is given relay tokens, never the endpoints' or Go's real keys, 
   }
 });
 
-test("An endpoint handed on behind the relay's address still says that its service takes no PDF and has no web search", async () => {
-  const up = await upstream();
-  const w = await daemon("bare", up, undefined, [{ id: "fw", label: "Fireworks", url: "https://api.fireworks.ai/inference/v1", protocol: "chat", models: ["glm-latest"] }]);
+test("Anthropic itself is sent a key as a key alone, by the relay as by the engine: a bearer there is a sign-in's token, and an API key isn't one", async () => {
+  const relay = await new KeyRelay().start();
+  const real = globalThis.fetch;
+  const sent: { host: string; key: string | null; bearer: string | null }[] = [];
+  globalThis.fetch = (async (u: string | URL, o: RequestInit = {}) => {
+    const { hostname } = new URL(u);
+    if (hostname === "127.0.0.1") return real(u, o);
+    const h = new Headers(o.headers);
+    sent.push({ host: hostname, key: h.get("x-api-key"), bearer: h.get("authorization") });
+    return new Response(JSON.stringify({ data: [] }), { status: 200, headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
   try {
-    const [plain, fw] = w.d.store.settings.endpoints!;
-    assert.ok(fw.url.startsWith(`${w.d.relay.url}/e/`), "its address says nothing of whose it is");
-    assert.deepEqual([bareService(plain), bareService(fw)], [false, true]);
+    for (const host of ["api.anthropic.com", "api.deepseek.com"]) {
+      const at = relay.set(host, `https://${host}`, "sk-real-key-1234");
+      // As OpenCode sends it, which knows only the relay's address.
+      await fetch(`${at.url}/v1/messages`, { method: "POST", headers: { "x-api-key": at.token, authorization: `Bearer ${at.token}` }, body: "{}" });
+      await endpointModels(`https://${host}`, "anthropic", "sk-real-key-1234");
+      await askEndpoint({ id: "x", label: "X", url: `https://${host}`, protocol: "anthropic", models: ["m"] }, "sk-real-key-1234", "m", { system: "", prompt: "x", signal: new AbortController().signal }).catch(() => {});
+      const bearer = host === "api.anthropic.com" ? null : "Bearer sk-real-key-1234";
+      assert.deepEqual(sent.splice(0), Array.from({ length: 3 }, () => ({ host, key: "sk-real-key-1234", bearer })), host);
+    }
+  } finally {
+    globalThis.fetch = real;
+    relay.close();
+  }
+});
+
+test("A key changed on the Mac reaches a session already open on the computer: its token is another one, so it opens again", async () => {
+  const up = await upstream();
+  const w = await daemon("newkey", up, undefined, [{ id: "e2", label: "Other", url: up.url, protocol: "anthropic", models: ["m"] }]);
+  const at = (id: string) => providers[`opencode.${id}` as "opencode"];
+  const open = (id: string) => at(id).open({ cwd: w.root, model: "default", effort: "", access: "ask", soul: "", guard: true, env: {} });
+  try {
+    await until(() => Boolean(at("e1") && at("e2")), 8000, "the endpoints' tool");
+    const [one, two] = [open("e1"), open("e2")];
+    const was = w.d.keys.get("endpoint.e1");
+    assert.deepEqual([one.outdated?.(), two.outdated?.()], [false, false]);
+    w.door.config = { ...w.door.config, keys: { ...w.door.config.keys, "endpoint.e1": "sk-another-real-key" } };
+    w.door.inbox.push({ id: "c1", kind: "config" });
+    await until(() => w.d.keys.get("endpoint.e1") !== was, 8000, "the new key");
+    assert.deepEqual([one.outdated?.(), two.outdated?.()], ["endpoint", false], "only the one whose key it is");
+  } finally {
+    await w.d.quit();
+    await w.door.close();
+    await up.close();
+  }
+});
+
+test("An Anthropic-compatible endpoint saved with its /v1 is called there once behind the relay, and a Responses one is handed on too", async () => {
+  const up = await upstream();
+  const w = await daemon("v1", up, undefined, [{ id: "fw", label: "Fireworks", url: `${up.url}/inference/v1`, protocol: "anthropic", models: ["glm-latest"] }, { id: "oa", label: "OpenAI", url: `${up.url}/v1`, protocol: "responses", models: ["gpt-6"] }]);
+  try {
+    const [, fw, oa] = w.d.store.settings.endpoints!;
+    assert.equal(baseOf(fw.url, fw.protocol), `${fw.url}/v1`);
+    await fetch(`${baseOf(fw.url, fw.protocol)}/messages`, { method: "POST", headers: { "x-api-key": w.d.keys.get("endpoint.fw")! }, body: "{}" });
+    assert.match(up.got.at(-1)!.url ?? "", /\/inference\/v1\/messages$/);
+    assert.equal(oa.label, "OpenAI", "it needed Codex, which headless has not");
   } finally {
     await w.d.quit();
     await w.door.close();

@@ -55,7 +55,7 @@ test("A bot takes the names of its apps to a server and nothing of the account, 
     // There it has no tools for apps yet, says why, and its settings can offer the key.
     const soul = await soulOf(srv, b);
     assert.ok(!soul.includes("app_find"));
-    assert.match(soul, /On the computer you lived on before you could use Gmail, Notion\. That doesn't come along.*in your settings here, under Tools and keys/);
+    assert.match(soul, /On the computer you lived on before you could use Gmail, Notion\. That doesn't come along.*in your settings here, under Apps and tools/);
     assert.deepEqual(await srv.status(), { account: "none", apps: [], browser: false });
     assert.equal(srv.co.calls.length, 0);
     await srv.call("apps.key", { key: fakeKey() });

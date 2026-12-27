@@ -115,6 +115,9 @@
   "ui/src/app/bots/AwayCard.tsx": [
    "7f8c9fd r.title 1\tAwayView.rows.title"
   ],
+  "ui/src/app/bots/BotChat.tsx": [
+   "39a8c6a it.message 1"
+  ],
   "ui/src/app/bots/BotPlaces.tsx": [
    "890bb7b s.fact 1",
    "f4210f3 links[s.id]?.error 1"
@@ -359,6 +362,7 @@
   "ui/src/app/settings/AgentTools.tsx": [
    "03f3b5c p.detail 1\tProviderInfo.detail",
    "040ab8a m.label 1\tModelInfo.label",
+   "0478900 p.detail 1\tProviderInfo.detail",
    "0a7d382 bad.detail 1\tToolCheck.detail",
    "0a7d382 bad.label 1",
    "5272ff3 row?.checks.find((c) => c.id === \"found\" && c.state === \"passed\")?.detail 1\tToolCheck.detail",
@@ -680,6 +684,9 @@
    "55291c5 bevel 1",
    "55291c5 round 2"
   ],
+  "contracts/src/index.ts": [
+   "0f9c7b1 api 1"
+  ],
   "contracts/src/instabox.ts": [
    "4903767 instabox 1"
   ],
@@ -878,7 +885,9 @@
   ],
   "ui/src/app/Timeline.tsx": [
    "1824be7 building 1",
+   "29ffdd9 all 1",
    "3cd259e all 1",
+   "40a143c all 1",
    "4a92c63 all 1",
    "6274401 {0} KB 1",
    "6274401 {0} MB 1",
@@ -886,7 +895,6 @@
    "796a3f2 passed 2",
    "796a3f2 reading 1",
    "92805b3 run 1",
-   "d2a3fcb all 1",
    "d9c5f7a clicked 1",
    "d9c5f7a opened 1",
    "d9c5f7a typed 1",
@@ -1014,7 +1022,6 @@
   ],
   "ui/src/app/bots/telegram/telegram-words.ts": [
    "00e2034 doubts 1",
-   "031d6aa off 1",
    "11d931b complaints 1",
    "11d931b discounts 1",
    "11d931b refunds 1"
@@ -1516,7 +1523,6 @@
    "359f445 v{0} 1"
   ],
   "ui/src/app/settings/AgentTools.tsx": [
-   "03b600d other 1",
    "2a1a13b own 1",
    "56bf0a9 endpoint 1",
    "6f70b5f account 1",

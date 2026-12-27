@@ -417,15 +417,15 @@ test("acp: a throwaway ask for commands that said none is asked again after the 
 // C10 (#2): an endpoint shares its base tool's detect rather than running it again, while one is under way.
 test("endpoint: endpoints through one tool share one detect of it in a round, and the next round asks again", async () => {
   let runs = 0;
-  const base = { id: "codex", detect: async () => (runs++, await tick(30), { id: "codex", label: "Codex CLI", available: true, adapter: true, login: "", models: [], supports: { approvals: true, resume: true, effort: true, plan: true } }), open: () => { throw new Error("no"); } } as unknown as Provider;
+  const base = { id: "opencode", detect: async () => (runs++, await tick(30), { id: "opencode", label: "OpenCode", available: true, adapter: true, login: "", models: [], supports: { approvals: true, resume: true, effort: true, plan: true } }), open: () => { throw new Error("no"); } } as unknown as Provider;
   const one = endpointProvider(base, { id: "one", label: "One", url: "https://one.example/v1", protocol: "responses", models: ["m1"] } as never, () => "k");
   const two = endpointProvider(base, { id: "two", label: "Two", url: "https://two.example/v1", protocol: "responses", models: ["m2"] } as never, () => "k");
   const env = { PATH: "" };
   const [b, x, y] = await Promise.all([detectOnce(base, env), one.detect(env), two.detect(env)]);
   assert.equal(runs, 1, "one detect for the tool and both its endpoints");
   assert.equal(b.available, true);
-  assert.deepEqual([x.id, x.available, x.models.map((m) => m.id)], ["codex.one", true, ["m1"]]);
-  assert.deepEqual([y.id, y.models.map((m) => m.id)], ["codex.two", ["m2"]]);
+  assert.deepEqual([x.id, x.available, x.models.map((m) => m.id)], ["opencode.one", true, ["m1"]]);
+  assert.deepEqual([y.id, y.models.map((m) => m.id)], ["opencode.two", ["m2"]]);
   await one.detect(env);
   assert.equal(runs, 2, "a later look asks afresh");
   await Promise.all([one.detect(env), one.detect({ PATH: "" })]);

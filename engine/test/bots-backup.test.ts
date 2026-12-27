@@ -504,12 +504,12 @@ const ZEN = "@opencode:opencode/glm-free";
 /** A bot on `own`, with OpenCode and an endpoint faked beside Claude Code: `answer` says how each model's turn goes. */
 async function many(own: string, answer: (model: string, sink: TurnSink) => void) {
   const r = await two();
-  const was = { opencode: providers.opencode, end: providers["claude.api-deep"] };
+  const was = { opencode: providers.opencode, end: providers["opencode.api-deep"] };
   const asked: string[] = [];
-  const fakeOf = (id: "opencode" | "claude.api-deep") => ({ id, detect: async () => info(id, []), open: (o) => ({ close() {}, turn: async (_t, sink) => (asked.push(`${id}:${o.model}`), sink.session("s"), answer(o.model, sink)) }) }) as Provider;
+  const fakeOf = (id: "opencode" | "opencode.api-deep") => ({ id, detect: async () => info(id, []), open: (o) => ({ close() {}, turn: async (_t, sink) => (asked.push(`${id}:${o.model}`), sink.session("s"), answer(o.model, sink)) }) }) as Provider;
   providers.opencode = fakeOf("opencode");
-  providers["claude.api-deep"] = fakeOf("claude.api-deep");
-  r.e.runtime.providerInfo = [info("claude", ["claude-opus-5-5"]), info("codex", ["gpt-6"]), info("opencode", ["opencode-go/glm-5", "opencode-go/kimi-k3", "opencode/glm-free"]), { ...info("claude.api-deep", ["deep-1"]), label: "Deep" }];
+  providers["opencode.api-deep"] = fakeOf("opencode.api-deep");
+  r.e.runtime.providerInfo = [info("claude", ["claude-opus-5-5"]), info("codex", ["gpt-6"]), info("opencode", ["opencode-go/glm-5", "opencode-go/kimi-k3", "opencode/glm-free"]), { ...info("opencode.api-deep", ["deep-1"]), label: "Deep" }];
   r.e.store.putBot({ ...r.now(), agent: own });
   r.e.store.patchThread(r.bot.threadId, { agent: own });
   const say = async (text: string) => {
@@ -517,7 +517,7 @@ async function many(own: string, answer: (model: string, sink: TurnSink) => void
     await until(() => asked.length > 0 && !r.e.runtime.isRunning(r.bot.threadId), "the turn");
     await tick(60);
   };
-  return { ...r, asked, ask: say, done: () => (r.done(), (providers.opencode = was.opencode), was.end ? (providers["claude.api-deep"] = was.end) : delete providers["claude.api-deep"]) };
+  return { ...r, asked, ask: say, done: () => (r.done(), (providers.opencode = was.opencode), was.end ? (providers["opencode.api-deep"] = was.end) : delete providers["opencode.api-deep"]) };
 }
 
 test("Go running out moves the bot to a backup OpenCode runs on another provider, and never to another of Go's own models", async () => {
@@ -534,7 +534,7 @@ test("Go running out moves the bot to a backup OpenCode runs on another provider
     assert.equal(r.e.runtime.limitedTill("opencode:opencode-go"), until0);
     assert.equal(r.e.runtime.limitedTill("opencode:opencode"), undefined, "what OpenCode runs on another provider isn't out");
     const c = await r.e.call<{ model: string; other: boolean }[]>("bots.backups", { id: r.bot.id });
-    assert.deepEqual(c.filter((x) => x.model.startsWith("@opencode")).map((x) => [x.model, x.other]), [[ZEN, true], ["@opencode:opencode-go/kimi-k3", false]]);
+    assert.deepEqual(c.filter((x) => x.model.startsWith("@opencode:")).map((x) => [x.model, x.other]), [[ZEN, true], ["@opencode:opencode-go/kimi-k3", false]]);
   } finally {
     r.done();
   }
@@ -578,7 +578,7 @@ test("Where the model's maker is only busy the bot stays on its own model and it
 
 test("An API endpoint out of credit moves its bot to the backup in words that name no plan, and an hour on the bot tries its own model again", async () => {
   let out = true;
-  const own = "@claude.api-deep:deep-1";
+  const own = "@opencode.api-deep:deep-1";
   const r = await many(own, (model, sink) => (model === "deep-1" && out ? sink.error("API Error: 402 Insufficient balance") : sink.text("Here.")));
   try {
     r.e.bots.backup.now = () => Date.now();

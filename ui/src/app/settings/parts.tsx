@@ -44,7 +44,7 @@ export const InsidePage = createContext<{ open: string | null; onOpen: (id: stri
 export const useInsidePage = () => useContext(InsidePage);
 
 /**
-  A group: its name in bold, and its rows on a card. `anchor` is its `at` in places.ts, which the list at the left, an old link and a search go
+  A group: its name in bold, and its rows on a card. `anchor` is its `at` in places.ts, which the bar's list, an old link and a search go
   to. `end` sits at the right of the name; `aside` is quiet words there; `note` is one quiet line under the name, for what holds for the whole
   group. `flush` drops the card's side padding, for a list that draws its own; `bare` drops the card, for cards of their own.
 */

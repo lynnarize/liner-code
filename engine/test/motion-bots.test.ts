@@ -144,9 +144,9 @@ test("A face shuts its eyes before it falls asleep and opens them once it wakes,
 test("Faces that stand alone notice the pointer, and the one you are making hops when its look changed, never as New bot opens", () => {
   const greet = src("bots/face-greet.ts");
   const host = greet.match(/const HOST = "([^"]+)"/)?.[1].split(", ") ?? [];
-  for (const h of [".lc-nb-shape", ".lc-nb-big", ".lc-ms-in > .lc-face", ".lc-bc-fresh > .lc-face"]) assert.ok(host.includes(h), `${h} never reacts`);
+  for (const h of [".lc-nb-shape", ".lc-nb-big", ".lc-ms-in > .lc-face", ".lc-bc-fresh > .lc-face", ".lc-bsp-who > .lc-face"]) assert.ok(host.includes(h), `${h} never reacts`);
   assert.ok(!host.includes(".lc-face"), "no pointer lands on a face inside something else");
-  for (const h of [".lc-ms-in > .lc-face", ".lc-bc-fresh > .lc-face"]) assert.equal(value(blocks(bots, h)[0], "pointer-events"), "auto", h);
+  for (const h of [".lc-ms-in > .lc-face", ".lc-bc-fresh > .lc-face", ".lc-bsp-who > .lc-face"]) assert.equal(value(blocks(bots, h)[0], "pointer-events"), "auto", h);
   assert.match(fn(greet, "hop"), /if \(!face \|\| !facesMove\(\)\) return;[\s\S]*moving\.get\(face\)\?\.cancel\(\);/, "quick picks add their hops up");
   assert.match(src("bots/NewBot.tsx"), /if \(was\.current === now\) return;\s*was\.current = now;\s*hop\(/);
 });

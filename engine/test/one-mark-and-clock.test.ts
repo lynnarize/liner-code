@@ -87,9 +87,27 @@ test("The clock is words to a screen reader, never announced by itself, and its 
   assert.doesNotMatch(html, /data-turn/, "the wheels roll as the clock comes, before a second has passed");
   assert.match(clock({ since: 0, running: false, secs: 52.8 }), /<span class="l-sr-only">52s<\/span>/);
   const css = src("clock.css");
-  assert.match(css, /\.lc-clk-d \{[^}]*width: 1ch;[^}]*overflow: hidden;/, "a digit's window follows its digit's width");
-  assert.match(css, /animation: lc-clk-turn 240ms cubic-bezier\(0\.77, 0, 0\.175, 1\);/, "the roll springs, loops or is another length");
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.lc-clk-d > i\[data-turn\] \{\s*animation: none;/, "the digits roll when less motion is asked for");
+  assert.match(css, /\.lc-clk-d \{[^}]*width: 1ch;/, "a digit's window follows its digit's width");
+  for (const roll of ["in", "out"]) assert.match(css, new RegExp(`animation: lc-clk-${roll} 240ms cubic-bezier\\(0\\.77, 0, 0\\.175, 1\\);`), "the roll springs, loops or is another length");
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.lc-clk-d\[data-turn\] \{\s*mask: none;\s*\}\s*\.lc-clk-d\[data-turn\] > :is\(i, u\) \{\s*animation: none;/, "the digits roll when less motion is asked for");
+});
+
+test("At rest a digit of the clock stands alone and whole on the words' line: the digit before it is out of the way, and nothing cuts or fades the one that stands", async () => {
+  // The digit before stood over the new one, half of it showing, from the first tick on (2026-12-27): the strip was a line less 4px high, and each
+  // digit in it 4px less again, since 1lh is an element's own line and theirs was already the shorter one.
+  const { clock } = await drawn();
+  assert.equal(clock({ since: 0, running: false, secs: 59 }).match(/<span class="lc-clk-d"><i>\d<\/i><\/span>/g)?.length, 2, "a window holds more than its digit");
+  const css = src("clock.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ on: m[1].trim(), says: m[2] }));
+  const rest = rules.filter((r) => /^\.lc-clk/.test(r.on) && !r.on.includes("[data-turn]"));
+  assert.ok(rest.length >= 4);
+  for (const r of rest) assert.doesNotMatch(r.says, /(?:^|[\s;])(?:height|line-height|overflow|mask|transform|margin-top|vertical-align):/, `${r.on} moves, cuts or fades a digit at rest`);
+  for (const r of rules) assert.ok(!(/line-height:[^;]*lh/.test(r.says) && /(?:^|[\s;])height:[^;]*lh/.test(r.says)), `${r.on} counts its height from a line it has just made shorter`);
+  // Kept or not, the digit before is laid out of the line and is seen by the roll alone.
+  assert.match(rules.find((r) => r.on === ".lc-clk-d > u")?.says ?? "", /position: absolute;[\s\S]*visibility: hidden;/, "the digit before shows, or pushes the one that stands");
+  const tsx = src("Clock.tsx");
+  assert.match(tsx, /onAnimationEnd=\{turns \? \(\) => setAt\(\(a\) => \(\{ \.\.\.a, was: undefined \}\)\) : undefined\}/, "the digit before stays in its window once the roll is over");
+  assert.match(tsx, /was: still\(\) \? undefined : at\.digit/, "with less motion asked for no roll ends, so the digit before would stay");
 });
 
 test("Only the live line's clock counts seconds in the chat, it is gone while the turn waits on you, and the time a turn took stands where it stopped", () => {

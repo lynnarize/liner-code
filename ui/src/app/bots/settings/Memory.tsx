@@ -18,7 +18,7 @@ import { agoWords, lastChange, lineFrom, memoryLines, memoryText, MEMORY_SHOWN_M
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 type Mem = { lines: BotMemory[]; changes: BotMemoryChange[] };
 
-export function Memory({ bot, locked, inner, mem, onMem }: { bot: Bot; /** It lives on another computer: its memory is read here, and changed there. */ locked: boolean; /** How to leave the file, for the panel's back arrow. */ inner: RefObject<(() => void) | null>; mem?: Mem; onMem: (m: Mem) => void }) {
+export function Memory({ bot, locked, inner, mem, onMem }: { bot: Bot; /** It lives on another computer: its memory is read here, and changed there. */ locked: boolean; /** How to leave the file, for the page's back arrow. */ inner: RefObject<(() => void) | null>; mem?: Mem; onMem: (m: Mem) => void }) {
   // The file view, on the lines it opened with.
   const [file, setFile] = useState<{ had: BotMemory[]; at?: string } | null>(null);
   const shut = () => setFile(null);

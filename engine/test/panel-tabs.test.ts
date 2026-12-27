@@ -24,8 +24,6 @@ test("The details card's Context and Setup (the Session surface's, before it wen
   assert.doesNotMatch(info, /From cache/, "the Cost section's From cache row is back");
   assert.doesNotMatch(info, /\bmoney\(/, "the card shows an amount of money");
   assert.doesNotMatch(info, /costUsd \?\? 0\)\}|cost=\{|\bCost\b/, "the card reads out what the session cost");
-  // The spend limit stays a setting (nothing is lost), but its row says whether one is set, not how many dollars.
-  assert.match(info, /value=\{thread\.spendLimit \? "Set" : "None"\}/, "the Spend limit row's value is an amount again");
 });
 
 test("The Context pop-up's bar is solid, one colour a part, and each part's square has its colour, with no dots", () => {

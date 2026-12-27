@@ -1,9 +1,11 @@
 /*
   Settings' places: their ids, names and groups, the words a search finds each by, and where every old place went.
   Kept apart from Settings.tsx (no React here) so a test can read it. Thirteen places since 2026-12-25: each is one page of groups, whose
-  names stand under the open place in the list (settings/Jumps.tsx). They come as one with no heading, two named ones, and the last at the foot of
-  the list.
+  names are a list of their own in the bar over the page (settings/Jumps.tsx). They come as one with no heading, two named ones, and the last at
+  the foot of the list.
 */
+
+import { endpointRef, type ProviderId } from "../../../../contracts/src/index.ts";
 
 export type SettingsPage = "general" | "appearance" | "tools" | "agents" | "permissions" | "vault" | "bots" | "projects" | "computers" | "connections" | "plan" | "maintenance" | "about";
 /** "" is the first group of places, "foot" the last; neither shows a heading. */
@@ -11,9 +13,9 @@ export type PlaceGroup = "" | "Agents" | "Where work happens" | "foot";
 
 /**
   One group of a page: `at` is the anchor its section wears (parts.tsx), or, starting with @, a page of its own inside the
-  place, which has no line in the list and is found by a search through the row that opens it (parts.tsx OpenRow `to`). `words`: what a search finds it by beside its name and its
+  place, which isn't among the page's groups and is found by a search through the row that opens it (parts.tsx OpenRow `to`). `words`: what a search finds it by beside its name and its
   rows' own words. `finds`: what is set by a picture there, which has no row of its own, so a search has a line for it. `needs`: the page shows
-  it only once another computer is added, so until then it isn't in the list and no search finds it.
+  it only once another computer is added, so until then it isn't named in the bar and no search finds it.
 */
 export type PlacePart = { at: string; label: string; words: string; finds?: { label: string; words: string }[]; needs?: "computers" };
 /** `tag`: New for a place that just arrived, Soon for one that says what is coming and does nothing yet. */
@@ -288,8 +290,19 @@ export const MOVED: Record<string, { page: SettingsPage; at?: string }> = {
   devices: { page: "computers" },
 };
 
-/** The place, and the group of it, that a name asks for: a place's own id, an old one, or General for anything else. */
+/**
+  One tool's own page, asked for from outside Settings as "tool:" and its id ("tool:opencode.api-fireworks", what a refused key's card
+  asks for): the id, or undefined for any other name. An endpoint's id from when it ran through another tool is the endpoint's as it is now.
+*/
+export const toolAsked = (name: unknown): ProviderId | undefined => {
+  const id = typeof name === "string" ? /^tool:([a-z]+(?:\.[\w-]+)?)$/.exec(name.trim())?.[1] : undefined;
+  return id === undefined ? undefined : endpointRef(id as ProviderId);
+};
+
+/** The place, and the group of it or the page inside it, that a name asks for: a place's own id, an old one, one tool's page, or General for anything else. */
 export function placeOf(name: unknown): { page: SettingsPage; at?: string } {
+  const tool = toolAsked(name);
+  if (tool) return { page: "tools", at: tool };
   const id = typeof name === "string" ? name.trim() : "";
   if ((PAGE_IDS as string[]).includes(id)) return { page: id as SettingsPage };
   return Object.hasOwn(MOVED, id) ? MOVED[id] : { page: "general" };
@@ -297,10 +310,12 @@ export function placeOf(name: unknown): { page: SettingsPage; at?: string } {
 
 /** Whether a part's `at` names a page of its own inside the place, rather than a group to bring up on it. */
 export const isInside = (at: string | undefined): at is string => at !== undefined && at.startsWith("@");
+/** The page inside its place that is asked for, or null for the place itself or a group of it: one places.ts names, or a tool's own, which goes by its id and so is no group of the place. */
+export const insideOf = (to: { page: SettingsPage; at?: string }): string | null => (to.at === undefined || (!isInside(to.at) && PLACES.some((p) => p.id === to.page && p.parts.some((x) => x.at === to.at))) ? null : to.at);
 
 /** A place's groups and inside pages that its page has now. */
 export const partsNow = (place: Place, now: { computers: number }): PlacePart[] => place.parts.filter((p) => p.needs !== "computers" || now.computers > 0);
-/** Those of them that stand under the open place in the list: its groups, when there is more than one. */
+/** Those of them that the bar names one of and lists: the page's groups, when there is more than one. */
 export const groupsNow = (place: Place, now: { computers: number }): PlacePart[] => {
   const groups = partsNow(place, now).filter((p) => !isInside(p.at));
   return groups.length > 1 ? groups : [];

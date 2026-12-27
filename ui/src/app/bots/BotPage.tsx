@@ -3,8 +3,7 @@
   answers on Telegram (telegram/CustomersTab.tsx). Work: your main bot's
   teammates, the sessions it runs or ran and every bot's part of a plan it leads (each opening its session), what you could set up next, its routines and waits
   (BotRoutines.tsx), what its sessions run on (SessionModels.tsx), what it thinks with (ThinksWith.tsx) and where it lives.
-  Library: what its sessions made that you can open. The gear shows the bot's settings in the profile's place
-  (BotSettings.tsx); one × closes it all.
+  Library: what its sessions made that you can open. The gear opens the bot's settings over the window (BotSettings.tsx).
 */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Bot, Thread } from "@contracts";
@@ -21,7 +20,6 @@ import { FoldsAway } from "./leaving";
 import { botState, jobLine, liveBots } from "./words";
 import { profileParts, SESSIONS_SHOWN, whoLine, type ProfilePart } from "./page-words";
 import { RoutinesCard } from "./BotRoutines";
-import { BotSettings } from "./BotSettings";
 import { ComputerCard } from "./Places";
 import { lockedLine } from "./server-words";
 import { SessionModels } from "./SessionModels";
@@ -37,21 +35,11 @@ const open = (id: string) => window.dispatchEvent(new CustomEvent("lc:open-sessi
 type Tab = "customers" | "work" | "library";
 const TAB_NAME: Record<Tab, string> = { customers: "Customers", work: "Work", library: "Library" };
 
-export function BotPage({ bot, chat, onClose, sheet, settings, onSettings, customer, onCustomer, onShow }: { bot: Bot; chat: Thread; onClose: () => void; /** Drawn over the chat (a narrow window): it takes the focus as it opens, and Esc closes it. */ sheet?: boolean; /** The bot's settings show in the profile's place. */ settings: boolean; onSettings: (on: boolean) => void; /** The customer whose chat shows on the Customers tab, asked for there or by a card of the chat. */ customer: string | null; onCustomer: (id: string | null) => void; /** Leads to the card a customer waits on, in the chat. */ onShow: (customer: string) => void }) {
+export function BotPage({ bot, chat, onClose, sheet, onSettings, customer, onCustomer, onShow }: { bot: Bot; chat: Thread; onClose: () => void; /** Drawn over the chat (a narrow window): it takes the focus as it opens, and Esc closes it. */ sheet?: boolean; /** Opens the bot's settings over the window. */ onSettings: () => void; /** The customer whose chat shows on the Customers tab, asked for there or by a card of the chat. */ customer: string | null; onCustomer: (id: string | null) => void; /** Leads to the card a customer waits on, in the chat. */ onShow: (customer: string) => void }) {
   const shut = useRef<HTMLButtonElement>(null);
-  const gear = useRef<HTMLButtonElement>(null);
-  const top = useRef<HTMLElement>(null);
   useEffect(() => {
     if (sheet) shut.current?.focus();
   }, []);
-  // The keyboard follows the panel: into the settings on their way in, back to the gear on the way out.
-  const was = useRef(settings);
-  useEffect(() => {
-    if (was.current === settings) return;
-    was.current = settings;
-    if (settings) top.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
-    else gear.current?.focus();
-  }, [settings]);
   const allPaused = useEngine((s) => Boolean(s.botsPause));
   const tasks = useEngine((s) => s.botTasks);
   const threads = useEngine((s) => s.threads);
@@ -68,47 +56,41 @@ export function BotPage({ bot, chat, onClose, sheet, settings, onSettings, custo
   }, [customer]);
   return (
     <aside
-      ref={top}
       id="lc-botpage"
       className="lc-botpage lc-pf"
-      aria-label={settings ? `${bot.name}'s settings` : `${bot.name}'s profile`}
+      aria-label={`${bot.name}'s profile`}
       // Esc closes the sheet unless something inside (a picker, the job editor, a dialog) took it first.
       onKeyDown={(e) => sheet && e.key === "Escape" && !e.defaultPrevented && (e.stopPropagation(), onClose())}
     >
-      <button ref={shut} type="button" className="lc-ib l-focus lc-pf-x" aria-label="Close" title="Close" onClick={onClose}>
+      {/* The × of its settings stands right over this one: the second click of a double one there isn't meant for it. */}
+      <button ref={shut} type="button" className="lc-ib l-focus lc-pf-x" aria-label="Close" title="Close" onClick={(e) => e.detail < 2 && onClose()}>
         <I.close size={16} />
       </button>
-      {settings ? (
-        <BotSettings bot={bot} onBack={() => onSettings(false)} />
-      ) : (
-        <>
-          <button ref={gear} type="button" className="lc-ib l-focus lc-pf-gear" aria-label={`${bot.name}'s settings`} title="Settings" onClick={() => onSettings(true)}>
-            <I.settings size={16} />
-          </button>
-          <div className="lc-pf-scroll">
-            <div className="lc-pf-who">
-              <BotFace face={bot.face} who={bot.id} state={botState(bot, chat, tasks, threads, allPaused, plans, stops)} size={60} />
-              <h2>{bot.name}</h2>
-              <p>{whoLine(bot, jobLine(bot.job) || "Getting to know its job", providers)}</p>
-            </div>
-            <div className="lc-pf-tabs" role="tablist" aria-label={`${bot.name}'s profile`}>
-              {tabs.map((t, i) => (
-                <button key={t} id={`lc-pf-tab-${t}`} type="button" role="tab" className="lc-pf-tab l-focus" aria-selected={tab === t} aria-controls="lc-pf-body" tabIndex={tab === t ? 0 : -1} onClick={() => (setTab(t), t === "customers" && tab === t && onCustomer(null))} onKeyDown={(e) => {
-                  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-                  const to = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
-                  setTab(to);
-                  (e.currentTarget.parentElement?.querySelector(`#lc-pf-tab-${to}`) as HTMLElement | null)?.focus();
-                }}>
-                  {TAB_NAME[t]}
-                </button>
-              ))}
-            </div>
-            <div id="lc-pf-body" role="tabpanel" aria-labelledby={`lc-pf-tab-${tab}`}>
-              {tab === "customers" ? <CustomersTab key={bot.id} bot={bot} customer={customer} onCustomer={onCustomer} onShow={onShow} /> : tab === "work" ? <WorkTab bot={bot} /> : <LibraryTab bot={bot} />}
-            </div>
-          </div>
-        </>
-      )}
+      <button type="button" className="lc-ib l-focus lc-pf-gear" aria-label={`${bot.name}'s settings`} title="Settings" aria-haspopup="dialog" onClick={onSettings}>
+        <I.settings size={16} />
+      </button>
+      <div className="lc-pf-scroll">
+        <div className="lc-pf-who">
+          <BotFace face={bot.face} who={bot.id} state={botState(bot, chat, tasks, threads, allPaused, plans, stops)} size={60} />
+          <h2>{bot.name}</h2>
+          <p>{whoLine(bot, jobLine(bot.job) || "Getting to know its job", providers)}</p>
+        </div>
+        <div className="lc-pf-tabs" role="tablist" aria-label={`${bot.name}'s profile`}>
+          {tabs.map((t, i) => (
+            <button key={t} id={`lc-pf-tab-${t}`} type="button" role="tab" className="lc-pf-tab l-focus" aria-selected={tab === t} aria-controls="lc-pf-body" tabIndex={tab === t ? 0 : -1} onClick={() => (setTab(t), t === "customers" && tab === t && onCustomer(null))} onKeyDown={(e) => {
+              if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+              const to = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+              setTab(to);
+              (e.currentTarget.parentElement?.querySelector(`#lc-pf-tab-${to}`) as HTMLElement | null)?.focus();
+            }}>
+              {TAB_NAME[t]}
+            </button>
+          ))}
+        </div>
+        <div id="lc-pf-body" role="tabpanel" aria-labelledby={`lc-pf-tab-${tab}`}>
+          {tab === "customers" ? <CustomersTab key={bot.id} bot={bot} customer={customer} onCustomer={onCustomer} onShow={onShow} /> : tab === "work" ? <WorkTab bot={bot} /> : <LibraryTab bot={bot} />}
+        </div>
+      </div>
     </aside>
   );
 }

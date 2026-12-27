@@ -358,7 +358,7 @@ type Status = {
   jobs?: number;
   maxAgents: number;
   opencodeGo?: { models: string[] | null; note?: string };
-  config: { access: string; botAnswers: boolean; keepKeys: boolean; endpoints: { id: string; label: string; protocol: string; runner: string | null }[]; notOffered: string[] } | null;
+  config: { access: string; botAnswers: boolean; keepKeys: boolean; endpoints: { id: string; label: string; protocol: string; runner: string }[] } | null;
   configError?: string;
   runners: Record<string, { state: string; error?: string }>;
   providers: { id: string; label: string; available: boolean }[];
@@ -381,8 +381,8 @@ function statusLines(s: Status): string[] {
     out.push(`Sessions start at: ${s.config.access}. The bot ${s.config.botAnswers ? "may" : "may not"} answer asks.`);
     for (const e of s.config.endpoints) {
       const p = s.providers.find((x) => x.id.endsWith(`.${e.id}`));
-      const r = e.runner ? s.runners[e.runner] : undefined;
-      out.push(`  ${e.label} (${e.id}): ${!e.runner ? "needs Codex, not offered here" : r?.state === "ready" ? (p?.available ? "ready" : "found, not ready") : r?.state === "failed" ? `couldn't fetch ${e.runner}: ${r.error}` : `fetching ${e.runner}`}`);
+      const r = s.runners[e.runner];
+      out.push(`  ${e.label} (${e.id}): ${r?.state === "ready" ? (p?.available ? "ready" : "found, not ready") : r?.state === "failed" ? `couldn't fetch ${e.runner}: ${r.error}` : `fetching ${e.runner}`}`);
     }
     if (s.opencodeGo) out.push(`  OpenCode Go: ${s.opencodeGo.note ?? (s.opencodeGo.models ? `ready, ${s.opencodeGo.models.length} models (${s.opencodeGo.models.slice(0, 4).join(", ")}${s.opencodeGo.models.length > 4 ? ", …" : ""})` : s.runners.opencode?.state === "failed" ? `couldn't fetch opencode: ${s.runners.opencode.error}` : "fetching opencode")}`);
     if (!s.config.endpoints.length && !s.opencodeGo) out.push("No endpoints yet: turn one on for this computer on the Mac (Settings › Computers and devices).");

@@ -592,8 +592,8 @@ button.lc-cr-bg:hover {
 
 /* ---------- the cards at the chat's end (SPEC rule 6, boards Swarm, Tray, Teamwork) ---------- */
 /* One card (board One card, 2026-12-14, after the message box): the card fill and its 0.5px edge at the box's 20 corner, a
-   head row 38 high, a hairline 8 in from the sides under it, then rows of 32 at 13px with a hairline between them from the
-   words on; the last things in the chat, over the live line. Nothing in it clips: the edge is a ring outside the box, and
+   head row 38 high, then rows of 28 at 13px close under one another. No line in it (2026-12-27): a little more room under the
+   head than between two rows is what parts them. Nothing in it clips: the edge is a ring outside the box, and
    what fills a part of it (a hover plate, a row) keeps clear of the corner by its own inset. */
 .lc-cards {
   display: grid;
@@ -621,12 +621,6 @@ button.lc-cr-bg:hover {
   height: 38px;
   box-sizing: border-box;
   padding: 0 6px 0 8px;
-}
-/* The rule under the head, over what follows it: 0.5px in the hairline, 8 in from the card's sides so it never runs under
-   the rounded corner. A painted line, as the message box's rules are: what is under the head paints no fill of its own. */
-.lc-ccard-h + :not(.lc-unfold),
-.lc-ccard-h + .lc-unfold > .lc-fold > div > :first-child {
-  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
 }
 .lc-ccard-ic {
   flex: none;
@@ -708,13 +702,13 @@ button.lc-cr-bg:hover {
     background: var(--l-wash);
   }
 }
-/* The body: its rows 14 in from the sides, 8 under the head's rule, and 12 over the card's foot, so the last row's hover
-   plate and words sit clear of the 20 corner. */
+/* The body: its rows 14 in from the sides, 2 under the head, whose own 38 already stands clear of them, and 10 over the
+   card's foot, so the last row's words sit clear of the 20 corner. */
 .lc-ccard-rows {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   margin: 0;
-  padding: 8px 14px 12px;
+  padding: 2px 14px 10px;
   list-style: none;
 }
 .lc-ccard-rows:has(+ .lc-ccard-foot) {
@@ -724,13 +718,13 @@ button.lc-cr-bg:hover {
 .lc-ccard-team {
   display: flex;
   flex-direction: column;
-  padding: 8px 4px 10px;
+  padding: 2px 4px 8px;
 }
 .lc-ccard-team > .lc-squad-rest:disabled {
   background: none;
   cursor: default;
 }
-/* A row a step or an agent, 32 high; a row deeper in a team's tree starts 22 further in. */
+/* A row a step or an agent, 28 high; a row deeper in a team's tree starts 22 further in. */
 .lc-ccard-r {
   --d: 0;
   position: relative;
@@ -738,21 +732,14 @@ button.lc-cr-bg:hover {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  min-height: 32px;
+  min-height: 28px;
   padding: 0 0 0 calc(var(--d) * 22px);
 }
-/* The rule between two rows starts at the row's words (its mark, however deep in the tree), never at the card's edge: a
-   painted 0.5px line, as the message box's rules are, since a 0.5px border draws a whole pixel on a newer Chromium. */
-.lc-ccard-r + .lc-ccard-r {
-  background: linear-gradient(var(--lc-hair) 0 0) right top / calc(100% - var(--d) * 22px) 0.5px no-repeat;
-}
-/* A stopped plan's last line names the step it didn't reach (Timeline.tsx PlanCard): a grey line under the rows, after a
-   rule as a row's, the step's name a step brighter. Without a rule it sat as a bare paragraph, its default margins and the
-   chat's size. */
+/* A stopped plan's last line names the step it didn't reach (Timeline.tsx PlanCard): a grey line under the rows, a little
+   further off than a row, the step's name a step brighter. */
 .lc-ccard-foot {
   margin: 0 14px;
-  padding: 8px 0 12px;
-  box-shadow: inset 0 0.5px 0 var(--lc-hair);
+  padding: 6px 0 12px;
   font-size: var(--lc-t-meta);
   line-height: var(--lc-lh-meta);
   color: var(--l-ink-3);

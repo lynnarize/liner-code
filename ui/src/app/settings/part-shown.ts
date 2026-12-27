@@ -1,5 +1,5 @@
 /*
-  Which group of an open place the list marks as the one you're at. No React and no page here, so plain Node can
+  Which group of an open place the bar names as the one you're at. No React and no page here, so plain Node can
   test it (engine/test/settings-places.test.ts); Jumps.tsx measures and draws.
 */
 
@@ -9,7 +9,7 @@ export type PartAt = { at: string; top: number };
 /**
   The last group whose top has reached the line under the bar (and under a picture pinned there), or the first before any has. At the very end of
   the page the last one, which may be too short to ever reach the line. One you pressed is the answer until you scroll by hand: the page may
-  still be gliding to it, or end before it can reach the line, and neither lights another.
+  still be gliding to it, or end before it can reach the line, and neither names another.
 */
 export function partShown(parts: readonly PartAt[], o: { line: number; end: boolean; pressed?: string }): string | undefined {
   if (o.pressed !== undefined && parts.some((p) => p.at === o.pressed)) return o.pressed;

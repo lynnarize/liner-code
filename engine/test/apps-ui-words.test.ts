@@ -11,7 +11,7 @@ import { build as esbuild } from "esbuild";
 import type { AppAskItem, AppField, AppsStatus, AppUseItem, Bot, ConnectedApp, Item } from "../../contracts/src/index.ts";
 import { APP_SLUG, NO_APPS } from "../../contracts/src/index.ts";
 import { APP_KINDS, APP_SITES, FIRST_APPS, KNOWN_APPS } from "../../ui/src/app/bots/apps/app-list.ts";
-import { accountWords, appAskLine, appLine, appsLine, askDone, askWords, botsFor, cardWaits, DOES, fieldsOf, flipBot, hadWords, headOf, leftWords, letterOf, listFor, newOf, offerDone, offerNow, offersLook, pageNote, pillOf, popRows, readGroups, readWords, signOutWords, sinceWords, stepOf, toWords, useWords, viaGoogle, waitName, waitNote, whoWords, type Ask, type Offer } from "../../ui/src/app/bots/apps/app-words.ts";
+import { accountWords, appAskLine, appLine, askDone, askWords, botsFor, cardWaits, DOES, fieldsOf, flipBot, hadWords, headOf, leftWords, letterOf, listFor, newOf, offerDone, offerNow, offersLook, pageNote, pillOf, popRows, readGroups, readWords, signOutWords, sinceWords, stepOf, toWords, useWords, viaGoogle, waitName, waitNote, whoWords, type Ask, type Offer } from "../../ui/src/app/bots/apps/app-words.ts";
 import { fieldsFor } from "../src/apps-composio/words.ts";
 import { ROOT, shelve, type Dictionary } from "../../ui/lang/dictionary.ts";
 import { wrap } from "../../ui/lang/transform.ts";
@@ -218,14 +218,6 @@ test("Whatever is picked for a change, the line under an app says that sending a
   assert.equal(appLine(on(), app(), "b").text, "It may not use this one");
   assert.deepEqual(appLine(on(), app({ trouble: "signin" }), "a"), { text: "Signed out. Connect it again", tone: "warn" });
   assert.equal(appLine(on({ account: "out" }), app(), "a").text, "Waits until you sign in");
-});
-
-test("Tools and keys names the apps a bot may use, and counts them past two", () => {
-  const s = on({ apps: [app(), app({ slug: "slack", name: "Slack" }), app({ slug: "notion", name: "Notion", bots: ["b"] })] });
-  assert.equal(appsLine(s, "a"), "Gmail, Slack");
-  assert.equal(appsLine(s, "b"), "Notion");
-  assert.equal(appsLine(s, "c"), "");
-  assert.equal(appsLine({ ...s, apps: s.apps.map((x) => ({ ...x, bots: ["a"] })) }, "a"), "3 apps");
 });
 
 test("A bot that moved here says which of its apps have to be connected here, until they are", () => {

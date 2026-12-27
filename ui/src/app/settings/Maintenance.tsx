@@ -16,7 +16,7 @@ import { UnfoldRows } from "../ui";
 import { ToolVersions, UpdatesSection } from "./AppUpdates";
 import { ArchivePlace } from "./Archive";
 import { useDefaults } from "./defaults";
-import { ActionRow, ChoiceRow, FactRow, OpenRow, Picture, Row, SearchIn, Section, SettingChoice, SettingSwitch, SmallButton, SwitchRow } from "./parts";
+import { ActionRow, ChoiceRow, FactRow, OpenRow, Picture, Row, SearchIn, Section, SettingChoice, SettingSwitch, SmallButton, SwitchRow, useInsideName } from "./parts";
 import { ARCHIVE_PAGE, FREED_PAGE, RULES_PAGE, RUNNING_PAGE, VERSIONS_PAGE } from "./places";
 import { fail, save } from "./shared";
 import { bytesOf, cleanStatus, cpuWords, dayChoices, FIRST_RULES, flipRule, freeAsk, freedLine, freeLabel, isDayRule, lastRunWords, loadWords, MORE_RULES, ruleOn, rulesOn, RULE_WORDS, runningWords, setDays, WORKTREE_RULES, type RuleKey } from "./upkeep";
@@ -174,6 +174,7 @@ function MoreRules({ onProject }: { onProject: (id: string | null) => void }) {
 
 /** Last clean-up, a page inside: each thing it looked at, what became of it and why. */
 function Freed() {
+  useInsideName("Last clean-up");
   const { m } = useUpkeep();
   const items = m?.last?.items ?? [];
   return (

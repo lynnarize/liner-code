@@ -1,11 +1,11 @@
 // Settings' thirteen places (ui/src/app/settings/places.ts): every old place still opens the group its settings went to, every place sits
-// in one of the four groups of the list, a search finds a setting by every word it ever did, and the list marks the group you're at.
+// in one of the four groups of the list, a search finds a setting by every word it ever did, the list of places never changes shape, and the bar names the group you're at.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { partShown } from "../../ui/src/app/settings/part-shown.ts";
-import { ACCOUNT_PAGE, AGENT_PAGE, ARCHIVE_PAGE, BITBUCKET_PAGE, CLASSES_PAGE, COPIES_PAGE, findHits, findPlaces, findsFor, fitter, FREED_PAGE, GITHUB_PAGE, GITLAB_PAGE, groupsNow, HOSTS_PAGE, IN_USE_PAGE, isInside, KEYBOARD_PAGE, LEVELS_PAGE, LINEAR_PAGE, LOOSE_PAGE, MODEL_PAGE, MOVED, PAGE_IDS, partsNow, PING_PAGE, PLACES, placeOf, REACH_PAGE, RULES_PAGE, RUNNING_PAGE, THEMES_PAGE, VERSIONS_PAGE } from "../../ui/src/app/settings/places.ts";
+import { ACCOUNT_PAGE, AGENT_PAGE, ARCHIVE_PAGE, BITBUCKET_PAGE, CLASSES_PAGE, COPIES_PAGE, findHits, findPlaces, findsFor, fitter, FREED_PAGE, GITHUB_PAGE, GITLAB_PAGE, groupsNow, HOSTS_PAGE, IN_USE_PAGE, insideOf, isInside, KEYBOARD_PAGE, LEVELS_PAGE, LINEAR_PAGE, LOOSE_PAGE, MODEL_PAGE, MOVED, PAGE_IDS, partsNow, PING_PAGE, PLACES, placeOf, REACH_PAGE, RULES_PAGE, RUNNING_PAGE, THEMES_PAGE, toolAsked, VERSIONS_PAGE } from "../../ui/src/app/settings/places.ts";
 
 const ui = (p: string) => readFileSync(fileURLToPath(new URL(`../../ui/src/app/${p}`, import.meta.url)), "utf8");
 /** Everything a place's page is written in, to look for an anchor in. */
@@ -187,7 +187,7 @@ test("A search starts nothing: it draws every page, and measures no disk, lists 
   assert.match(ui("settings/AgentTools.tsx"), /if \(ids\.length && !search\) void run\(1, ids\);/);
 });
 
-test("The list marks the group you're at: the last one under the bar, the last at the page's end, and the one you pressed until you scroll by hand.", () => {
+test("The bar names the group you're at: the last one under the bar, the last at the page's end, and the one you pressed until you scroll by hand.", () => {
   const at = (...tops: number[]) => tops.map((top, i) => ({ at: "abc"[i], top }));
   const o = { line: 60, end: false };
   assert.equal(partShown(at(130, 500, 900), o), "a", "before any reached the line, the first");
@@ -255,7 +255,7 @@ test("A page inside a place has its name in the bar after the place's, a way bac
   assert.match(pj, /rpc\("project\.relocate", \{ id: p\.id, path \}\)/, "a project whose folder is gone can be pointed at it again");
 });
 
-test("Under the open place stand its groups alone, none for a page of one, and a group that waits for another computer isn't there or found before it.", () => {
+test("The bar lists the open place's groups alone, none for a page of one, and a group that waits for another computer isn't there or found before it.", () => {
   const at = (id: string, computers = 0) => groupsNow(PLACES.find((p) => p.id === id)!, { computers }).map((p) => p.at);
   assert.deepEqual(at("maintenance"), ["storage", "updates", "running", "archive"]);
   assert.deepEqual(at("general"), ["basics", "sessions", "notifications", "limits", "writing", "finished", "keyboard"]);
@@ -281,4 +281,41 @@ test("General says what a choice really does: each level with its one line in th
 test("Archive's list of projects is as wide as every other pop-up: it asks for no width of its own.", () => {
   const menu = ui("settings/Archive.tsx").split("\n").find((l) => l.includes('<Pop label="Which project"'))!;
   assert.doesNotMatch(menu, /width=/);
+});
+
+test("The list of places is the same whichever is open: nothing of the open one stands in it, and its groups are the last thing in the bar, at a page of two or more, not in a page inside it or a search", () => {
+  const st = ui("Settings.tsx");
+  const list = st.slice(st.indexOf('className="lc-st-nav"'), st.indexOf("</nav>"));
+  // A row for each place and nothing that comes or goes with the open one: only its plate moves.
+  assert.match(list, /<li key=\{p\.id\}>\s*<button [^\n]*data-walk aria-current=\{on \? "page" : undefined\}[^\n]*>[\s\S]*?<\/button>\s*<\/li>/, "something stands under a place's row");
+  assert.doesNotMatch(list, /groups|parts=/i);
+  assert.doesNotMatch(ui("settings.css"), /\.lc-st-subs|\.lc-st-subb/, "the groups' old look is still written");
+  // Search first, then a page inside, then the place: only there, after the heading, is the group.
+  const bar = st.slice(st.indexOf('<div className="lc-st-crumbs">'), st.indexOf('<span className="lc-grow" />'));
+  assert.match(bar, /\{query \? \([\s\S]*Search[\s\S]*\) : tool \? \([\s\S]*\) : \([\s\S]*<h1 ref=\{heading\} tabIndex=\{-1\}>\s*\{place\.label\}\s*<\/h1>\s*\{groups\.length > 0 && \([\s\S]*<GroupCrumb key=\{page\}/);
+  assert.equal(st.match(/<GroupCrumb /g)!.length, 1);
+  // A pop-up of the app's own, ticked where you are, which gives the keyboard back.
+  const crumb = ui("settings/Jumps.tsx");
+  assert.match(crumb, /<Pop\s+label=\{`On this page: \$\{here\}`\}\s+menu/);
+  assert.match(crumb, /<Row key=\{p\.at\} title=\{p\.label\} first=\{p\.at === at\} on=\{p\.at === at\} onPick=\{\(\) => \(close\(\), bring\(p\.at\)\)\} \/>/);
+});
+
+test("One tool's page is asked for by its id from outside, an old id is the same endpoint's, and nothing looser than that is let through", () => {
+  assert.deepEqual(placeOf("tool:opencode.api-fireworks"), { page: "tools", at: "opencode.api-fireworks" });
+  for (const was of ["claude", "codex"]) assert.deepEqual(placeOf(`tool:${was}.api-fireworks`), { page: "tools", at: "opencode.api-fireworks" }, `${was}.api-fireworks is an endpoint's id from before`);
+  for (const id of ["claude", "claude.work", "acp.goose_2"]) assert.equal(toolAsked(`tool:${id}`), id);
+  for (const no of ["tool:", "tool:../x", "tool:a b", "tool:@pictures", "tool:Claude", "tool:claude.work.more", "tools:claude", "claude", "tool:claude\nx", undefined, 7]) assert.equal(toolAsked(no), undefined, String(no));
+  assert.deepEqual(placeOf("tool:../x"), { page: "general" });
+  // It opens as a page inside the place, as the places' own inside pages do; a group of the place is brought up on it.
+  assert.equal(insideOf(placeOf("tool:opencode.api-fireworks")), "opencode.api-fireworks");
+  assert.equal(insideOf(placeOf("pictures")), "@pictures");
+  assert.equal(insideOf(placeOf("add-tool")), null);
+  assert.equal(insideOf(placeOf("bots")), null);
+  const st = ui("Settings.tsx");
+  // Both ways in: what App wrote before Settings was drawn, and an ask while it is open.
+  assert.match(st, /const said = textRead\(sessionStorage, "lc:settings", null\);\s*return placeOf\(wordRead\(sessionStorage, "lc:settings", \[[^\]]*\], said !== null && toolAsked\(said\) \? said : initial\)\);/);
+  assert.match(st, /useState<string \| null>\(insideOf\(ask\)\)/);
+  assert.match(st, /setTool\(insideOf\(to\)\);/);
+  // One that isn't there any more is the list, before a page of nothing is seen.
+  assert.match(ui("settings/AgentTools.tsx"), /const gone = !p && !account && !endpoint && !agent;\s*useLayoutEffect\(\(\) => \{\s*if \(gone\) onBack\(\);/);
 });

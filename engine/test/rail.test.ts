@@ -73,7 +73,7 @@ test("Something opened from another face is what shows, not the other face's vie
 
 test("⌘N and the card on top make the open list's own thing, and ⌘1 to ⌘9 open the open list's rows", () => {
   assert.match(app, /if \(name === "new"\) newThing\(pop \?\? getPlace\(\)\);/);
-  assert.match(app, /if \(at === "code"\) return newSession\(\);\s*if \(at === "bots"\) return setPop\(null\), setBotDialog\(\{\}\);\s*toFace\(at\);\s*if \(at === "design"\) openLibrary\("top"\);/);
+  assert.match(app, /if \(at === "code"\) return newSession\(\);\s*if \(at === "bots"\) return setPop\(null\), setBotDialog\(\{\}\);\s*if \(!leaveBotSettings\(\)\) return;\s*toFace\(at\);\s*if \(at === "design"\) openLibrary\("top"\);/);
   assert.match(app, /querySelectorAll<HTMLElement>\("\.lc-list :is\(\[data-row\], \[data-bot\], \[data-group\]\)"\)/);
   assert.match(app, /if \(row\.dataset\.designTab \|\| row\.dataset\.bot \|\| row\.dataset\.group\) row\.click\(\);/);
 });

@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { cleanShort, DEPTH_LABEL, DISMISS_LABEL, eventText, FREE_CHECK_LABEL, fixName, askName, lookText, scanName, SECOND_LOOK_LABEL, shortFrom, shortOf, SOURCE_LABEL } from "../../contracts/src/index.ts";
 import { SECRET_PATTERNS, secretShort, shortIn } from "../src/security-checks.ts";

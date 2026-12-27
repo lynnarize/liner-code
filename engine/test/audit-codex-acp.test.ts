@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createServer, get, type Server } from "node:http";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 
 import { acpProvider, delegatedTasks, delegateResults, DETACHED_ROW, LIVE_LOG, OWN_WAITS, readLiveLog, setCancelMs } from "../src/providers/acp.ts";

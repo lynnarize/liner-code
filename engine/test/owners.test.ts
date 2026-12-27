@@ -12,7 +12,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { dirname, join } from "node:path";
 import { endAll, markDir, markedPids, markFile, marking, sweepMarks, threadMark, type Mark } from "../src/exec.ts";
 import { Launcher } from "../src/launch.ts";

@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { Access, ProviderInfo } from "../../contracts/src/index.ts";
 import { acpProvider, autoReadWord, commandWords, followsLinks, homeTitle, leaves, listsNames, outsideWord, OWN_WAITS, reachWhy, readableOutside, runWords, secretFile, type AcpSpec } from "../src/providers/acp.ts";

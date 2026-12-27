@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { Access } from "../../contracts/src/index.ts";
 import { NoV2Server, OpenCodeDaemon, OpenCodeServerSession, opencodeSessionRules, parseModelRef } from "../src/providers/opencode-server.ts";

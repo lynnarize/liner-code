@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { Settings, StorageRoom, Thread } from "../../contracts/src/index.ts";
 import { BY_ITSELF, emptyUsage, RESTORED, RESTORES, type Restored } from "../../contracts/src/index.ts";

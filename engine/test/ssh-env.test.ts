@@ -11,7 +11,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createServer, request } from "node:http";
-import { tmpdir } from "node:os";
+import { shortTmpdir, tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import type { SshRun } from "../../contracts/src/index.ts";
@@ -419,7 +419,7 @@ test("A server's home is used for the tunnel's socket only as a plain absolute p
 });
 
 test("The headless reaches a door on a Unix socket only inside its own Liner folder, and calls it there with Host localhost", async () => {
-  const home = realpathSync(mkdtempSync(join(existsSync("/tmp") ? "/tmp" : tmpdir(), "lc-sock-")));
+  const home = realpathSync(mkdtempSync(join(shortTmpdir(), "lc-sock-")));
   const sock = join(home, "mac.sock");
   assert.equal(doorUrl(`unix:${sock}`, home), `unix:${sock}`);
   for (const bad of ["unix:mac.sock", `unix:${home}/../mac.sock`, "unix:/tmp/elsewhere.sock", `unix:${home}`, `unix:${home}x/mac.sock`]) assert.throws(() => doorUrl(bad, home), /this computer's own Liner folder/, bad);

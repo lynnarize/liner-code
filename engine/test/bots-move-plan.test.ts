@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, realpathSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { Bot, BotGroup, MoveBundle, MovePlan } from "../../contracts/src/index.ts";
 import { GROUP_BOTS_MAX } from "../../contracts/src/index.ts";

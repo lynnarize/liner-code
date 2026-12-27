@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer, request } from "node:http";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ServerBot, ServerFacts, Snapshot } from "../../contracts/src/index.ts";

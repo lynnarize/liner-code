@@ -9,7 +9,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { HandOver, Item, PairShare, PairWays, ProviderId, ProviderInfo, Thread, UsageRecord } from "../../contracts/src/index.ts";
 import { emptyUsage, HAND_OVERS, waysOf } from "../../contracts/src/index.ts";

@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { ProviderInfo, Thread } from "../../contracts/src/index.ts";
 import { callCommand, callInput, canvasFrame, canvasWords, CARD_TOOLS, cutDoing, DESIGN_TOOLS, DOING_MAX, doingCommand, doingOf, emptyUsage, isStepCall, KIND_WORDS, PR_TEST_TOOL, readableFrame, SIDEKICK_WORDS, toolNameOf, type DoingCall } from "../../contracts/src/index.ts";

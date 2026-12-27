@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { request } from "node:http";
 import { mkdtempSync, realpathSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { startServer } from "../src/server.ts";
 import { serverSocket, serverToken } from "../src/server-mode.ts";

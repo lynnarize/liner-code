@@ -1,7 +1,7 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { crc32 } from "node:zlib";
 import { checkIconSet, iconDefault, iconPath, iconPrompt, iconReply, iconSvg, type IconSet } from "../../contracts/src/icon-sets.ts";

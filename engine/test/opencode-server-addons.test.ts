@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { OpenCodeDaemon, OpenCodeServerSession } from "../src/providers/opencode-server.ts";
 import type { OpenOptions, TurnSink } from "../src/providers/types.ts";

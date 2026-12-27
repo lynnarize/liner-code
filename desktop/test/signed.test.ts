@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "../../engine/test/temp.ts";
 import { join } from "node:path";
 import { test } from "node:test";
 import { teamIn } from "../../contracts/src/index.ts";

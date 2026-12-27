@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { McpApps } from "../src/mcp-apps.ts";
 import { CARD_RATE, EXPECT_WINDOW, McpOAuth, REGISTER_RATE, SIGN_IN_WAIT, redirectMatches, urlsOf } from "../src/mcp-oauth.ts";

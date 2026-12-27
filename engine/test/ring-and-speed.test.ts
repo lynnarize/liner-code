@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { ProviderInfo, Thread, UsageRecord } from "../../contracts/src/index.ts";
 import { CHARS_PER_TOKEN, emptyUsage, speedOf, speedOver, speedVerdict, WRITING_GAP_MS } from "../../contracts/src/index.ts";

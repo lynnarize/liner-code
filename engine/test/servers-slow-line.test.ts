@@ -6,13 +6,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { shortTmpdir, tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { callSocket, Lost } from "../src/servers.ts";
 
 /** An engine there that reads a call as `read` lets it, and answers it with its size. */
 async function there(t: { after(f: () => unknown): void }, gap: number, answers = true) {
-  const dir = mkdtempSync("/tmp/lc-line-");
+  const dir = mkdtempSync(join(shortTmpdir(), "lc-line-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const at = join(dir, "s.sock");
   const server = createServer((req, res) => {

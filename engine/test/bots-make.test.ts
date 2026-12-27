@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { Bot, BotPick, BotSkill, Item, ModelInfo, ProviderInfo } from "../../contracts/src/index.ts";
 import { BOT_JOB_MAX, BOT_ROLES, roleOf, roleSkills } from "../../contracts/src/index.ts";

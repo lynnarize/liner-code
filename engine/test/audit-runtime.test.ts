@@ -6,7 +6,7 @@ import { onlyReads } from "../src/reads.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import type { Item, ProviderInfo, Thread } from "../../contracts/src/index.ts";

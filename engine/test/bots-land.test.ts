@@ -152,7 +152,7 @@ test("Work done in the folder itself has nothing to land", async () => {
   try {
     const e = boot();
     const { mkdtempSync, realpathSync } = await import("node:fs");
-    const { tmpdir } = await import("node:os");
+    const { tmpdir } = await import("./temp.ts");
     const bare = realpathSync(mkdtempSync(join(tmpdir(), "lc-bots-bare-")));
     const p = await addProject(e, bare);
     const bot = await makeBot(e, { limit: "reads" });

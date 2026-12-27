@@ -19,7 +19,8 @@ import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { hostname, tmpdir } from "node:os";
+import { hostname } from "node:os";
+import { shortTmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Bot, MoveBundle, MovePlan, MoveProject, ServerBot, ServerFacts } from "../../contracts/src/index.ts";
@@ -66,7 +67,7 @@ const REPO = join(import.meta.dirname, "..", "..");
 
 export function fakeServerSsh(): FakeServer {
   // Under /tmp where there is one: a socket's path has to stay short, and macOS's own temp folder is long.
-  const root = realpathSync(mkdtempSync(join(existsSync("/tmp") ? "/tmp" : tmpdir(), "lc-srv-")));
+  const root = realpathSync(mkdtempSync(join(shortTmpdir(), "lc-srv-")));
   const bin = join(root, "bin");
   const dir = join(root, "fake");
   const remoteHome = join(root, "server-home");

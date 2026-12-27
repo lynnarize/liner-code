@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { dirname, join } from "node:path";
 import type { Bot, BotFile, BotFileDoc, BotMemory, BotSkill, FoundSkills, ImportedBot, ImportReview, Item, Recalled } from "../../contracts/src/index.ts";
 import { betweenMax, checkBotDefaults, mayMessage, maySuggest } from "../../contracts/src/index.ts";

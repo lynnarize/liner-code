@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { farSocketOf, fileSha256, okZone, serverInstallScript, serverManifest, serverNodeScript, serverPackage, serverStartScript, stageServer } from "../src/servers.ts";
 import { NODE_SHA256 } from "../src/ssh-env.ts";

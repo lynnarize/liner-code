@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { EngineEvent } from "../../contracts/src/index.ts";
 import { canMove, commandLine, HIDDEN, Launcher, launchRisk, movePort, plainJson, portFree, readLaunch, riskyEnv, runKey, shownEnv, type LaunchEntry } from "../src/launch.ts";

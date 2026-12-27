@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { DesignFile, ProviderInfo } from "../../contracts/src/index.ts";
 import { emptyUsage, FRAME_CHANGED } from "../../contracts/src/index.ts";

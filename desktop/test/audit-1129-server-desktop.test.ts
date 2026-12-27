@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { systemTmpdir, tmpdir } from "../../engine/test/temp.ts";
 import { join } from "node:path";
 import { test } from "node:test";
 import { swapArgs } from "../src/swap.ts";
@@ -22,7 +22,7 @@ test("The update swap runs from bash's own text, so a link planted in the tempor
   writeFileSync(victim, "keep me\n");
   // What an agent could leave at the old script's name, for this pid and the one the swap is given.
   const pid = deadPid();
-  for (const p of [process.pid, pid]) symlinkSync(victim, join(tmpdir(), `liner-update-${p}.sh`));
+  for (const p of [process.pid, pid]) symlinkSync(victim, join(systemTmpdir(), `liner-update-${p}.sh`));
   try {
     const ready = join(dir, "ready.json");
     writeFileSync(ready, "{}");
@@ -34,7 +34,7 @@ test("The update swap runs from bash's own text, so a link planted in the tempor
     assert.ok(existsSync(join(dir, "swap-failed.txt")));
     assert.equal(readFileSync(victim, "utf8"), "keep me\n");
   } finally {
-    for (const p of [process.pid, pid]) spawnSync("rm", ["-f", join(tmpdir(), `liner-update-${p}.sh`)]);
+    for (const p of [process.pid, pid]) spawnSync("rm", ["-f", join(systemTmpdir(), `liner-update-${p}.sh`)]);
   }
 });
 

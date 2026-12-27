@@ -9,7 +9,8 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
+import { systemTmpdir, tmpdir } from "./temp.ts";
 import { dirname, join } from "node:path";
 import type { Access, Item, ProviderInfo, Thread } from "../../contracts/src/index.ts";
 import { emptyUsage } from "../../contracts/src/index.ts";
@@ -37,7 +38,7 @@ async function until(ok: () => boolean, what: string, ms = 3000) {
 */
 function scratchHome(t: TestContext) {
   const saved = process.env.HOME;
-  const temp = realpathSync(tmpdir());
+  const temp = realpathSync(systemTmpdir());
   let home: string;
   try {
     home = mkdtempSync(join(dirname(temp), "lc-home-"));
@@ -77,7 +78,7 @@ function places() {
 
 test("the temporary folders are this user's and /tmp, by their real paths, and never home or a folder home is in", () => {
   const roots = tempRoots();
-  assert.ok(roots.includes(realpathSync(tmpdir())), roots.join(", "));
+  assert.ok(roots.includes(realpathSync(systemTmpdir())), roots.join(", "));
   if (process.platform === "darwin") assert.ok(roots.includes("/private/tmp"), "/tmp is /private/tmp on a Mac");
   assert.ok(roots.every((r) => r !== "/" && !homedir().startsWith(r + "/") && r !== homedir()));
 });

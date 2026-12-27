@@ -4,7 +4,7 @@
   has no subscriptions, so a store is read as it stands, and every row is near the view: nothing scrolls here.
 */
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";

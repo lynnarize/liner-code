@@ -11,7 +11,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { basename, dirname, join } from "node:path";
 import type { Project, RecentSession } from "../../contracts/src/index.ts";
 import { emptyUsage } from "../../contracts/src/index.ts";

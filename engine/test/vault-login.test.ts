@@ -10,7 +10,7 @@ import { randomBytes } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createServer, request } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { askingOf, emptyUsage, type Item, loginOrigin, madeUpPassword, passwordProblem, type ProviderInfo, siteOf, type Thread } from "../../contracts/src/index.ts";
 import { AgentTools, linerTitle } from "../src/agent-tools.ts";

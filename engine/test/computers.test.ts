@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { EngineEvent, Item, Thread } from "../../contracts/src/index.ts";
 import { COMPUTERS_PATH, PUSH_MAX_BYTES, PUSH_MAX_EVENTS, emptyUsage, type ComputerConfig, type InboxCommand, type PushRequest } from "../../contracts/src/index.ts";

@@ -10,7 +10,7 @@ import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import fs, { mkdtempSync, realpathSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { Bot, BotFile, BotMemory, BotRoutine, MoveBundle, MovePlan } from "../../contracts/src/index.ts";
 import { botDir } from "../src/bot-memory.ts";

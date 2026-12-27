@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import type { ConnectionAsk, ConnectionManifest, DshConnectionManifest, PanelAsk, PanelManifest } from "../../contracts/src/index.ts";

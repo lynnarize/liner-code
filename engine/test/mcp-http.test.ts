@@ -10,7 +10,7 @@ import { EventEmitter } from "node:events";
 import { Server as HttpServer, request } from "node:http";
 import { Readable } from "node:stream";
 import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { Thread } from "../../contracts/src/index.ts";
 import { emptyUsage } from "../../contracts/src/index.ts";

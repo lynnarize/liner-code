@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { BotServer, MoveState, BotLives, MovePlan, ServerFacts } from "../../contracts/src/index.ts";
 import { bringUp, lockedLine, moveStopped, forgetAnywayWords, forgetFirst, forgetWords, twiceCard, moveTitle, stuckWords, twiceWords, agoWords, arrivingWords, factsLine, landHereAsk, frozenLine, groupLives, homeWords, landHereWords, livesLine, memWords, moveLines, moveSteps, moveStepWords, nowFace, nowWords, onWords, pushedWords, serverName, serverProblemWords, serverStepWords, takeBackWords, toolWords, uptimeWords, MOVE_TOLD_MS, moveEnded, moveShown, moveStepAt, roomWords, serverLine } from "../../ui/src/app/bots/server-words.ts";

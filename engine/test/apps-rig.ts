@@ -5,7 +5,7 @@
 */
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, realpathSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { AppAskItem, AppOfferItem, AppsStatus, AppUseItem, Bot, EngineEvent, Item } from "../../contracts/src/index.ts";
 import { AgentTools, type McpResult } from "../src/agent-tools.ts";

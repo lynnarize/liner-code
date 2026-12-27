@@ -10,7 +10,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { Item, ModelInfo, ProviderInfo, Thread } from "../../contracts/src/index.ts";
 import { STUCK_MS, strongerThan, strongPick, WAKE_QUIET_MS } from "../../contracts/src/index.ts";

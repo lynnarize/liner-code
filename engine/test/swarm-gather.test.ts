@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { dirname, join } from "node:path";
 import { afterEach, describe, it } from "node:test";
 import { addWorktree, asChange, Ask, benchFor, bringIn, doneWith, hasFilters, journalsIn, keepOnBranch, layOut, Moved, onFolder, partOf, picture, placeOf, recover, unsettled, waitsIn, wroteSince, type Journal, type Work } from "../src/swarm-gather.ts";

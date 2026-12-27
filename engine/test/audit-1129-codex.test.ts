@@ -8,7 +8,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
+import { systemTmpdir, tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { Access, LimitWindow } from "../../contracts/src/index.ts";
 import { codex, configuredModel } from "../src/providers/codex.ts";
@@ -262,7 +263,7 @@ test("codex: at Auto more access to write the temporary folder the project is in
   const root = join(top, "proj");
   mkdirSync(join(root, ".git", "hooks"), { recursive: true });
   mkdirSync(join(root, "src"), { recursive: true });
-  const temp = realpathSync(tmpdir());
+  const temp = realpathSync(systemTmpdir());
   for (const w of [temp, top, root]) {
     const r = await codexRequest("auto", root, more({ write: [w] }));
     assert.equal(r.cards.length, 1, w);

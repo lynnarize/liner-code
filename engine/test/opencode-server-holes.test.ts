@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { Access } from "../../contracts/src/index.ts";
 import { setCancelMs } from "../src/providers/acp.ts";
@@ -462,7 +462,7 @@ test("An ask card from OpenCode's server says what is read or reached, not a bar
     const rec = recorder();
     m.prompted((sid) => {
       queueMicrotask(async () => {
-        m.emit("permission.asked", { id: "per_r", sessionID: sid, action: "read", resources: [join(dir, "..", "elsewhere", "notes.md")] });
+        m.emit("permission.asked", { id: "per_r", sessionID: sid, action: "read", resources: ["/opt/elsewhere/notes.md"] });
         m.emit("permission.asked", { id: "per_x", sessionID: sid, action: "external_directory", resources: ["/opt/other/*"], metadata: { parentDir: "/opt/other" } });
         await until(() => m.requests.filter((r) => r.path.endsWith("/reply")).length >= 2, "both answered");
         m.emit("session.execution.succeeded", { sessionID: sid });

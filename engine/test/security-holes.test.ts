@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { systemTmpdir, tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { emptyUsage, findingKey, normalKey, type Thread } from "../../contracts/src/index.ts";
 import { createHash } from "node:crypto";
@@ -128,11 +128,11 @@ test("holes: npm audit reads the lockfile alone, apart from the repository: its 
     assert.deepEqual(parseAudit(r!.stdout)?.map((v) => [v.name, v.severity, v.titles[0]]), [["left-pad", "high", "Left pad pads left"]]);
     // Through the free checks, the same finding; the folder it ran in is gone after.
     const sec2 = new Security(sec.store, env);
-    const before = readdirSync(tmpdir()).filter((f) => f.startsWith("liner-audit-")).length;
+    const before = readdirSync(systemTmpdir()).filter((f) => f.startsWith("liner-audit-")).length;
     const run = await runChecks(sec2, "p");
     assert.equal(run.results.find((x) => x.check === "packages")?.state, "found");
     assert.ok(sec2.findings("p").some((f) => f.rule === "npm/left-pad" && f.severity === "high"));
-    assert.ok(readdirSync(tmpdir()).filter((f) => f.startsWith("liner-audit-")).length <= before, "its folder was taken away");
+    assert.ok(readdirSync(systemTmpdir()).filter((f) => f.startsWith("liner-audit-")).length <= before, "its folder was taken away");
     assert.equal(existsSync(join(dir, "planted-ran")), false);
   } finally {
     audit.registry = was;

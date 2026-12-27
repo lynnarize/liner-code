@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { emptyUsage, type ProviderId, type ProviderInfo, type Settings, type Thread } from "../../contracts/src/index.ts";
 import { Webhook } from "../src/mcp-webhook.ts";

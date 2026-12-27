@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { inspect } from "node:util";
 import { emptyUsage, type Item, type ProviderId, type ProviderInfo, type Thread, vaultNameProblem } from "../../contracts/src/index.ts";

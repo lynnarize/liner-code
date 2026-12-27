@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { basename, dirname, join } from "node:path";
 import { ACCESS, emptyUsage, type Access } from "../../contracts/src/index.ts";
 import { acpProvider, type AcpSpec } from "../src/providers/acp.ts";

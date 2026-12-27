@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { connect } from "node:net";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { AddonManifest, Item, Thread } from "../../contracts/src/index.ts";
 import { emptyUsage, panelDocument } from "../../contracts/src/index.ts";

@@ -5,16 +5,18 @@
   running turn. Access maps onto Codex's sandbox and approval policy:
   - read:  read-only sandbox, never asks (a session that only reads)
   - ask:   read-only sandbox, asks to do anything more (every edit and write comes to you)
-  - edits: workspace-write sandbox, edits in the project go ahead, asks before commands it doesn't trust
+  - edits: read-only sandbox, edits in the project go ahead, asks to do anything more in a command
   - auto:  workspace-write sandbox, Codex decides when to ask
-  - review: workspace-write sandbox, edits in the project go ahead; what Codex doesn't trust goes to the Reviewer, then to you
+  - review: read-only sandbox, edits in the project go ahead; what a command asks to do more goes to the Reviewer, then to you
   - full:  full access; with the guard on what can't be undone asks, and Codex still asks when it judges a step risky
   Below Full, on a Mac, each sandbox is a permission profile of Liner Code's that also closes the places that hold keys to reading
   (codex-keys.ts): Codex runs a read it judges safe without asking, and its own sandbox read the whole disk.
+  A Codex without them (Windows, Linux, an older one) runs edits and review in a workspace-write sandbox and asks about every command:
+  asked only for more there, a command would read those places unasked at these two levels too (policyOf).
 */
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync, rmSync } from "node:fs";
-import { homedir } from "node:os";
+import { existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import type { Access, ErrorWhy, LimitWindow, PlanEntry, Question } from "../../../contracts/src/index.ts";
@@ -48,8 +50,10 @@ const POLICY: Record<Access, { sandbox: string; approval: string }> = {
   A level's sandbox and policy. At Full with the guard on Codex asks about each command and edit it doesn't know to be safe, and only
   what can't be undone comes to you (freeAtFull): left to judge, it asked about `rm -f` alone, and a force push, sudo, a publish and
   `git reset --hard` ran with nobody asked (0.180.0, seen).
+  `keys`: under Liner Code's profiles, Edits and Reviewer decides ask as Ask first does. Codex refuses to let a command ask for more
+  access by name under `untrusted`, so one that was allowed there never had the network, and an install or a dev server failed after a yes.
 */
-const policyOf = (access: Access, guard: boolean) => (access === "full" && guard ? { ...POLICY.full, approval: "untrusted" } : POLICY[access]);
+const policyOf = (access: Access, guard: boolean, keys = false) => (access === "full" && guard ? { ...POLICY.full, approval: "untrusted" } : keys && (access === "edits" || access === "review") ? POLICY.ask : POLICY[access]);
 /** `rm` with -f as a command of its own, which Codex asks about at Full by itself; not another tool's rm (`docker rm -f`) nor a later command's -f. */
 const FORCED_RM = /(?:^|[\n;&|({]|\b(?:then|do|else|sudo|xargs|command)\s)\s*(?:\S*\/)?rm\s(?:[^\n;&|]*\s)?-(?:\w*f|-f)/;
 const sandboxPolicy = (s: string, cwd: string) => (s === "read-only" ? { type: "readOnly", networkAccess: false } : s === "workspace-write" ? { type: "workspaceWrite", writableRoots: [cwd], networkAccess: false, excludeTmpdirEnvVar: false, excludeSlashTmp: false } : { type: "dangerFullAccess" });
@@ -77,7 +81,7 @@ const NO_NETWORK = /could not resolve host|could not connect to server|couldn't 
 export function heldBack(out: string | undefined, o: { access: Access; keys: boolean; yes?: { given?: { net: boolean } } }) {
   if (!out || o.access === "full" || (o.yes && !o.yes.given) || !(o.keys || out.trim() === DENIED)) return out;
   const closed = o.keys ? ", and your keys and sign-ins stay closed" : "";
-  const holds = o.yes ? `a command gets only what its card named${closed}.` : `at ${ACCESS_NAMES[o.access]} a command that wasn't allowed more ${o.access === "read" || o.access === "ask" ? "only reads" : "writes only in the project and temporary folders"}, without the network${closed}.`;
+  const holds = o.yes ? `a command gets only what its card named${closed}.` : `at ${ACCESS_NAMES[o.access]} a command that wasn't allowed more ${o.access !== "auto" && (o.keys || o.access === "read" || o.access === "ask") ? "only reads" : "writes only in the project and temporary folders"}, without the network${closed}.`;
   const said = o.keys && NO_NETWORK.test(out) && !o.yes?.given?.net ? `This ran without the network, which may be why${o.access === "read" ? "" : ": Codex has to ask for it"}.` : REFUSED_HERE.test(out) ? `Codex's sandbox may have refused part of this: ${holds}` : "";
   return said ? `${out.trimEnd()}\n[${said}]` : out;
 }
@@ -866,7 +870,6 @@ export class CodexServerSession implements ProviderSession {
     if (this.o.bare && !this.opened) this.server.hold(await codexBare(this.o));
     await this.server.ready();
     if (this.opened) return;
-    const p = policyOf(this.o.access, this.o.guard);
     // Liner Code's own tools and your connections, as config overrides the way `codex -c` takes them.
     let mcp = codexMcp(this.o, this.o.connections);
     // Only a model, or a bot's chat, which only talks: none of the person's MCP servers either, by the names Codex itself has for them.
@@ -908,7 +911,7 @@ export class CodexServerSession implements ProviderSession {
     const asks = !(this.o.bare || this.o.chat || this.o.scan || this.o.side || this.o.ephemeral);
     // Not one begun at Full, which has no sandbox: lowered later, it goes by what Codex itself says of its sandbox then.
     const words = (keys: boolean) => [told, keys && profile && asks && this.o.access !== "full" ? ACCESS_NOTE : ""].filter(Boolean).join("\n\n");
-    const settings = (keys: boolean) => ({ cwd: this.o.cwd, approvalPolicy: p.approval, approvalsReviewer: "user", ...(keys && profile ? { permissions: profile } : { sandbox: p.sandbox }), model: codexModel(this.o.model), ...(this.o.bare ? { baseInstructions: BARE_BASE } : {}), developerInstructions: words(keys) || null, config: keys && profile ? { ...codexProfiles({ cwd: this.o.cwd, env: this.o.env }), default_permissions: profile, ...(asks ? { [ASKS_BY_NAME]: true } : {}), ...config } : config });
+    const settings = (keys: boolean, p = policyOf(this.o.access, this.o.guard, keys && Boolean(profile))) => ({ cwd: this.o.cwd, approvalPolicy: p.approval, approvalsReviewer: "user", ...(keys && profile ? { permissions: profile } : { sandbox: p.sandbox }), model: codexModel(this.o.model), ...(this.o.bare ? { baseInstructions: BARE_BASE } : {}), developerInstructions: words(keys) || null, config: keys && profile ? { ...codexProfiles({ cwd: this.o.cwd, env: this.o.env }), default_permissions: profile, ...(asks ? { [ASKS_BY_NAME]: true } : {}), ...config } : config });
     // The profiles go with a default, the one the thread opens under: Codex takes profiles with none, then ends every turn of the
     // thread with "failed to load workspace requirements" after its retries, whichever profile the turn names.
     // A profile Codex refuses (a managed setting that allows only its own) opens the thread under the old sandbox instead.
@@ -1035,9 +1038,9 @@ export class CodexServerSession implements ProviderSession {
       }
       if (this.unsaid) sink.session(this.thread);
       this.unsaid = false;
-      const p = policyOf(this.o.access, this.o.guard);
       // Below Full, the level's profile, which closes the places that hold keys; Full, or a Codex that didn't take the profiles, the old sandbox.
       const profile = this.profiled ? codexProfile(this.o.access) : null;
+      const p = policyOf(this.o.access, this.o.guard, Boolean(profile));
       // A Codex too old to know profiles says nothing of them, and is said in the docs; one whose settings refused them is said here.
       if (!profile && this.refusedKeys === "unsaid" && this.o.access !== "full") {
         this.refusedKeys = "said";
@@ -2065,6 +2068,27 @@ export class CodexServerSession implements ProviderSession {
     (kid.unasked ??= []).push(short(p.command ? `run ${unwrap(String(p.command))}` : paths.length ? `edit ${paths.join(", ")}` : (p.message ?? "have more access"), 300));
   }
 
+  /**
+    Whether more access asked for by name is only what an allowed command has at Edits and at Reviewer decides, where one could always
+    write in the project and the temporary folders once it was allowed: so it's rated as the command itself, and the Reviewer reads a build
+    or a test as it did. Those very folders by their own names and nothing else, with no network: a folder in them may be a link by the
+    time the command runs. Codex keeps git's folder and its own settings closed in a project it lets a command write (0.180.0, seen), and a
+    temporary folder that holds the project isn't one.
+  */
+  private usual(more: ReturnType<typeof accessAsked>) {
+    if (this.o.access !== "edits" && this.o.access !== "review") return false;
+    const real = (x: string) => {
+      try {
+        return realpathSync.native(x);
+      } catch {
+        return x;
+      }
+    };
+    const project = [this.o.cwd, real(this.o.cwd)];
+    const temps = ["/tmp", this.o.env.TMPDIR || tmpdir()].flatMap((x) => [x, real(x)]).map((x) => x.replace(/(?<=.)\/$/, "")).filter((x) => !this.holdsProject(x));
+    return !more.odd && !more.net && !more.read.length && more.write.length > 0 && more.write.every((x) => [...project, ...temps].includes(x.replace(/(?<=.)\/$/, "")));
+  }
+
   /** A line Codex wants to type into a terminal the person let it open outside its sandbox: shown as what is typed, and never passed along by a rule or as a read, since what is at the other end isn't known. */
   private async askToType(typed: string, p: Json, sink: TurnSink, signal: AbortSignal): Promise<Json> {
     // On no row: the terminal's own would read as refused, and only this line is.
@@ -2099,7 +2123,7 @@ export class CodexServerSession implements ProviderSession {
       // an earlier yes answers nothing here: it would run a script outside the sandbox twice, or one that was changed since.
       // What it asks beyond the command: a host to reach (with no command at all, for a managed network's
       // ask), or more access for this command. Allow grants it, so it's shown, it's yours to read, and no
-      // rule or read-only command passes it along.
+      // rule or read-only command passes it along; but for what an allowed command always had at Edits and Reviewer decides (usual).
       const net = p.networkApprovalContext as { host?: string; protocol?: string } | null | undefined;
       const more = p.additionalPermissions ? accessAsked(p.additionalPermissions) : undefined;
       const item = p.itemId ? String(p.itemId) : undefined;
@@ -2112,21 +2136,22 @@ export class CodexServerSession implements ProviderSession {
       if (p.cwd) fields.push({ label: "Runs in", value: cwd });
       if (p.reason) fields.push({ label: "Why", value: String(p.reason) });
       const extra = Boolean(net || more);
-      // At Ask first and Auto Codex asks about a command that only reads for one reason, to run it outside its sandbox, where it has nothing
-      // more to read. Liner Code passes a read by its words and by what git's settings say at that moment, and a command left running in the
+      // Where Codex asks only for more than its sandbox gives (every level below Full, but for Edits and Reviewer decides without the
+      // profiles), it asks about a command that only reads for one reason, to run it outside, where it has nothing more to read. Liner Code passes a read by its words and by what git's settings say at that moment, and a command left running in the
       // sandbox can change those before git starts (0.180.0, seen: a script it wrote then ran outside). So it's yours, by its form alone.
-      const leaves = !extra && (this.o.access === "ask" || this.o.access === "auto") && onlyReads(command);
+      const leaves = !extra && (this.o.access === "ask" || this.o.access === "auto" || (this.profiled && this.o.access !== "full")) && onlyReads(command);
+      const usual = Boolean(more && !net && this.usual(more)) && !onlyReads(command);
       const title = command ? `Run ${short(command, 60)}` : net ? `Let Codex reach ${net.host ?? "the network"}` : "Run a command";
       // Why, from what it asks beyond the command: a host to reach, more access than its sandbox gives.
       const outside = more?.write.find((x) => !inFolder(this.o.cwd, x) && !tempPlace(x, this.o.cwd, true));
       const why = [
         ...(net ? [{ kind: "network" as const, text: `it reaches ${net.host ?? "the network"}` }] : more?.net ? [{ kind: "network" as const, text: "it reaches the network" }] : []),
         ...(more?.write.some((x) => gitInside(this.o.cwd, x)) ? [{ kind: "changes" as const, text: "it writes into git's own folder, whose hooks and settings run code" }] : []),
-        ...(more && (outside || more.odd || !more.net) ? [{ kind: "outside" as const, text: "it asks for more access than its sandbox gives" }] : []),
+        ...(more && !usual && (outside || more.odd || !more.net) ? [{ kind: "outside" as const, text: "it asks for more access than its sandbox gives" }] : []),
         ...(leaves ? [{ kind: "outside" as const, text: "it asks to run outside Codex's sandbox" }] : []),
       ];
       const says = command ? saysOf(p.reason) : undefined;
-      const a = await sink.approve({ key: item, tool: "shell", title, description: (p.reason as string | undefined) ?? undefined, risk: extra || leaves ? "high" : commandRisk(command), fields, rule: extra ? undefined : ruleFor(command), ...(cwd !== this.o.cwd ? { cwd } : {}), ...(says ? { says } : {}), ...(why.length ? { why } : {}) }, signal);
+      const a = await sink.approve({ key: item, tool: "shell", title, description: (p.reason as string | undefined) ?? undefined, risk: (extra && !usual) || leaves ? "high" : commandRisk(command), fields, rule: extra && !usual ? undefined : ruleFor(command), ...(cwd !== this.o.cwd ? { cwd } : {}), ...(says ? { says } : {}), ...(why.length ? { why } : {}) }, signal);
       this.insteadOf(a, sink, p);
       if (a.allow && item) this.passed.set(item, more ? { net: more.net } : undefined);
       return method === "execCommandApproval" ? { decision: a.allow ? "approved" : "denied" } : { decision: a.allow ? "accept" : "decline" };
@@ -2142,7 +2167,7 @@ export class CodexServerSession implements ProviderSession {
       const gitDir = [...paths, ...(p.grantRoot ? [String(p.grantRoot)] : [])].find((x) => gitInside(this.o.cwd, x) || (x === p.grantRoot && this.holdsProject(x)));
       const loose = Boolean(stray || gitDir) || !paths.length;
       // At Edits and at Reviewer decides an edit of files it names in the project goes ahead, as Claude Code's acceptEdits and the
-      // ACP drivers have it (acp.ts, `free`): Codex's untrusted policy, kept so commands ask, asks about every edit too. More access
+      // ACP drivers have it (acp.ts, `free`): Codex asks about every edit there, as its sandbox only reads (or asks about everything). More access
       // (a grantRoot) is still yours, and so is an edit of Codex's own settings in the project, which its sandbox keeps from it.
       if ((this.o.access === "edits" || this.o.access === "review") && !loose && !p.grantRoot && !paths.some((x) => this.codexOwn(x))) return method === "applyPatchApproval" ? { decision: "approved" } : { decision: "accept" };
       const why = stray ? `${stray} is outside the project.` : gitDir ? "This writes into git's own folder, whose hooks and settings run code." : !paths.length ? "Codex didn't say which files this changes." : undefined;

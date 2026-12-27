@@ -93,8 +93,8 @@ function seen(answer: (req: ApprovalRequest) => boolean = () => true) {
 }
 const opened = (env: NodeJS.ProcessEnv, extra: Partial<OpenOptions> = {}) => new CodexServerSession({ cwd: SHOP, model: "default", effort: "", access: "ask", soul: "", guard: true, env, ...extra } as OpenOptions);
 /** One turn that plays `steps`, with what the person was asked and shown, and what Codex was answered. */
-async function played(steps: unknown[], extra: Partial<OpenOptions> = {}, answer?: (req: ApprovalRequest) => boolean) {
-  const fake = codexThat([steps]);
+async function played(steps: unknown[], extra: Partial<OpenOptions> = {}, answer?: (req: ApprovalRequest) => boolean, refuse = false) {
+  const fake = codexThat([steps], refuse);
   const s = opened(fake.env, extra);
   const { r, sink } = seen(answer);
   await s.turn("go", sink, new AbortController().signal);
@@ -181,15 +181,15 @@ test("An ask says which folder its command runs in where that isn't the session'
 });
 
 test("A command that only reads is the person's where Codex asks only to leave its sandbox, and goes on as before where it asks about every command", async () => {
-  const rated = async (access: Access, command = "git status") => (await played([asks("a", command)], { access })).asks.map((c) => [c.risk, c.why?.map((w) => w.text)])[0];
-  for (const access of ["ask", "auto"] as const) for (const command of ["git status", "cat notes.txt"]) assert.deepEqual(await rated(access, command), ["high", ["it asks to run outside Codex's sandbox"]], `${access}: ${command}`);
-  for (const access of ["edits", "review"] as const) assert.deepEqual(await rated(access), ["low", undefined], access);
+  const rated = async (access: Access, command = "git status", refuse = false) => (await played([asks("a", command)], { access }, undefined, refuse)).asks.map((c) => [c.risk, c.why?.map((w) => w.text)])[0];
+  for (const access of ["ask", "auto", ...(keepsKeys() ? (["edits", "review"] as const) : [])] as const) for (const command of ["git status", "cat notes.txt"]) assert.deepEqual(await rated(access, command), ["high", ["it asks to run outside Codex's sandbox"]], `${access}: ${command}`);
+  for (const access of ["edits", "review"] as const) assert.deepEqual(await rated(access, "git status", true), ["low", undefined], `${access}, without the profiles`);
   assert.deepEqual(await rated("auto", "npm test"), ["low", undefined], "one that does more is rated as it is");
 });
 
-/** The cards the person gets, by the Runtime's own rules, for one turn of `steps` on this Codex. */
-async function carded(access: Access, steps: unknown[], rules: PermissionRule[] = []) {
-  const fake = codexThat([steps]);
+/** The cards the person gets, by the Runtime's own rules, for one turn of `steps` on this Codex. `refuse`: it takes no profile of Liner Code's. */
+async function carded(access: Access, steps: unknown[], rules: PermissionRule[] = [], refuse = false) {
+  const fake = codexThat([steps], refuse);
   const home = mkdtempSync(join(tmpdir(), "lc-asks-home-"));
   const env = { ...fake.env, CODEX_HOME: join(home, "codex"), HOME: home } as NodeJS.ProcessEnv;
   mkdirSync(env.CODEX_HOME!);
@@ -223,7 +223,30 @@ test("With the person's own rules and the level's, named access and a read in an
   assert.deepEqual(await carded("auto", [asks("a", "git status --short", { cwd: sub, ...more })]), ["high Run git status --short"]);
   assert.deepEqual(await carded("ask", [asks("a", "git status --short", { reason: "Outside?" })]), ["high Run git status --short"], "outside the sandbox, by its form");
   assert.deepEqual(await carded("auto", [asks("a", "git status --short", { cwd: sub, reason: "Outside?" })]), ["high Run git status --short"], "whatever git's settings say as it is asked, which can change before git starts");
-  assert.deepEqual(await carded("edits", [asks("a", "git status --short", { cwd: sub }), asks("b", "cat taxes.txt", { cwd: join(SHOP, "..", "..") }), asks("c", "git status --short"), asks("d", "cat README.md")]), ["low Run git status --short", "low Run cat taxes.txt"]);
+  assert.deepEqual(await carded("edits", [asks("a", "git status --short", { cwd: sub }), asks("b", "cat taxes.txt", { cwd: join(SHOP, "..", "..") }), asks("c", "git status --short"), asks("d", "cat README.md")], [], true), ["low Run git status --short", "low Run cat taxes.txt"], "where Codex asks about every command");
+  assert.deepEqual(await carded("edits", [asks("a", "npm run build", { additionalPermissions: { fileSystem: { write: [SHOP] } } }), asks("b", "npm run build", more)]), ["low Run npm run build", "high Run npm run build"], "a build in the project is asked about as itself");
+});
+
+test("At Edits and Reviewer decides a command that asks only for the project and the temporary folder is rated as itself, so the Reviewer reads a build as it did, and any other ask is the person's", async () => {
+  const TMP = mkdtempSync(join(tmpdir(), "lc-asks-tmp-"));
+  const more = (write: string[], x: Record<string, unknown> = {}, command = "npm run build") => ({ command, x: { additionalPermissions: { fileSystem: { write, ...((x.fileSystem as object) ?? {}) }, ...(x.network ? { network: x.network } : {}) } } });
+  const run = async (access: Access, list: ReturnType<typeof more>[], TMPDIR = TMP, cwd = SHOP) => {
+    const fake = codexThat([list.map((m, i) => asks(`c${i}`, m.command, { cwd, ...m.x }))]);
+    const s = opened({ ...fake.env, TMPDIR }, { access, cwd });
+    const { r, sink } = seen();
+    await s.turn("go", sink, new AbortController().signal);
+    await s.close();
+    return r.asks;
+  };
+  const usual = [more([SHOP]), more([`${SHOP}/`]), more([SHOP, TMP]), more([TMP]), ...(SHOP.startsWith(realpathSync("/tmp")) ? [] : [more([SHOP, "/tmp"])])];
+  for (const access of ["edits", "review"] as const) assert.deepEqual((await run(access, usual)).map((c) => [c.risk, c.rule, c.why]), usual.map(() => ["low", "npm run", undefined]), access);
+  for (const access of ["ask", "auto"] as const) assert.deepEqual((await run(access, [usual[0]])).map((c) => [c.risk, c.rule]), [["high", undefined]], access);
+  const others = [more([SHOP], { network: { enabled: true } }), more([join(SHOP, "dist")]), more([SHOP, join(SHOP, ".git")]), more([SHOP, "/opt"]), more([join(SHOP, "..")]), more([`${SHOP}/dist/..`]), more([SHOP], { fileSystem: { read: ["/etc"] } }), more([SHOP], { fileSystem: { exec: ["/bin"] } }), more([], { fileSystem: { read: [SHOP] } }), more([], { fileSystem: { entries: [{ path: { type: "path", path: "/opt" }, access: "deny" }] } }), more([SHOP], {}, "git status"), { command: "npm run build", x: { ...usual[0].x, networkApprovalContext: { host: "example.com" } } }];
+  assert.deepEqual((await run("edits", others)).map((c) => [c.risk, c.rule]), others.map(() => ["high", undefined]));
+  assert.deepEqual((await run("edits", [more([SHOP]), more([SHOP], {}, "rm -rf dist")])).map((c) => c.risk), ["low", "high"], "what can't be undone is rated so");
+  const held = join(TMP, "shop");
+  mkdirSync(held);
+  assert.deepEqual((await run("edits", [more([held]), more([TMP])], TMP, held)).map((c) => c.risk), ["low", "high"], "a temporary folder that holds the project holds git's own too");
 });
 
 test("A command of one word is read out of the shell Codex wraps it in, so its card, its row and the rules are about the command", async () => {
@@ -252,6 +275,10 @@ test("A failed command's row says what the sandbox may have had to do with it, k
   assert.equal(at(EPERM), `${EPERM}\n[Codex's sandbox may have refused part of this: at Manual a command that wasn't allowed more only reads, without the network, and your keys and sign-ins stay closed.]`);
   assert.match(at("Command denied by sandbox")!, /^Command denied by sandbox\n\[Codex's sandbox may have refused/, "a program can print that too, so it stays");
   assert.match(at(EPERM, { access: "auto" })!, /at Auto a command that wasn't allowed more writes only in the project and temporary folders/);
+  for (const access of ["edits", "review"] as const) {
+    assert.match(at(EPERM, { access })!, /a command that wasn't allowed more only reads/, access);
+    assert.match(at("Command denied by sandbox", { access, keys: false })!, /writes only in the project and temporary folders/, `${access}, without the profiles`);
+  }
   assert.match(at("curl: (6) Could not resolve host: x")!, /\n\[This ran without the network, which may be why: Codex has to ask for it\.\]$/);
   assert.match(at("curl: (6) Could not resolve host: x", { access: "read" })!, /which may be why\.\]$/, "nobody can ask at Read only");
   // Given what its card named, it ran inside.

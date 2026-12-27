@@ -332,6 +332,8 @@ export type OpenOptions = {
     later turn runs, since it answered the turn before.
   */
   onSuggest?: (text: string) => void;
+  /** A line for the timeline said with no turn open (Claude Code held back a message from another session): it opens none. */
+  onNotice?: (text: string) => void;
 };
 
 /** What the runtime says of a turn's text beyond the text itself (ProviderSession.turn). */

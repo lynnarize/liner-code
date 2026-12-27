@@ -16,7 +16,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
 import type { Access } from "../../../contracts/src/index.ts";
 
-/** The profiles' ids: one that only reads (Read only, Ask first), one that writes in the project as Codex's workspace-write did. */
+/** The profiles' ids: one that only reads (every level below Full but Auto), one that writes in the project as Codex's workspace-write did (Auto). */
 export const CODEX_READS = "liner-read";
 export const CODEX_WRITES = "liner-write";
 
@@ -26,22 +26,27 @@ export const CODEX_WRITES = "liner-write";
 */
 export const keepsKeys = (platform: NodeJS.Platform = process.platform) => platform === "darwin";
 
-/** The profile a level runs under: none at Full access, which reads everything. */
-export const codexProfile = (access: Access) => (access === "full" ? null : access === "read" || access === "ask" ? CODEX_READS : CODEX_WRITES);
+/**
+  The profile a level runs under: none at Full access, which reads everything. At Edits and Reviewer decides a command only reads until it
+  is allowed more, as at Ask first; an edit in the project goes ahead by Liner Code's own answer (codex-server.ts).
+*/
+export const codexProfile = (access: Access) => (access === "full" ? null : access === "auto" ? CODEX_WRITES : CODEX_READS);
 
 /**
   Codex's switch that lets a command ask for named access of its own (`with_additional_permissions`: the network, places to write). Off
-  by itself in 0.180.0. It works where Codex decides when to ask (Ask first, Auto); where every command is asked about (Edits, Reviewer
-  decides) Codex refuses such an ask, so an allowed command there has no network at all, and the model is told so (ACCESS_NOTE).
+  by itself in 0.180.0. Codex refuses such an ask under a policy that asks about every command, which none below Full is where the
+  profiles hold (codex-server.ts, policyOf).
 */
 export const ASKS_BY_NAME = "features.exec_permission_approvals";
 
 /** What Codex's model is told of the sandbox beside Codex's own words, which say that a step outside it can do anything. The tool's own names, as 0.180.0 has them. */
 export const ACCESS_NOTE = [
   "Below Full access your commands run in a sandbox with no network, and the person's keys and sign-ins stay closed in it (SSH keys, .npmrc, .netrc, the sign-ins of gh, aws, docker and the like).",
-  "When you know a command needs more, ask the first time you run it rather than after it failed: `sandbox_permissions: \"with_additional_permissions\"`, with `network.enabled` for an install, a fetch or a server that listens on a port, and in `file_system.write` the full paths it writes (the project's `.git` folder for a commit, the package manager's cache for an install).",
+  "When you know a command needs more, ask the first time you run it rather than after it failed: `sandbox_permissions: \"with_additional_permissions\"`, with `network.enabled` for an install, a fetch or a server that listens on a port, and in `file_system.write` the full paths it writes, no more than it needs: the project's `.git` folder for a commit, the package manager's cache for an install.",
+  "Where the sandbox only reads, a build, a test or a script that writes in the project asks for the project's folder itself, by its full path, and for the temporary folder if it uses one; change files with apply_patch, not with a command.",
+  "A command that only reads needs none of this: run it as it is.",
   "`require_escalated` lets a command write anywhere, but gives it no network.",
-  "Where your approval policy is `unless-trusted`, `with_additional_permissions` is refused: use `require_escalated` for a write or a commit, and for the network tell the person that Codex can only be given it at Auto, Manual or Full access. At Full access leave `sandbox_permissions` out.",
+  "At Full access leave `sandbox_permissions` out.",
   "The person's yes opens neither the keys nor the sign-ins, so what needs one (git push over SSH, gh, npm publish) fails below Full access: say that, instead of trying another way.",
 ].join(" ");
 

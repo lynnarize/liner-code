@@ -1,7 +1,8 @@
 /*
   Codex's access table, pinned: each of Liner Code's six access levels is the sandbox and approval policy the app server is told,
   both as the thread opens and with each turn; on a Mac the sandbox below Full is Liner Code's permission profile, which also
-  closes the places that hold keys (codex-keys.ts). A stand-in Codex logs what it is sent. Run with
+  closes the places that hold keys (codex-keys.ts), and Edits and Reviewer decides ask as Ask first does; a Codex that doesn't take
+  the profiles asks about every command there. A stand-in Codex logs what it is sent. Run with
   `node --test engine/test/codex-access.test.ts`.
 */
 import { test } from "node:test";
@@ -62,7 +63,7 @@ process.stdin.on("data", (d) => {
 const CODEX = `
 switch (m.method) {
   case "initialize": send({ id: m.id, result: {} }); break;
-  case "thread/start": send({ id: m.id, result: { thread: { id: "t-1" }, ...(m.params.permissions ? { activePermissionProfile: { id: m.params.permissions } } : {}) } }); break;
+  case "thread/start": if (process.env.FAKE_REFUSES && m.params.permissions) { send({ id: m.id, error: { message: "permission profile isn't allowed" } }); break; } send({ id: m.id, result: { thread: { id: "t-1" }, ...(m.params.permissions ? { activePermissionProfile: { id: m.params.permissions } } : {}) } }); break;
   case "thread/resume": global.resumed = true; send({ id: m.id, result: { thread: { id: m.params.threadId } } }); break;
   case "turn/start":
     send({ id: m.id, result: { turn: { id: "turn-" + process.pid } } });
@@ -77,12 +78,14 @@ switch (m.method) {
 }`;
 
 
+/** Edits and Reviewer decides where the profiles hold: a command only reads there until it is allowed more. */
+const asking = keepsKeys() ? "on-request" : "untrusted";
 const WANT = {
   read: { sandbox: "read-only", approval: "never", type: "readOnly" },
   ask: { sandbox: "read-only", approval: "on-request", type: "readOnly" },
-  edits: { sandbox: "workspace-write", approval: "untrusted", type: "workspaceWrite" },
+  edits: { sandbox: "workspace-write", approval: asking, type: "workspaceWrite" },
   auto: { sandbox: "workspace-write", approval: "on-request", type: "workspaceWrite" },
-  review: { sandbox: "workspace-write", approval: "untrusted", type: "workspaceWrite" },
+  review: { sandbox: "workspace-write", approval: asking, type: "workspaceWrite" },
   // With the guard on: what can't be undone asks (real-tool-faults.test.ts). With it off it is on-request.
   full: { sandbox: "danger-full-access", approval: "untrusted", type: "dangerFullAccess" },
 } as const;
@@ -104,6 +107,23 @@ test("codex app server: each access level is the sandbox and approval policy Cod
     assert.equal(began.approvalPolicy, want.approval, `${access}: the turn's approval policy`);
     if (profile) assert.equal(began.permissions, profile, `${access}: the turn's profile`);
     else assert.equal((began.sandboxPolicy as { type: string }).type, want.type, `${access}: the turn's sandbox`);
+    ac.abort();
+    await turn;
+    await s.close();
+  }
+});
+
+test("Where Codex doesn't take the profiles, Edits and Reviewer decides still ask about every command, as its own sandbox reads keys", async () => {
+  for (const access of ["edits", "review"] as const) {
+    const fake = script("codex", CODEX);
+    const s = new CodexServerSession(opts({ access, env: { ...process.env, LINER_BIN_CODEX: fake.file, FAKE_LOG: fake.log, FAKE_REFUSES: "1" } }));
+    const ac = new AbortController();
+    const turn = s.turn("go", recorder().sink, ac.signal);
+    await until(() => fake.read().some((m) => m.method === "turn/start"), `${access}: the turn started`);
+    const opened = fake.read().filter((m) => m.method === "thread/start").at(-1)!.params!;
+    const began = fake.read().find((m) => m.method === "turn/start")!.params!;
+    assert.deepEqual([opened.permissions, opened.sandbox, opened.approvalPolicy], [undefined, "workspace-write", "untrusted"], access);
+    assert.deepEqual([began.permissions, (began.sandboxPolicy as { type: string }).type, began.approvalPolicy], [undefined, "workspaceWrite", "untrusted"], access);
     ac.abort();
     await turn;
     await s.close();

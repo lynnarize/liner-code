@@ -860,6 +860,28 @@ const READ_ONLY = "This session is Read only, so Liner Code refused this step wi
 const NO_MONITOR = "This session is Read only, and Monitor isn't there at that level. Run a command that only reads with Bash instead.";
 /** Why a message to another session is asked about below Full, on its card. */
 const OTHER_SESSION = "This goes to another Claude session on this computer, which acts on it at its own level.";
+/**
+  What Claude Code says of a message from another session that it didn't hand to its model: held back, or let go of undelivered (its system
+  message peer_message_hold, which the SDK's types leave out; 2.1.358, seen, with no turn running too).
+*/
+type PeerHold = { subtype: "peer_message_hold"; hold_id?: string; state?: string; cause?: string; outcome?: string; from_name?: string };
+/** That in words for the person, `name` who sent it; undefined for what needs none. `full`: the session has Full access, which is why Liner Code has it held (peersWait). */
+export function peerHeld(m: PeerHold, full: boolean, name = m.from_name?.trim()): string | undefined {
+  const by = name ? `, ${name},` : "";
+  if (m.state === "dropped" && m.outcome === "expired") return `The message that another Claude session on this computer${by} sent this session was never delivered, and has expired.`;
+  // With no cause it only waits for room among those that came before it, and is delivered then.
+  if (m.state !== "held" || m.cause === undefined) return undefined;
+  const why = full
+    ? "this session has Full access"
+    : m.cause === "mode-mismatch"
+      ? "that session runs without asking, and this one asks"
+      : m.cause === "no-mode-asserted"
+        ? "that session didn't say whether it asks before it acts"
+        : m.cause === "explicit-setting" || m.cause === "invalid-setting"
+          ? "Claude Code's setting crossSessionInbound holds such messages back"
+          : undefined;
+  return `Another Claude session on this computer${by} sent this session a message. It wasn't delivered${why ? `: ${why}` : ""}.`;
+}
 /** What a Liner Security scan doesn't get of Claude Code's own (OpenOptions.scan): what reaches past the project, or spawns. */
 export const SCAN_DENIED = ["WebFetch", "WebSearch", "Agent", "Task", "Workflow", "CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "EnterWorktree", "ExitWorktree", "RemoteTrigger"];
 /** Just a model, for an app (plain): every built-in that reaches this Mac, denied by rule as well as left out. */
@@ -1280,6 +1302,8 @@ class ClaudeSession implements ProviderSession {
   private cutting: Promise<void> | null = null;
   /** The agents this session sent, by the id Claude Code gave each as it started, and by name: SendMessage goes on with one by either, ended too. A process that was started again knows none from before. */
   private crew = new Set<string>();
+  /** The messages from other sessions said to be held back or let go of, by hold and state: each is said once. */
+  private heldSaid = new Set<string>();
   /** Tasks Stop ended: their notifications are expected, and wake nothing. */
   private hushed = new Set<string>();
   /** Notifications of those since the last turn of yours: what Claude Code would wake to tell about. */
@@ -1404,6 +1428,19 @@ class ClaudeSession implements ProviderSession {
   /** Whether a step of this session is one Read only leaves to Claude Code's own rules (readStep). */
   private readsAt(name: string, input: Record<string, unknown>, cwd = this.o.cwd) {
     return readStep(name, input, { cwd, walled: this.walled(), ...(this.o.side || planless(this.o) ? {} : { plan: (path) => planFile(path, this.o.env, this.o.cwd) }), apart: (kind) => agentApart(kind, this.o), own: (to) => this.isCrew(to) });
+  }
+
+  /**
+    At Full, a message from another Claude session waits and isn't acted on. Claude Code delivers one between two sessions that both ask
+    or both don't, and holds the rest back by itself; but Liner Code's Full runs in a mode it takes for one that asks, so a message from a
+    session at Manual, or one in a terminal, was acted on there with nobody asked (2.1.358, seen). At every other level its own rule and
+    your setting stand. Told to the running process and not as it starts, since what is given there can't be taken back (null leaves it as
+    it was, 2.1.358), and this goes with the level. Where you refuse such messages outright, that is stricter and stays; a project's
+    refusal holds over this by itself. Its agents' words to each other aren't such messages.
+  */
+  private async peersWait(q: Query, wait: boolean) {
+    if (wait && field(readJson(join(configDir(this.o.env, this.o.cwd), "settings.json")), "crossSessionInbound") === "refuse") return;
+    await q.applyFlagSettings({ crossSessionInbound: wait ? "hold" : null });
   }
 
   /** Whether a message goes to an agent of this session's. Any other name may be another session's, which picks its own. */
@@ -1702,6 +1739,7 @@ class ClaudeSession implements ProviderSession {
     this.q = sdk.query({ prompt: this.inbox, options });
     this.marks.set(this.q, own);
     this.owns.push(own);
+    if (this.access === "full" && !o.plain) void this.peersWait(this.q, true).catch(() => {});
     if (!this.watch && process.platform !== "win32") {
       this.watch = setInterval(() => void this.look(), claudeLooks.every);
       this.watch.unref();
@@ -2102,6 +2140,17 @@ class ClaudeSession implements ProviderSession {
 
   private onMessage(m: SDKMessage) {
     this.track(m);
+    // Its session is idle more often than not, and no turn is opened to say it.
+    if (m.type === "system" && (m.subtype as string) === "peer_message_hold") {
+      const hold = m as unknown as PeerHold;
+      const key = `${hold.hold_id}:${hold.state}`;
+      const text = this.heldSaid.has(key) ? undefined : peerHeld(hold, this.access === "full", hold.from_name ? short(this.shown(hold.from_name), 40) : undefined);
+      if (!text) return;
+      this.heldSaid.add(key);
+      if (this.sink) this.sink.notice(text);
+      else this.o.onNotice?.(text);
+      return;
+    }
     // An agent's own word goes on its row whether or not a turn runs.
     if (this.forAgent(m)) return;
     const sink = this.sink;
@@ -3326,11 +3375,11 @@ class ClaudeSession implements ProviderSession {
 
   /** Fast switched off and Claude Code not having answered yet: an update waits for it, so a Fast switched on again right after isn't taken off under it. */
   private slowing: Promise<void> | undefined;
-  /** Fast was switched off: Claude Code is told at once, so a turn it begins by itself (a background task ended) isn't billed for it. One that won't take it is dealt with by the next turn's update. */
+  /** Fast was switched off: Claude Code is told at once, so a turn it begins by itself (a background task ended) isn't billed for it. One that won't take it is dealt with by the next turn's update. False and not null, which only takes back what was told to the running process: a session started in Fast went on asking for it, and being billed for it (2.1.358, seen). */
   fastOff() {
     if (!this.o.fast) return Promise.resolve();
     const q = this.q;
-    return (this.slowing = Promise.resolve(q?.applyFlagSettings({ fastMode: null })).then(() => void (this.q === q && (this.o.fast = undefined))));
+    return (this.slowing = Promise.resolve(q?.applyFlagSettings({ fastMode: false })).then(() => void (this.q === q && (this.o.fast = undefined))));
   }
 
   async update(o: Pick<OpenOptions, "model" | "effort" | "access" | "fast">) {
@@ -3388,12 +3437,15 @@ class ClaudeSession implements ProviderSession {
       }
       // Off before the model moves, on after it: Claude Code never runs a turn, or checks a model, at a speed you didn't ask for there.
       // One that doesn't take it throws, and the session opens again with what you asked for (below).
-      if (this.o.fast && !o.fast) await q.applyFlagSettings({ fastMode: null });
+      if (this.o.fast && !o.fast) await q.applyFlagSettings({ fastMode: false });
       if (o.model !== this.o.model) await q.setModel(o.model || undefined);
       if (o.fast && !this.o.fast) await q.applyFlagSettings({ fastMode: true });
       // Held closer before the level goes down, and let go only once it is up.
       if (this.skillsStill(o.access) && !this.skillsStill(this.access)) await q.applyFlagSettings({ disableSkillShellExecution: true });
+      // Messages from other sessions wait before the level is Full, and until it is no more.
+      if (o.access === "full" && this.access !== "full") await this.peersWait(q, true);
       if (o.access !== this.access) await q.setPermissionMode(this.mode(o.access));
+      if (this.access === "full" && o.access !== "full") await this.peersWait(q, false);
       if (this.skillsStill(this.access) && !this.skillsStill(o.access)) void Promise.resolve().then(() => q.applyFlagSettings({ disableSkillShellExecution: false })).catch(() => {});
     } catch {
       // Claude Code refused (auto mode isn't there for this account or model, say). Reopened with it, the turn in hand goes on.

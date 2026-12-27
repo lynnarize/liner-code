@@ -80,7 +80,7 @@
     ["#"]
    ],
    "gives your agents {0}": [
-    ["*", "no tools", "{0} and {1}~5", "{0} more"]
+    ["*", "no tools", "{0} and {1}~2", "{0} more"]
    ],
    "its own program {0} · {1}": [
     ["on this Mac", "on this {0}, with no sandbox"],
@@ -199,7 +199,7 @@
     ["!", "*"]
    ],
    "The bots here go on. {0} didn't answer, so bots there are still paused: Liner tells {1} to resume as soon as {2} can be reached.": [
-    ["*", "{0} and {1}"],
+    ["*", "{0} and {1}~3"],
     ["it", "them"],
     ["it", "they"]
    ],
@@ -384,11 +384,11 @@
    ],
    "There's no bot called “{0}”. In this group: {1}.": [
     [],
-    ["*", "A bot", "{0}, {1}~14"]
+    ["*", "A bot", "{0}, {1}~13"]
    ],
    "{0} begins {1}.": [
     ["*", "A bot", "The helper"],
-    ["*", "Resume, as all bots are paused", "Waits for “{0}”, whose bot was deleted", "after “{0}”", "after “{0}” in {1}", "after “{0}”, its own job", "after “{0}”, {1} part", "{0}, which failed", "{0}, which was stopped", "{0}, whose session was deleted", "{0}, {1}~10"]
+    ["*", "Resume, as all bots are paused", "Waits for “{0}”, whose bot was deleted", "after “{0}”", "after “{0}” in {1}", "after “{0}”, its own job", "after “{0}”, {1} part", "{0}, which failed", "{0}, which was stopped", "{0}, whose session was deleted", "{0}, {1}~6"]
    ],
    "{0} couldn't answer: its turn failed": [
     ["*", "A bot"]
@@ -631,7 +631,7 @@
    ],
    "{0}'s plan waits for your Start, and {1} {2} here. Start it or press Not now, then move.": [
     [],
-    ["*", "{0} and {1}"],
+    ["*", "{0} and {1}~3"],
     ["stay", "stays"]
    ],
    "“{0}” has no remote the server can clone. Push it first.": [
@@ -741,7 +741,7 @@
     ["", "{0}"]
    ],
    "Its turn failed: {0}": [
-    ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "Nothing came from the agent for {0}, so Liner stopped this turn.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This run has worked {0}, past its --stop-after, so Liner stopped it.", "This session didn't start here: {0}", "This turn couldn't be saved: {0}", "[hidden: Vault couldn't check this text]", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0}{1}~5", "{0}~{1}~4"]
+    ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "Nothing came from the agent for {0}, so Liner stopped this turn.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This run has worked {0}, past its --stop-after, so Liner stopped it.", "This session didn't start here: {0}", "This session stays on {0}, so {1} isn't used here and nothing was sent to it.", "This turn couldn't be saved: {0}", "[hidden: Vault couldn't check this text]", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0}{1}~5", "{0}~{1}~4"]
    ],
    "Its waits woke {0} {1} times in the last hour. Try again later.": [
     ["*", "the bot"],
@@ -962,7 +962,7 @@
     ["that change", "those changes"]
    ],
    "Couldn't take a snapshot of the files as they are now, so nothing was put back{0}.": [
-    ["", ": {0}~10"]
+    ["", ": {0}~11"]
    ],
    "Put back: {0}.": [
     ["*", "{0} and {1} more"]
@@ -1689,9 +1689,6 @@
     [],
     ["a minute", "a second", "{0} minutes", "{0} seconds"]
    ],
-   "{0} sent something to the background that Liner Code can't find any more, so it may still be running where nobody sees it: Liner Code can't track or end it. Check for it yourself if it shouldn't be running.": [
-    ["*", "{0}, {1}~8"]
-   ],
    "{0} stopped on an error: {1}": [
     [],
     ["*", "{0}~{1}"]
@@ -1759,13 +1756,13 @@
    ],
    "{0}, so nothing was sent. Send your message again. ({1})": [
     ["*", "Liner Code couldn't look at what Antigravity CLI gives a bot's chat", "Liner Code couldn't look at whether this Antigravity CLI keeps to its access level"],
-    ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "Your Claude plan's {0} is used up.", "it asked the model nothing", "this Mac has no sandbox to look in", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
+    ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This session stays on {0}, so {1} isn't used here and nothing was sent to it.", "Your Claude plan's {0} is used up.", "it asked the model nothing", "this Mac has no sandbox to look in", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
    ]
   },
   "engine/src/providers/claude.ts": {
-   "A background task {0}{1}.": [
-    ["failed", "finished", "was stopped"],
-    []
+   "Another Claude session on this computer{0} sent this session a message. It wasn't delivered{1}.": [
+    [],
+    ["", ": {0}~3"]
    ],
    "Auto can't run in this session: {0}, so Claude Code asks before it acts. Liner Code doesn't stand in for it: at Auto, edits and read-only commands still go ahead, and the rest come to you.": [
     ["your organization's Claude settings turn auto mode off"]
@@ -1783,20 +1780,11 @@
     ["#"],
     ["", "s"]
    ],
-   "Compacted the conversation{0}.": [
-    ["", "({0} tokens before)", ", from {0} to {1} tokens"]
-   ],
    "Edit {0}": [
     ["*", "~{0}/{1}"]
    ],
    "It brings files for other agent tools as well, which can run programs too: {0}.": [
-    ["*", "{0} and {1}~4", "{0} and {1}~5", "{0} more"]
-   ],
-   "Left out below Full access: {0}{1}.{2} {3}": [
-    ["", "this project's own Claude files,"],
-    ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~6", "{0} and {1}~8"],
-    ["Meanwhile Claude Code works here without the project's own .claude files, but for what its CLAUDE.md, deny and ask rules say, and without servers you added in Claude Code for this folder alone. Trusting it here counts for every agent tool; trusting it in Claude Code doesn't count here.", "Meanwhile Liner Code's own git doesn't do what these would lead astray, such as fetching by itself or switching branches. Trusting it here counts for every agent tool.", "Meanwhile Liner Code's own git works without them, so files they change may show as changed, and git commands that would start them are asked about, or refused at Read only. Trusting it here counts for every agent tool."],
-    ["At Full access git goes by them.", "At Full access they run."]
+    ["*", "{0} and {1}", "{0} and {1}~2", "{0} more"]
    ],
    "Off here: {0}.": [
     ["Claude's settings turn auto mode off (disableAutoMode)", "this project's Claude settings turn auto mode off (disableAutoMode in .claude/settings.json)", "your Claude settings turn auto mode off (disableAutoMode)", "your organization's Claude settings turn auto mode off"]
@@ -1817,8 +1805,8 @@
     ["Auto can't run in this session: Claude Code's safety check doesn't run for it. So Liner Code stands in for it: it edits files and runs routine commands by itself, and asks about the rest.", "Auto can't run in this session: the safety check it relies on only runs with Anthropic's own models, and this one goes through another service. So Liner Code stands in for it: it edits files and runs routine commands by itself, and asks about the rest."]
    ],
    "{0} in results, {1} in calls": [
-    ["#", "{0}k~2"],
-    ["#", "{0}k~2"]
+    ["#", "{0}k"],
+    ["#", "{0}k"]
    ],
    "{0} skills, by name and description": [
     ["#"]
@@ -1829,11 +1817,6 @@
    "{0} tools from the {1} MCP server": [
     ["#"],
     []
-   ],
-   "{0}, retrying ({1} of {2})": [
-    ["Claude Code couldn't sign in", "Claude hit a rate limit", "Claude is overloaded", "Claude's API didn't answer", "Claude's API had an error", "Claude's API said {0}", "Claude's billing had a problem"],
-    ["#"],
-    ["#"]
    ],
    "{0}, so this answer came at standard speed and price.": [
     ["Claude Code couldn't check whether your account has Fast", "Claude Code didn't run this in Fast", "Fast is turned off on this computer (CLAUDE_CODE_DISABLE_FAST_MODE)", "Fast isn't part of a free Claude plan", "Fast needs usage credits, which are off in your Claude account", "Fast works only with Anthropic's own service", "Your Claude account doesn't have Fast turned on", "Your organization doesn't allow this model in Fast"]
@@ -1909,10 +1892,6 @@
     ["Codex's {0}{1}"],
     []
    ],
-   "{0} warns: {1}": [
-    ["Codex's {0}{1}"],
-    []
-   ],
    "{0}; it's trying again.": [
     ["*", "Codex hit a problem"]
    ]
@@ -1931,7 +1910,11 @@
     ["*", "Liner Code's test model", "Promo"]
    ],
    "Needs OpenCode, which runs API models{0}": [
-    ["", "*", ": {0}~8"]
+    ["", "*", ": {0}~9"]
+   ],
+   "This session stays on {0}, so {1} isn't used here and nothing was sent to it.": [
+    ["*", "Liner Code's test model", "Promo"],
+    ["!", "*"]
    ],
    "{0} answered {1}{2}.": [
     [],
@@ -2011,18 +1994,9 @@
    "OpenCode hadn't stopped {0} seconds after Stop, so Liner Code ended it. It picks up again on your next message.": [
     ["#"]
    ],
-   "OpenCode is retrying (attempt {0}): {1}": [
-    ["#"],
-    []
-   ],
    "OpenCode server at {0} doesn't speak the V2 HTTP API (status {1}).": [
     [],
     ["#"]
-   ],
-   "OpenCode waits {0} minute{1} before it tries again{2}": [
-    ["#"],
-    ["", "s"],
-    []
    ],
    "OpenCode's server exited unexpectedly ({0}).": [
     ["exit code {0}", "signal {0}"]
@@ -2067,12 +2041,8 @@
   "engine/src/providers/project-files.ts": {
    "Left out below Full access: this project's own files for {0}, {1}. Trusting the project in {2} itself doesn't count here. At Full access they run.": [
     [],
-    ["*", "{0} and {1}~4", "{0} and {1}~5", "{0} more"],
+    ["*", "{0} and {1}", "{0} and {1}~2", "{0} more"],
     []
-   ],
-   "Left out below Full access: {0}. {1}": [
-    ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~2", "{0} and {1}~3"],
-    ["*", "At Full access git goes by them."]
    ],
    "{0} like these can run programs without asking.": [
     ["Files", "Settings"]
@@ -2177,7 +2147,7 @@
    ],
    "This turn failed ({0}): {1}{2}": [
     ["it took too long", "the agent tool failed", "the model failed", "the network failed", "the provider throttled it", "the sign-in was refused", "unknown"],
-    ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "Nothing came from the agent for {0}, so Liner stopped this turn.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This run has worked {0}, past its --stop-after, so Liner stopped it.", "This session didn't start here: {0}", "This turn couldn't be saved: {0}", "[hidden: Vault couldn't check this text]", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0}{1}~5", "{0}~{1}~4"],
+    ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "Nothing came from the agent for {0}, so Liner stopped this turn.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This run has worked {0}, past its --stop-after, so Liner stopped it.", "This session didn't start here: {0}", "This session stays on {0}, so {1} isn't used here and nothing was sent to it.", "This turn couldn't be saved: {0}", "[hidden: Vault couldn't check this text]", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0}{1}~5", "{0}~{1}~4"],
     ["", "()", "(exit code {0})", "(signal {0})"]
    ],
    "{0} asks before anything that changes files": [
@@ -2575,7 +2545,7 @@
    ],
    "Liner Code didn't start on {0}{1}": [
     ["*", "Server", "That computer"],
-    [".", ": {0}~6"]
+    [".", ": {0}~7"]
    ],
    "Liner Code isn't running on {0}: its socket in ~/.liner-server/run isn't there.": [
     ["*", "Server", "That computer"]
@@ -2589,15 +2559,15 @@
    ],
    "Liner Code on {0} didn't answer through the SSH tunnel{1}": [
     ["*", "Server", "That computer"],
-    [".", ": {0}~7"]
+    [".", ": {0}~8"]
    ],
    "Liner Code on {0} didn't hand over its key{1}": [
     ["*", "Server", "That computer"],
-    [".", ": {0}~6"]
+    [".", ": {0}~7"]
    ],
    "Liner Code's folder on {0} couldn't be made{1}": [
     ["*", "Server", "That computer"],
-    [".", ": {0}~6"]
+    [".", ": {0}~7"]
    ],
    "Liner Code's folder on {0}, ~/.liner-server (or its run folder), isn't yours alone and couldn't be made so. Check who owns it there, then try again.": [
     ["*", "Server", "That computer"]
@@ -2607,14 +2577,14 @@
    ],
    "Liner Code's server didn't install on {0}{1}": [
     ["*", "Server", "That computer"],
-    [".", ": {0}~6"]
+    [".", ": {0}~7"]
    ],
    "Move {0} to this Mac first.": [
     ["it", "them"]
    ],
    "Node didn't unpack on {0}{1}": [
     ["*", "Server", "That computer"],
-    [".", ": {0}~6"]
+    [".", ": {0}~7"]
    ],
    "Say first what becomes of {0} on {1}.": [
     [],
@@ -2625,18 +2595,18 @@
    ],
    "The check on {0} didn't finish{1}": [
     ["*", "Server", "That computer"],
-    [".", ": {0}~6"]
+    [".", ": {0}~7"]
    ],
    "The package didn't reach {0}{1}": [
     ["*", "Server", "That computer"],
-    [".", ": {0}~6"]
+    [".", ": {0}~7"]
    ],
    "The package that reached {0} isn't the one this Mac sent, so it wasn't installed.": [
     ["*", "Server", "That computer"]
    ],
    "The service didn't start on {0}{1}": [
     ["*", "Server", "That computer"],
-    [".", ": {0}~6"]
+    [".", ": {0}~7"]
    ],
    "This Mac's time zone ({0}) can't be given to {1}.": [
     [],
@@ -2777,7 +2747,7 @@
   },
   "engine/src/sources.ts": {
    "It couldn't be fetched from GitHub{0}": [
-    [".", ": {0}~11"]
+    [".", ": {0}~12"]
    ],
    "Its addon.json isn't JSON: {0}": [
     ["!", "*"]
@@ -2787,7 +2757,7 @@
     ["", "…"]
    ],
    "Its program's packages didn't install{0}": [
-    [".", ": {0}~11"]
+    [".", ": {0}~12"]
    ],
    "There are {0} add-ons in {1} there ({2}): choose the folder of the one you want.": [
     ["#"],
@@ -2817,7 +2787,7 @@
    ],
    "Liner Code headless on {0} couldn't reach this Mac through the SSH tunnel{1}": [
     ["*", "That computer"],
-    [".", ": {0}~3", ": {0}~4"]
+    [".", ": {0}~4", ": {0}~5"]
    ],
    "Liner Code headless on {0} didn't start{1}": [
     ["*", "That computer"],
@@ -2825,7 +2795,7 @@
    ],
    "Liner Code headless on {0} paired, but hasn't called in through the SSH tunnel{1}": [
     ["*", "That computer"],
-    [".", ": {0}~3", ": {0}~4"]
+    [".", ": {0}~4", ": {0}~5"]
    ],
    "Liner Code headless runs on Linux and macOS, on x64 or arm64. {0} is {1}.": [
     ["*", "That computer"],
@@ -3109,7 +3079,7 @@
    ],
    "@{0} Hit a problem while working: {1}": [
     [],
-    ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "Usage limit: {0}", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
+    ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This session stays on {0}, so {1} isn't used here and nothing was sent to it.", "Usage limit: {0}", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
    ],
    "@{0} [stall] #{1} is addressed to you and everyone is waiting.": [
     [],
@@ -3208,7 +3178,7 @@
     ["#"]
    ],
    "its last turn failed ({0})": [
-    ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "Usage limit: {0}", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
+    ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This session stays on {0}, so {1} isn't used here and nothing was sent to it.", "Usage limit: {0}", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
    ],
    "{0} changed the same place in {1} again after it was joined {2} times. Press Try again to have it joined once more, or leave one of them out. Nothing in your folder was changed.": [
     ["*", "{0} and {1}", "{0} and {1} more"],
@@ -3235,7 +3205,7 @@
     ["are", "is"]
    ],
    "{0} {1}, with {2}.": [
-    ["{0} ({1})", "{0}, {1}~12"],
+    ["{0} ({1})", "{0}, {1}~11"],
     ["stay", "stays"],
     ["its branch", "their branches"]
    ]
@@ -3572,7 +3542,7 @@
    ["*", "unknown"]
   ],
   "({0} tokens before)": [
-   ["#", "{0}k"]
+   ["#", "{0}k~2"]
   ],
   "({0} {1:file|files} changed)": [
    ["#"],
@@ -3585,16 +3555,12 @@
    ["it runs its Node half {0} times with different settings; Liner Code runs the first", "it turns on {0} in DeepSeek Harness, which Liner Code doesn't have", "its page needs {0}, which Liner Code doesn't have, so it may not start", "its patch's {0} step, which changes DeepSeek Harness's own setup", "its program imports {0}, a part of DeepSeek Harness that Liner Code doesn't have, so it may not start", "the MCP server it connects in DeepSeek Harness: add it as a connection of its own", "the folder it starts its server in: Liner Code's tools start it in the session's", "the model its program asks for itself: with no page to pick one on, it has none here", "the tools its own program gives DeepSeek Harness's agent: Liner Code adds the MCP server it connects instead", "tools whose names its program works out as it runs: your agents get only the tools it names before it's added", "what it adds to DeepSeek Harness's {0}, which Liner Code doesn't have", "{0} more MCP server{1} it connects: Liner Code adds the first", "{0} more tools: your agents get the first {1}"]
   ],
   ", and {0}": [
-   ["*", "for Claude Code {0}", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~2", "{0} and {1}~3"]
+   ["*", "for Claude Code {0}", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~4", "{0} and {1}~5"]
   ],
   ", and {0} more line{1:s|} of the file hold{2:|s} another": [
    ["#"],
    ["", "s"],
    ["", "s"]
-  ],
-  ", from {0} to {1} tokens": [
-   ["#", "{0}k"],
-   ["#", "{0}k"]
   ],
   ", in {0}": [
    []
@@ -3650,34 +3616,37 @@
    ["", "{0} {1}~21"]
   ],
   ": {0}~10": [
-   ["", "the files that go through {0}, are too large to keep as they stand", "this repository has {0}, and you haven't trusted this folder"]
+   ["!", "*", "From the ACP registry{0}", "Needs OpenCode, which runs API models{0}~2", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, through OpenCode{1}", "{0}; it didn't say whether it's signed in", "{0}{1}~29"]
   ],
   ": {0}~11": [
+   ["", "the files that go through {0}, are too large to keep as they stand", "this repository has {0}, and you haven't trusted this folder"]
+  ],
+  ": {0}~12": [
    ["!", "*", "[hidden: Vault couldn't check this text]", "it printed too much and was stopped", "it ran past its limit and was stopped", "{0}{1}~2"]
   ],
   ": {0}~2": [
    ["*", "a command it left in the background ended", "a subagent finished", "an agent in the background needs your answer", "what it sent off came back", "{0} {1}~14"]
   ],
   ": {0}~3": [
-   ["!", "*", "Liner Code can't put its tunnel's end in your home folder on {0} ({1}): it needs a plain path shorter than about 80 characters.", "Liner Code headless didn't install on {0}{1}", "Liner Code headless on {0} couldn't reach this Mac through the SSH tunnel{1}", "Liner Code headless on {0} didn't start{1}", "Liner Code headless on {0} paired, but hasn't called in through the SSH tunnel{1}~2", "Liner Code headless runs on Linux and macOS, on x64 or arm64. {0} is {1}.", "Liner Code's folder on {0}, ~/.liner-headless, isn't yours alone and couldn't be made so. Check who owns it there, then try again.", "Node didn't unpack on {0}{1}", "The Node {0} downloaded isn't the one Liner Code expects, so it wasn't used.", "The check on {0} didn't finish{1}", "The package didn't reach {0}{1}", "The package that reached {0} isn't the one this Mac sent, so it wasn't installed.", "The tunnel's end on {0} couldn't be made: {1}", "This Mac hasn't checked {0}'s fingerprint yet. Run this once in Terminal, answer yes if the fingerprint is right, then try again.", "Your home folder on {0} can be written by other accounts there, so Liner Code won't put anything of its own in it. Run chmod go-w ~ there, then try again.", "{0} couldn't download Node from nodejs.org. Install Node {1} on the server, then try again.", "{0} didn't answer{1}", "{0} didn't let Liner Code in over SSH. Try again in a moment.", "{0} didn't take your SSH keys. Copy your key there once, then try again.", "{0} has neither curl nor wget to fetch Node with. Install Node {1} on the server, then try again.", "{0} has {1}. Liner Code headless needs Node {2} or newer, with npm.", "{0} said it paired, but this Mac has no such computer.", "{0} stopped answering.", "{0}'s fingerprint has changed since this Mac last connected. If nobody changed that server, don't go on. Run this in Terminal to see the details."]
+   ["Claude Code's setting crossSessionInbound holds such messages back", "that session didn't say whether it asks before it acts", "that session runs without asking, and this one asks", "this session has Full access"]
   ],
   ": {0}~4": [
-   ["!", "*", "Liner Code can't put its tunnel's end in your home folder on {0} ({1}): it needs a plain path shorter than about 80 characters.", "Liner Code headless didn't install on {0}{1}", "Liner Code headless on {0} couldn't reach this Mac through the SSH tunnel{1}~2", "Liner Code headless on {0} didn't start{1}", "Liner Code headless on {0} paired, but hasn't called in through the SSH tunnel{1}", "Liner Code headless runs on Linux and macOS, on x64 or arm64. {0} is {1}.~2", "Liner Code's folder on {0}, ~/.liner-headless, isn't yours alone and couldn't be made so. Check who owns it there, then try again.", "Node didn't unpack on {0}{1}", "The Node {0} downloaded isn't the one Liner Code expects, so it wasn't used.", "The check on {0} didn't finish{1}", "The package didn't reach {0}{1}", "The package that reached {0} isn't the one this Mac sent, so it wasn't installed.", "The tunnel's end on {0} couldn't be made: {1}", "This Mac hasn't checked {0}'s fingerprint yet. Run this once in Terminal, answer yes if the fingerprint is right, then try again.", "Your home folder on {0} can be written by other accounts there, so Liner Code won't put anything of its own in it. Run chmod go-w ~ there, then try again.", "{0} couldn't download Node from nodejs.org. Install Node {1} on the server, then try again.", "{0} didn't answer{1}", "{0} didn't let Liner Code in over SSH. Try again in a moment.", "{0} didn't take your SSH keys. Copy your key there once, then try again.", "{0} has neither curl nor wget to fetch Node with. Install Node {1} on the server, then try again.", "{0} has {1}. Liner Code headless needs Node {2} or newer, with npm.", "{0} said it paired, but this Mac has no such computer.", "{0} stopped answering.", "{0}'s fingerprint has changed since this Mac last connected. If nobody changed that server, don't go on. Run this in Terminal to see the details."]
+   ["!", "*", "Liner Code can't put its tunnel's end in your home folder on {0} ({1}): it needs a plain path shorter than about 80 characters.", "Liner Code headless didn't install on {0}{1}", "Liner Code headless on {0} couldn't reach this Mac through the SSH tunnel{1}", "Liner Code headless on {0} didn't start{1}", "Liner Code headless on {0} paired, but hasn't called in through the SSH tunnel{1}~2", "Liner Code headless runs on Linux and macOS, on x64 or arm64. {0} is {1}.", "Liner Code's folder on {0}, ~/.liner-headless, isn't yours alone and couldn't be made so. Check who owns it there, then try again.", "Node didn't unpack on {0}{1}", "The Node {0} downloaded isn't the one Liner Code expects, so it wasn't used.", "The check on {0} didn't finish{1}", "The package didn't reach {0}{1}", "The package that reached {0} isn't the one this Mac sent, so it wasn't installed.", "The tunnel's end on {0} couldn't be made: {1}", "This Mac hasn't checked {0}'s fingerprint yet. Run this once in Terminal, answer yes if the fingerprint is right, then try again.", "Your home folder on {0} can be written by other accounts there, so Liner Code won't put anything of its own in it. Run chmod go-w ~ there, then try again.", "{0} couldn't download Node from nodejs.org. Install Node {1} on the server, then try again.", "{0} didn't answer{1}", "{0} didn't let Liner Code in over SSH. Try again in a moment.", "{0} didn't take your SSH keys. Copy your key there once, then try again.", "{0} has neither curl nor wget to fetch Node with. Install Node {1} on the server, then try again.", "{0} has {1}. Liner Code headless needs Node {2} or newer, with npm.", "{0} said it paired, but this Mac has no such computer.", "{0} stopped answering.", "{0}'s fingerprint has changed since this Mac last connected. If nobody changed that server, don't go on. Run this in Terminal to see the details."]
   ],
   ": {0}~5": [
-   ["!", "*", "The tunnel's end on {0} couldn't be made: {1}"]
+   ["!", "*", "Liner Code can't put its tunnel's end in your home folder on {0} ({1}): it needs a plain path shorter than about 80 characters.", "Liner Code headless didn't install on {0}{1}", "Liner Code headless on {0} couldn't reach this Mac through the SSH tunnel{1}~2", "Liner Code headless on {0} didn't start{1}", "Liner Code headless on {0} paired, but hasn't called in through the SSH tunnel{1}", "Liner Code headless runs on Linux and macOS, on x64 or arm64. {0} is {1}.~2", "Liner Code's folder on {0}, ~/.liner-headless, isn't yours alone and couldn't be made so. Check who owns it there, then try again.", "Node didn't unpack on {0}{1}", "The Node {0} downloaded isn't the one Liner Code expects, so it wasn't used.", "The check on {0} didn't finish{1}", "The package didn't reach {0}{1}", "The package that reached {0} isn't the one this Mac sent, so it wasn't installed.", "The tunnel's end on {0} couldn't be made: {1}", "This Mac hasn't checked {0}'s fingerprint yet. Run this once in Terminal, answer yes if the fingerprint is right, then try again.", "Your home folder on {0} can be written by other accounts there, so Liner Code won't put anything of its own in it. Run chmod go-w ~ there, then try again.", "{0} couldn't download Node from nodejs.org. Install Node {1} on the server, then try again.", "{0} didn't answer{1}", "{0} didn't let Liner Code in over SSH. Try again in a moment.", "{0} didn't take your SSH keys. Copy your key there once, then try again.", "{0} has neither curl nor wget to fetch Node with. Install Node {1} on the server, then try again.", "{0} has {1}. Liner Code headless needs Node {2} or newer, with npm.", "{0} said it paired, but this Mac has no such computer.", "{0} stopped answering.", "{0}'s fingerprint has changed since this Mac last connected. If nobody changed that server, don't go on. Run this in Terminal to see the details."]
   ],
   ": {0}~6": [
-   ["!", "*"]
+   ["!", "*", "The tunnel's end on {0} couldn't be made: {1}"]
   ],
   ": {0}~7": [
-   ["!", "*", "Liner Code can't put its tunnel's end in your home folder on {0} ({1}): it needs a plain path shorter than about 80 characters.", "Liner Code headless didn't install on {0}{1}", "Liner Code headless on {0} couldn't reach this Mac through the SSH tunnel{1}~3", "Liner Code headless on {0} didn't start{1}", "Liner Code headless on {0} paired, but hasn't called in through the SSH tunnel{1}~3", "Liner Code headless runs on Linux and macOS, on x64 or arm64. {0} is {1}.", "Liner Code's folder on {0}, ~/.liner-headless, isn't yours alone and couldn't be made so. Check who owns it there, then try again.", "Node didn't unpack on {0}{1}", "The Node {0} downloaded isn't the one Liner Code expects, so it wasn't used.", "The check on {0} didn't finish{1}", "The package didn't reach {0}{1}", "The package that reached {0} isn't the one this Mac sent, so it wasn't installed.", "The tunnel's end on this Mac couldn't be made: {0}", "This Mac hasn't checked {0}'s fingerprint yet. Run this once in Terminal, answer yes if the fingerprint is right, then try again.", "Your home folder on {0} can be written by other accounts there, so Liner Code won't put anything of its own in it. Run chmod go-w ~ there, then try again.", "{0} couldn't download Node from nodejs.org. Install Node {1} on the server, then try again.", "{0} didn't answer{1}", "{0} didn't let Liner Code in over SSH. Try again in a moment.", "{0} didn't take your SSH keys. Copy your key there once, then try again.", "{0} has neither curl nor wget to fetch Node with. Install Node {1} on the server, then try again.", "{0} has {1}. Liner Code headless needs Node {2} or newer, with npm.", "{0} said it paired, but this Mac has no such computer.", "{0} stopped answering.", "{0}'s fingerprint has changed since this Mac last connected. If nobody changed that server, don't go on. Run this in Terminal to see the details."]
+   ["!", "*"]
   ],
   ": {0}~8": [
-   ["!", "*", "From the ACP registry{0}", "Needs OpenCode, which runs API models{0}", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, through OpenCode{1}", "{0}; it didn't say whether it's signed in", "{0}{1}~29"]
+   ["!", "*", "Liner Code can't put its tunnel's end in your home folder on {0} ({1}): it needs a plain path shorter than about 80 characters.", "Liner Code headless didn't install on {0}{1}", "Liner Code headless on {0} couldn't reach this Mac through the SSH tunnel{1}~3", "Liner Code headless on {0} didn't start{1}", "Liner Code headless on {0} paired, but hasn't called in through the SSH tunnel{1}~3", "Liner Code headless runs on Linux and macOS, on x64 or arm64. {0} is {1}.", "Liner Code's folder on {0}, ~/.liner-headless, isn't yours alone and couldn't be made so. Check who owns it there, then try again.", "Node didn't unpack on {0}{1}", "The Node {0} downloaded isn't the one Liner Code expects, so it wasn't used.", "The check on {0} didn't finish{1}", "The package didn't reach {0}{1}", "The package that reached {0} isn't the one this Mac sent, so it wasn't installed.", "The tunnel's end on this Mac couldn't be made: {0}", "This Mac hasn't checked {0}'s fingerprint yet. Run this once in Terminal, answer yes if the fingerprint is right, then try again.", "Your home folder on {0} can be written by other accounts there, so Liner Code won't put anything of its own in it. Run chmod go-w ~ there, then try again.", "{0} couldn't download Node from nodejs.org. Install Node {1} on the server, then try again.", "{0} didn't answer{1}", "{0} didn't let Liner Code in over SSH. Try again in a moment.", "{0} didn't take your SSH keys. Copy your key there once, then try again.", "{0} has neither curl nor wget to fetch Node with. Install Node {1} on the server, then try again.", "{0} has {1}. Liner Code headless needs Node {2} or newer, with npm.", "{0} said it paired, but this Mac has no such computer.", "{0} stopped answering.", "{0}'s fingerprint has changed since this Mac last connected. If nobody changed that server, don't go on. Run this in Terminal to see the details."]
   ],
   ": {0}~9": [
-   ["!", "*", "From the ACP registry{0}", "Needs OpenCode, which runs API models{0}~2", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, through OpenCode{1}", "{0}; it didn't say whether it's signed in", "{0}{1}~29"]
+   ["!", "*", "From the ACP registry{0}", "Needs OpenCode, which runs API models{0}", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, through OpenCode{1}", "{0}; it didn't say whether it's signed in", "{0}{1}~29"]
   ],
   "@coordinator Workers were writing to each other with nothing new coming of it, so their mentions (from #{0} on) wake nobody until something does. If one of them needs an answer, give it a new brief": [
    ["#"]
@@ -3739,7 +3708,7 @@
   ],
   "@{0} Hit a problem while working: {1}": [
    [],
-   ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "Usage limit: {0}", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
+   ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This session stays on {0}, so {1} isn't used here and nothing was sent to it.", "Usage limit: {0}", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
   ],
   "@{0} is joining what two workers changed in the same place. End your turn; you are woken once it is done.": [
    ["*", "lead"]
@@ -3843,7 +3812,7 @@
    ["in its worktree, {0}", "on its branch"]
   ],
   "It brings files for other agent tools as well, which can run programs too: {0}.": [
-   ["*", "{0} and {1}~4", "{0} and {1}~5", "{0} more"]
+   ["*", "{0} and {1}", "{0} and {1}~2", "{0} more"]
   ],
   "It couldn't be checked: {0}": [
    ["!", "*"]
@@ -3880,7 +3849,7 @@
    []
   ],
   "Its turn failed: {0}": [
-   ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "Nothing came from the agent for {0}, so Liner stopped this turn.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This run has worked {0}, past its --stop-after, so Liner stopped it.", "This session didn't start here: {0}", "This turn couldn't be saved: {0}", "[hidden: Vault couldn't check this text]", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0}{1}~5", "{0}~{1}~4"]
+   ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "Nothing came from the agent for {0}, so Liner stopped this turn.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This run has worked {0}, past its --stop-after, so Liner stopped it.", "This session didn't start here: {0}", "This session stays on {0}, so {1} isn't used here and nothing was sent to it.", "This turn couldn't be saved: {0}", "[hidden: Vault couldn't check this text]", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0}{1}~5", "{0}~{1}~4"]
   ],
   "Its {0} routines are": [
    ["#"]
@@ -3904,15 +3873,15 @@
   ],
   "Liner Code headless on {0} couldn't reach this Mac through the SSH tunnel{1}": [
    ["*", "That computer"],
-   [".", ": {0}~4"]
+   [".", ": {0}~5"]
   ],
   "Liner Code headless on {0} couldn't reach this Mac through the SSH tunnel{1}~2": [
    ["*", "That computer"],
-   [".", ": {0}~5"]
+   [".", ": {0}~6"]
   ],
   "Liner Code headless on {0} couldn't reach this Mac through the SSH tunnel{1}~3": [
    ["*", "That computer"],
-   [".", ": {0}~3"]
+   [".", ": {0}~4"]
   ],
   "Liner Code headless on {0} didn't start{1}": [
    ["*", "That computer"],
@@ -3920,15 +3889,15 @@
   ],
   "Liner Code headless on {0} paired, but hasn't called in through the SSH tunnel{1}": [
    ["*", "That computer"],
-   [".", ": {0}~5"]
+   [".", ": {0}~6"]
   ],
   "Liner Code headless on {0} paired, but hasn't called in through the SSH tunnel{1}~2": [
    ["*", "That computer"],
-   [".", ": {0}~4"]
+   [".", ": {0}~5"]
   ],
   "Liner Code headless on {0} paired, but hasn't called in through the SSH tunnel{1}~3": [
    ["*", "That computer"],
-   [".", ": {0}~3"]
+   [".", ": {0}~4"]
   ],
   "Liner Code headless runs on Linux and macOS, on x64 or arm64. {0} is {1}.": [
    ["*", "That computer"],
@@ -3957,13 +3926,13 @@
    ["*", "the server"]
   ],
   "Needs OpenCode, which runs API models{0}": [
-   ["*", ": {0}~9"]
+   ["*", ": {0}~10"]
   ],
   "Needs OpenCode, which runs API models{0}~2": [
    []
   ],
   "Needs OpenCode, which runs API models{0}~3": [
-   ["*", ": {0}~8"]
+   ["*", ": {0}~9"]
   ],
   "No worktree holds finished work the session's folder doesn't have.{0}": [
    ["{0}{1}~16"]
@@ -4180,16 +4149,20 @@
    ["*", "That computer"]
   ],
   "This project brings files of its own for agent tools, {0}{1}": [
-   ["*", "{0} and {1}~4", "{0} and {1}~5", "{0} more"],
+   ["*", "{0} and {1}", "{0} and {1}~2", "{0} more"],
    ["", ", and {0}"]
   ],
   "This project brings programs of its own: {0}": [
-   ["*", "for Claude Code {0}", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~2", "{0} and {1}~3"]
+   ["*", "for Claude Code {0}", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~4", "{0} and {1}~5"]
   ],
   "This run has worked {0}, past its --stop-after, so Liner stopped it.": [
    ["{0}h {1}m", "{0}m {1}s", "{0}s"]
   ],
   "This session didn't start here: {0}": [
+   ["!", "*"]
+  ],
+  "This session stays on {0}, so {1} isn't used here and nothing was sent to it.": [
+   ["*", "Liner Code's test model", "Promo"],
    ["!", "*"]
   ],
   "This turn couldn't be saved: {0}": [
@@ -4211,7 +4184,7 @@
    []
   ],
   "Usage limit: {0}": [
-   ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "Your Claude plan's {0} is used up.", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
+   ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This session stays on {0}, so {1} isn't used here and nothing was sent to it.", "Your Claude plan's {0} is used up.", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
   ],
   "Use {0}": [
    ["*", "{0}/{1}~2"]
@@ -4316,7 +4289,7 @@
    ["*", "a later version"]
   ],
   "for Claude Code {0}": [
-   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~2", "{0} and {1}~3"]
+   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~4", "{0} and {1}~5"]
   ],
   "from {0}": [
    ["*", "the folder {0}"]
@@ -4325,7 +4298,7 @@
    ["*", "exit {0}"]
   ],
   "gives your agents {0}": [
-   ["*", "no tools", "{0} and {1}~5", "{0} more"]
+   ["*", "no tools", "{0} and {1}~2", "{0} more"]
   ],
   "gives “{0}” a schedule this computer won't take ({1})": [
    [],
@@ -4361,13 +4334,13 @@
    ["*", "a plugin"]
   ],
   "its hooks ({0})": [
-   ["*", "{0} and {1}"]
+   ["*", "{0} and {1}", "{0} and {1}~3"]
   ],
   "its last turn failed ({0})": [
-   ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "Usage limit: {0}", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
+   ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This session stays on {0}, so {1} isn't used here and nothing was sent to it.", "Usage limit: {0}", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
   ],
   "its last turn failed ({0})~2": [
-   ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "Usage limit: {0}", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
+   ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This session stays on {0}, so {1} isn't used here and nothing was sent to it.", "Usage limit: {0}", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
   ],
   "keep its own storage, up to {0}": [
    ["{0} KB", "{0} MB"]
@@ -4462,7 +4435,7 @@
   ],
   "the environment {0:variable|variables} it sets ({1})": [
    ["variable", "variables"],
-   ["*", "{0} and {1}"]
+   ["*", "{0} and {1}", "{0} and {1}~3"]
   ],
   "the files that go through {0}, are too large to keep as they stand": [
    ["this repository's own {0:filter|filters} ({1}), which Liner Code doesn't run until you trust this folder"]
@@ -4473,23 +4446,23 @@
   ],
   "the {0:agent|agents} {1}, which may work without asking": [
    ["agent", "agents"],
-   ["*", "{0} and {1}"]
+   ["*", "{0} and {1}", "{0} and {1}~3"]
   ],
   "the {0:command|commands} it names for sign-in ({1})": [
    ["command", "commands"],
-   ["*", "{0} and {1}"]
+   ["*", "{0} and {1}", "{0} and {1}~3"]
   ],
   "the {0:plugin|plugins} it turns on ({1})": [
    ["plugin", "plugins"],
-   ["*", "{0} and {1}"]
+   ["*", "{0} and {1}", "{0} and {1}~3"]
   ],
   "the {0:server|servers} in its .mcp.json ({1})": [
    ["server", "servers"],
-   ["*", "{0} and {1}"]
+   ["*", "{0} and {1}", "{0} and {1}~3"]
   ],
   "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})": [
    ["step its allow rule lets", "steps its allow rules let"],
-   ["*", "{0} and {1}"]
+   ["*", "{0} and {1}", "{0} and {1}~3"]
   ],
   "the {0} oldest sessions": [
    ["#"]
@@ -4512,10 +4485,10 @@
    ["*", "{0}/{1}~2"]
   ],
   "what its git settings name for git to start ({0})": [
-   ["*", "{0} and {1}"]
+   ["*", "{0} and {1}", "{0} and {1}~3"]
   ],
   "what {0} would run, which {1:doesn't|don't} read as JSON": [
-   ["*", "{0} and {1}"],
+   ["*", "{0} and {1}", "{0} and {1}~3"],
    ["doesn't", "don't"]
   ],
   "your Mac refused it ({0}: {1})": [
@@ -4534,7 +4507,7 @@
   ],
   "{0:its skill|its skills} {1}, which may run commands and change files without asking": [
    ["its skill", "its skills"],
-   ["*", "{0} and {1}"]
+   ["*", "{0} and {1}", "{0} and {1}~3"]
   ],
   "{0}": [
    ["A check can read the project and not change it: use git ls-remote in place of git fetch."]
@@ -4634,28 +4607,28 @@
    ["No worktree was made: {0}."]
   ],
   "{0} and {1}": [
-   [],
-   ["*", "{0} and {1}"]
+   ["*", "{0} more"],
+   ["*", "{0} and {1}", "{0} more"]
   ],
   "{0} and {1}~10": [
-   ["*", "Aside", "Button", "Field", "Footer", "Form", "Header", "Item", "Link", "List", "Main", "Navigation", "Page", "Picture", "Section", "{0}, {1}~15"],
+   ["*", "Aside", "Button", "Field", "Footer", "Form", "Header", "Item", "Link", "List", "Main", "Navigation", "Page", "Picture", "Section", "{0}, {1}~14"],
    []
   ],
   "{0} and {1}~2": [
-   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"],
-   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~2"]
-  ],
-  "{0} and {1}~3": [
-   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0}, {1}~6"],
-   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"]
-  ],
-  "{0} and {1}~4": [
-   ["*", "{0} more"],
-   ["*", "{0} and {1}~4", "{0} more"]
-  ],
-  "{0} and {1}~5": [
    ["*", "{0} more", "{0}, {1}~7"],
    ["*", "{0} more"]
+  ],
+  "{0} and {1}~3": [
+   [],
+   ["*", "{0} and {1}~3"]
+  ],
+  "{0} and {1}~4": [
+   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"],
+   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~4"]
+  ],
+  "{0} and {1}~5": [
+   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0}, {1}~8"],
+   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"]
   ],
   "{0} and {1}~6": [
    ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"],
@@ -4663,14 +4636,14 @@
   ],
   "{0} and {1}~7": [
    ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"],
-   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~2"]
+   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~4"]
   ],
   "{0} and {1}~8": [
    ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0}, {1}~9"],
    ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"]
   ],
   "{0} and {1}~9": [
-   ["*", "{0:a setting|settings} Liner Code doesn't know ({1}{2})", "{0}, {1}~11"],
+   ["*", "{0:a setting|settings} Liner Code doesn't know ({1}{2})", "{0}, {1}~10"],
    ["*", "{0:a setting|settings} Liner Code doesn't know ({1}{2})"]
   ],
   "{0} are more than {1}": [
@@ -5259,28 +5232,24 @@
    ["", ", {0} blocked"]
   ],
   "{0}, {1}~10": [
-   ["Waits for “{0}”"],
-   ["as the helper left the group", "whose bot was deleted", "whose bot was taken out"]
+   ["*", "{0:a setting|settings} Liner Code doesn't know ({1}{2})"],
+   ["*", "{0:a setting|settings} Liner Code doesn't know ({1}{2})", "{0}, {1}~10"]
   ],
   "{0}, {1}~11": [
-   ["*", "{0:a setting|settings} Liner Code doesn't know ({1}{2})"],
-   ["*", "{0:a setting|settings} Liner Code doesn't know ({1}{2})", "{0}, {1}~11"]
+   ["{0} ({1})"],
+   ["{0} ({1})", "{0}, {1}~11"]
   ],
   "{0}, {1}~12": [
-   ["{0} ({1})"],
-   ["{0} ({1})", "{0}, {1}~12"]
+   ["a new picture", "class {0} to {1}", "text taken out", "text {0}", "text {0} to {1}", "{0} set to {1}", "{0} taken off", "{0} {1} taken off", "{0} {1} to {2}"],
+   ["a new picture", "class {0} to {1}", "text taken out", "text {0}", "text {0} to {1}", "{0} set to {1}", "{0} taken off", "{0} {1} taken off", "{0} {1} to {2}", "{0}, {1}~12"]
   ],
   "{0}, {1}~13": [
-   ["a new picture", "class {0} to {1}", "text taken out", "text {0}", "text {0} to {1}", "{0} set to {1}", "{0} taken off", "{0} {1} taken off", "{0} {1} to {2}"],
-   ["a new picture", "class {0} to {1}", "text taken out", "text {0}", "text {0} to {1}", "{0} set to {1}", "{0} taken off", "{0} {1} taken off", "{0} {1} to {2}", "{0}, {1}~13"]
+   ["*", "A bot"],
+   ["*", "A bot", "{0}, {1}~13"]
   ],
   "{0}, {1}~14": [
-   ["*", "A bot"],
-   ["*", "A bot", "{0}, {1}~14"]
-  ],
-  "{0}, {1}~15": [
    ["*", "Aside", "Button", "Field", "Footer", "Form", "Header", "Item", "Link", "List", "Main", "Navigation", "Page", "Picture", "Section"],
-   ["*", "Aside", "Button", "Field", "Footer", "Form", "Header", "Item", "Link", "List", "Main", "Navigation", "Page", "Picture", "Section", "{0}, {1}~15"]
+   ["*", "Aside", "Button", "Field", "Footer", "Form", "Header", "Item", "Link", "List", "Main", "Navigation", "Page", "Picture", "Section", "{0}, {1}~14"]
   ],
   "{0}, {1}~2": [
    ["@{0} ({1}; {2})"],
@@ -5299,20 +5268,20 @@
    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})"]
   ],
   "{0}, {1}~6": [
-   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"],
-   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0}, {1}~6"]
+   ["Waits for “{0}”"],
+   ["as the helper left the group", "whose bot was deleted", "whose bot was taken out"]
   ],
   "{0}, {1}~7": [
    ["*", "{0} more"],
    ["*", "{0} more", "{0}, {1}~7"]
   ],
   "{0}, {1}~8": [
-   [],
-   ["*", "{0}, {1}"]
+   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"],
+   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0}, {1}~8"]
   ],
   "{0}, {1}~9": [
    ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"],
-   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0}, {1}~6"]
+   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0}, {1}~8"]
   ],
   "{0}-{1}": [
    ["darwin", "linux"],
@@ -5396,7 +5365,7 @@
   ],
   "{0}: {1}~11": [
    ["*", "This project's git reaches outside its folder"],
-   ["*", "for Claude Code {0}", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~2", "{0} and {1}~3"]
+   ["*", "for Claude Code {0}", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~4", "{0} and {1}~5"]
   ],
   "{0}: {1}~12": [
    [],
@@ -5419,12 +5388,12 @@
    ["!", "*", "Its turn failed: {0}", "[hidden: Vault couldn't check this text]", "{0}{1}~4"]
   ],
   "{0}: {1}~17": [
-   ["!", "*", "Add to the plan: {0}", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "Edit {0}", "Edit {0}~2", "Edit {0}~3", "Fetch {0}", "Find {0}", "Finish step {0}", "Grant Codex more access", "Let Codex reach {0}", "Message {0}{1}", "Nothing came from the agent for {0}, so Liner stopped this turn.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "Reach {0}, outside the project", "Read the plan", "Read {0}", "Read {0}~2", "Remember this about you? “{0}”", "Run a command", "Run a workflow", "Run {0}", "Search for {0}", "Search the web for {0}", "Search the web for {0}~2", "Search {0}", "Start step {0}", "The plan", "This run has worked {0}, past its --stop-after, so Liner stopped it.", "This session didn't start here: {0}", "This turn couldn't be saved: {0}", "Type {0} in the open terminal", "Update step {0}", "Update the plan", "Update {0}", "Use a tool", "Use {0}", "Write {0}", "Write {0}~2", "[hidden: Vault couldn't check this text]", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0}. {1} Below Full access Liner Code leaves them out until you trust this project. Its AGENTS.md is still read.", "{0}: {1}.{2} Below Full access Liner Code leaves them out until you trust this project.{3}", "{0}: {1}~10", "{0}: {1}~5", "{0}: {1}~9", "{0}{1}~5", "{0}~{1}~4"],
-   ["!", "*", "Add to the plan: {0}", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "Edit {0}", "Edit {0}~2", "Edit {0}~3", "Fetch {0}", "Find {0}", "Finish step {0}", "Grant Codex more access", "Let Codex reach {0}", "Message {0}{1}", "Nothing came from the agent for {0}, so Liner stopped this turn.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "Reach {0}, outside the project", "Read the plan", "Read {0}", "Read {0}~2", "Remember this about you? “{0}”", "Run a command", "Run a workflow", "Run {0}", "Search for {0}", "Search the web for {0}", "Search the web for {0}~2", "Search {0}", "Start step {0}", "The plan", "This run has worked {0}, past its --stop-after, so Liner stopped it.", "This session didn't start here: {0}", "This turn couldn't be saved: {0}", "Type {0} in the open terminal", "Update step {0}", "Update the plan", "Update {0}", "Use a tool", "Use {0}", "Write {0}", "Write {0}~2", "[hidden: Vault couldn't check this text]", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0}. {1} Below Full access Liner Code leaves them out until you trust this project. Its AGENTS.md is still read.", "{0}: {1}.{2} Below Full access Liner Code leaves them out until you trust this project.{3}", "{0}: {1}~10", "{0}: {1}~17", "{0}: {1}~5", "{0}: {1}~9", "{0}{1}~5", "{0}~{1}~4"]
+   ["!", "*", "Add to the plan: {0}", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "Edit {0}", "Edit {0}~2", "Edit {0}~3", "Fetch {0}", "Find {0}", "Finish step {0}", "Grant Codex more access", "Let Codex reach {0}", "Message {0}{1}", "Nothing came from the agent for {0}, so Liner stopped this turn.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "Reach {0}, outside the project", "Read the plan", "Read {0}", "Read {0}~2", "Remember this about you? “{0}”", "Run a command", "Run a workflow", "Run {0}", "Search for {0}", "Search the web for {0}", "Search the web for {0}~2", "Search {0}", "Start step {0}", "The plan", "This run has worked {0}, past its --stop-after, so Liner stopped it.", "This session didn't start here: {0}", "This session stays on {0}, so {1} isn't used here and nothing was sent to it.", "This turn couldn't be saved: {0}", "Type {0} in the open terminal", "Update step {0}", "Update the plan", "Update {0}", "Use a tool", "Use {0}", "Write {0}", "Write {0}~2", "[hidden: Vault couldn't check this text]", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0}. {1} Below Full access Liner Code leaves them out until you trust this project. Its AGENTS.md is still read.", "{0}: {1}.{2} Below Full access Liner Code leaves them out until you trust this project.{3}", "{0}: {1}~10", "{0}: {1}~5", "{0}: {1}~9", "{0}{1}~5", "{0}~{1}~4"],
+   ["!", "*", "Add to the plan: {0}", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "Edit {0}", "Edit {0}~2", "Edit {0}~3", "Fetch {0}", "Find {0}", "Finish step {0}", "Grant Codex more access", "Let Codex reach {0}", "Message {0}{1}", "Nothing came from the agent for {0}, so Liner stopped this turn.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "Reach {0}, outside the project", "Read the plan", "Read {0}", "Read {0}~2", "Remember this about you? “{0}”", "Run a command", "Run a workflow", "Run {0}", "Search for {0}", "Search the web for {0}", "Search the web for {0}~2", "Search {0}", "Start step {0}", "The plan", "This run has worked {0}, past its --stop-after, so Liner stopped it.", "This session didn't start here: {0}", "This session stays on {0}, so {1} isn't used here and nothing was sent to it.", "This turn couldn't be saved: {0}", "Type {0} in the open terminal", "Update step {0}", "Update the plan", "Update {0}", "Use a tool", "Use {0}", "Write {0}", "Write {0}~2", "[hidden: Vault couldn't check this text]", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0}. {1} Below Full access Liner Code leaves them out until you trust this project. Its AGENTS.md is still read.", "{0}: {1}.{2} Below Full access Liner Code leaves them out until you trust this project.{3}", "{0}: {1}~10", "{0}: {1}~17", "{0}: {1}~5", "{0}: {1}~9", "{0}{1}~5", "{0}~{1}~4"]
   ],
   "{0}: {1}~18": [
    ["*", "“{0} {1}”", "“{0};{1}”", "“{0}{1}”~2"],
-   ["a new picture", "class {0} to {1}", "text taken out", "text {0}", "text {0} to {1}", "{0} set to {1}", "{0} taken off", "{0} {1} taken off", "{0} {1} to {2}", "{0}, {1}~13"]
+   ["a new picture", "class {0} to {1}", "text taken out", "text {0}", "text {0} to {1}", "{0} set to {1}", "{0} taken off", "{0} {1} taken off", "{0} {1} to {2}", "{0}, {1}~12"]
   ],
   "{0}: {1}~19": [
    ["*", "Liner Code's test model", "Promo", "The endpoint"],
@@ -5494,10 +5463,10 @@
    []
   ],
   "{0}k": [
-   ["#"]
+   ["#", "*"]
   ],
   "{0}k~2": [
-   ["#", "*"]
+   ["#"]
   ],
   "{0}m {1}s": [
    ["#"],
@@ -5545,7 +5514,7 @@
    ["*", "[hidden: Vault couldn't check this text]"]
   ],
   "{0}{1}~13": [
-   ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~6", "{0}\n{1}~7", "{0}\n{1}~9", "{0}{1}~200", "{0}{1}~4", "{0}{1}~9"],
+   ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~6", "{0}\n{1}~7", "{0}\n{1}~9", "{0}{1}~201", "{0}{1}~4", "{0}{1}~9"],
    ["*", "[hidden: Vault couldn't check this text]"]
   ],
   "{0}{1}~14": [
@@ -5638,7 +5607,7 @@
   ],
   "{0}{1}~5": [
    [],
-   ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "Nothing came from the agent for {0}, so Liner stopped this turn.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This run has worked {0}, past its --stop-after, so Liner stopped it.", "This session didn't start here: {0}", "This turn couldn't be saved: {0}", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0}~{1}~4"]
+   ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "Nothing came from the agent for {0}, so Liner stopped this turn.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This run has worked {0}, past its --stop-after, so Liner stopped it.", "This session didn't start here: {0}", "This session stays on {0}, so {1} isn't used here and nothing was sent to it.", "This turn couldn't be saved: {0}", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0}~{1}~4"]
   ],
   "{0}{1}~6": [
    [],
@@ -5726,16 +5695,16 @@
    ["*", "{0}~{1}~3"]
   ],
   "{0}~{1}~4": [
-   ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "Nothing came from the agent for {0}, so Liner stopped this turn.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This run has worked {0}, past its --stop-after, so Liner stopped it.", "This session didn't start here: {0}", "This turn couldn't be saved: {0}", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0}~{1}~5"],
-   ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "Nothing came from the agent for {0}, so Liner stopped this turn.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This run has worked {0}, past its --stop-after, so Liner stopped it.", "This session didn't start here: {0}", "This turn couldn't be saved: {0}", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0}~{1}~5"]
+   ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "Nothing came from the agent for {0}, so Liner stopped this turn.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This run has worked {0}, past its --stop-after, so Liner stopped it.", "This session didn't start here: {0}", "This session stays on {0}, so {1} isn't used here and nothing was sent to it.", "This turn couldn't be saved: {0}", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0}~{1}~5"],
+   ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "Nothing came from the agent for {0}, so Liner stopped this turn.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This run has worked {0}, past its --stop-after, so Liner stopped it.", "This session didn't start here: {0}", "This session stays on {0}, so {1} isn't used here and nothing was sent to it.", "This turn couldn't be saved: {0}", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0}~{1}~5"]
   ],
   "{0}~{1}~5": [
-   ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "Nothing came from the agent for {0}, so Liner stopped this turn.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This run has worked {0}, past its --stop-after, so Liner stopped it.", "This session didn't start here: {0}", "This turn couldn't be saved: {0}", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0}~{1}~6"],
-   ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "Nothing came from the agent for {0}, so Liner stopped this turn.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This run has worked {0}, past its --stop-after, so Liner stopped it.", "This session didn't start here: {0}", "This turn couldn't be saved: {0}", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0}~{1}~6"]
+   ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "Nothing came from the agent for {0}, so Liner stopped this turn.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This run has worked {0}, past its --stop-after, so Liner stopped it.", "This session didn't start here: {0}", "This session stays on {0}, so {1} isn't used here and nothing was sent to it.", "This turn couldn't be saved: {0}", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0}~{1}~6"],
+   ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "Nothing came from the agent for {0}, so Liner stopped this turn.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This run has worked {0}, past its --stop-after, so Liner stopped it.", "This session didn't start here: {0}", "This session stays on {0}, so {1} isn't used here and nothing was sent to it.", "This turn couldn't be saved: {0}", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0}~{1}~6"]
   ],
   "{0}~{1}~6": [
-   ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "Nothing came from the agent for {0}, so Liner stopped this turn.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This run has worked {0}, past its --stop-after, so Liner stopped it.", "This session didn't start here: {0}", "This turn couldn't be saved: {0}", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"],
-   ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "Nothing came from the agent for {0}, so Liner stopped this turn.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This run has worked {0}, past its --stop-after, so Liner stopped it.", "This session didn't start here: {0}", "This turn couldn't be saved: {0}", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0}~{1}~6"]
+   ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "Nothing came from the agent for {0}, so Liner stopped this turn.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This run has worked {0}, past its --stop-after, so Liner stopped it.", "This session didn't start here: {0}", "This session stays on {0}, so {1} isn't used here and nothing was sent to it.", "This turn couldn't be saved: {0}", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"],
+   ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "Nothing came from the agent for {0}, so Liner stopped this turn.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This run has worked {0}, past its --stop-after, so Liner stopped it.", "This session didn't start here: {0}", "This session stays on {0}, so {1} isn't used here and nothing was sent to it.", "This turn couldn't be saved: {0}", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0}~{1}~6"]
   ],
   "{0}~{1}~7": [
    ["*", "{0}{1}~31", "{0}~{1}~8"],
@@ -5819,7 +5788,7 @@
   "Item.description<\"approval\">": ["?", "{0} is outside the project.", "{0} {1}~32 @engine/src/providers/acp.ts", "{0}, reviewing: {1}"],
   "Item.text<\"botline\">": ["{0}{1}~10 @engine/src/store.ts", "{0}{1}~13 @engine/src/store.ts", "{0}{1}~14 @engine/src/store.ts", "{0}{1}~15 @engine/src/store.ts", "{0}{1}~7 @engine/src/store.ts", "{0}{1}~9 @engine/src/store.ts"],
   "Item.text<\"groupnote\">": ["{0} begins {1}.", "{0}{1}~10 @engine/src/store.ts", "{0}{1}~13 @engine/src/store.ts", "{0}{1}~14 @engine/src/store.ts", "{0}{1}~15 @engine/src/store.ts", "{0}{1}~7 @engine/src/store.ts", "{0}{1}~9 @engine/src/store.ts"],
-  "Item.text<\"notice\">": ["{0} warns: {1}", "{0} {1}~20 @engine/src/bot-kit-words.ts", "{0} {1}~23 @engine/src/api.ts", "{0}: {1}. @engine/src/runtime.ts", "{0}{1}.{2} @engine/src/trips.ts", "{0}{1}~10 @engine/src/store.ts", "{0}{1}~13 @engine/src/store.ts", "{0}{1}~14 @engine/src/store.ts", "{0}{1}~15 @engine/src/store.ts", "{0}{1}~7 @engine/src/store.ts", "{0}{1}~9 @engine/src/store.ts"],
+  "Item.text<\"notice\">": ["{0} {1}~20 @engine/src/bot-kit-words.ts", "{0} {1}~23 @engine/src/api.ts", "{0}: {1}. @engine/src/runtime.ts", "{0}{1}.{2} @engine/src/trips.ts", "{0}{1}~10 @engine/src/store.ts", "{0}{1}~13 @engine/src/store.ts", "{0}{1}~14 @engine/src/store.ts", "{0}{1}~15 @engine/src/store.ts", "{0}{1}~7 @engine/src/store.ts", "{0}{1}~9 @engine/src/store.ts"],
   "Item.title<\"approval\">": ["?", "Add to the plan: {0}", "Edit {0}", "Fetch {0}", "Find {0}", "Finish step {0}", "Let Codex reach {0}", "Message {0}{1}", "Reach {0}, outside the project", "Read {0}", "Run {0}", "Search for {0}", "Search the web for {0}", "Search {0}", "Start step {0}", "Type {0} in the open terminal", "Update step {0}", "Update {0}", "Use {0}", "Write {0}", "{0}: {1}~10 @engine/src/providers/opencode-server.ts", "{0}: {1}~5 @engine/src/providers/claude.ts", "{0}: {1}~9 @engine/src/providers/opencode-server.ts"],
   "Item.title<\"tool\">": ["?", "Add to the plan: {0}", "Edit {0}", "Edit {0}{1}", "Fetch {0}", "Find {0}", "Finish step {0}", "Message {0}{1}", "Read {0}", "Run {0}", "Search for {0}", "Search the web for {0}", "Search {0}", "Sidekick", "Sidekick: {0}", "Start step {0}", "Subagent", "Subagent: {0}", "Update step {0}", "Write {0}", "subagent", "tool", "{0} {1}~5 @engine/src/imports.ts", "{0}: {1} @engine/src/swarm.ts", "{0}: {1}~2 @engine/src/swarm.ts", "{0}: {1}~3 @engine/src/providers/acp.ts", "{0}: {1}~3 @engine/src/providers/codex-server.ts", "{0}: {1}~3 @engine/src/providers/opencode-server.ts", "{0}: {1}~4 @engine/src/providers/opencode-server.ts", "{0}: {1}~5 @engine/src/providers/claude.ts", "{0}: {1}~6 @engine/src/providers/codex-server.ts", "{0}: {1}~7 @engine/src/swarm.ts", "{0}: {1}~8 @engine/src/imports.ts"],
   "ModelInfo.description": ["?", "The model {0} is set up with", "What {0} is set to: {1}", "{0}, through OpenCode"],

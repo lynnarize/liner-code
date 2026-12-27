@@ -159,13 +159,15 @@ test("A process at Full in a project you never trusted has its hooks switched of
   try {
     const s = claude.open(opts({ cwd, access: "full" }));
     await turned(made, s);
+    // All it is told after the setting every process at Full starts with (claude-peer-holds.test.ts).
+    const told = () => made[0].went.filter((x) => !x.includes("crossSessionInbound"));
     assert.equal(await s.setAccess!("read"), false, "it starts again without them");
-    assert.deepEqual(made[0].went, [OFF]);
+    assert.deepEqual(told(), [OFF]);
     writeFileSync(join(cwd, ".mcp.json"), "{}");
     await tick(300);
-    assert.deepEqual(made[0].went, [OFF], "and a file that changes meanwhile doesn't bring them back");
+    assert.deepEqual(told(), [OFF], "and a file that changes meanwhile doesn't bring them back");
     await s.close();
-    assert.equal(made[0].went[0], OFF);
+    assert.equal(told()[0], OFF);
   } finally {
     restore();
   }

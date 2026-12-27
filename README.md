@@ -879,7 +879,9 @@ Models from an API (DeepSeek, Kimi, GLM, OpenRouter, a model in LM Studio or Oll
 OpenCode, pointed at the endpoint, so they get everything it does (files, commands, approvals,
 resume) and Liner Code's own tools (the Browser, designs), with no agent loop of Liner Code's own
 (`engine/src/providers/endpoint.ts`). So an API model needs OpenCode installed, and never touches
-your Claude Code or Codex sign-in. The endpoint is a provider of its own in
+your Claude Code or Codex sign-in. A session on an endpoint stays on it: other providers you set up in OpenCode, and
+OpenCode's own picture and video tools, aren't there, and an agent of yours that names another provider's
+model runs on the session's. The endpoint is a provider of its own in
 `OPENCODE_CONFIG_CONTENT`, by the protocol it speaks:
 
 | The endpoint speaks | OpenCode calls it with | At |

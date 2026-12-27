@@ -228,7 +228,7 @@ test("The moment Fast is switched off the tool is told, so what it begins by its
     const off = c.fastOff!();
     assert.equal(await c.update!({ model: "claude-opus-5-5", effort: "", access: "edits", fast: "fastMode" }), true);
     await off;
-    assert.deepEqual(made[0].flags, [{ fastMode: null }, { fastMode: true }]);
+    assert.deepEqual(made[0].flags, [{ fastMode: false }, { fastMode: true }]);
     stop.abort();
     await c.close();
   } finally {
@@ -298,13 +298,44 @@ test("Claude Code opens with its fast mode only when the session has Fast on, an
     assert.equal(await plain.setAccess!("ask"), true);
     assert.deepEqual(made[0].flags, [{ fastMode: true }], "a change of access turned Fast off");
     assert.equal(await plain.update!({ model: "claude-sonnet-5-6", effort: "", access: "ask", fast: undefined }), true);
-    assert.deepEqual(made[0].flags, [{ fastMode: true }, { fastMode: null }]);
+    assert.deepEqual(made[0].flags, [{ fastMode: true }, { fastMode: false }]);
     const quick = open({ fast: "fastMode" });
     void quick.turn("Hi", sink().s, stop.signal).catch(() => {});
     await until(() => made.length === 2, "the second started");
     assert.equal((made[1].options.settings as { fastMode?: boolean }).fastMode, true);
     stop.abort();
     await Promise.all([plain.close(), quick.close()]);
+  } finally {
+    restore();
+  }
+});
+
+test("A Claude Code session that was started in Fast runs without it once it is switched off, by you or with a model that has none, and in it again when you say so", async () => {
+  // What is in force as Claude Code works it out (2.1.358, seen): what it was started with, under what it was told as it runs, where null
+  // takes back only the latter.
+  const inForce = (q: { options: Record<string, unknown>; flags: Record<string, unknown>[] }) => {
+    const told = Object.fromEntries(Object.entries(Object.assign({}, ...q.flags) as Record<string, unknown>).filter(([, v]) => v !== null));
+    return { ...(q.options.settings as Record<string, unknown>), ...told }.fastMode === true;
+  };
+  const env = { ...process.env, PATH: "/bin:/usr/bin", LINER_BIN_CLAUDE: "/usr/bin/true" } as NodeJS.ProcessEnv;
+  const { made, restore } = standIn(undefined, async () => {});
+  const stop = new AbortController();
+  try {
+    const cwd = mkdtempSync(join(tmpdir(), "lc-fast-claude-"));
+    const s = claude.open({ home: cwd, cwd, model: "claude-opus-5-5", effort: "", access: "edits", soul: "", guard: true, env, fast: "fastMode" } as OpenOptions);
+    void s.turn("Hi", sink().s, stop.signal).catch(() => {});
+    await until(() => made.length === 1, "it started");
+    assert.equal(inForce(made[0]), true);
+    await s.fastOff!();
+    assert.equal(inForce(made[0]), false, "from the moment it is switched off");
+    const on = { model: "claude-opus-5-5", effort: "", access: "edits", fast: "fastMode" } as const;
+    assert.equal(await s.update!(on), true);
+    assert.equal(inForce(made[0]), true, "on again");
+    assert.equal(await s.update!({ ...on, model: "claude-sonnet-5-5", fast: undefined }), true);
+    assert.equal(inForce(made[0]), false, "and off with another model");
+    assert.equal(made.length, 1, "all in the process that runs");
+    stop.abort();
+    await s.close();
   } finally {
     restore();
   }

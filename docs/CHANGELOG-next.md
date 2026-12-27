@@ -123,7 +123,7 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - Fixed: on OpenCode, a bot's routine with nothing to tell you no longer counts as failed.
 - Fixed: at Auto on Claude Code, an answer no longer shows twice, the second time as an error, when its safety check couldn't read a step.
 - Your own MCP servers aren't started for a bot's chat on Claude Code any more. Its work still has them.
-- Fixed: with Edits on its own, Codex asked before every command that only looks, such as a file read or `git status`. Those go ahead now. One that names a key or reads further out still asks.
+- Fixed: with Edits on its own, Codex asked before every command that only looks, such as a file read or `git status`. Those go ahead now.
 - Fixed: a model your account can't use, and servers that are busy for a moment, are said as what they are, not as an unknown error or your plan's limit.
 - Until you trust a project in Liner Code, Claude Code works there without the project's own hooks, skills, agents, servers and rules that let steps run without asking, unless the session has Full access. Its CLAUDE.md and its deny rules still count. The question names what was found.
 - Until you trust a project in Liner Code, Codex and OpenCode work there without the project's own servers, plugins and hooks too, unless the session has Full access. Its AGENTS.md is still read.
@@ -228,6 +228,7 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - A page in the Browser moves at full speed while you are at it, and at 30 a second while its agent works, when another app is in front or after a minute without a touch. Point at the page and it is back at once.
 - A frame on Liner Design's canvas no longer comes up blank now and then when its page draws on a canvas as large as its window.
 - Fixed: pressing Delete or another key after a click no longer draws a coloured ring with broken corners round a pop-up or a choice in it. Tab and the arrows still show where the keyboard is.
+- A session on a model from an API key stays on that service. OpenCode's own picture and video tools and your other providers in OpenCode aren't used there, and an agent of yours that is set to another model runs on the session's, which the session says once.
 - Models from an API key always run through OpenCode now, so they never touch your Claude Code or Codex sign-in. Your endpoints, sessions and bots move over by themselves, and API models need OpenCode installed.
 - When a service refuses its key, or a key can't be opened after an update, Liner Code says whose key it is and opens the place to paste it. The new key is tried at once and reaches the chats already open on that service.
 - An API service shows its models with a Scan, so you tick the ones you want instead of looking up their ids, and its key can be replaced on its page.
@@ -244,7 +245,10 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - Your access level holds in more places: nothing an agent asks for or writes after Stop goes through, a yes to read a file no longer lets an agent change it, `.env` files ask below Full access on every tool that asks Liner Code for them, and OpenCode's classifier, which sent text to OpenCode's service without asking, is off.
 - You are asked less often. On OpenCode a step outside your project asks once instead of twice, and Auto no longer asks before writing a file from the shell, looking at a page on your own computer or running the project's tests, folders with brackets in their names included.
 - Auto asks where it didn't on tools with no safety check of their own: before a flag that would delete, fetch, send or open a port, and before a command that leaves your project through a link or a spelling only zsh knows.
-- On a Mac, a command you allow on Codex at Auto or Manual can reach the network, so installs and dev servers work after one yes. Your keys stay closed.
+- On a Mac, a command you allow on Codex can reach the network at every level below Full access but Read only, so installs and dev servers work after one yes. Your keys stay closed.
+- On a Mac, with Edits on its own or Reviewer decides, Codex runs a command that only reads without asking, as at Manual, your project's own `.env` included. One that changes something or needs the network still asks.
 - Codex shows the agents its newer models send, and says why its sandbox stopped a step.
 - An agent that Claude Code left working in the background goes on after the turn ends, and what it asks reaches you. Below Full access, Claude Code asks you before it messages another Claude session.
+- A session at Full access no longer acts on a message from another Claude session. The message waits, and a line says who sent it and why. At other levels Claude Code decides as before, and a message it holds back is said too.
+- Fast switched off in a Claude Code session that is open stays off. A session started in Fast went on running in it, and on being billed for it, until it was opened again.
 - Antigravity's workflows show their script before you allow them. What you write with a No reaches Antigravity, Hermes and the agents you added with your next message.

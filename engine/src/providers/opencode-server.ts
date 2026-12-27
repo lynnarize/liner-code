@@ -14,13 +14,13 @@
   `opencode acp` cleanly on first open.
 */
 import { createHash, randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, parse, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import type { Access, AgentStep, ApprovalWhy, ModelInfo, Question, ToolKind } from "../../../contracts/src/index.ts";
-import { ACCESS_NAMES } from "../../../contracts/src/index.ts";
+import { ACCESS_NAMES, isEndpoint } from "../../../contracts/src/index.ts";
 import { linerTitle } from "../agent-tools.ts";
 import { below, endAll, killTree, marked, markFile, marking, processes, RUN_ENV, spawn, stillGit, tailLines, THREAD_ENV, which, type Mark, type Proc } from "../exec.ts";
 import { GROUP_TOOL_NAMES } from "../bot-tools.ts";
@@ -306,18 +306,23 @@ export function stripLeadingCd(command: string, cwd: string): string {
     Lean, sealed), are denied: OpenCode keeps a folder's MCP servers for every session in it.
   - Code Mode (`execute*`) and what never asks (acp.ts `OPENCODE_UNASKED`) are always denied.
   - Native in-process `subagent*` / `task*` are allowed on normal sessions (child permissions route
-    back through the shared SSE stream) and denied on sidekicks, side chats, and sealed scans.
+    back through the shared SSE stream), under a deny of yours, and denied on sidekicks, side chats, and sealed scans. On an API
+    endpoint's session they ask, which Liner Code answers by itself: whether the subagent stays on that endpoint (staysOn).
+  - An API endpoint's session has none of OpenCode's tools that make pictures and videos, which are never the endpoint's.
   - A bot's chat (`chat`) gets the bot's own tools and nothing else at all.
   - `yours`: the permission rules of your own OpenCode settings (acp.ts opencodeOwn). Their denies come along after
     the leading ask, as the ACP driver's opencodeRules carries them: a session's rules are the last OpenCode reads, so
     that ask would bury a deny of yours otherwise (2.3.2 ran `bash: deny` at Full). Your allows don't: the level decides.
 */
-export function opencodeSessionRules(o: Pick<OpenOptions, "sidekick" | "side" | "scan" | "sealed" | "swarm" | "chat">, serverName?: string, yours: Json = {}, addons: { others: string[]; mine: string[] } = { others: [], mine: [] }): PermRule[] {
+export function opencodeSessionRules(o: Pick<OpenOptions, "sidekick" | "side" | "scan" | "sealed" | "swarm" | "chat" | "provider">, serverName?: string, yours: Json = {}, addons: { others: string[]; mine: string[] } = { others: [], mine: [] }): PermRule[] {
   // A bot's chat only talks (OpenOptions.chat): everything denied, which takes each tool out of what the model is given (2.6.6: one
   // called all the same answers "No tool named"), but the bot's tools of Liner Code's own server, by name. No rule of yours opens more.
   if (o.chat) return [{ action: "*", resource: "*", effect: "deny" }, ...(serverName ? CHAT_TOOLS.map((t): PermRule => ({ action: `${serverName}_${t}`, resource: "*", effect: "allow" })) : [])];
   // Everything denied but what you named, as you said it, with what you named coming to the access level.
   const shut = yours["*"] === "deny";
+  const endpoint = isEndpoint(o.provider ?? "");
+  const subagents = (effect: PermRule["effect"]): PermRule[] => ["task*", "subagent*"].map((action) => ({ action, resource: "*", effect }));
+  const mayHave = !(o.sidekick || o.side || o.scan || o.sealed || o.swarm) && (!shut || ["task", "subagent"].some((n) => n in yours && yours[n] !== "deny"));
   const rules: PermRule[] = [
     { action: "*", resource: "*", effect: "ask" },
     ...(shut ? [{ action: "*", resource: "*", effect: "deny" } as PermRule, ...Object.keys(yours).filter((n) => n !== "*" && yours[n] !== "deny").map((action): PermRule => ({ action, resource: "*", effect: "ask" }))] : OPENCODE_NOTES.map((action): PermRule => ({ action, resource: "*", effect: "allow" }))),
@@ -325,15 +330,71 @@ export function opencodeSessionRules(o: Pick<OpenOptions, "sidekick" | "side" | 
     { action: "liner_*", resource: "*", effect: "deny" },
     ...(serverName ? TOOLS.map((t): PermRule => ({ action: `${serverName}_${t.name}`, resource: "*", effect: "allow" })) : []),
     ...addonRules(addons.others, addons.mine, shut),
-    ...yourDenies(yours, shut ? [] : OPENCODE_NOTES),
+    ...(mayHave ? subagents(endpoint ? "ask" : "allow") : []),
+    ...yourDenies(yours, [...(shut ? [] : OPENCODE_NOTES), ...(mayHave && !endpoint ? ["task", "subagent"] : [])]),
     { action: "execute*", resource: "*", effect: "deny" },
-    ...OPENCODE_UNASKED.map((action): PermRule => ({ action, resource: "*", effect: "deny" })),
+    ...[...OPENCODE_UNASKED, ...(endpoint ? ["generate_image", "generate_video"] : [])].map((action): PermRule => ({ action, resource: "*", effect: "deny" })),
   ];
   if (o.scan) for (const action of OPENCODE_SCAN_DENIED) rules.push({ action, resource: "*", effect: "deny" });
-  const subEffect: PermRule["effect"] = o.sidekick || o.side || o.scan || o.sealed || o.swarm ? "deny" : "allow";
-  rules.push({ action: "task*", resource: "*", effect: subEffect });
-  rules.push({ action: "subagent*", resource: "*", effect: subEffect });
+  if (!mayHave) rules.push(...subagents("deny"));
   return rules;
+}
+
+/** The service an API endpoint's session is on, from the settings handed over for it (endpoint.ts endpointOptions): its provider's name in OpenCode, the person's name for it, and the session's model. */
+export function serviceOf(o: Pick<OpenOptions, "provider" | "env">): { id: string; label: string; model: string } | undefined {
+  if (!isEndpoint(o.provider ?? "")) return undefined;
+  const given = jsonc(o.env.OPENCODE_CONFIG_CONTENT || "{}") ?? {};
+  const ref = parseModelRef(typeof given.model === "string" ? given.model : "");
+  return ref && { id: ref.providerID, label: String(((given.provider as Json | undefined)?.[ref.providerID] as Json | undefined)?.name ?? ref.providerID), model: ref.id };
+}
+/** The agents of the person's OpenCode settings that name a model, by the name OpenCode gives each: those of a settings file, and a file of its own in an agents folder. The last word on each stands. */
+function agentModels(entries: Json[]): Map<string, string> {
+  const found = new Map<string, string>();
+  const off = new Set<string>();
+  const take = (name: string, model: unknown, disabled: unknown) => {
+    if (disabled === true) off.add(name);
+    const m = model && typeof model === "object" ? [(model as Json).providerID, (model as Json).model].join("/") : model;
+    if (typeof m === "string" && m.includes("/")) found.set(name, m);
+  };
+  for (const e of entries) {
+    const info = (e.info ?? {}) as Json;
+    if (e.type === "document") for (const list of [info.agent, info.mode, info.agents]) for (const [name, a] of Object.entries((list && typeof list === "object" ? list : {}) as Record<string, Json | null>)) if (a) take(name, a.model, a.disable ?? a.disabled);
+    if (e.type !== "directory" || typeof e.path !== "string") continue;
+    for (const folder of ["agent", "agents", "mode", "modes"])
+      try {
+        for (const file of readdirSync(join(e.path, folder), { recursive: true, encoding: "utf8" })) {
+          const head = file.endsWith(".md") ? /^---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync(join(e.path, folder, file), "utf8"))?.[1] : undefined;
+          const said = (key: string) => new RegExp(`^${key}:[ \\t]*["']?([^"'\\s#][^"'\\s]*)`, "m").exec(head ?? "")?.[1];
+          if (head) take(file.slice(0, -3).replaceAll("\\", "/"), said("model"), (said("disable") ?? said("disabled")) === "true");
+        }
+      } catch {
+        // No such folder, or one that can't be read: OpenCode has nothing from it either.
+      }
+  }
+  // One switched off stays so: named again in the settings handed over, it would be back.
+  for (const name of off) found.delete(name);
+  return found;
+}
+/**
+  What keeps a session on an API endpoint there, whatever the person's own OpenCode settings say: the environment its server starts
+  with, and `moved`, the agents of theirs that are set to run on another provider's model and run on the session's here (the settings
+  handed over are the last OpenCode reads of an agent). Endpoint.ts makes the endpoint's provider the only one, but of two lists of
+  providers a lower file's stands over a higher one's, so one of theirs that names openai beside the endpoint kept openai (2.6.7,
+  seen): what it allows is denied once more, as the sign-in it needs (`integration.use`, which OpenCode asks of every provider, with
+  the account after a #). Nor does this server fetch OpenCode's catalogue of models: the endpoint's are all in the settings.
+  `held`: the project's own settings aren't read there (project-files.ts), so nothing of them counts.
+*/
+export function stayOn(o: Pick<OpenOptions, "provider" | "env" | "cwd">, held: boolean): { env: NodeJS.ProcessEnv; moved: Map<string, string> } {
+  const at = serviceOf(o);
+  if (!at) return { env: o.env, moved: new Map() };
+  const given = jsonc(o.env.OPENCODE_CONFIG_CONTENT || "{}") ?? {};
+  const theirs = opencodeRead(held ? parse(resolve(o.cwd)).root : o.cwd, { ...o.env, OPENCODE_CONFIG_CONTENT: undefined });
+  const named = theirs.flatMap((e) => (e.type === "document" ? [(e.info ?? {}) as Json] : [])).flatMap((c) => [...(Array.isArray(c.enabled_providers) ? c.enabled_providers : []), ...policiesIn(c).filter((p) => p.action === "provider.use" && p.effect === "allow").map((p) => p.resource)]);
+  const others = [...new Set(named)].filter((n): n is string => typeof n === "string" && n !== at.id);
+  const moved = new Map([...agentModels(theirs)].filter(([, model]) => !model.startsWith(`${at.id}/`)));
+  const policies = others.length ? [...others.flatMap((n) => [n, `${n}#*`]).map((resource) => ({ action: "integration.use", resource, effect: "deny" })), { action: "integration.use", resource: at.id, effect: "allow" }] : [];
+  const agent = { ...((given.agent ?? {}) as Json), ...Object.fromEntries([...moved.keys()].map((name) => [name, { model: `${at.id}/${at.model}` }])) };
+  return { env: { ...o.env, OPENCODE_DISABLE_MODELS_FETCH: "1", OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...given, agent, ...(policies.length ? { policies } : {}) }) }, moved };
 }
 
 /** Said where the OpenCode here can't run a bot's chat. */
@@ -1309,6 +1370,8 @@ export class OpenCodeServerSession implements ProviderSession {
   /** Subagents whose session OpenCode wouldn't take this session's rules for (ruleChild): held by being refused and stopped. */
   private unheld = new Set<string>();
   private seenForms = new Set<string>();
+  /** Whether a command ran on this session since its model was last set: one that names a model leaves the session on it (turn). */
+  private commanded = false;
   /** The cards the person said yes to for a step's reach outside the project, by the session and call that asked, until its own ask comes. */
   private shownFor = new Map<string, ApprovalRequest>();
   /** Each tool call's input as `session.tool.called` gave it, by call id (root and children): a shell ask names only its parts. */
@@ -1695,6 +1758,13 @@ export class OpenCodeServerSession implements ProviderSession {
       if (own !== undefined) this.unsent = moreUnsent(besides(this.unsent, own), own);
       return;
     }
+    // A command of the person's that names a model leaves the session on it (2.6.7). On an API endpoint, whose session has no other
+    // provider's, every message after it failed then, and its compaction too, so the endpoint's model is put back first.
+    if (this.commanded && serviceOf(this.o)) {
+      const ref = await this.modelRefOf(d);
+      if (ref) await d.request("POST", `/api/session/${encodeURIComponent(sid)}/model`, { model: ref }, AbortSignal.timeout(5000)).catch(() => null);
+    }
+    this.commanded = Boolean(command);
     // Named only as something goes to it: one named and then stopped, closed or failed before that would be picked up again as if it knew the conversation.
     sink.session(sid);
     const over = this.begin(d, sid, sink, signal);
@@ -2806,6 +2876,29 @@ export class OpenCodeServerSession implements ProviderSession {
   }
 
   /**
+    Why a subagent can't run in a session on the endpoint `at`, for the model: it named another provider's model, or the agent is set
+    to run on one where the settings handed over couldn't move it (a plugin's). Undefined for one that runs, and the person hears
+    once of an agent of theirs that runs on the session's model instead of its own (stayOn).
+  */
+  private async staysOn(d: OpenCodeDaemon, at: NonNullable<ReturnType<typeof serviceOf>>, input: Json | undefined, asked: string): Promise<string | undefined> {
+    const agent = typeof input?.agent === "string" && input.agent ? input.agent : asked;
+    const named = typeof input?.model === "string" ? input.model.trim() : "";
+    const once = (text: string) => this.sink?.notice(text, `opencode-agent-${named || agent}`, { once: true });
+    if (named) {
+      if (named.startsWith(`${at.id}/`)) return undefined;
+      once(`A subagent was to run on ${named}, which this session on ${at.label} doesn't use.`);
+      return `This session stays on ${at.label}, so no subagent runs on ${named} here. Call it again without a model, and tell the user.`;
+    }
+    const was = stayOn(this.o, this.own.held).moved.get(agent);
+    if (was) return void once(`${agent} is set to run on ${was} in your OpenCode settings. This session stays on ${at.label}, so it runs on ${at.model} here.`);
+    const r = await d.request<{ data?: { id?: unknown; model?: { providerID?: string; id?: string } }[] }>("GET", `/api/agent?location[directory]=${encodeURIComponent(this.o.cwd)}`, undefined, AbortSignal.timeout(5000)).catch(() => null);
+    const own = r?.status === 200 && Array.isArray(r.data?.data) ? r.data.data.find((a) => a?.id === agent)?.model : undefined;
+    if (!own?.providerID || own.providerID === at.id) return undefined;
+    once(`${agent} is set to run on ${own.providerID}/${own.id}, which this session on ${at.label} doesn't use.`);
+    return `The agent ${agent} is set to run on ${own.providerID}/${own.id}, which this session on ${at.label} doesn't use. Call it again with model "${at.id}/${at.model}" to run it here.`;
+  }
+
+  /**
     One `permission.asked` event judged: what it reaches and does, whether it only reads what this session may, and the card that
     says it, made only where one is shown. It asks and answers nothing (handlePermission does).
   */
@@ -2965,6 +3058,13 @@ export class OpenCodeServerSession implements ProviderSession {
     const asker = String((data.source as Json | undefined)?.id ?? "");
     if (/^opencode[^a-z]?worktree/i.test((childID ? this.agents.get(childID)?.callNames.get(asker) : undefined) ?? this.calls.get(asker)?.name ?? "")) {
       await reply("reject", "Liner Code makes and removes the copies sessions work in, so OpenCode's worktree tools aren't used here. Work in the folder you are in.");
+      return;
+    }
+    // On an API endpoint's session a subagent asks, so that one of another provider is told so before it starts (opencodeSessionRules).
+    const at = serviceOf(this.o);
+    if (at && ACTION_KIND[action.toLowerCase()] === "task") {
+      const no = await this.staysOn(d, at, this.inputs.get(asker), String((Array.isArray(data.resources) ? data.resources[0] : undefined) ?? ""));
+      await reply(no === undefined ? "once" : "reject", no);
       return;
     }
     const { low, resources, kind, command, judged, paths, away, extDir, reads, ownLiner, scoped, card: own } = this.judge(data, childID);
@@ -3146,7 +3246,8 @@ export function openOpenCodeServer(o: OpenOptions, fallbackOpen: (o: OpenOptions
       const bin = which("opencode", o.env);
       if (!bin) throw new NoV2Server("opencode isn't installed.");
       // An API endpoint through OpenCode names itself (`provider`): its server lists that endpoint's models, not OpenCode's.
-      return sharedOpenCodeDaemon(bin, { ...(o.bare ? bareEnv(o.env, o.home ?? o.cwd) : o.env), ...(held ? OPENCODE_HELD : OPENCODE_STILL), ...(o.bare ? BARE_ENV : o.chat ? CHAT_ENV : {}) }, !o.provider, print);
+      const { env } = stayOn(o, held);
+      return sharedOpenCodeDaemon(bin, { ...(o.bare ? bareEnv(env, o.home ?? o.cwd) : env), ...(held ? OPENCODE_HELD : OPENCODE_STILL), ...(o.bare ? BARE_ENV : o.chat ? CHAT_ENV : {}) }, !o.provider, print);
     },
     fallbackOpen,
   );

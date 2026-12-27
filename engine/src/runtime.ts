@@ -1600,6 +1600,8 @@ export class Runtime {
       // A suggested next message that comes after the turn's answer (Claude Code's comes after its result): the lead's, and not
       // once a later turn of yours has begun, which it would only be wrong for.
       onSuggest: (text) => void (!sidekick && this.live.get(liveKey)?.session === session && !this.turns.has(t.id) && this.store.threads.find((x) => x.id === t.id)?.agent === agentId && this.suggested(t.id, text)),
+      // What it says with no turn open: a line under the last one, and the session stays as it is.
+      onNotice: (text) => void (this.live.get(liveKey)?.session === session && this.store.threads.some((x) => x.id === t.id) && this.store.putItem(t.id, { kind: "notice", id: uid("it"), turn: this.store.thread(t.id).turns, at: Date.now(), text })),
     });
     const live: Live = { session, provider: r.provider, key, links, kit, ...(from ? { from } : {}) };
     // Opened ahead of a thread not made yet: handed to the caller, kept apart from `live` (warmNew), with no idle timer until a thread takes it (adopt).
@@ -6309,7 +6311,7 @@ export class Runtime {
           needsYou(req.title);
           return wait(this.approvals, id, sig).finally(() => this.cardLevel.delete(id));
         };
-        // A command that only reads waits on no card at any level: Codex asks about every one at Edits. The same checks as below, and
+        // A command that only reads waits on no card at any level: Codex without its profiles (codex-keys.ts) asks about every one at Edits. The same checks as below, and
         // your own rule that says ask still asks.
         if (!held && (access === "edits" || access === "ask") && matrix?.action !== "ask" && req.risk !== "high" && command !== undefined && onlyReads(command, cwd, undefined, { walled: req.walled }) && !secret && this.autoLets(req, command, cwd, reach.skills, false)) return Promise.resolve({ allow: true });
         // Reviewer decides: reading goes ahead, what can't be undone comes to you, the Reviewer calls the rest.

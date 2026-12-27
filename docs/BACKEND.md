@@ -890,13 +890,14 @@ Say `git: "pressed"` only where the person pressed commit, push, pull or land, a
   `tempPlace`, `readableOutside`). Keys and git's own folder are never among those, and an ask to reach them, or to
   write elsewhere outside, still comes to you, as `SECURITY_MODEL.md` says. Liner's own key places count among them: a
   headless home whole, the desktop's key files in `~/.liner-code`, and `/proc/<pid>/{environ,cmdline,mem,maps}`.
-- Codex runs a command it judges read-only inside its own sandbox without asking, but at Edits it asks about every command
-  (0.179.0): there `runtime.ts` answers for one that only reads, by the rule Auto reads by. On a Mac, below Full access, the engine
+- Codex runs a command it judges read-only inside its own sandbox without asking. On a Mac, below Full access, the engine
   hands each Codex thread two permission profiles (`codex-keys.ts`, in thread/start's `config`, with `default_permissions`
   naming the one it opens under, which Codex needs to run a turn) and picks one on every turn
-  (`permissions`): they read and write as Codex's read-only and workspace-write sandboxes did, with the places that hold keys
-  and sign-ins closed to reading, so such a read fails in Codex's sandbox, or comes to you when Codex asks to step out of
-  it. Codex on Windows or Linux, or one that doesn't take profiles, keeps the old sandbox.
+  (`permissions`): at Auto one that writes as Codex's workspace-write sandbox did, at the other levels one that only reads, where a
+  command asks for what it does beyond that. Both close the places that hold keys and sign-ins to reading, so such a read fails in
+  Codex's sandbox, or comes to you when Codex asks to step out of it. Codex on Windows or Linux, or one that doesn't take profiles,
+  keeps the old sandbox, and at Edits and Reviewer decides asks about every command: there `runtime.ts` answers for one that only
+  reads, by the rule Auto reads by.
 - Snapshots go through a **throwaway git index**: your staging area is never touched, and undo
   writes files back without changing what's staged.
 

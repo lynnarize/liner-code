@@ -58,6 +58,13 @@ async function door(r: Rig, t: { after(f: () => void): void }) {
     },
   };
 }
+
+/**
+  From here on a computer that is used keeps its line for longer than its own tries to call in are apart (a minute at most), as it does
+  in the app. With the second the other tests give it, one that had been away for a while called in only after its line was gone again.
+*/
+const usedAsInTheApp = (r: Rig) => void ((r.boxes as unknown as { waits: { useMs: number } }).waits.useMs = 5 * 60_000);
+
 /** Set up, its line let go of, and paused by itself. */
 async function asleep(r: Rig) {
   const run = await r.made();
@@ -326,9 +333,10 @@ test("What the person writes wakes it and gets there: a bot's page, and a sessio
   r.api.idle(only(r));
   await until(() => box(r).stands === "asleep", 5000, "asleep again");
   const c = r.computers.list()[0];
+  usedAsInTheApp(r);
   const started = await r.computers.startFor({ computerId: c.id, message: "Add a week view", title: "Week view", folder: "foreshore" });
   assert.ok(started);
-  await until(() => !r.computers.pending(c.id), 30_000, "the session's words to be fetched there");
+  await until(() => !r.computers.pending(c.id), 75_000, "the session's words to be fetched there");
   assert.equal(only(r).state, "running");
 });
 
@@ -388,11 +396,12 @@ test("On the free plan its rest is said with its end, a message waits for it, an
   assert.match(box(r).why!, /as long as the free plan lets it/);
   await assert.rejects(r.boxes.wake({ id: m.id }), /it rests for a while/);
   const c = r.computers.list()[0];
+  usedAsInTheApp(r);
   await r.computers.startFor({ computerId: c.id, message: "Go on", title: "Go on", folder: "x" });
   await wait(300);
   assert.equal(m.state, "suspended");
   await until(() => m.state === "running", 15_000, "it to wake once it has rested");
-  await until(() => !r.computers.pending(c.id), 30_000, "the words to get there");
+  await until(() => !r.computers.pending(c.id), 75_000, "the words to get there");
   await assert.rejects(r.boxes.staysOn({ id: m.id, on: true }), /doesn't let a computer stay on/);
   await assert.rejects(r.boxes.size({ id: m.id, size: "large" }), /doesn't have that size/);
 });
@@ -489,7 +498,8 @@ test("Size, staying on, a way in for the person's Terminal, and letting it sleep
   const { ssh } = await r.boxes.terminal({ id });
   // The home folder has a space in its name: quoted for the person's shell, with nothing of the account in it.
   assert.match(ssh, /^ssh -t -F '\/[^']* [^']*-terminal\.conf' -- m_[a-z2-7]{26}$/);
-  assert.equal(JSON.parse(r.api.of("POST", /connections$/).at(-1)!.body).ttlSeconds, 900);
+  // Its own line may ask for one of an hour beside it, as it comes back from the restart.
+  assert.equal(r.api.of("POST", /connections$/).filter((c) => JSON.parse(c.body).ttlSeconds === 900).length, 1);
   assert.equal((await r.boxes.sleep({ id })).stands, "asleep");
   assert.equal(r.api.of("POST", /\/suspend$/).length, 1);
 });

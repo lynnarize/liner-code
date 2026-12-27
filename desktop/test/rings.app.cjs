@@ -29,8 +29,10 @@ async function all() {
     for (const type of ["mouseDown", "mouseUp"]) wc.sendInputEvent({ type, ...p, button: "left", clickCount: 1 });
     await wait(120);
   };
-  // Everything with a ring drawn round it, and how round each corner of it is.
+  // Everything with a ring drawn round it, and how round each corner of it is. With macOS's Reduce Motion on every change is a fade of 1 ms, and a window that
+  // isn't shown may draw no frame for longer than the wait: a ring was there with its corners still at 0 (GitHub's check, 2026-12-27). So fades are ended first.
   const say = async (name) => console.log(`CASE ${JSON.stringify({ name, ...(await js(`(() => {
+    for (const a of document.getAnimations()) if (a instanceof CSSTransition) a.finish();
     const has = document.activeElement;
     const rings = [...document.querySelectorAll("body *")].filter((e) => { const s = getComputedStyle(e); return s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0 && !e.classList.contains("l-sr-only"); });
     return { has: has.id || has.tagName.toLowerCase(), rings: rings.map((e) => e.id || e.tagName.toLowerCase()), corners: rings.map((e) => { const s = getComputedStyle(e); return [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius].map(parseFloat); }), box: parseFloat(getComputedStyle(document.getElementById("ways")).borderTopLeftRadius) };

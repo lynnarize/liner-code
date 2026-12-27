@@ -37,11 +37,11 @@ export type KeptLine = Omit<CustomerLine, "about"> & { mid?: number; passed?: bo
   (telegram.ts), for one that goes by itself. `near`: until when Telegram takes a reply, once that is soon, as the phone says it. `away`: what
   it was when the person put it away (undo). `came`: Telegram gave our own message back
   while the answer to the send was still out. `yours`: the person wrote there themselves while it was on its way. `remember`: the person wants
-  the answer kept once it went. `doubt`: an answer sent before this one may have arrived. `unlisted`: it went by itself, and isn't on the card
+  the answer kept once it went (from the phone, which says so before). `offered`: what they told this customer was offered to its knowledge already, whatever came of it. `doubt`: an answer sent before this one may have arrived. `unlisted`: it went by itself, and isn't on the card
   of those yet. `phone`: its message there, and which words it shows, in which language (`lang`, unset for English). `again`: how many tries to write a reply came to nothing, and when the
   next may be. `stood`: it goes by itself from a card that said why none was written, and that was why, for the case that it can't go after all.
 */
-export type KeptAsk = CustomerAsk & { item?: string; turn: number; at: number; key: string; self?: true; quiet?: true; open?: string[]; lines?: string[]; prints?: Record<string, string>; cut?: true; brief?: { said: string; lines: string[]; about?: LineAbout[] }; print?: string; near?: string; away?: "waiting" | "unsure"; came?: number; yours?: true; remember?: true; doubt?: true; unlisted?: true; phone?: { mid: number; shown: string; v: number; lang?: Language }; again?: { n: number; at: number }; stood?: CustomerWhy };
+export type KeptAsk = CustomerAsk & { item?: string; turn: number; at: number; key: string; self?: true; quiet?: true; open?: string[]; lines?: string[]; prints?: Record<string, string>; cut?: true; brief?: { said: string; lines: string[]; about?: LineAbout[] }; print?: string; near?: string; away?: "waiting" | "unsure"; came?: number; yours?: true; remember?: true; offered?: true; doubt?: true; unlisted?: true; phone?: { mid: number; shown: string; v: number; lang?: Language }; again?: { n: number; at: number }; stood?: CustomerWhy };
 export type KeptChat = {
   id: string;
   way: TelegramWay;
@@ -63,6 +63,10 @@ export type KeptChat = {
 
   /** Replies written today, by the day. */
   day?: { on: string; n: number };
+  /** When the newest replies here were begun, a few of them: one who writes without end is answered in fewer (telegram.ts paced). */
+  wrote?: number[];
+  /** They sent so much at once, or the same again and again, that nothing is written here until then. */
+  flood?: number;
   /** When the person last wrote here themselves, by Telegram's clock. */
   yoursAt?: number;
   /** A send here ended with nobody knowing whether it arrived: until the person has seen to it, nothing goes by itself. */
@@ -112,6 +116,18 @@ export function forEveryone(text: string, who: { name: string; username?: string
   if (parts.some(stands) || (who.username && rest.toLowerCase().includes(who.username.toLowerCase()))) return undefined;
   // A small letter left at the start by what was taken off.
   return rest && rest !== text.trim() ? rest[0].toLocaleUpperCase() + rest.slice(1) : rest;
+}
+
+/** So many messages with words in a minute, or one and the same so often in ten, is no way anybody asks something. Photos come ten at a time from one press, so only words count. */
+export const FLOOD = { fast: 15, fastMs: 60_000, same: 5, sameMs: 600_000 };
+/** Whether what this customer wrote last floods the chat: told in plain code by when and what they wrote, so that finding out costs nothing. */
+export function floods(lines: readonly Pick<KeptLine, "by" | "at" | "text">[]): boolean {
+  const theirs = lines.filter((x) => x.by === "customer" && x.text);
+  const last = theirs.at(-1);
+  if (!last) return false;
+  const since = (ms: number) => theirs.filter((x) => last.at - x.at < ms);
+  const bare = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "") || s;
+  return since(FLOOD.fastMs).length >= FLOOD.fast || since(FLOOD.sameMs).filter((x) => bare(x.text) === bare(last.text)).length >= FLOOD.same;
 }
 
 /**
@@ -222,6 +238,7 @@ export function shownAsk(a: KeptAsk): CustomerAsk {
     ...(a.from?.length ? { from: a.from } : {}),
     ...(a.odd?.length ? { odd: a.odd } : {}),
     ...(a.question ? { question: a.question } : {}),
+    ...(a.learn ? { learn: a.learn } : {}),
     ...(a.held ? { held: a.held } : {}),
     ...noteOf(a),
     ...(a.sent ? { sent: a.sent } : {}),

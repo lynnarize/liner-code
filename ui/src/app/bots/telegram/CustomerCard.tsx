@@ -10,16 +10,16 @@
   reply, and no words of it reach the bot.
 */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { ASK_SAID_MAX, type Item } from "@contracts";
+import { ANSWER_A_MAX, ANSWER_Q_MAX, ASK_SAID_MAX, type Item } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { loadItems, rpc, useEngine, useItemsWhere } from "../../engine";
 import { useFreshPress } from "../../fresh-press";
 import { I } from "../../icons";
 import { useEvery } from "../../mirror";
-import { NamedSwitch, copyText, saidCopied, Unfold } from "../../ui";
+import { copyText, saidCopied } from "../../ui";
 import { FoldsAway, useGrow } from "../leaving";
 import { Circle, Name } from "./CustomerParts";
-import { aboutLine, askWords, canAgain, canUndo, cardNow, fromWords, headWords, holdsWords, leaveWords, marks, mediaLine, oddWords, olderWords, pressOf, seen, settledWords, shortName, typedFor, typedStore, unsentWords, unsureWords, untilWords, whyWords, wordsNow, wordsOver, type Ask, type Typed } from "./customer-words.ts";
+import { aboutLine, askWords, canAgain, canUndo, cardNow, checkWords, fromWords, headWords, holdsWords, leaveWords, marks, mediaLine, oddWords, olderWords, pressOf, seen, settledWords, shortName, typedFor, typedStore, unsentWords, unsureWords, untilWords, whyWords, wordsNow, wordsOver, type Ask, type Typed } from "./customer-words.ts";
 
 const isAsk = (it: Item) => it.kind === "customerask";
 const typedWords = typedStore(() => localStorage);
@@ -63,7 +63,7 @@ export function CustomerCard({ it: item, botId, threadId, onOpen }: { it: Ask; b
   const was = typedWords.get(key);
   const typed = was && !wordsOver(asks, it, was) ? typedFor(it, was) : undefined;
   const put = (p: Partial<Typed>) => {
-    typedWords.set(key, { ask: it.ask, v: it.v, ...marks(it), text: wordsNow(it, typed), open: Boolean(typed?.open), keep: typed?.keep, older: typed?.older, ...p });
+    typedWords.set(key, { ask: it.ask, v: it.v, ...marks(it), text: wordsNow(it, typed), open: Boolean(typed?.open), older: typed?.older, ...p });
     redraw((n) => n + 1);
   };
   const settled = settledWords(it);
@@ -133,7 +133,94 @@ export function CustomerCard({ it: item, botId, threadId, onOpen }: { it: Ask; b
           )}
         </p>
       )}
+      {line && it.learn && <LearnCard key={it.ask} it={it} learn={it.learn} botId={botId} />}
     </>
+  );
+}
+
+/** What is being changed of an offer, by its ask: leaving the chat loses none of it. */
+const learning = new Map<string, { q: string; a: string }>();
+/**
+  "Add new knowledge?": what you just told a customer is nothing it knew, so it asks whether the next one who asks may be told it. The
+  question and the answer show as they would be kept; Edit makes both a field. One that isn't for everyone as it stands (their name, their
+  order, "tomorrow") opens as fields at once and says why. It never waits for you: left alone, nothing is added.
+*/
+function LearnCard({ it, learn, botId }: { it: Ask; learn: NonNullable<Ask["learn"]>; botId: string }) {
+  const [mine, setMine] = useState(() => learning.get(it.ask) ?? (learn.check ? { q: learn.q, a: learn.a } : undefined));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const card = useRef<HTMLElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  // Added or put away, the card goes, and the keyboard goes on to what is next, unless it is somewhere else by then.
+  const done = useRef(false);
+  useEffect(() => () => void (done.current && requestAnimationFrame(() => !document.activeElement?.matches("input, textarea, button, a") && onFrom(null))), []);
+  const change = (p: { q: string; a: string }) => (learning.set(it.ask, p), setMine(p), setError(""));
+  const check = learn.check && mine?.a === learn.a ? checkWords(it, learn.check) : undefined;
+  const can = !busy && !check && (!mine || Boolean(mine.q.trim() && mine.a.trim()));
+  const press = (what: "add" | "skip") => {
+    if (busy || (what === "add" && !can)) return;
+    setBusy(true);
+    setError("");
+    done.current = true;
+    void rpc("telegram.learn", { botId, ask: it.ask, do: what, ...(what === "add" && mine ? { q: mine.q.trim(), a: mine.a.trim() } : {}) }).then(
+      () => void learning.delete(it.ask),
+      (e: unknown) => ((done.current = false), setBusy(false), setError(words(e))),
+    );
+  };
+  useGrow(() => card.current, String(Boolean(mine)));
+  const [edit, setEdit] = useState(false);
+  useLayoutEffect(() => {
+    const el = field.current;
+    if (edit && el) (el.focus(), el.setSelectionRange(el.value.length, el.value.length));
+  }, [edit]);
+  return (
+    <section
+      ref={card}
+      className="lc-ccard lc-sko lc-cu lc-cu-learn"
+      aria-label="Add new knowledge?"
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) (e.preventDefault(), press("add"));
+      }}
+    >
+      <div className="lc-sko-h lc-cu-h">
+        <h3>Add new knowledge?</h3>
+      </div>
+      <span className="lc-cu-lab">When a customer asks</span>
+      {mine ? <input className="lc-bs-in l-focus lc-cu-lq" dir="auto" aria-label="When a customer asks" autoComplete="off" value={mine.q} maxLength={ANSWER_Q_MAX} readOnly={busy} onChange={(e) => change({ ...mine, q: e.target.value })} /> : <p className="lc-cu-lt" dir="auto">{seen(learn.q)}</p>}
+      <span className="lc-cu-lab">Tell them</span>
+      {mine ? (
+        <textarea ref={field} className="lc-bs-in lc-bs-area l-focus lc-cu-area" dir="auto" rows={3} aria-label="Tell them" value={mine.a} maxLength={ANSWER_A_MAX} readOnly={busy} onChange={(e) => change({ ...mine, a: e.target.value })} />
+      ) : (
+        <div className="lc-cu-draft" dir="auto">
+          {seen(learn.a)}
+        </div>
+      )}
+      {check && (
+        <p className="lc-cu-src" data-tone="warn">
+          <I.alert size={14} />
+          <span>{check}</span>
+        </p>
+      )}
+      {error && (
+        <p className="lc-bs-err lc-cu-err" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="lc-sko-a lc-cu-acts">
+        <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" disabled={!can} onClick={() => press("add")}>
+          Add
+        </button>
+        {!mine && (
+          <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} onClick={() => (change({ q: learn.q, a: learn.a }), setEdit(true))}>
+            Edit
+          </button>
+        )}
+        <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} onClick={() => press("skip")}>
+          Not now
+        </button>
+      </div>
+      <FoldsAway of={card} />
+    </section>
   );
 }
 
@@ -173,7 +260,7 @@ function Asking({ it, card, typed, held, put, onType, threadId, botId, onOpen, o
   }, [stands]);
   useEffect(() => () => window.clearTimeout(told.current), []);
 
-  const { text, going, unsure, long, busy, field: open, sends, keep } = cardNow(it, typed, { pressed, writes, held });
+  const { text, going, unsure, long, busy, field: open, sends } = cardNow(it, typed, { pressed, writes, held });
   // Whether the press on its way was the keyboard's, which then comes back to this card if it doesn't end it.
   const keys = useRef(false);
   const press = (what: "send" | "mine" | "again", e: { detail: number }) => {
@@ -354,26 +441,9 @@ function Asking({ it, card, typed, held, put, onType, threadId, botId, onOpen, o
             <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} title={leave.tip} onClick={(e) => press("mine", e)}>
               {leave.name}
             </button>
-            {keep !== undefined && (
-              <>
-                <span className="lc-grow" />
-                <span className="lc-cu-keep">
-                  <span aria-hidden>Remember this</span>
-                  <NamedSwitch name={`Remember this answer, for: ${seen(it.question!)}`} size="md" checked={keep} disabled={busy} onCheckedChange={(on) => put({ keep: on, open: true })} />
-                </span>
-              </>
-            )}
           </>
         )}
       </div>
-      {keep !== undefined && !going && (
-        <Unfold open={keep} className="lc-cu-under">
-          <p className="lc-cu-src">
-            <I.comment size={14} />
-            <span>Kept as the answer to: {seen(it.question!)}</span>
-          </p>
-        </Unfold>
-      )}
       <FoldsAway of={card} />
     </section>
   );

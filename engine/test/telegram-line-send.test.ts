@@ -624,9 +624,9 @@ test("A reply that couldn't be written leaves a card to write one on, written ag
     r.box.draft = () => plain("Now it works");
     await r.press(b.id, r.cards(b.id).at(-1)!, { do: "again" });
     assert.equal((await r.card(b.id, (x) => x.v === 4)).draft, "Now it works");
-    await r.press(b.id, r.cards(b.id).at(-1)!, { text: "My words", remember: true });
+    await r.press(b.id, r.cards(b.id).at(-1)!, { text: "My words" });
     await r.card(b.id, (x) => x.state === "sent");
-    assert.deepEqual(r.kept, [], "with no question there is nothing to keep it under");
+    assert.deepEqual([r.kept, r.cards(b.id).at(-1)!.learn], [[], undefined], "words that say nothing new are offered to nobody");
   } finally {
     await r.end();
   }
@@ -778,6 +778,8 @@ test("A page showing the customers is told that something changed at most every 
   const r = await rig();
   try {
     const b = await r.connected();
+    // A reply is to be written for them, which is told too.
+    r.t.floodMs = 0;
     const at = r.events.length;
     const began = Date.now();
     for (let i = 0; i < 40; i++) r.tg.say({ from: "Rina", text: `m${i}` });
@@ -924,9 +926,12 @@ test("With the real writing on a stand-in model: a known answer goes by itself, 
     r.tg.say({ from: "Dimas", way: "bot", text: "Can I pick it up?" });
     const d = await r.card(b.id, (x) => x.name === "Dimas" && x.state === "waiting");
     assert.deepEqual([d.draft, d.question, d.why], [undefined, "Can customers pick up their order?", "unknown"]);
-    await r.press(b.id, d, { text: "Hi Dimas! Yes, after five.", remember: true });
-    const kept = await r.card(b.id, (x) => x.name === "Dimas" && x.state === "sent");
-    assert.ok(kept.kept);
+    await r.press(b.id, d, { text: "Hi Dimas! Yes, after five." });
+    const told = await r.card(b.id, (x) => x.name === "Dimas" && x.state === "sent");
+    assert.deepEqual([told.learn, told.kept], [{ q: "Can customers pick up their order?", a: "Yes, after five." }, undefined], "it is offered, and not kept before the person said so");
+    await r.learn(b.id, told);
+    const kept = await r.card(b.id, (x) => x.name === "Dimas" && Boolean(x.kept));
+    assert.equal(kept.learn, undefined, "and asked once");
     const k = await r.call<{ answers: { id: string; q: string; a: string }[] }>("bots.knowledge", { id: b.id });
     assert.deepEqual(k.answers.map((x) => [x.q, x.a]).at(-1), ["Can customers pick up their order?", "Yes, after five."]);
     r.tg.say({ from: "Budi", way: "bot", text: "Can I pick it up too?" });

@@ -250,3 +250,13 @@ test("A question about this customer's own order, or about somebody else, is kep
   for (const [said, question] of [["Resi aku berapa kak?", "Berapa nomor resinya?"], ["pesananku nyampe kapan", "Kapan pesanan sampai?"], ["udah tf ya kak, dikirim kapan", "Kapan pesanan dikirim?"], ["alamat kak Sari dong", "Di mana alamatnya?"]] as const) assert.equal(q(said, question), undefined, said);
   for (const [said, question] of [["kirim ke papua bisa?", "Bisa kirim ke Papua?"], ["bahannya apa", "Apa bahannya?"]] as const) assert.equal(q(said, question), question);
 });
+
+test("A name its knowledge writes in one word is the same in two, and the button to install is nobody's name, so such a reply goes by itself; another shop for apps still waits", () => {
+  const app = (text: string): Partial<ToCheck> => ((k: Known) => ({ sources: [k], known: [k] }))({ n: 1, source: { kind: "answer", id: "a", q: "Bagaimana Caranya Download Aplikasi" }, title: "Bagaimana Caranya Download Aplikasi", text });
+  const long = "Kak, aplikasinya bisa didownload lewat Play Store ya. Cari nama aplikasinya di Play Store, lalu tekan tombol Install. Kalau ada yang belum jelas, kabari saya lagi ya.";
+  const said = "Unduh nya dimana?";
+  for (const known of ["Download via playstore", "Download di Play Store", "Ada di Google Play"]) for (const reply of [long, "Bisa diunduh di Google Play Store ya kak", "Kakak bisa cari aplikasinya di PlayStore ya kak"]) assert.deepEqual([look(reply, said, app(known)).odd, look(reply, said, app(known)).why], [[], undefined], `${known}: ${reply}`);
+  assert.deepEqual(look("Kak, aplikasinya bisa didownload lewat App Store ya. Cari nama aplikasinya di sana.", said, app("Download via playstore")).odd, ["App", "Store"]);
+  assert.deepEqual(look(long, said, app("Download di website kami")).odd, ["Play", "Store"], "one nobody told it of waits as before");
+  assert.equal(look("Kak, belinya bisa lewat Toko Pedia ya, cari nama tokonya di sana", said, app("Beli lewat tokopedia")).why, undefined);
+});

@@ -94,6 +94,8 @@ test("A refund under thirty short messages is given to the checks, never answere
   try {
     const b = await r.connected({ way: "bot" });
     await r.call("telegram.update", { botId: b.id, mode: "self" });
+    // As many come after a night offline as well, over hours: that they come at once here is no matter (telegram-spam.test.ts has the flood).
+    r.t.floodMs = 0;
     r.t.pauseMs = 400;
     r.t.pauseMostMs = 3000;
     r.tg.say({ from: "Rina", way: "bot", text: "The cup came broken. I want a refund." });
@@ -129,6 +131,8 @@ test("With more messages than are kept, what was let go unanswered keeps a reply
   try {
     const b = await r.connected({ way: "bot" });
     await r.call("telegram.update", { botId: b.id, mode: "self" });
+    // This is of how many there are, not of how fast they came.
+    r.t.floodMs = 0;
     r.t.pauseMs = 600;
     r.t.pauseMostMs = 20_000;
     r.tg.say({ from: "Rina", way: "bot", text: "I want a refund." });
@@ -678,7 +682,7 @@ test("What no card showed yet when customers are to write another way gets one t
   }
 });
 
-test("That a message arrived is saved before anything else is made of it: an answer that can't be kept costs only that", async () => {
+test("An answer that can't be kept is said so on the press that adds it, and its card stays to try again", async () => {
   const r = await rig({ draft: () => ({ topic: "plain", why: "unknown", question: "Can I pick it up?", tokens: 1 }) });
   try {
     const b = await r.connected();
@@ -688,9 +692,10 @@ test("That a message arrived is saved before anything else is made of it: an ans
       throw Object.assign(new Error("EACCES: '/Users/x/answers.json'"), { code: "EACCES", syscall: "open" });
     };
     r.tg.say({ from: "Rina", text: "Can I pick it up?" });
-    await r.press(b.id, await r.card(b.id), { text: "Yes, after five.", remember: true });
-    const a = await r.card(b.id, (x) => x.state === "sent" && Boolean(x.trouble));
-    assert.deepEqual([saved, a.trouble], [["sent"], "The answer wasn't kept: Liner Code isn't allowed to write in its own folder, so this couldn't be saved."]);
+    await r.press(b.id, await r.card(b.id), { text: "Yes, after five." });
+    const a = await r.card(b.id, (x) => x.state === "sent");
+    await assert.rejects(r.learn(b.id, a), /^Error: Liner Code isn't allowed to write in its own folder/);
+    assert.deepEqual([saved, r.cards(b.id).at(-1)!.learn?.a], [["sent"], "Yes, after five."]);
     assert.equal(r.sent().length, 1);
   } finally {
     await r.end();

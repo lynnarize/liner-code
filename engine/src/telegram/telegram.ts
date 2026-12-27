@@ -24,13 +24,13 @@ import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { Bot, BotTelegram, Customer, CustomerAsk, CustomerChat, CustomerDone, CustomerTry, CustomerWhy, Item, Language, TelegramAlways, TelegramRpc, TelegramSetup, TelegramWay } from "../../../contracts/src/index.ts";
-import { ABOUT_MAX, CUSTOMER_DAY_MAX, DONE_SHOWN, languageOf, TELEGRAM_DAY_MAX, TELEGRAM_MORE_LEN, TELEGRAM_MORE_MAX, TELEGRAM_TEXT_MAX, TELEGRAM_WELCOME, TELEGRAM_WELCOME_MAX, WAKE_BOT_WEEK, sameWeek, weekFrom } from "../../../contracts/src/index.ts";
+import { ABOUT_MAX, ANSWER_A_MAX, ANSWER_Q_MAX, CUSTOMER_DAY_MAX, DONE_SHOWN, languageOf, TELEGRAM_DAY_MAX, TELEGRAM_MORE_LEN, TELEGRAM_MORE_MAX, TELEGRAM_TEXT_MAX, TELEGRAM_WELCOME, TELEGRAM_WELCOME_MAX, WAKE_BOT_WEEK, sameWeek, weekFrom } from "../../../contracts/src/index.ts";
 import { hiddenAs, HIDDEN_DOTS } from "../../../contracts/src/vault.ts";
 import type { Bots, BotsRuntime } from "../bots.ts";
 import { say } from "../say.ts";
 import { uid, type Store } from "../store.ts";
 import { onlyTheirs } from "./checks.ts";
-import { aboutWithout, cleanName, cleanText, covers, customerId, Customers, forEveryone, type KeptAsk, type KeptChat, type KeptLine, left, passedOf, saysNow, shownAsk, stale, standsFor, standsNow, telegramDir, waits, WAS_KEPT, without } from "./customers.ts";
+import { aboutWithout, cleanName, cleanText, covers, customerId, Customers, floods, forEveryone, type KeptAsk, type KeptChat, type KeptLine, left, passedOf, saysNow, shownAsk, stale, standsFor, standsNow, telegramDir, waits, WAS_KEPT, without } from "./customers.ts";
 import { connectionOf, diskTrouble, type KeptLink, needsOf, PACE, type Pace, type PhoneNote, Poll, QUIET_MS, readLink, removeLink, StartCode, TROUBLE, type Trouble, UPDATES, writeLink } from "./link.ts";
 import { buttonData, forgetButton, forgotten, isBrief, outcome, PHONE, phoneOff, phoneView, placeholder, printOf, readButton } from "./phone.ts";
 import { isDisk, plainError } from "./private-file.ts";
@@ -81,6 +81,13 @@ const PASS_MOST = 10;
 /** Accounts of Telegram's own, which send sign-in codes and notices: never a customer. */
 const TELEGRAMS_OWN = new Set([777000, 42777]);
 const WROTE_AGAIN = "They wrote again. Look at the new reply.";
+/** Why what the person adds to its knowledge isn't for every customer yet. */
+const NOT_FOR_ALL = {
+  name: "Their name is in it, and every customer may be told this. Take it out first.",
+  theirs: "It is about their own order, number or address, and every customer may be told this. Take that out first.",
+  day: "It speaks of a day like tomorrow, which is another one next week. Write the date first.",
+  date: "It names a day with no month, which comes round again. Write the month too.",
+} as const;
 /** Why an answer isn't kept for the next customer, behind "The answer wasn't kept: ". */
 const THEIRS_ONLY = "it is about their own order, number or address. You can add it without that under Knowledge.";
 const THAT_DAY = "it speaks of a day like tomorrow, which is another one next week. You can add it with the date under Knowledge.";
@@ -176,6 +183,10 @@ export class Telegram {
   pace: Pace = PACE;
   pauseMs = PAUSE_MS;
   pauseMostMs = PAUSE_MOST_MS;
+  /** At most so many replies for one customer in so long; what they write past that waits, and one reply is written for all of it. */
+  pacing = { n: 6, ms: 300_000 };
+  /** How long nothing is written for one who floods the chat, from their last message that did. */
+  floodMs = 3_600_000;
   sendMs = 20_000;
   phoneMs = 15_000;
   selfWaitMs = SELF_WAIT_MS;
@@ -901,8 +912,11 @@ export class Telegram {
     const over = waits(c.ask) || c.ask?.state === "late";
     // One of ours on its way is marked, as it happens: no two times are ever compared for it, since a clock can be set in between.
     const ask: KeptAsk | undefined = over ? { ...c.ask!, state: "answered", trouble: undefined } : c.ask?.state === "sending" ? { ...c.ask, yours: true } : undefined;
-    const next = l.chats.put({ ...c, lines: [...c.lines, line], open: [], yoursAt: this.time(l), doubt: undefined, buried: undefined, ...(ask ? { ask } : {}) });
-    if (over) this.showAsk(l, next.ask!);
+    const put: KeptChat = { ...c, lines: [...c.lines, line], open: [], yoursAt: this.time(l), doubt: undefined, buried: undefined, ...(ask ? { ask } : {}) };
+    // The answer they gave there is one to the ask before it: "Sebentar ya" says nothing new, and what comes after it may.
+    const offer = !said.media && put.ask && (put.ask.state === "answered" || put.ask.state === "mine") ? this.offer(l, put, put.ask, said.text, true) : {};
+    const next = l.chats.put(put.ask ? { ...put, ask: { ...put.ask, ...offer } } : put);
+    if (over || offer.learn) this.showAsk(l, next.ask!);
     this.tell(l);
   }
 
@@ -947,7 +961,8 @@ export class Telegram {
     const about = this.about(l, c, m);
     const line: KeptLine = { id: `m${mid}`, mid, at: this.at(l, m), by: "customer", ...said, ...(about ? { about } : {}) };
     const { username: _u, ...rest } = c;
-    l.chats.put({ ...rest, name: who.name, ...(who.username ? { username: who.username } : {}), lines: [...c.lines, line], open: [...c.open, line.id] });
+    const lines = [...c.lines, line];
+    l.chats.put({ ...rest, name: who.name, ...(who.username ? { username: who.username } : {}), lines, open: [...c.open, line.id], ...(floods(lines) ? { flood: this.now() + this.floodMs } : {}) });
     this.quietly(l, () => this.trim(l, id));
     this.begin(l, id);
     this.tell(l);
@@ -1024,14 +1039,15 @@ export class Telegram {
     this.tell(l);
   }
   /** An ask, or its card, without words that were taken back (`quoted`: also where they stand as what a message replies to, but for what one that is there yet does, `still`). A reply that never went and was written from them may repeat them, so it goes too. */
-  private unsaid<A extends { said: string; about?: CustomerAsk["about"]; draft?: string; sent?: unknown; state: string }>(whole: A, words: readonly string[], quoted: readonly string[], still: readonly string[]): A {
+  private unsaid<A extends { said: string; about?: CustomerAsk["about"]; draft?: string; question?: string; learn?: CustomerAsk["learn"]; sent?: unknown; state: string }>(whole: A, words: readonly string[], quoted: readonly string[], still: readonly string[]): A {
     const about = aboutWithout(whole.about, quoted, still);
     const { about: _a, ...bare } = whole;
     const a = (about?.length ?? 0) === (whole.about?.length ?? 0) ? whole : ({ ...bare, ...(about ? { about } : {}) } as A);
     const said = words.reduce(without, a.said);
     if (said === a.said) return a;
-    const { draft, ...rest } = a;
-    return { ...rest, ...(a.sent && draft !== undefined ? { draft } : {}), said } as A;
+    // Offered under words of theirs, it goes with them; a question of the model's says nothing of who asked.
+    const { draft, learn, ...rest } = a;
+    return { ...rest, ...(a.sent && draft !== undefined ? { draft } : {}), ...(learn && a.question ? { learn } : {}), said } as A;
   }
   /** Takes words a customer took back off every card of theirs, and out of that chat's log, which keeps each card as it ever was: it is written anew. */
   private forgetWords(l: Line, customer: string, theirs: readonly string[], quoted: readonly string[], still: readonly string[]) {
@@ -1117,6 +1133,13 @@ export class Telegram {
     this.tell(l);
     if (l.over || !c?.open.length || c.ask?.state === "sending") return;
     const no = this.noWriting(l, c);
+    const rest = no ? 0 : this.paced(c);
+    if (rest) {
+      const timer = setTimeout(() => this.quietly(l, () => this.turn(l, id)), rest);
+      timer.unref?.();
+      l.timers.set(id, timer);
+      return;
+    }
     if (!no) return this.line(l, id);
     // On their own account the person has these before them in Telegram; at the bot this card is the only way to answer.
     if (no.held === "off" && c.way === "account") {
@@ -1133,10 +1156,17 @@ export class Telegram {
     if (l.quiet === "off" || c.mine) return { why: "first", held: "off", quiet: true };
     const today = this.today();
     if (c.day?.on === today && c.day.n >= CUSTOMER_DAY_MAX) return { why: "many", quiet: true };
+    // No longer than the longest hold, should the clock have been set back since.
+    if (c.flood !== undefined && this.now() < c.flood && c.flood - this.now() <= this.floodMs) return { why: "many", quiet: true };
     const week = weekFrom(this.now());
     const spent = b.wakeWeek && sameWeek(b.wakeWeek.from, week) ? b.wakeWeek.tokens : 0;
     if ((l.link.day?.on === today && l.link.day.n >= TELEGRAM_DAY_MAX) || (!sameWeek(b.capGo, week) && spent >= (b.wakeCap ?? WAKE_BOT_WEEK))) return { why: "limit", quiet: true };
     return undefined;
+  }
+  /** How long this customer's next reply waits, after a few in a row. A clock that was set back since puts it off no longer than that. */
+  private paced(c: KeptChat): number {
+    const last = (c.wrote ?? []).slice(-this.pacing.n);
+    return last.length < this.pacing.n ? 0 : Math.max(0, Math.min(this.pacing.ms, last[0] + this.pacing.ms - this.now()));
   }
   private today() {
     const d = new Date(this.now());
@@ -1190,7 +1220,7 @@ export class Telegram {
       if (this.late(l, this.until(c))) return this.ask(l, id, { why: "first" });
       // Counted as it begins: a customer who keeps breaking in costs what is thrown away too.
       const on = this.today();
-      c = l.chats.put({ ...c, day: { on, n: (c.day?.on === on ? c.day.n : 0) + 1 } });
+      c = l.chats.put({ ...c, day: { on, n: (c.day?.on === on ? c.day.n : 0) + 1 }, wrote: [...(c.wrote ?? []), this.now()].slice(-this.pacing.n) });
       this.saveLink(l, { day: { on, n: (l.link.day?.on === on ? l.link.day.n : 0) + 1 } });
       const { mode, always, more } = b.telegram;
       print = this.printFor(l);
@@ -1567,11 +1597,65 @@ export class Telegram {
         }
         next = l.chats.put({ ...next, ask: { ...next.ask!, ...more } });
       });
+    // Told by the person, and new to it: they are asked whether the next customer may be told it too.
+    if (!a.self && !remember) this.quietly(l, () => ((o) => o.learn && (next = l.chats.put({ ...next, ask: { ...next.ask!, ...o } })))(this.offer(l, next, next.ask!, sent.text)));
     if (alone) this.list(l, next);
     else this.showAsk(l, next.ask!);
     if (l.typed.delete(a.ask)) this.sayKept(l, next.ask!, note);
     this.tell(l);
     if (next.open.length) this.begin(l, c.id);
+  }
+  /**
+    What the person told a customer, as new knowledge for them to add: the answer to a question it didn't know, or words that say something
+    no file and no answer of its says. Under a customer's own words only what is no matter of theirs alone. `typed`: written in Telegram
+    itself, where much that is no answer is written too, so it has to say something new. Never twice for one ask.
+  */
+  private offer(l: Line, c: KeptChat, a: KeptAsk, text: string, typed?: true): Pick<KeptAsk, "learn" | "offered"> {
+    if (a.offered || !a.item || !text || text.length > ANSWER_A_MAX) return {};
+    const theirs = c.lines.filter((x) => x.by === "customer").map((x) => x.text);
+    const asked = Boolean(a.question) && text !== a.draft?.trim();
+    if ((!asked || typed) && !this.writer.isNew(l.botId, text, theirs)) return {};
+    const all = forEveryone(text, c);
+    const check = all ? onlyTheirs(all, theirs, a.question) : "name";
+    if (!asked && (check || (a.topic && a.topic !== "plain"))) return {};
+    // The newest of what they wrote stands for the question, where the model gave none.
+    const q = asked ? a.question! : (forEveryone((a.said.split("\n").findLast((x) => x.trim()) ?? "").trim(), c) ?? "");
+    if (!q || q.length > ANSWER_Q_MAX) return {};
+    return { offered: true, learn: { q, a: all || text, ...(check ? { check } : {}) } };
+  }
+  /** The person's press on it. Their words are looked at once more, as every customer may be told them. */
+  taught(p: P<"telegram.learn">): null {
+    const { b, l } = this.running(p.botId);
+    const card = this.store.timeline(b.threadId).findLast((x) => x.kind === "customerask" && x.ask === p.ask);
+    const c = card?.kind === "customerask" ? l.chats.get(card.customer) : undefined;
+    const a = [c?.ask, ...(c?.was ?? [])].find((x) => x?.ask === p.ask);
+    // Pressed twice, or in another window: it is done.
+    if (card?.kind !== "customerask" || !card.learn) return null;
+    const learn = a?.learn ?? card.learn;
+    let kept: string | undefined;
+    if (p.do === "add") {
+      let text = this.unhidden(String(p.a ?? learn.a).trim(), learn.a);
+      let q = this.unhidden(String(p.q ?? learn.q).trim(), learn.q);
+      if (c) {
+        const [all, ask] = [forEveryone(text, c), forEveryone(q, c)];
+        const only = all === undefined || ask === undefined ? "name" : onlyTheirs(all, c.lines.filter((x) => x.by === "customer").map((x) => x.text), ask);
+        if (only) throw new Error(NOT_FOR_ALL[only]);
+        // A greeting that names them comes off, as it did from what was offered.
+        [text, q] = [all!, ask!];
+      }
+      try {
+        kept = this.writer.saveAnswer(l.botId, { q, a: text }).id;
+      } catch (e) {
+        throw new Error(plainError(e, "It couldn't be saved."));
+      }
+    } else if (p.do !== "skip") throw new Error("Add it, or leave it out.");
+    const over = <A extends CustomerAsk>({ learn: _l, ...x }: A) => ({ ...x, ...(kept ? { kept } : {}) }) as A;
+    if (c && a) {
+      const of = (x: KeptAsk) => (x.ask === a.ask ? over(x) : x);
+      l.chats.put({ ...c, ...(c.ask ? { ask: of(c.ask) } : {}), ...(c.was ? { was: c.was.map(of) } : {}) });
+      this.showAsk(l, over(a));
+    } else this.put(l, b.threadId, over(card));
+    return null;
   }
   /** Under what the owner wrote on the phone: what became of it, and, where it is kept for every customer, a button that takes it out again. */
   private sayKept(l: Line, a: KeptAsk, note?: PhoneNote) {
@@ -2164,7 +2248,7 @@ export class Telegram {
     if (!c || !a?.item) throw new Error(WROTE_AGAIN);
     const v = Number(p.v);
     if (p.do === "send") {
-      this.send(l, c.id, { v, text: String(p.text ?? a.draft ?? ""), by: "you", remember: p.remember === true && Boolean(a.question) });
+      this.send(l, c.id, { v, text: String(p.text ?? a.draft ?? ""), by: "you" });
       return null;
     }
     if (a.state === "sending") throw new Error("It's on its way already.");

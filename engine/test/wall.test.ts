@@ -24,8 +24,10 @@ const envOf = (shell = "/bin/zsh") => ({ PATH: process.env.PATH, HOME: mkdtempSy
 
 /** A command as Claude Code hands it to its shell: its own text round it, with the file its folder is noted in at the end. */
 const note = "/tmp/claude-0a1b-cwd";
+/** Every shell a person has knows its home, and a program may refuse without one in words that would read as the command's own (Homebrew's, on GitHub's Macs). */
+const shellHome = mkdtempSync(join(tmpdir(), "lc-wall-home-"));
 function told(shell: string, command: string, cwd: string) {
-  const r = spawnSync(shell, ["-c", `eval '${command.replaceAll("'", "'\\''")}' < /dev/null && pwd -P >| ${note}`], { cwd, encoding: "utf8", env: { PATH: process.env.PATH } });
+  const r = spawnSync(shell, ["-c", `eval '${command.replaceAll("'", "'\\''")}' < /dev/null && pwd -P >| ${note}`], { cwd, encoding: "utf8", env: { PATH: process.env.PATH, HOME: shellHome } });
   return { code: r.status, out: `${r.stdout}${r.stderr}`.trim() };
 }
 async function repo() {

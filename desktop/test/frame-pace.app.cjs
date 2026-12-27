@@ -45,7 +45,7 @@ async function run(name, frames, paced, pace) {
 
 // A page that looks at its window once, as its first script runs, and never again.
 const once = `<!doctype html><html><head><script>${PACE}</` + `script><script>const w=[innerWidth,innerHeight];parent.postMessage({ran:w},"*")</` + "script></head><body>A page</body></html>";
-async function sizes(name, tries) {
+async function sizes(name, tries, width = 1280) {
   const seen = await Promise.all(
     Array.from({ length: tries }, async (_, i) => {
       // A session of its own for each window, or the frame gets a process that is there already, and that one knows its size.
@@ -53,9 +53,9 @@ async function sizes(name, tries) {
       try {
         await w.loadURL("data:text/html,<!doctype html><body>");
         await w.webContents.executeJavaScript(`${APP};paceApp.startPace();0`);
-        return await w.webContents.executeJavaScript(`(async()=>{const ran=[];addEventListener("message",(e)=>e.data.ran&&ran.push(e.data.ran));
-          const f=document.createElement("iframe");f.sandbox="allow-scripts";f.name=${JSON.stringify(paceName(1280))};f.style.cssText="border:0;width:1280px;height:800px;zoom:.35";f.srcdoc=${JSON.stringify(once)};document.body.append(f);
-          const till=performance.now()+6000;while(!ran.length&&performance.now()<till)await new Promise((ok)=>setTimeout(ok,20));await new Promise((ok)=>setTimeout(ok,400));return ran})()`);
+        return await w.webContents.executeJavaScript(`(async()=>{const ran=[];let held=0;addEventListener("message",(e)=>{if(e.data.ran)ran.push(e.data.ran);if("__linerHeld" in e.data)held++});
+          const f=document.createElement("iframe");f.sandbox="allow-scripts";f.name=${JSON.stringify(paceName(1280))};f.style.cssText="border:0;width:${width}px;height:800px;zoom:.35";f.srcdoc=${JSON.stringify(once)};document.body.append(f);
+          const till=performance.now()+15000;while(!ran.length&&performance.now()<till)await new Promise((ok)=>setTimeout(ok,20));await new Promise((ok)=>setTimeout(ok,400));return {ran,held}})()`);
       } catch (e) {
         return String(e);
       } finally {
@@ -75,6 +75,7 @@ app.whenReady().then(async () => {
     await run("four asked to go slower", 4, true, PACE_SLOW);
     // A few at a time, so a small machine isn't asked for them all at once.
     await sizes("zoomed, in a new process", 6);
+    await sizes("never as wide as it is drawn for", 1, 640);
     app.exit(0);
   } catch (e) {
     console.log(`FAILED ${e?.stack ?? e}`);

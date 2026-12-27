@@ -114,7 +114,7 @@ function whyLine(x: CustomerAsk, language: Language | undefined): string {
   if (x.why === "unsure") return t`Check this one before you send.`;
   if (x.why === "yours") return t`You were writing there a moment ago.`;
   if (x.why === "unknown") return x.draft ? t`I’m not sure about this one.` : t`I don’t know this one.`;
-  if (x.why === "many") return t`They wrote a lot today, so I wrote no reply.`;
+  if (x.why === "many") return t`They send a lot of messages, so I wrote no reply for now.`;
   if (x.note) return say(x.note, language);
   if (x.why === "limit") return t`I’ve used up what I may use for now, so I wrote no reply.`;
   if (x.why === "failed") return t`I couldn’t write a reply.`;

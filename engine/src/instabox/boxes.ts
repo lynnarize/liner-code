@@ -165,7 +165,7 @@ type Live = {
 */
 const PRESSES = new Set([
   ..."send sendAnyway tryAgain carryOn queue react create side steerAgent rewind".split(" ").map((m) => `thread.${m}`),
-  ..."approval.answer question.answer proposal.answer vault.answer apps.answer telegram.answer server.setKey checkpoint.revert git.commit git.push pr.create".split(" "),
+  ..."approval.answer question.answer proposal.answer vault.answer apps.answer telegram.answer telegram.learn server.setKey checkpoint.revert git.commit git.push pr.create".split(" "),
   ..."create hello update remove answerProposal answerModel answerSkill answerRoutine capAnswer addRoutine updateRoutine removeRoutine runRoutine dropWait endWait tryAgain lookAgain land plan.start plan.again plan.later plan.toHelper talk.goOn talk.stop stopTask freshChat saveMemory forget undoMemory undoJob saveSkill setSkill removeSkill giveSkill takeSkill undoSkill addFile removeFile saveAnswer removeAnswer undoAnswer importMake".split(" ").map((m) => `bots.${m}`),
 ]);
 /** The most of a page's call that is read here before it goes on: what an engine itself takes. */

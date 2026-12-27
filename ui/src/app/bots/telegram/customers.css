@@ -188,19 +188,21 @@
 .lc-cu-err {
   margin: 0;
 }
-.lc-cu-keep {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--lc-t-meta);
-  color: var(--l-ink-2);
+/* "Add new knowledge?", under the line of the ask it came of. */
+.lc-cu-learn {
+  margin-top: 8px;
 }
-/* What unfolds under the buttons brings its gap along. */
-.lc-cu-under:not([data-open]) {
-  margin-top: -10px;
+.lc-cu-lt {
+  margin: 0;
+  font-size: var(--lc-text-chat, 14px);
+  line-height: var(--lc-line-chat, 22px);
+  color: var(--l-ink);
+  overflow-wrap: anywhere;
+  user-select: text;
 }
-.lc-cu-under {
-  transition: margin-top var(--lc-fold) var(--lc-ease-settle);
+.lc-cu > .lc-cu-lq {
+  padding: 0 12px;
+  font-size: var(--lc-text-chat, 14px);
 }
 /* Settled: one quiet line. */
 .lc-cu-line {

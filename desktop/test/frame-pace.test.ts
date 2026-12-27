@@ -14,7 +14,7 @@ import { before, test } from "node:test";
 
 const here = import.meta.dirname;
 const require = createRequire(import.meta.url);
-type Case = { name: string; frames: number; error?: string; seen?: (number[][] | string)[]; drawn?: { frames: { n: number; again: number; ms: number }[]; screen: number; there: number } };
+type Case = { name: string; frames: number; error?: string; seen?: ({ ran: number[][]; held: number } | string)[]; drawn?: { frames: { n: number; again: number; ms: number }[]; screen: number; there: number } };
 
 const electron = (() => {
   try {
@@ -76,5 +76,16 @@ test("a page drawn smaller by zoom starts once, and only when its window is as w
   const c = cases.get("zoomed, in a new process");
   assert.ok(c?.seen?.length === c?.frames, "every window said what its page saw");
   // Without the wait one in three found 448 or 0 here, and a canvas it made for its window stayed that small.
-  for (const seen of c!.seen!) assert.deepEqual(seen, [[1280, 800]]);
+  for (const s of c!.seen!) {
+    assert.ok(typeof s === "object", String(s));
+    assert.equal(s.ran.length, 1, `started ${s.ran.length} times, loaded again ${s.held} times`);
+    // A computer so slow that the width was late every time gets the page as it is, after the last try (ui/src/app/pace.ts).
+    if (s.held <= 20) assert.deepEqual(s.ran, [[1280, 800]]);
+  }
+});
+
+test("a page whose window never gets as wide as it is drawn for starts all the same, once, and isn't loaded again for ever", opts, () => {
+  const s = cases.get("never as wide as it is drawn for")?.seen?.[0];
+  assert.ok(typeof s === "object", String(s));
+  assert.deepEqual([s.ran.length, s.held], [1, 1]);
 });

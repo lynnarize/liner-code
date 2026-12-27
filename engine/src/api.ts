@@ -3021,6 +3021,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "telegram.chat": (p) => botsOf().telegram.chat(p),
     "telegram.mine": (p) => botsOf().telegram.mine(p),
     "telegram.answer": (p) => botsOf().telegram.answer(p),
+    "telegram.learn": (p) => botsOf().telegram.taught(p),
     "telegram.try": (p) => botsOf().telegram.try(p),
     // The apps bots may use, through the person's own Composio account (apps-composio/service.ts): only the person's presses in this
     // window, here. No answer has a key or a token in it; a page to open in their browser is given to the press that asked for it alone.

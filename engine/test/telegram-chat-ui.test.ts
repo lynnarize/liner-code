@@ -94,17 +94,12 @@ test("What isn't in its knowledge is named for as long as it is in the words tha
   assert.equal(oddWords(ask({ draft: "Sure!" }), "Sure!"), undefined);
 });
 
-test("Send sends the words on the card and names the version they are of, and Remember this only for an answer to a question", () => {
+test("Send sends the words on the card and names the version they are of", () => {
   const it = ask({ v: 3, draft: "It takes 2 days." });
   assert.deepEqual(pressOf("keel", it, undefined, "send"), { botId: "keel", ask: "a1", v: 3, do: "send", text: "It takes 2 days." });
   assert.deepEqual(pressOf("keel", it, typed({ v: 3 }), "send"), { botId: "keel", ask: "a1", v: 3, do: "send", text: "My own words" });
   assert.equal(pressOf("keel", it, typed({ v: 3, open: false }), "send").text, "It takes 2 days.", "put away, your words aren't what the card shows");
   assert.deepEqual(pressOf("keel", it, typed({ v: 3 }), "mine"), { botId: "keel", ask: "a1", v: 3, do: "mine" });
-  const unknown = ask({ why: "unknown", question: "Can I pick it up?" });
-  assert.equal(pressOf("keel", unknown, typed(), "send").remember, true, "on, as it is drawn");
-  assert.equal("remember" in pressOf("keel", unknown, typed({ keep: false }), "send"), false);
-  assert.equal("remember" in pressOf("keel", ask({ why: "unknown" }), typed(), "send"), false, "nothing to keep it under");
-  assert.equal("remember" in pressOf("keel", ask({ draft: "x", question: "Can I pick it up?" }), undefined, "send"), false);
   for (const [name, now] of Object.entries({ card: cardNow(it, typed({ v: 3 })), put: cardNow(it, typed({ v: 3, open: false })) })) assert.equal(now.text, pressOf("keel", it, typed({ v: 3, open: name === "card" }), "send").text, "what shows is what goes");
 });
 
@@ -130,7 +125,7 @@ test("Only an ask the engine has as sent says Sent; on its way and unknown it is
   const says = (o: Partial<Ask>) => settledWords(ask(o))?.text;
   for (const state of ["waiting", "sending", "unsure"] as const) assert.equal(says({ state, sent: { text: "x", at: NOW, by: "you" } }), undefined, state);
   assert.equal(says({ state: "sent" }), "Sent to Rina");
-  assert.equal(says({ state: "sent", kept: "a" }), "Sent to Rina, and saved to its answers");
+  assert.equal(says({ state: "sent", kept: "a" }), "Sent to Rina, and added to its knowledge");
   assert.equal(says({ state: "sent", sent: { text: "x", at: NOW, by: "phone" } }), "Sent to Rina from your phone");
   assert.equal(says({ state: "mine" }), "You answer Rina yourself");
   assert.equal(says({ state: "mine", sent: { text: "x", at: NOW, by: "you" } }), "Not sent to Rina again");
@@ -479,10 +474,22 @@ test("A waiting card with a reply has Send, Edit and I'll answer myself, one wit
   const unknown = d.card(ask({ name: "Dimas", why: "unknown", question: "Can I pick it up?" }));
   assert.deepEqual(buttons(unknown), ["Send (off)", "I’ll answer myself"]);
   assert.match(unknown, /<textarea[^>]*placeholder="I don’t know this one\. What should I tell Dimas\?"/);
-  assert.match(unknown, /role="switch"[^>]*aria-checked="true"/);
-  assert.match(unknown, /Kept as the answer to: Can I pick it up\?/);
-  assert.doesNotMatch(d.card(ask({ why: "unknown" })), /role="switch"|Remember/, "with no question there is nothing to keep it under");
+  assert.doesNotMatch(unknown, /role="switch"|Remember/, "whether it is kept is asked once it went, on a card of its own");
   for (const why of ["limit", "failed"] as const) assert.deepEqual(buttons(d.card(ask({ why }))), ["Send (off)", "Write it again", "I’ll answer myself"]);
+});
+
+test("What you told a customer that is new to it is offered under the line that says it was sent, with Add, Edit and Not now, and opens as fields where it has to be changed first", async () => {
+  const d = await drawn;
+  const learn = { q: "Where is the app?", a: "On the Play Store" };
+  const card = d.card(ask({ ask: "l1", state: "sent", learn }));
+  assert.match(card, /Sent to Rina.*Add new knowledge\?.*When a customer asks.*Where is the app\?.*Tell them.*On the Play Store/s);
+  assert.deepEqual(buttons(card), ["Add", "Edit", "Not now"]);
+  assert.doesNotMatch(card, /<textarea|data-asking/, "it never waits for you");
+  const theirs = d.card(ask({ ask: "l2", state: "sent", learn: { ...learn, a: "Sure, Rina", check: "name" } }));
+  assert.match(theirs, /<input[^>]*value="Where is the app\?".*<textarea[^>]*>Sure, Rina<.*Rina’s name is in it/s);
+  assert.deepEqual(buttons(theirs), ["Add (off)", "Not now"]);
+  assert.doesNotMatch(d.card(ask({ state: "sent", kept: "a" })), /Add new knowledge/);
+  assert.match(d.card(ask({ state: "answered", kept: "a" })), /You answered Rina in Telegram, and added to its knowledge/);
 });
 
 test("A customer who took back what they wrote leaves nothing to answer, only the ask to put away", async () => {

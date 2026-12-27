@@ -18,7 +18,7 @@ import type { Bots } from "../bots.ts";
 import { nestedWords, plainWords, tidyWords } from "../plain-words.ts";
 import type { Store } from "../store.ts";
 import type { Hider } from "../vault-hide.ts";
-import { check } from "./checks.ts";
+import { check, oddIn } from "./checks.ts";
 import { botAnswers, dropAnswer, knowledgeOf, type Known, knownOf, putAnswer, restoreAnswer, setForCustomers } from "./knowledge.ts";
 import type { DraftAsk, Drafted, SaidLine, Writer } from "./types.ts";
 import { NoDraft } from "./types.ts";
@@ -342,6 +342,10 @@ export class TelegramWriter implements Writer {
     const b = this.bots.live(botId);
     const { id, before } = putAnswer(this.store.home, b.id, p);
     return { knowledge: this.changed(b.id), id, ...(before ? { before } : {}) };
+  }
+  /** By the same look a reply gets before it may go: a number, a link, a name or a claim that no file and no answer has. */
+  isNew(botId: string, text: string, theirs: readonly string[]): boolean {
+    return oddIn(text, knownOf(this.store.home, botId).filter((k) => !k.manner), theirs).odd.length > 0;
   }
   /** Takes back an answer that was kept, as it was kept: its words go, or the older ones it wrote over come back. One changed since is the person's own by now, and stays; one gone already is none. */
   takeBack(botId: string, kept: { id: string; q: string; a: string; before?: Pick<BotAnswer, "q" | "a" | "at"> }): void {

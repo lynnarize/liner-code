@@ -37,9 +37,11 @@ export const PACE = `((w) => {
   // A pixel either way is the zoom's rounding.
   const right = () => Math.abs(w.innerWidth - Number(wide[1])) < 2;
   if (wide && !right()) {
+    // So many looks, and never longer than three seconds: a slow computer's timers come far apart, and the page is empty until then.
+    const since = Date.now();
     let looks = 0;
     // A timer, not a refresh: a page stopped here has no body, and Chromium gives it none.
-    const again = () => (right() || ++looks > 150 ? say({ __linerHeld: right() }) : w.setTimeout(again, 8));
+    const again = () => (right() || ++looks > 150 || Date.now() - since > 3000 ? say({ __linerHeld: right() }) : w.setTimeout(again, 8));
     w.stop();
     w.setTimeout(again, 0);
     return;

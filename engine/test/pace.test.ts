@@ -179,6 +179,19 @@ test("a page drawn at a known width is stopped before its own scripts while its 
   const never = load(paceName(1280), 0);
   for (let i = 0; i < 400; i++) never.pass();
   assert.deepEqual(never.p.said, [{ __linerHeld: false }]);
+  // A slow computer's timers come far apart, so it is the time that counts there: 150 of them were a quarter of a minute with nothing to see.
+  const now = Date.now;
+  let clock = now();
+  try {
+    Date.now = () => clock;
+    const slow = load(paceName(1280), 0);
+    for (let i = 0; i < 30; i++) (clock += 100), slow.pass();
+    assert.deepEqual(slow.p.said, [], "three seconds are given");
+    (clock += 100), slow.pass();
+    assert.deepEqual(slow.p.said, [{ __linerHeld: false }]);
+  } finally {
+    Date.now = now;
+  }
   for (const [name, width] of [[paceName(1280), 1280], ["", 448], ["the page's own", 448]] as const) {
     const p = load(name, width);
     assert.equal(p.stopped(), 0, `${name || "no name"} at ${width}`);

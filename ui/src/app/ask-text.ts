@@ -176,13 +176,14 @@ export const pressTooSoon = (detail: number, now: number, shownAt: number) => no
 /**
   Called by a press that takes its own card away while others wait under it: they move up under the pointer, and the second click of a
   double one was never for them. It is dropped wherever it lands. Let go of at the next first click, or once no second one can still come.
-  `at` hears it before anything in the page does.
+  `at` hears it before anything in the page does: said as `{ capture }` and not as `true`, which Node 24's own EventTarget, where the test
+  runs on GitHub, doesn't take when a listener is to go: it stayed, and went on dropping second clicks.
 */
 export function dropSecond(at: EventTarget = globalThis as unknown as EventTarget): void {
-  const over = () => (clearTimeout(timer), at.removeEventListener("click", hear, true));
+  const over = () => (clearTimeout(timer), at.removeEventListener("click", hear, { capture: true }));
   const hear = (e: Event) => ((e as Event & { detail?: number }).detail! > 1 ? (e.preventDefault(), e.stopPropagation()) : over());
   const timer = setTimeout(over, DOUBLE_GUARD);
-  at.addEventListener("click", hear, true);
+  at.addEventListener("click", hear, { capture: true });
 }
 
 /** The letters an ask's answers and a question's options go by, in order. */
